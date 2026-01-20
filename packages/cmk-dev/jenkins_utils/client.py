@@ -29,8 +29,6 @@ from jenkins import Jenkins, JenkinsException
 from pydantic import BaseModel, ConfigDict, Json, model_validator
 from trickkiste.misc import async_retry, asyncify, compact_dict, date_str, dur_str, split_params
 
-from cmk_devops.utils import Fatal
-
 GenMapVal = Union[None, bool, str, float, int, "GenMapArray", "GenMap"]
 GenMapArray = Sequence[GenMapVal]
 GenMap = Mapping[str, GenMapVal]
@@ -50,6 +48,11 @@ MAX_ATTEMPTS = 3
 def log() -> logging.Logger:
     """Convenience function retrieves 'our' logger"""
     return logging.getLogger("trickkiste.cmk-dev.jenkins")
+
+
+class Fatal(RuntimeError):
+    """Rien ne va plus - thrown if process cannot continue but still should terminate
+    with a decent error message."""
 
 
 class PedanticBaseModel(BaseModel):
@@ -458,7 +461,7 @@ class StageInfo(PedanticBaseModel):
             **obj,
             "timestamp": timestamp
             if (timestamp := obj.get("timestamp")) is not None
-            else obj.get("startTimeMillis",0) // 1000,
+            else obj.get("startTimeMillis", 0) // 1000,
             "duration_sec": duration_sec
             if (duration_sec := obj.get("duration_sec")) is not None
             else obj["durationMillis"] // 1000,

@@ -458,10 +458,9 @@ class CodeOwnersClient:
         config_files = await self.all_code_owners_config_files(branch=used_branch)
 
         return {
-            component_id: Component(
+            display_name or Component.display_name_from(component_id): Component(
                 # fixme(frans): meta_info should not be optional
-                display_name=(meta_info and meta_info.get("display_name"))
-                or Component.display_name_from(component_id),
+                display_name=display_name,
                 type=meta_info["type"] if meta_info else "Component",
                 description=meta_info["description"] if meta_info else "",
                 has_support_component=(meta_info and meta_info.get("has_support_component"))
@@ -475,6 +474,7 @@ class CodeOwnersClient:
             for owners_emails, meta_info in (
                 await self.component_info(component_id, branch=used_branch),
             )
+            for display_name in (meta_info.get("display_name") if meta_info else None,)
         }
 
     async def owners_for(

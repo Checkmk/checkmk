@@ -14,6 +14,7 @@ import base64
 import json
 import logging
 import netrc
+import os
 import tomllib
 from argparse import ArgumentParser
 from argparse import Namespace as Args
@@ -29,7 +30,7 @@ from collections.abc import (
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
-from typing import Any, Literal, cast  # fixme(frans): remove cast
+from typing import Any, Literal, TypeVar, cast  # fixme(frans): remove cast
 from urllib.parse import quote, urljoin, urlparse
 
 # from aiohttp.http_exceptions import HttpBadRequest
@@ -37,6 +38,8 @@ import aiohttp
 from aiohttp import ClientResponse
 from pydantic import BaseModel, ConfigDict, Field, Json, model_validator
 from rich import print  # noqa: A004 Import `print` is shadowing a Python builtin
+
+ReturnT = TypeVar("ReturnT")
 
 DEFAULT_GERRIT_URL = "https://review.lan.tribe29.com"
 DEFAULT_BRANCH = "master"
@@ -670,20 +673,36 @@ def apply_code_owner_cli_args(parser: ArgumentParser) -> ArgumentParser:
     parser.add_argument("--gerrit-url", type=str, default=DEFAULT_GERRIT_URL)
     parser.add_argument("--project-name", type=str, default=DEFAULT_PROJECT_NAME)
     parser.add_argument("--branch", type=str, default=DEFAULT_BRANCH)
+    parser.add_argument("--gerrit-username-var", type=str)
+    parser.add_argument("--gerrit-api-token-var", type=str)
     return parser
 
 
 def with_gerrit_client(
-    func: Callable[[Args, GerritClient, CodeOwnersClient], Coroutine[Any, Any, None]],
-) -> Callable[[Args], Coroutine[Any, Any, None]]:
+    func: Callable[[Args, GerritClient, CodeOwnersClient], Coroutine[Any, Any, ReturnT]],
+) -> Callable[[Args], Coroutine[Any, Any, ReturnT]]:
     """Provides an entrypoint function with a GerritClient and a CodeOwnersClient instance"""
 
     @wraps(func)
-    async def _with_gerrit_client(cli_args: Args) -> None:
+    async def _with_gerrit_client(cli_args: Args) -> ReturnT:
         try:
-            username, password = netrc_credentials(cli_args.gerrit_url)
+            username, password = (
+                (os.environ[_username_var], os.environ[_password_var])
+                if (_username_var := cli_args.gerrit_username_var)
+                and (_password_var := cli_args.gerrit_api_token_var)
+                else netrc_credentials(cli_args.gerrit_url)
+            )
+        except KeyError as exc:
+            print(
+                f"You provided credentials via environment variables, but one or both are missing: {exc}"
+            )
+            raise SystemExit(1) from None
         except (FileNotFoundError, ValueError):
-            print(f"No Gerrit credentials found. Get a token at {cli_args.gerrit_url}/settings/#HTTPCredentials")
+            print(
+                "You need to provide credentials to access the Gerrit instance via environment"
+                " variables specified with both `--gerrit-username-var` and `--gerrit-api-token-var`",
+            )
+            print(f"Get a token at {cli_args.gerrit_url}/settings/#HTTPCredentials")
             raise SystemExit(1) from None
 
         log().debug("authenticate on %s using username=%s", cli_args.gerrit_url, username)

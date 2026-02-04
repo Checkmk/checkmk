@@ -279,8 +279,11 @@ class GerritClient:
     async def _get[T](self, request: str, params: None | Mapping[str, None | str] = None) -> T:
         assert self._session
         # fixme(frans): check for Authentication required
-        url = f"{urljoin(self.url, request)}?{'&'.join(f'{key}={value}' for key, value in (params or {}).items() if value is not None)}"
-        log().debug("GET %s", url)
+        args_str = "&".join(
+            f"{key}={value}" for key, value in (params or {}).items() if value is not None
+        )
+        url = f"{urljoin(self.url, request)}?{args_str}"
+        log().debug("GET %s", f"{request}?{args_str}")  # shorter log message
         async with self._session.get(url, raise_for_status=True) as response:
             return await self._parse_response(response)
 
@@ -512,6 +515,7 @@ class CodeOwnersClient:
             f"/branches/{quote(branch or self._default_branch, safe='')}"
             f"/code_owners/{quote(file_path, safe='')}"
         )
+        log().debug("raw owners data: %s", repr(raw_data))
 
         return [await augmented_owner(owner) for owner in raw_data["code_owners"]]
 
@@ -566,8 +570,11 @@ class CodeOwnersClient:
             for file_path in await self.all_code_owners_config_files(branch=used_branch)
             if file_path.endswith("/OWNERS")
         ]
-        expected_reference = (
-            f"file:/{self.component_root_directory}{component_name}/OWNERS_DEFINITION"
+        owners_definition_path = (
+            f"{self.component_root_directory}{component_name}/OWNERS_DEFINITION"
+        )
+        await self.gerrit_client.repo_file_content(
+            owners_definition_path, self.project, branch=used_branch
         )
         return sorted(
             [
@@ -580,7 +587,8 @@ class CodeOwnersClient:
                         )
                     )
                 )
-                if expected_reference in content  # fixme(frans): allow for file-only syntax
+                if f"file:/{owners_definition_path}"
+                in content  # fixme(frans): allow for file-only syntax
                 # Extract the directory path (remove /OWNERS from the end)
                 if (directory_path := owners_file.rstrip("/OWNERS"))
             ]
@@ -604,7 +612,7 @@ class CodeOwnersClient:
         owners_files = [
             file_path
             for file_path in await self.all_code_owners_config_files(branch=used_branch)
-            if file_path.endswith("/OWNERS")
+            if file_path.endswith("/OWNERS")  # fixme(frans): should be true for all entries!
         ]
 
         # Find the most specific OWNERS file that applies to this path
@@ -745,7 +753,7 @@ async def demo_fetch_open_reviews() -> None:
             # print(yaml.dump(change))
 
 
-async def demo_show_code_ownwers_info() -> None:
+async def demo_show_code_owners_info() -> None:
     """Example: use some of the Gerrit API wrappers"""
     username, password = netrc_credentials(GERRIT_URL)
 
@@ -777,5 +785,5 @@ if __name__ == "__main__":
 
     DEFAULT_BRANCH = "master"
 
-    asyncio.run(demo_show_code_ownwers_info())
+    asyncio.run(demo_show_code_owners_info())
     asyncio.run(demo_fetch_open_reviews())

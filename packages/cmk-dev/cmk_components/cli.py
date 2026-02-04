@@ -16,39 +16,55 @@
 # - what files am I responsible for?
 # - check OWNERS files with per-file only for `set noparent`
 # - check for redundant (nested) information
+# - consistency checks:
+#   - components in OWNERS files match components in component_owners/
+#   - safe names consistent with display names
+
+# Fix this before next release:
+# - consequent naming (owners, leads, members)
+# - text, json or human suitable output
 
 import asyncio
+import json
 import logging
+import sys
+import time
 from argparse import ArgumentParser
 from argparse import Namespace as Args
-from contextlib import suppress
+from collections.abc import Sequence
+from contextlib import ExitStack, suppress
+from itertools import count
+from pathlib import Path
 from typing import ClassVar, ParamSpec
 
+import vcr  # type: ignore[import-untyped]
 import yaml
 from rich import print as rich_print
 from rich import traceback
-from textual import work
+from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding
+from textual.events import Click, Key
 from textual.suggester import SuggestFromList
-from textual.widgets import Header, Input, Tree
+from textual.widgets import Header, Input, Label, Tree
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
-from trickkiste.misc import process_output
+from trickkiste.misc import awatch_duration, process_output
 
 from .gerrit_utils.client import (
     CodeOwnersClient,
+    Component,
     GerritClient,
     apply_code_owner_cli_args,
     with_gerrit_client,
 )
 
+__version__ = "0.1.1"
+
 ArgumentsP = ParamSpec("ArgumentsP")
 
-__version__ = "0.1.0"
 
-
-def parse_arguments() -> Args:
+def parse_arguments(args: Sequence[str]) -> Args:
     """parse command line arguments and return argument object"""
 
     parser = ArgumentParser(
@@ -57,8 +73,14 @@ def parse_arguments() -> Args:
     )
 
     apply_common_logging_cli_args(parser)
-    # apply_common_gerrit_cli_args(parser)
+    # apply_common_gerrit_cli_args(parser)  # fixme(frans): either unify or consequent implementation
     apply_code_owner_cli_args(parser)
+
+    parser.add_argument(
+        "--cache-file",
+        type=Path,
+        help="Store retrieved information in a local cache file (YAML)",
+    )
 
     parser.set_defaults(func=_fn_tui)
 
@@ -67,46 +89,79 @@ def parse_arguments() -> Args:
     parser_tui = subparsers.add_parser("tui", help="Start a TUI (default)")
     parser_tui.set_defaults(func=_fn_tui)
 
-    parser_list = subparsers.add_parser("list", aliases=["ls"], help="List components")
-    parser_list.set_defaults(func=_fn_list)
-    parser_list.add_argument("-v", "--verbose", action="store_true")
+    def add_common_args(parser: ArgumentParser) -> None:
+        parser.add_argument("-v", "--verbose", action="store_true")
+        parser.add_argument(
+            "--mode",
+            type=str,
+            choices=["rich", "json", "script"],
+            default="rich" if sys.stdout.isatty() else "script",
+            help="Output mode",
+        )
 
+    # ls / list
+    parser_list = subparsers.add_parser(
+        "list",
+        aliases=["ls"],
+        help="List components",
+    )
+    parser_list.set_defaults(func=_fn_list)
+    add_common_args(parser_list)
+
+    # members
     parser_component_owners_and_members = subparsers.add_parser(
         "members",
-        help="[COMPONENT ..] Show owners and members for COMPONENT*",
+        help="[COMPONENT ..] Show members of COMPONENT*",
     )
     parser_component_owners_and_members.set_defaults(func=_fn_component_owners_and_members)
     parser_component_owners_and_members.add_argument(
         "entities", type=str, nargs="*", metavar="COMPONENT"
     )
+    add_common_args(parser_component_owners_and_members)
 
+    # paths
     parser_component_paths = subparsers.add_parser(
-        "component-paths", help="[COMPONENT ..] Show paths for COMPONENT*"
+        "paths",
+        help="[COMPONENT ..] Show code-location paths of COMPONENT*",
     )
     parser_component_paths.set_defaults(func=_fn_component_paths)
     parser_component_paths.add_argument("entities", type=str, nargs="+", metavar="COMPONENT")
+    add_common_args(parser_component_paths)
 
+    # owners
     parser_owners_for = subparsers.add_parser(
-        "owners-for", aliases=[], help="[PATH ..] Show component for PATH*"
+        "owners",
+        aliases=[],
+        help="[PATH ..] Show code owners for PATH*",
     )
     parser_owners_for.set_defaults(func=_fn_owners_for)
     parser_owners_for.add_argument("entities", type=str, nargs="+", metavar="PATH")
+    add_common_args(parser_owners_for)
 
+    # component
     parser_component_for_path = subparsers.add_parser(
-        "component-for", aliases=[], help="[PATH ..] Show component for PATH*"
+        "component",
+        aliases=[],
+        help="[PATH ..] Show component for PATH*",
     )
     parser_component_for_path.set_defaults(func=_fn_component_for_path)
     parser_component_for_path.add_argument("entities", type=str, nargs="+", metavar="PATH")
+    add_common_args(parser_component_for_path)
 
+    # config-files
     parser_all_code_owners_config_files = subparsers.add_parser(
-        "config-files", aliases=[], help="List all owners config files"
+        "config-files",
+        aliases=[],
+        help="List all owners config files",
     )
     parser_all_code_owners_config_files.set_defaults(func=_fn_all_code_owners_config_files)
+    add_common_args(parser_all_code_owners_config_files)
 
-    # These have no help text -> don't show up (intentionally)
+    # These have no help text -> don't show up in console help text (intentionally)
 
     parser_project_config = subparsers.add_parser("project-config")
     parser_project_config.set_defaults(func=_fn_project_config)
+    add_common_args(parser_project_config)
 
     # restricted access
     parser_check_config = subparsers.add_parser("check-config")
@@ -116,7 +171,18 @@ def parse_arguments() -> Args:
     parser_stuff = subparsers.add_parser("stuff")
     parser_stuff.set_defaults(func=_fn_stuff)
 
-    return parser.parse_args()
+    return parser.parse_args(args)
+
+
+class FatalError(RuntimeError):
+    """Fatal error during execution"""
+
+
+class GerritObjectsEncoder(json.JSONEncoder):
+    def default(self, obj: object) -> object:
+        if isinstance(obj, Component):
+            return obj.model_dump()
+        return super().default(obj)
 
 
 @with_gerrit_client
@@ -125,33 +191,42 @@ async def _fn_list(
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
-    for name, details in (await owners_client.all_components_info()).items():
-        rich_print(  # fixme(frans): cleanup
-            f"[default][bold cyan]{(details.description or '').split('\n')[0]}[/] / ({name})[/]"
-            if cli_args.verbose
-            else name
-        )
-        if cli_args.verbose:
-            for member in (details.component_owner_email, *(details.code_owners_email or [])):
-                rich_print(f" - {member}")
+    """Do what a 'list' command is expected to do without further information.
+    Currently: List all components known to the code-owners plugin
+    """
+    # fixme(frans): this is slow and we don't need all infos here
+    component_info = await owners_client.all_components_info()
+
+    if cli_args.mode == "json":
+        json.dump(list(component_info.keys()), sys.stdout, cls=GerritObjectsEncoder, indent=2)
+    elif cli_args.mode == "script":
+        sys.stdout.write("\n".join(component_info.keys()))
+    else:  # rich
+        for name, details in component_info.items():
+            rich_print(  # fixme(frans): cleanup
+                f"[default][bold cyan]{name}[/] / {(details.description or '').split('\n')[0].strip(' -')}[/]"
+            )
 
 
+# fixme(frans): remove?
 @with_gerrit_client
 async def _fn_all_components_info(
-    cli_args: Args,  # noqa: ARG001 Unused function argument
+    cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
-    rich_print(yaml.dump(await owners_client.all_components_info()))
-
-
-@with_gerrit_client
-async def _fn_project_config(
-    cli_args: Args,  # noqa: ARG001 Unused function argument
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
-    owners_client: CodeOwnersClient,
-) -> None:
-    rich_print(await owners_client.project_config())
+    component_info = await owners_client.all_components_info()
+    if cli_args.mode == "json":
+        json.dump(component_info, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+    elif cli_args.mode == "script":
+        sys.stdout.write(yaml.dump(component_info))
+    else:  # rich
+        for name, details in component_info.items():
+            rich_print(  # fixme(frans): cleanup
+                f"[default][bold cyan]{name}[/] / {(details.description or '').split('\n')[0].strip(' -')}[/]"
+            )
+            for member in (details.component_owner_email, *(details.code_owners_email or [])):
+                rich_print(f" - {member}")
 
 
 @with_gerrit_client
@@ -160,11 +235,185 @@ async def _fn_component_owners_and_members(
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
-    if not cli_args.entities:
-        rich_print(yaml.dump(await owners_client.all_components_info()))
-        return
-    for entity in cli_args.entities:
-        rich_print(await owners_client.component_info(entity))
+    """`members` command implementation"""
+    if cli_args.entities:
+        try:
+            component_info = {
+                component_id: {"owners_emails": owners_emails, "meta_info": meta_info}
+                for component_id in map(Component.component_id_from, cli_args.entities)
+                for (owners_emails, meta_info) in (
+                    await owners_client.component_info(component_id),
+                )
+            }
+        except FileNotFoundError as exc:
+            raise FatalError(
+                f"Could not gather component info for {cli_args.entities}: {exc}"
+            ) from exc
+
+        if cli_args.mode == "json":
+            json.dump(component_info, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+        elif cli_args.mode == "script":
+            yaml.dump(component_info, sys.stdout, indent=2)
+        else:  # rich
+            # for component_id, details in component_info.items():
+            rich_print(yaml.dump(component_info))
+    else:
+        # fixme(frans): this is slow and we don't need all infos here
+        all_component_info = await owners_client.all_components_info()
+        if cli_args.mode == "json":
+            json.dump(all_component_info, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+        elif cli_args.mode == "script":
+            sys.stdout.write(yaml.dump(all_component_info))
+        else:  # rich
+            for name, details in all_component_info.items():
+                rich_print(  # fixme(frans): cleanup
+                    f"[default][bold cyan]{name}[/] / {(details.description or '').split('\n')[0].strip(' -')}[/]"
+                )
+                for member in (details.component_owner_email, *(details.code_owners_email or [])):
+                    rich_print(f" - {member}")
+
+
+@with_gerrit_client
+async def _fn_component_for_path(
+    cli_args: Args,
+    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
+    owners_client: CodeOwnersClient,
+) -> None:
+    # fixme(frans): this is a hacky way to test if the given paths actually exist
+    try:
+        _path_types = {path: await path_type(path, owners_client) for path in cli_args.entities}
+    except FileNotFoundError as exc:
+        raise FatalError(str(exc)) from exc
+
+    component_for_path = {
+        entity: await owners_client.component_for_path(entity) for entity in cli_args.entities
+    }
+    if cli_args.mode == "json":
+        json.dump(component_for_path, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+    elif cli_args.mode == "script":
+        yaml.dump(component_for_path, sys.stdout, indent=2)
+    else:  # rich
+        for entity in cli_args.entities:
+            rich_print(f"[bold]{await owners_client.component_for_path(entity)}[/]")
+
+
+@with_gerrit_client
+async def _fn_component_paths(
+    cli_args: Args,
+    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
+    owners_client: CodeOwnersClient,
+) -> None:
+
+    try:
+        code_locations = {
+            component: await owners_client.code_locations(component)
+            for component in cli_args.entities
+        }
+    except FileNotFoundError as exc:
+        raise FatalError(f"Could not gather component info for {cli_args.entities}: {exc}") from exc
+    if cli_args.mode == "json":
+        json.dump(code_locations, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+    elif cli_args.mode == "script":
+        yaml.dump(code_locations, sys.stdout, indent=2)
+    else:  # rich
+        for component, paths in code_locations.items():
+            for path in paths:
+                rich_print(f"{component} [bold]{path}[/]")
+
+
+async def path_type(path: str, owners_client: CodeOwnersClient) -> str:
+    """Determine the type of a given path."""
+    from aiohttp import ClientResponseError  # noqa: PLC0415
+
+    try:
+        await owners_client.gerrit_client.repo_file_content(
+            path,
+            owners_client.project,
+            owners_client._default_branch,  # noqa: SLF001
+        )
+    except ClientResponseError:
+        return "path"
+    return "file"
+
+
+@with_gerrit_client
+async def _fn_owners_for(
+    cli_args: Args,
+    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
+    owners_client: CodeOwnersClient,
+) -> None:
+    """Returns the owners for the given paths."""
+
+    # fixme(frans): this is a hacky way to test if the given paths actually exist
+    try:
+        _path_types = {path: await path_type(path, owners_client) for path in cli_args.entities}
+    except FileNotFoundError as exc:
+        raise FatalError(str(exc)) from exc
+
+    # this doesn't preserve order, which we need to determine the 'component lead'
+    # .. we'll have to find a better way to do this
+    # owners = {path: await owners_client.owners_for(path) for path in cli_args.entities}
+
+    # instead we use a slow (and error-prone) but order-preserving way to retrieve the owners
+    owners = {}
+    for path in cli_args.entities:
+        if not (component_id := await owners_client.component_for_path(path, cli_args.branch)):
+            rich_print(f"[red]Could not resolve path to a component: {path}", file=sys.stderr)
+            continue
+        try:
+            owners[path] = component_id, *(await owners_client.component_info(component_id))
+        except FileNotFoundError:
+            # This can happen if the OWNERS file references a component_owners file
+            # that doesn't exist
+            rich_print(
+                f"[red]The relevant OWNERS references a file that does not exist, skipping: {path}",
+                file=sys.stderr,
+            )
+            continue
+
+    if cli_args.mode == "json":
+        json.dump(owners, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+    elif cli_args.mode == "script":
+        yaml.dump(owners, sys.stdout, indent=2)
+    else:  # rich
+        for path, (_component_id, developers, component_meta_info) in owners.items():
+            display_name = (component_meta_info or {}).get("display_name")
+            rich_print(f"[bold]- {path}: [yellow]{display_name}[/]")
+            for i, developer in enumerate(developers):
+                rich_print(f"  * [bold cyan]{developer}[/][italic]{' (Lead)' if i == 0 else ''}[/]")
+
+
+@with_gerrit_client
+async def _fn_all_code_owners_config_files(
+    cli_args: Args, gerrit_client: GerritClient, owners_client: CodeOwnersClient
+) -> None:
+    owners_files = await owners_client.all_code_owners_config_files()
+    if cli_args.mode == "json":
+        json.dump(owners_files, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+    elif cli_args.mode == "script":
+        yaml.dump(owners_files, sys.stdout, indent=2)
+    else:  # rich
+        for owners_file in owners_files:
+            owners_file_content = await gerrit_client.repo_file_content(
+                owners_file, cli_args.project_name, cli_args.branch
+            )
+            rich_print(owners_file, len(owners_file_content))
+
+
+@with_gerrit_client
+async def _fn_project_config(
+    cli_args: Args,
+    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
+    owners_client: CodeOwnersClient,
+) -> None:
+    """Display the project configuration related to code-owners"""
+    project_config = await owners_client.project_config()
+    if cli_args.mode == "json":
+        json.dump(project_config, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+    elif cli_args.mode == "script":
+        sys.stdout.write(yaml.dump(project_config))
+    else:  # rich
+        rich_print(yaml.dump(project_config))
 
 
 @with_gerrit_client
@@ -174,49 +423,6 @@ async def _fn_check_config(
     owners_client: CodeOwnersClient,
 ) -> None:
     await owners_client.check_config()
-
-
-@with_gerrit_client
-async def _fn_all_code_owners_config_files(
-    cli_args: Args, gerrit_client: GerritClient, owners_client: CodeOwnersClient
-) -> None:
-    for owners_file in await owners_client.all_code_owners_config_files():
-        owners_file_content = await gerrit_client.repo_file_content(
-            owners_file, cli_args.project_name, cli_args.branch
-        )
-        rich_print(owners_file, len(owners_file_content))
-
-
-@with_gerrit_client
-async def _fn_component_for_path(
-    cli_args: Args,
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
-    owners_client: CodeOwnersClient,
-) -> None:
-    for entity in cli_args.entities:
-        rich_print(f"[bold]{await owners_client.component_for_path(entity)}[/]")
-
-
-@with_gerrit_client
-async def _fn_component_paths(
-    cli_args: Args,
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
-    owners_client: CodeOwnersClient,
-) -> None:
-    for entity in cli_args.entities:
-        for path in await owners_client.code_locations(entity):
-            rich_print(f"[bold]{path}[/]")
-
-
-@with_gerrit_client
-async def _fn_owners_for(
-    cli_args: Args,
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
-    owners_client: CodeOwnersClient,
-) -> None:
-    for entity in cli_args.entities:
-        for owner in await owners_client.owners_for(entity):
-            rich_print(f"[bold]{owner.get('email')}[/] (account {owner.get('account_id')})")
 
 
 @with_gerrit_client
@@ -244,6 +450,18 @@ async def _fn_stuff(
 async def _fn_tui(  # noqa: C901 - too complex
     cli_args: Args, gerrit_client: GerritClient, owners_client: CodeOwnersClient
 ) -> None:
+    class TabCompleteInput(Input):
+        """Input widget that accepts suggestions on Tab instead of right arrow."""
+
+        async def _on_key(self, event: Key) -> None:
+            if event.key == "tab" and self._suggestion:
+                self.value = self._suggestion
+                self.cursor_position = len(self.value)
+                event.prevent_default()
+                event.stop()
+            else:
+                await super()._on_key(event)
+
     class CmkComponents(TuiBaseApp):
         CSS = """
           Header {text-style: bold;}
@@ -253,6 +471,12 @@ async def _fn_tui(  # noqa: C901 - too complex
             color: $success-darken-1;
           }
           #app_log {height: 8;}
+          #error-label {
+            border: solid black;
+            background: red;
+            color: white;
+            width: 100%;
+          }
         """
         BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
             Binding("ctrl+x", "app.quit", "Quit", show=True),
@@ -265,15 +489,15 @@ async def _fn_tui(  # noqa: C901 - too complex
             owners_client: CodeOwnersClient,
             branch: str,
         ) -> None:
-            super().__init__(logger_show_name=False)
-            self.set_log_levels(cli_args.log_level, ("trickkiste", "INFO"))
+            super().__init__(
+                logger_show_funcname=False, logger_show_tid=True, logger_show_name=True
+            )
+            self.set_log_levels(cli_args.log_level, ("trickkiste", cli_args.log_level))
             self.title = "CMK Components"
             self.main_tree_widget: Tree[None] = Tree("CmkComponents")
             self.main_tree_widget.show_root = False
             self.result_tree_node = self.main_tree_widget.root.add(
-                "[bold spring_green1]Search results[/] [white][/]",
-                expand=True,
-                allow_expand=False,
+                "search results", expand=True, allow_expand=False
             )
             self.component_tree_node = self.main_tree_widget.root.add(
                 "[bold spring_green1]Components[/] [white](press 'u' to force update)[/]",
@@ -293,16 +517,46 @@ async def _fn_tui(  # noqa: C901 - too complex
             self.gerrit_client = gerrit_client
             self.owners_client = owners_client
             self.branch = branch
+            self.ongoing_tasks: set[str] = set()
 
         def compose(self) -> ComposeResult:
             """Set up the UI"""
             yield Header(show_clock=True, id="header")
-            self.input = Input(placeholder="Type a path", id="dictionary-search")
+            self.error_label = Label(id="error-label")
+            self.error_label.display = False
+            self.input = TabCompleteInput(placeholder="path or component", id="dictionary-search")
+            yield self.error_label
             yield self.input
             yield self.main_tree_widget
             yield from super().compose()
 
+        @awatch_duration
         async def initialize(self) -> None:
+            try:
+                self.lookup()
+                self.maintain_statusbar()
+                self.action_populate_tree()
+                self.populate_auto_completion_dict()
+            except Exception as exc:  # noqa: BLE001
+                self.error_label.update(f"[black]Error during initialization: {exc}[/]")
+                self.error_label.display = True
+
+        @work(exit_on_error=True)
+        @awatch_duration
+        async def action_populate_tree(self) -> None:
+            self.ongoing_tasks.add("query Gerrit components")
+            log().info("query components to populate tree with")
+            self.component_tree_node.remove_children()
+            await asyncio.sleep(0.1)
+            for component in await owners_client.all_components_info():
+                self.component_tree_node.add_leaf(f"[bold cyan]{component}[/]")
+                await asyncio.sleep(1.1)
+            self.ongoing_tasks.remove("query Gerrit components")
+
+        @work(exit_on_error=True)
+        async def populate_auto_completion_dict(self) -> None:
+            self.ongoing_tasks.add("init auto completion")
+            await asyncio.sleep(0.1)
             log().info("initialize auto completion with files and components")
             all_paths = list(
                 set(
@@ -323,64 +577,74 @@ async def _fn_tui(  # noqa: C901 - too complex
             self.input.suggester = SuggestFromList(
                 sorted(all_paths + all_components), case_sensitive=False
             )
-            self.maintain_statusbar()
-            self.action_populate_tree()
+            self.ongoing_tasks.remove("init auto completion")
 
-        @work(exit_on_error=True)
+        @on(Click, "#error-label")
+        def handle_error_label_click(self, _event: Click) -> None:
+            self.exit()
+
+        @awatch_duration
         async def on_input_changed(self, message: Input.Changed) -> None:
-            if message.value:
-                self.lookup(message.value)
-            else:
-                self.result_tree_node.remove_children()
+            self.lookup(message.value)
 
-        @work(exclusive=True)
-        async def lookup(self, phrase: str) -> None:
+        @work(group="search", exclusive=True)
+        @awatch_duration
+        async def lookup(self, phrase: str = "") -> None:
             self.result_tree_node.remove_children()
-            for o in sorted(await owners_client.owners_for(phrase), key=str):
-                self.result_tree_node.add_leaf(f"[cyan]{o.get('email')}[/]")
-
-        @work(exit_on_error=True)
-        async def action_populate_tree(self) -> None:
-            self.component_tree_node.remove_children()
-            for component in await owners_client.all_components_info():
-                self.component_tree_node.add_leaf(f"[bold cyan]{component}[/]")
+            if not phrase:
+                self.result_tree_node.label = "[italic]no search phrase given[/]"
+                return
+            self.result_tree_node.label = "[italic]searching...[/]"
+            if not (result := sorted(await owners_client.owners_for(phrase), key=str)):
+                self.result_tree_node.label = f"no results for '{phrase}'"
+                return
+            self.result_tree_node.label = (
+                f"[bold spring_green1]Search results for [/]'{phrase}'[white][/]:"
+            )
+            for element in result:
+                self.result_tree_node.add_leaf(f"[cyan]{element.get('email')}[/]")
 
         @work(exit_on_error=True)
         async def maintain_statusbar(self) -> None:
             """Status bar stub (to avoid 'nonsense' status)"""
-            while True:
-                self.update_status_bar(
-                    f"{len(asyncio.all_tasks())} async tasks │ CmkComponents v{__version__}"
-                )
-                await asyncio.sleep(3)
+            for i in count():
+                if (i % 10 == 0) or self.ongoing_tasks:
+                    always = (
+                        f"{len(asyncio.all_tasks())} async tasks │ CmkComponents v{__version__}"
+                    )
+                    progress = (f"{'⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[i % 10]} [blue]{t}[/]" for t in self.ongoing_tasks)
+                    self.update_status_bar(" │ ".join((always, *progress)))
+                await asyncio.sleep(0.3)
 
     await CmkComponents(gerrit_client, owners_client, cli_args.branch).run_async()
 
 
-def main() -> None:
+def main(args: None | Sequence[str] = None) -> int:
     """See main docstring"""
-    if False:
-        for e in sorted(
-            set(
-                filter(
-                    bool,
-                    (
-                        c
-                        for a in map(str.strip, process_output("git ls-files").split("\n"))
-                        for b in (a, a.rsplit("/", maxsplit=1)[0])
-                        for c in (b, f"/{b}")
-                    ),
-                )
-            )
-        ):
-            print(e)
-        return
     traceback.install()
-    cli_args = parse_arguments()
+    cli_args = parse_arguments(args or sys.argv[1:])
+
+    t1 = time.time()
+
+    with ExitStack() as context:
+        if cli_args.cache_file:
+            context.enter_context(vcr.use_cassette(cli_args.cache_file, record_mode="new_episodes"))
+
+        if cli_args.func != _fn_tui:
+            setup_logging(log(), level=cli_args.log_level, show_name=20, show_funcname=30)
+            logging.getLogger("vcr.matchers").setLevel(logging.WARNING)
+
+        with suppress(KeyboardInterrupt):
+            log().debug("run %r", cli_args.func.__name__)
+            try:
+                asyncio.run(cli_args.func(cli_args))
+            except FatalError as exc:
+                rich_print(f"ERROR: {exc}", file=sys.stderr)
+                return 1
+
     if cli_args.func != _fn_tui:
-        setup_logging(log(), level=cli_args.log_level)
-    with suppress(KeyboardInterrupt):
-        asyncio.run(cli_args.func(cli_args))
+        log().debug("took %.2fms", (time.time() - t1) * 1000)
+    return 0
 
 
 def log() -> logging.Logger:
@@ -389,4 +653,4 @@ def log() -> logging.Logger:
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

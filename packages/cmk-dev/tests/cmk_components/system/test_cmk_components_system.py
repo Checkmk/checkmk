@@ -14,14 +14,23 @@ from cwz.cmk_components import main
 @pytest.mark.parametrize(
     ("sub_command", "entities_variations"),
     [
-        ("list", (([], 0),)),
-        ("config-files", (([], 0),)),
-        ("project-config", (([], 0),)),
+        (
+            "list",
+            (([], 0),),
+        ),
+        (
+            "config-files",
+            (([], 0),),
+        ),
+        (
+            "config",
+            (([], 0),),
+        ),
         (
             "paths",
             (
                 (["invalid_component"], 1),
-                (["ai_tools"], 0),
+                (["ai_dev_tools"], 0),
                 (["vue_framework", "plugins_oracle"], 0),
             ),
         ),
@@ -45,7 +54,7 @@ from cwz.cmk_components import main
             (
                 (["invalid_path"], 1),
                 (["packages/cmk-mkp-tool"], 0),
-                (["cmk/base/legacy_checks", "cmk/plugins"], 0),
+                (["cmk/legacy_checks", "cmk/plugins"], 0),
             ),
         ),
     ],
@@ -61,7 +70,7 @@ def test_main(
             filter(
                 bool,
                 [
-                    "--cache-file=cmk-components-test-cache.yaml",
+                    # "--cache-file=cmk-components-test-cache.yaml",
                     sub_command,
                     mode,
                     *entities,

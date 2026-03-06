@@ -231,12 +231,14 @@ async def _fn_all_components_info(
 
 
 @with_gerrit_client
-async def _fn_component_owners_and_members(
+async def _fn_component_owners_and_members(  # noqa: C901,PLR0912
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
     """`members` command implementation"""
+    # fixme(frans): this whole function is a mess due to the underlying API not being typed
+    #               just ignore it for now, please
     if cli_args.entities:
         try:
             component_info = {
@@ -256,8 +258,13 @@ async def _fn_component_owners_and_members(
         elif cli_args.mode == "script":
             yaml.dump(component_info, sys.stdout, indent=2)
         else:  # rich
-            # for component_id, details in component_info.items():
-            rich_print(yaml.dump(component_info))
+            for component_id, component_details1 in component_info.items():
+                description = (
+                    str(component_details1.get("description") or "").split("\n")[0].strip(" -")
+                )
+                rich_print(f"[default][bold cyan]{component_id}[/] / {description}[/]")
+                for member_mail in component_details1.get("owners_emails") or []:
+                    rich_print(f" - {member_mail}")
     else:
         # fixme(frans): this is slow and we don't need all infos here
         all_component_info = await owners_client.all_components_info()
@@ -266,9 +273,9 @@ async def _fn_component_owners_and_members(
         elif cli_args.mode == "script":
             sys.stdout.write(yaml.dump(all_component_info))
         else:  # rich
-            for name, details in all_component_info.items():
-                rich_print(  # fixme(frans): cleanup
-                    f"[default][bold cyan]{name}[/] / {(details.description or '').split('\n')[0].strip(' -')}[/]"
+            for component_id, details in all_component_info.items():
+                rich_print(
+                    f"[default][bold cyan]{component_id}[/] / {(details.description or '').split('\n')[0].strip(' -')}[/]"
                 )
                 for member in (details.component_owner_email, *(details.code_owners_email or [])):
                     rich_print(f" - {member}")

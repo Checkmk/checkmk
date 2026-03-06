@@ -159,9 +159,10 @@ def parse_arguments(args: Sequence[str]) -> Args:
 
     # These have no help text -> don't show up in console help text (intentionally)
 
-    parser_project_config = subparsers.add_parser("project-config")
-    parser_project_config.set_defaults(func=_fn_project_config)
-    add_common_args(parser_project_config)
+    parser_config = subparsers.add_parser("config")
+    parser_config.set_defaults(func=_fn_config)
+    add_common_args(parser_config)
+    parser_config.add_argument("entities", type=str, nargs="*", metavar="PATH")
 
     # restricted access
     parser_check_config = subparsers.add_parser("check-config")
@@ -401,19 +402,23 @@ async def _fn_all_code_owners_config_files(
 
 
 @with_gerrit_client
-async def _fn_project_config(
+async def _fn_config(
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
     """Display the project configuration related to code-owners"""
-    project_config = await owners_client.project_config()
-    if cli_args.mode == "json":
-        json.dump(project_config, sys.stdout, cls=GerritObjectsEncoder, indent=2)
-    elif cli_args.mode == "script":
-        sys.stdout.write(yaml.dump(project_config))
-    else:  # rich
-        rich_print(yaml.dump(project_config))
+    if cli_args.entities:
+        path_config = {path: await owners_client.config_for(path) for path in cli_args.entities}
+        sys.stdout.write(yaml.dump(path_config))
+    else:
+        project_config = await owners_client.project_config()
+        if cli_args.mode == "json":
+            json.dump(project_config, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+        elif cli_args.mode == "script":
+            sys.stdout.write(yaml.dump(project_config))
+        else:  # rich
+            rich_print(yaml.dump(project_config))
 
 
 @with_gerrit_client

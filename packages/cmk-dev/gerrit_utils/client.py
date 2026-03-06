@@ -44,6 +44,7 @@ ReturnT = TypeVar("ReturnT")
 DEFAULT_GERRIT_URL = "https://review.lan.tribe29.com"
 DEFAULT_BRANCH = "master"
 DEFAULT_PROJECT_NAME = "check_mk"
+USE_GERRIT_FALLBACK = False
 
 
 def log() -> logging.Logger:
@@ -372,12 +373,28 @@ class CodeOwnersClient:
             List of file paths that are code owners configuration files
         """
         if (used_branch := branch or self._default_branch) not in self._cached_config_files:
-            log().debug("fetch OWNERS files..")
-            self._cached_config_files[used_branch] = await self.gerrit_client._get(  # noqa: SLF001
-                f"a/projects/{quote(self.project, safe='')}"
-                f"/branches/{quote(used_branch, safe='')}"
-                f"/code_owners.config_files/"
-            )
+            if USE_GERRIT_FALLBACK:
+                log().warning("fetch OWNERS files via gitiles API..")
+                entries: list[dict[str, str]] = (
+                    await self.gerrit_client._get(  # noqa: SLF001
+                        f"a/plugins/gitiles/{quote(self.project, safe='')}"
+                        f"/+/refs/heads/{quote(used_branch, safe='')}/",
+                        params={"format": "JSON", "recursive": "1", "long": "1"},
+                    )
+                ).get("entries", [])
+                self._cached_config_files[used_branch] = [
+                    f"/{entry['name']}"
+                    for entry in entries
+                    if entry["type"] == "blob"
+                    if entry["name"].endswith("OWNERS")
+                ]
+            else:
+                log().debug("fetch OWNERS files..")
+                self._cached_config_files[used_branch] = await self.gerrit_client._get(  # noqa: SLF001
+                    f"a/projects/{quote(self.project, safe='')}"
+                    f"/branches/{quote(used_branch, safe='')}"
+                    f"/code_owners.config_files/"
+                )
         return self._cached_config_files[used_branch]
 
     def _component_names_from(self, config_files: Iterable[str]) -> Sequence[str]:

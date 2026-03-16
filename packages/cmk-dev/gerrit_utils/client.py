@@ -210,6 +210,14 @@ class GerritClient:
     def username(self) -> str:
         return self._username
 
+    async def commit_id(self, project: str, branch: str) -> str:
+        """Returns branch tip commit id of provided @project and @branch"""
+        return (
+            await self.get(
+                f"a/projects/{quote(project, safe='')}/branches/{quote(branch, safe='')}"
+            )
+        )["revision"]
+
     async def repo_file_content(self, file_path: str, project: str, branch: str) -> str:
         """Get the content of a file from Gerrit.
 
@@ -238,6 +246,17 @@ class GerritClient:
                 raw_response
             ).decode("utf-8")
         return self._cached_file_contents[file_path, project, branch]
+
+    async def list_files(self, project: str, branch: str) -> Sequence[str]:
+        """Returns list of files on given @project and @branch"""
+        entries: list[dict[str, str]] = (
+            await self.get(
+                f"a/plugins/gitiles/{quote(project, safe='')}"
+                f"/+/refs/heads/{quote(branch, safe='')}/",
+                params={"format": "JSON", "recursive": "1", "long": "1"},
+            )
+        ).get("entries", [])
+        return [f"/{entry['name']}" for entry in entries if entry["type"] == "blob"]
 
     async def change_reviewers(self, change: GerritChange) -> Iterable[GerritReviewer]:
         raw_reviewers: Json[dict[str, Any]] = await self.get(f"a/changes/{change.number}/reviewers")
@@ -373,18 +392,10 @@ class CodeOwnersClient:
         if (used_branch := branch or self._default_branch) not in self._cached_config_files:
             if USE_GERRIT_FALLBACK:
                 log().warning("fetch OWNERS files via gitiles API..")
-                entries: list[dict[str, str]] = (
-                    await self.gerrit_client.get(
-                        f"a/plugins/gitiles/{quote(self.project, safe='')}"
-                        f"/+/refs/heads/{quote(used_branch, safe='')}/",
-                        params={"format": "JSON", "recursive": "1", "long": "1"},
-                    )
-                ).get("entries", [])
                 self._cached_config_files[used_branch] = [
-                    f"/{entry['name']}"
-                    for entry in entries
-                    if entry["type"] == "blob"
-                    if entry["name"].endswith("OWNERS")
+                    path
+                    for path in (await self.gerrit_client.list_files(self.project, used_branch))
+                    if path.endswith("OWNERS")
                 ]
             else:
                 log().debug("fetch OWNERS files..")
@@ -581,11 +592,7 @@ class CodeOwnersClient:
             List of directory paths that belong to the component
         """
         used_branch = branch or self._default_branch
-        owners_files = [
-            file_path
-            for file_path in await self.all_code_owners_config_files(branch=used_branch)
-            if file_path.endswith("/OWNERS")
-        ]
+        owners_files = await self.all_code_owners_config_files(branch=used_branch)
         owners_definition_path = (
             f"{self.component_root_directory}{component_name}/OWNERS_DEFINITION"
         )

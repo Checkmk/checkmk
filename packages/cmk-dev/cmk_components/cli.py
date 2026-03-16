@@ -157,6 +157,9 @@ def parse_arguments(args: Sequence[str]) -> Args:
     parser_all_code_owners_config_files.set_defaults(func=_fn_all_code_owners_config_files)
     add_common_args(parser_all_code_owners_config_files)
 
+    parser_validate_config = subparsers.add_parser("validate-config")
+    parser_validate_config.set_defaults(func=_fn_validate_config)
+
     # These have no help text -> don't show up in console help text (intentionally)
 
     parser_config = subparsers.add_parser("config")
@@ -196,7 +199,6 @@ async def _fn_list(
     Currently: List all components known to the code-owners plugin
     """
     component_info = await owners_client.all_components_info()
-
     if cli_args.mode == "json":
         json.dump(list(component_info.keys()), sys.stdout, cls=GerritObjectsEncoder, indent=2)
     elif cli_args.mode == "script":
@@ -384,6 +386,15 @@ async def _fn_config(
             sys.stdout.write(yaml.dump(project_config))
         else:  # rich
             rich_print(yaml.dump(project_config))
+
+
+@with_gerrit_client
+async def _fn_validate_config(
+    cli_args: Args,  # noqa: ARG001 Unused function argument
+    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
+    owners_client: CodeOwnersClient,
+) -> None:
+    await owners_client.validate_config()
 
 
 @with_gerrit_client

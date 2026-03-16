@@ -528,7 +528,8 @@ class CodeOwnersClient:
         raw_data: Mapping[str, Any] = await self.gerrit_client.get(
             f"a/projects/{quote(self.project, safe='')}"
             f"/branches/{quote(branch or self._default_branch, safe='')}"
-            f"/code_owners/{quote(file_path, safe='')}"
+            f"/code_owners/{quote(file_path, safe='')}",
+            params={"limit": 999},
         )
         log().debug("raw owners data: %s", repr(raw_data))
 

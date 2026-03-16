@@ -377,11 +377,10 @@ class CodeOwnersClient:
         self._project = project
         self._branch = branch
         self.component_root_directory = "component_owners/"
-        self._cached_config_files: MutableMapping[str, Sequence[str]] = {}
         self._cached: CodeOwnersClient.OwnershipInfo = CodeOwnersClient.OwnershipInfo(commit_id="")
 
     async def populate_ownership_data(self) -> Iterable[str]:  # noqa: C901 (fixme: too complex)
-        async def fetch_component_from(definition_file: str) -> str:
+        async def fetch_component_from(definition_file: str) -> Component:
             """Reads OWNERS_DEFINITION and component_info.toml"""
             if (
                 component_id := definition_file.rsplit("/", maxsplit=2)[-2]
@@ -409,12 +408,12 @@ class CodeOwnersClient:
                     description=meta_info["description"],
                     has_support_component=meta_info.get("has_support_component") or False,
                     members_required=meta_info["members_required"],
-                    code_location=[],  # fixme(frans): await self.code_locations(component_id, branch),
+                    code_location=[],
                     component_owner_email=owners_emails[0],
                     code_owners_email=owners_emails[1:],
                 )
 
-            return component_id
+            return self._cached.components[component_id]
 
         self._cached.commit_id = await self.gerrit_client.commit_id(self._project, self._branch)
 
@@ -435,7 +434,7 @@ class CodeOwnersClient:
         owners_pattern = r"^(?:per-file (.*)=)?(?:(?:file:/(.*/OWNERS_DEFINITION))|(set noparent))$"
         issues = []
         for owners_file in sorted(await self.all_code_owners_config_files()):
-            file_directory = f"{owners_file.rsplit('/', maxsplit=1)[0]}/"
+            file_directory = owners_file.rsplit("/", maxsplit=1)[0]
             content = await self.gerrit_client.repo_file_content(
                 owners_file.lstrip("/"), self._project, branch=self._branch
             )
@@ -458,13 +457,18 @@ class CodeOwnersClient:
                     )
                     continue
 
-                entry = self._cached.entries[file_directory[:-1]][per_file_path or ""]
+                entry = self._cached.entries[file_directory][per_file_path or ""]
 
                 if definition_file:
                     try:
-                        entry.components.add(await fetch_component_from(definition_file))
+                        component = await fetch_component_from(definition_file)
                     except FileNotFoundError:
                         issues.append(f"{owners_file}: file not found: {line}")
+                    entry.components.add(component.component_id)
+                    component.code_location = [
+                        *(component.code_location or []),
+                        f"{file_directory}/{per_file_path or ''}".rstrip("/"),
+                    ]
                 if noparent:
                     entry.noparent = True
 
@@ -693,19 +697,14 @@ class CodeOwnersClient:
             f"/code_owners.config/{quote(path, safe='')}"
         )
 
-    async def code_locations(self, component_name: str) -> list[str]:
+    async def code_locations(self, component_name: str) -> None | Sequence[str]:
         """List all paths that belong to a specific component.
         Args:
             component_name: Name of the component
         Returns:
             List of directory paths that belong to the component
         """
-        return [
-            f"{path}/{pattern}".rstrip("/")
-            for path, entries in self._cached.entries.items()
-            for pattern, entry in entries.items()
-            if component_name in entry.components
-        ]
+        return self._cached.components[component_name].code_location
 
     async def component_for_path(self, file_path: str) -> str | None:
         """Get the component that owns a specific file path.

@@ -302,7 +302,7 @@ async def _fn_component_paths(
         yaml.dump(code_locations, sys.stdout, indent=2)
     else:  # rich
         for component, paths in code_locations.items():
-            for path in paths:
+            for path in paths or []:
                 rich_print(f"{component} [bold]{path}[/]")
 
 

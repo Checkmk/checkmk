@@ -596,26 +596,21 @@ class CodeOwnersClient:
         Returns:
             List of file paths that are code owners configuration files
         """
-        if (used_branch := branch or self._default_branch) not in self._cached_config_files:
-            if USE_GERRIT_FALLBACK:
-                log().warning("fetch OWNERS files via gitiles API..")
-                self._cached_config_files[used_branch] = [
-                    path
-                    for path in (await self.gerrit_client.list_files(self.project, used_branch))
-                    if path.endswith("OWNERS")
-                ]
-            else:
-                log().debug("fetch OWNERS files..")
-                code_owners_config_files: Sequence[str] = await self.gerrit_client.get(
-                    f"a/projects/{quote(self.project, safe='')}"
-                    f"/branches/{quote(used_branch, safe='')}"
-                    f"/code_owners.config_files/"
-                )
-                self._cached_config_files[used_branch] = [
-                    path for path in code_owners_config_files if path.endswith("OWNERS")
-                ]
-
-        return self._cached_config_files[used_branch]
+        used_branch = branch or self._default_branch
+        if USE_GERRIT_FALLBACK:
+            log().warning("fetch OWNERS files via gitiles API..")
+            return [
+                path
+                for path in (await self.gerrit_client.list_files(self.project, used_branch))
+                if path.endswith("OWNERS")
+            ]
+        log().debug("fetch OWNERS files..")
+        code_owners_config_files: Sequence[str] = await self.gerrit_client.get(
+            f"a/projects/{quote(self.project, safe='')}"
+            f"/branches/{quote(used_branch, safe='')}"
+            f"/code_owners.config_files/"
+        )
+        return [path for path in code_owners_config_files if path.endswith("OWNERS")]
 
     def _component_names_from(self, config_files: Iterable[str]) -> Sequence[str]:
         """Parse component names from the list of code owners config files.

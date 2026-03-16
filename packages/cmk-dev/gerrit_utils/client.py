@@ -375,9 +375,9 @@ class CodeOwnersClient:
         """
         self.gerrit_client = gerrit_client
         self._project = project
+        self._branch = branch
         self.component_root_directory = "component_owners/"
         self._cached_config_files: MutableMapping[str, Sequence[str]] = {}
-        self._branch = branch
         self._cached: CodeOwnersClient.OwnershipInfo = CodeOwnersClient.OwnershipInfo(commit_id="")
 
     async def populate_ownership_data(self) -> Iterable[str]:  # noqa: C901 (fixme: too complex)
@@ -606,42 +606,6 @@ class CodeOwnersClient:
             f"/code_owners.config_files/"
         )
         return [path for path in code_owners_config_files if path.endswith("OWNERS")]
-
-    async def component_info(
-        self, component_name: str
-    ) -> tuple[Sequence[str], None | dict[str, Any]]:
-        """Get owners and members for a specific component by parsing its OWNERS_DEFINITION file.
-        Args:
-            component_name: Name of the component
-            branch: Branch name
-        Returns:
-            Dictionary with 'owners', 'members', and 'meta_info' keys
-        """
-        try:
-            meta_info = tomllib.loads(
-                await self.gerrit_client.repo_file_content(
-                    f"{self.component_root_directory}{component_name}/component_info.toml",
-                    self._project,
-                    self._branch,
-                )
-            )
-        except FileNotFoundError:
-            meta_info = None
-
-        # extract email addresses from OWNERS content, skipping empty and invalid lines,
-        # turning the first entry into the 'lead'
-        owners_emails = [
-            email_entry
-            for content_line in (
-                await self.gerrit_client.repo_file_content(
-                    f"{self.component_root_directory}{component_name}/OWNERS_DEFINITION",
-                    self._project,
-                    self._branch,
-                )
-            ).split("\n")
-            if "@" in (email_entry := content_line.split("#", 1)[0].strip())
-        ]
-        return owners_emails, meta_info
 
     async def all_components_info(self) -> Mapping[str, Component]:
         """Get comprehensive component data using the code_owners.config_files endpoint.

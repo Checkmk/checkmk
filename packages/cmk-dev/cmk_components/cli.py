@@ -424,7 +424,6 @@ async def _fn_stuff(
     rich_print(await owners_client.component_for_path("mixed_component/core_part"))
     rich_print(await owners_client.code_locations("core_component"))
     rich_print(await owners_client.owners_for("mixed_component/core_part"))
-    rich_print(await owners_client.component_info("core_component"))
 
 
 @with_gerrit_client

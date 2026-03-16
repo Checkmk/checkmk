@@ -195,7 +195,6 @@ async def _fn_list(
     """Do what a 'list' command is expected to do without further information.
     Currently: List all components known to the code-owners plugin
     """
-    # fixme(frans): this is slow and we don't need all infos here
     component_info = await owners_client.all_components_info()
 
     if cli_args.mode == "json":
@@ -231,54 +230,29 @@ async def _fn_all_components_info(
 
 
 @with_gerrit_client
-async def _fn_component_owners_and_members(  # noqa: C901,PLR0912
+async def _fn_component_owners_and_members(
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
     """`members` command implementation"""
-    # fixme(frans): this whole function is a mess due to the underlying API not being typed
-    #               just ignore it for now, please
-    if cli_args.entities:
-        try:
-            component_info = {
-                component_id: {"owners_emails": owners_emails, "meta_info": meta_info}
-                for component_id in map(Component.component_id_from, cli_args.entities)
-                for (owners_emails, meta_info) in (
-                    await owners_client.component_info(component_id),
-                )
-            }
-        except FileNotFoundError as exc:
-            raise FatalError(
-                f"Could not gather component info for {cli_args.entities}: {exc}"
-            ) from exc
 
-        if cli_args.mode == "json":
-            json.dump(component_info, sys.stdout, cls=GerritObjectsEncoder, indent=2)
-        elif cli_args.mode == "script":
-            yaml.dump(component_info, sys.stdout, indent=2)
-        else:  # rich
-            for component_id, component_details1 in component_info.items():
-                description = (
-                    str(component_details1.get("description") or "").split("\n")[0].strip(" -")
-                )
-                rich_print(f"[default][bold cyan]{component_id}[/] / {description}[/]")
-                for member_mail in component_details1.get("owners_emails") or []:
-                    rich_print(f" - {member_mail}")
-    else:
-        # fixme(frans): this is slow and we don't need all infos here
-        all_component_info = await owners_client.all_components_info()
-        if cli_args.mode == "json":
-            json.dump(all_component_info, sys.stdout, cls=GerritObjectsEncoder, indent=2)
-        elif cli_args.mode == "script":
-            sys.stdout.write(yaml.dump(all_component_info))
-        else:  # rich
-            for component_id, details in all_component_info.items():
-                rich_print(
-                    f"[default][bold cyan]{component_id}[/] / {(details.description or '').split('\n')[0].strip(' -')}[/]"
-                )
-                for member in (details.component_owner_email, *(details.code_owners_email or [])):
-                    rich_print(f" - {member}")
+    all_component_info = {
+        component_id: component
+        for component_id, component in (await owners_client.all_components_info()).items()
+        if not cli_args.entities or component_id in cli_args.entities
+    }
+    if cli_args.mode == "json":
+        json.dump(all_component_info, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+    elif cli_args.mode == "script":
+        sys.stdout.write(yaml.dump(all_component_info))
+    else:  # rich
+        for component_id, details in all_component_info.items():
+            rich_print(
+                f"[default][bold cyan]{component_id}[/] / {(details.description or '').split('\n')[0].strip(' -')}[/]"
+            )
+            for member in (details.component_owner_email, *(details.code_owners_email or [])):
+                rich_print(f" - {member}")
 
 
 @with_gerrit_client
@@ -319,6 +293,7 @@ async def _fn_component_paths(
         }
     except FileNotFoundError as exc:
         raise FatalError(f"Could not gather component info for {cli_args.entities}: {exc}") from exc
+
     if cli_args.mode == "json":
         json.dump(code_locations, sys.stdout, cls=GerritObjectsEncoder, indent=2)
     elif cli_args.mode == "script":
@@ -358,34 +333,17 @@ async def _fn_owners_for(
     except FileNotFoundError as exc:
         raise FatalError(str(exc)) from exc
 
-    # this doesn't preserve order, which we need to determine the 'component lead'
-    # .. we'll have to find a better way to do this
-    # owners = {path: await owners_client.owners_for(path) for path in cli_args.entities}
-
-    # instead we use a slow (and error-prone) but order-preserving way to retrieve the owners
-    owners = {}
-    for path in cli_args.entities:
-        if not (component_id := await owners_client.component_for_path(path, cli_args.branch)):
-            rich_print(f"[red]Could not resolve path to a component: {path}", file=sys.stderr)
-            continue
-        try:
-            owners[path] = component_id, *(await owners_client.component_info(component_id))
-        except FileNotFoundError:
-            # This can happen if the OWNERS file references a component_owners file
-            # that doesn't exist
-            rich_print(
-                f"[red]The relevant OWNERS references a file that does not exist, skipping: {path}",
-                file=sys.stderr,
-            )
-            continue
+    owners = {path: owners_client._query(path) for path in cli_args.entities}  # noqa: SLF001
 
     if cli_args.mode == "json":
         json.dump(owners, sys.stdout, cls=GerritObjectsEncoder, indent=2)
     elif cli_args.mode == "script":
         yaml.dump(owners, sys.stdout, indent=2)
     else:  # rich
-        for path, (_component_id, developers, component_meta_info) in owners.items():
-            display_name = (component_meta_info or {}).get("display_name")
+        for path, (_entry, components, developers) in owners.items():
+            # fixme(frans): currently we only support one components per path
+            component = next(iter(components))
+            display_name = (await owners_client.all_components_info())[component].display_name
             rich_print(f"[bold]- {path}: [yellow]{display_name}[/]")
             for i, developer in enumerate(developers):
                 rich_print(f"  * [bold cyan]{developer}[/][italic]{' (Lead)' if i == 0 else ''}[/]")

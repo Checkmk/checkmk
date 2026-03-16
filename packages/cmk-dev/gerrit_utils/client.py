@@ -15,9 +15,11 @@ import json
 import logging
 import netrc
 import os
+import re
 import tomllib
 from argparse import ArgumentParser
 from argparse import Namespace as Args
+from collections import defaultdict
 from collections.abc import (
     AsyncIterable,
     Callable,
@@ -27,7 +29,9 @@ from collections.abc import (
     MutableMapping,
     Sequence,
 )
+from contextlib import suppress
 from datetime import datetime
+from fnmatch import fnmatch
 from functools import wraps
 from pathlib import Path
 from typing import Any, Literal, TypeVar, cast  # fixme(frans): remove cast
@@ -36,7 +40,7 @@ from urllib.parse import quote, urljoin, urlparse
 # from aiohttp.http_exceptions import HttpBadRequest
 import aiohttp
 from aiohttp import ClientResponse
-from pydantic import BaseModel, ConfigDict, Field, Json, model_validator
+from pydantic import BaseModel, ConfigDict, Field, Json, ValidationError, model_validator
 from rich import print  # noqa: A004 Import `print` is shadowing a Python builtin
 
 ReturnT = TypeVar("ReturnT")
@@ -142,14 +146,15 @@ class GerritChange(GerritBase):
 
 
 class Component(GerritBase):
+    component_id: str
     display_name: None | str = None  # will be derived from component_id if not available
     type: Literal["Component", "System", "Process"]
     description: None | str = None
     has_support_component: bool = False
     members_required: int
     code_location: None | Sequence[str]
-    component_owner_email: None | str = None  # component owner as in Jira - is code owner, too
-    code_owners_email: None | Sequence[str] = None
+    component_owner_email: str  # component owner as in Jira - is code owner, too
+    code_owners_email: Sequence[str]
 
     @staticmethod
     def component_id_from(display_name: str) -> str:
@@ -341,6 +346,25 @@ class CodeOwnersClient:
     - [ ] POST /changes/{change-id}/revisions/{revison-id}/code_owners.check_config
     """
 
+    class Entry(GerritBase):
+        """Reflects one entry in an OWNERS file, which can be either a directory or a per-file entry."""
+
+        # note: currently we use `noparent` for validation only (we expect it to be set on all entries)
+        #       but it's not taken into account when it comes to path -> component mapping
+        noparent: bool = False
+        components: set[str] = set()
+
+    class OwnershipInfo(GerritBase):
+        """Brings together what we need to persist for caching"""
+
+        commit_id: str
+        components: MutableMapping[str, Component] = {}
+        # this maps `OWNERS-directory` -> (`per-file pattern` -> [`Component``])
+        entries: MutableMapping[str, MutableMapping[str, "CodeOwnersClient.Entry"]] = defaultdict(
+            lambda: defaultdict(CodeOwnersClient.Entry)
+        )
+        all_config_files: Sequence[str] = []
+
     def __init__(self, gerrit_client: GerritClient, project: str, default_branch: str) -> None:
         """Initialize the Gerrit Code Owners client.
 
@@ -354,6 +378,127 @@ class CodeOwnersClient:
         self.component_root_directory = "component_owners/"
         self._cached_config_files: MutableMapping[str, Sequence[str]] = {}
         self._default_branch = default_branch
+        self._cached: CodeOwnersClient.OwnershipInfo = CodeOwnersClient.OwnershipInfo(commit_id="")
+
+    async def populate_ownership_data(self) -> Iterable[str]:  # noqa: C901 (fixme: too complex)
+        async def fetch_component_from(definition_file: str) -> str:
+            """Reads OWNERS_DEFINITION and component_info.toml"""
+            if (
+                component_id := definition_file.rsplit("/", maxsplit=2)[-2]
+            ) not in self._cached.components:
+                definition_file_content = await self.gerrit_client.repo_file_content(
+                    definition_file, self.project, branch=self._default_branch
+                )
+
+                owners_emails = [
+                    line
+                    for raw in definition_file_content.splitlines()
+                    if (line := raw.split("#", 1)[0].strip())
+                ]
+                meta_info = tomllib.loads(
+                    await self.gerrit_client.repo_file_content(
+                        f"{definition_file.rsplit('/', maxsplit=1)[0]}/component_info.toml",
+                        self.project,
+                        self._default_branch,
+                    )
+                )
+                self._cached.components[component_id] = Component(
+                    component_id=component_id,
+                    display_name=meta_info.get("display_name") or None,
+                    type=meta_info["type"],
+                    description=meta_info["description"],
+                    has_support_component=meta_info.get("has_support_component") or False,
+                    members_required=meta_info["members_required"],
+                    code_location=[],  # fixme(frans): await self.code_locations(component_id, branch),
+                    component_owner_email=owners_emails[0],
+                    code_owners_email=owners_emails[1:],
+                )
+
+            return component_id
+
+        self._cached.commit_id = await self.gerrit_client.commit_id(
+            self.project, self._default_branch
+        )
+
+        with suppress(FileNotFoundError, json.JSONDecodeError, ValidationError):
+            log().info("load local ownership data cache..")
+            with Path("cmk-components-cache.json").open() as f:
+                cached = self.OwnershipInfo.model_validate(json.load(f))
+                if cached.commit_id == self._cached.commit_id:
+                    self._cached = cached
+                    log().info(f"{len(self._cached.components)} components loaded from cache file")
+                    return []
+                log().warning(
+                    "cache file commit id %s does not match current commit id %s, ignoring cache",
+                    cached.commit_id,
+                    self._cached.commit_id,
+                )
+
+        owners_pattern = r"^(?:per-file (.*)=)?(?:(?:file:/(.*/OWNERS_DEFINITION))|(set noparent))$"
+        issues = []
+        for owners_file in sorted(
+            await self.all_code_owners_config_files(branch=self._default_branch)
+        ):
+            file_directory = f"{owners_file.rsplit('/', maxsplit=1)[0]}/"
+            content = await self.gerrit_client.repo_file_content(
+                owners_file.lstrip("/"), self.project, branch=self._default_branch
+            )
+            for line in (
+                clean for raw in content.splitlines() if (clean := raw.split("#", 1)[0].strip())
+            ):
+                if not (match := re.match(owners_pattern, line)):
+                    issues.append(f"Invalid line in {owners_file}: {line!r}")
+                    continue
+
+                per_file_path, definition_file, noparent = match.groups()
+                if bool(definition_file) == bool(noparent):
+                    issues.append(
+                        f"{owners_file}: only one of `set noparent` or `file:` may be set ({line!r})"
+                    )
+                    continue
+                if per_file_path and "/" in per_file_path:
+                    issues.append(
+                        f"{owners_file}: `per-file` entry in contains directory: {per_file_path}"
+                    )
+                    continue
+
+                entry = self._cached.entries[file_directory[:-1]][per_file_path or ""]
+
+                if definition_file:
+                    try:
+                        entry.components.add(await fetch_component_from(definition_file))
+                    except FileNotFoundError:
+                        issues.append(f"{owners_file}: file not found: {line}")
+                if noparent:
+                    entry.noparent = True
+
+        with Path("cmk-components-cache.json").open("w") as f:
+            f.write(self._cached.model_dump_json())
+
+        return issues
+
+    def _query(self, file_path: str) -> tuple[None | str, Iterable[str], Iterable[str]]:
+        # start with full path and then go up directory by directory, checking for matching entries
+        for i in range(len(split_path := f"/{file_path.strip('/')}".split("/")), 0, -1):
+            if entries := self._cached.entries.get(composite_path := "/".join(split_path[:i])):
+                # check all pattern, with "" being the whole directory as the last one
+                for per_file_path, entry in sorted(entries.items(), reverse=True):
+                    # note(frans): optimization potential: we only need to check fnmatch if i == len(split_path) - 1
+                    if not per_file_path or fnmatch(split_path[-1], per_file_path):
+                        return (
+                            f"{composite_path}:{per_file_path}",
+                            sorted(entry.components),
+                            [
+                                mail
+                                for component_id in entry.components
+                                for component in (self._cached.components[component_id],)
+                                for mail in (
+                                    component.component_owner_email,
+                                    *(component.code_owners_email or []),
+                                )
+                            ],
+                        )
+        return None, [], []
 
     async def check_config(self) -> None:
         """Runs the code_owners.check_config endpoint and complains about all findings"""
@@ -399,11 +544,15 @@ class CodeOwnersClient:
                 ]
             else:
                 log().debug("fetch OWNERS files..")
-                self._cached_config_files[used_branch] = await self.gerrit_client.get(
+                code_owners_config_files: Sequence[str] = await self.gerrit_client.get(
                     f"a/projects/{quote(self.project, safe='')}"
                     f"/branches/{quote(used_branch, safe='')}"
                     f"/code_owners.config_files/"
                 )
+                self._cached_config_files[used_branch] = [
+                    path for path in code_owners_config_files if path.endswith("OWNERS")
+                ]
+
         return self._cached_config_files[used_branch]
 
     def _component_names_from(self, config_files: Iterable[str]) -> Sequence[str]:
@@ -467,7 +616,7 @@ class CodeOwnersClient:
         ]
         return owners_emails, meta_info
 
-    async def all_components_info(self, *, branch: None | str = None) -> Mapping[str, Component]:
+    async def all_components_info(self) -> Mapping[str, Component]:
         """Get comprehensive component data using the code_owners.config_files endpoint.
 
         This method:
@@ -486,28 +635,7 @@ class CodeOwnersClient:
             and 'meta_info' keys. The 'meta_info' contains 'description' and 'raw_comments'
             parsed from the beginning comments of the OWNERS_DEFINITION file.
         """
-        used_branch = branch or self._default_branch
-        config_files = await self.all_code_owners_config_files(branch=used_branch)
-
-        return {
-            display_name or Component.display_name_from(component_id): Component(
-                # fixme(frans): meta_info should not be optional
-                display_name=display_name,
-                type=meta_info["type"] if meta_info else "Component",
-                description=meta_info["description"] if meta_info else "",
-                has_support_component=(meta_info and meta_info.get("has_support_component"))
-                or False,
-                members_required=meta_info["members_required"] if meta_info else 0,
-                code_location=await self.code_locations(component_id, branch),
-                component_owner_email=owners_emails[0],
-                code_owners_email=owners_emails[1:],
-            )
-            for component_id in self._component_names_from(config_files)
-            for owners_emails, meta_info in (
-                await self.component_info(component_id, branch=used_branch),
-            )
-            for display_name in (meta_info.get("display_name") if meta_info else None,)
-        }
+        return self._cached.components
 
     async def owners_for(
         self, file_path: str, *, branch: None | str = None
@@ -617,7 +745,7 @@ class CodeOwnersClient:
             ]
         )
 
-    async def component_for_path(self, file_path: str, branch: None | str = None) -> str | None:
+    async def component_for_path(self, file_path: str) -> str | None:
         """Get the component that owns a specific file path.
 
         This method finds the most specific OWNERS file that applies to the given path
@@ -629,64 +757,7 @@ class CodeOwnersClient:
         Returns:
             Component name if found, None if no component owns the path
         """
-        normalized_path = file_path.strip("/")
-        used_branch = branch or self._default_branch
-
-        owners_files = [
-            file_path
-            for file_path in await self.all_code_owners_config_files(branch=used_branch)
-            if file_path.endswith("/OWNERS")  # fixme(frans): should be true for all entries!
-        ]
-
-        # Find the most specific OWNERS file that applies to this path
-        applicable_owners_files = []
-
-        for owners_file in owners_files:
-            # Get the directory path of the OWNERS file
-            owners_dir = owners_file.rstrip("/OWNERS").lstrip("/")
-
-            # Check if the file path is within this directory
-            if not owners_dir:  # Root OWNERS file
-                applicable_owners_files.append((owners_file, ""))
-            elif normalized_path.startswith(owners_dir + "/") or normalized_path == owners_dir:
-                applicable_owners_files.append((owners_file, owners_dir))
-
-        # Sort by specificity (longest path first) due to "set noparent"
-        applicable_owners_files.sort(key=lambda x: len(x[1]), reverse=True)
-
-        # Check each applicable OWNERS file for component reference
-        for owners_file, _ in applicable_owners_files:
-            owners_content = await self.gerrit_client.repo_file_content(
-                owners_file.lstrip("/"), self.project, branch=used_branch
-            )
-            if owners_content:
-                # Extract component reference from content
-                component_name = self._component_from(owners_content)
-                if component_name:
-                    return component_name
-
-        return None
-
-    def _component_from(self, owners_content: str) -> str | None:
-        """Extract component name from OWNERS file content.
-        Args:
-            owners_content: Content of the OWNERS file
-        Returns:
-            Component name if found, None otherwise
-        """
-        # fixme(frans): add doctest
-        for content_line in owners_content.split("\n"):
-            content_line_stripped = content_line.strip()
-            if content_line_stripped.startswith(
-                f"file:/{self.component_root_directory}"
-            ) and content_line_stripped.endswith("/OWNERS_DEFINITION"):
-                # Extract component name from "file:/{self.component_root_directory}{component}/OWNERS_DEFINITION"
-                component_part = content_line_stripped[
-                    len(f"file:/{self.component_root_directory}") : -len("/OWNERS_DEFINITION")
-                ]
-                if component_part and "/" not in component_part:
-                    return component_part
-        return None
+        return ", ".join(self._query(file_path)[1]) or None
 
 
 def netrc_credentials(base_url: str) -> tuple[str, str]:
@@ -741,7 +812,10 @@ def with_gerrit_client(
             owners_client = CodeOwnersClient(
                 gerrit_client, cli_args.project_name, default_branch=cli_args.branch
             )
-            log().debug("call %s", func)
+            log().debug("populate_ownership_data()")
+            await owners_client.populate_ownership_data()
+
+            log().debug("call %s", func.__name__)
             return await func(cli_args, gerrit_client, owners_client)
 
     return _with_gerrit_client

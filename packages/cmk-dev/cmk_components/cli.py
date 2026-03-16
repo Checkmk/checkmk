@@ -313,8 +313,8 @@ async def path_type(path: str, owners_client: CodeOwnersClient) -> str:
     try:
         await owners_client.gerrit_client.repo_file_content(
             path,
-            owners_client.project,
-            owners_client._default_branch,  # noqa: SLF001
+            owners_client._project,  # noqa: SLF001
+            owners_client._branch,  # noqa: SLF001
         )
     except ClientResponseError:
         return "path"

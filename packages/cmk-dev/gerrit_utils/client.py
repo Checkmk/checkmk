@@ -227,7 +227,7 @@ class GerritClient:
                 f"/files/{quote(file_path.lstrip('/'), safe='')}/content"
             )
             try:
-                raw_response = cast("str", await self._get(endpoint))
+                raw_response = cast("str", await self.get(endpoint))
             except aiohttp.ClientResponseError as exc:
                 if exc.status == 404:  # noqa: PLR2004 (magic value)
                     raise FileNotFoundError(
@@ -240,9 +240,7 @@ class GerritClient:
         return self._cached_file_contents[file_path, project, branch]
 
     async def change_reviewers(self, change: GerritChange) -> Iterable[GerritReviewer]:
-        raw_reviewers: Json[dict[str, Any]] = await self._get(
-            f"a/changes/{change.number}/reviewers"
-        )
+        raw_reviewers: Json[dict[str, Any]] = await self.get(f"a/changes/{change.number}/reviewers")
         return [GerritReviewer.model_validate(raw) for raw in raw_reviewers]
 
     async def fetch_changes(self, query: Mapping[str, str]) -> AsyncIterable[GerritChange]:
@@ -253,7 +251,7 @@ class GerritClient:
                     GerritChange.model_validate(raw)
                     for raw in cast(
                         "list[Mapping[str, str]]",
-                        await self._get(
+                        await self.get(
                             "a/changes/",
                             params={
                                 "q": "+".join(f"{key}:{value}" for key, value in query.items()),
@@ -273,11 +271,11 @@ class GerritClient:
         account_id = user_or_id.account_id if isinstance(user_or_id, GerritUser) else user_or_id
         if account_id not in self._accounts:
             self._accounts[account_id] = GerritAccount.model_validate(
-                await self._get(f"a/accounts/{account_id}")
+                await self.get(f"a/accounts/{account_id}")
             )
         return self._accounts[account_id]
 
-    async def _get[T](self, request: str, params: None | Mapping[str, None | str] = None) -> T:
+    async def get[T](self, request: str, params: None | Mapping[str, None | str | int] = None) -> T:
         assert self._session
         # fixme(frans): check for Authentication required
         args_str = "&".join(
@@ -288,7 +286,7 @@ class GerritClient:
         async with self._session.get(url, raise_for_status=True) as response:
             return await self._parse_response(response)
 
-    async def _post[T](self, request: str, params: None | Mapping[str, str] = None) -> T:
+    async def post[T](self, request: str, params: None | Mapping[str, str] = None) -> T:
         assert self._session
         # fixme(frans): check for Authentication required
         url = f"{urljoin(self.url, request)}?{'&'.join(f'{key}={value}' for key, value in (params or {}).items())}"
@@ -342,7 +340,7 @@ class CodeOwnersClient:
         """Runs the code_owners.check_config endpoint and complains about all findings"""
         check_config_result = cast(
             "Mapping[str, Mapping[str, Sequence[Mapping[str, str]]]]",
-            await self.gerrit_client._post(  # noqa: SLF001
+            await self.gerrit_client.post(
                 f"a/projects/{quote(self.project, safe='')}/code_owners.check_config"
             ),
         )
@@ -361,7 +359,7 @@ class CodeOwnersClient:
             )
 
     async def project_config(self) -> Mapping[str, Any]:
-        return await self.gerrit_client._get(  # noqa: SLF001
+        return await self.gerrit_client.get(
             f"a/projects/{quote(self.project, safe='')}/code_owners.project_config"
         )
 
@@ -376,7 +374,7 @@ class CodeOwnersClient:
             if USE_GERRIT_FALLBACK:
                 log().warning("fetch OWNERS files via gitiles API..")
                 entries: list[dict[str, str]] = (
-                    await self.gerrit_client._get(  # noqa: SLF001
+                    await self.gerrit_client.get(
                         f"a/plugins/gitiles/{quote(self.project, safe='')}"
                         f"/+/refs/heads/{quote(used_branch, safe='')}/",
                         params={"format": "JSON", "recursive": "1", "long": "1"},
@@ -390,7 +388,7 @@ class CodeOwnersClient:
                 ]
             else:
                 log().debug("fetch OWNERS files..")
-                self._cached_config_files[used_branch] = await self.gerrit_client._get(  # noqa: SLF001
+                self._cached_config_files[used_branch] = await self.gerrit_client.get(
                     f"a/projects/{quote(self.project, safe='')}"
                     f"/branches/{quote(used_branch, safe='')}"
                     f"/code_owners.config_files/"
@@ -527,7 +525,7 @@ class CodeOwnersClient:
             return owner
 
         # fixme(frans): create BaseModel
-        raw_data: Mapping[str, Any] = await self.gerrit_client._get(  # noqa: SLF001
+        raw_data: Mapping[str, Any] = await self.gerrit_client.get(
             f"a/projects/{quote(self.project, safe='')}"
             f"/branches/{quote(branch or self._default_branch, safe='')}"
             f"/code_owners/{quote(file_path, safe='')}"
@@ -537,7 +535,7 @@ class CodeOwnersClient:
         return [await augmented_owner(owner) for owner in raw_data["code_owners"]]
 
     async def branch_config(self, *, branch: None | str = None) -> Sequence[Mapping[str, Any]]:
-        return await self.gerrit_client._get(  # noqa: SLF001
+        return await self.gerrit_client.get(
             f"a/projects/{quote(self.project, safe='')}"
             f"/branches/{quote(branch or self._default_branch, safe='')}"
             f"/code_owners.branch_config"
@@ -552,7 +550,7 @@ class CodeOwnersClient:
         user: None | str = None,
         branch: None | str = None,
     ) -> Sequence[Mapping[str, Any]]:
-        return await self.gerrit_client._get(  # noqa: SLF001
+        return await self.gerrit_client.get(
             f"a/projects/{quote(self.project, safe='')}"
             f"/branches/{quote(branch or self._default_branch, safe='')}"
             f"/code_owners.check/",
@@ -563,7 +561,7 @@ class CodeOwnersClient:
         self, path: str, *, branch: None | str = None
     ) -> Sequence[Mapping[str, Any]]:
         # https://android-review.googlesource.com/plugins/code-owners/Documentation/config.html#pluginCodeOwnersEnableExperimentalRestEndpoints
-        return await self.gerrit_client._get(  # noqa: SLF001
+        return await self.gerrit_client.get(
             f"a/projects/{quote(self.project, safe='')}"
             f"/branches/{quote(branch or self._default_branch, safe='')}"
             f"/code_owners.config/{quote(path, safe='')}"

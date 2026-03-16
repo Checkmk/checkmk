@@ -695,40 +695,17 @@ class CodeOwnersClient:
 
     async def code_locations(self, component_name: str) -> list[str]:
         """List all paths that belong to a specific component.
-
-        This method scans the repository for OWNERS files that reference the component,
-        taking into account that OWNERS files in subdirectories override parent ownership.
-
         Args:
             component_name: Name of the component
-            branch: Branch name
         Returns:
             List of directory paths that belong to the component
         """
-        owners_files = await self.all_code_owners_config_files()
-        owners_definition_path = (
-            f"{self.component_root_directory}{component_name}/OWNERS_DEFINITION"
-        )
-        await self.gerrit_client.repo_file_content(
-            owners_definition_path, self._project, branch=self._branch
-        )
-        return sorted(
-            [
-                directory_path.lstrip("/")
-                for owners_file in owners_files
-                if (
-                    content := (
-                        await self.gerrit_client.repo_file_content(
-                            owners_file, self._project, branch=self._branch
-                        )
-                    )
-                )
-                if f"file:/{owners_definition_path}"
-                in content  # fixme(frans): allow for file-only syntax
-                # Extract the directory path (remove /OWNERS from the end)
-                if (directory_path := owners_file.rstrip("/OWNERS"))
-            ]
-        )
+        return [
+            f"{path}/{pattern}".rstrip("/")
+            for path, entries in self._cached.entries.items()
+            for pattern, entry in entries.items()
+            if component_name in entry.components
+        ]
 
     async def component_for_path(self, file_path: str) -> str | None:
         """Get the component that owns a specific file path.

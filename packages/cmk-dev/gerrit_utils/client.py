@@ -607,31 +607,6 @@ class CodeOwnersClient:
         )
         return [path for path in code_owners_config_files if path.endswith("OWNERS")]
 
-    def _component_names_from(self, config_files: Iterable[str]) -> Sequence[str]:
-        """Parse component names from the list of code owners config files.
-        Args:
-            config_files: List of file paths from code owners config
-        Returns:
-            List of component names extracted from self.component_root_directory paths
-        """
-        return sorted(
-            {
-                component_path
-                for file_path in config_files
-                for normalized_path in (file_path.lstrip("/"),)
-                if normalized_path.startswith(self.component_root_directory)
-                and normalized_path.endswith("/OWNERS_DEFINITION")
-                # Extract component name from path like "self.component_root_directory/core_component/OWNERS_DEFINITION"
-                for component_path in (
-                    normalized_path[
-                        len(self.component_root_directory) : -len("/OWNERS_DEFINITION")
-                    ],
-                )
-                # Only direct subdirectories
-                if component_path and "/" not in component_path
-            }
-        )
-
     async def component_info(
         self, component_name: str
     ) -> tuple[Sequence[str], None | dict[str, Any]]:

@@ -51,6 +51,7 @@ from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
 from trickkiste.misc import awatch_duration, process_output
 
+from . import __version__
 from .gerrit_utils.client import (
     CodeOwnersClient,
     Component,
@@ -58,8 +59,6 @@ from .gerrit_utils.client import (
     apply_code_owner_cli_args,
     with_gerrit_client,
 )
-
-__version__ = "0.1.1"
 
 ArgumentsP = ParamSpec("ArgumentsP")
 

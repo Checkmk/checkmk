@@ -378,6 +378,7 @@ class CodeOwnersClient:
         self._branch = branch
         self.component_root_directory = "component_owners/"
         self._cached: CodeOwnersClient.OwnershipInfo = CodeOwnersClient.OwnershipInfo(commit_id="")
+        self._cache_file_path = Path("~/.cache/cwz/cmk-components.json").expanduser()
 
     async def populate_ownership_data(self) -> Iterable[str]:  # noqa: C901 (fixme: too complex)
         async def fetch_component_from(definition_file: str) -> Component:
@@ -419,7 +420,7 @@ class CodeOwnersClient:
 
         with suppress(FileNotFoundError, json.JSONDecodeError, ValidationError):
             log().info("load local ownership data cache..")
-            with Path("cmk-components-cache.json").open() as f:
+            with self._cache_file_path.open() as f:
                 cached = self.OwnershipInfo.model_validate(json.load(f))
                 if cached.commit_id == self._cached.commit_id:
                     self._cached = cached
@@ -472,7 +473,8 @@ class CodeOwnersClient:
                 if noparent:
                     entry.noparent = True
 
-        with Path("cmk-components-cache.json").open("w") as f:
+        self._cache_file_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._cache_file_path.open("w") as f:
             f.write(self._cached.model_dump_json())
 
         return issues

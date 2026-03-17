@@ -176,6 +176,14 @@ class Component(GerritBase):
         """To be used only if display name not explicitly given"""
         return component_id.replace("_", " ").title().replace(" And ", " and ")
 
+    def dump_rich(self) -> str:
+        description = (self.description or "").splitlines()[0].strip(" -")
+        rich_description = f" / [italic]{description}[/]" if description else ""
+        return (
+            rf"[bold cyan]{self.display_name}[/] [gray]\[{self.component_id}][/]"
+            f"{rich_description}"
+        )
+
     @model_validator(mode="before")
     @classmethod
     def fix_component_model(cls, obj: Json[dict[str, Any]]) -> Json[dict[str, Any]]:

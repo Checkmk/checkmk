@@ -388,7 +388,7 @@ class CodeOwnersClient:
         self._cached: CodeOwnersClient.OwnershipInfo = CodeOwnersClient.OwnershipInfo(commit_id="")
         self._cache_file_path = Path("~/.cache/cwz/cmk-components.json").expanduser()
 
-    async def populate_ownership_data(self) -> Iterable[str]:  # noqa: C901 (fixme: too complex)
+    async def populate_ownership_data(self, *, cache_mode: str) -> Iterable[str]:  # noqa: C901 (fixme: too complex)
         async def fetch_component_from(definition_file: str) -> Component:
             """Reads OWNERS_DEFINITION and component_info.toml"""
             if (
@@ -426,19 +426,22 @@ class CodeOwnersClient:
 
         self._cached.commit_id = await self.gerrit_client.commit_id(self._project, self._branch)
 
-        with suppress(FileNotFoundError, json.JSONDecodeError, ValidationError):
-            log().info("load local ownership data cache..")
-            with self._cache_file_path.open() as f:
-                cached = self.OwnershipInfo.model_validate(json.load(f))
-                if cached.commit_id == self._cached.commit_id:
-                    self._cached = cached
-                    log().info(f"{len(self._cached.components)} components loaded from cache file")
-                    return []
-                log().info(
-                    "commit ID %s from cache does not match current commit id %s => reload",
-                    cached.commit_id[:6],
-                    self._cached.commit_id[:6],
-                )
+        if cache_mode != "never":
+            with suppress(FileNotFoundError, json.JSONDecodeError, ValidationError):
+                log().info("load local ownership data cache..")
+                with self._cache_file_path.open() as f:
+                    cached = self.OwnershipInfo.model_validate(json.load(f))
+                    if cache_mode == "always" or cached.commit_id == self._cached.commit_id:
+                        self._cached = cached
+                        log().info(
+                            f"{len(self._cached.components)} components loaded from cache file"
+                        )
+                        return []
+                    log().info(
+                        "commit ID %s from cache does not match current commit id %s => reload",
+                        cached.commit_id[:6],
+                        self._cached.commit_id[:6],
+                    )
 
         owners_pattern = r"^(?:per-file (.*)=)?(?:(?:file:/(.*/OWNERS_DEFINITION))|(set noparent))$"
         issues = []
@@ -528,7 +531,7 @@ class CodeOwnersClient:
             log().warning("Can't validate config via Gerrit API due to permission issues")
 
         log().info("Load ownership and component data..")
-        issues: list[str] = list(await self.populate_ownership_data())
+        issues: list[str] = list(await self.populate_ownership_data(cache_mode="never"))
 
         log().info("Check consistency..")
         for per_file_path, entries in self._cached.entries.items():
@@ -750,6 +753,9 @@ def apply_code_owner_cli_args(parser: ArgumentParser) -> ArgumentParser:
     parser.add_argument("--branch", type=str, default=DEFAULT_BRANCH)
     parser.add_argument("--gerrit-username-var", type=str)
     parser.add_argument("--gerrit-api-token-var", type=str)
+    parser.add_argument(
+        "--cache-mode", type=str, default="auto", choices=["auto", "always", "never"]
+    )
     return parser
 
 
@@ -788,7 +794,7 @@ def with_gerrit_client(
                 gerrit_client, cli_args.project_name, branch=cli_args.branch
             )
             log().debug("populate_ownership_data()")
-            await owners_client.populate_ownership_data()
+            await owners_client.populate_ownership_data(cache_mode=cli_args.cache_mode)
 
             log().debug("call %s", func.__name__)
             return await func(cli_args, gerrit_client, owners_client)

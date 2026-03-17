@@ -16,6 +16,7 @@ import logging
 import netrc
 import os
 import re
+import sys
 import tomllib
 from argparse import ArgumentParser
 from argparse import Namespace as Args
@@ -41,7 +42,6 @@ from urllib.parse import quote, urljoin, urlparse
 import aiohttp
 from aiohttp import ClientResponse
 from pydantic import BaseModel, ConfigDict, Field, Json, ValidationError, model_validator
-from rich import print  # noqa: A004 Import `print` is shadowing a Python builtin
 
 ReturnT = TypeVar("ReturnT")
 
@@ -325,7 +325,7 @@ class GerritClient:
                 # first 5 bytes are a XSSI protection prefix we have to get rid of
                 return cast("T", json.loads(raw_response[5:]))
             except json.decoder.JSONDecodeError:
-                print(raw_response)
+                print(raw_response, file=sys.stderr)
                 raise
         return cast("T", raw_response)
 
@@ -425,10 +425,10 @@ class CodeOwnersClient:
                     self._cached = cached
                     log().info(f"{len(self._cached.components)} components loaded from cache file")
                     return []
-                log().warning(
-                    "cache file commit id %s does not match current commit id %s, ignoring cache",
-                    cached.commit_id,
-                    self._cached.commit_id,
+                log().info(
+                    "commit ID %s from cache does not match current commit id %s => reload",
+                    cached.commit_id[:6],
+                    self._cached.commit_id[:6],
                 )
 
         owners_pattern = r"^(?:per-file (.*)=)?(?:(?:file:/(.*/OWNERS_DEFINITION))|(set noparent))$"
@@ -517,9 +517,10 @@ class CodeOwnersClient:
                 raise
             log().warning("Can't validate config via Gerrit API due to permission issues")
 
-        print("populate owners client cache..")
+        log().info("Load ownership and component data..")
         issues: list[str] = list(await self.populate_ownership_data())
 
+        log().info("Check consistency..")
         for per_file_path, entries in self._cached.entries.items():
             for pattern, entry in entries.items():
                 if not entry.noparent:
@@ -529,10 +530,10 @@ class CodeOwnersClient:
 
         if issues:
             for issue in issues:
-                print("CONFIG ISSUE:", issue)
+                print(issue, file=sys.stderr)
             raise SystemExit(1)
 
-        print("Check whether local path query returns same results as Gerrit API..")
+        log().info("Check whether local path query returns same results as Gerrit API..")
         all_file_paths = await self.gerrit_client.list_files("check_mk", "master")
         validated = set()
 
@@ -550,16 +551,16 @@ class CodeOwnersClient:
 
                 _entry, components, mails = self._query(composite_path)
 
-                print(
+                log().info(
                     f"{i}/{len(all_file_paths)}: {composite_path} {components} {len(list(mails))}"
                 )
 
                 if plugin_mails != sorted(mails):
-                    print(composite_path)
-                    print(f"  query:  {components}")
-                    print(f"  query:  {sorted(mails)}")
-                    print(f"  plugin: {plugin_mails}")
-                    print(f"  plugin: {plugin_response}")
+                    log().warning(composite_path)
+                    log().warning("  query:  %s", components)
+                    log().warning("  query:  %s", sorted(mails))
+                    log().warning("  plugin: %s", plugin_mails)
+                    log().warning("  plugin: %s", plugin_response)
                     raise SystemExit(1)
 
     async def check_config(self) -> None:
@@ -578,7 +579,8 @@ class CodeOwnersClient:
             if issue.get("status") == "FATAL"
         ]
         if fatal_errors:
-            print("\n".join(fatal_errors))
+            for error in fatal_errors:
+                log().warning(error)
             raise ValueError(
                 "Fatal errors detected in Gerrit Code Owners configuration. "
                 "Please resolve these issues before using the client."
@@ -757,15 +759,17 @@ def with_gerrit_client(
             )
         except KeyError as exc:
             print(
-                f"You provided credentials via environment variables, but one or both are missing: {exc}"
+                f"You provided credentials via environment variables, but one or both are missing: {exc}",
+                file=sys.stderr,
             )
             raise SystemExit(1) from None
         except (FileNotFoundError, ValueError):
             print(
                 "You need to provide credentials to access the Gerrit instance via environment"
                 " variables specified with both `--gerrit-username-var` and `--gerrit-api-token-var`",
+                file=sys.stderr,
             )
-            print(f"Get a token at {cli_args.gerrit_url}/settings/#HTTPCredentials")
+            print(f"Get a token at {cli_args.gerrit_url}/settings/#HTTPCredentials", file=sys.stderr)
             raise SystemExit(1) from None
 
         log().debug("authenticate on %s using username=%s", cli_args.gerrit_url, username)

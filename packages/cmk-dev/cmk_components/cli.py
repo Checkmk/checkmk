@@ -189,7 +189,7 @@ class GerritObjectsEncoder(json.JSONEncoder):
         return super().default(obj)
 
 
-@with_gerrit_client
+@with_gerrit_client()
 async def _fn_list(
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
@@ -211,7 +211,7 @@ async def _fn_list(
 
 
 # fixme(frans): remove?
-@with_gerrit_client
+@with_gerrit_client()
 async def _fn_all_components_info(
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
@@ -231,7 +231,7 @@ async def _fn_all_components_info(
                 rich_print(f" - {member}")
 
 
-@with_gerrit_client
+@with_gerrit_client()
 async def _fn_component_owners_and_members(
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
@@ -263,7 +263,7 @@ async def _fn_component_owners_and_members(
                 rich_print(f"  * [bold blue]{member}[/][italic]{' (Lead)' if i == 0 else ''}[/]")
 
 
-@with_gerrit_client
+@with_gerrit_client()
 async def _fn_component_for_path(
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
@@ -287,7 +287,7 @@ async def _fn_component_for_path(
             rich_print(f"[bold]{await owners_client.component_for_path(entity)}[/]")
 
 
-@with_gerrit_client
+@with_gerrit_client()
 async def _fn_component_paths(
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
@@ -324,7 +324,7 @@ async def path_type(path: str, owners_client: CodeOwnersClient) -> str:
     return "file"
 
 
-@with_gerrit_client
+@with_gerrit_client()
 async def _fn_owners_for(
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
@@ -363,7 +363,7 @@ async def _fn_owners_for(
                 rich_print(f"  * [bold cyan]{owner}[/][italic]{' (Lead)' if i == 0 else ''}[/]")
 
 
-@with_gerrit_client
+@with_gerrit_client()
 async def _fn_all_code_owners_config_files(
     cli_args: Args, gerrit_client: GerritClient, owners_client: CodeOwnersClient
 ) -> None:
@@ -380,7 +380,7 @@ async def _fn_all_code_owners_config_files(
             rich_print(owners_file, len(owners_file_content))
 
 
-@with_gerrit_client
+@with_gerrit_client()
 async def _fn_config(
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
@@ -400,7 +400,7 @@ async def _fn_config(
             rich_print(yaml.dump(project_config))
 
 
-@with_gerrit_client
+@with_gerrit_client()
 async def _fn_validate_config(  # noqa: C901 - too complex
     cli_args: Args,  # noqa: ARG001 Unused function argument
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
@@ -467,7 +467,7 @@ async def _fn_validate_config(  # noqa: C901 - too complex
                 raise SystemExit(1)
 
 
-@with_gerrit_client
+@with_gerrit_client()
 async def _fn_check_config(
     cli_args: Args,  # noqa: ARG001 Unused function argument
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
@@ -476,12 +476,12 @@ async def _fn_check_config(
     await owners_client.check_config()
 
 
-@with_gerrit_client
+@with_gerrit_client()
 async def _fn_stuff(
     cli_args: Args, gerrit_client: GerritClient, owners_client: CodeOwnersClient
 ) -> None:
     log().debug("check configuration..")
-    await owners_client.check_config()
+    # await owners_client.check_config()
     log().debug("all_code_owners_config_files..")
     for owners_file in await owners_client.all_code_owners_config_files():
         owners_file_content = await gerrit_client.repo_file_content(
@@ -496,7 +496,7 @@ async def _fn_stuff(
     rich_print(await owners_client.owners_for("mixed_component/core_part"))
 
 
-@with_gerrit_client
+@with_gerrit_client(populate=False)
 async def _fn_tui(  # noqa: C901 - too complex
     cli_args: Args, gerrit_client: GerritClient, owners_client: CodeOwnersClient
 ) -> None:
@@ -542,7 +542,8 @@ async def _fn_tui(  # noqa: C901 - too complex
             super().__init__(
                 logger_show_funcname=False, logger_show_tid=True, logger_show_name=True
             )
-            self.set_log_levels(cli_args.log_level, ("trickkiste", cli_args.log_level))
+            log_level = cli_args.log_level if cli_args.log_level != "WARNING" else "INFO"
+            self.set_log_levels(log_level, ("trickkiste", log_level))
             self.title = "CMK Components"
             self.main_tree_widget: Tree[None] = Tree("CmkComponents")
             self.main_tree_widget.show_root = False
@@ -595,13 +596,17 @@ async def _fn_tui(  # noqa: C901 - too complex
         @awatch_duration
         async def action_populate_tree(self) -> None:
             self.ongoing_tasks.add("query Gerrit components")
-            log().info("query components to populate tree with")
-            self.component_tree_node.remove_children()
-            await asyncio.sleep(0.1)
-            for component in await owners_client.all_components_info():
-                self.component_tree_node.add_leaf(f"[bold cyan]{component}[/]")
-                await asyncio.sleep(1.1)
-            self.ongoing_tasks.remove("query Gerrit components")
+            try:
+                log().info("query components to populate tree with")
+                self.input.placeholder = "Initialize component and ownership data.."
+                await owners_client.populate_ownership_data(cache_mode=cli_args.cache_mode)
+                self.component_tree_node.remove_children()
+                await asyncio.sleep(0.1)
+                for component in await owners_client.all_components_info():
+                    self.component_tree_node.add_leaf(f"[bold cyan]{component}[/]")
+            finally:
+                self.input.placeholder = "path or component"
+                self.ongoing_tasks.remove("query Gerrit components")
 
         @work(exit_on_error=True)
         async def populate_auto_completion_dict(self) -> None:

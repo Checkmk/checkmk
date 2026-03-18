@@ -697,46 +697,55 @@ def apply_code_owner_cli_args(parser: ArgumentParser) -> ArgumentParser:
 
 
 def with_gerrit_client(
-    func: Callable[[Args, GerritClient, CodeOwnersClient], Coroutine[Any, Any, ReturnT]],
-) -> Callable[[Args], Coroutine[Any, Any, ReturnT]]:
+    *, populate: bool = True
+) -> Callable[
+    [Callable[[Args, GerritClient, CodeOwnersClient], Coroutine[Any, Any, ReturnT]]],
+    Callable[[Args], Coroutine[Any, Any, ReturnT]],
+]:
     """Provides an entrypoint function with a GerritClient and a CodeOwnersClient instance"""
 
-    @wraps(func)
-    async def _with_gerrit_client(cli_args: Args) -> ReturnT:
-        try:
-            username, password = (
-                (os.environ[_username_var], os.environ[_password_var])
-                if (_username_var := cli_args.gerrit_username_var)
-                and (_password_var := cli_args.gerrit_api_token_var)
-                else netrc_credentials(cli_args.gerrit_url)
-            )
-        except KeyError as exc:
-            print(
-                f"You provided credentials via environment variables, but one or both are missing: {exc}",
-                file=sys.stderr,
-            )
-            raise SystemExit(1) from None
-        except (FileNotFoundError, ValueError):
-            print(
-                "You need to provide credentials to access the Gerrit instance via environment"
-                " variables specified with both `--gerrit-username-var` and `--gerrit-api-token-var`",
-                file=sys.stderr,
-            )
-            print(f"Get a token at {cli_args.gerrit_url}/settings/#HTTPCredentials", file=sys.stderr)
-            raise SystemExit(1) from None
+    def decorator(
+        func: Callable[[Args, GerritClient, CodeOwnersClient], Coroutine[Any, Any, ReturnT]],
+    ) -> Callable[[Args], Coroutine[Any, Any, ReturnT]]:
+        @wraps(func)
+        async def _with_gerrit_client(cli_args: Args) -> ReturnT:
+            try:
+                username, password = (
+                    (os.environ[_username_var], os.environ[_password_var])
+                    if (_username_var := cli_args.gerrit_username_var)
+                    and (_password_var := cli_args.gerrit_api_token_var)
+                    else netrc_credentials(cli_args.gerrit_url)
+                )
+            except KeyError as exc:
+                print(
+                    f"You provided credentials via environment variables, but one or both are missing: {exc}",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1) from None
+            except (FileNotFoundError, ValueError):
+                print(
+                    "You need to provide credentials to access the Gerrit instance via environment"
+                    " variables specified with both `--gerrit-username-var` and `--gerrit-api-token-var`",
+                    file=sys.stderr,
+                )
+                print(f"Get a token at {cli_args.gerrit_url}/settings/#HTTPCredentials", file=sys.stderr)
+                raise SystemExit(1) from None
 
-        log().debug("authenticate on %s using username=%s", cli_args.gerrit_url, username)
-        async with GerritClient(cli_args.gerrit_url, username, password) as gerrit_client:
-            owners_client = CodeOwnersClient(
-                gerrit_client, cli_args.project_name, branch=cli_args.branch
-            )
-            log().debug("populate_ownership_data()")
-            await owners_client.populate_ownership_data(cache_mode=cli_args.cache_mode)
+            log().debug("authenticate on %s using username=%s", cli_args.gerrit_url, username)
+            async with GerritClient(cli_args.gerrit_url, username, password) as gerrit_client:
+                owners_client = CodeOwnersClient(
+                    gerrit_client, cli_args.project_name, branch=cli_args.branch
+                )
+                if populate:
+                    log().debug("populate_ownership_data()")
+                    await owners_client.populate_ownership_data(cache_mode=cli_args.cache_mode)
 
-            log().debug("call %s", func.__name__)
-            return await func(cli_args, gerrit_client, owners_client)
+                log().debug("call %s", func.__name__)
+                return await func(cli_args, gerrit_client, owners_client)
 
-    return _with_gerrit_client
+        return _with_gerrit_client
+
+    return decorator
 
 
 async def demo_fetch_open_reviews() -> None:

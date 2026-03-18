@@ -494,7 +494,7 @@ class CodeOwnersClient:
 
         return issues
 
-    def _query(self, file_path: str) -> tuple[None | str, Iterable[str], Iterable[str]]:
+    def _query(self, file_path: str) -> tuple[None | str, Sequence[str], Sequence[str]]:
         # start with full path and then go up directory by directory, checking for matching entries
         for i in range(len(split_path := f"/{file_path.strip('/')}".split("/")), 0, -1):
             if entries := self._cached.entries.get(composite_path := "/".join(split_path[:i])):

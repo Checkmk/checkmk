@@ -46,6 +46,7 @@ from cwz.cmk_components import main
             (
                 (["invalid_path"], 1),
                 (["packages/cmk-frontend-vue"], 0),
+                (["tests/conftest.py"], 0),
                 (["packages/cmk-plugins/cmk/plugins/netapp", "cmk/plugins"], 0),
             ),
         ),
@@ -54,6 +55,7 @@ from cwz.cmk_components import main
             (
                 (["invalid_path"], 1),
                 (["packages/cmk-mkp-tool"], 0),
+                (["tests/conftest.py"], 0),
                 (["cmk/legacy_checks", "cmk/plugins"], 0),
             ),
         ),

@@ -354,7 +354,7 @@ async def _fn_owners_for(
         path: {
             "entry": entry,
             # fixme(frans): currently we only support one components per path
-            "component": next(iter(components)) or "",
+            "component": components[0] if components else None,
             "owners": owners,
         }
         for path in cli_args.entities
@@ -368,9 +368,12 @@ async def _fn_owners_for(
     else:  # rich
         for path in cli_args.entities:
             _entry, components, owners = owners_client._query(path)  # noqa: SLF001
-            component_id = next(iter(components)) or ""
-            display_name = (await owners_client.all_components_info())[component_id].dump_rich()
-            rich_print(f"[bold]- {path}[/]: {display_name}")
+            component_id = components[0] if components else None
+            display_name = (
+                component_id
+                and (await owners_client.all_components_info())[component_id].dump_rich()
+            )
+            rich_print(f"[bold]- {path}[/]: {display_name or '[red]No component found[/]'}")
             for i, owner in enumerate(owners):
                 rich_print(f"  * [bold cyan]{owner}[/][italic]{' (Lead)' if i == 0 else ''}[/]")
 

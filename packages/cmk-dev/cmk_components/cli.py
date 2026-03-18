@@ -108,6 +108,15 @@ def parse_arguments(args: Sequence[str]) -> Args:
     parser_list.set_defaults(func=_fn_list)
     add_common_args(parser_list)
 
+    # info
+    parser_info = subparsers.add_parser(
+        "info",
+        help="retrieve all available information about components",
+    )
+    parser_info.set_defaults(func=_fn_info)
+    parser_info.add_argument("entities", type=str, nargs="*", metavar="COMPONENT")
+    add_common_args(parser_info)
+
     # members
     parser_component_owners_and_members = subparsers.add_parser(
         "members",
@@ -210,25 +219,28 @@ async def _fn_list(
             )
 
 
-# fixme(frans): remove?
 @with_gerrit_client()
-async def _fn_all_components_info(
+async def _fn_info(
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
-    component_info = await owners_client.all_components_info()
+    """`info` command implementation"""
+    all_component_info = await owners_client.all_components_info()
+    if bad_keys := (set(cli_args.entities) - set(all_component_info)):
+        raise FatalError(f"Unknown components: {', '.join(bad_keys)}")
+
+    component_info = {
+        component_id: component.model_dump()
+        for component_id, component in all_component_info.items()
+        if not cli_args.entities or component_id in cli_args.entities
+    }
     if cli_args.mode == "json":
         json.dump(component_info, sys.stdout, cls=GerritObjectsEncoder, indent=2)
     elif cli_args.mode == "script":
         sys.stdout.write(yaml.dump(component_info))
     else:  # rich
-        for name, details in component_info.items():
-            rich_print(  # fixme(frans): cleanup
-                f"[default][bold cyan]{name}[/] / {(details.description or '').split('\n')[0].strip(' -')}[/]"
-            )
-            for member in (details.component_owner_email, *(details.code_owners_email or [])):
-                rich_print(f" - {member}")
+        rich_print(yaml.dump(component_info))
 
 
 @with_gerrit_client()

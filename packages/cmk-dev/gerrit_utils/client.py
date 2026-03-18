@@ -148,11 +148,13 @@ class GerritChange(GerritBase):
 class Component(GerritBase):
     component_id: str
     display_name: None | str = None  # will be derived from component_id if not available
+    previous_name: None | str = None
     type: Literal["Component", "System", "Process"]
     description: None | str = None
     has_support_component: bool = False
     members_required: int
     code_location: None | Sequence[str]
+    external_code_location: None | Sequence[str]
     component_owner_email: str  # component owner as in Jira - is code owner, too
     code_owners_email: Sequence[str]
 
@@ -413,11 +415,13 @@ class CodeOwnersClient:
                 self._cached.components[component_id] = Component(
                     component_id=component_id,
                     display_name=meta_info.get("display_name") or None,
+                    previous_name=meta_info.get("previous_name") or None,
                     type=meta_info["type"],
                     description=meta_info["description"],
                     has_support_component=meta_info.get("has_support_component") or False,
                     members_required=meta_info["members_required"],
                     code_location=[],
+                    external_code_location=meta_info.get("external_code_location") or None,
                     component_owner_email=owners_emails[0],
                     code_owners_email=owners_emails[1:],
                 )

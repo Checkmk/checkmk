@@ -39,6 +39,7 @@ from typing import ClassVar, ParamSpec
 
 import vcr  # type: ignore[import-untyped]
 import yaml
+from aiohttp import ClientResponseError
 from rich import print as rich_print
 from rich import traceback
 from textual import on, work
@@ -312,8 +313,6 @@ async def _fn_component_paths(
 
 async def path_type(path: str, owners_client: CodeOwnersClient) -> str:
     """Determine the type of a given path."""
-    from aiohttp import ClientResponseError  # noqa: PLC0415
-
     try:
         await owners_client.gerrit_client.repo_file_content(
             path,
@@ -402,12 +401,70 @@ async def _fn_config(
 
 
 @with_gerrit_client
-async def _fn_validate_config(
+async def _fn_validate_config(  # noqa: C901 - too complex
     cli_args: Args,  # noqa: ARG001 Unused function argument
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
-    await owners_client.validate_config()
+    """
+    Not validated yet:
+    # - per-file entries must be file
+    # - per-file entries must exist or match
+    # - only one component / file
+    # - over-matching per-file entries must be avoided
+    # - missing description
+    # - emails must be valid
+    """
+    try:
+        await owners_client.check_config()
+    except ClientResponseError as exc:
+        if not exc.status == 403:  # noqa: PLR2004 (magic value)
+            raise
+        print("Can't validate config via Gerrit API due to permission issues", file=sys.stderr)
+
+    print("Load ownership and component data..")
+    issues: list[str] = list(await owners_client.populate_ownership_data(cache_mode="never"))
+
+    print("Check consistency..")
+    for per_file_path, entries in owners_client._cached.entries.items():  # noqa: SLF001
+        for pattern, entry in entries.items():
+            if not entry.noparent:
+                issues.append(f"Entry {per_file_path}:{pattern} should have noparent set by now")
+
+    if issues:
+        for issue in issues:
+            print(issue, file=sys.stderr)
+        raise SystemExit(1)
+
+    print("Check whether local path query returns same results as Gerrit API..")
+    all_file_paths = await owners_client.gerrit_client.list_files("check_mk", "master")
+    validated = set()
+
+    for i, file_path in enumerate(all_file_paths):
+        for pi in range(len(split_path := file_path.split("/")), 0, -1):
+            if (composite_path := "/".join(split_path[:pi])) in validated:
+                continue
+            validated.add(composite_path)
+
+            if composite_path.startswith("/.werks/"):
+                continue
+
+            plugin_response = await owners_client.owners_for(composite_path or "/")
+            plugin_mails = sorted({a["email"] for a in plugin_response})
+
+            _entry, components, mails = owners_client._query(composite_path)  # noqa: SLF001
+
+            log().info(
+                f"{i}/{len(all_file_paths)}: {composite_path} {components} {len(list(mails))}"
+            )
+
+            if plugin_mails != sorted(mails):
+                log().warning(composite_path)
+                log().warning("  query:  %s", components)
+                log().warning("  query:  %s", sorted(mails))
+                log().warning("  plugin: %s", plugin_mails)
+                log().warning("  plugin: %s", plugin_response)
+                raise SystemExit(1)
 
 
 @with_gerrit_client

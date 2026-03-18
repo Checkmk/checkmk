@@ -513,69 +513,6 @@ class CodeOwnersClient:
                         )
         return None, [], []
 
-    async def validate_config(self) -> None:  # noqa: C901 (fixme: too complex)
-        """
-        Not validated yet:
-        # - per-file entries must be file
-        # - per-file entries must exist or match
-        # - only one component / file
-        # - over-matching per-file entries must be avoided
-        # - missing description
-        # - emails must be valid
-        """
-        try:
-            await self.check_config()
-        except aiohttp.ClientResponseError as exc:
-            if not exc.status == 403:  # noqa: PLR2004 (magic value)
-                raise
-            log().warning("Can't validate config via Gerrit API due to permission issues")
-
-        log().info("Load ownership and component data..")
-        issues: list[str] = list(await self.populate_ownership_data(cache_mode="never"))
-
-        log().info("Check consistency..")
-        for per_file_path, entries in self._cached.entries.items():
-            for pattern, entry in entries.items():
-                if not entry.noparent:
-                    issues.append(
-                        f"Entry {per_file_path}:{pattern} should have noparent set by now"
-                    )
-
-        if issues:
-            for issue in issues:
-                print(issue, file=sys.stderr)
-            raise SystemExit(1)
-
-        log().info("Check whether local path query returns same results as Gerrit API..")
-        all_file_paths = await self.gerrit_client.list_files("check_mk", "master")
-        validated = set()
-
-        for i, file_path in enumerate(all_file_paths):
-            for pi in range(len(split_path := file_path.split("/")), 0, -1):
-                if (composite_path := "/".join(split_path[:pi])) in validated:
-                    continue
-                validated.add(composite_path)
-
-                if composite_path.startswith("/.werks/"):
-                    continue
-
-                plugin_response = await self.owners_for(composite_path or "/")
-                plugin_mails = sorted({a["email"] for a in plugin_response})
-
-                _entry, components, mails = self._query(composite_path)
-
-                log().info(
-                    f"{i}/{len(all_file_paths)}: {composite_path} {components} {len(list(mails))}"
-                )
-
-                if plugin_mails != sorted(mails):
-                    log().warning(composite_path)
-                    log().warning("  query:  %s", components)
-                    log().warning("  query:  %s", sorted(mails))
-                    log().warning("  plugin: %s", plugin_mails)
-                    log().warning("  plugin: %s", plugin_response)
-                    raise SystemExit(1)
-
     async def check_config(self) -> None:
         """Runs the code_owners.check_config endpoint and complains about all findings"""
         check_config_result = cast(

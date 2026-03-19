@@ -31,7 +31,7 @@ import sys
 import time
 from argparse import ArgumentParser
 from argparse import Namespace as Args
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from contextlib import ExitStack, suppress
 from itertools import count
 from pathlib import Path
@@ -50,7 +50,7 @@ from textual.suggester import SuggestFromList
 from textual.widgets import Header, Input, Label, Tree
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
-from trickkiste.misc import awatch_duration, process_output
+from trickkiste.misc import awatch_duration
 
 from . import __version__
 from .gerrit_utils.client import (
@@ -600,12 +600,12 @@ async def _fn_tui(  # noqa: C901 - too complex
                 allow_expand=True,
             )
             self.my_components_tree_node = self.main_tree_widget.root.add(
-                "[bold spring_green1]Components I'm member of[/] (coming)",
+                "[bold spring_green1]Components I'm lead or member of[/]",
                 expand=False,
                 allow_expand=True,
             )
             self.my_files_tree_node = self.main_tree_widget.root.add(
-                "[bold spring_green1]Files I'm (co-)responsible for[/] (coming)",
+                "[bold spring_green1]Files I'm (co-)responsible for[/]",
                 expand=False,
                 allow_expand=True,
             )
@@ -613,6 +613,7 @@ async def _fn_tui(  # noqa: C901 - too complex
             self.owners_client = owners_client
             self.branch = branch
             self.ongoing_tasks: set[str] = set()
+            self.own_mail = ""
 
         def compose(self) -> ComposeResult:
             """Set up the UI"""
@@ -628,6 +629,7 @@ async def _fn_tui(  # noqa: C901 - too complex
         @awatch_duration
         async def initialize(self) -> None:
             try:
+                self.own_mail = (await gerrit_client.current_account()).email or "n/a"
                 self.lookup()
                 self.maintain_statusbar()
                 self.action_populate_tree()
@@ -644,6 +646,7 @@ async def _fn_tui(  # noqa: C901 - too complex
                 log().info("query components to populate tree with")
                 self.input.placeholder = "Initialize component and ownership data.."
                 await owners_client.populate_ownership_data(cache_mode=cli_args.cache_mode)
+                self.populate_responsibilities()
                 self.component_tree_node.remove_children()
                 await asyncio.sleep(0.1)
                 for component in await owners_client.all_components_info():
@@ -653,30 +656,60 @@ async def _fn_tui(  # noqa: C901 - too complex
                 self.ongoing_tasks.remove("query Gerrit components")
 
         @work(exit_on_error=True)
-        async def populate_auto_completion_dict(self) -> None:
-            self.ongoing_tasks.add("init auto completion")
-            await asyncio.sleep(0.1)
-            log().info("initialize auto completion with files and components")
-            all_paths = list(
+        async def populate_responsibilities(self) -> None:
+            """Populate the 'my responsibilities' section of the tree"""
+            self.ongoing_tasks.add("populate responsibilities")
+            try:
+                self.my_components_tree_node.remove_children()
+                self.my_files_tree_node.remove_children()
+                for component in (await owners_client.all_components_info()).values():
+                    if self.own_mail in (
+                        component.component_owner_email,
+                        *component.code_owners_email,
+                    ):
+                        self.my_components_tree_node.add_leaf(
+                            f"{'owner' if component.component_owner_email == self.own_mail else 'member'}: {component.dump_rich()}"
+                        )
+                        for path in component.code_location or []:
+                            self.my_files_tree_node.add_leaf(f"[bold cyan]{path}[/]")
+            finally:
+                self.ongoing_tasks.remove("populate responsibilities")
+
+        @staticmethod
+        def suggestion_strings_from(file_paths: Iterable[str]) -> Sequence[str]:
+            return list(
                 set(
                     filter(
                         bool,
                         (
                             c
-                            for a in map(str.strip, process_output("git ls-files").split("\n"))
-                            for b in (a, a.rsplit("/", maxsplit=1)[0])
-                            for c in (b, f"/{b}")
+                            for a in file_paths
+                            if "qa-test-data" not in a
+                            for b in (a, a.rsplit("/", maxsplit=1)[0])  # add file and parent
+                            if b
+                            for c in (b, f"/{b}")  # add with and without leading slash
                         ),
                     )
                 )
             )
 
-            # fixme(frans): store only once
-            all_components = list(await owners_client.all_components_info())
-            self.input.suggester = SuggestFromList(
-                sorted(all_paths + all_components), case_sensitive=False
-            )
-            self.ongoing_tasks.remove("init auto completion")
+        @work(exit_on_error=True)
+        async def populate_auto_completion_dict(self) -> None:
+            self.ongoing_tasks.add("init auto completion")
+            try:
+                await asyncio.sleep(0.1)
+                log().info("initialize auto completion with files and components")
+                # raw_paths = map(str.strip, process_output("git ls-files").split("\n"))
+                raw_paths = await gerrit_client.list_files(cli_args.project_name, cli_args.branch)
+                all_paths = self.suggestion_strings_from(raw_paths)
+
+                # fixme(frans): store only once
+                all_components = list(await owners_client.all_components_info())
+                self.input.suggester = SuggestFromList(
+                    sorted((*all_paths, *all_components)), case_sensitive=False
+                )
+            finally:
+                self.ongoing_tasks.remove("init auto completion")
 
         @on(Click, "#error-label")
         def handle_error_label_click(self, _event: Click) -> None:
@@ -689,11 +722,21 @@ async def _fn_tui(  # noqa: C901 - too complex
         @work(group="search", exclusive=True)
         @awatch_duration
         async def lookup(self, phrase: str = "") -> None:
+            components = await owners_client.all_components_info()
             self.result_tree_node.remove_children()
             if not phrase:
                 self.result_tree_node.label = "[italic]no search phrase given[/]"
                 return
             self.result_tree_node.label = "[italic]searching...[/]"
+            if phrase in components:
+                self.result_tree_node.label = f"component [bold cyan]{phrase}[/] found:"
+                component = components[phrase]
+                if component.code_location:
+                    for path in component.code_location:
+                        self.result_tree_node.add_leaf(f"[bold cyan]{path}[/]")
+                else:
+                    self.result_tree_node.add_leaf("[red]no code locations found[/]")
+                return
             if not (result := sorted(await owners_client.owners_for(phrase), key=str)):
                 self.result_tree_node.label = f"no results for '{phrase}'"
                 return
@@ -710,6 +753,8 @@ async def _fn_tui(  # noqa: C901 - too complex
                 if (i % 10 == 0) or self.ongoing_tasks:
                     always = (
                         f"{len(asyncio.all_tasks())} async tasks │ CmkComponents v{__version__}"
+                        f" │ logged in as [bold blue]{self.own_mail}[/]"
+                        f" │ commit: [bold blue]{self.owners_client.commit_id()[:6]}[/]"
                     )
                     progress = (f"{'⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[i % 10]} [blue]{t}[/]" for t in self.ongoing_tasks)
                     self.update_status_bar(" │ ".join((always, *progress)))

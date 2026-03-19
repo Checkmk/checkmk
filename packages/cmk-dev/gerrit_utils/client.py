@@ -399,6 +399,10 @@ class CodeOwnersClient:
         self._cached: CodeOwnersClient.OwnershipInfo = CodeOwnersClient.OwnershipInfo(commit_id="")
         self._cache_file_path = Path("~/.cache/cwz/cmk-components.json").expanduser()
 
+    def commit_id(self) -> str:
+        """Returns the remote commit ID ownership data is based on."""
+        return self._cached.commit_id
+
     async def populate_ownership_data(self, *, cache_mode: str) -> Iterable[str]:  # noqa: C901 (fixme: too complex)
         async def fetch_component_from(definition_file: str) -> Component:
             """Reads OWNERS_DEFINITION and component_info.toml"""

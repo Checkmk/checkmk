@@ -64,7 +64,7 @@ from .gerrit_utils.client import (
 ArgumentsP = ParamSpec("ArgumentsP")
 
 
-def parse_arguments(args: Sequence[str]) -> Args:
+def parse_arguments(args: Sequence[str]) -> Args:  # noqa: PLR0915 - too many statements
     """parse command line arguments and return argument object"""
 
     parser = ArgumentParser(
@@ -166,7 +166,20 @@ def parse_arguments(args: Sequence[str]) -> Args:
     parser_all_code_owners_config_files.set_defaults(func=_fn_all_code_owners_config_files)
     add_common_args(parser_all_code_owners_config_files)
 
-    parser_validate_config = subparsers.add_parser("validate-config")
+    # my-responsibilities
+    parser_my_responsibilities = subparsers.add_parser(
+        "my-responsibilities",
+        aliases=["me"],
+        help="Tell me what I'm responsible for",
+    )
+    parser_my_responsibilities.set_defaults(func=_fn_my_responsibilities)
+    add_common_args(parser_my_responsibilities)
+
+    # validate-config
+    parser_validate_config = subparsers.add_parser(
+        "validate-config",
+        help="Validate the code-owners configuration for consistency and correctness",
+    )
     parser_validate_config.set_defaults(func=_fn_validate_config)
 
     # These have no help text -> don't show up in console help text (intentionally)
@@ -376,6 +389,22 @@ async def _fn_owners_for(
             rich_print(f"[bold]- {path}[/]: {display_name or '[red]No component found[/]'}")
             for i, owner in enumerate(owners):
                 rich_print(f"  * [bold cyan]{owner}[/][italic]{' (Lead)' if i == 0 else ''}[/]")
+
+
+@with_gerrit_client()
+async def _fn_my_responsibilities(
+    cli_args: Args,  # noqa: ARG001 Unused function argument
+    gerrit_client: GerritClient,
+    owners_client: CodeOwnersClient,
+) -> None:
+    my_mail = (await gerrit_client.current_account()).email
+    for component in (await owners_client.all_components_info()).values():
+        if my_mail in (component.component_owner_email, *component.code_owners_email):
+            rich_print(
+                f"{'owner' if component.component_owner_email == my_mail else 'member'}: {component.dump_rich()}"
+            )
+            for path in component.code_location or []:
+                rich_print(f"  * [bold cyan]{path}[/]")
 
 
 @with_gerrit_client()

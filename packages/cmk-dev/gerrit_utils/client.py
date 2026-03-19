@@ -306,6 +306,10 @@ class GerritClient:
                 continue
             start_index += len(changes)
 
+    async def current_account(self) -> GerritAccount:
+        """Returns the account of the currently authenticated user"""
+        return GerritAccount.model_validate(await self.get("a/accounts/self"))
+
     async def get_account(self, user_or_id: GerritUser | int) -> GerritAccount:
         account_id = user_or_id.account_id if isinstance(user_or_id, GerritUser) else user_or_id
         if account_id not in self._accounts:

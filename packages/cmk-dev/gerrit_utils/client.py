@@ -433,7 +433,9 @@ class CodeOwnersClient:
 
             return self._cached.components[component_id]
 
-        self._cached.commit_id = await self.gerrit_client.commit_id(self._project, self._branch)
+        self._cached = CodeOwnersClient.OwnershipInfo(
+            commit_id=await self.gerrit_client.commit_id(self._project, self._branch)
+        )
 
         if cache_mode != "never":
             with suppress(FileNotFoundError, json.JSONDecodeError, ValidationError):
@@ -443,7 +445,7 @@ class CodeOwnersClient:
                     if cache_mode == "always" or cached.commit_id == self._cached.commit_id:
                         self._cached = cached
                         log().info(
-                            f"{len(self._cached.components)} components loaded from cache file"
+                            f"{len(self._cached.components)} components loaded from cache file (commit={cached.commit_id[:6]})"
                         )
                         return []
                     log().info(

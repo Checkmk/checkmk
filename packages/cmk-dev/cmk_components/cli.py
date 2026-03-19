@@ -26,8 +26,8 @@ import sys
 import time
 from argparse import ArgumentParser
 from argparse import Namespace as Args
-from collections.abc import Iterable, Sequence
-from contextlib import ExitStack, suppress
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import ExitStack, contextmanager, suppress
 from itertools import count
 from pathlib import Path
 from typing import ClassVar, ParamSpec
@@ -621,6 +621,15 @@ async def _fn_tui(  # noqa: C901 - too complex
             yield self.main_tree_widget
             yield from super().compose()
 
+        @contextmanager
+        def task_indicator(self, description: str) -> Iterator[None]:
+            self.ongoing_tasks.add(description)
+            try:
+                yield
+            finally:
+                self.ongoing_tasks.discard(description)
+                self.ongoing_tasks.discard(description)
+
         @awatch_duration
         async def initialize(self) -> None:
             try:
@@ -636,8 +645,7 @@ async def _fn_tui(  # noqa: C901 - too complex
         @work(exit_on_error=True)
         @awatch_duration
         async def action_populate_tree(self) -> None:
-            self.ongoing_tasks.add("query component and ownership via Gerrit")
-            try:
+            with self.task_indicator("query component and ownership via Gerrit"):
                 log().info("query components to populate tree with")
                 self.input.placeholder = "Initialize component and ownership data.."
                 await owners_client.populate_ownership_data(cache_mode=cli_args.cache_mode)
@@ -647,15 +655,12 @@ async def _fn_tui(  # noqa: C901 - too complex
                 await asyncio.sleep(0.1)
                 for component in await owners_client.all_components_info():
                     self.component_tree_node.add_leaf(f"[bold cyan]{component}[/]")
-            finally:
                 self.input.placeholder = "path or component"
-                self.ongoing_tasks.remove("query component and ownership via Gerrit")
 
         @work(exit_on_error=True)
         async def populate_responsibilities(self) -> None:
             """Populate the 'my responsibilities' section of the tree"""
-            self.ongoing_tasks.add("populate responsibilities")
-            try:
+            with self.task_indicator("populate responsibilities"):
                 self.my_components_tree_node.remove_children()
                 self.my_files_tree_node.remove_children()
                 for component in (await owners_client.all_components_info()).values():
@@ -668,8 +673,6 @@ async def _fn_tui(  # noqa: C901 - too complex
                         )
                         for path in component.code_location or []:
                             self.my_files_tree_node.add_leaf(f"[bold cyan]{path}[/]")
-            finally:
-                self.ongoing_tasks.remove("populate responsibilities")
 
         @staticmethod
         def suggestion_strings_from(file_paths: Iterable[str]) -> Sequence[str]:
@@ -691,8 +694,7 @@ async def _fn_tui(  # noqa: C901 - too complex
 
         @work(exit_on_error=True)
         async def populate_auto_completion_dict(self) -> None:
-            self.ongoing_tasks.add("init auto completion")
-            try:
+            with self.task_indicator("init auto completion"):
                 await asyncio.sleep(0.1)
                 log().info("initialize auto completion with files and components")
                 # raw_paths = map(str.strip, process_output("git ls-files").split("\n"))
@@ -702,8 +704,6 @@ async def _fn_tui(  # noqa: C901 - too complex
                 self.input.suggester = SuggestFromList(
                     sorted((*all_paths, *all_components)), case_sensitive=False
                 )
-            finally:
-                self.ongoing_tasks.remove("init auto completion")
 
         @on(Click, "#error-label")
         def handle_error_label_click(self, _event: Click) -> None:

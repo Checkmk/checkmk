@@ -462,6 +462,12 @@ class CodeOwnersClient:
                         self._cached.commit_id[:6],
                     )
 
+        # not all components might be referenced by OWNERS files, so we pre-fetch all
+        for definition_file in (
+            path for path in (await self.all_remote_files()) if path.endswith("OWNERS_DEFINITION")
+        ):
+            log().debug((await fetch_component_from(definition_file)).dump_rich())
+
         owners_pattern = r"^(?:per-file (.*)=)?(?:(?:file:/(.*/OWNERS_DEFINITION))|(set noparent))$"
         issues = []
         for owners_file in sorted(await self.all_code_owners_config_files()):

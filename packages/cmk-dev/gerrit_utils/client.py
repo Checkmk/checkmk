@@ -11,6 +11,7 @@ conditions defined in the file COPYING, which is part of this source code packag
 
 import asyncio
 import base64
+import getpass
 import json
 import logging
 import netrc
@@ -40,6 +41,7 @@ from urllib.parse import quote, urljoin, urlparse
 
 # from aiohttp.http_exceptions import HttpBadRequest
 import aiohttp
+import secretstorage
 from aiohttp import ClientResponse
 from pydantic import BaseModel, ConfigDict, Field, Json, ValidationError, model_validator
 
@@ -701,14 +703,102 @@ class CodeOwnersClient:
         return ", ".join(self._query(file_path)[1]) or None
 
 
-def netrc_credentials(base_url: str) -> tuple[str, str]:
-    """Read credentials from ~/.netrc"""
-    hostname = urlparse(base_url).netloc
-    if not (
-        credentials := netrc.netrc((Path.home() / ".netrc").as_posix()).authenticators(hostname)
+def credentials_from_env(cli_args: Args) -> None | tuple[str, str]:
+    """Returns credentials from environment if available"""
+    if (_username_var := cli_args.gerrit_username_var) and (
+        _password_var := cli_args.gerrit_api_token_var
     ):
-        raise ValueError(f"No credentials for {hostname} found in .netrc")
-    return str(credentials[0]), str(credentials[2])
+        try:
+            return os.environ[_username_var], os.environ[_password_var]
+        except KeyError as exc:
+            print(
+                f"You provided credentials via environment variables, but one or both are missing: {exc}",
+                file=sys.stderr,
+            )
+            raise SystemExit(1) from None
+    return None
+
+
+def credentials_from_netrc(hostname: str) -> None | tuple[str, str]:
+    """Read credentials from ~/.netrc"""
+    with suppress(FileNotFoundError):
+        if credentials := netrc.netrc((Path.home() / ".netrc").as_posix()).authenticators(hostname):
+            return str(credentials[0]), str(credentials[2])
+    return None
+
+
+def credentials_from_keyring(hostname: str) -> tuple[str, str] | None:
+    """Returns credentials for @hostname from a running secret service (e.g. GNOME keyring).
+    Returns None if secretstorage is not installed, the keyring is unavailable,
+    or no matching entry exists for the given URL.
+    """
+    log().debug("try to retrieve credentials from keyring for %s", hostname)
+    with secretstorage.dbus_init() as bus:
+        collection = secretstorage.get_default_collection(bus)
+        for item in collection.search_items({"server": hostname}):
+            attrs = item.get_attributes()
+            if (username := attrs.get("username") or attrs.get("user") or "") and (
+                password := item.get_secret().decode()
+            ):
+                return str(username), password
+    return None
+
+
+def credentials_from_interactive(gerrit_url: str) -> tuple[str, str]:
+    """Prompt the user interactively for credentials."""
+    username = input("Gerrit username: ").strip()
+    password = getpass.getpass(f"HTTP token (get at {gerrit_url}/settings/#HTTPCredentials): ")
+    return username, password
+
+
+def store_gerrit_credentials(hostname: str, username: str, password: str) -> None:
+    """Stores provided @hostname using a running secret service (e.g. GNOME keyring)."""
+    with secretstorage.dbus_init() as bus:
+        collection = secretstorage.get_default_collection(bus)
+        collection.create_item(
+            label=f"Gerrit ({hostname})",
+            attributes={"server": hostname, "username": username},
+            secret=password.encode(),
+            replace=True,
+        )
+
+
+def select_credentials(cli_args: Args) -> tuple[str, str, str]:
+    """Get credentials for the given URL.
+
+    Tries in order: GNOME keyring, then ~/.netrc.
+    """
+    hostname = urlparse(cli_args.gerrit_url).netloc
+    store_credentials = cli_args.store_credentials
+    if (creds := credentials_from_env(cli_args)) is not None:
+        log().debug("using credentials from keyring for %s", hostname)
+    elif (creds := credentials_from_netrc(hostname)) is not None:
+        log().debug("using credentials from .netrc for %s", hostname)
+    elif (creds := credentials_from_keyring(hostname)) is not None:
+        log().debug("using credentials from keyring for %s", hostname)
+        store_credentials = False
+    else:
+        for line in (
+            "No credentials found to access the Gerrit instance.",
+            "You may provide them either via environment variables (specified"
+            " with both `--gerrit-username-var` and `--gerrit-api-token-var`)"
+            " or via keyring.",
+            f"Get a token at {cli_args.gerrit_url}/settings/#HTTPCredentials",
+        ):
+            print(line, file=sys.stderr)
+
+        if not sys.stdout.isatty():
+            raise SystemExit(1)
+
+        print("\nEnter credentials interactively and optionally store them in the keyring:")
+        creds = credentials_from_interactive(cli_args.gerrit_url)
+        if not store_credentials:
+            store_credentials = input("Store in keyring? [y/N] ").strip().lower() == "y"
+
+    if store_credentials:
+        store_gerrit_credentials(hostname, *creds)
+
+    return cli_args.gerrit_url, *creds
 
 
 def apply_code_owner_cli_args(parser: ArgumentParser) -> ArgumentParser:
@@ -718,6 +808,7 @@ def apply_code_owner_cli_args(parser: ArgumentParser) -> ArgumentParser:
     parser.add_argument("--branch", type=str, default=DEFAULT_BRANCH)
     parser.add_argument("--gerrit-username-var", type=str)
     parser.add_argument("--gerrit-api-token-var", type=str)
+    parser.add_argument("--store-credentials", type=str, help="Store credentials in local keyring")
     parser.add_argument(
         "--cache-mode", type=str, default="auto", choices=["auto", "always", "never"]
     )
@@ -737,30 +828,10 @@ def with_gerrit_client(
     ) -> Callable[[Args], Coroutine[Any, Any, ReturnT]]:
         @wraps(func)
         async def _with_gerrit_client(cli_args: Args) -> ReturnT:
-            try:
-                username, password = (
-                    (os.environ[_username_var], os.environ[_password_var])
-                    if (_username_var := cli_args.gerrit_username_var)
-                    and (_password_var := cli_args.gerrit_api_token_var)
-                    else netrc_credentials(cli_args.gerrit_url)
-                )
-            except KeyError as exc:
-                print(
-                    f"You provided credentials via environment variables, but one or both are missing: {exc}",
-                    file=sys.stderr,
-                )
-                raise SystemExit(1) from None
-            except (FileNotFoundError, ValueError):
-                print(
-                    "You need to provide credentials to access the Gerrit instance via environment"
-                    " variables specified with both `--gerrit-username-var` and `--gerrit-api-token-var`",
-                    file=sys.stderr,
-                )
-                print(f"Get a token at {cli_args.gerrit_url}/settings/#HTTPCredentials", file=sys.stderr)
-                raise SystemExit(1) from None
+            gerrit_url, username, password = select_credentials(cli_args)
 
-            log().debug("authenticate on %s using username=%s", cli_args.gerrit_url, username)
-            async with GerritClient(cli_args.gerrit_url, username, password) as gerrit_client:
+            log().debug("authenticate on %s using username=%s", gerrit_url, username)
+            async with GerritClient(gerrit_url, username, password) as gerrit_client:
                 owners_client = CodeOwnersClient(
                     gerrit_client, cli_args.project_name, branch=cli_args.branch
                 )
@@ -790,7 +861,10 @@ async def demo_fetch_open_reviews() -> None:
     query = {"reviewer": "self", "-owner": "self", "status": "open"}
     # accounts = {}
 
-    username, password = netrc_credentials(GERRIT_URL)
+    if (creds := credentials_from_netrc(urlparse(GERRIT_URL).netloc)) is None:
+        return
+
+    username, password = creds
 
     async with GerritClient(url=GERRIT_URL, username=username, password=password) as gerrit_client:
         async for change in gerrit_client.fetch_changes(query):
@@ -807,7 +881,10 @@ async def demo_fetch_open_reviews() -> None:
 
 async def demo_show_code_owners_info() -> None:
     """Example: use some of the Gerrit API wrappers"""
-    username, password = netrc_credentials(GERRIT_URL)
+    if (creds := credentials_from_netrc(urlparse(GERRIT_URL).netloc)) is None:
+        return
+
+    username, password = creds
 
     async with GerritClient(GERRIT_URL, username, password) as gerrit_client:
         owners_client = CodeOwnersClient(gerrit_client, DEFAULT_PROJECT_NAME, branch=DEFAULT_BRANCH)

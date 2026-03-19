@@ -8,21 +8,16 @@
 """
 
 # Insights we want to get:
-# - what components do exist?
-# - who's in charge of a component
-# - what files/directories belong to a component
-# - how do the provided ownership infos reflect the 'reality' reported by 'git blame'?
-# - what components am I owner for?
-# - what files am I responsible for?
-# - check OWNERS files with per-file only for `set noparent`
-# - check for redundant (nested) information
-# - consistency checks:
-#   - components in OWNERS files match components in component_owners/
-#   - safe names consistent with display names
-
-# Fix this before next release:
-# - consequent naming (owners, leads, members)
-# - text, json or human suitable output
+# - [ ] what components do exist?
+# - [ ] who's in charge of a component
+# - [ ] what files/directories belong to a component
+# - [ ] how do the provided ownership infos reflect the 'reality' reported by 'git blame'?
+# - [ ] what components am I owner for?
+# - [ ] what files am I responsible for?
+# - [ ] check OWNERS files with per-file only for `set noparent`
+# - [ ] check for redundant (nested) information
+# - [ ] consistency checks
+# - [ ] consequent naming (owners, leads, members)
 
 import asyncio
 import json

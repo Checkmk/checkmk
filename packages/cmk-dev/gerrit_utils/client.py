@@ -173,6 +173,11 @@ class Component(GerritBase):
             .replace("__", "_")
         )
 
+    @property
+    def name(self) -> str:
+        """Returns the display name if given, otherwise derives it from the component_id"""
+        return self.display_name or self.display_name_from(self.component_id)
+
     @staticmethod
     def display_name_from(component_id: str) -> str:
         """To be used only if display name not explicitly given"""
@@ -182,7 +187,7 @@ class Component(GerritBase):
         description = (self.description or "").splitlines()[0].strip(" -")
         rich_description = f" / [italic]{description}[/]" if description else ""
         return (
-            rf"[bold cyan]{self.display_name}[/] [gray]\[{self.component_id}][/]"
+            rf"[bold cyan]{self.name}[/] [gray]\[{self.component_id}][/]"
             f"{rich_description}"
         )
 

@@ -382,7 +382,7 @@ class CodeOwnersClient:
         entries: MutableMapping[str, MutableMapping[str, "CodeOwnersClient.Entry"]] = defaultdict(
             lambda: defaultdict(CodeOwnersClient.Entry)
         )
-        all_config_files: Sequence[str] = []
+        all_remote_files: None | Sequence[str] = None
 
     def __init__(self, gerrit_client: GerritClient, project: str, branch: str) -> None:
         """Initialize the Gerrit Code Owners client.
@@ -532,6 +532,13 @@ class CodeOwnersClient:
                         )
         return None, [], []
 
+    async def all_remote_files(self) -> Sequence[str]:
+        if not self._cached.all_remote_files:
+            self._cached.all_remote_files = await self.gerrit_client.list_files(
+                self._project, self._branch
+            )
+        return self._cached.all_remote_files
+
     async def check_config(self) -> None:
         """Runs the code_owners.check_config endpoint and complains about all findings"""
         check_config_result = cast(
@@ -569,11 +576,7 @@ class CodeOwnersClient:
         """
         if USE_GERRIT_FALLBACK:
             log().warning("fetch OWNERS files via gitiles API..")
-            return [
-                path
-                for path in (await self.gerrit_client.list_files(self._project, self._branch))
-                if path.endswith("OWNERS")
-            ]
+            return [path for path in (await self.all_remote_files()) if path.endswith("OWNERS")]
         log().debug("fetch OWNERS files..")
         code_owners_config_files: Sequence[str] = await self.gerrit_client.get(
             f"a/projects/{quote(self._project, safe='')}"

@@ -476,7 +476,7 @@ async def _fn_validate_config(  # noqa: C901 - too complex
         raise SystemExit(1)
 
     print("Check whether local path query returns same results as Gerrit API..")
-    all_file_paths = await owners_client.gerrit_client.list_files("check_mk", "master")
+    all_file_paths = await owners_client.all_remote_files()
     validated = set()
 
     for i, file_path in enumerate(all_file_paths):
@@ -695,7 +695,7 @@ async def _fn_tui(  # noqa: C901 - too complex
                 await asyncio.sleep(0.1)
                 log().info("initialize auto completion with files and components")
                 # raw_paths = map(str.strip, process_output("git ls-files").split("\n"))
-                raw_paths = await gerrit_client.list_files(cli_args.project_name, cli_args.branch)
+                raw_paths = await owners_client.all_remote_files()
                 all_paths = self.suggestion_strings_from(raw_paths)
 
                 # fixme(frans): store only once

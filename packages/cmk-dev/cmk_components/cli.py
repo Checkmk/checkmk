@@ -8,9 +8,9 @@
 """
 
 # Insights we want to get:
-# - [ ] what components do exist?
-# - [ ] who's in charge of a component
-# - [ ] what files/directories belong to a component
+# - [x] what components do exist?
+# - [x] who's in charge of a component
+# - [-] what files/directories belong to a component
 # - [ ] how do the provided ownership infos reflect the 'reality' reported by 'git blame'?
 # - [ ] what components am I owner for?
 # - [ ] what files am I responsible for?
@@ -26,8 +26,8 @@ import sys
 import time
 from argparse import ArgumentParser
 from argparse import Namespace as Args
-from collections.abc import Iterable, Iterator, Sequence
-from contextlib import ExitStack, contextmanager, suppress
+from collections.abc import AsyncIterator, Iterable, Sequence
+from contextlib import ExitStack, asynccontextmanager, suppress
 from itertools import count
 from pathlib import Path
 from typing import ClassVar, ParamSpec
@@ -621,13 +621,13 @@ async def _fn_tui(  # noqa: C901 - too complex
             yield self.main_tree_widget
             yield from super().compose()
 
-        @contextmanager
-        def task_indicator(self, description: str) -> Iterator[None]:
+        @asynccontextmanager
+        async def task_indicator(self, description: str) -> AsyncIterator[None]:
             self.ongoing_tasks.add(description)
+            await asyncio.sleep(0.1)
             try:
                 yield
             finally:
-                self.ongoing_tasks.discard(description)
                 self.ongoing_tasks.discard(description)
 
         @awatch_duration
@@ -645,7 +645,7 @@ async def _fn_tui(  # noqa: C901 - too complex
         @work(exit_on_error=True)
         @awatch_duration
         async def action_populate_tree(self) -> None:
-            with self.task_indicator("query component and ownership via Gerrit"):
+            async with self.task_indicator("query component and ownership via Gerrit"):
                 log().info("query components to populate tree with")
                 self.input.placeholder = "Initialize component and ownership data.."
                 await owners_client.populate_ownership_data(cache_mode=cli_args.cache_mode)
@@ -660,7 +660,7 @@ async def _fn_tui(  # noqa: C901 - too complex
         @work(exit_on_error=True)
         async def populate_responsibilities(self) -> None:
             """Populate the 'my responsibilities' section of the tree"""
-            with self.task_indicator("populate responsibilities"):
+            async with self.task_indicator("populate responsibilities"):
                 self.my_components_tree_node.remove_children()
                 self.my_files_tree_node.remove_children()
                 for component in (await owners_client.all_components_info()).values():
@@ -677,25 +677,19 @@ async def _fn_tui(  # noqa: C901 - too complex
         @staticmethod
         def suggestion_strings_from(file_paths: Iterable[str]) -> Sequence[str]:
             return list(
-                set(
-                    filter(
-                        bool,
-                        (
-                            d
-                            for a in file_paths
-                            if "qa-test-data" not in a
-                            for b in (a, a.rsplit("/", maxsplit=1)[0])  # add file and parent
-                            if (c := b.lstrip("/"))
-                            for d in (c, f"/{c}")  # add with and without leading slash
-                        ),
-                    )
-                )
+                {
+                    d
+                    for a in file_paths
+                    if "qa-test-data" not in a
+                    for b in (a, a.rsplit("/", maxsplit=1)[0])  # add file and parent
+                    if (c := b.lstrip("/"))
+                    for d in (c, f"/{c}")  # add with and without leading slash
+                }
             )
 
         @work(exit_on_error=True)
         async def populate_auto_completion_dict(self) -> None:
-            with self.task_indicator("init auto completion"):
-                await asyncio.sleep(0.1)
+            async with self.task_indicator("init auto completion"):
                 log().info("initialize auto completion with files and components")
                 # raw_paths = map(str.strip, process_output("git ls-files").split("\n"))
                 raw_paths = list(await owners_client.all_remote_files())

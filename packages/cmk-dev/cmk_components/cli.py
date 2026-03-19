@@ -636,19 +636,20 @@ async def _fn_tui(  # noqa: C901 - too complex
         @work(exit_on_error=True)
         @awatch_duration
         async def action_populate_tree(self) -> None:
-            self.ongoing_tasks.add("query Gerrit components")
+            self.ongoing_tasks.add("query component and ownership via Gerrit")
             try:
                 log().info("query components to populate tree with")
                 self.input.placeholder = "Initialize component and ownership data.."
                 await owners_client.populate_ownership_data(cache_mode=cli_args.cache_mode)
                 self.populate_responsibilities()
+                self.populate_auto_completion_dict()
                 self.component_tree_node.remove_children()
                 await asyncio.sleep(0.1)
                 for component in await owners_client.all_components_info():
                     self.component_tree_node.add_leaf(f"[bold cyan]{component}[/]")
             finally:
                 self.input.placeholder = "path or component"
-                self.ongoing_tasks.remove("query Gerrit components")
+                self.ongoing_tasks.remove("query component and ownership via Gerrit")
 
         @work(exit_on_error=True)
         async def populate_responsibilities(self) -> None:
@@ -677,12 +678,12 @@ async def _fn_tui(  # noqa: C901 - too complex
                     filter(
                         bool,
                         (
-                            c
+                            d
                             for a in file_paths
                             if "qa-test-data" not in a
                             for b in (a, a.rsplit("/", maxsplit=1)[0])  # add file and parent
-                            if b
-                            for c in (b, f"/{b}")  # add with and without leading slash
+                            if (c := b.lstrip("/"))
+                            for d in (c, f"/{c}")  # add with and without leading slash
                         ),
                     )
                 )
@@ -695,10 +696,8 @@ async def _fn_tui(  # noqa: C901 - too complex
                 await asyncio.sleep(0.1)
                 log().info("initialize auto completion with files and components")
                 # raw_paths = map(str.strip, process_output("git ls-files").split("\n"))
-                raw_paths = await owners_client.all_remote_files()
+                raw_paths = list(await owners_client.all_remote_files())
                 all_paths = self.suggestion_strings_from(raw_paths)
-
-                # fixme(frans): store only once
                 all_components = list(await owners_client.all_components_info())
                 self.input.suggester = SuggestFromList(
                     sorted((*all_paths, *all_components)), case_sensitive=False

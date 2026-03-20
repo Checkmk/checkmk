@@ -72,9 +72,9 @@ def parse_arguments(args: Sequence[str]) -> Args:  # noqa: PLR0915 - too many st
     apply_code_owner_cli_args(parser)
 
     parser.add_argument(
-        "--cache-file",
+        "--vcr-cache-file",
         type=Path,
-        help="Store retrieved information in a local cache file (YAML)",
+        help="Cache requests replies in provided file (for debugging only!)",
     )
 
     parser.set_defaults(func=_fn_tui)
@@ -759,8 +759,10 @@ def main(args: None | Sequence[str] = None) -> int:
     t1 = time.time()
 
     with ExitStack() as context:
-        if cli_args.cache_file:
-            context.enter_context(vcr.use_cassette(cli_args.cache_file, record_mode="new_episodes"))
+        if cli_args.vcr_cache_file:
+            context.enter_context(
+                vcr.use_cassette(cli_args.vcr_cache_file, record_mode="new_episodes")
+            )
 
         if cli_args.func != _fn_tui:
             setup_logging(log(), level=cli_args.log_level, show_name=20, show_funcname=30)

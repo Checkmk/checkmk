@@ -261,7 +261,7 @@ class GerritClient:
             except aiohttp.ClientResponseError as exc:
                 if exc.status == 404:  # noqa: PLR2004 (magic value)
                     raise FileNotFoundError(
-                        f"{file_path}: {exc.message} ({exc.status}), url={exc.request_info.real_url}"
+                        f"File not found in {project}@{branch}: {file_path}"
                     ) from exc
                 raise
             self._cached_file_contents[file_path, project, branch] = base64.b64decode(

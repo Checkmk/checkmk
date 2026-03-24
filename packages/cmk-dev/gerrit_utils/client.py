@@ -380,6 +380,7 @@ class CodeOwnersClient:
 
         commit_id: str
         components: MutableMapping[str, Component] = {}
+        all_components_loaded: bool = False  # set only if _all_ components loaded
         # this maps `OWNERS-directory` -> (`per-file pattern` -> [`Component``])
         entries: MutableMapping[str, MutableMapping[str, "CodeOwnersClient.Entry"]] = defaultdict(
             lambda: defaultdict(CodeOwnersClient.Entry)
@@ -405,71 +406,86 @@ class CodeOwnersClient:
         """Returns the remote commit ID ownership data is based on."""
         return self._cached.commit_id
 
-    async def populate_ownership_data(self, *, cache_mode: str) -> Iterable[str]:  # noqa: C901 (fixme: too complex)
-        async def fetch_component_from(definition_file: str) -> Component:
-            """Reads OWNERS_DEFINITION and component_info.toml"""
-            if (
-                component_id := definition_file.rsplit("/", maxsplit=2)[-2]
-            ) not in self._cached.components:
-                definition_file_content = await self.gerrit_client.repo_file_content(
-                    definition_file, self._project, branch=self._branch
-                )
-
-                owners_emails = [
-                    line
-                    for raw in definition_file_content.splitlines()
-                    if (line := raw.split("#", 1)[0].strip())
-                ]
-                meta_info = tomllib.loads(
-                    await self.gerrit_client.repo_file_content(
-                        f"{definition_file.rsplit('/', maxsplit=1)[0]}/component_info.toml",
-                        self._project,
-                        self._branch,
-                    )
-                )
-                self._cached.components[component_id] = Component(
-                    component_id=component_id,
-                    display_name=meta_info.get("display_name") or None,
-                    previous_name=meta_info.get("previous_name") or None,
-                    type=meta_info["type"],
-                    description=meta_info["description"],
-                    has_support_component=meta_info.get("has_support_component") or False,
-                    members_required=meta_info["members_required"],
-                    code_location=[],
-                    external_code_location=meta_info.get("external_code_location") or None,
-                    component_owner_email=owners_emails[0],
-                    code_owners_email=owners_emails[1:],
-                )
-
-            return self._cached.components[component_id]
-
+    async def _load_cached_state(self, mode: str) -> bool:
         self._cached = CodeOwnersClient.OwnershipInfo(
             commit_id=await self.gerrit_client.commit_id(self._project, self._branch)
         )
 
-        if cache_mode != "never":
-            with suppress(FileNotFoundError, json.JSONDecodeError, ValidationError):
-                log().info("load local ownership data cache..")
-                with self._cache_file_path.open() as f:
-                    cached = self.OwnershipInfo.model_validate(json.load(f))
-                    if cache_mode == "always" or cached.commit_id == self._cached.commit_id:
-                        self._cached = cached
-                        log().info(
-                            f"{len(self._cached.components)} components loaded from cache file (commit={cached.commit_id[:6]})"
-                        )
-                        return []
+        if mode == "never":
+            return False
+        with suppress(FileNotFoundError, json.JSONDecodeError, ValidationError):
+            log().info("load local ownership data cache..")
+            with self._cache_file_path.open() as f:
+                cached = self.OwnershipInfo.model_validate(json.load(f))
+                if mode == "always" or cached.commit_id == self._cached.commit_id:
+                    self._cached = cached
                     log().info(
-                        "commit ID %s from cache does not match current commit id %s => reload",
-                        cached.commit_id[:6],
-                        self._cached.commit_id[:6],
+                        f"{len(self._cached.components)} components loaded from cache file (commit={cached.commit_id[:6]})"
                     )
+                    return True
+                log().info(
+                    "commit ID %s from cache does not match current commit id %s => reload",
+                    cached.commit_id[:6],
+                    self._cached.commit_id[:6],
+                )
+        return False
 
-        # not all components might be referenced by OWNERS files, so we pre-fetch all
+    async def _persist_cached_state(self) -> None:
+        self._cache_file_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._cache_file_path.open("w") as f:
+            f.write(self._cached.model_dump_json())
+
+    async def _component_details(self, identifier: str) -> Component:
+        """Reads OWNERS_DEFINITION and component_info.toml"""
+        component_id, definition_file = (
+            (identifier.rsplit("/", maxsplit=2)[-2], identifier)
+            if "/" in identifier
+            else (identifier, f"{self.component_root_directory}/{identifier}/OWNERS_DEFINITION")
+        )
+
+        if component_id not in self._cached.components:
+            definition_file_content = await self.gerrit_client.repo_file_content(
+                definition_file, self._project, branch=self._branch
+            )
+
+            owners_emails = [
+                line
+                for raw in definition_file_content.splitlines()
+                if (line := raw.split("#", 1)[0].strip())
+            ]
+            meta_info = tomllib.loads(
+                await self.gerrit_client.repo_file_content(
+                    f"{definition_file.rsplit('/', maxsplit=1)[0]}/component_info.toml",
+                    self._project,
+                    self._branch,
+                )
+            )
+            self._cached.components[component_id] = Component(
+                component_id=component_id,
+                display_name=meta_info.get("display_name") or None,
+                previous_name=meta_info.get("previous_name") or None,
+                type=meta_info["type"],
+                description=meta_info["description"],
+                has_support_component=meta_info.get("has_support_component") or False,
+                members_required=meta_info["members_required"],
+                code_location=[],
+                external_code_location=meta_info.get("external_code_location") or None,
+                component_owner_email=owners_emails[0],
+                code_owners_email=owners_emails[1:],
+            )
+
+        return self._cached.components[component_id]
+
+    async def _ensure_all_components_loaded(self) -> None:
+        if self._cached.all_components_loaded:
+            return
         for definition_file in (
             path for path in (await self.all_remote_files()) if path.endswith("OWNERS_DEFINITION")
         ):
-            log().debug((await fetch_component_from(definition_file)).dump_rich())
+            log().debug((await self._component_details(definition_file)).dump_rich())
+        self._cached.all_components_loaded = True
 
+    async def _ensure_all_entries_loaded(self) -> Iterable[str]:
         owners_pattern = r"^(?:per-file (.*)=)?(?:(?:file:/(.*/OWNERS_DEFINITION))|(set noparent))$"
         issues = []
         for owners_file in sorted(await self.all_code_owners_config_files()):
@@ -500,7 +516,7 @@ class CodeOwnersClient:
 
                 if definition_file:
                     try:
-                        component = await fetch_component_from(definition_file)
+                        component = await self._component_details(definition_file)
                     except FileNotFoundError:
                         issues.append(f"{owners_file}: file not found: {line}")
                     entry.components.add(component.component_id)
@@ -510,12 +526,16 @@ class CodeOwnersClient:
                     ]
                 if noparent:
                     entry.noparent = True
-
-        self._cache_file_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._cache_file_path.open("w") as f:
-            f.write(self._cached.model_dump_json())
-
         return issues
+
+    async def populate_ownership_data(self, *, cache_mode: str) -> Iterable[str]:
+        if await self._load_cached_state(cache_mode):
+            return []
+
+        # not all components might be referenced by OWNERS files, so we pre-fetch all
+        await self._ensure_all_components_loaded()
+
+        return await self._ensure_all_entries_loaded()
 
     def _query(self, file_path: str) -> tuple[None | str, Sequence[str], Sequence[str]]:
         # start with full path and then go up directory by directory, checking for matching entries
@@ -840,7 +860,9 @@ def with_gerrit_client(
                     await owners_client.populate_ownership_data(cache_mode=cli_args.cache_mode)
 
                 log().debug("call %s", func.__name__)
-                return await func(cli_args, gerrit_client, owners_client)
+                result = await func(cli_args, gerrit_client, owners_client)
+                await owners_client._persist_cached_state()  # noqa: SLF001
+                return result
 
         return _with_gerrit_client
 

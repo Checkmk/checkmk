@@ -274,7 +274,7 @@ class GerritClient:
         entries: list[dict[str, str]] = (
             await self.get(
                 f"a/plugins/gitiles/{quote(project, safe='')}"
-                f"/+/refs/heads/{quote(branch, safe='')}/",
+                f"/+/{quote(branch if 'refs/' in branch else f'refs/heads/{branch}', safe='')}/",
                 params={"format": "JSON", "recursive": "1", "long": "1"},
             )
         ).get("entries", [])

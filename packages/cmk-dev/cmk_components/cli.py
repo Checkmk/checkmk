@@ -334,7 +334,7 @@ async def _fn_component_paths(
 async def path_type(path: str, owners_client: CodeOwnersClient) -> str:
     """Determine the type of a given path."""
     try:
-        await owners_client.gerrit_client.repo_file_content(
+        await owners_client._gerrit_client.repo_file_content(  # noqa: SLF001
             path,
             owners_client._project,  # noqa: SLF001
             owners_client._branch,  # noqa: SLF001

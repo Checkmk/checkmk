@@ -352,19 +352,13 @@ class GerritClient:
 
 
 class CodeOwnersClient:
-    """Client for interacting with Gerrit Code Owners plugin.
-    https://android-review.googlesource.com/plugins/code-owners/Documentation/rest-api.html
-    - [x] POST /projects/{project-name}/code_owners.check_config
-    - [x] GET  /projects/{project-name}/code_owners.project_config
-    - [x] GET  /projects/{project-name}/branches/{branch-id}/code_owners.config_files/
-    - [x] GET  /projects/{project-name}/branches/{branch-id}/code_owners/{path}
-    - [x] GET  /projects/{project-name}/branches/{branch-id}/code_owners.branch_config
-    - [x] GET  /projects/{project-name}/branches/{branch-id}/code_owners.check/
-    - [x] GET  /projects/{project-name}/branches/{branch-id}/code_owners.config/{path}
-    - [ ] GET  /changes/{change-id}/code_owners.status
-    - [ ] GET  /changes/{change-id}/revisions/{revison-id}/code_owners/{path}
-    - [ ] GET  /changes/{change-id}/revisions/{revison-id}/owned_paths
-    - [ ] POST /changes/{change-id}/revisions/{revison-id}/code_owners.check_config
+    """Provides information about code ownership and components based on Gerrit OWNERS files
+    and component-info.toml files.
+    While the implementation herein is based on custom inference rather than relying on the official
+    Gerrit Code Owners REST API endpoints
+    (see https://android-review.googlesource.com/plugins/code-owners/Documentation/rest-api.html)
+    it still needs to return the same information as the plugin is being used in Gerrit for suggesting
+    reviewers.
     """
 
     class Entry(GerritBase):
@@ -395,24 +389,196 @@ class CodeOwnersClient:
             username: Username for authentication
             password: Password for authentication
         """
-        self.gerrit_client = gerrit_client
+        self._gerrit_client = gerrit_client
         self._project = project
         self._branch = branch
-        self.component_root_directory = "component_owners/"
+        self._component_root_directory = "component_owners/"
         self._cached: CodeOwnersClient.OwnershipInfo = CodeOwnersClient.OwnershipInfo(commit_id="")
         self._cache_file_path = Path("~/.cache/cwz/cmk-components.json").expanduser()
+
+    async def populate_ownership_data(self, *, cache_mode: str) -> Iterable[str]:
+        if await self._load_cached_state(cache_mode):
+            return []
+
+        # not all components might be referenced by OWNERS files, so we pre-fetch all
+        await self._ensure_all_components_loaded()
+
+        return await self._ensure_all_entries_loaded()
 
     def commit_id(self) -> str:
         """Returns the remote commit ID ownership data is based on."""
         return self._cached.commit_id
 
+    async def all_remote_files(self) -> Sequence[str]:
+        if not self._cached.all_remote_files:
+            self._cached.all_remote_files = await self._gerrit_client.list_files(
+                self._project, self._branch
+            )
+        return self._cached.all_remote_files
+
+    async def all_code_owners_config_files(self) -> Sequence[str]:
+        """Get list of code owners configuration files using the official endpoint.
+        Args:
+            branch: Branch name
+        Returns:
+            List of file paths that are code owners configuration files
+        """
+        if USE_GERRIT_FALLBACK:
+            log().warning("fetch OWNERS files via gitiles API..")
+            return [path for path in (await self.all_remote_files()) if path.endswith("OWNERS")]
+        log().debug("fetch OWNERS files..")
+        code_owners_config_files: Sequence[str] = await self._gerrit_client.get(
+            f"a/projects/{quote(self._project, safe='')}"
+            f"/branches/{quote(self._branch, safe='')}"
+            f"/code_owners.config_files/"
+        )
+        return [path for path in code_owners_config_files if path.endswith("OWNERS")]
+
+    async def all_components_info(self) -> Mapping[str, Component]:
+        """Get comprehensive component data using the code_owners.config_files endpoint.
+
+        This method:
+        1. Uses the official endpoint to get all config files
+        2. Parses component names from self._component_root_directory paths
+        3. Retrieves owner and member information for each component
+        4. Extracts meta information from comments in OWNERS_DEFINITION files
+        5. Returns a cohesive data structure
+
+        Args:
+            branch: Branch name
+
+        Returns:
+            Dictionary with component names as keys and component data as values.
+            Each component data includes 'owners', 'members', 'definition_file', 'all_emails',
+            and 'meta_info' keys. The 'meta_info' contains 'description' and 'raw_comments'
+            parsed from the beginning comments of the OWNERS_DEFINITION file.
+        """
+        return self._cached.components
+
+    async def code_locations(self, component_name: str) -> None | Sequence[str]:
+        """List all paths that belong to a specific component.
+        Args:
+            component_name: Name of the component
+        Returns:
+            List of directory paths that belong to the component
+        """
+        return self._cached.components[component_name].code_location
+
+    async def component_for_path(self, file_path: str) -> str | None:
+        """Get the component that owns a specific file path.
+
+        This method finds the most specific OWNERS file that applies to the given path
+        and extracts the component name from its content.
+
+        Args:
+            file_path: Path to the file (e.g., "core_component/core_file.py")
+            branch: Branch name
+        Returns:
+            Component name if found, None if no component owns the path
+        """
+        return ", ".join(self._query(file_path)[1]) or None
+
+    async def owners_for(self, file_path: str) -> Sequence[Mapping[str, Any]]:
+        """Get owners for a specific file path with resolved email addresses.
+
+        Args:
+            file_path: Path to the file
+            branch: Branch name
+
+        Returns:
+            Dictionary with code owners information including resolved email addresses
+        """
+
+        async def augmented_owner(owner: Mapping[str, Any]) -> Mapping[str, Any]:
+            account = owner["account"]
+            if "email" in account:
+                return {**owner, "email": account["email"]}
+            if "_account_id" in account:
+                # Resolve account ID to email
+                return {
+                    **owner,
+                    "email": (await self._gerrit_client.get_account(account["_account_id"])).email,
+                    "account_id": account["_account_id"],
+                }
+            return owner
+
+        # fixme(frans): create BaseModel
+        raw_data: Mapping[str, Any] = await self._gerrit_client.get(
+            f"a/projects/{quote(self._project, safe='')}"
+            f"/branches/{quote(self._branch, safe='')}"
+            f"/code_owners/{quote(file_path, safe='')}",
+            params={"limit": 999},
+        )
+        log().debug("raw owners data: %s", repr(raw_data))
+
+        return [await augmented_owner(owner) for owner in raw_data["code_owners"]]
+
+    async def check(
+        self,
+        *,
+        email: str,
+        path: str,
+        change: None | str = None,
+        user: None | str = None,
+    ) -> Sequence[Mapping[str, Any]]:
+        return await self._gerrit_client.get(
+            f"a/projects/{quote(self._project, safe='')}"
+            f"/branches/{quote(self._branch, safe='')}"
+            f"/code_owners.check/",
+            params={"email": email, "path": path, "change": change, "user": user},
+        )
+
+    async def check_config(self) -> None:
+        """Runs the code_owners.check_config endpoint and complains about all findings"""
+        check_config_result = cast(
+            "Mapping[str, Mapping[str, Sequence[Mapping[str, str]]]]",
+            await self._gerrit_client.post(
+                f"a/projects/{quote(self._project, safe='')}/code_owners.check_config"
+            ),
+        )
+        fatal_errors = [
+            f"{branch}:{file_path} - {issue.get('message', 'Unknown error')}"
+            for branch, files in check_config_result.items()
+            for file_path, issues in files.items()
+            for issue in issues
+            if issue.get("status") == "FATAL"
+        ]
+        if fatal_errors:
+            for error in fatal_errors:
+                log().warning(error)
+            raise ValueError(
+                "Fatal errors detected in Gerrit Code Owners configuration. "
+                "Please resolve these issues before using the client."
+            )
+
+    async def project_config(self) -> Mapping[str, Any]:
+        return await self._gerrit_client.get(
+            f"a/projects/{quote(self._project, safe='')}/code_owners.project_config"
+        )
+
+    async def branch_config(self) -> Sequence[Mapping[str, Any]]:
+        return await self._gerrit_client.get(
+            f"a/projects/{quote(self._project, safe='')}"
+            f"/branches/{quote(self._branch, safe='')}"
+            f"/code_owners.branch_config"
+        )
+
+    async def config_for(self, path: str) -> Sequence[Mapping[str, Any]]:
+        # https://android-review.googlesource.com/plugins/code-owners/Documentation/config.html#pluginCodeOwnersEnableExperimentalRestEndpoints
+        return await self._gerrit_client.get(
+            f"a/projects/{quote(self._project, safe='')}"
+            f"/branches/{quote(self._branch, safe='')}"
+            f"/code_owners.config/{quote(path, safe='')}"
+        )
+
     async def _load_cached_state(self, mode: str) -> bool:
         self._cached = CodeOwnersClient.OwnershipInfo(
-            commit_id=await self.gerrit_client.commit_id(self._project, self._branch)
+            commit_id=await self._gerrit_client.commit_id(self._project, self._branch)
         )
 
         if mode == "never":
             return False
+
         with suppress(FileNotFoundError, json.JSONDecodeError, ValidationError):
             log().info("load local ownership data cache..")
             with self._cache_file_path.open() as f:
@@ -440,11 +606,11 @@ class CodeOwnersClient:
         component_id, definition_file = (
             (identifier.rsplit("/", maxsplit=2)[-2], identifier)
             if "/" in identifier
-            else (identifier, f"{self.component_root_directory}/{identifier}/OWNERS_DEFINITION")
+            else (identifier, f"{self._component_root_directory}/{identifier}/OWNERS_DEFINITION")
         )
 
         if component_id not in self._cached.components:
-            definition_file_content = await self.gerrit_client.repo_file_content(
+            definition_file_content = await self._gerrit_client.repo_file_content(
                 definition_file, self._project, branch=self._branch
             )
 
@@ -454,7 +620,7 @@ class CodeOwnersClient:
                 if (line := raw.split("#", 1)[0].strip())
             ]
             meta_info = tomllib.loads(
-                await self.gerrit_client.repo_file_content(
+                await self._gerrit_client.repo_file_content(
                     f"{definition_file.rsplit('/', maxsplit=1)[0]}/component_info.toml",
                     self._project,
                     self._branch,
@@ -490,7 +656,7 @@ class CodeOwnersClient:
         issues = []
         for owners_file in sorted(await self.all_code_owners_config_files()):
             file_directory = owners_file.rsplit("/", maxsplit=1)[0]
-            content = await self.gerrit_client.repo_file_content(
+            content = await self._gerrit_client.repo_file_content(
                 owners_file.lstrip("/"), self._project, branch=self._branch
             )
             for line in (
@@ -528,15 +694,6 @@ class CodeOwnersClient:
                     entry.noparent = True
         return issues
 
-    async def populate_ownership_data(self, *, cache_mode: str) -> Iterable[str]:
-        if await self._load_cached_state(cache_mode):
-            return []
-
-        # not all components might be referenced by OWNERS files, so we pre-fetch all
-        await self._ensure_all_components_loaded()
-
-        return await self._ensure_all_entries_loaded()
-
     def _query(self, file_path: str) -> tuple[None | str, Sequence[str], Sequence[str]]:
         # start with full path and then go up directory by directory, checking for matching entries
         for i in range(len(split_path := f"/{file_path.strip('/')}".split("/")), 0, -1):
@@ -559,168 +716,6 @@ class CodeOwnersClient:
                             ],
                         )
         return None, [], []
-
-    async def all_remote_files(self) -> Sequence[str]:
-        if not self._cached.all_remote_files:
-            self._cached.all_remote_files = await self.gerrit_client.list_files(
-                self._project, self._branch
-            )
-        return self._cached.all_remote_files
-
-    async def check_config(self) -> None:
-        """Runs the code_owners.check_config endpoint and complains about all findings"""
-        check_config_result = cast(
-            "Mapping[str, Mapping[str, Sequence[Mapping[str, str]]]]",
-            await self.gerrit_client.post(
-                f"a/projects/{quote(self._project, safe='')}/code_owners.check_config"
-            ),
-        )
-        fatal_errors = [
-            f"{branch}:{file_path} - {issue.get('message', 'Unknown error')}"
-            for branch, files in check_config_result.items()
-            for file_path, issues in files.items()
-            for issue in issues
-            if issue.get("status") == "FATAL"
-        ]
-        if fatal_errors:
-            for error in fatal_errors:
-                log().warning(error)
-            raise ValueError(
-                "Fatal errors detected in Gerrit Code Owners configuration. "
-                "Please resolve these issues before using the client."
-            )
-
-    async def project_config(self) -> Mapping[str, Any]:
-        return await self.gerrit_client.get(
-            f"a/projects/{quote(self._project, safe='')}/code_owners.project_config"
-        )
-
-    async def all_code_owners_config_files(self) -> Sequence[str]:
-        """Get list of code owners configuration files using the official endpoint.
-        Args:
-            branch: Branch name
-        Returns:
-            List of file paths that are code owners configuration files
-        """
-        if USE_GERRIT_FALLBACK:
-            log().warning("fetch OWNERS files via gitiles API..")
-            return [path for path in (await self.all_remote_files()) if path.endswith("OWNERS")]
-        log().debug("fetch OWNERS files..")
-        code_owners_config_files: Sequence[str] = await self.gerrit_client.get(
-            f"a/projects/{quote(self._project, safe='')}"
-            f"/branches/{quote(self._branch, safe='')}"
-            f"/code_owners.config_files/"
-        )
-        return [path for path in code_owners_config_files if path.endswith("OWNERS")]
-
-    async def all_components_info(self) -> Mapping[str, Component]:
-        """Get comprehensive component data using the code_owners.config_files endpoint.
-
-        This method:
-        1. Uses the official endpoint to get all config files
-        2. Parses component names from self.component_root_directory paths
-        3. Retrieves owner and member information for each component
-        4. Extracts meta information from comments in OWNERS_DEFINITION files
-        5. Returns a cohesive data structure
-
-        Args:
-            branch: Branch name
-
-        Returns:
-            Dictionary with component names as keys and component data as values.
-            Each component data includes 'owners', 'members', 'definition_file', 'all_emails',
-            and 'meta_info' keys. The 'meta_info' contains 'description' and 'raw_comments'
-            parsed from the beginning comments of the OWNERS_DEFINITION file.
-        """
-        return self._cached.components
-
-    async def owners_for(self, file_path: str) -> Sequence[Mapping[str, Any]]:
-        """Get owners for a specific file path with resolved email addresses.
-
-        Args:
-            file_path: Path to the file
-            branch: Branch name
-
-        Returns:
-            Dictionary with code owners information including resolved email addresses
-        """
-
-        async def augmented_owner(owner: Mapping[str, Any]) -> Mapping[str, Any]:
-            account = owner["account"]
-            if "email" in account:
-                return {**owner, "email": account["email"]}
-            if "_account_id" in account:
-                # Resolve account ID to email
-                return {
-                    **owner,
-                    "email": (await self.gerrit_client.get_account(account["_account_id"])).email,
-                    "account_id": account["_account_id"],
-                }
-            return owner
-
-        # fixme(frans): create BaseModel
-        raw_data: Mapping[str, Any] = await self.gerrit_client.get(
-            f"a/projects/{quote(self._project, safe='')}"
-            f"/branches/{quote(self._branch, safe='')}"
-            f"/code_owners/{quote(file_path, safe='')}",
-            params={"limit": 999},
-        )
-        log().debug("raw owners data: %s", repr(raw_data))
-
-        return [await augmented_owner(owner) for owner in raw_data["code_owners"]]
-
-    async def branch_config(self) -> Sequence[Mapping[str, Any]]:
-        return await self.gerrit_client.get(
-            f"a/projects/{quote(self._project, safe='')}"
-            f"/branches/{quote(self._branch, safe='')}"
-            f"/code_owners.branch_config"
-        )
-
-    async def check(
-        self,
-        *,
-        email: str,
-        path: str,
-        change: None | str = None,
-        user: None | str = None,
-    ) -> Sequence[Mapping[str, Any]]:
-        return await self.gerrit_client.get(
-            f"a/projects/{quote(self._project, safe='')}"
-            f"/branches/{quote(self._branch, safe='')}"
-            f"/code_owners.check/",
-            params={"email": email, "path": path, "change": change, "user": user},
-        )
-
-    async def config_for(self, path: str) -> Sequence[Mapping[str, Any]]:
-        # https://android-review.googlesource.com/plugins/code-owners/Documentation/config.html#pluginCodeOwnersEnableExperimentalRestEndpoints
-        return await self.gerrit_client.get(
-            f"a/projects/{quote(self._project, safe='')}"
-            f"/branches/{quote(self._branch, safe='')}"
-            f"/code_owners.config/{quote(path, safe='')}"
-        )
-
-    async def code_locations(self, component_name: str) -> None | Sequence[str]:
-        """List all paths that belong to a specific component.
-        Args:
-            component_name: Name of the component
-        Returns:
-            List of directory paths that belong to the component
-        """
-        return self._cached.components[component_name].code_location
-
-    async def component_for_path(self, file_path: str) -> str | None:
-        """Get the component that owns a specific file path.
-
-        This method finds the most specific OWNERS file that applies to the given path
-        and extracts the component name from its content.
-
-        Args:
-            file_path: Path to the file (e.g., "core_component/core_file.py")
-            branch: Branch name
-        Returns:
-            Component name if found, None if no component owns the path
-        """
-        return ", ".join(self._query(file_path)[1]) or None
 
 
 def credentials_from_env(cli_args: Args) -> None | tuple[str, str]:

@@ -56,6 +56,12 @@ from .gerrit_utils.client import (
     with_gerrit_client,
 )
 
+STYLE_COMPONENT_NAME = "italic spring_green1 bold"
+STYLE_COMPONENT_ID = "deep_sky_blue2"
+STYLE_COMPONENT_DESCRIPTION = "italic yellow"
+STYLE_PATH = "orchid1"
+STYLE_EMAIL = "orange_red1"
+
 ArgumentsP = ParamSpec("ArgumentsP")
 
 
@@ -217,18 +223,15 @@ async def _fn_list(
     """
     component_info = await owners_client.all_components_info()
     if cli_args.mode == "json":
-        json.dump(list(component_info.keys()), sys.stdout, cls=GerritObjectsEncoder, indent=2)
-    elif cli_args.mode == "script":
-        sys.stdout.write("\n".join(component_info.keys()))
-    else:  # rich
-        for name, details in component_info.items():
-            rich_print(  # fixme(frans): cleanup
-                f"[default][bold cyan]{name}[/] / {(details.description or '').split('\n')[0].strip(' -')}[/]"
-            )
+        json.dump(list(component_info), sys.stdout, cls=GerritObjectsEncoder, indent=2)
+    else:  # script / rich
+        rich_print(
+            "\n".join(f"[{STYLE_COMPONENT_ID}]{component_id}[/]" for component_id in component_info)
+        )
 
 
 @with_gerrit_client()
-async def _fn_info(
+async def _fn_info(  # noqa: C901 - too complex
     cli_args: Args,
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
@@ -239,16 +242,42 @@ async def _fn_info(
         raise FatalError(f"Unknown components: {', '.join(bad_keys)}")
 
     component_info = {
-        component_id: component.model_dump()
+        component_id: component
         for component_id, component in all_component_info.items()
         if not cli_args.entities or component_id in cli_args.entities
     }
     if cli_args.mode == "json":
         json.dump(component_info, sys.stdout, cls=GerritObjectsEncoder, indent=2)
-    elif cli_args.mode == "script":
-        sys.stdout.write(yaml.dump(component_info))
-    else:  # rich
-        rich_print(yaml.dump(component_info))
+    else:  # script / rich
+        for i, (component_id, component) in enumerate(sorted(component_info.items())):
+            if i:
+                print()
+            rich_print(
+                rf"[{STYLE_COMPONENT_NAME}]{component.name}[/] \[[{STYLE_COMPONENT_ID}]{component_id}[/]]"
+            )
+            if component.previous_name:
+                rich_print(f"  previous name: [{STYLE_COMPONENT_NAME}]{component.previous_name}[/]")
+            rich_print(
+                f"  type: [bold]{component.type}[/] (has support component: {component.has_support_component})"
+            )
+            if component.description:
+                rich_print("  description:")
+                rich_print(
+                    f"[{STYLE_COMPONENT_DESCRIPTION}]    {'\n    '.join(component.description.splitlines())}[/]"
+                )
+            rich_print(f"  min. member count: {component.members_required}")
+            rich_print(f"  component lead: [{STYLE_EMAIL}]{component.component_owner_email}[/]")
+            rich_print("  additional members:")
+            for member in component.code_owners_email:
+                rich_print(f"  - [{STYLE_EMAIL}]{member}[/]")
+            rich_print("  code location:")
+            if component.code_location:
+                for path in component.code_location:
+                    rich_print(f"  - [{STYLE_PATH}]{path}[/]")
+            if component.external_code_location:
+                rich_print("  external code location:")
+                for path in component.external_code_location:
+                    rich_print(f"  - [{STYLE_PATH}]{path}[/]")
 
 
 @with_gerrit_client()
@@ -269,18 +298,30 @@ async def _fn_component_owners_and_members(
         if not cli_args.entities or component_id in cli_args.entities
     }
     if cli_args.mode == "json":
-        json.dump(component_info, sys.stdout, cls=GerritObjectsEncoder, indent=2)
-    elif cli_args.mode == "script":
-        sys.stdout.write(
-            yaml.dump({name: component.model_dump() for name, component in component_info.items()})
+        json.dump(
+            {
+                component_id: [
+                    component.component_owner_email,
+                    *(component.code_owners_email or []),
+                ]
+                for component_id, component in component_info.items()
+            },
+            sys.stdout,
+            indent=2,
         )
-    else:  # rich
-        for component in component_info.values():
-            rich_print(component.dump_rich())
+    else:  # script / rich
+        for ci, component in enumerate(component_info.values()):
+            if ci:
+                print()
+            rich_print(
+                rf"[{STYLE_COMPONENT_NAME}]{component.name}[/] \[[{STYLE_COMPONENT_ID}]{component.component_id}[/]]"
+            )
             for i, member in enumerate(
                 (component.component_owner_email, *(component.code_owners_email or []))
             ):
-                rich_print(f"  * [bold blue]{member}[/][italic]{' (Lead)' if i == 0 else ''}[/]")
+                rich_print(
+                    f"  - [{STYLE_EMAIL}]{member}[/][italic]{' (Lead)' if i == 0 else ''}[/]"
+                )
 
 
 @with_gerrit_client()
@@ -298,15 +339,13 @@ async def _fn_component_for_path(
         raise FatalError(str(exc)) from exc
 
     component_for_path = {
-        entity: await owners_client.component_for_path(entity) for entity in cli_args.entities
+        path: await owners_client.component_for_path(path) for path in cli_args.entities
     }
     if cli_args.mode == "json":
         json.dump(component_for_path, sys.stdout, cls=GerritObjectsEncoder, indent=2)
-    elif cli_args.mode == "script":
-        yaml.dump(component_for_path, sys.stdout, indent=2)
-    else:  # rich
-        for entity in cli_args.entities:
-            rich_print(f"[bold]{await owners_client.component_for_path(entity)}[/]")
+    else:  # script / rich
+        for path, component_id in component_for_path.items():
+            rich_print(f"[{STYLE_PATH}]{path}[/]: [{STYLE_COMPONENT_ID}]{component_id}[/]")
 
 
 @with_gerrit_client()
@@ -321,18 +360,31 @@ async def _fn_component_paths(
     if bad_keys := (set(cli_args.entities) - set(all_component_info)):
         raise FatalError(f"Unknown components: {', '.join(bad_keys)}")
 
-    code_locations = {
-        component: await owners_client.code_locations(component) for component in cli_args.entities
+    component_info = {
+        component_id: component
+        for component_id, component in all_component_info.items()
+        if not cli_args.entities or component_id in cli_args.entities
     }
 
     if cli_args.mode == "json":
-        json.dump(code_locations, sys.stdout, cls=GerritObjectsEncoder, indent=2)
-    elif cli_args.mode == "script":
-        yaml.dump(code_locations, sys.stdout, indent=2)
-    else:  # rich
-        for component, paths in code_locations.items():
-            for path in paths or []:
-                rich_print(f"{component} [bold]{path}[/]")
+        json.dump(
+            {
+                component_id: component.code_location
+                for component_id, component in component_info.items()
+            },
+            sys.stdout,
+            cls=GerritObjectsEncoder,
+            indent=2,
+        )
+    else:  # script / rich
+        for i, (component_id, component) in enumerate(component_info.items()):
+            if i:
+                print()
+            rich_print(
+                rf"[{STYLE_COMPONENT_NAME}]{component.name}[/] \[[{STYLE_COMPONENT_ID}]{component_id}[/]]"
+            )
+            for path in component.code_location or []:
+                rich_print(f"  - [{STYLE_PATH}]{path}[/]")
 
 
 async def path_type(path: str, owners_client: CodeOwnersClient) -> str:
@@ -376,19 +428,17 @@ async def _fn_owners_for(
 
     if cli_args.mode == "json":
         json.dump(owners_dict, sys.stdout, cls=GerritObjectsEncoder, indent=2)
-    elif cli_args.mode == "script":
-        yaml.dump(owners_dict, sys.stdout, indent=2)
-    else:  # rich
+    else:  # script / rich
         for path in cli_args.entities:
             _entry, components, owners = owners_client._query(path)  # noqa: SLF001
-            component_id = components[0] if components else None
-            display_name = (
-                component_id
-                and (await owners_client.all_components_info())[component_id].dump_rich()
-            )
-            rich_print(f"[bold]- {path}[/]: {display_name or '[red]No component found[/]'}")
+            if not (component_id := components[0] if components else None):
+                rich_print(f"* [{STYLE_PATH}]{path}[/]: [red]No component found[/]")
+                continue
+            component = (await owners_client.all_components_info())[component_id]
+            component_str = rf"[{STYLE_COMPONENT_NAME}]{component.name}[/] \[[{STYLE_COMPONENT_ID}]{component_id}[/]]"
+            rich_print(f"* [{STYLE_PATH}]{path}[/]: {component_str}")
             for i, owner in enumerate(owners):
-                rich_print(f"  * [bold cyan]{owner}[/][italic]{' (Lead)' if i == 0 else ''}[/]")
+                rich_print(f"  - [{STYLE_EMAIL}]{owner}[/][italic]{' (Lead)' if i == 0 else ''}[/]")
 
 
 @with_gerrit_client()
@@ -403,10 +453,11 @@ async def _fn_my_responsibilities(
     for component in (await owners_client.all_components_info(with_code_locations=True)).values():
         if my_mail in (component.component_owner_email, *component.code_owners_email):
             rich_print(
-                f"{'owner' if component.component_owner_email == my_mail else 'member'}: {component.dump_rich()}"
+                f"* {'[bold sandy_brown]owner[/]' if component.component_owner_email == my_mail else '[sandy_brown]member[/]'}:"
+                rf" [{STYLE_COMPONENT_NAME}]{component.name}[/] \[[{STYLE_COMPONENT_ID}]{component.component_id}[/]]"
             )
             for path in component.code_location or []:
-                rich_print(f"  * [bold cyan]{path}[/]")
+                rich_print(f"  - [{STYLE_PATH}]{path}[/]")
 
 
 @with_gerrit_client()
@@ -417,14 +468,14 @@ async def _fn_all_code_owners_config_files(
     owners_files = await owners_client.all_code_owners_config_files()
     if cli_args.mode == "json":
         json.dump(owners_files, sys.stdout, cls=GerritObjectsEncoder, indent=2)
-    elif cli_args.mode == "script":
-        yaml.dump(owners_files, sys.stdout, indent=2)
-    else:  # rich
+    else:  # script / rich
         for owners_file in owners_files:
             owners_file_content = await gerrit_client.repo_file_content(
                 owners_file, cli_args.project_name, cli_args.branch
             )
-            rich_print(owners_file, len(owners_file_content))
+            rich_print(
+                f"[{STYLE_PATH}]{owners_file}[/] [italic]({len(owners_file_content)} bytes)[/]"
+            )
 
 
 @with_gerrit_client()

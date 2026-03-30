@@ -234,7 +234,7 @@ async def _fn_info(
     owners_client: CodeOwnersClient,
 ) -> None:
     """`info` command implementation"""
-    all_component_info = await owners_client.all_components_info()
+    all_component_info = await owners_client.all_components_info(with_code_locations=True)
     if bad_keys := (set(cli_args.entities) - set(all_component_info)):
         raise FatalError(f"Unknown components: {', '.join(bad_keys)}")
 
@@ -289,6 +289,8 @@ async def _fn_component_for_path(
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
+    """`component` command implementation"""
+
     # fixme(frans): this is a hacky way to test if the given paths actually exist
     try:
         _path_types = {path: await path_type(path, owners_client) for path in cli_args.entities}
@@ -313,8 +315,10 @@ async def _fn_component_paths(
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
+    """`paths` command implementation"""
 
-    if bad_keys := (set(cli_args.entities) - set(await owners_client.all_components_info())):
+    all_component_info = await owners_client.all_components_info(with_code_locations=True)
+    if bad_keys := (set(cli_args.entities) - set(all_component_info)):
         raise FatalError(f"Unknown components: {', '.join(bad_keys)}")
 
     code_locations = {
@@ -350,7 +354,7 @@ async def _fn_owners_for(
     gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
-    """Returns the owners for the given paths."""
+    """`owners` command implementation"""
 
     # fixme(frans): this is a hacky way to test if the given paths actually exist
     try:
@@ -358,6 +362,7 @@ async def _fn_owners_for(
     except FileNotFoundError as exc:
         raise FatalError(str(exc)) from exc
 
+    await owners_client._ensure_all_entries_loaded()  # noqa: SLF001
     owners_dict = {
         path: {
             "entry": entry,
@@ -392,8 +397,10 @@ async def _fn_my_responsibilities(
     gerrit_client: GerritClient,
     owners_client: CodeOwnersClient,
 ) -> None:
+    """`my-responsibilities`/`me` command implementation"""
+
     my_mail = (await gerrit_client.current_account()).email
-    for component in (await owners_client.all_components_info()).values():
+    for component in (await owners_client.all_components_info(with_code_locations=True)).values():
         if my_mail in (component.component_owner_email, *component.code_owners_email):
             rich_print(
                 f"{'owner' if component.component_owner_email == my_mail else 'member'}: {component.dump_rich()}"
@@ -406,6 +413,7 @@ async def _fn_my_responsibilities(
 async def _fn_all_code_owners_config_files(
     cli_args: Args, gerrit_client: GerritClient, owners_client: CodeOwnersClient
 ) -> None:
+    """`config-files` command implementation"""
     owners_files = await owners_client.all_code_owners_config_files()
     if cli_args.mode == "json":
         json.dump(owners_files, sys.stdout, cls=GerritObjectsEncoder, indent=2)
@@ -462,7 +470,9 @@ async def _fn_validate_config(  # noqa: C901 - too complex
         print("Can't validate config via Gerrit API due to permission issues", file=sys.stderr)
 
     print("Load ownership and component data..")
-    issues: list[str] = list(await owners_client.populate_ownership_data(cache_mode="never"))
+    await owners_client._load_cached_state(mode="never")  # noqa: SLF001
+    await owners_client._ensure_all_components_loaded()  # noqa: SLF001
+    issues: list[str] = list(await owners_client._ensure_all_entries_loaded())  # noqa: SLF001
 
     print("Check consistency..")
     for per_file_path, entries in owners_client._cached.entries.items():  # noqa: SLF001
@@ -648,7 +658,8 @@ async def _fn_tui(  # noqa: C901 - too complex
             async with self.task_indicator("query component and ownership via Gerrit"):
                 log().info("query components to populate tree with")
                 self.input.placeholder = "Initialize component and ownership data.."
-                await owners_client.populate_ownership_data(cache_mode=cli_args.cache_mode)
+                await owners_client.initialize_data(cache_mode=cli_args.cache_mode)
+                await owners_client._ensure_all_entries_loaded()  # noqa: SLF001
                 self.populate_responsibilities()
                 self.populate_auto_completion_dict()
                 self.component_tree_node.remove_children()
@@ -742,7 +753,7 @@ async def _fn_tui(  # noqa: C901 - too complex
                     always = (
                         f"{len(asyncio.all_tasks())} async tasks │ CmkComponents v{__version__}"
                         f" │ logged in as [bold blue]{self.own_mail}[/]"
-                        f" │ commit: [bold blue]{self.owners_client.commit_id()[:6]}[/]"
+                        f" │ commit: [bold blue]{(await self.owners_client.commit_id())[:6]}[/]"
                     )
                     progress = (f"{'⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[i % 10]} [blue]{t}[/]" for t in self.ongoing_tasks)
                     self.update_status_bar(" │ ".join((always, *progress)))

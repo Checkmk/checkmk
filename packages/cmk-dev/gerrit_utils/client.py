@@ -386,9 +386,7 @@ class CodeOwnersClient:
         components: MutableMapping[str, Component] = {}
         all_components_loaded: bool = False  # set only if _all_ components loaded
         # this maps `OWNERS-directory` -> (`per-file pattern` -> [`Component``])
-        entries: MutableMapping[str, MutableMapping[str, "CodeOwnersClient.Entry"]] = defaultdict(
-            lambda: defaultdict(CodeOwnersClient.Entry)
-        )
+        entries: Mapping[str, Mapping[str, "CodeOwnersClient.Entry"]] = {}
         all_remote_files: None | Sequence[str] = None
 
     def __init__(self, gerrit_client: GerritClient, project: str, branch: str) -> None:
@@ -406,16 +404,24 @@ class CodeOwnersClient:
         self._cached: CodeOwnersClient.OwnershipInfo = CodeOwnersClient.OwnershipInfo(commit_id="")
         self._cache_file_path = Path("~/.cache/cwz/cmk-components.json").expanduser()
 
-    async def populate_ownership_data(self, *, cache_mode: str) -> Iterable[str]:
-        if await self._load_cached_state(cache_mode):
-            return []
+    async def __aenter__(self) -> "CodeOwnersClient":
+        """Does nothing - populating ownership data is explicitly triggered by initialize_data()
+        to have better control over when we do it"""
+        return self
 
-        # not all components might be referenced by OWNERS files, so we pre-fetch all
+    async def __aexit__(self, *args: object) -> None:
+        """Persists the cached component/ownership data to file when exiting the context"""
+        await self._persist_cached_state()
+
+    async def initialize_data(self, *, cache_mode: str) -> None:
+        if await self._load_cached_state(cache_mode):
+            return
+        # For now we assert we always need component details, so we load them all right away
+        # Also, not all components might be referenced by OWNERS files, so pre-fetching independently from OWNERS files
+        # is required anyway
         await self._ensure_all_components_loaded()
 
-        return await self._ensure_all_entries_loaded()
-
-    def commit_id(self) -> str:
+    async def commit_id(self) -> str:
         """Returns the remote commit ID ownership data is based on."""
         return self._cached.commit_id
 
@@ -444,7 +450,9 @@ class CodeOwnersClient:
         )
         return [path for path in code_owners_config_files if path.endswith("OWNERS")]
 
-    async def all_components_info(self) -> Mapping[str, Component]:
+    async def all_components_info(
+        self, *, with_code_locations: bool = False
+    ) -> Mapping[str, Component]:
         """Get comprehensive component data using the code_owners.config_files endpoint.
 
         This method:
@@ -463,6 +471,9 @@ class CodeOwnersClient:
             and 'meta_info' keys. The 'meta_info' contains 'description' and 'raw_comments'
             parsed from the beginning comments of the OWNERS_DEFINITION file.
         """
+        await self._ensure_all_components_loaded()
+        if with_code_locations:
+            await self._ensure_all_entries_loaded()
         return self._cached.components
 
     async def code_locations(self, component_name: str) -> None | Sequence[str]:
@@ -472,7 +483,8 @@ class CodeOwnersClient:
         Returns:
             List of directory paths that belong to the component
         """
-        return self._cached.components[component_name].code_location
+        await self._ensure_all_entries_loaded()
+        return (await self._component_details(component_name)).code_location
 
     async def component_for_path(self, file_path: str) -> str | None:
         """Get the component that owns a specific file path.
@@ -486,6 +498,7 @@ class CodeOwnersClient:
         Returns:
             Component name if found, None if no component owns the path
         """
+        await self._ensure_all_entries_loaded()
         return ", ".join(self._query(file_path)[1]) or None
 
     async def owners_for(self, file_path: str) -> Sequence[Mapping[str, Any]]:
@@ -653,8 +666,10 @@ class CodeOwnersClient:
         return self._cached.components[component_id]
 
     async def _ensure_all_components_loaded(self) -> None:
+        # components can be partially loaded, so we skip
         if self._cached.all_components_loaded:
             return
+
         for definition_file in (
             path for path in (await self.all_remote_files()) if path.endswith("OWNERS_DEFINITION")
         ):
@@ -662,8 +677,15 @@ class CodeOwnersClient:
         self._cached.all_components_loaded = True
 
     async def _ensure_all_entries_loaded(self) -> Iterable[str]:
+        # in case we have one entry we have them all..
+        if self._cached.entries:
+            return []
+
         owners_pattern = r"^(?:per-file (.*)=)?(?:(?:file:/(.*/OWNERS_DEFINITION))|(set noparent))$"
         issues = []
+        entries: MutableMapping[str, MutableMapping[str, CodeOwnersClient.Entry]] = defaultdict(
+            lambda: defaultdict(CodeOwnersClient.Entry)
+        )
         for owners_file in sorted(await self.all_code_owners_config_files()):
             file_directory = owners_file.rsplit("/", maxsplit=1)[0]
             content = await self._gerrit_client.repo_file_content(
@@ -688,7 +710,7 @@ class CodeOwnersClient:
                     )
                     continue
 
-                entry = self._cached.entries[file_directory][per_file_path or ""]
+                entry = entries[file_directory][per_file_path or ""]
 
                 if definition_file:
                     try:
@@ -702,6 +724,7 @@ class CodeOwnersClient:
                     ]
                 if noparent:
                     entry.noparent = True
+        self._cached.entries = entries
         return issues
 
     def _query(self, file_path: str) -> tuple[None | str, Sequence[str], Sequence[str]]:
@@ -857,17 +880,15 @@ def with_gerrit_client(
 
             log().debug("authenticate on %s using username=%s", gerrit_url, username)
             async with GerritClient(gerrit_url, username, password) as gerrit_client:
-                owners_client = CodeOwnersClient(
+                async with CodeOwnersClient(
                     gerrit_client, cli_args.project_name, branch=cli_args.branch
-                )
-                if populate:
-                    log().debug("populate_ownership_data()")
-                    await owners_client.populate_ownership_data(cache_mode=cli_args.cache_mode)
+                ) as owners_client:
+                    if populate:
+                        log().debug("initialize_data()")
+                        await owners_client.initialize_data(cache_mode=cli_args.cache_mode)
 
-                log().debug("call %s", func.__name__)
-                result = await func(cli_args, gerrit_client, owners_client)
-                await owners_client._persist_cached_state()  # noqa: SLF001
-                return result
+                    log().debug("call %s", func.__name__)
+                    return await func(cli_args, gerrit_client, owners_client)
 
         return _with_gerrit_client
 

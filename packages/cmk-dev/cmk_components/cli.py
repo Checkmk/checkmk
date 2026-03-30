@@ -512,6 +512,8 @@ async def _fn_validate_config(  # noqa: C901 - too complex
     # - over-matching per-file entries must be avoided
     # - missing description
     # - emails must be valid
+    # - member count
+    # - code_location should not be empty
     """
     try:
         await owners_client.check_config()

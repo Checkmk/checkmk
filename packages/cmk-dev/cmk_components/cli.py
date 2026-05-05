@@ -20,6 +20,7 @@
 # - [ ] consequent naming (owners, leads, members)
 
 import asyncio
+import datetime
 import json
 import logging
 import sys
@@ -183,6 +184,13 @@ def parse_arguments(args: Sequence[str]) -> Args:  # noqa: PLR0915 - too many st
         help="Validate the code-owners configuration for consistency and correctness",
     )
     parser_validate_config.set_defaults(func=_fn_validate_config)
+
+    # check-plausibility
+    parser_check_plausibility = subparsers.add_parser(
+        "check-plausibility",
+        help="Looks for sparse, over-crowded or unrealistic components and responsibilities",
+    )
+    parser_check_plausibility.set_defaults(func=_fn_check_plausibility)
 
     # These have no help text -> don't show up in console help text (intentionally)
 
@@ -583,6 +591,110 @@ async def _fn_validate_config(  # noqa: C901 - too complex
                 log().warning("  plugin: %s", plugin_mails)
                 log().warning("  plugin: %s", plugin_response)
                 raise SystemExit(1)
+
+
+@with_gerrit_client()
+async def _fn_check_plausibility(
+    cli_args: Args,
+    status: Status,
+    gerrit_client: GerritClient,
+    owners_client: CodeOwnersClient,
+) -> None:
+
+    status.update("check for plausibility issues..")
+    await owners_client._ensure_all_entries_loaded()  # noqa: SLF001
+    all_files = await owners_client.all_remote_files()
+    all_directories = {Path(p).parent for p in all_files}
+
+    # how many files in a folder?
+    # how many changes in last time?
+    # compare owners / git blame
+    # people with too much responsibility
+
+    count = 0
+    last_dir = None
+    cutoff_date = datetime.datetime.now(tz=datetime.UTC).date() - datetime.timedelta(days=60)
+    wrong_owners_style = "yellow"
+    matching_owners_style = "green"
+    missing_owners_style = "red"
+
+    rich_print(
+        f"{'Path':<65}"
+        # f"{'Entry':<40}"
+        f"{'Component':<42}"
+        f"{'Commits':<10}"
+        f"{'Owners':>10}"
+        f"{'Matching':>10}{'Wrong':>10}{'Missing':>10}"
+    )
+
+    for i, dir_path in enumerate(sorted(all_directories)):
+        status.update(f"{i} {dir_path}..")
+        dir_path_str = dir_path.as_posix()
+        entry, components, raw_owners_mails = owners_client._query(dir_path_str)  # noqa: SLF001
+        if last_dir and dir_path.is_relative_to(last_dir[0]) and entry == last_dir[1]:
+            # print(f"{dir_path_str} {entry}")
+            continue
+
+        last_dir = dir_path, entry
+
+        if not raw_owners_mails:
+            continue  # fixme(frans): suggest mails
+
+        count += 1
+        # commit_id, date, author, message, list of files affected)
+        log_data = await gerrit_client.get_log(
+            dir_path_str, cutoff_date, cli_args.project_name, cli_args.branch
+        )
+
+        owners_mails = {email.split("@")[0] for email in raw_owners_mails}
+
+        committer_emails = {email.split("@")[0] for _, _, email, _, _ in log_data}
+        if "lm" in committer_emails:
+            committer_emails.remove("lm")
+            committer_emails.add("lars.michelsen")
+
+        path_str = (
+            dir_path_str
+            if len(dir_path_str) < 60  # noqa: PLR2004 'magic value'
+            else f"{dir_path_str[: 60 // 2]}..{dir_path_str[-60 // 2 :]}"
+        )
+
+        wrong_owners_str = (
+            f"[{wrong_owners_style}]{' '.join(wrong_owners)}[/]"
+            if (wrong_owners := (committer_emails - owners_mails))
+            else ""
+        )
+        matching_owners_str = (
+            f"[{matching_owners_style}]{' '.join(matching_owners)}[/]"
+            if (matching_owners := (owners_mails & committer_emails))
+            else ""
+        )
+        missing_owners_str = (
+            f"[{missing_owners_style}]{' '.join(missing_owners)}[/]"
+            if (missing_owners := (owners_mails - committer_emails))
+            else ""
+        )
+
+        rich_print(
+            f"[{STYLE_PATH}]{path_str[1:]:<65}[/]"
+            # f"{entry!r:<40}"
+            f"[{STYLE_COMPONENT_ID}]{(components and components[0]) or '':42}[/]"
+            f"{len(log_data):>10}"
+            f"{len(owners_mails):>10}"
+            f"[{matching_owners_style}]{len(matching_owners):>10}[/]"
+            f"[{wrong_owners_style}]{len(wrong_owners):>10}[/]"
+            f"[{missing_owners_style}]{len(missing_owners):>10}[/]"
+        )
+
+        rich_print(f"{wrong_owners_str} {matching_owners_str} {missing_owners_str}")
+
+        # for commit_id, commit_date, author, message, paths in log_data:
+        #    print(f"  {commit_id[:8]} {commit_date} {author:20} {message.splitlines()[0]}")
+        # contributors_by_git_blame =
+        # print(f"  git blame contributors: {', '.join(contributors_by_git_blame)}")
+
+        if count > 10:  # noqa: PLR2004
+            break
 
 
 @with_gerrit_client()

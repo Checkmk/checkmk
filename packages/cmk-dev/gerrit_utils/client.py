@@ -33,7 +33,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import suppress
-from datetime import datetime
+from datetime import date, datetime
 from fnmatch import fnmatch
 from functools import wraps
 from pathlib import Path
@@ -44,7 +44,15 @@ from urllib.parse import quote, urljoin, urlparse
 import aiohttp
 import secretstorage
 from aiohttp import ClientResponse
-from pydantic import BaseModel, ConfigDict, Field, Json, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    Json,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from rich.status import Status
 
 ReturnT = TypeVar("ReturnT")
@@ -251,6 +259,78 @@ class GerritClient:
                 f"a/projects/{quote(project, safe='')}/branches/{quote(branch, safe='')}"
             )
         )["revision"]
+
+    async def get_log(
+        self, file_path: str, since: datetime | date, project: str, branch: str
+    ) -> Sequence[tuple[str, datetime, str, str, Sequence[Path]]]:
+        """Returns git log output for a path since a given date.
+
+        Args:
+            file_path: Path to the file in the repository
+            since: Date from which to start the log
+            project: Project name
+            branch: Branch name
+
+        Returns:
+            Sequence of tuples containing (commit_id, date, author, message, list of files affected)
+
+        """
+
+        class GerritCommitPerson(GerritBase):
+            name: str
+            email: str
+            time: datetime
+
+            @field_validator("time", mode="before")
+            @classmethod
+            def parse_time(cls, v: object) -> datetime:
+                return datetime.strptime(str(v), "%a %b %d %H:%M:%S %Y %z").replace(tzinfo=None)
+
+        class GerritCommit(GerritBase):
+            tree: str
+            parents: list[str]
+            author: GerritCommitPerson
+            committer: GerritCommitPerson
+            message: str
+            commit: str
+
+        # fixme (frans): cache
+
+        ref = branch if "refs/" in branch else f"refs/heads/{branch}"
+        endpoint = f"a/plugins/gitiles/{quote(project, safe='')}/+log/{quote(ref, safe='')}"
+        if file_path:
+            endpoint += f"/{quote(file_path.lstrip('/'), safe='')}"
+
+        results: list[tuple[str, datetime, str, str, Sequence[Path]]] = []
+        cursor: None | str = None
+        since_dt = (
+            datetime.combine(since, datetime.min.time()) if isinstance(since, date) else since
+        )
+
+        while True:
+            response: dict[str, Any] = await self.get(
+                endpoint, params={"format": "JSON", "s": cursor}
+            )
+            logs = [GerritCommit.model_validate(raw) for raw in response.get("log", [])]
+
+            done = False
+            for commit in logs:
+                if commit.committer.time < since_dt:
+                    done = True
+                    break
+                results.append(
+                    (
+                        commit.commit,
+                        commit.committer.time,
+                        commit.author.email,
+                        commit.message.strip(),
+                        [],
+                    )
+                )
+            if done or not (cursor := response.get("next")):
+                break
+
+        return results
 
     async def repo_file_content(self, file_path: str, project: str, branch: str) -> str:
         """Get the content of a file from Gerrit.

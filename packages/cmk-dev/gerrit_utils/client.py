@@ -520,6 +520,17 @@ class CodeOwnersClient:
             )
         return self._cached.all_remote_files
 
+    async def all_remote_paths(self) -> Sequence[str]:
+        all_file_paths = await self.all_remote_files()
+        return sorted(
+            {
+                "/".join(split_path[:pi])
+                for file_path in all_file_paths
+                for split_path in (file_path.split("/"),)
+                for pi in range(len(split_path), 0, -1)
+            }
+        )
+
     async def all_code_owners_config_files(self) -> Sequence[str]:
         """Get list of code owners configuration files using the official endpoint.
         Args:

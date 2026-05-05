@@ -346,11 +346,13 @@ async def _fn_component_for_path(
     status.start()
     status.update("gather path types..")
 
-    # fixme(frans): this is a hacky way to test if the given paths actually exist
-    try:
-        _path_types = {path: await path_type(path, owners_client) for path in cli_args.entities}
-    except FileNotFoundError as exc:
-        raise FatalError(str(exc)) from exc
+    if missing_paths := (
+        {f"/{path.lstrip('/').rstrip('/')}" for path in cli_args.entities}
+        - set(await owners_client.all_remote_paths())
+    ):
+        raise FatalError(
+            f"Not a valid path in {cli_args.project_name} @ {cli_args.branch}: {' '.join(missing_paths)}"
+        )
 
     status.update("gather component details..")
     component_for_path = {
@@ -405,19 +407,6 @@ async def _fn_component_paths(
                 rich_print(f"  - [{STYLE_PATH}]{path}[/]")
 
 
-async def path_type(path: str, owners_client: CodeOwnersClient) -> str:
-    """Determine the type of a given path."""
-    try:
-        await owners_client._gerrit_client.repo_file_content(  # noqa: SLF001
-            path,
-            owners_client._project,  # noqa: SLF001
-            owners_client._branch,  # noqa: SLF001
-        )
-    except ClientResponseError:
-        return "path"
-    return "file"
-
-
 @with_gerrit_client()
 async def _fn_owners_for(
     cli_args: Args,
@@ -428,11 +417,13 @@ async def _fn_owners_for(
     status.start()
     status.update("gather code locations..")
 
-    # fixme(frans): this is a hacky way to test if the given paths actually exist
-    try:
-        _path_types = {path: await path_type(path, owners_client) for path in cli_args.entities}
-    except FileNotFoundError as exc:
-        raise FatalError(str(exc)) from exc
+    if missing_paths := (
+        {f"/{path.lstrip('/').rstrip('/')}" for path in cli_args.entities}
+        - set(await owners_client.all_remote_paths())
+    ):
+        raise FatalError(
+            f"Not a valid path in {cli_args.project_name} @ {cli_args.branch}: {' '.join(missing_paths)}"
+        )
 
     await owners_client._ensure_all_entries_loaded()  # noqa: SLF001
     owners_dict = {
@@ -523,7 +514,7 @@ async def _fn_config(
 
 
 @with_gerrit_client()
-async def _fn_validate_config(  # noqa: C901 - too complex
+async def _fn_validate_config(
     status: Status,
     owners_client: CodeOwnersClient,
 ) -> None:
@@ -564,33 +555,28 @@ async def _fn_validate_config(  # noqa: C901 - too complex
         raise SystemExit(1)
 
     status.update("Check whether local path query returns same results as Gerrit API..")
-    all_file_paths = await owners_client.all_remote_files()
-    validated = set()
+    paths_to_check = {
+        path for path in (await owners_client.all_remote_paths()) if not path.startswith("/.werks/")
+    }
 
-    for i, file_path in enumerate(all_file_paths):
-        for pi in range(len(split_path := file_path.split("/")), 0, -1):
-            if (composite_path := "/".join(split_path[:pi])) in validated:
-                continue
-            validated.add(composite_path)
+    for i, composite_path in enumerate(paths_to_check):
+        status.update(
+            f"{100 / len(paths_to_check) * i:.1f}% validate and compare {composite_path}.."
+        )
+        plugin_response = await owners_client.owners_for(composite_path or "/")
+        plugin_mails = sorted({a["email"] for a in plugin_response})
 
-            if composite_path.startswith("/.werks/"):
-                continue
-            status.update(
-                f"{100 / len(all_file_paths) * i:.1f}% validate and compare {composite_path}.."
-            )
+        _entry, components, mails = owners_client._query(composite_path)  # noqa: SLF001
 
-            plugin_response = await owners_client.owners_for(composite_path or "/")
-            plugin_mails = sorted({a["email"] for a in plugin_response})
+        log().info(f"{composite_path} {components} {len(list(mails))}")
 
-            _entry, components, mails = owners_client._query(composite_path)  # noqa: SLF001
-
-            if plugin_mails != sorted(mails):
-                log().warning(composite_path)
-                log().warning("  query:  %s", components)
-                log().warning("  query:  %s", sorted(mails))
-                log().warning("  plugin: %s", plugin_mails)
-                log().warning("  plugin: %s", plugin_response)
-                raise SystemExit(1)
+        if plugin_mails != sorted(mails):
+            log().warning(composite_path)
+            log().warning("  query:  %s", components)
+            log().warning("  query:  %s", sorted(mails))
+            log().warning("  plugin: %s", plugin_mails)
+            log().warning("  plugin: %s", plugin_response)
+            raise SystemExit(1)
 
 
 @with_gerrit_client()

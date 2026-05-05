@@ -275,9 +275,15 @@ class GerritClient:
                         f"File not found in {project}@{branch}: {file_path}"
                     ) from exc
                 raise
-            self._cached_file_contents[file_path, project, branch] = base64.b64decode(
-                raw_response
-            ).decode("utf-8")
+            response_bytes = base64.b64decode(raw_response)
+            try:
+                self._cached_file_contents[file_path, project, branch] = response_bytes.decode(
+                    "utf-8"
+                )
+            except UnicodeDecodeError:
+                self._cached_file_contents[file_path, project, branch] = response_bytes.decode(
+                    "latin-1"
+                )
         return self._cached_file_contents[file_path, project, branch]
 
     async def list_files(self, project: str, branch: str) -> Sequence[str]:

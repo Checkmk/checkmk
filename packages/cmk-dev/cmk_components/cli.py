@@ -933,14 +933,14 @@ def main(args: None | Sequence[str] = None) -> int:
     """See main docstring"""
     traceback.install()
     cli_args = parse_arguments(args or sys.argv[1:])
-    status = None
 
     t1 = time.time()
 
     with ExitStack() as context:
+        status = context.enter_context(console.status(""))
+        status.stop()
+
         if cli_args.func != _fn_tui:
-            status = context.enter_context(console.status(""))
-            status.stop()
             setup_logging(log(), level=cli_args.log_level, show_name=20, show_funcname=30)
             logging.getLogger("vcr.matchers").setLevel(logging.WARNING)
 

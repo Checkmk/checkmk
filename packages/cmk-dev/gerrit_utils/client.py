@@ -12,6 +12,7 @@ conditions defined in the file COPYING, which is part of this source code packag
 import asyncio
 import base64
 import getpass
+import inspect
 import json
 import logging
 import netrc
@@ -866,16 +867,18 @@ def apply_code_owner_cli_args(parser: ArgumentParser) -> ArgumentParser:
 def with_gerrit_client(
     *, populate: bool = True
 ) -> Callable[
-    [Callable[[Args, GerritClient, CodeOwnersClient], Coroutine[Any, Any, ReturnT]]],
-    Callable[[Args], Coroutine[Any, Any, ReturnT]],
+    [Callable[..., Coroutine[Any, Any, ReturnT]]],
+    Callable[..., Coroutine[Any, Any, ReturnT]],
 ]:
     """Provides an entrypoint function with a GerritClient and a CodeOwnersClient instance"""
 
     def decorator(
-        func: Callable[[Args, GerritClient, CodeOwnersClient], Coroutine[Any, Any, ReturnT]],
-    ) -> Callable[[Args], Coroutine[Any, Any, ReturnT]]:
+        func: Callable[..., Coroutine[Any, Any, ReturnT]],
+    ) -> Callable[..., Coroutine[Any, Any, ReturnT]]:
+        func_params = set(inspect.signature(func).parameters)
+
         @wraps(func)
-        async def _with_gerrit_client(cli_args: Args) -> ReturnT:
+        async def _with_gerrit_client(cli_args: Args, **kwargs: object) -> ReturnT:
             gerrit_url, username, password = select_credentials(cli_args)
 
             log().debug("authenticate on %s using username=%s", gerrit_url, username)
@@ -887,8 +890,14 @@ def with_gerrit_client(
                         log().debug("initialize_data()")
                         await owners_client.initialize_data(cache_mode=cli_args.cache_mode)
 
+                    available: dict[str, Any] = {
+                        "cli_args": cli_args,
+                        "gerrit_client": gerrit_client,
+                        "owners_client": owners_client,
+                        **kwargs,
+                    }
                     log().debug("call %s", func.__name__)
-                    return await func(cli_args, gerrit_client, owners_client)
+                    return await func(**{k: v for k, v in available.items() if k in func_params})
 
         return _with_gerrit_client
 

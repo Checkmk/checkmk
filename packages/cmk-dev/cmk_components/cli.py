@@ -215,7 +215,6 @@ class GerritObjectsEncoder(json.JSONEncoder):
 @with_gerrit_client()
 async def _fn_list(
     cli_args: Args,
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
     """Do what a 'list' command is expected to do without further information.
@@ -233,7 +232,6 @@ async def _fn_list(
 @with_gerrit_client()
 async def _fn_info(  # noqa: C901 - too complex
     cli_args: Args,
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
     """`info` command implementation"""
@@ -283,7 +281,6 @@ async def _fn_info(  # noqa: C901 - too complex
 @with_gerrit_client()
 async def _fn_component_owners_and_members(
     cli_args: Args,
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
     """`members` command implementation"""
@@ -327,7 +324,6 @@ async def _fn_component_owners_and_members(
 @with_gerrit_client()
 async def _fn_component_for_path(
     cli_args: Args,
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
     """`component` command implementation"""
@@ -351,7 +347,6 @@ async def _fn_component_for_path(
 @with_gerrit_client()
 async def _fn_component_paths(
     cli_args: Args,
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
     """`paths` command implementation"""
@@ -403,7 +398,6 @@ async def path_type(path: str, owners_client: CodeOwnersClient) -> str:
 @with_gerrit_client()
 async def _fn_owners_for(
     cli_args: Args,
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
     """`owners` command implementation"""
@@ -443,7 +437,6 @@ async def _fn_owners_for(
 
 @with_gerrit_client()
 async def _fn_my_responsibilities(
-    cli_args: Args,  # noqa: ARG001 Unused function argument
     gerrit_client: GerritClient,
     owners_client: CodeOwnersClient,
 ) -> None:
@@ -481,7 +474,6 @@ async def _fn_all_code_owners_config_files(
 @with_gerrit_client()
 async def _fn_config(
     cli_args: Args,
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
     """Display the project configuration related to code-owners"""
@@ -500,8 +492,6 @@ async def _fn_config(
 
 @with_gerrit_client()
 async def _fn_validate_config(  # noqa: C901 - too complex
-    cli_args: Args,  # noqa: ARG001 Unused function argument
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
     owners_client: CodeOwnersClient,
 ) -> None:
     """

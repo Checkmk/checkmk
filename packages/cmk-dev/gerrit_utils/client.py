@@ -45,6 +45,7 @@ import aiohttp
 import secretstorage
 from aiohttp import ClientResponse
 from pydantic import BaseModel, ConfigDict, Field, Json, ValidationError, model_validator
+from rich.status import Status
 
 ReturnT = TypeVar("ReturnT")
 
@@ -884,25 +885,36 @@ def with_gerrit_client(
         func_params = set(inspect.signature(func).parameters)
 
         @wraps(func)
-        async def _with_gerrit_client(cli_args: Args, **kwargs: object) -> ReturnT:
+        async def _with_gerrit_client(cli_args: Args, status: Status, **kwargs: object) -> ReturnT:
             gerrit_url, username, password = select_credentials(cli_args)
 
             log().debug("authenticate on %s using username=%s", gerrit_url, username)
+            status.start()
+            status.update(f"authenticate at {gerrit_url}..")
             async with GerritClient(gerrit_url, username, password) as gerrit_client:
                 async with CodeOwnersClient(
                     gerrit_client, cli_args.project_name, branch=cli_args.branch
                 ) as owners_client:
                     if populate:
-                        log().debug("initialize_data()")
+                        cache_mode_hint = (
+                            "- use --cache-mode=always for faster repeated calls"
+                            if cli_args.cache_mode == "auto"
+                            else ""
+                        )
+                        status.update(
+                            f"populate code-owners data (cache-mode is {cli_args.cache_mode!r}{cache_mode_hint}).."
+                        )
                         await owners_client.initialize_data(cache_mode=cli_args.cache_mode)
 
                     available: dict[str, Any] = {
                         "cli_args": cli_args,
+                        "status": status,
                         "gerrit_client": gerrit_client,
                         "owners_client": owners_client,
                         **kwargs,
                     }
                     log().debug("call %s", func.__name__)
+                    status.stop()
                     return await func(**{k: v for k, v in available.items() if k in func_params})
 
         return _with_gerrit_client

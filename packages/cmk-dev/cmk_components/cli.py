@@ -35,8 +35,9 @@ from typing import ClassVar, ParamSpec
 import vcr  # type: ignore[import-untyped]
 import yaml
 from aiohttp import ClientResponseError
-from rich import print as rich_print
 from rich import traceback
+from rich.console import Console
+from rich.status import Status
 from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -232,9 +233,12 @@ async def _fn_list(
 @with_gerrit_client()
 async def _fn_info(  # noqa: C901 - too complex
     cli_args: Args,
+    status: Status,
     owners_client: CodeOwnersClient,
 ) -> None:
     """`info` command implementation"""
+    status.start()
+    status.update("gather code locations..")
     all_component_info = await owners_client.all_components_info(with_code_locations=True)
     if bad_keys := (set(cli_args.entities) - set(all_component_info)):
         raise FatalError(f"Unknown components: {', '.join(bad_keys)}")
@@ -244,6 +248,8 @@ async def _fn_info(  # noqa: C901 - too complex
         for component_id, component in all_component_info.items()
         if not cli_args.entities or component_id in cli_args.entities
     }
+    status.stop()
+
     if cli_args.mode == "json":
         json.dump(component_info, sys.stdout, cls=GerritObjectsEncoder, indent=2)
     else:  # script / rich
@@ -309,7 +315,7 @@ async def _fn_component_owners_and_members(
     else:  # script / rich
         for ci, component in enumerate(component_info.values()):
             if ci:
-                print()
+                rich_print()
             rich_print(
                 rf"[{STYLE_COMPONENT_NAME}]{component.name}[/] \[[{STYLE_COMPONENT_ID}]{component.component_id}[/]]"
             )
@@ -324,9 +330,13 @@ async def _fn_component_owners_and_members(
 @with_gerrit_client()
 async def _fn_component_for_path(
     cli_args: Args,
+    status: Status,
     owners_client: CodeOwnersClient,
 ) -> None:
     """`component` command implementation"""
+
+    status.start()
+    status.update("gather path types..")
 
     # fixme(frans): this is a hacky way to test if the given paths actually exist
     try:
@@ -334,6 +344,7 @@ async def _fn_component_for_path(
     except FileNotFoundError as exc:
         raise FatalError(str(exc)) from exc
 
+    status.update("gather component details..")
     component_for_path = {
         path: await owners_client.component_for_path(path) for path in cli_args.entities
     }
@@ -347,10 +358,13 @@ async def _fn_component_for_path(
 @with_gerrit_client()
 async def _fn_component_paths(
     cli_args: Args,
+    status: Status,
     owners_client: CodeOwnersClient,
 ) -> None:
     """`paths` command implementation"""
 
+    status.start()
+    status.update("gather code locations..")
     all_component_info = await owners_client.all_components_info(with_code_locations=True)
     if bad_keys := (set(cli_args.entities) - set(all_component_info)):
         raise FatalError(f"Unknown components: {', '.join(bad_keys)}")
@@ -360,6 +374,7 @@ async def _fn_component_paths(
         for component_id, component in all_component_info.items()
         if not cli_args.entities or component_id in cli_args.entities
     }
+    status.stop()
 
     if cli_args.mode == "json":
         json.dump(
@@ -374,7 +389,7 @@ async def _fn_component_paths(
     else:  # script / rich
         for i, (component_id, component) in enumerate(component_info.items()):
             if i:
-                print()
+                rich_print()
             rich_print(
                 rf"[{STYLE_COMPONENT_NAME}]{component.name}[/] \[[{STYLE_COMPONENT_ID}]{component_id}[/]]"
             )
@@ -398,9 +413,12 @@ async def path_type(path: str, owners_client: CodeOwnersClient) -> str:
 @with_gerrit_client()
 async def _fn_owners_for(
     cli_args: Args,
+    status: Status,
     owners_client: CodeOwnersClient,
 ) -> None:
     """`owners` command implementation"""
+    status.start()
+    status.update("gather code locations..")
 
     # fixme(frans): this is a hacky way to test if the given paths actually exist
     try:
@@ -419,6 +437,7 @@ async def _fn_owners_for(
         for path in cli_args.entities
         for entry, components, owners in (owners_client._query(path),)  # noqa: SLF001
     }
+    status.stop()
 
     if cli_args.mode == "json":
         json.dump(owners_dict, sys.stdout, cls=GerritObjectsEncoder, indent=2)
@@ -437,13 +456,18 @@ async def _fn_owners_for(
 
 @with_gerrit_client()
 async def _fn_my_responsibilities(
+    status: Status,
     gerrit_client: GerritClient,
     owners_client: CodeOwnersClient,
 ) -> None:
     """`my-responsibilities`/`me` command implementation"""
+    status.start()
+    status.update("gather code locations..")
+    components = (await owners_client.all_components_info(with_code_locations=True)).values()
+    status.stop()
 
     my_mail = (await gerrit_client.current_account()).email
-    for component in (await owners_client.all_components_info(with_code_locations=True)).values():
+    for component in components:
         if my_mail in (component.component_owner_email, *component.code_owners_email):
             rich_print(
                 f"* {'[bold sandy_brown]owner[/]' if component.component_owner_email == my_mail else '[sandy_brown]member[/]'}:"
@@ -492,6 +516,7 @@ async def _fn_config(
 
 @with_gerrit_client()
 async def _fn_validate_config(  # noqa: C901 - too complex
+    status: Status,
     owners_client: CodeOwnersClient,
 ) -> None:
     """
@@ -505,19 +530,21 @@ async def _fn_validate_config(  # noqa: C901 - too complex
     # - member count
     # - code_location should not be empty
     """
+    status.start()
+    status.update("execute built-in config-check..")
     try:
         await owners_client.check_config()
     except ClientResponseError as exc:
         if not exc.status == 403:  # noqa: PLR2004 (magic value)
             raise
-        print("Can't validate config via Gerrit API due to permission issues", file=sys.stderr)
+        Console(stderr=True).print("Can't validate config via Gerrit API due to permission issues")
 
-    print("Load ownership and component data..")
+    status.update("load ownership and component data..")
     await owners_client._load_cached_state(mode="never")  # noqa: SLF001
     await owners_client._ensure_all_components_loaded()  # noqa: SLF001
     issues: list[str] = list(await owners_client._ensure_all_entries_loaded())  # noqa: SLF001
 
-    print("Check consistency..")
+    status.update("check OWNERS files consistency..")
     for per_file_path, entries in owners_client._cached.entries.items():  # noqa: SLF001
         for pattern, entry in entries.items():
             if not entry.noparent:
@@ -525,10 +552,10 @@ async def _fn_validate_config(  # noqa: C901 - too complex
 
     if issues:
         for issue in issues:
-            print(issue, file=sys.stderr)
+            Console(stderr=True).print(f"{issue}")
         raise SystemExit(1)
 
-    print("Check whether local path query returns same results as Gerrit API..")
+    status.update("Check whether local path query returns same results as Gerrit API..")
     all_file_paths = await owners_client.all_remote_files()
     validated = set()
 
@@ -540,15 +567,14 @@ async def _fn_validate_config(  # noqa: C901 - too complex
 
             if composite_path.startswith("/.werks/"):
                 continue
+            status.update(
+                f"{100 / len(all_file_paths) * i:.1f}% validate and compare {composite_path}.."
+            )
 
             plugin_response = await owners_client.owners_for(composite_path or "/")
             plugin_mails = sorted({a["email"] for a in plugin_response})
 
             _entry, components, mails = owners_client._query(composite_path)  # noqa: SLF001
-
-            log().info(
-                f"{i}/{len(all_file_paths)}: {composite_path} {components} {len(list(mails))}"
-            )
 
             if plugin_mails != sorted(mails):
                 log().warning(composite_path)
@@ -579,13 +605,13 @@ async def _fn_stuff(
         owners_file_content = await gerrit_client.repo_file_content(
             owners_file, cli_args.project_name, cli_args.branch
         )
-        rich_print(owners_file, len(owners_file_content))
+        rich_print(f"{owners_file} {len(owners_file_content)}")
 
     log().debug("all_components_info..")
-    rich_print(await owners_client.all_components_info())
-    rich_print(await owners_client.component_for_path("mixed_component/core_part"))
-    rich_print(await owners_client.code_locations("core_component"))
-    rich_print(await owners_client.owners_for("mixed_component/core_part"))
+    rich_print(f"{await owners_client.all_components_info()}")
+    rich_print(f"{await owners_client.component_for_path('mixed_component/core_part')}")
+    rich_print(f"{await owners_client.code_locations('core_component')}")
+    rich_print(f"{await owners_client.owners_for('mixed_component/core_part')}")
 
 
 @with_gerrit_client(populate=False)
@@ -809,29 +835,33 @@ def main(args: None | Sequence[str] = None) -> int:
     """See main docstring"""
     traceback.install()
     cli_args = parse_arguments(args or sys.argv[1:])
+    status = None
 
     t1 = time.time()
 
     with ExitStack() as context:
+        if cli_args.func != _fn_tui:
+            status = context.enter_context(console.status(""))
+            status.stop()
+            setup_logging(log(), level=cli_args.log_level, show_name=20, show_funcname=30)
+            logging.getLogger("vcr.matchers").setLevel(logging.WARNING)
+
         if cli_args.vcr_cache_file:
             context.enter_context(
                 vcr.use_cassette(cli_args.vcr_cache_file, record_mode="new_episodes")
             )
 
-        if cli_args.func != _fn_tui:
-            setup_logging(log(), level=cli_args.log_level, show_name=20, show_funcname=30)
-            logging.getLogger("vcr.matchers").setLevel(logging.WARNING)
-
         with suppress(KeyboardInterrupt):
             log().debug("run %r", cli_args.func.__name__)
             try:
-                asyncio.run(cli_args.func(cli_args))
+                asyncio.run(cli_args.func(cli_args, status=status))
             except FatalError as exc:
-                rich_print(f"ERROR: {exc}", file=sys.stderr)
+                Console(stderr=True).print(f"ERROR: {exc}")
                 return 1
 
     if cli_args.func != _fn_tui:
         log().debug("took %.2fms", (time.time() - t1) * 1000)
+
     return 0
 
 
@@ -839,6 +869,13 @@ def log() -> logging.Logger:
     """Convenience function retrieves 'our' logger"""
     return logging.getLogger("trickkiste.cmk-components")
 
+
+def rich_print(*args: None | str) -> None:
+    """Does what you'd expect from print()"""
+    console.print(*args)
+
+
+console = Console()
 
 if __name__ == "__main__":
     raise SystemExit(main())

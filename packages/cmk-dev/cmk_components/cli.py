@@ -10,13 +10,13 @@
 # Insights we want to get:
 # - [x] what components do exist?
 # - [x] who's in charge of a component
+# - [x] what components am I owner for?
+# - [x] what files am I responsible for?
+# - [x] check OWNERS files with per-file only for `set noparent`
 # - [-] what files/directories belong to a component
-# - [ ] how do the provided ownership infos reflect the 'reality' reported by 'git blame'?
-# - [ ] what components am I owner for?
-# - [ ] what files am I responsible for?
-# - [ ] check OWNERS files with per-file only for `set noparent`
+# - [-] how do the provided ownership infos reflect the 'reality' reported by 'git blame'?
+# - [-] consistency checks
 # - [ ] check for redundant (nested) information
-# - [ ] consistency checks
 # - [ ] consequent naming (owners, leads, members)
 
 import asyncio

@@ -701,10 +701,14 @@ class CodeOwnersClient:
         if mode == "never":
             return False
 
-        with suppress(FileNotFoundError, json.JSONDecodeError, ValidationError):
+        with suppress(FileNotFoundError, json.JSONDecodeError):
             log().info("load local ownership data cache..")
             with self._cache_file_path.open() as f:
-                cached = self.OwnershipInfo.model_validate(json.load(f))
+                try:
+                    cached = self.OwnershipInfo.model_validate(json.load(f))
+                except ValidationError:
+                    raise RuntimeError(f"{self._cache_file_path} seems to be invalid") from None
+
                 if mode == "always" or cached.commit_id == self._cached.commit_id:
                     self._cached = cached
                     log().info(
@@ -721,7 +725,7 @@ class CodeOwnersClient:
     async def _persist_cached_state(self) -> None:
         self._cache_file_path.parent.mkdir(parents=True, exist_ok=True)
         with self._cache_file_path.open("w") as f:
-            f.write(self._cached.model_dump_json())
+            f.write(self._cached.model_dump_json(indent=2))
 
     async def _component_details(self, identifier: str) -> Component:
         """Reads OWNERS_DEFINITION and component_info.toml"""

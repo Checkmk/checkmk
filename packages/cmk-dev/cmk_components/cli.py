@@ -581,9 +581,7 @@ async def _fn_validate_config(
 
 @with_gerrit_client()
 async def _fn_check_plausibility(
-    cli_args: Args,
     status: Status,
-    gerrit_client: GerritClient,
     owners_client: CodeOwnersClient,
 ) -> None:
 
@@ -627,17 +625,22 @@ async def _fn_check_plausibility(
             continue  # fixme(frans): suggest mails
 
         count += 1
-        # commit_id, date, author, message, list of files affected)
-        log_data = await gerrit_client.get_log(
-            dir_path_str, cutoff_date, cli_args.project_name, cli_args.branch
-        )
+
+        # get all commits which are not only related to OWNERS files
+        commits = [
+            c
+            for c in await owners_client.get_log(dir_path_str, cutoff_date)
+            if not all("OWNERS" in p for p in c.affected_files)
+        ]
 
         owners_mails = {email.split("@")[0] for email in raw_owners_mails}
 
-        committer_emails = {email.split("@")[0] for _, _, email, _, _ in log_data}
-        if "lm" in committer_emails:
-            committer_emails.remove("lm")
-            committer_emails.add("lars.michelsen")
+        # what history tells us..
+        committer_emails = {
+            name if name != "lm" else "lars.michelsen"
+            for c in commits
+            for name in (c.author.email.split("@")[0],)
+        }
 
         path_str = (
             dir_path_str
@@ -665,7 +668,7 @@ async def _fn_check_plausibility(
             f"[{STYLE_PATH}]{path_str[1:]:<65}[/]"
             # f"{entry!r:<40}"
             f"[{STYLE_COMPONENT_ID}]{(components and components[0]) or '':42}[/]"
-            f"{len(log_data):>10}"
+            f"{len(commits):>10}"
             f"{len(owners_mails):>10}"
             f"[{matching_owners_style}]{len(matching_owners):>10}[/]"
             f"[{wrong_owners_style}]{len(wrong_owners):>10}[/]"

@@ -23,6 +23,7 @@ import asyncio
 import datetime
 import json
 import logging
+import signal
 import sys
 import time
 from argparse import ArgumentParser
@@ -974,6 +975,7 @@ async def _fn_tui(  # noqa: C901 - too complex
 
 def main(args: None | Sequence[str] = None) -> int:
     """See main docstring"""
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     traceback.install()
     cli_args = parse_arguments(args or sys.argv[1:])
 

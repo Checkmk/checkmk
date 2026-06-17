@@ -46,7 +46,7 @@ async def update_gerrit_changes(
     """Display local commit stack together with remote status"""
 
     async def gerrit_status(commit_sha: str, changes: Sequence[GerritChange]) -> str:
-        revisions = changes[0].revisions
+        revisions = changes[0].revisions or {}
         if commit_sha == changes[0].current_revision:
             return f"[bright_blue]same as most recent {changes[0].current_revision_number}[/]"
 

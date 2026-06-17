@@ -9,8 +9,8 @@ conditions defined in the file COPYING, which is part of this source code packag
 import asyncio
 import json
 import logging
-import os
 from argparse import ArgumentParser
+from argparse import Namespace as Args
 from collections.abc import (
     AsyncIterable,
     Iterable,
@@ -19,15 +19,17 @@ from collections.abc import (
     Sequence,
     Set,
 )
-from configparser import ConfigParser
 from contextlib import suppress
 from datetime import datetime
-from pathlib import Path
 from typing import Any, ClassVar, Literal, Union, cast
 
 from jenkins import Jenkins, JenkinsException
 from pydantic import BaseModel, ConfigDict, Json, model_validator
 from trickkiste.misc import async_retry, asyncify, compact_dict, date_str, dur_str, split_params
+
+from cwz.credentials import resolve_credentials
+
+DEFAULT_JENKINS_URL = "https://ci.lan.tribe29.com"
 
 GenMapVal = Union[None, bool, str, float, int, "GenMapArray", "GenMap"]
 GenMapArray = Sequence[GenMapVal]
@@ -48,11 +50,6 @@ MAX_ATTEMPTS = 3
 def log() -> logging.Logger:
     """Convenience function retrieves 'our' logger"""
     return logging.getLogger("trickkiste.cmk-dev.jenkins")
-
-
-class Fatal(RuntimeError):
-    """Rien ne va plus - thrown if process cannot continue but still should terminate
-    with a decent error message."""
 
 
 class PedanticBaseModel(BaseModel):
@@ -639,109 +636,35 @@ class QueueItem(PedanticBaseModel):
 
 
 def apply_common_jenkins_cli_args(parser: ArgumentParser) -> None:
-    """Decorates given @parser with arguments for credentials and timeout"""
-    parser.add_argument(
-        "-c",
-        "--credentials",
-        type=split_params,
-        help=(
-            "Provide 'url', 'username' and 'password' "
-            "or 'username_env', 'url_env' and 'password_env' respectively."
-            "Optionally 'influxdb_url', 'influxdb_password' and 'influxdb_port' "
-            "or 'influxdb_url_env', 'influxdb_password_env' and 'influxdb_port_env' if '--influxdb' is used"
-            " If no credentials are provided, the JJB config at "
-            " ~/.config/jenkins_jobs/jenkins_jobs.ini is being used."
-        ),
-    )
+    """Decorates given @parser with arguments for a Jenkins connection and timeout"""
+    parser.add_argument("--jenkins-url", type=str, default=DEFAULT_JENKINS_URL)
+    parser.add_argument("--jenkins-username-var", type=str)
+    parser.add_argument("--jenkins-api-token-var", type=str)
+    parser.add_argument("--store-credentials", type=str, help="Store credentials in local keyring")
     parser.add_argument(
         "--timeout", type=int, default=120, help="Timeout in seconds for Jenkins API requests"
     )
 
 
-def filter_by_prefix(
-    dictionary: MutableMapping[str, str], unallowed_prefixes: list[str], strip_prefix: str
-) -> Mapping[str, str]:
-    """Return a new dictionary containing only keys without their prefix that do not start with any of the given prefixes."""
-    return {
-        key.replace(strip_prefix, ""): value
-        for key, value in dictionary.items()
-        if not any(key.startswith(prefix) for prefix in unallowed_prefixes)
-    }
+def select_credentials(cli_args: Args) -> tuple[str, str, str]:
+    """Returns `(jenkins_url, username, token)` for the Jenkins instance given by @cli_args.
 
-
-def extract_credentials(
-    credentials: None | Mapping[str, str] = None,
-    credentials_file: str = "~/.config/jenkins_jobs/jenkins_jobs.ini",
-    config_section: str = "jenkins",
-) -> Mapping[str, str]:
-    """Turns the information provided via --credentials into actual values"""
-    extracted_creds: MutableMapping[str, str] = {}
-    section_settings: Mapping[str, Mapping[str, tuple[str, ...]]] = {
-        "jenkins": {
-            "required_keys": ("url", "username", "password"),
-        },
-        "influxdb": {
-            "required_keys": ("url", "password"),
-        },
-        "influxdb_testing": {
-            "required_keys": ("url", "password"),
-        },
-    }
-
-    if credentials:
-        creds_keys = [key.removesuffix("_env") for key in credentials]
-        try:
-            for key in creds_keys:
-                extracted_creds[key] = (
-                    credentials.get(key) or os.environ[credentials.get(f"{key}_env", "")]
-                )
-        except KeyError as exc:
-            raise Fatal(f"Requested environment variable {exc} is not defined") from exc
-
-        log().debug(f"pure extracted_creds: {extracted_creds}")
-        # Ensure all keys required to interact with a remote service are extracted
-        if all(key in extracted_creds for key in section_settings[config_section]["required_keys"]):
-            # AugmentedJenkinsClient only accepts a specific set of keywords
-            unallowed_prefixes = [f"{x}_" for x in section_settings if x != config_section]
-            if config_section != "jenkins":
-                # remove all keys defined for jenkins. This is a fix for not prefixing them initially while this tool was created
-                unallowed_prefixes += list(section_settings["jenkins"]["required_keys"])
-            return filter_by_prefix(
-                dictionary=extracted_creds,
-                unallowed_prefixes=unallowed_prefixes,
-                strip_prefix=f"{config_section}_",
-            )
-        log().error("Not all required keys have been loaded from env")
-
-    log().debug(
-        "Credentials haven't been (fully) provided via --credentials, trying JJB config instead"
+    Credentials are resolved via the shared mechanism (environment, ~/.netrc, keyring,
+    interactive prompt) - see `cwz.credentials.resolve_credentials`.
+    """
+    username, password = resolve_credentials(
+        service="Jenkins",
+        url=cli_args.jenkins_url,
+        env_vars=(
+            (username_var, token_var)
+            if (username_var := cli_args.jenkins_username_var)
+            and (token_var := cli_args.jenkins_api_token_var)
+            else None
+        ),
+        store=bool(cli_args.store_credentials),
+        token_hint=f"{cli_args.jenkins_url}/me/configure",
     )
-    loaded_config = ConfigParser()
-    loaded_config.read(Path(credentials_file).expanduser())
-
-    # forget whatever you extracted from env variables
-    extracted_creds.clear()
-    extracted_creds = {
-        "url": loaded_config[config_section]["url"],
-        "password": loaded_config[config_section]["password"],
-        # special handling for a may configured InfluxDB port
-        **(
-            {"port": loaded_config[config_section]["port"]}
-            if "port" in loaded_config[config_section]
-            else {}
-        ),
-        # very special handling as the Jenkins user is called "user" in the config file, but the AugmentedJenkinsClient expects "username"
-        **(
-            {"username": loaded_config[config_section]["user"]}
-            if (config_section == "jenkins" and "user" in loaded_config[config_section])
-            else {}
-        ),
-    }
-
-    if not all(key in extracted_creds for key in section_settings[config_section]["required_keys"]):
-        raise Fatal("Not all required keys could be loaded. Neither from env nor from file")
-
-    return extracted_creds
+    return cli_args.jenkins_url, username, password
 
 
 class AugmentedJenkinsClient:
@@ -1023,7 +946,14 @@ async def main() -> None:  # pylint: disable=too-many-locals
     logging.basicConfig(level=logging.WARNING)
     log().setLevel(logging.DEBUG)
 
-    async with AugmentedJenkinsClient(**extract_credentials(), timeout=60) as jenkins_client:
+    username, password = resolve_credentials(
+        service="Jenkins",
+        url=DEFAULT_JENKINS_URL,
+        token_hint=f"{DEFAULT_JENKINS_URL}/me/configure",
+    )
+    async with AugmentedJenkinsClient(
+        DEFAULT_JENKINS_URL, username, password, timeout=60
+    ) as jenkins_client:
         for build in await jenkins_client.running_builds():
             print(build)
 

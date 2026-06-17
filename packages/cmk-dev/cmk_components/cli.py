@@ -592,6 +592,11 @@ async def _fn_check_plausibility(
     owners_client: CodeOwnersClient,
 ) -> None:
 
+    # compare owners / git blame
+    # fixme(frans): analyze commits in order to identify bad components
+    # fixme(frans): analyze commits for overrides
+    # fixme(frans): `people with too much responsibility
+
     status.start()
 
     await owners_client._ensure_all_entries_loaded()  # noqa: SLF001
@@ -610,9 +615,6 @@ async def _fn_check_plausibility(
     paths_to_check = {
         p if p in all_directories else p.parent for p in supplied_paths
     } or all_directories
-
-    # compare owners / git blame
-    # people with too much responsibility
 
     count = 0
     last_dir = None

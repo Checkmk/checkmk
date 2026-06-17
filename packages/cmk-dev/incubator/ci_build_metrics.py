@@ -37,7 +37,7 @@ from cwz.jenkins_utils.client import (
     JobResult,
     StageInfo,
     apply_common_jenkins_cli_args,
-    extract_credentials,
+    select_credentials,
 )
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator  # noqa: F401
 from rich import print as rich_print
@@ -82,9 +82,6 @@ def parse_arguments() -> Args:
     apply_common_jenkins_cli_args(parser)
 
     parser.set_defaults(func=lambda *_: parser.print_usage())
-    parser.add_argument(  # fixme: currently used for printing only
-        "--jenkins-url", type=str, default="https://ci.lan.tribe29.com"
-    )
     parser.add_argument("--base-dir", type=lambda p: Path(p).expanduser(), default=CACHE_PATH)
     parser.add_argument(
         "--builds-dir", type=lambda p: Path(p).expanduser(), default=CACHE_PATH / "builds"
@@ -833,9 +830,9 @@ async def _fn_fetch(cli_args: Args) -> None:
     build_logs_downloaded = 0
 
     log().info("connect..")
-    # fixme: use cli_args.jenkins_url
+    jenkins_url, username, password = select_credentials(cli_args)
     async with AugmentedJenkinsClient(
-        **extract_credentials(cli_args.credentials), timeout=cli_args.timeout
+        jenkins_url, username, password, timeout=cli_args.timeout
     ) as jenkins_client:
         # TODO (frans): fetch running builds in order to avoid repeated downloads of build info
         #               for running builds

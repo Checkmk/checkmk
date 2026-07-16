@@ -14,6 +14,7 @@ from argparse import Namespace as Args
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
 
+import argcomplete
 from aiohttp import ConnectionTimeoutError
 from rich import traceback
 from rich.console import Console
@@ -34,6 +35,7 @@ def parse_arguments(args: Sequence[str]) -> Args:
     parser = ArgumentParser("update-gerrit-changes", description="Update local Gerrit commits")
     apply_common_logging_cli_args(parser)
     apply_common_gerrit_cli_args(parser)
+    argcomplete.autocomplete(parser)  # must precede parse_args; enables shell completion
     return parser.parse_args(args)
 
 

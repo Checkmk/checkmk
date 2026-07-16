@@ -28,6 +28,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, NewType, TextIO, cast
 
+import argcomplete
 import yaml
 from cwz.jenkins_utils.client import (
     AugmentedJenkinsClient,
@@ -207,6 +208,7 @@ def parse_arguments() -> Args:
     parser_spreadsheet.set_defaults(func=_fn_spreadsheet)
     add_common_args(parser_spreadsheet)
 
+    argcomplete.autocomplete(parser)  # must precede parse_args; enables shell completion
     return parser.parse_args()
 
 

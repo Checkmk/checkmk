@@ -52,6 +52,7 @@ from itertools import count
 from pathlib import Path
 from typing import ClassVar, ParamSpec, cast
 
+import argcomplete
 import vcr  # type: ignore[import-untyped]
 import yaml
 from aiohttp import ClientConnectorError, ClientResponseError
@@ -121,6 +122,7 @@ def parse_arguments(args: Sequence[str]) -> Args:  # noqa: PLR0915 - too many st
     parser.add_argument("--no-monitoring", action="store_true")
     parser.add_argument("--no-build-node-visualization", action="store_true")
 
+    argcomplete.autocomplete(parser)  # must precede parse_args; enables shell completion
     return parser.parse_args()
 
 

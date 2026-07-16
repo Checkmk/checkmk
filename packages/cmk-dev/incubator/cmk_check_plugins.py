@@ -30,6 +30,7 @@ from contextlib import ExitStack, suppress
 from pathlib import Path
 from unittest.mock import patch
 
+import argcomplete
 import cmk.agent_based.v2
 
 # from cmk.agent_based.v1.value_store import set_value_store_manager
@@ -87,6 +88,7 @@ def parse_arguments(args: Sequence[str]) -> Args:
 
     # apply_common_logging_cli_args(parser)
 
+    argcomplete.autocomplete(parser)  # must precede parse_args; enables shell completion
     return parser.parse_args(args)
 
 

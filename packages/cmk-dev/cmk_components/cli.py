@@ -34,6 +34,7 @@ from itertools import count
 from pathlib import Path
 from typing import ClassVar, ParamSpec
 
+import argcomplete
 import vcr  # type: ignore[import-untyped]
 import yaml
 from aiohttp import ClientResponseError
@@ -209,6 +210,7 @@ def parse_arguments(args: Sequence[str]) -> Args:  # noqa: PLR0915 - too many st
     parser_stuff = subparsers.add_parser("stuff")
     parser_stuff.set_defaults(func=_fn_stuff)
 
+    argcomplete.autocomplete(parser)  # must precede parse_args; enables shell completion
     return parser.parse_args(args)
 
 

@@ -48,9 +48,9 @@ try:
     from cmk.agent_based.v1._value_store_utils import GetRateError
     from cmk.base import config
     from cmk.ccc.hostaddress import HostAddress, HostName
-    from cmk.checkengine.plugins import AgentBasedPlugins, SNMPSectionPlugin
-    from cmk.fetchers.snmp_backend import StoredWalkSNMPBackend
-    from cmk.snmplib import (
+    from cmk.checkengine.plugins import AgentBasedPlugins, InventoryPlugin, SNMPSectionPlugin
+    from cmk.checkengine.snmp_backends.stored_walk import StoredWalkSNMPBackend
+    from cmk.checkengine.snmplib import (
         BackendSNMPTree,
         SNMPBackendEnum,
         SNMPHostConfig,
@@ -218,6 +218,20 @@ def _get_discovered_items(check_plugin: int, parsed_section: int) -> Sequence:
                     "section": parsed_section,
                 }.get(key)
                 for key in inspect.signature(check_plugin.discovery_function).parameters
+            }
+        )
+    )
+
+
+def _get_inventory_items(inventory_plugin: InventoryPlugin, parsed_section: int) -> Sequence:
+    return list(
+        inventory_plugin.function(
+            **{
+                key: {
+                    "params": inventory_plugin.defaults,
+                    "section": parsed_section,
+                }.get(key)
+                for key in inspect.signature(inventory_plugin.function).parameters
             }
         )
     )
@@ -399,7 +413,6 @@ def check(
                             log(),
                         )
                     backend = snmp_backends[path]
-
                     is_detected = _snmp_is_detected(snmp_section_plugin, backend)
                     out_str = f"  - {'✅' if is_detected else '❌'} walk={path.name!r:<40}"
                     # f" ({int(dur * 1_000_000)}µs)"
@@ -426,33 +439,40 @@ def check(
                                 raise RuntimeError(f"{plugin_name=} / {path=} {parsed_section=}")
                                 continue
                             case _:
-                                raise RuntimeError(f"{parsed_section.__class__}")
+                                results[task_key]["section"] = repr(parsed_section)
+                                # raise RuntimeError(f"{parsed_section.__class__}")
 
-                        check_plugin = check_plugins_to_check.get(
+                        if check_plugin := check_plugins_to_check.get(
                             snmp_section_plugin.parsed_section_name
-                        )
-                        if not check_plugin:  # fixme(frans): make optional
-                            continue
+                        ):  # fixme(frans): optionally raise?
+                            # print(inspect.signature(check_plugin.discovery_function).parameters)
+                            discovered_items = _get_discovered_items(check_plugin, parsed_section)
+                            results[task_key]["discovery"] = list(map(str, discovered_items))
+                            value_store = dict[str, object]()
 
-                        # print(inspect.signature(check_plugin.discovery_function).parameters)
-                        discovered_items = _get_discovered_items(check_plugin, parsed_section)
-                        results[task_key]["discovery"] = list(map(str, discovered_items))
-                        value_store = dict[str, object]()
+                            check_results = {
+                                service.item: _get_check_results(
+                                    check_plugin, parsed_section, service.item
+                                )
+                                for service in discovered_items
+                            }
+                            # out_str += f" check_result={check_result}"
+                            results[task_key]["check_results"] = {
+                                # fixme(frans): sorting should be optional
+                                key: sorted(str(v) for v in value)
+                                for key, value in check_results.items()
+                            }
 
-                        check_results = {
-                            service.item: _get_check_results(
-                                check_plugin, parsed_section, service.item
-                            )
-                            for service in discovered_items
-                        }
-                        # out_str += f" check_result={check_result}"
-                        results[task_key]["check_results"] = {
-                            # fixme(frans): sorting should be optional
-                            key: sorted(str(v) for v in value)
-                            for key, value in check_results.items()
-                        }
+                        if inventory_plugin := inventory_plugins_to_check.get(
+                            snmp_section_plugin.parsed_section_name
+                        ):  # fixme(frans): optionally raise?
+                            inventory = _get_inventory_items(inventory_plugin, parsed_section)
+                            print(f"XX inv {inventory}")
 
-                        # inventory_plugin = inventory_plugins_to_check[name]
+                        # print(
+                        #     f"XX {snmp_section_plugin.name} {path} {is_detected} {type(parsed_section)=}"
+                        #     f" check={check_plugin and check_plugin.name} inv={inventory_plugin and inventory_plugin.name}"
+                        # )
 
                         # print(yaml.dump(parsed_section))
                         # print(yaml.dump([i for a in parsed_section for i in a.inet6]))

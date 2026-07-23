@@ -191,7 +191,7 @@ class GerritCommit(GerritBase):
     committer: GerritCommitPerson
     affected_files: Sequence[str] = []
     tree: str
-    tree_diff: Sequence[Mapping[str, int | str]]
+    tree_diff: None | Sequence[Mapping[str, int | str]] = None
     parents: list[str]
 
 

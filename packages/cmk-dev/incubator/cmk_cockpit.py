@@ -1,93 +1,64 @@
 #!/usr/bin/env python3
 
-"""
-Todo:
-- Gerrit: show test runs
-- connect Jira / Gerrit, warn about missing commit id
-- add not-picked
-- check for installed tools:
-    - docker
-    - podman
-    - pnpm
-    - npm
-    - uv
-    - gcc
-    - bazelisk
-- howtos
-    - install site
-    - setup dev system
-- important links
-    - wiki
-    -
-"""
+"""Dev dashboard TUI showing open Gerrit reviews and assigned Jira tickets"""
+
+# Todo:
+# - Gerrit: show test runs
+# - connect Jira / Gerrit, warn about missing commit id
+# - add not-picked
+# - check for installed tools:
+#     - docker
+#     - podman
+#     - pnpm
+#     - npm
+#     - uv
+#     - gcc
+#     - bazelisk
+# - howtos
+#     - install site
+#     - setup dev system
+# - important links
+#     - wiki
+#     - jira own components
 
 # ruff: noqa: RUF012 Mutable class attributes should be annotated with `typing.ClassVar`
-# ruff: noqa: F401   imported but unused
 # ruff: noqa: TCH003 Move standard library import
 
 import argparse
 import asyncio
-import datetime
-import json
 import logging
-import os
-import signal
 import sys
-import time
-import xml.etree.ElementTree as ET
-from argparse import ArgumentParser
 from argparse import Namespace as Args
 from collections.abc import (
-    AsyncIterator,
-    Callable,
-    Iterable,
-    MutableMapping,
-    MutableSequence,
+    Mapping,
     Sequence,
 )
-from contextlib import ExitStack, asynccontextmanager, suppress
-from dataclasses import dataclass
-from datetime import datetime
-from itertools import count
-from pathlib import Path
-from typing import ClassVar, ParamSpec, cast
+from contextlib import suppress
 
 import argcomplete
-import vcr  # type: ignore[import-untyped]
-import yaml
 from aiohttp import ClientConnectorError, ClientResponseError
-from cwz.jira_utils.client import JiraClient
-from requests import ReadTimeout
-from rich import traceback
 from rich.console import Console
-from rich.status import Status as RichStatus
 from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Grid
-from textual.events import Click, Key
-from textual.suggester import SuggestFromList
-from textual.widgets import Header, Input, Label, RichLog, Static, Tree
+from textual.containers import Horizontal, Vertical
+from textual.screen import ModalScreen
+from textual.widgets import Button, Checkbox, Input, Label, Tree
 from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
-from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
-from trickkiste.misc import awatch_duration
-
-from cwz import __version__
-from cwz.gerrit_utils.client import GerritClient
+from trickkiste.logging_helper import apply_common_logging_cli_args
 
 from . import __version__
+from .credentials import CredentialsError
 from .gerrit_utils.client import (
-    CodeOwnersClient,
-    Component,
     GerritClient,
-    select_credentials,
+    aselect_credentials,
     apply_common_gerrit_cli_args,
-    apply_code_owner_cli_args,
     # with_gerrit_client,
 )
+from .jira_utils.client import JiraClient
 
-GERRIT_URL = "https://review.lan.tribe29.com"
+JIRA_URL = "https://jira.lan.tribe29.com"
 
 
 def log() -> logging.Logger:
@@ -103,27 +74,100 @@ def show_notification(summary: str, message: str, icon: str) -> None:
     #    log().error("Could not show notification: %s", exc)
 
 
-def parse_arguments(args: Sequence[str]) -> Args:  # noqa: PLR0915 - too many statements
+def parse_arguments(args: Sequence[str]) -> Args:
     """parse command line arguments and return argument object"""
     parser = argparse.ArgumentParser(description=__doc__)
     apply_common_logging_cli_args(parser)
     apply_common_gerrit_cli_args(parser)
     # self.add_default_arguments(parser)
-    parser.add_argument(
-        "--chime-theme",
-        type=str.lower,
-        # choices=chime.themes(),
-        default="big-sur",
-    )
-    parser.add_argument("--json", action="store_true")
-    parser.add_argument(
-        "job_pattern", nargs="*", type=str, default=["checkmk", "maintenance", "werks"]
-    )
-    parser.add_argument("--no-monitoring", action="store_true")
-    parser.add_argument("--no-build-node-visualization", action="store_true")
+    parser.add_argument("--review-update-interval", type=int, default=120)
+    parser.add_argument("--ticket-update-interval", type=int, default=120)
+    parser.add_argument("--demo", action="store_true")
 
     argcomplete.autocomplete(parser)  # must precede parse_args; enables shell completion
-    return parser.parse_args()
+    return parser.parse_args(args)
+
+
+class CredentialsDialog(ModalScreen):
+    """Modal dialog prompting for a service's username and API token.
+
+    Dismisses with `((username, token), store_in_keyring)` on confirmation or `None` when
+    cancelled, so it can be used as a `cwz.credentials.CredentialPrompt` via `push_screen_wait`.
+    """
+
+    DEFAULT_CSS = """
+    CredentialsDialog {
+        align: center middle;
+    }
+    #cred-dialog {
+        width: 74;
+        height: auto;
+        padding: 1 2;
+        border: thick $primary;
+        background: $surface;
+    }
+    #cred-title {
+        text-style: bold;
+        width: 100%;
+    }
+    #cred-hint {
+        text-style: italic;
+        width: 100%;
+        margin-bottom: 1;
+    }
+    #cred-dialog Input {
+        margin-bottom: 1;
+    }
+    #cred-store {
+        margin-bottom: 1;
+    }
+    #cred-buttons {
+        height: auto;
+        align-horizontal: right;
+    }
+    #cred-buttons Button {
+        margin-left: 2;
+    }
+    """
+
+    def __init__(self, service: str, token_hint: str, store_default: bool = False) -> None:
+        super().__init__()
+        self._service = service
+        self._token_hint = token_hint
+        self._store_default = store_default
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="cred-dialog"):
+            yield Label(f"Credentials required for {self._service}", id="cred-title")
+            yield Label(f"Get a token at {self._token_hint}", id="cred-hint")
+            yield Input(placeholder="username", id="cred-username")
+            yield Input(placeholder="API token", password=True, id="cred-token")
+            yield Checkbox("Store in keyring", value=self._store_default, id="cred-store")
+            with Horizontal(id="cred-buttons"):
+                yield Button("Cancel", id="cred-cancel")
+                yield Button("Connect", variant="primary", id="cred-connect")
+
+    def on_mount(self) -> None:
+        self.query_one("#cred-username", Input).focus()
+
+    def _submit(self) -> None:
+        username = self.query_one("#cred-username", Input).value.strip()
+        token = self.query_one("#cred-token", Input).value.strip()
+        if username and token:
+            store = self.query_one("#cred-store", Checkbox).value
+            self.dismiss(((username, token), store))
+
+    @on(Button.Pressed, "#cred-connect")
+    def _on_connect(self, _event: Button.Pressed) -> None:
+        self._submit()
+
+    @on(Button.Pressed, "#cred-cancel")
+    def _on_cancel(self, _event: Button.Pressed) -> None:
+        self.dismiss(None)
+
+    @on(Input.Submitted)
+    def _on_input_submitted(self, _event: Input.Submitted) -> None:
+        self._submit()
 
 
 class DevBoard(TuiBaseApp):
@@ -144,7 +188,7 @@ class DevBoard(TuiBaseApp):
 
     BINDINGS = [
         Binding("r", "update_reviews", "Update Reviews"),
-        Binding("j", "update_tickets", "Update Tickets"),
+        Binding("t", "update_tickets", "Update Tickets"),
     ]
     # CONFIG_FILE = "sheriff-state.json"
 
@@ -152,17 +196,16 @@ class DevBoard(TuiBaseApp):
         super().__init__(logger_show_funcname=False, logger_show_tid=True, logger_show_name=True)
         self.set_log_levels(cli_args.log_level, ("trickkiste", "DEBUG"))
 
-        self.main_tree_widget: Tree[None] = Tree("Devboard")
+        self.main_tree_widget: Tree[str] = Tree("Devboard")
         self.main_tree_widget.show_root = False
         self.cli_args = cli_args
         # chime.notify_exceptions()
         # chime.theme(cli_args.chime_theme)
 
-        self.config: MutableMapping[
-            str, Sequence[str] | MutableMapping[str, MutableMapping[str, int]]
-        ] = {"bad-jobs": {}}
-
         # notify2_init("Test")
+
+        self.force_review_update = asyncio.Event()
+        self.force_ticket_update = asyncio.Event()
 
     async def initialize(self) -> None:
         """UI entry point"""
@@ -190,28 +233,60 @@ class DevBoard(TuiBaseApp):
         # with open(self.CONFIG_FILE, "w", encoding="utf-8") as config_file:
         #    json.dump(self.config, config_file, indent=4, sort_keys=True)
 
-    async def action_review_tree(self) -> None:
-        """Resets the update jobs 'fuse', i.e. does a forced update"""
-        await self.log_event("update reviews")
-        self.update_review_tree_fuse = 0
+    def action_update_reviews(self) -> None:
+        """Makes the review worker skip the rest of its wait, i.e. does a forced update"""
+        log().info("force review update")
+        self.force_review_update.set()
 
-    async def action_ticket_tree(self) -> None:
-        """Resets the update jobs 'fuse', i.e. does a forced update"""
-        await self.log_event("update tickets")
-        self.update_ticket_tree_fuse = 0
+    def action_update_tickets(self) -> None:
+        """Makes the ticket worker skip the rest of its wait, i.e. does a forced update"""
+        log().info("force ticket update")
+        self.force_ticket_update.set()
+
+    @staticmethod
+    async def wait_for_next_update(forced: asyncio.Event, interval: int) -> None:
+        """Waits @interval seconds, or returns immediately once @forced has been set"""
+        with suppress(TimeoutError):
+            async with asyncio.timeout(interval):
+                await forced.wait()
+        forced.clear()
 
     def compose(self) -> ComposeResult:
         """Set up the UI"""
         yield self.main_tree_widget
         yield from super().compose()
 
+    async def prompt_credentials(
+        self, service: str, token_hint: str, store_default: bool
+    ) -> None | tuple[tuple[str, str], bool]:
+        """Credential prompt (a `cwz.credentials.CredentialPrompt`) backed by a Textual modal,
+        so we ask for missing credentials inside the TUI instead of on the terminal."""
+        return await self.push_screen_wait(CredentialsDialog(service, token_hint, store_default))
+
+    @staticmethod
+    def sync_tree_leaves(parent: TreeNode[str], rows: Mapping[str, str]) -> None:
+        """Reconciles @parent's leaves with @rows (key -> label markup) in place
+
+        In contrast to `remove_children()` + rebuild this keeps selection, scroll position
+        and expansion state intact, so the tree doesn't jump around on every update.
+        New keys are appended - existing leaves are never reordered.
+        """
+        known = {node.data: node for node in parent.children}
+        for key, node in known.items():
+            if key not in rows:
+                node.remove()
+        for key, label in rows.items():
+            if node := known.get(key):
+                node.set_label(label)
+            else:
+                parent.add_leaf(label, data=key)
+
     async def update_ticket_tree(self, jira_session: JiraClient) -> None:
         log().debug("update_ticket_tree")
-        self.ticket_tree_node.remove_children()
-        for i in await jira_session.fetch_issues("status!=closed and assignee=currentUser()"):
-            self.ticket_tree_node.add_leaf(
+        rows = {
+            str(i["key"]): (
                 # f"{i['key']:10} "
-                f"[link=https://jira.lan.tribe29.com/browse/{i['key']:10}]"
+                f"[link={JIRA_URL}/browse/{i['key']}]"
                 f"{i['key']:10}"
                 f" {i['summary']:100}"
                 "[/link] ("
@@ -222,7 +297,9 @@ class DevBoard(TuiBaseApp):
                 # f"a={str(i['assignee']):22}"
                 # f"f={str(i['fixVersions'] and i['fixVersions'][0]):10}"
             )
-            # print(max(len(str(i['status'])) for i in issues))
+            for i in await jira_session.fetch_issues("status!=closed and assignee=currentUser()")
+        }
+        self.sync_tree_leaves(self.ticket_tree_node, rows)
 
     async def update_review_tree(self, gerrit_session: GerritClient) -> None:
         """One tree building interation
@@ -250,7 +327,6 @@ class DevBoard(TuiBaseApp):
         - added:, deleted:, delta:/size:
         """
         log().debug("update_review_tree")
-        self.review_tree_node.remove_children()
         # query = {
         #     # "reviewer": "self",
         #     # "-owner": "self",
@@ -268,8 +344,9 @@ class DevBoard(TuiBaseApp):
         }
         # accounts = {}
 
+        rows: dict[str, str] = {}
         async for change in gerrit_session.fetch_changes(query):
-            log().debug(f"{change}")
+            log().debug("%s", change)
             try:
                 # ClientResponseError: 401, message='Unauthorized',
                 # url='https://review.lan.tribe29.com/a/changes/?q=reviewer:self+-owner:self+status:open&start=0'
@@ -279,7 +356,7 @@ class DevBoard(TuiBaseApp):
                 short_change = (
                     f"{change.project}/{change.branch} {change.change_id[:10]}/{change.number}"
                 )
-                self.review_tree_node.add_leaf(
+                rows[str(change.number)] = (
                     f"[deep_sky_blue3 link ={gerrit_session.url}/c/{change.project}/+/{change.number}]{short_change:40}[/]"
                     f" - O: {owner.name}"
                     f" - [bold red]{change.subject}[/]"
@@ -288,6 +365,8 @@ class DevBoard(TuiBaseApp):
             except ClientResponseError as exc:
                 log().error("%s", exc)
                 continue
+
+        self.sync_tree_leaves(self.review_tree_node, rows)
         r"""
             job_node.set_label(
                 Text.from_markup(
@@ -308,7 +387,13 @@ class DevBoard(TuiBaseApp):
     @work(exit_on_error=True)
     async def maintain_review_tree(self) -> None:
         """Busy worker task continuously updating the review tree"""
-        gerrit_url, username, password = select_credentials(self.cli_args)
+        try:
+            gerrit_url, username, password = await aselect_credentials(
+                self.cli_args, self.prompt_credentials
+            )
+        except CredentialsError as exc:
+            log().error("%s", exc)
+            return
 
         # status.start()
         # status.update(f"authenticate at {gerrit_url}..")
@@ -316,16 +401,17 @@ class DevBoard(TuiBaseApp):
         while True:
             try:
                 async with GerritClient(gerrit_url, username, password) as gerrit_client:
-                    # async with GerritClient(GERRIT_URL, username, password) as session:
                     while True:
-                        await self.update_review_tree(gerrit_client)
+                        try:
+                            await self.update_review_tree(gerrit_client)
+                        except ClientResponseError:
+                            log().exception("gerrit update failed")
+                            await asyncio.sleep(5)
+                            continue
 
-                        self.update_review_tree_fuse = cast(
-                            int, self.config.get("review-update-interval") or 120
+                        await self.wait_for_next_update(
+                            self.force_review_update, self.cli_args.review_update_interval
                         )
-                        while self.update_review_tree_fuse > 0:
-                            self.update_review_tree_fuse -= 1
-                            await asyncio.sleep(1)
 
             except (TimeoutError, ClientConnectorError) as exc:
                 log().error("%s - retry in a couple of seconds..", exc)
@@ -334,10 +420,10 @@ class DevBoard(TuiBaseApp):
     @work()
     # @work(exit_on_error=True)
     async def maintain_ticket_tree(self) -> None:
-        """Busy worker task continuously updating the review tree"""
+        """Busy worker task continuously updating the ticket tree"""
         while True:
             try:
-                async with JiraClient("https://jira.lan.tribe29.com") as jira_session:
+                async with JiraClient(JIRA_URL, prompt=self.prompt_credentials) as jira_session:
                     while True:
                         try:
                             await self.update_ticket_tree(jira_session)
@@ -350,17 +436,18 @@ class DevBoard(TuiBaseApp):
                         # MaxRetryError: HTTPSConnectionPool(host='jira.lan.tribe29.com', port=443): Max retries exceeded with url:
                         # TimeoutError: [Errno 110] Connection timed out
                         # except ConnectionError as exc:
-                        except Exception as exc:
-                            log().error("jira: %s", exc)
+                        except Exception:
+                            log().exception("jira update failed")
                             await asyncio.sleep(5)
+                            continue
 
-                        self.update_ticket_tree_fuse = cast(
-                            int, self.config.get("ticket-update-interval") or 120
+                        await self.wait_for_next_update(
+                            self.force_ticket_update, self.cli_args.ticket_update_interval
                         )
-                        while self.update_ticket_tree_fuse > 0:
-                            self.update_ticket_tree_fuse -= 1
-                            await asyncio.sleep(1)
 
+            except CredentialsError as exc:
+                log().error("%s", exc)
+                return
             except TimeoutError as exc:
                 log().error("%s - retry in a couple of seconds..", exc)
                 await asyncio.sleep(20)
@@ -375,17 +462,15 @@ class DevBoard(TuiBaseApp):
             await asyncio.sleep(3)
 
 
-console = Console()
-
-
-async def demo():
+async def demo() -> None:
+    console = Console()
     log().debug("update_ticket_tree")
-    async with JiraClient("https://jira.lan.tribe29.com") as jira_session:
+    async with JiraClient(JIRA_URL) as jira_session:
         for i in await jira_session.fetch_issues("status!=closed and assignee=currentUser()"):
-            # console.print(i)
+            console.print(i)
             console.print(
                 # f"{i['key']:10} "
-                f"[link=https://jira.lan.tribe29.com/browse/{i['key']:10}]"
+                f"[link={JIRA_URL}/browse/{i['key']}]"
                 f"{i['key']:10}"
                 f" {i['summary']:100}"
                 "[/link] ("
@@ -400,11 +485,12 @@ async def demo():
 
 
 def main(args: None | Sequence[str] = None) -> int:
-    """See main docstring"""
-    # asyncio.run(demo())
-    # return
+    """Entry point - runs the TUI, or the non-interactive ticket dump with `--demo`"""
     cli_args = parse_arguments(args or sys.argv[1:])
-    DevBoard(cli_args).execute()
+    if cli_args.demo:
+        asyncio.run(demo())
+    else:
+        DevBoard(cli_args).execute()
 
     return 0
 

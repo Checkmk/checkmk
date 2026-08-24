@@ -51,7 +51,12 @@ from pydantic import (
 )
 from rich.status import Status
 
-from cwz.credentials import credentials_from_netrc, resolve_credentials
+from cwz.credentials import (
+    CredentialPrompt,
+    aresolve_credentials,
+    credentials_from_netrc,
+    resolve_credentials,
+)
 
 ReturnT = TypeVar("ReturnT")
 
@@ -911,6 +916,15 @@ class CodeOwnersClient:
         return None, [], []
 
 
+def _gerrit_env_vars(cli_args: Args) -> None | tuple[str, str]:
+    """Returns the (username, token) environment variable names from @cli_args if both given"""
+    if (username_var := cli_args.gerrit_username_var) and (
+        token_var := cli_args.gerrit_api_token_var
+    ):
+        return username_var, token_var
+    return None
+
+
 def select_credentials(cli_args: Args) -> tuple[str, str, str]:
     """Returns `(gerrit_url, username, token)` for the Gerrit instance given by @cli_args.
 
@@ -920,12 +934,22 @@ def select_credentials(cli_args: Args) -> tuple[str, str, str]:
     username, password = resolve_credentials(
         service="Gerrit",
         url=cli_args.gerrit_url,
-        env_vars=(
-            (username_var, token_var)
-            if (username_var := cli_args.gerrit_username_var)
-            and (token_var := cli_args.gerrit_api_token_var)
-            else None
-        ),
+        env_vars=_gerrit_env_vars(cli_args),
+        store=bool(cli_args.store_credentials),
+        token_hint=f"{cli_args.gerrit_url}/settings/#HTTPCredentials",
+    )
+    return cli_args.gerrit_url, username, password
+
+
+async def aselect_credentials(cli_args: Args, prompt: CredentialPrompt) -> tuple[str, str, str]:
+    """Like `select_credentials`, but obtains missing credentials via the async @prompt
+    (e.g. a TUI dialog) rather than a terminal prompt - see `cwz.credentials.aresolve_credentials`.
+    """
+    username, password = await aresolve_credentials(
+        service="Gerrit",
+        url=cli_args.gerrit_url,
+        prompt=prompt,
+        env_vars=_gerrit_env_vars(cli_args),
         store=bool(cli_args.store_credentials),
         token_hint=f"{cli_args.gerrit_url}/settings/#HTTPCredentials",
     )

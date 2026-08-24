@@ -498,7 +498,7 @@ def check(
                     console.print(f"  - ⚠️  walk='{path.name}' [red bold]UnicodeDecodeError[/]")
                 else:
                     console.print(f"  - ⚠️  walk='{path.name}' Error: [red bold]{exc!r}[/]")
-                    # raise
+                    raise
 
                 if not (ignored_errors and type(exc).__name__.lower() in ignored_errors):
                     if error_file:

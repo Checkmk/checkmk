@@ -12,25 +12,33 @@ from collections.abc import Iterable, Mapping
 import asyncio
 import re
 
-from jira import JIRA
+from jira import JIRA, Issue
 # from rich import print
 
-from cwz.credentials import resolve_credentials
+from cwz.credentials import CredentialPrompt, aresolve_credentials, resolve_credentials
 
 
 class JiraClient:
-    def __init__(self, url: str) -> None:
+    def __init__(self, url: str, prompt: CredentialPrompt | None = None) -> None:
         self.url = url
+        # an optional async prompt (e.g. a TUI dialog) for obtaining missing credentials
+        self._prompt = prompt
 
     async def __aenter__(self) -> "JiraClient":
-        username, token = resolve_credentials(
-            service="Jira",
-            url=self.url,
-            token_hint=f"{self.url}/secure/ViewProfile.jspa",
-        )
-        self._session = JIRA(
+        token_hint = f"{self.url}/secure/ViewProfile.jspa"
+        if self._prompt is not None:
+            username, token = await aresolve_credentials(
+                service="Jira", url=self.url, prompt=self._prompt, token_hint=token_hint
+            )
+        else:
+            username, token = resolve_credentials(
+                service="Jira", url=self.url, token_hint=token_hint
+            )
+        self._session = await asyncio.to_thread(
+            JIRA,
             server=self.url,
-            basic_auth=(username, token),
+            # basic_auth=(username, token),
+            token_auth=token,
             validate=True,
             # timeout=1,
         )
@@ -40,16 +48,8 @@ class JiraClient:
         if self._session:
             self._session.close()
 
-    def extract(self, issue: str, extract_comments: bool = False) -> Mapping[str, object]:
+    def extract(self, issue: Issue) -> Mapping[str, object]:
         fields = issue.raw["fields"]
-        # print(fields)
-
-        if extract_comments:
-            comments = fields["comment"]["comments"]
-            for c in comments:
-                if c["author"]["name"] == "frans.fuerst":
-                    print(issue.raw["id"], issue.raw["key"])
-                    print(c["body"])
 
         sprints = [
             dict(
@@ -94,29 +94,24 @@ class JiraClient:
             # 'versions',
             "reporter",
             "assignee",
+            "component_owner",
             # 'fixVersions',
             # 'components',
             "customfield_10104",
         ]
+        FIELDS = ["*all"]
         while True:
-            issues_chunk = [
-                self.extract(issue)
-                for issue in self._session.search_issues(
-                    jql_str=query,
-                    startAt=len(issues),
-                    maxResults=100,
-                    fields=",".join(FIELDS),
-                )
-            ]
-            if not issues_chunk:
+            chunk = await asyncio.to_thread(
+                self._session.search_issues,
+                jql_str=query,
+                startAt=len(issues),
+                maxResults=100,
+                fields=",".join(FIELDS),
+            )
+            if not (issues_chunk := [self.extract(issue) for issue in chunk]):
                 break
             issues.extend(issues_chunk)
-            print(
-                len(issues),
-                issues_chunk[-1]["id"],
-                issues_chunk[-1]["key"],
-                issues_chunk[-1]["created"],
-            )
+
         return issues
 
     async def components(self, query: str | None = None) -> Iterable[Mapping[str, object]]:

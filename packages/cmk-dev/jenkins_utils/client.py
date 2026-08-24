@@ -212,17 +212,17 @@ class Build(SimpleBuild):
         )
         path_hashes = split_params(cast(str, parameters.get("DEPENDENCY_PATH_HASHES", "")))
 
-        duration_queue_sec = (
-            injected
-            if (injected := obj.get("duration_queue_sec")) is not None
-            else cast(
-                int,
-                params_from(
-                    build_info=obj, action_name="TimeInQueueAction", item_name="waitingTimeMillis"
-                ),
+        try:
+            raw_duration = params_from(
+                build_info=obj, action_name="TimeInQueueAction", item_name="waitingTimeMillis"
             )
-            // 1000
-        )
+            duration_queue_sec = (
+                injected
+                if (injected := obj.get("duration_queue_sec")) is not None
+                else cast(int, raw_duration) // 1000
+            )
+        except TypeError as err:
+            raise AssertionError(f"{raw_duration=}") from err
         duration_execution_sec = (
             injected
             if (injected := obj.get("duration_execution_sec")) is not None

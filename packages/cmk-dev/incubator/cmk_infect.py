@@ -106,6 +106,7 @@ PATH_MAPPINGS: Mapping[str, Mapping[str, Mapping[str, Sequence[str]]]] = {
             "local/lib/python3/cmk/plugins": [
                 # "cmk/gui/plugins",
                 "cmk/plugins",
+                "packages/cmk-plugins/cmk/plugins",
             ],
         },
     },

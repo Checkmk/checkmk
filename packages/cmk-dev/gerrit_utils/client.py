@@ -208,6 +208,7 @@ class Component(GerritBase):
     component_owner_email: str  # component owner as in Jira - is code owner, too
     code_owners_email: Sequence[str]
     product_managers: Sequence[str] = ()
+    tier: int | None = None
 
     @staticmethod
     def component_id_from(display_name: str) -> str:
@@ -819,6 +820,7 @@ class CodeOwnersClient:
                 component_owner_email=owners_emails[0],
                 code_owners_email=owners_emails[1:],
                 product_managers=meta_info.get("product_managers", ()),
+                tier=meta_info.get("tier"),
             )
 
         return self._cached.components[component_id]

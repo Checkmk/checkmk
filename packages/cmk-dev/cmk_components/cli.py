@@ -284,6 +284,8 @@ async def _fn_info(  # noqa: C901 - too complex
         rich_print(
             f"  type: [bold]{component.type}[/] (has support component: {component.has_support_component})"
         )
+        if component.tier is not None:
+            rich_print(f"  tier: [bold]{component.tier}[/]")
         if component.description:
             rich_print("  description:")
             rich_print(

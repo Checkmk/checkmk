@@ -207,6 +207,7 @@ class Component(GerritBase):
     external_code_location: None | Sequence[str]
     component_owner_email: str  # component owner as in Jira - is code owner, too
     code_owners_email: Sequence[str]
+    product_managers: Sequence[str] = ()
 
     @staticmethod
     def component_id_from(display_name: str) -> str:
@@ -817,6 +818,7 @@ class CodeOwnersClient:
                 external_code_location=meta_info.get("external_code_location") or None,
                 component_owner_email=owners_emails[0],
                 code_owners_email=owners_emails[1:],
+                product_managers=meta_info.get("product_managers", ()),
             )
 
         return self._cached.components[component_id]

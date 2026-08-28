@@ -243,6 +243,12 @@ async def _fn_list(
     )
 
 
+def _print_emails(label: str, emails: Iterable[str]) -> None:
+    rich_print(f"  {label}:")
+    for email in emails:
+        rich_print(f"  - [{STYLE_EMAIL}]{email}[/]")
+
+
 @with_gerrit_client()
 async def _fn_info(  # noqa: C901 - too complex
     cli_args: Args,
@@ -285,9 +291,9 @@ async def _fn_info(  # noqa: C901 - too complex
             )
         rich_print(f"  min. member count: {component.members_required}")
         rich_print(f"  component lead: [{STYLE_EMAIL}]{component.component_owner_email}[/]")
-        rich_print("  additional members:")
-        for member in component.code_owners_email:
-            rich_print(f"  - [{STYLE_EMAIL}]{member}[/]")
+        _print_emails("additional members", component.code_owners_email)
+        if component.product_managers:
+            _print_emails("product managers", component.product_managers)
         rich_print("  code location:")
         if component.code_location:
             for path in component.code_location:

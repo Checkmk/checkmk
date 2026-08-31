@@ -33,7 +33,7 @@ from cwz.cmk_components import main
             (
                 (["invalid_component"], 1),
                 (["ai_dev_tools"], 0),
-                (["vue_framework", "plugins_oracle"], 0),
+                (["ui_component_library", "plugins_oracle"], 0),
             ),
         ),
         (

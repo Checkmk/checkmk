@@ -219,10 +219,10 @@ class FatalError(RuntimeError):
 
 
 class GerritObjectsEncoder(json.JSONEncoder):
-    def default(self, obj: object) -> object:
-        if isinstance(obj, Component):
-            return obj.model_dump()
-        return super().default(obj)
+    def default(self, o: object) -> object:
+        if isinstance(o, Component):
+            return o.model_dump()
+        return super().default(o)
 
 
 @with_gerrit_client()

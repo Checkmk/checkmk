@@ -55,7 +55,7 @@ def log() -> logging.Logger:
 class PedanticBaseModel(BaseModel):
     """Even more pedantic.."""
 
-    # Set to "forbid" in ordert to enforce a stricter pydantic validation which
+    # Set to "forbid" in order to enforce a stricter pydantic validation which
     # raises on unknown attributes. Activate it in development only since it will
     # break runtimes when Jenkins API changes again.
     model_config = ConfigDict(extra="ignore")
@@ -79,7 +79,7 @@ class PedanticBaseModel(BaseModel):
                 for key, value in obj.items()
                 if key not in cls._ignored_keys and key != "_class"
             },
-            # and turn "_class" into "type" if availabe (taking only the last part)
+            # and turn "_class" into "type" if available (taking only the last part)
             **({"type": obj["_class"].rsplit(".", 1)[-1]} if "_class" in obj else {}),
         }
 
@@ -197,6 +197,7 @@ class Build(SimpleBuild):
             parameters_inj
             if (parameters_inj := obj.get("parameters")) is not None
             else params_from(build_info=obj, action_name="ParametersAction", item_name="parameters")
+            or {}
         )
 
         causes = (
@@ -206,7 +207,8 @@ class Build(SimpleBuild):
                 Cause.model_validate(cause)
                 for cause in cast(
                     Sequence[Mapping[str, str]],
-                    params_from(build_info=obj, action_name="CauseAction", item_name="causes"),
+                    params_from(build_info=obj, action_name="CauseAction", item_name="causes")
+                    or [],
                 )
             ]
         )
@@ -219,7 +221,7 @@ class Build(SimpleBuild):
             duration_queue_sec = (
                 injected
                 if (injected := obj.get("duration_queue_sec")) is not None
-                else cast(int, raw_duration) // 1000
+                else cast(int, raw_duration or 0) // 1000
             )
         except TypeError as err:
             raise AssertionError(f"{raw_duration=}") from err
@@ -230,7 +232,8 @@ class Build(SimpleBuild):
                 int,
                 params_from(
                     build_info=obj, action_name="TimeInQueueAction", item_name="executingTimeMillis"
-                ),
+                )
+                or 0,
             )
             // 1000
         )
@@ -243,7 +246,8 @@ class Build(SimpleBuild):
                     build_info=obj,
                     action_name="TimeInQueueAction",
                     item_name="buildingDurationMillis",
-                ),
+                )
+                or 0,
             )
             // 1000
         )
@@ -521,7 +525,7 @@ class Change(PedanticBaseModel):
         }
 
 
-def params_from(build_info: GenMap, action_name: str, item_name: str) -> GenMap:
+def params_from(build_info: GenMap, action_name: str, item_name: str) -> None | GenMap:
     """Return job parameters of provided @build_info as dict"""
     actions = cast(GenMapArray, build_info.get("actions") or [])
     for action in map(lambda a: cast(GenMap, a), actions):
@@ -532,7 +536,7 @@ def params_from(build_info: GenMap, action_name: str, item_name: str) -> GenMap:
                     for p in map(lambda a: cast(GenMap, a), cast(GenMapArray, action[item_name]))
                 }
             return cast(GenMap, action[item_name])
-    return {}
+    return None
 
 
 class Task(PedanticBaseModel):
@@ -631,7 +635,8 @@ class QueueItem(PedanticBaseModel):
             **obj,
             "parameters": params_from(
                 build_info=obj, action_name="ParametersAction", item_name="parameters"
-            ),
+            )
+            or {},
         }
 
 
@@ -686,6 +691,7 @@ class AugmentedJenkinsClient:
         return self
 
     def __exit__(self, *args: object) -> None:
+        """Nothing important happens here"""
         log().debug(f"number of API calls done: {self._api_call_count}")
 
     async def __aenter__(self) -> "AugmentedJenkinsClient":
@@ -693,6 +699,7 @@ class AugmentedJenkinsClient:
         return self
 
     async def __aexit__(self, *args: object) -> None:
+        """Nothing important happens here"""
         log().debug(f"number of API calls done: {self._api_call_count}")
 
     @asyncify

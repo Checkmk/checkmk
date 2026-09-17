@@ -33,7 +33,7 @@ sys.path.insert(0, (Path(__file__).parent.parent.parent / "packages" / "cmk-ccc"
 from cmk.ccc.version import Edition, Version
 
 DOCKER_HUB_API = "https://hub.docker.com/v2"
-NEXUS_DOCKER_API = "https://artifacts.lan.tribe29.com:4000/v2"
+HARBOR_DOCKER_API = "https://int-registry.lan.checkmk.net/v2"
 RELAY_IMAGE_NAME = "checkmk/check-mk-relay"
 EXIT_CODE_RELAY_MISSING = 2
 RELAY_PSEUDO_EDITION = "relay"
@@ -120,7 +120,8 @@ def build_docker_image_name_and_registry(
             case "community" | "ultimate" | "ultimatemt" | "pro":
                 return "checkmk/"
             case "cloud":
-                return ""
+                # Project on the internal Harbor registry
+                return "ci-build-images/"
             case _:
                 raise RuntimeError(f"Unknown edition {ed}")
 
@@ -391,10 +392,10 @@ def get_default_registries() -> list[Registry]:
         ),
         Registry(
             editions=["cloud"],
-            url=NEXUS_DOCKER_API,
+            url=HARBOR_DOCKER_API,
             credentials=Credentials(
-                username=environ.get("NEXUS_USER", ""),
-                password=environ.get("NEXUS_PASSWORD", ""),
+                username=environ.get("HARBOR_USERNAME", ""),
+                password=environ.get("HARBOR_PASSWORD", ""),
             ),
             image_exists=image_exists_internal,
         ),

@@ -37,13 +37,8 @@ void main() {
         """.stripMargin());
 
     if (kubernetes_inherit_from == "UNSET") {
-        withCredentials([
-            usernamePassword(
-                credentialsId: 'nexus',
-                passwordVariable: 'DOCKER_PASSPHRASE',
-                usernameVariable: 'DOCKER_USERNAME')
-        ]) {
-            sh('echo  "${DOCKER_PASSPHRASE}" | docker login "${DOCKER_REGISTRY}" -u "${DOCKER_USERNAME}" --password-stdin');
+        withHarborCredentials {
+            sh('echo  "${HARBOR_PASSWORD}" | docker login "${CONTAINER_REGISTRY}" -u "${HARBOR_USERNAME}" --password-stdin');
         }
     }
 

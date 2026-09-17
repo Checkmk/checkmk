@@ -30,7 +30,7 @@ void main() {
     def docker_build_args = "--build-arg IMAGE_BASE=${base_image} -f ${dockerfile} ${checkout_dir}/third_party/wine";
 
     dir("${checkout_dir}") {
-        docker.withRegistry(DOCKER_REGISTRY, "nexus") {
+        docker.withRegistry(CONTAINER_REGISTRY_URL, "harbor") {
             def wine_image = docker.build(image_name, docker_build_args);
             withEnv([
                 "AWS_DEFAULT_REGION=eu-central-1",

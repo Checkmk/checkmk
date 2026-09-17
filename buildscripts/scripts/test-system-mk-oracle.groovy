@@ -12,7 +12,7 @@ void main() {
     ]);
 
     check_environment_variables([
-        "DOCKER_REGISTRY",
+        "CONTAINER_REGISTRY",
         "EDITION",
     ]);
 

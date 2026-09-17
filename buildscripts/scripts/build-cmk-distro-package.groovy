@@ -18,7 +18,7 @@ void main() {
     ]);
 
     check_environment_variables([
-        "DOCKER_REGISTRY",
+        "CONTAINER_REGISTRY",
     ]);
 
     def versioning = load("${checkout_dir}/buildscripts/scripts/utils/versioning.groovy");
@@ -187,7 +187,7 @@ void main() {
                 // image.inside() will first try to use the image without registry and only
                 // if that didn't work falls back to the fully qualified name
                 inside_container(
-                    image: docker.image("${docker_registry_no_http}/${distro}:${docker_tag}"),
+                    image: docker.image("${env.CONTAINER_REGISTRY}/ci-build-images/${distro}:${docker_tag}"),
                     pull: true,
                     args: [
                         "--name ${container_name}",
@@ -251,7 +251,7 @@ void main() {
             catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
                 dir("${checkout_dir}") {
                     inside_container(
-                        image: docker.image("${docker_registry_no_http}/${distro}:${docker_tag}"),
+                        image: docker.image("${env.CONTAINER_REGISTRY}/ci-build-images/${distro}:${docker_tag}"),
                     ) {
                         def bazel_testlogs = sh(script: "bazel info bazel-testlogs", returnStdout: true).trim();
                         def log_src = "${bazel_testlogs}/omd/validate_${package_type}/test.log";
@@ -311,7 +311,7 @@ void main() {
 
     stage("Parse cache hits") {
         inside_container(
-            image: docker.image("${docker_registry_no_http}/${distro}:${docker_tag}"),
+            image: docker.image("${env.CONTAINER_REGISTRY}/ci-build-images/${distro}:${docker_tag}"),
         ) {
             bazel_logs.try_parse_bazel_execution_log(distro, checkout_dir, bazel_log_prefix);
         }

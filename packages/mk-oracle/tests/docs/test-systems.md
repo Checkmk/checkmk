@@ -106,7 +106,7 @@ flowchart LR
   the `OracleDatabase` fixture starts an **Oracle Database Free** container per
   session, resolved through the image alias `IMAGE_ORACLE_DB_23C`
   (`buildscripts/docker_image_aliases/`, mirrored on
-  `artifacts.lan.tribe29.com:4000`). Fully ephemeral and self-contained —
+  `int-registry.lan.checkmk.net`). Fully ephemeral and self-contained —
   wallet setup, credentials, and both old (`mk_oracle`) and new (`mk-oracle`)
   plugins are installed inside the container. Used for section/parsing tests
   and the legacy-vs-new comparison harness.

@@ -6,17 +6,17 @@
 #
 # @REFERENCE_IMAGE_DISTRO: the base build images' base distro
 # @BUILD_IMAGE_TAG: the base build images' tag
-# @DOCKER_REGISTRY: the Docker registry to connect to
+# @CONTAINER_REGISTRY: the container registry to connect to
 # @BASE_BUILD_IMAGE: overrides the whole base image specifier
 
 set -e
 
 : "${REFERENCE_IMAGE_DISTRO:="ubuntu-24.04"}"
 : "${BUILD_IMAGE_TAG:="master-latest"}"
-: "${DOCKER_REGISTRY:="artifacts.lan.tribe29.com:4000"}"
-: "${DOCKER_REGISTRY_NO_HTTP:="$(echo "${DOCKER_REGISTRY}" | sed -e "s/^https*:\/\///")"}"
-: "${BASE_BUILD_IMAGE:="${DOCKER_REGISTRY_NO_HTTP}/${REFERENCE_IMAGE_DISTRO}:${BUILD_IMAGE_TAG}"}"
-: "${CACHE_IMAGE:="${DOCKER_REGISTRY_NO_HTTP}/${REFERENCE_IMAGE_DISTRO}-reference:cache"}"
+: "${CONTAINER_REGISTRY:="int-registry.lan.checkmk.net"}"
+: "${CONTAINER_REGISTRY_PROJECT:="ci-build-images/"}"
+: "${BASE_BUILD_IMAGE:="${CONTAINER_REGISTRY}/${CONTAINER_REGISTRY_PROJECT}${REFERENCE_IMAGE_DISTRO}:${BUILD_IMAGE_TAG}"}"
+: "${CACHE_IMAGE:="${CONTAINER_REGISTRY}/${CONTAINER_REGISTRY_PROJECT}${REFERENCE_IMAGE_DISTRO}-reference:cache"}"
 : "${LOCK_FILE:="${HOME}/docker-build-mutex"}"
 
 CHECKOUT_ROOT="$(cd "$(dirname "$(dirname "$(dirname "${BASH_SOURCE[0]}")")")" >/dev/null 2>&1 && pwd)"
@@ -44,7 +44,7 @@ if [ -n "${VERBOSE}" ]; then
     echo >&2 "Create reference image"
     echo >&2 " - REFERENCE_IMAGE_DISTRO:.... '${REFERENCE_IMAGE_DISTRO}'"
     echo >&2 " - BUILD_IMAGE_TAG:........... '${BUILD_IMAGE_TAG}'"
-    echo >&2 " - DOCKER_REGISTRY_NO_HTTP:... '${DOCKER_REGISTRY_NO_HTTP}'"
+    echo >&2 " - CONTAINER_REGISTRY:........ '${CONTAINER_REGISTRY}'"
     echo >&2 " - PULL_BASE_IMAGE:........... '${PULL_BASE_IMAGE}'"
     echo >&2 " - PULL_CACHE_IMAGE:.......... '${PULL_CACHE_IMAGE}'"
     echo >&2 " - POPULATE_BUILD_CACHE:...... '${POPULATE_BUILD_CACHE}'"

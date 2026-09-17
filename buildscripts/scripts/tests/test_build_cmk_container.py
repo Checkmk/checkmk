@@ -166,12 +166,12 @@ def test_tagging_adds_versioned_and_daily_tags(
 ) -> None:
     image = docker_client.images.add("checkmk/check-mk-pro:2.4.0p1")
 
-    script.docker_tag(_args(), "2.4.0p1", "artifacts.lan.tribe29.com:4000", "")
+    script.docker_tag(_args(), "2.4.0p1", "int-registry.lan.checkmk.net", "ci-build-images")
 
     assert image.tags == [
         "checkmk/check-mk-pro:2.4.0p1",
-        "artifacts.lan.tribe29.com:4000/check-mk-pro:2.4.0p1",
-        "artifacts.lan.tribe29.com:4000/check-mk-pro:2.4.0-daily",
+        "int-registry.lan.checkmk.net/ci-build-images/check-mk-pro:2.4.0p1",
+        "int-registry.lan.checkmk.net/ci-build-images/check-mk-pro:2.4.0-daily",
     ]
 
 
@@ -195,8 +195,8 @@ def test_tagging_can_mark_branch_latest_and_latest(
 def fixture_registry_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DOCKER_USERNAME", "hub-user")
     monkeypatch.setenv("DOCKER_PASSPHRASE", "hub-secret")
-    monkeypatch.setenv("NEXUS_USERNAME", "nexus-user")
-    monkeypatch.setenv("NEXUS_PASSWORD", "nexus-secret")
+    monkeypatch.setenv("HARBOR_USERNAME", "harbor-user")
+    monkeypatch.setenv("HARBOR_PASSWORD", "harbor-secret")
 
 
 @pytest.mark.usefixtures("registry_env")
@@ -413,7 +413,7 @@ def test_main_check_local_passes_for_present_image(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    docker_client.images.add("artifacts.lan.tribe29.com:4000/check-mk-cloud:2.4.0p1")
+    docker_client.images.add("int-registry.lan.checkmk.net/ci-build-images/check-mk-cloud:2.4.0p1")
 
     _run_main(
         script,
@@ -429,7 +429,10 @@ def test_main_check_local_passes_for_present_image(
         monkeypatch,
     )
 
-    assert "artifacts.lan.tribe29.com:4000/check-mk-cloud:2.4.0p1 locally available" in caplog.text
+    assert (
+        "int-registry.lan.checkmk.net/ci-build-images/check-mk-cloud:2.4.0p1 locally available"
+        in caplog.text
+    )
     assert docker_client.images.loaded == []
     assert docker_client.images.pushed == []
 
@@ -520,9 +523,12 @@ def test_main_push_of_ultimate_targets_both_registries(
 
     assert [registry for registry, _user in docker_client.logins] == [
         "",
-        "artifacts.lan.tribe29.com:4000",
+        "int-registry.lan.checkmk.net",
     ]
-    assert "artifacts.lan.tribe29.com:4000/check-mk-ultimate:latest" in docker_client.images.pushed
+    assert (
+        "int-registry.lan.checkmk.net/ci-build-images/check-mk-ultimate:latest"
+        in docker_client.images.pushed
+    )
 
 
 def test_cleanup_removes_the_working_directory(script: ModuleType) -> None:

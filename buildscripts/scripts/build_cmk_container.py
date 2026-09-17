@@ -183,7 +183,9 @@ def docker_tag(
 ) -> None:
     """Tag docker image"""
     source_tag = f"checkmk/check-mk-{args.edition}:{version_tag}"
-    this_repository = f"{registry}{folder}/check-mk-{args.edition}"
+    this_repository = _create_container_image_identifier(
+        registry, folder, f"check-mk-{args.edition}"
+    )
 
     if target_version is None:
         target_version = version_tag
@@ -265,7 +267,9 @@ def docker_push(
     registry_config: RegistryConfig,
 ) -> None:
     """Push images to a registry"""
-    this_repository = f"{registry_config.url}{registry_config.namespace}/check-mk-{args.edition}"
+    this_repository = _create_container_image_identifier(
+        registry_config.url, registry_config.namespace, f"check-mk-{args.edition}"
+    )
 
     docker_login(
         registry=registry_config.url,
@@ -334,6 +338,10 @@ def docker_push(
                 raise ValueError(f"Some error occurred during upload: {line}")
 
 
+def _create_container_image_identifier(registry_url: str, namespace: str, image: str) -> str:
+    return f"{registry_url}{'/' if registry_url and namespace else ''}{namespace}/{image}"
+
+
 def needed_packages(mk_file: str, output_file: str) -> None:
     """Extract needed packages from MK file"""
     packages = []
@@ -356,7 +364,9 @@ def needed_packages(mk_file: str, output_file: str) -> None:
 def docker_load(args: argparse.Namespace, version_tag: str, registry: str, folder: str) -> None:
     """Load image from tar.gz file"""
     tar_name = f"check-mk-{args.edition}-docker-{args.version}.tar.gz"
-    this_repository = f"{registry}{folder}/check-mk-{args.edition}"
+    this_repository = _create_container_image_identifier(
+        registry, folder, f"check-mk-{args.edition}"
+    )
 
     with cwd(tmp_path):
         LOG.debug("Now at: %(cwd)s", {"cwd": os.getcwd()})
@@ -384,7 +394,9 @@ def check_for_local_image(
     args: argparse.Namespace, version_tag: str, registry: str, folder: str
 ) -> bool:
     """Check whether image is locally available"""
-    image_name_with_tag = f"{registry}{folder}/check-mk-{args.edition}:{version_tag}"
+    image_name_with_tag = _create_container_image_identifier(
+        registry, folder, f"check-mk-{args.edition}:{version_tag}"
+    )
 
     try:
         docker_client.images.get(image_name_with_tag)
@@ -564,11 +576,11 @@ def main() -> None:
         username_env_var="DOCKER_USERNAME",
         password_env_var="DOCKER_PASSPHRASE",
     )
-    nexus = RegistryConfig(
-        url="artifacts.lan.tribe29.com:4000",
-        namespace="",
-        username_env_var="NEXUS_USERNAME",
-        password_env_var="NEXUS_PASSWORD",
+    internal_registry = RegistryConfig(
+        url="int-registry.lan.checkmk.net",
+        namespace="ci-build-images",
+        username_env_var="HARBOR_USERNAME",
+        password_env_var="HARBOR_PASSWORD",
     )
 
     LOG_LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"][::-1]
@@ -584,9 +596,9 @@ def main() -> None:
         case "community" | "pro" | "ultimatemt":
             registries = [dockerhub]
         case "ultimate":
-            registries = [dockerhub, nexus]
+            registries = [dockerhub, internal_registry]
         case "cloud":
-            registries = [nexus]
+            registries = [internal_registry]
         case _:
             raise Exception(f"ERROR: Unknown edition '{args.edition}'")
 

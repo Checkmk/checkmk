@@ -111,7 +111,7 @@ class ABCImageManager(abc.ABC):
 class RelayImageManager(ABCImageManager):
     """Resolves the ``check-mk-relay`` image for a given Checkmk version."""
 
-    REGISTRY: Final = "artifacts.lan.tribe29.com:4000"
+    REGISTRY: Final = "int-registry.lan.checkmk.net"
     # The image is published under the ``checkmk`` namespace, i.e.
     # ``<registry>/checkmk/check-mk-relay`` (see the oci_push targets in
     # omd/non-free/relay/BUILD). The registry_ref must include it or the pull 404s.

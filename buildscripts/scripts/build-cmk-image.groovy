@@ -181,9 +181,9 @@ void main() {
                 passwordVariable: 'DOCKER_PASSPHRASE',
                 usernameVariable: 'DOCKER_USERNAME'),
             usernamePassword(
-                credentialsId: 'nexus',
-                passwordVariable: 'NEXUS_PASSWORD',
-                usernameVariable: 'NEXUS_USERNAME'),
+                credentialsId: 'harbor',
+                passwordVariable: 'HARBOR_PASSWORD',
+                usernameVariable: 'HARBOR_USERNAME'),
         ]) {
             dir("${checkout_dir}") {
                 smart_stage(name: 'Build Image', condition: build_image) {
@@ -220,7 +220,7 @@ void main() {
                             -v ${source_dir}:/in:ro \
                             -v ${checkout_dir}:/out \
                             --user "\$(id -u):\$(id -g)" \
-                            ${docker_registry_no_http}/trivy:0.61.1 \
+                            ${env.CONTAINER_REGISTRY}/ci-build-images/trivy:0.61.1 \
                                 --cache-dir /tmp/.cache \
                                 image \
                                 --format cyclonedx \

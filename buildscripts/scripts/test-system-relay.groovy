@@ -15,7 +15,7 @@ void run_relay_tests(Map args) {
         }
 
         stage("Relay end-to-end integration test") {
-            docker.withRegistry(args.docker_registry, "nexus") {
+            docker.withRegistry(args.container_registry, "harbor") {
                 dir("${args.checkout_dir}") {
                     sh("""
                         WORKSPACE='${args.checkout_dir}' \
@@ -44,7 +44,7 @@ void main() {
     ]);
 
     check_environment_variables([
-        "DOCKER_REGISTRY",
+        "CONTAINER_REGISTRY",
         "EDITION",
     ]);
 
@@ -163,7 +163,7 @@ void main() {
                 branch: setup_values.safe_branch_name,
                 checkout_dir: checkout_dir,
                 distro: distro,
-                docker_registry: DOCKER_REGISTRY,
+                container_registry: CONTAINER_REGISTRY_URL,
                 edition: edition,
                 make_target: make_target,
                 relay_image_tag: relay_image_tag,

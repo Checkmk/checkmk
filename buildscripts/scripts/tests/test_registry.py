@@ -91,18 +91,18 @@ def fixture_docker_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _F
     home.mkdir()
     (home / ".cmk-credentials").write_text("hub-user:hub-secret\n")
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("NEXUS_USER", "nexus-user")
-    monkeypatch.setenv("NEXUS_PASSWORD", "nexus-secret")
+    monkeypatch.setenv("HARBOR_USERNAME", "harbor-user")
+    monkeypatch.setenv("HARBOR_PASSWORD", "harbor-secret")
     return client
 
 
 @pytest.mark.usefixtures("docker_client")
-def test_default_registries_cover_docker_hub_and_nexus() -> None:
-    hub, nexus = get_default_registries()
+def test_default_registries_cover_docker_hub_and_harbor() -> None:
+    hub, harbor = get_default_registries()
 
     assert hub.url == "https://hub.docker.com/"
-    assert nexus.url == "https://artifacts.lan.tribe29.com:4000"
-    assert nexus.credentials.username == "nexus-user"
+    assert harbor.url == "https://int-registry.lan.checkmk.net"
+    assert harbor.credentials.username == "harbor-user"
 
 
 @pytest.mark.usefixtures("docker_client")
@@ -144,7 +144,7 @@ def test_docker_hub_image_exists_when_registry_has_data(docker_client: _FakeDock
 
 
 @pytest.mark.usefixtures("docker_client")
-def test_nexus_image_exists_when_tag_is_listed(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_harbor_image_exists_when_tag_is_listed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         requests,
         "get",
@@ -152,12 +152,14 @@ def test_nexus_image_exists_when_tag_is_listed(monkeypatch: pytest.MonkeyPatch) 
     )
     registry = Registry(editions=["cloud"])
 
-    assert registry.image_exists(DockerImage("check-mk-cloud", "2.3.0p1"), "cloud")
-    assert not registry.image_exists(DockerImage("check-mk-cloud", "2.3.0p9"), "cloud")
+    assert registry.image_exists(DockerImage("ci-build-images/check-mk-cloud", "2.3.0p1"), "cloud")
+    assert not registry.image_exists(
+        DockerImage("ci-build-images/check-mk-cloud", "2.3.0p9"), "cloud"
+    )
 
 
 @pytest.mark.usefixtures("docker_client")
-def test_nexus_communication_failure_is_raised(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_harbor_communication_failure_is_raised(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         requests,
         "get",
@@ -166,7 +168,7 @@ def test_nexus_communication_failure_is_raised(monkeypatch: pytest.MonkeyPatch) 
     registry = Registry(editions=["cloud"])
 
     with pytest.raises(RuntimeError, match="HTTP status 503- down"):
-        registry.image_exists(DockerImage("check-mk-cloud", "2.3.0p1"), "cloud")
+        registry.image_exists(DockerImage("ci-build-images/check-mk-cloud", "2.3.0p1"), "cloud")
 
 
 @pytest.mark.parametrize(
@@ -233,14 +235,14 @@ def test_docker_hub_image_listing_stops_on_failed_request(
 
 
 @pytest.mark.usefixtures("docker_client")
-def test_nexus_image_listing_uses_tag_list(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_harbor_image_listing_uses_tag_list(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         requests, "get", lambda _url, **_kwargs: _FakeResponse(HTTPStatus.OK, {"tags": ["2.3.0p1"]})
     )
     registry = Registry(editions=["cloud"])
 
-    assert list(registry.list_images("check-mk-cloud")) == [
-        DockerImage("check-mk-cloud", "2.3.0p1")
+    assert list(registry.list_images("ci-build-images/check-mk-cloud")) == [
+        DockerImage("ci-build-images/check-mk-cloud", "2.3.0p1")
     ]
 
 
@@ -344,7 +346,7 @@ def test_docker_hub_deletion_uses_a_login_token(monkeypatch: pytest.MonkeyPatch)
 
 
 @pytest.mark.usefixtures("docker_client")
-def test_nexus_deletion_resolves_the_manifest_digest(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_harbor_deletion_resolves_the_manifest_digest(monkeypatch: pytest.MonkeyPatch) -> None:
     deleted: list[str] = []
     monkeypatch.setattr(
         requests,
@@ -361,22 +363,22 @@ def test_nexus_deletion_resolves_the_manifest_digest(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(requests, "delete", delete)
     registry = Registry(editions=["cloud"])
 
-    registry.delete_image(DockerImage("check-mk-cloud", "2.3.0p24"))
+    registry.delete_image(DockerImage("ci-build-images/check-mk-cloud", "2.3.0p24"))
 
     assert deleted == [
-        "https://artifacts.lan.tribe29.com:4000/v2/check-mk-cloud/manifests/sha256:abc"
+        "https://int-registry.lan.checkmk.net/v2/ci-build-images/check-mk-cloud/manifests/sha256:abc"
     ]
 
 
 @pytest.mark.usefixtures("docker_client")
-def test_nexus_deletion_fails_without_digest(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_harbor_deletion_fails_without_digest(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         requests, "get", lambda _url, **_kwargs: _FakeResponse(HTTPStatus.NOT_FOUND)
     )
     registry = Registry(editions=["cloud"])
 
     with pytest.raises(RuntimeError, match="Could not get digest"):
-        registry.delete_image(DockerImage("check-mk-cloud", "2.3.0p24"))
+        registry.delete_image(DockerImage("ci-build-images/check-mk-cloud", "2.3.0p24"))
 
 
 @pytest.mark.usefixtures("docker_client")

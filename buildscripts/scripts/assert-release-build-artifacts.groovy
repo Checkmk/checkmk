@@ -38,9 +38,9 @@ void main() {
             inside_container_minimal(safe_branch_name: safe_branch_name) {
                 withCredentials([
                     usernamePassword(
-                        credentialsId: 'nexus',
-                        passwordVariable: 'NEXUS_PASSWORD',
-                        usernameVariable: 'NEXUS_USER')
+                        credentialsId: 'harbor',
+                        passwordVariable: 'HARBOR_PASSWORD',
+                        usernameVariable: 'HARBOR_USERNAME')
                 ]) {
                     withCredentialUsernamePasswordAtLocation(
                         creds: [

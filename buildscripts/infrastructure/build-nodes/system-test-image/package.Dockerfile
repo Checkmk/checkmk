@@ -23,7 +23,7 @@
 #   martizih/kaniko:v1.27.6-alpine \
 #   --context /home/jenkins/agent/ctx \
 #   --dockerfile /home/jenkins/agent/package.Dockerfile \
-#   --build-arg ENV_IMAGE=artifacts.lan.tribe29.com:4000/mc-system-tests:<run>-env \
+#   --build-arg ENV_IMAGE=int-registry.lan.checkmk.net/ci-build-images/mc-system-tests:<run>-env \
 #   --build-arg PACKAGE_DIR=/home/jenkins/agent/package_download \
 #   --build-arg EDITION=ultimate \
 #   --build-arg VERSION=2.6.0-2026.11.19 \

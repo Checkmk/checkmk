@@ -474,7 +474,7 @@ String registry_credentials_id(edition) {
         case "pro":
             return "11fb3d5f-e44e-4f33-a651-274227cc48ab";
         case "cloud":
-            return "nexus";
+            return "harbor";
         default:
             throw new Exception("Cannot provide registry credentials id for edition '${edition}'");     // groovylint-disable ThrowException
     }

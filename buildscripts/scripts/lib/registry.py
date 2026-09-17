@@ -98,8 +98,9 @@ class Registry:
             assert digest, "Did not receive Docker-Content-Digest. Headers: {response.headers}"
             print(f"Digest of tag {tag} of image {image_name}: {digest}")
 
+            # Harbor removes the whole artifact, including all tags pointing to it.
+            # https://int-registry.lan.checkmk.net/v2/ci-build-images/check-mk-cloud/manifests/<DIGEST>
             url = f"{self.url}/v2/{image_name}/manifests/{digest}"
-            # https://registry.checkmk.com/v2/enterprise/check-mk-enterprise/manifests/<DIGEST>
 
         # German Angst starts here :P
         response = requests.delete(url, auth=docker_auth, headers=headers, timeout=30)
@@ -177,7 +178,7 @@ class Registry:
 
             next_url = json_response.get("next")
 
-    def _get_image_tags_enterprise(self, image: str) -> Iterator[DockerTag]:
+    def _get_image_tags_internal(self, image: str) -> Iterator[DockerTag]:
         """
         Get image tags for a specific image.
 
@@ -193,7 +194,7 @@ class Registry:
             return True
         return False
 
-    def image_exists_enterprise(self, image: DockerImage, _edition: str) -> bool:
+    def image_exists_internal(self, image: DockerImage, _edition: str) -> bool:
         url = f"{self.url}/v2/{image.image_name}/tags/list"
         sys.stdout.write(f"Test if {image.tag} can be found in {url}...")
         exists = image.tag in self._get_existing_tags(url)
@@ -334,16 +335,15 @@ class Registry:
                 self.image_exists = self.image_exists_docker_hub
                 self.get_image_tags = self._get_image_tags_docker_hub
             case ["cloud"]:
-                self.url = "https://artifacts.lan.tribe29.com:4000"
-                self.image_exists = self.image_exists_enterprise
-                # For nexus, d-intern is not authorized
+                # Internal Harbor registry. Images live in the project
+                # "ci-build-images", which has to be part of the image name.
+                self.url = "https://int-registry.lan.checkmk.net"
+                self.image_exists = self.image_exists_internal
                 self.credentials = Credentials(
-                    username=environ["NEXUS_USER"],
-                    password=environ["NEXUS_PASSWORD"],
+                    username=environ["HARBOR_USERNAME"],
+                    password=environ["HARBOR_PASSWORD"],
                 )
-                # According to https://community.sonatype.com/t/api-get-latest-tags-of-all-docker-images/7837/3
-                # it looks like we can simply reuse how we talk to our enterprise repo
-                self.get_image_tags = self._get_image_tags_enterprise
+                self.get_image_tags = self._get_image_tags_internal
             case _:
                 raise RuntimeError(f"Cannnot match editions to registry: {self.editions}")
 

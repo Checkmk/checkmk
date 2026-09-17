@@ -14,7 +14,7 @@ void main() {
     ]);
 
     check_environment_variables([
-        "DOCKER_REGISTRY",
+        "CONTAINER_REGISTRY_URL",
     ]);
 
     def single_tests = load("${checkout_dir}/buildscripts/scripts/utils/single_tests.groovy");

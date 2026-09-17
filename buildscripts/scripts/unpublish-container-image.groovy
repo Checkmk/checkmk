@@ -32,10 +32,13 @@ void main() {
                     passwordVariable: 'DOCKER_PASSPHRASE',
                     usernameVariable: 'DOCKER_USERNAME'),
                 usernamePassword(
-                    credentialsId: 'nexus',
-                    passwordVariable: 'NEXUS_PASSWORD',
-                    usernameVariable: 'NEXUS_USERNAME'),
+                    credentialsId: 'harbor',
+                    passwordVariable: 'HARBOR_PASSWORD',
+                    usernameVariable: 'HARBOR_USERNAME'),
             ]) {
+                // Moving tags to the internal registry needs an authenticated docker daemon
+                sh('echo "${HARBOR_PASSWORD}" | docker login "${CONTAINER_REGISTRY}" -u "${HARBOR_USERNAME}" --password-stdin');
+
                 withEnv(["PYTHONUNBUFFERED=1"]) {
                     dir("${checkout_dir}") {
                         def command = """scripts/run-uvenv \

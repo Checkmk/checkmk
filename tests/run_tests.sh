@@ -142,6 +142,7 @@ ENVIRONMENT VARIABLES
   QA_METRICS_CHANGE_QUALITY_CSV  CSV output path for QA metrics
   MK_ORACLE_BINARY_PATH  Path for Oracle binary (agent plugin integration)
   DOCKER_REGISTRY_NO_HTTPS  Docker registry without HTTPS (required for agent plugin docker tests)
+  DOCKER_REGISTRY_NAMESPACE  Image namespace within DOCKER_REGISTRY_NO_HTTPS (optional)
 EOF
 }
 
@@ -181,9 +182,11 @@ _test-agent-plugin-unit-py-docker() {
     local python_version="$1"
     if [ -z "${DOCKER_REGISTRY_NO_HTTPS:-}" ]; then
         echo "DOCKER_REGISTRY_NO_HTTPS is not set, please export this environment variable."
-        echo "Hint: export DOCKER_REGISTRY_NO_HTTPS=artifacts.lan.tribe29.com:4000"
+        echo "Hint: export DOCKER_REGISTRY_NO_HTTPS=int-registry.lan.checkmk.net"
+        echo "      export DOCKER_REGISTRY_NAMESPACE=ci-build-images"
         exit 1
     fi
+    local image_prefix="${DOCKER_REGISTRY_NO_HTTPS}${DOCKER_REGISTRY_NAMESPACE:+/$DOCKER_REGISTRY_NAMESPACE}"
     "$SCRIPT_DIR/agent-plugin-unit/bootstrap.sh" --check-sources
     docker run \
         --cpus=2 --memory=2g \
@@ -193,7 +196,7 @@ _test-agent-plugin-unit-py-docker() {
         -e "PYTEST_ADDOPTS" \
         -e "PYTHON_VERSION_MAJ_MIN=$python_version" \
         -e "PYTHONPATH=/agents/plugins" \
-        "${DOCKER_REGISTRY_NO_HTTPS}/python:$python_version" \
+        "${image_prefix}/python:$python_version" \
         tests/agent-plugin-unit/bootstrap.sh --execute
 }
 

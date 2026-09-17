@@ -11,7 +11,7 @@ void main() {
     dir("${checkout_dir}") {
         stage("Test for python${python_version}") {
             inside_container(
-                image: docker.image("${docker_registry_no_http}/${distro}:${python_version}"),
+                image: docker.image("${env.CONTAINER_REGISTRY}/ci-build-images/${distro}:${python_version}"),
                 pull: true,
             ) {
                 sh("""

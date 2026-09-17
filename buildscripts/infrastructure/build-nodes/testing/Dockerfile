@@ -3,7 +3,7 @@
 # defines/dev-images/populate-build-context.sh temp-build-context
 #
 # docker build \
-# --build-arg IMAGE_BASE='artifacts.lan.tribe29.com:4000/ubuntu-22.04:master-latest' \
+# --build-arg IMAGE_BASE='int-registry.lan.checkmk.net/ci-build-images/ubuntu-22.04:master-latest' \
 # --build-arg DISTRO='ubuntu-22.04' \
 # --tag testing-ubuntu-checkmk-master \
 # -f buildscripts/infrastructure/build-nodes/testing/Dockerfile \

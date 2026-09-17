@@ -129,8 +129,8 @@ def fixture_credentials_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     home.mkdir()
     (home / ".cmk-credentials").write_text("user:secret\n")
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("NEXUS_USER", "nexus-user")
-    monkeypatch.setenv("NEXUS_PASSWORD", "nexus-secret")
+    monkeypatch.setenv("HARBOR_USERNAME", "harbor-user")
+    monkeypatch.setenv("HARBOR_PASSWORD", "harbor-secret")
 
 
 @pytest.fixture(name="registries_with_images")
@@ -142,7 +142,7 @@ def fixture_registries_with_images(monkeypatch: pytest.MonkeyPatch) -> None:
             "https://hub.docker.com/v2/namespaces/checkmk/repositories/check-mk-pro/tags?page_size=100": _FakeResponse(
                 HTTPStatus.OK, {"results": [{"name": "2.4.0p1"}], "next": None}
             ),
-            "https://artifacts.lan.tribe29.com:4000/v2/check-mk-cloud/tags/list": _FakeResponse(
+            "https://int-registry.lan.checkmk.net/v2/ci-build-images/check-mk-cloud/tags/list": _FakeResponse(
                 HTTPStatus.OK, {"tags": ["2.4.0p1"]}
             ),
             "https://hub.docker.com/v2/repositories/checkmk/check-mk-relay/tags/2.4.0p1/": _FakeResponse(
@@ -322,7 +322,7 @@ def test_missing_docker_images_are_errors(
             "https://hub.docker.com/v2/namespaces/checkmk/repositories/check-mk-pro/tags?page_size=100": _FakeResponse(
                 HTTPStatus.OK, {"results": [{"name": "2.4.0"}], "next": None}
             ),
-            "https://artifacts.lan.tribe29.com:4000/v2/check-mk-cloud/tags/list": _FakeResponse(
+            "https://int-registry.lan.checkmk.net/v2/ci-build-images/check-mk-cloud/tags/list": _FakeResponse(
                 HTTPStatus.OK, {"tags": []}
             ),
         },
@@ -344,7 +344,10 @@ def test_missing_docker_images_are_errors(
 
     message = str(excinfo.value)
     assert "DockerImage(image_name='checkmk/check-mk-pro', tag='2.4.0p1') not found!" in message
-    assert "DockerImage(image_name='check-mk-cloud', tag='2.4.0p1') not found!" in message
+    assert (
+        "DockerImage(image_name='ci-build-images/check-mk-cloud', tag='2.4.0p1') not found!"
+        in message
+    )
 
 
 def test_dump_meta_artifacts_mapping_maps_branch_latest_names_to_version(
@@ -468,8 +471,8 @@ def test_registry_communication_failure_is_raised(monkeypatch: pytest.MonkeyPatc
 
     with pytest.raises(RuntimeError, match="HTTP status 404"):
         image_exists_internal(
-            "https://nexus/v2",
+            "https://int-registry.lan.checkmk.net/v2",
             "2.4.0p1",
-            DockerImage("check-mk-cloud", "2.4.0p1"),
+            DockerImage("ci-build-images/check-mk-cloud", "2.4.0p1"),
             _FakeSession(),  # type: ignore[arg-type]
         )

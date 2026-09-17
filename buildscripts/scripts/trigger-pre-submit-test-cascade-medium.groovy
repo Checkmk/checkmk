@@ -291,8 +291,7 @@ String resolveShardDurations(Map args) {
     return reference;
 }
 
-/// Deletes image_ref (<registry>/<name>:<tag>) from Nexus: the manifest the
-/// tag points to, Nexus' cleanup tasks take care of the blobs only it used.
+/// Deletes image_ref (<registry>/<name>:<tag>) from the container registry.
 /// Nothing to do when the image is not there.
 void deleteImage(String image_ref) {
     def registry = image_ref.substring(0, image_ref.indexOf("/"));
@@ -304,12 +303,12 @@ void deleteImage(String image_ref) {
         "application/vnd.oci.image.manifest.v1+json",
         "application/vnd.docker.distribution.manifest.v2+json",
     ].join(", ");
-    withNexusCredentials {
+    withHarborCredentials {
         // The credentials go in through stdin, not the command line.
         sh("""#!/bin/bash
             set -eo pipefail
             credentials() {
-                printf 'user = "%s:%s"\\n' "\$NEXUS_USERNAME" "\$NEXUS_PASSWORD"
+                printf 'user = "%s:%s"\\n' "\$HARBOR_USERNAME" "\$HARBOR_PASSWORD"
             }
             head="\$(credentials |
                 curl --config - --silent --head --output /dev/null --dump-header - \
@@ -457,7 +456,7 @@ void main() {
         // 128, the maximum length of a tag, minus "-env"; the build number is at the end
         system_test_image_tag = system_test_image_tag.substring(system_test_image_tag.length() - 124);
     }
-    def system_test_image = "${docker_registry_no_http}/mc-system-tests:${system_test_image_tag}";
+    def system_test_image = "${CONTAINER_REGISTRY}/ci-build-images/mc-system-tests:${system_test_image_tag}";
     def system_test_env_image = "${system_test_image}-env";
     def job_specs = [:];
     def new_patchset_revision = effective_git_ref;

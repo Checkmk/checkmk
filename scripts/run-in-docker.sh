@@ -155,6 +155,7 @@ docker run -a stdout -a stderr \
     -e RUFF_OUTPUT_FORMAT \
     -e GERRIT_BRANCH \
     -e DOCKER_REGISTRY_NO_HTTPS \
+    -e DOCKER_REGISTRY_NAMESPACE \
     -w "${PWD}" \
     ${DOCKER_RUN_ADDOPTS} \
     "${IMAGE_ID}" \

@@ -64,7 +64,7 @@ void main() {
         // (see oci.MODULE.bazel).
         "cmk-update-agent": [
             "tag_name": "cmk-update-agent-toolchain",
-            "base_image": "${docker_registry_no_http}/centos:6",
+            "base_image": "${env.CONTAINER_REGISTRY}/ci-build-images/centos:6",
             "docker_file_path": "non-free/packages/cmk-update-agent/Dockerfile",
         ],
     ];
@@ -185,7 +185,11 @@ void main() {
         usernamePassword(
             credentialsId: 'nexus',
             usernameVariable: 'NEXUS_USERNAME',
-            passwordVariable: 'NEXUS_PASSWORD')
+            passwordVariable: 'NEXUS_PASSWORD'),
+        usernamePassword(
+            credentialsId: 'harbor',
+            usernameVariable: 'HARBOR_USERNAME',
+            passwordVariable: 'HARBOR_PASSWORD'),
     ]) {
         smart_stage(
             name: "Build ${distro}",
@@ -215,7 +219,7 @@ void main() {
                     + " --build-arg VERS_TAG='${vers_tag}'"
                     + " --build-arg BRANCH_VERSION='${branch_version}'"
 
-                    + " --build-arg DOCKER_REGISTRY='${docker_registry_no_http}'"
+                    + " --build-arg CONTAINER_REGISTRY='${env.CONTAINER_REGISTRY}'"
                     + " --build-arg NEXUS_ARCHIVES_URL='${env.NEXUS_ARCHIVES_URL}'"
                     + " --build-arg NEXUS_USERNAME='${NEXUS_USERNAME}'"
                     + " --build-arg NEXUS_PASSWORD='${NEXUS_PASSWORD}'"
@@ -224,11 +228,13 @@ void main() {
                     + " --dockerfile 'buildscripts/infrastructure/build-nodes/${distro}/Dockerfile'"
                     + " --context temp-build-context"
 
-                    + " --destination ${docker_registry_no_http}/${image_name}"
+                    + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${image_name}"
                 );
 
                 if ((safe_branch_name ==~ /master|\d\.\d\.\d/) && ("${params.CIPARAM_OVERRIDE_DOCKER_TAG_BUILD}" == "")) {
-                    docker_build_args += " --destination ${docker_registry_no_http}/${distro}:${safe_branch_name}-latest${tag_suffix}"
+                    /* groovylint-disable LineLength */
+                    docker_build_args += " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${distro}:${safe_branch_name}-latest${tag_suffix}"
+                    /* groovylint-enable LineLength */
                 }
             } else if (distro in special_image_details) {
                 def details = special_image_details[distro];
@@ -245,7 +251,7 @@ void main() {
                 docker_build_args = (""
                     + " --build-arg IMAGE_BASE='${distro_base_image_id}'"
 
-                    + " --build-arg DOCKER_REGISTRY='${docker_registry_no_http}'"
+                    + " --build-arg CONTAINER_REGISTRY='${env.CONTAINER_REGISTRY}'"
                     + " --build-arg NEXUS_ARCHIVES_URL='${env.NEXUS_ARCHIVES_URL}'"
                     + " --build-arg NEXUS_USERNAME='${NEXUS_USERNAME}'"
                     + " --build-arg NEXUS_PASSWORD='${NEXUS_PASSWORD}'"
@@ -254,14 +260,14 @@ void main() {
                     + " --dockerfile '${details.docker_file_path}'"
                     + " --context ./"
 
-                    + " --destination ${docker_registry_no_http}/${image_name}"
-                    + " --destination ${docker_registry_no_http}/${details.tag_name}:latest${tag_suffix}"
+                    + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${image_name}"
+                    + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${details.tag_name}:latest${tag_suffix}"
                 );
             } else if (distro == system_test_env_image) {
                 // per run, no "latest" and no suffix: the tag is unique already.
                 // In the repository of system_test_image, see above.
                 image_name = "${system_test_image}:${vers_tag}-env";
-                distro_base_image_id = "${docker_registry_no_http}/${system_test_distro}:${safe_branch_name}-latest";
+                distro_base_image_id = "${env.CONTAINER_REGISTRY}/ci-build-images/${system_test_distro}:${safe_branch_name}-latest";
 
                 docker_build_args = (""
                     + " --build-arg IMAGE_BASE='${distro_base_image_id}'"
@@ -272,7 +278,7 @@ void main() {
                     + " --dockerfile '${checkout_dir}/buildscripts/infrastructure/build-nodes/system-test-image/Dockerfile'"
                     + " --context '${system_test_context}'"
 
-                    + " --destination ${docker_registry_no_http}/${image_name}"
+                    + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${image_name}"
                 );
             } else if (distro == system_test_image) {
                 def cmk_version = versioning.strip_rc_number_from_version(
@@ -281,7 +287,7 @@ void main() {
                 // per run, no "latest" and no suffix: the tag is unique already
                 image_name = "${system_test_image}:${vers_tag}";
                 // the environment image the medium chain built for this run
-                distro_base_image_id = "${docker_registry_no_http}/${system_test_image}:${vers_tag}-env";
+                distro_base_image_id = "${env.CONTAINER_REGISTRY}/ci-build-images/${system_test_image}:${vers_tag}-env";
 
                 docker_build_args = (""
                     + " --build-arg ENV_IMAGE='${distro_base_image_id}'"
@@ -295,14 +301,14 @@ void main() {
                     + " --dockerfile '${checkout_dir}/buildscripts/infrastructure/build-nodes/system-test-image/package.Dockerfile'"
                     + " --context '${system_test_context}'"
 
-                    + " --destination ${docker_registry_no_http}/${image_name}"
+                    + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${image_name}"
                 );
             } else if (distro == "reference-image") {
                 // use the a few moments earlier built image
                 def reference_distro = "ubuntu-24.04";
                 def tag_name = "testing-${reference_distro}-checkmk-${safe_branch_name}:latest-with-docker${tag_suffix}";
                 image_name = "${reference_distro}:${safe_branch_name}-latest";
-                distro_base_image_id = "${docker_registry_no_http}/${image_name}";
+                distro_base_image_id = "${env.CONTAINER_REGISTRY}/ci-build-images/${image_name}";
 
                 docker_build_args = (""
                     + " --build-arg BASE_BUILD_IMAGE='${distro_base_image_id}'"
@@ -310,14 +316,14 @@ void main() {
                     + " --dockerfile 'defines/dev-images/reference/Dockerfile'"
                     + " --context temp-build-context"
 
-                    + " --destination ${docker_registry_no_http}/${tag_name}"
+                    + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${tag_name}"
                 );
             } else if (distro == "testing-image") {
                 // use the a few moments earlier built image
                 def testing_distro = "ubuntu-24.04";
                 def tag_name = "testing-${testing_distro}-checkmk-${safe_branch_name}";
                 image_name = "${testing_distro}:${safe_branch_name}-latest";
-                distro_base_image_id = "${docker_registry_no_http}/${image_name}";
+                distro_base_image_id = "${env.CONTAINER_REGISTRY}/ci-build-images/${image_name}";
 
                 docker_build_args = (""
                     + " --build-arg IMAGE_BASE='${distro_base_image_id}'"
@@ -326,15 +332,15 @@ void main() {
                     + " --dockerfile 'buildscripts/infrastructure/build-nodes/testing/Dockerfile'"
                     + " --context temp-build-context"
 
-                    + " --destination ${docker_registry_no_http}/${image_name}"
-                    + " --destination ${docker_registry_no_http}/${tag_name}:latest${tag_suffix}"
+                    + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${image_name}"
+                    + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${tag_name}:latest${tag_suffix}"
                 );
             } else if (distro == "deb-package-signer") {
                 // use the a few moments earlier built image
                 def signing_distro = "ubuntu-22.04";
                 def tag_name = "deb-package-signer-${safe_branch_name}";
                 image_name = "deb-package-signer-${safe_branch_name}:latest";
-                distro_base_image_id = "${docker_registry_no_http}/${signing_distro}:${safe_branch_name}-latest";
+                distro_base_image_id = "${env.CONTAINER_REGISTRY}/ci-build-images/${signing_distro}:${safe_branch_name}-latest";
 
                 docker_build_args = (""
                     + " --build-arg IMAGE_BASE='${distro_base_image_id}'"
@@ -342,7 +348,7 @@ void main() {
                     + " --dockerfile 'buildscripts/infrastructure/build-nodes/package-signing/Dockerfile'"
                     + " --context temp-build-context"
 
-                    + " --destination ${docker_registry_no_http}/${tag_name}:latest${tag_suffix}"
+                    + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${tag_name}:latest${tag_suffix}"
                 );
             } else {
                 raise("Unknown distro: ${distro}");
@@ -370,7 +376,7 @@ void main() {
                     // create the docker auth file
                     /* groovylint-disable LineLength */
                     sh("""#!/bin/sh
-                        echo '{"auths":{"${docker_registry_no_http}":{"username":"${NEXUS_USERNAME}","password":"${NEXUS_PASSWORD}"}}}' > /kaniko/.docker/config.json
+                        echo '{"auths":{"${docker_registry_no_http}":{"username":"${NEXUS_USERNAME}","password":"${NEXUS_PASSWORD}"}, "${env.CONTAINER_REGISTRY}":{"username":"${HARBOR_USERNAME}","password":"${HARBOR_PASSWORD}"}}}' > /kaniko/.docker/config.json
                     """);
                     /* groovylint-enable LineLength */
 

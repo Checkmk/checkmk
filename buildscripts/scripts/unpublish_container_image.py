@@ -23,7 +23,7 @@ from buildscripts.scripts.lib.registry import (
     Registry,
 )
 
-Edition = Literal["community", "ultimate", "pro", "ultimatemt"]
+Edition = Literal["community", "ultimate", "pro", "ultimatemt", "cloud"]
 
 
 def main() -> None:
@@ -65,7 +65,7 @@ def parse_arguments() -> argparse.Namespace:
         "--edition",
         default="all",
         help="Specify for what edition to process. Default: all",
-        choices=["community", "ultimate", "pro", "ultimatemt", "all"],
+        choices=["community", "ultimate", "pro", "ultimatemt", "cloud", "all"],
     )
 
     subparsers = parser.add_subparsers(help="action to perform", required=True)
@@ -114,6 +114,9 @@ def get_container_namespace(edition: Edition) -> str:
             return "checkmk"
         case "pro" | "ultimatemt":
             return edition
+        case "cloud":
+            # Project on the internal Harbor registry
+            return "ci-build-images"
         case _:
             raise RuntimeError(f"Unknown edition {edition}")
 

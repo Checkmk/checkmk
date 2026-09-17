@@ -25,8 +25,8 @@ docker_reference_image = { ->
 
     def container_name = "testing-ubuntu-24.04-checkmk-${safe_branch_name}";
 
-    docker.withRegistry(DOCKER_REGISTRY, "nexus") {
-        def image = docker.image("${docker_registry_no_http}/${container_name}:latest-with-docker");
+    docker.withRegistry(CONTAINER_REGISTRY_URL, "harbor") {
+        def image = docker.image("${env.CONTAINER_REGISTRY}/ci-build-images/${container_name}:latest-with-docker");
         image.pull();
         return image;
     }
@@ -75,7 +75,7 @@ inside_container = { Map arg1=[:], Closure arg2 ->
 
         // calling `image_distro()` has to be done inside `withRegistry` in order to
         // have `image.imageName()` contain the registry
-        docker.withRegistry(DOCKER_REGISTRY, "nexus") {
+        docker.withRegistry(CONTAINER_REGISTRY_URL, "harbor") {
             /// we don't just use `--pull always` here, because we also need it for `image_distro()`
             if (pull && args.image) {
                 args.image.pull();
@@ -200,7 +200,7 @@ inside_container_minimal = { Map arg1=[:], Closure arg2 ->
         def docker_build_args = "--build-arg IMAGE_BASE=${base_image} -f ${dockerfile} .";
 
         println("inside_container(image=${image_name} docker_args: ${run_args_str})");
-        docker.withRegistry(DOCKER_REGISTRY, "nexus") {
+        docker.withRegistry(CONTAINER_REGISTRY_URL, "harbor") {
             def minimal_image = docker.build(image_name, docker_build_args);
             minimal_image.inside(run_args_str) {
                 body();

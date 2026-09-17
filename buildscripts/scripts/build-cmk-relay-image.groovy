@@ -12,7 +12,7 @@ void main() {
     ])
 
     check_environment_variables([
-        "DOCKER_REGISTRY",
+        "CONTAINER_REGISTRY",
     ]);
 
     def versioning = load("${checkout_dir}/buildscripts/scripts/utils/versioning.groovy")
@@ -53,7 +53,7 @@ void main() {
         """.stripMargin())
 
     inside_container(
-        image: docker.image("${docker_registry_no_http}/${distro}:${docker_tag}"),
+        image: docker.image("${env.CONTAINER_REGISTRY}/ci-build-images/${distro}:${docker_tag}"),
         ulimit_nofile: 1024,
     ) {
         dir("${checkout_dir}") {
@@ -127,22 +127,22 @@ void main() {
                 }
             }
 
-            // RC builds are only pushed to nexus. never to dockerhub
+            // RC builds are only pushed to internal registry. never to dockerhub
             smart_stage(
-                name: "Push image to Nexus",
+                name: "Push image to internal registry",
                 condition: push_to_registry,
             ) {
-                withNexusCredentials {
+                withHarborCredentials {
                     /* groovylint-disable LineLength */
                     sh("""
                         mkdir -p ${docker_config_folder}
-                        echo '{"auths":{"${docker_registry_no_http}":{"username":"${NEXUS_USERNAME}","password":"${NEXUS_PASSWORD}"}}}' > ${docker_config_folder}/config.json
+                        echo '{"auths":{"${env.CONTAINER_REGISTRY}":{"username":"${HARBOR_USERNAME}","password":"${HARBOR_PASSWORD}"}}}' > ${docker_config_folder}/config.json
                     """);
                     /* groovylint-enable LineLength */
 
                     withEnv(["DOCKER_CONFIG=${docker_config_folder}"]) {
                         sh("""
-                            bazel run --cmk_edition=ultimate //omd/non-free/relay:image_push_nexus -- --tag ${cmk_version}
+                            bazel run --cmk_edition=ultimate //omd/non-free/relay:image_push_harbor -- --tag ${cmk_version}
                         """)
                     }
                 }

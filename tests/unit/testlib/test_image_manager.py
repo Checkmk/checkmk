@@ -172,7 +172,7 @@ def test_relay_image_manager_registry_ref_includes_namespace() -> None:
 
     assert (
         manager.registry_ref("2.5.0p8")
-        == "artifacts.lan.tribe29.com:4000/checkmk/check-mk-relay:2.5.0p8"
+        == "int-registry.lan.checkmk.net/checkmk/check-mk-relay:2.5.0p8"
     )
     # the local-override / bazel-loaded tag stays un-namespaced
     assert manager.local_tag("2.5.0p8") == "check-mk-relay:2.5.0p8"

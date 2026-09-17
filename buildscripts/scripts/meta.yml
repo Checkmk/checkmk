@@ -1,2 +1,2 @@
 source: python:3.12-alpine3.21
-tag: artifacts.lan.tribe29.com:4000/python:3.12-alpine3.21
+tag: int-registry.lan.checkmk.net/ci-build-images/python:3.12-alpine3.21

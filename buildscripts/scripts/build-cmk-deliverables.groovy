@@ -26,7 +26,7 @@ void main() {
 
     check_environment_variables([
         "ARTIFACT_STORAGE",
-        "DOCKER_REGISTRY",
+        "CONTAINER_REGISTRY",
         "INTERNAL_DEPLOY_DEST",
         "INTERNAL_DEPLOY_PORT",
         "INTERNAL_DEPLOY_URL",

@@ -14,7 +14,7 @@ void main() {
     ]);
 
     check_environment_variables([
-        "DOCKER_REGISTRY",
+        "CONTAINER_REGISTRY",
         "OTEL_EXPORTER_OTLP_ENDPOINT",
         "OTEL_SDK_DISABLED",
     ]);

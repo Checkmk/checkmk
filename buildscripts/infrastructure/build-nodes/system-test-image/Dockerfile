@@ -17,7 +17,7 @@
 # Local test, with such a context in /tmp/ctx-env:
 #
 # docker build \
-#   --build-arg IMAGE_BASE='artifacts.lan.tribe29.com:4000/ubuntu-24.04:master-latest' \
+#   --build-arg IMAGE_BASE='int-registry.lan.checkmk.net/ci-build-images/ubuntu-24.04:master-latest' \
 #   --tag mc-system-tests:local-test-env \
 #   -f buildscripts/infrastructure/build-nodes/system-test-image/Dockerfile \
 #   /tmp/ctx-env

@@ -143,7 +143,7 @@ void run_make_target(Map args) {
         timeout: args.timeout,
         message: args.message,
     ]) {
-        docker.withRegistry(DOCKER_REGISTRY, "nexus") {
+        docker.withRegistry(CONTAINER_REGISTRY_URL, "harbor") {
             def faked_artifacts = args.faked_artifacts ? "--package-contains-faked-artifacts" : "";
             def mk_oracle_binary_path_arg = args.mk_oracle_binary_path ? "MK_ORACLE_BINARY_PATH='${args.mk_oracle_binary_path}'" : "";
             def run_tests_script = args.run_tests_script ?: "tests/run_tests.sh";

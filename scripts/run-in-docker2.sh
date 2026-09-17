@@ -41,7 +41,7 @@ If nothing is specified then the available env variables resolve to their defaul
 Custom images can be used like:
     IMAGE_ALIAS=IMAGE_SLES_15SP7 run-in-docker2.sh <CMD>
     IMAGE_ID=ubuntu-22.04:latest run-in-docker2.sh <CMD>
-    IMAGE_ID=artifacts.lan.tribe29.com:4000/ubuntu-22.04:master-latest run-in-docker2.sh <CMD>
+    IMAGE_ID=int-registry.lan.checkmk.net/ci-build-images/ubuntu-22.04:master-latest run-in-docker2.sh <CMD>
 
 Run a specific Pytest and stay inside the container after the test completed for further debugging:
     run-in-docker2.sh --keep-going TEST_FILTER="-k test_apache_restart_trigger" tests/run_tests.sh test-system-singlesite
@@ -59,7 +59,7 @@ ENVIRONMENT VARIABLES
     DOCKER_ENV_ARGS     Defaults to "-e POD_LABEL='my-local-pod'"
     DOCKER_RUN_ADDOPTS  Additional docker run option args, no default value
     IMAGE_ALIAS         No default
-    IMAGE_ID            Defaults to "artifacts.lan.tribe29.com:4000/ubuntu-24.04:master-latest"
+    IMAGE_ID            Defaults to "int-registry.lan.checkmk.net/ci-build-images/ubuntu-24.04:master-latest"
     KEEP_GOING          When set, drop into an interactive shell after the command finishes (even on error)
     MEMORY_LIMITATION   Defaults to "--memory=24g"
     TERMINAL_FLAG       Defaults to "--interactive --tty"
@@ -169,7 +169,7 @@ print_debug "CONTAINER_NAME: ${CONTAINER_NAME}"
     if [ -n "${IMAGE_ALIAS}" ]; then
         "${CHECKOUT_ROOT}"/buildscripts/docker_image_aliases/resolve.py "${IMAGE_ALIAS}"
     else
-        echo "artifacts.lan.tribe29.com:4000/ubuntu-24.04:master-latest"
+        echo "int-registry.lan.checkmk.net/ci-build-images/ubuntu-24.04:master-latest"
     fi
 )"}"
 if [ -n "${IMAGE_ALIAS}" ]; then

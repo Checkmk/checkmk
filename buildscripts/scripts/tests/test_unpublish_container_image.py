@@ -79,6 +79,7 @@ def test_is_latest_recognizes_latest_tags(script: ModuleType, tag: str, expected
         pytest.param("ultimate", "checkmk", id="ultimate"),
         pytest.param("pro", "pro", id="pro"),
         pytest.param("ultimatemt", "ultimatemt", id="ultimatemt"),
+        pytest.param("cloud", "ci-build-images", id="cloud"),
     ],
 )
 def test_container_namespace_per_edition(script: ModuleType, edition: str, expected: str) -> None:

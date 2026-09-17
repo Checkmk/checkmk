@@ -39,8 +39,9 @@ from tests.testlib.common.utils2 import get_cmk_download_credentials, is_cleanup
 from tests.testlib.common.version import CMKPackageInfo, CMKVersion, package_hash_path
 from tests.testlib.system.package_manager import DISTRO_CODES
 
-_DOCKER_REGISTRY = "artifacts.lan.tribe29.com:4000"
-_DOCKER_REGISTRY_URL = "https://%s/v2/" % _DOCKER_REGISTRY
+_DOCKER_REGISTRY_HOST = "int-registry.lan.checkmk.net"
+_DOCKER_REGISTRY = f"{_DOCKER_REGISTRY_HOST}/ci-build-images"
+_DOCKER_REGISTRY_URL = "https://%s/v2/" % _DOCKER_REGISTRY_HOST
 # Increase this to enforce invalidation of all existing images
 _DOCKER_BUILD_ID = 1
 _TESTUSER = "testuser"

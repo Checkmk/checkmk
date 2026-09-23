@@ -1,48 +1,15 @@
 #!/usr/bin/env python3
 
-"""check-up - apply a Checkmk playbook to local OMD sites.
+"""cmk-up - apply a Checkmk playbook to local OMD sites; see readme-cmk-up.md.
 
-Invoked as ./cmk_check_up.py; "check-up" stays the tool name and, more
-importantly, the on-site identifier: the "/check-up" folder and the
-"check-up:<host>:<kind>" rule markers are persisted state. Renaming the file
-must never rename those, or previously applied playbooks lose their anchors and
-the next run duplicates every rule.
+"cmk-up" is not only the tool name but the on-site identifier: the
+"/cmk-up" folder and the "cmk-up:<host>:<kind>" rule markers are persisted
+state. Renaming the file must never rename those, or previously applied
+playbooks lose their anchors and the next run duplicates every rule.
 
-Reads a YAML playbook describing hosts (with faked services), users, roles,
-contact groups and BI configuration, and materialises it on local sites -
-installing versions (through cmk-dev-install) and creating sites where the
-playbook needs them, single-site only.  Everything a run created is removed
-again at the end unless --keep is given; existing sites are never recreated
-and changed objects are never restored.
-
-See plan.md for the design, example-playbook.yaml for the schema and
-versions-and-sites.yaml for versions and site creation.
-
-A container-valued key may hold a Python expression instead of a literal - see
-multi-host-scenario.yaml for the positions, the namespace and the seeding, and
-flapping-services.yaml for services whose state moves at runtime.
-
-On a terminal a run shows in a full-screen UI: the log beside a status view
-that lists everything the run is about to do and ticks it off (unticking again
-as the undo unrolls it), a report, a details box, and one sudo password asked
-once and kept alive. --no-tui prints the run instead, as a redirect does.
-Enter steps from phase to phase; leaving takes Ctrl-Q (undo first) or Ctrl-K
-(leave it all standing), so no single keystroke can tear a site down.
-
-Every flag that turns behaviour on or off has both forms (--keep/--no-keep,
---verify/--no-verify, ...), and ~/.config/cmk-check-up.toml sets the defaults
-for all of them.
-
---enroll FILE runs the other way round: it reads the machine's versions, sites
-and each site's configuration and writes the playbook that would rebuild them,
-leaving out what a fresh site ships (unless --all) and listing what the schema
-cannot hold in the file's header. The file is executable and carries a uvx
-shebang, so it runs on a machine that has neither check-up nor a checkout.
-
-More Ideas:
-
-- Assertions
-
+Renamed from check-up on 2026-09-24 without compatibility: a site set up by
+check-up is a stranger to cmk-up - its rules carry the old marker, are not
+found, and `overwrite` would duplicate them.
 """
 
 from __future__ import annotations
@@ -50,19 +17,25 @@ from __future__ import annotations
 import argparse
 import ast
 import builtins
+import codecs
+import importlib.metadata
+import io
 import ipaddress
 import itertools
 import json
 import math
+import os
 import queue
 import random
 import re
 import shlex
 import shutil
+import signal
 import socket
 import string
 import subprocess
 import sys
+import tarfile
 import termios
 import textwrap
 import threading
@@ -72,7 +45,7 @@ import traceback
 import urllib.parse
 from base64 import b64encode
 from collections import deque
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -88,9 +61,11 @@ from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
+from textual.css.query import NoMatches
 from textual.screen import ModalScreen
 from textual.scrollbar import ScrollTo
 from textual.widgets import (
+    Button,
     DataTable,
     Header,
     Input,
@@ -118,13 +93,13 @@ DEFAULTS: dict[str, Any] = {
     "user": "cmkadmin",
     "secret": "cmk",
     "on_conflict": "fail",
-    "folder": "/check-up",
+    "folder": "/cmk-up",
     "transport": "inline",
     "verify_timeout": 180,
     "seed": 0,
 }
 
-CONFIG_PATH = Path.home() / ".config" / "cmk-check-up.toml"
+CONFIG_PATH = Path.home() / ".config" / "cmk-up.toml"
 
 # Every flag that turns behaviour on or off, as --name/--no-name with the same
 # default in the config file. Mode switches (--dry-run, --verify-only, --all,
@@ -150,6 +125,11 @@ BOOL_FLAGS: dict[str, tuple[bool, str]] = {
     "activate": (True, "activate changes; without it discovery and verification are skipped too"),
     "discovery": (True, "discover services on the hosts that carry agent data"),
     "purge": (False, "delete the folders this playbook's hosts live in before applying"),
+    "logs": (
+        False,
+        "plain mode: tail every site's web, apache and core logs into the output "
+        "once it is up (the UI always does)",
+    ),
     "verbose": (False, "log every request"),
 }
 # what a config file may set besides those
@@ -159,9 +139,16 @@ CONFIG_STRINGS: dict[str, tuple[str, ...]] = {
     "on_conflict": CONFLICT_MODES,
     "dump_root": (),
 }
+NO_BUILTIN = {"on_conflict", "dump_root"}  # None here means "work it out later"
+# what the config file contributes to a playbook's `defaults:` - a layer below
+# the playbook, not a command-line override (prompt 41)
+CONFIG_DEFAULTS: dict[str, Any] = {}
 # the zeug_cmk checkout a bare `agent_dump:`/`snmp_walk:` name is looked up in;
 # None: found from use-dump or from the directory tree (see zeug_root)
 DUMP_ROOT: Path | None = None
+
+# how long a status may stand still before it starts counting the seconds
+STATUS_TICK_AFTER: Final = 3
 
 # above this many hosts the per-object REST loops are replaced by bulk calls
 BULK_THRESHOLD: Final = 10
@@ -228,7 +215,7 @@ STATES = {
 STATE_NAME = {0: "OK", 1: "WARN", 2: "CRIT", 3: "UNKNOWN"}
 
 GLOBAL_MK = "etc/check_mk/conf.d/wato/global.mk"
-SHADOW_MK = "etc/check_mk/conf.d/check-up-shadow.mk"  # shadow_hosts.update(...), cmcdump's format
+SHADOW_MK = "etc/check_mk/conf.d/cmk-up-shadow.mk"  # shadow_hosts.update(...), cmcdump's format
 DUMP_DIR = "var/check_mk/dumps"
 WALK_DIR = "var/check_mk/snmpwalks"
 
@@ -236,23 +223,23 @@ WALK_DIR = "var/check_mk/snmpwalks"
 # --------------------------------------------------------------------------- errors
 
 
-class CheckUpError(Exception):
+class CmkUpError(Exception):
     exit_code = EXIT_APPLY
 
 
-class PlaybookError(CheckUpError):
+class PlaybookError(CmkUpError):
     exit_code = EXIT_PLAYBOOK
 
 
-class SiteError(CheckUpError):
+class SiteError(CmkUpError):
     exit_code = EXIT_SITE
 
 
-class ConflictError(CheckUpError):
+class ConflictError(CmkUpError):
     exit_code = EXIT_APPLY
 
 
-class VerifyError(CheckUpError):
+class VerifyError(CmkUpError):
     exit_code = EXIT_VERIFY
 
 
@@ -276,6 +263,23 @@ def flush_input() -> None:
         return
     with suppress(OSError, termios.error):
         termios.tcflush(sys.stdin, termios.TCIFLUSH)
+
+
+def tool_version() -> str:
+    """What is running: the installed package, or the file you are editing."""
+    if "site-packages" in str(Path(__file__).resolve()):
+        with suppress(importlib.metadata.PackageNotFoundError):
+            return "v" + importlib.metadata.version("cmk-werk-zeug")
+    return "local checkout"
+
+
+def conflict_hint(spec: SiteSpec, what: str) -> str:
+    """Why this run refuses, and which of the four layers decided it."""
+    return (
+        f"{what} already exists on site '{spec.name}' - on_conflict is "
+        f"'{spec.on_conflict}' ({spec.on_conflict_from}); set 'defaults: on_conflict: "
+        f"overwrite' in the playbook or pass --on-conflict overwrite"
+    )
 
 
 def site_url(spec: SiteSpec) -> str:
@@ -309,6 +313,7 @@ class PlainUI:
             emoji=False,
         )
         self._status: Any = None
+        self._tails: dict[str, Tail] = {}
 
     def write(self, text: Text, debug: bool = False) -> None:
         self.console.print(text)
@@ -349,6 +354,24 @@ class PlainUI:
 
     def abort_requested(self) -> bool:
         return False
+
+    tail_logs = False  # --logs; the console has no window, so the lines join the output
+
+    def site_up(self, site: str, version: str, log: Log) -> None:
+        if not self.tail_logs or site in self._tails:
+            return
+        log.sudo.prime(log)  # the logs belong to the site user
+        self._tails[site] = Tail(
+            site, log.sudo.prefix(), lambda source, line: log.proc(f"{site} {source}", line)
+        )
+
+    def site_down(self, site: str) -> None:
+        if tail := self._tails.pop(site, None):
+            tail.stop()
+
+    def stop_tails(self) -> None:
+        for site in list(self._tails):
+            self.site_down(site)
 
 
 class Sudo:
@@ -394,7 +417,7 @@ class Sudo:
                 threading.Thread(target=self._keepalive, daemon=True).start()
                 return
             log.warn("sudo did not accept the password")
-        raise CheckUpError("sudo: no valid password after 3 attempts")
+        raise CmkUpError("sudo: no valid password after 3 attempts")
 
     def _refresh(self, log: Log) -> None:
         """Make the timestamp fresh again, asking on a clear screen if need be."""
@@ -457,6 +480,14 @@ class Log:
         self.ui = ui if ui is not None else PlainUI(color)
         self.sudo = Sudo()
         self.started = time.time()
+        # site -> sudoers drop-in this run installed for cmk-dev-deploy (see deploy_setup)
+        self.sudoers_installed: dict[str, str] = {}
+        # the ticker: what the status says, since when, and the thread that
+        # counts the seconds into it
+        self._status_msg = ""
+        self._status_since = time.time()
+        self._tick_stop = threading.Event()
+        self._ticker: threading.Thread | None = None
 
     def _stamp(self) -> Text:
         """How long the run has been going, in front of every line it writes."""
@@ -504,10 +535,42 @@ class Log:
         """
         if self.ui.abort_requested():
             raise KeyboardInterrupt
+        self._status_msg = msg if live else ""
+        self._status_since = time.time()
+        if live:
+            self._start_ticker()
         self.ui.status(msg, live)
+
+    def progress(self, msg: str) -> None:
+        """A child's transient line, from its pump thread: the status, no abort check."""
+        self._status_msg = msg
+        self._status_since = time.time()
+        self.ui.status(msg, True)
+
+    def _start_ticker(self) -> None:
+        if self._ticker is None or not self._ticker.is_alive():
+            self._tick_stop = threading.Event()
+            self._ticker = threading.Thread(target=self._tick, daemon=True)
+            self._ticker.start()
+
+    def _tick(self) -> None:
+        """Count the seconds into the current status.
+
+        A wait that has nothing else to report at least reports that it is
+        still waiting, and for how long - a spinner alone only says the
+        process is alive, not that this step is.
+        """
+        stop = self._tick_stop
+        while not stop.wait(1.0):
+            waited = int(time.time() - self._status_since)
+            if (msg := self._status_msg) and waited >= STATUS_TICK_AFTER:
+                with suppress(Exception):  # a repaint must never break a run
+                    self.ui.status(f"{msg} ({waited}s)", True)
 
     def stop_status(self) -> None:
         """Before reading from the terminal or writing to stdout."""
+        self._status_msg = ""  # before the ticker can paint over what follows
+        self._tick_stop.set()
         self.ui.stop_status()
 
     def row(self, row: Row) -> None:
@@ -524,32 +587,125 @@ class Log:
     def pause(self, stage: str, then: str, final: bool = False) -> None:
         self.ui.pause(stage, then, final)
 
+    def site_up(self, site: str, version: str) -> None:
+        """A site answers: whoever shows the run may now show the site."""
+        self.ui.site_up(site, version, self)
 
-def run_logged(cmd: list[str], name: str, log: Log, what: str, feed: str | None = None) -> str:
+    def site_down(self, site: str) -> None:
+        self.ui.site_down(site)
+
+
+_PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
+
+
+# what cmk-dev-install's step names hide, keyed by how the step's line starts;
+# a wording change costs the note, not the run
+PROGRESS_NOTES: Final = {
+    "Install package": "apt-get install: dpkg unpacks the package, postinst compiles it - minutes",
+    "Remove package": "an older build of that version: rm -rf, then apt-get purge, if any",
+    "Verify hash": "sha256 over the downloaded package",
+}
+# a line a child marks this way is a debug line, not output (see _INSTALL_CHILD)
+CHILD_DEBUG: Final = "~debug~ "
+_BREAK = re.compile(r"\r\n|\r|\n")
+
+
+def progress_status(fragment: str) -> str:
+    """A child's transient line as a status line: a bar when it carries a percentage.
+
+    cmk-dev-install writes `INFO: Downloading... 42.17% (11.83 MB/s)` per
+    chunk, repainting one line. Matched by shape, not by wording: a
+    percentage anywhere draws the bar, a known step name gets what it hides,
+    anything else is shown as it is.
+    """
+    text = re.sub(r"^[A-Z]+: ", "", clean_line(fragment).plain.strip())
+    if not (match := _PERCENT.search(text)):
+        note = next((n for start, n in PROGRESS_NOTES.items() if text.startswith(start)), "")
+        return f"{text} - {note}" if note and not text.endswith("OK") else text
+    pct = min(100.0, float(match.group(1)))
+    filled = round(pct / 5)
+    head = text[: match.start()].rstrip(" .")
+    rest = text[match.end() :].strip(" ()")
+    return f"{head}  [{'█' * filled}{'░' * (20 - filled)}]  {pct:3.0f}%  {rest}".rstrip()
+
+
+def run_logged(
+    cmd: list[str],
+    name: str,
+    log: Log,
+    what: str,
+    feed: str | None = None,
+    sink: Callable[[str, bool], None] | None = None,
+) -> str:
     """Run cmd and stream its stdout (cyan) and stderr (magenta) into the log.
 
     Nothing a child says is swallowed. The spinner stays up: callers prime
     sudo first, so a child no longer asks anything of its own accord - and
     `live=False` is there for the moments we do the asking ourselves.
 
-    Returns the stdout; raises CheckUpError when the command fails.
+    A fragment around a carriage return is a progress update repainting one
+    line, not a line of its own: it moves the status and stays out of the
+    log. It is shown the moment it is written - cmk-dev-install puts the \r
+    in front of its step name and only ends the line when the step is over.
+
+    Returns the stdout; raises CmkUpError when the command fails.
     """
+    log.debug("$ " + " ".join(shlex.quote(a) if len(a) <= 80 else "<program>" for a in cmd))
     log.status(what)
     proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE if feed is not None else None,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
     )
     captured: list[str] = []
 
     def pump(stream: Any, stderr: bool) -> None:
-        for raw in stream:
-            line = raw.rstrip("\n")
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        buf, repainting, shown = "", False, ""
+
+        def progress(fragment: str) -> None:
+            nonlocal shown
+            if (text := progress_status(fragment)) and text != shown:
+                shown = text
+                log.progress(f"{what}: {text}")
+
+        def line(text: str) -> None:
+            nonlocal shown
+            if shown:  # the repainted line got its newline: the status is ours again
+                shown = ""
+                log.progress(what)
+            if not stderr and text.startswith(CHILD_DEBUG):
+                log.debug(f"{name}: {clean_line(text[len(CHILD_DEBUG) :]).plain}")
+                return
             if not stderr:
-                captured.append(line)
-            log.proc(name, line, stderr)
+                captured.append(text)
+            if sink is not None:  # a site window's command, not the run's log
+                sink(text, stderr)
+            else:
+                log.proc(name, text, stderr)
+
+        # raw chunks, not lines: a line reader would hold back the one fragment
+        # that matters until the child is already done with it
+        while chunk := stream.read1(4096):
+            buf += decoder.decode(chunk)
+            while (brk := _BREAK.search(buf)) is not None:
+                if brk.group() == "\r" and brk.end() == len(buf):
+                    break  # maybe the first half of a \r\n
+                segment, buf = buf[: brk.start()], buf[brk.end() :]
+                if brk.group() == "\r":
+                    progress(segment)
+                    repainting = True
+                else:
+                    line(segment)
+                    repainting = False
+            if repainting and buf.rstrip("\r"):
+                progress(buf.rstrip("\r"))
+        buf += decoder.decode(b"", final=True)
+        if buf.endswith("\r"):
+            progress(buf[:-1])
+        elif buf:
+            line(buf)  # a last line without its newline
 
     pumps = [
         threading.Thread(target=pump, args=(proc.stdout, False)),
@@ -558,14 +714,187 @@ def run_logged(cmd: list[str], name: str, log: Log, what: str, feed: str | None 
     for pump_thread in pumps:
         pump_thread.start()
     if feed is not None and proc.stdin is not None:
-        proc.stdin.write(feed)
+        proc.stdin.write(feed.encode("utf-8"))
         proc.stdin.close()
     rc = proc.wait()
     for pump_thread in pumps:
         pump_thread.join()
     if rc != 0:
-        raise CheckUpError(f"{what} failed (rc={rc})")
+        raise CmkUpError(f"{what} failed (rc={rc})")
     return "\n".join(captured)
+
+
+# --------------------------------------------------------------------------- site windows
+#
+# Once a site answers, its logs are worth watching and its `omd` worth
+# reaching. Both need root or the site user, so everything here goes through
+# the primed sudo; nothing writes into the site. A tail and a deploy watcher
+# are the two long-lived children this tool ever starts, each in its own
+# process group so it can be stopped as a whole.
+
+LOG_CLUTTER = re.compile(r"sidebar_|ajax_sidebar_")  # the badge every 3 s, the snapins
+SITE_LOGS = {  # short name -> path inside the site; tail -F waits for the missing ones
+    "web": "var/log/web.log",
+    "access": "var/log/apache/access_log",
+    "error": "var/log/apache/error_log",
+    "cmc": "var/log/cmc.log",
+    "nagios": "var/log/nagios.log",
+}
+SITE_ACTIONS = (  # button id suffix -> label, command as the site user or root
+    ("restart", "omd restart"),
+    ("apache", "restart apache"),
+    ("cmk_r", "cmk -R"),
+    ("stop", "omd stop"),
+)
+Sink = Callable[[str, str], None]  # (source short name, line)
+
+
+class Tail:
+    """`sudo tail -F` on one site's logs, the clutter dropped, a line at a time into a sink."""
+
+    def __init__(self, site: str, prefix: list[str], sink: Sink) -> None:
+        self.site = site
+        files = [str(OMD_SITES / site / rel) for rel in SITE_LOGS.values()]
+        self.proc = subprocess.Popen(
+            [*prefix, "tail", "-n", "20", "-F", *files],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        self._sink = sink
+        threading.Thread(target=self._pump, daemon=True, name=f"tail {site}").start()
+
+    def _pump(self) -> None:
+        source = "log"
+        assert self.proc.stdout is not None
+        for raw in io.TextIOWrapper(self.proc.stdout, encoding="utf-8", errors="replace"):
+            line = raw.rstrip("\n")
+            if line.startswith("==> ") and line.endswith(" <=="):  # tail names the file
+                source = next(
+                    (short for short, rel in SITE_LOGS.items() if line.endswith(f"/{rel} <==")),
+                    source,
+                )
+                continue
+            if not line or line.startswith("tail: ") or LOG_CLUTTER.search(line):
+                continue
+            self._sink(source, line)
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def stop(self) -> None:
+        with suppress(ProcessLookupError, PermissionError, OSError):
+            os.killpg(self.proc.pid, signal.SIGTERM)
+        with suppress(Exception):
+            self.proc.wait(timeout=3)
+
+
+WATCHER_ENDED: Final = "cmk-dev-deploy ended"  # the watcher's last line; resets the button
+
+
+class Watcher:
+    """`cmk-dev-deploy --watch --site <site>`, from the checkout we were started in.
+
+    Runs as the developer - the tool refuses root and brings its own sudoers
+    rule. SIGINT is the one signal it handles; SIGTERM would leave its
+    frontend override behind, so that is the fallback, not the first choice.
+    """
+
+    def __init__(self, checkout: Path, site: str, sink: Sink) -> None:
+        self.site = site
+        self.proc = subprocess.Popen(
+            [str(checkout / "scripts" / "cmk-dev-deploy.py"), "--watch", "--site", site],
+            cwd=checkout,
+            env={**os.environ, "PYTHONUNBUFFERED": "1"},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        self._sink = sink
+        threading.Thread(target=self._pump, daemon=True, name=f"deploy {site}").start()
+
+    def _pump(self) -> None:
+        assert self.proc.stdout is not None
+        for raw in io.TextIOWrapper(self.proc.stdout, encoding="utf-8", errors="replace"):
+            if line := raw.rstrip("\n"):
+                self._sink("deploy", line)
+        self._sink("deploy", f"{WATCHER_ENDED} (rc={self.proc.wait()})")
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def stop(self) -> None:
+        if not self.alive():
+            return
+        with suppress(ProcessLookupError, PermissionError, OSError):
+            os.killpg(self.proc.pid, signal.SIGINT)
+        try:
+            self.proc.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            with suppress(ProcessLookupError, PermissionError, OSError):
+                os.killpg(self.proc.pid, signal.SIGTERM)
+            with suppress(Exception):
+                self.proc.wait(timeout=3)
+
+
+DEV_VERSIONS: Final = Path("/omd/dev-versions")  # cmk-dev-deploy's clones, owned by the developer
+# cmk-dev-deploy's own answer to "what does an administrator have to run?"
+_DEPLOY_SETUP_PROGRAM = (
+    "import sys; sys.path.insert(0, 'packages/cmk-dev-deploy'); "
+    "from cmk.dev_deploy.site.sudoers import admin_setup_commands; "
+    "print(admin_setup_commands(sys.argv[1]))"
+)
+
+
+def deploy_ready(site: str) -> bool:
+    """What cmk-dev-deploy checks before it wants a terminal: its sudoers rule and its dir."""
+    try:
+        probe = subprocess.run(
+            ["sudo", "-n", "-u", site, "--", "true"], capture_output=True, check=False, timeout=10
+        )
+        owned = DEV_VERSIONS.is_dir() and DEV_VERSIONS.stat().st_uid == os.getuid()
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return probe.returncode == 0 and owned
+
+
+def deploy_setup_script(checkout: Path, site: str) -> str:
+    """The shell script cmk-dev-deploy tells an administrator to run - taken, not rewritten."""
+    try:
+        proc = subprocess.run(
+            [str(checkout / ".venv" / "bin" / "python3"), "-c", _DEPLOY_SETUP_PROGRAM, site],
+            cwd=checkout,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise CmkUpError(f"cmk-dev-deploy did not say what it needs: {exc}") from exc
+    if proc.returncode != 0 or not proc.stdout.strip():
+        tail = (proc.stderr.strip().splitlines() or ["no output"])[-1]
+        raise CmkUpError(f"cmk-dev-deploy did not say what it needs: {tail}")
+    return proc.stdout
+
+
+def deploy_checkout(site_version: str) -> Path | None:
+    """The checkout cmk-dev-deploy would run from, if this site can take it from here.
+
+    "Here" is the current directory: it has to be a Checkmk checkout with the
+    launcher and its venv, and its BRANCH_VERSION has to be the site's.
+    """
+    proc = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
+    )
+    if proc.returncode != 0:
+        return None
+    root = Path(proc.stdout.strip())
+    branch = _branch_version_in(root / "defines.make")
+    if not branch or not site_version.startswith(branch + "."):
+        return None
+    launcher, venv = root / "scripts" / "cmk-dev-deploy.py", root / ".venv" / "bin" / "python3"
+    return root if launcher.is_file() and venv.is_file() else None
 
 
 # --------------------------------------------------------------------------- playbook
@@ -635,6 +964,7 @@ class SiteSpec:
     transport: str
     verify_timeout: int
     seed: Any = 0
+    on_conflict_from: str = "the built-in default"  # which layer said so, for the message
     version: str | None = None
     omd_config: dict[str, str] = field(default_factory=dict)  # explicit `omd config set` pairs
     remotes: list[str] = field(default_factory=list)  # distributed: sites this one replicates to
@@ -973,6 +1303,25 @@ def _hosts_raw(site_name: str, site_raw: dict[str, Any]) -> Any:
     return hosts
 
 
+def _readable(path: Path, what: str) -> None:
+    """Refuse a path we cannot read with the reason, not with a traceback.
+
+    Anything under /omd/sites/<site>/var belongs to the site user, which is
+    the first path anyone points at a crash report or a dump. Python 3.13's
+    Path.exists() stopped swallowing EACCES, so without this the run dies in
+    pathlib.
+    """
+    try:
+        path.stat()
+    except PermissionError as exc:
+        raise PlaybookError(
+            f"{what}: cannot read {path} - it belongs to the site. Copy it out first: "
+            f'sudo cp -a {path} . && sudo chown -R "$USER" {path.name}'
+        ) from exc
+    except OSError:
+        return  # missing, or broken in some other way - the caller reports that
+
+
 def _resolve(value: Any, base: Path, what: str, subdir: str = "") -> Path | None:
     """A path is a path; a bare name is looked up the way `use-dump` looks one up."""
     if not value:
@@ -983,6 +1332,7 @@ def _resolve(value: Any, base: Path, what: str, subdir: str = "") -> Path | None
     path = Path(raw).expanduser()  # ~ is how a dump collection is usually named
     if not path.is_absolute():
         path = base / path
+    _readable(path, what)
     if not path.is_file():
         raise PlaybookError(f"{what}: file not found: {path}")
     return path
@@ -1319,7 +1669,7 @@ def _normalise(value: Any, what: str) -> Any:
             f"{what}: a set is not accepted - its order depends on PYTHONHASHSEED, so "
             f"the result would not be reproducible; use a list"
         )
-    if isinstance(value, list | tuple | range | Iterator):
+    if isinstance(value, list | tuple | range) or isinstance(value, Iterator):
         return [_normalise(item, f"{what}[{idx}]") for idx, item in enumerate(value)]
     raise PlaybookError(f"{what}: a playbook cannot carry a {type(value).__name__}")
 
@@ -1381,6 +1731,7 @@ def _load_sites(
     overrides: dict[str, Any],
     base: Path,
     where: str,
+    origin: str = "the built-in default",
 ) -> list[SiteSpec]:
     sites_raw = _container(
         sites_raw,
@@ -1400,6 +1751,9 @@ def _load_sites(
         merged = dict(defaults)
         merged.update({k: v for k, v in site_raw.items() if k in DEFAULTS})
         merged.update(overrides)
+        came_from = origin
+        if "on_conflict" in site_raw and "on_conflict" not in overrides:
+            came_from = f"site '{site_name}'"
 
         if merged["on_conflict"] not in CONFLICT_MODES:
             raise PlaybookError(
@@ -1425,6 +1779,7 @@ def _load_sites(
                 user=str(merged["user"]),
                 secret=str(merged["secret"]),
                 on_conflict=str(merged["on_conflict"]),
+                on_conflict_from=came_from,
                 folder=str(merged["folder"]),
                 transport=str(merged["transport"]),
                 verify_timeout=int(merged["verify_timeout"]),
@@ -1525,12 +1880,18 @@ def _branch_version() -> str | None:
     """major.minor of the checkout's master branch, from defines.make if we are in one."""
     here = Path(__file__).resolve().parent
     for candidate in (Path.cwd() / "defines.make", here / "defines.make"):
-        try:
-            text = candidate.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        if match := re.search(r"^BRANCH_VERSION\s*:=\s*(\d+)\.(\d+)", text, re.MULTILINE):
-            return f"{match.group(1)}.{match.group(2)}"
+        if branch := _branch_version_in(candidate):
+            return branch
+    return None
+
+
+def _branch_version_in(defines: Path) -> str | None:
+    try:
+        text = defines.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    if match := re.search(r"^BRANCH_VERSION\s*:=\s*(\d+)\.(\d+)", text, re.MULTILINE):
+        return f"{match.group(1)}.{match.group(2)}"
     return None
 
 
@@ -1582,9 +1943,18 @@ def load_playbook(path: Path, overrides: dict[str, Any]) -> Playbook:
     _reject_unknown(raw, {"defaults", "sites", "phases", "versions"}, "playbook")
     versions = _load_versions(raw.get("versions"))
 
-    defaults = dict(DEFAULTS)
-    defaults.update(_as_dict(raw.get("defaults"), "defaults"))
+    defaults = {**DEFAULTS, **CONFIG_DEFAULTS}
+    stated = _as_dict(raw.get("defaults"), "defaults")
+    defaults.update(stated)
     _reject_unknown(defaults, set(DEFAULTS), "defaults")
+    if "on_conflict" in overrides:
+        origin = "the command line"
+    elif "on_conflict" in stated:
+        origin = "the playbook"
+    elif "on_conflict" in CONFIG_DEFAULTS:
+        origin = str(CONFIG_PATH)
+    else:
+        origin = "the built-in default"
 
     if ("sites" in raw) == ("phases" in raw):
         raise PlaybookError(
@@ -1596,7 +1966,13 @@ def load_playbook(path: Path, overrides: dict[str, Any]) -> Playbook:
 
     if "sites" in raw:
         return Playbook(
-            [Phase("main", "", _load_sites(raw["sites"], defaults, overrides, base, "sites"))],
+            [
+                Phase(
+                    "main",
+                    "",
+                    _load_sites(raw["sites"], defaults, overrides, base, "sites", origin),
+                )
+            ],
             versions,
             explicit=False,
         )
@@ -1632,6 +2008,7 @@ def load_playbook(path: Path, overrides: dict[str, Any]) -> Playbook:
                     overrides,
                     base,
                     f"{where} ('{name}')",
+                    origin,
                 ),
                 actions=actions,
             )
@@ -1643,7 +2020,7 @@ def load_playbook(path: Path, overrides: dict[str, Any]) -> Playbook:
 
 
 def _local_tail(svc: Service) -> str:
-    r"""A <<<local>>> line without its state: item, perfdata, summary\ndetails."""
+    """A <<<local>>> line without its state: item, perfdata, summary\\ndetails."""
     item = f'"{svc.name}"' if " " in svc.name else svc.name
     text = svc.summary
     if svc.details:
@@ -1685,7 +2062,7 @@ def local_section(services: list[Service], now: int | None = None) -> list[str]:
 
 # what a shadow object needs, in cmcdump's import format (helper_config.ShadowHostCfg)
 _SHADOW_GENERIC: dict[str, Any] = {
-    "check_command": "check-up-shadow",
+    "check_command": "cmk-up-shadow",
     "check_command_expanded": "",
     "check_period": "24X7",
     "check_interval": 1.0,
@@ -1834,9 +2211,9 @@ def custom_check_value(svc: Service, seed: Any) -> dict[str, str]:
 
 
 def inline_command(lines: list[str]) -> str:
-    r"""A shell command emitting the given agent lines.
+    """A shell command emitting the given agent lines.
 
-    printf does not expand escapes in %s arguments, so a literal '\n' inside a
+    printf does not expand escapes in %s arguments, so a literal '\\n' inside a
     service summary survives into the agent output where the local check parser
     turns it into the details section.
     """
@@ -1915,7 +2292,7 @@ class Api:
 
     def expect(self, resp: Any, what: str, *ok: int) -> Any:
         if resp.status_code not in ok:
-            raise CheckUpError(f"{what}: HTTP {resp.status_code} {_body(resp)}")
+            raise CmkUpError(f"{what}: HTTP {resp.status_code} {_body(resp)}")
         return resp
 
 
@@ -1942,7 +2319,7 @@ class SudoWriter:
         # A sentinel, not an exit code: `cat` failing and `sudo` failing are
         # indistinguishable by return code, and mistaking the latter for "file
         # does not exist" would truncate every global setting the site has.
-        missing = "__check_up_missing__"
+        missing = "__cmk_up_missing__"
         quoted = shlex.quote(rel_path)
         self.log.sudo.prime(self.log)
         out = run_logged(
@@ -2132,7 +2509,7 @@ def _omd_bare(*args: str) -> list[str]:
         proc = subprocess.run(["omd", *args], capture_output=True, text=True, check=False)
     except FileNotFoundError as exc:
         raise SiteError(
-            "'omd' not found - check-up runs on a machine with Checkmk installed"
+            "'omd' not found - cmk-up runs on a machine with Checkmk installed"
         ) from exc
     if proc.returncode != 0:
         raise SiteError(f"'omd {' '.join(args)}' failed: {proc.stderr.strip()}")
@@ -2216,7 +2593,7 @@ class SetupPlan:
             if version is not None and exists_on is not None and not version.matches(exists_on):
                 raise SiteError(
                     f"site '{spec.name}' runs {exists_on}, which is not a '{version.name}' "
-                    f"({version.spec}) - check-up never recreates a site; remove it yourself "
+                    f"({version.spec}) - cmk-up never recreates a site; remove it yourself "
                     f"or fix the playbook"
                 )
             if exists_on is None and spec.user != "cmkadmin":
@@ -2322,7 +2699,7 @@ class Setup:
     def __enter__(self) -> Setup:
         return self
 
-    def __exit__(self, exc_type: object, exc: object, tb: object) -> bool:
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
         if self.opts.keep:
             if self._journaled():
                 self.log.info("--keep: leaving everything in place")
@@ -2331,7 +2708,7 @@ class Setup:
             self.log.warn("interrupted - undoing")
         try:
             self.undo()
-        except CheckUpError as undo_exc:
+        except CmkUpError as undo_exc:
             self.log.error(f"undo failed: {undo_exc}")
         return False
 
@@ -2405,6 +2782,9 @@ class Setup:
     # -- stage: versions ----------------------------------------------------
 
     def install_versions(self) -> None:
+        for name, where in self.plan.resolved.items():
+            if where is not None:  # its box is satisfied before we start: say so
+                self.record("-", "version", name, "reused", f"{where} is installed")
         pending = self.plan.to_install()
         if not pending:
             return
@@ -2428,7 +2808,7 @@ class Setup:
             installed = next((ln.strip() for ln in reversed(out.splitlines()) if ln.strip()), "")
             self.inventory.versions = _omd_bare("versions", "--bare")
             if not installed or installed not in self.inventory.versions:
-                raise CheckUpError(
+                raise CmkUpError(
                     f"cmk-dev-install reported '{installed}', but omd does not list it"
                 )
             self.plan.resolved[version.name] = installed
@@ -2454,9 +2834,7 @@ class Setup:
         if not version_dir and self.opts.dry_run:
             return f"<{step.version.name}>"
         if not version_dir:
-            raise CheckUpError(
-                f"site '{step.name}': version '{step.version.name}' is not installed"
-            )
+            raise CmkUpError(f"site '{step.name}': version '{step.version.name}' is not installed")
         return version_dir
 
     def create_sites(self) -> None:
@@ -2532,7 +2910,7 @@ class Setup:
                 f"configuring site {step.name}",
                 self.opts.dry_run,
             )
-        except CheckUpError as exc:  # theirs only warns as well
+        except CmkUpError as exc:  # theirs only warns as well
             self.log.warn(f"site '{step.name}': {exc}")
             self.record("-", "site config", step.name, "failed", str(exc))
             return
@@ -2549,7 +2927,7 @@ class Setup:
                 f"setting {step.spec.user}'s language on {step.name}",
                 self.opts.dry_run,
             )
-        except CheckUpError as exc:
+        except CmkUpError as exc:
             self.log.warn(f"site '{step.name}': {exc}")
             self.record("-", "site config", f"{step.name} language", "failed", str(exc))
             return
@@ -2674,14 +3052,19 @@ class Setup:
                 SudoWriter(site, self.log, self.opts.dry_run).run(
                     f"rm -f {shlex.quote(path)} && cmk -O"
                 )
-            except CheckUpError as exc:
+            except CmkUpError as exc:
                 self.record(site, "file", path, "failed", str(exc))
                 continue
             self.record(site, "file", path, "removed")
         for site in reversed(self.created_sites):
+            self.log.site_down(site)
             self.sudo("omd", "-f", "rm", "--kill", "--apache-reload", site, what=f"omd rm {site}")
             self.record("-", "site", site, "removed")
+            if drop_in := self.log.sudoers_installed.pop(site, ""):  # its site is gone
+                self.sudo("rm", "-f", drop_in, what=f"removing {drop_in}")
+                self.record("-", "sudoers rule", drop_in, "removed")
         for site in reversed(self.started_sites):
+            self.log.site_down(site)
             self.sudo("omd", "stop", site, what=f"omd stop {site}")
             self.record("-", "site", site, "stopped", "as it was")
         if self.installed_agent:
@@ -2694,6 +3077,7 @@ class Setup:
         # being the default is no reason to keep a version: the package's prerm
         # runs update-alternatives --remove, which re-points default and
         # /usr/bin/omd to a remaining version or drops both with the last one
+        self.log.status("taking inventory (omd versions, omd sites)")
         inventory = self.inventory if self.opts.dry_run else Inventory.discover()
         for version_dir in reversed(self.installed_versions):
             users = sorted(s for s, v in inventory.sites.items() if v == version_dir)
@@ -2703,7 +3087,7 @@ class Setup:
                 continue
             try:
                 self._remove_version(version_dir)
-            except CheckUpError as exc:
+            except CmkUpError as exc:
                 # the other versions still deserve their turn
                 self.record("-", "version", version_dir, "failed", str(exc))
         if not self.default_before:
@@ -2714,6 +3098,7 @@ class Setup:
         # postinst's `update-alternatives --set` moved the default to the new version
         # and left the group in manual mode; setversion does the same, so nothing is
         # lost by restoring the previous choice rather than a possible auto mode
+        self.log.status("taking inventory (omd versions, omd sites)")
         inventory = Inventory.discover()
         if (
             self.default_before in inventory.versions
@@ -2758,47 +3143,62 @@ class Setup:
         for site in sorted(touched):
             self.runners[site].activate(self.runners[site].spec.verify_timeout)
 
-    def _remove_version(self, version_dir: str) -> None:
-        real = (OMD_VERSIONS / version_dir).resolve()
-        package = ""
-        with suppress(FileNotFoundError):
-            proc = subprocess.run(
-                ["dpkg", "-S", str(real / "bin" / "omd")],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if proc.returncode == 0:
-                package = proc.stdout.split(":", 1)[0].strip()
+    def _remove_version(self, version_dir: str, action: str = "removed") -> None:
+        """cmk-dev-install's remove_package, step by step, so each one shows and streams.
+
+        The tree goes first: the package's postrm walks what is left of it with
+        one shell per directory, which on a full tree takes minutes.
+        """
+        self.log.status(f"finding the package that owns {version_dir}")
+        package = owning_package(OMD_VERSIONS / version_dir)
         if self.opts.dry_run:
             self.log.dry(f"remove version {version_dir} (package {package or '?'})")
             return
-        self.prime_sudo()  # rm -rf and apt-get purge happen inside the child
+        target = str(OMD_VERSIONS / version_dir)
+        self.sudo("rm", "-rf", target, what=f"deleting {target}")
         if package:
-            args = [package, str(OMD_VERSIONS / version_dir)]
-            run_logged(
-                [sys.executable, "-u", "-c", _REMOVE_CHILD, *args],
-                "cmk-dev-install",
-                self.log,
-                f"removing version {version_dir}",
+            self.sudo(
+                "apt-get",
+                "purge",
+                "-y",
+                package,
+                what=f"apt-get purge {package}: dpkg drops its file list, runs prerm/postrm",
             )
-        else:
-            self.sudo("rm", "-rf", str(OMD_VERSIONS / version_dir), what=f"remove {version_dir}")
-        self.record("-", "version", version_dir, "removed", package)
+        self.record("-", "version", version_dir, action, package)
+
+
+def owning_package(version_dir: Path) -> str:
+    """The deb a version directory came from, or "" for one that no package owns."""
+    with suppress(FileNotFoundError):
+        proc = subprocess.run(
+            ["dpkg", "-S", str(version_dir.resolve() / "bin" / "omd")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0:
+            return proc.stdout.split(":", 1)[0].strip()
+    return ""
 
 
 # cmk-dev-install does its own logging; running it in a child of this very
 # interpreter lets that output stream through the log like every other
-# process instead of fighting the spinner
-_INSTALL_CHILD = (
-    f"import sys; from {dev_install.__name__} import run; "
-    "sys.exit(int(run(sys.argv[1:]).exit_code))"
-)
-_REMOVE_CHILD = (
-    "import sys; from pathlib import Path; "
-    f"from {dev_install.__name__} import remove_package; "
-    "remove_package(sys.argv[1], Path(sys.argv[2]))"
-)
+# process instead of fighting the spinner. Its commands (apt-get install and
+# friends) run captured and are logged at debug level on a logger nobody
+# listens to: this handler hands every line of them over, marked as debug.
+_INSTALL_CHILD = f"""
+import logging, sys
+from {dev_install.__name__} import run
+class Each(logging.Handler):
+    def emit(self, record):
+        for text in record.getMessage().splitlines():
+            print({CHILD_DEBUG!r} + text, flush=True)
+commands = logging.getLogger("cmk_dev_site.utils")
+commands.setLevel(logging.DEBUG)
+commands.addHandler(Each())
+commands.propagate = False
+sys.exit(int(run(sys.argv[1:]).exit_code))
+"""
 
 # cmk-dev-site's post-creation steps, its own code, one child each; their
 # logging is routed to stdout so it streams through the log like the rest
@@ -2851,7 +3251,7 @@ if checkmk_agent_needs_installing():  # despite its name: True when an agent is 
 else:
     api = APIClient(site_name=sys.argv[1], username=sys.argv[2], password=sys.argv[3])
     download_and_install_agent(api)
-    print("check-up:agent-installed")
+    print("cmk-up:agent-installed")
 """
 )
 _DEVSITE_REGISTER = (
@@ -2952,10 +3352,7 @@ class SiteRunner:
         if probe.status_code == 200:
             mode = self.spec.on_conflict
             if mode == "fail":
-                raise ConflictError(
-                    f"{kind} '{ident}' already exists on site '{self.spec.name}' - "
-                    f"re-run with --on-conflict overwrite or --on-conflict skip"
-                )
+                raise ConflictError(conflict_hint(self.spec, f"{kind} '{ident}'"))
             if mode == "skip" or update_body is None:
                 return self.record(kind, ident, "skipped")
             resp = self.api.request(
@@ -2976,7 +3373,7 @@ class SiteRunner:
         self.log.status(f"site '{self.spec.name}': {what}")
 
     def preflight(self) -> None:
-        self.step("probing")
+        self.step("probing GET /version")
         resp = self.api.request("GET", "/version")
         if resp.status_code == 401:
             raise SiteError(
@@ -2997,6 +3394,8 @@ class SiteRunner:
         self.log.info(
             f"site '{self.spec.name}' is {self.version} ({self.edition}) - {site_url(self.spec)}"
         )
+        if not self.api.dry_run:  # a window needs sudo for the tail; a dry run asks for none
+            self.log.site_up(self.spec.name, self.version)
 
     def apply_roles(self) -> None:
         for role_id, raw in self.spec.roles.items():
@@ -3124,7 +3523,9 @@ class SiteRunner:
             self.ensure_folder(host.folder)
 
         if len(self.spec.real_hosts) < BULK_THRESHOLD:
-            for host in self.spec.real_hosts:
+            total = len(self.spec.real_hosts)
+            for idx, host in enumerate(self.spec.real_hosts, 1):
+                self.step(f"host '{host.name}' ({idx} of {total})")
                 self.ensure(
                     "host",
                     host.name,
@@ -3163,10 +3564,9 @@ class SiteRunner:
             mode = self.spec.on_conflict
             if mode == "fail":
                 names = ", ".join(host.name for host in existing[:5])
+                more = ", ..." if len(existing) > 5 else ""
                 raise ConflictError(
-                    f"{len(existing)} host(s) already exist on site '{self.spec.name}' "
-                    f"({names}{', ...' if len(existing) > 5 else ''}) - re-run with "
-                    f"--on-conflict overwrite or --on-conflict skip"
+                    conflict_hint(self.spec, f"{len(existing)} host(s) ({names}{more})")
                 )
             if mode == "skip":
                 self.record("host", f"{len(existing)} existing", "skipped")
@@ -3221,6 +3621,8 @@ class SiteRunner:
 
     def _bulk_hosts(self, method: str, path: str, entries: list[dict[str, Any]], what: str) -> None:
         for start in range(0, len(entries), BULK_CHUNK):
+            done = min(start + BULK_CHUNK, len(entries))
+            self.step(f"bulk {what}: host {start + 1}-{done} of {len(entries)}")
             resp = self.api.request(
                 method, path, json={"entries": entries[start : start + BULK_CHUNK]}
             )
@@ -3232,7 +3634,7 @@ class SiteRunner:
             with suppress(Exception):
                 failed = resp.json().get("ext", {}).get("failed_hosts", [])
             if failed:
-                raise CheckUpError(
+                raise CmkUpError(
                     f"bulk {what} rejected {len(failed)} host(s): "
                     f"{', '.join(map(str, list(failed)[:5]))} - the rest of the batch "
                     f"was applied"
@@ -3259,7 +3661,7 @@ class SiteRunner:
         found: dict[str, list[str]] = {}
         for entry in self._rule_entries(ruleset):
             description = entry.get("extensions", {}).get("properties", {}).get("description", "")
-            if description.startswith("check-up:"):
+            if description.startswith("cmk-up:"):
                 found.setdefault(description, []).append(entry["id"])
         self._marker_cache[ruleset] = found
         return found
@@ -3300,10 +3702,7 @@ class SiteRunner:
             return "created"
         mode = self.spec.on_conflict
         if mode == "fail":
-            raise ConflictError(
-                f"{ident} already exists on site '{self.spec.name}' - re-run with "
-                f"--on-conflict overwrite or --on-conflict skip"
-            )
+            raise ConflictError(conflict_hint(self.spec, str(ident)))
         if mode == "skip":
             return "skipped"
         # rules carry no stable id and their number per host varies, so replace
@@ -3319,7 +3718,7 @@ class SiteRunner:
     def _ensure_rules(
         self, ruleset: str, host: Host, kind: str, entries: list[tuple[str, Any]]
     ) -> None:
-        prefix = f"check-up:{host.name}:{kind}"
+        prefix = f"cmk-up:{host.name}:{kind}"
         ident = f"{ruleset}:{host.name}"
         action = self._clear_markers(ruleset, prefix, ident)
         if action == "skipped":
@@ -3368,7 +3767,7 @@ class SiteRunner:
 
         for (ruleset, folder), hosts in shared.items():
             value: Any = True if ruleset == "usewalk_hosts" else DUMP_COMMAND
-            marker = f"check-up:folder:{folder}:{ruleset}"
+            marker = f"cmk-up:folder:{folder}:{ruleset}"
             ident = f"{ruleset}:{folder}"
             action = self._clear_markers(ruleset, marker, ident)
             if action == "skipped":
@@ -3377,7 +3776,8 @@ class SiteRunner:
             self._create_rule(ruleset, folder, marker, {}, value=value)
             self.record("rule", ident, action, f"{len(hosts)} hosts")
 
-        for host in individual:
+        for idx, host in enumerate(individual, 1):
+            self.step(f"agent data rule for '{host.name}' ({idx} of {len(individual)})")
             # passive services are custom checks with freshness whatever the transport
             custom = host.services if host.is_custom else [s for s in host.services if s.passive]
             if custom:
@@ -3411,6 +3811,7 @@ class SiteRunner:
         known = {"id", "ruleset", "value", "value_raw", "folder", "conditions"}
         for idx, raw in enumerate(self.spec.rules):
             where = f"rule #{idx + 1}"
+            self.step(f"{where} of {len(self.spec.rules)}")
             raw = _as_dict(raw, where)
             _reject_unknown(raw, known, where)
             ruleset = raw.get("ruleset")
@@ -3422,7 +3823,7 @@ class SiteRunner:
                     f"'value_raw' (passed verbatim)"
                 )
             ident = str(raw.get("id", idx + 1))
-            marker = f"check-up:rule:{ident}"
+            marker = f"cmk-up:rule:{ident}"
             label = f"{ruleset}:{ident}"
             action = self._clear_markers(ruleset, marker, label)
             if action == "skipped":
@@ -3453,7 +3854,7 @@ class SiteRunner:
             try:
                 exec(compile(text, GLOBAL_MK, "exec"), {"__builtins__": {}}, current)
             except Exception as exc:
-                raise CheckUpError(f"cannot parse the site's {GLOBAL_MK}: {exc}") from exc
+                raise CmkUpError(f"cannot parse the site's {GLOBAL_MK}: {exc}") from exc
 
         merged = dict(current)
         changed = False
@@ -3461,11 +3862,7 @@ class SiteRunner:
             if key in current:
                 mode = self.spec.on_conflict
                 if mode == "fail":
-                    raise ConflictError(
-                        f"global setting '{key}' is already set on site "
-                        f"'{self.spec.name}' - re-run with --on-conflict overwrite "
-                        f"or --on-conflict skip"
-                    )
+                    raise ConflictError(conflict_hint(self.spec, f"global setting '{key}'"))
                 if mode == "skip":
                     self.record("global setting", key, "skipped")
                     continue
@@ -3478,7 +3875,7 @@ class SiteRunner:
 
         if not changed:
             return
-        body = "# Written by check-up\n" + "".join(
+        body = "# Written by cmk-up\n" + "".join(
             f"{key} = {value!r}\n" for key, value in sorted(merged.items())
         )
         self.shell.add(GLOBAL_MK, body.encode("utf-8"))
@@ -3503,7 +3900,7 @@ class SiteRunner:
                 self.record("dump", host.name, "staged", "executable" if computed else "")
         if self.spec.shadow_hosts:
             entries = {host.name: _shadow_entry(host) for host in self.spec.shadow_hosts}
-            body = f"# Written by check-up\nshadow_hosts.update({entries!r})\n"
+            body = f"# Written by cmk-up\nshadow_hosts.update({entries!r})\n"
             self.shell.add(SHADOW_MK, body.encode("utf-8"))
             for host in self.spec.shadow_hosts:
                 self.record("shadow", host.name, "staged", f"{len(host.services)} services")
@@ -3560,13 +3957,14 @@ class SiteRunner:
         url = urllib.parse.urljoin(self.spec.url, location)
         deadline = time.time() + timeout
         while True:
-            if time.time() > deadline:
-                raise CheckUpError(f"{what}: timed out after {timeout}s")
+            if (left := deadline - time.time()) < 0:
+                raise CmkUpError(f"{what}: timed out after {timeout}s")
             poll = self.api.request_url("GET", url, what, allow_redirects=False)
             if poll.status_code in (200, 204):
                 return
             if not 300 <= poll.status_code < 400:
                 self.api.expect(poll, what, 200, 204)
+            self.step(f"waiting for {what} ({int(left)}s left)")
             time.sleep(0.5)
 
     def activate(self, timeout: int) -> bool:
@@ -3603,6 +4001,9 @@ class SiteRunner:
             self._follow(resp, f"discovery of '{host.name}'", timeout)
         else:
             self.api.expect(resp, f"discovery of '{host.name}'", 200)
+        if self.api.dry_run:  # nothing started, so nothing to wait for on the real site
+            self.record("discovery", host.name, "done")
+            return
 
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -3613,8 +4014,9 @@ class SiteRunner:
             if state in (None, "finished"):
                 break
             if state == "exception":
-                raise CheckUpError(f"discovery of '{host.name}' failed: {_body(status)}")
-            self.step(f"waiting for the discovery of '{host.name}' ({state})")
+                raise CmkUpError(f"discovery of '{host.name}' failed: {_body(status)}")
+            left = int(deadline - time.time())
+            self.step(f"waiting for the discovery of '{host.name}': {state} ({left}s left)")
             time.sleep(2)
         self.record("discovery", host.name, "done")
 
@@ -3666,16 +4068,16 @@ class SiteRunner:
             state = info.get("state")
             if state in ("initialized", "running"):
                 if time.time() > deadline:
-                    raise CheckUpError(f"bulk discovery timed out after {timeout}s")
+                    raise CmkUpError(f"bulk discovery timed out after {timeout}s")
                 left = int(deadline - time.time())
                 self.step(f"waiting for the bulk discovery ({left}s left)")
                 time.sleep(2)
                 continue
             if state in ("exception", "stopped"):
-                raise CheckUpError(f"bulk discovery {state}: {_body(status)}")
+                raise CmkUpError(f"bulk discovery {state}: {_body(status)}")
             progress = "\n".join(info.get("log_info", {}).get("JobProgressUpdate", []))
             if "Traceback (most recent call last)" in progress:
-                raise CheckUpError(f"bulk discovery failed:\n{progress[-500:]}")
+                raise CmkUpError(f"bulk discovery failed:\n{progress[-500:]}")
             break
         self.record("discovery", f"{len(names)} hosts", "done", "bulk")
 
@@ -3700,11 +4102,7 @@ class SiteRunner:
                 if probe.status_code == 200:
                     mode = self.spec.on_conflict
                     if mode == "fail":
-                        raise ConflictError(
-                            f"{domain} '{ident}' already exists on site "
-                            f"'{self.spec.name}' - re-run with --on-conflict "
-                            f"overwrite or --on-conflict skip"
-                        )
+                        raise ConflictError(conflict_hint(self.spec, f"{domain} '{ident}'"))
                     if mode == "skip":
                         self.record(domain, ident, "skipped")
                         continue
@@ -4094,7 +4492,7 @@ class SiteRunner:
             ruleset = str(raw.get("ruleset", ""))
             ident = str(raw.get("id", idx + 1))
             what = f"rule {ruleset}:{ident}"
-            marker = f"check-up:rule:{ident}"
+            marker = f"cmk-up:rule:{ident}"
             # by marker (a rule this tool created) or by the site's own id (a
             # rule --enroll read off the site, verified against that site)
             entries = [
@@ -4216,20 +4614,21 @@ class SiteRunner:
             return self.verify(self.spec.verify_timeout)
 
         if self.opts.purge:
-            self.step("purging")
+            self.step("deleting the playbook's folders (--purge)")
             self.purge()
 
-        for what, apply in (
-            ("roles", self.apply_roles),
-            ("contact groups", self.apply_contact_groups),
-            ("users", self.apply_users),
-            ("hosts", self.apply_hosts),
-            ("agent data rules", self.apply_source_rules),
-            ("rules", self.apply_rules),
-            ("global settings", self.apply_global_settings),
-            ("staging files", self.stage_files),
+        spec = self.spec
+        for what, count, apply in (
+            ("creating roles", len(spec.roles), self.apply_roles),
+            ("creating contact groups", len(spec.contact_groups), self.apply_contact_groups),
+            ("creating users", len(spec.users), self.apply_users),
+            ("creating hosts", len(spec.real_hosts), self.apply_hosts),
+            ("writing agent data rules", len(spec.real_hosts), self.apply_source_rules),
+            ("creating rules", len(spec.rules), self.apply_rules),
+            ("writing global settings", len(spec.global_settings), self.apply_global_settings),
+            ("staging dump and walk files", len(spec.real_hosts), self.stage_files),
         ):
-            self.step(what)
+            self.step(f"{what} ({count})")
             apply()
 
         if not self.opts.activate:
@@ -4240,26 +4639,26 @@ class SiteRunner:
         self.agent_hosts()
 
         if self.opts.discovery:
-            self.step("discovering services")
+            self.step("discovering services (REST service discovery)")
             self.discover_all(self.spec.verify_timeout)
             self.activate(self.spec.verify_timeout)
 
         self.shadow_states()
 
         if self.spec.bi_config:
-            self.step("BI")
+            self.step("applying BI packs, rules and aggregations")
             self.apply_bi()
             self.activate(self.spec.verify_timeout)
 
         failures: list[str] = []
         if self.opts.verify and not self.opts.dry_run:
             self.log.head(f"verifying site '{self.spec.name}'")
-            self.step("verifying")
+            self.step("reading everything back to compare (--verify)")
             failures = self.verify(self.spec.verify_timeout)
 
         # after verification: BI state is only meaningful once the services
         # underneath it have actually been checked
-        self.step("actions")
+        self.step("running the phase's actions")
         self.run_actions()
         return failures
 
@@ -4281,10 +4680,10 @@ class SiteRunner:
         out = dev_site_child(
             _DEVSITE_AGENT, "agent", creds, self.log, f"agent for site '{self.spec.name}'", dry
         )
-        if "check-up:agent-installed" in out.splitlines():
+        if "cmk-up:agent-installed" in out.splitlines():
             self.setup.installed_agent = True
             self.record("agent", "check-mk-agent", "installed", "from the site")
-        for host in hosts:
+        for idx, host in enumerate(hosts, 1):
             # a host of a remote registers with that remote's agent receiver
             target = str(host.attributes.get("site") or self.spec.name)
             try:
@@ -4293,10 +4692,11 @@ class SiteRunner:
                     "register",
                     [target, version_dir, *creds[1:], host.name],
                     self.log,
-                    f"registering the agent for '{host.name}' with {target}",
+                    f"registering the agent for '{host.name}' with {target} "
+                    f"({idx} of {len(hosts)})",
                     dry,
                 )
-            except CheckUpError as exc:
+            except CmkUpError as exc:
                 # best effort: an unregistered agent costs one CRIT service, not the run
                 self.record("agent", host.name, "failed", str(exc))
                 continue
@@ -4311,7 +4711,7 @@ class SiteRunner:
                 f"discovering services on '{self.spec.name}'",
                 dry,
             )
-        except CheckUpError as exc:
+        except CmkUpError as exc:
             self.record("discovery", self.spec.name, "failed", str(exc))
             return
         self.record("discovery", self.spec.name, "done", "cmk -n; cmk -vI; cmk -O")
@@ -4330,9 +4730,7 @@ def print_report(rows: list[Row], log: Log) -> None:
     widths = [max(len(getattr(row, attr)) for row in rows) for attr in columns]
     log.head("summary")
     for row in rows:
-        line = "  ".join(
-            f"{getattr(row, attr):<{width}}" for attr, width in zip(columns, widths, strict=True)
-        )
+        line = "  ".join(f"{getattr(row, attr):<{width}}" for attr, width in zip(columns, widths))
         if row.note:
             line += f"  {row.note}"
         print(line.rstrip())
@@ -4345,9 +4743,9 @@ def print_report(rows: list[Row], log: Log) -> None:
 # whatever the schema cannot hold is counted into a warning that also lands
 # in the file's header.
 
-ENROLL_PASSWORD = "check-up-enrolled"
+ENROLL_PASSWORD = "cmk-up-enrolled"
 # an enrolled playbook is meant to be handed around and run, not explained
-SHEBANG = '#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.1" cmk-check-up'
+SHEBANG = '#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.2" cmk-up'
 SHIPPED_RULE_COMMENT = "This rule is shipped with Checkmk."
 SHIPPED_RULE_DESCRIPTIONS = frozenset(
     {
@@ -4626,23 +5024,23 @@ class Enroller:
     # -- hosts and faked services ------------------------------------------
 
     def _faked_hosts(self, folders: dict[str, str]) -> dict[str, str]:
-        """host -> transport for hosts whose agent data check-up produced (its markers)."""
+        """host -> transport for hosts whose agent data cmk-up produced (its markers)."""
         faked: dict[str, str] = {}
         folder_transport: dict[str, str] = {}
         for entry in self.runner._rule_entries("datasource_programs"):
             ext = entry.get("extensions", {})
             marker = str(ext.get("properties", {}).get("description", ""))
             transport = "dump" if DUMP_DIR in str(ext.get("value_raw", "")) else "inline"
-            if marker.startswith("check-up:folder:"):
+            if marker.startswith("cmk-up:folder:"):
                 folder_transport[_folder_path(str(ext.get("folder", "/")))] = transport
-            elif marker.startswith("check-up:") and marker.endswith(":datasource"):
-                faked[marker[len("check-up:") : -len(":datasource")]] = transport
+            elif marker.startswith("cmk-up:") and marker.endswith(":datasource"):
+                faked[marker[len("cmk-up:") : -len(":datasource")]] = transport
         for entry in self.runner._rule_entries("custom_checks"):
             marker = str(entry.get("extensions", {}).get("properties", {}).get("description", ""))
-            if marker.startswith("check-up:") and ":custom" in marker:
-                faked[marker[len("check-up:") : marker.index(":custom")]] = "custom_check"
+            if marker.startswith("cmk-up:") and ":custom" in marker:
+                faked[marker[len("cmk-up:") : marker.index(":custom")]] = "custom_check"
         walkers = [
-            m[len("check-up:") : -len(":usewalk")]
+            m[len("cmk-up:") : -len(":usewalk")]
             for m in self.runner._rules_by_marker("usewalk_hosts")
             if m.endswith(":usewalk")
         ]
@@ -4719,9 +5117,9 @@ class Enroller:
                 ext = entry.get("extensions", {})
                 properties = ext.get("properties", {})
                 description = str(properties.get("description", ""))
-                if description.startswith("check-up:rule:"):
-                    ident = description[len("check-up:rule:") :]
-                elif description.startswith("check-up:"):
+                if description.startswith("cmk-up:rule:"):
+                    ident = description[len("cmk-up:rule:") :]
+                elif description.startswith("cmk-up:"):
                     continue  # regenerated from the hosts
                 elif not self.everything and self._shipped(str(entry["id"]), properties):
                     continue
@@ -4784,11 +5182,11 @@ class Enroller:
                     obj = self.api.request("GET", f"/objects/{domain}/{ident}")
                     if obj.status_code == 200:
                         target[ident] = _bi_body(obj.json())
-        return {
-            key: value
-            for key, value in (("packs", packs), ("rules", rules), ("aggregations", aggregations))
-            if value
-        }
+        config: dict[str, Any] = {}
+        for key, value in (("packs", packs), ("rules", rules), ("aggregations", aggregations)):
+            if value:
+                config[key] = value
+        return config
 
     # -- global settings ---------------------------------------------------------
 
@@ -4799,7 +5197,7 @@ class Enroller:
         try:
             core = self.runner.shell.read(GLOBAL_MK) or ""
             gui = self.runner.shell.read(GUI_GLOBAL_MK) or ""
-        except CheckUpError as exc:
+        except CmkUpError as exc:
             self.warn(f"global settings not enrolled - {exc}")
             return {}
         result: dict[str, Any] = {}
@@ -4815,7 +5213,7 @@ class Enroller:
         if gui_keys := self._parse_mk(gui, GUI_GLOBAL_MK):
             self.warn(
                 f"{len(gui_keys)} GUI global setting(s) not enrolled (multisite.d/wato/global.mk "
-                f"is not written by check-up): {', '.join(sorted(gui_keys))}"
+                f"is not written by cmk-up): {', '.join(sorted(gui_keys))}"
             )
         return result
 
@@ -4897,7 +5295,7 @@ def enroll(opts: argparse.Namespace, log: Log) -> int:
         runner = SiteRunner(_enroll_spec(name, opts), log, opts, Phase("enroll", ""))
         try:
             runner.preflight()
-        except CheckUpError as exc:
+        except CmkUpError as exc:
             log.warn(f"site '{name}': {exc}")
             warnings.append(f"{name}: not reachable, enrolled without its configuration")
             sites[name] = site
@@ -4916,7 +5314,7 @@ def enroll(opts: argparse.Namespace, log: Log) -> int:
     header = [
         SHEBANG,
         "#",
-        f"# check-up playbook enrolled from {socket.gethostname()} on "
+        f"# cmk-up playbook enrolled from {socket.gethostname()} on "
         f"{time.strftime('%Y-%m-%d %H:%M')}"
         + (" (--all: stock objects included)" if opts.all else ""),
         "#",
@@ -4926,7 +5324,21 @@ def enroll(opts: argparse.Namespace, log: Log) -> int:
     ]
     if warnings:
         header += ["#", "# Not enrolled:"] + [f"#   - {' '.join(w.split())}" for w in warnings]
+    return _write_playbook(opts, log, data, header, [], f"{len(sites)} site(s) enrolled")
+
+
+def _write_playbook(
+    opts: argparse.Namespace,
+    log: Log,
+    data: dict[str, Any],
+    header: list[str],
+    footer: list[str],
+    what: str,
+) -> int:
+    """The last step of every playbook writer: print it, or write it and load it back."""
     text = "\n".join(header) + "\n\n" + _dump_yaml(data)
+    if footer:
+        text += "\n" + "\n".join(footer) + "\n"
 
     log.stop_status()
     if opts.dry_run:
@@ -4935,13 +5347,554 @@ def enroll(opts: argparse.Namespace, log: Log) -> int:
     opts.enroll.write_text(text, encoding="utf-8")
     mode = opts.enroll.stat().st_mode
     opts.enroll.chmod(mode | (mode & 0o444) >> 2)  # +x wherever it is readable
-    log.good(f"{len(sites)} site(s) enrolled into {opts.enroll}")
+    log.good(f"{what} into {opts.enroll}")
     try:
         load_playbook(opts.enroll, {})
-    except CheckUpError as exc:
-        log.error(f"the enrolled playbook does not load - kept for inspection: {exc}")
+    except CmkUpError as exc:
+        log.error(f"the written playbook does not load - kept for inspection: {exc}")
         return EXIT_PLAYBOOK
     return EXIT_OK
+
+
+# --------------------------------------------------------------------------- rm
+#
+# `omd rm` without --kill gives up the moment someone is logged in as the site
+# user, and it does so *before* it has unmounted the tmpfs, dropped the
+# /etc/fstab line or removed the user and the group (omdlib/main.py:2028). A
+# script that then runs `rm -rf /omd/sites` deletes the directory out from
+# under a live mount and leaves the rest behind. So: --kill, check the exit
+# code, sweep whatever an earlier run left, and only then touch the versions.
+
+RM_TARGETS = ("sites", "all")
+RM_TREE = ("/opt/omd/versions", "/opt/omd/sites", "/omd", "/opt/omd")
+# omd-hauweg's list; none of them matches check-mk-agent, which is installed
+# deliberately and journaled separately
+EDITION_PATTERNS = (
+    "check-mk-enterprise*",
+    "check-mk-cloud*",
+    "check-mk-saas*",
+    "check-mk-managed*",
+    "check-mk-community*",
+    "check-mk-raw*",
+    "check-mk-pro*",
+    "check-mk-ultimate*",
+)
+MOUNTS_FILE = Path("/proc/mounts")
+FSTAB_FILE = Path("/etc/fstab")
+_SITE_PATH = re.compile(r"^(?:/opt)?/omd/sites/([^/]+)")
+_FSTAB_CHILD = (
+    "import sys; from pathlib import Path; f = Path(sys.argv[1]); gone = sys.argv[2:]; "
+    "f.write_text(''.join(line for line in f.read_text().splitlines(keepends=True) "
+    "if not any(f'/omd/sites/{g}/' in line for g in gone)))"
+)
+
+
+def _site_of(path: str) -> str:
+    """The site a path under /omd/sites belongs to, or ''."""
+    match = _SITE_PATH.match(path)
+    return match.group(1) if match else ""
+
+
+def _mounted_sites() -> list[str]:
+    """Sites with something still mounted under them - the tmpfs, normally."""
+    found = set()
+    with suppress(OSError):
+        for line in MOUNTS_FILE.read_text().splitlines():
+            fields = line.split()
+            if len(fields) > 1 and (site := _site_of(fields[1])):
+                found.add(site)
+    return sorted(found)
+
+
+def _fstab_sites() -> list[str]:
+    """Sites named by an /etc/fstab entry - what omd adds on create."""
+    found = set()
+    with suppress(OSError):
+        for line in FSTAB_FILE.read_text().splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            for field in line.split():
+                if site := _site_of(field):
+                    found.add(site)
+    return sorted(found)
+
+
+def _passwd_sites() -> list[str]:
+    """Users omd made for a site: the home directory is the site and is named after it."""
+    out = []
+    proc = subprocess.run(["getent", "passwd"], capture_output=True, text=True, check=False)
+    for line in proc.stdout.splitlines():
+        fields = line.split(":")
+        if len(fields) > 5 and _site_of(fields[5]) == fields[0] and fields[5].endswith(fields[0]):
+            out.append(fields[0])
+    return sorted(out)
+
+
+def _group_exists(name: str) -> bool:
+    return (
+        subprocess.run(["getent", "group", name], capture_output=True, check=False).returncode == 0
+    )
+
+
+def _site_dirs() -> list[str]:
+    with suppress(OSError):
+        return sorted(p.name for p in OMD_SITES.iterdir())
+    return []
+
+
+def _installed_editions() -> list[str]:
+    """The Checkmk version packages, by omd-hauweg's patterns, that are really installed."""
+    proc = subprocess.run(
+        ["dpkg-query", "-W", "-f=${Package} ${Status}\n", *EDITION_PATTERNS],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return sorted(
+        line.split()[0]
+        for line in proc.stdout.splitlines()
+        if line.endswith(" install ok installed")
+    )
+
+
+def _survivors() -> list[str]:
+    """Sites that are not gone, and what is left of each."""
+    mounted, fstab, users, dirs = _mounted_sites(), _fstab_sites(), _passwd_sites(), _site_dirs()
+    out = []
+    for site in sorted({*mounted, *fstab, *users, *dirs}):
+        left = [
+            what
+            for what, yes in (
+                ("mounted", site in mounted),
+                ("in /etc/fstab", site in fstab),
+                ("user", site in users),
+                ("group", _group_exists(site)),
+                ("directory", site in dirs),
+            )
+            if yes
+        ]
+        out.append(f"{site} ({', '.join(left)})")
+    return out
+
+
+def remove_machine(opts: argparse.Namespace, log: Log, rows: list[Row]) -> int:
+    """--rm: every site, and with 'all' every version and the tree they live in."""
+    log.status("taking inventory (omd versions, omd sites)")
+    inventory = Inventory.discover()
+    # a Setup for its sudo, its dry-run handling and its reporting; never
+    # entered as a context manager, so nothing of it is ever undone
+    setup = Setup(SetupPlan(versions={}, resolved={}, sites=[]), inventory, log, opts, rows)
+    also = " and every version" if opts.rm == "all" else ""
+    log.head(f"--rm={opts.rm}: removing every site{also}")
+
+    for site in sorted(inventory.sites):
+        log.status(f"removing site '{site}'")
+        log.site_down(site)
+        with suppress(CmkUpError):  # a site that is already down is no reason to stop
+            setup.sudo("omd", "stop", site, what=f"omd stop {site}")
+        setup.sudo("omd", "-f", "rm", "--kill", "--apache-reload", site, what=f"omd rm {site}")
+        setup.record("-", "site", site, "deleted")
+
+    _sweep_leftovers(setup, opts, log)
+
+    log.status("checking what is left: mounts, fstab, users, groups, directories")
+    if not opts.dry_run and (left := _survivors()):
+        raise SiteError(
+            "these sites are not gone: " + "; ".join(left) + " - the versions stay until they are"
+        )
+    if opts.rm == "all":
+        _remove_versions(setup, opts, log)
+    return EXIT_OK
+
+
+def _sweep_leftovers(setup: Setup, opts: argparse.Namespace, log: Log) -> None:
+    """What a failed `omd rm` leaves behind, including one from an earlier run."""
+    log.status("looking for leftovers of earlier removals: mounts, fstab, users, groups")
+    live = set(Inventory.discover().sites)
+    note = "left behind by an earlier run"
+    for site in _mounted_sites():
+        if site in live:
+            continue
+        setup.sudo("umount", "-l", f"/omd/sites/{site}/tmp", what=f"unmount {site}'s tmpfs")
+        setup.record("-", "mount", site, "deleted", note)
+
+    if stale := [site for site in _fstab_sites() if site not in live]:
+        if opts.dry_run:
+            log.dry(f"drop the /etc/fstab line(s) of {', '.join(stale)}")
+        else:
+            setup.sudo(
+                sys.executable,
+                "-u",
+                "-c",
+                _FSTAB_CHILD,
+                str(FSTAB_FILE),
+                *stale,
+                what=f"dropping {len(stale)} line(s) from {FSTAB_FILE}",
+            )
+        for site in stale:
+            setup.record("-", "fstab", site, "deleted", note)
+
+    for site in _passwd_sites():
+        if site in live:
+            continue
+        setup.sudo("userdel", site, what=f"remove the user '{site}'")
+        setup.record("-", "user", site, "deleted", note)
+        if _group_exists(site) and not opts.dry_run:
+            setup.sudo("groupdel", site, what=f"remove the group '{site}'")
+            setup.record("-", "group", site, "deleted", note)
+
+
+def _remove_versions(setup: Setup, opts: argparse.Namespace, log: Log) -> None:
+    """Every version, then the edition packages whose directory was already gone."""
+    log.status("taking inventory (omd versions, omd sites)")
+    inventory = setup.inventory if opts.dry_run else Inventory.discover()
+    for version_dir in inventory.versions:
+        if version_dir == "default":
+            continue
+        try:
+            setup._remove_version(version_dir, action="deleted")
+        except CmkUpError as exc:
+            setup.record("-", "version", version_dir, "failed", str(exc))
+
+    log.status("looking for edition packages whose directory is gone (dpkg-query)")
+    if packages := _installed_editions():
+        setup.sudo("apt-get", "purge", "-y", *packages, what=f"purge {len(packages)} package(s)")
+        for name in packages:
+            setup.record("-", "package", name, "deleted")
+
+    for path in RM_TREE:
+        setup.sudo("rm", "-rf", path, what=f"rm -rf {path}")
+    setup.record("-", "tree", "/omd", "deleted", ", ".join(RM_TREE))
+
+
+# --------------------------------------------------------------------------- init
+#
+# The starting playbook: a runnable minimal one, and the rest of the schema
+# below it as commented reference. One line per feature - a wall of prose is
+# no more use in a template than it is anywhere else.
+
+INIT_BODY = """
+sites:
+  v300: {}   # the name says the version; host, agent and discovery come along
+
+
+# Everything below is reference. Uncomment what you need, delete the rest.
+# ----------------------------------------------------------------- versions
+# versions:
+#   "2.4": {}                                # installed by cmk-dev-install if missing
+#   "3.0": {spec: 3.0.0-2026.09.23, edition: pro}   # spec: what to install; else the key
+#                                            # community|pro|ultimate|ultimatemt|cloud
+#   nightly-master: {alias: master, keep_updated: true}
+#   own: {local_path: ~/some-checkmk.deb}
+#
+# ----------------------------------------------------------------- defaults
+# defaults:                                  # every key here is also a site key
+#   user: cmkadmin
+#   secret: cmk
+#   url: http://localhost/{site}/check_mk/api/1.0
+#   on_conflict: fail                        # fail|overwrite|skip
+#   folder: /cmk-up
+#   transport: inline                        # inline|dump|custom_check
+#   verify_timeout: 180
+#   seed: 0                                  # what the generators are seeded with
+#
+# -------------------------------------------------------------------- sites
+# sites:
+#   v300:
+#     version: "3.0"                         # a versions: key; else read off the name
+#     omd_config: {MCP_TRACE_FORWARD: off}
+#     remotes: [v300_r1]                     # created on this version and connected
+#     global_settings: {debug_log: true}     # written into the site, needs sudo
+#     contact_groups: {cg_ops: Operations}
+#     roles:
+#       viewer: {base: user, alias: Read-only, permissions: {bi.see_all: "yes"}}
+#     users:
+#       red: {fullname: Red, password: cmk-up-pw-1234, roles: [viewer],
+#             contactgroups: [cg_ops], email: red@example.com}
+#     rules:                                 # value is repr'd, value_raw goes verbatim
+#       - {id: ops, ruleset: host_contactgroups, value: cg_ops}
+#       - {id: lvl, ruleset: checkgroup_parameters:filesystem,
+#          value_raw: "{'levels': (80.0, 90.0)}"}
+#     bi_config:                             # merged into the pack the site ships
+#       rules: {host: {aggregation_function: {type: worst, count: 1, restrict_state: 2}}}
+#       aggregations: {default_aggregation: {computation_options: {disabled: false}}}
+#
+# -------------------------------------------------------------------- hosts
+#     hosts:
+#       h1:                                  # services, a dump and a walk exclude
+#         attributes: {alias: First, ipaddress: 127.0.0.1, site: v300_r1}
+#         folder: /cmk-up
+#         register_agent: true               # the real agent, needs sudo
+#         transport: inline                  # dump: one rule per folder, not per host
+#         services:
+#           - {name: Load, state: OK, summary: fine}
+#           - {name: Disk, state: CRIT, summary: 98% used, perfdata: "used=98;80;90;0;100"}
+#           - {name: Long, state: WARN, summary: first line, details: "and the rest"}
+#           - {name: Derived, state: P, perfdata: "temp=91;80;90"}    # state from levels
+#           - {name: Old local, state: WARN, cached: {interval: 300, form: line}}
+#           - {name: Heartbeat, state: CRIT, passive: true, freshness: 2}
+#           - {name: Unstable, flap: {interval: 60, policy: random, states: [OK, CRIT]}}
+#                                              # policy: random|cycle
+#       h2: {agent_dump: linux-ps}           # a bare name is looked up in zeug_cmk
+#       h3: {snmp_walk: printer-brother-nc340h}       # tags the host snmp / no-agent
+#       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
+#       h5: {services: [{name: Old, state: WARN, cached: 300}]}
+#                                            # cached: N marks the whole section, so
+#                                            # every service of that host must say it
+#
+# --------------------------------------------------------------- generators
+#     hosts: |                               # a container may be a Python expression
+#       {name: {"services": [{"name": "Load", "state": random_state()}]}
+#        for name in random_host_names(25)}
+#       # also random_host_name, random_alias, random_address, FlappyService(...)
+#
+# ------------------------------------------------------------------- phases
+# phases:                                    # instead of sites:, an ordered list
+#   - name: build
+#     description: what this step sets up
+#     sites: {v300: {hosts: {h1: {services: [{name: Load, state: OK}]}}}}
+#   - name: break
+#     actions: [bi_state]                    # reported at the end of the phase
+#     sites: {v300: {hosts: {h1: {services: [{name: Load, state: CRIT}]}}}}
+"""
+
+
+def init_text(name: str) -> str:
+    """The template, with the file's own name in the usage lines."""
+    header = [
+        SHEBANG,
+        "#",
+        "# a cmk-up scenario: what it declares, it builds - and takes back again",
+        f"#   cmk-up {name}            build it, then undo it",
+        f"#   cmk-up {name} --keep     leave it standing",
+        f"#   cmk-up {name} --verify   read every declared thing back",
+        f"#   cmk-up {name} -n         say what it would do, change nothing",
+    ]
+    return "\n".join(header) + "\n" + INIT_BODY
+
+
+def init_playbook(opts: argparse.Namespace, log: Log) -> int:
+    target: Path = opts.init
+    text = init_text(target.name)
+    log.stop_status()
+    if opts.dry_run:
+        print(text, end="")
+        return EXIT_OK
+    if target.exists():
+        raise PlaybookError(f"--init: {target} exists - name another file or move it away")
+    target.write_text(text, encoding="utf-8")
+    mode = target.stat().st_mode
+    target.chmod(mode | (mode & 0o444) >> 2)  # +x wherever it is readable
+    log.good(f"a playbook to start from in {target}")
+    load_playbook(target, {})  # the live part has to run
+    return EXIT_OK
+
+
+# --------------------------------------------------------------------------- crash
+#
+# A crash report is the same kind of input as a machine: something that exists
+# and has to become a playbook. var/check_mk/crashes/<type>/<uuid>/ holds
+# crash.info and, for check and section crashes, agent_output - and nothing
+# else since the SNMP walk was dropped (5290e73420a). How much of a
+# reproduction that makes depends on the type, so the header always says so
+# rather than letting a bare site look like one.
+
+STATUS_HINT = "click a status item for more info"
+CRASH_URL = "https://crash.checkmk.com/gui/crashreportview/show/{}"
+CRASH_MEMBER_LIMIT = 256 * 1024 * 1024  # one crash file; the archive holds two
+CRASH_FILES = ("crash.info", "agent_output")
+CRASH_DATA_TYPES = ("check", "section")  # the only ones that carry agent output
+CRASH_USER_TYPES = ("gui", "javascript", "rest_api")
+CRASH_TIERS = {
+    1: "a reproduction - the agent data is in the report",
+    2: "no agent data in this report, so the host comes up empty",
+    3: "the site and the user; what the page was looking at is not in a crash report",
+    4: "the version and the exception - this crash type carries no reproducible state",
+}
+
+
+def load_crash(source: Path) -> tuple[dict[str, Any], Path]:
+    """A crash directory, the tarball packed for support, or a bare crash.info."""
+    source = source.expanduser()
+    _readable(source, "--from-crash")
+    if not source.exists():
+        raise PlaybookError(f"--from-crash: no such file or directory: {source}")
+    if source.is_dir():
+        crash_dir = source
+    elif source.name == "crash.info":
+        crash_dir = source.parent
+    elif tarfile.is_tarfile(source):
+        crash_dir = _extract_crash(source)
+    else:
+        raise PlaybookError(
+            f"--from-crash: {source} is neither a crash directory, a crash tarball nor a crash.info"
+        )
+    info_path = crash_dir / "crash.info"
+    if not info_path.is_file():
+        raise PlaybookError(f"--from-crash: no crash.info in {crash_dir}")
+    try:
+        info = json.loads(info_path.read_text(encoding="utf-8", errors="replace"))
+    except ValueError as exc:
+        raise PlaybookError(f"--from-crash: {info_path} is not JSON: {exc}") from exc
+    if not isinstance(info, dict) or "crash_type" not in info:
+        raise PlaybookError(f"--from-crash: {info_path} has no 'crash_type' - not a crash report")
+    return info, crash_dir
+
+
+def _extract_crash(source: Path) -> Path:
+    """Unpack beside the tarball, by basename.
+
+    A crash archive holds two known names and nothing else, so each member is
+    written to target/<basename> after its name is checked - never through
+    extractall, whose member names are chosen by whoever sent the file.
+    """
+    target = source.parent / source.name.split(".tar")[0]
+    found: list[str] = []
+    target.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(source) as tar:
+        for member in tar.getmembers():
+            if member.isdir():
+                continue
+            name = Path(member.name).name
+            if not member.isfile() or name not in CRASH_FILES or len(Path(member.name).parts) > 2:
+                raise PlaybookError(
+                    f"{source}: '{member.name}' is not part of a crash report - a crash "
+                    f"archive holds {' and '.join(sorted(CRASH_FILES))}"
+                )
+            if member.size > CRASH_MEMBER_LIMIT:
+                raise PlaybookError(f"{source}: '{member.name}' is {member.size} bytes")
+            if (content := tar.extractfile(member)) is None:
+                raise PlaybookError(f"{source}: '{member.name}' has no content")
+            (target / name).write_bytes(content.read())
+            found.append(name)
+    if "crash.info" not in found:
+        raise PlaybookError(f"{source}: no crash.info in the archive")
+    return target
+
+
+def _crash_frame(info: dict[str, Any]) -> str:
+    """The innermost traceback frame - where to start reading."""
+    frames = info.get("exc_traceback") or []
+    if not frames or not isinstance(frames[-1], (list, tuple)) or len(frames[-1]) < 3:
+        return ""
+    path, line, func = frames[-1][0], frames[-1][1], frames[-1][2]
+    return f"{path}:{line} in {func}"
+
+
+def playbook_from_crash(
+    info: dict[str, Any], crash_dir: Path
+) -> tuple[dict[str, Any], list[str], list[str]]:
+    """(playbook, header lines, footer lines)."""
+    details = info.get("details") if isinstance(info.get("details"), dict) else {}
+    ident = str(info.get("id") or crash_dir.name)
+    ctype = str(info.get("crash_type") or "?")
+    version = str(info.get("version") or "")
+    edition = str(info.get("edition") or "")
+    short = re.sub(r"[^0-9a-z]", "", ident.lower())[:8] or "unknown"
+    site_name = f"crash_{short}"
+
+    site: dict[str, Any] = {}
+    warnings: list[str] = []
+    footer: list[str] = []
+    if version:
+        site["version"] = version
+    else:
+        warnings.append("no Checkmk version - the site is created on whatever is installed")
+
+    host = str(details.get("host") or details.get("host_name") or "")
+    dump = crash_dir / "agent_output"
+    if ctype in CRASH_DATA_TYPES and host:
+        entry: dict[str, Any] = {}
+        if dump.is_file():
+            entry["agent_dump"] = str(dump)
+            tier = 1
+        else:
+            tier = 2
+            warnings.append(
+                "no agent_output - a GUI-downloaded crash archive does not carry it, "
+                "and an SNMP host never has one; put a dump next to the playbook"
+            )
+        site["hosts"] = {host: entry}
+    elif ctype in CRASH_USER_TYPES:
+        tier = 3
+        if user := str(details.get("username") or ""):
+            roles = details.get("user_roles") or ["admin"]
+            site["users"] = {
+                user: {
+                    "fullname": f"crash {short}",
+                    "password": ENROLL_PASSWORD,
+                    "roles": [str(r) for r in roles] if isinstance(roles, list) else ["admin"],
+                }
+            }
+            warnings.append(f"user '{user}' recreated with role(s) only - its rights are a guess")
+    else:
+        tier = 4
+        warnings.append(f"a '{ctype}' crash records no host and no data to rebuild")
+
+    if params := details.get("params"):
+        footer += [
+            "# The effective check parameters when it crashed. The ruleset is not in the",
+            "# report, so this is left for you to name rather than guessed:",
+            "#",
+            "#     rules:",
+            f"#       - id: {site_name}_params",
+            "#         ruleset: checkgroup_parameters:TODO",
+            f"#         value_raw: {json.dumps(repr(params))}",
+        ]
+    sections = [k for k in details if k == "section" or k.startswith("section_")]
+    if ctype in CRASH_DATA_TYPES and sections:
+        warnings.append(
+            "the parsed sections in the report are post-parse values, not agent lines - "
+            "they are for reading, not for feeding back in"
+        )
+    if info.get("occurrences"):
+        warnings.append(
+            "this crash was merged into an earlier one, so the data above is the first "
+            "occurrence's and may be much older than the report"
+        )
+
+    header = [
+        SHEBANG,
+        "#",
+        f"# cmk-up playbook from crash {ident} ({ctype})",
+        f"# Tier {tier}: {CRASH_TIERS[tier]}.",
+        "#",
+        f"# {info.get('exc_type', '?')}: {' '.join(str(info.get('exc_value', '')).split())}"[:200],
+    ]
+    if frame := _crash_frame(info):
+        header.append(f"#   {frame}")
+    header.append(
+        f"# Checkmk {version or '?'} {edition or '?'}, {info.get('os', '?')}, "
+        f"Python {info.get('python_version', '?')}".rstrip()
+    )
+    if host:
+        where = f"# host '{host}'"
+        if descr := details.get("description"):
+            where += f", service '{descr}'"
+        if plugin := details.get("check_type") or details.get("section_name"):
+            where += f", plugin '{plugin}'"
+        header.append(where)
+    if ctype in CRASH_USER_TYPES and (page := details.get("page") or details.get("url")):
+        query = urllib.parse.urlencode(details.get("vars") or {})
+        header.append(f"# open: /{site_name}/check_mk/{page}.py" + (f"?{query}" if query else ""))
+    header.append(f"# {CRASH_URL.format(ident)}")
+    if warnings:
+        header += ["#", "# Not in this crash report:"]
+        header += [f"#   - {' '.join(w.split())}" for w in warnings]
+
+    data: dict[str, Any] = {}
+    if version:
+        data["versions"] = {version: {"edition": edition} if edition else {}}
+    data["sites"] = {site_name: site}
+    return data, header, footer
+
+
+def from_crash(opts: argparse.Namespace, log: Log) -> int:
+    log.status(f"reading crash report {opts.from_crash}")
+    info, crash_dir = load_crash(opts.from_crash)
+    log.info(f"crash {info.get('id', '?')} ({info.get('crash_type', '?')}) from {crash_dir}")
+    data, header, footer = playbook_from_crash(info, crash_dir)
+    return _write_playbook(opts, log, data, header, footer, "crash report written")
 
 
 # --------------------------------------------------------------------------- tui
@@ -4965,7 +5918,6 @@ DONE_ACTIONS = frozenset(
         "registered",
         "staged",
         "updated",
-        "reused",
         "done",
         "deleted",
         "default restored",
@@ -4974,8 +5926,18 @@ DONE_ACTIONS = frozenset(
         "pushed",
         "connected",
         "ok",
+        "started",
     }
 )
+# nothing was done because it was already so - satisfied, but not by this run
+ALREADY_ACTIONS = frozenset({"skipped", "kept", "reused"})
+LEAF_STYLE = {"todo": "dim", "done": "green", "already": "blue", "failed": "red"}
+LEAF_GLYPH = {
+    "todo": CHECKBOX_TODO,
+    "done": CHECKBOX_DONE,
+    "already": CHECKBOX_DONE,
+    "failed": CHECKBOX_FAILED,
+}
 LEAF_CAP = 200
 LOG_LINES = 10_000
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -5003,7 +5965,7 @@ class TextualUI:
 
     keeps_debug = True
 
-    def __init__(self, app: CheckUpApp) -> None:
+    def __init__(self, app: CmkUpApp) -> None:
         self.app = app
         self.pending: deque[tuple[str, Any]] = deque()
         self.status_text = "starting"
@@ -5012,8 +5974,10 @@ class TextualUI:
         self._abort = False
 
     def _call(self, func: Any, *args: Any) -> None:
-        with suppress(RuntimeError):  # the app is gone (closed while the worker still ran)
+        try:
             self.app.call_from_thread(func, *args)
+        except RuntimeError:
+            pass  # the app is gone (closed while the worker still ran)
 
     def write(self, text: Any, debug: bool = False) -> None:
         self.pending.append(("log", (text, debug)))
@@ -5049,6 +6013,17 @@ class TextualUI:
 
     def deliver_password(self, password: str) -> None:
         self._password.put(password)
+
+    def site_up(self, site: str, version: str, log: Log) -> None:
+        # priming asks through the dialog, which has to block this thread, not the app's
+        log.sudo.prime(log)
+        self.pending.append(("site_up", (site, version, log.sudo.prefix())))
+
+    def site_down(self, site: str) -> None:
+        self.pending.append(("site_down", site))
+
+    def stop_tails(self) -> None:
+        pass  # the app tears its own windows down
 
     def resume(self) -> None:
         self._resume.set()
@@ -5094,19 +6069,37 @@ class PasswordScreen(ModalScreen[str]):
 
 
 @dataclass
+class _SiteWindow:
+    """One site's tab: its tail, its deploy watcher, and what may run in it."""
+
+    site: str
+    version: str
+    prefix: list[str]  # the sudo prefix that was primed when the site came up
+    checkout: Path | None  # where cmk-dev-deploy runs from, if it can from here
+    tail: Tail | None = None
+    watcher: Watcher | None = None
+    busy: bool = False  # one command at a time per site
+
+
+def _already(row: Row) -> bool:
+    """A row that changed nothing because it was already so."""
+    return row.action in ALREADY_ACTIONS or row.note == "already correct"
+
+
+@dataclass
 class _Group:
     """One kind of object in the status view: its node and how far it has got."""
 
     node: TreeNode[Any]
     name: str
     expected: int = 0  # what the forecast said
-    leaves: dict[str, bool] = field(default_factory=dict)  # ident -> ticked
+    leaves: dict[str, str] = field(default_factory=dict)  # ident -> LEAF_STYLE key
     extra: int = 0  # bulk rows and leaves past the cap: counted, not shown
     extra_done: int = 0
 
     @property
     def done(self) -> int:
-        return sum(self.leaves.values()) + self.extra_done
+        return sum(state in ("done", "already") for state in self.leaves.values()) + self.extra_done
 
     @property
     def total(self) -> int:
@@ -5114,19 +6107,23 @@ class _Group:
         return max(self.expected, len(self.leaves) + self.extra)
 
 
-class CheckUpApp(App[None]):
+class CmkUpApp(App[None]):
     CSS = """
     #main { width: 1fr; }
     #side { width: 46; }
     #status-box { height: 1fr; border: round $accent; padding: 0 1; }
     #status-box.paused { border: round $warning; }
     #status-box.finished { border: round $success; }
-    #activity { height: 1; }
+    #activity { width: 1fr; height: auto; max-height: 3; }
     #state { height: 1fr; }
-    #details { height: 9; border: round $accent; padding: 0 1; }
+    #details { height: auto; max-height: 8; margin-top: 1; }
     #keys { height: auto; border: round $accent; padding: 0 1; }
     #filter { display: none; }
     #filter.shown { display: block; }
+    .site-buttons { height: 3; }
+    .site-buttons Button { margin: 0 1; min-width: 12; }
+    .site-buttons .deploy { width: 17; }  /* a label change does not resize a button */
+    .site-log { height: 1fr; }
     """
     BINDINGS = [
         # priority: a focused tree or table would otherwise eat the step key.
@@ -5142,6 +6139,13 @@ class CheckUpApp(App[None]):
         Binding("escape", "clear_filter", "Clear filter", show=False),
         Binding("l", "show_log", "Log"),
         Binding("r", "show_report", "Report"),
+        # capitals: nothing else uses them, and they act on the site window in front
+        Binding("R", "site('restart')", "Restart site", show=False),
+        Binding("A", "site('apache')", "Restart apache", show=False),
+        Binding("C", "site('cmk_r')", "cmk -R", show=False),
+        Binding("S", "site('stop')", "Stop site", show=False),
+        Binding("D", "site('deploy')", "Deploy watcher", show=False),
+        Binding("s", "next_site", "Next site window", show=False),
     ]
     KEYS = (
         ("enter", "next step (between phases)"),
@@ -5151,11 +6155,15 @@ class CheckUpApp(App[None]):
         ("d", "debug lines: {debug}"),
         ("/", "filter the log"),
         ("l / r", "log / report"),
+        ("s", "next site window"),
+        ("R A C S", "site: restart / apache / cmk -R / stop"),
+        ("D", "site: deploy watcher on / off"),
     )
 
-    def __init__(self, opts: argparse.Namespace) -> None:
+    def __init__(self, opts: argparse.Namespace, prepared: Prepared | None = None) -> None:
         super().__init__()
         self.opts = opts
+        self.prepared = prepared
         self.ui = TextualUI(self)
         self.run_log = Log(verbose=opts.verbose, ui=self.ui)
         self.rows: list[Row] = []
@@ -5166,6 +6174,7 @@ class CheckUpApp(App[None]):
         self._cu_groups: dict[tuple[str, str], _Group] = {}
         self._cu_leaf_nodes: dict[tuple[str, str, str], TreeNode[Any]] = {}
         self._cu_rows_of: dict[tuple[str, ...], list[Row]] = {}
+        self._cu_selected: tuple[str, ...] | None = None  # the item the details describe
         self._cu_activity = ""
         self._cu_clock = ""
         self._cu_keys_text = ""
@@ -5175,6 +6184,8 @@ class CheckUpApp(App[None]):
         self._cu_finished = False
         self._cu_spin = 0
         self._cu_started = time.time()
+        self._cu_sites: dict[str, _SiteWindow] = {}
+        self._cu_site_buffer: dict[str, list[Text]] = {}  # lines for a pane not yet mounted
 
     # -- layout -------------------------------------------------------------
 
@@ -5192,12 +6203,12 @@ class CheckUpApp(App[None]):
                 with Vertical(id="status-box"):
                     yield Label("", id="activity")
                     yield Tree("run", id="state")
-                yield Static("", id="details")
+                    yield Static("", id="details")  # what a clicked item did
                 yield Static("", id="keys")
 
     def on_mount(self) -> None:
         target = self.opts.enroll or self.opts.playbook
-        self.title = f"check-up · {target.name if target else ''}"
+        self.title = f"cmk-up [{tool_version()}] · {target.name if target else ''}"
         self._cu_logview = self.query_one("#logview", LockingRichLog)
         self._cu_table = self.query_one("#table", DataTable)
         self._cu_tree = self.query_one("#state", Tree)
@@ -5205,26 +6216,22 @@ class CheckUpApp(App[None]):
         self._cu_details = self.query_one("#details", Static)
         self._cu_keys = self.query_one("#keys", Static)
         self._cu_status_box = self.query_one("#status-box", Vertical)
-        for widget, title in (
-            (self._cu_status_box, "Status"),
-            (self._cu_details, "Details"),
-            (self._cu_keys, "Keys"),
-        ):
-            widget.border_title = title
+        self._cu_status_box.border_title = "Status"
+        self._cu_keys.border_title = "Keys"
         self._cu_logview.max_lines = LOG_LINES
         self._cu_table.add_columns("phase", "site", "kind", "ident", "action", "note")
         self._cu_tree.show_root = False
         self._cu_tree.guide_depth = 2  # the default of 4 eats a third of the pane
-        self._cu_details.update(Text("select a box for what it did", style="dim"))
+        self._cu_details.update(Text(STATUS_HINT, style="dim"))  # until something is clicked
         self._cu_render_keys()
         self._cu_refresh_activity()
         self.set_interval(0.1, self._cu_pump)
         self.set_interval(0.125, self._cu_spin_tick)
-        self.run_worker(self._cu_run, thread=True, exit_on_error=False, name="check-up")
+        self.run_worker(self._cu_run, thread=True, exit_on_error=False, name="cmk-up")
 
     def _cu_run(self) -> None:
         try:
-            code = _execute(self.opts, self.run_log, report=False)[0]
+            code = _execute(self.opts, self.run_log, report=False, prepared=self.prepared)[0]
         except KeyboardInterrupt:
             code = 130
         except Exception as exc:  # the worker must not die silently
@@ -5238,6 +6245,7 @@ class CheckUpApp(App[None]):
         self._cu_finished = True
         self.run_log.sudo.stop()
         if self._cu_leaving or not self.opts.pause:
+            self._cu_teardown()
             self.exit(return_code=code)
             return
         self.ui.status_text = f"finished with exit code {code} - Ctrl-Q to leave"
@@ -5262,6 +6270,12 @@ class CheckUpApp(App[None]):
                         self._cu_add_row(payload)
                     elif kind == "plan":
                         self._cu_apply_plan(payload)
+                    elif kind == "site_up":
+                        self._cu_site_up(*payload)
+                    elif kind == "site_down":
+                        self._cu_site_down(payload)
+                    elif kind == "tail":
+                        self._cu_tail_line(*payload)
         self._cu_refresh_activity()
 
     def _cu_spin_tick(self) -> None:
@@ -5275,7 +6289,7 @@ class CheckUpApp(App[None]):
         line = f"{glyph} {self.ui.status_text}"
         if line != self._cu_activity:  # only a change is worth a repaint
             self._cu_activity = line
-            self._cu_activity_label.update(Text(line, no_wrap=True, overflow="ellipsis"))
+            self._cu_activity_label.update(Text(line, overflow="ellipsis"))
         elapsed = int(time.time() - self._cu_started)
         clock = f"{elapsed // 60:02d}:{elapsed % 60:02d}"
         if clock != self._cu_clock:
@@ -5307,6 +6321,8 @@ class CheckUpApp(App[None]):
         self.rows.append(row)
         self._cu_table.add_row(row.phase, row.site, row.kind, row.ident, row.action, row.note)
         self._cu_place(row)
+        if (sel := self._cu_selected) and self._cu_key(row)[: len(sel)] == sel:
+            self._cu_show_details()  # the clicked item moved on: so do its details
 
     # -- the status view ----------------------------------------------------
 
@@ -5345,7 +6361,7 @@ class CheckUpApp(App[None]):
         node.allow_expand = False
         self._cu_leaf_nodes[key] = node
         self._cu_rows_of[key] = []
-        group.leaves[key[2]] = False
+        group.leaves[key[2]] = "todo"
         return node
 
     def _cu_apply_plan(self, items: list[tuple[tuple[str, ...], int]]) -> None:
@@ -5364,46 +6380,46 @@ class CheckUpApp(App[None]):
         group = self._cu_group(key[0], key[1])
         self._cu_rows_of[(key[0], key[1])].append(row)
         first = row.ident.split()[0] if row.ident.split() else ""
+        satisfied = row.action in DONE_ACTIONS or _already(row)
         if row.note == "bulk":  # "100 new", "3 existing": a counter, not a box
             amount = int(first) if first.isdigit() else 1
             group.extra += amount
-            group.extra_done += amount if row.action in DONE_ACTIONS else 0
+            group.extra_done += amount if satisfied else 0
             self._cu_relabel(group)
             return
         node = self._cu_leaf(key, group)
         if node is None:  # past the cap: the counter still moves
             group.extra += 1
-            group.extra_done += 1 if row.action in DONE_ACTIONS else 0
+            group.extra_done += 1 if satisfied else 0
             self._cu_relabel(group)
             return
         self._cu_rows_of[key].append(row)
-        done = self._cu_is_done(row, group.leaves.get(key[2], False))
-        group.leaves[key[2]] = done
-        node.set_label(self._cu_leaf_label(row, done))
+        state = self._cu_state(row, group.leaves.get(key[2], "todo"))
+        group.leaves[key[2]] = state
+        node.set_label(self._cu_leaf_label(row, state))
         self._cu_relabel(group)
 
     @staticmethod
-    def _cu_is_done(row: Row, was_done: bool) -> bool:
-        if row.action == "removed":
-            return False  # the undo, unrolling what the run created
-        if row.action in DONE_ACTIONS:
-            return True
+    def _cu_state(row: Row, was: str) -> str:
+        """todo, done, already or failed - what one more row makes of a box."""
+        if row.action in ("removed", "stopped"):
+            return "todo"  # the undo, unrolling what the run created or started
         if row.action == "failed":
-            return False
-        return was_done  # skipped, kept: leave the box as it was
+            return "failed"
+        if row.action in DONE_ACTIONS:
+            return "done"
+        if _already(row):
+            return "already"  # it was there before us: satisfied, but not ours
+        return was
 
     @staticmethod
-    def _cu_leaf_label(row: Row, done: bool) -> Text:
+    def _cu_leaf_label(row: Row, state: str) -> Text:
         if row.kind == "verify":
             glyph, style = ("✓", "green") if row.action == "ok" else ("✗", "red")
-        elif row.action == "failed":
-            glyph, style = CHECKBOX_FAILED, "red"
-        elif done:
-            glyph, style = CHECKBOX_DONE, "green"
         else:
-            glyph, style = CHECKBOX_TODO, "dim"
+            glyph, style = LEAF_GLYPH[state], LEAF_STYLE[state]
         label = Text(f"{glyph} {row.ident}", style=style)
-        if row.note and row.action in ("failed", "skipped", "kept"):
+        if row.note and row.action in ("failed", "skipped", "kept", "reused"):
             label.append(f"  {row.note}", style="dim")
         return label
 
@@ -5413,13 +6429,18 @@ class CheckUpApp(App[None]):
         group.node.set_label(Text(f"{group.name} {done}/{total}", style=style))
 
     def on_tree_node_selected(self, event: Tree.NodeSelected[Any]) -> None:
-        key = event.node.data
+        self._cu_selected = event.node.data
+        self._cu_show_details()
+
+    def _cu_show_details(self) -> None:
+        key = self._cu_selected
         rows = self._cu_rows_of.get(key, []) if key else []
         body = Text(" / ".join(key) if key else "run", style="bold")
         if not rows:
             body.append("\nnothing recorded yet", style="dim")
         for row in rows[-6:]:
             style = "green" if row.action in DONE_ACTIONS else ""
+            style = "blue" if _already(row) else style
             style = "red" if row.action == "failed" else style
             body.append(f"\n{row.action}", style=style)
             if key and row.ident != key[-1]:
@@ -5463,6 +6484,244 @@ class CheckUpApp(App[None]):
         self._cu_pump()
         self.push_screen(PasswordScreen(attempt), callback=self.ui.deliver_password)
 
+    # -- site windows --------------------------------------------------------
+
+    def _cu_sink(self, site: str) -> Sink:
+        """Where a site's tail and its commands write: the pump, like everything else."""
+        return lambda source, line: self.ui.pending.append(("tail", (site, source, line)))
+
+    def _cu_site_up(self, site: str, version: str, prefix: list[str]) -> None:
+        if (window := self._cu_sites.get(site)) is not None:
+            if window.tail is None or not window.tail.alive():  # back after a stop
+                window.tail = Tail(site, window.prefix, self._cu_sink(site))
+                self._cu_pane_title(site, up=True)
+            return
+        checkout = deploy_checkout(version)
+        buttons = [Button(label, id=f"btn-{site}-{act}") for act, label in SITE_ACTIONS]
+        if checkout is not None:
+            buttons.append(
+                Button("deploy", id=f"btn-{site}-deploy", variant="primary", classes="deploy")
+            )
+        pane = TabPane(
+            site,
+            Vertical(
+                Horizontal(*buttons, classes="site-buttons"),
+                LockingRichLog(
+                    id=f"site-log-{site}",
+                    classes="site-log",
+                    highlight=False,
+                    markup=False,
+                    wrap=True,
+                ),
+            ),
+            id=f"site-{site}",
+        )
+        self.query_one("#tabs", TabbedContent).add_pane(pane)
+        self._cu_sites[site] = _SiteWindow(
+            site, version, list(prefix), checkout, Tail(site, prefix, self._cu_sink(site))
+        )
+        self._cu_sink(site)("log", f"tailing {', '.join(SITE_LOGS)} - clutter dropped")
+
+    def _cu_site_down(self, site: str) -> None:
+        if (window := self._cu_sites.get(site)) is None:
+            return
+        if window.watcher is not None:
+            window.watcher.stop()
+            window.watcher = None
+            self._cu_deploy_label(site, running=False)
+        if window.tail is not None:
+            window.tail.stop()
+            window.tail = None
+        self._cu_pane_title(site, up=False)
+
+    def _cu_pane_title(self, site: str, up: bool) -> None:
+        with suppress(Exception):
+            self.query_one("#tabs", TabbedContent).get_tab(f"site-{site}").label = (
+                Text(site) if up else Text(f"{site} (down)", style="dim")
+            )
+
+    def _cu_tail_line(self, site: str, source: str, line: str) -> None:
+        if source == "deploy" and line.startswith(WATCHER_ENDED):  # on its own or stopped
+            if (window := self._cu_sites.get(site)) is not None:
+                window.watcher = None
+            self._cu_deploy_label(site, running=False)
+        style = {"cmd": "bold", "deploy": "magenta", "error": "red"}.get(source, "cyan")
+        text = self.run_log._stamp() + Text(f"{source}> ", style=style) + clean_line(line)
+        try:
+            view = self.query_one(f"#site-log-{site}", LockingRichLog)
+        except NoMatches:  # add_pane has not mounted it yet
+            self._cu_site_buffer.setdefault(site, []).append(text)
+            return
+        for waiting in self._cu_site_buffer.pop(site, []):
+            view.write(waiting)
+        view.write(text)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if (bid := event.button.id) and bid.startswith("btn-"):
+            _, site, action = bid.split("-", 2)  # a site name has no dash in it
+            self._cu_site_action(site, action)
+
+    def _cu_site_action(self, site: str, action: str) -> None:
+        if (window := self._cu_sites.get(site)) is None:
+            return
+        if action == "deploy":
+            self._cu_toggle_deploy(window)
+            return
+        if window.busy:
+            self.notify(f"{site}: still busy", severity="warning")
+            return
+        tail = {
+            "restart": ["omd", "restart", site],
+            "apache": ["omd", "restart", site, "apache"],
+            "cmk_r": ["su", "-", site, "-c", "cmk -R"],
+            "stop": ["omd", "stop", site],
+        }[action]
+        cmd = [*window.prefix, *tail]
+        window.busy = True
+        self._cu_set_buttons(site, disabled=True)
+        sink = self._cu_sink(site)
+        sink("cmd", "$ " + " ".join(shlex.quote(part) for part in tail))
+
+        def work() -> None:
+            try:
+                run_logged(
+                    cmd,
+                    "site",
+                    self.run_log,
+                    f"{site}: {' '.join(tail)}",
+                    sink=lambda line, err: sink("error" if err else "cmd", line),
+                )
+            except (CmkUpError, KeyboardInterrupt) as exc:
+                sink("error", f"! {exc}")
+            self.ui._call(self._cu_site_done, site, action)
+
+        self.run_worker(work, thread=True, exit_on_error=False, name=f"{site} {action}")
+
+    def _cu_site_done(self, site: str, action: str) -> None:
+        if (window := self._cu_sites.get(site)) is None:
+            return
+        window.busy = False
+        self._cu_set_buttons(site, disabled=False)
+        if action == "stop":
+            self._cu_site_down(site)
+        elif window.tail is None or not window.tail.alive():  # a restart brought it back
+            window.tail = Tail(site, window.prefix, self._cu_sink(site))
+            self._cu_pane_title(site, up=True)
+
+    def _cu_set_buttons(self, site: str, disabled: bool) -> None:
+        for button in self.query(f"#site-{site} Button").results(Button):
+            if not (button.id or "").endswith("-deploy"):  # the watcher toggles on its own
+                button.disabled = disabled
+
+    def _cu_toggle_deploy(self, window: _SiteWindow) -> None:
+        sink = self._cu_sink(window.site)
+        if window.watcher is not None and window.watcher.alive():
+            window.watcher.stop()
+            window.watcher = None
+            self._cu_deploy_label(window.site, running=False)
+            return
+        if window.checkout is None:
+            self.notify(f"{window.site}: not deployable from here", severity="warning")
+            return
+        if window.busy:
+            self.notify(f"{window.site}: still busy", severity="warning")
+            return
+        window.busy = True
+        self._cu_set_buttons(window.site, disabled=True)
+
+        def work() -> None:
+            try:
+                ready = deploy_ready(window.site) or self._cu_deploy_setup(window, sink)
+            except (CmkUpError, KeyboardInterrupt) as exc:
+                sink("error", f"! {exc}")
+                ready = False
+            self.ui._call(self._cu_deploy_go, window.site, ready)
+
+        self.run_worker(work, thread=True, exit_on_error=False, name=f"{window.site} deploy")
+
+    def _cu_deploy_setup(self, window: _SiteWindow, sink: Sink) -> bool:
+        """Be the administrator cmk-dev-deploy asks for: it has no terminal, we have root.
+
+        Its sudo cannot borrow our timestamp, so without its sudoers rule and
+        its directory it gives up. Pressing deploy is the consent its own
+        [y/N] would have asked for; the script is its own, shown before it runs.
+        """
+        assert window.checkout is not None
+        script = deploy_setup_script(window.checkout, window.site)
+        sink("deploy", "cmk-dev-deploy needs this once, as root - cmk-up runs it:")
+        for text in script.splitlines():
+            sink("deploy", f"    {text}")
+        run_logged(
+            [*window.prefix, "bash", "-s"],
+            "deploy",
+            self.run_log,
+            f"{window.site}: setting up cmk-dev-deploy",
+            feed=script,
+            sink=lambda text, err: sink("error" if err else "deploy", text),
+        )
+        if match := re.search(r"/etc/sudoers\.d/\S+", script):
+            self.run_log.sudoers_installed[window.site] = match.group()
+            self.run_log.row(
+                Row(
+                    "main",
+                    window.site,
+                    "sudoers rule",
+                    match.group(),
+                    "installed",
+                    "for cmk-dev-deploy; removed with the site",
+                )
+            )
+        if not deploy_ready(window.site):
+            sink("error", "! still not enough for cmk-dev-deploy - see above")
+            return False
+        return True
+
+    def _cu_deploy_go(self, site: str, ready: bool) -> None:
+        if (window := self._cu_sites.get(site)) is None:
+            return
+        window.busy = False
+        self._cu_set_buttons(site, disabled=False)
+        if not ready or window.checkout is None or window.tail is None:
+            return  # said why in the pane - or the site went down meanwhile
+        launcher = window.checkout / "scripts" / "cmk-dev-deploy.py"
+        sink = self._cu_sink(site)
+        sink("deploy", f"$ {launcher} --watch --site {site}")
+        window.watcher = Watcher(window.checkout, site, sink)
+        self._cu_deploy_label(site, running=True)
+
+    def _cu_deploy_label(self, site: str, running: bool) -> None:
+        with suppress(NoMatches):
+            button = self.query_one(f"#btn-{site}-deploy", Button)
+            button.label = "stop deploy" if running else "deploy"
+            button.variant = "warning" if running else "primary"
+
+    def _cu_teardown(self) -> None:
+        """Nothing outlives the app: every tail, every watcher."""
+        for window in self._cu_sites.values():
+            if window.watcher is not None:
+                window.watcher.stop()
+            if window.tail is not None:
+                window.tail.stop()
+
+    def on_unmount(self) -> None:
+        self._cu_teardown()
+
+    def action_site(self, action: str) -> None:
+        """A capital key: the command for the site whose window is in front."""
+        active = self.query_one("#tabs", TabbedContent).active or ""
+        if not active.startswith("site-"):
+            self.notify("no site window in front - s brings one up", severity="warning")
+            return
+        self._cu_site_action(active[len("site-") :], action)
+
+    def action_next_site(self) -> None:
+        ids = [f"site-{site}" for site in self._cu_sites]
+        if not ids:
+            self.notify("no site is up yet")
+            return
+        tabs = self.query_one("#tabs", TabbedContent)
+        tabs.active = ids[(ids.index(tabs.active) + 1) % len(ids)] if tabs.active in ids else ids[0]
+
     # -- actions ------------------------------------------------------------
 
     def action_next_step(self) -> None:
@@ -5488,6 +6747,7 @@ class CheckUpApp(App[None]):
         self._cu_leaving = True
         self._cu_render_keys()
         if self._cu_finished:
+            self._cu_teardown()
             self.exit(return_code=self.exit_code or 0)
         elif self._cu_final_pause:
             self.ui.status_text = "keeping everything" if keep else "undoing"
@@ -5548,7 +6808,7 @@ class CheckUpApp(App[None]):
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="cmk_check_up.py",
+        prog="cmk-up",
         description=(
             "Apply a Checkmk playbook to local OMD sites, installing versions and "
             "creating sites where the playbook needs them. What a run created is "
@@ -5562,6 +6822,38 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         metavar="FILE",
         help="instead of applying a playbook, write this machine's current setup as one to "
         "FILE (honours --only-site, --user, --secret, --all and -n, which prints instead)",
+    )
+    parser.add_argument(
+        "--rm",
+        choices=RM_TARGETS,
+        metavar="|".join(RM_TARGETS),
+        help="remove every site on this machine ('sites'), or every site, every version "
+        "and the tree they live in ('all'). Without a playbook that is the whole run; "
+        "with one it happens first",
+    )
+    parser.add_argument(
+        "--hauweg",
+        action="store_const",
+        const="all",
+        dest="rm",
+        help="alias for --rm=all",
+    )
+    parser.add_argument(
+        "--init",
+        type=Path,
+        nargs="?",
+        const=Path("scenario.yaml"),
+        metavar="FILE",
+        help="write a playbook to start from (default: %(const)s): a runnable minimal "
+        "one with the rest of the schema below it, commented out",
+    )
+    parser.add_argument(
+        "--from-crash",
+        type=Path,
+        metavar="SOURCE",
+        help="with --enroll: build the playbook from a Checkmk crash report instead of "
+        "from this machine. SOURCE is a crash directory, the tarball packed for support, "
+        "or a crash.info",
     )
     parser.add_argument(
         "--all",
@@ -5637,6 +6929,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             help=f"{text} [{'on' if default else 'off'}]",
         )
     opts = parser.parse_args(argv)
+    # what the command line actually said, before the config file fills the gaps
+    opts.from_cli = {
+        name for name in (*BOOL_FLAGS, *CONFIG_STRINGS) if getattr(opts, name) is not None
+    }
     apply_config(opts, read_config(opts.config, parser.error))
     return opts
 
@@ -5670,15 +6966,19 @@ def read_config(path: Path | None, fail: Any) -> dict[str, Any]:
 
 
 def apply_config(opts: argparse.Namespace, config: dict[str, Any]) -> None:
-    """Command line beats config file beats built-in default."""
+    """Command line beats playbook beats config file beats built-in."""
     global DUMP_ROOT
+    CONFIG_DEFAULTS.clear()
+    CONFIG_DEFAULTS.update({k: v for k, v in config.items() if k in DEFAULTS})
     for name, (default, _) in BOOL_FLAGS.items():
         if getattr(opts, name) is None:
             setattr(opts, name, bool(config.get(name, default)))
     for name in CONFIG_STRINGS:
-        # on_conflict and dump_root have no built-in: None means "work it out"
+        # on_conflict and dump_root have no built-in default and must stay None:
+        # on_conflict None is "whatever the playbook says", and DEFAULTS["on_conflict"]
+        # is the fallback for a playbook that says nothing, not a command-line default
         if getattr(opts, name) is None:
-            setattr(opts, name, config.get(name, DEFAULTS.get(name)))
+            setattr(opts, name, config.get(name, None if name in NO_BUILTIN else DEFAULTS[name]))
     DUMP_ROOT = Path(opts.dump_root).expanduser() if opts.dump_root else None
 
 
@@ -5821,6 +7121,22 @@ def print_outcome(opts: argparse.Namespace, setup: Setup, exit_code: int | None,
     log.box(Panel(body, title=title, border_style="green" if ok else "red", expand=False))
 
 
+def print_machine() -> None:
+    """The last word: what the machine has now, as `ls` shows it."""
+    sys.stdout.flush()
+    proc = subprocess.run(
+        ["ls", str(OMD_VERSIONS), str(OMD_SITES)], capture_output=True, text=True, check=False
+    )
+    print("\n== what is left on this machine")
+    if listing := proc.stdout.rstrip():
+        print(listing)
+    else:
+        print("nothing - there is no /omd")
+    for line in proc.stderr.splitlines():
+        if "No such file" in line:
+            print(line.split(":")[1].strip() + ": none", file=sys.stdout)
+
+
 def run_stages(
     phases: list[Phase], playbook: Playbook, setup: Setup, rows: list[Row], failures: list[str]
 ) -> None:
@@ -5864,7 +7180,7 @@ def run_stages(
             setup.runners[spec.name] = runner
             try:
                 failures.extend(runner.run())
-            except CheckUpError:
+            except CmkUpError:
                 if done:
                     log.info(f"already applied: {', '.join(done)}")
                 raise
@@ -5894,21 +7210,49 @@ def main(argv: list[str] | None = None) -> int:
 
 def _cli(argv: list[str]) -> int:
     opts = parse_args(argv)
-    if opts.enroll is not None and opts.playbook is not None:
-        Log().error("--enroll takes no playbook - it writes one")
+    writing = opts.enroll if opts.enroll is not None else opts.init
+    if writing is not None and opts.playbook is not None:
+        Log().error("--enroll and --init take no playbook - they write one")
         return EXIT_PLAYBOOK
-    if opts.enroll is None and opts.playbook is None:
-        Log().error("a playbook is required (or --enroll FILE to write one)")
+    if opts.rm is not None and writing is not None:
+        Log().error("--rm takes the machine apart; --enroll and --init write a file - pick one")
+        return EXIT_PLAYBOOK
+    if opts.enroll is not None and opts.init is not None:
+        Log().error("--enroll reads this machine, --init writes a blank one - pick one")
+        return EXIT_PLAYBOOK
+    if writing is None and opts.rm is None and opts.playbook is None:
+        Log().error("a playbook is required (--init FILE writes one to start from)")
+        return EXIT_PLAYBOOK
+    if opts.from_crash is not None and opts.enroll is None:
+        Log().error("--from-crash writes a playbook - say where with --enroll FILE")
         return EXIT_PLAYBOOK
 
-    # what writes to stdout for a pipe cannot happen inside a full screen
-    plain_only = opts.list_phases or (opts.enroll is not None and opts.dry_run)
+    # a full screen is for a run; writing a playbook is not one, and --list-phases
+    # writes to stdout for a pipe
+    plain_only = (
+        opts.list_phases
+        or opts.enroll is not None
+        or opts.init is not None
+        or (opts.rm is not None and opts.playbook is None)  # a wipe is not a run to watch
+    )
     on_terminal = sys.stdin.isatty() and sys.stdout.isatty()
     if opts.tui and on_terminal and not plain_only:
-        app = CheckUpApp(opts)
+        # what can be wrong with the playbook is found here, on the terminal,
+        # not inside a screen that closes over its own error message
+        early = Log(verbose=opts.verbose)
+        try:
+            prepared = prepare(opts, early)
+        except CmkUpError as exc:
+            early.stop_status()
+            early.error(str(exc))
+            return exc.exit_code
+        finally:
+            early.stop_status()
+        app = CmkUpApp(opts, prepared)
         app.run()
         if app.rows:
             print_report(app.rows, Log(verbose=False))
+        print_machine()
         return app.exit_code if app.exit_code is not None else (app.return_code or 0)
 
     log = Log(verbose=opts.verbose)
@@ -5920,50 +7264,42 @@ def _cli(argv: list[str]) -> int:
         log.stop_status()
 
 
-def _execute(opts: argparse.Namespace, log: Log, report: bool) -> tuple[int, list[Row]]:
-    """The run after argument checks; shared by the console and the TUI."""
-    if opts.enroll is not None:
-        try:
-            return enroll(opts, log), []
-        except CheckUpError as exc:
-            log.error(str(exc))
-            return exc.exit_code, []
-        finally:
-            log.sudo.stop()
+@dataclass
+class Prepared:
+    """What a run knows before it touches anything - and what can fail early."""
 
+    playbook: Playbook
+    phases: list[Phase]
+    specs: dict[str, SiteSpec]
+    inventory: Inventory | None = None  # None: --rm goes first, so look later
+    plan: SetupPlan | None = None
+
+
+def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
+    """Load, filter and plan; raise on anything wrong. Nothing here needs sudo.
+
+    Called before the full screen comes up, so a broken playbook is a line on
+    the terminal and not a red line inside an app that closes over it. With
+    --rm the plan is built later, against the machine the cleanup leaves.
+    """
     overrides: dict[str, Any] = {}
-    if opts.on_conflict:
+    # only the command line overrides a playbook; the config file is a layer below it
+    if opts.on_conflict and "on_conflict" in getattr(opts, "from_cli", {"on_conflict"}):
         overrides["on_conflict"] = opts.on_conflict
     if opts.seed is not None:
         overrides["seed"] = opts.seed
-
-    try:
-        playbook = load_playbook(opts.playbook, overrides)
-    except CheckUpError as exc:
-        log.error(str(exc))
-        return exc.exit_code, []
+    playbook = load_playbook(opts.playbook, overrides)
     phases = playbook.phases
-
-    if opts.list_phases:
-        for phase in phases:
-            sites = ", ".join(spec.name for spec in phase.specs)
-            print(f"{phase.name}\t{sites}\t{phase.description}")
-        return EXIT_OK, []
 
     if opts.phase:
         wanted = set(opts.phase)
-        unknown = wanted - {phase.name for phase in phases}
-        if unknown:
-            log.error(f"--phase: not in the playbook: {', '.join(sorted(unknown))}")
-            return EXIT_PLAYBOOK, []
+        if unknown := wanted - {phase.name for phase in phases}:
+            raise PlaybookError(f"--phase: not in the playbook: {', '.join(sorted(unknown))}")
         phases = [phase for phase in phases if phase.name in wanted]
-
     if opts.only_site:
         known = {spec.name for phase in phases for spec in phase.specs}
-        unknown = set(opts.only_site) - known
-        if unknown:
-            log.error(f"--only-site: not in the playbook: {', '.join(sorted(unknown))}")
-            return EXIT_PLAYBOOK, []
+        if unknown := set(opts.only_site) - known:
+            raise PlaybookError(f"--only-site: not in the playbook: {', '.join(sorted(unknown))}")
 
     # one spec per site name (the first phase's) decides version and creation
     specs: dict[str, SiteSpec] = {}
@@ -5972,28 +7308,95 @@ def _execute(opts: argparse.Namespace, log: Log, report: bool) -> tuple[int, lis
             if not opts.only_site or spec.name in set(opts.only_site):
                 specs.setdefault(spec.name, spec)
 
-    rows: list[Row] = []
+    prepared = Prepared(playbook, phases, specs)
+    if opts.rm is None and not opts.list_phases:
+        _plan(prepared, opts, log)
+    return prepared
+
+
+def _plan(prepared: Prepared, opts: argparse.Namespace, log: Log) -> None:
+    log.status("discovering installed versions and sites")
+    try:
+        prepared.inventory = Inventory.discover()
+        prepared.plan = SetupPlan.build(
+            prepared.playbook.versions, list(prepared.specs.values()), prepared.inventory
+        )
+    finally:
+        log.stop_status()
+
+
+def _execute(
+    opts: argparse.Namespace, log: Log, report: bool, prepared: Prepared | None = None
+) -> tuple[int, list[Row]]:
+    """The run after argument checks; shared by the console and the TUI.
+
+    `prepared` is what _cli worked out before the screen came up; the console
+    path passes nothing and prepares here.
+    """
+    if opts.init is not None:
+        try:
+            return init_playbook(opts, log), []
+        except CmkUpError as exc:
+            log.error(str(exc))
+            return exc.exit_code, []
+    if opts.enroll is not None:
+        try:
+            return (from_crash if opts.from_crash else enroll)(opts, log), []
+        except CmkUpError as exc:
+            log.error(str(exc))
+            return exc.exit_code, []
+        finally:
+            log.sudo.stop()
+
+    rows: list[Row] = []  # the cleanup writes into the same report the run does
+    if opts.rm is not None:
+        try:
+            code = remove_machine(opts, log, rows)
+        except CmkUpError as exc:
+            log.error(str(exc))
+            code = exc.exit_code
+        finally:
+            log.stop_status()
+            log.sudo.stop()
+        if opts.playbook is None or code != EXIT_OK:
+            if report:
+                print_report(rows, log)
+                print_machine()
+            return code, rows
+
+    if isinstance(log.ui, PlainUI):
+        log.ui.tail_logs = bool(getattr(opts, "logs", False))
+    try:
+        if prepared is None:
+            prepared = prepare(opts, log)
+        if opts.list_phases:  # a listing needs no plan, and no omd on the box
+            for phase in prepared.phases:
+                sites = ", ".join(spec.name for spec in phase.specs)
+                print(f"{phase.name}\t{sites}\t{phase.description}")
+            return EXIT_OK, []
+        if prepared.plan is None:  # --rm went first; the plan waits for what is left
+            _plan(prepared, opts, log)
+    except CmkUpError as exc:
+        log.error(str(exc))
+        return exc.exit_code, rows
+    playbook, phases = prepared.playbook, prepared.phases
+    inventory, plan = prepared.inventory, prepared.plan
+    assert inventory is not None and plan is not None
+
     failures: list[str] = []
     exit_code = EXIT_OK
-    try:
-        log.status("discovering installed versions and sites")
-        inventory = Inventory.discover()
-        plan = SetupPlan.build(playbook.versions, list(specs.values()), inventory)
-    except CheckUpError as exc:
-        log.stop_status()
-        log.error(str(exc))
-        return exc.exit_code, []
     log.planned(planned_items(phases, plan, opts))
 
     try:
         with Setup(plan, inventory, log, opts, rows) as setup:
             try:
                 run_stages(phases, playbook, setup, rows, failures)
-            except CheckUpError as exc:
+            except CmkUpError as exc:
                 log.error(str(exc))
                 exit_code = exc.exit_code
     finally:
         log.stop_status()
+        log.ui.stop_tails()
         log.sudo.stop()
 
     if report:
@@ -6014,6 +7417,7 @@ def _execute(opts: argparse.Namespace, log: Log, report: bool) -> tuple[int, lis
 
     if report:
         print_outcome(opts, setup, exit_code, log)
+        print_machine()
     return exit_code, rows
 
 

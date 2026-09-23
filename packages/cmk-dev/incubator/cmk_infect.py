@@ -22,7 +22,7 @@ import subprocess
 import sys
 from argparse import ArgumentParser
 from argparse import Namespace as Args
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
@@ -129,6 +129,7 @@ PATH_MAPPINGS: Mapping[str, Mapping[str, Mapping[str, Sequence[str]]]] = {
             ],
             "share/check_mk/agents/plugins": [
                 "non-free/cmk-update-agent",
+                "agents/plugins",
             ],
             "share/check_mk/checks": [
                 "cmk/base/legacy_checks",
@@ -142,6 +143,12 @@ PATH_MAPPINGS: Mapping[str, Mapping[str, Mapping[str, Sequence[str]]]] = {
                 "cmk/gui/plugins",
                 "cmk/plugins",
             ],
+            "local/lib/python3/cmk/bi": [
+                "cmk/bi",
+            ],
+            "local/lib/python3/cmk/gui/bi": [
+                "cmk/gui/bi",
+            ],
         },
     },
 }
@@ -149,7 +156,7 @@ EXCLUDE_TOPLEVEL = (
     ".claude",
     ".github",
     ".ide",
-    "agents",
+    # "agents",
     "bazel",
     "bin",
     "buildscripts",
@@ -249,7 +256,6 @@ def infect(cli_args: Args) -> None:
     the provided site"""
     checkout_root, deploy_root, path_mapping, deploy_target_commit_id = runtime_config(cli_args)
     changed_files = modified_files(deploy_target_commit_id)
-    supplied_paths = set(cli_args.include or ())
     if not have_permissions(deploy_root):
         rich_print(
             f"[bold red]You do not have permissions to even read [{STYLE_PATH}]{deploy_root}[/][/]"
@@ -257,8 +263,8 @@ def infect(cli_args: Args) -> None:
         grant_permissions(deploy_root)
 
     rich_print("Following files have modifications:")
-    for path, modification in sorted(changed_files.items()):
-        if reason := skip_reason(path, supplied_paths, cli_args.exclude):
+    for path, modification, reason in deploy_candidates(cli_args, checkout_root, changed_files):
+        if reason:
             rich_print(f"  - [{STYLE_SKIPPED}]{modification} {path}[/] ({reason})")
             continue
 
@@ -317,7 +323,7 @@ def infect_path(
     copy_mode: bool,
 ) -> None:
     """Hardlink (or copy) a single changed file into the deploy target"""
-    assert any(m in modification for m in "adm")
+    assert any(m in modification for m in "admp")
 
     if "d" in modification:
         if not target.exists():
@@ -413,6 +419,36 @@ def current_ancestor() -> str:
         (int(cmd_run(f"git rev-list --max-count=1000 --count HEAD...origin/{b}")[0]), b)
         for b in ("master", "2.5.0", "2.4.0", "2.3.0", "2.2.0")
     )[0][1]
+
+
+def deploy_candidates(
+    cli_args: Args, checkout_root: Path, changed_files: Mapping[Path, str]
+) -> Sequence[tuple[Path, str, str]]:
+    """Return sorted (path, modification, skip-reason) triples, expanded by package companions
+    in --mkp mode"""
+    supplied_paths = set(cli_args.include or ())
+    candidates = {
+        path: (modification, skip_reason(path, supplied_paths, cli_args.exclude))
+        for path, modification in changed_files.items()
+    }
+    if cli_args.mkp:
+        deployed = [path for path, (_, reason) in candidates.items() if not reason]
+        for path in package_companions(checkout_root, deployed):
+            # companions bypass --include, but not the structural excludes
+            modification = candidates.get(path, ("p", ""))[0]
+            candidates[path] = (modification, skip_reason(path, set(), cli_args.exclude))
+    return sorted((path, mod, reason) for path, (mod, reason) in candidates.items())
+
+
+def package_companions(checkout_root: Path, paths: Iterable[Path]) -> Iterator[Path]:
+    """Yield all tracked files inside package directories (those containing an __init__.py)
+    holding one of @paths, including subdirectories"""
+    roots = {p.parent for p in paths if (checkout_root / p.parent / "__init__.py").is_file()}
+    return (
+        path
+        for path in map(Path, cmd_run("git ls-files"))
+        if any(path.is_relative_to(root) for root in roots)
+    )
 
 
 def modified_files(reference_branch: str) -> Mapping[Path, str]:

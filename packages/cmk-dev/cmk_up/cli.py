@@ -22,15 +22,22 @@ A container-valued key may hold a Python expression instead of a literal - see
 multi-host-scenario.yaml for the positions, the namespace and the seeding, and
 flapping-services.yaml for services whose state moves at runtime.
 
-A run prints what it does. With --tui it shows in a full-screen UI instead:
-the log beside a status view that lists everything the run is about to do and
-ticks it off (unticking again as the undo unrolls it), a report, a details
-box, and one sudo password asked once and kept alive.
+On a terminal a run shows in a full-screen UI: the log beside a status view
+that lists everything the run is about to do and ticks it off (unticking again
+as the undo unrolls it), a report, a details box, and one sudo password asked
+once and kept alive. --no-tui prints the run instead, as a redirect does.
+Enter steps from phase to phase; leaving takes Ctrl-Q (undo first) or Ctrl-K
+(leave it all standing), so no single keystroke can tear a site down.
+
+Every flag that turns behaviour on or off has both forms (--keep/--no-keep,
+--verify/--no-verify, ...), and ~/.config/cmk-check-up.toml sets the defaults
+for all of them.
 
 --enroll FILE runs the other way round: it reads the machine's versions, sites
 and each site's configuration and writes the playbook that would rebuild them,
 leaving out what a fresh site ships (unless --all) and listing what the schema
-cannot hold in the file's header.
+cannot hold in the file's header. The file is executable and carries a uvx
+shebang, so it runs on a machine that has neither check-up nor a checkout.
 
 More Ideas:
 
@@ -60,6 +67,7 @@ import termios
 import textwrap
 import threading
 import time
+import tomllib
 import traceback
 import urllib.parse
 from base64 import b64encode
@@ -115,6 +123,45 @@ DEFAULTS: dict[str, Any] = {
     "verify_timeout": 180,
     "seed": 0,
 }
+
+CONFIG_PATH = Path.home() / ".config" / "cmk-check-up.toml"
+
+# Every flag that turns behaviour on or off, as --name/--no-name with the same
+# default in the config file. Mode switches (--dry-run, --verify-only, --all,
+# --list-phases) are not in here: their off state is "do the normal thing".
+BOOL_FLAGS: dict[str, tuple[bool, str]] = {
+    "tui": (
+        True,
+        "show the run in a full-screen UI (log, a checkbox view of what it does, "
+        "report) instead of printing it; needs a terminal",
+    ),
+    "keep": (
+        False,
+        "leave installed versions, created sites and created objects in place "
+        "instead of removing them at the end (objects that only got changed are "
+        "never restored either way)",
+    ),
+    "pause": (True, "wait for a key between explicit phases and once the setup stands"),
+    "verify": (
+        False,
+        "after applying, read every declared aspect back from the site and "
+        "compare (--verify-only does the comparison without applying)",
+    ),
+    "activate": (True, "activate changes; without it discovery and verification are skipped too"),
+    "discovery": (True, "discover services on the hosts that carry agent data"),
+    "purge": (False, "delete the folders this playbook's hosts live in before applying"),
+    "verbose": (False, "log every request"),
+}
+# what a config file may set besides those
+CONFIG_STRINGS: dict[str, tuple[str, ...]] = {
+    "user": (),
+    "secret": (),
+    "on_conflict": CONFLICT_MODES,
+    "dump_root": (),
+}
+# the zeug_cmk checkout a bare `agent_dump:`/`snmp_walk:` name is looked up in;
+# None: found from use-dump or from the directory tree (see zeug_root)
+DUMP_ROOT: Path | None = None
 
 # above this many hosts the per-object REST loops are replaced by bulk calls
 BULK_THRESHOLD: Final = 10
@@ -231,6 +278,11 @@ def flush_input() -> None:
         termios.tcflush(sys.stdin, termios.TCIFLUSH)
 
 
+def site_url(spec: SiteSpec) -> str:
+    """Where to look at a site: http://localhost/v300/ - it redirects to the GUI."""
+    return spec.url.split("/check_mk/", 1)[0] + "/"
+
+
 def clean_line(raw: str) -> Text:
     """One line of foreign output as renderable text: colours kept, control codes gone."""
     # the carriage returns go first: fed one, from_ansi silently drops
@@ -284,7 +336,7 @@ class PlainUI:
     def planned(self, items: list[tuple[tuple[str, ...], int]]) -> None:
         pass  # the console reports what happened, not what is about to
 
-    def pause(self, stage: str, then: str) -> None:
+    def pause(self, stage: str, then: str, final: bool = False) -> None:
         if not sys.stdin.isatty():
             return  # nobody there to press Enter
         self.stop_status()
@@ -404,12 +456,19 @@ class Log:
         self.verbose = verbose
         self.ui = ui if ui is not None else PlainUI(color)
         self.sudo = Sudo()
+        self.started = time.time()
+
+    def _stamp(self) -> Text:
+        """How long the run has been going, in front of every line it writes."""
+        elapsed = int(time.time() - self.started)
+        return Text(f"{elapsed // 60:02d}:{elapsed % 60:02d} ", style="dim")
 
     def _emit(self, style: str, prefix: str, msg: str, debug: bool = False) -> None:
-        self.ui.write(Text(prefix + msg, style=self.STYLES.get(style, "")), debug)
+        self.ui.write(self._stamp() + Text(prefix + msg, style=self.STYLES.get(style, "")), debug)
 
     def head(self, msg: str) -> None:
-        self._emit("hdr", "", f"\n== {msg}")
+        self.ui.write(Text(""))  # the blank line goes before the stamp, not after it
+        self._emit("hdr", "", f"== {msg}")
 
     def info(self, msg: str) -> None:
         self._emit("", "   ", msg)
@@ -435,7 +494,7 @@ class Log:
         """One line of an invoked process' output, stripped of its control codes."""
         style = self.STYLES["errout" if stderr else "out"]
         prefix = f"   {name}{'!' if stderr else '>'} "
-        self.ui.write(Text(prefix, style=style) + clean_line(line))
+        self.ui.write(self._stamp() + Text(prefix, style=style) + clean_line(line))
 
     def status(self, msg: str, live: bool = True) -> None:
         """What is being done right now; also the checkpoint where an abort lands.
@@ -462,8 +521,8 @@ class Log:
         """A rich renderable rather than a line - the outcome panel."""
         self.ui.write(renderable)
 
-    def pause(self, stage: str, then: str) -> None:
-        self.ui.pause(stage, then)
+    def pause(self, stage: str, then: str, final: bool = False) -> None:
+        self.ui.pause(stage, then, final)
 
 
 def run_logged(cmd: list[str], name: str, log: Log, what: str, feed: str | None = None) -> str:
@@ -531,7 +590,11 @@ class Service:
     flap: Flap | None = None
     passive: bool = False  # a custom_checks rule with freshness: no active check at all
     freshness: int = 1  # minutes until the core fills in the declared state
-    cached: int = 0  # seconds: the local line carries cached(<apply time>,<cached>)
+    cached: int = 0  # seconds the agent data is cached for; 0: not cached
+    # the marker on the local line instead of the section header. That is what a
+    # real cached local check emits - and the core never learns of it, so the
+    # service has no cached_at. The blind spot, on purpose.
+    cached_line: bool = False
 
 
 @dataclass
@@ -717,7 +780,7 @@ def _parse_service(raw: Any, what: str) -> Service:
         summary = f"flapping ({flap.policy}, every {flap.interval}s)"
     passive = bool(raw.get("passive", False))
     freshness = _positive_int(raw.get("freshness", 1), f"{what}: freshness (minutes)")
-    cached = _positive_int(raw.get("cached", 0), f"{what}: cached (seconds)", zero_ok=True)
+    cached, cached_line = _parse_cached(raw.get("cached", 0), what)
     if "freshness" in raw and not passive:
         raise PlaybookError(f"{what}: 'freshness' only applies to a passive service")
     if flap is not None and (passive or cached):
@@ -734,6 +797,45 @@ def _parse_service(raw: Any, what: str) -> Service:
         passive=passive,
         freshness=freshness,
         cached=cached,
+        cached_line=cached_line,
+    )
+
+
+def _parse_cached(raw: Any, what: str) -> tuple[int, bool]:
+    """`cached: 300`, or `cached: {interval: 300, form: line}`.
+
+    The header form (`<<<local:sep(0):cached(...)>>>`) is the one the core
+    reads; the line form is what the agent emits for a cached *local* check,
+    which only the local plugin ever sees.
+    """
+    if isinstance(raw, dict):
+        _reject_unknown(raw, {"interval", "form"}, f"{what}: cached")
+        form = str(raw.get("form", "header"))
+        if form not in ("header", "line"):
+            raise PlaybookError(f"{what}: cached form is 'header' or 'line', not '{form}'")
+        interval = _positive_int(raw.get("interval"), f"{what}: cached interval (seconds)")
+        return interval, form == "line"
+    return _positive_int(raw, f"{what}: cached (seconds)", zero_ok=True), False
+
+
+def _check_cache_uniform(host: str, services: list[Service]) -> None:
+    """One <<<local>>> section carries one cache state, so a host must too.
+
+    cache_info is per section, not per service (parser/_agent.py:631,
+    checkers.py:1122), so a header on a mixed section would report every
+    service of the host as cached. The line form touches no header and mixes
+    freely.
+    """
+    intervals = {svc.cached for svc in services if svc.cached and not svc.cached_line}
+    if not intervals:
+        return
+    odd = next((svc for svc in services if svc.cached_line or svc.cached != max(intervals)), None)
+    if len(intervals) == 1 and odd is None:
+        return
+    raise PlaybookError(
+        f"host '{host}': cached agent data is a property of the whole <<<local>>> section, "
+        f"so every service needs the same 'cached' interval"
+        + (f" - '{odd.name}' does not" if odd else f" - got {sorted(intervals)}")
     )
 
 
@@ -808,6 +910,12 @@ def _parse_host(
                     f"from perfdata levels, which only local checks can do - use "
                     f"transport 'inline' or 'dump'"
                 )
+            if svc.cached:
+                raise PlaybookError(
+                    f"host '{name}' service '{svc.name}': a custom check has no agent "
+                    f"data to cache - use transport 'inline' or 'dump'"
+                )
+    _check_cache_uniform(name, [svc for svc in services if not svc.passive])
 
     attributes = dict(
         _container(
@@ -838,8 +946,8 @@ def _parse_host(
         transport=transport,
         attributes=attributes,
         services=services,
-        agent_dump=_resolve(agent_dump, base, f"host '{name}' agent_dump"),
-        snmp_walk=_resolve(snmp_walk, base, f"host '{name}' snmp_walk"),
+        agent_dump=_resolve(agent_dump, base, f"host '{name}' agent_dump", "agent_output"),
+        snmp_walk=_resolve(snmp_walk, base, f"host '{name}' snmp_walk", "walks"),
         register_agent=bool(raw.get("register_agent", False)),
         shadow=shadow,
     )
@@ -865,15 +973,61 @@ def _hosts_raw(site_name: str, site_raw: dict[str, Any]) -> Any:
     return hosts
 
 
-def _resolve(value: Any, base: Path, what: str) -> Path | None:
+def _resolve(value: Any, base: Path, what: str, subdir: str = "") -> Path | None:
+    """A path is a path; a bare name is looked up the way `use-dump` looks one up."""
     if not value:
         return None
-    path = Path(str(value)).expanduser()  # ~ is how a dump collection is usually named
+    raw = str(value)
+    if "/" not in raw:
+        return _discover(raw, base, what, subdir)
+    path = Path(raw).expanduser()  # ~ is how a dump collection is usually named
     if not path.is_absolute():
         path = base / path
     if not path.is_file():
         raise PlaybookError(f"{what}: file not found: {path}")
     return path
+
+
+def _discover(pattern: str, base: Path, what: str, subdir: str) -> Path:
+    """`agent_dump: linux-ps` - a glob, resolved next to the playbook or in zeug_cmk.
+
+    use-dump's default mode: the pattern names a file in the collection, not a
+    path. `./name` or any other path forces the literal reading.
+    """
+    searched = [base]
+    root = zeug_root(base)
+    if root is not None and subdir:
+        searched.append(root / subdir)
+    matches = sorted({found for d in searched for found in d.glob(pattern) if found.is_file()})
+    if len(matches) == 1:
+        return matches[0]
+    where = ", ".join(str(d) for d in searched)
+    if matches:
+        raise PlaybookError(
+            f"{what}: '{pattern}' matches {len(matches)} files in {where}: "
+            + ", ".join(found.name for found in matches[:5])
+        )
+    if root is None:
+        where += f" (no zeug_cmk checkout found - set dump_root in {CONFIG_PATH})"
+    raise PlaybookError(f"{what}: nothing matching '{pattern}' in {where}")
+
+
+def zeug_root(start: Path) -> Path | None:
+    """The zeug_cmk checkout `use-dump` reads its dumps from.
+
+    Its own anchor first (`Path(use-dump).parent.parent`, symlink resolved),
+    then the nearest sibling checkout above the playbook - the usual layout
+    has zeug_cmk next to the Checkmk one.
+    """
+    if DUMP_ROOT is not None:
+        return DUMP_ROOT
+    found = shutil.which("use-dump")
+    if found:
+        return Path(found).resolve().parent.parent
+    for parent in [start, *start.parents]:
+        if (parent / "zeug_cmk" / "agent_output").is_dir():
+            return parent / "zeug_cmk"
+    return None
 
 
 # --------------------------------------------------------------------------- snippets
@@ -937,7 +1091,7 @@ def _number_token(rng: random.Random) -> str:
 
 def _host_name(rng: random.Random) -> str:
     """A valid ([A-Za-z0-9_.-]) but deliberately awkward-to-sort host name."""
-    stems = "host srv node web db cache app gw vm edge core lb".split()
+    stems = ["host", "srv", "node", "web", "db", "cache", "app", "gw", "vm", "edge", "core", "lb"]
     tokens = [_apply_case(rng, rng.choice(stems)), _number_token(rng)]
     if rng.random() < 0.4:
         tokens.append(rng.choice(string.ascii_letters))
@@ -948,7 +1102,7 @@ def _host_name(rng: random.Random) -> str:
 
 def _alias(rng: random.Random) -> str:
     """Aliases may contain spaces and arbitrary case - even more sorting fun."""
-    stems = "Prod prod DEV Staging qa Backup primary Replica EU us".split()
+    stems = ["Prod", "prod", "DEV", "Staging", "qa", "Backup", "primary", "Replica", "EU", "us"]
     body = rng.choice(("", " ", "-", "_")).join(
         (_apply_case(rng, rng.choice(stems)), _number_token(rng))
     )
@@ -1165,7 +1319,7 @@ def _normalise(value: Any, what: str) -> Any:
             f"{what}: a set is not accepted - its order depends on PYTHONHASHSEED, so "
             f"the result would not be reproducible; use a list"
         )
-    if isinstance(value, list | tuple | range) or isinstance(value, Iterator):
+    if isinstance(value, list | tuple | range | Iterator):
         return [_normalise(item, f"{what}[{idx}]") for idx, item in enumerate(value)]
     raise PlaybookError(f"{what}: a playbook cannot carry a {type(value).__name__}")
 
@@ -1489,7 +1643,7 @@ def load_playbook(path: Path, overrides: dict[str, Any]) -> Playbook:
 
 
 def _local_tail(svc: Service) -> str:
-    """A <<<local>>> line without its state: item, perfdata, summary\\ndetails."""
+    r"""A <<<local>>> line without its state: item, perfdata, summary\ndetails."""
     item = f'"{svc.name}"' if " " in svc.name else svc.name
     text = svc.summary
     if svc.details:
@@ -1500,17 +1654,32 @@ def _local_tail(svc: Service) -> str:
     return " ".join(x for x in (item, svc.perfdata, text) if x)
 
 
-def _cached_prefix(svc: Service, now: int) -> str:
-    """The local check's cache marker: the service then reports cached agent data."""
-    return f"cached({now},{svc.cached}) " if svc.cached else ""
+def _cache_marker(interval: int, now: int) -> str:
+    """cached(<when the data was made>,<how long it is good for>).
+
+    The timestamp is the start of the current interval, so the age sawtooths
+    from 0 to the interval the way a real cache file does instead of ageing
+    for ever - CMC adds the interval to the staleness window (cmc Object.cc).
+    """
+    return f"cached({now - now % interval},{interval})"
 
 
-def local_section(services: list[Service]) -> list[str]:
+def _local_header(services: list[Service], now: int) -> str:
+    """The section header, with the cache option the core actually reads."""
+    interval = next((svc.cached for svc in services if svc.cached and not svc.cached_line), 0)
+    return "<<<local:sep(0)" + (f":{_cache_marker(interval, now)}" if interval else "") + ">>>"
+
+
+def local_section(services: list[Service], now: int | None = None) -> list[str]:
     """Render static services as the lines of a <<<local>>> agent section."""
-    now = int(time.time())
+    now = int(time.time()) if now is None else now
     return [
-        "<<<local:sep(0)>>>",
-        *(f"{_cached_prefix(svc, now)}{svc.state} {_local_tail(svc)}" for svc in services),
+        _local_header(services, now),
+        *(
+            (f"{_cache_marker(svc.cached, now)} " if svc.cached_line else "")
+            + f"{svc.state} {_local_tail(svc)}"
+            for svc in services
+        ),
     ]
 
 
@@ -1584,12 +1753,15 @@ def _shadow_command(
 # [interval, policy, states, key, tail]. window = now // interval; "random"
 # seeds Random(key + "/" + window) - the same PRNG the load-time snippets use,
 # so the pattern is a pure function of seed, name and time.
-FLAP_LOCAL = (
+LOCAL_PROGRAM = (
     "import json,random,sys,time;t=int(time.time());"
+    "h,lines=json.loads(sys.argv[1]);"
+    'c=lambda i:"cached(%d,%d)"%(t-t%i,i);'
     'f=lambda i,p,s,k,tail:(random.Random(k+"/"+str(t//i)).choice(s) '
     'if p=="random" else s[t//i%len(s)])+" "+tail+" (window "+str(t//i)+")";'
-    'print("<<<local:sep(0)>>>",*[l if isinstance(l,str) else f(*l) '
-    'for l in json.loads(sys.argv[1])],sep="\\n")'
+    'g=lambda l:l if isinstance(l,str) else (c(l[0])+" "+l[1] if len(l)==2 else f(*l));'
+    'print("<<<local:sep(0)"+(":"+c(h) if h else "")+">>>",'
+    '*[g(l) for l in lines],sep="\\n")'
 )
 FLAP_EXIT = (
     "import json,random,sys,time;i,p,s,k,text=json.loads(sys.argv[1]);"
@@ -1607,22 +1779,34 @@ def _flap_args(svc: Service, seed: Any) -> list[Any]:
     return [svc.flap.interval, svc.flap.policy, svc.flap.states, f"{seed}/{svc.name}"]
 
 
-def flap_command(services: list[Service], seed: Any) -> str:
-    """The datasource program for a host with at least one flapping service."""
-    now = int(time.time())
+def local_program(services: list[Service], seed: Any) -> str:
+    """The datasource program: every timestamp is computed when the agent runs.
+
+    A line is a plain string, [interval, text] for the line-form cache marker,
+    or the five flapping arguments.
+    """
+    header = next((svc.cached for svc in services if svc.cached and not svc.cached_line), 0)
     lines: list[Any] = [
         [*_flap_args(svc, seed), _local_tail(svc)]
         if svc.flap
-        else f"{_cached_prefix(svc, now)}{svc.state} {_local_tail(svc)}"
+        else [svc.cached, f"{svc.state} {_local_tail(svc)}"]
+        if svc.cached_line
+        else f"{svc.state} {_local_tail(svc)}"
         for svc in services
     ]
-    return f"python3 -c {shlex.quote(FLAP_LOCAL)} {shlex.quote(json.dumps(lines))}"
+    arg = json.dumps([header, lines])
+    return f"python3 -c {shlex.quote(LOCAL_PROGRAM)} {shlex.quote(arg)}"
+
+
+def needs_program(services: list[Service]) -> bool:
+    """A frozen printf cannot age a cache or flap - those need a program."""
+    return any(svc.flap or svc.cached for svc in services)
 
 
 def agent_command(services: list[Service], seed: Any) -> str:
     """Static-only hosts keep the printf, so existing playbooks produce identical rules."""
-    if any(svc.flap for svc in services):
-        return flap_command(services, seed)
+    if needs_program(services):
+        return local_program(services, seed)
     return inline_command(local_section(services))
 
 
@@ -1650,9 +1834,9 @@ def custom_check_value(svc: Service, seed: Any) -> dict[str, str]:
 
 
 def inline_command(lines: list[str]) -> str:
-    """A shell command emitting the given agent lines.
+    r"""A shell command emitting the given agent lines.
 
-    printf does not expand escapes in %s arguments, so a literal '\\n' inside a
+    printf does not expand escapes in %s arguments, so a literal '\n' inside a
     service summary survives into the agent output where the local check parser
     turns it into the details section.
     """
@@ -1671,11 +1855,19 @@ class _DryResponse:
         return {"id": "dry-run", "value": []}
 
 
+_TITLE = re.compile(r"<title>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+
+
 def _body(resp: Any) -> str:
+    """The error worth reading. An error page is a page, not a payload."""
     try:
         return json.dumps(resp.json(), indent=None)[:400]
     except Exception:
-        return str(getattr(resp, "text", ""))[:400]
+        text = str(getattr(resp, "text", ""))
+        if "<html" in text[:200].lower() or "<!doctype" in text[:200].lower():
+            title = _TITLE.search(text)
+            return f"[{title.group(1).strip()}]" if title else "[an HTML page, not an answer]"
+        return text[:400]
 
 
 class Api:
@@ -2123,12 +2315,14 @@ class Setup:
         self.installed_agent = False  # check-mk-agent put on the box by this run
         self.created_files: list[tuple[str, str]] = []  # (site, path) on pre-existing sites
         self.created_connections: list[tuple[SiteSpec, str]] = []  # (central, remote)
+        self.started_sites: list[str] = []  # existed, but stopped until this run
+        self.outcome_shown = False  # the box went up while the sites were still there
         self._sudo_primed = False
 
     def __enter__(self) -> Setup:
         return self
 
-    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> bool:
         if self.opts.keep:
             if self._journaled():
                 self.log.info("--keep: leaving everything in place")
@@ -2171,6 +2365,7 @@ class Setup:
             or self.installed_agent
             or self.created_files
             or self.created_connections
+            or self.started_sites
         )
 
     # -- root commands ------------------------------------------------------
@@ -2296,6 +2491,30 @@ class Setup:
             self.set_language(step)
         self.connect_remotes()
 
+    def ensure_running(self) -> None:
+        """A site that exists but is stopped is started - a 404 is not a scenario.
+
+        `omd create` leaves a site down (--no-autostart), and so does a reboot,
+        so this is the normal state of a box one comes back to.
+        """
+        for step in self.plan.sites:
+            if step.name in self.created_sites or step.exists_on is None:
+                continue
+            self.log.status(f"checking whether site '{step.name}' answers")
+            if self._answers(step.spec):
+                continue
+            self.log.info(f"site '{step.name}' exists but does not answer - starting it")
+            self.sudo("omd", "start", step.name, what=f"omd start {step.name}")
+            self.started_sites.append(step.name)
+            self.record("-", "site", step.name, "started", "was not running")
+            if not self.opts.dry_run:
+                self._wait_ready(step.spec)
+
+    def _answers(self, spec: SiteSpec) -> bool:
+        with suppress(SiteError):
+            return bool(Api(spec, self.log, dry_run=False).request("GET", "/version").ok)
+        return False
+
     def configure_site(self, step: SiteStep, version_dir: str) -> None:
         """cmk-dev-site's omd config defaults (LIVESTATUS_TCP, MCP, tracing) plus omd_config."""
         if not self.opts.dry_run:
@@ -2372,6 +2591,7 @@ class Setup:
         while time.time() < deadline:
             with suppress(SiteError):
                 if api.request("GET", "/version").status_code == 200:
+                    self.log.good(f"site '{spec.name}' is up: {site_url(spec)}")
                     return
             left = int(deadline - time.time())
             self.log.status(f"waiting for site '{spec.name}' to answer ({left}s left)")
@@ -2461,6 +2681,9 @@ class Setup:
         for site in reversed(self.created_sites):
             self.sudo("omd", "-f", "rm", "--kill", "--apache-reload", site, what=f"omd rm {site}")
             self.record("-", "site", site, "removed")
+        for site in reversed(self.started_sites):
+            self.sudo("omd", "stop", site, what=f"omd stop {site}")
+            self.record("-", "site", site, "stopped", "as it was")
         if self.installed_agent:
             self.sudo("dpkg", "-P", "check-mk-agent", what="purge check-mk-agent")
             self.record("-", "agent", "check-mk-agent", "removed")
@@ -2658,10 +2881,11 @@ def dev_site_child(
     return run_logged([sys.executable, "-u", "-c", snippet, *args], "cmk-dev-site", log, what)
 
 
-def pause(stage: str, then: str, opts: argparse.Namespace, log: Log) -> None:
-    if opts.no_pause or opts.dry_run or opts.verify_only:
+def pause(stage: str, then: str, opts: argparse.Namespace, log: Log, final: bool = False) -> None:
+    """`final`: the setup stands and nothing follows - leaving it is a decision."""
+    if not opts.pause or opts.dry_run or opts.verify_only:
         return
-    log.pause(stage, then)
+    log.pause(stage, then, final)
 
 
 # --------------------------------------------------------------------------- runner
@@ -2759,11 +2983,20 @@ class SiteRunner:
                 f"site '{self.spec.name}': authentication failed for user "
                 f"'{self.spec.user}' - check 'user'/'secret' in the playbook"
             )
+        if resp.status_code in (404, 503):
+            # 503 is Checkmk's own "Site Not Started" page, 404 apache not
+            # knowing the site at all - neither is worth quoting
+            raise SiteError(
+                f"site '{self.spec.name}' does not answer at {site_url(self.spec)} - "
+                f"is it running? (omd status {self.spec.name})"
+            )
         self.api.expect(resp, f"site '{self.spec.name}': GET /version", 200)
         payload = resp.json()
         self.version = str(payload.get("versions", {}).get("checkmk", "?"))
         self.edition = str(payload.get("edition", "?"))
-        self.log.info(f"site '{self.spec.name}' is {self.version} ({self.edition})")
+        self.log.info(
+            f"site '{self.spec.name}' is {self.version} ({self.edition}) - {site_url(self.spec)}"
+        )
 
     def apply_roles(self) -> None:
         for role_id, raw in self.spec.roles.items():
@@ -3260,14 +3493,14 @@ class SiteRunner:
                 self.record("dump", host.name, "staged")
             elif host.agent_services and host.transport == "dump":
                 services = host.agent_services
-                flapping = any(svc.flap for svc in services)
+                computed = needs_program(services)
                 text = (
-                    f"#!/bin/sh\n{flap_command(services, self.spec.seed)}\n"
-                    if flapping
+                    f"#!/bin/sh\n{local_program(services, self.spec.seed)}\n"
+                    if computed
                     else "\n".join(local_section(services)) + "\n"
                 )
-                self.shell.add(f"{DUMP_DIR}/{host.name}", text.encode("utf-8"), flapping)
-                self.record("dump", host.name, "staged", "executable" if flapping else "")
+                self.shell.add(f"{DUMP_DIR}/{host.name}", text.encode("utf-8"), computed)
+                self.record("dump", host.name, "staged", "executable" if computed else "")
         if self.spec.shadow_hosts:
             entries = {host.name: _shadow_entry(host) for host in self.spec.shadow_hosts}
             body = f"# Written by check-up\nshadow_hosts.update({entries!r})\n"
@@ -3600,6 +3833,7 @@ class SiteRunner:
                             "check_command",
                             "check_type",
                             "cached_at",
+                            "cache_interval",
                         ],
                     },
                 )
@@ -3620,8 +3854,32 @@ class SiteRunner:
                     # 0 active, 1 passive, 2 shadow (CmcService.cc); cached_at 0 = not cached
                     "check_type": ext.get("check_type"),
                     "cached_at": ext.get("cached_at") or 0,
+                    "cache_interval": ext.get("cache_interval") or 0,
                 }
         return found
+
+    def _cache_note(self, svc: Service, info: dict[str, Any]) -> str:
+        """What is wrong with this service's cache state, or "" if nothing is.
+
+        The two forms are checked for opposite things: the header form has to
+        reach the core, the line form has to stay invisible to it - that is
+        the whole point of being able to declare either.
+        """
+        if svc.cached_line:
+            if info.get("cached_at"):
+                return "cached_at set, but a line marker never reaches the core"
+            if "Cache generated" not in info.get("output", ""):
+                return "the local check did not report the line's cache marker"
+            return ""
+        if self.edition == "cre":
+            # NebService.h hardcodes cached_at to 0 - Nagios has no slot for it
+            self.log.debug(f"service '{svc.name}': raw edition, cached_at is always 0")
+            return ""
+        if not info.get("cached_at"):
+            return "cached_at unset, expected cached agent data"
+        if info.get("cache_interval") != svc.cached:
+            return f"cache_interval {info.get('cache_interval')}, expected {svc.cached}"
+        return ""
 
     def verify_services(self, timeout: int) -> list[str]:
         wanted = {(host.name, svc.name): svc for host in self.spec.hosts for svc in host.services}
@@ -3655,8 +3913,8 @@ class SiteRunner:
             elif svc.passive and info.get("check_type") != 1:
                 got = info.get("check_type")
                 self._fail(what, f"check_type {got}, expected 1 (passive)", failures)
-            elif svc.cached and not info.get("cached_at"):
-                self._fail(what, "cached_at unset, expected cached agent data", failures)
+            elif svc.cached and (note := self._cache_note(svc, info)):
+                self._fail(what, note, failures)
             elif svc.flap and str(info["state"]) not in svc.flap.states:
                 got = STATE_NAME.get(info["state"], info["state"])
                 want = "/".join(dict.fromkeys(STATE_NAME[int(s)] for s in svc.flap.states))
@@ -3974,14 +4232,14 @@ class SiteRunner:
             self.step(what)
             apply()
 
-        if self.opts.no_activate:
+        if not self.opts.activate:
             self.log.warn("--no-activate: skipping activation, discovery and verification")
             return []
 
         self.activate(self.spec.verify_timeout)
         self.agent_hosts()
 
-        if not self.opts.no_discovery:
+        if self.opts.discovery:
             self.step("discovering services")
             self.discover_all(self.spec.verify_timeout)
             self.activate(self.spec.verify_timeout)
@@ -4072,7 +4330,9 @@ def print_report(rows: list[Row], log: Log) -> None:
     widths = [max(len(getattr(row, attr)) for row in rows) for attr in columns]
     log.head("summary")
     for row in rows:
-        line = "  ".join(f"{getattr(row, attr):<{width}}" for attr, width in zip(columns, widths))
+        line = "  ".join(
+            f"{getattr(row, attr):<{width}}" for attr, width in zip(columns, widths, strict=True)
+        )
         if row.note:
             line += f"  {row.note}"
         print(line.rstrip())
@@ -4086,6 +4346,8 @@ def print_report(rows: list[Row], log: Log) -> None:
 # in the file's header.
 
 ENROLL_PASSWORD = "check-up-enrolled"
+# an enrolled playbook is meant to be handed around and run, not explained
+SHEBANG = '#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.1" cmk-check-up'
 SHIPPED_RULE_COMMENT = "This rule is shipped with Checkmk."
 SHIPPED_RULE_DESCRIPTIONS = frozenset(
     {
@@ -4522,11 +4784,11 @@ class Enroller:
                     obj = self.api.request("GET", f"/objects/{domain}/{ident}")
                     if obj.status_code == 200:
                         target[ident] = _bi_body(obj.json())
-        config: dict[str, Any] = {}
-        for key, value in (("packs", packs), ("rules", rules), ("aggregations", aggregations)):
-            if value:
-                config[key] = value
-        return config
+        return {
+            key: value
+            for key, value in (("packs", packs), ("rules", rules), ("aggregations", aggregations))
+            if value
+        }
 
     # -- global settings ---------------------------------------------------------
 
@@ -4652,6 +4914,8 @@ def enroll(opts: argparse.Namespace, log: Log) -> int:
     data["sites"] = sites
 
     header = [
+        SHEBANG,
+        "#",
         f"# check-up playbook enrolled from {socket.gethostname()} on "
         f"{time.strftime('%Y-%m-%d %H:%M')}"
         + (" (--all: stock objects included)" if opts.all else ""),
@@ -4669,6 +4933,8 @@ def enroll(opts: argparse.Namespace, log: Log) -> int:
         print(text, end="")
         return EXIT_OK
     opts.enroll.write_text(text, encoding="utf-8")
+    mode = opts.enroll.stat().st_mode
+    opts.enroll.chmod(mode | (mode & 0o444) >> 2)  # +x wherever it is readable
     log.good(f"{len(sites)} site(s) enrolled into {opts.enroll}")
     try:
         load_playbook(opts.enroll, {})
@@ -4746,10 +5012,8 @@ class TextualUI:
         self._abort = False
 
     def _call(self, func: Any, *args: Any) -> None:
-        try:
+        with suppress(RuntimeError):  # the app is gone (closed while the worker still ran)
             self.app.call_from_thread(func, *args)
-        except RuntimeError:
-            pass  # the app is gone (closed while the worker still ran)
 
     def write(self, text: Any, debug: bool = False) -> None:
         self.pending.append(("log", (text, debug)))
@@ -4766,9 +5030,14 @@ class TextualUI:
     def stop_status(self) -> None:
         pass
 
-    def pause(self, stage: str, then: str) -> None:
+    def pause(self, stage: str, then: str, final: bool = False) -> None:
+        prompt = (
+            "everything is up - Ctrl-K to leave it standing, Ctrl-Q to undo and leave"
+            if final
+            else f"{stage} done - Enter for the next step, Ctrl-Q to abort"
+        )
         self._resume.clear()
-        self._call(self.app.begin_pause, f"{stage} done - Enter to {then}, q to abort")
+        self._call(self.app.begin_pause, prompt, final)
         self._resume.wait()
         self._call(self.app.end_pause)
         if self._abort:
@@ -4860,9 +5129,13 @@ class CheckUpApp(App[None]):
     #filter.shown { display: block; }
     """
     BINDINGS = [
-        # priority: a focused tree or table would otherwise eat the pause key
-        Binding("enter", "resume", "Continue", priority=True),
-        Binding("q", "quit_run", "Quit"),
+        # priority: a focused tree or table would otherwise eat the step key.
+        # Leaving is deliberate and takes a modifier - Enter and Escape must
+        # never be able to tear a site down by accident.
+        Binding("enter", "next_step", "Next step", priority=True),
+        Binding("space", "next_step_space", "Next step", priority=True, show=False),
+        Binding("ctrl+q", "quit_undo", "Quit + undo"),
+        Binding("ctrl+k", "quit_keep", "Quit, keep"),
         Binding("k", "toggle_keep", "Keep"),
         Binding("d", "toggle_debug", "Debug"),
         Binding("slash", "filter", "Filter"),
@@ -4871,9 +5144,10 @@ class CheckUpApp(App[None]):
         Binding("r", "show_report", "Report"),
     ]
     KEYS = (
-        ("enter", "continue a pause"),
-        ("q", "quit - runs the undo"),
-        ("k", "keep: {keep}"),
+        ("enter", "next step (between phases)"),
+        ("ctrl+q", "leave - undo first"),
+        ("ctrl+k", "leave - keep everything"),
+        ("k", "keep at the end: {keep}"),
         ("d", "debug lines: {debug}"),
         ("/", "filter the log"),
         ("l / r", "log / report"),
@@ -4896,6 +5170,8 @@ class CheckUpApp(App[None]):
         self._cu_clock = ""
         self._cu_keys_text = ""
         self._cu_paused = False
+        self._cu_final_pause = False
+        self._cu_leaving = False  # a quit key was pressed; do not wait again
         self._cu_finished = False
         self._cu_spin = 0
         self._cu_started = time.time()
@@ -4961,10 +5237,10 @@ class CheckUpApp(App[None]):
         self.exit_code = code
         self._cu_finished = True
         self.run_log.sudo.stop()
-        if self.opts.no_pause:
+        if self._cu_leaving or not self.opts.pause:
             self.exit(return_code=code)
             return
-        self.ui.status_text = f"finished with exit code {code} - q to leave"
+        self.ui.status_text = f"finished with exit code {code} - Ctrl-Q to leave"
         self._cu_status_box.add_class("finished")
         self._cu_refresh_activity()
         self.bell()
@@ -5169,9 +5445,10 @@ class CheckUpApp(App[None]):
 
     # -- calls from the worker, hopped onto this thread ---------------------
 
-    def begin_pause(self, prompt: str) -> None:
+    def begin_pause(self, prompt: str, final: bool = False) -> None:
         self._cu_pump()
         self._cu_paused = True
+        self._cu_final_pause = final
         self.ui.status_text = prompt
         self._cu_status_box.add_class("paused")
         self._cu_refresh_activity()
@@ -5179,6 +5456,7 @@ class CheckUpApp(App[None]):
 
     def end_pause(self) -> None:
         self._cu_paused = False
+        self._cu_final_pause = False
         self._cu_status_box.remove_class("paused")
 
     def ask_password(self, attempt: int) -> None:
@@ -5187,24 +5465,49 @@ class CheckUpApp(App[None]):
 
     # -- actions ------------------------------------------------------------
 
-    def action_resume(self) -> None:
-        """Enter, from anywhere: the dialog, the filter, or a waiting run."""
+    def action_next_step(self) -> None:
+        """Enter: the dialog, the filter, or the next phase. Never the way out."""
         if isinstance(self.screen, PasswordScreen):
             self.screen.submit()
         elif self.focused is not None and self.focused.id == "filter":
             self.action_clear_filter()
-        elif self._cu_paused:
+        elif self._cu_paused and not self._cu_final_pause:
             self.ui.resume()
+        elif self._cu_final_pause:
+            self.notify("the setup stands - Ctrl-K keeps it, Ctrl-Q undoes it")
 
-    def action_quit_run(self) -> None:
+    def action_next_step_space(self) -> None:
+        """Space does the same, except where a space is a character."""
+        if isinstance(self.focused, Input):
+            self.focused.insert_text_at_cursor(" ")
+            return
+        self.action_next_step()
+
+    def _cu_leave(self, keep: bool) -> None:
+        self.opts.keep = keep
+        self._cu_leaving = True
+        self._cu_render_keys()
         if self._cu_finished:
             self.exit(return_code=self.exit_code or 0)
+        elif self._cu_final_pause:
+            self.ui.status_text = "keeping everything" if keep else "undoing"
+            self.ui.resume()  # the run is done; let it end normally
         elif self._cu_paused:
-            self.ui.status_text = "aborting - the undo runs now"
+            self.ui.status_text = "leaving - keeping everything" if keep else "leaving - undoing"
             self.ui.request_abort()
         else:
             self.ui.request_abort()
-            self.notify("aborting at the next step - the undo runs afterwards", severity="warning")
+            self.notify(
+                "leaving at the next step - "
+                + ("everything stays" if keep else "the undo runs afterwards"),
+                severity="warning",
+            )
+
+    def action_quit_undo(self) -> None:
+        self._cu_leave(keep=False)
+
+    def action_quit_keep(self) -> None:
+        self._cu_leave(keep=True)
 
     def action_toggle_keep(self) -> None:
         self.opts.keep = not self.opts.keep
@@ -5268,13 +5571,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument(
         "--user",
-        default=DEFAULTS["user"],
-        help="--enroll: REST user for every site (default: %(default)s)",
+        help=f"--enroll: REST user for every site [{DEFAULTS['user']}]",
     )
     parser.add_argument(
         "--secret",
-        default=DEFAULTS["secret"],
-        help="--enroll: that user's password or automation secret (default: %(default)s)",
+        help=f"--enroll: that user's password or automation secret [{DEFAULTS['secret']}]",
     )
     parser.add_argument(
         "--only-site",
@@ -5304,11 +5605,6 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="change nothing; replay the playbook's generators and check the site against it",
     )
     parser.add_argument(
-        "--purge",
-        action="store_true",
-        help="delete the folders this playbook's hosts live in before applying",
-    )
-    parser.add_argument(
         "--seed",
         metavar="VALUE",
         help="override the playbook's seed for Python snippets",
@@ -5319,39 +5615,71 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="run the probes, print every write that would happen, change nothing",
     )
-    parser.add_argument(
-        "--keep",
-        action="store_true",
-        help="leave installed versions, created sites and created objects in place "
-        "(default: remove them at the end, also after a failure; objects that only "
-        "got changed are never restored)",
-    )
-    parser.add_argument(
-        "--no-pause",
-        action="store_true",
-        help="do not wait for Enter between explicit phases and before the final undo",
-    )
-    parser.add_argument("--no-discovery", action="store_true", help="skip service discovery")
-    parser.add_argument(
-        "--no-activate",
-        action="store_true",
-        help="skip activation, discovery and verification",
-    )
-    parser.add_argument(
-        "--verify",
-        action="store_true",
-        help="after applying, read every declared aspect back from the site and compare "
-        "(default: apply only; --verify-only does the comparison without applying)",
-    )
     parser.add_argument("--report", type=Path, metavar="FILE", help="write the summary as JSON")
-    parser.add_argument("-v", "--verbose", action="store_true", help="log every request")
     parser.add_argument(
-        "--tui",
-        action="store_true",
-        help="show the run in a full-screen UI (log, a checkbox view of what it does, "
-        "report) instead of printing it; needs a terminal",
+        "--dump-root",
+        metavar="DIR",
+        help="the zeug_cmk checkout a bare 'agent_dump'/'snmp_walk' name is looked up in "
+        "(default: from use-dump on the PATH, else a zeug_cmk beside the playbook's checkout)",
     )
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--config",
+        type=Path,
+        metavar="FILE",
+        help=f"read defaults from FILE instead of {CONFIG_PATH}",
+    )
+    for name, (default, text) in BOOL_FLAGS.items():
+        flags = ["-v", f"--{name}"] if name == "verbose" else [f"--{name}"]
+        parser.add_argument(
+            *flags,
+            action=argparse.BooleanOptionalAction,
+            default=None,
+            help=f"{text} [{'on' if default else 'off'}]",
+        )
+    opts = parser.parse_args(argv)
+    apply_config(opts, read_config(opts.config, parser.error))
+    return opts
+
+
+def read_config(path: Path | None, fail: Any) -> dict[str, Any]:
+    """The defaults file. Only what the command line also offers, so nothing is hidden."""
+    explicit = path is not None
+    path = path or CONFIG_PATH
+    if not path.is_file():
+        if explicit:
+            fail(f"--config: no such file: {path}")
+        return {}
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        fail(f"{path}: {exc}")
+        return {}
+    known = set(BOOL_FLAGS) | set(CONFIG_STRINGS)
+    for key, value in data.items():
+        if key not in known:
+            fail(f"{path}: unknown setting '{key}' - known: {', '.join(sorted(known))}")
+        elif key in BOOL_FLAGS and not isinstance(value, bool):
+            fail(f"{path}: '{key}' must be true or false, not {value!r}")
+        elif key in CONFIG_STRINGS:
+            choices = CONFIG_STRINGS[key]
+            if not isinstance(value, str):
+                fail(f"{path}: '{key}' must be a string, not {value!r}")
+            elif choices and value not in choices:
+                fail(f"{path}: '{key}' must be one of {', '.join(choices)}, not '{value}'")
+    return data
+
+
+def apply_config(opts: argparse.Namespace, config: dict[str, Any]) -> None:
+    """Command line beats config file beats built-in default."""
+    global DUMP_ROOT
+    for name, (default, _) in BOOL_FLAGS.items():
+        if getattr(opts, name) is None:
+            setattr(opts, name, bool(config.get(name, default)))
+    for name in CONFIG_STRINGS:
+        # on_conflict and dump_root have no built-in: None means "work it out"
+        if getattr(opts, name) is None:
+            setattr(opts, name, config.get(name, DEFAULTS.get(name)))
+    DUMP_ROOT = Path(opts.dump_root).expanduser() if opts.dump_root else None
 
 
 def planned_items(
@@ -5458,25 +5786,32 @@ def planned_items(
     return items
 
 
-def print_outcome(
-    opts: argparse.Namespace, specs: list[SiteSpec], setup: Setup, exit_code: int, log: Log
-) -> None:
-    """The last thing a run says: whether it worked, and where to go and look."""
-    if opts.dry_run:
+def print_outcome(opts: argparse.Namespace, setup: Setup, exit_code: int | None, log: Log) -> None:
+    """Where to go and look.
+
+    `exit_code is None` is the moment the sites are up and the run is about to
+    wait - that is when the url is worth something. The closing box is then
+    left out unless the run failed after all, because it would say the same
+    thing about sites that are gone.
+    """
+    if opts.dry_run or (exit_code == EXIT_OK and setup.outcome_shown):
         return
     sys.stdout.flush()  # the summary table goes to stdout; the box is the last word
-    live = [spec for spec in specs if opts.keep or spec.name not in setup.created_sites]
+    setup.outcome_shown = True
+    specs = [step.spec for step in setup.plan.sites if step.central is None]
+    standing = exit_code is None or opts.keep
+    live = [spec for spec in specs if standing or spec.name not in setup.created_sites]
     gone = [spec.name for spec in specs if spec not in live]
     body = Text()
     for spec in live:
         body.append(f"{spec.name:<12} ", style="bold")
-        body.append(spec.url.rsplit("/api/", 1)[0] + "/", style="blue underline")
+        body.append(site_url(spec), style="blue underline")
         body.append(f"   {spec.user} / {spec.secret}\n", style="dim")
     if gone:
         body.append(f"removed again (no --keep): {', '.join(gone)}\n", style="dim")
     if not body.plain:
         body.append("nothing to show", style="dim")
-    ok = exit_code == EXIT_OK
+    ok = exit_code is None or exit_code == EXIT_OK
     what = "ready" if len(live) != 1 else "site ready"
     title = Text(
         f"✓ {len(live)} {what}" if ok else f"✗ failed - exit code {exit_code}",
@@ -5494,15 +5829,19 @@ def run_stages(
     # one stage: versions get installed on the way to the sites that need
     # them. Silent unless the playbook declares versions or something has to
     # be installed or created - a plain playbook on existing sites looks as before
-    if playbook.versions or plan.to_install() or plan.to_create():
+    building = bool(playbook.versions or plan.to_install() or plan.to_create())
+    if building:
         setup.describe()
         if not opts.verify_only:
             setup.install_versions()
             setup.create_sites()
         if (opts.verify or opts.verify_only) and not opts.dry_run:
             failures.extend(setup.verify())
-        if playbook.explicit:
-            pause("sites", "continue", opts, log)
+    # outside that block: a site can be stopped without anything to build
+    if not opts.verify_only:
+        setup.ensure_running()
+    if building and playbook.explicit:
+        pause("sites", "continue", opts, log)
 
     done: list[str] = []
     for idx, phase in enumerate(phases):
@@ -5516,6 +5855,10 @@ def run_stages(
             if spec.name not in setup.inventory.sites:
                 why = "yet - skipping its probes" if opts.dry_run else "- skipping it"
                 log.warn(f"site '{spec.name}' does not exist {why}")
+                continue
+            if opts.dry_run and spec.name in setup.started_sites:
+                # a dry run only said it would start it, so it still answers nothing
+                log.warn(f"site '{spec.name}' would be started first - skipping its probes")
                 continue
             runner = SiteRunner(spec, log, opts, phase, setup)
             setup.runners[spec.name] = runner
@@ -5533,7 +5876,8 @@ def run_stages(
         last = idx == len(phases) - 1
         stage = f"phase '{phase.name}'" if playbook.explicit else "setup"
         if last:
-            pause(stage, "finish" if opts.keep else "undo and finish", opts, log)
+            print_outcome(opts, setup, None, log)  # while the sites are still up
+            pause(stage, "finish" if opts.keep else "undo and finish", opts, log, final=True)
         elif playbook.explicit:
             pause(stage, "continue", opts, log)
 
@@ -5557,7 +5901,10 @@ def _cli(argv: list[str]) -> int:
         Log().error("a playbook is required (or --enroll FILE to write one)")
         return EXIT_PLAYBOOK
 
-    if opts.tui and sys.stdin.isatty() and sys.stdout.isatty():
+    # what writes to stdout for a pipe cannot happen inside a full screen
+    plain_only = opts.list_phases or (opts.enroll is not None and opts.dry_run)
+    on_terminal = sys.stdin.isatty() and sys.stdout.isatty()
+    if opts.tui and on_terminal and not plain_only:
         app = CheckUpApp(opts)
         app.run()
         if app.rows:
@@ -5565,8 +5912,8 @@ def _cli(argv: list[str]) -> int:
         return app.exit_code if app.exit_code is not None else (app.return_code or 0)
 
     log = Log(verbose=opts.verbose)
-    if opts.tui:
-        log.warn("--tui needs a terminal on both ends - printing the run instead")
+    if opts.tui and not plain_only and not on_terminal:
+        log.warn("the UI needs a terminal on both ends - printing the run instead (--no-tui)")
     try:
         return _execute(opts, log, report=True)[0]
     finally:
@@ -5666,7 +6013,7 @@ def _execute(opts: argparse.Namespace, log: Log, report: bool) -> tuple[int, lis
             exit_code = EXIT_VERIFY
 
     if report:
-        print_outcome(opts, list(specs.values()), setup, exit_code, log)
+        print_outcome(opts, setup, exit_code, log)
     return exit_code, rows
 
 

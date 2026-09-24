@@ -55,6 +55,7 @@ import cmk_dev_site.cmk_dev_install as dev_install  # private API of a tool we d
 import requests
 import yaml
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.text import Text
 from textual import on
@@ -93,7 +94,7 @@ DEFAULTS: dict[str, Any] = {
     "url": "http://localhost/{site}/check_mk/api/1.0",
     "user": "cmkadmin",
     "secret": "cmk",
-    "on_conflict": "fail",
+    "on_conflict": "skip",  # what exists is left alone; fail and overwrite on request
     "folder": "/cmk-up",
     "transport": "inline",
     "verify_timeout": 180,
@@ -144,8 +145,9 @@ CONFIG_STRINGS: dict[str, tuple[str, ...]] = {
     "secret": (),
     "on_conflict": CONFLICT_MODES,
     "dump_root": (),
+    "editor": (),  # config file only: what the playbook link in the Status box starts
 }
-NO_BUILTIN = {"on_conflict", "dump_root"}  # None here means "work it out later"
+NO_BUILTIN = {"on_conflict", "dump_root", "editor"}  # None here means "work it out later"
 # what the config file contributes to a playbook's `defaults:` - a layer below
 # the playbook, not a command-line override (prompt 41)
 CONFIG_DEFAULTS: dict[str, Any] = {}
@@ -5426,7 +5428,7 @@ def _enroll_spec(name: str, opts: argparse.Namespace) -> SiteSpec:
         url=str(DEFAULTS["url"]).format(site=name),
         user=str(opts.user),
         secret=str(opts.secret),
-        on_conflict="fail",
+        on_conflict=str(DEFAULTS["on_conflict"]),
         folder=str(DEFAULTS["folder"]),
         transport=str(DEFAULTS["transport"]),
         verify_timeout=int(DEFAULTS["verify_timeout"]),
@@ -5754,7 +5756,7 @@ sites:
 #   user: cmkadmin
 #   secret: cmk
 #   url: http://localhost/{site}/check_mk/api/1.0
-#   on_conflict: fail                        # fail|overwrite|skip
+#   on_conflict: skip                        # skip|fail|overwrite
 #   folder: /cmk-up
 #   transport: inline                        # inline|dump|custom_check
 #   verify_timeout: 180
@@ -6274,6 +6276,38 @@ class PauseScreen(ModalScreen[bool]):
         self.dismiss(False)
 
 
+TERMINAL_EDITORS = frozenset(
+    {"vi", "vim", "nvim", "nano", "micro", "hx", "helix", "emacs", "joe", "mcedit"}
+)
+
+
+def editor_command(configured: str | None) -> list[str]:
+    """The config file's `editor`, else $VISUAL, else $EDITOR, else the desktop's default."""
+    for candidate in (configured, os.environ.get("VISUAL"), os.environ.get("EDITOR")):
+        if candidate and candidate.strip():
+            return shlex.split(candidate)
+    return ["xdg-open"]
+
+
+def open_in_editor(command: list[str], path: Path) -> None:
+    """Start the editor on the file, detached: the TUI keeps the terminal.
+
+    A terminal editor cannot be detached from the terminal it needs, so that is
+    refused with the hint instead of started headless.
+    """
+    if Path(command[0]).name in TERMINAL_EDITORS:
+        raise CmkUpError(
+            f"{Path(command[0]).name} needs a terminal - set `editor` in {CONFIG_PATH} to a GUI one"
+        )
+    subprocess.Popen(
+        [*command, str(path)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
 def export_pane(site: str, pane: str, lines: Iterable[str]) -> Path:
     """Dump a site window pane into the current directory - fixed name, for debugging."""
     target = Path.cwd() / f"cmk-up-{site}-{pane}-{time.strftime('%Y%m%d-%H%M%S')}.log"
@@ -6330,6 +6364,7 @@ class CmkUpApp(App[None]):
     #main { width: 1fr; }
     #side { width: 56; }
     #status-box { height: 1fr; border: round $accent; padding: 0 1; }
+    #playbook { height: 1; }
     #status-box.paused { border: round $warning; }
     #status-box.finished { border: round $success; }
     #activity { width: 1fr; height: auto; max-height: 3; }
@@ -6368,6 +6403,7 @@ class CmkUpApp(App[None]):
         Binding("S", "site('stop')", "Stop site", show=False),
         Binding("D", "site('deploy')", "Deploy watcher", show=False),
         Binding("s", "next_site", "Next site window", show=False),
+        Binding("e", "edit_playbook", "Edit the playbook", show=False),
     ]
     KEYS = (
         ("enter", "next step (between phases)"),
@@ -6378,6 +6414,7 @@ class CmkUpApp(App[None]):
         ("/", "filter the log"),
         ("l / r", "log / report"),
         ("s", "next site window"),
+        ("e", "edit the playbook"),
         ("R A C S", "site: restart / apache / cmk -R / stop"),
         ("D", "site: deploy/watch on / off"),
     )
@@ -6428,6 +6465,7 @@ class CmkUpApp(App[None]):
                 yield Input(placeholder="filter the log (Esc clears)", id="filter")
             with Vertical(id="side"):
                 with Vertical(id="status-box"):
+                    yield Static("", id="playbook")  # the link to the file, see on_mount
                     yield Label("", id="activity")
                     yield Tree("run", id="state")
                     yield Static("", id="details")  # what a clicked item did
@@ -6444,6 +6482,11 @@ class CmkUpApp(App[None]):
         self._cu_keys = self.query_one("#keys", Static)
         self._cu_status_box = self.query_one("#status-box", Vertical)
         self._cu_status_box.border_title = "Status"
+        if self.opts.playbook is not None:
+            link = self.query_one("#playbook", Static)
+            name = escape(self.opts.playbook.name)
+            link.update(f"playbook: [@click=app.edit_playbook][underline]{name}[/][/]")
+            link.tooltip = f"{self.opts.playbook.resolve()} - click or press e to edit"
         self._cu_keys.border_title = "Keys"
         self._cu_logview.max_lines = LOG_LINES
         self._cu_table.add_columns("phase", "site", "kind", "ident", "action", "note")
@@ -7074,6 +7117,18 @@ class CmkUpApp(App[None]):
             return
         self._cu_site_action(active[len("site-") :], action)
 
+    def action_edit_playbook(self) -> None:
+        """The link in the Status box: the playbook in an editor, detached from the TUI."""
+        if self.opts.playbook is None:
+            return
+        command = editor_command(self.opts.editor)
+        try:
+            open_in_editor(command, self.opts.playbook)
+        except (CmkUpError, OSError) as exc:
+            self.notify(str(exc), severity="warning", timeout=8)
+            return
+        self.notify(f"{command[0]}: {self.opts.playbook.name} - changes count on the next run")
+
     def action_next_site(self) -> None:
         ids = [f"site-{site}" for site in self._cu_sites]
         if not ids:
@@ -7256,7 +7311,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--on-conflict",
         choices=CONFLICT_MODES,
-        help="what to do with objects that already exist (default: from the playbook, else fail)",
+        help="what to do with objects that already exist (default: from the playbook, else skip)",
     )
     parser.add_argument(
         "--verify-only",
@@ -7299,7 +7354,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     opts = parser.parse_args(argv)
     # what the command line actually said, before the config file fills the gaps
     opts.from_cli = {
-        name for name in (*BOOL_FLAGS, *CONFIG_STRINGS) if getattr(opts, name) is not None
+        name for name in (*BOOL_FLAGS, *CONFIG_STRINGS) if getattr(opts, name, None) is not None
     }
     apply_config(opts, read_config(opts.config, parser.error))
     return opts
@@ -7345,7 +7400,7 @@ def apply_config(opts: argparse.Namespace, config: dict[str, Any]) -> None:
         # on_conflict and dump_root have no built-in default and must stay None:
         # on_conflict None is "whatever the playbook says", and DEFAULTS["on_conflict"]
         # is the fallback for a playbook that says nothing, not a command-line default
-        if getattr(opts, name) is None:
+        if getattr(opts, name, None) is None:  # `editor` has no command-line option
             setattr(opts, name, config.get(name, None if name in NO_BUILTIN else DEFAULTS[name]))
     DUMP_ROOT = Path(opts.dump_root).expanduser() if opts.dump_root else None
     ALERTS = bool(opts.alert)

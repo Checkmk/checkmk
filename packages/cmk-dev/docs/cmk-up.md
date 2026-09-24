@@ -139,7 +139,7 @@ sites:
 #   user: cmkadmin
 #   secret: cmk
 #   url: http://localhost/{site}/check_mk/api/1.0
-#   on_conflict: fail                        # fail|overwrite|skip
+#   on_conflict: skip                        # skip|fail|overwrite
 #   folder: /cmk-up
 #   transport: inline                        # inline|dump|custom_check
 #   verify_timeout: 180
@@ -235,7 +235,7 @@ site. A site to be created must use the user `cmkadmin`.
 
 Every `defaults:` key is also a site key. Built-in values: `user: cmkadmin`,
 `secret: cmk`, `url: http://localhost/{site}/check_mk/api/1.0`,
-`on_conflict: fail`, `folder: /cmk-up`, `transport: inline`,
+`on_conflict: skip`, `folder: /cmk-up`, `transport: inline`,
 `verify_timeout: 180`, `seed: 0`. `verify_timeout` bounds site start,
 activation, discovery and the BI state poll.
 
@@ -382,7 +382,7 @@ the undo. The GUI's `multisite.d` file is not written.
 
 ### Conflicts
 
-`on_conflict` is `fail` (default), `overwrite` or `skip`, set in `defaults:`,
+`on_conflict` is `skip` (default), `fail` or `overwrite`, set in `defaults:`,
 per site, or with `--on-conflict`. Under `overwrite`, marked rules are deleted
 and recreated and hosts are moved to their folder; nothing is duplicated.
 The error under `fail` names the value and the layer that set it.
@@ -429,7 +429,8 @@ Switches, each with a `--no-` form (`--keep` / `--no-keep`):
 playbook are always plain. Without a terminal the UI is skipped with a warning.
 
 **Config file.** `~/.config/cmk-up.toml` is a flat table of the ten
-switches (as booleans) plus `user`, `secret`, `on_conflict` and `dump_root`.
+switches (as booleans) plus `user`, `secret`, `on_conflict`, `dump_root` and
+`editor` (config file only: the command the playbook link starts, see The UI).
 Unknown keys are errors. A missing default file is ignored; a missing
 `--config FILE` is not.
 
@@ -438,6 +439,7 @@ keep = true
 tui = false
 on_conflict = "overwrite"
 dump_root = "~/zeug_cmk"
+editor = "zed"
 ```
 
 **Precedence.** Command line (what was actually typed) beats the playbook
@@ -490,7 +492,13 @@ end. Tabs: **Log** (10,000 lines, stops following once you scroll up),
 **Report** (phase, site, kind, ident, action, note), and one tab per site once
 it is up. Right column: **Status** and **Keys**.
 
-The Status box is a tree: one node per stage (`setup`, `<site>`, or
+The Status box starts with the playbook's name as a link: a click (or `e`)
+opens the file in an editor, detached from the TUI - the config key `editor`,
+else `$VISUAL`, else `$EDITOR`, else `xdg-open`. A terminal editor such as vim
+cannot run detached and is refused with that hint. The playbook was read at
+start; edits count on the next run.
+
+Below it the Status box is a tree: one node per stage (`setup`, `<site>`, or
 `<phase> / <site>`), a group per kind with `done/total`, a box per item. Up to
 200 items per group are drawn, the rest are counted; bulk rows are counted,
 not drawn. Its border shows the elapsed time, turns yellow while paused and
@@ -532,6 +540,7 @@ postinst byte-compiles the whole tree in one process - minutes, not a hang.
 | s | next site window |
 | R, A, C, S | the site window in front: omd restart, omd restart apache, cmk -R, omd stop |
 | D | the site window in front: deploy on or off, with the watch/full checkboxes as set |
+| e | open the playbook in an editor (same as clicking its name in the Status box) |
 
 With the Log or Report tab in front, the capitals only say so. With
 `--no-pause` the app leaves by itself when the run ends.

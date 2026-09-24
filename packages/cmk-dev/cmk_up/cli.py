@@ -177,6 +177,7 @@ HOST_KEYS = {
     "transport",
     "register_agent",
     "shadow",
+    "nodes",
 }
 SERVICE_KEYS = {
     "name",
@@ -585,6 +586,7 @@ class Log:
         self.ui.write(renderable)
 
     def pause(self, stage: str, then: str, final: bool = False) -> None:
+        self._status_msg = ""  # or the ticker paints the last status over the prompt
         self.ui.pause(stage, then, final)
 
     def site_up(self, site: str, version: str) -> None:
@@ -937,6 +939,7 @@ class Host:
     snmp_walk: Path | None = None
     register_agent: bool = False  # the machine's own agent, registered via cmk-agent-ctl
     shadow: bool = False  # a CMC shadow host (shadow_hosts config): no REST host, no checks
+    nodes: list[str] = field(default_factory=list)  # a cluster: services come from the nodes
 
     @property
     def is_snmp(self) -> bool:
@@ -988,8 +991,12 @@ class SiteSpec:
 
     @property
     def real_hosts(self) -> list[Host]:
-        """Hosts that exist in Setup - everything but the shadow ones."""
-        return [h for h in self.hosts if not h.shadow]
+        """Hosts that exist in Setup - everything but the shadow ones and the clusters."""
+        return [h for h in self.hosts if not h.shadow and not h.nodes]
+
+    @property
+    def clusters(self) -> list[Host]:
+        return [h for h in self.hosts if h.nodes]
 
     @property
     def shadow_hosts(self) -> list[Host]:
@@ -1210,6 +1217,21 @@ def _parse_host(
             f"host '{name}': 'services', 'agent_dump' and 'snmp_walk' are mutually exclusive"
         )
 
+    nodes = [str(node) for node in raw.get("nodes") or []]
+    if "nodes" in raw:
+        if not nodes:
+            raise PlaybookError(f"host '{name}': 'nodes' must list at least one host")
+        if name in nodes:
+            raise PlaybookError(f"host '{name}': a cluster cannot be its own node")
+        if set(raw) & {"services", "agent_dump", "snmp_walk", "transport", "register_agent"} or (
+            raw.get("shadow")
+        ):
+            raise PlaybookError(
+                f"host '{name}': a cluster has no data of its own - its services come "
+                f"from its nodes (see the 'clustered_services' ruleset); only "
+                f"'attributes' and 'folder' go with 'nodes'"
+            )
+
     transport = str(raw.get("transport", site_defaults["transport"]))
     if transport not in TRANSPORTS:
         raise PlaybookError(f"host '{name}': transport must be one of {', '.join(TRANSPORTS)}")
@@ -1280,6 +1302,7 @@ def _parse_host(
         snmp_walk=_resolve(snmp_walk, base, f"host '{name}' snmp_walk", "walks"),
         register_agent=bool(raw.get("register_agent", False)),
         shadow=shadow,
+        nodes=nodes,
     )
 
 
@@ -1366,18 +1389,51 @@ def zeug_root(start: Path) -> Path | None:
     """The zeug_cmk checkout `use-dump` reads its dumps from.
 
     Its own anchor first (`Path(use-dump).parent.parent`, symlink resolved),
-    then the nearest sibling checkout above the playbook - the usual layout
-    has zeug_cmk next to the Checkmk one.
+    then the nearest sibling checkout above the playbook, then above the
+    current directory - the usual layout has zeug_cmk next to the Checkmk one.
     """
     if DUMP_ROOT is not None:
         return DUMP_ROOT
     found = shutil.which("use-dump")
     if found:
         return Path(found).resolve().parent.parent
-    for parent in [start, *start.parents]:
+    for parent in [start, *start.parents, Path.cwd(), *Path.cwd().parents]:
         if (parent / "zeug_cmk" / "agent_output").is_dir():
             return parent / "zeug_cmk"
     return None
+
+
+def example_playbooks() -> dict[str, Path]:
+    """The shipped examples by name: next to this file in a wheel, in doc/ in a checkout."""
+    here = Path(__file__).resolve().parent
+    for folder in (here / "example-playbooks", here.parent / "doc" / "example-playbooks"):
+        if folder.is_dir():
+            return {found.stem: found for found in sorted(folder.glob("*.yaml"))}
+    return {}
+
+
+def resolve_playbook(arg: str) -> Path:
+    """`cmk-up 01-minimal` - a bare name is a shipped example, unless a file of that name exists.
+
+    A path (a slash, or a .yaml suffix) is taken as it is. A unique prefix of an
+    example's name is enough.
+    """
+    path = Path(arg)
+    if "/" in arg or path.suffix in (".yaml", ".yml"):
+        return path
+    _readable(path, "playbook")
+    if path.exists():
+        return path
+    examples = example_playbooks()
+    if arg in examples:
+        return examples[arg]
+    hits = [name for name in examples if name.startswith(arg)]
+    if len(hits) == 1:
+        return examples[hits[0]]
+    if hits:
+        raise PlaybookError(f"playbook: '{arg}' matches {len(hits)} examples: {', '.join(hits)}")
+    known = ", ".join(examples) or "none shipped"
+    raise PlaybookError(f"playbook: no such file or example '{arg}' - the examples are {known}")
 
 
 # --------------------------------------------------------------------------- snippets
@@ -3012,6 +3068,7 @@ class Setup:
         "bi_aggregation",
         "bi_rule",
         "bi_pack",
+        "cluster",  # before its nodes
         "host",
         "folder",
         "user",
@@ -3023,6 +3080,7 @@ class Setup:
         "bi_rule": "/objects/bi_rule/{}",
         "bi_pack": "/objects/bi_pack/{}",
         "host": "/objects/host_config/{}",
+        "cluster": "/objects/host_config/{}",
         "folder": "/objects/folder_config/~{}",
         "user": "/objects/user_config/{}",
         "role": "/objects/user_role/{}",
@@ -3519,6 +3577,33 @@ class SiteRunner:
         self._folders_done.clear()
 
     def apply_hosts(self) -> None:
+        self._apply_plain_hosts()
+        for host in self.spec.clusters:
+            self.ensure_folder(host.folder)
+            self.step(f"cluster '{host.name}'")
+            action = self.ensure(
+                "cluster",
+                host.name,
+                f"/objects/host_config/{host.name}",
+                "/domain-types/host_config/collections/clusters",
+                {
+                    "folder": host.folder,
+                    "host_name": host.name,
+                    "nodes": host.nodes,
+                    "attributes": host.attributes,
+                },
+                {"update_attributes": host.attributes},
+            )
+            if action == "updated":
+                resp = self.api.request(
+                    "PUT",
+                    f"/objects/host_config/{host.name}/properties/nodes",
+                    json={"nodes": host.nodes},
+                    headers={"If-Match": "*"},
+                )
+                self.api.expect(resp, f"set the nodes of cluster '{host.name}'", 200)
+
+    def _apply_plain_hosts(self) -> None:
         for host in self.spec.real_hosts:
             self.ensure_folder(host.folder)
 
@@ -4030,8 +4115,10 @@ class SiteRunner:
         if len(targets) < BULK_THRESHOLD:
             for host in targets:
                 self.discover(host, timeout)
-            return
-        self.bulk_discover([host.name for host in targets], timeout)
+        else:
+            self.bulk_discover([host.name for host in targets], timeout)
+        for host in self.spec.clusters:  # after the nodes it takes its services from
+            self.discover(host, timeout)
 
     def bulk_discover(self, names: list[str], timeout: int) -> None:
         resp = self.api.request(
@@ -4113,6 +4200,8 @@ class SiteRunner:
                     self.api.expect(resp, f"update {domain} '{ident}'", 200)
                     self.record(domain, ident, "updated", "merged")
                 else:
+                    if domain != "bi_pack":
+                        body.setdefault("id", ident)
                     resp = self.api.request("POST", path, json=body)
                     self.api.expect(resp, f"create {domain} '{ident}'", 200)
                     self.record(domain, ident, "created")
@@ -4622,7 +4711,7 @@ class SiteRunner:
             ("creating roles", len(spec.roles), self.apply_roles),
             ("creating contact groups", len(spec.contact_groups), self.apply_contact_groups),
             ("creating users", len(spec.users), self.apply_users),
-            ("creating hosts", len(spec.real_hosts), self.apply_hosts),
+            ("creating hosts", len(spec.real_hosts) + len(spec.clusters), self.apply_hosts),
             ("writing agent data rules", len(spec.real_hosts), self.apply_source_rules),
             ("creating rules", len(spec.rules), self.apply_rules),
             ("writing global settings", len(spec.global_settings), self.apply_global_settings),
@@ -4745,7 +4834,7 @@ def print_report(rows: list[Row], log: Log) -> None:
 
 ENROLL_PASSWORD = "cmk-up-enrolled"
 # an enrolled playbook is meant to be handed around and run, not explained
-SHEBANG = '#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.2" cmk-up'
+SHEBANG = '#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up'
 SHIPPED_RULE_COMMENT = "This rule is shipped with Checkmk."
 SHIPPED_RULE_DESCRIPTIONS = frozenset(
     {
@@ -5064,14 +5153,12 @@ class Enroller:
         }
         faked = self._faked_hosts(folders)
         services = self.runner._services_of(sorted(faked)) if faked else {}
-        clusters = 0
         result: dict[str, Any] = {}
         for entry in entries:
             name, ext = str(entry["id"]), entry.get("extensions", {})
-            if ext.get("is_cluster"):
-                clusters += 1
-                continue
             spec: dict[str, Any] = {"folder": folders[name]}
+            if ext.get("is_cluster"):
+                spec["nodes"] = list((ext.get("cluster_info") or {}).get("nodes") or [])
             attributes = {
                 k: v for k, v in ext.get("attributes", {}).items() if k not in HOST_STATE_ATTRIBUTES
             }
@@ -5094,8 +5181,6 @@ class Enroller:
                 if faked_services:
                     spec["services"] = faked_services
             result[name] = spec
-        if clusters:
-            self.warn(f"{clusters} cluster host(s) not enrolled - not in the playbook schema")
         return result
 
     # -- rules ----------------------------------------------------------------
@@ -5639,6 +5724,7 @@ sites:
 #       h3: {snmp_walk: printer-brother-nc340h}       # tags the host snmp / no-agent
 #       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
 #       h5: {services: [{name: Old, state: WARN, cached: 300}]}
+#       c1: {nodes: [h1, h2]}                # a cluster; services via rule clustered_services
 #                                            # cached: N marks the whole section, so
 #                                            # every service of that host must say it
 #
@@ -6068,6 +6154,46 @@ class PasswordScreen(ModalScreen[str]):
         self.dismiss("")
 
 
+class PauseScreen(ModalScreen[bool]):
+    """Between phases: continue, or close it and look around (Enter still continues)."""
+
+    DEFAULT_CSS = """
+    PauseScreen { align: center middle; }
+    #pause-dialog { width: 64; height: auto; border: thick $warning; background: $surface;
+                    padding: 1 2; }
+    #pause-dialog Label { margin-bottom: 1; }
+    #pause-buttons { height: auto; align-horizontal: center; }
+    #pause-buttons Button { margin: 0 1; }
+    """
+    BINDINGS = [
+        Binding("escape", "later", "Not yet", show=False),
+        # the app's own do not reach through a modal screen
+        Binding("ctrl+q", "app.quit_undo", "Quit + undo", show=False),
+        Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False),
+    ]
+
+    def __init__(self, prompt: str) -> None:
+        super().__init__()
+        self.prompt = prompt
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="pause-dialog"):
+            yield Label(self.prompt)
+            with Horizontal(id="pause-buttons"):
+                yield Button("continue", variant="primary", id="pause-continue")
+                yield Button("not yet", id="pause-later")
+
+    def on_mount(self) -> None:
+        self.query_one("#pause-continue", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.dismiss(event.button.id == "pause-continue")
+
+    def action_later(self) -> None:
+        self.dismiss(False)
+
+
 @dataclass
 class _SiteWindow:
     """One site's tab: its tail, its deploy watcher, and what may run in it."""
@@ -6110,7 +6236,7 @@ class _Group:
 class CmkUpApp(App[None]):
     CSS = """
     #main { width: 1fr; }
-    #side { width: 46; }
+    #side { width: 56; }
     #status-box { height: 1fr; border: round $accent; padding: 0 1; }
     #status-box.paused { border: round $warning; }
     #status-box.finished { border: round $success; }
@@ -6474,11 +6600,19 @@ class CmkUpApp(App[None]):
         self._cu_status_box.add_class("paused")
         self._cu_refresh_activity()
         self.bell()
+        if not final:
+            self.push_screen(PauseScreen(prompt), callback=self._cu_pause_answered)
+
+    def _cu_pause_answered(self, go_on: bool | None) -> None:
+        if go_on and self._cu_paused:
+            self.ui.resume()
 
     def end_pause(self) -> None:
         self._cu_paused = False
         self._cu_final_pause = False
         self._cu_status_box.remove_class("paused")
+        if isinstance(self.screen, PauseScreen):  # left by Ctrl-Q/Ctrl-K or by Enter
+            self.pop_screen()
 
     def ask_password(self, attempt: int) -> None:
         self._cu_pump()
@@ -6728,6 +6862,8 @@ class CmkUpApp(App[None]):
         """Enter: the dialog, the filter, or the next phase. Never the way out."""
         if isinstance(self.screen, PasswordScreen):
             self.screen.submit()
+        elif isinstance(self.screen, PauseScreen):
+            self.screen.dismiss(True)
         elif self.focused is not None and self.focused.id == "filter":
             self.action_clear_filter()
         elif self._cu_paused and not self._cu_final_pause:
@@ -6815,7 +6951,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "removed again at the end (see --keep)."
         ),
     )
-    parser.add_argument("playbook", type=Path, nargs="?", help="path to the YAML playbook")
+    parser.add_argument(
+        "playbook",
+        nargs="?",
+        help="path to the YAML playbook, or the name of a shipped example "
+        f"({', '.join(example_playbooks()) or 'none found'})",
+    )
     parser.add_argument(
         "--enroll",
         type=Path,
@@ -6912,7 +7053,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--dump-root",
         metavar="DIR",
         help="the zeug_cmk checkout a bare 'agent_dump'/'snmp_walk' name is looked up in "
-        "(default: from use-dump on the PATH, else a zeug_cmk beside the playbook's checkout)",
+        "(default: from use-dump on the PATH, else a zeug_cmk beside the playbook's checkout "
+        "or the current directory)",
     )
     parser.add_argument(
         "--config",
@@ -7042,7 +7184,7 @@ def planned_items(
                     box(stage, "rule", f"{raw['ruleset']}:{raw.get('id', idx + 1)}")
 
             hosts = spec.real_hosts
-            for folder in sorted({host.folder for host in hosts}):
+            for folder in sorted({host.folder for host in hosts + spec.clusters}):
                 box(stage, "folder", folder)
             if len(hosts) < BULK_THRESHOLD:
                 for host in hosts:
@@ -7056,6 +7198,8 @@ def planned_items(
                     box(stage, "dump", host.name)
                 if host.register_agent:
                     box(stage, "agent", host.name)
+            for host in spec.clusters:
+                box(stage, "cluster", host.name)
             for host in spec.shadow_hosts:
                 box(stage, "shadow", host.name)
             if any(host.register_agent for host in hosts):
@@ -7070,6 +7214,8 @@ def planned_items(
                     box(stage, "discovery", host.name)
             elif discovered:
                 group(stage, "discovery", len(discovered))
+            for host in spec.clusters:
+                box(stage, "discovery", host.name)
             if opts.verify:
                 # remotes, contact groups, roles, users and rules always report
                 sections = 5 + sum(
@@ -7226,6 +7372,12 @@ def _cli(argv: list[str]) -> int:
     if opts.from_crash is not None and opts.enroll is None:
         Log().error("--from-crash writes a playbook - say where with --enroll FILE")
         return EXIT_PLAYBOOK
+    if opts.playbook is not None:
+        try:
+            opts.playbook = resolve_playbook(opts.playbook)
+        except PlaybookError as exc:
+            Log().error(str(exc))
+            return EXIT_PLAYBOOK
 
     # a full screen is for a run; writing a playbook is not one, and --list-phases
     # writes to stdout for a pipe

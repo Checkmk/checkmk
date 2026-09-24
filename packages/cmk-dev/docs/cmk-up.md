@@ -94,7 +94,7 @@ uvx --from "cmk-werk-zeug>=0.4.3" cmk-up scenario.yaml   # installed
 cmk-up --init                        # writes scenario.yaml: one site, the schema below it
 cmk-up scenario.yaml                 # install 3.0 if missing, create v300, pause, undo
 cmk-up scenario.yaml --keep          # the same, left standing
-cmk-up doc/example-playbooks/01-minimal.yaml
+cmk-up 01-minimal                    # a shipped example, by name
 ```
 
 **What a run does, in order:**
@@ -186,6 +186,7 @@ sites:
 #       h3: {snmp_walk: printer-brother-nc340h}       # tags the host snmp / no-agent
 #       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
 #       h5: {services: [{name: Old, state: WARN, cached: 300}]}
+#       c1: {nodes: [h1, h2]}                # a cluster; services via rule clustered_services
 #                                            # cached: N marks the whole section, so
 #                                            # every service of that host must say it
 #
@@ -295,6 +296,12 @@ a 60 s flap look constant. A flapping service without a summary gets
 `flapping (<policy>, every <n>s)`. The same thing as an expression:
 `FlappyService(name, interval, policy="random", states=None, summary="", perfdata="-", details="")`.
 
+**Clusters.** `nodes: [h1, h2]` makes a cluster host (REST `collections/clusters`),
+created after the plain hosts and discovered after its nodes, deleted before
+them. It takes only `attributes` and `folder`: its services come from the
+nodes through a `clustered_services` rule (and `clustered_services_configuration`
+for the mode), which go into `rules:`. `overwrite` also resets the node list.
+
 **Shadow hosts.** `shadow: true` writes `etc/check_mk/conf.d/cmk-up-shadow.mk`
 (`shadow_hosts.update(...)`, the cmcdump format), runs `cmk -O`, and pushes
 the declared states with `UPDATE_SHADOW_HOST_STATE` /
@@ -306,8 +313,8 @@ A value with a slash is a path, `~` expanded, relative to the playbook. A bare
 name is a glob searched next to the playbook and in `<zeug_root>/agent_output`
 or `<zeug_root>/walks`; it must match exactly one file. `zeug_root` is, in
 order: `--dump-root` or the config key `dump_root`; the `zeug_cmk` checkout
-`use-dump` on the PATH lives in; the nearest ancestor of the playbook that
-contains `zeug_cmk/agent_output`. Walks are staged at
+`use-dump` on the PATH lives in; the nearest ancestor of the playbook, then of
+the current directory, that contains `zeug_cmk/agent_output`. Walks are staged at
 `var/check_mk/snmpwalks/<host>`, dumps at `var/check_mk/dumps/<host>`; both
 need sudo. A file inside a site that the user cannot read is refused with
 the copy-out command (`sudo cp -a ... && sudo chown -R "$USER" ...`).
@@ -384,7 +391,7 @@ The error under `fail` names the value and the layer that set it.
 
 | Option | Does |
 |---|---|
-| `playbook` | the YAML file; optional with `--enroll`, `--init` and `--rm` |
+| `playbook` | the YAML file, or the name of a shipped example (`01-minimal`, a unique prefix like `01` does); optional with `--enroll`, `--init` and `--rm` |
 | `--only-site SITE` | apply this site only; repeatable |
 | `--phase NAME` | run this phase only; repeatable |
 | `--list-phases` | print `name<TAB>sites<TAB>description` and exit; needs no omd |
@@ -512,6 +519,7 @@ postinst byte-compiles the whole tree in one process - minutes, not a hang.
 | Key | Does |
 |---|---|
 | Enter, Space | next step, between phases only; at the end it only reminds you of Ctrl-K / Ctrl-Q |
+| Esc | between phases: closes the pause dialog to look around; Enter still continues |
 | Ctrl-Q | leave, undo first (at an earlier pause or mid-run: abort at the next step, then undo) |
 | Ctrl-K | leave, keep everything |
 | k | toggle keep at the end |
@@ -630,8 +638,10 @@ never undone.
 ## Example playbooks
 
 Every file in [`doc/example-playbooks/`](example-playbooks/) is executable and starts
-with the uvx shebang. Run them from the repository root, e.g.
-`cmk-up doc/example-playbooks/01-minimal.yaml`, or directly as `./doc/example-playbooks/01-minimal.yaml`.
+with the uvx shebang. The wheel ships them too (under `cwz/example-playbooks/`), so any
+install runs one by name: `cmk-up 01-minimal`, or a unique prefix, `cmk-up 01`. A file of
+that name in the current directory wins. Paths work as before:
+`cmk-up doc/example-playbooks/01-minimal.yaml`, or `./doc/example-playbooks/01-minimal.yaml`.
 
 | File | Shows | Try |
 |---|---|---|

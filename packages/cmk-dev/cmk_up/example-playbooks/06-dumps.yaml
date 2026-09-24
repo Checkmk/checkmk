@@ -1,0 +1,37 @@
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up
+#
+# real services, from the agent outputs and walks `use-dump` installs (needs sudo)
+#   cmk-up doc/example-playbooks/06-dumps.yaml --keep
+# a bare name is looked up in zeug_cmk/{agent_output,walks} like use-dump does,
+# and globs; a name with a slash in it is read as the path it is
+
+defaults:
+  on_conflict: overwrite
+
+sites:
+
+  v300:
+
+    hosts:
+
+      linux:
+        agent_dump: linux-ps
+
+      windows:
+        agent_dump: windows
+
+      docker:
+        agent_dump: agent-2_2_0_p12-docker-24_0_7
+
+      printer:                                          # tags itself snmp, no-agent
+        snmp_walk: printer-brother-nc340h
+
+      invented:                                         # for contrast: no dump at all
+        services:
+          - {name: Fake Disk, state: CRIT, summary: 98% used, perfdata: "used=98;80;90;0;100"}
+          - name: Multi line
+            state: WARN
+            summary: first line is the summary
+            details: |-
+              the rest becomes the service details
+              as many lines as you like

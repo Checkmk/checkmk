@@ -1,0 +1,43 @@
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up
+#
+# SUP-30030 in two phases: a frozen aggregation keeps the function it was frozen with
+#   cmk-up doc/example-playbooks/07-bi-phases.yaml --keep
+#   cmk-up doc/example-playbooks/07-bi-phases.yaml --list-phases
+#
+# best -> OK, worst -> CRIT, so the state alone says which function is in effect;
+# after phase 2 the configuration says worst and the aggregation still reports OK.
+#
+# Re-running does not reproduce: a frozen branch is never re-frozen. Set
+# freeze_aggregations false, wait one compile pass (60s), then run again.
+
+defaults:
+  on_conflict: overwrite   # both phases reconfigure what the site ships
+
+phases:
+
+  - name: freeze
+    description: freeze the stock aggregation while rule "host" is "best"
+    actions: [bi_state]    # reports the aggregation's state at the end of the phase
+    sites:
+      v300:
+        hosts:
+          bi-h1:           # default_aggregation searches for a tcp-tagged host
+            services:
+              - {name: Red, state: CRIT, summary: simulated outage}
+        bi_config:         # merged into the pack the site ships
+          rules:
+            host:
+              aggregation_function: {type: best, count: 1, restrict_state: 2}
+          aggregations:
+            default_aggregation:
+              computation_options: {disabled: false, freeze_aggregations: true}
+
+  - name: change
+    description: set the same rule to "worst" - the frozen tree keeps "best"
+    actions: [bi_state]
+    sites:
+      v300:
+        bi_config:
+          rules:
+            host:
+              aggregation_function: {type: worst, count: 1, restrict_state: 2}

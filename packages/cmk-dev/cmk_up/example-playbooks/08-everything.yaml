@@ -1,0 +1,92 @@
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up
+#
+# all of it at once: two versions, a remote, generated and real hosts, BI in phases
+#   cmk-up doc/example-playbooks/08-everything.yaml --keep --verify
+#   cmk-up doc/example-playbooks/08-everything.yaml --phase break --only-site v300
+
+versions:
+  "2.4": {}
+  "3.0": {edition: pro}
+
+defaults:
+  seed: 0
+  on_conflict: overwrite
+
+phases:
+
+  - name: build
+    description: two sites, one of them distributed, filled from every source there is
+    sites:
+
+      v240:                                   # the old one, for comparison
+        version: "2.4"
+        hosts:
+          legacy:
+            services:
+              - {name: Load, state: OK, summary: "same playbook, older Checkmk"}
+
+      v300:
+        version: "3.0"
+        remotes: [v300_r1]
+        omd_config: {MCP_TRACE_FORWARD: off}
+
+        contact_groups: {cg_ops: Operations}
+
+        roles:
+          viewer:
+            base: user
+            alias: Read-only, sees every aggregation
+            permissions: {bi.see_all: "yes", general.see_all: "no"}
+
+        users:
+          red:
+            fullname: Red
+            password: cmk-up-pw-1234
+            roles: [viewer]
+            contactgroups: [cg_ops]
+            email: red@example.com
+
+        global_settings: {debug_log: true}     # written into the site (sudo)
+
+        rules:
+          - id: ops-gets-everything
+            ruleset: host_contactgroups
+            value: cg_ops                      # repr()'d; value_raw goes verbatim
+
+        hosts: |
+          {
+            **{
+              name: {"services": [{"name": "Load", "state": random_state(),
+                                   "summary": "generated"}]}
+              for name in random_host_names(5)
+            },
+            "real": {"agent_dump": "linux-ps"},      # found in zeug_cmk, like use-dump
+            "remote-box": {
+              "attributes": {"site": "v300_r1"},
+              "services": [{"name": "Load", "state": "OK", "summary": "monitored by the remote"}],
+            },
+            "odd-ones": {"services": [
+              FlappyService(name="unstable", interval=60, policy="cycle"),
+              # the line form mixes with the others; a header cache would claim
+              # the whole <<<local>>> section and cmk-up rejects that
+              {"name": "Cached", "state": "WARN", "summary": "from a cache",
+               "cached": {"interval": 300, "form": "line"}},
+              {"name": "Passive", "state": "CRIT", "summary": "nothing arrived", "passive": True},
+            ]},
+          }
+
+        bi_config:
+          aggregations:
+            default_aggregation:
+              computation_options: {disabled: false}
+
+  - name: break
+    description: one service goes down, and the aggregation says so
+    actions: [bi_state]
+    sites:
+      v300:
+        hosts:
+          odd-ones:
+            services:
+              - {name: Passive, state: CRIT, summary: still nothing, passive: true}
+              - {name: Load, state: CRIT, summary: the outage this phase is about}

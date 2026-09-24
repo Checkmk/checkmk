@@ -1,0 +1,48 @@
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up
+#
+# hosts and services from python expressions - one seed, one scenario, every time
+#   cmk-up doc/example-playbooks/02-generators.yaml
+#   cmk-up doc/example-playbooks/02-generators.yaml --seed 7 --keep
+
+defaults:
+  seed: 0
+  folder: /bench
+  transport: dump          # one rule per folder rather than one per host (sudo)
+  on_conflict: overwrite
+
+versions:
+
+  nightly-master:            # built in: BRANCH_VERSION from the checkout
+    keep_updated: true       # today's daily, every run
+    alias: master
+
+sites:
+
+  v300:
+    version: master
+
+    # a container key holding a string is evaluated once, at load time
+    hosts: |
+      {
+        **{
+          name: {
+            "attributes": {"alias": random_alias()},
+            # "attributes": random_address(),   # unroutable on purpose, for sort tests
+            "services": [
+              {
+                "name": f"Load {i}",
+                "state": random_state({"OK": 7, "WARN": 2, "CRIT": 1}),
+                "summary": f"simulated load {i}",
+              }
+              for i in range(3)
+            ],
+          }
+          for name in random_host_names(25)
+        },
+        "flappy": {
+          "services": [
+            FlappyService(name=f"unstable_{i}", interval=60, policy="cycle")
+            for i in range(3)
+          ]
+        },
+      }

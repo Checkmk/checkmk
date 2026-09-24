@@ -1,0 +1,738 @@
+# cmk-up
+
+cmk-up reads a YAML **playbook** and builds what it describes on local OMD
+sites: it installs Checkmk versions (through cmk-dev-install), creates sites
+(through cmk-dev-site) and fills them with hosts, faked or real services,
+users, roles, contact groups, rules, BI configuration and global settings.
+When the run is over it takes everything it created back again, unless told to
+keep it. The playbook is the thing you attach to a ticket: a colleague runs it
+and gets the same setup, down to the service summaries.
+
+It was written to reproduce support cases (SUP-23138, SUP-30030) and to try
+features out without clicking through the GUI. One file, `cmk_up.py`,
+published as the `cmk-up` command of the `cmk-werk-zeug` package.
+`cmk-setup` is a second name for the same entry point.
+
+## Notable features
+
+**Scenario and playbook**
+
+- One YAML playbook builds a complete Checkmk setup on local OMD sites: versions installed (cmk-dev-install), sites created (cmk-dev-site), hosts, faked services, users, roles, contact groups, rules, BI, global settings.
+- Everything the run created is taken back at the end, also after a failure or Ctrl-C; `--keep` leaves it standing. Existing sites are never recreated, changed objects never restored.
+- Faked services with exact state, summary, perfdata and details; three transports: inline datasource program, dump file, custom_check.
+- Real data by name: `agent_dump:` / `snmp_walk:` resolved like `use-dump` does (a bare name is a glob in zeug_cmk, exactly one match) or by path.
+- The odd service kinds: passive with freshness, cached in header *and* line form, shadow hosts, flapping (`FlappyService`, random or cycle).
+- Generators: Python expressions inside the playbook, seeded and reproducible (`random_host_names`, `random_address`, `random_state`, `--seed`).
+- Phases: ordered steps in one playbook with a pause between them; `--phase`, `--list-phases`, the `bi_state` action.
+- Distributed monitoring: `remotes:` creates and connects remote sites, hosts are placed with the `site` attribute.
+- Several versions side by side: `versions:` with `nightly-master`, `keep_updated`, `local_path`, editions; a site name like `v240` implies its version.
+- Conflict handling fail / overwrite / skip, per playbook, per site or on the command line; overwrite converges (no duplicate rules).
+- Verification: `--verify` reads every declared aspect back and compares; `--verify-only`; exit code 4.
+- Scale: bulk host creation in chunks of 500, one rule per folder with `transport: dump`, bulk discovery, `--purge`.
+- BI by merging: one key enables the shipped `default_aggregation`; bodies are deep-merged into the pack the site ships.
+- Escape hatches: generic `rules:` (value / value_raw / conditions), `global_settings:`, `omd_config:`.
+
+**The other direction**
+
+- `--enroll FILE`: the machine's versions, sites and configuration written as a playbook that rebuilds them; stock objects left out unless `--all`; what the schema cannot hold is listed in the header.
+- `--enroll --from-crash SOURCE`: a Checkmk crash report (directory, support tarball or crash.info) becomes a playbook, with a stated tier of how much of a reproduction it is.
+- `--init [FILE]`: a runnable minimal playbook with the whole schema below it, commented out.
+- Playbooks are executables: a uvx shebang, so they run on a machine without cmk-up or a checkout.
+
+**The machine**
+
+- `--rm sites|all` / `--hauweg`: every site (and version, and the /omd tree) removed with `--kill`, exit codes checked, leftover mounts, fstab lines, users and groups swept, versions refused while anything survives.
+- A stopped existing site is started for the run and stopped again afterwards.
+- Runs on a bare machine: no `omd` needed before the first install.
+- After every run: what is left under /omd.
+
+**Watching the run**
+
+- Full-screen UI: the log beside a checkbox tree of everything the run is about to do, ticked off as it happens and unticked as the undo unrolls, with what a clicked item did at its bottom; report, keys; blue for what was already so.
+- Long steps say what they do: cmk-dev-install's step names appear the moment they start, with what they hide ("Install package... - apt-get install: dpkg unpacks the package, postinst compiles it - minutes"), every command is on record as a debug line, and a version is removed in visible steps.
+- A window per site: web.log, apache access and error log and the core log tailed with the sidebar chatter dropped, under buttons and keys for omd restart, restart apache, cmk -R and omd stop; their output lands in that window.
+- Deploy watcher: inside a checkout with the site's BRANCH_VERSION a button runs `scripts/cmk-dev-deploy.py --watch` for the site and stops it with the site or the app.
+- One sudo password, asked once on cmk-up's own screen and kept alive; no child process ever prompts behind the UI.
+- Keys that cannot destroy by accident: Enter and Space step between phases only, Ctrl-Q leaves after the undo, Ctrl-K leaves everything standing.
+- Plain mode (`--no-tui`, or any redirect): coloured log with mm:ss stamps, child stdout and stderr never hidden, `--logs` tails the sites into the output.
+- Progress you can see: a ticker on every wait, countdowns on polls, a bar for the package download.
+- Errors before the screen: a broken playbook or an impossible plan is printed plainly, no full screen.
+- The outcome box: site URL and credentials, shown while the site is up.
+
+**Run control**
+
+- Every switch as `--x` / `--no-x`, defaults in `~/.config/cmk-up.toml`; command line beats playbook beats config file beats built-in, and errors name the layer that decided.
+- `--dry-run`: real probes, every write and root command printed, nothing changed.
+- `--report FILE` JSON summary; exit codes 0 ok, 1 playbook, 2 site, 3 apply, 4 verify, 130 interrupted.
+- `--only-site` and `--phase` filters.
+
+**Engineering**
+
+- One file, PEP 723, runs under uv or `uvx --from cmk-werk-zeug cmk-up`; imports nothing from the checkout, so it is not branch specific; installed versions only.
+- The same playbook ran unchanged on 2.4.0 cee and 3.0.0 pro.
+- Identity anchors: the `/cmk-up` folder and the `cmk-up:` rule markers are how re-runs find their own objects.
+
+## Quick start
+
+**Needs:** a Debian-based Linux with `apt-get`, `dpkg`, `getent`; `sudo` (a password is
+asked once); `uv`. uv brings Python 3.11 or newer and the dependencies
+(`cmk-dev-site`, `pyyaml`, `requests`, `rich`, `textual`). `omd` is optional:
+the first install brings it. Sites are reached at
+`http://localhost/<site>/check_mk/api/1.0/`.
+
+**Three ways to run it:**
+
+```
+uvx --from "cmk-werk-zeug>=0.4.3" cmk-up scenario.yaml   # installed
+./cwz/cmk_up.py scenario.yaml                             # the module itself, via uv run --script
+./scenario.yaml                                           # playbooks from --init/--enroll are executable
+```
+
+**First run:**
+
+```
+cmk-up --init                        # writes scenario.yaml: one site, the schema below it
+cmk-up scenario.yaml                 # install 3.0 if missing, create v300, pause, undo
+cmk-up scenario.yaml --keep          # the same, left standing
+cmk-up doc/example-playbooks/01-minimal.yaml
+```
+
+**What a run does, in order:**
+
+1. Load the playbook, apply `--phase` and `--only-site`, take the inventory
+   (`omd versions`, `omd sites`), build the plan. Errors here are printed
+   before any screen comes up.
+2. `--rm`, if given.
+3. Install versions the plan needs (`cmk-dev-install`, a child process).
+4. Create sites (`omd create --no-autostart`), configure them as cmk-dev-site
+   does (LIVESTATUS_TCP, MCP, tracing, `omd_config:`), start them, set the
+   admin's language to `en`, connect remotes.
+5. Per site: roles, contact groups, users, hosts, agent-data rules, rules,
+   global settings, staged files, activate, agent hosts (install and register
+   the agent, `cmk -n; cmk -vI; cmk -O`), discovery, activate, shadow states,
+   BI, activate, verify, actions.
+6. The outcome box (URL and credentials), then the final pause.
+7. Undo, unless `--keep`.
+8. `ls /omd/versions /omd/sites`: what is left on this machine.
+
+## The playbook
+
+`--init` writes this. The live part is two lines; everything below it is the
+schema as commented reference.
+
+```yaml
+sites:
+  v300: {}   # the name says the version; host, agent and discovery come along
+
+
+# Everything below is reference. Uncomment what you need, delete the rest.
+# ----------------------------------------------------------------- versions
+# versions:
+#   "2.4": {}                                # installed by cmk-dev-install if missing
+#   "3.0": {spec: 3.0.0-2026.09.23, edition: pro}   # spec: what to install; else the key
+#                                            # community|pro|ultimate|ultimatemt|cloud
+#   nightly-master: {alias: master, keep_updated: true}
+#   own: {local_path: ~/some-checkmk.deb}
+#
+# ----------------------------------------------------------------- defaults
+# defaults:                                  # every key here is also a site key
+#   user: cmkadmin
+#   secret: cmk
+#   url: http://localhost/{site}/check_mk/api/1.0
+#   on_conflict: fail                        # fail|overwrite|skip
+#   folder: /cmk-up
+#   transport: inline                        # inline|dump|custom_check
+#   verify_timeout: 180
+#   seed: 0                                  # what the generators are seeded with
+#
+# -------------------------------------------------------------------- sites
+# sites:
+#   v300:
+#     version: "3.0"                         # a versions: key; else read off the name
+#     omd_config: {MCP_TRACE_FORWARD: off}
+#     remotes: [v300_r1]                     # created on this version and connected
+#     global_settings: {debug_log: true}     # written into the site, needs sudo
+#     contact_groups: {cg_ops: Operations}
+#     roles:
+#       viewer: {base: user, alias: Read-only, permissions: {bi.see_all: "yes"}}
+#     users:
+#       red: {fullname: Red, password: cmk-up-pw-1234, roles: [viewer],
+#             contactgroups: [cg_ops], email: red@example.com}
+#     rules:                                 # value is repr'd, value_raw goes verbatim
+#       - {id: ops, ruleset: host_contactgroups, value: cg_ops}
+#       - {id: lvl, ruleset: checkgroup_parameters:filesystem,
+#          value_raw: "{'levels': (80.0, 90.0)}"}
+#     bi_config:                             # merged into the pack the site ships
+#       rules: {host: {aggregation_function: {type: worst, count: 1, restrict_state: 2}}}
+#       aggregations: {default_aggregation: {computation_options: {disabled: false}}}
+#
+# -------------------------------------------------------------------- hosts
+#     hosts:
+#       h1:                                  # services, a dump and a walk exclude
+#         attributes: {alias: First, ipaddress: 127.0.0.1, site: v300_r1}
+#         folder: /cmk-up
+#         register_agent: true               # the real agent, needs sudo
+#         transport: inline                  # dump: one rule per folder, not per host
+#         services:
+#           - {name: Load, state: OK, summary: fine}
+#           - {name: Disk, state: CRIT, summary: 98% used, perfdata: "used=98;80;90;0;100"}
+#           - {name: Long, state: WARN, summary: first line, details: "and the rest"}
+#           - {name: Derived, state: P, perfdata: "temp=91;80;90"}    # state from levels
+#           - {name: Old local, state: WARN, cached: {interval: 300, form: line}}
+#           - {name: Heartbeat, state: CRIT, passive: true, freshness: 2}
+#           - {name: Unstable, flap: {interval: 60, policy: random, states: [OK, CRIT]}}
+#                                              # policy: random|cycle
+#       h2: {agent_dump: linux-ps}           # a bare name is looked up in zeug_cmk
+#       h3: {snmp_walk: printer-brother-nc340h}       # tags the host snmp / no-agent
+#       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
+#       h5: {services: [{name: Old, state: WARN, cached: 300}]}
+#                                            # cached: N marks the whole section, so
+#                                            # every service of that host must say it
+#
+# --------------------------------------------------------------- generators
+#     hosts: |                               # a container may be a Python expression
+#       {name: {"services": [{"name": "Load", "state": random_state()}]}
+#        for name in random_host_names(25)}
+#       # also random_host_name, random_alias, random_address, FlappyService(...)
+#
+# ------------------------------------------------------------------- phases
+# phases:                                    # instead of sites:, an ordered list
+#   - name: build
+#     description: what this step sets up
+#     sites: {v300: {hosts: {h1: {services: [{name: Load, state: OK}]}}}}
+#   - name: break
+#     actions: [bi_state]                    # reported at the end of the phase
+#     sites: {v300: {hosts: {h1: {services: [{name: Load, state: CRIT}]}}}}
+```
+
+Top level: `versions`, `defaults`, and exactly one of `sites` or `phases`.
+Keys use underscores. Unknown keys are errors that list the known ones.
+
+### Versions and sites
+
+| Key | Meaning |
+|---|---|
+| `versions.<key>.spec` | what cmk-dev-install installs; default: the key itself (`"2.4"`, `"3.0.0-2026.09.23"`) |
+| `versions.<key>.edition` | `community`, `pro`, `ultimate`, `ultimatemt`, `cloud`; default `pro`, `cee` below 2.5 |
+| `versions.<key>.local_path` | a `.deb` to install instead of downloading |
+| `versions.<key>.keep_updated` | always install the newest build of this version |
+| `versions.<key>.alias` | a second name a site may use |
+| `nightly-master` | a built-in key: the `BRANCH_VERSION` of the checkout's `defines.make` |
+| `sites.<name>.version` | a `versions:` key or alias; default: read off the name |
+| `sites.<name>.omd_config` | `omd config set` pairs applied after creation (YAML booleans become `on`/`off`) |
+| `sites.<name>.remotes` | remote sites to create on the same version and connect |
+
+How a site finds its version: `keep_updated` always installs. Otherwise the
+version a site already runs pins the choice, else the newest installed match,
+else an install. A site name like `v240` implies `2.4`. Version keys must be
+quoted (`"2.10"` unquoted is the float `2.1` and is refused). An existing site
+on a version that does not match is an error with nothing changed: cmk-up
+never recreates a site. `keep_updated` never runs `omd update` on an existing
+site. A site to be created must use the user `cmkadmin`.
+
+### Defaults
+
+Every `defaults:` key is also a site key. Built-in values: `user: cmkadmin`,
+`secret: cmk`, `url: http://localhost/{site}/check_mk/api/1.0`,
+`on_conflict: fail`, `folder: /cmk-up`, `transport: inline`,
+`verify_timeout: 180`, `seed: 0`. `verify_timeout` bounds site start,
+activation, discovery and the BI state poll.
+
+### Hosts
+
+| Key | Meaning |
+|---|---|
+| `attributes` | REST host attributes; default `ipaddress: 127.0.0.1`; `site: <remote>` places the host |
+| `folder` | default `/cmk-up` (the site's `folder`) |
+| `services` | faked services, see below |
+| `agent_dump` | a real agent output; the host gets the `cmk-agent` tag |
+| `snmp_walk` | a real walk; tags `tag_agent: no-agent`, `tag_snmp_ds: snmp-v2`, a `usewalk_hosts` rule |
+| `transport` | `inline`, `dump` or `custom_check`, per host |
+| `register_agent` | install the machine's agent from the site if missing and register it through cmk-dev-site's `register_host_with_agent`; needs sudo |
+| `shadow` | a CMC shadow host: no REST host, no checks, states pushed |
+
+`services`, `agent_dump` and `snmp_walk` exclude each other. A site without
+`hosts:` gets one host named after the site on 127.0.0.1 with
+`register_agent: true`, plus one per remote with `site: <remote>`. With ten or
+more hosts the tool switches to bulk calls (chunks of 500) and bulk discovery.
+
+### Services
+
+| Key | Meaning |
+|---|---|
+| `name` | no quotes allowed; unique per host |
+| `state` | `OK` `WARN` `CRIT` `UNKNOWN` (or `WARNING`, `CRITICAL`, `UNKN`, `0`-`3`), or `P`: derived from the perfdata levels |
+| `summary`, `details`, `perfdata` | what the local check line carries |
+| `cached` | `N` seconds (header form) or `{interval: N, form: line}` (line form) |
+| `passive` | a `custom_checks` rule with freshness instead of a check; `freshness` in minutes, default 1 |
+| `flap` | `{interval, policy, states}`: the state moves at runtime, see below |
+
+A flapping service is neither passive nor cached; a passive service is not
+cached; `flap` and `state` exclude each other.
+
+**Transports.** `inline` writes one `datasource_programs` rule per host whose
+program prints the `<<<local>>>` section (a `python3 -c` program when the host
+has flapping or cached services). Above 50 inline hosts a warning suggests
+`dump`. `dump` stages an executable file at `var/check_mk/dumps/<host>` and
+uses one folder-level rule; it needs sudo. `custom_check` writes one
+`custom_checks` rule per service and refuses dumps, walks, state `P` and
+`cached`. Passive services are always custom checks, whatever the transport.
+
+**Cached, two forms.** `cached: 300` is the section header
+`<<<local:sep(0):cached(start,300)>>>`: the core sees `cached_at`, and because
+the cache belongs to the whole section every non-passive service of that host
+must carry the same interval. `cached: {interval: 300, form: line}` puts the
+marker on the local line instead: the core never sees it, on purpose, and it
+mixes freely. The timestamp is the start of the current interval, so the age
+saws like a real cache file's. The header form is CMC only; the raw edition
+reports `cached_at` as 0.
+
+**Flapping.** Window = unix time // `interval` (seconds). `random` draws a
+state per window from seed, name and window; `cycle` goes round robin.
+`states` defaults to `[OK, WARN, CRIT]`; repeating a state weights it; `P` is
+not allowed. The site's check interval is untouched, so a 60 s fetch can make
+a 60 s flap look constant. A flapping service without a summary gets
+`flapping (<policy>, every <n>s)`. The same thing as an expression:
+`FlappyService(name, interval, policy="random", states=None, summary="", perfdata="-", details="")`.
+
+**Shadow hosts.** `shadow: true` writes `etc/check_mk/conf.d/cmk-up-shadow.mk`
+(`shadow_hosts.update(...)`, the cmcdump format), runs `cmk -O`, and pushes
+the declared states with `UPDATE_SHADOW_HOST_STATE` /
+`UPDATE_SHADOW_SERVICE_STATE` through `lq`. Services only, with fixed states.
+
+### Dumps and walks
+
+A value with a slash is a path, `~` expanded, relative to the playbook. A bare
+name is a glob searched next to the playbook and in `<zeug_root>/agent_output`
+or `<zeug_root>/walks`; it must match exactly one file. `zeug_root` is, in
+order: `--dump-root` or the config key `dump_root`; the `zeug_cmk` checkout
+`use-dump` on the PATH lives in; the nearest ancestor of the playbook that
+contains `zeug_cmk/agent_output`. Walks are staged at
+`var/check_mk/snmpwalks/<host>`, dumps at `var/check_mk/dumps/<host>`; both
+need sudo. A file inside a site that the user cannot read is refused with
+the copy-out command (`sudo cp -a ... && sudo chown -R "$USER" ...`).
+
+### Generators
+
+Where a container is expected, a string is evaluated **once, at load time**
+as a Python expression. Positions: `sites`; per site `hosts`, `roles`,
+`contact_groups`, `users`, `rules`, `global_settings`, `bi_config` and its
+`packs` / `rules` / `aggregations`; per host `services` and `attributes`; any
+string item of a `services` list. Leaf values (summary, alias, `value_raw`)
+are never evaluated.
+
+| Namespace | Content |
+|---|---|
+| builtins | `abs all any bool dict divmod enumerate filter float format int isinstance len list map max min range repr reversed round sorted str sum tuple zip ValueError` |
+| modules | `random` (a seeded `Random`), `math`, `itertools`, `string` |
+| `random_host_name()`, `random_host_names(count)` | prefix-stable names: a smaller count is a prefix of a larger one |
+| `random_alias()` | an alias |
+| `random_address()` | attributes with an IPv4 or IPv6 edge case that never answers a ping (IPv6 sets `ipv6address` and `tag_address_family: ip-v6-only`) |
+| `random_state(weights=None)` | default weights OK 7, WARN 2, CRIT 1 |
+| `FlappyService(...)` | see above |
+
+Seeding: each section gets `Random(f"{seed}/{site}/{section}")`; the phase is
+not part of it. `random_host_names` uses `{seed}/host_names` alone, so the
+names are the same in every section. Seed precedence: `--seed`, the site's
+`seed`, `defaults.seed`, the config file, `0`. Results are normalised: tuples
+become lists, sets are refused (not reproducible), keys must be strings,
+anything not JSON-able is an error that names the line. Mappings may also be
+written as lists of `{name: ...}` items.
+
+### Phases
+
+`phases:` is an ordered list instead of `sites:`. Each has `name` (unique),
+`description`, `sites` and `actions`. The `sites:` form is one implicit phase
+called `main`. The first phase decides versions and site creation. A pause
+separates the phases. The only action is `bi_state`: it polls
+`aggregation_state` until `verify_timeout`, waiting for the 60 s BI compile
+job, and reports the configured aggregation functions and each aggregation's
+state.
+
+### Distributed monitoring
+
+`remotes: [name, ...]` on a site. A remote may not be a site of its own, and
+only one central may claim it. Remotes share the central's version, are
+created before it, and are connected with cmk-dev-site's
+`connect_central_to_remote`. Hosts land on a remote through
+`attributes: {site: <remote>}`. A connection added to a central that already
+existed is journaled and deleted at undo; the certificate stays. `--verify`
+checks the connections too.
+
+### BI, rules, global settings
+
+`bi_config` holds `packs`, `rules`, `aggregations`. An object that exists is
+deep-merged under `overwrite`, so one key can enable the shipped
+`default_aggregation`. A BI key can be changed but never removed.
+
+A rule is `{id, ruleset, value | value_raw, folder, conditions}` with exactly
+one of `value` (repr'd) or `value_raw` (verbatim). It is marked
+`cmk-up:rule:<id>`.
+
+`global_settings` is merged into `etc/check_mk/conf.d/wato/global.mk`
+("# Written by cmk-up"), never truncating it; needs sudo; not restored by
+the undo. The GUI's `multisite.d` file is not written.
+
+### Conflicts
+
+`on_conflict` is `fail` (default), `overwrite` or `skip`, set in `defaults:`,
+per site, or with `--on-conflict`. Under `overwrite`, marked rules are deleted
+and recreated and hosts are moved to their folder; nothing is duplicated.
+The error under `fail` names the value and the layer that set it.
+
+## Running it
+
+| Option | Does |
+|---|---|
+| `playbook` | the YAML file; optional with `--enroll`, `--init` and `--rm` |
+| `--only-site SITE` | apply this site only; repeatable |
+| `--phase NAME` | run this phase only; repeatable |
+| `--list-phases` | print `name<TAB>sites<TAB>description` and exit; needs no omd |
+| `--on-conflict {fail,overwrite,skip}` | overrides the playbook |
+| `--seed VALUE` | overrides the playbook's seed |
+| `-n`, `--dry-run` | real probes, every write printed as `~`, nothing changed, no pauses, no verify |
+| `--verify-only` | no install, create or start; replay the generators and compare |
+| `--report FILE` | the rows (phase, site, kind, ident, action, note) as JSON |
+| `--dump-root DIR` | the zeug_cmk checkout for bare dump names |
+| `--config FILE` | read defaults from FILE instead of `~/.config/cmk-up.toml` |
+| `--enroll FILE` | write this machine as a playbook; honours `--only-site`, `--user`, `--secret`, `--all`, `-n` |
+| `--from-crash SOURCE` | with `--enroll`: a crash directory, the support tarball, or a `crash.info` |
+| `--all` | `--enroll`: include what a fresh site ships |
+| `--user`, `--secret` | `--enroll`: REST credentials for every site, default `cmkadmin` / `cmk` |
+| `--init [FILE]` | write a playbook to start from; default `scenario.yaml` |
+| `--rm sites\|all`, `--hauweg` | wipe the machine, see below; `--hauweg` is `--rm=all` |
+
+Switches, each with a `--no-` form (`--keep` / `--no-keep`):
+
+| Switch | Default | Does |
+|---|---|---|
+| `--tui` | on | the full-screen UI; needs a terminal on both ends |
+| `--keep` | off | leave versions, sites and objects in place at the end |
+| `--pause` | on | wait for a key between phases and once the setup stands |
+| `--verify` | off | read everything back after applying |
+| `--activate` | on | activate changes; off also skips discovery and verification |
+| `--discovery` | on | discover services on hosts with agent data |
+| `--purge` | off | delete the playbook's host folders before applying (never the root folder) |
+| `--logs` | off | plain mode: tail the sites' logs into the output |
+| `--verbose`, `-v` | off | log every request |
+
+`--enroll`, `--init` and `--rm` do not go together; `--from-crash` needs
+`--enroll`. `--list-phases`, `--enroll`, `--init` and a `--rm` without a
+playbook are always plain. Without a terminal the UI is skipped with a warning.
+
+**Config file.** `~/.config/cmk-up.toml` is a flat table of the nine
+switches (as booleans) plus `user`, `secret`, `on_conflict` and `dump_root`.
+Unknown keys are errors. A missing default file is ignored; a missing
+`--config FILE` is not.
+
+```toml
+keep = true
+tui = false
+on_conflict = "overwrite"
+dump_root = "~/zeug_cmk"
+```
+
+**Precedence.** Command line (what was actually typed) beats the playbook
+(`defaults:` and site keys) beats the config file beats the built-in default.
+Error messages name the layer that decided.
+
+**Pauses.** After the sites stage when anything was built and the playbook has
+phases; after every phase but the last; always once at the end. Skipped with
+`--no-pause`, `--dry-run`, `--verify-only`, or without a terminal.
+
+**Exit codes.** 0 ok; 1 playbook or arguments (also a written playbook that
+does not load back); 2 site (does not answer, authentication, omd missing,
+version mismatch, `--rm` survivors); 3 apply failed or a conflict under
+`fail`; 4 verification failed; 130 interrupted.
+
+**Timeouts.** REST requests 120 s with one retry for GETs (activation restarts
+apache); `verify_timeout` (180 s) for site start, activation, discovery and
+the BI poll; sudo refreshed every 240 s.
+
+## Undo, keep, and what is never restored
+
+The undo runs on normal exit, on error and on Ctrl-C, unless `--keep` (or
+Ctrl-K in the UI). Order:
+
+1. Objects created on sites that already existed are deleted: BI
+   aggregations, BI rules, BI packs, hosts, folders, users, roles, contact
+   groups; then one activation per site.
+2. Site connections the run created are logged out and deleted.
+3. Files created on existing sites (the shadow `.mk`) are removed, `cmk -O`.
+4. Created sites: `omd -f rm --kill --apache-reload`.
+5. Sites the run had to start: `omd stop`.
+6. A `check-mk-agent` package the run installed: `dpkg -P`.
+7. Installed versions no site uses any more are removed: `dpkg -S` finds the
+   package, `rm -rf /omd/versions/<dir>` goes first (the package's postrm
+   would walk a full tree one shell per directory), then `apt-get purge -y
+   <package>` with its output streamed. The version that was `default`
+   before the run is restored with `omd setversion`.
+8. A sudoers rule installed for cmk-dev-deploy is removed when its site is.
+
+Never restored: objects that were only updated or merged, `global.mk` edits,
+purged folders, staged dump and walk files on existing sites, rules that
+`overwrite` deleted, the default host's agent registration. A version a
+remaining site still uses is kept and says so.
+
+## The UI
+
+Title: `cmk-up [<version>] · <playbook>`, the version being the installed
+package's or `local checkout`. Subtitle: keeping everything, or undo at the
+end. Tabs: **Log** (10,000 lines, stops following once you scroll up),
+**Report** (phase, site, kind, ident, action, note), and one tab per site once
+it is up. Right column: **Status** and **Keys**.
+
+The Status box is a tree: one node per stage (`setup`, `<site>`, or
+`<phase> / <site>`), a group per kind with `done/total`, a box per item. Up to
+200 items per group are drawn, the rest are counted; bulk rows are counted,
+not drawn. Its border shows the elapsed time, turns yellow while paused and
+green when finished. The top line is what runs right now, up to three lines,
+with the seconds it has been running. The bottom says "click a status item
+for more info" until you do; then it shows the item's last six rows and
+follows new ones.
+
+**What a long step shows.** cmk-dev-install's step names ("Remove
+package...", "Install package...", "Verify hash...") appear the moment the
+step starts, prefixed with the version and followed by what the step hides;
+downloads draw a bar. apt-get's output is captured by cmk-dev-install and
+arrives when the command ends, as debug lines (`d`). Every command cmk-up
+starts is a debug line too (`$ ...`). An install of a fresh version is
+mostly `apt-get install`: dpkg unpacks some 70,000 files, then the package's
+postinst byte-compiles the whole tree in one process - minutes, not a hang.
+
+| Glyph | Meaning |
+|---|---|
+| `☐` dim | planned, not done |
+| `☑` green | done |
+| `☑` blue | already so before the run: skipped, kept, reused |
+| `☒` red | failed |
+| `✓` / `✗` | a verify item |
+| box unticked again | the undo removed it |
+
+| Key | Does |
+|---|---|
+| Enter, Space | next step, between phases only; at the end it only reminds you of Ctrl-K / Ctrl-Q |
+| Ctrl-Q | leave, undo first (at an earlier pause or mid-run: abort at the next step, then undo) |
+| Ctrl-K | leave, keep everything |
+| k | toggle keep at the end |
+| d | toggle debug lines |
+| / | filter the log; Esc clears |
+| l, r | Log tab, Report tab |
+| s | next site window |
+| R, A, C, S | the site window in front: omd restart, omd restart apache, cmk -R, omd stop |
+| D | the site window in front: deploy watcher on or off |
+
+With the Log or Report tab in front, the capitals only say so. With
+`--no-pause` the app leaves by itself when the run ends.
+
+**sudo.** A dialog asks once ("used once for sudo -v, then kept alive; never
+written anywhere", three tries, Escape counts as a wrong try). The password is
+used for `sudo -S -p '' -v` only and refreshed every 240 s; commands run with
+`sudo -n`. It is asked for before every privileged step, on cmk-up's own
+screen, so no child process ever prompts behind the UI. In plain mode sudo
+prompts itself and is kept alive the same way. A dry run asks for no sudo.
+
+**Site windows.** Once a site answers, its tab appears: `sudo tail -n 20 -F`
+over `var/log/web.log`, `var/log/apache/access_log`,
+`var/log/apache/error_log`, `var/log/cmc.log` and `var/log/nagios.log`
+(the missing ones are waited for), each line marked with its source, lines
+matching `sidebar_|ajax_sidebar_` dropped. Above the log: buttons **omd
+restart**, **restart apache**, **cmk -R** (as the site user), **omd stop**.
+One command at a time per site; its output lands in that window. After
+`omd stop` the tab reads `<site> (down)` and keeps what it logged; a restart
+brings the tail back.
+
+**Deploy.** When the current directory is inside a git checkout whose
+`defines.make` has the site's `BRANCH_VERSION` and which has
+`scripts/cmk-dev-deploy.py` and `.venv/bin/python3`, the window also has a
+**deploy** button. It runs `cmk-dev-deploy.py --watch --site <site>` as you
+(the tool refuses root), unbuffered, in its own process group, and streams its
+output into the window. It stops with SIGINT (SIGTERM after eight seconds),
+when the site stops, when the button is pressed again, and when the app
+leaves; when it ends on its own the button says **deploy** again. Nothing of
+its output is parsed; it is not restarted.
+
+cmk-dev-deploy needs two things only root can make: `/omd/dev-versions` owned
+by you and a sudoers drop-in `<you> ALL=(<site>) NOPASSWD: ALL`. Without a
+terminal it cannot ask for them. So the first press checks for both the way
+the tool does, and if they are missing asks the tool for its own
+administrator script, shows it in the window and runs it with cmk-up's
+sudo; the press is the consent. The drop-in is removed by the undo when the
+site is; `/omd/dev-versions` stays (a site may run from it; cmk-dev-deploy's
+`--purge` is the way back).
+
+**Plain mode.** `--no-tui`, or any redirect: every line carries an `mm:ss`
+stamp; child stdout is cyan `name>`, stderr magenta `name!`; the spinner is
+put away while a child runs so nothing is painted over a prompt. `--logs`
+tails the site logs into the output as `<site> <log>> ...`. Typed-ahead input
+is flushed before every prompt.
+
+## Writing playbooks from what exists
+
+**`--enroll FILE`** reads the machine's versions and sites and each site's
+configuration over REST (`--user` / `--secret`, default `cmkadmin` / `cmk`;
+`--only-site` narrows it) and writes the playbook that rebuilds them. Users
+get the password `cmk-up-enrolled`; role permissions are the difference to
+the base role. Left out unless `--all`: builtin roles, the stock users
+`agent_registration` and `automation` and the enrolling user, the contact
+group `all`, the shipped rules, the sample BI pack, stock global settings.
+The header lists what was **not** enrolled: host groups, service groups, time
+periods, passwords, host tag groups, auxiliary tags, notification rules, site
+connections, two-factor enforcement, non-password authentication, dropped
+user attributes, cluster hosts, walk files, disabled rules (enrolled as
+enabled), tuples in global settings, GUI global settings, unreachable sites.
+Replicated connections become `remotes:`. The file is made executable with
+the uvx shebang, loaded back as a self-check, and printed instead with `-n`.
+Reading global settings needs sudo.
+
+**`--enroll FILE --from-crash SOURCE`** builds the playbook from a Checkmk
+crash report instead: a crash directory
+(`var/check_mk/crashes/<type>/<uuid>/`), the tarball packed for support, or a
+`crash.info`. Only `crash.info` and `agent_output` are unpacked (by name,
+next to the tarball, 256 MiB each at most). The site is named
+`crash_<first 8 characters of the id>`. The header states the tier:
+
+| Tier | Meaning |
+|---|---|
+| 1 | a reproduction: the agent data is in the report (check or section crash with `agent_output`, referenced via `agent_dump:`) |
+| 2 | no agent data in this report, so the host comes up empty |
+| 3 | the site and the user; what the page was looking at is not in a crash report (GUI, JavaScript, REST API crashes) |
+| 4 | the version and the exception; this crash type carries no reproducible state |
+
+It also lists the exception and innermost frame, version, edition, OS and
+Python, host, service and plugin, the page URL for GUI crashes, and the
+crash.checkmk.com link. Recorded check parameters become a commented `rules:`
+example with `checkgroup_parameters:TODO`. Customer data is referenced, never
+copied into the file. A path inside a site the user cannot read is refused
+with the copy-out command; nothing is read through sudo.
+
+**`--init [FILE]`** (default `scenario.yaml`) writes the reference shown
+above, executable, refuses to overwrite, loads it back, prints with `-n`.
+
+## Wiping the machine
+
+`--rm sites` removes every site; `--rm all` (or `--hauweg`) every version and
+the tree as well. Without a playbook that is the whole run, always plain; with
+a playbook it runs first and the plan is built against what it leaves. There
+is no confirmation: the flag is the consent.
+
+Per site: `omd stop` (errors ignored), then `omd -f rm --kill --apache-reload`
+with the exit code checked. Then a sweep of what a refused removal leaves
+behind: the tmpfs is lazily unmounted, the `/etc/fstab` line dropped, user and
+group deleted. Then the survivors are checked (mount, fstab, user, group,
+directory); if anything is left the run stops with exit 2 ("these sites are
+not gone: ... - the versions stay until they are"). With `all`: every version
+but `default` is removed, leftover edition packages are purged (`check-mk-*`
+patterns that spare `check-mk-agent`), then `rm -rf /opt/omd/versions
+/opt/omd/sites /omd /opt/omd`. The report says **deleted**; the removal is
+never undone.
+
+## Example playbooks
+
+Every file in [`doc/example-playbooks/`](example-playbooks/) is executable and starts
+with the uvx shebang. Run them from the repository root, e.g.
+`cmk-up doc/example-playbooks/01-minimal.yaml`, or directly as `./doc/example-playbooks/01-minimal.yaml`.
+
+| File | Shows | Try |
+|---|---|---|
+| [`01-minimal.yaml`](example-playbooks/01-minimal.yaml) | cmk-dev-install and cmk-dev-site in one file that takes itself back | plain, or `--keep` |
+| [`02-generators.yaml`](example-playbooks/02-generators.yaml) | hosts and services from Python expressions, one seed, one scenario | `--seed 7 --keep` |
+| [`03-versions.yaml`](example-playbooks/03-versions.yaml) | three versions side by side, 2.4 to master | `--keep`, or `--dry-run` for the plan |
+| [`04-distributed.yaml`](example-playbooks/04-distributed.yaml) | one central, two remotes, hosts monitored from where they belong | `--keep --verify` |
+| [`05-reschedule.yaml`](example-playbooks/05-reschedule.yaml) | CMK-38969 / werk 22458: what "reschedule" means, one host per answer | `--keep`, then hover the reschedule icon |
+| [`06-dumps.yaml`](example-playbooks/06-dumps.yaml) | real services from the agent outputs and walks `use-dump` installs | `--keep` (needs sudo) |
+| [`07-bi-phases.yaml`](example-playbooks/07-bi-phases.yaml) | SUP-30030 in two phases: a frozen aggregation keeps its function | `--keep`, `--list-phases` |
+| [`08-everything.yaml`](example-playbooks/08-everything.yaml) | two versions, a remote, generated and real hosts, BI in phases | `--keep --verify`, or `--phase break --only-site v300` |
+
+`repro-SUP-23138.yaml` and `repro-SUP-30030.yaml` in the project root are the
+two support-case reproductions the tool was built for. They are not in this
+repository.
+
+## How it works
+
+- **REST first.** Objects go through the REST API at
+  `http://localhost/<site>/check_mk/api/1.0` with `Bearer <user> <secret>`;
+  `ETag` / `If-Match` for updates; the payload shapes follow
+  `tests/testlib/openapi_session.py` (read, never imported). Verification
+  reads services back with one livestatus query per site.
+- **Files through one sudo call.** Dumps, walks, `global.mk` and the shadow
+  file are collected and written in one `sudo su - <site> -c "bash -s"` with
+  base64 content on stdin; `global.mk` is read with a missing-file sentinel so
+  a sudo failure can never truncate it.
+- **Backends as child processes.** cmk-dev-install and cmk-dev-site run in
+  children through `run_logged`, their output streamed and stripped of control
+  codes; `\r`-updated progress becomes one status line or a bar. The tool
+  imports cmk-dev-site's private module on purpose (there is no public API).
+- **Identity anchors.** Hosts live in the playbook's folder (default
+  `/cmk-up`); rules carry `cmk-up:<host>:<kind>[:<suffix>]`,
+  `cmk-up:folder:<folder>:<ruleset>` or `cmk-up:rule:<id>` in their
+  description. That is how a re-run finds its own objects and how `overwrite`
+  converges. Renaming the tool must never rename them. The tool was called
+  check-up until 2026-09-24 and renamed without compatibility: rules and
+  folders a check-up run left on a site are not recognised.
+- **Planning first.** `Inventory` (unprivileged: `omd versions`, `omd sites`)
+  plus the playbook give a `SetupPlan` before anything runs, which is why the
+  Status box knows every item in advance and why plan errors are printed
+  before the screen.
+- **What needs sudo:** installs, site creation and removal, `omd start/stop`,
+  `global_settings`, `transport: dump`, walks, shadow hosts, the agent, the
+  site log tails, `cmk -R`. Everything else is REST.
+- **Liveness** is probed over HTTP (`GET /version`), never `omd status`: a
+  gone site answers 404 from Apache, a stopped one 503 from Checkmk. HTML
+  error pages are shrunk to their `<title>`.
+
+## Limits and backlog
+
+- Header-form `cached` is CMC only; the raw edition hardcodes `cached_at` 0.
+- `customer` (managed edition) is not handled.
+- BI bodies are passed through unvalidated.
+- `keep_updated` never runs `omd update` on an existing site.
+- Only `etc/check_mk/conf.d/wato/global.mk` is written, not the GUI's
+  `multisite.d` settings.
+- Open in `ideas.md`: fix permissions using ACL where possible; Assertions
+  (per phase); "fix: --verify"; "fix: auto-discovery"; add version to shebang
+  (the shebang pins `>=0.4.2`, nothing more).
+- Roadmap from the assessment against "automated site-provisioning
+  playbooks": A dependencies outside the site (OpenLDAP, a mail sink, Samba AD
+  in podman); C `vars:` / `--var`, `include:`, `extends:`, `--diff`; D full
+  restore via `omd backup` / `restore`; E parallel sites and triggered checks;
+  F the test suites into the repository; G assertions per phase,
+  `secret: auto` (reading `automation.secret` via sudo), agent containers, a
+  package split. B (distributed) is done.
+- Auto-creating referenced objects (an undeclared contact group) is not done.
+- Not verified live on this machine (sudo has no password-less path here):
+  a fresh version's install, create and undo; a flapping run; the distributed
+  run; the reschedule demo on CMC; the real site tails, `omd restart` and the
+  deploy watcher; `--rm` for real.
+- Shadow hosts need the CMC.
+- `--enroll` writes every enrolled local service as `passive: true`: the core
+  reports Checkmk services with `check_type` 1, and that is what the enroller
+  reads. A replay turns them into custom checks.
+- Playbooks written before 2026-09-24 carry a `cmk-check-up` shebang. Fix the
+  first line by hand.
+- The copy in `cmk-werk-zeug` is synced by hand. The uvx shebang (`cmk-werk-zeug>=0.4.2`) needs a release that ships the `cmk-up` command.
+
+## Development
+
+- One file, `cmk_up.py`, about 7400 lines, PEP 723 header, run with
+  `uv run --script`. No optional or lazy imports. Line width 100. Outside
+  Bazel: no `bazel run //:format` here.
+- Conventions: never rename the identity anchors; playbook keys use
+  underscores; version keys are quoted; the term is "phases", not "stages";
+  mode switches (`--dry-run`, `--verify-only`, `--all`, `--list-phases`) have
+  no `--no-` form; `removed` stays out of the done-actions set because a
+  removal unticks a box in the undo; "deleted" is `--rm`'s verb.
+- History: `plan.md` holds the design notes and the Checkmk findings made on
+  the way, `worklog.md` every prompt with its questions and answers,
+  `prompts.md` the prompts alone, `ideas.md` the owner's list. `plan.md`,
+  `prompts.md` and `ideas.md` are not in this repository.
+- Tests: sixteen scratch suites (about 600 checks: demos, visible output, TUI,
+  enroll, flapping, undo of versions, dev-site steps, service classes,
+  distributed, stopped sites, flags, crash reports, init, rm, prepare, site
+  windows) live in the session scratchpad, not in the repository, and are run
+  with `uv run --no-project --python '>=3.11' --with cmk-dev-site --with
+  pyyaml --with requests --with rich --with textual python test_<name>.py`.
+  Moving them in is roadmap item F.
+- `--report FILE` gives the machine-readable result; `--dry-run --no-pause
+  --no-tui` is the smoke test for every demo (strip the stamps with
+  `sed -E 's/^[0-9][0-9]:[0-9][0-9] //'` before diffing).

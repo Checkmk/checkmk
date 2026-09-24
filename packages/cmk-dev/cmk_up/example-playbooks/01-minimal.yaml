@@ -1,0 +1,11 @@
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up
+#
+# hint: to run the development version, change the shebang to
+#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+#
+# cmk-dev-install and cmk-dev-site in one file - which takes itself back afterwards
+#   cmk-up doc/example-playbooks/01-minimal.yaml
+#   cmk-up doc/example-playbooks/01-minimal.yaml --keep   # leave it standing
+
+sites:
+  v300: {}   # the name says the version; host, agent and discovery come along

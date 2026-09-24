@@ -688,6 +688,7 @@ that name in the current directory wins. Paths work as before:
 | [`06-dumps.yaml`](example-playbooks/06-dumps.yaml) | real services from the agent outputs and walks `use-dump` installs | `--keep` (needs sudo) |
 | [`07-bi-phases.yaml`](example-playbooks/07-bi-phases.yaml) | SUP-30030 in two phases: a frozen aggregation keeps its function | `--keep`, `--list-phases` |
 | [`08-everything.yaml`](example-playbooks/08-everything.yaml) | two versions, a remote, generated and real hosts, BI in phases | `--keep --verify`, or `--phase break --only-site v300` |
+| [`09-service-kinds.yaml`](example-playbooks/09-service-kinds.yaml) | `transport: custom_check`, `state: P` from perfdata levels, passive with `freshness`, a rule with `conditions`, `verify_timeout` | `--keep --verify` |
 
 `repro-SUP-23138.yaml` and `repro-SUP-30030.yaml` in the project root are the
 two support-case reproductions the tool was built for. They are not in this

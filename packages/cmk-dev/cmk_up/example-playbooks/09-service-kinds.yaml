@@ -1,0 +1,38 @@
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up
+#
+# the service kinds the other examples leave out: custom checks as the transport, a state
+# derived from perfdata levels, a passive check with freshness, a rule with conditions, and a
+# longer verify timeout for a slow box
+#   cmk-up doc/example-playbooks/09-service-kinds.yaml --keep --verify
+
+defaults:
+  on_conflict: overwrite
+  verify_timeout: 300      # site start, activation and discovery may take longer here
+
+sites:
+
+  v300:
+
+    rules:                 # conditions go to the REST API as they are written
+      - id: custom-contacts
+        ruleset: host_contactgroups
+        value: all
+        conditions: {host_name: {match_on: [custom], operator: one_of}}
+
+    hosts:
+
+      custom:              # one custom_checks rule per service, no agent section involved
+        transport: custom_check
+        services:
+          - {name: Ping-ish, state: OK, summary: a custom check rather than agent data}
+          - {name: Backup, state: WARN, summary: last run 26 hours ago}
+
+      derived:             # state: P - the core derives it from the perfdata levels
+        services:
+          - {name: Temperature, state: P, perfdata: "temp=91;80;90"}
+          - {name: Disk, state: P, perfdata: "used=45;80;90;0;100"}
+
+      heartbeat:           # passive with freshness: stale after two minutes without news
+        services:
+          - {name: Heartbeat, state: OK, summary: arrived, passive: true, freshness: 2}
+          - {name: Plain, state: OK, summary: agent data next to it}

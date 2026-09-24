@@ -1,4 +1,7 @@
-#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.4" cmk-up
+#
+# hint: to run the development version, change the shebang to
+#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
 #
 # SUP-30030 in two phases: a frozen aggregation keeps the function it was frozen with
 #   cmk-up doc/example-playbooks/07-bi-phases.yaml --keep

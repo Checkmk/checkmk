@@ -1,4 +1,7 @@
-#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.4" cmk-up
+#
+# hint: to run the development version, change the shebang to
+#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
 #
 # all of it at once: two versions, a remote, generated and real hosts, BI in phases
 #   cmk-up doc/example-playbooks/08-everything.yaml --keep --verify

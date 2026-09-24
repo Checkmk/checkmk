@@ -45,7 +45,7 @@ import traceback
 import urllib.parse
 from base64 import b64encode
 from collections import deque
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -66,6 +66,7 @@ from textual.screen import ModalScreen
 from textual.scrollbar import ScrollTo
 from textual.widgets import (
     Button,
+    Checkbox,
     DataTable,
     Header,
     Input,
@@ -130,6 +131,11 @@ BOOL_FLAGS: dict[str, tuple[bool, str]] = {
         "plain mode: tail every site's web, apache and core logs into the output "
         "once it is up (the UI always does)",
     ),
+    "alert": (
+        True,
+        "ring the terminal bell and send a desktop notification (notify-send) whenever "
+        "the run waits for you: a pause, the sudo password, the end",
+    ),
     "verbose": (False, "log every request"),
 }
 # what a config file may set besides those
@@ -146,6 +152,42 @@ CONFIG_DEFAULTS: dict[str, Any] = {}
 # the zeug_cmk checkout a bare `agent_dump:`/`snmp_walk:` name is looked up in;
 # None: found from use-dump or from the directory tree (see zeug_root)
 DUMP_ROOT: Path | None = None
+ALERTS = True  # --alert: bell and desktop notification whenever the run waits for a human
+
+
+def alert(what: str, bell: bool = True) -> None:
+    """The run waits for a human: say so audibly and on the desktop, unless --no-alert."""
+    if not ALERTS:
+        return
+    if bell:
+        print("\a", end="", file=sys.stderr, flush=True)
+    if shutil.which("notify-send"):
+        with suppress(OSError):
+            subprocess.Popen(  # fire and forget; a stuck notification daemon must not stall us
+                ["notify-send", "--app-name=cmk-up", "cmk-up", what],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+
+def mmss(seconds: float) -> str:
+    return f"{int(seconds) // 60:02d}:{int(seconds) % 60:02d}"
+
+
+def tree_indent(depth: int, expandable: bool, guide_depth: int) -> int:
+    """Columns before a Tree node's label: one guide per level above it, and the expand
+    toggle only on nodes that have one - a leaf starts where its parent's label starts."""
+    return guide_depth * (depth - 1) + (guide_depth if expandable else 0)
+
+
+def aligned_label(label: Text, seconds: float, width: int) -> Text:
+    """The label with its mm:ss pushed to the right edge of `width` columns."""
+    clock = mmss(seconds)
+    out = label.copy()
+    out.append(" " * max(width - len(label.plain) - len(clock), 1) + clock, style="dim")
+    return out
+
 
 # how long a status may stand still before it starts counting the seconds
 STATUS_TICK_AFTER: Final = 3
@@ -347,7 +389,7 @@ class PlainUI:
             return  # nobody there to press Enter
         self.stop_status()
         flush_input()
-        print("\a", end="", file=sys.stderr, flush=True)
+        alert(f"{stage} done - Enter to {then}")
         input(f"   {stage} done - Enter to {then}, Ctrl-C to abort ")
 
     def sudo_password(self, attempt: int) -> str | None:
@@ -358,7 +400,7 @@ class PlainUI:
 
     tail_logs = False  # --logs; the console has no window, so the lines join the output
 
-    def site_up(self, site: str, version: str, log: Log) -> None:
+    def site_up(self, site: str, version: str, url: str, log: Log) -> None:
         if not self.tail_logs or site in self._tails:
             return
         log.sudo.prime(log)  # the logs belong to the site user
@@ -369,6 +411,9 @@ class PlainUI:
     def site_down(self, site: str) -> None:
         if tail := self._tails.pop(site, None):
             tail.stop()
+
+    def site_ready(self, site: str) -> None:
+        pass  # the outcome box says where to go
 
     def stop_tails(self) -> None:
         for site in list(self._tails):
@@ -405,6 +450,7 @@ class Sudo:
             if password is None:
                 log.stop_status()  # the password prompt needs the terminal
                 log.debug("root access needed - sudo may ask for your password")
+                alert("sudo needs your password")
                 flush_input()
                 subprocess.run(["sudo", "-v"], check=False)
                 self.primed = True
@@ -430,6 +476,7 @@ class Sudo:
             return
         log.stop_status()
         log.warn("sudo wants your password again")
+        alert("sudo wants your password again")
         flush_input()
         subprocess.run(["sudo", "-v"], check=False)
 
@@ -589,9 +636,13 @@ class Log:
         self._status_msg = ""  # or the ticker paints the last status over the prompt
         self.ui.pause(stage, then, final)
 
-    def site_up(self, site: str, version: str) -> None:
+    def site_up(self, site: str, version: str, url: str) -> None:
         """A site answers: whoever shows the run may now show the site."""
-        self.ui.site_up(site, version, self)
+        self.ui.site_up(site, version, url, self)
+
+    def site_ready(self, site: str) -> None:
+        """A site's setup stands: whoever shows the run may bring it to the front."""
+        self.ui.site_ready(site)
 
     def site_down(self, site: str) -> None:
         self.ui.site_down(site)
@@ -752,7 +803,12 @@ Sink = Callable[[str, str], None]  # (source short name, line)
 
 
 class Tail:
-    """`sudo tail -F` on one site's logs, the clutter dropped, a line at a time into a sink."""
+    """`sudo tail -F` on one site's logs, the clutter dropped, a line at a time into a sink.
+
+    Its own process group, so `stop()` ends it as a whole, but cmk-up's session:
+    sudo's timestamp is per terminal, and a new session has none, so `sudo -n`
+    would only say that a password is required.
+    """
 
     def __init__(self, site: str, prefix: list[str], sink: Sink) -> None:
         self.site = site
@@ -761,7 +817,7 @@ class Tail:
             [*prefix, "tail", "-n", "20", "-F", *files],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            start_new_session=True,
+            process_group=0,
         )
         self._sink = sink
         threading.Thread(target=self._pump, daemon=True, name=f"tail {site}").start()
@@ -791,7 +847,22 @@ class Tail:
             self.proc.wait(timeout=3)
 
 
-WATCHER_ENDED: Final = "cmk-dev-deploy ended"  # the watcher's last line; resets the button
+WATCHER_ENDED: Final = "cmk-dev-deploy ended"  # the watcher's last line; resets the buttons
+
+
+def watcher_argv(checkout: Path, site: str, full: bool, watch: bool) -> list[str]:
+    """The cmk-dev-deploy command line behind the deploy button and its two checkboxes.
+
+    `--full` recreates the clone and redeploys everything since the site build;
+    without `--watch` it deploys once and ends.
+
+    Started with the checkout's own interpreter: the script's shebang would take whatever
+    python3 is first on cmk-up's PATH, and the deploy button only exists when that venv is there.
+    """
+    python = str(checkout / ".venv" / "bin" / "python3")
+    launcher = str(checkout / "scripts" / "cmk-dev-deploy.py")
+    flags = [*(["--full"] if full else []), *(["--watch"] if watch else [])]
+    return [python, launcher, *flags, "--site", site, "-v"]
 
 
 class Watcher:
@@ -800,18 +871,24 @@ class Watcher:
     Runs as the developer - the tool refuses root and brings its own sudoers
     rule. SIGINT is the one signal it handles; SIGTERM would leave its
     frontend override behind, so that is the fallback, not the first choice.
+    `-v`, because on a pipe the tool hides bazel's output and its skip reasons.
+    `--full` (the checkbox) recreates the clone and redeploys everything since
+    the site build, incremental state cleared; without `--watch` it deploys once.
     """
 
-    def __init__(self, checkout: Path, site: str, sink: Sink) -> None:
+    def __init__(
+        self, checkout: Path, site: str, sink: Sink, full: bool = False, watch: bool = True
+    ) -> None:
         self.site = site
+        self.full, self.watch = full, watch
         self.proc = subprocess.Popen(
-            [str(checkout / "scripts" / "cmk-dev-deploy.py"), "--watch", "--site", site],
+            watcher_argv(checkout, site, full, watch),
             cwd=checkout,
             env={**os.environ, "PYTHONUNBUFFERED": "1"},
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            start_new_session=True,
+            process_group=0,
         )
         self._sink = sink
         threading.Thread(target=self._pump, daemon=True, name=f"deploy {site}").start()
@@ -3453,7 +3530,7 @@ class SiteRunner:
             f"site '{self.spec.name}' is {self.version} ({self.edition}) - {site_url(self.spec)}"
         )
         if not self.api.dry_run:  # a window needs sudo for the tail; a dry run asks for none
-            self.log.site_up(self.spec.name, self.version)
+            self.log.site_up(self.spec.name, self.version, site_url(self.spec))
 
     def apply_roles(self) -> None:
         for role_id, raw in self.spec.roles.items():
@@ -6100,10 +6177,13 @@ class TextualUI:
     def deliver_password(self, password: str) -> None:
         self._password.put(password)
 
-    def site_up(self, site: str, version: str, log: Log) -> None:
+    def site_up(self, site: str, version: str, url: str, log: Log) -> None:
         # priming asks through the dialog, which has to block this thread, not the app's
         log.sudo.prime(log)
-        self.pending.append(("site_up", (site, version, log.sudo.prefix())))
+        self.pending.append(("site_up", (site, version, url, log.sudo.prefix())))
+
+    def site_ready(self, site: str) -> None:
+        self.pending.append(("site_ready", site))
 
     def site_down(self, site: str) -> None:
         self.pending.append(("site_down", site))
@@ -6194,9 +6274,16 @@ class PauseScreen(ModalScreen[bool]):
         self.dismiss(False)
 
 
+def export_pane(site: str, pane: str, lines: Iterable[str]) -> Path:
+    """Dump a site window pane into the current directory - fixed name, for debugging."""
+    target = Path.cwd() / f"cmk-up-{site}-{pane}-{time.strftime('%Y%m%d-%H%M%S')}.log"
+    target.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    return target
+
+
 @dataclass
 class _SiteWindow:
-    """One site's tab: its tail, its deploy watcher, and what may run in it."""
+    """One site's tab: its tail, its deploy watcher, what may run in it, and what it showed."""
 
     site: str
     version: str
@@ -6205,6 +6292,9 @@ class _SiteWindow:
     tail: Tail | None = None
     watcher: Watcher | None = None
     busy: bool = False  # one command at a time per site
+    # the panes' lines as plain text, for the export buttons
+    log_lines: deque[str] = field(default_factory=lambda: deque(maxlen=LOG_LINES))
+    deploy_lines: deque[str] = field(default_factory=lambda: deque(maxlen=LOG_LINES))
 
 
 def _already(row: Row) -> bool:
@@ -6218,10 +6308,12 @@ class _Group:
 
     node: TreeNode[Any]
     name: str
+    stage: str
     expected: int = 0  # what the forecast said
     leaves: dict[str, str] = field(default_factory=dict)  # ident -> LEAF_STYLE key
     extra: int = 0  # bulk rows and leaves past the cap: counted, not shown
     extra_done: int = 0
+    seconds: float = 0.0  # what its rows took, see _cu_place
 
     @property
     def done(self) -> int:
@@ -6246,10 +6338,14 @@ class CmkUpApp(App[None]):
     #keys { height: auto; border: round $accent; padding: 0 1; }
     #filter { display: none; }
     #filter.shown { display: block; }
+    .site-link { height: 1; margin: 0 1; }
     .site-buttons { height: 3; }
     .site-buttons Button { margin: 0 1; min-width: 12; }
-    .site-buttons .deploy { width: 17; }  /* a label change does not resize a button */
-    .site-log { height: 1fr; }
+    .site-buttons Checkbox { margin: 0 1; }
+    .site-buttons .deploy { width: 12; }  /* a label change does not resize a button */
+    .site-logs { height: 1fr; }
+    .site-logs .site-log { height: 1fr; border: round $accent; }
+    .site-logs .site-log.covered { display: none; }  /* the deploy pane, until deploy is pressed */
     """
     BINDINGS = [
         # priority: a focused tree or table would otherwise eat the step key.
@@ -6283,7 +6379,7 @@ class CmkUpApp(App[None]):
         ("l / r", "log / report"),
         ("s", "next site window"),
         ("R A C S", "site: restart / apache / cmk -R / stop"),
-        ("D", "site: deploy watcher on / off"),
+        ("D", "site: deploy/watch on / off"),
     )
 
     def __init__(self, opts: argparse.Namespace, prepared: Prepared | None = None) -> None:
@@ -6310,6 +6406,11 @@ class CmkUpApp(App[None]):
         self._cu_finished = False
         self._cu_spin = 0
         self._cu_started = time.time()
+        # status tree durations: time between the rows that reach it, waits for a human excluded
+        self._cu_last_row_at = time.monotonic()
+        self._cu_wait_since: float | None = None
+        self._cu_stage_seconds: dict[str, float] = {}
+        self._cu_leaf_seconds: dict[tuple[str, str, str], float] = {}
         self._cu_sites: dict[str, _SiteWindow] = {}
         self._cu_site_buffer: dict[str, list[Text]] = {}  # lines for a pane not yet mounted
 
@@ -6377,7 +6478,7 @@ class CmkUpApp(App[None]):
         self.ui.status_text = f"finished with exit code {code} - Ctrl-Q to leave"
         self._cu_status_box.add_class("finished")
         self._cu_refresh_activity()
-        self.bell()
+        self._cu_alert(self.ui.status_text)
 
     # -- the pump: everything the worker queued, once per tick --------------
 
@@ -6400,6 +6501,8 @@ class CmkUpApp(App[None]):
                         self._cu_site_up(*payload)
                     elif kind == "site_down":
                         self._cu_site_down(payload)
+                    elif kind == "site_ready":
+                        self._cu_site_ready(payload)
                     elif kind == "tail":
                         self._cu_tail_line(*payload)
         self._cu_refresh_activity()
@@ -6471,7 +6574,7 @@ class CmkUpApp(App[None]):
                     Text(stage, style="bold"), data=(stage,), expand=True
                 )
                 self._cu_rows_of[(stage,)] = []
-            group = _Group(self._cu_stages[stage].add("", data=key, expand=True), kind)
+            group = _Group(self._cu_stages[stage].add("", data=key, expand=True), kind, stage)
             self._cu_groups[key] = group
             self._cu_rows_of[key] = []
             self._cu_relabel(group)
@@ -6505,6 +6608,13 @@ class CmkUpApp(App[None]):
         key = self._cu_key(row)
         group = self._cu_group(key[0], key[1])
         self._cu_rows_of[(key[0], key[1])].append(row)
+        # a step took the time since the previous row; the undo's rows unroll, that is nobody's
+        now = time.monotonic()
+        delta = 0.0 if row.action in ("removed", "stopped") else now - self._cu_last_row_at
+        self._cu_last_row_at = now
+        group.seconds += delta
+        self._cu_stage_seconds[key[0]] = self._cu_stage_seconds.get(key[0], 0.0) + delta
+        self._cu_leaf_seconds[key] = self._cu_leaf_seconds.get(key, 0.0) + delta
         first = row.ident.split()[0] if row.ident.split() else ""
         satisfied = row.action in DONE_ACTIONS or _already(row)
         if row.note == "bulk":  # "100 new", "3 existing": a counter, not a box
@@ -6522,7 +6632,7 @@ class CmkUpApp(App[None]):
         self._cu_rows_of[key].append(row)
         state = self._cu_state(row, group.leaves.get(key[2], "todo"))
         group.leaves[key[2]] = state
-        node.set_label(self._cu_leaf_label(row, state))
+        node.set_label(self._cu_timed(self._cu_leaf_label(row, state), key))
         self._cu_relabel(group)
 
     @staticmethod
@@ -6549,10 +6659,44 @@ class CmkUpApp(App[None]):
             label.append(f"  {row.note}", style="dim")
         return label
 
+    def _cu_timed(self, label: Text, key: tuple[str, ...]) -> Text:
+        """A tree label with its duration at the right edge; the depth is the key's length.
+
+        Nothing under a second: a clock reading 00:00 says less than no clock.
+        """
+        seconds = (
+            self._cu_stage_seconds.get(key[0], 0.0)
+            if len(key) == 1
+            else self._cu_groups[(key[0], key[1])].seconds
+            if len(key) == 2
+            else self._cu_leaf_seconds.get((key[0], key[1], key[2]), 0.0)
+        )
+        if int(seconds) == 0:
+            return label
+        indent = tree_indent(
+            len(key), expandable=len(key) < 3, guide_depth=self._cu_tree.guide_depth
+        )
+        return aligned_label(label, seconds, self._cu_tree.size.width - 1 - indent)
+
     def _cu_relabel(self, group: _Group) -> None:
         done, total = group.done, group.total
         style = "green" if total and done == total else ("dim" if not done else "")
-        group.node.set_label(Text(f"{group.name} {done}/{total}", style=style))
+        key = (group.stage, group.name)
+        group.node.set_label(self._cu_timed(Text(f"{group.name} {done}/{total}", style=style), key))
+        stage_node = self._cu_stages[group.stage]
+        stage_node.set_label(self._cu_timed(Text(group.stage, style="bold"), (group.stage,)))
+
+    def on_resize(self) -> None:
+        """The durations sit at the right edge, so a new width means new labels."""
+        self.call_after_refresh(self._cu_realign)
+
+    def _cu_realign(self) -> None:
+        for group in self._cu_groups.values():
+            self._cu_relabel(group)
+        for key, node in self._cu_leaf_nodes.items():
+            if (rows := self._cu_rows_of.get(key)) and key in self._cu_leaf_seconds:
+                state = self._cu_groups[(key[0], key[1])].leaves.get(key[2], "todo")
+                node.set_label(self._cu_timed(self._cu_leaf_label(rows[-1], state), key))
 
     def on_tree_node_selected(self, event: Tree.NodeSelected[Any]) -> None:
         self._cu_selected = event.node.data
@@ -6592,6 +6736,20 @@ class CmkUpApp(App[None]):
 
     # -- calls from the worker, hopped onto this thread ---------------------
 
+    def _cu_alert(self, what: str) -> None:
+        """Bell through Textual, the desktop notification through alert(); off with --no-alert."""
+        if self.opts.alert:
+            self.bell()
+            alert(what, bell=False)
+
+    def _cu_waiting(self, waiting: bool) -> None:
+        """A pause or a password prompt: that time belongs to no step in the status tree."""
+        if waiting:
+            self._cu_wait_since = time.monotonic()
+        elif self._cu_wait_since is not None:
+            self._cu_last_row_at += time.monotonic() - self._cu_wait_since
+            self._cu_wait_since = None
+
     def begin_pause(self, prompt: str, final: bool = False) -> None:
         self._cu_pump()
         self._cu_paused = True
@@ -6599,7 +6757,8 @@ class CmkUpApp(App[None]):
         self.ui.status_text = prompt
         self._cu_status_box.add_class("paused")
         self._cu_refresh_activity()
-        self.bell()
+        self._cu_waiting(True)
+        self._cu_alert(prompt)
         if not final:
             self.push_screen(PauseScreen(prompt), callback=self._cu_pause_answered)
 
@@ -6608,6 +6767,7 @@ class CmkUpApp(App[None]):
             self.ui.resume()
 
     def end_pause(self) -> None:
+        self._cu_waiting(False)
         self._cu_paused = False
         self._cu_final_pause = False
         self._cu_status_box.remove_class("paused")
@@ -6616,7 +6776,13 @@ class CmkUpApp(App[None]):
 
     def ask_password(self, attempt: int) -> None:
         self._cu_pump()
-        self.push_screen(PasswordScreen(attempt), callback=self.ui.deliver_password)
+        self._cu_waiting(True)
+        self._cu_alert("sudo needs your password")
+        self.push_screen(PasswordScreen(attempt), callback=self._cu_password_answered)
+
+    def _cu_password_answered(self, password: str) -> None:
+        self._cu_waiting(False)
+        self.ui.deliver_password(password)
 
     # -- site windows --------------------------------------------------------
 
@@ -6624,37 +6790,63 @@ class CmkUpApp(App[None]):
         """Where a site's tail and its commands write: the pump, like everything else."""
         return lambda source, line: self.ui.pending.append(("tail", (site, source, line)))
 
-    def _cu_site_up(self, site: str, version: str, prefix: list[str]) -> None:
+    def _cu_site_up(self, site: str, version: str, url: str, prefix: list[str]) -> None:
         if (window := self._cu_sites.get(site)) is not None:
             if window.tail is None or not window.tail.alive():  # back after a stop
                 window.tail = Tail(site, window.prefix, self._cu_sink(site))
                 self._cu_pane_title(site, up=True)
             return
         checkout = deploy_checkout(version)
-        buttons = [Button(label, id=f"btn-{site}-{act}") for act, label in SITE_ACTIONS]
-        if checkout is not None:
-            buttons.append(
-                Button("deploy", id=f"btn-{site}-deploy", variant="primary", classes="deploy")
-            )
-        pane = TabPane(
-            site,
-            Vertical(
-                Horizontal(*buttons, classes="site-buttons"),
-                LockingRichLog(
-                    id=f"site-log-{site}",
-                    classes="site-log",
-                    highlight=False,
-                    markup=False,
-                    wrap=True,
-                ),
+        # top to bottom: the site's buttons, its logs; then, when cmk-dev-deploy can run
+        # from here, its controls and its own pane
+        rows = [
+            Label(Text(url, style=f"link {url}"), classes="site-link"),
+            Horizontal(
+                *(Button(label, id=f"btn-{site}-{act}") for act, label in SITE_ACTIONS),
+                Button("export logs", id=f"btn-{site}-export_log"),
+                Button("clear logs", id=f"btn-{site}-clear_log"),
+                classes="site-buttons",
             ),
-            id=f"site-{site}",
-        )
+            self._cu_log_pane(f"site-log-{site}", "site logs"),
+        ]
+        if checkout is not None:
+            rows += [
+                Horizontal(
+                    Button("deploy", id=f"btn-{site}-deploy", variant="primary", classes="deploy"),
+                    Checkbox("watch", value=True, id=f"chk-{site}-watch"),
+                    Checkbox("full", value=False, id=f"chk-{site}-full"),
+                    Button("export deploy", id=f"btn-{site}-export_deploy"),
+                    Button("clear deploy", id=f"btn-{site}-clear_deploy"),
+                    classes="site-buttons",
+                ),
+                self._cu_log_pane(f"deploy-log-{site}", "cmk-dev-deploy", covered=True),
+            ]
+        pane = TabPane(site, Vertical(*rows, classes="site-logs"), id=f"site-{site}")
         self.query_one("#tabs", TabbedContent).add_pane(pane)
         self._cu_sites[site] = _SiteWindow(
             site, version, list(prefix), checkout, Tail(site, prefix, self._cu_sink(site))
         )
         self._cu_sink(site)("log", f"tailing {', '.join(SITE_LOGS)} - clutter dropped")
+
+    @staticmethod
+    def _cu_log_pane(widget_id: str, title: str, covered: bool = False) -> LockingRichLog:
+        view = LockingRichLog(
+            id=widget_id, classes="site-log", highlight=False, markup=False, wrap=True
+        )
+        view.border_title = title
+        if covered:
+            view.add_class("covered")
+        return view
+
+    def _cu_uncover_deploy(self, site: str) -> None:
+        """The cmk-dev-deploy pane shows up with the first deploy and stays."""
+        with suppress(NoMatches):
+            self.query_one(f"#deploy-log-{site}", LockingRichLog).remove_class("covered")
+
+    def _cu_site_ready(self, site: str) -> None:
+        """The site stands: its window comes to the front (a dry run has none)."""
+        with suppress(Exception):
+            self.query_one("#tabs", TabbedContent).active = f"site-{site}"
 
     def _cu_site_down(self, site: str) -> None:
         if (window := self._cu_sites.get(site)) is None:
@@ -6681,12 +6873,17 @@ class CmkUpApp(App[None]):
             self._cu_deploy_label(site, running=False)
         style = {"cmd": "bold", "deploy": "magenta", "error": "red"}.get(source, "cyan")
         text = self.run_log._stamp() + Text(f"{source}> ", style=style) + clean_line(line)
+        if (window := self._cu_sites.get(site)) is not None:
+            (window.deploy_lines if source == "deploy" else window.log_lines).append(text.plain)
+        pane = f"#deploy-log-{site}" if source == "deploy" else f"#site-log-{site}"
+        if source == "deploy":
+            self._cu_uncover_deploy(site)
         try:
-            view = self.query_one(f"#site-log-{site}", LockingRichLog)
+            view = self.query_one(pane, LockingRichLog)
         except NoMatches:  # add_pane has not mounted it yet
-            self._cu_site_buffer.setdefault(site, []).append(text)
+            self._cu_site_buffer.setdefault(pane, []).append(text)
             return
-        for waiting in self._cu_site_buffer.pop(site, []):
+        for waiting in self._cu_site_buffer.pop(pane, []):
             view.write(waiting)
         view.write(text)
 
@@ -6700,6 +6897,24 @@ class CmkUpApp(App[None]):
             return
         if action == "deploy":
             self._cu_toggle_deploy(window)
+            return
+        if action in ("clear_log", "clear_deploy"):
+            deploy = action == "clear_deploy"
+            (window.deploy_lines if deploy else window.log_lines).clear()
+            with suppress(NoMatches):
+                pane = f"#{'deploy' if deploy else 'site'}-log-{site}"
+                self.query_one(pane, LockingRichLog).clear()
+            return
+        if action in ("export_log", "export_deploy"):
+            deploy = action == "export_deploy"
+            lines = window.deploy_lines if deploy else window.log_lines
+            try:
+                target = export_pane(site, "cmk-dev-deploy" if deploy else "site-logs", lines)
+            except OSError as exc:
+                self.notify(f"{site}: export failed: {exc}", severity="error")
+                return
+            self.notify(f"{site}: {len(lines)} lines -> {target}")
+            self._cu_sink(site)("cmd", f"exported {len(lines)} lines to {target}")
             return
         if window.busy:
             self.notify(f"{site}: still busy", severity="warning")
@@ -6744,11 +6959,18 @@ class CmkUpApp(App[None]):
 
     def _cu_set_buttons(self, site: str, disabled: bool) -> None:
         for button in self.query(f"#site-{site} Button").results(Button):
-            if not (button.id or "").endswith("-deploy"):  # the watcher toggles on its own
+            if not any(part in (button.id or "") for part in ("-deploy", "-export", "-clear")):
+                # the watcher toggles on its own; exports and clears never wait
                 button.disabled = disabled
+
+    def _cu_checked(self, site: str, name: str) -> bool:
+        with suppress(NoMatches):
+            return self.query_one(f"#chk-{site}-{name}", Checkbox).value
+        return False
 
     def _cu_toggle_deploy(self, window: _SiteWindow) -> None:
         sink = self._cu_sink(window.site)
+        full, watch = self._cu_checked(window.site, "full"), self._cu_checked(window.site, "watch")
         if window.watcher is not None and window.watcher.alive():
             window.watcher.stop()
             window.watcher = None
@@ -6762,6 +6984,7 @@ class CmkUpApp(App[None]):
             return
         window.busy = True
         self._cu_set_buttons(window.site, disabled=True)
+        self._cu_uncover_deploy(window.site)
 
         def work() -> None:
             try:
@@ -6769,7 +6992,7 @@ class CmkUpApp(App[None]):
             except (CmkUpError, KeyboardInterrupt) as exc:
                 sink("error", f"! {exc}")
                 ready = False
-            self.ui._call(self._cu_deploy_go, window.site, ready)
+            self.ui._call(self._cu_deploy_go, window.site, ready, full, watch)
 
         self.run_worker(work, thread=True, exit_on_error=False, name=f"{window.site} deploy")
 
@@ -6810,24 +7033,27 @@ class CmkUpApp(App[None]):
             return False
         return True
 
-    def _cu_deploy_go(self, site: str, ready: bool) -> None:
+    def _cu_deploy_go(self, site: str, ready: bool, full: bool, watch: bool) -> None:
         if (window := self._cu_sites.get(site)) is None:
             return
         window.busy = False
         self._cu_set_buttons(site, disabled=False)
         if not ready or window.checkout is None or window.tail is None:
             return  # said why in the pane - or the site went down meanwhile
-        launcher = window.checkout / "scripts" / "cmk-dev-deploy.py"
         sink = self._cu_sink(site)
-        sink("deploy", f"$ {launcher} --watch --site {site}")
-        window.watcher = Watcher(window.checkout, site, sink)
+        sink("deploy", "$ " + " ".join(watcher_argv(window.checkout, site, full, watch)))
+        window.watcher = Watcher(window.checkout, site, sink, full=full, watch=watch)
         self._cu_deploy_label(site, running=True)
 
     def _cu_deploy_label(self, site: str, running: bool) -> None:
+        """One cmk-dev-deploy per site: the button says stop while it runs, the modifiers freeze."""
         with suppress(NoMatches):
             button = self.query_one(f"#btn-{site}-deploy", Button)
-            button.label = "stop deploy" if running else "deploy"
+            button.label = "stop" if running else "deploy"
             button.variant = "warning" if running else "primary"
+        for name in ("watch", "full"):
+            with suppress(NoMatches):
+                self.query_one(f"#chk-{site}-{name}", Checkbox).disabled = running
 
     def _cu_teardown(self) -> None:
         """Nothing outlives the app: every tail, every watcher."""
@@ -7109,7 +7335,7 @@ def read_config(path: Path | None, fail: Any) -> dict[str, Any]:
 
 def apply_config(opts: argparse.Namespace, config: dict[str, Any]) -> None:
     """Command line beats playbook beats config file beats built-in."""
-    global DUMP_ROOT
+    global DUMP_ROOT, ALERTS
     CONFIG_DEFAULTS.clear()
     CONFIG_DEFAULTS.update({k: v for k, v in config.items() if k in DEFAULTS})
     for name, (default, _) in BOOL_FLAGS.items():
@@ -7122,6 +7348,7 @@ def apply_config(opts: argparse.Namespace, config: dict[str, Any]) -> None:
         if getattr(opts, name) is None:
             setattr(opts, name, config.get(name, None if name in NO_BUILTIN else DEFAULTS[name]))
     DUMP_ROOT = Path(opts.dump_root).expanduser() if opts.dump_root else None
+    ALERTS = bool(opts.alert)
 
 
 def planned_items(
@@ -7333,6 +7560,7 @@ def run_stages(
             finally:
                 rows.extend(runner.rows)
             done.append(f"{phase.name}/{spec.name}")
+            log.site_ready(spec.name)
 
         # implicit 'main' phase: the only wait is the one before shutdown
         last = idx == len(phases) - 1

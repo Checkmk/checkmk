@@ -51,7 +51,7 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 - Full-screen UI: the log beside a checkbox tree of everything the run is about to do, ticked off as it happens and unticked as the undo unrolls, with what a clicked item did at its bottom; report, keys; blue for what was already so.
 - Long steps say what they do: cmk-dev-install's step names appear the moment they start, with what they hide ("Install package... - apt-get install: dpkg unpacks the package, postinst compiles it - minutes"), every command is on record as a debug line, and a version is removed in visible steps.
 - A window per site: web.log, apache access and error log and the core log tailed with the sidebar chatter dropped, under buttons and keys for omd restart, restart apache, cmk -R and omd stop; their output lands in that window.
-- Deploy watcher: inside a checkout with the site's BRANCH_VERSION a button runs `scripts/cmk-dev-deploy.py --watch` for the site and stops it with the site or the app.
+- Deploy: inside a checkout with the site's BRANCH_VERSION a **deploy** button runs `scripts/cmk-dev-deploy.py` for the site, **watch** and **full** are checkboxes (`--watch`, `--full`); it stops with the site or the app.
 - One sudo password, asked once on cmk-up's own screen and kept alive; no child process ever prompts behind the UI.
 - Keys that cannot destroy by accident: Enter and Space step between phases only, Ctrl-Q leaves after the undo, Ctrl-K leaves everything standing.
 - Plain mode (`--no-tui`, or any redirect): coloured log with mm:ss stamps, child stdout and stderr never hidden, `--logs` tails the sites into the output.
@@ -421,13 +421,14 @@ Switches, each with a `--no-` form (`--keep` / `--no-keep`):
 | `--discovery` | on | discover services on hosts with agent data |
 | `--purge` | off | delete the playbook's host folders before applying (never the root folder) |
 | `--logs` | off | plain mode: tail the sites' logs into the output |
+| `--alert` | on | terminal bell and desktop notification (`notify-send`) whenever the run waits for you: a pause, the sudo password, the end |
 | `--verbose`, `-v` | off | log every request |
 
 `--enroll`, `--init` and `--rm` do not go together; `--from-crash` needs
 `--enroll`. `--list-phases`, `--enroll`, `--init` and a `--rm` without a
 playbook are always plain. Without a terminal the UI is skipped with a warning.
 
-**Config file.** `~/.config/cmk-up.toml` is a flat table of the nine
+**Config file.** `~/.config/cmk-up.toml` is a flat table of the ten
 switches (as booleans) plus `user`, `secret`, `on_conflict` and `dump_root`.
 Unknown keys are errors. A missing default file is ignored; a missing
 `--config FILE` is not.
@@ -493,7 +494,9 @@ The Status box is a tree: one node per stage (`setup`, `<site>`, or
 `<phase> / <site>`), a group per kind with `done/total`, a box per item. Up to
 200 items per group are drawn, the rest are counted; bulk rows are counted,
 not drawn. Its border shows the elapsed time, turns yellow while paused and
-green when finished. The top line is what runs right now, up to three lines,
+green when finished. Every stage, group and box that took a second or more
+carries its duration, mm:ss, at the right edge: the time between the rows that
+reached it, pauses and password prompts excluded, the undo's rows not counted. The top line is what runs right now, up to three lines,
 with the seconds it has been running. The bottom says "click a status item
 for more info" until you do; then it shows the item's last six rows and
 follows new ones.
@@ -528,7 +531,7 @@ postinst byte-compiles the whole tree in one process - minutes, not a hang.
 | l, r | Log tab, Report tab |
 | s | next site window |
 | R, A, C, S | the site window in front: omd restart, omd restart apache, cmk -R, omd stop |
-| D | the site window in front: deploy watcher on or off |
+| D | the site window in front: deploy on or off, with the watch/full checkboxes as set |
 
 With the Log or Report tab in front, the capitals only say so. With
 `--no-pause` the app leaves by itself when the run ends.
@@ -540,25 +543,48 @@ used for `sudo -S -p '' -v` only and refreshed every 240 s; commands run with
 screen, so no child process ever prompts behind the UI. In plain mode sudo
 prompts itself and is kept alive the same way. A dry run asks for no sudo.
 
-**Site windows.** Once a site answers, its tab appears: `sudo tail -n 20 -F`
+**Site windows.** Once a site answers, its tab appears, with the site's URL as
+a link above the buttons; when the site's setup is complete, the tab comes to
+the front. Its log is `sudo tail -n 20 -F`
 over `var/log/web.log`, `var/log/apache/access_log`,
 `var/log/apache/error_log`, `var/log/cmc.log` and `var/log/nagios.log`
 (the missing ones are waited for), each line marked with its source, lines
 matching `sidebar_|ajax_sidebar_` dropped. Above the log: buttons **omd
 restart**, **restart apache**, **cmk -R** (as the site user), **omd stop**.
-One command at a time per site; its output lands in that window. After
+One command at a time per site; its output lands in that window. When deploy is
+possible the window is split top to bottom: site logs above, cmk-dev-deploy
+below, each under its own row of buttons. **export logs** and **export deploy**
+dump a pane's plain text to `cmk-up-<site>-<pane>-<timestamp>.log` in the
+current directory - a fixed name, for debugging. **clear logs** and **clear
+deploy** empty a pane. After
 `omd stop` the tab reads `<site> (down)` and keeps what it logged; a restart
-brings the tail back.
+brings the tail back. The tail shares cmk-up's terminal session on purpose:
+sudo's ticket is per terminal, and in a session of its own `sudo -n` would only
+say that a password is required.
 
 **Deploy.** When the current directory is inside a git checkout whose
 `defines.make` has the site's `BRANCH_VERSION` and which has
-`scripts/cmk-dev-deploy.py` and `.venv/bin/python3`, the window also has a
-**deploy** button. It runs `cmk-dev-deploy.py --watch --site <site>` as you
-(the tool refuses root), unbuffered, in its own process group, and streams its
-output into the window. It stops with SIGINT (SIGTERM after eight seconds),
-when the site stops, when the button is pressed again, and when the app
-leaves; when it ends on its own the button says **deploy** again. Nothing of
-its output is parsed; it is not restarted.
+`scripts/cmk-dev-deploy.py` and `.venv/bin/python3`, the window gets a second
+row of controls and, once **deploy** is pressed for the first time, a second
+pane. **deploy** runs
+`scripts/cmk-dev-deploy.py --site <site> -v` with the checkout's
+`.venv/bin/python3`, as you (the tool refuses root), unbuffered, in its own
+process group, and streams its output into that pane; `-v` because on a pipe
+cmk-dev-deploy would otherwise hide bazel's output and its skip reasons. The
+checkboxes are modifiers: **watch** (on by default) adds `--watch`, without it
+the tool deploys once and ends; **full** adds `--full`: the clone is recreated
+and everything since the site build is redeployed, incremental state cleared.
+One cmk-dev-deploy per site: while it runs the button says **stop** and the
+checkboxes are frozen. It stops with SIGINT (SIGTERM after eight seconds), when
+the site stops, when the button is pressed again, and when the app leaves; when
+it ends on its own the button says **deploy** again. Nothing of its output is
+parsed; it is not restarted.
+
+Whether a cycle put the Vue bundle into the site is a question for the site, not
+for the log: `find /omd/sites/<site>/share/check_mk/web/htdocs -newermt '<cycle
+time>'`. Nothing there means the bazel step installed nothing, whatever its
+summary line says (seen 2026-09-24). For Vue work `--frontend` (Vite) is the
+intended path.
 
 cmk-dev-deploy needs two things only root can make: `/omd/dev-versions` owned
 by you and a sudoers drop-in `<you> ALL=(<site>) NOPASSWD: ALL`. Without a

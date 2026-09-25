@@ -134,7 +134,7 @@ class CodeOwnership:
     def __init__(self, repo: RepoSource) -> None:
         """Ownership is inferred from the files in @repo"""
         self._repo = repo
-        self._component_root_directory = "component_owners/"
+        self._component_root_directory = PurePosixPath("component_owners")
         self._components: MutableMapping[str, Component] = {}
         self._all_components_loaded = False  # set only if _all_ components loaded
         # this maps `OWNERS-directory` -> (`per-file pattern` -> [`Component``])
@@ -172,7 +172,11 @@ class CodeOwnership:
             List of directory paths that belong to the component
         """
         await self._ensure_all_entries_loaded()
-        return (await self._component_details(component_name)).code_location
+        return (
+            await self._component_details(
+                self._component_root_directory / component_name / "OWNERS_DEFINITION"
+            )
+        ).code_location
 
     async def component_for_path(self, file_path: PurePosixPath) -> str | None:
         """Get the component that owns a specific file path.
@@ -189,16 +193,10 @@ class CodeOwnership:
         await self._ensure_all_entries_loaded()
         return ", ".join(self._query(file_path)[1]) or None
 
-    async def _component_details(self, identifier: str) -> Component:
+    async def _component_details(self, definition_file: PurePosixPath) -> Component:
         """Reads OWNERS_DEFINITION and component_info.toml"""
-        component_id, definition_file = (
-            (identifier.rsplit("/", maxsplit=2)[-2], identifier)
-            if "/" in identifier
-            else (identifier, f"{self._component_root_directory}/{identifier}/OWNERS_DEFINITION")
-        )
-
-        if component_id not in self._components:
-            definition_file_content = await self._repo.file_content(PurePosixPath(definition_file))
+        if (component_id := definition_file.parent.name) not in self._components:
+            definition_file_content = await self._repo.file_content(definition_file)
 
             owners_emails = [
                 line
@@ -206,11 +204,7 @@ class CodeOwnership:
                 if (line := raw.split("#", 1)[0].strip())
             ]
             meta_info = tomllib.loads(
-                await self._repo.file_content(
-                    PurePosixPath(
-                        f"{definition_file.rsplit('/', maxsplit=1)[0]}/component_info.toml"
-                    )
-                )
+                await self._repo.file_content(definition_file.with_name("component_info.toml"))
             )
             self._components[component_id] = Component(
                 component_id=component_id,
@@ -236,11 +230,9 @@ class CodeOwnership:
             return
 
         for definition_file in (
-            path
-            for path in (await self._repo.list_files())
-            if path.name.endswith("OWNERS_DEFINITION")
+            path for path in (await self._repo.list_files()) if path.name == "OWNERS_DEFINITION"
         ):
-            log().debug((await self._component_details(str(definition_file))).dump_rich())
+            log().debug((await self._component_details(definition_file)).dump_rich())
         self._all_components_loaded = True
 
     async def _ensure_all_entries_loaded(self) -> Iterable[str]:
@@ -287,7 +279,7 @@ class CodeOwnership:
                     issues.append(f"Invalid line in {reported_file}: {line!r}")
                     continue
                 try:
-                    component = await self._component_details(definition_match[1])
+                    component = await self._component_details(PurePosixPath(definition_match[1]))
                 except FileNotFoundError:
                     # Skip the line entirely, as if it were absent.
                     issues.append(f"{reported_file}: file not found: {line}")

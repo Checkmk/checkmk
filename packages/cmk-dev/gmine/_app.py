@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-# /// script
-# requires-python = ">=3.11"
-# dependencies = ["textual>=8,<9", "requests"]
-# ///
 """gmine — a Textual TUI for Gerrit changes.
 
 Tabs: Mine / Review / CC / Closed / Merged·<branch> / Search (Closed/Merged/Search are
@@ -36,10 +32,8 @@ Data: `ssh ... gerrit query` for lists; Gerrit REST (via ~/.netrc) for everythin
 Env: GMINE_FAKE=1 offline sample data · GMINE_AUTORELOAD=<s> (0=off) ·
 GMINE_DIFF_CONTEXT=<n> · GMINE_NOTIFY=0.
 Config: ~/.config/gmine.toml (gmine --config-sample prints a commented template).
-Setup: gmine --setup builds an isolated venv with the deps (textual+requests) — via uv
-if installed, else stdlib venv on a Python ≥3.11 — and remembers it
-(~/.cache/gmine/python) so gmine auto-re-execs there whatever python is on PATH. With uv
-you can also just `uv run gmine` (deps come from the PEP 723 header above). gmine
+Install: part of cmk-werk-zeug — `pipx install cmk-werk-zeug` or `uv tool install
+cmk-werk-zeug`; `uvx --from cmk-werk-zeug gmine` runs it without installing. gmine
 --install-desktop [--autostart] [--force] writes the launcher/autostart .desktop files
 (notifications, dock badge, app grid) from the config.
 """
@@ -64,187 +58,6 @@ import urllib.request
 import webbrowser
 from collections import deque
 from datetime import date, timedelta
-
-# --------------------------------------------------------------------------- bootstrap
-# gmine needs Python 3.11+ with `textual` + `requests`. The system Python usually
-# lacks them, so if they aren't importable here we re-exec under an interpreter that
-# has them — in order: the one saved by `--setup` (a dedicated venv), uv (which reads
-# the PEP 723 metadata at the top of this file and provisions an env on the fly), then
-# any capable pyenv version. `gmine --setup` builds the venv (via uv if present) and
-# remembers it. Runs before the third-party imports below so the script never dies on
-# ImportError.
-_PY_HINT = os.path.expanduser("~/.cache/gmine/python")  # interpreter remembered by --setup
-GMINE_VENV = os.path.expanduser("~/.cache/gmine/venv")  # dedicated venv built by --setup
-DEFAULT_PY_VERSION = "3.12"  # uv fetches this if no base python exists
-_DEPS = ["textual>=8,<9", "requests"]  # keep in sync with the PEP 723 block above
-
-
-def _run_out(cmd: list[str]) -> str:
-    try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout
-    except Exception:  # noqa: BLE001
-        return ""
-
-
-def _py_version(py: str):
-    out = _run_out([py, "-c", "import sys;print('%d %d' % sys.version_info[:2])"]).split()
-    try:
-        return (int(out[0]), int(out[1]))
-    except (IndexError, ValueError):
-        return None
-
-
-def _py_capable(py: str) -> bool:
-    try:
-        return (
-            subprocess.run(
-                [py, "-c", "import textual, requests"], capture_output=True, timeout=20
-            ).returncode
-            == 0
-        )
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _pyenv_versions_dir() -> str:
-    root = os.environ.get("PYENV_ROOT") or os.path.expanduser("~/.pyenv")
-    return os.path.join(root, "versions")
-
-
-def _find_capable_python() -> str | None:
-    """An interpreter (≠ the current one) that can import gmine's deps: the one saved
-    by --setup first, then pyenv versions newest-first."""
-    cands = []
-    saved = os.environ.get("GMINE_PYTHON")
-    if not saved:
-        try:
-            saved = open(_PY_HINT).read().strip()
-        except OSError:
-            saved = ""
-    if saved:
-        cands.append(os.path.expanduser(saved))
-    try:
-        vdir = _pyenv_versions_dir()
-        cands += [
-            os.path.join(vdir, v, "bin", "python3") for v in sorted(os.listdir(vdir), reverse=True)
-        ]
-    except OSError:
-        pass
-    here = os.path.realpath(sys.executable)
-    for py in cands:
-        if py and os.path.exists(py) and os.path.realpath(py) != here and _py_capable(py):
-            return py
-    return None
-
-
-def _find_uv() -> str | None:
-    import shutil
-
-    uv = shutil.which("uv")
-    if uv:
-        return uv
-    for p in ("~/.local/bin/uv", "~/.cargo/bin/uv"):
-        p = os.path.expanduser(p)
-        if os.path.exists(p):
-            return p
-    return None
-
-
-def _pick_base_python() -> str | None:
-    """Highest pyenv Python ≥ 3.11 to build the venv on (avoids a fresh download)."""
-    found = []
-    try:
-        vdir = _pyenv_versions_dir()
-        for v in os.listdir(vdir):
-            py = os.path.join(vdir, v, "bin", "python3")
-            ver = _py_version(py) if os.path.exists(py) else None
-            if ver and ver >= (3, 11):
-                found.append((ver, py))
-    except OSError:
-        pass
-    if not found and sys.version_info[:2] >= (3, 11):
-        found.append((sys.version_info[:2], sys.executable))
-    return sorted(found, reverse=True)[0][1] if found else None
-
-
-def _save_hint(py: str) -> None:
-    os.makedirs(os.path.dirname(_PY_HINT), exist_ok=True)
-    with open(_PY_HINT, "w") as f:
-        f.write(py + "\n")
-
-
-def _setup() -> int:
-    """Build an isolated venv with textual+requests (via uv if present, else stdlib
-    venv on a pyenv ≥3.11) and remember its interpreter for future runs."""
-    print("gmine setup — building an isolated venv with textual + requests\n")
-    uv = _find_uv()
-    base = _pick_base_python()
-    vpy = os.path.join(GMINE_VENV, "bin", "python")
-
-    if uv:
-        # reuse an existing Python if we have one (no download); else let uv fetch
-        pyarg = ["--python", base or DEFAULT_PY_VERSION]
-        print(f"Using uv  (base Python: {base or DEFAULT_PY_VERSION})")
-        if subprocess.run([uv, "venv", *pyarg, GMINE_VENV]).returncode != 0:
-            print("uv venv failed.")
-            return 1
-        if subprocess.run([uv, "pip", "install", "--python", vpy, *_DEPS]).returncode != 0:
-            print("uv pip install failed.")
-            return 1
-    else:
-        if not base:
-            print("Neither uv nor a Python ≥ 3.11 was found.")
-            print("Install uv (recommended): curl -LsSf https://astral.sh/uv/install.sh | sh")
-            print("…or a Python ≥ 3.11 (e.g. via pyenv), then re-run `gmine --setup`.")
-            return 1
-        print(f"uv not found; using stdlib venv on {base}")
-        if subprocess.run([base, "-m", "venv", GMINE_VENV]).returncode != 0:
-            print("venv creation failed.")
-            return 1
-        if subprocess.run([vpy, "-m", "pip", "install", *_DEPS]).returncode != 0:
-            print("pip install failed.")
-            return 1
-
-    if not _py_capable(vpy):
-        print("venv built but deps still not importable — aborting.")
-        return 1
-    _save_hint(vpy)
-    print(f"\n✓ gmine is ready — venv at {GMINE_VENV}, interpreter saved to {_PY_HINT}.")
-    print("  Just run: gmine")
-    return 0
-
-
-def _bootstrap() -> None:
-    if os.environ.get("GMINE_REEXEC") == "1":
-        return  # already re-exec'd once — don't loop
-    if "--setup" in sys.argv[1:]:
-        raise SystemExit(_setup())  # setup must work before deps exist
-    try:
-        import requests  # noqa: F401
-        import textual  # noqa: F401
-
-        return  # deps present here — carry on
-    except ImportError:
-        pass
-    # 1) the dedicated venv saved by --setup (or any capable pyenv version)
-    py = _find_capable_python()
-    if py:
-        os.environ["GMINE_REEXEC"] = "1"
-        os.execv(py, [py, os.path.abspath(__file__), *sys.argv[1:]])
-    # 2) no venv yet — let uv provision deps on the fly from the PEP 723 metadata
-    uv = _find_uv()
-    if uv:
-        os.environ["GMINE_REEXEC"] = "1"
-        os.execv(uv, [uv, "run", "--script", os.path.abspath(__file__), *sys.argv[1:]])
-    sys.stderr.write(
-        "gmine: missing dependencies (textual, requests).\n"
-        "Run `gmine --setup` (uses uv/venv), or install uv: "
-        "curl -LsSf https://astral.sh/uv/install.sh | sh\n"
-    )
-    raise SystemExit(1)
-
-
-_bootstrap()
 
 from rich.text import Text
 from rich.style import Style
@@ -12053,9 +11866,7 @@ def _focus_gerrit_change(url: str) -> bool:
                     stderr=subprocess.DEVNULL,
                 )
             else:
-                subprocess.Popen(
-                    [sys.executable, os.path.abspath(__file__)], start_new_session=True
-                )
+                subprocess.Popen(gmine_cmd(), start_new_session=True)
         except Exception:  # noqa: BLE001
             pass
     return True
@@ -12475,17 +12286,44 @@ def desktop_tool(argv: list[str]) -> bool:
         return False
 
 
+def gmine_cmd(warn: bool = False) -> list[str]:
+    """The command that starts this gmine again, for the launchers it writes: the
+    installed `gmine` on $PATH (pipx / uv tool keep that path across upgrades), else
+    the entry point it was started through, else this file on the current interpreter
+    (a checkout). With `warn`, say when that path may not last: `uvx` runs gmine from
+    a throw-away environment in uv's cache, and a launcher pointing there breaks once
+    the cache is cleaned."""
+    import shutil
+    import sys
+
+    if installed := shutil.which("gmine"):
+        return [installed]
+    if os.path.basename(sys.argv[0]) == "gmine" and os.access(sys.argv[0], os.X_OK):
+        cmd = [os.path.abspath(sys.argv[0])]
+    else:
+        cmd = [sys.executable, os.path.abspath(__file__)]
+    if warn:
+        print(
+            f"warning: gmine is not installed, so the launcher runs {shlex.join(cmd)},\n"
+            "         which can disappear (with uvx: when uv cleans its cache).\n"
+            "         Install it first: pipx install cmk-werk-zeug"
+        )
+    return cmd
+
+
 def install_url_handler() -> None:
     """Make gmine the default browser via a router that sends Gerrit change links to
     gmine and everything else to Chrome (same window)."""
-    import sys
 
-    shim = os.path.expanduser("~/bin/gerrit-open")
+    shim = os.path.expanduser("~/.local/share/gmine/gerrit-open")
     desktop_id = "gmine-url.desktop"
     desk = os.path.expanduser(f"~/.local/share/applications/{desktop_id}")
-    prev = subprocess.run(
-        ["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True
-    ).stdout.strip()
+    try:
+        prev = subprocess.run(
+            ["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True
+        ).stdout.strip()
+    except OSError:  # no xdg-utils
+        prev = ""
     if prev and prev != desktop_id:  # remember the real browser for --uninstall + fallback
         try:
             with open(os.path.expanduser("~/.cache/gmine/prev-browser"), "w") as f:
@@ -12494,6 +12332,7 @@ def install_url_handler() -> None:
             pass
     wmclass = str(CFG.get("browser_wmclass", "google-chrome"))  # for window focus
     prevfile = os.path.expanduser("~/.cache/gmine/prev-browser")
+    os.makedirs(os.path.dirname(shim), exist_ok=True)
     with open(shim, "w") as f:
         f.write(f"""#!/bin/sh
 # gmine Gerrit-link router (generated by `gmine --install-url-handler`).
@@ -12510,7 +12349,7 @@ browse() {{
 }}
 # links opened by gmine itself pass straight through to the browser (no re-routing)
 [ -n "$GMINE_NO_INTERCEPT" ] && browse "$@"
-if [ -n "$url" ] && {sys.executable} {os.path.abspath(__file__)} --open "$url" 2>/dev/null; then
+if [ -n "$url" ] && {shlex.join(gmine_cmd(warn=True))} --open "$url" 2>/dev/null; then
     exit 0
 fi
 browse "$@"
@@ -12528,10 +12367,12 @@ Terminal=false
 Categories=Network;WebBrowser;
 MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;text/xml;application/xhtml+xml;
 """)
-    subprocess.run(["update-desktop-database", os.path.dirname(desk)], capture_output=True)
-    subprocess.run(["xdg-settings", "set", "default-web-browser", desktop_id], capture_output=True)
+    desktop_tool(["update-desktop-database", os.path.dirname(desk)])
+    if not desktop_tool(["xdg-settings", "set", "default-web-browser", desktop_id]):
+        print("warning: xdg-settings failed or is missing (xdg-utils); set the default")
+        print(f"         browser to {desktop_id} by hand")
     for mt in ("x-scheme-handler/http", "x-scheme-handler/https", "text/html"):
-        subprocess.run(["xdg-mime", "default", desktop_id, mt], capture_output=True)
+        desktop_tool(["xdg-mime", "default", desktop_id, mt])
     print(f"installed {shim}")
     print(f"installed {desk}")
     print(f"default web browser -> {desktop_id}  (was: {prev or 'unknown'})")
@@ -12546,9 +12387,9 @@ def uninstall_url_handler() -> None:
             prev = f.read().strip() or prev
     except Exception:  # noqa: BLE001
         pass
-    subprocess.run(["xdg-settings", "set", "default-web-browser", prev], capture_output=True)
+    desktop_tool(["xdg-settings", "set", "default-web-browser", prev])
     for mt in ("x-scheme-handler/http", "x-scheme-handler/https", "text/html"):
-        subprocess.run(["xdg-mime", "default", prev, mt], capture_output=True)
+        desktop_tool(["xdg-mime", "default", prev, mt])
     print(f"default web browser restored -> {prev}")
 
 
@@ -12556,10 +12397,8 @@ def install_desktop(autostart: bool = False, force: bool = False) -> None:
     """Generate the .desktop launcher (and optionally autostart) so notifications,
     dock badge and app-grid entry work. Driven by desktop_id / notify_icon config."""
     import shutil
-    import sys
 
-    script = os.path.abspath(__file__)
-    interp = sys.executable
+    cmd = shlex.join(gmine_cmd(warn=True))
     stem = DESKTOP_ID[:-8] if DESKTOP_ID.endswith(".desktop") else DESKTOP_ID
     app_id = f"{stem}-tui"  # must differ from the notify app-name ("gmine ")
     icon = _NOTIFY_ICON if os.path.exists(_NOTIFY_ICON) else "utilities-terminal"
@@ -12577,7 +12416,7 @@ def install_desktop(autostart: bool = False, force: bool = False) -> None:
         print("error: no supported terminal found (install 'foot' or 'gnome-terminal')")
         raise SystemExit(1)
     run = (
-        f'{term} bash -c "{interp} {script} || '
+        f'{term} bash -c "{cmd} || '
         # drain typeahead first: a key already in flight (you were voting) used
         # to answer the prompt instantly and close the window on the traceback
         "{ echo; echo gmine exited - see ~/.cache/gmine/crash.log; "
@@ -12678,7 +12517,7 @@ def main() -> None:
     if "--help" in sys.argv or "-h" in sys.argv:
         print(__doc__)
         print(
-            "flags: --setup · --config-sample · --install-desktop [--autostart] [--force] · "
+            "flags: --config-sample · --install-desktop [--autostart] [--force] · "
             "--open <url> · --install-url-handler · --uninstall-url-handler · "
             "--net-log · --net-stats · --list-apps · --install-app-router · --install-cdp-launcher [port] · --install-cdp-profile [dir]"
         )
@@ -12704,8 +12543,6 @@ def main() -> None:
         raise SystemExit(0)
     if "--net-log" in sys.argv:  # log every Gerrit request this session
         NET_LOG_ON = True
-    if "--setup" in sys.argv:  # deps already present — re-run to rebuild the venv
-        raise SystemExit(_setup())
     if "--open" in sys.argv:
         i = sys.argv.index("--open")
         url = sys.argv[i + 1] if i + 1 < len(sys.argv) else ""

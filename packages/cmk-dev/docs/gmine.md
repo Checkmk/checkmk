@@ -12,11 +12,8 @@ Built for Checkmk's Gerrit but [configurable](#configuration) for any Gerrit ins
 
 ## Requirements
 
-- **Python ≥ 3.11** with `textual` and `requests` (and `tomllib`, stdlib in 3.11+).
-  Don't have them? Run **`gmine --setup`** — it builds an isolated venv with the deps
-  (using **uv** if installed, else stdlib `venv` on a Python ≥ 3.11) and remembers it,
-  so plain `gmine` works whatever python is on `$PATH`. With uv you can also just
-  `uv run gmine` (deps are declared inline via PEP 723).
+- **The `cmk-werk-zeug` package** (Python ≥ 3.12), which brings the `gmine` command and
+  its dependencies — see *Quick start*.
 - **SSH access to Gerrit** — used for the change queries (`gerrit query`).
 - **The Gerrit HTTP password**, for the REST API (diffs, comments,
   votes, …). Generate the token in Gerrit → Settings → HTTP Credentials.
@@ -27,7 +24,8 @@ Built for Checkmk's Gerrit but [configurable](#configuration) for any Gerrit ins
 ## Quick start
 
 ```sh
-gmine --setup                           # first time: build an isolated venv (uv if present)
+GMINE_FAKE=1 uvx --from cmk-werk-zeug gmine   # try it on sample data, no Gerrit needed
+pipx install cmk-werk-zeug              # install (or: uv tool install cmk-werk-zeug)
 gmine                                   # just run it (uses $CMK_REPO's origin remote)
 gmine --config-sample > ~/.config/gmine.toml   # optional: write a documented config
 gmine --install-desktop --autostart     # launcher + login autostart + dock entry
@@ -664,18 +662,32 @@ These were reverse-engineered the hard way; they matter if notifications/badge m
   **persistent** helper (`python3-gi`) — the Ubuntu dock clears the badge if the emitter
   disconnects, so a throwaway emit doesn't stick. The badge color follows the **icon's
   dominant color**. Only Ubuntu's dock renders these; other docks ignore them.
-- **Launcher** (`--install-desktop`): the `.desktop` Exec uses the interpreter that's
-  actually running gmine (so the `textual` env is guaranteed) and `--app-id=gmine-tui`
-  with a matching `StartupWMClass` for correct window grouping.
+- **Launcher** (`--install-desktop`): the `.desktop` Exec calls the `gmine` command
+  you ran it with (so it survives package upgrades; from a checkout it falls back to
+  the current interpreter + `cwz/gmine.py`) and `--app-id=gmine-tui` with a matching
+  `StartupWMClass` for correct window grouping. Run it from the installed `gmine`, not
+  from `uvx`, whose environment is a throwaway cache.
 
 ## URL routing (`--install-url-handler` + `[[routes]]`)
 
-`gmine --install-url-handler` makes gmine the default browser via a generated shim, so
+`gmine --install-url-handler` makes gmine the default browser via a generated shim
+(`~/.local/share/gmine/gerrit-open`), so
 every link on the desktop passes through it in three tiers:
 
 1. **Gerrit change links** → focused in gmine itself (raise + focus file, or launch it).
 2. **`[[routes]]` matches** → the app that owns the URL.
 3. **everything else** → the previous default browser (a tab in its existing window).
+
+It is opt-in and it changes a desktop-wide setting, so here is how to take it back:
+
+```sh
+gmine --uninstall-url-handler     # default browser (and http/https/html) back to the
+                                  # one before, remembered in ~/.cache/gmine/prev-browser
+rm ~/.local/share/gmine/gerrit-open ~/.local/share/applications/gmine-url.desktop
+```
+
+Without the remembered browser (a wiped cache) it falls back to `google-chrome.desktop`;
+set another one with `xdg-settings set default-web-browser <id>.desktop`.
 
 A route names its target by Chrome app id, by desktop id, or by raw command:
 

@@ -22,8 +22,6 @@ import pytest  # noqa: E402
 
 from cwz import gmine as gm  # noqa: E402
 
-GMINE = gm.__file__
-
 # Isolation: never touch the user's real ~/.cache/gmine state. Redirect every writable
 # state file to a temp dir and start from a clean triage — otherwise the suite (and the
 # pre-commit hook) would overwrite the user's snoozes/pins/cache.
@@ -1889,18 +1887,44 @@ def test_highlight_full_file_for_context_lexers():
     )
 
 
-def test_setup_deps_pinned_and_match_pep723():
-    # --setup must install the same pinned deps as the PEP 723 header, and cap textual
-    # to a major (an upper "<" bound) so it can't silently pull an untested one (uv pip
-    # install ignores the inline metadata, so the pin has to be explicit in _DEPS too)
-    import re
+def test_gmine_cmd_prefers_the_installed_command(tmp_path, monkeypatch, capsys):
+    # launchers must survive upgrades, so they call the installed `gmine` on $PATH, not
+    # the module file inside a (tool) venv that the next install replaces
+    import shutil
 
-    tx = next(d for d in gm._DEPS if d.startswith("textual"))
-    assert "<" in tx, "textual must have an upper-bound cap"
-    assert "requests" in gm._DEPS
-    block = re.search(r"# /// script(.+?)# ///", open(GMINE).read(), re.S).group(1)
-    for dep in gm._DEPS:
-        assert dep in block, f"{dep!r} missing from PEP 723 block"
+    exe = tmp_path / "gmine"
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    monkeypatch.setattr(gm.sys, "argv", [str(exe), "--install-desktop"])
+    monkeypatch.setattr(shutil, "which", lambda name: "/home/u/.local/bin/gmine")
+    assert gm.gmine_cmd(warn=True) == ["/home/u/.local/bin/gmine"]
+    assert capsys.readouterr().out == ""  # installed: nothing to warn about
+    # not installed (uvx): the entry point it ran from, with a warning for launchers
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    assert gm.gmine_cmd() == [str(exe)] and capsys.readouterr().out == ""
+    assert gm.gmine_cmd(warn=True) == [str(exe)]
+    assert "gmine is not installed" in capsys.readouterr().out
+    monkeypatch.setattr(gm.sys, "argv", ["/some/pytest"])  # a checkout: python + file
+    assert gm.gmine_cmd() == [gm.sys.executable, os.path.abspath(gm.__file__)]
+
+
+def test_install_desktop_launches_the_gmine_command(tmp_path, monkeypatch, capsys):
+    exe = tmp_path / "bin" / "gmine"
+    exe.parent.mkdir()
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(gm.sys, "argv", [str(exe), "--install-desktop"])
+    import shutil
+
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/foot" if name == "foot" else None)
+    monkeypatch.setattr(gm.subprocess, "run", lambda *a, **k: None)
+    gm.install_desktop(autostart=True)
+    for d in ("local/share/applications", "config/autostart"):
+        text = (tmp_path / f".{d}" / gm.DESKTOP_ID).read_text()
+        (exec_line,) = [ln for ln in text.splitlines() if ln.startswith("Exec=")]
+        assert f'bash -c "{exe} ||' in exec_line or f"sleep 8; {exe} ||" in exec_line
+        assert "gmine.py" not in exec_line
 
 
 def test_locked_branches_parses_submit_block(monkeypatch):
@@ -8707,3 +8731,15 @@ def test_the_event_list_does_not_print_the_icon_twice():
         assert any("⏰ test-gerrit finishes" in x for x in lines), lines
     finally:
         _watch_state()
+
+
+def test_install_url_handler_survives_a_system_without_desktop_tools(tmp_path, monkeypatch, capsys):
+    # xdg-utils / desktop-file-utils are optional: a minimal box or container lacks them
+    def missing(argv, **kw):
+        raise FileNotFoundError(2, "No such file or directory", argv[0])
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(gm.subprocess, "run", missing)
+    gm.install_url_handler()
+    assert "xdg-settings failed or is missing" in capsys.readouterr().out
+    gm.uninstall_url_handler()

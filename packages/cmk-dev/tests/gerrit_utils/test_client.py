@@ -191,7 +191,6 @@ def test_per_file_pattern_with_empty_glob_is_invalid() -> None:
     assert asyncio.run(owners_client.component_for_path("c.py")) == "root"
 
 
-@pytest.mark.xfail(strict=True, reason="the previous line's component takes over")
 def test_missing_definition_file_is_reported_and_not_attributed() -> None:
     """A `file:` line with a missing definition is reported and ignored"""
     owners_client = _owners_client(

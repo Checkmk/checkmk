@@ -1135,12 +1135,13 @@ class CodeOwnersClient:
                 if not (definition_match := re.fullmatch(r"file:/(.*/OWNERS_DEFINITION)", rule)):
                     issues.append(f"Invalid line in {owners_file}: {line!r}")
                     continue
-                entry = entries[file_directory][pattern]
                 try:
                     component = await self._component_details(definition_match[1])
                 except FileNotFoundError:
+                    # Skip the line entirely, as if it were absent.
                     issues.append(f"{owners_file}: file not found: {line}")
-                entry.components.add(component.component_id)
+                    continue
+                entries[file_directory][pattern].components.add(component.component_id)
                 component.code_location = [
                     *(component.code_location or []),
                     f"{file_directory}/{pattern}".rstrip("/"),

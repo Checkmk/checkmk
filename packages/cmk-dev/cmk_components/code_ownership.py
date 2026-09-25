@@ -98,15 +98,19 @@ class Component(BaseModel):
 class RepoSource(Protocol):
     """Read access to the files of a repository
 
-    Listed paths are repository-relative and start with `/`. `file_content()` takes them with or
-    without the leading `/` and raises `FileNotFoundError` for a file that does not exist.
+    Paths are relative to the repository root. `file_content()` raises `FileNotFoundError` for a
+    file that does not exist.
     """
 
-    async def list_files(self) -> Sequence[str]: ...
+    async def list_files(self) -> Sequence[PurePosixPath]: ...
 
-    async def list_owners_files(self) -> Sequence[str]: ...
+    async def list_owners_files(self) -> Sequence[PurePosixPath]: ...
 
-    async def file_content(self, file_path: str) -> str: ...
+    async def file_content(self, file_path: PurePosixPath) -> str: ...
+
+
+# Keys of lookups by directory: hashing a tuple is much faster than hashing a new PurePosixPath
+type _DirectoryParts = tuple[str, ...]
 
 
 class CodeOwnership:
@@ -134,7 +138,7 @@ class CodeOwnership:
         self._components: MutableMapping[str, Component] = {}
         self._all_components_loaded = False  # set only if _all_ components loaded
         # this maps `OWNERS-directory` -> (`per-file pattern` -> [`Component``])
-        self._entries: Mapping[str, Mapping[str, CodeOwnership.Entry]] = {}
+        self._entries: Mapping[_DirectoryParts, Mapping[str, CodeOwnership.Entry]] = {}
 
     async def all_components_info(
         self, *, with_code_locations: bool = False
@@ -170,14 +174,14 @@ class CodeOwnership:
         await self._ensure_all_entries_loaded()
         return (await self._component_details(component_name)).code_location
 
-    async def component_for_path(self, file_path: str) -> str | None:
+    async def component_for_path(self, file_path: PurePosixPath) -> str | None:
         """Get the component that owns a specific file path.
 
         This method finds the most specific OWNERS file that applies to the given path
         and extracts the component name from its content.
 
         Args:
-            file_path: Path to the file (e.g., "core_component/core_file.py")
+            file_path: Repository-relative path (e.g., "core_component/core_file.py")
 
         Returns:
             Component name if found, None if no component owns the path
@@ -194,7 +198,7 @@ class CodeOwnership:
         )
 
         if component_id not in self._components:
-            definition_file_content = await self._repo.file_content(definition_file)
+            definition_file_content = await self._repo.file_content(PurePosixPath(definition_file))
 
             owners_emails = [
                 line
@@ -203,7 +207,9 @@ class CodeOwnership:
             ]
             meta_info = tomllib.loads(
                 await self._repo.file_content(
-                    f"{definition_file.rsplit('/', maxsplit=1)[0]}/component_info.toml"
+                    PurePosixPath(
+                        f"{definition_file.rsplit('/', maxsplit=1)[0]}/component_info.toml"
+                    )
                 )
             )
             self._components[component_id] = Component(
@@ -230,9 +236,11 @@ class CodeOwnership:
             return
 
         for definition_file in (
-            path for path in (await self._repo.list_files()) if path.endswith("OWNERS_DEFINITION")
+            path
+            for path in (await self._repo.list_files())
+            if path.name.endswith("OWNERS_DEFINITION")
         ):
-            log().debug((await self._component_details(definition_file)).dump_rich())
+            log().debug((await self._component_details(str(definition_file))).dump_rich())
         self._all_components_loaded = True
 
     async def _ensure_all_entries_loaded(self) -> Iterable[str]:
@@ -241,11 +249,11 @@ class CodeOwnership:
             return []
 
         issues: list[str] = []
-        entries: MutableMapping[str, MutableMapping[str, CodeOwnership.Entry]] = defaultdict(
-            lambda: defaultdict(CodeOwnership.Entry)
+        entries: MutableMapping[_DirectoryParts, MutableMapping[str, CodeOwnership.Entry]] = (
+            defaultdict(lambda: defaultdict(CodeOwnership.Entry))
         )
         for owners_file in sorted(await self._repo.list_owners_files()):
-            file_directory = owners_file.rsplit("/", maxsplit=1)[0]
+            reported_file = gerrit_path(owners_file)
             content = await self._repo.file_content(owners_file)
             for line in (
                 clean for raw in content.splitlines() if (clean := raw.split("#", 1)[0].strip())
@@ -255,53 +263,54 @@ class CodeOwnership:
                     globs = per_file[1].strip()
                     # Gerrit rejects empty globs, and prefixed with `**/` one would match any path.
                     if not re.fullmatch(r"[^\s,=]+(\s*,\s*[^\s,=]+)*", globs):
-                        issues.append(f"Invalid line in {owners_file}: {line!r}")
+                        issues.append(f"Invalid line in {reported_file}: {line!r}")
                         continue
                     pattern, rule = ",".join(re.split(r"\s*,\s*", globs)), per_file[2].strip()
                 else:
                     pattern, rule = "", line
                 issues.extend(
-                    f"{owners_file}: `per-file` glob starting with `/` never matches: {glob}"
+                    f"{reported_file}: `per-file` glob starting with `/` never matches: {glob}"
                     for glob in pattern.split(",")
                     if glob.startswith("/")
                 )
                 issues.extend(
-                    f"{owners_file}: invalid `per-file` glob never matches: {glob}"
+                    f"{reported_file}: invalid `per-file` glob never matches: {glob}"
                     for glob in pattern.split(",")
                     if _glob_regex(glob) is None
                 )
 
                 if re.fullmatch(r"set\s+noparent", rule):
-                    entries[file_directory][pattern].noparent = True
+                    entries[owners_file.parent.parts][pattern].noparent = True
                     continue
 
                 if not (definition_match := re.fullmatch(r"file:\s*/(.*/OWNERS_DEFINITION)", rule)):
-                    issues.append(f"Invalid line in {owners_file}: {line!r}")
+                    issues.append(f"Invalid line in {reported_file}: {line!r}")
                     continue
                 try:
                     component = await self._component_details(definition_match[1])
                 except FileNotFoundError:
                     # Skip the line entirely, as if it were absent.
-                    issues.append(f"{owners_file}: file not found: {line}")
+                    issues.append(f"{reported_file}: file not found: {line}")
                     continue
-                entries[file_directory][pattern].components.add(component.component_id)
+                entries[owners_file.parent.parts][pattern].components.add(component.component_id)
                 component.code_location = [
                     *(component.code_location or []),
-                    f"{file_directory}/{pattern}".rstrip("/"),
+                    f"{gerrit_path(owners_file.parent)}/{pattern}".rstrip("/"),
                 ]
         self._entries = entries
         return issues
 
-    def _query(self, file_path: str) -> tuple[None | str, Sequence[str], Sequence[str]]:
+    def _query(self, file_path: PurePosixPath) -> tuple[None | str, Sequence[str], Sequence[str]]:
         # start with full path and then go up directory by directory, checking for matching entries
-        for i in range(len(split_path := f"/{file_path.strip('/')}".split("/")), 0, -1):
-            if entries := self._entries.get(composite_path := "/".join(split_path[:i])):
-                relative_path = PurePosixPath("/".join(split_path[i:]))
+        parts = file_path.parts
+        for i in range(len(parts), -1, -1):
+            if entries := self._entries.get(parts[:i]):
+                relative_path = PurePosixPath(*parts[i:])
                 # check all pattern, with "" being the whole directory as the last one
                 for per_file_path, entry in sorted(entries.items(), reverse=True):
                     if not per_file_path or _matches_per_file_pattern(relative_path, per_file_path):
                         return (
-                            f"{composite_path}:{per_file_path}",
+                            f"{gerrit_path(PurePosixPath(*parts[:i]))}:{per_file_path}",
                             sorted(entry.components),
                             [
                                 mail
@@ -314,6 +323,11 @@ class CodeOwnership:
                             ],
                         )
         return None, [], []
+
+
+def gerrit_path(path: PurePosixPath) -> str:
+    """How results show a repository path: absolute like on Gerrit, the root as empty string"""
+    return "".join(f"/{part}" for part in path.parts)
 
 
 def _matches_per_file_pattern(relative_path: PurePosixPath, pattern: str) -> bool:

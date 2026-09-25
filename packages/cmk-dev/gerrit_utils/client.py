@@ -29,7 +29,7 @@ from collections.abc import (
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, date, datetime
 from functools import wraps
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 from typing import Any, Literal, TypeVar, cast  # fixme(frans): remove cast
 from urllib.parse import quote, urljoin, urlparse
@@ -387,7 +387,7 @@ class GerritClient:
                 params={"format": "JSON", "recursive": "1", "long": "1"},
             )
         ).get("entries", [])
-        return [f"/{entry['name']}" for entry in entries if entry["type"] == "blob"]
+        return [entry["name"] for entry in entries if entry["type"] == "blob"]
 
     async def change_reviewers(self, change: GerritChange) -> Iterable[GerritReviewer]:
         raw_reviewers: Json[dict[str, Any]] = await self.get(f"a/changes/{change.number}/reviewers")
@@ -711,9 +711,9 @@ class RemoteGerritRepo:
 
     class _Cache(GerritBase):
         commit_id: str
-        files: None | Sequence[str] = None
-        owners_files: None | Sequence[str] = None
-        contents: MutableMapping[str, str] = {}
+        files: None | Sequence[PurePosixPath] = None
+        owners_files: None | Sequence[PurePosixPath] = None
+        contents: MutableMapping[PurePosixPath, str] = {}
 
     def __init__(
         self,
@@ -775,12 +775,15 @@ class RemoteGerritRepo:
             f.write(self._cache.model_dump_json(indent=2))
         Path(f.name).replace(self._cache_file)
 
-    async def list_files(self) -> Sequence[str]:
+    async def list_files(self) -> Sequence[PurePosixPath]:
         if self._cache.files is None:
-            self._cache.files = await self._gerrit_client.list_files(self._project, self._branch)
+            self._cache.files = [
+                PurePosixPath(path)
+                for path in await self._gerrit_client.list_files(self._project, self._branch)
+            ]
         return self._cache.files
 
-    async def list_owners_files(self) -> Sequence[str]:
+    async def list_owners_files(self) -> Sequence[PurePosixPath]:
         """Uses the official code-owners endpoint unless USE_GERRIT_FALLBACK is set"""
         if self._cache.owners_files is None:
             if USE_GERRIT_FALLBACK:
@@ -788,20 +791,23 @@ class RemoteGerritRepo:
                 config_files = await self.list_files()
             else:
                 log().debug("fetch OWNERS files..")
-                config_files = await self._gerrit_client.get(
+                endpoint_paths: Sequence[str] = await self._gerrit_client.get(
                     f"a/projects/{quote(self._project, safe='')}"
                     f"/branches/{quote(self._branch, safe='')}"
                     f"/code_owners.config_files/"
                 )
-            self._cache.owners_files = [path for path in config_files if path.endswith("OWNERS")]
+                config_files = [PurePosixPath(path.lstrip("/")) for path in endpoint_paths]
+            self._cache.owners_files = [
+                path for path in config_files if path.name.endswith("OWNERS")
+            ]
         return self._cache.owners_files
 
-    async def file_content(self, file_path: str) -> str:
-        if (key := file_path.lstrip("/")) not in self._cache.contents:
-            self._cache.contents[key] = await self._gerrit_client.repo_file_content(
-                key, self._project, self._branch
+    async def file_content(self, file_path: PurePosixPath) -> str:
+        if file_path not in self._cache.contents:
+            self._cache.contents[file_path] = await self._gerrit_client.repo_file_content(
+                str(file_path), self._project, self._branch
             )
-        return self._cache.contents[key]
+        return self._cache.contents[file_path]
 
 
 class CodeOwnersClient:

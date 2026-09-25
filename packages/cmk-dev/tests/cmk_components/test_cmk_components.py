@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -12,8 +12,14 @@ from cwz.cmk_components import _all_paths
 
 
 def test_all_paths_are_the_files_and_their_directories() -> None:
-    """Directories are derived from the files, the root is the empty string"""
-    assert _all_paths(["/OWNERS", "/a/b/c.py"]) == ["", "/OWNERS", "/a", "/a/b", "/a/b/c.py"]
+    """Directories are derived from the files, all shown like on Gerrit, the root as empty string"""
+    assert _all_paths(map(PurePosixPath, ("OWNERS", "a/b/c.py"))) == [
+        "",
+        "/OWNERS",
+        "/a",
+        "/a/b",
+        "/a/b/c.py",
+    ]
 
 
 # from cwz.cmk_components import main

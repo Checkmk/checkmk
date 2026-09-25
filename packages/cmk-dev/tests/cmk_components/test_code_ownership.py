@@ -20,15 +20,15 @@ class _InMemoryRepo:
     def __init__(self, files: Mapping[str, str]) -> None:
         self._files = files
 
-    async def list_files(self) -> Sequence[str]:
-        return [f"/{path}" for path in self._files]
+    async def list_files(self) -> Sequence[PurePosixPath]:
+        return [PurePosixPath(path) for path in self._files]
 
-    async def list_owners_files(self) -> Sequence[str]:
-        return [path for path in await self.list_files() if path.endswith("/OWNERS")]
+    async def list_owners_files(self) -> Sequence[PurePosixPath]:
+        return [path for path in await self.list_files() if path.name == "OWNERS"]
 
-    async def file_content(self, file_path: str) -> str:
+    async def file_content(self, file_path: PurePosixPath) -> str:
         try:
-            return self._files[file_path.lstrip("/")]
+            return self._files[str(file_path)]
         except KeyError:
             raise FileNotFoundError(file_path) from None
 
@@ -70,7 +70,7 @@ def test_owners_lines_are_parsed_or_reported() -> None:
         "Invalid line in /OWNERS: 'include /some/OWNERS'",
         "Invalid line in /OWNERS: 'someone@example.com'",
     ]
-    entries = ownership._entries[""]  # noqa: SLF001
+    entries = ownership._entries[()]  # noqa: SLF001
     assert set(entries) == {"", "x.py"}
     assert entries[""].noparent and entries[""].components == {"root"}
     assert entries["x.py"].noparent and entries["x.py"].components == {"root"}
@@ -121,7 +121,7 @@ def test_per_file_patterns_match_like_gerrit(path: str, component: str) -> None:
         }
     )
 
-    assert asyncio.run(ownership.component_for_path(path)) == component
+    assert asyncio.run(ownership.component_for_path(PurePosixPath(path))) == component
 
 
 def test_per_file_glob_starting_with_slash_is_reported() -> None:
@@ -136,8 +136,8 @@ def test_per_file_glob_starting_with_slash_is_reported() -> None:
     issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))  # noqa: SLF001
 
     assert issues == ["/OWNERS: `per-file` glob starting with `/` never matches: /b.py"]
-    assert asyncio.run(ownership.component_for_path("a.py")) == "root"
-    assert asyncio.run(ownership.component_for_path("b.py")) is None
+    assert asyncio.run(ownership.component_for_path(PurePosixPath("a.py"))) == "root"
+    assert asyncio.run(ownership.component_for_path(PurePosixPath("b.py"))) is None
 
 
 @pytest.mark.parametrize(
@@ -177,8 +177,8 @@ def test_invalid_per_file_glob_is_reported() -> None:
     issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))  # noqa: SLF001
 
     assert issues == ["/OWNERS: invalid `per-file` glob never matches: [b.py"]
-    assert asyncio.run(ownership.component_for_path("a.py")) == "root"
-    assert asyncio.run(ownership.component_for_path("[b.py")) is None
+    assert asyncio.run(ownership.component_for_path(PurePosixPath("a.py"))) == "root"
+    assert asyncio.run(ownership.component_for_path(PurePosixPath("[b.py"))) is None
 
 
 def test_per_file_pattern_with_empty_glob_is_invalid() -> None:
@@ -201,8 +201,8 @@ def test_per_file_pattern_with_empty_glob_is_invalid() -> None:
     issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))  # noqa: SLF001
 
     assert issues == [f"Invalid line in /OWNERS: {line!r}" for line in lines]
-    assert asyncio.run(ownership.component_for_path("a.py")) == "root"
-    assert asyncio.run(ownership.component_for_path("c.py")) == "root"
+    assert asyncio.run(ownership.component_for_path(PurePosixPath("a.py"))) == "root"
+    assert asyncio.run(ownership.component_for_path(PurePosixPath("c.py"))) == "root"
 
 
 def test_owners_lines_allow_whitespace_like_gerrit() -> None:
@@ -226,11 +226,11 @@ def test_owners_lines_allow_whitespace_like_gerrit() -> None:
     assert issues == [
         "Invalid line in /OWNERS: 'per-file e f.py=file:/component_owners/listed/OWNERS_DEFINITION'"
     ]
-    entries = ownership._entries[""]  # noqa: SLF001
+    entries = ownership._entries[()]  # noqa: SLF001
     assert set(entries) == {"", "a.py,b.py", "c.py,d.py"}
     assert entries[""].noparent and entries[""].components == {"root"}
     assert entries["c.py,d.py"].noparent
-    assert asyncio.run(ownership.component_for_path("b.py")) == "listed"
+    assert asyncio.run(ownership.component_for_path(PurePosixPath("b.py"))) == "listed"
 
 
 def test_missing_definition_file_is_reported_and_not_attributed() -> None:
@@ -254,6 +254,30 @@ def test_missing_definition_file_is_reported_and_not_attributed() -> None:
         "/noparent/OWNERS: file not found: file:/component_owners/missing/OWNERS_DEFINITION",
         "/sub/OWNERS: file not found: file:/component_owners/missing/OWNERS_DEFINITION",
     ]
-    assert asyncio.run(ownership.component_for_path("sub/x.py")) == "other"
-    assert asyncio.run(ownership.component_for_path("sub/y.py")) == "root"
-    assert asyncio.run(ownership.component_for_path("noparent/y.py")) is None
+    assert asyncio.run(ownership.component_for_path(PurePosixPath("sub/x.py"))) == "other"
+    assert asyncio.run(ownership.component_for_path(PurePosixPath("sub/y.py"))) == "root"
+    assert asyncio.run(ownership.component_for_path(PurePosixPath("noparent/y.py"))) is None
+
+
+def test_results_show_paths_absolute() -> None:
+    """Paths are relative internally, but results show them like Gerrit, the root as empty string"""
+    ownership = _ownership(
+        {
+            **_component_files("root"),
+            **_component_files("sub"),
+            "OWNERS": (
+                "file:/component_owners/root/OWNERS_DEFINITION\n"
+                "per-file *.md=file:/component_owners/root/OWNERS_DEFINITION\n"
+            ),
+            "sub/OWNERS": "file:/component_owners/sub/OWNERS_DEFINITION\n",
+        }
+    )
+
+    components = asyncio.run(ownership.all_components_info(with_code_locations=True))
+
+    assert {component_id: c.code_location for component_id, c in components.items()} == {
+        "root": ["", "/*.md"],
+        "sub": ["/sub"],
+    }
+    assert ownership._query(PurePosixPath("sub/x.py"))[0] == "/sub:"  # noqa: SLF001
+    assert ownership._query(PurePosixPath("x.md"))[0] == ":*.md"  # noqa: SLF001

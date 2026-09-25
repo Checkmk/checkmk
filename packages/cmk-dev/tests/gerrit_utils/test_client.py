@@ -5,7 +5,7 @@
 
 import asyncio
 from collections.abc import Mapping, Sequence
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import cast, override
 
 import pytest
@@ -34,7 +34,7 @@ class _InMemoryRepoGerritClient(GerritClient):
 
     @override
     async def list_files(self, project: str, branch: str) -> Sequence[str]:
-        return [f"/{path}" for path in self._files]
+        return list(self._files)
 
     @override
     async def get[T](self, request: str, params: None | Params = None) -> T:
@@ -64,7 +64,7 @@ def test_cache_file_serves_files_of_its_commit(
     asyncio.run(cached_repo.load_cache("auto"))
     asyncio.run(cached_repo.list_files())
     asyncio.run(cached_repo.list_owners_files())
-    asyncio.run(cached_repo.file_content("OWNERS"))
+    asyncio.run(cached_repo.file_content(PurePosixPath("OWNERS")))
     cached_repo.persist_cache()
 
     repo = RemoteGerritRepo(
@@ -76,12 +76,12 @@ def test_cache_file_serves_files_of_its_commit(
     asyncio.run(repo.load_cache(mode))
 
     expected_files, expected_content = {
-        "cache": (["/OWNERS"], "cached"),
-        "gerrit": (["/OWNERS", "/sub/OWNERS"], "new"),
+        "cache": (["OWNERS"], "cached"),
+        "gerrit": (["OWNERS", "sub/OWNERS"], "new"),
     }[expected_source]
-    assert asyncio.run(repo.list_files()) == expected_files
-    assert asyncio.run(repo.list_owners_files()) == expected_files
-    assert asyncio.run(repo.file_content("/OWNERS")) == expected_content
+    assert asyncio.run(repo.list_files()) == list(map(PurePosixPath, expected_files))
+    assert asyncio.run(repo.list_owners_files()) == list(map(PurePosixPath, expected_files))
+    assert asyncio.run(repo.file_content(PurePosixPath("OWNERS"))) == expected_content
 
 
 def _write_cache(cache_dir: Path) -> None:
@@ -90,7 +90,7 @@ def _write_cache(cache_dir: Path) -> None:
         _InMemoryRepoGerritClient({"OWNERS": "cached"}), "project", "branch", cache_dir=cache_dir
     )
     asyncio.run(repo.load_cache("auto"))
-    asyncio.run(repo.file_content("OWNERS"))
+    asyncio.run(repo.file_content(PurePosixPath("OWNERS")))
     repo.persist_cache()
 
 
@@ -110,7 +110,7 @@ def test_cache_file_is_kept_if_never_loaded(tmp_path: Path) -> None:
 
     repo = _repo_on_gerrit_content(tmp_path)
     asyncio.run(repo.load_cache("auto"))
-    assert asyncio.run(repo.file_content("OWNERS")) == "cached"
+    assert asyncio.run(repo.file_content(PurePosixPath("OWNERS"))) == "cached"
 
 
 @pytest.mark.parametrize(
@@ -128,9 +128,9 @@ def test_cache_file_belongs_to_project_and_branch(
     _write_cache(tmp_path)
     other = _repo_on_gerrit_content(tmp_path, project, branch)
     asyncio.run(other.load_cache("always"))
-    assert asyncio.run(other.file_content("OWNERS")) == "new"
+    assert asyncio.run(other.file_content(PurePosixPath("OWNERS"))) == "new"
     other.persist_cache()
 
     repo = _repo_on_gerrit_content(tmp_path)
     asyncio.run(repo.load_cache("auto"))
-    assert asyncio.run(repo.file_content("OWNERS")) == "cached"
+    assert asyncio.run(repo.file_content(PurePosixPath("OWNERS"))) == "cached"

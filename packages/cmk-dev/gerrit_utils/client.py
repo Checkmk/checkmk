@@ -1108,7 +1108,6 @@ class CodeOwnersClient:
         if self._cached.entries:
             return []
 
-        owners_pattern = r"^(?:per-file (.*)=)?(?:(?:file:/(.*/OWNERS_DEFINITION))|(set noparent))$"
         issues = []
         entries: MutableMapping[str, MutableMapping[str, CodeOwnersClient.Entry]] = defaultdict(
             lambda: defaultdict(CodeOwnersClient.Entry)
@@ -1121,36 +1120,31 @@ class CodeOwnersClient:
             for line in (
                 clean for raw in content.splitlines() if (clean := raw.split("#", 1)[0].strip())
             ):
-                if not (match := re.match(owners_pattern, line)):
+                if line.startswith("per-file "):
+                    pattern, _, rule = line.removeprefix("per-file ").partition("=")
+                else:
+                    pattern, rule = "", line
+                if "/" in pattern:
+                    issues.append(f"{owners_file}: `per-file` entry contains directory: {pattern}")
+                    continue
+
+                if rule == "set noparent":
+                    entries[file_directory][pattern].noparent = True
+                    continue
+
+                if not (definition_match := re.fullmatch(r"file:/(.*/OWNERS_DEFINITION)", rule)):
                     issues.append(f"Invalid line in {owners_file}: {line!r}")
                     continue
-
-                per_file_path, definition_file, noparent = match.groups()
-                if bool(definition_file) == bool(noparent):
-                    issues.append(
-                        f"{owners_file}: only one of `set noparent` or `file:` may be set ({line!r})"
-                    )
-                    continue
-                if per_file_path and "/" in per_file_path:
-                    issues.append(
-                        f"{owners_file}: `per-file` entry in contains directory: {per_file_path}"
-                    )
-                    continue
-
-                entry = entries[file_directory][per_file_path or ""]
-
-                if definition_file:
-                    try:
-                        component = await self._component_details(definition_file)
-                    except FileNotFoundError:
-                        issues.append(f"{owners_file}: file not found: {line}")
-                    entry.components.add(component.component_id)
-                    component.code_location = [
-                        *(component.code_location or []),
-                        f"{file_directory}/{per_file_path or ''}".rstrip("/"),
-                    ]
-                if noparent:
-                    entry.noparent = True
+                entry = entries[file_directory][pattern]
+                try:
+                    component = await self._component_details(definition_match[1])
+                except FileNotFoundError:
+                    issues.append(f"{owners_file}: file not found: {line}")
+                entry.components.add(component.component_id)
+                component.code_location = [
+                    *(component.code_location or []),
+                    f"{file_directory}/{pattern}".rstrip("/"),
+                ]
         self._cached.entries = entries
         return issues
 

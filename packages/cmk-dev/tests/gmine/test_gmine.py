@@ -1998,7 +1998,7 @@ def test_vim_preset_j_moves_the_cursor(monkeypatch):
 def test_locked_branches_parses_submit_block(monkeypatch):
     # a branch is "locked" when its exact ref has a submit BLOCK rule; ALLOW or a
     # wildcard pattern does not count
-    gm._LOCKED_CACHE = None
+    gm.NET.locked.invalidate()
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(
         gm, "remote", lambda: gm.GerritRemote(user="u", host="h", port=1, project="check_mk")
@@ -2022,8 +2022,7 @@ def test_locked_branches_parses_submit_block(monkeypatch):
             }
         ),
     )
-    assert asyncio.run(gm.locked_branches()) == {"master"}
-    gm._LOCKED_CACHE = None  # don't leak the cache into the next test
+    assert asyncio.run(gm.NET.locked_branches()) == {"master"}
 
 
 # --------------------------------------------------------------- request budget
@@ -2037,36 +2036,38 @@ def test_locked_branches_cached(monkeypatch):
         gm, "remote", lambda: gm.GerritRemote(user="u", host="h", port=1, project="p")
     )
     monkeypatch.setattr(gm, "rest", _as_coro(lambda path: calls.append(path) or {"local": {}}))
-    gm._LOCKED_CACHE = None
+    gm.NET.locked.invalidate()
     try:
-        asyncio.run(gm.locked_branches())
-        asyncio.run(gm.locked_branches())
+        asyncio.run(gm.NET.locked_branches())
+        asyncio.run(gm.NET.locked_branches())
         assert len(calls) == 1  # second answer came from the cache
-        asyncio.run(gm.locked_branches(force=True))  # manual Ctrl+R re-reads
+        asyncio.run(gm.NET.locked_branches(force=True))  # manual Ctrl+R re-reads
         assert len(calls) == 2
     finally:
-        gm._LOCKED_CACHE = None
+        gm.NET.locked.invalidate()
 
 
 def test_changes_with_drafts_cached_and_invalidated(monkeypatch):
     calls = []
     monkeypatch.setattr(gm, "rest", _as_coro(lambda path: calls.append(path) or [{"_number": 7}]))
-    gm.invalidate_drafts()
+    gm.NET.drafts.invalidate()
     try:
-        assert asyncio.run(gm.changes_with_drafts()) == {7}
-        assert asyncio.run(gm.changes_with_drafts()) == {7}
+        assert asyncio.run(gm.NET.changes_with_drafts()) == {7}
+        assert asyncio.run(gm.NET.changes_with_drafts()) == {7}
         assert len(calls) == 1  # within DRAFTS_TTL: no second query
-        gm.invalidate_drafts()  # a draft was written -> re-ask
-        assert asyncio.run(gm.changes_with_drafts()) == {7}
+        gm.NET.drafts.invalidate()  # a draft was written -> re-ask
+        assert asyncio.run(gm.NET.changes_with_drafts()) == {7}
         assert len(calls) == 2
 
         def boom(path):
             raise RuntimeError("offline")
 
         monkeypatch.setattr(gm, "rest", _as_coro(boom))
-        assert asyncio.run(gm.changes_with_drafts(force=True)) == {7}  # keep last-known on failure
+        assert asyncio.run(gm.NET.changes_with_drafts(force=True)) == {
+            7
+        }  # keep last-known on failure
     finally:
-        gm.invalidate_drafts()
+        gm.NET.drafts.invalidate()
 
 
 def test_changes_with_drafts_dedupes_concurrent_reloads(monkeypatch):
@@ -2080,15 +2081,15 @@ def test_changes_with_drafts_dedupes_concurrent_reloads(monkeypatch):
         return [{"_number": 7}]
 
     async def three_reloads():
-        return await asyncio.gather(*(gm.changes_with_drafts() for _ in range(3)))
+        return await asyncio.gather(*(gm.NET.changes_with_drafts() for _ in range(3)))
 
     monkeypatch.setattr(gm, "rest", slow_rest)
-    gm.invalidate_drafts()
+    gm.NET.drafts.invalidate()
     try:
         assert asyncio.run(three_reloads()) == [{7}, {7}, {7}]
         assert len(calls) == 1  # one query, three callers served
     finally:
-        gm.invalidate_drafts()
+        gm.NET.drafts.invalidate()
 
 
 def test_changes_with_drafts_expires_after_ttl(monkeypatch):
@@ -2097,20 +2098,20 @@ def test_changes_with_drafts_expires_after_ttl(monkeypatch):
     calls = []
     monkeypatch.setattr(gm, "rest", _as_coro(lambda path: calls.append(path) or [{"_number": 7}]))
     monkeypatch.setattr(gm, "DRAFTS_TTL", 120.0)
-    gm.invalidate_drafts()
+    gm.NET.drafts.invalidate()
     try:
-        assert asyncio.run(gm.changes_with_drafts()) == {7}
+        assert asyncio.run(gm.NET.changes_with_drafts()) == {7}
         assert len(calls) == 1
         # pretend the cached answer was written just inside, then just outside, the TTL
-        stamp, nums = gm._DRAFTS_CACHE
-        gm._DRAFTS_CACHE = (stamp - 119.0, nums)
-        assert asyncio.run(gm.changes_with_drafts()) == {7}
+        stamp, key, nums = gm.NET.drafts._value
+        gm.NET.drafts._value = (stamp - 119.0, key, nums)
+        assert asyncio.run(gm.NET.changes_with_drafts()) == {7}
         assert len(calls) == 1  # still fresh
-        gm._DRAFTS_CACHE = (stamp - 121.0, nums)
-        assert asyncio.run(gm.changes_with_drafts()) == {7}
+        gm.NET.drafts._value = (stamp - 121.0, key, nums)
+        assert asyncio.run(gm.NET.changes_with_drafts()) == {7}
         assert len(calls) == 2  # expired -> re-asked
     finally:
-        gm.invalidate_drafts()
+        gm.NET.drafts.invalidate()
 
 
 def test_config_sample_lines_are_uncommentable():
@@ -2163,16 +2164,16 @@ def test_extras_map_reuses_draft_query(monkeypatch):
         ]
 
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1"))
+    monkeypatch.setattr(gm.NET, "my_account_id", _as_coro(lambda: "1"))
     monkeypatch.setattr(gm, "rest", _as_coro(fake_rest))
-    gm.invalidate_drafts()
+    gm.NET.drafts.invalidate()
     try:
         a = asyncio.run(gm.extras_map("owner:self", conflicts=False))
         b = asyncio.run(gm.extras_map("reviewer:self", conflicts=False))
         assert a[42]["drafts"] and b[42]["drafts"]
         assert sum("has:draft" in p for p in seen) == 1
     finally:
-        gm.invalidate_drafts()
+        gm.NET.drafts.invalidate()
 
 
 def test_fetch_comments_can_skip_drafts(monkeypatch):
@@ -2269,7 +2270,7 @@ def test_detail_owners_come_from_compass_not_gerrit(monkeypatch, tmp_path):
     cache.write_text(json.dumps(registry))
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm, "COMPASS_CACHE", str(cache))
-    monkeypatch.setattr(gm, "_COMPASS", None)
+    gm.NET.compass.invalidate()
     monkeypatch.setattr(gm, "rest", _as_coro(lambda p: rest_calls.append(p) or {}))
 
     owners = asyncio.run(gm.fetch_detail_owners(1, ["cmk/plugins/synology/agent_based/x.py"], 2))
@@ -2287,7 +2288,7 @@ def _compass(monkeypatch, tmp_path, registry):
     cache.write_text(json.dumps(registry))
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm, "COMPASS_CACHE", str(cache))
-    monkeypatch.setattr(gm, "_COMPASS", None)
+    gm.NET.compass.invalidate()
 
 
 def test_owner_candidates_come_from_compass_not_the_target_branch(monkeypatch, tmp_path):
@@ -2427,17 +2428,17 @@ def test_compass_survives_a_failed_fetch(monkeypatch, tmp_path):
     old = time.time() - gm.COMPASS_TTL - 60
     os.utime(cache, (old, old))  # force the refetch path
     monkeypatch.setattr(gm, "COMPASS_CACHE", str(cache))
-    monkeypatch.setattr(gm, "_COMPASS", None)
+    gm.NET.compass.invalidate()
 
     async def unreachable(url, seconds=20):
         raise OSError("no route")
 
     monkeypatch.setattr(gm.NET, "fetch_text", unreachable)
-    assert [e["name"] for e in gm.compass_registry()] == ["X"]
+    assert [e["name"] for e in gm.NET.compass_registry()] == ["X"]
 
-    monkeypatch.setattr(gm, "_COMPASS", None)
+    gm.NET.compass.invalidate()
     cache.unlink()  # nothing cached either
-    assert gm.compass_registry() == []
+    assert gm.NET.compass_registry() == []
 
 
 def test_extras_maps_batches_every_view_into_one_request(monkeypatch):
@@ -2471,13 +2472,13 @@ def test_extras_maps_batches_every_view_into_one_request(monkeypatch):
         ]
 
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1"))
+    monkeypatch.setattr(gm.NET, "my_account_id", _as_coro(lambda: "1"))
     monkeypatch.setattr(gm, "rest", _as_coro(fake_rest))
-    gm.invalidate_drafts()
+    gm.NET.drafts.invalidate()
     try:
         maps = asyncio.run(gm.extras_maps(["owner:self", "reviewer:self"]))
     finally:
-        gm.invalidate_drafts()
+        gm.NET.drafts.invalidate()
 
     listing = [p for p in paths if "has:draft" not in p]
     assert len(listing) == 1  # one round-trip for both views
@@ -2490,7 +2491,7 @@ def test_extras_maps_batches_every_view_into_one_request(monkeypatch):
 def test_extras_maps_signals_failure_so_views_fall_back(monkeypatch):
     # one shared request means one failure would otherwise blank every view at once
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1"))
+    monkeypatch.setattr(gm.NET, "my_account_id", _as_coro(lambda: "1"))
 
     def boom(path):
         raise RuntimeError("offline")
@@ -2503,7 +2504,7 @@ def test_extras_maps_signals_failure_so_views_fall_back(monkeypatch):
 def test_extras_maps_handles_single_query_flat_response(monkeypatch):
     # with exactly one `q=` Gerrit answers with a flat list, not a list of lists
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1"))
+    monkeypatch.setattr(gm.NET, "my_account_id", _as_coro(lambda: "1"))
     monkeypatch.setattr(
         gm,
         "rest",
@@ -2523,11 +2524,11 @@ def test_extras_maps_handles_single_query_flat_response(monkeypatch):
             )
         ),
     )
-    gm.invalidate_drafts()
+    gm.NET.drafts.invalidate()
     try:
         maps = asyncio.run(gm.extras_maps(["owner:self"]))
     finally:
-        gm.invalidate_drafts()
+        gm.NET.drafts.invalidate()
     assert list(maps["owner:self"]) == [7]
 
 
@@ -2565,14 +2566,14 @@ def test_extras_map_probes_conflicts_only_for_open_changes(monkeypatch):
         ]
 
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1"))
+    monkeypatch.setattr(gm.NET, "my_account_id", _as_coro(lambda: "1"))
     monkeypatch.setattr(gm, "rest", _as_coro(fake_rest))
     monkeypatch.setattr(gm, "probe_conflict", _as_coro(lambda n: (probed.append(n), (n, False))[1]))
-    gm.invalidate_drafts()
+    gm.NET.drafts.invalidate()
     try:
         ex = asyncio.run(gm.extras_map("status:merged", conflicts=True))
     finally:
-        gm.invalidate_drafts()
+        gm.NET.drafts.invalidate()
 
     assert probed == [1]  # only the open one
     assert ex[2]["conflict"] is False and ex[3]["conflict"] is False
@@ -2682,7 +2683,7 @@ def test_probe_replies_memoizes_by_last_updated(monkeypatch):
     async def body(app, pilot):
         probed = []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1000"))
+        monkeypatch.setattr(gm.NET, "my_account_id", _as_coro(lambda: "1000"))
         monkeypatch.setattr(
             gm,
             "probe_reply",
@@ -4078,8 +4079,8 @@ def test_absent_today_is_off_without_a_configured_feed(monkeypatch):
     # no URL configured must mean no marks and no network, not a crash
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm, "VACATION_URL", "")
-    monkeypatch.setattr(gm, "_VACATION", None)
-    assert gm.absent_today() == {}
+    gm.NET.absences.invalidate()
+    assert gm.NET.absent_today() == {}
 
 
 def test_absent_today_never_waits_on_the_ui_thread(monkeypatch):
@@ -4087,7 +4088,7 @@ def test_absent_today_never_waits_on_the_ui_thread(monkeypatch):
     # last memo at once and refreshes in the background
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm, "VACATION_URL", "https://example.invalid/feed.ics")
-    monkeypatch.setattr(gm, "_VACATION", None)
+    gm.NET.absences.invalidate()
     monkeypatch.setattr(gm.os.path, "getmtime", lambda p: 0.0)  # file cache is stale
 
     async def scenario():
@@ -4100,7 +4101,7 @@ def test_absent_today_never_waits_on_the_ui_thread(monkeypatch):
 
         monkeypatch.setattr(gm.NET, "fetch_text", slow_fetch)
         t0 = time.monotonic()
-        assert gm.absent_today() == {}
+        assert gm.NET.absent_today() == {}
         assert time.monotonic() - t0 < 0.5
         gate.set()
         async with asyncio.timeout(5):
@@ -4108,7 +4109,7 @@ def test_absent_today_never_waits_on_the_ui_thread(monkeypatch):
         await asyncio.gather(*gm._BACKGROUND)  # let it settle before monkeypatch restores
 
     asyncio.run(scenario())
-    assert gm.absent_today() == {}  # outside a loop: answers, starts nothing
+    assert gm.NET.absent_today() == {}  # outside a loop: answers, starts nothing
 
 
 def test_reviewers_cell_marks_the_absent_reviewer():
@@ -5789,7 +5790,7 @@ def _publisher(monkeypatch, fail=()):
     stub._detail_threads = {}
     stub._auto_snooze_commented = lambda nums: stub.snoozed.extend(nums)
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "invalidate_drafts", lambda: None)
+    monkeypatch.setattr(gm.NET.drafts, "invalidate", lambda: None)
     monkeypatch.setattr(gm.time, "sleep", lambda s: None)  # the has:draft index wait
 
     def post(path, body):

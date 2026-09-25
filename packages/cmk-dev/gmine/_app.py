@@ -48,6 +48,7 @@ import dataclasses
 import functools
 import inspect
 import json
+import math
 import os
 import re
 import shlex
@@ -58,7 +59,6 @@ import traceback
 import unicodedata
 import urllib.parse
 import webbrowser
-import weakref
 from collections import deque
 from datetime import date, timedelta
 from pathlib import Path
@@ -88,6 +88,7 @@ from cwz.gerrit_utils.client import (
 )
 from cwz.gerrit_utils.remote import GerritRemote, ssh_query
 from cwz.jira_utils.client import JiraClient, alookup_token, aselect_token
+from cwz.memo import TtlMemo
 from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -238,6 +239,11 @@ def netlog(kind: str, target: str, ms: float | None = None, note: str = "") -> N
 
 
 # ------------------------------------------------------------------- network
+def _hit_logger(target: str):
+    """A TtlMemo on_hit that notes an answer served from memory in the request log."""
+    return lambda note: netlog("hit", target, note=note)
+
+
 class Net:
     """gmine's connections, shared: a GerritClient for REST, a JiraClient and one aiohttp
     session for plain HTTP (compass, the absence feed, Chrome's debugging endpoint),
@@ -249,6 +255,18 @@ class Net:
         self._clients = contextlib.AsyncExitStack()  # closes what gerrit/jira/http opened
         # asks for a missing Jira token (the TUI's dialog); without one nobody is asked
         self.prompt: CredentialPrompt | None = None
+        # answers kept between reloads; each method below says what it keeps and why
+        self.account_id: TtlMemo[int] = TtlMemo(self._account_id, math.inf)
+        self.drafts: TtlMemo[set[int]] = TtlMemo(
+            self._drafts, lambda: DRAFTS_TTL, on_hit=_hit_logger("changes/?q=has:draft")
+        )
+        self.locked: TtlMemo[set[str]] = TtlMemo(
+            self._locked, lambda: LOCKED_TTL, on_hit=_hit_logger("projects/*/access")
+        )
+        self.compass: TtlMemo[list] = TtlMemo(self._compass, lambda: COMPASS_TTL)
+        self.absences: TtlMemo[dict[str, bool]] = TtlMemo(
+            self._absences, lambda: VACATION_TTL, key=date.today
+        )
         self._gerrit: GerritClient | None = None
         self._jira: JiraClient | None = None
         self._http: aiohttp.ClientSession | None = None
@@ -352,6 +370,154 @@ class Net:
             answer = await client.delete(request)
         return None if answer == "" else answer
 
+    # ------------------------------------------------------ answers kept between reloads
+    async def my_account_id(self) -> str:
+        """My Gerrit numeric account id (str), kept for the session; '' while Gerrit can't
+        be asked — a failure is not kept, so an offline start learns it later."""
+        try:
+            return str(await self.account_id.get())
+        except Exception:  # noqa: BLE001
+            return ""
+
+    async def _account_id(self) -> int:
+        return (await (await self.gerrit()).current_account()).account_id
+
+    async def changes_with_drafts(self, force: bool = False) -> set[int]:
+        """Change numbers where I have unpublished draft comments (kept ~DRAFTS_TTL, and
+        dropped on every draft edit via `drafts.invalidate()`).
+
+        A single global query that every extras_map() call needs, so without the memo
+        it ran once per view per reload; the views reload concurrently and share one
+        load. On a failed refetch the last-known set is kept — an offline blip shouldn't
+        drop the ✎ markers."""
+        try:
+            return await self.drafts.get(force=force)
+        except Exception:  # noqa: BLE001
+            return set()
+
+    async def _drafts(self) -> set[int]:
+        return {c["_number"] for c in await rest("changes/?q=has:draft&n=100")}
+
+    async def locked_branches(self, force: bool = False) -> set[str]:
+        """Branch names whose `submit` is BLOCKed in the project's Gerrit access rules —
+        i.e. locked for submit (release branches, or an active branch frozen during a
+        release). Heuristic: a BLOCK rule on the exact branch ref; group membership isn't
+        resolved (a freeze blocks broadly), so any exact-ref submit BLOCK counts as locked.
+
+        Kept for LOCKED_TTL: the access map is a fat payload that used to be re-fetched
+        on every background reload. `force` (manual refresh) bypasses the memo; offline
+        or without access, nothing is locked."""
+        if FAKE:
+            return set(_FAKE_LOCKED)
+        try:
+            return await self.locked.get(force=force)
+        except Exception:  # noqa: BLE001
+            return set()
+
+    async def _locked(self) -> set[str]:
+        proj = urllib.parse.quote(remote().project, safe="")
+        local = (await rest(f"projects/{proj}/access")).get("local", {})
+        out = set()
+        for ref, info in local.items():
+            if not ref.startswith("refs/heads/") or "*" in ref:  # exact branch refs only
+                continue
+            rules = info.get("permissions", {}).get("submit", {}).get("rules", {})
+            if any(r.get("action") == "BLOCK" for r in rules.values()):
+                out.add(ref[len("refs/heads/") :])
+        return out
+
+    def compass_registry(self) -> list:
+        """The compass component list as last loaded (memo, else the file cache even when
+        stale, else []). Never touches the network: `NET.refresh_compass()` does, and the
+        workers that need owners await it first."""
+        if (kept := self.compass.peek()) is not None:
+            return kept
+        try:
+            with open(COMPASS_CACHE) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return []
+
+    async def refresh_compass(self) -> list:
+        """The compass component list, loaded when older than COMPASS_TTL: the file cache
+        if fresh, else the net; a failed fetch keeps a stale cache, else []."""
+        try:
+            return await self.compass.get()
+        except Exception:  # noqa: BLE001
+            return []
+
+    async def _compass(self) -> list:
+        try:
+            if time.time() - os.path.getmtime(COMPASS_CACHE) < COMPASS_TTL:
+                with open(COMPASS_CACHE) as f:
+                    data = json.load(f)
+                netlog("compass", "atlas/compass.json", note="cached")
+                return data
+        except (OSError, ValueError):
+            pass
+        try:
+            data = json.loads(await self.fetch_text(COMPASS_URL))
+        except Exception:  # VPN down: stale cache, else give up (raises: not kept)
+            with open(COMPASS_CACHE) as f:
+                data = json.load(f)
+            netlog("compass", "atlas/compass.json", note="stale (fetch failed)")
+            return data
+        with open(COMPASS_CACHE, "w") as f:
+            json.dump(data, f)
+        netlog("compass", "atlas/compass.json", note=f"{len(data)} components")
+        return data
+
+    def absent_today(self) -> dict[str, bool]:
+        """{match key: is_half_day} for everyone away today, as last loaded — never waits.
+
+        Row and detail rendering call this: on a stale memo it returns the last answer (or
+        {}) at once and has `NET.refresh_absences()` run in the background, instead of freezing
+        navigation behind a 20 s feed fetch. The next repaint picks the fresh answer up.
+        The memo is keyed on the day, not just the TTL: gmine gets left open for days.
+        Any failure degrades to "nobody is away": this only decorates a name."""
+        if FAKE:  # so GMINE_FAKE=1 shows the marker with no feed
+            return dict.fromkeys(absence_keys("Logan Connolly"), False)
+        if not VACATION_URL:
+            return {}
+        if not self.absences.fresh() and not self.absences.loading():
+            in_background(self.refresh_absences())
+        return self.absences.peek() or {}
+
+    async def refresh_absences(self) -> dict[str, bool]:
+        """Today's absences, loaded when the memo is stale: the file cache if fresh, else
+        the feed; offline, a stale cache beats no answer (mirrors refresh_compass)."""
+        if FAKE or not VACATION_URL:
+            return self.absent_today()
+        try:
+            return await self.absences.get()
+        except Exception:  # noqa: BLE001
+            return {}
+
+    async def _absences(self) -> dict[str, bool]:
+        text = None
+        try:
+            if time.time() - os.path.getmtime(VACATION_CACHE) < VACATION_TTL:
+                with open(VACATION_CACHE, encoding="utf-8") as f:
+                    text = f.read()
+                netlog("absence", "personio/time-off.ics", note="cached")
+        except OSError:
+            text = None
+        if text is None:
+            try:
+                text = await self.fetch_text(VACATION_URL)
+            except Exception:  # offline: stale cache, else nobody is away (not kept)
+                with open(VACATION_CACHE, encoding="utf-8") as f:
+                    text = f.read()
+                netlog("absence", "personio/time-off.ics", note="stale (fetch failed)")
+            else:
+                os.makedirs(os.path.dirname(VACATION_CACHE), exist_ok=True)
+                with open(VACATION_CACHE, "w", encoding="utf-8") as f:
+                    f.write(text)
+                netlog(
+                    "absence", "personio/time-off.ics", note=f"{text.count('BEGIN:VEVENT')} events"
+                )
+        return parse_absences(text, date.today())
+
 
 NET = Net()
 
@@ -368,22 +534,6 @@ async def gather_bounded(fn, items, parallel: int = 10) -> list:
 
 
 _BACKGROUND: set = set()  # running in_background() tasks, so none is garbage-collected
-_LOCKS: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()  # loop -> {name: Lock}
-
-
-def loop_lock(name: str) -> asyncio.Lock:
-    """The lock called @name on the running event loop (an asyncio.Lock belongs to
-    one loop; the TUI, a command-line run and each test have their own)."""
-    return _LOCKS.setdefault(asyncio.get_running_loop(), {}).setdefault(name, asyncio.Lock())
-
-
-def lock_busy(name: str) -> bool:
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return False
-    lock = _LOCKS.get(loop, {}).get(name)
-    return bool(lock and lock.locked())
 
 
 def in_background(coro) -> None:
@@ -401,20 +551,6 @@ def in_background(coro) -> None:
 
 async def rest(path: str):
     return await NET.gerrit_call("GET", path)
-
-
-_MY_ID: str | None = None
-
-
-async def my_account_id() -> str:
-    """My Gerrit numeric account id (str), cached; '' if unavailable/offline."""
-    global _MY_ID
-    if _MY_ID is None:
-        try:
-            _MY_ID = str((await rest("accounts/self")).get("_account_id", ""))
-        except Exception:  # noqa: BLE001
-            _MY_ID = ""
-    return _MY_ID
 
 
 async def rest_post(path: str, body: dict):
@@ -449,80 +585,8 @@ DRAFTS_TTL = TTL_DEFAULTS[
 LOCKED_TTL = 600.0  # branch submit-freezes: changed by admins, on the order of weeks
 CONFLICT_TTL = TTL_DEFAULTS["conflict_ttl"]  # mergeable re-probe cadence for an unchanged patchset
 
-_DRAFTS_CACHE: tuple[float, set[int]] | None = None
-
-
-def _drafts_cached(force: bool) -> set[int] | None:
-    if force or not _DRAFTS_CACHE or time.time() - _DRAFTS_CACHE[0] >= DRAFTS_TTL:
-        return None
-    return _DRAFTS_CACHE[1]
-
-
-async def changes_with_drafts(force: bool = False) -> set[int]:
-    """Change numbers where I have unpublished draft comments (cached ~DRAFTS_TTL).
-
-    A single global query that every extras_map() call needs, so without the cache
-    it ran once per view per reload. The views reload *concurrently*, so the check is
-    also made under a lock: otherwise all three miss the empty cache at the same
-    instant and the query still runs three times a reload (which is exactly what the
-    request log showed). On a failed refetch the last-known set is kept — an offline
-    blip shouldn't drop the ✎ markers."""
-    global _DRAFTS_CACHE
-    hit = _drafts_cached(force)
-    if hit is not None:
-        netlog("hit", "changes/?q=has:draft", note="cached")
-        return hit
-    async with loop_lock("drafts"):
-        hit = _drafts_cached(force)  # a concurrent reload may have just fetched it
-        if hit is not None:
-            netlog("hit", "changes/?q=has:draft", note="cached (waited)")
-            return hit
-        try:
-            nums = {c["_number"] for c in await rest("changes/?q=has:draft&n=100")}
-        except Exception:  # noqa: BLE001
-            return _DRAFTS_CACHE[1] if _DRAFTS_CACHE else set()
-        _DRAFTS_CACHE = (time.time(), nums)
-        return nums
-
-
-def invalidate_drafts() -> None:
-    """Forget the draft set — call after creating/editing/deleting/publishing a draft."""
-    global _DRAFTS_CACHE
-    _DRAFTS_CACHE = None
-
 
 _FAKE_LOCKED: set[str] = set()  # tests can populate this to exercise the lock banner
-_LOCKED_CACHE: tuple[float, set[str]] | None = None
-
-
-async def locked_branches(force: bool = False) -> set[str]:
-    """Branch names whose `submit` is BLOCKed in the project's Gerrit access rules —
-    i.e. locked for submit (release branches, or an active branch frozen during a
-    release). Heuristic: a BLOCK rule on the exact branch ref; group membership isn't
-    resolved (a freeze blocks broadly), so any exact-ref submit BLOCK counts as locked.
-
-    Cached for LOCKED_TTL: the access map is a fat payload that used to be re-fetched
-    on every background reload. `force` (manual refresh) bypasses the cache."""
-    global _LOCKED_CACHE
-    if FAKE:
-        return set(_FAKE_LOCKED)
-    if not force and _LOCKED_CACHE and time.time() - _LOCKED_CACHE[0] < LOCKED_TTL:
-        netlog("hit", "projects/*/access", note="cached")
-        return _LOCKED_CACHE[1]
-    try:
-        proj = urllib.parse.quote(remote().project, safe="")
-        local = (await rest(f"projects/{proj}/access")).get("local", {})
-    except Exception:  # noqa: BLE001 — offline / no access: assume nothing locked
-        return _LOCKED_CACHE[1] if _LOCKED_CACHE else set()
-    out = set()
-    for ref, info in local.items():
-        if not ref.startswith("refs/heads/") or "*" in ref:  # exact branch refs only
-            continue
-        rules = info.get("permissions", {}).get("submit", {}).get("rules", {})
-        if any(r.get("action") == "BLOCK" for r in rules.values()):
-            out.add(ref[len("refs/heads/") :])
-    _LOCKED_CACHE = (time.time(), out)
-    return out
 
 
 def lock_project() -> str:
@@ -724,55 +788,6 @@ COMPASS_CACHE = os.path.expanduser(
     "~/.cache/cmk-compass.json"
 )  # shared with the pr/forum-watch skills
 COMPASS_TTL = 43200.0  # 12h — component membership moves on the order of weeks
-_COMPASS: tuple[float, list] | None = None
-
-
-def compass_registry() -> list:
-    """The compass component list as last loaded (memo, else the file cache even when
-    stale, else []). Never touches the network: `refresh_compass()` does, and the
-    workers that need owners await it first."""
-    if _COMPASS:
-        return _COMPASS[1]
-    try:
-        with open(COMPASS_CACHE) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return []
-
-
-async def refresh_compass() -> list:
-    """Load the compass component list when the memo is older than COMPASS_TTL: the
-    file cache if fresh, else the net; a failed fetch keeps a stale cache."""
-    global _COMPASS
-    now = time.time()
-    if _COMPASS and now - _COMPASS[0] < COMPASS_TTL:
-        return _COMPASS[1]
-    async with loop_lock("compass"):
-        if _COMPASS and now - _COMPASS[0] < COMPASS_TTL:  # a concurrent load won
-            return _COMPASS[1]
-        data = None
-        try:
-            if now - os.path.getmtime(COMPASS_CACHE) < COMPASS_TTL:
-                with open(COMPASS_CACHE) as f:
-                    data = json.load(f)
-                netlog("compass", "atlas/compass.json", note="cached")
-        except (OSError, ValueError):
-            data = None
-        if data is None:
-            try:
-                data = json.loads(await NET.fetch_text(COMPASS_URL))
-                with open(COMPASS_CACHE, "w") as f:
-                    json.dump(data, f)
-                netlog("compass", "atlas/compass.json", note=f"{len(data)} components")
-            except Exception:  # noqa: BLE001 — VPN down: stale cache, else give up
-                try:
-                    with open(COMPASS_CACHE) as f:
-                        data = json.load(f)
-                    netlog("compass", "atlas/compass.json", note="stale (fetch failed)")
-                except (OSError, ValueError):
-                    return []
-        _COMPASS = (now, data)
-        return data
 
 
 def compass_owner_counts(paths: list) -> dict[str, int]:
@@ -782,7 +797,7 @@ def compass_owner_counts(paths: list) -> dict[str, int]:
     that component and not the broad `Plugins` bucket. The count is what `O` ranks
     on — the same "×N files" the Gerrit fan-out used to produce."""
     index = sorted(
-        ((p.strip("/"), e) for e in compass_registry() for p in e.get("codePaths") or ()),
+        ((p.strip("/"), e) for e in NET.compass_registry() for p in e.get("codePaths") or ()),
         key=lambda t: len(t[0]),
         reverse=True,
     )
@@ -890,7 +905,7 @@ async def fetch_detail_owners(num: int, files: list, ps=None) -> list:  # noqa: 
     for the call sites (and because a future fallback would need them)."""
     if FAKE:
         return [{"name": "Logan Connolly", "keys": {"logan.connolly", "Logan Connolly"}}]
-    await refresh_compass()
+    await NET.refresh_compass()
     return compass_owners(files)
 
 
@@ -903,7 +918,7 @@ async def owner_candidates(num: int, ps, files: list) -> dict:
     where it costs one request per uncached file."""
     if FAKE:
         return {"logan.connolly": ["Logan Connolly", 2]}
-    await refresh_compass()
+    await NET.refresh_compass()
     counts = {nm: [nm, c] for nm, c in compass_owner_counts(files).items()}
     if counts:
         return counts
@@ -986,13 +1001,13 @@ def stale_cr_votes(change: dict) -> dict[str, tuple[int, int]]:
 def reviewers_cell(change: dict, owner_u: str, attn=(), ccs=()) -> Text:
     """Reviewer names (owner + jenkins excluded), each with a colored CR-vote chip.
     A reviewer in the change's attention set gets a leading red '!', one who is away
-    today a leading 🌴 (see absent_today() — free, no per-row request).
+    today a leading 🌴 (see NET.absent_today() — free, no per-row request).
 
     A reviewer with no vote on the current patchset falls back to their newest vote
     from an earlier one (see stale_cr_votes), chipped dim with a leading ⟲ — the
     same "bubbled up from an older patchset" marker the detail pane's comment
     preview uses."""
-    away = absent_today()  # rendering: never waits on the feed
+    away = NET.absent_today()  # rendering: never waits on the feed
     stale = stale_cr_votes(change)
     cr: dict[str, int] = {}
     for a in change.get("currentPatchSet", {}).get("approvals", []):
@@ -1269,7 +1284,7 @@ async def extras_maps(queries: list[str], conflicts: bool = False) -> dict[str, 
     sets = [data] if qs[1:] == [] or (data and isinstance(data[0], dict)) else data
     if len(sets) != len(qs):  # unexpected shape -> let the caller retry
         return {}
-    mid, drafted = await my_account_id(), await changes_with_drafts()
+    mid, drafted = await NET.my_account_id(), await NET.changes_with_drafts()
     out: dict[str, dict[int, dict]] = {}
     merged_open: set[int] = set()
     for q, changes in zip(qs, sets):
@@ -1296,7 +1311,9 @@ async def extras_map(query: str, conflicts: bool = True) -> dict[int, dict]:
         data = await rest(f"changes/?q={urllib.parse.quote(query)}" + EXTRAS_OPTS)
     except Exception:
         return {}
-    out, open_nums = _extras_from_changes(data, await my_account_id(), await changes_with_drafts())
+    out, open_nums = _extras_from_changes(
+        data, await NET.my_account_id(), await NET.changes_with_drafts()
+    )
     if conflicts:  # else: caller probes asynchronously (probe_conflicts)
         await _probe_conflicts_for(out, open_nums)
     return out
@@ -1361,7 +1378,7 @@ def _stamps(changes: list[dict]) -> dict[int, str]:
 
 
 def author_id(comment: dict) -> str:
-    """A comment's author as a string id, comparable to my_account_id()."""
+    """A comment's author as a string id, comparable to NET.my_account_id()."""
     acc = comment.get("author") or {}
     return str(acc.get("_account_id", ""))
 
@@ -1401,7 +1418,7 @@ async def probe_reply(n: int, me):
         by_file = await rest(f"changes/{n}/comments")
     except Exception:  # noqa: BLE001
         return n, None
-    # my_account_id() is a str (the attention set is a JSON object keyed by id), while
+    # NET.my_account_id() is a str (the attention set is a JSON object keyed by id), while
     # a comment's author._account_id comes back an int — compare them raw and NOTHING
     # is ever mine, which is how ↩ silently never fired.
     me = str(me)
@@ -2080,7 +2097,6 @@ VACATION_ALIASES = {
     str(k).casefold(): ({str(v)} if isinstance(v, str) else {str(x) for x in v})
     for k, v in (CFG.get("vacation_aliases", {}) or {}).items()
 }
-_VACATION: tuple[float, date, dict[str, bool]] | None = None  # (fetched, day, key->half?)
 # "[Time off] Jane Doe (½ last day)" — the tag says which calendar this is, the trailing
 # (½ …) is a half-day annotation, not part of the name. It is captured, not discarded:
 # it says WHICH end of the span is a half day ("½ first day", "½ last day", or both).
@@ -2154,7 +2170,7 @@ def is_absent(away, *ids: str | None) -> bool:
     """True if any of an account's identifiers (username, display name) is away today.
 
     Case-folded both ways because Personio spells names and Gerrit spells usernames.
-    `away` is the {key: is_half_day} mapping from absent_today(); membership testing a
+    `away` is the {key: is_half_day} mapping from NET.absent_today(); membership testing a
     dict checks its keys, so this reads the same as it did against a plain set."""
     return bool(away) and any(i and (i in away or i.casefold() in away) for i in ids)
 
@@ -2226,68 +2242,6 @@ def parse_absences(text: str, today: date) -> dict[str, bool]:
     # because the feed has no duplicate events (623 events, no repeated UID and no
     # repeated start/end/summary triple).
     return {k: v < 1.0 for k, v in out.items()}
-
-
-def _absences_fresh(memo) -> bool:
-    # The day is part of the memo key, not just the TTL: gmine gets left open for days,
-    # and a memo keyed on time alone would serve yesterday's answer past midnight.
-    return bool(memo) and memo[1] == date.today() and time.time() - memo[0] < VACATION_TTL
-
-
-def absent_today() -> dict[str, bool]:
-    """{match key: is_half_day} for everyone away today, as last loaded — never waits.
-
-    Row and detail rendering call this: on a stale memo it returns the last answer (or
-    {}) at once and has `refresh_absences()` run in the background, instead of freezing
-    navigation behind a 20 s feed fetch. The next repaint picks the fresh answer up.
-    Any failure degrades to "nobody is away": this only decorates a name."""
-    if FAKE:  # so GMINE_FAKE=1 shows the marker with no feed
-        return dict.fromkeys(absence_keys("Logan Connolly"), False)
-    if not VACATION_URL:
-        return {}
-    if not _absences_fresh(_VACATION) and not lock_busy("absences"):
-        in_background(refresh_absences())
-    return _VACATION[2] if _VACATION else {}
-
-
-async def refresh_absences() -> dict[str, bool]:
-    """Load today's absences when the memo is stale: the file cache if fresh, else the
-    feed; offline, a stale cache beats no answer (mirrors refresh_compass)."""
-    global _VACATION
-    if FAKE or not VACATION_URL:
-        return absent_today()
-    async with loop_lock("absences"):
-        if _absences_fresh(_VACATION):  # a concurrent load won
-            return _VACATION[2]
-        now, today = time.time(), date.today()
-        text = None
-        try:
-            if now - os.path.getmtime(VACATION_CACHE) < VACATION_TTL:
-                with open(VACATION_CACHE, encoding="utf-8") as f:
-                    text = f.read()
-                netlog("absence", "personio/time-off.ics", note="cached")
-        except OSError:
-            text = None
-        if text is None:
-            try:
-                text = await NET.fetch_text(VACATION_URL)
-                os.makedirs(os.path.dirname(VACATION_CACHE), exist_ok=True)
-                with open(VACATION_CACHE, "w", encoding="utf-8") as f:
-                    f.write(text)
-                netlog(
-                    "absence", "personio/time-off.ics", note=f"{text.count('BEGIN:VEVENT')} events"
-                )
-            except Exception:  # noqa: BLE001 — offline: stale cache, else nobody is away
-                try:
-                    with open(VACATION_CACHE, encoding="utf-8") as f:
-                        text = f.read()
-                    netlog("absence", "personio/time-off.ics", note="stale (fetch failed)")
-                except OSError:
-                    _VACATION = (now, today, {})
-                    return {}
-        keys = parse_absences(text, today)
-        _VACATION = (now, today, keys)
-        return keys
 
 
 def net_stats_report(path: str | None = None) -> str:
@@ -4112,7 +4066,7 @@ async def fetch_comments(num: int, drafts: bool = True) -> dict[str, list]:
     in_reply_to, updated.
 
     `drafts=False` skips the second request — for callers that already know from
-    changes_with_drafts() that this change holds none of mine."""
+    NET.changes_with_drafts() that this change holds none of mine."""
     if FAKE:
         import copy
 
@@ -5904,7 +5858,7 @@ class DiffScreen(ModalScreen):
             self.notify(f"edit failed: {e}", severity="error")
             return
         self.notify("draft updated · press p to publish")
-        invalidate_drafts()  # the ✎ set in the list views is now stale
+        NET.drafts.invalidate()  # the ✎ set in the list views is now stale
         self._set_threads(build_threads(await fetch_comments(self.num)))
         self.render_comments()
 
@@ -6250,7 +6204,7 @@ class DiffScreen(ModalScreen):
             self.notify(f"resolve-all failed: {e}", severity="error")
             return
         self.notify(f"marked {done} thread(s) resolved (draft) · press p to publish")
-        invalidate_drafts()
+        NET.drafts.invalidate()
         self._set_threads(build_threads(await fetch_comments(self.num)))
         self.render_comments()
         self._mark_commented_files()
@@ -6282,7 +6236,7 @@ class DiffScreen(ModalScreen):
             self.notify(f"draft failed: {e}", severity="error")
             return
         self.notify("draft saved · press p to publish")
-        invalidate_drafts()
+        NET.drafts.invalidate()
         self._set_threads(build_threads(await fetch_comments(self.num)))
         self.render_comments()
         self._mark_commented_files()
@@ -6304,7 +6258,7 @@ class DiffScreen(ModalScreen):
             return
         self.notify("drafts published ✓")
         self.app._auto_snooze_commented([self.num])
-        invalidate_drafts()
+        NET.drafts.invalidate()
         self._set_threads(build_threads(await fetch_comments(self.num)))
         self.render_comments()
 
@@ -6340,7 +6294,7 @@ class DiffScreen(ModalScreen):
             self.notify(f"withdraw failed: {e}", severity="error")
             return
         self.notify("all drafts withdrawn")
-        invalidate_drafts()
+        NET.drafts.invalidate()
         self._set_threads(build_threads(await fetch_comments(self.num)))
         self.render_comments()
 
@@ -7815,7 +7769,7 @@ class HistoryScreen(ModalScreen):
         already fetched this change's comments (it caches them per change)."""
         num = self.change["number"]
         try:
-            drafts = FAKE or num in await changes_with_drafts()
+            drafts = FAKE or num in await NET.changes_with_drafts()
             threads = build_threads(await fetch_comments(num, drafts))
         except Exception:  # noqa: BLE001 — offline: show the messages we already have
             threads = {}
@@ -8829,7 +8783,7 @@ class GmineApp(App):
     async def _refresh_all(self, silent: bool) -> None:
         if not silent:  # silent = periodic background reload, no spinner
             self._set_loading(True)
-        await refresh_absences()  # warm the vacation memo before the rows render
+        await NET.refresh_absences()  # warm the vacation memo before the rows render
         r = net_rates()
         netlog(
             "reload",
@@ -8886,7 +8840,7 @@ class GmineApp(App):
                 self.probe_replies(vid, waiting, _stamps(changes))
         prev_locked = self._locked_branches
         # manual refresh (Ctrl+R) bypasses the access-map TTL; background reloads don't
-        self._locked_branches = await locked_branches(force=not silent)
+        self._locked_branches = await NET.locked_branches(force=not silent)
         self._update_lockbar()
         if self._locked_branches != prev_locked:  # a branch (un)froze -> repaint the
             self._render_detail()  # detail banner and the
@@ -9020,7 +8974,7 @@ class GmineApp(App):
         verdict instead of re-fetching the change's whole comment set."""
         if FAKE or not nums:
             return
-        me = await my_account_id()
+        me = await NET.my_account_id()
         if not me:
             return
         stamps = stamps or {}
@@ -9893,7 +9847,7 @@ class GmineApp(App):
                     )
                     rows.append((rank[role], o["name"], role))
                 rows.sort(key=lambda r: (r[0], r[1].lower()))
-                away = absent_today()
+                away = NET.absent_today()
                 body.append("\nCode owners:\n", style="bold")
                 for _, nm, role in rows[:12]:
                     mark = absence_mark(away, nm)
@@ -9975,7 +9929,7 @@ class GmineApp(App):
         try:
             # the preview only shows published threads; skip the drafts request unless
             # has:draft (already cached for the ✎ column) says this change has mine
-            drafts = FAKE or num in await changes_with_drafts()
+            drafts = FAKE or num in await NET.changes_with_drafts()
             # Keep ALL paths, not just PATCHSET_LEVEL: the change log needs the file-line
             # threads too, and this one request is the only place they're fetched. Storing
             # the whole dict means opening [h] on the selected row costs no extra request.
@@ -10597,7 +10551,7 @@ class GmineApp(App):
         # so an instant refetch would just repaint the stale flag
         self._clear_drafts_flag(nums)
         await asyncio.sleep(1.5)
-        invalidate_drafts()  # re-ask has:draft (after the index lag, not before)
+        NET.drafts.invalidate()  # re-ask has:draft (after the index lag, not before)
         self.refresh_changes(nums)
 
     def _clear_drafts_flag(self, nums: list[int]) -> None:
@@ -10755,7 +10709,7 @@ class GmineApp(App):
         multi = len(present) > 1
         # away today gets the same leading 🌴/⛱ as the list's reviewer cell — picking a
         # code owner is exactly the moment that matters, and it's free (one cached feed)
-        away = await refresh_absences()
+        away = await NET.refresh_absences()
         opts = []
         for u, nm, c, ns in ranked:
             label = f"{absence_mark(away, u, nm)}{nm}  (×{c} file{'s' if c != 1 else ''})"

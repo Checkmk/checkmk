@@ -88,7 +88,7 @@ class GerritAccount(GerritBase):
     name: str
     username: str
     status: None | str = None
-    avatars: list[GerritAccountAvatar]
+    avatars: list[GerritAccountAvatar] = Field(default_factory=list)  # no avatar plugin: none
     email: None | str = None
     display_name: None | str = None
 

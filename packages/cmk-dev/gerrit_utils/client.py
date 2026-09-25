@@ -30,7 +30,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import suppress
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from fnmatch import fnmatch
 from functools import wraps
 from pathlib import Path
@@ -175,6 +175,26 @@ class GerritChange(GerritBase):
     is_private: None | bool = None
 
 
+def gerrit_time(v: object) -> datetime:
+    """A timestamp as Gerrit spells it; raises ValueError for anything else.
+
+    REST answers in UTC with nanoseconds ("2026-09-25 11:52:04.000000000", timezone-aware
+    result), gitiles in local git form ("Fri Sep 25 11:52:04 2026 +0200") or ISO without
+    zone (both naive, as git_log compares them).
+
+    >>> gerrit_time("1970-01-01 00:01:40.000000000").timestamp()
+    100.0
+    >>> gerrit_time("Fri Sep 25 11:52:04 2026 +0200")
+    datetime.datetime(2026, 9, 25, 11, 52, 4)
+    """
+    text = str(v)
+    with suppress(ValueError):
+        return datetime.strptime(text[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+    with suppress(ValueError):
+        return datetime.strptime(text.rsplit(" ", 1)[0], "%a %b %d %H:%M:%S %Y")  # noqa: DTZ007
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S")  # noqa: DTZ007
+
+
 class GerritCommitPerson(GerritBase):
     name: str
     email: str
@@ -183,9 +203,7 @@ class GerritCommitPerson(GerritBase):
     @field_validator("time", mode="before")
     @classmethod
     def parse_time(cls, v: object) -> datetime:
-        with suppress(ValueError):
-            return datetime.strptime(str(v).rsplit(" ", 1)[0], "%a %b %d %H:%M:%S %Y")  # noqa: DTZ007
-        return datetime.strptime(str(v), "%Y-%m-%dT%H:%M:%S")  # noqa: DTZ007
+        return gerrit_time(v)
 
 
 class GerritCommit(GerritBase):
@@ -478,13 +496,34 @@ class GerritClient:
         async with self._session.get(url, raise_for_status=True) as response:
             return await self._parse_response(response)
 
-    async def post[T](self, request: str, params: None | Mapping[str, str] = None) -> T:
+    async def post[T](
+        self,
+        request: str,
+        params: None | Mapping[str, str] = None,
+        body: None | Mapping[str, Any] = None,
+    ) -> T:
         assert self._session
         # fixme(frans): check for Authentication required
         url = f"{urljoin(self.url, request)}?{'&'.join(f'{key}={value}' for key, value in (params or {}).items())}"
         log().debug("POST %s", url)
-        async with self._session.post(url, json={}, raise_for_status=True) as response:
+        async with self._session.post(url, json=body or {}, raise_for_status=True) as response:
             return await self._parse_response(response)
+
+    async def put[T](self, request: str, body: None | Mapping[str, Any] = None) -> T:
+        """PUT @body (JSON) to @request; Gerrit answers some PUTs with an empty body"""
+        assert self._session
+        log().debug("PUT %s", request)
+        async with self._session.put(
+            urljoin(self.url, request), json=body, raise_for_status=True
+        ) as response:
+            return await self._parse_response(response)
+
+    async def delete(self, request: str) -> None:
+        """DELETE @request"""
+        assert self._session
+        log().debug("DELETE %s", request)
+        async with self._session.delete(urljoin(self.url, request), raise_for_status=True):
+            pass
 
     async def _parse_response[T](self, response: ClientResponse) -> T:
         # fixme(frans): response.raise_for_status()

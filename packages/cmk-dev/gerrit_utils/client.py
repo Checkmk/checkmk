@@ -31,9 +31,8 @@ from collections.abc import (
 )
 from contextlib import suppress
 from datetime import UTC, date, datetime
-from fnmatch import fnmatch
 from functools import wraps
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal, TypeVar, cast  # fixme(frans): remove cast
 from urllib.parse import quote, urljoin, urlparse
 
@@ -1108,7 +1107,7 @@ class CodeOwnersClient:
         if self._cached.entries:
             return []
 
-        issues = []
+        issues: list[str] = []
         entries: MutableMapping[str, MutableMapping[str, CodeOwnersClient.Entry]] = defaultdict(
             lambda: defaultdict(CodeOwnersClient.Entry)
         )
@@ -1120,19 +1119,32 @@ class CodeOwnersClient:
             for line in (
                 clean for raw in content.splitlines() if (clean := raw.split("#", 1)[0].strip())
             ):
-                if line.startswith("per-file "):
-                    pattern, _, rule = line.removeprefix("per-file ").partition("=")
+                # Whitespace is handled as in Gerrit's find-owners parser.
+                if per_file := re.fullmatch(r"per-file\s+([^=]*)=(.*)", line):
+                    globs = per_file[1].strip()
+                    # Gerrit rejects empty globs, and prefixed with `**/` one would match any path.
+                    if not re.fullmatch(r"[^\s,=]+(\s*,\s*[^\s,=]+)*", globs):
+                        issues.append(f"Invalid line in {owners_file}: {line!r}")
+                        continue
+                    pattern, rule = ",".join(re.split(r"\s*,\s*", globs)), per_file[2].strip()
                 else:
                     pattern, rule = "", line
-                if "/" in pattern:
-                    issues.append(f"{owners_file}: `per-file` entry contains directory: {pattern}")
-                    continue
+                issues.extend(
+                    f"{owners_file}: `per-file` glob starting with `/` never matches: {glob}"
+                    for glob in pattern.split(",")
+                    if glob.startswith("/")
+                )
+                issues.extend(
+                    f"{owners_file}: invalid `per-file` glob never matches: {glob}"
+                    for glob in pattern.split(",")
+                    if _glob_regex(glob) is None
+                )
 
-                if rule == "set noparent":
+                if re.fullmatch(r"set\s+noparent", rule):
                     entries[file_directory][pattern].noparent = True
                     continue
 
-                if not (definition_match := re.fullmatch(r"file:/(.*/OWNERS_DEFINITION)", rule)):
+                if not (definition_match := re.fullmatch(r"file:\s*/(.*/OWNERS_DEFINITION)", rule)):
                     issues.append(f"Invalid line in {owners_file}: {line!r}")
                     continue
                 try:
@@ -1153,10 +1165,10 @@ class CodeOwnersClient:
         # start with full path and then go up directory by directory, checking for matching entries
         for i in range(len(split_path := f"/{file_path.strip('/')}".split("/")), 0, -1):
             if entries := self._cached.entries.get(composite_path := "/".join(split_path[:i])):
+                relative_path = PurePosixPath("/".join(split_path[i:]))
                 # check all pattern, with "" being the whole directory as the last one
                 for per_file_path, entry in sorted(entries.items(), reverse=True):
-                    # note(frans): optimization potential: we only need to check fnmatch if i == len(split_path) - 1
-                    if not per_file_path or fnmatch(split_path[-1], per_file_path):
+                    if not per_file_path or _matches_per_file_pattern(relative_path, per_file_path):
                         return (
                             f"{composite_path}:{per_file_path}",
                             sorted(entry.components),
@@ -1171,6 +1183,65 @@ class CodeOwnersClient:
                             ],
                         )
         return None, [], []
+
+
+def _matches_per_file_pattern(relative_path: PurePosixPath, pattern: str) -> bool:
+    """Whether a `per-file` pattern matches a path relative to the OWNERS file's directory
+
+    Follows Gerrit's find-owners backend: the pattern is a comma-separated list of globs, each
+    implicitly prefixed with `{**/,}`, so it applies in all subdirectories as well.
+    """
+    return any(
+        (regex := _glob_regex(glob)) is not None
+        and re.fullmatch(f"(?:.*/)?(?:{regex})", relative_path.as_posix()) is not None
+        for glob in pattern.split(",")
+    )
+
+
+def _glob_regex(glob: str) -> None | str:
+    """The regular expression for @glob in Java NIO's glob syntax, which Gerrit matches paths
+    with, or None if Java rejects @glob, in which case Gerrit never matches it"""
+    try:
+        re.compile(regex := _translate_glob(glob))
+    except (ValueError, re.error):
+        return None
+    return regex
+
+
+def _translate_glob(glob: str) -> str:
+    regex = []
+    in_group = False
+    for token in re.findall(r"\\.|\*\*|\[[^\]]*\]|.", glob, flags=re.DOTALL):
+        match token:
+            case "\\" | "[":
+                raise ValueError("nothing to escape or class not closed")
+            case "**" | "*" | "?":
+                regex.append({"**": ".*", "*": "[^/]*", "?": "[^/]"}[token])
+            case "{" if in_group:
+                raise ValueError("groups do not nest")
+            case "{":
+                in_group = True
+                regex.append("(?:")
+            case "," if in_group:
+                regex.append("|")
+            case "}" if in_group:
+                in_group = False
+                regex.append(")")
+            case _ if token.startswith("["):
+                regex.append(_class_regex(token[1:-1]))
+            case _:  # a character, possibly escaped
+                regex.append(re.escape(token[-1]))
+    if in_group:
+        raise ValueError("group not closed")
+    return "".join(regex)
+
+
+def _class_regex(members: str) -> str:
+    if "/" in members:
+        raise ValueError("a class never matches the separator")
+    negation = "^" if members.startswith("!") else ""
+    escaped = re.sub(r"[\\\[^&~|]", r"\\\g<0>", members.removeprefix("!"))
+    return f"(?!/)[{negation}{escaped}]"
 
 
 def gerrit_env_vars(cli_args: Args) -> None | tuple[str, str]:

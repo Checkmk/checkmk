@@ -5,11 +5,17 @@
 
 import asyncio
 from collections.abc import Mapping, Sequence
+from pathlib import PurePosixPath
 from typing import cast, override
 
 import pytest
 
-from cwz.gerrit_utils.client import CodeOwnersClient, GerritClient, Params
+from cwz.gerrit_utils.client import (
+    CodeOwnersClient,
+    GerritClient,
+    Params,
+    _matches_per_file_pattern,
+)
 
 _COMPONENT_INFO = 'type = "Component"\ndescription = "some component"\nmembers_required = false\n'
 
@@ -43,11 +49,6 @@ def _component_files(component_id: str) -> dict[str, str]:
         f"component_owners/{component_id}/OWNERS_DEFINITION": f"{component_id}@example.com\n",
         f"component_owners/{component_id}/component_info.toml": _COMPONENT_INFO,
     }
-
-
-_UNLIKE_GERRIT = pytest.mark.xfail(
-    strict=True, reason="per-file patterns are not handled like Gerrit does"
-)
 
 
 def _owners_client(files: Mapping[str, str]) -> CodeOwnersClient:
@@ -89,35 +90,20 @@ def test_owners_lines_are_parsed_or_reported() -> None:
 @pytest.mark.parametrize(
     ("path", "component"),
     [
-        pytest.param(
-            "pkg/cmk/engine/inventory.py",
-            "inventory",
-            id="path-from-owners-dir",
-            marks=_UNLIKE_GERRIT,
-        ),
-        pytest.param(
-            "pkg/x/cmk/engine/inventory.py", "inventory", id="path-in-subdir", marks=_UNLIKE_GERRIT
-        ),
+        pytest.param("pkg/cmk/engine/inventory.py", "inventory", id="path-from-owners-dir"),
+        pytest.param("pkg/x/cmk/engine/inventory.py", "inventory", id="path-in-subdir"),
         pytest.param("pkg/inventory.py", "directory", id="path-needs-its-dirs"),
         pytest.param("pkg/cmk/engine/other.py", "directory", id="path-other-file"),
         pytest.param("pkg/README.md", "docs", id="glob-in-owners-dir"),
         pytest.param("pkg/a/b/README.md", "docs", id="glob-in-subdir"),
-        pytest.param("pkg/cmk/engine/x.cfg", "config", id="dir-glob", marks=_UNLIKE_GERRIT),
+        pytest.param("pkg/cmk/engine/x.cfg", "config", id="dir-glob"),
         pytest.param("pkg/cmk/engine/sub/x.cfg", "directory", id="star-stops-at-slash"),
-        pytest.param(
-            "pkg/generated/a/b.py", "generated", id="globstar-in-owners-dir", marks=_UNLIKE_GERRIT
-        ),
-        pytest.param(
-            "pkg/x/generated/a.py", "generated", id="globstar-in-subdir", marks=_UNLIKE_GERRIT
-        ),
-        pytest.param(
-            "pkg/deep.py", "deep", id="leading-globstar-matches-no-dir", marks=_UNLIKE_GERRIT
-        ),
-        pytest.param(
-            "pkg/a/b/deep.py", "deep", id="leading-globstar-matches-dirs", marks=_UNLIKE_GERRIT
-        ),
-        pytest.param("pkg/second.txt", "listed", id="list-in-owners-dir", marks=_UNLIKE_GERRIT),
-        pytest.param("pkg/a/first.txt", "listed", id="list-in-subdir", marks=_UNLIKE_GERRIT),
+        pytest.param("pkg/generated/a/b.py", "generated", id="globstar-in-owners-dir"),
+        pytest.param("pkg/x/generated/a.py", "generated", id="globstar-in-subdir"),
+        pytest.param("pkg/deep.py", "directory", id="leading-globstar-needs-a-dir"),
+        pytest.param("pkg/a/b/deep.py", "deep", id="leading-globstar-matches-dirs"),
+        pytest.param("pkg/second.txt", "listed", id="list-in-owners-dir"),
+        pytest.param("pkg/a/first.txt", "listed", id="list-in-subdir"),
         pytest.param("pkg/abs.py", "directory", id="absolute-never-matches"),
     ],
 )
@@ -149,7 +135,6 @@ def test_per_file_patterns_match_like_gerrit(path: str, component: str) -> None:
     assert asyncio.run(owners_client.component_for_path(path)) == component
 
 
-@_UNLIKE_GERRIT
 def test_per_file_glob_starting_with_slash_is_reported() -> None:
     """Gerrit matches globs against the path relative to the OWNERS file, so these never match"""
     owners_client = _owners_client(
@@ -166,7 +151,47 @@ def test_per_file_glob_starting_with_slash_is_reported() -> None:
     assert asyncio.run(owners_client.component_for_path("b.py")) is None
 
 
-@_UNLIKE_GERRIT
+@pytest.mark.parametrize(
+    ("path", "glob", "matches"),
+    [
+        pytest.param("a/b/c.py", "a/**/c.py", True, id="globstar-between-dirs"),
+        pytest.param("a/c.py", "a/**/c.py", False, id="globstar-needs-both-slashes"),
+        pytest.param("a/b.py", "a**.py", True, id="globstar-within-name"),
+        pytest.param("a/b.py", "a?b.py", False, id="question-mark-not-slash"),
+        pytest.param("b.py", "[ab].py", True, id="class"),
+        pytest.param("c.py", "[!ab].py", True, id="negated-class"),
+        pytest.param("a/b.py", "a[!b]b.py", False, id="negated-class-not-slash"),
+        pytest.param("^.py", "[^].py", True, id="caret-in-class-is-literal"),
+        pytest.param("x.py", "{x}.py", True, id="group"),
+        pytest.param("*.py", r"\*.py", True, id="escape"),
+        pytest.param("a.py", r"\*.py", False, id="escaped-star-is-literal"),
+        pytest.param("x.py", "{x.py", False, id="unclosed-group"),
+        pytest.param("x.py", "[x.py", False, id="unclosed-class"),
+        pytest.param("b.py", "[b-a].py", False, id="reversed-range"),
+        pytest.param("a.py", "a.py\\", False, id="trailing-escape"),
+    ],
+)
+def test_per_file_globs_have_java_nio_syntax(path: str, glob: str, *, matches: bool) -> None:
+    """Gerrit matches globs with Java NIO's PathMatcher"""
+    assert _matches_per_file_pattern(PurePosixPath(path), glob) is matches
+
+
+def test_invalid_per_file_glob_is_reported() -> None:
+    """Gerrit never matches a glob that Java NIO rejects"""
+    owners_client = _owners_client(
+        {
+            **_component_files("root"),
+            "OWNERS": "per-file a.py,[b.py=file:/component_owners/root/OWNERS_DEFINITION\n",
+        }
+    )
+
+    issues = list(asyncio.run(owners_client._ensure_all_entries_loaded()))  # noqa: SLF001
+
+    assert issues == ["/OWNERS: invalid `per-file` glob never matches: [b.py"]
+    assert asyncio.run(owners_client.component_for_path("a.py")) == "root"
+    assert asyncio.run(owners_client.component_for_path("[b.py")) is None
+
+
 def test_per_file_pattern_with_empty_glob_is_invalid() -> None:
     """Gerrit rejects such lines, and the empty glob must not match every path"""
     lines = [
@@ -189,6 +214,34 @@ def test_per_file_pattern_with_empty_glob_is_invalid() -> None:
     assert issues == [f"Invalid line in /OWNERS: {line!r}" for line in lines]
     assert asyncio.run(owners_client.component_for_path("a.py")) == "root"
     assert asyncio.run(owners_client.component_for_path("c.py")) == "root"
+
+
+def test_owners_lines_allow_whitespace_like_gerrit() -> None:
+    """Gerrit ignores whitespace around separators, but not within a glob"""
+    owners_client = _owners_client(
+        {
+            **_component_files("root"),
+            **_component_files("listed"),
+            "OWNERS": (
+                "file: /component_owners/root/OWNERS_DEFINITION\n"
+                "set  noparent\n"
+                "per-file\ta.py , b.py = file:/component_owners/listed/OWNERS_DEFINITION\n"
+                "per-file c.py,d.py=set\tnoparent\n"
+                "per-file e f.py=file:/component_owners/listed/OWNERS_DEFINITION\n"
+            ),
+        }
+    )
+
+    issues = list(asyncio.run(owners_client._ensure_all_entries_loaded()))  # noqa: SLF001
+
+    assert issues == [
+        "Invalid line in /OWNERS: 'per-file e f.py=file:/component_owners/listed/OWNERS_DEFINITION'"
+    ]
+    entries = owners_client._cached.entries[""]  # noqa: SLF001
+    assert set(entries) == {"", "a.py,b.py", "c.py,d.py"}
+    assert entries[""].noparent and entries[""].components == {"root"}
+    assert entries["c.py,d.py"].noparent
+    assert asyncio.run(owners_client.component_for_path("b.py")) == "listed"
 
 
 def test_missing_definition_file_is_reported_and_not_attributed() -> None:

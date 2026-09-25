@@ -648,22 +648,32 @@ Reading global settings needs sudo.
 **`--enroll FILE --from-crash SOURCE`** builds the playbook from a Checkmk
 crash report instead: a crash directory
 (`var/check_mk/crashes/<type>/<uuid>/`), the tarball packed for support, or a
-`crash.info`. Only `crash.info` and `agent_output` are unpacked (by name,
-next to the tarball, 256 MiB each at most). The site is named
-`crash_<first 8 characters of the id>`. The header states the tier:
+`crash.info`. Only `crash.info`, `agent_output` and `snmp_info` are
+unpacked (by name, next to the tarball, 256 MiB each at most; an empty member
+counts as missing). The site is named `crash_<first 8 characters of the id>`
+and runs the report's core (`omd_config: {CORE: ...}`). The header states the
+tier:
 
 | Tier | Meaning |
 |---|---|
-| 1 | a reproduction: the agent data is in the report (check or section crash with `agent_output`, referenced via `agent_dump:`) |
-| 2 | no agent data in this report, so the host comes up empty |
-| 3 | the site and the user; what the page was looking at is not in a crash report (GUI, JavaScript, REST API crashes) |
-| 4 | the version and the exception; this crash type carries no reproducible state |
+| 1 | a reproduction: the agent data is in the report (`agent_output` holding the crashing section → `agent_dump:`, or `snmp_info` in walk format → `snmp_walk:`) |
+| 2 | a likely reproduction: the crashing section is rebuilt from the string table the report kept (`section`, `section_content`, or the locals `info` / `string_table`) as `<<<section>>>` agent output, appended to `agent_output` when that lacks it (piggyback, special agent); SNMP sections delivered that way are best effort |
+| 3 | the report keeps only the parsed section: the host comes up without it, the parsed section is written for reading |
+| 4 | GUI, JavaScript, REST API crashes: the site, the user, the request; a crash while saving a rule also brings the rule (`ruleset` = `varname`, its folder, the explicit hosts as condition and as hosts, the value from the locals) |
+| 5 | the version and the exception; this crash type carries no reproducible state |
 
-It also lists the exception and innermost frame, version, edition, OS and
-Python, host, service and plugin, the page URL for GUI crashes, and the
-crash.checkmk.com link. Recorded check parameters become a commented `rules:`
-example with `checkgroup_parameters:TODO`. Customer data is referenced, never
-copied into the file. A path inside a site the user cannot read is refused
+Files the playbook needs are written next to it as `<playbook stem>.<host>.agent_output`
+(and `<stem>.<host>.section.txt` for reading), referenced as `./...`; `-n`
+prints the playbook and writes none of them. The header also carries the
+exception, the full traceback (`local override` marks frames under `local/`),
+version, edition, core, OS and Python, the crash time and the original site,
+host, service, item and plugin, the page URL, method, referer and user agent
+for GUI crashes, every other report field under "Also in the report", and the
+crash.checkmk.com link. After the YAML, commented out: the recorded check
+parameters as a `rules:` example with `checkgroup_parameters:TODO` (the
+ruleset is not in the report), a `special_agents:<name>` rule for a special
+agent crash, the innermost frame's locals, and a GUI request's form
+variables. A path inside a site the user cannot read is refused
 with the copy-out command; nothing is read through sudo.
 
 **`--init [FILE]`** (default `scenario.yaml`) writes the reference shown

@@ -16,6 +16,7 @@ import itertools
 import json
 import math
 import os
+import pprint
 import pwd
 import queue
 import random
@@ -35,7 +36,7 @@ import time
 import tomllib
 import traceback
 import urllib.parse
-from base64 import b64encode
+from base64 import b64decode, b64encode
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import suppress
@@ -6270,24 +6271,77 @@ def init_playbook(opts: argparse.Namespace, log: Log) -> int:
 #
 # A crash report is the same kind of input as a machine: something that exists
 # and has to become a playbook. var/check_mk/crashes/<type>/<uuid>/ holds
-# crash.info and, for check and section crashes, agent_output - and nothing
-# else since the SNMP walk was dropped (5290e73420a). How much of a
-# reproduction that makes depends on the type, so the header always says so
-# rather than letting a bare site look like one.
+# crash.info and, for check and section crashes, agent_output and (up to 2.3)
+# snmp_info. How much of a reproduction that makes depends on the type and on
+# what the report kept, so the header always says so rather than letting a
+# bare site look like one. Agent data the playbook needs is written next to it.
 
 STATUS_HINT = "click a status item for more info"
 CRASH_URL = "https://crash.checkmk.com/gui/crashreportview/show/{}"
-CRASH_MEMBER_LIMIT = 256 * 1024 * 1024  # one crash file; the archive holds two
+CRASH_MEMBER_LIMIT = 256 * 1024 * 1024  # one crash file
 CRASH_MEMBER_DEPTH = 2  # 'crash.info' or '<uuid>/crash.info', nothing deeper
-CRASH_FILES = ("crash.info", "agent_output")
+CRASH_FILES = ("crash.info", "agent_output", "snmp_info")
 CRASH_DATA_TYPES = ("check", "section")  # the only ones that carry agent output
 CRASH_USER_TYPES = ("gui", "javascript", "rest_api")
 CRASH_TIERS = {
     1: "a reproduction - the agent data is in the report",
-    2: "no agent data in this report, so the host comes up empty",
-    3: "the site and the user; what the page was looking at is not in a crash report",
-    4: "the version and the exception - this crash type carries no reproducible state",
+    2: "a likely reproduction - the crashing section is rebuilt from the report's string table",
+    3: "no raw data for the crashing section in this report, so the host comes up without it",
+    4: "the site, the user and what the request carried; what the page showed is not in a report",
+    5: "the version and the exception - this crash type carries no reproducible state",
 }
+CRASH_CUT = 300  # one value in the header or footer
+CRASH_FRAME_FIELDS = 4  # path, line, function, code
+CRASH_SITE_PATH = re.compile(r"^/omd/sites/([^/]+)/")
+CRASH_OBJECT_REPR = re.compile(
+    r"""(?P<string>'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")|<[^<>\n]*>"""
+)
+CRASH_WALK = re.compile(rb"\s*\.?1\.3\.6\.1\.")
+CRASH_RULE_MODES = ("edit_rule", "new_rule", "clone_rule")
+CRASH_EXPLICIT_HOST = re.compile(r"^explicit_conditions_p_explicit_hosts_\d+_0$")
+# rendered on their own, everything else in details lands in the leftovers
+CRASH_SHOWN_DETAILS = frozenset(
+    {
+        "host",
+        "host_name",
+        "description",
+        "check_type",
+        "section_name",
+        "item",
+        "params",
+        "section",
+        "section_content",
+        "page",
+        "url",
+        "vars",
+        "username",
+        "user_roles",
+        "request_method",
+        "referer",
+        "user_agent",
+        "language",
+        "is_mobile",
+        "is_ssl_request",
+    }
+)
+CRASH_SHOWN_INFO = frozenset(
+    {
+        "core",
+        "crash_type",
+        "details",
+        "edition",
+        "exc_traceback",
+        "exc_type",
+        "exc_value",
+        "id",
+        "local_vars",
+        "os",
+        "python_version",
+        "time",
+        "version",
+        "python_paths",  # the same six paths on every site
+    }
+)
 
 
 def load_crash(source: Path) -> tuple[dict[str, Any], Path]:
@@ -6321,8 +6375,8 @@ def load_crash(source: Path) -> tuple[dict[str, Any], Path]:
 def _extract_crash(source: Path) -> Path:
     """Unpack beside the tarball, by basename.
 
-    A crash archive holds two known names and nothing else, so each member is
-    written to target/<basename> after its name is checked - never through
+    A crash archive holds a few known names and nothing else, so each member
+    is written to target/<basename> after its name is checked - never through
     extractall, whose member names are chosen by whoever sent the file.
     """
     target = source.parent / source.name.split(".tar")[0]
@@ -6340,7 +6394,7 @@ def _extract_crash(source: Path) -> Path:
             ):
                 raise PlaybookError(
                     f"{source}: '{member.name}' is not part of a crash report - a crash "
-                    f"archive holds {' and '.join(sorted(CRASH_FILES))}"
+                    f"archive holds {', '.join(sorted(CRASH_FILES))}"
                 )
             if member.size > CRASH_MEMBER_LIMIT:
                 raise PlaybookError(f"{source}: '{member.name}' is {member.size} bytes")
@@ -6353,12 +6407,88 @@ def _extract_crash(source: Path) -> Path:
     return target
 
 
+def _cut(text: str, width: int = CRASH_CUT) -> str:
+    """One line, at most width characters."""
+    flat = " ".join(text.split())
+    return flat if len(flat) <= width else flat[: width - 1] + "…"
+
+
+def _crash_frames(info: dict[str, Any]) -> list[tuple[str, int, str, str]]:
+    return [
+        (str(path), int(line), str(func), str(code))
+        for path, line, func, code, *_ in (
+            frame
+            for frame in info.get("exc_traceback") or []
+            if isinstance(frame, list) and len(frame) >= CRASH_FRAME_FIELDS
+        )
+    ]
+
+
 def _crash_frame(info: dict[str, Any]) -> str:
     """The innermost traceback frame - where to start reading."""
-    match (info.get("exc_traceback") or [None])[-1]:
-        case [path, line, func, *_]:
-            return f"{path}:{line} in {func}"
-    return ""
+    return next(
+        (f"{path}:{line} in {func}" for path, line, func, _ in reversed(_crash_frames(info))), ""
+    )
+
+
+def _crash_locals(info: dict[str, Any]) -> dict[str, str]:
+    """The innermost frame's locals, name → repr source text (the report pformats a dict)."""
+    try:
+        raw = b64decode(str(info.get("local_vars") or "")).decode("utf-8", "replace")
+        text = CRASH_OBJECT_REPR.sub(  # <x object at 0x..>, but not inside a string
+            lambda m: m.group() if m["string"] else repr(m.group()), raw
+        )
+        tree = ast.parse(text, mode="eval").body
+    except (ValueError, SyntaxError):
+        return {}
+    if not isinstance(tree, ast.Dict):
+        return {"<locals>": text}
+    return {
+        str(ast.literal_eval(key)): ast.get_source_segment(text, value) or ""
+        for key, value in zip(tree.keys, tree.values, strict=True)
+        if isinstance(key, ast.Constant)
+    }
+
+
+def _literal(source: str) -> object:
+    """A repr back as a value, None where it is not a literal (objects, Parameters(...))."""
+    try:
+        return ast.literal_eval(source)
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return None
+
+
+def _unwrap_params(params: object) -> str:
+    """`Parameters({...})` as the crash report writes it → `{...}`, usable as value_raw."""
+    text = str(params).strip()
+    match = re.fullmatch(r"Parameters\((.*)\)", text, re.DOTALL)
+    return match.group(1) if match else text
+
+
+def _string_table(obj: object) -> list[list[str]] | None:
+    """Raw agent lines, split - what a legacy check or a parse function gets."""
+    return (
+        obj
+        if isinstance(obj, list)
+        and obj
+        and all(isinstance(row, list) and all(isinstance(c, str) for c in row) for row in obj)
+        else None
+    )
+
+
+def agent_section(name: str, table: list[list[str]]) -> str:
+    """A string table as agent output: split on whitespace if that gives it back."""
+    cells = [cell for row in table for cell in row]
+    plain = all(cell and not re.search(r"\s", cell) for cell in cells)
+    sep = next((c for c in "|;\t\x1f" if not any(c in cell for cell in cells)), "\x1f")
+    header = f"<<<{name}>>>" if plain else f"<<<{name}:sep({ord(sep)})>>>"
+    return "\n".join([header, *((" " if plain else sep).join(row) for row in table)]) + "\n"
+
+
+def _has_section(output: bytes, name: str) -> bool:
+    return (
+        re.search(rb"^<<<" + re.escape(name.encode()) + rb"[:>]", output, re.MULTILINE) is not None
+    )
 
 
 @dataclass(frozen=True)
@@ -6371,11 +6501,67 @@ class _Crash:
     edition: str
     short: str  # the id, cut to eight characters: the site name's tail
     host: str
+    core: str
+    exc_value: str
     details: dict[str, Any]
+    local_vars: dict[str, str]
 
     @property
     def site_name(self) -> str:
         return f"crash_{self.short}"
+
+    @property
+    def form(self) -> dict[str, Any]:
+        """A GUI request's variables."""
+        form = self.details.get("vars")
+        return form if isinstance(form, dict) else {}
+
+    @property
+    def section_name(self) -> str:
+        """The agent section the crashing plugin reads, as far as the report tells."""
+        return str(
+            self.details.get("section_name") or str(self.details.get("check_type") or "")
+        ).split(".")[0]
+
+    @property
+    def section_known(self) -> bool:
+        """The report names the section; a check_type is a plugin and only a guess."""
+        return bool(self.details.get("section_name"))
+
+    @property
+    def string_table(self) -> list[list[str]] | None:
+        """The crashing section's raw lines, wherever the report kept them."""
+        return next(
+            (
+                table
+                for table in (
+                    _string_table(self.details.get("section_content")),
+                    _string_table(self.details.get("section")),
+                    *(
+                        _string_table(_literal(self.local_vars.get(name, "")))
+                        for name in ("string_table", "info")
+                    ),
+                )
+                if table
+            ),
+            None,
+        )
+
+
+@dataclass
+class _CrashOut:
+    """What playbook_from_crash collects: the files beside the playbook and the notes."""
+
+    stem: str
+    files: dict[str, bytes] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    def add(self, suffix: str, content: bytes) -> str:
+        """Keep one file for beside the playbook; the playbook's reference to it."""
+        name = f"{self.stem}.{re.sub(r'[^\w.-]', '_', suffix)}"  # suffix holds a host name
+        self.files[name] = content
+        return f"./{name}"
 
 
 def _crash(info: dict[str, Any], crash_dir: Path) -> _Crash:
@@ -6389,25 +6575,25 @@ def _crash(info: dict[str, Any], crash_dir: Path) -> _Crash:
         edition=str(info.get("edition") or ""),
         short=re.sub(r"[^0-9a-z]", "", ident.lower())[:8] or "unknown",
         host=str(details.get("host") or details.get("host_name") or ""),
+        core=str(info.get("core") or ""),
+        exc_value=str(info.get("exc_value") or ""),
         details=details,
+        local_vars=_crash_locals(info),
     )
 
 
 def playbook_from_crash(
-    info: dict[str, Any], crash_dir: Path
-) -> tuple[dict[str, Any], list[str], list[str]]:
-    """(playbook, header lines, footer lines)."""
+    info: dict[str, Any], crash_dir: Path, stem: str = "crash"
+) -> tuple[dict[str, Any], list[str], list[str], dict[str, bytes]]:
+    """(playbook, header lines, footer lines, files to write beside the playbook).
+
+    stem names those files: `<stem>.<what>`, referenced as `./<stem>.<what>`.
+    """
     crash = _crash(info, crash_dir)
-    warnings: list[str] = []
-    site, tier = _crash_site(crash, crash_dir, warnings)
-    sections = [k for k in crash.details if k == "section" or k.startswith("section_")]
-    if crash.ctype in CRASH_DATA_TYPES and sections:
-        warnings.append(
-            "the parsed sections in the report are post-parse values, not agent lines - "
-            "they are for reading, not for feeding back in"
-        )
+    out = _CrashOut(stem)
+    site, tier = _crash_site(crash, crash_dir, out)
     if info.get("occurrences"):
-        warnings.append(
+        out.warnings.append(
             "this crash was merged into an earlier one, so the data above is the first "
             "occurrence's and may be much older than the report"
         )
@@ -6415,94 +6601,335 @@ def playbook_from_crash(
     if crash.version:
         data["versions"] = {crash.version: {"edition": crash.edition} if crash.edition else {}}
     data["sites"] = {crash.site_name: site}
-    return data, _crash_header(crash, info, tier, warnings), _crash_footer(crash)
+    return (
+        data,
+        _crash_header(crash, info, tier, out),
+        _crash_footer(crash, info),
+        out.files,
+    )
 
 
-def _crash_site(crash: _Crash, crash_dir: Path, warnings: list[str]) -> tuple[dict[str, Any], int]:
+def _crash_site(crash: _Crash, crash_dir: Path, out: _CrashOut) -> tuple[dict[str, Any], int]:
     """The site to rebuild, and how much of a reproduction it is (CRASH_TIERS)."""
     site: dict[str, Any] = {}
     if crash.version:
         site["version"] = crash.version
     else:
-        warnings.append("no Checkmk version - the site is created on whatever is installed")
+        out.warnings.append("no Checkmk version - the site is created on whatever is installed")
+    if crash.core:
+        site["omd_config"] = {"CORE": crash.core}
     if crash.ctype in CRASH_DATA_TYPES and crash.host:
-        entry: dict[str, Any] = {}
-        dump = crash_dir / "agent_output"
-        if dump.is_file():
-            entry["agent_dump"] = str(dump)
-            tier = 1
-        else:
-            tier = 2
-            warnings.append(
-                "no agent_output - a GUI-downloaded crash archive does not carry it, "
-                "and an SNMP host never has one; put a dump next to the playbook"
-            )
+        entry, tier = _crash_host(crash, crash_dir, out)
         site["hosts"] = {crash.host: entry}
     elif crash.ctype in CRASH_USER_TYPES:
-        tier = 3
-        if user := str(crash.details.get("username") or ""):
-            roles = crash.details.get("user_roles") or ["admin"]
-            site["users"] = {
-                user: {
-                    "fullname": f"crash {crash.short}",
-                    "password": ENROLL_PASSWORD,
-                    "roles": [str(r) for r in roles] if isinstance(roles, list) else ["admin"],
-                }
-            }
-            warnings.append(f"user '{user}' recreated with role(s) only - its rights are a guess")
-    else:
         tier = 4
-        warnings.append(f"a '{crash.ctype}' crash records no host and no data to rebuild")
+        site |= _crash_gui(crash, out)
+    else:
+        tier = 5
+        out.warnings.append(f"a '{crash.ctype}' crash records no host and no data to rebuild")
     return site, tier
 
 
-def _crash_footer(crash: _Crash) -> list[str]:
-    if not (params := crash.details.get("params")):
-        return []
-    return [
-        "# The effective check parameters when it crashed. The ruleset is not in the",
-        "# report, so this is left for you to name rather than guessed:",
-        "#",
-        "#     rules:",
-        f"#       - id: {crash.site_name}_params",
-        "#         ruleset: checkgroup_parameters:TODO",
-        f"#         value_raw: {json.dumps(repr(params))}",
-    ]
+def _crash_host(crash: _Crash, crash_dir: Path, out: _CrashOut) -> tuple[dict[str, Any], int]:
+    """The crashing host with the best agent data the report allows."""
+    name = crash.section_name
+    agent = _nonempty(crash_dir / "agent_output")
+    snmp = _nonempty(crash_dir / "snmp_info")
+    table = crash.string_table
+    rebuilt = agent_section(name, table).encode() if name and table else b""
+    if snmp and CRASH_WALK.match(snmp):
+        return {"snmp_walk": str(crash_dir / "snmp_info")}, 1
+    if snmp:
+        rebuilt += _snmp_sections(snmp, out)
+    if agent and (not name or not crash.section_known or _has_section(agent, name)):
+        return {"agent_dump": str(crash_dir / "agent_output")}, 1
+    if agent and rebuilt:
+        out.warnings.append(
+            f"section '{name}' is not in agent_output (piggyback or a special agent "
+            "delivered it) - it is rebuilt from the string table and appended"
+        )
+        return {"agent_dump": out.add(f"{crash.host}.agent_output", agent + b"\n" + rebuilt)}, 2
+    if rebuilt:
+        out.warnings.append(
+            f"no agent_output - section '{name}' is rebuilt from the report's string table "
+            "and delivered as agent data; an SNMP section read that way is best effort"
+            + ("" if crash.section_known else f" - '{name}' is the plugin's name, check it")
+        )
+        return {"agent_dump": out.add(f"{crash.host}.agent_output", rebuilt)}, 2
+    if section := crash.details.get("section"):
+        parsed = section if isinstance(section, str) else json.dumps(section, indent=1)
+        ref = out.add(f"{crash.host}.section.txt", parsed.encode())
+        out.notes.append(f"the parsed section, for reading: {ref}")
+    what = (
+        "the report keeps only the parsed section"
+        if crash.details.get("section")
+        else "no agent_output and no string table"
+    )
+    out.warnings.append(
+        f"raw data for {f'section {name!r}' if name else 'the host'} - {what}; "
+        "put a dump next to the playbook"
+    )
+    return ({"agent_dump": str(crash_dir / "agent_output")} if agent else {}), 3
 
 
-def _crash_header(crash: _Crash, info: dict[str, Any], tier: int, warnings: list[str]) -> list[str]:
+def _nonempty(path: Path) -> bytes:
+    """A crash member's content; empty where it is missing (a 0-byte member is common)."""
+    return path.read_bytes() if path.is_file() else b""
+
+
+def _snmp_sections(raw: bytes, out: _CrashOut) -> bytes:
+    """snmp_info as a Python literal {section: string table} → agent sections."""
+    parsed = _literal(raw.decode("utf-8", "replace"))
+    tables = {
+        str(name): table
+        for name, value in (parsed.items() if isinstance(parsed, dict) else [])
+        if (table := _string_table(value))
+    }
+    if not tables:
+        out.warnings.append("snmp_info is neither a walk nor section tables - left as it is")
+    return "".join(agent_section(name, table) for name, table in tables.items()).encode()
+
+
+def _crash_gui(crash: _Crash, out: _CrashOut) -> dict[str, Any]:
+    """The user of a GUI crash and, for a rule being saved, that rule and its hosts."""
     details = crash.details
+    site: dict[str, Any] = {}
+    if user := str(details.get("username") or ""):
+        roles = details.get("user_roles") or ["admin"]
+        site["users"] = {
+            user: {
+                "fullname": f"crash {crash.short}",
+                "password": ENROLL_PASSWORD,
+                "roles": [str(r) for r in roles] if isinstance(roles, list) else ["admin"],
+            }
+        }
+        out.warnings.append(f"user '{user}' recreated with role(s) only - its rights are a guess")
+    form = crash.form
+    if form.get("mode") in CRASH_RULE_MODES and (ruleset := form.get("varname")):
+        site |= _crash_rule(crash, form, str(ruleset), out)
+    return site
+
+
+def _crash_rule(
+    crash: _Crash, form: dict[str, Any], ruleset: str, out: _CrashOut
+) -> dict[str, Any]:
+    """A crash while saving a rule: the rule as the report shows its value."""
+    folder = "/" + str(
+        form.get("explicit_conditions_p_folder_path") or form.get("rule_folder") or ""
+    ).strip("/")
+    hosts = [str(v) for k, v in form.items() if CRASH_EXPLICIT_HOST.match(k) and v]
+    value = next(
+        (src for name in ("match_value", "value") if (src := crash.local_vars.get(name))),
+        crash.exc_value.removeprefix("Invalid value: ")
+        if crash.exc_value.startswith("Invalid value: ")
+        else "",
+    )
+    if not value:
+        out.warnings.append(f"the value of the '{ruleset}' rule being saved")
+        return {}
+    rule: dict[str, Any] = {"id": "crash", "ruleset": ruleset, "folder": folder}
+    if hosts:
+        rule["conditions"] = {"host_name": {"match_on": hosts, "operator": "one_of"}}
+    literal = _literal(value)
+    rule["value_raw"] = value if literal is None else pprint.pformat(literal, width=90)
+    out.notes.append(
+        f"then: Setup > rule '{ruleset}' > edit the cmk-up rule > save "
+        f"(the crash was mode={form.get('mode')})"
+    )
+    out.warnings.append(
+        "the REST API validates value_raw - it may refuse the value for the same reason "
+        "the GUI crashed; then write the rule into rules.mk by hand"
+    )
+    return {
+        "hosts": {host: {"folder": folder} for host in hosts},
+        "rules": [rule],
+    }
+
+
+def _crash_footer(crash: _Crash, info: dict[str, Any]) -> list[str]:
+    """Everything that is information, not playbook: commented out after the YAML."""
+    params = crash.details.get("params")
+    item = crash.details.get("item")
+    rule: dict[str, Any] = {
+        "id": f"{crash.site_name}_params",
+        "ruleset": "checkgroup_parameters:TODO",
+        "folder": "/",
+    }
+    if item:
+        rule["conditions"] = {
+            "service_description": {"match_on": [f"{re.escape(str(item))}$"], "operator": "one_of"}
+        }
+    rule["value_raw"] = _unwrap_params(params)
+    agent = _special_agent(info)
+    form = crash.form
+    return [
+        *(
+            [
+                "# The effective check parameters when it crashed. The ruleset is not in the",
+                "# report, so this is left for you to name rather than guessed:",
+                "#",
+                *_commented(_dump_yaml({"rules": [rule]})),
+                "",
+            ]
+            if params and _unwrap_params(params) not in ("{}", "")
+            else []
+        ),
+        *(
+            [
+                f"# A special agent crashed: {agent}. Its configuration is not in the report;",
+                "# a rule to start from:",
+                "#",
+                *_commented(
+                    _dump_yaml(
+                        {
+                            "rules": [
+                                {
+                                    "id": agent,
+                                    "ruleset": f"special_agents:{agent}",
+                                    "value_raw": "{}",
+                                }
+                            ]
+                        }
+                    )
+                ),
+                "",
+            ]
+            if agent
+            else []
+        ),
+        *(
+            [
+                "# The innermost frame's locals:",
+                *(f"#   {name} = {_cut(src)}" for name, src in crash.local_vars.items()),
+                "",
+            ]
+            if crash.local_vars
+            else []
+        ),
+        *(
+            [
+                f"# The request's {len(form)} form variables:",
+                *(f"#   {key} = {_cut(str(value))}" for key, value in form.items()),
+                "",
+            ]
+            if form
+            else []
+        ),
+    ][:-1] or []
+
+
+def _commented(text: str) -> list[str]:
+    return [f"#     {line}".rstrip() for line in text.splitlines()]
+
+
+def _special_agent(info: dict[str, Any]) -> str:
+    """`proxmox_ve` for a crash in cmk/special_agents/agent_proxmox_ve.py."""
+    return next(
+        (
+            match.group(1)
+            for path, *_ in _crash_frames(info)
+            if (match := re.search(r"/special_agents/agent_(\w+)\.py$", path))
+        ),
+        "",
+    )
+
+
+def _crash_header(crash: _Crash, info: dict[str, Any], tier: int, out: _CrashOut) -> list[str]:
+    details = crash.details
+    frames = _crash_frames(info)
+    origin = next((m.group(1) for p, *_ in frames if (m := CRASH_SITE_PATH.match(p))), "")
+    stamp = info.get("time")
     header = [
         SHEBANG,
         "#",
         f"# cmk-up playbook from crash {crash.ident} ({crash.ctype})",
         f"# Tier {tier}: {CRASH_TIERS[tier]}.",
         "#",
-        f"# {info.get('exc_type', '?')}: {' '.join(str(info.get('exc_value', '')).split())}"[:200],
+        _cut(f"# {info.get('exc_type', '?')}: {info.get('exc_value', '')}"),
     ]
     if frame := _crash_frame(info):
         header.append(f"#   {frame}")
-    header.append(
-        f"# Checkmk {crash.version or '?'} {crash.edition or '?'}, {info.get('os', '?')}, "
-        f"Python {info.get('python_version', '?')}".rstrip()
-    )
+    header += [
+        f"# Checkmk {crash.version or '?'} {crash.edition or '?'}, core {info.get('core', '?')}, "
+        f"{info.get('os', '?')}, Python {info.get('python_version', '?')}",
+        "# crashed "
+        + (
+            time.strftime("%Y-%m-%d %H:%M:%S %z", time.localtime(float(stamp)))
+            if isinstance(stamp, int | float)
+            else "?"
+        )
+        + (f" on site '{origin}'" if origin else ""),
+    ]
     if crash.host:
         where = f"# host '{crash.host}'"
         if descr := details.get("description"):
             where += f", service '{descr}'"
+        if item := details.get("item"):
+            where += f", item '{item}'"
         if plugin := details.get("check_type") or details.get("section_name"):
             where += f", plugin '{plugin}'"
         header.append(where)
-    if crash.ctype in CRASH_USER_TYPES and (page := details.get("page") or details.get("url")):
-        query = urllib.parse.urlencode(details.get("vars") or {})
-        header.append(
-            f"# open: /{crash.site_name}/check_mk/{page}.py" + (f"?{query}" if query else "")
-        )
+    header += _crash_request(crash)
+    header += [f"# {note}" for note in out.notes]
     header.append(f"# {CRASH_URL.format(crash.ident)}")
-    if warnings:
+    if frames:
+        header += ["#", "# Traceback (most recent call last):"]
+        header += [
+            line
+            for path, lineno, func, code in frames
+            for short in [CRASH_SITE_PATH.sub("", path)]
+            for line in (
+                f"#   {short}:{lineno} in {func}"
+                + (" (local override)" if short.startswith("local/") else ""),
+                f"#       {_cut(code)}",
+            )
+        ]
+    leftovers = [
+        *((k, v) for k, v in details.items() if k not in CRASH_SHOWN_DETAILS),
+        *((k, v) for k, v in info.items() if k not in CRASH_SHOWN_INFO),
+    ]
+    if leftovers:
+        header += ["#", "# Also in the report:"]
+        header += [f"#   {k}: {_cut(json.dumps(v, default=str))}" for k, v in leftovers]
+    if out.warnings:
         header += ["#", "# Not in this crash report:"]
-        header += [f"#   - {' '.join(w.split())}" for w in warnings]
-    return header
+        header += [f"#   - {' '.join(w.split())}" for w in out.warnings]
+    return [  # a value with a newline (python_version has one) must stay a comment
+        part if idx == 0 else f"#   {part}"
+        for line in header
+        for idx, part in enumerate(line.splitlines() or [""])
+    ]
+
+
+def _crash_request(crash: _Crash) -> list[str]:
+    """Where a GUI crash happened, rewritten onto the crash site."""
+    details = crash.details
+    page = str(details.get("page") or details.get("url") or "")
+    if crash.ctype not in CRASH_USER_TYPES or not page:
+        return []
+    form = crash.form
+    method = str(details.get("request_method") or "GET")
+    query = urllib.parse.urlencode(form) if method == "GET" else ""
+    url = f"/{crash.site_name}/check_mk/{page.removesuffix('.py')}.py" + (
+        f"?{query}" if query else ""
+    )
+    flags = [
+        f"language {details['language']}" if details.get("language") else "",
+        "https" if details.get("is_ssl_request") else "",
+        "mobile" if details.get("is_mobile") else "",
+    ]
+    return [
+        _cut(f"# open: {url}", 1000),
+        f"#   {method}"
+        + (f" with {len(form)} form variables (see the end)" if method != "GET" and form else "")
+        + "".join(f", {flag}" for flag in flags if flag),
+        *(
+            ["#   referer: " + _cut(str(details["referer"]), 1000)]
+            if details.get("referer")
+            else []
+        ),
+        *([f"#   user agent: {details['user_agent']}"] if details.get("user_agent") else []),
+    ]
 
 
 def from_crash(opts: argparse.Namespace, log: Log) -> int:
@@ -6510,7 +6937,11 @@ def from_crash(opts: argparse.Namespace, log: Log) -> int:
     log.status(f"reading crash report {opts.from_crash}")
     info, crash_dir = load_crash(opts.from_crash)
     log.info(f"crash {info.get('id', '?')} ({info.get('crash_type', '?')}) from {crash_dir}")
-    data, header, footer = playbook_from_crash(info, crash_dir)
+    data, header, footer, files = playbook_from_crash(info, crash_dir, opts.enroll.stem)
+    if not opts.dry_run:
+        for name, content in files.items():
+            (opts.enroll.parent / name).write_bytes(content)
+            log.info(f"wrote {opts.enroll.parent / name}")
     return _write_playbook(opts, log, playbook_text(data, header, footer), "crash report written")
 
 

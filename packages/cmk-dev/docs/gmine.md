@@ -526,13 +526,38 @@ documented template). Precedence: **env > config > built-in default**. Covers:
   `net_log` / `net_log_max` (see Performance).
 - **Custom `[[tabs]]`** — define your own tabs (any Gerrit query) replacing the defaults.
 - **`[[routes]]`** — send matching URLs to a specific app (see URL routing below).
-- **`[keys]`** — remap any action to another key (scoped: `comment.submit = "ctrl+enter"`).
+- **`key_preset`** — a named key set: `default`, `vim` or `gerrit` (see Key presets
+  below). **`[keys]`** — remap any action to another key (scoped:
+  `comment.submit = "ctrl+enter"`); `[keys]` entries override the preset, and a comma
+  list binds several keys (`"j,down"`).
 - **`[ui]` / `[theme]`** — pane widths (`detail_width` %, `diff_files_width` /
   `diff_comments_width` cells — the starting point for the mouse handles, see below),
   syntax theme, chip + diff colors.
 
 Env overrides: `GMINE_CONFIG` (config path), `GMINE_AUTORELOAD`, `GMINE_DIFF_CONTEXT`,
 `GMINE_NOTIFY`, `GMINE_NETLOG=1` (request log), `GMINE_FAKE=1` (offline sample data).
+
+### Key presets
+
+`key_preset = "vim"` or `"gerrit"` in the config. Both keep the default keys working where
+they only add one (arrows, PgUp/PgDn); the letters they take over move elsewhere. `?`
+shows the result.
+
+| | `vim` | `gerrit` (web UI keys) |
+|---|---|---|
+| move down / up | `j` / `k` | `j` / `k` |
+| top / bottom | `g` / `G` | — |
+| page down / up | `Ctrl+d` / `Ctrl+u` | `]` / `[` |
+| next / prev chain | `}` / `{` | — |
+| prev / next tab | `h` / `l` | — |
+| open diff | — | `o` (and Enter, `d`) |
+| comment (reply) | — | `a`; in the diff `a` replies |
+| submit · pin | — | `S` · `s` |
+| reload | — | `R` (and Ctrl+R) |
+| attention · select · abandon | — | `T` · `x` · `X` |
+| diff: reviewed · split/inline · edit draft | — | `r` · `m` · `M` |
+| moved: Jenkins | `i` | `i` |
+| moved: others | change log `H`, open in Gerrit `W` | owner +1 `+`, reviewer `c`, rebase `Ctrl+b`, crash group `Ctrl+x` |
 
 ## Watches, the event log, and do-not-notify
 

@@ -1927,6 +1927,70 @@ def test_install_desktop_launches_the_gmine_command(tmp_path, monkeypatch, capsy
         assert "gmine.py" not in exec_line
 
 
+def test_key_presets_only_name_actions_of_their_scope():
+    # a typo'd action in a preset would silently do nothing
+    scopes = {
+        "list": gm.GmineApp.BINDINGS + gm.ChangeTable.BINDINGS,
+        "diff": gm.DiffScreen.BINDINGS,
+        "log": gm.HistoryScreen.BINDINGS,
+        "vote": gm.VoteScreen.BINDINGS,
+        "comment": gm.CommentScreen.BINDINGS,
+        "editmsg": gm.EditMessageScreen.BINDINGS,
+    }
+    for name, preset in gm.KEY_PRESETS.items():
+        for target in preset:
+            scope, _, action = target.rpartition(".")
+            assert scope in scopes, f"{name}: {target} needs a scope"
+            actions = {b.action.split("(")[0] for b in scopes[scope]}
+            assert action in actions, f"{name}: no action {action!r} in {scope}"
+
+
+def test_vim_preset_keeps_the_default_keys_and_frees_the_letters_it_takes(monkeypatch):
+    monkeypatch.setattr(gm, "KEYMAP", dict(gm.KEY_PRESETS["vim"]))
+    table = {b.action: b.key for b in gm.remap_keys(gm.ChangeTable.BINDINGS, "list")}
+    assert table["cursor_down"] == "j,down" and table["to_top"] == "g,ctrl+shift+up"
+    app = {b.action: b.key for b in gm.remap_keys(gm.GmineApp.BINDINGS, "list")}
+    assert (app["jenkins"], app["history"], app["open"]) == ("i", "H", "W")
+    assert gm._pretty_key("right_curly_bracket,ctrl+down") == "} Ctrl+down"
+
+
+@pytest.mark.parametrize("preset", sorted(gm.KEY_PRESETS))
+def test_key_presets_bind_no_key_to_two_actions(preset, monkeypatch):
+    monkeypatch.setattr(gm, "KEYMAP", dict(gm.KEY_PRESETS[preset]))
+    for scope, lists in {
+        "list": (gm.ChangeTable.BINDINGS, gm.GmineApp.BINDINGS),
+        "diff": (gm.DiffScreen.BINDINGS,),
+    }.items():
+        owner: dict[str, str] = {}
+        for bindings in lists:
+            for b in gm.remap_keys(bindings, scope):
+                for k in b.key.split(","):
+                    assert owner.setdefault(k, b.action) == b.action, (
+                        f"{preset}/{scope}: {k} is {owner[k]} and {b.action}"
+                    )
+
+
+def test_vim_preset_j_moves_the_cursor(monkeypatch):
+    monkeypatch.setattr(gm, "open_url", lambda url: None)  # j is Jenkins without the preset
+    monkeypatch.setattr(gm, "KEYMAP", dict(gm.KEY_PRESETS["vim"]))
+    for cls in (gm.ChangeTable, gm.GmineApp):  # Textual merges BINDINGS at class creation
+        monkeypatch.setattr(cls, "BINDINGS", gm.remap_keys(cls.BINDINGS, "list"))
+        monkeypatch.setattr(cls, "_merged_bindings", cls._merge_bindings())
+
+    async def body(app, pilot):
+        t = app.active_table()
+        t.focus()
+        t.move_cursor(row=0)
+        await pilot.press("j")
+        await pilot.pause()
+        assert t.cursor_row == 1
+        await pilot.press("k")
+        await pilot.pause()
+        assert t.cursor_row == 0
+
+    run(body)
+
+
 def test_locked_branches_parses_submit_block(monkeypatch):
     # a branch is "locked" when its exact ref has a submit BLOCK rule; ALLOW or a
     # wildcard pattern does not count

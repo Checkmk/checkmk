@@ -1649,6 +1649,12 @@ age_red_days = 7
 # Scoping: a bare action name remaps it everywhere; prefix with a scope to
 #   target one screen: list. diff. comment. editmsg. log. vote.
 #   e.g.  "comment.submit" = "ctrl+enter"   leaves the list's submit untouched.
+# key_preset picks a named set first: "default", or "vim" (j/k move, g/G top/bottom,
+# ctrl+d/u page, {/} chains, h/l tabs; Jenkins moves to i, change log to H, open
+# in Gerrit to W), or "gerrit" (the web UI's keys: j/k, o open, ]/[ pages, a reply,
+# S submit, s pin, R reload, T attention, x select, X abandon; in the diff a reply,
+# r reviewed, m split/inline). Entries under [keys] override the preset.
+# key_preset = "default"
 # [keys]
 # vote = "V"
 # trigger_ci = "ctrl+t"
@@ -1833,7 +1839,55 @@ DEFAULT_SEARCH = str(CFG.get("default_search", ""))
 DESKTOP_ID = str(CFG.get("desktop_id", "gmine.desktop"))
 _LABEL_ABBR[OWNER_LABEL] = "O"
 _LABEL_ABBR[MCV_LABEL] = "MCV"
-KEYMAP = {str(k): str(v) for k, v in CFG.get("keys", {}).items()}
+# Named [keys] sets for `key_preset`; [keys] entries still win over the preset. A
+# comma list binds several keys ("j,down" keeps the arrow working).
+KEY_PRESETS: dict[str, dict[str, str]] = {
+    "default": {},
+    "vim": {
+        "list.cursor_down": "j,down",
+        "list.cursor_up": "k,up",
+        "list.to_top": "g,ctrl+shift+up",
+        "list.to_bottom": "G,ctrl+shift+down",
+        "list.page_down": "ctrl+d,pagedown",
+        "list.page_up": "ctrl+u,pageup",
+        "list.next_chain": "right_curly_bracket,ctrl+down",
+        "list.prev_chain": "left_curly_bracket,ctrl+up",
+        "list.prev_tab": "h,shift+left",
+        "list.next_tab": "l,shift+right",
+        "list.jenkins": "i",
+        "list.history": "H",
+        "list.open": "W",
+    },
+    # the Gerrit web UI's keys (polygerrit shortcuts-config.ts) where gmine has the action
+    "gerrit": {
+        "list.cursor_down": "j,down",
+        "list.cursor_up": "k,up",
+        "list.detail": "o,enter,d",
+        "list.owner_plus": "plus",
+        "list.page_down": "right_square_bracket,pagedown",
+        "list.page_up": "left_square_bracket,pageup",
+        "list.comment": "a",  # reply dialog
+        "list.add_reviewer": "c",
+        "list.submit": "S",
+        "list.pin": "s",  # star
+        "list.refresh": "R,ctrl+r",
+        "list.rebase": "ctrl+b",
+        "list.toggle_attention": "T,exclamation_mark",
+        "list.toggle_select": "x,space",
+        "list.abandon_restore": "X",
+        "list.crash_group": "ctrl+x",
+        "list.jenkins": "i",
+        "diff.reply": "a",
+        "diff.toggle_reviewed": "r",
+        "diff.toggle_sxs": "m",
+        "diff.edit_comment": "M",
+    },
+}
+KEY_PRESET = str(CFG.get("key_preset", "default"))
+KEYMAP = {
+    **KEY_PRESETS.get(KEY_PRESET, {}),
+    **{str(k): str(v) for k, v in CFG.get("keys", {}).items()},
+}
 
 
 def remap_keys(bindings: list, scope: str = "") -> list:
@@ -4524,6 +4578,8 @@ class ChangeTable(DataTable):
     BINDINGS = remap_keys(
         scope="list",
         bindings=[
+            Binding("down", "cursor_down", "Down", show=False),
+            Binding("up", "cursor_up", "Up", show=False),
             Binding("space", "toggle_select", "Select"),
             Binding("shift+space", "select_range", "Select to here", show=False),
             Binding("U", "clear_select", "Unselect all", show=False),
@@ -7493,10 +7549,14 @@ _KEYNAMES = {
     "tab": "Tab",
     "right_square_bracket": "]",
     "left_square_bracket": "[",
+    "right_curly_bracket": "}",
+    "left_curly_bracket": "{",
 }
 
 
 def _pretty_key(key: str) -> str:
+    if "," in key:
+        return " ".join(_pretty_key(k) for k in key.split(","))
     parts = key.split("+")
     if parts[0] in ("ctrl", "shift") or len(parts) > 1:
         mods, base = parts[:-1], parts[-1]
@@ -7529,7 +7589,7 @@ class HelpScreen(ModalScreen):
         sections = [
             ("Change list", list(type(self.app).BINDINGS) + list(ChangeTable.BINDINGS)),
             ("Diff view", DiffScreen.BINDINGS),
-            ("Change log (h)", HistoryScreen.BINDINGS),
+            ("Change log", HistoryScreen.BINDINGS),
         ]
         parts: list = []
         for title, bindings in sections:

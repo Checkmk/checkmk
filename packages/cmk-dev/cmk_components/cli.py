@@ -440,7 +440,7 @@ async def _fn_owners_for(
             f"Not a valid path in {cli_args.project_name} @ {cli_args.branch}: {' '.join(missing_paths)}"
         )
 
-    await owners_client._ensure_all_entries_loaded()  # noqa: SLF001
+    await owners_client.ownership._ensure_all_entries_loaded()  # noqa: SLF001
     owners_dict = {
         path: {
             "entry": entry,
@@ -449,7 +449,7 @@ async def _fn_owners_for(
             "owners": owners,
         }
         for path in cli_args.entities
-        for entry, components, owners in (owners_client._query(path),)  # noqa: SLF001
+        for entry, components, owners in (owners_client.ownership._query(path),)  # noqa: SLF001
     }
     status.stop()
 
@@ -458,7 +458,7 @@ async def _fn_owners_for(
         return
 
     for path in cli_args.entities:
-        _entry, components, owners = owners_client._query(path)  # noqa: SLF001
+        _entry, components, owners = owners_client.ownership._query(path)  # noqa: SLF001
         if not (component_id := components[0] if components else None):
             rich_print(f"* [{STYLE_PATH}]{path}[/]: [red]No component found[/]")
             continue
@@ -556,10 +556,10 @@ async def _fn_validate_config(
 
     status.update("load ownership and component data..")
     await owners_client.initialize_data(cache_mode="never")
-    issues: list[str] = list(await owners_client._ensure_all_entries_loaded())  # noqa: SLF001
+    issues: list[str] = list(await owners_client.ownership._ensure_all_entries_loaded())  # noqa: SLF001
 
     status.update("check OWNERS files consistency..")
-    for per_file_path, entries in owners_client._entries.items():  # noqa: SLF001
+    for per_file_path, entries in owners_client.ownership._entries.items():  # noqa: SLF001
         for pattern, entry in entries.items():
             if not entry.noparent:
                 issues.append(f"Entry {per_file_path}:{pattern} should have noparent set by now")
@@ -581,7 +581,7 @@ async def _fn_validate_config(
         plugin_response = await owners_client.owners_for(composite_path or "/")
         plugin_mails = sorted({a.email for a in plugin_response if a.email})
 
-        _entry, components, mails = owners_client._query(composite_path)  # noqa: SLF001
+        _entry, components, mails = owners_client.ownership._query(composite_path)  # noqa: SLF001
 
         log().info(f"{composite_path} {components} {len(list(mails))}")
 
@@ -608,7 +608,7 @@ async def _fn_check_plausibility(
 
     status.start()
 
-    await owners_client._ensure_all_entries_loaded()  # noqa: SLF001
+    await owners_client.ownership._ensure_all_entries_loaded()  # noqa: SLF001
     all_files = set(map(Path, await owners_client.all_remote_files()))
     sorted_file_strs = sorted(f"/{f.as_posix().lstrip('/')}" for f in all_files)
     all_paths = set(map(Path, await owners_client.all_remote_paths()))
@@ -649,7 +649,7 @@ async def _fn_check_plausibility(
         # print({f for f in all_files if f.is_relative_to(dir_path)})
         # assert file_count == (other_len:=len({f for f in all_files if f.is_relative_to(dir_path)})), f"{dir_path_str} {file_count} {other_len}"
 
-        entry, components, raw_owners_mails = owners_client._query(dir_path_str)  # noqa: SLF001
+        entry, components, raw_owners_mails = owners_client.ownership._query(dir_path_str)  # noqa: SLF001
 
         # double check this: prune if the last entry already covered this one
         if last_dir and dir_path.is_relative_to(last_dir[0]) and entry == last_dir[1]:
@@ -885,7 +885,7 @@ async def _fn_tui(  # noqa: C901 - too complex
                 log().info("query components to populate tree with")
                 self.input.placeholder = "Initialize component and ownership data.."
                 await owners_client.initialize_data(cache_mode=cli_args.cache_mode)
-                await owners_client._ensure_all_entries_loaded()  # noqa: SLF001
+                await owners_client.ownership._ensure_all_entries_loaded()  # noqa: SLF001
                 self.populate_responsibilities()
                 self.populate_auto_completion_dict()
                 self.component_tree_node.remove_children()

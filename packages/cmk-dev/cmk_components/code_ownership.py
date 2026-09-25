@@ -6,12 +6,14 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 """
 
+import asyncio
 import logging
 import re
+import subprocess
 import tomllib
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, MutableMapping, Sequence
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, Json, model_validator
@@ -107,6 +109,58 @@ class RepoSource(Protocol):
     async def list_owners_files(self) -> Sequence[PurePosixPath]: ...
 
     async def file_content(self, file_path: PurePosixPath) -> str: ...
+
+
+class LocalRepo:
+    """A repository checkout as it is on disk, including untracked and uncommitted files
+
+    Files ignored by git are left out, and so are the files of submodules.
+    """
+
+    def __init__(self, root: Path) -> None:
+        """Files are read from the checkout at @root, which must be its toplevel"""
+        self._root = root.resolve()
+        # Below the toplevel, git lists paths relative to @root while OWNERS files reference paths
+        # relative to the toplevel.
+        toplevel = subprocess.run(
+            ("git", "rev-parse", "--show-toplevel"),  # noqa: S607 - git from PATH, like below
+            cwd=self._root,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.rstrip("\n")
+        if Path(toplevel) != self._root:
+            raise ValueError(f"Not the toplevel of a git checkout: {root}")
+
+    async def list_files(self) -> Sequence[PurePosixPath]:
+        command = ("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        process = await asyncio.create_subprocess_exec(
+            *command,
+            cwd=self._root,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, stderr = await process.communicate()
+        if process.returncode:
+            raise subprocess.CalledProcessError(process.returncode, command, stdout, stderr)
+        # git also lists deleted files, submodules and nested repositories, and does not know
+        # whether a symlink points to a directory.
+        return sorted(
+            PurePosixPath(name)
+            for name in stdout.decode().split("\0")
+            if name and (self._root / name).is_file()
+        )
+
+    async def list_owners_files(self) -> Sequence[PurePosixPath]:
+        return [path for path in await self.list_files() if path.name == "OWNERS"]
+
+    async def file_content(self, file_path: PurePosixPath) -> str:
+        # A file outside the checkout is not part of the repository
+        if not (path := (self._root / file_path).resolve()).is_relative_to(self._root):
+            raise FileNotFoundError(file_path)
+        return path.read_text(encoding="utf-8")
 
 
 # Keys of lookups by directory: hashing a tuple is much faster than hashing a new PurePosixPath

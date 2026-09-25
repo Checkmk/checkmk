@@ -313,19 +313,28 @@ class Component(GerritBase):
 
 
 class GerritClient:
-    def __init__(self, url: str, username: str, password: str) -> None:
-        """Initializes a GerritClient with given credentials"""
+    def __init__(
+        self,
+        url: str,
+        username: str,
+        password: str,
+        *,
+        trace_configs: None | Sequence[aiohttp.TraceConfig] = None,
+    ) -> None:
+        """Initializes a GerritClient with given credentials. @trace_configs see every
+        request the session makes (e.g. a caller's request log)."""
         self.url = url
         self._base = url.rstrip("/") + "/"  # with the slash urljoin keeps a base path
         self._username = username
         self._auth = aiohttp.BasicAuth(self._username, password)
+        self._trace_configs = list(trace_configs or ())
         self._session: None | aiohttp.ClientSession = None
         self._accounts: MutableMapping[int, GerritAccount] = {}
         self._cached_file_contents: MutableMapping[tuple[str, str, str], str] = {}
 
     async def __aenter__(self) -> "GerritClient":
         """Creates a Gerrit session context"""
-        self._session = aiohttp.ClientSession(auth=self._auth)
+        self._session = aiohttp.ClientSession(auth=self._auth, trace_configs=self._trace_configs)
         return self
 
     async def __aexit__(self, *args: object) -> None:

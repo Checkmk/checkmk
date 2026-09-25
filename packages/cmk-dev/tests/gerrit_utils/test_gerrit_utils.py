@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -258,3 +259,31 @@ def test_ssh_query_does_not_hand_ssh_the_terminal(
             return len(await ssh_query(REMOTE, "change:1"))
 
     assert asyncio.run(bounded()) == 1
+
+
+def test_trace_configs_see_every_request() -> None:
+    """A caller's request log hears about each request, including library-made ones."""
+    heard: list[tuple[str, int]] = []
+
+    async def on_end(_session: object, _ctx: object, params: aiohttp.TraceRequestEndParams) -> None:
+        heard.append((params.method, params.response.status))
+
+    trace = aiohttp.TraceConfig()
+    trace.on_request_end.append(on_end)
+
+    async def handle(_request: web.Request) -> web.Response:
+        return web.Response(text=")]}'\n" + json.dumps({"code_owners": []}))
+
+    async def scenario() -> None:
+        app = web.Application()
+        app.router.add_route("*", "/{tail:.*}", handle)
+        async with (
+            TestServer(app) as server,
+            GerritClient(str(server.make_url("/")), "me", "token", trace_configs=[trace]) as client,
+        ):
+            await client.get("a/accounts/self")
+            for path in ("a", "b"):
+                await client.code_owners(path, project="p", branch="master", change=1)
+
+    asyncio.run(scenario())
+    assert heard == [("GET", 200)] * 3

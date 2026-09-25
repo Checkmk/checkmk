@@ -68,14 +68,14 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 
 **Engineering**
 
-- One file, PEP 723, runs under uv or `uvx --from cmk-werk-zeug cmk-up`; imports nothing from the checkout, so it is not branch specific; installed versions only.
+- One module of the `cmk-werk-zeug` package, run as `cmk-up` or `uvx --from cmk-werk-zeug cmk-up`; imports nothing from the checkout, so it is not branch specific; installed versions only.
 - The same playbook ran unchanged on 2.4.0 cee and 3.0.0 pro.
 - Identity anchors: the `/cmk-up` folder and the `cmk-up:` rule markers are how re-runs find their own objects.
 
 ## Quick start
 
 **Needs:** a Debian-based Linux with `apt-get`, `dpkg`, `getent`; `sudo` (a password is
-asked once); `uv`. uv brings Python 3.11 or newer and the dependencies
+asked once); `uv`. uv brings Python 3.12 or newer and the dependencies
 (`cmk-dev-site`, `pyyaml`, `requests`, `rich`, `textual`). `omd` is optional:
 the first install brings it. Sites are reached at
 `http://localhost/<site>/check_mk/api/1.0/`.
@@ -84,7 +84,7 @@ the first install brings it. Sites are reached at
 
 ```
 uvx --from "cmk-werk-zeug>=0.4.3" cmk-up scenario.yaml   # installed
-./cwz/cmk_up.py scenario.yaml                             # the module itself, via uv run --script
+uv run cmk-up scenario.yaml                               # from a cmk-werk-zeug checkout
 ./scenario.yaml                                           # playbooks from --init/--enroll are executable
 ```
 
@@ -113,7 +113,7 @@ cmk-up 01-minimal                    # a shipped example, by name
    BI, activate, verify, actions.
 6. The outcome box (URL and credentials), then the final pause.
 7. Undo, unless `--keep`.
-8. `ls /omd/versions /omd/sites`: what is left on this machine.
+8. What is left on this machine: the entries of `/omd/versions` and `/omd/sites`.
 
 ## The playbook
 
@@ -277,7 +277,8 @@ has flapping or cached services). Above 50 inline hosts a warning suggests
 `dump`. `dump` stages an executable file at `var/check_mk/dumps/<host>` and
 uses one folder-level rule; it needs sudo. `custom_check` writes one
 `custom_checks` rule per service and refuses dumps, walks, state `P` and
-`cached`. Passive services are always custom checks, whatever the transport.
+`cached`. Passive services are always custom checks, whatever the transport, and
+without a command line: that is what makes the core treat them as passive.
 
 **Cached, two forms.** `cached: 300` is the section header
 `<<<local:sep(0):cached(start,300)>>>`: the core sees `cached_at`, and because
@@ -393,6 +394,10 @@ The error under `fail` names the value and the layer that set it.
 |---|---|
 | `playbook` | the YAML file, or the name of a shipped example (`01-minimal`, a unique prefix like `01` does); optional with `--enroll`, `--init` and `--rm` |
 | `--only-site SITE` | apply this site only; repeatable |
+| `--only-host HOST` | apply this host only, the site's other settings still apply; repeatable |
+| `--skip FEATURE` | leave out one kind of thing: `agent`, `bi`, `contact_groups`, `dumps`, `global_settings`, `remotes`, `roles`, `rules`, `shadow`, `users`, `walks`; repeatable, each is reported as skipped |
+| `--protect SITE` | never stop, remove or re-version this site - not by the undo, not by `--rm`; repeatable |
+| `--log-file FILE` | append every line with the wall-clock time, debug lines and request timings included |
 | `--phase NAME` | run this phase only; repeatable |
 | `--list-phases` | print `name<TAB>sites<TAB>description` and exit; needs no omd |
 | `--on-conflict {fail,overwrite,skip}` | overrides the playbook |
@@ -421,6 +426,9 @@ Switches, each with a `--no-` form (`--keep` / `--no-keep`):
 | `--discovery` | on | discover services on hosts with agent data |
 | `--purge` | off | delete the playbook's host folders before applying (never the root folder) |
 | `--logs` | off | plain mode: tail the sites' logs into the output |
+| `--privileged` | on | do what needs root; `--no-privileged` skips installs, site creation, remotes, dumps, walks, shadow hosts, global settings and agents, and reports each as skipped |
+| `--foreign-changes` | on | activate other users' pending changes too; without it such an activation is refused |
+| `--restore-moves` | off | move pre-existing hosts that `overwrite` put into another folder back at the end |
 | `--alert` | on | terminal bell and desktop notification (`notify-send`) whenever the run waits for you: a pause, the sudo password, the end |
 | `--verbose`, `-v` | off | log every request |
 
@@ -428,7 +436,7 @@ Switches, each with a `--no-` form (`--keep` / `--no-keep`):
 `--enroll`. `--list-phases`, `--enroll`, `--init` and a `--rm` without a
 playbook are always plain. Without a terminal the UI is skipped with a warning.
 
-**Config file.** `~/.config/cmk-up.toml` is a flat table of the ten
+**Config file.** `~/.config/cmk-up.toml` is a flat table of the thirteen
 switches (as booleans) plus `user`, `secret`, `on_conflict`, `dump_root` and
 `editor` (config file only: the command the playbook link starts, see The UI).
 Unknown keys are errors. A missing default file is ignored; a missing
@@ -551,6 +559,15 @@ used for `sudo -S -p '' -v` only and refreshed every 240 s; commands run with
 `sudo -n`. It is asked for before every privileged step, on cmk-up's own
 screen, so no child process ever prompts behind the UI. In plain mode sudo
 prompts itself and is kept alive the same way. A dry run asks for no sudo.
+
+**Without a terminal** (cron, CI, another program driving cmk-up): with
+`SUDO_ASKPASS` set, sudo runs as `sudo -A` and asks that helper, which prints
+the password. Without it, a live timestamp or a NOPASSWD rule is used if there
+is one; otherwise the first privileged step stops the run with that hint,
+instead of letting a child fail on a missing terminal. `--no-privileged` avoids
+root altogether: what needs it is left out and reported as skipped.
+cmk-dev-site's own sudo calls inherit `SUDO_ASKPASS`; whether they use it
+without `-A` is up to sudo.
 
 **Site windows.** Once a site answers, its tab appears, with the site's URL as
 a link above the buttons; when the site's setup is complete, the tab comes to
@@ -703,10 +720,11 @@ repository.
   reads services back with one livestatus query per site.
 - **Files through one sudo call.** Dumps, walks, `global.mk` and the shadow
   file are collected and written in one `sudo su - <site> -c "bash -s"` with
-  base64 content on stdin; `global.mk` is read with a missing-file sentinel so
+  base64 content on stdin; `global.mk` is parsed as the `key = literal` lines
+  Checkmk writes (never executed), and read with a missing-file sentinel so
   a sudo failure can never truncate it.
 - **Backends as child processes.** cmk-dev-install and cmk-dev-site run in
-  children through `run_logged`, their output streamed and stripped of control
+  children through `Log.run`, their output streamed and stripped of control
   codes; `\r`-updated progress becomes one status line or a bar. The tool
   imports cmk-dev-site's private module on purpose (there is no public API).
 - **Identity anchors.** Hosts live in the playbook's folder (default
@@ -737,7 +755,7 @@ repository.
   `multisite.d` settings.
 - Open in `ideas.md`: fix permissions using ACL where possible; Assertions
   (per phase); "fix: --verify"; "fix: auto-discovery"; add version to shebang
-  (the shebang pins `>=0.4.2`, nothing more).
+  (the shebang pins `>=0.4.3`, nothing more).
 - Roadmap from the assessment against "automated site-provisioning
   playbooks": A dependencies outside the site (OpenLDAP, a mail sink, Samba AD
   in podman); C `vars:` / `--var`, `include:`, `extends:`, `--diff`; D full
@@ -756,13 +774,12 @@ repository.
   reads. A replay turns them into custom checks.
 - Playbooks written before 2026-09-24 carry a `cmk-check-up` shebang. Fix the
   first line by hand.
-- The copy in `cmk-werk-zeug` is synced by hand. The uvx shebang (`cmk-werk-zeug>=0.4.2`) needs a release that ships the `cmk-up` command.
 
 ## Development
 
-- One file, `cmk_up.py`, about 7400 lines, PEP 723 header, run with
-  `uv run --script`. No optional or lazy imports. Line width 100. Outside
-  Bazel: no `bazel run //:format` here.
+- One file, `cwz/cmk_up.py`, about 7400 lines, run with `uv run cmk-up` from
+  this checkout. No optional or lazy imports. Line width 100. Checked by
+  `ci/run-change-validation.sh` (ruff, mypy, yamllint, tests), like CI does.
 - Conventions: never rename the identity anchors; playbook keys use
   underscores; version keys are quoted; the term is "phases", not "stages";
   mode switches (`--dry-run`, `--verify-only`, `--all`, `--list-phases`) have

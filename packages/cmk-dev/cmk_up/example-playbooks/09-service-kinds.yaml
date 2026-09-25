@@ -1,4 +1,7 @@
-#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.4" cmk-up
+#
+# hint: to run the development version, change the shebang to
+#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
 #
 # the service kinds the other examples leave out: custom checks as the transport, a state
 # derived from perfdata levels, a passive check with freshness, a rule with conditions, and a

@@ -40,6 +40,7 @@ phases:
     actions: [bi_state]
     sites:
       v300:
+        hosts: {}          # declared, so no default host (and no agent) comes along
         bi_config:
           rules:
             host:

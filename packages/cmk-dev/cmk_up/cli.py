@@ -1,16 +1,6 @@
 #!/usr/bin/env python3
 
-"""cmk-up - apply a Checkmk playbook to local OMD sites; see readme-cmk-up.md.
-
-"cmk-up" is not only the tool name but the on-site identifier: the
-"/cmk-up" folder and the "cmk-up:<host>:<kind>" rule markers are persisted
-state. Renaming the file must never rename those, or previously applied
-playbooks lose their anchors and the next run duplicates every rule.
-
-Renamed from check-up on 2026-09-24 without compatibility: a site set up by
-check-up is a stranger to cmk-up - its rules carry the old marker, are not
-found, and `overwrite` would duplicate them.
-"""
+"""cmk-up - setup a Checkmk environment from a playbook"""
 
 from __future__ import annotations
 
@@ -18,6 +8,7 @@ import argparse
 import ast
 import builtins
 import codecs
+import grp
 import importlib.metadata
 import io
 import ipaddress
@@ -25,6 +16,7 @@ import itertools
 import json
 import math
 import os
+import pwd
 import queue
 import random
 import re
@@ -48,19 +40,35 @@ from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
+from http import HTTPStatus
 from pathlib import Path
-from typing import Any, Final
+from typing import (
+    IO,
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Final,
+    Literal,
+    NamedTuple,
+    NoReturn,
+    Protocol,
+    TypedDict,
+    Unpack,
+    overload,
+    override,
+)
 
-import cmk_dev_site.cmk_dev_install as dev_install  # private API of a tool we do not own
+# a private API of a tool we do not own, and it ships no type information
+import cmk_dev_site.cmk_dev_install as dev_install  # type: ignore[import-untyped]
 import requests
 import yaml
-from rich.console import Console
+from rich.console import Console, RenderableType
 from rich.markup import escape
 from rich.panel import Panel
 from rich.text import Text
 from textual import on
 from textual.app import App, ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen
@@ -78,7 +86,11 @@ from textual.widgets import (
     TabPane,
     Tree,
 )
-from textual.widgets.tree import TreeNode
+
+if TYPE_CHECKING:
+    from types import TracebackType
+
+    from textual.widgets.tree import TreeNode
 
 EXIT_OK = 0
 EXIT_PLAYBOOK = 1
@@ -127,6 +139,20 @@ BOOL_FLAGS: dict[str, tuple[bool, str]] = {
     "activate": (True, "activate changes; without it discovery and verification are skipped too"),
     "discovery": (True, "discover services on the hosts that carry agent data"),
     "purge": (False, "delete the folders this playbook's hosts live in before applying"),
+    "privileged": (
+        True,
+        "do what needs root (installs, site creation, dumps, walks, shadow hosts, global "
+        "settings, agents); --no-privileged skips all of it and reports it as skipped",
+    ),
+    "foreign_changes": (
+        True,
+        "activate other users' pending changes along with this run's own; without it an "
+        "activation that would include them is refused",
+    ),
+    "restore_moves": (
+        False,
+        "move hosts that existed before and that overwrite put into another folder back at the end",
+    ),
     "logs": (
         False,
         "plain mode: tail every site's web, apache and core logs into the output "
@@ -151,15 +177,27 @@ NO_BUILTIN = {"on_conflict", "dump_root", "editor"}  # None here means "work it 
 # what the config file contributes to a playbook's `defaults:` - a layer below
 # the playbook, not a command-line override (prompt 41)
 CONFIG_DEFAULTS: dict[str, Any] = {}
+
+
 # the zeug_cmk checkout a bare `agent_dump:`/`snmp_walk:` name is looked up in;
 # None: found from use-dump or from the directory tree (see zeug_root)
-DUMP_ROOT: Path | None = None
-ALERTS = True  # --alert: bell and desktop notification whenever the run waits for a human
+@dataclass
+class _Settings:
+    """What the command line and the config file decide for the whole process."""
+
+    dump_root: Path | None = None  # --dump-root / dump_root, see zeug_root()
+    alerts: bool = True  # --alert: bell and desktop notification when the run waits
+    privileged: bool = True  # --no-privileged: nothing that needs root
+    log_file: Path | None = None  # --log-file: every line, debug included, with the time
+    protected: frozenset[str] = frozenset()  # --protect: sites never stopped or removed
 
 
-def alert(what: str, bell: bool = True) -> None:
+SETTINGS = _Settings()
+
+
+def alert(what: str, *, bell: bool = True) -> None:
     """The run waits for a human: say so audibly and on the desktop, unless --no-alert."""
-    if not ALERTS:
+    if not SETTINGS.alerts:
         return
     if bell:
         print("\a", end="", file=sys.stderr, flush=True)
@@ -174,10 +212,11 @@ def alert(what: str, bell: bool = True) -> None:
 
 
 def mmss(seconds: float) -> str:
+    """Seconds as mm:ss."""
     return f"{int(seconds) // 60:02d}:{int(seconds) % 60:02d}"
 
 
-def tree_indent(depth: int, expandable: bool, guide_depth: int) -> int:
+def tree_indent(depth: int, *, expandable: bool, guide_depth: int) -> int:
     """Columns before a Tree node's label: one guide per level above it, and the expand
     toggle only on nodes that have one - a leaf starts where its parent's label starts."""
     return guide_depth * (depth - 1) + (guide_depth if expandable else 0)
@@ -258,6 +297,8 @@ STATES = {
     "3": "3",
 }
 STATE_NAME = {0: "OK", 1: "WARN", 2: "CRIT", 3: "UNKNOWN"}
+CHECK_TYPE_PASSIVE = 1  # livestatus check_type: 0 active, 1 passive, 2 shadow
+CHECK_TYPE_SHADOW = 2
 
 GLOBAL_MK = "etc/check_mk/conf.d/wato/global.mk"
 SHADOW_MK = "etc/check_mk/conf.d/cmk-up-shadow.mk"  # shadow_hosts.update(...), cmcdump's format
@@ -318,6 +359,9 @@ def tool_version() -> str:
     return "local checkout"
 
 
+CONFLICT_PREVIEW = 5  # existing objects named in a conflict error
+
+
 def conflict_hint(spec: SiteSpec, what: str) -> str:
     """Why this run refuses, and which of the four layers decided it."""
     return (
@@ -343,12 +387,33 @@ def clean_line(raw: str) -> Text:
     return Text(parsed.plain.replace("\x1b", "")) if "\x1b" in parsed.plain else parsed
 
 
-class PlainUI:
+class UI(Protocol):
+    """Where a run shows itself: the console (PlainUI) or the Textual app (TextualUI)."""
+
+    keeps_debug: ClassVar[bool]  # debug lines are kept for a later toggle, not dropped
+    tail_logs: bool = False  # --logs: site logs into the output (the console only)
+
+    def write(self, text: RenderableType, *, debug: bool = False) -> None: ...
+    def status(self, msg: str, *, live: bool = True) -> None: ...
+    def stop_status(self) -> None: ...
+    def row(self, row: Row) -> None: ...
+    def planned(self, items: list[tuple[tuple[str, ...], int]]) -> None: ...
+    def pause(self, stage: str, then: str, *, final: bool = False) -> None: ...
+    def sudo_password(self, attempt: int) -> str | None: ...
+    def abort_requested(self) -> bool: ...
+    def site_up(self, site: str, version: str, url: str, log: Log) -> None: ...
+    def site_down(self, site: str) -> None: ...
+    def site_ready(self, site: str) -> None: ...
+    def stop_tails(self) -> None: ...
+
+
+class PlainUI(UI):
     """The console: rich text on stderr, a spinner on a terminal, input() for pauses."""
 
-    keeps_debug = False
+    keeps_debug: ClassVar[bool] = False
 
-    def __init__(self, color: bool | None = None) -> None:
+    def __init__(self, *, color: bool | None = None) -> None:
+        """`color` forces colour on or off; None lets rich decide from the terminal."""
         self.console = Console(
             stderr=True,
             force_terminal=color,
@@ -360,10 +425,12 @@ class PlainUI:
         self._status: Any = None
         self._tails: dict[str, Tail] = {}
 
-    def write(self, text: Text, debug: bool = False) -> None:
+    @override
+    def write(self, text: RenderableType, *, debug: bool = False) -> None:
         self.console.print(text)
 
-    def status(self, msg: str, live: bool = True) -> None:
+    @override
+    def status(self, msg: str, *, live: bool = True) -> None:
         # a spinner is a live display: it repaints over whatever a child of
         # ours writes to the terminal, a sudo password prompt included
         if not live or not self.console.is_terminal:
@@ -375,18 +442,22 @@ class PlainUI:
         else:
             self._status.update(Text(msg))
 
+    @override
     def stop_status(self) -> None:
         if self._status is not None:
             self._status.stop()
             self._status = None
 
+    @override
     def row(self, row: Row) -> None:
         pass
 
+    @override
     def planned(self, items: list[tuple[tuple[str, ...], int]]) -> None:
         pass  # the console reports what happened, not what is about to
 
-    def pause(self, stage: str, then: str, final: bool = False) -> None:
+    @override
+    def pause(self, stage: str, then: str, *, final: bool = False) -> None:
         if not sys.stdin.isatty():
             return  # nobody there to press Enter
         self.stop_status()
@@ -394,14 +465,17 @@ class PlainUI:
         alert(f"{stage} done - Enter to {then}")
         input(f"   {stage} done - Enter to {then}, Ctrl-C to abort ")
 
+    @override
     def sudo_password(self, attempt: int) -> str | None:
         return None  # sudo asks on the terminal itself
 
+    @override
     def abort_requested(self) -> bool:
         return False
 
     tail_logs = False  # --logs; the console has no window, so the lines join the output
 
+    @override
     def site_up(self, site: str, version: str, url: str, log: Log) -> None:
         if not self.tail_logs or site in self._tails:
             return
@@ -410,13 +484,16 @@ class PlainUI:
             site, log.sudo.prefix(), lambda source, line: log.proc(f"{site} {source}", line)
         )
 
+    @override
     def site_down(self, site: str) -> None:
         if tail := self._tails.pop(site, None):
             tail.stop()
 
+    @override
     def site_ready(self, site: str) -> None:
         pass  # the outcome box says where to go
 
+    @override
     def stop_tails(self) -> None:
         for site in list(self._tails):
             self.site_down(site)
@@ -434,8 +511,10 @@ class Sudo:
     KEEPALIVE = 240
 
     def __init__(self) -> None:
+        """Nothing primed yet: the first privileged step asks."""
         self.password: str | None = None
         self.primed = False
+        self.askpass = False  # primed through SUDO_ASKPASS: every call may ask the helper
         self._stop = threading.Event()
 
     def prime(self, log: Log) -> None:
@@ -444,8 +523,12 @@ class Sudo:
         Called before every privileged step: a child that prompts does it over
         whatever is on screen, and the run just looks stuck.
         """
+        if not SETTINGS.privileged:
+            raise CmkUpError("--no-privileged: this step needs root - it should have been skipped")
         if self.primed:
             self._refresh(log)
+            return
+        if self._prime_detached(log):
             return
         for attempt in range(3):
             password = log.ui.sudo_password(attempt)
@@ -454,7 +537,8 @@ class Sudo:
                 log.debug("root access needed - sudo may ask for your password")
                 alert("sudo needs your password")
                 flush_input()
-                subprocess.run(["sudo", "-v"], check=False)
+                if subprocess.run(["sudo", "-v"], check=False).returncode != 0:
+                    raise CmkUpError("sudo: no valid password")
                 self.primed = True
                 # asked once, at the start: without this the timestamp expires
                 # mid-run and a child asks again behind whatever is on screen
@@ -465,8 +549,31 @@ class Sudo:
                 self.primed = True
                 threading.Thread(target=self._keepalive, daemon=True).start()
                 return
-            log.warn("sudo did not accept the password")
+            log.warning("sudo did not accept the password")
         raise CmkUpError("sudo: no valid password after 3 attempts")
+
+    def _prime_detached(self, log: Log) -> bool:
+        """No terminal to ask on: SUDO_ASKPASS, or a timestamp/NOPASSWD rule, or a clear no.
+
+        True when primed this way; False when there is a terminal and the usual
+        asking applies.
+        """
+        if os.environ.get("SUDO_ASKPASS"):
+            if subprocess.run(["sudo", "-A", "-v"], check=False).returncode != 0:
+                raise CmkUpError("sudo: the SUDO_ASKPASS helper did not produce a valid password")
+            self.askpass = self.primed = True
+            log.debug("sudo primed through SUDO_ASKPASS")
+            threading.Thread(target=self._keepalive, daemon=True).start()
+            return True
+        if sys.stdin.isatty() or not isinstance(log.ui, PlainUI):
+            return False
+        if subprocess.run(["sudo", "-n", "-v"], capture_output=True, check=False).returncode == 0:
+            self.primed = True  # a live timestamp or a NOPASSWD rule
+            return True
+        raise CmkUpError(
+            "root is needed and there is no terminal to ask for the password - set "
+            "SUDO_ASKPASS to a helper that prints it, or run with --no-privileged"
+        )
 
     def _refresh(self, log: Log) -> None:
         """Make the timestamp fresh again, asking on a clear screen if need be."""
@@ -477,7 +584,7 @@ class Sudo:
         if not stale:
             return
         log.stop_status()
-        log.warn("sudo wants your password again")
+        log.warning("sudo wants your password again")
         alert("sudo wants your password again")
         flush_input()
         subprocess.run(["sudo", "-v"], check=False)
@@ -504,6 +611,8 @@ class Sudo:
         self._stop.set()
 
     def prefix(self) -> list[str]:
+        if self.askpass:
+            return ["sudo", "-A"]
         return ["sudo", "-n"] if self.password else ["sudo"]
 
 
@@ -515,7 +624,7 @@ class Log:
     magenta (their stderr, marked '!').
     """
 
-    STYLES = {
+    STYLES: ClassVar[dict[str, str]] = {
         "err": "red",
         "warn": "yellow",
         "ok": "green",
@@ -525,9 +634,12 @@ class Log:
         "errout": "magenta",
     }
 
-    def __init__(self, verbose: bool = False, color: bool | None = None, ui: Any = None) -> None:
+    def __init__(
+        self, *, verbose: bool = False, color: bool | None = None, ui: UI | None = None
+    ) -> None:
+        """`verbose` shows the debug lines; `ui` is where it all goes, the console by default."""
         self.verbose = verbose
-        self.ui = ui if ui is not None else PlainUI(color)
+        self.ui: UI = ui if ui is not None else PlainUI(color=color)
         self.sudo = Sudo()
         self.started = time.time()
         # site -> sudoers drop-in this run installed for cmk-dev-deploy (see deploy_setup)
@@ -538,14 +650,25 @@ class Log:
         self._status_since = time.time()
         self._tick_stop = threading.Event()
         self._ticker: threading.Thread | None = None
+        self._file = SETTINGS.log_file.open("a", encoding="utf-8") if SETTINGS.log_file else None
 
-    def _stamp(self) -> Text:
+    def to_file(self, text: str) -> None:
+        """One line into --log-file, with the wall-clock time; a no-op without one."""
+        if self._file is not None:
+            now = time.strftime("%H:%M:%S") + f".{int(time.time() * 1000) % 1000:03d}"
+            self._file.write(f"{now} {text}\n")
+            self._file.flush()
+
+    def stamp(self) -> Text:
         """How long the run has been going, in front of every line it writes."""
         elapsed = int(time.time() - self.started)
         return Text(f"{elapsed // 60:02d}:{elapsed % 60:02d} ", style="dim")
 
-    def _emit(self, style: str, prefix: str, msg: str, debug: bool = False) -> None:
-        self.ui.write(self._stamp() + Text(prefix + msg, style=self.STYLES.get(style, "")), debug)
+    def _emit(self, style: str, prefix: str, msg: str, *, debug: bool = False) -> None:
+        self.to_file(prefix + msg)
+        self.ui.write(
+            self.stamp() + Text(prefix + msg, style=self.STYLES.get(style, "")), debug=debug
+        )
 
     def head(self, msg: str) -> None:
         self.ui.write(Text(""))  # the blank line goes before the stamp, not after it
@@ -557,7 +680,7 @@ class Log:
     def good(self, msg: str) -> None:
         self._emit("ok", "   ", msg)
 
-    def warn(self, msg: str) -> None:
+    def warning(self, msg: str) -> None:
         self._emit("warn", " ! ", msg)
 
     def error(self, msg: str) -> None:
@@ -565,19 +688,22 @@ class Log:
 
     def debug(self, msg: str) -> None:
         # the TUI keeps debug lines and shows them once 'd' is pressed
-        if self.verbose or self.ui.keeps_debug:
+        if not (self.verbose or self.ui.keeps_debug):
+            self.to_file("   . " + msg)  # the file always has them
+        else:
             self._emit("dim", "   . ", msg, debug=True)
 
     def dry(self, msg: str) -> None:
         self._emit("dim", "  ~ ", msg)
 
-    def proc(self, name: str, line: str, stderr: bool = False) -> None:
+    def proc(self, name: str, line: str, *, stderr: bool = False) -> None:
         """One line of an invoked process' output, stripped of its control codes."""
         style = self.STYLES["errout" if stderr else "out"]
         prefix = f"   {name}{'!' if stderr else '>'} "
-        self.ui.write(self._stamp() + Text(prefix, style=style) + clean_line(line))
+        self.to_file(prefix + clean_line(line).plain)
+        self.ui.write(self.stamp() + Text(prefix, style=style) + clean_line(line))
 
-    def status(self, msg: str, live: bool = True) -> None:
+    def status(self, msg: str, *, live: bool = True) -> None:
         """What is being done right now; also the checkpoint where an abort lands.
 
         `live` is false while a child process runs: the console must not hold
@@ -589,13 +715,13 @@ class Log:
         self._status_since = time.time()
         if live:
             self._start_ticker()
-        self.ui.status(msg, live)
+        self.ui.status(msg, live=live)
 
     def progress(self, msg: str) -> None:
         """A child's transient line, from its pump thread: the status, no abort check."""
         self._status_msg = msg
         self._status_since = time.time()
-        self.ui.status(msg, True)
+        self.ui.status(msg, live=True)
 
     def _start_ticker(self) -> None:
         if self._ticker is None or not self._ticker.is_alive():
@@ -615,7 +741,7 @@ class Log:
             waited = int(time.time() - self._status_since)
             if (msg := self._status_msg) and waited >= STATUS_TICK_AFTER:
                 with suppress(Exception):  # a repaint must never break a run
-                    self.ui.status(f"{msg} ({waited}s)", True)
+                    self.ui.status(f"{msg} ({waited}s)", live=True)
 
     def stop_status(self) -> None:
         """Before reading from the terminal or writing to stdout."""
@@ -630,13 +756,61 @@ class Log:
         """What the run is about to do, for a UI that can show it up front."""
         self.ui.planned(items)
 
-    def box(self, renderable: Any) -> None:
+    def run(
+        self,
+        cmd: list[str],
+        name: str,
+        what: str,
+        *,
+        feed: str | None = None,
+        sink: Callable[[str, bool], None] | None = None,
+    ) -> str:
+        r"""Run cmd and stream its stdout (cyan) and stderr (magenta) into the log.
+
+        Nothing a child says is swallowed. The spinner stays up: callers prime
+        sudo first, so a child no longer asks anything of its own accord - and
+        `live=False` is there for the moments we do the asking ourselves.
+
+        A fragment around a carriage return is a progress update repainting one
+        line, not a line of its own: it moves the status and stays out of the
+        log. It is shown the moment it is written - cmk-dev-install puts the \r
+        in front of its step name and only ends the line when the step is over.
+
+        Returns the stdout; raises CmkUpError when the command fails.
+        """
+        shown = " ".join(shlex.quote(a) if len(a) <= SHOWN_ARG_MAX else "<program>" for a in cmd)
+        self.debug(f"$ {shown}")
+        self.status(what)
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE if feed is not None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        child = _Child(self, name, what, sink)
+        pumps = [
+            threading.Thread(target=_Pipe(child, stderr=False).drain, args=(proc.stdout,)),
+            threading.Thread(target=_Pipe(child, stderr=True).drain, args=(proc.stderr,)),
+        ]
+        for pump in pumps:
+            pump.start()
+        if feed is not None and proc.stdin is not None:
+            proc.stdin.write(feed.encode("utf-8"))
+            proc.stdin.close()
+        rc = proc.wait()
+        for pump in pumps:
+            pump.join()
+        if rc != 0:
+            raise CmkUpError(f"{what} failed (rc={rc})")
+        return "\n".join(child.captured)
+
+    def box(self, renderable: RenderableType) -> None:
         """A rich renderable rather than a line - the outcome panel."""
         self.ui.write(renderable)
 
-    def pause(self, stage: str, then: str, final: bool = False) -> None:
+    def pause(self, stage: str, then: str, *, final: bool = False) -> None:
         self._status_msg = ""  # or the ticker paints the last status over the prompt
-        self.ui.pause(stage, then, final)
+        self.ui.pause(stage, then, final=final)
 
     def site_up(self, site: str, version: str, url: str) -> None:
         """A site answers: whoever shows the run may now show the site."""
@@ -684,99 +858,76 @@ def progress_status(fragment: str) -> str:
     return f"{head}  [{'█' * filled}{'░' * (20 - filled)}]  {pct:3.0f}%  {rest}".rstrip()
 
 
-def run_logged(
-    cmd: list[str],
-    name: str,
-    log: Log,
-    what: str,
-    feed: str | None = None,
-    sink: Callable[[str, bool], None] | None = None,
-) -> str:
-    """Run cmd and stream its stdout (cyan) and stderr (magenta) into the log.
+SHOWN_ARG_MAX = 80  # longer arguments are programs fed to -c: shown as <program>
 
-    Nothing a child says is swallowed. The spinner stays up: callers prime
-    sudo first, so a child no longer asks anything of its own accord - and
-    `live=False` is there for the moments we do the asking ourselves.
 
-    A fragment around a carriage return is a progress update repainting one
-    line, not a line of its own: it moves the status and stays out of the
-    log. It is shown the moment it is written - cmk-dev-install puts the \r
-    in front of its step name and only ends the line when the step is over.
+class _Child:
+    """Where one child's lines go: the log (or a site window), and its captured stdout."""
 
-    Returns the stdout; raises CmkUpError when the command fails.
-    """
-    log.debug("$ " + " ".join(shlex.quote(a) if len(a) <= 80 else "<program>" for a in cmd))
-    log.status(what)
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE if feed is not None else None,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    captured: list[str] = []
+    def __init__(
+        self, log: Log, name: str, what: str, sink: Callable[[str, bool], None] | None
+    ) -> None:
+        """`name` marks its lines, `what` is the status; `sink` replaces the log if given."""
+        self.log, self.name, self.what, self.sink = log, name, what, sink
+        self.captured: list[str] = []
 
-    def pump(stream: Any, stderr: bool) -> None:
-        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-        buf, repainting, shown = "", False, ""
+    def line(self, text: str, *, stderr: bool) -> None:
+        if not stderr and text.startswith(CHILD_DEBUG):
+            self.log.debug(f"{self.name}: {clean_line(text[len(CHILD_DEBUG) :]).plain}")
+            return
+        if not stderr:
+            self.captured.append(text)
+        if self.sink is not None:  # a site window's command, not the run's log
+            self.sink(text, stderr)
+        else:
+            self.log.proc(self.name, text, stderr=stderr)
 
-        def progress(fragment: str) -> None:
-            nonlocal shown
-            if (text := progress_status(fragment)) and text != shown:
-                shown = text
-                log.progress(f"{what}: {text}")
 
-        def line(text: str) -> None:
-            nonlocal shown
-            if shown:  # the repainted line got its newline: the status is ours again
-                shown = ""
-                log.progress(what)
-            if not stderr and text.startswith(CHILD_DEBUG):
-                log.debug(f"{name}: {clean_line(text[len(CHILD_DEBUG) :]).plain}")
-                return
-            if not stderr:
-                captured.append(text)
-            if sink is not None:  # a site window's command, not the run's log
-                sink(text, stderr)
-            else:
-                log.proc(name, text, stderr)
+class _Pipe:
+    """One of a child's two pipes: raw chunks in, lines and progress repaints out."""
 
+    def __init__(self, child: _Child, *, stderr: bool) -> None:
+        """Nothing read yet; `stderr` says which of the two pipes this is."""
+        self.child, self.stderr = child, stderr
+        self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        self.buf, self.repainting, self.shown = "", False, ""
+
+    def drain(self, stream: IO[bytes]) -> None:
         # raw chunks, not lines: a line reader would hold back the one fragment
         # that matters until the child is already done with it
-        while chunk := stream.read1(4096):
-            buf += decoder.decode(chunk)
-            while (brk := _BREAK.search(buf)) is not None:
-                if brk.group() == "\r" and brk.end() == len(buf):
-                    break  # maybe the first half of a \r\n
-                segment, buf = buf[: brk.start()], buf[brk.end() :]
-                if brk.group() == "\r":
-                    progress(segment)
-                    repainting = True
-                else:
-                    line(segment)
-                    repainting = False
-            if repainting and buf.rstrip("\r"):
-                progress(buf.rstrip("\r"))
-        buf += decoder.decode(b"", final=True)
-        if buf.endswith("\r"):
-            progress(buf[:-1])
-        elif buf:
-            line(buf)  # a last line without its newline
+        while chunk := os.read(stream.fileno(), 4096):  # what is there, up to 4 KiB
+            self._feed(self.decoder.decode(chunk))
+        self.buf += self.decoder.decode(b"", final=True)
+        if self.buf.endswith("\r"):
+            self._progress(self.buf[:-1])
+        elif self.buf:
+            self._line(self.buf)  # a last line without its newline
 
-    pumps = [
-        threading.Thread(target=pump, args=(proc.stdout, False)),
-        threading.Thread(target=pump, args=(proc.stderr, True)),
-    ]
-    for pump_thread in pumps:
-        pump_thread.start()
-    if feed is not None and proc.stdin is not None:
-        proc.stdin.write(feed.encode("utf-8"))
-        proc.stdin.close()
-    rc = proc.wait()
-    for pump_thread in pumps:
-        pump_thread.join()
-    if rc != 0:
-        raise CmkUpError(f"{what} failed (rc={rc})")
-    return "\n".join(captured)
+    def _feed(self, text: str) -> None:
+        self.buf += text
+        while (brk := _BREAK.search(self.buf)) is not None:
+            if brk.group() == "\r" and brk.end() == len(self.buf):
+                break  # maybe the first half of a \r\n
+            segment, self.buf = self.buf[: brk.start()], self.buf[brk.end() :]
+            if brk.group() == "\r":
+                self._progress(segment)
+                self.repainting = True
+            else:
+                self._line(segment)
+                self.repainting = False
+        if self.repainting and self.buf.rstrip("\r"):
+            self._progress(self.buf.rstrip("\r"))
+
+    def _progress(self, fragment: str) -> None:
+        if (text := progress_status(fragment)) and text != self.shown:
+            self.shown = text
+            self.child.log.progress(f"{self.child.what}: {text}")
+
+    def _line(self, text: str) -> None:
+        if self.shown:  # the repainted line got its newline: the status is ours again
+            self.shown = ""
+            self.child.log.progress(self.child.what)
+        self.child.line(text, stderr=self.stderr)
 
 
 # --------------------------------------------------------------------------- site windows
@@ -813,6 +964,7 @@ class Tail:
     """
 
     def __init__(self, site: str, prefix: list[str], sink: Sink) -> None:
+        """Start tailing `site`'s logs with the primed sudo `prefix`; lines go to `sink`."""
         self.site = site
         files = [str(OMD_SITES / site / rel) for rel in SITE_LOGS.values()]
         self.proc = subprocess.Popen(
@@ -852,7 +1004,7 @@ class Tail:
 WATCHER_ENDED: Final = "cmk-dev-deploy ended"  # the watcher's last line; resets the buttons
 
 
-def watcher_argv(checkout: Path, site: str, full: bool, watch: bool) -> list[str]:
+def watcher_argv(checkout: Path, site: str, *, full: bool, watch: bool) -> list[str]:
     """The cmk-dev-deploy command line behind the deploy button and its two checkboxes.
 
     `--full` recreates the clone and redeploys everything since the site build;
@@ -879,12 +1031,13 @@ class Watcher:
     """
 
     def __init__(
-        self, checkout: Path, site: str, sink: Sink, full: bool = False, watch: bool = True
+        self, checkout: Path, site: str, sink: Sink, *, full: bool = False, watch: bool = True
     ) -> None:
+        """Start cmk-dev-deploy for `site` from `checkout`; `full` and `watch` are its modifiers."""
         self.site = site
         self.full, self.watch = full, watch
         self.proc = subprocess.Popen(
-            watcher_argv(checkout, site, full, watch),
+            watcher_argv(checkout, site, full=full, watch=watch),
             cwd=checkout,
             env={**os.environ, "PYTHONUNBUFFERED": "1"},
             stdin=subprocess.DEVNULL,
@@ -1124,7 +1277,7 @@ class Playbook:
     explicit: bool = True  # False: a 'sites:' playbook, one implicit phase
 
 
-def _as_dict(value: Any, what: str) -> dict[str, Any]:
+def _as_dict(value: object, what: str) -> dict[str, Any]:
     if value is None:
         return {}
     if not isinstance(value, dict):
@@ -1141,7 +1294,7 @@ def _reject_unknown(got: dict[str, Any], known: set[str], what: str) -> None:
         )
 
 
-def _parse_state(raw: Any, what: str) -> str:
+def _parse_state(raw: object, what: str) -> str:
     key = str(raw).strip().upper()
     if key not in STATES:
         raise PlaybookError(
@@ -1150,7 +1303,7 @@ def _parse_state(raw: Any, what: str) -> str:
     return STATES[key]
 
 
-def _parse_flap(raw: Any, what: str) -> Flap:
+def _parse_flap(raw: object, what: str) -> Flap:
     raw = _as_dict(raw, f"{what} flap")
     _reject_unknown(raw, FLAP_KEYS, f"{what} flap")
     try:
@@ -1174,7 +1327,7 @@ def _parse_flap(raw: Any, what: str) -> Flap:
     return Flap(interval=interval, policy=policy, states=codes)
 
 
-def _parse_service(raw: Any, what: str) -> Service:
+def _parse_service(raw: object, what: str) -> Service:
     if not isinstance(raw, dict):
         raise PlaybookError(f"{what} must be a mapping with at least 'name' and 'state'")
     _reject_unknown(raw, SERVICE_KEYS, what)
@@ -1217,7 +1370,7 @@ def _parse_service(raw: Any, what: str) -> Service:
     )
 
 
-def _parse_cached(raw: Any, what: str) -> tuple[int, bool]:
+def _parse_cached(raw: object, what: str) -> tuple[int, bool]:
     """`cached: 300`, or `cached: {interval: 300, form: line}`.
 
     The header form (`<<<local:sep(0):cached(...)>>>`) is the one the core
@@ -1255,10 +1408,10 @@ def _check_cache_uniform(host: str, services: list[Service]) -> None:
     )
 
 
-def _positive_int(raw: Any, what: str, zero_ok: bool = False) -> int:
+def _positive_int(raw: object, what: str, *, zero_ok: bool = False) -> int:
     try:
-        value = int(raw)
-    except (TypeError, ValueError):
+        value = int(raw) if isinstance(raw, int | float | str) else -1
+    except ValueError:
         value = -1
     if value < (0 if zero_ok else 1):
         raise PlaybookError(f"{what} must be a whole number >= {0 if zero_ok else 1}")
@@ -1266,11 +1419,44 @@ def _positive_int(raw: Any, what: str, zero_ok: bool = False) -> int:
 
 
 def _parse_host(
-    name: str, raw: Any, site_defaults: dict[str, Any], base: Path, ctx: EvalContext
+    name: str, raw: object, site_defaults: dict[str, Any], base: Path, ctx: EvalContext
 ) -> Host:
     raw = _as_dict(raw, f"host '{name}'")
     _reject_unknown(raw, HOST_KEYS, f"host '{name}'")
+    services = _host_services(name, raw, ctx)
+    agent_dump = raw.get("agent_dump")
+    snmp_walk = raw.get("snmp_walk")
+    if sum([bool(services), bool(agent_dump), bool(snmp_walk)]) > 1:
+        raise PlaybookError(
+            f"host '{name}': 'services', 'agent_dump' and 'snmp_walk' are mutually exclusive"
+        )
+    nodes = [str(node) for node in raw.get("nodes") or []]
+    if "nodes" in raw:
+        _check_cluster(name, raw, nodes)
+    transport = str(raw.get("transport", site_defaults["transport"]))
+    if transport not in TRANSPORTS:
+        raise PlaybookError(f"host '{name}': transport must be one of {', '.join(TRANSPORTS)}")
+    shadow = bool(raw.get("shadow", False))
+    if shadow:
+        _check_shadow(name, raw, services)
+    if transport == "custom_check":
+        _check_custom_check(name, raw, services)
+    _check_cache_uniform(name, [svc for svc in services if not svc.passive])
+    return Host(
+        name=name,
+        folder=str(raw.get("folder", site_defaults["folder"])),
+        transport=transport,
+        attributes=_host_attributes(name, raw, ctx, transport),
+        services=services,
+        agent_dump=_resolve(agent_dump, base, f"host '{name}' agent_dump", "agent_output"),
+        snmp_walk=_resolve(snmp_walk, base, f"host '{name}' snmp_walk", "walks"),
+        register_agent=bool(raw.get("register_agent", False)),
+        shadow=shadow,
+        nodes=nodes,
+    )
 
+
+def _host_services(name: str, raw: dict[str, Any], ctx: EvalContext) -> list[Service]:
     services: list[Service] = []
     for idx, svc in enumerate(
         _container(
@@ -1281,73 +1467,75 @@ def _parse_host(
         if isinstance(svc, str):
             # one service as a snippet, e.g. FlappyService(...); the index gives
             # every item its own random stream
-            svc = _normalise(_eval_snippet(svc, what, f"hosts/{name}/services/{idx}", ctx), what)
-        services.append(_parse_service(svc, what))
+            snippet = _eval_snippet(svc, what, f"hosts/{name}/services/{idx}", ctx)
+            services.append(_parse_service(_normalise(snippet, what), what))
+        else:
+            services.append(_parse_service(svc, what))
     names = [svc.name for svc in services]
     if len(set(names)) != len(names):
         dupes = sorted({n for n in names if names.count(n) > 1})
         raise PlaybookError(f"host '{name}': duplicate service name(s): {', '.join(dupes)}")
-    agent_dump = raw.get("agent_dump")
-    snmp_walk = raw.get("snmp_walk")
+    return services
 
-    sources = [bool(services), bool(agent_dump), bool(snmp_walk)]
-    if sum(sources) > 1:
+
+def _check_cluster(name: str, raw: dict[str, Any], nodes: list[str]) -> None:
+    if not nodes:
+        raise PlaybookError(f"host '{name}': 'nodes' must list at least one host")
+    if name in nodes:
+        raise PlaybookError(f"host '{name}': a cluster cannot be its own node")
+    if set(raw) & {"services", "agent_dump", "snmp_walk", "transport", "register_agent"} or (
+        raw.get("shadow")
+    ):
         raise PlaybookError(
-            f"host '{name}': 'services', 'agent_dump' and 'snmp_walk' are mutually exclusive"
+            f"host '{name}': a cluster has no data of its own - its services come "
+            f"from its nodes (see the 'clustered_services' ruleset); only "
+            f"'attributes' and 'folder' go with 'nodes'"
         )
 
-    nodes = [str(node) for node in raw.get("nodes") or []]
-    if "nodes" in raw:
-        if not nodes:
-            raise PlaybookError(f"host '{name}': 'nodes' must list at least one host")
-        if name in nodes:
-            raise PlaybookError(f"host '{name}': a cluster cannot be its own node")
-        if set(raw) & {"services", "agent_dump", "snmp_walk", "transport", "register_agent"} or (
-            raw.get("shadow")
-        ):
+
+def _check_shadow(name: str, raw: dict[str, Any], services: list[Service]) -> None:
+    # a shadow object is a remote site's mirror image: it has no check of its own
+    if (
+        raw.get("agent_dump")
+        or raw.get("snmp_walk")
+        or raw.get("register_agent")
+        or raw.get("transport")
+    ):
+        raise PlaybookError(
+            f"host '{name}': a shadow host has no agent, no walk, no transport - only "
+            f"'services' with fixed states"
+        )
+    for svc in services:
+        if svc.flap or svc.passive or svc.cached:
             raise PlaybookError(
-                f"host '{name}': a cluster has no data of its own - its services come "
-                f"from its nodes (see the 'clustered_services' ruleset); only "
-                f"'attributes' and 'folder' go with 'nodes'"
+                f"host '{name}' service '{svc.name}': a shadow service is neither "
+                f"flapping, passive nor cached - its state is pushed as declared"
             )
 
-    transport = str(raw.get("transport", site_defaults["transport"]))
-    if transport not in TRANSPORTS:
-        raise PlaybookError(f"host '{name}': transport must be one of {', '.join(TRANSPORTS)}")
-    shadow = bool(raw.get("shadow", False))
-    if shadow:
-        # a shadow object is a remote site's mirror image: it has no check of its own
-        if agent_dump or snmp_walk or raw.get("register_agent") or raw.get("transport"):
-            raise PlaybookError(
-                f"host '{name}': a shadow host has no agent, no walk, no transport - only "
-                f"'services' with fixed states"
-            )
-        for svc in services:
-            if svc.flap or svc.passive or svc.cached:
-                raise PlaybookError(
-                    f"host '{name}' service '{svc.name}': a shadow service is neither "
-                    f"flapping, passive nor cached - its state is pushed as declared"
-                )
-    if transport == "custom_check":
-        if agent_dump or snmp_walk:
-            raise PlaybookError(
-                f"host '{name}': transport 'custom_check' produces its own services "
-                f"and cannot be combined with 'agent_dump' or 'snmp_walk'"
-            )
-        for svc in services:
-            if svc.state == "P":
-                raise PlaybookError(
-                    f"host '{name}' service '{svc.name}': state 'P' derives the state "
-                    f"from perfdata levels, which only local checks can do - use "
-                    f"transport 'inline' or 'dump'"
-                )
-            if svc.cached:
-                raise PlaybookError(
-                    f"host '{name}' service '{svc.name}': a custom check has no agent "
-                    f"data to cache - use transport 'inline' or 'dump'"
-                )
-    _check_cache_uniform(name, [svc for svc in services if not svc.passive])
 
+def _check_custom_check(name: str, raw: dict[str, Any], services: list[Service]) -> None:
+    if raw.get("agent_dump") or raw.get("snmp_walk"):
+        raise PlaybookError(
+            f"host '{name}': transport 'custom_check' produces its own services "
+            f"and cannot be combined with 'agent_dump' or 'snmp_walk'"
+        )
+    for svc in services:
+        if svc.state == "P":
+            raise PlaybookError(
+                f"host '{name}' service '{svc.name}': state 'P' derives the state "
+                f"from perfdata levels, which only local checks can do - use "
+                f"transport 'inline' or 'dump'"
+            )
+        if svc.cached:
+            raise PlaybookError(
+                f"host '{name}' service '{svc.name}': a custom check has no agent "
+                f"data to cache - use transport 'inline' or 'dump'"
+            )
+
+
+def _host_attributes(
+    name: str, raw: dict[str, Any], ctx: EvalContext, transport: str
+) -> dict[str, Any]:
     attributes = dict(
         _container(
             raw.get("attributes"),
@@ -1358,7 +1546,7 @@ def _parse_host(
         )
     )
     attributes.setdefault("ipaddress", "127.0.0.1")
-    if snmp_walk:
+    if raw.get("snmp_walk"):
         attributes.setdefault("tag_agent", "no-agent")
         attributes.setdefault("tag_snmp_ds", "snmp-v2")
     elif transport == "custom_check":
@@ -1370,22 +1558,10 @@ def _parse_host(
         # on 'no-agent' silently never runs the faked program.
         # packages/cmk-check-engine/cmk/checkengine/source_builder.py:196-213
         attributes.setdefault("tag_agent", "cmk-agent")
-
-    return Host(
-        name=name,
-        folder=str(raw.get("folder", site_defaults["folder"])),
-        transport=transport,
-        attributes=attributes,
-        services=services,
-        agent_dump=_resolve(agent_dump, base, f"host '{name}' agent_dump", "agent_output"),
-        snmp_walk=_resolve(snmp_walk, base, f"host '{name}' snmp_walk", "walks"),
-        register_agent=bool(raw.get("register_agent", False)),
-        shadow=shadow,
-        nodes=nodes,
-    )
+    return attributes
 
 
-def _hosts_raw(site_name: str, site_raw: dict[str, Any]) -> Any:
+def _hosts_raw(site_name: str, site_raw: dict[str, Any]) -> object:
     """A site without 'hosts' gets the one cmk-dev-site adds: itself, on 127.0.0.1.
 
     With remotes, one such host per remote as well - on the central, assigned
@@ -1424,7 +1600,7 @@ def _readable(path: Path, what: str) -> None:
         return  # missing, or broken in some other way - the caller reports that
 
 
-def _resolve(value: Any, base: Path, what: str, subdir: str = "") -> Path | None:
+def _resolve(value: object, base: Path, what: str, subdir: str = "") -> Path | None:
     """A path is a path; a bare name is looked up the way `use-dump` looks one up."""
     if not value:
         return None
@@ -1471,8 +1647,8 @@ def zeug_root(start: Path) -> Path | None:
     then the nearest sibling checkout above the playbook, then above the
     current directory - the usual layout has zeug_cmk next to the Checkmk one.
     """
-    if DUMP_ROOT is not None:
-        return DUMP_ROOT
+    if SETTINGS.dump_root is not None:
+        return SETTINGS.dump_root
     found = shutil.which("use-dump")
     if found:
         return Path(found).resolve().parent.parent
@@ -1569,6 +1745,11 @@ def _apply_case(rng: random.Random, text: str) -> str:
     return rng.choice((str.lower, str.upper, str.capitalize, lambda s: s))(text)
 
 
+def _chance(rng: random.Random, probability: float) -> bool:
+    """True with the given probability - one draw, like `rng.random() < probability`."""
+    return rng.random() < probability
+
+
 def _number_token(rng: random.Random) -> str:
     """A number, sometimes zero-padded to a random width (e.g. '7', '07', '00007')."""
     return f"{rng.randint(0, 4096):0{rng.choice((0, 0, 0, 2, 3, 5))}d}"
@@ -1578,9 +1759,9 @@ def _host_name(rng: random.Random) -> str:
     """A valid ([A-Za-z0-9_.-]) but deliberately awkward-to-sort host name."""
     stems = ["host", "srv", "node", "web", "db", "cache", "app", "gw", "vm", "edge", "core", "lb"]
     tokens = [_apply_case(rng, rng.choice(stems)), _number_token(rng)]
-    if rng.random() < 0.4:
+    if _chance(rng, 0.4):
         tokens.append(rng.choice(string.ascii_letters))
-    if rng.random() < 0.35:
+    if _chance(rng, 0.35):
         tokens.reverse()
     return rng.choice(("-", "_", ".", "")).join(tokens)
 
@@ -1597,15 +1778,16 @@ def _alias(rng: random.Random) -> str:
 
 def _ipv4(rng: random.Random) -> str:
     """An IPv4 address biased towards sorting-relevant edge cases."""
-    specials = ("0.0.0.0", "255.255.255.255", "127.0.0.1", "169.254.0.1", "224.0.0.1")
-    if rng.random() < 0.25:
+    # addresses to sort, not to bind to
+    specials = ("0.0.0.0", "255.255.255.255", "127.0.0.1", "169.254.0.1", "224.0.0.1")  # noqa: S104
+    if _chance(rng, 0.25):
         return rng.choice(specials)
     # octets on the single/double/triple digit boundaries are where lexical and
     # numeric ordering disagree ("9" < "10" numerically, "10" < "9" lexically)
     boundary = (0, 1, 8, 9, 10, 11, 99, 100, 101, 127, 128, 192, 254, 255)
 
     def octet() -> str:
-        return str(rng.choice(boundary) if rng.random() < 0.6 else rng.randint(0, 255))
+        return str(rng.choice(boundary) if _chance(rng, 0.6) else rng.randint(0, 255))
 
     return ".".join(octet() for _ in range(4))
 
@@ -1616,17 +1798,18 @@ def _ipv6(rng: random.Random) -> str:
     Unlike the original, no interface scope ids ("fe80::1%eth0"): Checkmk
     rejects them as a host address.
     """
-    if rng.random() < 0.2:
+    if _chance(rng, 0.2):
         return rng.choice(("::", "::1", "fe80::1", "2001:db8::", "ff02::1"))
 
     def hextet() -> str:
         value = f"{rng.randint(0, 0xFFFF):x}"
-        return _apply_case(rng, value.zfill(4) if rng.random() < 0.15 else value)
+        return _apply_case(rng, value.zfill(4) if _chance(rng, 0.15) else value)
 
+    mapped, compressed = 0.25, 0.75  # one draw decides: 25 % mapped, 50 % compressed, 25 % full
     kind = rng.random()
-    if kind < 0.25:
+    if kind < mapped:
         return f"::ffff:{_ipv4(rng)}"
-    if kind < 0.75:
+    if kind < compressed:
         head = ":".join(hextet() for _ in range(rng.randint(1, 3)))
         return f"{head}::{':'.join(hextet() for _ in range(rng.randint(1, 2)))}"
     return ":".join(hextet() for _ in range(8))
@@ -1641,6 +1824,46 @@ class EvalContext:
     counts: dict[str, int] = field(default_factory=dict)
 
 
+def _unique_host_names(seed: object, count: int) -> list[str]:
+    if count < 0:
+        raise ValueError("random_host_names: count must not be negative")
+    names_rng = random.Random(f"{seed}/host_names")  # noqa: S311 - seeded on purpose
+    names: list[str] = []
+    seen: set[str] = set()
+    # capped, or an impossible count would spin for hours instead of
+    # saying that the name space is exhausted
+    budget = min(max(1000, count * 100), 2_000_000)
+    for _ in range(budget):
+        if len(names) == count:
+            return names
+        if (name := _host_name(names_rng)) not in seen:
+            seen.add(name)
+            names.append(name)
+    raise ValueError(
+        f"random_host_names: only found {len(names)} unique names for count={count} "
+        f"within {budget} attempts"
+    )
+
+
+def _random_address(rng: random.Random) -> dict[str, str]:
+    while True:
+        candidate = _ipv6(rng) if _chance(rng, 0.3) else _ipv4(rng)
+        try:
+            parsed = ipaddress.ip_address(candidate)
+        except ValueError:
+            continue
+        if isinstance(parsed, ipaddress.IPv6Address):
+            return {"ipv6address": candidate, "tag_address_family": "ip-v6-only"}
+        return {"ipaddress": candidate}
+
+
+def _random_state(rng: random.Random, weights: Mapping[str, Any] | None) -> str:
+    table = dict(weights or {"OK": 7, "WARN": 2, "CRIT": 1})
+    if sum(table.values()) <= 0:
+        raise ValueError("random_state: weights must add up to more than zero")
+    return rng.choices(list(table), weights=list(table.values()))[0]
+
+
 def _namespace(ctx: EvalContext, section: str) -> dict[str, Any]:
     """A fresh globals dict per snippet.
 
@@ -1649,7 +1872,7 @@ def _namespace(ctx: EvalContext, section: str) -> dict[str, Any]:
     of the seed: the same `hosts:` expression in two phases of one playbook has
     to produce the same hosts.
     """
-    rng = random.Random(f"{ctx.seed}/{ctx.site}/{section}")
+    rng = random.Random(f"{ctx.seed}/{ctx.site}/{section}")  # noqa: S311 - seeded on purpose
 
     def random_host_name() -> str:
         return _host_name(rng)
@@ -1661,24 +1884,7 @@ def _namespace(ctx: EvalContext, section: str) -> dict[str, Any]:
         `rules:` snippet and in a later phase agrees, and a smaller count is a
         prefix of a larger one.
         """
-        if count < 0:
-            raise ValueError("random_host_names: count must not be negative")
-        names_rng = random.Random(f"{ctx.seed}/host_names")
-        names: list[str] = []
-        seen: set[str] = set()
-        # capped, or an impossible count would spin for hours instead of
-        # saying that the name space is exhausted
-        budget = min(max(1000, count * 100), 2_000_000)
-        for _ in range(budget):
-            if len(names) == count:
-                return names
-            if (name := _host_name(names_rng)) not in seen:
-                seen.add(name)
-                names.append(name)
-        raise ValueError(
-            f"random_host_names: only found {len(names)} unique names for count={count} "
-            f"within {budget} attempts"
-        )
+        return _unique_host_names(ctx.seed, count)
 
     def random_alias() -> str:
         return _alias(rng)
@@ -1690,27 +1896,16 @@ def _namespace(ctx: EvalContext, section: str) -> dict[str, Any]:
         family decides the key. These addresses are edge cases for sorting, not
         reachable hosts - verification is opt-in (--verify), leave it off for them.
         """
-        while True:
-            candidate = _ipv6(rng) if rng.random() < 0.3 else _ipv4(rng)
-            try:
-                parsed = ipaddress.ip_address(candidate)
-            except ValueError:
-                continue
-            if parsed.version == 6:
-                return {"ipv6address": candidate, "tag_address_family": "ip-v6-only"}
-            return {"ipaddress": candidate}
+        return _random_address(rng)
 
     def random_state(weights: Mapping[str, Any] | None = None) -> str:
-        table = dict(weights or {"OK": 7, "WARN": 2, "CRIT": 1})
-        if sum(table.values()) <= 0:
-            raise ValueError("random_state: weights must add up to more than zero")
-        return rng.choices(list(table), weights=list(table.values()))[0]
+        return _random_state(rng, weights)
 
-    def FlappyService(  # noqa: N802 - reads like a constructor in the playbook
+    def FlappyService(  # noqa: N802, PLR0913 - the playbook's constructor, a keyword per field
         name: str,
         interval: int,
         policy: str = "random",
-        states: Any = None,
+        states: object = None,
         summary: str = "",
         perfdata: str = "-",
         details: str = "",
@@ -1765,7 +1960,7 @@ def _snippet_error(what: str, exc: BaseException, source: str, filename: str) ->
     )
 
 
-def _eval_snippet(source: str, what: str, section: str, ctx: EvalContext) -> Any:
+def _eval_snippet(source: str, what: str, section: str, ctx: EvalContext) -> object:
     code_text = textwrap.dedent(source).strip()
     if not code_text:
         raise PlaybookError(
@@ -1782,7 +1977,11 @@ def _eval_snippet(source: str, what: str, section: str, ctx: EvalContext) -> Any
         raise PlaybookError(_snippet_error(what, exc, code_text, filename)) from exc
 
 
-def _normalise(value: Any, what: str) -> Any:
+type Data = str | int | float | bool | None | list[Data] | dict[str, Data]
+"""What a playbook value can be once a snippet's result has been made plain."""
+
+
+def _normalise(value: object, what: str) -> Data:
     """Turn a snippet result into plain data a REST body can carry.
 
     Without this a Path or an Ellipsis would only blow up much later, as a bare
@@ -1791,7 +1990,7 @@ def _normalise(value: Any, what: str) -> Any:
     if value is None or isinstance(value, str | int | float | bool):
         return value
     if isinstance(value, dict):
-        result = {}
+        result: dict[str, Data] = {}
         for key, item in value.items():
             if not isinstance(key, str):
                 raise PlaybookError(
@@ -1804,12 +2003,12 @@ def _normalise(value: Any, what: str) -> Any:
             f"{what}: a set is not accepted - its order depends on PYTHONHASHSEED, so "
             f"the result would not be reproducible; use a list"
         )
-    if isinstance(value, list | tuple | range) or isinstance(value, Iterator):
+    if isinstance(value, list | tuple | range | Iterator):
         return [_normalise(item, f"{what}[{idx}]") for idx, item in enumerate(value)]
     raise PlaybookError(f"{what}: a playbook cannot carry a {type(value).__name__}")
 
 
-def _named_mapping(value: Any, what: str) -> dict[str, Any]:
+def _named_mapping(value: object, what: str) -> dict[str, Any]:
     """Accept both `{name: spec}` and `[{"name": name, ...}]`."""
     if isinstance(value, dict):
         return value
@@ -1833,7 +2032,21 @@ def _named_mapping(value: Any, what: str) -> dict[str, Any]:
     raise PlaybookError(f"{what} must be a mapping, or a list of mappings each carrying 'name'")
 
 
-def _container(raw: Any, what: str, kind: str, section: str, ctx: EvalContext) -> Any:
+@overload
+def _container(
+    raw: object, what: str, kind: Literal["list"], section: str, ctx: EvalContext
+) -> list[Any]: ...
+@overload
+def _container(
+    raw: object, what: str, kind: Literal["mapping", "named"], section: str, ctx: EvalContext
+) -> dict[str, Any]: ...
+def _container(
+    raw: object,
+    what: str,
+    kind: Literal["list", "mapping", "named"],
+    section: str,
+    ctx: EvalContext,
+) -> list[Any] | dict[str, Any]:
     """Read one container-valued key, evaluating it first if it is a snippet."""
     if isinstance(raw, str):
         raw = _normalise(_eval_snippet(raw, what, section, ctx), what)
@@ -1849,7 +2062,7 @@ def _container(raw: Any, what: str, kind: str, section: str, ctx: EvalContext) -
     return _as_dict(raw, what)
 
 
-def _bi_config(raw: Any, where: str, site_name: str, ctx: EvalContext) -> dict[str, Any]:
+def _bi_config(raw: object, where: str, site_name: str, ctx: EvalContext) -> dict[str, Any]:
     what = f"{where} site '{site_name}' bi_config"
     config = dict(_container(raw, what, "mapping", "bi_config", ctx))
     for section in ("packs", "rules", "aggregations"):
@@ -1860,33 +2073,27 @@ def _bi_config(raw: Any, where: str, site_name: str, ctx: EvalContext) -> dict[s
     return config
 
 
-def _load_sites(
-    sites_raw: Any,
-    defaults: dict[str, Any],
-    overrides: dict[str, Any],
-    base: Path,
-    where: str,
-    origin: str = "the built-in default",
-) -> list[SiteSpec]:
-    sites_raw = _container(
+def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec]:
+    defaults, overrides, base = layers.defaults, layers.overrides, layers.base
+    sites = _container(
         sites_raw,
         where,
         "mapping",
         "sites",
         EvalContext(seed={**defaults, **overrides}.get("seed", 0)),
     )
-    if not sites_raw:
+    if not sites:
         raise PlaybookError(f"{where}: no sites defined")
 
     specs = []
-    for site_name, site_raw in sites_raw.items():
-        site_raw = _as_dict(site_raw, f"site '{site_name}'")
+    for site_name, site_value in sites.items():
+        site_raw = _as_dict(site_value, f"site '{site_name}'")
         _reject_unknown(site_raw, SITE_KEYS, f"site '{site_name}'")
 
         merged = dict(defaults)
         merged.update({k: v for k, v in site_raw.items() if k in DEFAULTS})
         merged.update(overrides)
-        came_from = origin
+        came_from = layers.origin
         if "on_conflict" in site_raw and "on_conflict" not in overrides:
             came_from = f"site '{site_name}'"
 
@@ -1985,7 +2192,7 @@ def _load_sites(
     return specs
 
 
-def _remote_names(site_name: str, raw: Any) -> list[str]:
+def _remote_names(site_name: str, raw: object) -> list[str]:
     if raw is None:
         return []
     if not isinstance(raw, list) or not all(isinstance(r, str) and r for r in raw):
@@ -2030,18 +2237,18 @@ def _branch_version_in(defines: Path) -> str | None:
     return None
 
 
-def _load_versions(raw: Any) -> dict[str, VersionSpec]:
+def _load_versions(raw: object) -> dict[str, VersionSpec]:
     versions = _as_dict(raw, "versions")
     result: dict[str, VersionSpec] = {}
     aliases: dict[str, str] = {}
-    for key, entry in versions.items():
+    for key, given in versions.items():
         if not isinstance(key, str):
             # YAML reads a bare 2.4 as a float, and 2.10 as 2.1 - refuse rather than guess
             raise PlaybookError(
                 f"versions: key {key!r} is a {type(key).__name__}, not a string - quote "
                 f'version keys ("2.4"); an unquoted 2.10 has already become {key!r} here'
             )
-        entry = _as_dict(entry, f"versions '{key}'")
+        entry = _as_dict(given, f"versions '{key}'")
         _reject_unknown(entry, VERSION_KEYS, f"versions '{key}'")
         spec = str(entry.get("spec", key))
         if key == NIGHTLY_MASTER and "spec" not in entry:
@@ -2067,17 +2274,51 @@ def _load_versions(raw: Any) -> dict[str, VersionSpec]:
 
 
 def load_playbook(path: Path, overrides: dict[str, Any]) -> Playbook:
+    """Read and check a playbook file; `overrides` is the command line's layer."""
+    raw = _read_playbook(path)
+    versions = _load_versions(raw.get("versions"))
+    layers = _layers(raw, overrides, path.parent.resolve())
+    if ("sites" in raw) == ("phases" in raw):
+        raise PlaybookError(
+            "playbook needs exactly one of 'sites' (a single configuration) or "
+            "'phases' (an ordered list of them)"
+        )
+    if "sites" in raw:
+        main = Phase("main", "", _load_sites(raw["sites"], layers, "sites"))
+        return Playbook([main], versions, explicit=False)
+
+    phases_raw = raw.get("phases")
+    if not isinstance(phases_raw, list) or not phases_raw:
+        raise PlaybookError("'phases' must be a non-empty list")
+    phases: list[Phase] = []
+    for idx, phase_value in enumerate(phases_raw):
+        phases.append(_load_phase(idx, phase_value, layers, {phase.name for phase in phases}))
+    return Playbook(phases, versions)
+
+
+def _read_playbook(path: Path) -> dict[str, Any]:
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except OSError as exc:
         raise PlaybookError(f"cannot read playbook: {exc}") from exc
     except yaml.YAMLError as exc:
         raise PlaybookError(f"invalid YAML: {exc}") from exc
-
     raw = _as_dict(raw, "playbook")
     _reject_unknown(raw, {"defaults", "sites", "phases", "versions"}, "playbook")
-    versions = _load_versions(raw.get("versions"))
+    return raw
 
+
+@dataclass(frozen=True)
+class _Layers:
+    """What every site of one playbook is merged from, and where on_conflict came from."""
+
+    defaults: dict[str, Any]  # built-in, config file and the playbook's `defaults:`
+    overrides: dict[str, Any]  # the command line
+    base: Path  # the playbook's directory: relative dump paths start here
+    origin: str  # which layer set on_conflict, for the error that names it
+
+
+def _layers(raw: dict[str, Any], overrides: dict[str, Any], base: Path) -> _Layers:
     defaults = {**DEFAULTS, **CONFIG_DEFAULTS}
     stated = _as_dict(raw.get("defaults"), "defaults")
     defaults.update(stated)
@@ -2090,72 +2331,35 @@ def load_playbook(path: Path, overrides: dict[str, Any]) -> Playbook:
         origin = str(CONFIG_PATH)
     else:
         origin = "the built-in default"
+    return _Layers(defaults, overrides, base, origin)
 
-    if ("sites" in raw) == ("phases" in raw):
-        raise PlaybookError(
-            "playbook needs exactly one of 'sites' (a single configuration) or "
-            "'phases' (an ordered list of them)"
-        )
 
-    base = path.parent.resolve()
-
-    if "sites" in raw:
-        return Playbook(
-            [
-                Phase(
-                    "main",
-                    "",
-                    _load_sites(raw["sites"], defaults, overrides, base, "sites", origin),
-                )
-            ],
-            versions,
-            explicit=False,
-        )
-
-    phases_raw = raw.get("phases")
-    if not isinstance(phases_raw, list) or not phases_raw:
-        raise PlaybookError("'phases' must be a non-empty list")
-
-    phases: list[Phase] = []
-    for idx, phase_raw in enumerate(phases_raw):
-        where = f"phase #{idx + 1}"
-        phase_raw = _as_dict(phase_raw, where)
-        _reject_unknown(phase_raw, PHASE_KEYS, where)
-
-        name = str(phase_raw.get("name", idx + 1))
-        if any(phase.name == name for phase in phases):
-            raise PlaybookError(f"{where}: duplicate phase name '{name}'")
-
-        actions = [str(action) for action in (phase_raw.get("actions") or [])]
-        for action in actions:
-            if action not in ACTIONS:
-                raise PlaybookError(
-                    f"{where}: unknown action '{action}' - known actions are {', '.join(ACTIONS)}"
-                )
-
-        phases.append(
-            Phase(
-                name=name,
-                description=" ".join(str(phase_raw.get("description", "")).split()),
-                specs=_load_sites(
-                    phase_raw.get("sites"),
-                    defaults,
-                    overrides,
-                    base,
-                    f"{where} ('{name}')",
-                    origin,
-                ),
-                actions=actions,
+def _load_phase(idx: int, value: object, layers: _Layers, taken: set[str]) -> Phase:
+    where = f"phase #{idx + 1}"
+    phase_raw = _as_dict(value, where)
+    _reject_unknown(phase_raw, PHASE_KEYS, where)
+    name = str(phase_raw.get("name", idx + 1))
+    if name in taken:
+        raise PlaybookError(f"{where}: duplicate phase name '{name}'")
+    actions = [str(action) for action in (phase_raw.get("actions") or [])]
+    for action in actions:
+        if action not in ACTIONS:
+            raise PlaybookError(
+                f"{where}: unknown action '{action}' - known actions are {', '.join(ACTIONS)}"
             )
-        )
-    return Playbook(phases, versions)
+    return Phase(
+        name=name,
+        description=" ".join(str(phase_raw.get("description", "")).split()),
+        specs=_load_sites(phase_raw.get("sites"), layers, f"{where} ('{name}')"),
+        actions=actions,
+    )
 
 
 # --------------------------------------------------------------------------- agent data
 
 
 def _local_tail(svc: Service) -> str:
-    """A <<<local>>> line without its state: item, perfdata, summary\\ndetails."""
+    r"""A <<<local>>> line without its state: item, perfdata, summary\ndetails."""
     item = f'"{svc.name}"' if " " in svc.name else svc.name
     text = svc.summary
     if svc.details:
@@ -2233,14 +2437,21 @@ def _shadow_entry(host: Host) -> dict[str, Any]:
     }
 
 
-def _shadow_command(
-    command: str, spec: str, state: str, output: str, long_output: str, perf: str, now: int
-) -> str:
+class ShadowState(NamedTuple):
+    """What a shadow object is told it is: state and the texts a check would have written."""
+
+    state: str
+    output: str
+    long_output: str = ""
+    perf: str = ""
+
+
+def _shadow_command(command: str, spec: str, result: ShadowState, now: int) -> str:
     """cmcdump's state line: the 15 fields Core::commandUpdateShadowState reads in order."""
     escape = str.maketrans({"\n": "$0A", ";": "$3B", "$": "$36"})
     fields = [
         "1",
-        state,
+        result.state,
         "0",
         "0",
         "0",
@@ -2251,9 +2462,9 @@ def _shadow_command(
         "0",
         "0",
         "0",
-        output.translate(escape),
-        long_output.translate(escape),
-        perf,
+        result.output.translate(escape),
+        result.long_output.translate(escape),
+        result.perf,
     ]
     return f"COMMAND [{now}] {command};{spec};{';'.join(fields)}"
 
@@ -2286,12 +2497,12 @@ FLAP_EXIT = (
 DUMP_COMMAND = f'f="$OMD_ROOT/{DUMP_DIR}/$HOSTNAME$"; if [ -x "$f" ]; then "$f"; else cat "$f"; fi'
 
 
-def _flap_args(svc: Service, seed: Any) -> list[Any]:
+def _flap_args(svc: Service, seed: object) -> list[Any]:
     assert svc.flap is not None
     return [svc.flap.interval, svc.flap.policy, svc.flap.states, f"{seed}/{svc.name}"]
 
 
-def local_program(services: list[Service], seed: Any) -> str:
+def local_program(services: list[Service], seed: object) -> str:
     """The datasource program: every timestamp is computed when the agent runs.
 
     A line is a plain string, [interval, text] for the line-form cache marker,
@@ -2315,14 +2526,14 @@ def needs_program(services: list[Service]) -> bool:
     return any(svc.flap or svc.cached for svc in services)
 
 
-def agent_command(services: list[Service], seed: Any) -> str:
+def agent_command(services: list[Service], seed: object) -> str:
     """Static-only hosts keep the printf, so existing playbooks produce identical rules."""
     if needs_program(services):
         return local_program(services, seed)
     return inline_command(local_section(services))
 
 
-def custom_check_value(svc: Service, seed: Any) -> dict[str, str]:
+def custom_check_value(svc: Service, seed: object) -> dict[str, str]:
     """A custom_checks entry producing the declared (or computed) state and summary.
 
     custom_checks ("Integrate Nagios plug-ins") needs no agent, no fetcher and
@@ -2334,9 +2545,13 @@ def custom_check_value(svc: Service, seed: Any) -> dict[str, str]:
         command = f"python3 -c {shlex.quote(FLAP_EXIT)} {shlex.quote(args)}"
     else:
         command = f"echo {shlex.quote(svc.summary or svc.name)}; exit {svc.state}"
-    value: dict[str, Any] = {"service_description": svc.name, "command_line": command}
-    if svc.passive:
-        # the core disables active checks and fills in this result when no update arrives
+    value: dict[str, Any] = {"service_description": svc.name}
+    if not svc.passive:
+        value["command_line"] = command
+    else:
+        # no command line: that is what makes it passive (the CMC's custom checks,
+        # cmk/base/nonfree/cmc/_services.py); the core fills in this result when
+        # no update arrives
         value["freshness"] = {
             "interval": svc.freshness,
             "state": int(svc.state),
@@ -2346,9 +2561,9 @@ def custom_check_value(svc: Service, seed: Any) -> dict[str, str]:
 
 
 def inline_command(lines: list[str]) -> str:
-    """A shell command emitting the given agent lines.
+    r"""A shell command emitting the given agent lines.
 
-    printf does not expand escapes in %s arguments, so a literal '\\n' inside a
+    printf does not expand escapes in %s arguments, so a literal '\n' inside a
     service summary survives into the agent output where the local check parser
     turns it into the details section.
     """
@@ -2358,23 +2573,34 @@ def inline_command(lines: list[str]) -> str:
 # --------------------------------------------------------------------------- REST
 
 
-class _DryResponse:
-    status_code = 200
-    headers: dict[str, str] = {}
-    text = ""
+class RequestOptions(TypedDict, total=False):
+    """What a REST call may carry besides method and path."""
 
-    def json(self) -> dict[str, Any]:
-        return {"id": "dry-run", "value": []}
+    payload: object  # the JSON body
+    params: Mapping[str, str]
+    headers: Mapping[str, str]
+    allow_redirects: bool
+
+
+class _DryResponse(requests.Response):
+    """What a write answers in a dry run: 200, an id, an empty list."""
+
+    def __init__(self) -> None:
+        """A complete Response, so callers need no dry-run branch."""
+        super().__init__()
+        self.status_code = HTTPStatus.OK
+        self.encoding = "utf-8"
+        self._content = b'{"id": "dry-run", "value": []}'
 
 
 _TITLE = re.compile(r"<title>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 
 
-def _body(resp: Any) -> str:
+def _body(resp: requests.Response) -> str:
     """The error worth reading. An error page is a page, not a payload."""
     try:
         return json.dumps(resp.json(), indent=None)[:400]
-    except Exception:
+    except ValueError:  # not JSON: requests raises a ValueError subclass
         text = str(getattr(resp, "text", ""))
         if "<html" in text[:200].lower() or "<!doctype" in text[:200].lower():
             title = _TITLE.search(text)
@@ -2382,8 +2608,32 @@ def _body(resp: Any) -> str:
         return text[:400]
 
 
+@dataclass(frozen=True)
+class ObjectType:
+    """A REST object type: what the report calls it and where its objects live."""
+
+    kind: str
+    domain: str
+    collection: str = "all"
+
+    def path(self, ident: str) -> str:
+        return f"/objects/{self.domain}/{ident}"
+
+    @property
+    def create_path(self) -> str:
+        return f"/domain-types/{self.domain}/collections/{self.collection}"
+
+
+ROLE = ObjectType("role", "user_role")
+CONTACT_GROUP = ObjectType("contact group", "contact_group_config")
+USER = ObjectType("user", "user_config")
+HOST = ObjectType("host", "host_config")
+CLUSTER = ObjectType("cluster", "host_config", "clusters")
+
+
 class Api:
-    def __init__(self, spec: SiteSpec, log: Log, dry_run: bool) -> None:
+    def __init__(self, spec: SiteSpec, log: Log, *, dry_run: bool) -> None:
+        """A REST session for the site `spec` points at; with `dry_run` writes are only shown."""
         self.spec = spec
         self.log = log
         self.dry_run = dry_run
@@ -2396,14 +2646,27 @@ class Api:
             }
         )
 
-    def request(self, method: str, path: str, **kwargs: Any) -> Any:
-        return self.request_url(method, self.spec.url.rstrip("/") + path, path, **kwargs)
+    def request(
+        self, method: str, path: str, **options: Unpack[RequestOptions]
+    ) -> requests.Response:
+        """`path` below the site's REST API."""
+        return self.request_url(method, self.spec.url.rstrip("/") + path, path, **options)
 
-    def request_url(self, method: str, url: str, label: str = "", **kwargs: Any) -> Any:
+    def request_url(
+        self, method: str, url: str, label: str = "", **options: Unpack[RequestOptions]
+    ) -> requests.Response:
+        """One request, retried once when a read loses its connection; writes only shown in a dry run."""
         label = label or url
+        payload = options.get("payload")
         if self.dry_run and method != "GET":
-            self.log.dry(f"{method} {label} {json.dumps(kwargs.get('json', {}))[:200]}")
+            self.log.dry(f"{method} {label} {json.dumps(payload or {})[:200]}")
             return _DryResponse()
+        kwargs: dict[str, Any] = {
+            "json": payload,
+            "params": options.get("params"),
+            "headers": options.get("headers"),
+            "allow_redirects": options.get("allow_redirects", True),
+        }
         self.log.debug(f"{method} {label}")
         try:
             resp = self.session.request(method, url, timeout=120, **kwargs)
@@ -2422,10 +2685,10 @@ class Api:
                 raise SiteError(
                     f"site '{self.spec.name}': {method} {label} failed: {retry_exc}"
                 ) from retry_exc
-        self.log.debug(f"  -> {resp.status_code}")
+        self.log.debug(f"  -> {resp.status_code} ({resp.elapsed.total_seconds():.2f}s)")
         return resp
 
-    def expect(self, resp: Any, what: str, *ok: int) -> Any:
+    def expect(self, resp: requests.Response, what: str, *ok: int) -> requests.Response:
         if resp.status_code not in ok:
             raise CmkUpError(f"{what}: HTTP {resp.status_code} {_body(resp)}")
         return resp
@@ -2437,13 +2700,14 @@ class Api:
 class SudoWriter:
     """Collects files to be written into a site and flushes them in one sudo call."""
 
-    def __init__(self, site: str, log: Log, dry_run: bool) -> None:
+    def __init__(self, site: str, log: Log, *, dry_run: bool) -> None:
+        """Nothing queued yet; with `dry_run`, `flush` only says what it would write."""
         self.site = site
         self.log = log
         self.dry_run = dry_run
         self.files: list[tuple[str, bytes, bool]] = []
 
-    def add(self, rel_path: str, content: bytes, executable: bool = False) -> None:
+    def add(self, rel_path: str, content: bytes, *, executable: bool = False) -> None:
         self.files.append((rel_path, content, executable))
 
     def read(self, rel_path: str) -> str | None:
@@ -2457,7 +2721,7 @@ class SudoWriter:
         missing = "__cmk_up_missing__"
         quoted = shlex.quote(rel_path)
         self.log.sudo.prime(self.log)
-        out = run_logged(
+        out = self.log.run(
             [
                 *self.log.sudo.prefix(),
                 "su",
@@ -2467,23 +2731,21 @@ class SudoWriter:
                 f"if [ -f {quoted} ]; then cat {quoted}; else echo {missing}; fi",
             ],
             "sudo",
-            self.log,
             f"reading {rel_path} from site '{self.site}'",
         )
         return None if out.strip() == missing else out
 
-    def run(self, command: str, input: str | None = None) -> str:
-        """Run a shell command as the site user; returns its stdout."""
+    def run(self, command: str, feed: str | None = None, what: str | None = None) -> str:
+        """Run a shell command as the site user, `feed` on its stdin; returns its stdout."""
         if self.dry_run:
             self.log.dry(f"sudo su - {self.site} -c {shlex.quote(command)}")
             return ""
         self.log.sudo.prime(self.log)
-        return run_logged(
+        return self.log.run(
             [*self.log.sudo.prefix(), "su", "-", self.site, "-c", command],
             "sudo",
-            self.log,
-            f"'{command}' on site '{self.site}'",
-            feed=input,
+            what or f"'{command}' on site '{self.site}'",
+            feed=feed,
         )
 
     def flush(self) -> None:
@@ -2510,15 +2772,9 @@ class SudoWriter:
             self.files.clear()
             return
 
-        self.log.debug(f"writing {len(self.files)} file(s) into site '{self.site}'")
-        self.log.sudo.prime(self.log)
-        run_logged(
-            [*self.log.sudo.prefix(), "su", "-", self.site, "-c", "bash -s"],
-            "sudo",
-            self.log,
-            f"writing {len(self.files)} file(s) into site '{self.site}'",
-            feed=command,
-        )
+        what = f"writing {len(self.files)} file(s) into site '{self.site}'"
+        self.log.debug(what)
+        self.run("bash -s", feed=command, what=what)
         for rel_path, _content, _executable in self.files:
             self.log.good(f"wrote {rel_path}")
         self.files.clear()
@@ -2532,32 +2788,38 @@ def _folder_path(value: str) -> str:
     return "/" + "/".join(part for part in value.replace("~", "/").split("/") if part)
 
 
-def _subset_mismatch(wanted: Any, got: Any, path: str = "") -> str | None:
+def _subset_mismatch(wanted: object, got: object, path: str = "") -> str | None:
     """Describe the first place `wanted` is not contained in `got`, or None.
 
     A read-back is never equal to what was sent - the site fills in defaults,
     normalises folders and adds meta_data - so only the declared keys count.
     """
-    where = path or "value"
-    if isinstance(wanted, dict):
-        if not isinstance(got, dict):
-            return f"{where}: expected a mapping, got {type(got).__name__}"
-        for key, value in wanted.items():
-            sub_path = f"{path}.{key}".lstrip(".")
-            if key not in got:
-                return f"{sub_path}: missing"
-            if bad := _subset_mismatch(value, got[key], sub_path):
-                return bad
-        return None
-    if isinstance(wanted, list):
-        if not isinstance(got, list) or len(wanted) != len(got):
-            return f"{where}: expected {wanted!r}, got {got!r}"
-        for idx, item in enumerate(wanted):
-            if bad := _subset_mismatch(item, got[idx], f"{path}[{idx}]"):
-                return bad
-        return None
-    if wanted != got:
-        return f"{where}: expected {wanted!r}, got {got!r}"
+    match wanted:
+        case dict():
+            return _mapping_mismatch(wanted, got, path)
+        case list():
+            return _list_mismatch(wanted, got, path)
+    return None if wanted == got else f"{path or 'value'}: expected {wanted!r}, got {got!r}"
+
+
+def _mapping_mismatch(wanted: dict[Any, Any], got: object, path: str) -> str | None:
+    if not isinstance(got, dict):
+        return f"{path or 'value'}: expected a mapping, got {type(got).__name__}"
+    for key, value in wanted.items():
+        sub_path = f"{path}.{key}".lstrip(".")
+        if key not in got:
+            return f"{sub_path}: missing"
+        if bad := _subset_mismatch(value, got[key], sub_path):
+            return bad
+    return None
+
+
+def _list_mismatch(wanted: list[Any], got: object, path: str) -> str | None:
+    if not isinstance(got, list) or len(wanted) != len(got):
+        return f"{path or 'value'}: expected {wanted!r}, got {got!r}"
+    for idx, item in enumerate(wanted):
+        if bad := _subset_mismatch(item, got[idx], f"{path}[{idx}]"):
+            return bad
     return None
 
 
@@ -2612,7 +2874,7 @@ def _deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
-def _aggr_state(entry: Any) -> int | None:
+def _aggr_state(entry: object) -> int | None:
     """Dig the aggregated state out of one aggregation_state entry.
 
     The endpoint declares `additionalProperties: {}` for this payload, so the
@@ -2695,6 +2957,75 @@ class SiteStep:
         return self.spec.name
 
 
+def _check_site(spec: SiteSpec, version: VersionSpec | None, exists_on: str | None) -> None:
+    """A site is never recreated, and one that is created gets the only user omd knows."""
+    if version is not None and exists_on is not None and not version.matches(exists_on):
+        raise SiteError(
+            f"site '{spec.name}' runs {exists_on}, which is not a '{version.name}' "
+            f"({version.spec}) - cmk-up never recreates a site; remove it yourself "
+            f"or fix the playbook"
+        )
+    if exists_on is None and spec.user != "cmkadmin":
+        raise PlaybookError(
+            f"site '{spec.name}' would be created, so its user must be 'cmkadmin' "
+            f"(the only user omd create knows), not '{spec.user}'"
+        )
+
+
+def _remote_steps(
+    spec: SiteSpec, version: VersionSpec | None, inventory: Inventory
+) -> list[SiteStep]:
+    """One step per remote: the central's spec, emptied, on the central's version."""
+    steps = []
+    for remote in spec.remotes:
+        remote_spec = replace(
+            spec,
+            name=remote,
+            url=str(DEFAULTS["url"]).format(site=remote),
+            hosts=[],
+            roles={},
+            contact_groups={},
+            users={},
+            bi_config={},
+            rules=[],
+            global_settings={},
+            omd_config={},
+            remotes=[],
+            generated={},
+        )
+        remote_on = inventory.sites.get(remote)
+        if version is not None and remote_on is not None and not version.matches(remote_on):
+            raise SiteError(
+                f"remote '{remote}' of '{spec.name}' runs {remote_on}, not a "
+                f"'{version.name}' - a remote shares its central's version"
+            )
+        steps.append(SiteStep(remote_spec, version, remote_on, central=spec.name))
+    return steps
+
+
+def _resolve_versions(
+    versions: dict[str, VersionSpec], steps: list[SiteStep], inventory: Inventory
+) -> dict[str, str | None]:
+    """Each version's installed directory, or None where it has to be installed.
+
+    A site already running a matching dir pins the choice; otherwise the newest
+    installed match; keep_updated always installs.
+    """
+    resolved: dict[str, str | None] = {}
+    for name, version in versions.items():
+        pinned = [s.exists_on for s in steps if s.version is version and s.exists_on]
+        installed = sorted(d for d in inventory.versions if version.matches(d))
+        if version.keep_updated:
+            resolved[name] = None
+        elif pinned:
+            resolved[name] = pinned[0]
+        elif installed:
+            resolved[name] = installed[-1]
+        else:
+            resolved[name] = None
+    return resolved
+
+
 @dataclass
 class SetupPlan:
     versions: dict[str, VersionSpec]
@@ -2705,78 +3036,47 @@ class SetupPlan:
     def build(
         cls, versions: dict[str, VersionSpec], specs: list[SiteSpec], inventory: Inventory
     ) -> SetupPlan:
+        """Which version each site runs on, what exists already, and what must be installed."""
         versions = dict(versions)
         by_alias = {v.alias: v for v in versions.values() if v.alias}
         steps: list[SiteStep] = []
         for spec in specs:
             exists_on = inventory.sites.get(spec.name)
-            version: VersionSpec | None
-            if spec.version is not None:
-                version = versions.get(spec.version) or by_alias.get(spec.version)
-                if version is None:
-                    raise PlaybookError(
-                        f"site '{spec.name}': version '{spec.version}' is neither a "
-                        f"versions entry nor an alias"
-                    )
-            elif (version := cls._guess(spec.name, versions)) is not None:
-                versions.setdefault(version.name, version)
-            elif exists_on is None:
-                raise PlaybookError(
-                    f"site '{spec.name}' does not exist and its name does not tell the "
-                    f"version (like 'v240' would) - add 'version:'"
-                )
-            if version is not None and exists_on is not None and not version.matches(exists_on):
-                raise SiteError(
-                    f"site '{spec.name}' runs {exists_on}, which is not a '{version.name}' "
-                    f"({version.spec}) - cmk-up never recreates a site; remove it yourself "
-                    f"or fix the playbook"
-                )
-            if exists_on is None and spec.user != "cmkadmin":
-                raise PlaybookError(
-                    f"site '{spec.name}' would be created, so its user must be 'cmkadmin' "
-                    f"(the only user omd create knows), not '{spec.user}'"
-                )
+            version = cls._site_version(spec, versions, by_alias, exists_on)
+            _check_site(spec, version, exists_on)
             # remotes first: the central's tracing config reaches into them
-            for remote in spec.remotes:
-                remote_spec = replace(
-                    spec,
-                    name=remote,
-                    url=str(DEFAULTS["url"]).format(site=remote),
-                    hosts=[],
-                    roles={},
-                    contact_groups={},
-                    users={},
-                    bi_config={},
-                    rules=[],
-                    global_settings={},
-                    omd_config={},
-                    remotes=[],
-                    generated={},
-                )
-                remote_on = inventory.sites.get(remote)
-                if version is not None and remote_on is not None and not version.matches(remote_on):
-                    raise SiteError(
-                        f"remote '{remote}' of '{spec.name}' runs {remote_on}, not a "
-                        f"'{version.name}' - a remote shares its central's version"
-                    )
-                steps.append(SiteStep(remote_spec, version, remote_on, central=spec.name))
+            steps.extend(_remote_steps(spec, version, inventory))
             steps.append(SiteStep(spec, version, exists_on))
+        return cls(
+            versions=versions, resolved=_resolve_versions(versions, steps, inventory), sites=steps
+        )
 
-        resolved: dict[str, str | None] = {}
-        for name, version in versions.items():
-            # a site already running a matching dir pins the choice; otherwise
-            # the newest installed match; keep_updated always installs
-            pinned = [s.exists_on for s in steps if s.version is version and s.exists_on]
-            installed = sorted(d for d in inventory.versions if version.matches(d))
-            if version.keep_updated:
-                resolved[name] = None
-            elif pinned:
-                resolved[name] = pinned[0]
-            elif installed:
-                resolved[name] = installed[-1]
-            else:
-                resolved[name] = None
-        return cls(versions=versions, resolved=resolved, sites=steps)
+    @classmethod
+    def _site_version(
+        cls,
+        spec: SiteSpec,
+        versions: dict[str, VersionSpec],
+        by_alias: dict[str, VersionSpec],
+        exists_on: str | None,
+    ) -> VersionSpec | None:
+        """The declared version, else the one the name implies (added to `versions`)."""
+        if spec.version is not None:
+            version = versions.get(spec.version) or by_alias.get(spec.version)
+            if version is None:
+                raise PlaybookError(
+                    f"site '{spec.name}': version '{spec.version}' is neither a "
+                    f"versions entry nor an alias"
+                )
+            return version
+        if (version := cls._guess(spec.name, versions)) is not None:
+            versions.setdefault(version.name, version)
+            return version
+        if exists_on is None:
+            raise PlaybookError(
+                f"site '{spec.name}' does not exist and its name does not tell the "
+                f"version (like 'v240' would) - add 'version:'"
+            )
+        return None
 
     @staticmethod
     def _guess(site_name: str, versions: dict[str, VersionSpec]) -> VersionSpec | None:
@@ -2797,6 +3097,21 @@ class SetupPlan:
         return [s for s in self.sites if s.exists_on is None]
 
 
+LIFECYCLE_VERBS = frozenset({"stop", "rm", "mv", "cp", "update", "setversion", "config"})
+
+
+def _refuse_protected(cmd: tuple[str, ...]) -> None:
+    """--protect: no omd verb that could stop, remove or re-version a protected site."""
+    if not cmd or Path(cmd[0]).name != "omd" or not SETTINGS.protected:
+        return
+    verbs = LIFECYCLE_VERBS & set(cmd)
+    if verbs and (hit := SETTINGS.protected & set(cmd)):
+        raise CmkUpError(
+            f"refusing 'omd {' '.join(sorted(verbs))}' on {', '.join(sorted(hit))} - protected "
+            "(--protect)"
+        )
+
+
 class Setup:
     """Installs versions and creates sites, and undoes on exit what this run created.
 
@@ -2812,6 +3127,7 @@ class Setup:
         opts: argparse.Namespace,
         rows: list[Row],
     ) -> None:
+        """What `plan` needs on the machine `inventory` describes; `rows` collects the report."""
         self.plan = plan
         self.inventory = inventory
         self.log = log
@@ -2828,24 +3144,31 @@ class Setup:
         self.created_files: list[tuple[str, str]] = []  # (site, path) on pre-existing sites
         self.created_connections: list[tuple[SiteSpec, str]] = []  # (central, remote)
         self.started_sites: list[str] = []  # existed, but stopped until this run
+        self.moved_hosts: list[tuple[SiteSpec, str, str]] = []  # site, host, folder before
         self.outcome_shown = False  # the box went up while the sites were still there
         self._sudo_primed = False
 
     def __enter__(self) -> Setup:
+        """The setup itself; leaving the block runs the undo."""
         return self
 
-    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        """Undo what this run created, unless --keep; never swallows the exception."""
         if self.opts.keep:
             if self._journaled():
                 self.log.info("--keep: leaving everything in place")
-            return False
+            return
         if exc_type is KeyboardInterrupt:
-            self.log.warn("interrupted - undoing")
+            self.log.warning("interrupted - undoing")
         try:
             self.undo()
         except CmkUpError as undo_exc:
             self.log.error(f"undo failed: {undo_exc}")
-        return False
 
     # -- bookkeeping --------------------------------------------------------
 
@@ -2864,6 +3187,11 @@ class Setup:
         if site not in self.created_sites and rule_id:
             self.rule_ids.append((site, rule_id))
 
+    def note_moved(self, spec: SiteSpec, host: str, folder: str) -> None:
+        """A pre-existing host that overwrite moved out of `folder` - for --restore-moves."""
+        if spec.name not in self.created_sites:
+            self.moved_hosts.append((spec, host, folder))
+
     def note_file(self, site: str, path: str) -> None:
         if site not in self.created_sites and (site, path) not in self.created_files:
             self.created_files.append((site, path))
@@ -2878,16 +3206,18 @@ class Setup:
             or self.created_files
             or self.created_connections
             or self.started_sites
+            or (self.opts.restore_moves and self.moved_hosts)
         )
 
     # -- root commands ------------------------------------------------------
 
     def sudo(self, *cmd: str, what: str) -> str:
+        _refuse_protected(cmd)
         if self.opts.dry_run:
             self.log.dry("sudo " + " ".join(shlex.quote(c) for c in cmd))
             return ""
         self.prime_sudo()
-        return run_logged([*self.log.sudo.prefix(), *cmd], Path(cmd[0]).name, self.log, what)
+        return self.log.run([*self.log.sudo.prefix(), *cmd], Path(cmd[0]).name, what)
 
     def prime_sudo(self) -> None:
         self.log.sudo.prime(self.log)
@@ -2933,10 +3263,9 @@ class Setup:
         for version in pending:
             argv = self._install_argv(version)
             self.log.info(f"cmk-dev-install {' '.join(argv)}")
-            out = run_logged(
+            out = self.log.run(
                 [sys.executable, "-u", "-c", _INSTALL_CHILD, *argv],
                 "cmk-dev-install",
-                self.log,
                 f"installing {version.spec} ({argv[2]})",
             )
             # cmk-dev-install's contract: its last stdout line is the installed OMD version
@@ -3038,15 +3367,14 @@ class Setup:
         remotes = json.dumps(None if step.central else step.spec.remotes)
         try:
             dev_site_child(
-                _DEVSITE_CONFIGURE,
                 "configure",
                 [step.name, version_dir, configs, remotes],
                 self.log,
                 f"configuring site {step.name}",
-                self.opts.dry_run,
+                dry_run=self.opts.dry_run,
             )
         except CmkUpError as exc:  # theirs only warns as well
-            self.log.warn(f"site '{step.name}': {exc}")
+            self.log.warning(f"site '{step.name}': {exc}")
             self.record("-", "site config", step.name, "failed", str(exc))
             return
         note = "LIVESTATUS_TCP, MCP, tracing" + (f"; {explicit}" if explicit else "")
@@ -3055,15 +3383,14 @@ class Setup:
     def set_language(self, step: SiteStep) -> None:
         try:
             dev_site_child(
-                _DEVSITE_LANGUAGE,
                 "language",
                 [step.name, step.spec.user, step.spec.secret],
                 self.log,
                 f"setting {step.spec.user}'s language on {step.name}",
-                self.opts.dry_run,
+                dry_run=self.opts.dry_run,
             )
         except CmkUpError as exc:
-            self.log.warn(f"site '{step.name}': {exc}")
+            self.log.warning(f"site '{step.name}': {exc}")
             self.record("-", "site config", f"{step.name} language", "failed", str(exc))
             return
         self.record("-", "site config", f"{step.name} language", "configured", "en")
@@ -3083,15 +3410,14 @@ class Setup:
                 probe = Api(central.spec, self.log, dry_run=False).request(
                     "GET", f"/objects/site_connection/{step.name}"
                 )
-                existed = probe.status_code == 200
+                existed = probe.status_code == HTTPStatus.OK
             self.log.status(f"connecting {step.name} to {central.name}")
             dev_site_child(
-                _DEVSITE_CONNECT,
                 "connect",
                 [central.name, step.name, version_dir, central.spec.user, central.spec.secret],
                 self.log,
                 f"connecting {step.name} to {central.name}",
-                self.opts.dry_run,
+                dry_run=self.opts.dry_run,
             )
             if not existed and central.name not in self.created_sites:
                 self.created_connections.append((central.spec, step.name))
@@ -3103,7 +3429,7 @@ class Setup:
         deadline = time.time() + spec.verify_timeout
         while time.time() < deadline:
             with suppress(SiteError):
-                if api.request("GET", "/version").status_code == 200:
+                if api.request("GET", "/version").status_code == HTTPStatus.OK:
                     self.log.good(f"site '{spec.name}' is up: {site_url(spec)}")
                     return
             left = int(deadline - time.time())
@@ -3154,7 +3480,7 @@ class Setup:
         "role",
         "contact group",
     )
-    _UNDO_PATHS = {
+    _UNDO_PATHS: ClassVar[dict[str, str]] = {
         "bi_aggregation": "/objects/bi_aggregation/{}",
         "bi_rule": "/objects/bi_rule/{}",
         "bi_pack": "/objects/bi_pack/{}",
@@ -3171,9 +3497,21 @@ class Setup:
             return
         self.log.status("undoing")
         self.log.head("undo" + (" (dry run)" if self.opts.dry_run else ""))
+        if self.opts.restore_moves:
+            self._restore_moves()  # before the folders they were moved into go
         self._undo_objects()
+        self._undo_connections()
+        self._undo_files()
+        self._undo_sites()
+        if self.installed_agent:
+            self.sudo("dpkg", "-P", "check-mk-agent", what="purge check-mk-agent")
+            self.record("-", "agent", "check-mk-agent", "removed")
+        if self.installed_versions:
+            self._undo_versions()
+
+    def _undo_connections(self) -> None:
         for central, remote in reversed(self.created_connections):
-            api = Api(central, self.log, self.opts.dry_run)
+            api = Api(central, self.log, dry_run=self.opts.dry_run)
             api.request(
                 "POST",
                 f"/objects/site_connection/{remote}/actions/logout/invoke",
@@ -3184,15 +3522,19 @@ class Setup:
             )
             action = "removed" if resp.status_code in (200, 204, 404) else "failed"
             self.record("-", "connection", f"{central.name} -> {remote}", action)
+
+    def _undo_files(self) -> None:
         for site, path in reversed(self.created_files):
             try:
-                SudoWriter(site, self.log, self.opts.dry_run).run(
+                SudoWriter(site, self.log, dry_run=self.opts.dry_run).run(
                     f"rm -f {shlex.quote(path)} && cmk -O"
                 )
             except CmkUpError as exc:
                 self.record(site, "file", path, "failed", str(exc))
                 continue
             self.record(site, "file", path, "removed")
+
+    def _undo_sites(self) -> None:
         for site in reversed(self.created_sites):
             self.log.site_down(site)
             self.sudo("omd", "-f", "rm", "--kill", "--apache-reload", site, what=f"omd rm {site}")
@@ -3201,14 +3543,23 @@ class Setup:
                 self.sudo("rm", "-f", drop_in, what=f"removing {drop_in}")
                 self.record("-", "sudoers rule", drop_in, "removed")
         for site in reversed(self.started_sites):
+            if site in SETTINGS.protected:
+                self.record("-", "site", site, "kept", "running - protected (--protect)")
+                continue
             self.log.site_down(site)
             self.sudo("omd", "stop", site, what=f"omd stop {site}")
             self.record("-", "site", site, "stopped", "as it was")
-        if self.installed_agent:
-            self.sudo("dpkg", "-P", "check-mk-agent", what="purge check-mk-agent")
-            self.record("-", "agent", "check-mk-agent", "removed")
-        if self.installed_versions:
-            self._undo_versions()
+
+    def _restore_moves(self) -> None:
+        for spec, host, folder in reversed(self.moved_hosts):
+            resp = Api(spec, self.log, dry_run=self.opts.dry_run).request(
+                "POST",
+                f"/objects/host_config/{host}/actions/move/invoke",
+                payload={"target_folder": folder},
+                headers={"If-Match": "*"},
+            )
+            ok = resp.status_code == HTTPStatus.OK
+            self.record(spec.name, "host", host, "moved back" if ok else "failed", folder)
 
     def _undo_versions(self) -> None:
         # being the default is no reason to keep a version: the package's prerm
@@ -3223,7 +3574,7 @@ class Setup:
                 self.record("-", "version", version_dir, "kept", note)
                 continue
             try:
-                self._remove_version(version_dir)
+                self.remove_version(version_dir)
             except CmkUpError as exc:
                 # the other versions still deserve their turn
                 self.record("-", "version", version_dir, "failed", str(exc))
@@ -3280,7 +3631,7 @@ class Setup:
         for site in sorted(touched):
             self.runners[site].activate(self.runners[site].spec.verify_timeout)
 
-    def _remove_version(self, version_dir: str, action: str = "removed") -> None:
+    def remove_version(self, version_dir: str, action: str = "removed") -> None:
         """cmk-dev-install's remove_package, step by step, so each one shows and streams.
 
         The tree goes first: the package's postrm walks what is left of it with
@@ -3408,21 +3759,36 @@ site.discover_services()
 )
 
 
-def dev_site_child(
-    snippet: str, step: str, args: list[str], log: Log, what: str, dry_run: bool
-) -> str:
-    """One step of cmk-dev-site, run as a child of this interpreter; returns its stdout."""
+DEVSITE_STEPS = {
+    "configure": _DEVSITE_CONFIGURE,
+    "language": _DEVSITE_LANGUAGE,
+    "connect": _DEVSITE_CONNECT,
+    "agent": _DEVSITE_AGENT,
+    "register": _DEVSITE_REGISTER,
+    "discover": _DEVSITE_DISCOVER,
+}
+
+
+def dev_site_child(step: str, args: list[str], log: Log, what: str, *, dry_run: bool) -> str:
+    """One step of cmk-dev-site (a DEVSITE_STEPS key), run as a child of this interpreter."""
+    snippet = DEVSITE_STEPS[step]
     if dry_run:
         log.dry(f"cmk-dev-site {step} {' '.join(shlex.quote(a) for a in args)}")
         return ""
-    return run_logged([sys.executable, "-u", "-c", snippet, *args], "cmk-dev-site", log, what)
+    out = log.run([sys.executable, "-u", "-c", snippet, *args], "cmk-dev-site", what)
+    # cmk-dev-site reports some failures as a line and still exits 0
+    if failed := [line for line in out.splitlines() if "Failed to" in line]:
+        raise CmkUpError(f"{what}: {failed[0].strip()}")
+    return out
 
 
-def pause(stage: str, then: str, opts: argparse.Namespace, log: Log, final: bool = False) -> None:
+def pause(
+    stage: str, then: str, opts: argparse.Namespace, log: Log, *, final: bool = False
+) -> None:
     """`final`: the setup stands and nothing follows - leaving it is a decision."""
     if not opts.pause or opts.dry_run or opts.verify_only:
         return
-    log.pause(stage, then, final)
+    log.pause(stage, then, final=final)
 
 
 # --------------------------------------------------------------------------- runner
@@ -3438,6 +3804,40 @@ class Row:
     note: str = ""
 
 
+def _line_cache_note(info: dict[str, Any]) -> str:
+    """The line form of `cached`: visible in the output, invisible to the core."""
+    if info.get("cached_at"):
+        return "cached_at set, but a line marker never reaches the core"
+    if "Cache generated" not in info.get("output", ""):
+        return "the local check did not report the line's cache marker"
+    return ""
+
+
+def _state_problem(svc: Service, info: dict[str, Any]) -> str:
+    """A state that is not the declared one, or not among the flapping ones; "" if fine."""
+    if svc.flap and str(info["state"]) not in svc.flap.states:
+        want = "/".join(dict.fromkeys(STATE_NAME[int(s)] for s in svc.flap.states))
+        return f"state {_state_label(info)}, expected one of {want}"
+    if not svc.flap and svc.state != "P" and str(info["state"]) != svc.state:
+        return f"state {_state_label(info)}, expected {STATE_NAME.get(int(svc.state), svc.state)}"
+    return ""
+
+
+def _state_label(info: dict[str, Any]) -> object:
+    return STATE_NAME.get(info["state"], info["state"])
+
+
+def _folder_ruleset(host: Host) -> str:
+    """The ruleset one rule per folder can serve for this host's data, or "" if none can."""
+    if host.is_snmp:
+        return "usewalk_hosts"
+    if not host.is_custom and (
+        host.agent_dump or (host.agent_services and host.transport == "dump")
+    ):
+        return "datasource_programs"
+    return ""
+
+
 class SiteRunner:
     def __init__(
         self,
@@ -3447,13 +3847,14 @@ class SiteRunner:
         phase: Phase,
         setup: Setup | None = None,
     ) -> None:
+        """Apply `spec` in `phase`; `setup` is the run's journal of what it created, if any."""
         self.spec = spec
         self.phase = phase
         self.setup = setup
         self.log = log
         self.opts = opts
-        self.api = Api(spec, log, opts.dry_run)
-        self.shell = SudoWriter(spec.name, log, opts.dry_run)
+        self.api = Api(spec, log, dry_run=opts.dry_run)
+        self.shell = SudoWriter(spec.name, log, dry_run=opts.dry_run)
         self.rows: list[Row] = []
         self.version = "?"
         self.edition = "?"
@@ -3477,30 +3878,27 @@ class SiteRunner:
 
     def ensure(
         self,
-        kind: str,
+        otype: ObjectType,
         ident: str,
-        get_path: str,
-        create_path: str,
         create_body: dict[str, Any],
         update_body: dict[str, Any] | None = None,
-        update_path: str | None = None,
     ) -> str:
+        """Create the object, or deal with the existing one as on_conflict says."""
+        kind, get_path = otype.kind, otype.path(ident)
         probe = self.api.request("GET", get_path)
-        if probe.status_code == 200:
+        if probe.status_code == HTTPStatus.OK:
             mode = self.spec.on_conflict
             if mode == "fail":
                 raise ConflictError(conflict_hint(self.spec, f"{kind} '{ident}'"))
             if mode == "skip" or update_body is None:
                 return self.record(kind, ident, "skipped")
-            resp = self.api.request(
-                "PUT", update_path or get_path, json=update_body, headers={"If-Match": "*"}
-            )
+            resp = self.api.request("PUT", get_path, payload=update_body, headers={"If-Match": "*"})
             self.api.expect(resp, f"update {kind} '{ident}'", 200)
             return self.record(kind, ident, "updated")
 
-        if probe.status_code != 404:
+        if probe.status_code != HTTPStatus.NOT_FOUND:
             self.api.expect(probe, f"probe {kind} '{ident}'", 200, 404)
-        resp = self.api.request("POST", create_path, json=create_body)
+        resp = self.api.request("POST", otype.create_path, payload=create_body)
         self.api.expect(resp, f"create {kind} '{ident}'", 200)
         return self.record(kind, ident, "created")
 
@@ -3512,7 +3910,7 @@ class SiteRunner:
     def preflight(self) -> None:
         self.step("probing GET /version")
         resp = self.api.request("GET", "/version")
-        if resp.status_code == 401:
+        if resp.status_code == HTTPStatus.UNAUTHORIZED:
             raise SiteError(
                 f"site '{self.spec.name}': authentication failed for user "
                 f"'{self.spec.user}' - check 'user'/'secret' in the playbook"
@@ -3535,8 +3933,8 @@ class SiteRunner:
             self.log.site_up(self.spec.name, self.version, site_url(self.spec))
 
     def apply_roles(self) -> None:
-        for role_id, raw in self.spec.roles.items():
-            raw = _as_dict(raw, f"role '{role_id}'")
+        for role_id, given in self.spec.roles.items():
+            raw = _as_dict(given, f"role '{role_id}'")
             _reject_unknown(raw, {"base", "alias", "permissions"}, f"role '{role_id}'")
             base = str(raw.get("base", "user"))
             alias = str(raw.get("alias", role_id))
@@ -3547,10 +3945,8 @@ class SiteRunner:
                 update["new_permissions"] = permissions
 
             action = self.ensure(
-                "role",
+                ROLE,
                 role_id,
-                f"/objects/user_role/{role_id}",
-                "/domain-types/user_role/collections/all",
                 {"role_id": base, "new_role_id": role_id, "new_alias": alias},
                 update,
             )
@@ -3559,7 +3955,7 @@ class SiteRunner:
                 resp = self.api.request(
                     "PUT",
                     f"/objects/user_role/{role_id}",
-                    json={"new_permissions": permissions},
+                    payload={"new_permissions": permissions},
                     headers={"If-Match": "*"},
                 )
                 self.api.expect(resp, f"set permissions on role '{role_id}'", 200)
@@ -3572,10 +3968,8 @@ class SiteRunner:
                 else _as_dict(raw, f"contact group '{name}'").get("alias", name)
             )
             self.ensure(
-                "contact group",
+                CONTACT_GROUP,
                 name,
-                f"/objects/contact_group_config/{name}",
-                "/domain-types/contact_group_config/collections/all",
                 {"name": name, "alias": str(alias)},
                 {"alias": str(alias)},
             )
@@ -3590,8 +3984,8 @@ class SiteRunner:
             "email",
             "disable_login",
         }
-        for username, raw in self.spec.users.items():
-            raw = _as_dict(raw, f"user '{username}'")
+        for username, given in self.spec.users.items():
+            raw = _as_dict(given, f"user '{username}'")
             _reject_unknown(raw, known, f"user '{username}'")
             body: dict[str, Any] = {
                 "username": username,
@@ -3611,10 +4005,8 @@ class SiteRunner:
 
             update = {k: v for k, v in body.items() if k != "username"}
             self.ensure(
-                "user",
+                USER,
                 username,
-                f"/objects/user_config/{username}",
-                "/domain-types/user_config/collections/all",
                 body,
                 update,
             )
@@ -3626,13 +4018,16 @@ class SiteRunner:
         parts = [p for p in path.strip().split("/") if p]
         for idx, part in enumerate(parts):
             api_id = "~" + "~".join(parts[: idx + 1])
-            if self.api.request("GET", f"/objects/folder_config/{api_id}").status_code == 200:
+            if (
+                self.api.request("GET", f"/objects/folder_config/{api_id}").status_code
+                == HTTPStatus.OK
+            ):
                 continue
             parent = "/" if idx == 0 else "~" + "~".join(parts[:idx])
             resp = self.api.request(
                 "POST",
                 "/domain-types/folder_config/collections/all",
-                json={"name": part, "title": part, "parent": parent},
+                payload={"name": part, "title": part, "parent": parent},
             )
             self.api.expect(resp, f"create folder '/{'/'.join(parts[: idx + 1])}'", 200)
             self.record("folder", "/" + "/".join(parts[: idx + 1]), "created")
@@ -3641,7 +4036,7 @@ class SiteRunner:
         """Delete the folders this playbook's hosts live in, hosts and rules alike."""
         for folder in sorted({host.folder for host in self.spec.hosts}):
             if not folder.strip("/"):
-                self.log.warn("refusing to purge the root folder")
+                self.log.warning("refusing to purge the root folder")
                 continue
             api_id = "~" + "~".join(part for part in folder.split("/") if part)
             resp = self.api.request(
@@ -3649,7 +4044,7 @@ class SiteRunner:
             )
             if resp.status_code in (200, 204):
                 self.record("purge", folder, "deleted")
-            elif resp.status_code == 404:
+            elif resp.status_code == HTTPStatus.NOT_FOUND:
                 self.record("purge", folder, "skipped", "did not exist")
             else:
                 self.api.expect(resp, f"purge folder '{folder}'", 200, 204, 404)
@@ -3661,10 +4056,8 @@ class SiteRunner:
             self.ensure_folder(host.folder)
             self.step(f"cluster '{host.name}'")
             action = self.ensure(
-                "cluster",
+                CLUSTER,
                 host.name,
-                f"/objects/host_config/{host.name}",
-                "/domain-types/host_config/collections/clusters",
                 {
                     "folder": host.folder,
                     "host_name": host.name,
@@ -3677,7 +4070,7 @@ class SiteRunner:
                 resp = self.api.request(
                     "PUT",
                     f"/objects/host_config/{host.name}/properties/nodes",
-                    json={"nodes": host.nodes},
+                    payload={"nodes": host.nodes},
                     headers={"If-Match": "*"},
                 )
                 self.api.expect(resp, f"set the nodes of cluster '{host.name}'", 200)
@@ -3685,32 +4078,32 @@ class SiteRunner:
     def _apply_plain_hosts(self) -> None:
         for host in self.spec.real_hosts:
             self.ensure_folder(host.folder)
-
         if len(self.spec.real_hosts) < BULK_THRESHOLD:
-            total = len(self.spec.real_hosts)
-            for idx, host in enumerate(self.spec.real_hosts, 1):
-                self.step(f"host '{host.name}' ({idx} of {total})")
-                self.ensure(
-                    "host",
-                    host.name,
-                    f"/objects/host_config/{host.name}",
-                    "/domain-types/host_config/collections/all",
-                    {
-                        "folder": host.folder,
-                        "host_name": host.name,
-                        "attributes": host.attributes,
-                    },
-                    {"update_attributes": host.attributes},
-                )
-                probe = self.api.request("GET", f"/objects/host_config/{host.name}")
-                if probe.status_code == 200:
-                    current = _folder_path(
-                        str(probe.json().get("extensions", {}).get("folder", ""))
-                    )
-                    if current != _folder_path(host.folder):
-                        self._move_hosts([host], {host.name: current})
-            return
+            self._hosts_one_by_one()
+        else:
+            self._hosts_in_bulk()
 
+    def _hosts_one_by_one(self) -> None:
+        total = len(self.spec.real_hosts)
+        for idx, host in enumerate(self.spec.real_hosts, 1):
+            self.step(f"host '{host.name}' ({idx} of {total})")
+            self.ensure(
+                HOST,
+                host.name,
+                {
+                    "folder": host.folder,
+                    "host_name": host.name,
+                    "attributes": host.attributes,
+                },
+                {"update_attributes": host.attributes},
+            )
+            probe = self.api.request("GET", f"/objects/host_config/{host.name}")
+            if probe.status_code == HTTPStatus.OK:
+                current = _folder_path(str(probe.json().get("extensions", {}).get("folder", "")))
+                if current != _folder_path(host.folder):
+                    self._move_hosts([host], {host.name: current})
+
+    def _hosts_in_bulk(self) -> None:
         resp = self.api.request(
             "GET",
             "/domain-types/host_config/collections/all",
@@ -3725,27 +4118,7 @@ class SiteRunner:
         missing = [host for host in self.spec.real_hosts if host.name not in known]
 
         if existing:
-            mode = self.spec.on_conflict
-            if mode == "fail":
-                names = ", ".join(host.name for host in existing[:5])
-                more = ", ..." if len(existing) > 5 else ""
-                raise ConflictError(
-                    conflict_hint(self.spec, f"{len(existing)} host(s) ({names}{more})")
-                )
-            if mode == "skip":
-                self.record("host", f"{len(existing)} existing", "skipped")
-            else:
-                self._bulk_hosts(
-                    "PUT",
-                    "/domain-types/host_config/actions/bulk-update/invoke",
-                    [
-                        {"host_name": host.name, "update_attributes": host.attributes}
-                        for host in existing
-                    ],
-                    "update",
-                )
-                self.record("host", f"{len(existing)} existing", "updated", "bulk")
-                self._move_hosts(existing, known)
+            self._bulk_existing(existing, known)
 
         if missing:
             self._bulk_hosts(
@@ -3766,6 +4139,29 @@ class SiteRunner:
                 for host in missing:
                     self.setup.note_created(self.spec.name, "host", host.name)
 
+    def _bulk_existing(self, existing: list[Host], known: dict[str, str]) -> None:
+        mode = self.spec.on_conflict
+        if mode == "fail":
+            names = ", ".join(host.name for host in existing[:CONFLICT_PREVIEW])
+            more = ", ..." if len(existing) > CONFLICT_PREVIEW else ""
+            raise ConflictError(
+                conflict_hint(self.spec, f"{len(existing)} host(s) ({names}{more})")
+            )
+        if mode == "skip":
+            self.record("host", f"{len(existing)} existing", "skipped")
+        else:
+            self._bulk_hosts(
+                "PUT",
+                "/domain-types/host_config/actions/bulk-update/invoke",
+                [
+                    {"host_name": host.name, "update_attributes": host.attributes}
+                    for host in existing
+                ],
+                "update",
+            )
+            self.record("host", f"{len(existing)} existing", "updated", "bulk")
+            self._move_hosts(existing, known)
+
     def _move_hosts(self, hosts: list[Host], folders: dict[str, str]) -> None:
         """An attribute update cannot move a host, so overwrite has to do it here."""
         moved = 0
@@ -3775,10 +4171,12 @@ class SiteRunner:
             resp = self.api.request(
                 "POST",
                 f"/objects/host_config/{host.name}/actions/move/invoke",
-                json={"target_folder": host.folder},
+                payload={"target_folder": host.folder},
                 headers={"If-Match": "*"},
             )
             self.api.expect(resp, f"move host '{host.name}' to '{host.folder}'", 200)
+            if self.setup is not None and host.name in folders:
+                self.setup.note_moved(self.spec, host.name, folders[host.name])
             moved += 1
         if moved:
             self.record("host", f"{moved} moved", "updated", "folder changed")
@@ -3788,9 +4186,9 @@ class SiteRunner:
             done = min(start + BULK_CHUNK, len(entries))
             self.step(f"bulk {what}: host {start + 1}-{done} of {len(entries)}")
             resp = self.api.request(
-                method, path, json={"entries": entries[start : start + BULK_CHUNK]}
+                method, path, payload={"entries": entries[start : start + BULK_CHUNK]}
             )
-            if resp.status_code == 200:
+            if resp.status_code == HTTPStatus.OK:
                 continue
             # a partial failure answers 400 - the hosts that did work are
             # created regardless, so say so rather than implying a rollback
@@ -3807,7 +4205,7 @@ class SiteRunner:
 
     # -- rules --------------------------------------------------------------
 
-    def _rule_entries(self, ruleset: str) -> list[dict[str, Any]]:
+    def rule_entries(self, ruleset: str) -> list[dict[str, Any]]:
         # cached: this used to be re-fetched once per host, i.e. the whole
         # collection O(n) times
         if ruleset not in self._rule_cache:
@@ -3815,15 +4213,15 @@ class SiteRunner:
                 "GET", "/domain-types/rule/collections/all", params={"ruleset_name": ruleset}
             )
             self._rule_cache[ruleset] = (
-                resp.json().get("value", []) if resp.status_code == 200 else []
+                resp.json().get("value", []) if resp.status_code == HTTPStatus.OK else []
             )
         return self._rule_cache[ruleset]
 
-    def _rules_by_marker(self, ruleset: str) -> dict[str, list[str]]:
+    def rules_by_marker(self, ruleset: str) -> dict[str, list[str]]:
         if ruleset in self._marker_cache:
             return self._marker_cache[ruleset]
         found: dict[str, list[str]] = {}
-        for entry in self._rule_entries(ruleset):
+        for entry in self.rule_entries(ruleset):
             description = entry.get("extensions", {}).get("properties", {}).get("description", "")
             if description.startswith("cmk-up:"):
                 found.setdefault(description, []).append(entry["id"])
@@ -3836,16 +4234,15 @@ class SiteRunner:
         folder: str,
         marker: str,
         conditions: dict[str, Any],
-        value: Any = None,
-        value_raw: str | None = None,
+        value_raw: str,
     ) -> None:
         resp = self.api.request(
             "POST",
             "/domain-types/rule/collections/all",
-            json={
+            payload={
                 "ruleset": ruleset,
                 "folder": folder,
-                "value_raw": value_raw if value_raw is not None else repr(value),
+                "value_raw": value_raw,
                 "conditions": conditions,
                 "properties": {"disabled": False, "description": marker},
             },
@@ -3858,7 +4255,7 @@ class SiteRunner:
         """Apply the conflict mode to every rule carrying this marker prefix."""
         existing = [
             rule_id
-            for marker, ids in self._rules_by_marker(ruleset).items()
+            for marker, ids in self.rules_by_marker(ruleset).items()
             if marker == prefix or marker.startswith(prefix + ":")
             for rule_id in ids
         ]
@@ -3891,11 +4288,31 @@ class SiteRunner:
         conditions = {"host_name": {"match_on": [host.name], "operator": "one_of"}}
         for suffix, value in entries:
             marker = f"{prefix}:{suffix}" if suffix else prefix
-            self._create_rule(ruleset, host.folder, marker, conditions, value=value)
+            self._create_rule(ruleset, host.folder, marker, conditions, repr(value))
         note = f"{len(entries)} rules" if len(entries) > 1 else ""
         self.record("rule", ident, action, note)
 
     def apply_source_rules(self) -> None:
+        """The rules that feed each host its agent data: shared per folder where possible."""
+        self._warn_inline()
+        # a rule living in a folder applies to every host in it and below, so a
+        # whole generated folder needs exactly one rule and no host condition
+        shared: dict[tuple[str, str], list[Host]] = {}
+        individual: list[Host] = []
+        for host in self.spec.real_hosts:
+            ruleset = _folder_ruleset(host)
+            # the root folder would catch every host on the site
+            if ruleset and host.folder.strip("/"):
+                shared.setdefault((ruleset, host.folder), []).append(host)
+            else:
+                individual.append(host)
+        for (ruleset, folder), hosts in shared.items():
+            self._folder_rule(ruleset, folder, len(hosts))
+        for idx, host in enumerate(individual, 1):
+            self.step(f"agent data rule for '{host.name}' ({idx} of {len(individual)})")
+            self._host_rules(host)
+
+    def _warn_inline(self) -> None:
         inline = [
             host
             for host in self.spec.real_hosts
@@ -3906,77 +4323,53 @@ class SiteRunner:
             and host.transport != "dump"
         ]
         if len(inline) > INLINE_WARN_THRESHOLD:
-            self.log.warn(
+            self.log.warning(
                 f"{len(inline)} hosts use transport 'inline', which needs one rule each "
                 f"- 'transport: dump' gets by with one rule per folder (needs sudo)"
             )
 
-        # a rule living in a folder applies to every host in it and below, so a
-        # whole generated folder needs exactly one rule and no host condition
-        shared: dict[tuple[str, str], list[Host]] = {}
-        individual: list[Host] = []
-        for host in self.spec.real_hosts:
-            ruleset = ""
-            if host.is_snmp:
-                ruleset = "usewalk_hosts"
-            elif not host.is_custom and (
-                host.agent_dump or (host.agent_services and host.transport == "dump")
-            ):
-                ruleset = "datasource_programs"
-            # the root folder would catch every host on the site
-            if ruleset and host.folder.strip("/"):
-                shared.setdefault((ruleset, host.folder), []).append(host)
-            else:
-                individual.append(host)
+    def _folder_rule(self, ruleset: str, folder: str, count: int) -> None:
+        value: object = True if ruleset == "usewalk_hosts" else DUMP_COMMAND
+        marker = f"cmk-up:folder:{folder}:{ruleset}"
+        ident = f"{ruleset}:{folder}"
+        action = self._clear_markers(ruleset, marker, ident)
+        if action == "skipped":
+            self.record("rule", ident, "skipped")
+            return
+        self._create_rule(ruleset, folder, marker, {}, repr(value))
+        self.record("rule", ident, action, f"{count} hosts")
 
-        for (ruleset, folder), hosts in shared.items():
-            value: Any = True if ruleset == "usewalk_hosts" else DUMP_COMMAND
-            marker = f"cmk-up:folder:{folder}:{ruleset}"
-            ident = f"{ruleset}:{folder}"
-            action = self._clear_markers(ruleset, marker, ident)
-            if action == "skipped":
-                self.record("rule", ident, "skipped")
-                continue
-            self._create_rule(ruleset, folder, marker, {}, value=value)
-            self.record("rule", ident, action, f"{len(hosts)} hosts")
-
-        for idx, host in enumerate(individual, 1):
-            self.step(f"agent data rule for '{host.name}' ({idx} of {len(individual)})")
-            # passive services are custom checks with freshness whatever the transport
-            custom = host.services if host.is_custom else [s for s in host.services if s.passive]
-            if custom:
-                self._ensure_rules(
-                    "custom_checks",
-                    host,
-                    "custom",
-                    [(svc.name, custom_check_value(svc, self.spec.seed)) for svc in custom],
-                )
-            if host.is_snmp:
-                self._ensure_rules("usewalk_hosts", host, "usewalk", [("", True)])
-            elif host.is_custom:
-                pass
-            elif host.agent_dump or (host.agent_services and host.transport == "dump"):
-                self._ensure_rules(
-                    "datasource_programs",
-                    host,
-                    "datasource",
-                    [("", DUMP_COMMAND)],
-                )
-            elif host.agent_services:
-                self._ensure_rules(
-                    "datasource_programs",
-                    host,
-                    "datasource",
-                    [("", agent_command(host.agent_services, self.spec.seed))],
-                )
+    def _host_rules(self, host: Host) -> None:
+        # passive services are custom checks with freshness whatever the transport
+        custom = host.services if host.is_custom else [s for s in host.services if s.passive]
+        if custom:
+            self._ensure_rules(
+                "custom_checks",
+                host,
+                "custom",
+                [(svc.name, custom_check_value(svc, self.spec.seed)) for svc in custom],
+            )
+        if host.is_snmp:
+            self._ensure_rules("usewalk_hosts", host, "usewalk", [("", True)])
+        elif host.is_custom:
+            pass
+        elif _folder_ruleset(host) == "datasource_programs":
+            self._ensure_rules("datasource_programs", host, "datasource", [("", DUMP_COMMAND)])
+        elif host.agent_services:
+            self._ensure_rules(
+                "datasource_programs",
+                host,
+                "datasource",
+                [("", agent_command(host.agent_services, self.spec.seed))],
+            )
 
     def apply_rules(self) -> None:
         """The playbook's own `rules:` list - a verbatim escape hatch."""
         known = {"id", "ruleset", "value", "value_raw", "folder", "conditions"}
-        for idx, raw in enumerate(self.spec.rules):
+        for idx, given in enumerate(self.spec.rules):
             where = f"rule #{idx + 1}"
             self.step(f"{where} of {len(self.spec.rules)}")
-            raw = _as_dict(raw, where)
+            raw = _as_dict(given, where)
             _reject_unknown(raw, known, where)
             ruleset = raw.get("ruleset")
             if not ruleset:
@@ -3998,8 +4391,9 @@ class SiteRunner:
                 str(raw.get("folder", "/")),
                 marker,
                 _as_dict(raw.get("conditions"), f"{where} conditions"),
-                value=raw.get("value"),
-                value_raw=raw.get("value_raw"),
+                str(raw["value_raw"])
+                if raw.get("value_raw") is not None
+                else repr(raw.get("value")),
             )
             self.record("rule", label, action)
 
@@ -4012,13 +4406,10 @@ class SiteRunner:
         """
         if not self.spec.global_settings:
             return
-        text = self.shell.read(GLOBAL_MK)
-        current: dict[str, Any] = {}
-        if text:
-            try:
-                exec(compile(text, GLOBAL_MK, "exec"), {"__builtins__": {}}, current)
-            except Exception as exc:
-                raise CmkUpError(f"cannot parse the site's {GLOBAL_MK}: {exc}") from exc
+        try:
+            current = parse_mk(self.shell.read(GLOBAL_MK) or "", GLOBAL_MK)
+        except ValueError as exc:
+            raise CmkUpError(f"cannot parse the site's {GLOBAL_MK}: {exc}") from exc
 
         merged = dict(current)
         changed = False
@@ -4060,7 +4451,7 @@ class SiteRunner:
                     if computed
                     else "\n".join(local_section(services)) + "\n"
                 )
-                self.shell.add(f"{DUMP_DIR}/{host.name}", text.encode("utf-8"), computed)
+                self.shell.add(f"{DUMP_DIR}/{host.name}", text.encode("utf-8"), executable=computed)
                 self.record("dump", host.name, "staged", "executable" if computed else "")
         if self.spec.shadow_hosts:
             entries = {host.name: _shadow_entry(host) for host in self.spec.shadow_hosts}
@@ -4084,7 +4475,7 @@ class SiteRunner:
         for host in hosts:
             commands.append(
                 _shadow_command(
-                    "UPDATE_SHADOW_HOST_STATE", host.name, "0", "shadow host", "", "", now
+                    "UPDATE_SHADOW_HOST_STATE", host.name, ShadowState("0", "shadow host"), now
                 )
             )
             for svc in host.services:
@@ -4093,21 +4484,18 @@ class SiteRunner:
                     _shadow_command(
                         "UPDATE_SHADOW_SERVICE_STATE",
                         f"{host.name};{svc.name}",
-                        svc.state,
-                        svc.summary,
-                        svc.details,
-                        perf,
+                        ShadowState(svc.state, svc.summary, svc.details, perf),
                         now,
                     )
                 )
         script = "".join(f"printf '%s\\n' {shlex.quote(cmd)} | lq\n" for cmd in commands)
-        self.shell.run("bash -s", input=script)
+        self.shell.run("bash -s", feed=script)
         for host in hosts:
             self.record("shadow", host.name, "pushed", f"{len(host.services)} service states")
 
     # -- activation / discovery --------------------------------------------
 
-    def _follow(self, resp: Any, what: str, timeout: int) -> None:
+    def _follow(self, resp: requests.Response, what: str, timeout: int) -> None:
         """Poll a wait-for-completion redirect until it answers 204.
 
         The endpoint keeps answering 3xx for as long as the job runs, so the
@@ -4126,7 +4514,9 @@ class SiteRunner:
             poll = self.api.request_url("GET", url, what, allow_redirects=False)
             if poll.status_code in (200, 204):
                 return
-            if not 300 <= poll.status_code < 400:
+            if (
+                not HTTPStatus.MULTIPLE_CHOICES <= poll.status_code < HTTPStatus.BAD_REQUEST
+            ):  # a redirect
                 self.api.expect(poll, what, 200, 204)
             self.step(f"waiting for {what} ({int(left)}s left)")
             time.sleep(0.5)
@@ -4136,17 +4526,22 @@ class SiteRunner:
         resp = self.api.request(
             "POST",
             "/domain-types/activation_run/actions/activate-changes/invoke",
-            json={
+            payload={
                 "redirect": True,
                 "sites": [self.spec.name, *self.spec.remotes],
-                "force_foreign_changes": True,
+                "force_foreign_changes": bool(self.opts.foreign_changes),
             },
             headers={"If-Match": "*"},
             allow_redirects=False,
         )
-        if resp.status_code == 422:
+        if resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY:
             self.log.debug("no pending changes")
             return False
+        if not self.opts.foreign_changes and resp.status_code in (401, 403, 409):
+            raise SiteError(
+                f"site '{self.spec.name}': activation refused ({resp.status_code}) - other users "
+                "have pending changes; activate or discard them, or allow --foreign-changes"
+            )
         if resp.status_code in (302, 303):
             self._follow(resp, "activate changes", timeout)
         else:
@@ -4158,7 +4553,7 @@ class SiteRunner:
         resp = self.api.request(
             "POST",
             "/domain-types/service_discovery_run/actions/start/invoke",
-            json={"host_name": host.name, "mode": "tabula_rasa"},
+            payload={"host_name": host.name, "mode": "tabula_rasa"},
             allow_redirects=False,
         )
         if resp.status_code in (302, 303):
@@ -4172,7 +4567,7 @@ class SiteRunner:
         deadline = time.time() + timeout
         while time.time() < deadline:
             status = self.api.request("GET", f"/objects/service_discovery_run/{host.name}")
-            if status.status_code != 200:
+            if status.status_code != HTTPStatus.OK:
                 break
             state = status.json().get("extensions", {}).get("state")
             if state in (None, "finished"):
@@ -4203,7 +4598,7 @@ class SiteRunner:
         resp = self.api.request(
             "POST",
             "/domain-types/discovery_run/actions/bulk-discovery-start/invoke",
-            json={
+            payload={
                 "hostnames": names,
                 # every option defaults to false, so without this the run would
                 # find services and then monitor none of them
@@ -4228,7 +4623,7 @@ class SiteRunner:
         deadline = time.time() + timeout
         while job_id:
             status = self.api.request("GET", f"/objects/background_job/{job_id}")
-            if status.status_code != 200:
+            if status.status_code != HTTPStatus.OK:
                 break
             info = _as_dict(status.json().get("extensions"), "job").get("status", {})
             state = info.get("state")
@@ -4265,7 +4660,7 @@ class SiteRunner:
                 # BI is the one domain where POST-on-existing and PUT-on-missing
                 # both answer 404, so the probe is mandatory
                 probe = self.api.request("GET", path)
-                if probe.status_code == 200:
+                if probe.status_code == HTTPStatus.OK:
                     mode = self.spec.on_conflict
                     if mode == "fail":
                         raise ConflictError(conflict_hint(self.spec, f"{domain} '{ident}'"))
@@ -4275,13 +4670,13 @@ class SiteRunner:
                     # merge, so a playbook can touch one field of an object the
                     # site ships without restating the whole thing
                     merged = _deep_merge(_bi_body(probe.json()), body)
-                    resp = self.api.request("PUT", path, json=merged, headers={"If-Match": "*"})
+                    resp = self.api.request("PUT", path, payload=merged, headers={"If-Match": "*"})
                     self.api.expect(resp, f"update {domain} '{ident}'", 200)
                     self.record(domain, ident, "updated", "merged")
                 else:
                     if domain != "bi_pack":
                         body.setdefault("id", ident)
-                    resp = self.api.request("POST", path, json=body)
+                    resp = self.api.request("POST", path, payload=body)
                     self.api.expect(resp, f"create {domain} '{ident}'", 200)
                     self.record(domain, ident, "created")
 
@@ -4314,11 +4709,11 @@ class SiteRunner:
                 resp = self.api.request(
                     "GET", "/domain-types/bi_aggregation/actions/aggregation_state/invoke"
                 )
-                if resp.status_code == 200:
+                if resp.status_code == HTTPStatus.OK:
                     payload = _as_dict(resp.json().get("aggregations"), "aggregation state")
                     if payload:
                         break
-                elif resp.status_code != 503:
+                elif resp.status_code != HTTPStatus.SERVICE_UNAVAILABLE:
                     self.api.expect(resp, "BI aggregation state", 200, 503)
             except SiteError as exc:
                 # apache is restarted by activate-changes; a dropped connection
@@ -4326,7 +4721,7 @@ class SiteRunner:
                 self.log.debug(f"retrying: {exc}")
 
             if time.time() > deadline:
-                self.log.warn(
+                self.log.warning(
                     f"no BI aggregation state after {self.spec.verify_timeout}s "
                     f"- the compile cron runs every 60s"
                 )
@@ -4347,7 +4742,7 @@ class SiteRunner:
 
         for key in reported:
             state = _aggr_state(payload[key])
-            label = STATE_NAME.get(state, "unknown" if state is None else str(state))
+            label = "unknown" if state is None else STATE_NAME.get(state, str(state))
             self.record("bi state", key, label)
 
     def run_actions(self) -> None:
@@ -4375,7 +4770,7 @@ class SiteRunner:
             "verify", f"{kind} {total - failed} of {total}", "ok" if not failed else "failed", note
         )
 
-    def _services_of(self, host_names: list[str]) -> dict[tuple[str, str], dict[str, Any]]:
+    def services_of(self, host_names: list[str]) -> dict[tuple[str, str], dict[str, Any]]:
         """Every service of the given hosts, in as few requests as possible."""
         found: dict[tuple[str, str], dict[str, Any]] = {}
         for start in range(0, len(host_names), 200):
@@ -4388,7 +4783,7 @@ class SiteRunner:
                 resp = self.api.request(
                     "POST",
                     "/domain-types/service/collections/all",
-                    json={
+                    payload={
                         "query": query,
                         "columns": [
                             "host_name",
@@ -4406,7 +4801,7 @@ class SiteRunner:
             except SiteError as exc:
                 self.log.debug(f"service query: {exc}")
                 return found
-            if resp.status_code != 200:
+            if resp.status_code != HTTPStatus.OK:
                 self.log.debug(f"service query: HTTP {resp.status_code}")
                 return found
             for entry in resp.json().get("value", []):
@@ -4432,11 +4827,7 @@ class SiteRunner:
         the whole point of being able to declare either.
         """
         if svc.cached_line:
-            if info.get("cached_at"):
-                return "cached_at set, but a line marker never reaches the core"
-            if "Cache generated" not in info.get("output", ""):
-                return "the local check did not report the line's cache marker"
-            return ""
+            return _line_cache_note(info)
         if self.edition == "cre":
             # NebService.h hardcodes cached_at to 0 - Nagios has no slot for it
             self.log.debug(f"service '{svc.name}': raw edition, cached_at is always 0")
@@ -4448,51 +4839,56 @@ class SiteRunner:
         return ""
 
     def verify_services(self, timeout: int) -> list[str]:
+        """Every declared service as the core reports it, once it has been checked."""
         wanted = {(host.name, svc.name): svc for host in self.spec.hosts for svc in host.services}
         if not wanted:
             return []
-        host_names = sorted({host for host, _ in wanted})
+        found = self._wait_until_checked(wanted, timeout)
+        shadow_names = {host.name for host in self.spec.shadow_hosts}
+        failures: list[str] = []
+        for (host_name, svc_name), svc in sorted(wanted.items()):
+            problems = self._service_problems(
+                svc, found.get((host_name, svc_name)), timeout, shadow=host_name in shadow_names
+            )
+            if (problem := next(problems, None)) is not None:
+                self._fail(f"service {host_name}/{svc_name}", problem, failures)
+        self._tally("services", len(wanted), len(failures))
+        return failures
 
+    def _wait_until_checked(
+        self, wanted: Mapping[tuple[str, str], Service], timeout: int
+    ) -> dict[tuple[str, str], dict[str, Any]]:
+        """The services as the core reports them, polled until all were checked or time is up."""
+        host_names = sorted({host for host, _ in wanted})
         deadline = time.time() + timeout
-        found: dict[tuple[str, str], dict[str, Any]] = {}
         while True:
-            found = self._services_of(host_names)
+            found = self.services_of(host_names)
             pending = [key for key in wanted if not found.get(key, {}).get("checked")]
             if not pending or time.time() > deadline:
-                break
+                return found
             left = int(deadline - time.time())
             self.step(f"waiting for {len(pending)} service(s) to be checked ({left}s left)")
             time.sleep(5)
 
-        shadow_names = {host.name for host in self.spec.shadow_hosts}
-        failures: list[str] = []
-        for (host_name, svc_name), svc in sorted(wanted.items()):
-            what = f"service {host_name}/{svc_name}"
-            info = found.get((host_name, svc_name))
-            if info is None:
-                self._fail(what, "not discovered", failures)
-            elif not info["checked"]:
-                self._fail(what, f"never checked within {timeout}s", failures)
-            elif host_name in shadow_names and info.get("check_type") != 2:
-                got = info.get("check_type")
-                self._fail(what, f"check_type {got}, expected 2 (shadow)", failures)
-            elif svc.passive and info.get("check_type") != 1:
-                got = info.get("check_type")
-                self._fail(what, f"check_type {got}, expected 1 (passive)", failures)
-            elif svc.cached and (note := self._cache_note(svc, info)):
-                self._fail(what, note, failures)
-            elif svc.flap and str(info["state"]) not in svc.flap.states:
-                got = STATE_NAME.get(info["state"], info["state"])
-                want = "/".join(dict.fromkeys(STATE_NAME[int(s)] for s in svc.flap.states))
-                self._fail(what, f"state {got}, expected one of {want}", failures)
-            elif not svc.flap and svc.state != "P" and str(info["state"]) != svc.state:
-                got = STATE_NAME.get(info["state"], info["state"])
-                want = STATE_NAME.get(int(svc.state), svc.state)
-                self._fail(what, f"state {got}, expected {want}", failures)
-            elif svc.summary and svc.summary not in info["output"]:
-                self._fail(what, f"output {info['output']!r} lacks {svc.summary!r}", failures)
-        self._tally("services", len(wanted), len(failures))
-        return failures
+    def _service_problems(
+        self, svc: Service, info: dict[str, Any] | None, timeout: int, *, shadow: bool
+    ) -> Iterator[str]:
+        """What is wrong with one service, most basic first; the caller takes the first."""
+        if info is None:
+            yield "not discovered"
+            return
+        if not info["checked"]:
+            yield f"never checked within {timeout}s"
+        if shadow and info.get("check_type") != CHECK_TYPE_SHADOW:
+            yield f"check_type {info.get('check_type')}, expected 2 (shadow)"
+        if svc.passive and info.get("check_type") != CHECK_TYPE_PASSIVE:
+            yield f"check_type {info.get('check_type')}, expected 1 (passive)"
+        if svc.cached and (note := self._cache_note(svc, info)):
+            yield note
+        if problem := _state_problem(svc, info):
+            yield problem
+        if svc.summary and svc.summary not in info["output"]:
+            yield f"output {info['output']!r} lacks {svc.summary!r}"
 
     def verify_remotes(self) -> list[str]:
         """Every remote is connected with replication and answers through the central."""
@@ -4500,7 +4896,7 @@ class SiteRunner:
         for remote in self.spec.remotes:
             what = f"remote {remote}"
             resp = self.api.request("GET", f"/objects/site_connection/{remote}")
-            if resp.status_code != 200:
+            if resp.status_code != HTTPStatus.OK:
                 self._fail(what, "no site connection on the central", failures)
                 continue
             ext = resp.json().get("extensions", {})
@@ -4510,9 +4906,9 @@ class SiteRunner:
             probe = self.api.request(
                 "POST",
                 "/domain-types/host/collections/all",
-                json={"sites": [remote], "columns": ["name"]},
+                payload={"sites": [remote], "columns": ["name"]},
             )
-            if probe.status_code != 200:
+            if probe.status_code != HTTPStatus.OK:
                 self._fail(what, f"livestatus via the central: HTTP {probe.status_code}", failures)
         self._tally("remotes", len(self.spec.remotes), len(failures))
         return failures
@@ -4524,7 +4920,7 @@ class SiteRunner:
         resp = self.api.request(
             "POST",
             "/domain-types/host/collections/all",
-            json={
+            payload={
                 "query": {
                     "op": "or",
                     "expr": [{"op": "=", "left": "name", "right": h.name} for h in hosts],
@@ -4534,7 +4930,7 @@ class SiteRunner:
         )
         found = (
             {entry["id"]: entry.get("extensions", {}) for entry in resp.json().get("value", [])}
-            if resp.status_code == 200
+            if resp.status_code == HTTPStatus.OK
             else {}
         )
         failures: list[str] = []
@@ -4543,7 +4939,7 @@ class SiteRunner:
             info = found.get(host.name)
             if info is None:
                 self._fail(what, "not in livestatus (shadow hosts need the CMC)", failures)
-            elif info.get("check_type") != 2:
+            elif info.get("check_type") != CHECK_TYPE_SHADOW:
                 self._fail(what, f"check_type {info.get('check_type')}, expected 2", failures)
         self._tally("shadow hosts", len(hosts), len(failures))
         return failures
@@ -4585,7 +4981,7 @@ class SiteRunner:
             what = f"contact group {name}"
             alias = raw if isinstance(raw, str) else _as_dict(raw, what).get("alias", name)
             resp = self.api.request("GET", f"/objects/contact_group_config/{name}")
-            if resp.status_code != 200:
+            if resp.status_code != HTTPStatus.OK:
                 self._fail(what, "not on the site", failures)
                 continue
             body = resp.json()
@@ -4597,11 +4993,11 @@ class SiteRunner:
 
     def verify_roles(self) -> list[str]:
         failures: list[str] = []
-        for role_id, raw in self.spec.roles.items():
+        for role_id, given in self.spec.roles.items():
             what = f"role {role_id}"
-            raw = _as_dict(raw, what)
+            raw = _as_dict(given, what)
             resp = self.api.request("GET", f"/objects/user_role/{role_id}")
-            if resp.status_code != 200:
+            if resp.status_code != HTTPStatus.OK:
                 self._fail(what, "not on the site", failures)
                 continue
             ext = resp.json().get("extensions", {})
@@ -4630,11 +5026,11 @@ class SiteRunner:
 
     def verify_users(self) -> list[str]:
         failures: list[str] = []
-        for username, raw in self.spec.users.items():
+        for username, given in self.spec.users.items():
             what = f"user {username}"
-            raw = _as_dict(raw, what)
+            raw = _as_dict(given, what)
             resp = self.api.request("GET", f"/objects/user_config/{username}")
-            if resp.status_code != 200:
+            if resp.status_code != HTTPStatus.OK:
                 self._fail(what, "not on the site", failures)
                 continue
             ext = resp.json().get("extensions", {})
@@ -4655,8 +5051,8 @@ class SiteRunner:
 
     def verify_rules(self) -> list[str]:
         failures: list[str] = []
-        for idx, raw in enumerate(self.spec.rules):
-            raw = _as_dict(raw, f"rule #{idx + 1}")
+        for idx, given in enumerate(self.spec.rules):
+            raw = _as_dict(given, f"rule #{idx + 1}")
             ruleset = str(raw.get("ruleset", ""))
             ident = str(raw.get("id", idx + 1))
             what = f"rule {ruleset}:{ident}"
@@ -4665,7 +5061,7 @@ class SiteRunner:
             # rule --enroll read off the site, verified against that site)
             entries = [
                 entry
-                for entry in self._rule_entries(ruleset)
+                for entry in self.rule_entries(ruleset)
                 if entry.get("extensions", {}).get("properties", {}).get("description") == marker
                 or str(entry.get("id")) == ident
             ]
@@ -4708,7 +5104,7 @@ class SiteRunner:
                 total += 1
                 what = f"{domain} {ident}"
                 resp = self.api.request("GET", f"/objects/{domain}/{ident}")
-                if resp.status_code != 200:
+                if resp.status_code != HTTPStatus.OK:
                     self._fail(what, "not on the site", failures)
                     continue
                 body = resp.json()
@@ -4735,10 +5131,10 @@ class SiteRunner:
         for key, value in self.spec.global_settings.items():
             what = f"global setting {key}"
             resp = self.api.request_url("GET", f"{base}/objects/global_setting/{key}", what)
-            if resp.status_code == 404:
+            if resp.status_code == HTTPStatus.NOT_FOUND:
                 self.record("verify", "global settings", "skipped", "no REST read on this version")
                 return failures
-            if resp.status_code != 200:
+            if resp.status_code != HTTPStatus.OK:
                 self._fail(what, f"HTTP {resp.status_code}", failures)
                 continue
             got = resp.json().get("value")
@@ -4800,7 +5196,7 @@ class SiteRunner:
             apply()
 
         if not self.opts.activate:
-            self.log.warn("--no-activate: skipping activation, discovery and verification")
+            self.log.warning("--no-activate: skipping activation, discovery and verification")
             return []
 
         self.activate(self.spec.verify_timeout)
@@ -4846,7 +5242,11 @@ class SiteRunner:
             self.setup.prime_sudo()
         self.step("agent")
         out = dev_site_child(
-            _DEVSITE_AGENT, "agent", creds, self.log, f"agent for site '{self.spec.name}'", dry
+            "agent",
+            creds,
+            self.log,
+            f"agent for site '{self.spec.name}'",
+            dry_run=dry,
         )
         if "cmk-up:agent-installed" in out.splitlines():
             self.setup.installed_agent = True
@@ -4856,13 +5256,12 @@ class SiteRunner:
             target = str(host.attributes.get("site") or self.spec.name)
             try:
                 dev_site_child(
-                    _DEVSITE_REGISTER,
                     "register",
                     [target, version_dir, *creds[1:], host.name],
                     self.log,
                     f"registering the agent for '{host.name}' with {target} "
                     f"({idx} of {len(hosts)})",
-                    dry,
+                    dry_run=dry,
                 )
             except CmkUpError as exc:
                 # best effort: an unregistered agent costs one CRIT service, not the run
@@ -4872,12 +5271,11 @@ class SiteRunner:
         self.step("discovering services (cmk -vI)")
         try:
             dev_site_child(
-                _DEVSITE_DISCOVER,
                 "discover",
                 [self.spec.name, version_dir],
                 self.log,
                 f"discovering services on '{self.spec.name}'",
-                dry,
+                dry_run=dry,
             )
         except CmkUpError as exc:
             self.record("discovery", self.spec.name, "failed", str(exc))
@@ -4889,16 +5287,17 @@ class SiteRunner:
 
 
 def print_report(rows: list[Row], log: Log) -> None:
+    """The summary on stdout, one aligned line per row."""
     if not rows:
         log.info("nothing to report")
         return
     columns = ["site", "kind", "ident", "action"]
     if len({row.phase for row in rows}) > 1:
         columns.insert(0, "phase")
-    widths = [max(len(getattr(row, attr)) for row in rows) for attr in columns]
+    width = {attr: max(len(getattr(row, attr)) for row in rows) for attr in columns}
     log.head("summary")
     for row in rows:
-        line = "  ".join(f"{getattr(row, attr):<{width}}" for attr, width in zip(columns, widths))
+        line = "  ".join(f"{getattr(row, attr):<{width[attr]}}" for attr in columns)
         if row.note:
             line += f"  {row.note}"
         print(line.rstrip())
@@ -4911,7 +5310,7 @@ def print_report(rows: list[Row], log: Log) -> None:
 # whatever the schema cannot hold is counted into a warning that also lands
 # in the file's header.
 
-ENROLL_PASSWORD = "cmk-up-enrolled"
+ENROLL_PASSWORD = "cmk-up-enrolled"  # noqa: S105 - deliberately known, written into the header
 # an enrolled playbook is meant to be handed around and run, not explained
 SHEBANG = '#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up'
 SHIPPED_RULE_COMMENT = "This rule is shipped with Checkmk."
@@ -5020,7 +5419,7 @@ UNSUPPORTED_COLLECTIONS: tuple[tuple[str, str, frozenset[str]], ...] = (
 )
 
 
-def _plain(value: Any) -> Any:
+def _plain(value: object) -> object:
     """YAML-safe data: tuples become lists (global.mk literals carry tuples)."""
     if isinstance(value, dict):
         return {str(k): _plain(v) for k, v in value.items()}
@@ -5029,7 +5428,7 @@ def _plain(value: Any) -> Any:
     return value
 
 
-def _has_tuple(value: Any) -> bool:
+def _has_tuple(value: object) -> bool:
     if isinstance(value, tuple):
         return True
     if isinstance(value, dict):
@@ -5039,7 +5438,7 @@ def _has_tuple(value: Any) -> bool:
     return False
 
 
-def _link_id(member: Any) -> str:
+def _link_id(member: object) -> str:
     """An object's id: its `id`, else the last segment of its (first) link href.
 
     The legacy collection endpoints (BI packs among them) answer with
@@ -5053,10 +5452,28 @@ def _link_id(member: Any) -> str:
     return next((str(h).rstrip("/").rsplit("/", 1)[-1] for h in hrefs if h), "")
 
 
+def _enrolled_user(name: str, ext: dict[str, Any]) -> dict[str, Any]:
+    """One user_config object in playbook shape; the password is a placeholder."""
+    spec: dict[str, Any] = {
+        "fullname": str(ext.get("fullname", name)),
+        "password": ENROLL_PASSWORD,
+    }
+    if ext.get("roles"):
+        spec["roles"] = [str(r) for r in ext["roles"]]
+    if ext.get("contactgroups"):
+        spec["contactgroups"] = [str(g) for g in ext["contactgroups"]]
+    if email := ext.get("contact_options", {}).get("email"):
+        spec["email"] = str(email)
+    if ext.get("disable_login"):
+        spec["disable_login"] = True
+    return spec
+
+
 class Enroller:
     """Reads one site's configuration into the playbook shape."""
 
-    def __init__(self, runner: SiteRunner, log: Log, everything: bool) -> None:
+    def __init__(self, runner: SiteRunner, log: Log, *, everything: bool) -> None:
+        """Read through `runner`'s REST session; `everything` keeps what a fresh site ships."""
         self.runner = runner
         self.api = runner.api
         self.log = log
@@ -5068,17 +5485,18 @@ class Enroller:
         # one line: the header is YAML comments, a stray newline would be a key
         text = " ".join(text.split())
         self.warnings.append(f"{self.site}: {text}")
-        self.log.warn(f"site '{self.site}': {text}")
+        self.log.warning(f"site '{self.site}': {text}")
 
     def _list(self, path: str, **params: str) -> list[dict[str, Any]]:
-        resp = self.api.request("GET", path, params=params or None)
-        if resp.status_code != 200:
+        resp = self.api.request("GET", path, params=params)  # {} sends no query string
+        if resp.status_code != HTTPStatus.OK:
             self.log.debug(f"GET {path}: HTTP {resp.status_code} - treated as empty")
             return []
         value = resp.json().get("value", [])
         return [entry for entry in value if isinstance(entry, dict)]
 
     def enroll(self) -> dict[str, Any]:
+        """The site's configuration in playbook shape, stock objects left out unless asked."""
         site: dict[str, Any] = {}
         for key, reader in (
             ("remotes", self.remotes),
@@ -5093,7 +5511,7 @@ class Enroller:
             self.log.status(f"enrolling site '{self.site}': {key.replace('_', ' ')}")
             try:
                 value = reader()
-            except Exception as exc:  # one broken section must not cost the others
+            except Exception as exc:  # noqa: BLE001 - one broken section must not cost the others
                 self.warn(f"{key.replace('_', ' ')} not enrolled - {type(exc).__name__}: {exc}")
                 continue
             # hosts always: a site without the key gets the default host on replay
@@ -5168,22 +5586,10 @@ class Enroller:
             if auth != "password":
                 self.warn(f"user '{name}': {auth} authentication is not in the schema - skipped")
                 continue
-            spec: dict[str, Any] = {
-                "fullname": str(ext.get("fullname", name)),
-                "password": ENROLL_PASSWORD,
-            }
-            if ext.get("roles"):
-                spec["roles"] = [str(r) for r in ext["roles"]]
-            if ext.get("contactgroups"):
-                spec["contactgroups"] = [str(g) for g in ext["contactgroups"]]
-            if email := ext.get("contact_options", {}).get("email"):
-                spec["email"] = str(email)
-            if ext.get("disable_login"):
-                spec["disable_login"] = True
             for key, value in ext.items():
                 if key not in USER_FIELDS_KNOWN and value not in (None, "", [], {}, False):
                     dropped[key] = dropped.get(key, 0) + 1
-            result[name] = spec
+            result[name] = _enrolled_user(name, ext)
         if dropped:
             summary = ", ".join(f"{k} ({n})" for k, n in sorted(dropped.items()))
             self.warn(f"user attributes not in the schema dropped: {summary}")
@@ -5195,7 +5601,7 @@ class Enroller:
         """host -> transport for hosts whose agent data cmk-up produced (its markers)."""
         faked: dict[str, str] = {}
         folder_transport: dict[str, str] = {}
-        for entry in self.runner._rule_entries("datasource_programs"):
+        for entry in self.runner.rule_entries("datasource_programs"):
             ext = entry.get("extensions", {})
             marker = str(ext.get("properties", {}).get("description", ""))
             transport = "dump" if DUMP_DIR in str(ext.get("value_raw", "")) else "inline"
@@ -5203,13 +5609,13 @@ class Enroller:
                 folder_transport[_folder_path(str(ext.get("folder", "/")))] = transport
             elif marker.startswith("cmk-up:") and marker.endswith(":datasource"):
                 faked[marker[len("cmk-up:") : -len(":datasource")]] = transport
-        for entry in self.runner._rule_entries("custom_checks"):
+        for entry in self.runner.rule_entries("custom_checks"):
             marker = str(entry.get("extensions", {}).get("properties", {}).get("description", ""))
             if marker.startswith("cmk-up:") and ":custom" in marker:
                 faked[marker[len("cmk-up:") : marker.index(":custom")]] = "custom_check"
         walkers = [
             m[len("cmk-up:") : -len(":usewalk")]
-            for m in self.runner._rules_by_marker("usewalk_hosts")
+            for m in self.runner.rules_by_marker("usewalk_hosts")
             if m.endswith(":usewalk")
         ]
         if walkers:
@@ -5231,7 +5637,7 @@ class Enroller:
             for e in entries
         }
         faked = self._faked_hosts(folders)
-        services = self.runner._services_of(sorted(faked)) if faked else {}
+        services = self.runner.services_of(sorted(faked)) if faked else {}
         result: dict[str, Any] = {}
         for entry in entries:
             name, ext = str(entry["id"]), entry.get("extensions", {})
@@ -5249,9 +5655,13 @@ class Enroller:
                 faked_services = [
                     {
                         "name": desc,
-                        "state": STATE_NAME.get(info.get("state"), "UNKNOWN"),
+                        "state": STATE_NAME.get(info.get("state", 3), "UNKNOWN"),
                         "summary": str(info.get("output", "")).split("\n", 1)[0],
-                        **({"passive": True} if info.get("check_type") == 1 else {}),
+                        **(
+                            {"passive": True}
+                            if info.get("check_type") == CHECK_TYPE_PASSIVE
+                            else {}
+                        ),
                     }
                     for (host, desc), info in sorted(services.items())
                     if host == name
@@ -5277,7 +5687,7 @@ class Enroller:
         disabled = 0
         for ruleset_entry in self._list("/domain-types/ruleset/collections/all"):
             ruleset = str(ruleset_entry.get("extensions", {}).get("name") or ruleset_entry["id"])
-            for entry in self.runner._rule_entries(ruleset):
+            for entry in self.runner.rule_entries(ruleset):
                 ext = entry.get("extensions", {})
                 properties = ext.get("properties", {})
                 description = str(properties.get("description", ""))
@@ -5320,7 +5730,7 @@ class Enroller:
         for pack_entry in self._list("/domain-types/bi_pack/collections/all"):
             pack_id = _link_id(pack_entry)
             resp = self.api.request("GET", f"/objects/bi_pack/{pack_id}")
-            if resp.status_code != 200:
+            if resp.status_code != HTTPStatus.OK:
                 continue
             body = resp.json()
             members = body.get("members", {})
@@ -5344,13 +5754,10 @@ class Enroller:
             ):
                 for ident in ids:
                     obj = self.api.request("GET", f"/objects/{domain}/{ident}")
-                    if obj.status_code == 200:
+                    if obj.status_code == HTTPStatus.OK:
                         target[ident] = _bi_body(obj.json())
-        config: dict[str, Any] = {}
-        for key, value in (("packs", packs), ("rules", rules), ("aggregations", aggregations)):
-            if value:
-                config[key] = value
-        return config
+        sections = {"packs": packs, "rules": rules, "aggregations": aggregations}
+        return {key: value for key, value in sections.items() if value}
 
     # -- global settings ---------------------------------------------------------
 
@@ -5382,15 +5789,11 @@ class Enroller:
         return result
 
     def _parse_mk(self, text: str, what: str) -> dict[str, Any]:
-        if not text:
-            return {}
-        current: dict[str, Any] = {}
         try:
-            exec(compile(text, what, "exec"), {"__builtins__": {}}, current)
-        except Exception as exc:
+            return parse_mk(text, what)
+        except ValueError as exc:
             self.warn(f"cannot parse {what}: {exc}")
             return {}
-        return {k: v for k, v in current.items() if not k.startswith("__")}
 
     # -- what the schema cannot hold ----------------------------------------------
 
@@ -5410,7 +5813,7 @@ class Enroller:
                 self.warn(f"{count} {label} not enrolled - not in the playbook schema")
 
 
-def _dump_yaml(data: Any) -> str:
+def _dump_yaml(data: object) -> str:
     class Dumper(yaml.SafeDumper):
         pass
 
@@ -5436,6 +5839,7 @@ def _enroll_spec(name: str, opts: argparse.Namespace) -> SiteSpec:
 
 
 def enroll(opts: argparse.Namespace, log: Log) -> int:
+    """--enroll: write this machine's versions and sites as a playbook; the exit code."""
     log.status("discovering installed versions and sites")
     inventory = Inventory.discover()
     names = sorted(inventory.sites)
@@ -5460,7 +5864,7 @@ def enroll(opts: argparse.Namespace, log: Log) -> int:
         try:
             runner.preflight()
         except CmkUpError as exc:
-            log.warn(f"site '{name}': {exc}")
+            log.warning(f"site '{name}': {exc}")
             warnings.append(f"{name}: not reachable, enrolled without its configuration")
             sites[name] = site
             continue
@@ -5488,22 +5892,18 @@ def enroll(opts: argparse.Namespace, log: Log) -> int:
     ]
     if warnings:
         header += ["#", "# Not enrolled:"] + [f"#   - {' '.join(w.split())}" for w in warnings]
-    return _write_playbook(opts, log, data, header, [], f"{len(sites)} site(s) enrolled")
+    text = playbook_text(data, header, [])
+    return _write_playbook(opts, log, text, f"{len(sites)} site(s) enrolled")
 
 
-def _write_playbook(
-    opts: argparse.Namespace,
-    log: Log,
-    data: dict[str, Any],
-    header: list[str],
-    footer: list[str],
-    what: str,
-) -> int:
-    """The last step of every playbook writer: print it, or write it and load it back."""
+def playbook_text(data: dict[str, Any], header: list[str], footer: list[str]) -> str:
+    """A written playbook: its comment header, the YAML, and an optional commented footer."""
     text = "\n".join(header) + "\n\n" + _dump_yaml(data)
-    if footer:
-        text += "\n" + "\n".join(footer) + "\n"
+    return text + ("\n" + "\n".join(footer) + "\n" if footer else "")
 
+
+def _write_playbook(opts: argparse.Namespace, log: Log, text: str, what: str) -> int:
+    """The last step of every playbook writer: print it, or write it and load it back."""
     log.stop_status()
     if opts.dry_run:
         print(text, end="")
@@ -5585,19 +5985,20 @@ def _fstab_sites() -> list[str]:
 
 def _passwd_sites() -> list[str]:
     """Users omd made for a site: the home directory is the site and is named after it."""
-    out = []
-    proc = subprocess.run(["getent", "passwd"], capture_output=True, text=True, check=False)
-    for line in proc.stdout.splitlines():
-        fields = line.split(":")
-        if len(fields) > 5 and _site_of(fields[5]) == fields[0] and fields[5].endswith(fields[0]):
-            out.append(fields[0])
-    return sorted(out)
+    return sorted(
+        entry.pw_name
+        for entry in pwd.getpwall()  # NSS, like getent: local files and directories alike
+        if _site_of(entry.pw_dir) == entry.pw_name and entry.pw_dir.endswith(entry.pw_name)
+    )
 
 
 def _group_exists(name: str) -> bool:
-    return (
-        subprocess.run(["getent", "group", name], capture_output=True, check=False).returncode == 0
-    )
+    """Whether NSS knows the group, as `getent group` would say."""
+    try:
+        grp.getgrnam(name)
+    except KeyError:
+        return False
+    return True
 
 
 def _site_dirs() -> list[str]:
@@ -5651,7 +6052,15 @@ def remove_machine(opts: argparse.Namespace, log: Log, rows: list[Row]) -> int:
     also = " and every version" if opts.rm == "all" else ""
     log.head(f"--rm={opts.rm}: removing every site{also}")
 
-    for site in sorted(inventory.sites):
+    keep = sorted(SETTINGS.protected & set(inventory.sites))
+    for site in keep:
+        setup.record("-", "site", site, "kept", "protected (--protect)")
+    if keep and opts.rm == "all":
+        raise SiteError(
+            f"--rm=all would take away the tree protected site(s) {', '.join(keep)} live in "
+            "- use --rm=sites, or drop --protect"
+        )
+    for site in sorted(set(inventory.sites) - SETTINGS.protected):
         log.status(f"removing site '{site}'")
         log.site_down(site)
         with suppress(CmkUpError):  # a site that is already down is no reason to stop
@@ -5679,7 +6088,8 @@ def _sweep_leftovers(setup: Setup, opts: argparse.Namespace, log: Log) -> None:
     for site in _mounted_sites():
         if site in live:
             continue
-        setup.sudo("umount", "-l", f"/omd/sites/{site}/tmp", what=f"unmount {site}'s tmpfs")
+        tmpfs = OMD_SITES / site / "tmp"  # the site's own tmpfs mount, not a temp dir
+        setup.sudo("umount", "-l", str(tmpfs), what=f"unmount {site}'s tmpfs")
         setup.record("-", "mount", site, "deleted", note)
 
     if stale := [site for site in _fstab_sites() if site not in live]:
@@ -5716,7 +6126,7 @@ def _remove_versions(setup: Setup, opts: argparse.Namespace, log: Log) -> None:
         if version_dir == "default":
             continue
         try:
-            setup._remove_version(version_dir, action="deleted")
+            setup.remove_version(version_dir, action="deleted")
         except CmkUpError as exc:
             setup.record("-", "version", version_dir, "failed", str(exc))
 
@@ -5839,6 +6249,7 @@ def init_text(name: str) -> str:
 
 
 def init_playbook(opts: argparse.Namespace, log: Log) -> int:
+    """--init: write the starter playbook; the exit code."""
     target: Path = opts.init
     text = init_text(target.name)
     log.stop_status()
@@ -5867,6 +6278,7 @@ def init_playbook(opts: argparse.Namespace, log: Log) -> int:
 STATUS_HINT = "click a status item for more info"
 CRASH_URL = "https://crash.checkmk.com/gui/crashreportview/show/{}"
 CRASH_MEMBER_LIMIT = 256 * 1024 * 1024  # one crash file; the archive holds two
+CRASH_MEMBER_DEPTH = 2  # 'crash.info' or '<uuid>/crash.info', nothing deeper
 CRASH_FILES = ("crash.info", "agent_output")
 CRASH_DATA_TYPES = ("check", "section")  # the only ones that carry agent output
 CRASH_USER_TYPES = ("gui", "javascript", "rest_api")
@@ -5921,7 +6333,11 @@ def _extract_crash(source: Path) -> Path:
             if member.isdir():
                 continue
             name = Path(member.name).name
-            if not member.isfile() or name not in CRASH_FILES or len(Path(member.name).parts) > 2:
+            if (
+                not member.isfile()
+                or name not in CRASH_FILES
+                or len(Path(member.name).parts) > CRASH_MEMBER_DEPTH
+            ):
                 raise PlaybookError(
                     f"{source}: '{member.name}' is not part of a crash report - a crash "
                     f"archive holds {' and '.join(sorted(CRASH_FILES))}"
@@ -5939,75 +6355,53 @@ def _extract_crash(source: Path) -> Path:
 
 def _crash_frame(info: dict[str, Any]) -> str:
     """The innermost traceback frame - where to start reading."""
-    frames = info.get("exc_traceback") or []
-    if not frames or not isinstance(frames[-1], (list, tuple)) or len(frames[-1]) < 3:
-        return ""
-    path, line, func = frames[-1][0], frames[-1][1], frames[-1][2]
-    return f"{path}:{line} in {func}"
+    match (info.get("exc_traceback") or [None])[-1]:
+        case [path, line, func, *_]:
+            return f"{path}:{line} in {func}"
+    return ""
+
+
+@dataclass(frozen=True)
+class _Crash:
+    """What a crash report says about itself, the way the playbook needs it."""
+
+    ident: str
+    ctype: str
+    version: str
+    edition: str
+    short: str  # the id, cut to eight characters: the site name's tail
+    host: str
+    details: dict[str, Any]
+
+    @property
+    def site_name(self) -> str:
+        return f"crash_{self.short}"
+
+
+def _crash(info: dict[str, Any], crash_dir: Path) -> _Crash:
+    raw_details = info.get("details")
+    details: dict[str, Any] = raw_details if isinstance(raw_details, dict) else {}
+    ident = str(info.get("id") or crash_dir.name)
+    return _Crash(
+        ident=ident,
+        ctype=str(info.get("crash_type") or "?"),
+        version=str(info.get("version") or ""),
+        edition=str(info.get("edition") or ""),
+        short=re.sub(r"[^0-9a-z]", "", ident.lower())[:8] or "unknown",
+        host=str(details.get("host") or details.get("host_name") or ""),
+        details=details,
+    )
 
 
 def playbook_from_crash(
     info: dict[str, Any], crash_dir: Path
 ) -> tuple[dict[str, Any], list[str], list[str]]:
     """(playbook, header lines, footer lines)."""
-    details = info.get("details") if isinstance(info.get("details"), dict) else {}
-    ident = str(info.get("id") or crash_dir.name)
-    ctype = str(info.get("crash_type") or "?")
-    version = str(info.get("version") or "")
-    edition = str(info.get("edition") or "")
-    short = re.sub(r"[^0-9a-z]", "", ident.lower())[:8] or "unknown"
-    site_name = f"crash_{short}"
-
-    site: dict[str, Any] = {}
+    crash = _crash(info, crash_dir)
     warnings: list[str] = []
-    footer: list[str] = []
-    if version:
-        site["version"] = version
-    else:
-        warnings.append("no Checkmk version - the site is created on whatever is installed")
-
-    host = str(details.get("host") or details.get("host_name") or "")
-    dump = crash_dir / "agent_output"
-    if ctype in CRASH_DATA_TYPES and host:
-        entry: dict[str, Any] = {}
-        if dump.is_file():
-            entry["agent_dump"] = str(dump)
-            tier = 1
-        else:
-            tier = 2
-            warnings.append(
-                "no agent_output - a GUI-downloaded crash archive does not carry it, "
-                "and an SNMP host never has one; put a dump next to the playbook"
-            )
-        site["hosts"] = {host: entry}
-    elif ctype in CRASH_USER_TYPES:
-        tier = 3
-        if user := str(details.get("username") or ""):
-            roles = details.get("user_roles") or ["admin"]
-            site["users"] = {
-                user: {
-                    "fullname": f"crash {short}",
-                    "password": ENROLL_PASSWORD,
-                    "roles": [str(r) for r in roles] if isinstance(roles, list) else ["admin"],
-                }
-            }
-            warnings.append(f"user '{user}' recreated with role(s) only - its rights are a guess")
-    else:
-        tier = 4
-        warnings.append(f"a '{ctype}' crash records no host and no data to rebuild")
-
-    if params := details.get("params"):
-        footer += [
-            "# The effective check parameters when it crashed. The ruleset is not in the",
-            "# report, so this is left for you to name rather than guessed:",
-            "#",
-            "#     rules:",
-            f"#       - id: {site_name}_params",
-            "#         ruleset: checkgroup_parameters:TODO",
-            f"#         value_raw: {json.dumps(repr(params))}",
-        ]
-    sections = [k for k in details if k == "section" or k.startswith("section_")]
-    if ctype in CRASH_DATA_TYPES and sections:
+    site, tier = _crash_site(crash, crash_dir, warnings)
+    sections = [k for k in crash.details if k == "section" or k.startswith("section_")]
+    if crash.ctype in CRASH_DATA_TYPES and sections:
         warnings.append(
             "the parsed sections in the report are post-parse values, not agent lines - "
             "they are for reading, not for feeding back in"
@@ -6017,11 +6411,71 @@ def playbook_from_crash(
             "this crash was merged into an earlier one, so the data above is the first "
             "occurrence's and may be much older than the report"
         )
+    data: dict[str, Any] = {}
+    if crash.version:
+        data["versions"] = {crash.version: {"edition": crash.edition} if crash.edition else {}}
+    data["sites"] = {crash.site_name: site}
+    return data, _crash_header(crash, info, tier, warnings), _crash_footer(crash)
 
+
+def _crash_site(crash: _Crash, crash_dir: Path, warnings: list[str]) -> tuple[dict[str, Any], int]:
+    """The site to rebuild, and how much of a reproduction it is (CRASH_TIERS)."""
+    site: dict[str, Any] = {}
+    if crash.version:
+        site["version"] = crash.version
+    else:
+        warnings.append("no Checkmk version - the site is created on whatever is installed")
+    if crash.ctype in CRASH_DATA_TYPES and crash.host:
+        entry: dict[str, Any] = {}
+        dump = crash_dir / "agent_output"
+        if dump.is_file():
+            entry["agent_dump"] = str(dump)
+            tier = 1
+        else:
+            tier = 2
+            warnings.append(
+                "no agent_output - a GUI-downloaded crash archive does not carry it, "
+                "and an SNMP host never has one; put a dump next to the playbook"
+            )
+        site["hosts"] = {crash.host: entry}
+    elif crash.ctype in CRASH_USER_TYPES:
+        tier = 3
+        if user := str(crash.details.get("username") or ""):
+            roles = crash.details.get("user_roles") or ["admin"]
+            site["users"] = {
+                user: {
+                    "fullname": f"crash {crash.short}",
+                    "password": ENROLL_PASSWORD,
+                    "roles": [str(r) for r in roles] if isinstance(roles, list) else ["admin"],
+                }
+            }
+            warnings.append(f"user '{user}' recreated with role(s) only - its rights are a guess")
+    else:
+        tier = 4
+        warnings.append(f"a '{crash.ctype}' crash records no host and no data to rebuild")
+    return site, tier
+
+
+def _crash_footer(crash: _Crash) -> list[str]:
+    if not (params := crash.details.get("params")):
+        return []
+    return [
+        "# The effective check parameters when it crashed. The ruleset is not in the",
+        "# report, so this is left for you to name rather than guessed:",
+        "#",
+        "#     rules:",
+        f"#       - id: {crash.site_name}_params",
+        "#         ruleset: checkgroup_parameters:TODO",
+        f"#         value_raw: {json.dumps(repr(params))}",
+    ]
+
+
+def _crash_header(crash: _Crash, info: dict[str, Any], tier: int, warnings: list[str]) -> list[str]:
+    details = crash.details
     header = [
         SHEBANG,
         "#",
-        f"# cmk-up playbook from crash {ident} ({ctype})",
+        f"# cmk-up playbook from crash {crash.ident} ({crash.ctype})",
         f"# Tier {tier}: {CRASH_TIERS[tier]}.",
         "#",
         f"# {info.get('exc_type', '?')}: {' '.join(str(info.get('exc_value', '')).split())}"[:200],
@@ -6029,37 +6483,35 @@ def playbook_from_crash(
     if frame := _crash_frame(info):
         header.append(f"#   {frame}")
     header.append(
-        f"# Checkmk {version or '?'} {edition or '?'}, {info.get('os', '?')}, "
+        f"# Checkmk {crash.version or '?'} {crash.edition or '?'}, {info.get('os', '?')}, "
         f"Python {info.get('python_version', '?')}".rstrip()
     )
-    if host:
-        where = f"# host '{host}'"
+    if crash.host:
+        where = f"# host '{crash.host}'"
         if descr := details.get("description"):
             where += f", service '{descr}'"
         if plugin := details.get("check_type") or details.get("section_name"):
             where += f", plugin '{plugin}'"
         header.append(where)
-    if ctype in CRASH_USER_TYPES and (page := details.get("page") or details.get("url")):
+    if crash.ctype in CRASH_USER_TYPES and (page := details.get("page") or details.get("url")):
         query = urllib.parse.urlencode(details.get("vars") or {})
-        header.append(f"# open: /{site_name}/check_mk/{page}.py" + (f"?{query}" if query else ""))
-    header.append(f"# {CRASH_URL.format(ident)}")
+        header.append(
+            f"# open: /{crash.site_name}/check_mk/{page}.py" + (f"?{query}" if query else "")
+        )
+    header.append(f"# {CRASH_URL.format(crash.ident)}")
     if warnings:
         header += ["#", "# Not in this crash report:"]
         header += [f"#   - {' '.join(w.split())}" for w in warnings]
-
-    data: dict[str, Any] = {}
-    if version:
-        data["versions"] = {version: {"edition": edition} if edition else {}}
-    data["sites"] = {site_name: site}
-    return data, header, footer
+    return header
 
 
 def from_crash(opts: argparse.Namespace, log: Log) -> int:
+    """--enroll --from-crash: write a crash report as a playbook; the exit code."""
     log.status(f"reading crash report {opts.from_crash}")
     info, crash_dir = load_crash(opts.from_crash)
     log.info(f"crash {info.get('id', '?')} ({info.get('crash_type', '?')}) from {crash_dir}")
     data, header, footer = playbook_from_crash(info, crash_dir)
-    return _write_playbook(opts, log, data, header, footer, "crash report written")
+    return _write_playbook(opts, log, playbook_text(data, header, footer), "crash report written")
 
 
 # --------------------------------------------------------------------------- tui
@@ -6103,6 +6555,7 @@ LEAF_GLYPH = {
     "already": CHECKBOX_DONE,
     "failed": CHECKBOX_FAILED,
 }
+GROUP_DEPTH, LEAF_DEPTH = 2, 3  # status tree keys: (stage,), (stage, kind), (stage, kind, ident)
 LEAF_CAP = 200
 LOG_LINES = 10_000
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -6120,7 +6573,16 @@ class LockingRichLog(RichLog):
         self.auto_scroll = self.is_vertical_scroll_end
 
 
-class TextualUI:
+def _drain[T](queue_: deque[T]) -> Iterator[T]:
+    """Pop from the left until empty - safe while another thread appends on the right."""
+    while True:
+        try:
+            yield queue_.popleft()
+        except IndexError:
+            return
+
+
+class TextualUI(UI):
     """The worker thread's side of the app.
 
     write/row/planned/status only queue; the app drains them on its own
@@ -6128,68 +6590,79 @@ class TextualUI:
     line. pause and sudo_password have to block, so those do hop threads.
     """
 
-    keeps_debug = True
+    keeps_debug: ClassVar[bool] = True
 
     def __init__(self, app: CmkUpApp) -> None:
+        """The half of `app` that the worker thread talks to."""
         self.app = app
-        self.pending: deque[tuple[str, Any]] = deque()
+        # (kind, arguments) for the app's pump; see CmkUpApp._cu_pump for the kinds
+        self.pending: deque[tuple[str, tuple[Any, ...]]] = deque()
         self.status_text = "starting"
         self._resume = threading.Event()
         self._password: queue.Queue[str] = queue.Queue()
         self._abort = False
 
-    def _call(self, func: Any, *args: Any) -> None:
-        try:
-            self.app.call_from_thread(func, *args)
-        except RuntimeError:
-            pass  # the app is gone (closed while the worker still ran)
+    def call(self, func: Callable[..., object], *args: object, **kwargs: object) -> None:
+        with suppress(RuntimeError):  # the app is gone (closed while the worker still ran)
+            self.app.call_from_thread(func, *args, **kwargs)
 
-    def write(self, text: Any, debug: bool = False) -> None:
+    @override
+    def write(self, text: RenderableType, *, debug: bool = False) -> None:
         self.pending.append(("log", (text, debug)))
 
+    @override
     def row(self, row: Row) -> None:
-        self.pending.append(("row", row))
+        self.pending.append(("row", (row,)))
 
+    @override
     def planned(self, items: list[tuple[tuple[str, ...], int]]) -> None:
-        self.pending.append(("plan", items))
+        self.pending.append(("plan", (items,)))
 
-    def status(self, msg: str, live: bool = True) -> None:
+    @override
+    def status(self, msg: str, *, live: bool = True) -> None:
         self.status_text = msg  # the app has no live display to get in the way
 
+    @override
     def stop_status(self) -> None:
         pass
 
-    def pause(self, stage: str, then: str, final: bool = False) -> None:
+    @override
+    def pause(self, stage: str, then: str, *, final: bool = False) -> None:
         prompt = (
             "everything is up - Ctrl-K to leave it standing, Ctrl-Q to undo and leave"
             if final
             else f"{stage} done - Enter for the next step, Ctrl-Q to abort"
         )
         self._resume.clear()
-        self._call(self.app.begin_pause, prompt, final)
+        self.call(self.app.begin_pause, prompt, final=final)
         self._resume.wait()
-        self._call(self.app.end_pause)
+        self.call(self.app.end_pause)
         if self._abort:
             raise KeyboardInterrupt
 
+    @override
     def sudo_password(self, attempt: int) -> str | None:
-        self._call(self.app.ask_password, attempt)
+        self.call(self.app.ask_password, attempt)
         return self._password.get()
 
     def deliver_password(self, password: str) -> None:
         self._password.put(password)
 
+    @override
     def site_up(self, site: str, version: str, url: str, log: Log) -> None:
         # priming asks through the dialog, which has to block this thread, not the app's
         log.sudo.prime(log)
         self.pending.append(("site_up", (site, version, url, log.sudo.prefix())))
 
+    @override
     def site_ready(self, site: str) -> None:
-        self.pending.append(("site_ready", site))
+        self.pending.append(("site_ready", (site,)))
 
+    @override
     def site_down(self, site: str) -> None:
-        self.pending.append(("site_down", site))
+        self.pending.append(("site_down", (site,)))
 
+    @override
     def stop_tails(self) -> None:
         pass  # the app tears its own windows down
 
@@ -6200,6 +6673,7 @@ class TextualUI:
         self._abort = True
         self._resume.set()
 
+    @override
     def abort_requested(self) -> bool:
         return self._abort
 
@@ -6212,9 +6686,10 @@ class PasswordScreen(ModalScreen[str]):
     #dialog { width: 60; height: auto; border: thick $accent; background: $surface; padding: 1 2; }
     #dialog Label { margin-bottom: 1; }
     """
-    BINDINGS = [Binding("escape", "cancel", "Cancel", show=False)]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel", show=False)]
 
     def __init__(self, attempt: int) -> None:
+        """`attempt` counts from 0, so the dialog can say the last try was wrong."""
         super().__init__()
         self.attempt = attempt
 
@@ -6247,7 +6722,7 @@ class PauseScreen(ModalScreen[bool]):
     #pause-buttons { height: auto; align-horizontal: center; }
     #pause-buttons Button { margin: 0 1; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "later", "Not yet", show=False),
         # the app's own do not reach through a modal screen
         Binding("ctrl+q", "app.quit_undo", "Quit + undo", show=False),
@@ -6255,6 +6730,7 @@ class PauseScreen(ModalScreen[bool]):
     ]
 
     def __init__(self, prompt: str) -> None:
+        """`prompt` says what the pause is waiting for."""
         super().__init__()
         self.prompt = prompt
 
@@ -6273,7 +6749,7 @@ class PauseScreen(ModalScreen[bool]):
         self.dismiss(event.button.id == "pause-continue")
 
     def action_later(self) -> None:
-        self.dismiss(False)
+        self.dismiss(result=False)
 
 
 TERMINAL_EDITORS = frozenset(
@@ -6306,6 +6782,29 @@ def open_in_editor(command: list[str], path: Path) -> None:
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
+
+
+def parse_mk(text: str, what: str) -> dict[str, Any]:
+    """A Checkmk .mk settings file as the `key = literal` lines it is made of.
+
+    Checkmk writes global.mk as plain assignments of Python literals, so reading it
+    needs no interpreter: anything else is reported as a ValueError, not run.
+    """
+    try:
+        tree = ast.parse(text, what)
+    except SyntaxError as exc:
+        raise ValueError(f"line {exc.lineno}: {exc.msg}") from exc
+    settings: dict[str, Any] = {}
+    for stmt in tree.body:
+        match stmt:
+            case ast.Assign(targets=[ast.Name(id=key)], value=value):
+                try:
+                    settings[key] = ast.literal_eval(value)
+                except ValueError as exc:
+                    raise ValueError(f"line {stmt.lineno}: {key} is not a literal") from exc
+            case _:
+                raise ValueError(f"line {stmt.lineno}: not a `key = value` assignment")
+    return settings
 
 
 def export_pane(site: str, pane: str, lines: Iterable[str]) -> Path:
@@ -6382,7 +6881,7 @@ class CmkUpApp(App[None]):
     .site-logs .site-log { height: 1fr; border: round $accent; }
     .site-logs .site-log.covered { display: none; }  /* the deploy pane, until deploy is pressed */
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         # priority: a focused tree or table would otherwise eat the step key.
         # Leaving is deliberate and takes a modifier - Enter and Escape must
         # never be able to tear a site down by accident.
@@ -6420,6 +6919,7 @@ class CmkUpApp(App[None]):
     )
 
     def __init__(self, opts: argparse.Namespace, prepared: Prepared | None = None) -> None:
+        """Run `opts` in the app; `prepared` is what prepare() already checked on the terminal."""
         super().__init__()
         self.opts = opts
         self.prepared = prepared
@@ -6504,10 +7004,10 @@ class CmkUpApp(App[None]):
             code = _execute(self.opts, self.run_log, report=False, prepared=self.prepared)[0]
         except KeyboardInterrupt:
             code = 130
-        except Exception as exc:  # the worker must not die silently
+        except Exception as exc:  # noqa: BLE001 - the worker thread must not die silently
             self.run_log.error(f"{type(exc).__name__}: {exc}")
             code = EXIT_APPLY
-        self.ui._call(self._cu_finish, code)
+        self.ui.call(self._cu_finish, code)
 
     def _cu_finish(self, code: int) -> None:
         self._cu_pump()  # whatever the worker queued on its way out
@@ -6526,28 +7026,20 @@ class CmkUpApp(App[None]):
     # -- the pump: everything the worker queued, once per tick --------------
 
     def _cu_pump(self) -> None:
-        pending = self.ui.pending
-        if pending:
+        """Everything the worker queued, in order, as one repaint."""
+        handlers: dict[str, Callable[..., None]] = {
+            "log": lambda text, debug: self._cu_add_log(text, debug=debug),
+            "row": self._cu_add_row,
+            "plan": self._cu_apply_plan,
+            "site_up": self._cu_site_up,
+            "site_down": self._cu_site_down,
+            "site_ready": self._cu_site_ready,
+            "tail": self._cu_tail_line,
+        }
+        if self.ui.pending:
             with self.batch_update():
-                while pending:
-                    try:
-                        kind, payload = pending.popleft()
-                    except IndexError:
-                        break
-                    if kind == "log":
-                        self._cu_add_log(*payload)
-                    elif kind == "row":
-                        self._cu_add_row(payload)
-                    elif kind == "plan":
-                        self._cu_apply_plan(payload)
-                    elif kind == "site_up":
-                        self._cu_site_up(*payload)
-                    elif kind == "site_down":
-                        self._cu_site_down(payload)
-                    elif kind == "site_ready":
-                        self._cu_site_ready(payload)
-                    elif kind == "tail":
-                        self._cu_tail_line(*payload)
+                for kind, args in _drain(self.ui.pending):
+                    handlers[kind](*args)
         self._cu_refresh_activity()
 
     def _cu_spin_tick(self) -> None:
@@ -6570,12 +7062,12 @@ class CmkUpApp(App[None]):
 
     # -- log and report -----------------------------------------------------
 
-    def _cu_add_log(self, text: Any, debug: bool) -> None:
+    def _cu_add_log(self, text: object, *, debug: bool) -> None:
         self._cu_lines.append((text, debug))
-        if self._cu_visible(text, debug):
+        if self._cu_visible(text, debug=debug):
             self._cu_logview.write(text)
 
-    def _cu_visible(self, text: Any, debug: bool) -> bool:
+    def _cu_visible(self, text: object, *, debug: bool) -> bool:
         if debug and not self.run_log.verbose:
             return False
         if not self._cu_filter:
@@ -6586,7 +7078,7 @@ class CmkUpApp(App[None]):
         with self.batch_update():
             self._cu_logview.clear()
             for text, debug in self._cu_lines:
-                if self._cu_visible(text, debug):
+                if self._cu_visible(text, debug=debug):
                     self._cu_logview.write(text)
 
     def _cu_add_row(self, row: Row) -> None:
@@ -6639,7 +7131,7 @@ class CmkUpApp(App[None]):
     def _cu_apply_plan(self, items: list[tuple[tuple[str, ...], int]]) -> None:
         for key, expected in items:
             group = self._cu_group(key[0], key[1])
-            if len(key) == 3:
+            if len(key) == LEAF_DEPTH:
                 leaf = (key[0], key[1], key[2])
                 if key[2] not in group.leaves and self._cu_leaf(leaf, group) is None:
                     group.extra += 1
@@ -6711,13 +7203,13 @@ class CmkUpApp(App[None]):
             self._cu_stage_seconds.get(key[0], 0.0)
             if len(key) == 1
             else self._cu_groups[(key[0], key[1])].seconds
-            if len(key) == 2
+            if len(key) == GROUP_DEPTH
             else self._cu_leaf_seconds.get((key[0], key[1], key[2]), 0.0)
         )
         if int(seconds) == 0:
             return label
         indent = tree_indent(
-            len(key), expandable=len(key) < 3, guide_depth=self._cu_tree.guide_depth
+            len(key), expandable=len(key) < LEAF_DEPTH, guide_depth=self._cu_tree.guide_depth
         )
         return aligned_label(label, seconds, self._cu_tree.size.width - 1 - indent)
 
@@ -6785,32 +7277,33 @@ class CmkUpApp(App[None]):
             self.bell()
             alert(what, bell=False)
 
-    def _cu_waiting(self, waiting: bool) -> None:
+    def _cu_wait_begins(self) -> None:
         """A pause or a password prompt: that time belongs to no step in the status tree."""
-        if waiting:
-            self._cu_wait_since = time.monotonic()
-        elif self._cu_wait_since is not None:
+        self._cu_wait_since = time.monotonic()
+
+    def _cu_wait_ends(self) -> None:
+        if self._cu_wait_since is not None:
             self._cu_last_row_at += time.monotonic() - self._cu_wait_since
             self._cu_wait_since = None
 
-    def begin_pause(self, prompt: str, final: bool = False) -> None:
+    def begin_pause(self, prompt: str, *, final: bool = False) -> None:
         self._cu_pump()
         self._cu_paused = True
         self._cu_final_pause = final
         self.ui.status_text = prompt
         self._cu_status_box.add_class("paused")
         self._cu_refresh_activity()
-        self._cu_waiting(True)
+        self._cu_wait_begins()
         self._cu_alert(prompt)
         if not final:
             self.push_screen(PauseScreen(prompt), callback=self._cu_pause_answered)
 
-    def _cu_pause_answered(self, go_on: bool | None) -> None:
+    def _cu_pause_answered(self, go_on: bool | None) -> None:  # noqa: FBT001 - Textual hands the result positionally
         if go_on and self._cu_paused:
             self.ui.resume()
 
     def end_pause(self) -> None:
-        self._cu_waiting(False)
+        self._cu_wait_ends()
         self._cu_paused = False
         self._cu_final_pause = False
         self._cu_status_box.remove_class("paused")
@@ -6819,13 +7312,13 @@ class CmkUpApp(App[None]):
 
     def ask_password(self, attempt: int) -> None:
         self._cu_pump()
-        self._cu_waiting(True)
+        self._cu_wait_begins()
         self._cu_alert("sudo needs your password")
         self.push_screen(PasswordScreen(attempt), callback=self._cu_password_answered)
 
-    def _cu_password_answered(self, password: str) -> None:
-        self._cu_waiting(False)
-        self.ui.deliver_password(password)
+    def _cu_password_answered(self, password: str | None) -> None:
+        self._cu_wait_ends()
+        self.ui.deliver_password(password or "")  # dismissed without a value: a wrong try
 
     # -- site windows --------------------------------------------------------
 
@@ -6872,7 +7365,7 @@ class CmkUpApp(App[None]):
         self._cu_sink(site)("log", f"tailing {', '.join(SITE_LOGS)} - clutter dropped")
 
     @staticmethod
-    def _cu_log_pane(widget_id: str, title: str, covered: bool = False) -> LockingRichLog:
+    def _cu_log_pane(widget_id: str, title: str, *, covered: bool = False) -> LockingRichLog:
         view = LockingRichLog(
             id=widget_id, classes="site-log", highlight=False, markup=False, wrap=True
         )
@@ -6903,7 +7396,7 @@ class CmkUpApp(App[None]):
             window.tail = None
         self._cu_pane_title(site, up=False)
 
-    def _cu_pane_title(self, site: str, up: bool) -> None:
+    def _cu_pane_title(self, site: str, *, up: bool) -> None:
         with suppress(Exception):
             self.query_one("#tabs", TabbedContent).get_tab(f"site-{site}").label = (
                 Text(site) if up else Text(f"{site} (down)", style="dim")
@@ -6915,7 +7408,7 @@ class CmkUpApp(App[None]):
                 window.watcher = None
             self._cu_deploy_label(site, running=False)
         style = {"cmd": "bold", "deploy": "magenta", "error": "red"}.get(source, "cyan")
-        text = self.run_log._stamp() + Text(f"{source}> ", style=style) + clean_line(line)
+        text = self.run_log.stamp() + Text(f"{source}> ", style=style) + clean_line(line)
         if (window := self._cu_sites.get(site)) is not None:
             (window.deploy_lines if source == "deploy" else window.log_lines).append(text.plain)
         pane = f"#deploy-log-{site}" if source == "deploy" else f"#site-log-{site}"
@@ -6976,16 +7469,15 @@ class CmkUpApp(App[None]):
 
         def work() -> None:
             try:
-                run_logged(
+                self.run_log.run(
                     cmd,
                     "site",
-                    self.run_log,
                     f"{site}: {' '.join(tail)}",
                     sink=lambda line, err: sink("error" if err else "cmd", line),
                 )
             except (CmkUpError, KeyboardInterrupt) as exc:
                 sink("error", f"! {exc}")
-            self.ui._call(self._cu_site_done, site, action)
+            self.ui.call(self._cu_site_done, site, action)
 
         self.run_worker(work, thread=True, exit_on_error=False, name=f"{site} {action}")
 
@@ -7000,7 +7492,7 @@ class CmkUpApp(App[None]):
             window.tail = Tail(site, window.prefix, self._cu_sink(site))
             self._cu_pane_title(site, up=True)
 
-    def _cu_set_buttons(self, site: str, disabled: bool) -> None:
+    def _cu_set_buttons(self, site: str, *, disabled: bool) -> None:
         for button in self.query(f"#site-{site} Button").results(Button):
             if not any(part in (button.id or "") for part in ("-deploy", "-export", "-clear")):
                 # the watcher toggles on its own; exports and clears never wait
@@ -7035,7 +7527,7 @@ class CmkUpApp(App[None]):
             except (CmkUpError, KeyboardInterrupt) as exc:
                 sink("error", f"! {exc}")
                 ready = False
-            self.ui._call(self._cu_deploy_go, window.site, ready, full, watch)
+            self.ui.call(self._cu_deploy_go, window.site, ready=ready, full=full, watch=watch)
 
         self.run_worker(work, thread=True, exit_on_error=False, name=f"{window.site} deploy")
 
@@ -7051,10 +7543,9 @@ class CmkUpApp(App[None]):
         sink("deploy", "cmk-dev-deploy needs this once, as root - cmk-up runs it:")
         for text in script.splitlines():
             sink("deploy", f"    {text}")
-        run_logged(
+        self.run_log.run(
             [*window.prefix, "bash", "-s"],
             "deploy",
-            self.run_log,
             f"{window.site}: setting up cmk-dev-deploy",
             feed=script,
             sink=lambda text, err: sink("error" if err else "deploy", text),
@@ -7076,7 +7567,7 @@ class CmkUpApp(App[None]):
             return False
         return True
 
-    def _cu_deploy_go(self, site: str, ready: bool, full: bool, watch: bool) -> None:
+    def _cu_deploy_go(self, site: str, *, ready: bool, full: bool, watch: bool) -> None:
         if (window := self._cu_sites.get(site)) is None:
             return
         window.busy = False
@@ -7084,11 +7575,11 @@ class CmkUpApp(App[None]):
         if not ready or window.checkout is None or window.tail is None:
             return  # said why in the pane - or the site went down meanwhile
         sink = self._cu_sink(site)
-        sink("deploy", "$ " + " ".join(watcher_argv(window.checkout, site, full, watch)))
+        sink("deploy", "$ " + " ".join(watcher_argv(window.checkout, site, full=full, watch=watch)))
         window.watcher = Watcher(window.checkout, site, sink, full=full, watch=watch)
         self._cu_deploy_label(site, running=True)
 
-    def _cu_deploy_label(self, site: str, running: bool) -> None:
+    def _cu_deploy_label(self, site: str, *, running: bool) -> None:
         """One cmk-dev-deploy per site: the button says stop while it runs, the modifiers freeze."""
         with suppress(NoMatches):
             button = self.query_one(f"#btn-{site}-deploy", Button)
@@ -7144,7 +7635,7 @@ class CmkUpApp(App[None]):
         if isinstance(self.screen, PasswordScreen):
             self.screen.submit()
         elif isinstance(self.screen, PauseScreen):
-            self.screen.dismiss(True)
+            self.screen.dismiss(result=True)
         elif self.focused is not None and self.focused.id == "filter":
             self.action_clear_filter()
         elif self._cu_paused and not self._cu_final_pause:
@@ -7159,7 +7650,7 @@ class CmkUpApp(App[None]):
             return
         self.action_next_step()
 
-    def _cu_leave(self, keep: bool) -> None:
+    def _cu_leave(self, *, keep: bool) -> None:
         self.opts.keep = keep
         self._cu_leaving = True
         self._cu_render_keys()
@@ -7224,6 +7715,7 @@ class CmkUpApp(App[None]):
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
+    """The command line, with the config file's defaults filled in."""
     parser = argparse.ArgumentParser(
         prog="cmk-up",
         description=(
@@ -7298,6 +7790,33 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="only apply this site (repeatable); default: every site in the playbook",
     )
     parser.add_argument(
+        "--only-host",
+        action="append",
+        metavar="HOST",
+        help="only apply this host (repeatable); everything else of the site still applies",
+    )
+    parser.add_argument(
+        "--skip",
+        action="append",
+        metavar="FEATURE",
+        choices=SKIPPABLE,
+        help=f"leave out one kind of thing (repeatable): {', '.join(SKIPPABLE)}",
+    )
+    parser.add_argument(
+        "--protect",
+        action="append",
+        metavar="SITE",
+        help="never stop, remove or re-version this site, whatever the run or --rm says "
+        "(repeatable)",
+    )
+    parser.add_argument(
+        "--log-file",
+        type=Path,
+        metavar="FILE",
+        help="append every line of the run to FILE with the wall-clock time, debug lines "
+        "and request timings included",
+    )
+    parser.add_argument(
         "--phase",
         action="append",
         metavar="NAME",
@@ -7360,7 +7879,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return opts
 
 
-def read_config(path: Path | None, fail: Any) -> dict[str, Any]:
+def read_config(path: Path | None, fail: Callable[[str], NoReturn]) -> dict[str, Any]:
     """The defaults file. Only what the command line also offers, so nothing is hidden."""
     explicit = path is not None
     path = path or CONFIG_PATH
@@ -7390,7 +7909,6 @@ def read_config(path: Path | None, fail: Any) -> dict[str, Any]:
 
 def apply_config(opts: argparse.Namespace, config: dict[str, Any]) -> None:
     """Command line beats playbook beats config file beats built-in."""
-    global DUMP_ROOT, ALERTS
     CONFIG_DEFAULTS.clear()
     CONFIG_DEFAULTS.update({k: v for k, v in config.items() if k in DEFAULTS})
     for name, (default, _) in BOOL_FLAGS.items():
@@ -7402,8 +7920,11 @@ def apply_config(opts: argparse.Namespace, config: dict[str, Any]) -> None:
         # is the fallback for a playbook that says nothing, not a command-line default
         if getattr(opts, name, None) is None:  # `editor` has no command-line option
             setattr(opts, name, config.get(name, None if name in NO_BUILTIN else DEFAULTS[name]))
-    DUMP_ROOT = Path(opts.dump_root).expanduser() if opts.dump_root else None
-    ALERTS = bool(opts.alert)
+    SETTINGS.dump_root = Path(opts.dump_root).expanduser() if opts.dump_root else None
+    SETTINGS.alerts = bool(opts.alert)
+    SETTINGS.privileged = bool(opts.privileged)
+    SETTINGS.log_file = opts.log_file
+    SETTINGS.protected = frozenset(opts.protect or ())
 
 
 def planned_items(
@@ -7416,102 +7937,127 @@ def planned_items(
     a forecast, not a contract - a view reconciles it with what arrives, so a
     wrong number costs nothing but a different total.
     """
-    items: list[tuple[tuple[str, ...], int]] = []
-
-    def box(*key: str) -> None:
-        items.append((key, 0))
-
-    def group(stage: str, kind: str, expected: int) -> None:
-        items.append(((stage, kind), expected))
-
-    for name in plan.versions:
-        box("setup", "version", name)
-    for step in plan.to_create():
-        box("setup", "site", step.name)
-        box("setup", "site config", step.name)
-        box("setup", "site config", f"{step.name} language")
-    for step in plan.sites:
-        if step.central:
-            box("setup", "connection", f"{step.central} -> {step.name}")
-    if opts.verify or opts.verify_only:
-        for name in plan.versions:
-            box("setup", "verify", f"version {name}")
-        for step in plan.sites:
-            box("setup", "verify", f"site {step.name}")
-
+    forecast = _Forecast(verify=bool(opts.verify))
+    forecast.setup(plan, verify=bool(opts.verify or opts.verify_only))
     only = set(opts.only_site or [])
     for phase in phases:
         for spec in phase.specs:
-            if only and spec.name not in only:
-                continue
-            stage = spec.name if phase.name == "main" else f"{phase.name} / {spec.name}"
-            for kind, names in (
-                ("role", spec.roles),
-                ("contact group", spec.contact_groups),
-                ("user", spec.users),
-                ("global setting", spec.global_settings),
-            ):
-                for name in names:
-                    box(stage, kind, str(name))
-            for section, domain in (
-                ("packs", "bi_pack"),
-                ("rules", "bi_rule"),
-                ("aggregations", "bi_aggregation"),
-            ):
-                entries = spec.bi_config.get(section)
-                for ident in entries if isinstance(entries, dict) else ():
-                    box(stage, domain, str(ident))
-            for idx, raw in enumerate(spec.rules):
-                if isinstance(raw, dict) and raw.get("ruleset"):
-                    box(stage, "rule", f"{raw['ruleset']}:{raw.get('id', idx + 1)}")
-
-            hosts = spec.real_hosts
-            for folder in sorted({host.folder for host in hosts + spec.clusters}):
-                box(stage, "folder", folder)
-            if len(hosts) < BULK_THRESHOLD:
-                for host in hosts:
-                    box(stage, "host", host.name)
-            elif hosts:
-                group(stage, "host", len(hosts))
-            for host in hosts:
-                if host.snmp_walk:
-                    box(stage, "walk", host.name)
-                elif host.agent_dump or (host.agent_services and host.transport == "dump"):
-                    box(stage, "dump", host.name)
-                if host.register_agent:
-                    box(stage, "agent", host.name)
-            for host in spec.clusters:
-                box(stage, "cluster", host.name)
-            for host in spec.shadow_hosts:
-                box(stage, "shadow", host.name)
-            if any(host.register_agent for host in hosts):
-                box(stage, "discovery", spec.name)  # the cmk -n; cmk -vI pass
-            discovered = [
-                host
-                for host in hosts
-                if not host.is_custom and (host.agent_services or host.agent_dump or host.snmp_walk)
-            ]
-            if len(discovered) < BULK_THRESHOLD:
-                for host in discovered:
-                    box(stage, "discovery", host.name)
-            elif discovered:
-                group(stage, "discovery", len(discovered))
-            for host in spec.clusters:
-                box(stage, "discovery", host.name)
-            if opts.verify:
-                # remotes, contact groups, roles, users and rules always report
-                sections = 5 + sum(
-                    bool(x)
-                    for x in (
-                        hosts,
-                        spec.shadow_hosts,
-                        spec.bi_config,
-                        spec.global_settings,
-                        any(host.services for host in spec.hosts),
-                    )
+            if not only or spec.name in only:
+                forecast.site(
+                    spec.name if phase.name == "main" else f"{phase.name} / {spec.name}", spec
                 )
-                group(stage, "verify", sections)
-    return items
+    return forecast.items
+
+
+class _Forecast:
+    """planned_items() in parts, in the order the run reports its rows."""
+
+    def __init__(self, *, verify: bool) -> None:
+        """Nothing forecast yet; `verify` adds the read-back of every site."""
+        self.verify = verify
+        self.items: list[tuple[tuple[str, ...], int]] = []
+
+    def box(self, *key: str) -> None:
+        self.items.append((key, 0))
+
+    def group(self, stage: str, kind: str, expected: int) -> None:
+        self.items.append(((stage, kind), expected))
+
+    def setup(self, plan: SetupPlan, *, verify: bool) -> None:
+        for name in plan.versions:
+            self.box("setup", "version", name)
+        for step in plan.to_create():
+            self.box("setup", "site", step.name)
+            self.box("setup", "site config", step.name)
+            self.box("setup", "site config", f"{step.name} language")
+        for step in plan.sites:
+            if step.central:
+                self.box("setup", "connection", f"{step.central} -> {step.name}")
+        if verify:
+            for name in plan.versions:
+                self.box("setup", "verify", f"version {name}")
+            for step in plan.sites:
+                self.box("setup", "verify", f"site {step.name}")
+
+    def site(self, stage: str, spec: SiteSpec) -> None:
+        self._configuration(stage, spec)
+        self._hosts(stage, spec)
+        self._discovery(stage, spec)
+        if self.verify:
+            self._verification(stage, spec)
+
+    def _configuration(self, stage: str, spec: SiteSpec) -> None:
+        for kind, names in (
+            ("role", spec.roles),
+            ("contact group", spec.contact_groups),
+            ("user", spec.users),
+            ("global setting", spec.global_settings),
+        ):
+            for name in names:
+                self.box(stage, kind, str(name))
+        for section, domain in (
+            ("packs", "bi_pack"),
+            ("rules", "bi_rule"),
+            ("aggregations", "bi_aggregation"),
+        ):
+            entries = spec.bi_config.get(section)
+            for ident in entries if isinstance(entries, dict) else ():
+                self.box(stage, domain, str(ident))
+        for idx, raw in enumerate(spec.rules):
+            if isinstance(raw, dict) and raw.get("ruleset"):
+                self.box(stage, "rule", f"{raw['ruleset']}:{raw.get('id', idx + 1)}")
+
+    def _hosts(self, stage: str, spec: SiteSpec) -> None:
+        hosts = spec.real_hosts
+        for folder in sorted({host.folder for host in hosts + spec.clusters}):
+            self.box(stage, "folder", folder)
+        self._boxes_or_group(stage, "host", [host.name for host in hosts])
+        for host in hosts:
+            if host.snmp_walk:
+                self.box(stage, "walk", host.name)
+            elif host.agent_dump or (host.agent_services and host.transport == "dump"):
+                self.box(stage, "dump", host.name)
+            if host.register_agent:
+                self.box(stage, "agent", host.name)
+        for host in spec.clusters:
+            self.box(stage, "cluster", host.name)
+        for host in spec.shadow_hosts:
+            self.box(stage, "shadow", host.name)
+
+    def _discovery(self, stage: str, spec: SiteSpec) -> None:
+        hosts = spec.real_hosts
+        if any(host.register_agent for host in hosts):
+            self.box(stage, "discovery", spec.name)  # the cmk -n; cmk -vI pass
+        discovered = [
+            host.name
+            for host in hosts
+            if not host.is_custom and (host.agent_services or host.agent_dump or host.snmp_walk)
+        ]
+        self._boxes_or_group(stage, "discovery", discovered)
+        for host in spec.clusters:
+            self.box(stage, "discovery", host.name)
+
+    def _verification(self, stage: str, spec: SiteSpec) -> None:
+        # remotes, contact groups, roles, users and rules always report
+        sections = 5 + sum(
+            bool(x)
+            for x in (
+                spec.real_hosts,
+                spec.shadow_hosts,
+                spec.bi_config,
+                spec.global_settings,
+                any(host.services for host in spec.hosts),
+            )
+        )
+        self.group(stage, "verify", sections)
+
+    def _boxes_or_group(self, stage: str, kind: str, names: list[str]) -> None:
+        """One box per name - or, from BULK_THRESHOLD on, a counted group, as bulk calls report."""
+        if len(names) < BULK_THRESHOLD:
+            for name in names:
+                self.box(stage, kind, name)
+        elif names:
+            self.group(stage, kind, len(names))
 
 
 def print_outcome(opts: argparse.Namespace, setup: Setup, exit_code: int | None, log: Log) -> None:
@@ -7528,7 +8074,12 @@ def print_outcome(opts: argparse.Namespace, setup: Setup, exit_code: int | None,
     setup.outcome_shown = True
     specs = [step.spec for step in setup.plan.sites if step.central is None]
     standing = exit_code is None or opts.keep
-    live = [spec for spec in specs if standing or spec.name not in setup.created_sites]
+    exists = set(setup.inventory.sites) | set(setup.created_sites)
+    live = [
+        spec
+        for spec in specs
+        if spec.name in exists and (standing or spec.name not in setup.created_sites)
+    ]
     gone = [spec.name for spec in specs if spec not in live]
     body = Text()
     for spec in live:
@@ -7550,30 +8101,47 @@ def print_outcome(opts: argparse.Namespace, setup: Setup, exit_code: int | None,
 
 
 def print_machine() -> None:
-    """The last word: what the machine has now, as `ls` shows it."""
+    """The last word: what the machine has now, one line per directory."""
     sys.stdout.flush()
-    proc = subprocess.run(
-        ["ls", str(OMD_VERSIONS), str(OMD_SITES)], capture_output=True, text=True, check=False
-    )
     print("\n== what is left on this machine")
-    if listing := proc.stdout.rstrip():
-        print(listing)
-    else:
-        print("nothing - there is no /omd")
-    for line in proc.stderr.splitlines():
-        if "No such file" in line:
-            print(line.split(":")[1].strip() + ": none", file=sys.stdout)
+    for directory in (OMD_VERSIONS, OMD_SITES):
+        try:
+            names = sorted(entry.name for entry in directory.iterdir())
+        except OSError:  # missing, or not readable: nothing to show either way
+            names = []
+        print(f"{directory}: {' '.join(names) or 'none'}")
 
 
 def run_stages(
     phases: list[Phase], playbook: Playbook, setup: Setup, rows: list[Row], failures: list[str]
 ) -> None:
-    log, opts, plan = setup.log, setup.opts, setup.plan
+    """The run inside `setup`: every phase, every site, the pauses between them."""
+    _build_stage(playbook, setup, failures)
+    done: list[str] = []
+    for idx, phase in enumerate(phases):
+        if len(phases) > 1 or phase.name != "main":
+            headline = f"phase '{phase.name}'"
+            setup.log.head(headline + (f" - {phase.description}" if phase.description else ""))
+        _run_phase(phase, setup, rows, failures, done)
+        # implicit 'main' phase: the only wait is the one before shutdown
+        stage = f"phase '{phase.name}'" if playbook.explicit else "setup"
+        if idx == len(phases) - 1:
+            print_outcome(setup.opts, setup, None, setup.log)  # while the sites are still up
+            then = "finish" if setup.opts.keep else "undo and finish"
+            pause(stage, then, setup.opts, setup.log, final=True)
+        elif playbook.explicit:
+            pause(stage, "continue", setup.opts, setup.log)
 
+
+def _build_stage(playbook: Playbook, setup: Setup, failures: list[str]) -> None:
+    """Versions and sites, before any phase: installed, created, started, verified."""
+    opts, plan = setup.opts, setup.plan
     # one stage: versions get installed on the way to the sites that need
     # them. Silent unless the playbook declares versions or something has to
     # be installed or created - a plain playbook on existing sites looks as before
-    building = bool(playbook.versions or plan.to_install() or plan.to_create())
+    building = bool(plan.versions) and bool(
+        playbook.versions or plan.to_install() or plan.to_create()
+    )  # plan.versions is empty when --no-privileged left every version out
     if building:
         setup.describe()
         if not opts.verify_only:
@@ -7585,46 +8153,44 @@ def run_stages(
     if not opts.verify_only:
         setup.ensure_running()
     if building and playbook.explicit:
-        pause("sites", "continue", opts, log)
+        pause("sites", "continue", opts, setup.log)
 
-    done: list[str] = []
-    for idx, phase in enumerate(phases):
-        if len(phases) > 1 or phase.name != "main":
-            headline = f"phase '{phase.name}'"
-            log.head(headline + (f" - {phase.description}" if phase.description else ""))
 
-        for spec in phase.specs:
-            if opts.only_site and spec.name not in set(opts.only_site):
-                continue
-            if spec.name not in setup.inventory.sites:
-                why = "yet - skipping its probes" if opts.dry_run else "- skipping it"
-                log.warn(f"site '{spec.name}' does not exist {why}")
-                continue
-            if opts.dry_run and spec.name in setup.started_sites:
-                # a dry run only said it would start it, so it still answers nothing
-                log.warn(f"site '{spec.name}' would be started first - skipping its probes")
-                continue
-            runner = SiteRunner(spec, log, opts, phase, setup)
-            setup.runners[spec.name] = runner
-            try:
-                failures.extend(runner.run())
-            except CmkUpError:
-                if done:
-                    log.info(f"already applied: {', '.join(done)}")
-                raise
-            finally:
-                rows.extend(runner.rows)
-            done.append(f"{phase.name}/{spec.name}")
-            log.site_ready(spec.name)
+def _run_phase(
+    phase: Phase, setup: Setup, rows: list[Row], failures: list[str], done: list[str]
+) -> None:
+    """Every site of one phase; `done` collects what was applied, for the error message."""
+    for spec in phase.specs:
+        if (why := _not_running(spec, setup)) is not None:
+            if why:
+                setup.log.warning(why)
+            continue
+        runner = SiteRunner(spec, setup.log, setup.opts, phase, setup)
+        setup.runners[spec.name] = runner
+        try:
+            failures.extend(runner.run())
+        except CmkUpError:
+            if done:
+                setup.log.info(f"already applied: {', '.join(done)}")
+            raise
+        finally:
+            rows.extend(runner.rows)
+        done.append(f"{phase.name}/{spec.name}")
+        setup.log.site_ready(spec.name)
 
-        # implicit 'main' phase: the only wait is the one before shutdown
-        last = idx == len(phases) - 1
-        stage = f"phase '{phase.name}'" if playbook.explicit else "setup"
-        if last:
-            print_outcome(opts, setup, None, log)  # while the sites are still up
-            pause(stage, "finish" if opts.keep else "undo and finish", opts, log, final=True)
-        elif playbook.explicit:
-            pause(stage, "continue", opts, log)
+
+def _not_running(spec: SiteSpec, setup: Setup) -> str | None:
+    """Why this site is left out of the phase ("" to say nothing), or None to run it."""
+    opts = setup.opts
+    if opts.only_site and spec.name not in set(opts.only_site):
+        return ""
+    if spec.name not in setup.inventory.sites:
+        why = "yet - skipping its probes" if opts.dry_run else "- skipping it"
+        return f"site '{spec.name}' does not exist {why}"
+    if opts.dry_run and spec.name in setup.started_sites:
+        # a dry run only said it would start it, so it still answers nothing
+        return f"site '{spec.name}' would be started first - skipping its probes"
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -7637,23 +8203,26 @@ def main(argv: list[str] | None = None) -> int:
         return 130
 
 
-def _cli(argv: list[str]) -> int:
-    opts = parse_args(argv)
+def _argument_error(opts: argparse.Namespace) -> str | None:
+    """What does not go together on this command line, or None."""
     writing = opts.enroll if opts.enroll is not None else opts.init
     if writing is not None and opts.playbook is not None:
-        Log().error("--enroll and --init take no playbook - they write one")
-        return EXIT_PLAYBOOK
+        return "--enroll and --init take no playbook - they write one"
     if opts.rm is not None and writing is not None:
-        Log().error("--rm takes the machine apart; --enroll and --init write a file - pick one")
-        return EXIT_PLAYBOOK
+        return "--rm takes the machine apart; --enroll and --init write a file - pick one"
     if opts.enroll is not None and opts.init is not None:
-        Log().error("--enroll reads this machine, --init writes a blank one - pick one")
-        return EXIT_PLAYBOOK
+        return "--enroll reads this machine, --init writes a blank one - pick one"
     if writing is None and opts.rm is None and opts.playbook is None:
-        Log().error("a playbook is required (--init FILE writes one to start from)")
-        return EXIT_PLAYBOOK
+        return "a playbook is required (--init FILE writes one to start from)"
     if opts.from_crash is not None and opts.enroll is None:
-        Log().error("--from-crash writes a playbook - say where with --enroll FILE")
+        return "--from-crash writes a playbook - say where with --enroll FILE"
+    return None
+
+
+def _cli(argv: list[str]) -> int:
+    opts = parse_args(argv)
+    if (problem := _argument_error(opts)) is not None:
+        Log().error(problem)
         return EXIT_PLAYBOOK
     if opts.playbook is not None:
         try:
@@ -7672,27 +8241,11 @@ def _cli(argv: list[str]) -> int:
     )
     on_terminal = sys.stdin.isatty() and sys.stdout.isatty()
     if opts.tui and on_terminal and not plain_only:
-        # what can be wrong with the playbook is found here, on the terminal,
-        # not inside a screen that closes over its own error message
-        early = Log(verbose=opts.verbose)
-        try:
-            prepared = prepare(opts, early)
-        except CmkUpError as exc:
-            early.stop_status()
-            early.error(str(exc))
-            return exc.exit_code
-        finally:
-            early.stop_status()
-        app = CmkUpApp(opts, prepared)
-        app.run()
-        if app.rows:
-            print_report(app.rows, Log(verbose=False))
-        print_machine()
-        return app.exit_code if app.exit_code is not None else (app.return_code or 0)
+        return _run_tui(opts)
 
     log = Log(verbose=opts.verbose)
     if opts.tui and not plain_only and not on_terminal:
-        log.warn("the UI needs a terminal on both ends - printing the run instead (--no-tui)")
+        log.warning("the UI needs a terminal on both ends - printing the run instead (--no-tui)")
     try:
         return _execute(opts, log, report=True)[0]
     finally:
@@ -7708,24 +8261,107 @@ class Prepared:
     specs: dict[str, SiteSpec]
     inventory: Inventory | None = None  # None: --rm goes first, so look later
     plan: SetupPlan | None = None
+    skipped: list[Row] = field(default_factory=list)  # left out by --skip, --no-privileged
 
 
-def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
-    """Load, filter and plan; raise on anything wrong. Nothing here needs sudo.
+SKIPPABLE = (
+    "agent",
+    "bi",
+    "contact_groups",
+    "dumps",
+    "global_settings",
+    "remotes",
+    "roles",
+    "rules",
+    "shadow",
+    "users",
+    "walks",
+)
+# what --no-privileged leaves out: everything that writes into a site as root or makes a site
+PRIVILEGED = frozenset({"agent", "dumps", "global_settings", "remotes", "shadow", "walks"})
+_SPEC_FEATURES = (  # feature -> SiteSpec field emptied by --skip
+    ("global_settings", "global_settings"),
+    ("bi", "bi_config"),
+    ("rules", "rules"),
+    ("users", "users"),
+    ("roles", "roles"),
+    ("contact_groups", "contact_groups"),
+)
 
-    Called before the full screen comes up, so a broken playbook is a line on
-    the terminal and not a red line inside an app that closes over it. With
-    --rm the plan is built later, against the machine the cleanup leaves.
-    """
+
+def _trimmed_phases(
+    phases: list[Phase], opts: argparse.Namespace, skipped: list[Row]
+) -> list[Phase]:
+    """--skip, --no-privileged and --only-host applied to what the playbook declares."""
+    skip = {feature: f"--skip {feature}" for feature in opts.skip or ()}
+    if not opts.privileged:
+        skip |= dict.fromkeys(PRIVILEGED - set(skip), "needs root (--no-privileged)")
+    only = set(opts.only_host or ())
+    if only and (unknown := only - {h.name for p in phases for s in p.specs for h in s.hosts}):
+        raise PlaybookError(f"--only-host: not in the playbook: {', '.join(sorted(unknown))}")
+    if not skip and not only:
+        return phases
+    return [
+        replace(
+            phase, specs=[_trimmed(phase.name, spec, skip, only, skipped) for spec in phase.specs]
+        )
+        for phase in phases
+    ]
+
+
+def _trimmed(
+    phase: str, spec: SiteSpec, skip: dict[str, str], only: set[str], skipped: list[Row]
+) -> SiteSpec:
+    def note(kind: str, ident: str, why: str) -> None:
+        skipped.append(Row(phase, spec.name, kind, ident, "skipped", why))
+
+    hosts = []
+    for declared in spec.hosts:
+        if only and declared.name not in only:
+            continue
+        if feature := _host_feature(declared, spec, skip):
+            note("host", declared.name, skip[feature])
+            continue
+        if declared.register_agent and "agent" in skip:
+            note("agent", declared.name, skip["agent"])
+            hosts.append(replace(declared, register_agent=False))
+        else:
+            hosts.append(declared)
+    changes: dict[str, Any] = {"hosts": hosts}
+    for feature, name in _SPEC_FEATURES:
+        if feature in skip and (value := getattr(spec, name)):
+            note(feature.replace("_", " "), f"{len(value)} declared", skip[feature])
+            changes[name] = type(value)()
+    if "remotes" in skip and spec.remotes:
+        for remote in spec.remotes:
+            note("site", remote, skip["remotes"])
+        changes["remotes"] = []
+    return replace(spec, **changes)
+
+
+def _host_feature(host: Host, spec: SiteSpec, skip: dict[str, str]) -> str | None:
+    """The skipped feature this host stands on, if any - such a host is left out whole."""
+    uses = {
+        "shadow": host.shadow,
+        "walks": host.is_snmp,
+        "dumps": bool(host.agent_dump or (host.services and host.transport == "dump")),
+        "remotes": host.attributes.get("site") in spec.remotes,
+    }
+    return next((feature for feature, used in uses.items() if used and feature in skip), None)
+
+
+def _overrides(opts: argparse.Namespace) -> dict[str, Any]:
+    """The command line's layer; the config file is a layer below the playbook, not here."""
     overrides: dict[str, Any] = {}
-    # only the command line overrides a playbook; the config file is a layer below it
     if opts.on_conflict and "on_conflict" in getattr(opts, "from_cli", {"on_conflict"}):
         overrides["on_conflict"] = opts.on_conflict
     if opts.seed is not None:
         overrides["seed"] = opts.seed
-    playbook = load_playbook(opts.playbook, overrides)
-    phases = playbook.phases
+    return overrides
 
+
+def _selected_phases(phases: list[Phase], opts: argparse.Namespace) -> list[Phase]:
+    """--phase and --only-site applied; naming something the playbook lacks is an error."""
     if opts.phase:
         wanted = set(opts.phase)
         if unknown := wanted - {phase.name for phase in phases}:
@@ -7735,72 +8371,138 @@ def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
         known = {spec.name for phase in phases for spec in phase.specs}
         if unknown := set(opts.only_site) - known:
             raise PlaybookError(f"--only-site: not in the playbook: {', '.join(sorted(unknown))}")
+    return phases
 
+
+def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
+    """Load, filter and plan; raise on anything wrong. Nothing here needs sudo.
+
+    Called before the full screen comes up, so a broken playbook is a line on
+    the terminal and not a red line inside an app that closes over it. With
+    --rm the plan is built later, against the machine the cleanup leaves.
+    """
+    playbook = load_playbook(opts.playbook, _overrides(opts))
+    phases = _selected_phases(playbook.phases, opts)
+    skipped: list[Row] = []
+    phases = _trimmed_phases(phases, opts, skipped)
     # one spec per site name (the first phase's) decides version and creation
     specs: dict[str, SiteSpec] = {}
     for phase in phases:
         for spec in phase.specs:
             if not opts.only_site or spec.name in set(opts.only_site):
                 specs.setdefault(spec.name, spec)
-
-    prepared = Prepared(playbook, phases, specs)
+    prepared = Prepared(playbook, phases, specs, skipped=skipped)
     if opts.rm is None and not opts.list_phases:
-        _plan(prepared, opts, log)
+        _plan(prepared, log)
     return prepared
 
 
-def _plan(prepared: Prepared, opts: argparse.Namespace, log: Log) -> None:
+def _run_tui(opts: argparse.Namespace) -> int:
+    """The full-screen run; what can be wrong with the playbook is said before it opens."""
+    # found here, on the terminal, not inside a screen that closes over its own error message
+    early = Log(verbose=opts.verbose)
+    try:
+        prepared = prepare(opts, early)
+    except CmkUpError as exc:
+        early.stop_status()
+        early.error(str(exc))
+        return exc.exit_code
+    finally:
+        early.stop_status()
+    app = CmkUpApp(opts, prepared)
+    app.run()
+    if app.rows:
+        print_report(app.rows, Log(verbose=False))
+    print_machine()
+    return app.exit_code if app.exit_code is not None else (app.return_code or 0)
+
+
+def _plan(prepared: Prepared, log: Log) -> None:
     log.status("discovering installed versions and sites")
     try:
         prepared.inventory = Inventory.discover()
         prepared.plan = SetupPlan.build(
             prepared.playbook.versions, list(prepared.specs.values()), prepared.inventory
         )
+        if not SETTINGS.privileged:
+            _unprivileged_plan(prepared, log)
     finally:
         log.stop_status()
 
 
+def _unprivileged_plan(prepared: Prepared, log: Log) -> None:
+    """--no-privileged: no site gets created and no version installed; the rest runs."""
+    assert prepared.plan is not None and prepared.inventory is not None
+    why = "needs root (--no-privileged)"
+    if missing := {step.name for step in prepared.plan.to_create()}:
+        for name in sorted(missing):
+            log.warning(f"site '{name}' does not exist - creating it {why}: skipped")
+            prepared.skipped.append(Row("setup", name, "site", name, "skipped", why))
+        prepared.specs = {n: s for n, s in prepared.specs.items() if n not in missing}
+        prepared.plan = SetupPlan.build(
+            prepared.playbook.versions, list(prepared.specs.values()), prepared.inventory
+        )
+    plan = prepared.plan
+    for name in [n for n, where in plan.resolved.items() if where is None]:
+        log.warning(f"version '{name}' would be installed - that {why}: skipped")
+        prepared.skipped.append(Row("setup", "-", "version", name, "skipped", why))
+        del plan.versions[name], plan.resolved[name]
+
+
 def _execute(
-    opts: argparse.Namespace, log: Log, report: bool, prepared: Prepared | None = None
+    opts: argparse.Namespace, log: Log, *, report: bool, prepared: Prepared | None = None
 ) -> tuple[int, list[Row]]:
     """The run after argument checks; shared by the console and the TUI.
 
     `prepared` is what _cli worked out before the screen came up; the console
     path passes nothing and prepares here.
     """
-    if opts.init is not None:
-        try:
-            return init_playbook(opts, log), []
-        except CmkUpError as exc:
-            log.error(str(exc))
-            return exc.exit_code, []
-    if opts.enroll is not None:
-        try:
-            return (from_crash if opts.from_crash else enroll)(opts, log), []
-        except CmkUpError as exc:
-            log.error(str(exc))
-            return exc.exit_code, []
-        finally:
-            log.sudo.stop()
-
+    if opts.init is not None or opts.enroll is not None:
+        return _write_mode(opts, log), []
     rows: list[Row] = []  # the cleanup writes into the same report the run does
     if opts.rm is not None:
-        try:
-            code = remove_machine(opts, log, rows)
-        except CmkUpError as exc:
-            log.error(str(exc))
-            code = exc.exit_code
-        finally:
-            log.stop_status()
-            log.sudo.stop()
+        code = _wipe(opts, log, rows)
         if opts.playbook is None or code != EXIT_OK:
             if report:
                 print_report(rows, log)
                 print_machine()
             return code, rows
-
     if isinstance(log.ui, PlainUI):
         log.ui.tail_logs = bool(getattr(opts, "logs", False))
+    ready = _ready(opts, log, prepared)
+    if isinstance(ready, int):  # listed the phases, or found something wrong
+        return ready, [] if ready == EXIT_OK else rows
+    return _run(opts, log, ready, rows, report=report)
+
+
+def _write_mode(opts: argparse.Namespace, log: Log) -> int:
+    """--init and --enroll: write a playbook instead of applying one."""
+    try:
+        if opts.init is not None:
+            return init_playbook(opts, log)
+        return (from_crash if opts.from_crash else enroll)(opts, log)
+    except CmkUpError as exc:
+        log.error(str(exc))
+        return exc.exit_code
+    finally:
+        if opts.init is None:
+            log.sudo.stop()
+
+
+def _wipe(opts: argparse.Namespace, log: Log, rows: list[Row]) -> int:
+    """--rm, before anything else a run does."""
+    try:
+        return remove_machine(opts, log, rows)
+    except CmkUpError as exc:
+        log.error(str(exc))
+        return exc.exit_code
+    finally:
+        log.stop_status()
+        log.sudo.stop()
+
+
+def _ready(opts: argparse.Namespace, log: Log, prepared: Prepared | None) -> Prepared | int:
+    """The prepared run with its plan - or the exit code when there is nothing to run."""
     try:
         if prepared is None:
             prepared = prepare(opts, log)
@@ -7808,24 +8510,31 @@ def _execute(
             for phase in prepared.phases:
                 sites = ", ".join(spec.name for spec in phase.specs)
                 print(f"{phase.name}\t{sites}\t{phase.description}")
-            return EXIT_OK, []
+            return EXIT_OK
         if prepared.plan is None:  # --rm went first; the plan waits for what is left
-            _plan(prepared, opts, log)
+            _plan(prepared, log)
     except CmkUpError as exc:
         log.error(str(exc))
-        return exc.exit_code, rows
-    playbook, phases = prepared.playbook, prepared.phases
+        return exc.exit_code
+    return prepared
+
+
+def _run(
+    opts: argparse.Namespace, log: Log, prepared: Prepared, rows: list[Row], *, report: bool
+) -> tuple[int, list[Row]]:
+    """Set up, apply every phase, undo - then say how it went."""
     inventory, plan = prepared.inventory, prepared.plan
     assert inventory is not None and plan is not None
-
     failures: list[str] = []
     exit_code = EXIT_OK
-    log.planned(planned_items(phases, plan, opts))
-
+    for row in prepared.skipped:  # left out before anything ran: the report says so
+        rows.append(row)
+        log.row(row)
+    log.planned(planned_items(prepared.phases, plan, opts))
     try:
         with Setup(plan, inventory, log, opts, rows) as setup:
             try:
-                run_stages(phases, playbook, setup, rows, failures)
+                run_stages(prepared.phases, prepared.playbook, setup, rows, failures)
             except CmkUpError as exc:
                 log.error(str(exc))
                 exit_code = exc.exit_code
@@ -7833,23 +8542,22 @@ def _execute(
         log.stop_status()
         log.ui.stop_tails()
         log.sudo.stop()
-
     if report:
         print_report(rows, log)
-
     if opts.report:
         opts.report.write_text(
             json.dumps([row.__dict__ for row in rows], indent=2), encoding="utf-8"
         )
         log.info(f"report written to {opts.report}")
-
+    if exit_code == EXIT_OK and (broken := [row for row in rows if row.action == "failed"]):
+        log.error(f"{len(broken)} step(s) failed - see the summary")
+        exit_code = EXIT_APPLY
     if failures:
         log.error(f"{len(failures)} verification failure(s):")
         for failure in failures:
             log.error(f"  {failure}")
         if exit_code == EXIT_OK:
             exit_code = EXIT_VERIFY
-
     if report:
         print_outcome(opts, setup, exit_code, log)
         print_machine()

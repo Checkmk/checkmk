@@ -12,7 +12,7 @@ versions:
   "3.0": {edition: pro}
 
 defaults:
-  seed: 0
+  seed: 8   # not 02's seed: prefix-stable names would pick up 02's hosts
   on_conflict: overwrite
 
 phases:

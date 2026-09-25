@@ -8831,3 +8831,48 @@ def test_install_url_handler_survives_a_system_without_desktop_tools(tmp_path, m
     gm.install_url_handler()
     assert "xdg-settings failed or is missing" in capsys.readouterr().out
     gm.uninstall_url_handler()
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--instal-desktop"],  # a typo must not silently start the TUI
+        ["--list-apps", "--net-stats"],  # two actions: the second would be dropped
+        ["--autostart"],  # a modifier without --install-desktop
+        ["--force"],
+        ["--install-cdp-profile", "chrome-cdp"],  # relative: would land under the cwd
+    ],
+)
+def test_the_command_line_rejects(argv):
+    with pytest.raises(SystemExit) as exc:
+        gm.parse_args(argv)
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(
+    ("argv", "option", "value"),
+    [
+        (["--install-cdp-launcher"], "install_cdp_launcher", 9222),
+        (["--install-cdp-launcher", "9333"], "install_cdp_launcher", 9333),
+        (["--install-cdp-profile"], "install_cdp_profile", "~/.config/google-chrome-cdp"),
+        (["--install-cdp-profile", "~/cdp"], "install_cdp_profile", "~/cdp"),
+        (["--install-cdp-profile", "/tmp/cdp"], "install_cdp_profile", "/tmp/cdp"),
+        (["--install-desktop", "--autostart"], "autostart", True),
+        (["--install-desktop", "--autostart"], "force", False),
+    ],
+)
+def test_the_command_line_keeps_its_options(argv, option, value):
+    assert getattr(gm.parse_args(argv), option) == value
+
+
+def test_a_setup_option_runs_and_exits_without_the_tui(monkeypatch, capsys):
+    monkeypatch.setattr(gm.sys, "argv", ["gmine", "--config-sample"])
+
+    async def found(*_args):  # not this machine's checkout
+        return _TEST_REMOTE
+
+    monkeypatch.setattr(gm, "find_remote", found)
+    monkeypatch.setattr(gm, "run_app", lambda *a: pytest.fail("the TUI started"))
+    with pytest.raises(SystemExit):
+        gm.main()
+    assert capsys.readouterr().out == gm.CONFIG_SAMPLE

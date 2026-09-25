@@ -40,6 +40,7 @@ cmk-werk-zeug`; `uvx --from cmk-werk-zeug gmine` runs it without installing. gmi
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import functools
 import inspect
@@ -12576,53 +12577,116 @@ def run_app(factory=None) -> None:
     log_exit(f"normal (return_code={getattr(app, 'return_code', None)})")
 
 
+def absolute_dir(value: str) -> str:
+    """argparse type for a directory given as an absolute path or ~/...: a relative one
+    would quietly land under whatever the current directory happens to be."""
+    if not os.path.isabs(os.path.expanduser(value)):
+        raise argparse.ArgumentTypeError(f"{value!r}: give an absolute path or one under ~")
+    return value
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """gmine's command line. Without an action option it starts the TUI; an unknown
+    option, two actions at once, or a modifier without its action is an error
+    (argparse), not a silent start."""
+    head, _, rest = (__doc__ or "").partition("\n\n")
+    parser = argparse.ArgumentParser(
+        prog="gmine",
+        description=head,
+        epilog=rest,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    setup = parser.add_argument_group("setup and desktop integration (each runs and exits)")
+    actions = setup.add_mutually_exclusive_group()  # one at a time: each runs and exits
+    actions.add_argument(
+        "--config-sample", action="store_true", help="print a documented gmine.toml"
+    )
+    actions.add_argument(
+        "--install-desktop", action="store_true", help="write the launcher .desktop file"
+    )
+    setup.add_argument(
+        "--autostart", action="store_true", help="with --install-desktop: start at login too"
+    )
+    setup.add_argument(
+        "--force", action="store_true", help="with --install-desktop: overwrite existing files"
+    )
+    actions.add_argument(
+        "--install-url-handler",
+        action="store_true",
+        help="make gmine the default browser: Gerrit change links open in gmine",
+    )
+    actions.add_argument(
+        "--uninstall-url-handler", action="store_true", help="undo --install-url-handler"
+    )
+    actions.add_argument("--open", metavar="URL", help="focus a Gerrit change link in gmine")
+    actions.add_argument("--list-apps", action="store_true", help="ids for [[routes]] entries")
+    actions.add_argument(
+        "--install-app-router",
+        action="store_true",
+        help="Chrome extension that navigates an open app window",
+    )
+    actions.add_argument(
+        "--install-cdp-launcher",
+        nargs="?",
+        const=9222,
+        type=int,
+        metavar="PORT",
+        help="the same for a Chrome that blocks extensions (default port 9222)",
+    )
+    actions.add_argument(
+        "--install-cdp-profile",
+        nargs="?",
+        const="~/.config/google-chrome-cdp",
+        type=absolute_dir,
+        metavar="DIR",
+        help="move Chrome's data to DIR (absolute or ~/...) so its debugging port works"
+        " (Chrome 136+)",
+    )
+    diag = parser.add_argument_group("request budget")
+    diag.add_argument("--net-log", action="store_true", help="log every Gerrit request")
+    actions.add_argument(
+        "--net-stats", action="store_true", help="tally the request log (works while gmine runs)"
+    )
+    args = parser.parse_args(argv)
+    if (args.autostart or args.force) and not args.install_desktop:
+        parser.error("--autostart and --force go with --install-desktop")
+    return args
+
+
 def main() -> None:
     global NET_LOG_ON, _FAULT_FH
-    if "--help" in sys.argv or "-h" in sys.argv:
-        print(__doc__)
-        print(
-            "flags: --config-sample · --install-desktop [--autostart] [--force] · "
-            "--open <url> · --install-url-handler · --uninstall-url-handler · "
-            "--net-log · --net-stats · --list-apps · --install-app-router · --install-cdp-launcher [port] · --install-cdp-profile [dir]"
-        )
-        raise SystemExit(0)
+    args = parse_args()
     use_remote()
-    if "--list-apps" in sys.argv:  # ids for [[routes]] entries
+    if args.list_apps:
         print(list_apps())
         raise SystemExit(0)
-    if "--install-app-router" in sys.argv:  # extension that navigates an open app window
+    if args.install_app_router:
         install_app_router()
         raise SystemExit(0)
-    if "--install-cdp-launcher" in sys.argv:  # same, for a Chrome that blocks extensions
-        i = sys.argv.index("--install-cdp-launcher")
-        nxt = sys.argv[i + 1] if i + 1 < len(sys.argv) else ""
-        install_cdp_launcher(int(nxt) if nxt.isdigit() else 9222)
+    if args.install_cdp_launcher is not None:
+        install_cdp_launcher(args.install_cdp_launcher)
         raise SystemExit(0)
-    if "--install-cdp-profile" in sys.argv:  # Chrome 136+: debugging needs a non-default dir
-        i = sys.argv.index("--install-cdp-profile")
-        nxt = sys.argv[i + 1] if i + 1 < len(sys.argv) else ""
-        install_cdp_profile(nxt if nxt.startswith(("~", "/")) else "~/.config/google-chrome-cdp")
+    if args.install_cdp_profile is not None:
+        install_cdp_profile(args.install_cdp_profile)
         raise SystemExit(0)
-    if "--net-stats" in sys.argv:  # tally the request log (works while gmine runs)
+    if args.net_stats:
         print(net_stats_report())
         raise SystemExit(0)
-    if "--net-log" in sys.argv:  # log every Gerrit request this session
+    if args.net_log:
         NET_LOG_ON = True
-    if "--open" in sys.argv:
-        i = sys.argv.index("--open")
-        url = sys.argv[i + 1] if i + 1 < len(sys.argv) else ""
-        raise SystemExit(0 if handle_open(url) else 1)
-    if "--config-sample" in sys.argv:
+    if args.open is not None:
+        raise SystemExit(0 if handle_open(args.open) else 1)
+    if args.config_sample:
         print(CONFIG_SAMPLE, end="")
         raise SystemExit(0)
-    if "--install-url-handler" in sys.argv:
+    if args.install_url_handler:
         install_url_handler()
         raise SystemExit(0)
-    if "--uninstall-url-handler" in sys.argv:
+    if args.uninstall_url_handler:
         uninstall_url_handler()
         raise SystemExit(0)
-    if "--install-desktop" in sys.argv:
-        install_desktop("--autostart" in sys.argv, "--force" in sys.argv)
+    if args.install_desktop:
+        install_desktop(args.autostart, args.force)
         raise SystemExit(0)
 
     # gmine is a full-screen TUI: it needs an interactive terminal. Without one,

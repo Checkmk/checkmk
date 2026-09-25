@@ -555,12 +555,11 @@ async def _fn_validate_config(
         Console(stderr=True).print("Can't validate config via Gerrit API due to permission issues")
 
     status.update("load ownership and component data..")
-    await owners_client._load_cached_state(mode="never")  # noqa: SLF001
-    await owners_client._ensure_all_components_loaded()  # noqa: SLF001
+    await owners_client.initialize_data(cache_mode="never")
     issues: list[str] = list(await owners_client._ensure_all_entries_loaded())  # noqa: SLF001
 
     status.update("check OWNERS files consistency..")
-    for per_file_path, entries in owners_client._cached.entries.items():  # noqa: SLF001
+    for per_file_path, entries in owners_client._entries.items():  # noqa: SLF001
         for pattern, entry in entries.items():
             if not entry.noparent:
                 issues.append(f"Entry {per_file_path}:{pattern} should have noparent set by now")

@@ -54,7 +54,8 @@ Shell completion via argcomplete: `eval "$(register-python-argcomplete cmk-compo
 
 ## Cache
 
-`~/.cache/cwz/cmk-components.json`.
+One file per project and branch in `~/.cache/cwz/gerrit-repo-files/`, holding the files
+read from Gerrit. They are parsed on every run.
 
 - `auto` (default): fetches the remote branch tip, uses the cache if its commit matches.
 - `always`: uses the cache no matter what. Fast, possibly stale.

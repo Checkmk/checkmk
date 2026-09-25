@@ -35,7 +35,5 @@ Options: `--gerrit-url` (default `https://review.lan.tribe29.com`), `--gerrit-us
   auto-detected, the project comes from the change.
 - All five `origin/*` branches must exist locally, else `git rev-list` fails.
 - It runs `git fetch origin <sha>` for patch sets you don't have yet.
-- It overwrites `~/.cache/cwz/cmk-components.json` with an empty state on every run. Harmless,
-  but `cmk-components` refetches next time.
 - No JSON output.
 - A timeout prints "is VPN set up correctly" and exits 1.

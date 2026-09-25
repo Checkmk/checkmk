@@ -9,7 +9,7 @@ import asyncio
 import json
 import subprocess
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +17,13 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from cwz.gerrit_utils.client import GerritClient, GerritCommitPerson, gerrit_time
+from cwz.gerrit_utils.client import (
+    CodeOwner,
+    CodeOwnersClient,
+    GerritClient,
+    GerritCommitPerson,
+    gerrit_time,
+)
 from cwz.gerrit_utils.remote import GerritQueryError, GerritRemote, ssh_query
 
 REMOTE = GerritRemote(user="me", host="review.example.com", port=29418, project="check_mk")
@@ -178,4 +184,35 @@ def test_client_put_delete_and_post_with_a_body() -> None:
         ("PUT", "/a/changes/1/topic", {"topic": "t"}),
         ("POST", "/a/changes/1/review", {"message": "hi"}),
         ("DELETE", "/a/changes/1/hashtags", None),
+    ]
+
+
+def test_code_owners_of_a_branch_or_a_change_in_one_request_each() -> None:
+    """Branch or change scope, DETAILS inline: one request per path, no account lookups."""
+    queries: list[tuple[str, str | None]] = []
+
+    async def handle(request: web.Request) -> web.Response:
+        queries.append((request.raw_path.split("?")[0], request.query.get("o")))
+        owner = {"account": {"_account_id": 3, "name": "Owner", "email": "o@example.com"}}
+        return web.Response(text=")]}'\n" + json.dumps({"code_owners": [owner]}))
+
+    async def scenario() -> list[Sequence[CodeOwner]]:
+        app = web.Application()
+        app.router.add_route("GET", "/{tail:.*}", handle)
+        async with (
+            TestServer(app) as server,
+            GerritClient(str(server.make_url("/")), "me", "token") as client,
+        ):
+            owners = CodeOwnersClient(client, "check_mk", "master")
+            return [
+                await owners.owners_for("a/x.py"),
+                await owners.owners_for("a/x.py", change=7, revision="2"),
+            ]
+
+    on_branch, in_change = asyncio.run(scenario())
+    assert [o.email for o in on_branch] == [o.email for o in in_change] == ["o@example.com"]
+    assert in_change[0].account.name == "Owner"
+    assert queries == [
+        ("/a/projects/check_mk/branches/master/code_owners/a%2Fx.py", "DETAILS"),
+        ("/a/changes/7/revisions/2/code_owners/a%2Fx.py", "DETAILS"),
     ]

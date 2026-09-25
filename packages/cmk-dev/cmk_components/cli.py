@@ -580,7 +580,7 @@ async def _fn_validate_config(
             f"{100 / len(paths_to_check) * i:.1f}% validate and compare {composite_path}.."
         )
         plugin_response = await owners_client.owners_for(composite_path or "/")
-        plugin_mails = sorted({a["email"] for a in plugin_response})
+        plugin_mails = sorted({a.email for a in plugin_response if a.email})
 
         _entry, components, mails = owners_client._query(composite_path)  # noqa: SLF001
 
@@ -963,14 +963,18 @@ async def _fn_tui(  # noqa: C901 - too complex
                 else:
                     self.result_tree_node.add_leaf("[red]no code locations found[/]")
                 return
-            if not (result := sorted(await owners_client.owners_for(phrase), key=str)):
+            if not (
+                result := sorted(
+                    await owners_client.owners_for(phrase), key=lambda o: o.email or ""
+                )
+            ):
                 self.result_tree_node.label = f"no results for '{phrase}'"
                 return
             self.result_tree_node.label = (
                 f"[bold spring_green1]Search results for [/]'{phrase}'[white][/]:"
             )
             for element in result:
-                self.result_tree_node.add_leaf(f"[cyan]{element.get('email')}[/]")
+                self.result_tree_node.add_leaf(f"[cyan]{element.email}[/]")
 
         @work(exit_on_error=True)
         async def maintain_statusbar(self) -> None:

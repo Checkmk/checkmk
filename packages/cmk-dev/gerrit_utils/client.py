@@ -218,6 +218,25 @@ class GerritCommit(GerritBase):
     parents: list[str]
 
 
+class CodeOwnerAccount(GerritBase):
+    """An account as the code-owners plugin returns it with o=DETAILS."""
+
+    account_id: int = Field(..., alias="_account_id")
+    name: None | str = None
+    email: None | str = None
+    username: None | str = None
+
+
+class CodeOwner(GerritBase):
+    """One entry of a code-owners answer (CodeOwnerInfo)."""
+
+    account: CodeOwnerAccount
+
+    @property
+    def email(self) -> None | str:
+        return self.account.email
+
+
 class Component(GerritBase):
     component_id: str
     display_name: None | str = None  # will be derived from component_id if not available
@@ -525,6 +544,30 @@ class GerritClient:
         async with self._session.delete(urljoin(self.url, request), raise_for_status=True):
             pass
 
+    async def code_owners(  # noqa: PLR0913 - keyword-only scope arguments
+        self,
+        path: str,
+        *,
+        project: str,
+        branch: str,
+        change: None | int = None,
+        revision: str = "current",
+        limit: int = 10,
+    ) -> Sequence["CodeOwner"]:
+        """The code owners of @path in @project on @branch, or - with @change - as of that
+        change's @revision, so OWNERS edits made in the change count. One request either
+        way: o=DETAILS carries the accounts' names and emails inline."""
+        scope = (
+            f"a/changes/{change}/revisions/{quote(revision, safe='')}"
+            if change is not None
+            else f"a/projects/{quote(project, safe='')}/branches/{quote(branch, safe='')}"
+        )
+        answer: Mapping[str, Any] = await self.get(
+            f"{scope}/code_owners/{quote(path, safe='')}",
+            params={"limit": limit, "o": "DETAILS"},
+        )
+        return [CodeOwner.model_validate(raw) for raw in answer.get("code_owners", [])]
+
     async def _parse_response[T](self, response: ClientResponse) -> T:
         # fixme(frans): response.raise_for_status()
         if (raw_response := await response.text()).startswith(")]}'\n"):
@@ -697,40 +740,19 @@ class CodeOwnersClient:
         await self._ensure_all_entries_loaded()
         return ", ".join(self._query(file_path)[1]) or None
 
-    async def owners_for(self, file_path: str) -> Sequence[Mapping[str, Any]]:
-        """Get owners for a specific file path with resolved email addresses.
-
-        Args:
-            file_path: Path to the file
-            branch: Branch name
-
-        Returns:
-            Dictionary with code owners information including resolved email addresses
-        """
-
-        async def augmented_owner(owner: Mapping[str, Any]) -> Mapping[str, Any]:
-            account = owner["account"]
-            if "email" in account:
-                return {**owner, "email": account["email"]}
-            if "_account_id" in account:
-                # Resolve account ID to email
-                return {
-                    **owner,
-                    "email": (await self._gerrit_client.get_account(account["_account_id"])).email,
-                    "account_id": account["_account_id"],
-                }
-            return owner
-
-        # fixme(frans): create BaseModel
-        raw_data: Mapping[str, Any] = await self._gerrit_client.get(
-            f"a/projects/{quote(self._project, safe='')}"
-            f"/branches/{quote(self._branch, safe='')}"
-            f"/code_owners/{quote(file_path, safe='')}",
-            params={"limit": 999},
+    async def owners_for(
+        self, file_path: str, *, change: None | int = None, revision: str = "current"
+    ) -> Sequence[CodeOwner]:
+        """The code owners of @file_path on this client's branch, or as of @change's
+        @revision (see GerritClient.code_owners). One request: no per-owner lookups."""
+        return await self._gerrit_client.code_owners(
+            file_path,
+            project=self._project,
+            branch=self._branch,
+            change=change,
+            revision=revision,
+            limit=999,
         )
-        log().debug("raw owners data: %s", repr(raw_data))
-
-        return [await augmented_owner(owner) for owner in raw_data["code_owners"]]
 
     async def check(
         self,

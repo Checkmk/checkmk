@@ -56,7 +56,7 @@ from .gerrit_utils.client import (
     apply_common_gerrit_cli_args,
     # with_gerrit_client,
 )
-from .jira_utils.client import JiraClient
+from .jira_utils.client import JiraClient, aselect_token, select_token
 
 JIRA_URL = "https://jira.lan.tribe29.com"
 
@@ -423,7 +423,8 @@ class DevBoard(TuiBaseApp):
         """Busy worker task continuously updating the ticket tree"""
         while True:
             try:
-                async with JiraClient(JIRA_URL, prompt=self.prompt_credentials) as jira_session:
+                token = await aselect_token(JIRA_URL, self.prompt_credentials)
+                async with JiraClient(JIRA_URL, token) as jira_session:
                     while True:
                         try:
                             await self.update_ticket_tree(jira_session)
@@ -465,7 +466,7 @@ class DevBoard(TuiBaseApp):
 async def demo() -> None:
     console = Console()
     log().debug("update_ticket_tree")
-    async with JiraClient(JIRA_URL) as jira_session:
+    async with JiraClient(JIRA_URL, select_token(JIRA_URL)) as jira_session:
         for i in await jira_session.fetch_issues("status!=closed and assignee=currentUser()"):
             console.print(i)
             console.print(

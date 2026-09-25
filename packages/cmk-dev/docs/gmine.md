@@ -535,7 +535,8 @@ documented template). Precedence: **env > config > built-in default**. Covers:
   `mcv_requirement` / `gated_submit_keyword` (the medium-chain submit gate; see `s` below),
   `ci_labels`, `vacation_ical_url` / `vacation_ttl` / `vacation_mark` /
   `vacation_half_mark` / `[vacation_aliases]` (out-of-office marks — see below).
-- **Behaviour** — `autoreload`, `diff_context`, `notifications`, `notify_on`
+- **Behaviour** — `autoreload` (seconds, default 300: each reload is a full round of
+  Gerrit requests, so keep it modest), `diff_context`, `notifications`, `notify_on`
   (the **ambient** kinds only — a watch armed with `N` is never listed here and never
   silenced),
   `notify_bulk` / `notify_bulk_lines` / `notify_bulk_window` (gather notifications and

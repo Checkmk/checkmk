@@ -24,7 +24,7 @@ P interdiff · comments pane (c new, r reply, m edit draft, t resolve, p publish
 w withdraw, @mention Tab-completion) · v mark file reviewed · n/N hunk jump.
 
 Performance: instant startup from ~/.cache/gmine/state.json; parallel reloads;
-silent 60s auto-reload diff-patches rows in place; actions refresh only the touched
+silent 5 min auto-reload diff-patches rows in place; actions refresh only the touched
 changes (dimmed + ⟳ while in flight); merge-conflict probes run async.
 Desktop notifications (new review/CC/comments/CI fail) + dock badge.
 
@@ -1489,8 +1489,9 @@ CONFIG_SAMPLE = """\
 
 # How often (seconds) all tabs reload silently in the background. Affects how
 # fresh votes/CI/comments are and how quickly desktop notifications fire.
+# Every reload is a full round of Gerrit requests for every user, so keep it modest.
 # Values: integer ≥ 0 · 0 disables auto-reload entirely (manual Ctrl+R only).
-autoreload = 60
+autoreload = 300
 
 # Unchanged context lines shown around each changed hunk in the diff view
 # (like git -U<n>). Bigger = more surrounding code, longer diffs.
@@ -1901,7 +1902,7 @@ COMMENT_MD_LIMIT = int(
 COMMENT_MAX_LINES = int(
     CFG.get("comment_max_lines", 14)
 )  # truncate long comments to this many lines (tall widgets are slow to lay out)
-AUTORELOAD = int(os.environ.get("GMINE_AUTORELOAD", CFG.get("autoreload", 60)))
+AUTORELOAD = int(os.environ.get("GMINE_AUTORELOAD", CFG.get("autoreload", 300)))
 NOTIFY = (
     (os.environ["GMINE_NOTIFY"] != "0")
     if "GMINE_NOTIFY" in os.environ

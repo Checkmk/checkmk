@@ -807,7 +807,6 @@ class CodeOwnersClient:
         # this maps `OWNERS-directory` -> (`per-file pattern` -> [`Component``])
         entries: Mapping[str, Mapping[str, "CodeOwnersClient.Entry"]] = {}
         all_remote_files: None | Sequence[str] = None
-        latest_commits: MutableMapping[str, Sequence[GerritCommit]] = {}
 
     def __init__(self, gerrit_client: GerritClient, project: str, branch: str) -> None:
         """Initialize the Gerrit Code Owners client.
@@ -864,12 +863,8 @@ class CodeOwnersClient:
         )
 
     async def get_log(self, file_path: str, since: datetime | date) -> Sequence[GerritCommit]:
-        if file_path not in self._cached.latest_commits:
-            log().debug("fetching log for %s since %s", file_path, since)
-            self._cached.latest_commits[file_path] = await self._gerrit_client.get_log(
-                file_path, since, self._project, self._branch
-            )
-        return self._cached.latest_commits[file_path]
+        log().debug("fetching log for %s since %s", file_path, since)
+        return await self._gerrit_client.get_log(file_path, since, self._project, self._branch)
 
     async def all_code_owners_config_files(self) -> Sequence[str]:
         """Get list of code owners configuration files using the official endpoint.

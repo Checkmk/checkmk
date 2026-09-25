@@ -40,7 +40,7 @@ cmk-werk-zeug`; `uvx --from cmk-werk-zeug gmine` runs it without installing. gmi
 
 from __future__ import annotations
 
-import calendar
+import asyncio
 import functools
 import inspect
 import json
@@ -58,6 +58,7 @@ import urllib.request
 import webbrowser
 from collections import deque
 from datetime import date, timedelta
+from pathlib import Path
 
 from rich.text import Text
 from rich.style import Style
@@ -69,6 +70,8 @@ from rich.panel import Panel
 from rich import box
 from rich.syntax import Syntax
 
+from cwz.gerrit_utils.client import gerrit_time
+from cwz.gerrit_utils.remote import GerritRemote
 from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -99,40 +102,52 @@ from textual.widgets import (
 # --------------------------------------------------------------------------- data
 
 FAKE = os.environ.get("GMINE_FAKE") == "1"
-_PARTS: dict | None = None
 
 
 def repo_dir() -> str:
     return os.path.expanduser(os.environ.get("CMK_REPO", CFG.get("repo", "~/git/checkmk")))
 
 
-def parts() -> dict:
-    global _PARTS
-    if _PARTS is None:
-        if CFG.get("gerrit_host"):  # explicit connection — no checkout needed
-            import getpass
+# the Gerrit connection, found once by main() (find_remote) and read through remote()
+REMOTE: GerritRemote | None = None
+_NO_REMOTE = "gmine: no Gerrit connection; set gerrit_host in ~/.config/gmine.toml"
 
-            _PARTS = dict(
-                user=str(CFG.get("gerrit_user", getpass.getuser())),
-                host=str(CFG["gerrit_host"]),
-                port=str(CFG.get("gerrit_port", 29418)),
-                project=str(CFG.get("gerrit_project", "")),
-            )
-            return _PARTS
-        url = subprocess.run(
-            ["git", "-C", repo_dir(), "remote", "get-url", "origin"],
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-        ).stdout.strip()
-        m = re.match(r"ssh://([^@]+)@([^:]+):(\d+)/(.+)", url)
-        if not m:
-            raise SystemExit(
-                f"gmine: origin is not a gerrit ssh remote ({url}); "
-                f"set gerrit_host in ~/.config/gmine.toml"
-            )
-        _PARTS = dict(user=m[1], host=m[2], port=m[3], project=m[4])
-    return _PARTS
+
+def remote() -> GerritRemote:
+    if REMOTE is None:
+        raise SystemExit(_NO_REMOTE)
+    return REMOTE
+
+
+async def find_remote() -> GerritRemote:
+    """The Gerrit connection: gerrit_* in the config, else the origin remote of the
+    checkout (repo / $CMK_REPO). SystemExit when neither names one."""
+    import getpass
+
+    if CFG.get("gerrit_host"):  # explicit connection — no checkout needed
+        return GerritRemote(
+            user=str(CFG.get("gerrit_user", getpass.getuser())),
+            host=str(CFG["gerrit_host"]),
+            port=int(CFG.get("gerrit_port", 29418)),
+            project=str(CFG.get("gerrit_project", "")),
+        )
+    found = await GerritRemote.from_checkout(Path(repo_dir()), default_user=getpass.getuser())
+    if found is None:
+        raise SystemExit(
+            f"gmine: the origin of {repo_dir()} is not a gerrit ssh remote; "
+            f"set gerrit_host in ~/.config/gmine.toml"
+        )
+    return found
+
+
+def use_remote() -> None:
+    """Find the connection once, for everything after; a failure is kept as the
+    message remote() exits with (the setup commands work without one)."""
+    global REMOTE, _NO_REMOTE
+    try:
+        REMOTE = asyncio.run(find_remote())
+    except SystemExit as exc:
+        _NO_REMOTE = str(exc)
 
 
 # ----------------------------------------------------------------- request log
@@ -236,7 +251,7 @@ def _req(kind: str, path: str, call):
 def rest(path: str):
     import requests  # uses ~/.netrc automatically (trust_env)
 
-    r = _req("GET", path, lambda: requests.get(f"https://{parts()['host']}/a/{path}", timeout=15))
+    r = _req("GET", path, lambda: requests.get(f"{remote().https_url}/a/{path}", timeout=15))
     body = r.text
     return json.loads(body.split("\n", 1)[1] if body.startswith(")]}'") else body)
 
@@ -261,7 +276,7 @@ def rest_post(path: str, body: dict):
     return _req(
         "POST",
         path,
-        lambda: requests.post(f"https://{parts()['host']}/a/{path}", json=body, timeout=15),
+        lambda: requests.post(f"{remote().https_url}/a/{path}", json=body, timeout=15),
     )
 
 
@@ -272,7 +287,7 @@ def rest_put(path: str, body: dict | None = None):
         "PUT",
         path,
         lambda: requests.put(
-            f"https://{parts()['host']}/a/{path}",
+            f"{remote().https_url}/a/{path}",
             json=body if body is not None else None,
             timeout=15,
         ),
@@ -287,7 +302,7 @@ def rest_delete(path: str):
     import requests
 
     return _req(
-        "DELETE", path, lambda: requests.delete(f"https://{parts()['host']}/a/{path}", timeout=15)
+        "DELETE", path, lambda: requests.delete(f"{remote().https_url}/a/{path}", timeout=15)
     )
 
 
@@ -373,7 +388,7 @@ def locked_branches(force: bool = False) -> set[str]:
         netlog("hit", "projects/*/access", note="cached")
         return _LOCKED_CACHE[1]
     try:
-        proj = urllib.parse.quote(parts()["project"], safe="")
+        proj = urllib.parse.quote(remote().project, safe="")
         local = rest(f"projects/{proj}/access").get("local", {})
     except Exception:  # noqa: BLE001 — offline / no access: assume nothing locked
         return _LOCKED_CACHE[1] if _LOCKED_CACHE else set()
@@ -394,7 +409,7 @@ def lock_project() -> str:
     if FAKE:
         return "check_mk"
     try:
-        return parts()["project"].removesuffix(".git")
+        return remote().project.removesuffix(".git")
     except BaseException:  # noqa: BLE001 — no gerrit remote: nothing can be locked
         return ""
 
@@ -411,7 +426,7 @@ def branch_locked(ch: dict, locked: set[str]) -> bool:
 def gerrit_query(query: str) -> list[dict]:
     if FAKE:
         return _FAKE_CHANGES
-    p = parts()
+    p = remote()
     t0 = time.perf_counter()
     r = subprocess.run(
         [
@@ -419,8 +434,8 @@ def gerrit_query(query: str) -> list[dict]:
             "-o",
             "ConnectTimeout=8",
             "-p",
-            p["port"],
-            f"{p['user']}@{p['host']}",
+            str(p.port),
+            f"{p.user}@{p.host}",
             "gerrit",
             "query",
             "--format=JSON",
@@ -3570,7 +3585,7 @@ def side_by_side(lines: list) -> list:
 
 
 def gerrit_url(num: int) -> str:
-    return f"https://{parts()['host']}/c/{parts()['project']}/+/{num}"
+    return remote().change_url(num)
 
 
 def changed_files(change: dict) -> list[dict]:
@@ -4061,17 +4076,6 @@ def fetch_comments(num: int, drafts: bool = True) -> dict[str, list]:
 
 
 PATCHSET_LEVEL = "/PATCHSET_LEVEL"  # Gerrit magic path: change/patchset-level comments
-
-
-def rest_ts(stamp) -> int:
-    """Epoch seconds from a Gerrit REST timestamp, for sorting against ssh timestamps.
-
-    REST spells them "2026-07-23 12:10:11.000000000" in UTC while the ssh query gives
-    plain epoch ints, so the change log has to normalise one to interleave them."""
-    try:
-        return calendar.timegm(time.strptime(str(stamp)[:19], "%Y-%m-%d %H:%M:%S"))
-    except (ValueError, TypeError):
-        return 0
 
 
 def file_label(f: str) -> str:
@@ -7873,7 +7877,7 @@ class HistoryScreen(ModalScreen):
                     for c in th:
                         events.append(
                             (
-                                rest_ts(c.get("updated")),
+                                int(gerrit_time(c["updated"]).timestamp()),
                                 0,
                                 "comment",
                                 c.get("patch_set") or 0,
@@ -8538,7 +8542,7 @@ class GmineApp(App):
         are already scoped by the reviewer:/cc: clause and pass through untouched."""
         if vid not in ("review", "cc"):
             return changes
-        me = parts()["user"]
+        me = remote().user
         kept = []
         for c in changes:
             ex = unres.get(c["number"], {})
@@ -9427,7 +9431,7 @@ class GmineApp(App):
     def _my_username(self):
         if not hasattr(self, "_me_username"):
             try:
-                self._me_username = parts()["user"]
+                self._me_username = remote().user
             except Exception:  # noqa: BLE001
                 self._me_username = None
         return self._me_username
@@ -11879,7 +11883,7 @@ def _focus_gerrit_change(url: str) -> bool:
     host = CFG.get("gerrit_host") or ""
     if not host:
         try:
-            host = parts()["host"]
+            host = remote().host
         except Exception:  # noqa: BLE001 — can't tell -> not ours
             return False
     if host not in url:
@@ -12582,6 +12586,7 @@ def main() -> None:
             "--net-log · --net-stats · --list-apps · --install-app-router · --install-cdp-launcher [port] · --install-cdp-profile [dir]"
         )
         raise SystemExit(0)
+    use_remote()
     if "--list-apps" in sys.argv:  # ids for [[routes]] entries
         print(list_apps())
         raise SystemExit(0)

@@ -43,11 +43,12 @@ for _name in (
 ):
     setattr(gm, _name, os.path.join(_TMP, os.path.basename(getattr(gm, _name))))
 gm.TRIAGE = {"pinned": set(), "snoozed": {}}
-# The Gerrit connection is fixed too: parts() derives it from the origin remote of
+# The Gerrit connection is fixed too: main() finds it from the origin remote of
 # $CMK_REPO (~/git/checkmk), which exists on a developer box but not in CI — the tests
 # must not depend on the machine they run on.
-gm._PARTS = {"user": "test.user", "host": "review.lan.tribe29.com", "port": "29418",
-             "project": "check_mk"}  # fmt: skip
+_TEST_REMOTE = gm.GerritRemote(user="test.user", host="review.lan.tribe29.com", port=29418,
+                                project="check_mk")  # fmt: skip
+gm.REMOTE = _TEST_REMOTE
 # The watch/event/do-not-notify state was loaded from the REAL cache at import (above),
 # before those three paths were redirected — so clear it too, or a watch the user has
 # armed for real would show up in the tests and, worse, be saved back over.
@@ -1565,7 +1566,9 @@ def test_gerrit_query_ssh_does_not_read_the_terminal(monkeypatch):
         return R()
 
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "_PARTS", dict(user="u", host="h", port="1", project="p"))
+    monkeypatch.setattr(
+        gm, "remote", lambda: gm.GerritRemote(user="u", host="h", port=1, project="p")
+    )
     monkeypatch.setattr(gm.subprocess, "run", fake_run)
     gm.gerrit_query("change:1")
     assert seen["stdin"] is gm.subprocess.DEVNULL
@@ -1808,7 +1811,9 @@ def test_gerrit_query_raises_on_failure(monkeypatch):
     # a network failure must RAISE, not return [] (which would look like an empty
     # reload and reset the notification baseline -> refire-everything on recovery)
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "_PARTS", {"user": "x", "host": "h", "port": "1", "project": "p"})
+    monkeypatch.setattr(
+        gm, "remote", lambda: gm.GerritRemote(user="x", host="h", port=1, project="p")
+    )
 
     class R:
         returncode = 255
@@ -1997,7 +2002,7 @@ def test_locked_branches_parses_submit_block(monkeypatch):
     gm._LOCKED_CACHE = None
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(
-        gm, "parts", lambda: {"project": "check_mk", "host": "h", "port": "1", "user": "u"}
+        gm, "remote", lambda: gm.GerritRemote(user="u", host="h", port=1, project="check_mk")
     )
     monkeypatch.setattr(
         gm,
@@ -2028,7 +2033,7 @@ def test_locked_branches_cached(monkeypatch):
     calls = []
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(
-        gm, "parts", lambda: {"project": "p", "host": "h", "port": "1", "user": "u"}
+        gm, "remote", lambda: gm.GerritRemote(user="u", host="h", port=1, project="p")
     )
     monkeypatch.setattr(gm, "rest", lambda path: calls.append(path) or {"local": {}})
     gm._LOCKED_CACHE = None
@@ -3790,13 +3795,30 @@ def test_change_log_orders_newest_first_across_both_sources():
 def test_rest_ts_parses_gerrit_timestamps():
     # Gerrit REST stamps are UTC — parsing them as local time would shift every inline
     # comment by the offset and mis-order the merged change log
-    assert gm.rest_ts("1970-01-01 00:00:01.000000000") == 1
+    assert gm.gerrit_time("1970-01-01 00:00:01.000000000").timestamp() == 1
     assert (
-        gm.rest_ts("2026-07-23 09:00:00.000000000")
-        == gm.rest_ts("2026-07-23 08:00:00.000000000") + 3600
+        gm.gerrit_time("2026-07-23 09:00:00.000000000").timestamp()
+        == gm.gerrit_time("2026-07-23 08:00:00.000000000").timestamp() + 3600
     )
-    assert gm.rest_ts("garbage") == 0  # never raises — it only affects sort order
-    assert gm.rest_ts(None) == 0
+    with pytest.raises(ValueError):  # garbage is an error, not the start of time
+        gm.gerrit_time("garbage")
+
+
+def test_the_connection_comes_from_the_config_or_the_checkout(monkeypatch, tmp_path):
+    # found once, from gerrit_* in the config, else from the checkout's origin; neither
+    # is an exit with a hint — kept for whoever needs the connection later
+    monkeypatch.setattr(gm, "CFG", {"gerrit_host": "g.example.com", "gerrit_project": "p"})
+    assert asyncio.run(gm.find_remote()).change_url(3) == "https://g.example.com/c/p/+/3"
+    monkeypatch.setattr(gm, "CFG", {"repo": str(tmp_path)})
+    monkeypatch.delenv("CMK_REPO", raising=False)
+    with pytest.raises(SystemExit, match="not a gerrit ssh remote"):
+        asyncio.run(gm.find_remote())
+    monkeypatch.setattr(gm, "REMOTE", None)
+    monkeypatch.setattr(gm, "_NO_REMOTE", "")
+    gm.use_remote()
+    assert gm.REMOTE is None
+    with pytest.raises(SystemExit, match="not a gerrit ssh remote"):
+        gm.remote()
 
 
 # ------------------------------------------------------------------ absence calendar
@@ -7459,7 +7481,9 @@ def test_route_wip_sorts_drafts_by_role(monkeypatch):
     # The is:wip attention:self clause pulls WIP drafts into BOTH tabs regardless of my
     # role on them; _route_wip drops the ones that don't belong. Non-WIP rows are already
     # correctly scoped by the reviewer:/cc: clause and pass straight through.
-    monkeypatch.setattr(gm, "parts", lambda: {"user": "me"})
+    monkeypatch.setattr(
+        gm, "remote", lambda: gm.GerritRemote(user="me", host="h", port=1, project="p")
+    )
     import types
 
     app = types.SimpleNamespace()

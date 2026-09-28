@@ -75,7 +75,13 @@ from rich.syntax import Syntax
 
 import aiohttp
 
-from cwz.credentials import CredentialPrompt, alookup_credentials
+from cwz.credentials import (
+    CredentialPrompt,
+    CredentialsError,
+    alookup_credentials,
+    lookup_secret,
+    store_secret,
+)
 from cwz.credentials_dialog import CredentialsDialog
 from cwz.gerrit_utils.client import (
     DEFAULT_GERRIT_URL,
@@ -87,7 +93,13 @@ from cwz.gerrit_utils.client import (
     select_credentials,
 )
 from cwz.gerrit_utils.remote import GerritRemote, ssh_query
-from cwz.jira_utils.client import JiraClient, alookup_token, aselect_token
+from cwz.jira_utils.client import (
+    JiraClient,
+    alookup_token,
+    aselect_token,
+    select_token,
+    store_token,
+)
 from cwz.memo import TtlMemo
 from textual import events, on, work
 from textual.app import App, ComposeResult
@@ -267,6 +279,7 @@ class Net:
         self.absences: TtlMemo[dict[str, bool]] = TtlMemo(
             self._absences, lambda: VACATION_TTL, key=date.today
         )
+        self.absence_feed: TtlMemo[str] = TtlMemo(self._absence_feed, math.inf)
         self._gerrit: GerritClient | None = None
         self._jira: JiraClient | None = None
         self._http: aiohttp.ClientSession | None = None
@@ -471,13 +484,13 @@ class Net:
         """{match key: is_half_day} for everyone away today, as last loaded — never waits.
 
         Row and detail rendering call this: on a stale memo it returns the last answer (or
-        {}) at once and has `NET.refresh_absences()` run in the background, instead of freezing
+        {}) at once and has `refresh_absences()` run in the background, instead of freezing
         navigation behind a 20 s feed fetch. The next repaint picks the fresh answer up.
         The memo is keyed on the day, not just the TTL: gmine gets left open for days.
         Any failure degrades to "nobody is away": this only decorates a name."""
         if FAKE:  # so GMINE_FAKE=1 shows the marker with no feed
             return dict.fromkeys(absence_keys("Logan Connolly"), False)
-        if not VACATION_URL:
+        if (VACATION_URL or self.absence_feed.peek()) == "":  # none configured, none stored
             return {}
         if not self.absences.fresh() and not self.absences.loading():
             in_background(self.refresh_absences())
@@ -486,12 +499,27 @@ class Net:
     async def refresh_absences(self) -> dict[str, bool]:
         """Today's absences, loaded when the memo is stale: the file cache if fresh, else
         the feed; offline, a stale cache beats no answer (mirrors refresh_compass)."""
-        if FAKE or not VACATION_URL:
+        if FAKE:
             return self.absent_today()
+        if not await self.vacation_url():
+            return {}
         try:
             return await self.absences.get()
         except Exception:  # noqa: BLE001
             return {}
+
+    async def vacation_url(self) -> str:
+        """The absence feed: $GMINE_VACATION_URL or vacation_ical_url, else the one
+        `gmine --configure` stored in the keyring (asked once, in a thread); '' for none."""
+        if VACATION_URL:
+            return VACATION_URL
+        try:
+            return await self.absence_feed.get()
+        except Exception:  # noqa: BLE001
+            return ""
+
+    async def _absence_feed(self) -> str:
+        return await asyncio.to_thread(lambda: lookup_secret(ABSENCE_SECRET) or "")
 
     async def _absences(self) -> dict[str, bool]:
         text = None
@@ -504,7 +532,7 @@ class Net:
             text = None
         if text is None:
             try:
-                text = await self.fetch_text(VACATION_URL)
+                text = await self.fetch_text(await self.vacation_url())
             except Exception:  # offline: stale cache, else nobody is away (not kept)
                 with open(VACATION_CACHE, encoding="utf-8") as f:
                     text = f.read()
@@ -2068,6 +2096,9 @@ NET_LOG_ON = bool(int(os.environ.get("GMINE_NETLOG", "0") or 0)) or bool(CFG.get
 # without authenticating — so it lives ONLY in ~/.config/gmine.toml. Never inline it
 # here: this file is pushed to a git remote. Unset = feature silently off.
 VACATION_URL = os.environ.get("GMINE_VACATION_URL", str(CFG.get("vacation_ical_url", "")))
+ABSENCE_SECRET = "gmine-absence-ical"  # the cwz.credentials secret --configure stores
+
+
 VACATION_CACHE = os.path.expanduser("~/.cache/gmine/absence.ics")
 VACATION_TTL = float(CFG.get("vacation_ttl", 21600.0))  # 6h — a day's absences don't move
 
@@ -12450,6 +12481,136 @@ next steps:
   the dock badge needs python3-gi (preinstalled on Ubuntu) and Ubuntu's dock.""")
 
 
+# -------------------------------------------------------------------- --configure
+def new_config_text() -> str:
+    """A new config: the documented sample with every setting commented out, since
+    active copies of the defaults would pin them and later default changes never
+    reach that user."""
+    return "".join(
+        ln if not ln.strip() or ln.lstrip().startswith("#") else f"# {ln}"
+        for ln in CONFIG_SAMPLE.splitlines(keepends=True)
+    )
+
+
+def config_update(text: str, settings: dict) -> str:
+    """@text (TOML) with the top-level @settings set; comments and tables kept."""
+    import tomlkit
+
+    doc = tomlkit.parse(text)
+    for key, value in settings.items():
+        doc[key] = value
+    return doc.as_string()
+
+
+async def configure(args) -> int:
+    """Interactive setup: Gerrit connection and token, Jira token, absence calendar,
+    key preset, desktop integration. Settings go to CONFIG_FILE; tokens and the feed
+    URL go through cwz.credentials (keyring), found and asked for by the same helpers
+    as at startup. Costs one ssh query and one REST call."""
+    import getpass
+    import shutil
+
+    def ask(prompt: str, default: str = "") -> str:
+        return input(f"  {prompt}" + (f" [{default}]" if default else "") + ": ").strip() or default
+
+    def yes(prompt: str, default: bool) -> bool:
+        a = input(f"  {prompt} [{'Y/n' if default else 'y/N'}]: ").strip().lower()
+        return a.startswith("y") if a else default
+
+    def keep(what, store, *args, **kwargs) -> None:
+        try:
+            store(*args, **kwargs)
+            print(f"  ✓ {what} stored in the keyring")
+        except CredentialsError as exc:
+            print(f"  ✗ {what} not stored: {exc}")
+
+    exists = os.path.exists(CONFIG_FILE)
+    text = open(CONFIG_FILE).read() if exists else new_config_text()
+    settings: dict = {}
+    print(f"gmine setup: settings go to {CONFIG_FILE}, tokens to the desktop keyring.")
+    print("Enter keeps the value in [brackets]; run it again any time to change something.")
+
+    print("\n1/5 Gerrit connection")
+    r = remote()
+    print(f"  {r.user}@{r.host}:{r.port} project {r.project or '-'}")
+    if not yes("use this?", True):
+        settings = {
+            "gerrit_host": ask("host", r.host),
+            "gerrit_user": ask("user", r.user),
+            "gerrit_port": int(ask("ssh port", str(r.port))),
+            "gerrit_project": ask("project", r.project),
+        }
+        CFG.update(settings)
+        typed = argparse.Namespace(**{**vars(args), "gerrit_url": None, "project_name": None})
+        NET.remote = r = await find_remote(typed)
+    try:
+        await ssh_query(r, "limit:1", options=())
+        print("  ✓ ssh works")
+    except Exception as exc:  # noqa: BLE001
+        print(f"  ✗ ssh failed: {exc}")
+        print(f"    add your public key at {r.https_url}/settings/#SSHKeys")
+
+    print("\n2/5 Gerrit HTTP token (diffs, comments, votes)")
+    if creds := await alookup_credentials(hostname=r.host, env_vars=gerrit_env_vars(args)):
+        print(f"  ✓ found (--gerrit-*-var, ~/.netrc or the keyring) for {r.host}")
+    else:  # the startup lookup, asking in the terminal and keeping the answer
+        asked = argparse.Namespace(
+            **{**vars(args), "gerrit_url": r.https_url, "store_credentials": "yes"}
+        )
+        _url, *found = await asyncio.to_thread(select_credentials, asked)
+        creds = (found[0], found[1])
+    NET.gerrit_credentials = creds
+    try:
+        me = await (await NET.gerrit()).current_account()
+        print(f"  ✓ REST works, you are {me.name or me.username}")
+    except Exception as exc:  # noqa: BLE001
+        print(f"  ✗ REST failed ({exc}); without it gmine shows no diffs or comments")
+
+    print("\n3/5 Jira token (moving tickets on submit)")
+    command = JIRA_TOKEN_CMD or None
+    shell_pat = os.environ.get("JIRA_PAT", "").strip()
+    found_pat = await alookup_token(JIRA_API, token_command=command)
+    if found_pat and found_pat != shell_pat:
+        print("  ✓ found (jira_token_cmd, ~/.netrc or the keyring)")
+    elif shell_pat:
+        # a gmine started from the launcher or at login has no terminal environment
+        print("  $JIRA_PAT is set here, but gmine started from the launcher won't see it")
+        if yes("store it in the keyring too?", True):
+            keep("Jira token", store_token, JIRA_API, shell_pat)
+    elif yes("add a Jira token now?", False):
+        await asyncio.to_thread(select_token, JIRA_API, token_command=command, store=True)
+
+    print("\n4/5 Absence calendar (🌴 on reviewers who are out)")
+    if await NET.vacation_url():
+        print("  ✓ set (vacation_ical_url, $GMINE_VACATION_URL or the keyring)")
+    elif url := getpass.getpass(
+        "  paste the iCal link (Personio: Settings → Calendar → iCal link, absences;"
+        " anyone holding it reads everyone's absences, so it stays hidden; Enter skips): "
+    ).strip():
+        keep("iCal link", store_secret, ABSENCE_SECRET, url, label="gmine absence calendar")
+
+    print("\n5/5 Key preset (? in gmine lists the keys)")
+    names = sorted(KEY_PRESETS, key=lambda n: n != "default")
+    print("  default: gmine's own · vim: j/k g/G ctrl+d/u h/l · gerrit: the web UI's keys")
+    choice = ask(" / ".join(names), KEY_PRESET if KEY_PRESET in KEY_PRESETS else "default")
+    while choice not in KEY_PRESETS:
+        choice = ask(f"one of {', '.join(names)}", "default")
+    settings["key_preset"] = choice
+
+    os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
+    with open(CONFIG_FILE, "w") as f:
+        f.write(config_update(text, settings))
+    print(f"\n✓ wrote {CONFIG_FILE}" + ("" if exists else " (the documented sample, commented)"))
+
+    if shutil.which("foot") or shutil.which("gnome-terminal"):
+        if yes("\nAdd a launcher, autostart and dock entry (notifications, badge)?", True):
+            install_desktop(autostart=True)
+        if yes("Open Gerrit change links in gmine (makes it the default browser)?", False):
+            install_url_handler()
+    print("\nDone. Start it with: gmine")
+    return 0
+
+
 def run_app(factory=None) -> None:
     """Run the TUI, persisting any crash to CRASH_LOG before it leaves the process.
 
@@ -12508,6 +12669,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     setup = parser.add_argument_group("setup and desktop integration (each runs and exits)")
     actions = setup.add_mutually_exclusive_group()  # one at a time: each runs and exits
+    actions.add_argument(
+        "--configure",
+        action="store_true",
+        help="walk through connection, tokens (kept in the keyring), keys and desktop",
+    )
     actions.add_argument(
         "--config-sample", action="store_true", help="print a documented gmine.toml"
     )
@@ -12597,6 +12763,8 @@ def main() -> None:
         NET_LOG_ON = True
     if args.open is not None:
         raise SystemExit(0 if asyncio.run(NET.closing(handle_open(args.open))) else 1)
+    if args.configure:
+        raise SystemExit(asyncio.run(NET.closing(configure(args))))
     if args.config_sample:
         print(CONFIG_SAMPLE, end="")
         raise SystemExit(0)

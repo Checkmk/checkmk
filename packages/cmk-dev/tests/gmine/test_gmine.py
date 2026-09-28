@@ -49,6 +49,9 @@ gm.TRIAGE = {"pinned": set(), "snoozed": {}}
 _TEST_REMOTE = gm.GerritRemote(user="test.user", host="review.lan.tribe29.com", port=29418,
                                 project="check_mk")  # fmt: skip
 gm.NET.remote = _TEST_REMOTE
+# Nor the user's real keyring: with no feed configured gmine asks it for the one
+# --configure stored, and a test would then fetch the real absence feed.
+gm.lookup_secret = lambda name: None
 # The watch/event/do-not-notify state was loaded from the REAL cache at import (above),
 # before those three paths were redirected — so clear it too, or a watch the user has
 # armed for real would show up in the tests and, worse, be saved back over.
@@ -8921,3 +8924,111 @@ def test_connection_options_override_the_config(monkeypatch):
     assert (gm.remote().host, gm.remote().project) == ("gerrit.example.com", "p")
     assert gm.MERGE_BRANCHES == ["2.5.0", "master"]
     assert gm.NET.gerrit_env_vars == ("U", "T")
+
+
+def test_config_update_keeps_comments_and_tables():
+    import tomllib
+
+    text = (
+        '# my notes\na = 1\n# key_preset = "default"\n\n'
+        '[ui]\ndetail_width = 35\n\n[keys]\nvote = "V"\n\n[theme]\nchip_pos = "green"\n'
+    )
+    out = gm.config_update(text, {"a": 2, "key_preset": "vim", "gerrit_port": 29418})
+    assert "# my notes" in out and '# key_preset = "default"' in out
+    cfg = tomllib.loads(out)
+    assert (cfg["a"], cfg["key_preset"], cfg["gerrit_port"]) == (2, "vim", 29418)
+    assert cfg["keys"] == {"vote": "V"} and cfg["theme"] == {"chip_pos": "green"}
+    # a new file is the sample with nothing active, so the defaults can change later
+    assert tomllib.loads(gm.config_update(gm.new_config_text(), {"key_preset": "gerrit"})) == {
+        "key_preset": "gerrit"
+    }
+
+
+def _configure(monkeypatch, tmp_path, answers, secrets=(), found=None, env_pat=None):
+    """Run the walkthrough against fakes; returns (config, stored, resolved)."""
+    import getpass
+    import shutil
+
+    cfg = tmp_path / "gmine.toml"
+    stored, resolved = [], []
+
+    class Gerrit:
+        async def current_account(self):
+            from cwz.gerrit_utils.client import GerritAccount
+
+            return GerritAccount.model_validate({"_account_id": 1, "name": "Me", "username": "me"})
+
+    async def lookup(*, hostname, env_vars):
+        return (found or {}).get(hostname)
+
+    def select(args):
+        resolved.append(("Gerrit", args.gerrit_url, args.store_credentials))
+        return args.gerrit_url, "u", "t"
+
+    monkeypatch.setattr(gm, "CONFIG_FILE", str(cfg))
+    monkeypatch.setattr(gm, "CFG", {})
+    monkeypatch.setattr(gm, "VACATION_URL", "")
+    monkeypatch.setattr(gm, "JIRA_TOKEN_CMD", "")
+    monkeypatch.setattr(gm, "ssh_query", _as_coro(lambda remote, q, options: []))
+    monkeypatch.setattr(gm.NET, "gerrit", _as_coro(Gerrit))
+    monkeypatch.setattr(gm, "alookup_credentials", lookup)
+    monkeypatch.setattr(gm, "select_credentials", select)
+    # jira_utils' sources: $JIRA_PAT only here (no command, netrc or keyring entry)
+    monkeypatch.setattr(
+        gm, "alookup_token", _as_coro(lambda url, *, token_command: env_pat or None)
+    )
+    monkeypatch.setattr(gm, "select_token", lambda url, **kw: resolved.append(("Jira", kw)))
+    monkeypatch.setattr(gm, "lookup_secret", lambda name: None)
+    monkeypatch.setattr(gm, "store_token", lambda url, token: stored.append(("Jira", url, token)))
+    monkeypatch.setattr(gm, "store_secret", lambda name, s, *, label: stored.append((name, s)))
+    if env_pat:
+        monkeypatch.setenv("JIRA_PAT", env_pat)
+    else:
+        monkeypatch.delenv("JIRA_PAT", raising=False)
+    replies = iter(answers)
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(replies))
+    hidden = iter(secrets)
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": next(hidden))
+    monkeypatch.setattr(shutil, "which", lambda name: None)  # no terminal: no desktop step
+    assert asyncio.run(gm.configure(gm.parse_args([]))) == 0
+    import tomllib
+
+    return tomllib.loads(cfg.read_text()), stored, resolved
+
+
+def test_configure_asks_cwz_credentials_and_keeps_secrets_out_of_the_config(
+    monkeypatch, tmp_path, capsys
+):
+    # nothing found: Gerrit is resolved (prompt + keyring) the way it is at startup,
+    # the feed URL goes to the keyring as a secret, and the file holds settings only
+    written, stored, resolved = _configure(
+        monkeypatch, tmp_path, ["", "n", "vim"], secrets=["https://cal.example/x.ics"]
+    )
+    assert written == {"key_preset": "vim"}
+    assert resolved == [("Gerrit", gm.remote().https_url, "yes")]
+    assert stored == [(gm.ABSENCE_SECRET, "https://cal.example/x.ics")]
+    assert "cal.example" not in (tmp_path / "gmine.toml").read_text()
+    out = capsys.readouterr().out
+    assert "✓ REST works, you are Me" in out, out[out.find("2/5") : out.find("4/5")]
+
+
+def test_configure_offers_a_shell_only_jira_pat_for_the_keyring(monkeypatch, tmp_path):
+    host = gm.remote().host
+    written, stored, resolved = _configure(
+        monkeypatch,
+        tmp_path,
+        ["", "", "default"],  # keep connection, store the PAT, default keys
+        secrets=[""],  # no feed
+        found={host: ("me", "x")},
+        env_pat="shell-pat",
+    )
+    assert resolved == []  # Gerrit was found, nothing to ask
+    assert stored == [("Jira", gm.JIRA_API, "shell-pat")]
+
+
+def test_the_absence_feed_comes_from_the_keyring_when_the_config_has_none(monkeypatch):
+    monkeypatch.setattr(gm, "lookup_secret", {gm.ABSENCE_SECRET: "https://cal/x"}.get)
+    monkeypatch.setattr(gm, "VACATION_URL", "")
+    assert asyncio.run(gm.NET.vacation_url()) == "https://cal/x"
+    monkeypatch.setattr(gm, "VACATION_URL", "https://config/y")  # config wins
+    assert asyncio.run(gm.NET.vacation_url()) == "https://config/y"

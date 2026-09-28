@@ -30,10 +30,23 @@ Built for Checkmk's Gerrit but [configurable](#configuration) for any Gerrit ins
 ```sh
 GMINE_FAKE=1 uvx --from cmk-werk-zeug gmine   # try it on sample data, no Gerrit needed
 pipx install cmk-werk-zeug              # install (or: uv tool install cmk-werk-zeug)
-gmine                                   # just run it (uses $CMK_REPO's origin remote)
-gmine --config-sample > ~/.config/gmine.toml   # optional: write a documented config
-gmine --install-desktop --autostart     # launcher + login autostart + dock entry
+gmine --configure                       # connection, tokens, key preset, desktop
+gmine                                   # run it
 ```
+
+`gmine --configure` checks the Gerrit connection (one ssh query, one REST call) and
+gets what is missing with the same lookups gmine uses at startup
+([cwz.credentials](credentials.md), like the package's other tools): the Gerrit HTTP
+token (`--gerrit-*-var`, `~/.netrc` or the keyring, else a prompt that stores it in the
+keyring), the Jira personal access token (`jira_token_cmd`, `~/.netrc` or the
+keyring; a `$JIRA_PAT` that only your shell has is offered for the keyring, since a
+gmine started from the launcher can't see it) and the Personio absence iCal link (kept
+in the keyring as a secret — anyone holding it reads everyone's absences). Tokens never
+go into the config. `key_preset` (and `gerrit_*` when you change the connection) is
+written to `~/.config/gmine.toml` without touching its comments or tables; a new file
+is the documented sample (`gmine --config-sample`) with every setting commented out, so
+gmine's defaults keep applying. It ends by offering the launcher
+(`--install-desktop --autostart`) and the Gerrit link handler (`--install-url-handler`).
 
 By default gmine derives the Gerrit host/port/user/project from the `origin` remote of
 `$CMK_REPO` (`~/git/checkmk`). To run without a checkout, set `gerrit_host`
@@ -192,10 +205,10 @@ and it's in the `y` copy menu too. Configure via `crash_url` (`""` disables).
 column, in the detail pane's code-owners list and in the `O` suggest-code-owners picker,
 so you can see at a glance that the person you're waiting on — or the one you're about to
 add — isn't going to answer. The source is an iCal feed of time-off
-events (Personio: *Settings → Calendar → iCal link*), set as `vacation_ical_url`;
-unset means no marks. **That URL is a bearer secret** — it needs no login, so anyone
-holding it can read the whole company's absences. Keep it in `~/.config/gmine.toml`
-and out of any repo.
+events (Personio: *Settings → Calendar → iCal link*): `gmine --configure` keeps it in
+the keyring, or set it as `vacation_ical_url`; unset means no marks. **That URL is a
+bearer secret** — it needs no login, so anyone holding it can read the whole company's
+absences. Keep it out of any repo.
 
 One GET per `vacation_ttl` (default 6 h) covers everyone, so this costs nothing per
 change or per row and no Gerrit requests at all; a stale cache is used when the network

@@ -7722,7 +7722,7 @@ class CmkUpApp(App[None]):
         indent = tree_indent(
             len(key), expandable=len(key) < LEAF_DEPTH, guide_depth=self._cu_tree.guide_depth
         )
-        return aligned_label(label, seconds, self._cu_tree.size.width - 1 - indent)
+        return aligned_label(label, seconds, self._cu_tree.size.width - 2 - indent)
 
     def _cu_relabel(self, group: _Group) -> None:
         done, total = group.done, group.total

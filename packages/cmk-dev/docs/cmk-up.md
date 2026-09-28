@@ -579,9 +579,21 @@ postinst byte-compiles the whole tree in one process - minutes, not a hang.
 | R, A, C, S | the site window in front: omd restart, omd restart apache, cmk -R, omd stop |
 | D | the site window in front: deploy on or off, with the watch/full checkboxes as set |
 | e | open the playbook in an editor (same as clicking its name in the Status box) |
+| F1, ? | help panel: every key of the focused widget and of cmk-up, with the command behind it |
+| Ctrl-P | command palette: search every action, and every site window control by site |
 
 With the Log or Report tab in front, the capitals only say so. With
 `--no-pause` the app leaves by itself when the run ends.
+
+**Help, where you look for it.** Every button, checkbox, pane, tab and the
+status parts have a tooltip (hover): what it does, then the exact command
+(`$ sudo -n su - v300 -c 'cmk -R'`), who it runs as, and where its output
+goes. The texts are built from the same argv the control runs, so they say
+what really happens. The help panel (F1 or `?`, not in the filter) lists each
+key with the same text; Ctrl-P finds any of them by name, e.g. `v300: cmk -R`.
+The entries of the Keys box are links: a click runs the key. The site log
+pane's subtitle is its `tail` command, and the deploy pane's subtitle is the
+cmk-dev-deploy command line while it runs.
 
 **sudo.** A dialog asks once ("sudo password (for sites/versions/deploy)",
 "(needed only once, then kept alive)"; three tries, Escape counts as a wrong try). The password is

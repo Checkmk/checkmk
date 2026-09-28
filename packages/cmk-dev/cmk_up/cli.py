@@ -68,18 +68,21 @@ from rich.console import Console, RenderableType
 from rich.markup import escape
 from rich.panel import Panel
 from rich.text import Text
-from textual import on
+from textual import events, on
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Horizontal, Vertical
+from textual.command import DiscoveryHit, Hit, Hits, Provider
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen
 from textual.scrollbar import ScrollTo
+from textual.widget import Widget
 from textual.widgets import (
     Button,
     Checkbox,
     DataTable,
     Header,
+    HelpPanel,
     Input,
     Label,
     RichLog,
@@ -415,6 +418,7 @@ class UI(Protocol):
     def site_down(self, site: str) -> None: ...
     def site_ready(self, site: str) -> None: ...
     def stop_tails(self) -> None: ...
+    def problem(self, title: str, lines: list[str], implications: str) -> None: ...
 
 
 class PlainUI(UI):
@@ -507,6 +511,13 @@ class PlainUI(UI):
     def stop_tails(self) -> None:
         for site in list(self._tails):
             self.site_down(site)
+
+    @override
+    def problem(self, title: str, lines: list[str], implications: str) -> None:
+        self.stop_status()
+        body = Text("\n".join([*lines, "", implications]))
+        panel = Panel(body, title=title, border_style="red", title_align="left")
+        self.console.print(panel, soft_wrap=False)  # soft wrap would crop the box
 
 
 class Sudo:
@@ -845,6 +856,10 @@ class Log:
     def site_down(self, site: str) -> None:
         self.ui.site_down(site)
 
+    def problem(self, title: str, lines: list[str], implications: str) -> None:
+        """Something went wrong that a log line would hide: whoever shows the run says so."""
+        self.ui.problem(title, lines, implications)
+
 
 _PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 
@@ -988,9 +1003,8 @@ class Tail:
     def __init__(self, site: str, prefix: list[str], sink: Sink) -> None:
         """Start tailing `site`'s logs with the primed sudo `prefix`; lines go to `sink`."""
         self.site = site
-        files = [str(OMD_SITES / site / rel) for rel in SITE_LOGS.values()]
         self.proc = subprocess.Popen(
-            [*prefix, "tail", "-n", "20", "-F", *files],
+            tail_argv(prefix, site),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             process_group=0,
@@ -1039,6 +1053,75 @@ def watcher_argv(checkout: Path, site: str, *, full: bool, watch: bool) -> list[
     launcher = str(checkout / "scripts" / "cmk-dev-deploy.py")
     flags = [*(["--full"] if full else []), *(["--watch"] if watch else [])]
     return [python, launcher, *flags, "--site", site, "-v"]
+
+
+def site_command(site: str, action: str) -> list[str]:
+    """What a site button runs, before the sudo prefix: omd as root, cmk as the site user."""
+    return {
+        "restart": ["omd", "restart", site],
+        "apache": ["omd", "restart", site, "apache"],
+        "cmk_r": ["su", "-", site, "-c", "cmk -R"],
+        "stop": ["omd", "stop", site],
+    }[action]
+
+
+def tail_argv(prefix: list[str], site: str) -> list[str]:
+    """The site log pane's command: every SITE_LOGS file, followed across rotation."""
+    files = [str(OMD_SITES / site / rel) for rel in SITE_LOGS.values()]
+    return [*prefix, "tail", "-n", "20", "-F", *files]
+
+
+def help_command(argv: Iterable[str]) -> str:
+    """A command line the way help shows it: shell-quoted, $HOME as ~."""
+    return "$ " + shlex.join(argv).replace(str(Path.home()) + "/", "~/")
+
+
+def site_action_help(site: str, action: str, prefix: list[str], checkout: Path | None) -> str:
+    """What a site window control does and the command behind it (tooltip, palette, help).
+
+    Built from the same argv builders that run it, so the help cannot drift.
+    """
+    run = {act: help_command([*prefix, *site_command(site, act)]) for act, _ in SITE_ACTIONS}
+    deploy = (
+        f"$ cd {tilde(checkout)} && "
+        + help_command(watcher_argv(checkout, site, full=False, watch=True))[2:]
+        if checkout
+        else ""
+    )
+    as_root = "runs as root through the sudo cmk-up primed; its output lands in this window"
+    export = (
+        f"into {tilde(Path.cwd())}/cmk-up-{site}-{{pane}}-<YYYYmmdd-HHMMSS>.log "
+        f"(up to {LOG_LINES} lines)"
+    )
+    return {
+        "restart": f"Restart every process of {site} (core, Apache, livestatus, ...).\n"
+        f"{run['restart']}\n{as_root}.",
+        "apache": f"Restart only {site}'s own Apache - the GUI and the REST API.\n"
+        f"{run['apache']}\n{as_root}.",
+        "cmk_r": f"Write the monitoring configuration and restart the core of {site}.\n"
+        f"{run['cmk_r']}\ncmk runs as the site user {site} (su from root); "
+        "its output lands in this window.",
+        "stop": f"Stop {site}: every process ends, the tab turns '(down)'.\n"
+        f"{run['stop']}\n{as_root}; omd restart brings it back.",
+        "export_log": "Write the site log pane's lines to a file,\n"
+        + export.format(pane="site-logs"),
+        "clear_log": "Empty the site log pane and its export buffer; the tail keeps running.",
+        "deploy": f"Deploy this checkout's changes into {site} with cmk-dev-deploy, "
+        "again to stop.\n"
+        f"{deploy}\n"
+        "(--watch and --full as ticked) - as you, cmk-dev-deploy refuses root; own process "
+        "group, PYTHONUNBUFFERED=1, stdin closed, -v for bazel's output; stop sends SIGINT, "
+        "SIGTERM after 8 s. First press: if its sudoers rule or /omd/dev-versions is "
+        "missing, its own admin_setup_commands script runs through sudo, shown in the pane.",
+        "watch": "--watch: keep cmk-dev-deploy running and redeploy on every change; "
+        "unticked it deploys once and ends. Frozen while it runs.",
+        "full": "--full: recreate the clone under /omd/dev-versions and redeploy everything "
+        "since the site build, incremental state cleared. Frozen while it runs.",
+        "export_deploy": "Write the cmk-dev-deploy pane's lines to a file,\n"
+        + export.format(pane="cmk-dev-deploy"),
+        "clear_deploy": "Empty the cmk-dev-deploy pane and its export buffer; "
+        "cmk-dev-deploy keeps running.",
+    }[action]
 
 
 class Watcher:
@@ -1138,11 +1221,15 @@ HINT_TOOL = "bold cyan"  # tool names in a markup hint
 HINT_PATH = "yellow"  # paths in a markup hint
 
 
+def tilde(path: Path | str) -> str:
+    """A path with $HOME as ~."""
+    home, text = str(Path.home()), str(path)
+    return "~" + text[len(home) :] if text == home or text.startswith(home + "/") else text
+
+
 def hint_path(path: Path | str) -> str:
     """A path for a markup hint: coloured, escaped, $HOME as ~."""
-    home, text = str(Path.home()), str(path)
-    short = "~" + text[len(home) :] if text == home or text.startswith(home + "/") else text
-    return f"[{HINT_PATH}]{escape(short)}[/]"
+    return f"[{HINT_PATH}]{escape(tilde(path))}[/]"
 
 
 def deploy_checkout(site_version: str) -> tuple[Path | None, str]:
@@ -3907,6 +3994,55 @@ def pause(
     if not opts.pause or opts.dry_run or opts.verify_only:
         return
     log.pause(stage, then, final=final)
+
+
+PROBLEM_LINES = 12
+
+
+def warn_problems(log: Log, rows: list[Row], failures: list[str], warned: list[int]) -> None:
+    """A dialog for each kind of trouble that came up since the last one.
+
+    `warned` holds how many failed rows and verification failures were shown already.
+    """
+    failed = [row for row in rows if row.action == "failed"]
+    new_rows, new_failures = failed[warned[0] :], failures[warned[1] :]
+    warned[:] = [len(failed), len(failures)]
+    for title, lines, implications in (
+        (
+            f"{len(new_rows)} step(s) failed",
+            [f"{row.site}: {row.kind} {row.ident} - {row.note or row.action}" for row in new_rows],
+            "The setup is incomplete: whatever builds on these steps is missing or wrong "
+            f"on the site. The run will exit with code {EXIT_APPLY}.",
+        ),
+        (
+            f"verification failed: {len(new_failures)} mismatch(es)",
+            new_failures,
+            "The site does not look the way the playbook says, so a reproduction may not "
+            "show what it is meant to. The run will exit with code "
+            f"{EXIT_VERIFY} (or {EXIT_APPLY} if steps failed too).",
+        ),
+    ):
+        if lines:
+            more = len(lines) - PROBLEM_LINES
+            shown = [*lines[:PROBLEM_LINES], *([f"... and {more} more in the log"] * (more > 0))]
+            log.problem(title, shown, implications)
+
+
+def warn_stopped(log: Log, message: str, exit_code: int, *, keep: bool) -> None:
+    """A dialog for the error that ended the run ("" if none did), once the undo is through."""
+    if not message:
+        return
+    left = (
+        "What was created so far is left standing (--keep)"
+        if keep
+        else "Everything this run created has been removed again"
+    )
+    log.problem(
+        "the run stopped",
+        [message],
+        f"{left}; the steps and phases after this one did not run. "
+        f"The run exits with code {exit_code}.",
+    )
 
 
 # --------------------------------------------------------------------------- runner
@@ -7156,6 +7292,47 @@ def _drain[T](queue_: deque[T]) -> Iterator[T]:
             return
 
 
+# the TUI's keys and generic widgets: the help panel (F1), the palette (Ctrl-P) and tooltips
+HELP: Final = {
+    "next_step": "Between phases: go on with the next one (the pause dialog's continue). "
+    "Mid-run and at the end it only reminds you of Ctrl-K / Ctrl-Q - it never tears "
+    "anything down. In the filter it closes the filter.",
+    "quit_undo": "Leave after the undo: what this run created is removed (sites with "
+    "`omd -f rm --kill --apache-reload`, versions with `apt-get purge`, objects by REST "
+    "DELETE), sites it started are stopped again. Mid-run: at the next step.",
+    "quit_keep": "Leave now and keep everything standing - no undo, nothing is stopped.",
+    "suspend": "Suspend cmk-up to the shell (SIGTSTP); `fg` brings it back. "
+    "Children it started keep running.",
+    "toggle_help": "Show or hide this panel: every key of the focused widget and of cmk-up, "
+    "with what it runs. Ctrl-P searches every command.",
+    "toggle_keep": "Toggle what happens at the end: keep (like --keep) leaves everything "
+    "standing, undo removes what the run created.",
+    "toggle_debug": "Show or hide the debug lines in the log: every `$ command` cmk-up "
+    "runs, the REST requests (`~ POST ...`), what children log at DEBUG.",
+    "filter": "Show only log lines containing the text (case-insensitive); Esc clears it.",
+    "clear_filter": "Clear and close the log filter.",
+    "show_log": "The Log tab: everything cmk-up and its children said, stamped mm:ss.",
+    "show_report": "The Report tab: one row per object the run touched (phase, site, kind, "
+    "ident, action, note) - the rows --report writes as JSON.",
+    "next_site": "Bring the next site window to the front (one per site that is up).",
+    "edit_playbook": "Open the playbook in your editor, detached from this terminal: "
+    "`editor` in ~/.config/cmk-up.toml, else $VISUAL, else $EDITOR, else xdg-open; "
+    "terminal editors are refused.",
+    **{
+        f"site_{act}": "For the site window in front: "
+        + site_action_help("SITE", act, ["sudo", "-n"], None)
+        for act in ("restart", "apache", "cmk_r", "stop")
+    },
+    "site_deploy": "For the site window in front: start or stop cmk-dev-deploy, as the "
+    "deploy button does (only in a Checkmk checkout of the site's branch).",
+    "password_abort": "Leave cmk-up now: the run stops at this dialog, undoes what it "
+    "created, and does not ask for root again.",
+    "password_cancel": "Submit nothing - counts as a wrong try (three in all).",
+    "pause_later": "Close this dialog; the pause stays and Enter still continues.",
+    "problem_ok": "Close this warning; the details stay in the Log and Report tabs.",
+}
+
+
 class TextualUI(UI):
     """The worker thread's side of the app.
 
@@ -7237,6 +7414,11 @@ class TextualUI(UI):
         self.pending.append(("site_ready", (site,)))
 
     @override
+    def problem(self, title: str, lines: list[str], implications: str) -> None:
+        # a hop, not the queue: the dialog must be up before a pause that follows it
+        self.call(self.app.show_problem, title, lines, implications)
+
+    @override
     def site_down(self, site: str) -> None:
         self.pending.append(("site_down", (site,)))
 
@@ -7269,9 +7451,23 @@ class PasswordScreen(ModalScreen[str | None]):
     #dialog Label { margin-bottom: 1; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "cancel", "Cancel", show=False),
-        Binding("ctrl+c,ctrl+q", "abort", "Quit", show=False, priority=True),
-        Binding("ctrl+z", "app.suspend_process", "Suspend", show=False, priority=True),
+        Binding("escape", "cancel", "Cancel", show=False, tooltip=HELP["password_cancel"]),
+        Binding(
+            "ctrl+c,ctrl+q",
+            "abort",
+            "Quit",
+            show=False,
+            priority=True,
+            tooltip=HELP["password_abort"],
+        ),
+        Binding(
+            "ctrl+z",
+            "app.suspend_process",
+            "Suspend",
+            show=False,
+            priority=True,
+            tooltip=HELP["suspend"],
+        ),
     ]
 
     def __init__(self, attempt: int) -> None:
@@ -7283,7 +7479,16 @@ class PasswordScreen(ModalScreen[str | None]):
         again = " (try again)" if self.attempt else ""
         with Vertical(id="dialog"):
             yield Label(f"sudo password (for sites/versions/deploy){again}")
-            yield Input(password=True, placeholder="password", id="password")
+            yield Input(
+                password=True,
+                placeholder="password",
+                id="password",
+                tooltip=Text(
+                    "Your own password for sudo. Checked with `sudo -S -p '' -v` (it goes "
+                    f"in on stdin, never on a command line), refreshed every {Sudo.KEEPALIVE} s "
+                    "the same way, kept in memory only; commands then run `sudo -n`."
+                ),
+            )
             yield Label("(needed only once, then kept alive)")
         yield Label(Text("Ctrl-C / Ctrl-Q: quit   Ctrl-Z: suspend", style="dim"))
 
@@ -7313,10 +7518,10 @@ class PauseScreen(ModalScreen[bool]):
     #pause-buttons Button { margin: 0 1; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "later", "Not yet", show=False),
+        Binding("escape", "later", "Not yet", show=False, tooltip=HELP["pause_later"]),
         # the app's own do not reach through a modal screen
-        Binding("ctrl+q", "app.quit_undo", "Quit + undo", show=False),
-        Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False),
+        Binding("ctrl+q", "app.quit_undo", "Quit + undo", show=False, tooltip=HELP["quit_undo"]),
+        Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False, tooltip=HELP["quit_keep"]),
     ]
 
     def __init__(self, prompt: str) -> None:
@@ -7328,8 +7533,13 @@ class PauseScreen(ModalScreen[bool]):
         with Vertical(id="pause-dialog"):
             yield Label(self.prompt)
             with Horizontal(id="pause-buttons"):
-                yield Button("continue", variant="primary", id="pause-continue")
-                yield Button("not yet", id="pause-later")
+                yield Button(
+                    "continue",
+                    variant="primary",
+                    id="pause-continue",
+                    tooltip=Text("Go on with the next phase - the same as Enter."),
+                )
+                yield Button("not yet", id="pause-later", tooltip=Text(HELP["pause_later"]))
 
     def on_mount(self) -> None:
         self.query_one("#pause-continue", Button).focus()
@@ -7340,6 +7550,51 @@ class PauseScreen(ModalScreen[bool]):
 
     def action_later(self) -> None:
         self.dismiss(result=False)
+
+
+class ProblemScreen(ModalScreen[None]):
+    """Something failed: what, and what it means for the run."""
+
+    DEFAULT_CSS = """
+    ProblemScreen { align: center middle; }
+    #problem-dialog { width: 90; max-width: 100%; height: auto; max-height: 90%;
+                      border: thick $error; background: $surface; padding: 1 2; }
+    #problem-dialog Label { margin-bottom: 1; }
+    #problem-title { text-style: bold; color: $error; }
+    #problem-lines { height: auto; max-height: 16; margin-bottom: 1; }
+    #problem-buttons { height: auto; align-horizontal: center; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "close", "Close", show=False, tooltip=HELP["problem_ok"]),
+        Binding("ctrl+q", "app.quit_undo", "Quit + undo", show=False, tooltip=HELP["quit_undo"]),
+        Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False, tooltip=HELP["quit_keep"]),
+    ]
+
+    def __init__(self, title: str, lines: list[str], implications: str) -> None:
+        """`lines` say what went wrong, `implications` what that means for the run."""
+        super().__init__()
+        self.title_text, self.lines, self.implications = title, lines, implications
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="problem-dialog"):
+            yield Label(Text(f"⚠ {self.title_text}"), id="problem-title")
+            with VerticalScroll(id="problem-lines"):
+                yield Static(Text("\n".join(self.lines)))
+            yield Label(Text(self.implications))
+            with Horizontal(id="problem-buttons"):
+                yield Button(
+                    "ok", variant="error", id="problem-ok", tooltip=Text(HELP["problem_ok"])
+                )
+
+    def on_mount(self) -> None:
+        self.query_one("#problem-ok", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
 
 
 TERMINAL_EDITORS = frozenset(
@@ -7448,7 +7703,73 @@ class _Group:
         return max(self.expected, len(self.leaves) + self.extra)
 
 
+class CmkUpCommands(Provider):
+    """Ctrl-P: every cmk-up action and every site window control, with the command it runs."""
+
+    def _commands(self) -> list[tuple[str, str, Callable[[], object]]]:
+        app = self.app
+        if not isinstance(app, CmkUpApp):
+            return []
+        general = [
+            ("next step", "next_step", app.action_next_step),
+            ("leave - undo first", "quit_undo", app.action_quit_undo),
+            ("leave - keep everything", "quit_keep", app.action_quit_keep),
+            ("toggle keep at the end", "toggle_keep", app.action_toggle_keep),
+            ("toggle debug lines", "toggle_debug", app.action_toggle_debug),
+            ("filter the log", "filter", app.action_filter),
+            ("show the log", "show_log", app.action_show_log),
+            ("show the report", "show_report", app.action_show_report),
+            ("next site window", "next_site", app.action_next_site),
+            ("edit the playbook", "edit_playbook", app.action_edit_playbook),
+            ("help panel", "toggle_help", app.action_toggle_help),
+        ]
+        return [
+            *((name, HELP[key], action) for name, key, action in general),
+            *(
+                (
+                    f"{site}: {label}",
+                    site_action_help(site, act, window.prefix, window.checkout),
+                    lambda site=site, act=act: app.site_action(site, act),
+                )
+                for site, window in app.site_windows().items()
+                for act, label in (
+                    *SITE_ACTIONS,
+                    ("export_log", "export logs"),
+                    ("clear_log", "clear logs"),
+                    *(
+                        (
+                            ("deploy", "deploy / stop"),
+                            ("export_deploy", "export deploy"),
+                            ("clear_deploy", "clear deploy"),
+                        )
+                        if window.checkout
+                        else ()
+                    ),
+                )
+            ),
+        ]
+
+    async def discover(self) -> Hits:
+        for name, text, action in self._commands():
+            yield DiscoveryHit(name, action, help=text)
+
+    async def search(self, query: str) -> Hits:
+        matcher = self.matcher(query)
+        for name, text, action in self._commands():
+            if (score := matcher.match(name)) > 0:
+                yield Hit(score, matcher.highlight(name), action, help=text)
+
+
+def tipped[W: Widget](widget: W, tip: str) -> W:
+    """The widget with a plain-text tooltip, for widgets whose constructor takes none."""
+    widget.tooltip = Text(tip)
+    return widget
+
+
 class CmkUpApp(App[None]):
+    COMMANDS: ClassVar[set[type[Provider] | Callable[[], type[Provider]]]] = App.COMMANDS | {
+        CmkUpCommands
+    }
     CSS = """
     #main { width: 1fr; }
     #side { width: 56; }
@@ -7478,38 +7799,66 @@ class CmkUpApp(App[None]):
         # priority: a focused tree or table would otherwise eat the step key.
         # Leaving is deliberate and takes a modifier - Enter and Escape must
         # never be able to tear a site down by accident.
-        Binding("enter", "next_step", "Next step", priority=True),
-        Binding("space", "next_step_space", "Next step", priority=True, show=False),
-        Binding("ctrl+q", "quit_undo", "Quit + undo"),
-        Binding("ctrl+k", "quit_keep", "Quit, keep"),
-        Binding("ctrl+z", "suspend_process", "Suspend", show=False, priority=True),
-        Binding("k", "toggle_keep", "Keep"),
-        Binding("d", "toggle_debug", "Debug"),
-        Binding("slash", "filter", "Filter"),
-        Binding("escape", "clear_filter", "Clear filter", show=False),
-        Binding("l", "show_log", "Log"),
-        Binding("r", "show_report", "Report"),
+        Binding("enter", "next_step", "Next step", priority=True, tooltip=HELP["next_step"]),
+        Binding(
+            "space",
+            "next_step_space",
+            "Next step",
+            priority=True,
+            show=False,
+            tooltip=HELP["next_step"],
+        ),
+        Binding("ctrl+q", "quit_undo", "Quit + undo", tooltip=HELP["quit_undo"]),
+        Binding("ctrl+k", "quit_keep", "Quit, keep", tooltip=HELP["quit_keep"]),
+        Binding(
+            "ctrl+z",
+            "suspend_process",
+            "Suspend",
+            show=False,
+            priority=True,
+            tooltip=HELP["suspend"],
+        ),
+        Binding("f1,question_mark", "toggle_help", "Help", tooltip=HELP["toggle_help"]),
+        Binding("k", "toggle_keep", "Keep", tooltip=HELP["toggle_keep"]),
+        Binding("d", "toggle_debug", "Debug", tooltip=HELP["toggle_debug"]),
+        Binding("slash", "filter", "Filter", tooltip=HELP["filter"]),
+        Binding("escape", "clear_filter", "Clear filter", show=False, tooltip=HELP["clear_filter"]),
+        Binding("l", "show_log", "Log", tooltip=HELP["show_log"]),
+        Binding("r", "show_report", "Report", tooltip=HELP["show_report"]),
         # capitals: nothing else uses them, and they act on the site window in front
-        Binding("R", "site('restart')", "Restart site", show=False),
-        Binding("A", "site('apache')", "Restart apache", show=False),
-        Binding("C", "site('cmk_r')", "cmk -R", show=False),
-        Binding("S", "site('stop')", "Stop site", show=False),
-        Binding("D", "site('deploy')", "Deploy watcher", show=False),
-        Binding("s", "next_site", "Next site window", show=False),
-        Binding("e", "edit_playbook", "Edit the playbook", show=False),
+        Binding("R", "site('restart')", "Restart site", show=False, tooltip=HELP["site_restart"]),
+        Binding("A", "site('apache')", "Restart apache", show=False, tooltip=HELP["site_apache"]),
+        Binding("C", "site('cmk_r')", "cmk -R", show=False, tooltip=HELP["site_cmk_r"]),
+        Binding("S", "site('stop')", "Stop site", show=False, tooltip=HELP["site_stop"]),
+        Binding("D", "site('deploy')", "Deploy watcher", show=False, tooltip=HELP["site_deploy"]),
+        Binding("s", "next_site", "Next site window", show=False, tooltip=HELP["next_site"]),
+        Binding(
+            "e", "edit_playbook", "Edit the playbook", show=False, tooltip=HELP["edit_playbook"]
+        ),
     ]
-    KEYS = (
-        ("enter", "next step (between phases)"),
-        ("ctrl+q", "leave - undo first"),
-        ("ctrl+k", "leave - keep everything"),
-        ("k", "keep at the end: {keep}"),
-        ("d", "debug lines: {debug}"),
-        ("/", "filter the log"),
-        ("l / r", "log / report"),
-        ("s", "next site window"),
-        ("e", "edit the playbook"),
-        ("R A C S", "site: restart / apache / cmk -R / stop"),
-        ("D", "site: deploy/watch on / off"),
+    # the Keys box: (key, action) links, then what they do; a click runs the action
+    KEYS: ClassVar[tuple[tuple[tuple[tuple[str, str], ...], str], ...]] = (
+        ((("enter", "next_step"),), "next step (between phases)"),
+        ((("ctrl+q", "quit_undo"),), "leave - undo first"),
+        ((("ctrl+k", "quit_keep"),), "leave - keep everything"),
+        ((("k", "toggle_keep"),), "keep at the end: {keep}"),
+        ((("d", "toggle_debug"),), "debug lines: {debug}"),
+        ((("/", "filter"),), "filter the log"),
+        ((("l", "show_log"), ("r", "show_report")), "log / report"),
+        ((("s", "next_site"),), "next site window"),
+        ((("e", "edit_playbook"),), "edit the playbook"),
+        (
+            (
+                ("R", "site('restart')"),
+                ("A", "site('apache')"),
+                ("C", "site('cmk_r')"),
+                ("S", "site('stop')"),
+            ),
+            "site: restart / apache / cmk -R / stop",
+        ),
+        ((("D", "site('deploy')"),), "site: deploy/watch on / off"),
+        ((("F1", "toggle_help"), ("?", "toggle_help")), "help: every key and its command"),
+        ((("ctrl+p", "command_palette"),), "search every command"),
     )
 
     def __init__(self, opts: argparse.Namespace, prepared: Prepared | None = None) -> None:
@@ -7533,6 +7882,7 @@ class CmkUpApp(App[None]):
         self._cu_keys_text = ""
         self._cu_paused = False
         self._cu_final_pause = False
+        self._cu_pause_prompt = ""
         self._cu_leaving = False  # a quit key was pressed; do not wait again
         self._cu_finished = False
         self._cu_spin = 0
@@ -7543,6 +7893,8 @@ class CmkUpApp(App[None]):
         self._cu_stage_seconds: dict[str, float] = {}
         self._cu_leaf_seconds: dict[tuple[str, str, str], float] = {}
         self._cu_sites: dict[str, _SiteWindow] = {}
+        # the big frames' tooltips, shown only over their title row (see on_mouse_move)
+        self._cu_title_tips: dict[Widget, Text] = {}
         self._cu_site_buffer: dict[str, list[Text]] = {}  # lines for a pane not yet mounted
 
     # -- layout -------------------------------------------------------------
@@ -7580,8 +7932,8 @@ class CmkUpApp(App[None]):
             link = self.query_one("#playbook", Static)
             name = escape(self.opts.playbook.name)
             link.update(f"playbook: [@click=app.edit_playbook][underline]{name}[/][/]")
-            link.tooltip = f"{self.opts.playbook.resolve()} - click or press e to edit"
         self._cu_keys.border_title = "Keys"
+        self._cu_tooltips()
         self._cu_logview.max_lines = LOG_LINES
         self._cu_table.add_columns("phase", "site", "kind", "ident", "action", "note")
         self._cu_tree.show_root = False
@@ -7592,6 +7944,72 @@ class CmkUpApp(App[None]):
         self.set_interval(0.1, self._cu_pump)
         self.set_interval(0.125, self._cu_spin_tick)
         self.run_worker(self._cu_run, thread=True, exit_on_error=False, name="cmk-up")
+
+    def _cu_tooltips(self) -> None:
+        """What every generic part of the screen is, and where its content comes from."""
+        tabs = self.query_one("#tabs", TabbedContent)
+        tips: list[tuple[Any, str]] = [
+            (
+                self.query_one(Header),
+                "cmk-up's version and the playbook; below: keep or undo "
+                "at the end, debug on or off. F1: help, Ctrl-P: every command.",
+            ),
+            (
+                tabs.get_tab("log"),
+                HELP["show_log"] + " Key l. Scrolling up stops following; scroll to the end "
+                f"to follow again. Keeps the last {LOG_LINES} lines.",
+            ),
+            (tabs.get_tab("report"), HELP["show_report"] + " Key r."),
+            (self.query_one("#filter", Input), HELP["filter"]),
+            (
+                self._cu_activity_label,
+                "What the run does right now; the seconds count once a "
+                f"step stands still for {STATUS_TICK_AFTER} s.",
+            ),
+        ]
+        self._cu_title_tip(
+            self._cu_status_box,
+            "Every step of the run, forecast before it starts: stage > kind "
+            "(done/total) > item. ☐ to do, ☑ green done, ☑ blue already so, ☒ failed, "
+            "✓/✗ verified; the undo unticks. mm:ss: time between the rows that reached it, "
+            "waits for you excluded. Click an item: its last six rows below, following "
+            "new ones (kind, ident, action, note).",
+        )
+        self._cu_title_tip(
+            self._cu_keys,
+            "Click a key to run it. F1 opens the help panel with every key "
+            "and the command behind it; Ctrl-P searches every command.",
+        )
+        if self.opts.playbook is not None:
+            tips.append(
+                (
+                    self.query_one("#playbook", Static),
+                    f"{tilde(self.opts.playbook.resolve())} - click or press e to open it "
+                    f"with `{shlex.join(editor_command(self.opts.editor))}`, detached "
+                    "(editor in ~/.config/cmk-up.toml, else $VISUAL, $EDITOR, xdg-open).",
+                )
+            )
+        for widget, tip in tips:
+            widget.tooltip = Text(tip)
+
+    def _cu_title_tip(self, frame: Widget, tip: str) -> None:
+        """A tooltip for a big frame - over its whole area it would be in the way."""
+        self._cu_title_tips[frame] = Text(tip)
+
+    def on_mouse_move(self, event: events.MouseMove) -> None:
+        for frame, tip in self._cu_title_tips.items():
+            region = frame.region
+            over = event.screen_y == region.y and region.contains(event.screen_x, region.y)
+            if frame.tooltip is not (wanted := tip if over else None):
+                frame.tooltip = wanted
+
+    def action_toggle_help(self) -> None:
+        """F1 / ?: Textual's help panel - the keys of the focused widget and ours, with tooltips."""
+        (
+            self.action_hide_help_panel
+            if self.screen.query(HelpPanel)
+            else self.action_show_help_panel
+        )()
 
     def _cu_run(self) -> None:
         try:
@@ -7850,14 +8268,15 @@ class CmkUpApp(App[None]):
     def _cu_render_keys(self) -> None:
         keep = "on" if self.opts.keep else "off"
         debug = "on" if self.run_log.verbose else "off"
-        text = Text()
-        for idx, (key, what) in enumerate(self.KEYS):
-            if idx:
-                text.append("\n")
-            text.append(f"{key:<7}", style="bold")
-            text.append(what.format(keep=keep, debug=debug))
-        self._cu_keys_text = text.plain
-        self._cu_keys.update(text)
+        lines = [
+            " ".join(f"[b][@click=app.{action}]{escape(key)}[/][/]" for key, action in links)
+            + " " * max(8 - len(" ".join(key for key, _ in links)), 1)
+            + escape(what.format(keep=keep, debug=debug))
+            for links, what in self.KEYS
+        ]
+        markup = "\n".join(lines)
+        self._cu_keys_text = Text.from_markup(markup).plain
+        self._cu_keys.update(markup)
         self.sub_title = ("keeping everything" if self.opts.keep else "undo at the end") + (
             " · debug" if self.run_log.verbose else ""
         )
@@ -7888,8 +8307,17 @@ class CmkUpApp(App[None]):
         self._cu_refresh_activity()
         self._cu_wait_begins()
         self._cu_alert(prompt)
-        if not final:
-            self.push_screen(PauseScreen(prompt), callback=self._cu_pause_answered)
+        self._cu_pause_prompt = prompt
+        self._cu_offer_pause()
+
+    def _cu_offer_pause(self, _closed: None = None) -> None:
+        """The pause dialog, once no warning is in front of it any more."""
+        if (
+            self._cu_paused
+            and not self._cu_final_pause
+            and not isinstance(self.screen, (PauseScreen, ProblemScreen))
+        ):
+            self.push_screen(PauseScreen(self._cu_pause_prompt), callback=self._cu_pause_answered)
 
     def _cu_pause_answered(self, go_on: bool | None) -> None:  # noqa: FBT001 - Textual hands the result positionally
         if go_on and self._cu_paused:
@@ -7902,6 +8330,11 @@ class CmkUpApp(App[None]):
         self._cu_status_box.remove_class("paused")
         if isinstance(self.screen, PauseScreen):  # left by Ctrl-Q/Ctrl-K or by Enter
             self.pop_screen()
+
+    def show_problem(self, title: str, lines: list[str], implications: str) -> None:
+        self._cu_pump()
+        self._cu_alert(title)
+        self.push_screen(ProblemScreen(title, lines, implications), callback=self._cu_offer_pause)
 
     def ask_password(self, attempt: int) -> None:
         self._cu_pump()
@@ -7930,37 +8363,94 @@ class CmkUpApp(App[None]):
                 self._cu_pane_title(site, up=True)
             return
         checkout, no_deploy = deploy_checkout(version)
+
+        def tip(act: str) -> Text:
+            return Text(site_action_help(site, act, prefix, checkout))
+
+        site_log = self._cu_log_pane(f"site-log-{site}", "site logs")
+        site_log.border_subtitle = f"$ {shlex.join(prefix)} tail -F {' '.join(SITE_LOGS)}"
+        self._cu_title_tip(
+            site_log,
+            f"{site}'s logs, followed across rotation, the newest 20 lines of each first:\n"
+            f"{help_command(tail_argv(prefix, site))}\n"
+            "as root, its own process group; left out: tail's own chatter and "
+            f"GUI polling ({LOG_CLUTTER.pattern}). Button output lands here too.",
+        )
         # top to bottom: the site's buttons, its logs; then, when cmk-dev-deploy can run
         # from here, its controls and its own pane
         rows = [
-            Label(Text(url, style=f"link {url}"), classes="site-link"),
+            tipped(
+                Label(Text(url, style=f"link {url}"), classes="site-link"),
+                f"{site}'s GUI - Ctrl-click (or click) opens it in your browser",
+            ),
             Horizontal(
-                *(Button(label, id=f"btn-{site}-{act}") for act, label in SITE_ACTIONS),
-                Button("export logs", id=f"btn-{site}-export_log"),
-                Button("clear logs", id=f"btn-{site}-clear_log"),
                 *(
-                    [Label(f"no deploy: {no_deploy}", classes="deploy-hint", markup=True)]
+                    Button(label, id=f"btn-{site}-{act}", tooltip=tip(act))
+                    for act, label in SITE_ACTIONS
+                ),
+                Button("export logs", id=f"btn-{site}-export_log", tooltip=tip("export_log")),
+                Button("clear logs", id=f"btn-{site}-clear_log", tooltip=tip("clear_log")),
+                *(
+                    [
+                        tipped(
+                            Label(f"no deploy: {no_deploy}", classes="deploy-hint", markup=True),
+                            "The deploy controls need the current directory to be a Checkmk "
+                            "checkout of this site's branch, with scripts/cmk-dev-deploy.py "
+                            "and .venv/bin/python3 (make .venv) - start cmk-up from there.",
+                        )
+                    ]
                     if no_deploy
                     else []
                 ),
                 classes="site-buttons",
             ),
-            self._cu_log_pane(f"site-log-{site}", "site logs"),
+            site_log,
         ]
         if checkout is not None:
+            deploy_log = self._cu_log_pane(f"deploy-log-{site}", "cmk-dev-deploy", covered=True)
+            deploy_log.border_subtitle = "not running"
+            self._cu_title_tip(
+                deploy_log,
+                "cmk-dev-deploy's output, stdout and stderr, run with -v; the subtitle shows "
+                "the command line while it runs.",
+            )
             rows += [
                 Horizontal(
-                    Button("deploy", id=f"btn-{site}-deploy", variant="primary", classes="deploy"),
-                    Checkbox("watch", value=True, id=f"chk-{site}-watch"),
-                    Checkbox("full", value=False, id=f"chk-{site}-full"),
-                    Button("export deploy", id=f"btn-{site}-export_deploy"),
-                    Button("clear deploy", id=f"btn-{site}-clear_deploy"),
+                    Button(
+                        "deploy",
+                        id=f"btn-{site}-deploy",
+                        variant="primary",
+                        classes="deploy",
+                        tooltip=tip("deploy"),
+                    ),
+                    Checkbox("watch", value=True, id=f"chk-{site}-watch", tooltip=tip("watch")),
+                    Checkbox("full", value=False, id=f"chk-{site}-full", tooltip=tip("full")),
+                    Button(
+                        "export deploy",
+                        id=f"btn-{site}-export_deploy",
+                        tooltip=tip("export_deploy"),
+                    ),
+                    Button(
+                        "clear deploy", id=f"btn-{site}-clear_deploy", tooltip=tip("clear_deploy")
+                    ),
                     classes="site-buttons",
                 ),
-                self._cu_log_pane(f"deploy-log-{site}", "cmk-dev-deploy", covered=True),
+                deploy_log,
             ]
         pane = TabPane(site, Vertical(*rows, classes="site-logs"), id=f"site-{site}")
-        self.query_one("#tabs", TabbedContent).add_pane(pane)
+        tabs = self.query_one("#tabs", TabbedContent)
+        tabs.add_pane(pane)
+        self.call_after_refresh(
+            lambda: setattr(
+                tabs.get_tab(f"site-{site}"),
+                "tooltip",
+                Text(
+                    f"{site} ({version}): its logs, its buttons"
+                    + (" and cmk-dev-deploy" if checkout else "")
+                    + ". Key s cycles the site windows; R A C S D act on the one in front."
+                ),
+            )
+        )
         self._cu_sites[site] = _SiteWindow(
             site, version, list(prefix), checkout, Tail(site, prefix, self._cu_sink(site))
         )
@@ -8009,6 +8499,8 @@ class CmkUpApp(App[None]):
             if (window := self._cu_sites.get(site)) is not None:
                 window.watcher = None
             self._cu_deploy_label(site, running=False)
+            with suppress(NoMatches):
+                self.query_one(f"#deploy-log-{site}", LockingRichLog).border_subtitle = line
         style = {"cmd": "bold", "deploy": "magenta", "error": "red"}.get(source, "cyan")
         text = self.run_log.stamp() + Text(f"{source}> ", style=style) + clean_line(line)
         if (window := self._cu_sites.get(site)) is not None:
@@ -8029,6 +8521,14 @@ class CmkUpApp(App[None]):
         if (bid := event.button.id) and bid.startswith("btn-"):
             _, site, action = bid.split("-", 2)  # a site name has no dash in it
             self._cu_site_action(site, action)
+
+    def site_windows(self) -> dict[str, _SiteWindow]:
+        """The open site windows, for the command palette."""
+        return self._cu_sites
+
+    def site_action(self, site: str, action: str) -> None:
+        """One site window control, as its button would run it."""
+        self._cu_site_action(site, action)
 
     def _cu_site_action(self, site: str, action: str) -> None:
         if (window := self._cu_sites.get(site)) is None:
@@ -8057,12 +8557,7 @@ class CmkUpApp(App[None]):
         if window.busy:
             self.notify(f"{site}: still busy", severity="warning")
             return
-        tail = {
-            "restart": ["omd", "restart", site],
-            "apache": ["omd", "restart", site, "apache"],
-            "cmk_r": ["su", "-", site, "-c", "cmk -R"],
-            "stop": ["omd", "stop", site],
-        }[action]
+        tail = site_command(site, action)
         cmd = [*window.prefix, *tail]
         window.busy = True
         self._cu_set_buttons(site, disabled=True)
@@ -8179,7 +8674,12 @@ class CmkUpApp(App[None]):
         if not ready or window.checkout is None or window.tail is None:
             return  # said why in the pane - or the site went down meanwhile
         sink = self._cu_sink(site)
-        sink("deploy", "$ " + " ".join(watcher_argv(window.checkout, site, full=full, watch=watch)))
+        argv = watcher_argv(window.checkout, site, full=full, watch=watch)
+        sink("deploy", "$ " + " ".join(argv))
+        with suppress(NoMatches):
+            self.query_one(f"#deploy-log-{site}", LockingRichLog).border_subtitle = help_command(
+                argv
+            )
         window.watcher = Watcher(window.checkout, site, sink, full=full, watch=watch)
         self._cu_deploy_label(site, running=True)
 
@@ -8243,6 +8743,8 @@ class CmkUpApp(App[None]):
         """Enter: the dialog, the filter, or the next phase. Never the way out."""
         if isinstance(self.screen, PasswordScreen):
             self.screen.submit()
+        elif isinstance(self.screen, ProblemScreen):
+            self.screen.dismiss(None)
         elif isinstance(self.screen, PauseScreen):
             self.screen.dismiss(result=True)
         elif self.focused is not None and self.focused.id == "filter":
@@ -8732,7 +9234,8 @@ def run_stages(
     phases: list[Phase], playbook: Playbook, setup: Setup, rows: list[Row], failures: list[str]
 ) -> None:
     """The run inside `setup`: every phase, every site, the pauses between them."""
-    _build_stage(playbook, setup, failures)
+    warned = [0, 0]
+    _build_stage(playbook, setup, rows, failures, warned)
     done: list[str] = []
     for idx, phase in enumerate(phases):
         if len(phases) > 1 or phase.name != "main":
@@ -8741,6 +9244,7 @@ def run_stages(
         _run_phase(phase, setup, rows, failures, done)
         # implicit 'main' phase: the only wait is the one before shutdown
         stage = f"phase '{phase.name}'" if playbook.explicit else "setup"
+        warn_problems(setup.log, rows, failures, warned)
         if idx == len(phases) - 1:
             print_outcome(setup.opts, setup, None, setup.log)  # while the sites are still up
             then = "finish" if setup.opts.keep else "undo and finish"
@@ -8749,7 +9253,9 @@ def run_stages(
             pause(stage, "continue", setup.opts, setup.log)
 
 
-def _build_stage(playbook: Playbook, setup: Setup, failures: list[str]) -> None:
+def _build_stage(
+    playbook: Playbook, setup: Setup, rows: list[Row], failures: list[str], warned: list[int]
+) -> None:
     """Versions and sites, before any phase: installed, created, started, verified."""
     opts, plan = setup.opts, setup.plan
     # one stage: versions get installed on the way to the sites that need
@@ -8769,6 +9275,7 @@ def _build_stage(playbook: Playbook, setup: Setup, failures: list[str]) -> None:
     if not opts.verify_only:
         setup.ensure_running()
     if building and playbook.explicit:
+        warn_problems(setup.log, rows, failures, warned)
         pause("sites", "continue", opts, setup.log)
 
 
@@ -9143,6 +9650,7 @@ def _run(
     assert inventory is not None and plan is not None
     failures: list[str] = []
     exit_code = EXIT_OK
+    stopped = ""
     for row in prepared.skipped:  # left out before anything ran: the report says so
         rows.append(row)
         log.row(row)
@@ -9154,10 +9662,12 @@ def _run(
             except CmkUpError as exc:
                 log.error(str(exc))
                 exit_code = exc.exit_code
+                stopped = str(exc)
     finally:
         log.stop_status()
         log.ui.stop_tails()
         log.sudo.stop()
+    warn_stopped(log, stopped, exit_code, keep=opts.keep)
     if report:
         print_report(rows, log)
     if opts.report:

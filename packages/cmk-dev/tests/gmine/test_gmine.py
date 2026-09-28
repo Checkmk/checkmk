@@ -9241,3 +9241,57 @@ def test_the_absence_feed_comes_from_the_keyring_when_the_config_has_none(monkey
     assert asyncio.run(gm.NET.vacation_url()) == "https://cal/x"
     monkeypatch.setattr(gm, "VACATION_URL", "https://config/y")  # config wins
     assert asyncio.run(gm.NET.vacation_url()) == "https://config/y"
+
+
+def test_gogootter_posts_a_change_message_not_a_comment_thread(monkeypatch):
+    # a patchset comment would be one more unresolved thread for gogootter to "address"
+    stub = _publisher(monkeypatch)
+    bodies = []
+
+    def post(path, body):
+        bodies.append((path, body))
+
+    _fake_gerrit(monkeypatch, post=_as_coro(post))
+    asyncio.run(gm.GmineApp._ask_gogootter.__wrapped__(stub, [8, 9], ""))
+    asyncio.run(gm.GmineApp._ask_gogootter.__wrapped__(stub, [8], "keep the old name"))
+    assert [b for _, b in bodies] == [
+        {"message": "@gogootter"},
+        {"message": "@gogootter"},
+        {"message": "@gogootter keep the old name"},
+    ]
+    assert [p.split("/")[1] for p, _ in bodies] == ["8", "9", "8"]
+
+
+def test_gogootter_only_targets_your_own_changes(monkeypatch):
+    stub = type("G", (), {})()
+    stub.notes, stub.screens, stub.asked = [], [], []
+    stub._targets = lambda: [1, 2, 3]
+    stub._my_username = lambda: "me"
+    stub._bynum = lambda: {
+        1: {"owner": {"username": "me"}},
+        2: {"owner": {"username": "someone"}},
+        3: {"owner": {"username": "me"}},
+    }
+    stub.notify = lambda msg, **k: stub.notes.append(msg)
+    stub.push_screen = lambda screen, callback: stub.screens.append((screen, callback))
+    stub._ask_gogootter = lambda nums, text: stub.asked.append((nums, text))
+    gm.GmineApp.action_gogootter(stub)
+    screen, callback = stub.screens[0]
+    assert "1 not yours" in screen.hint
+    callback("")  # Enter on an empty line: fix everything
+    callback(None)  # Escape: nothing
+    assert stub.asked == [([1, 3], "")]
+
+    stub.screens.clear()
+    stub._targets = lambda: [2]
+    gm.GmineApp.action_gogootter(stub)
+    assert stub.screens == [] and "only works on your own" in stub.notes[-1]
+
+
+def test_input_screen_can_return_an_empty_line(monkeypatch):
+    for allow_empty, want in ((False, None), (True, "")):
+        scr = gm.InputScreen("x", allow_empty=allow_empty)
+        got = []
+        monkeypatch.setattr(scr, "dismiss", lambda value=None: got.append(value))
+        scr.submitted(type("E", (), {"value": "   "})())
+        assert got == [want]

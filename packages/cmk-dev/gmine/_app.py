@@ -265,6 +265,7 @@ class GmineApp(App):
             Binding("p", "publish_drafts", "Publish ✎", show=False),
             Binding("s", "submit", "Submit"),
             Binding("t", "trigger_ci", "Trigger CI"),
+            Binding("f", "gogootter", "Ask gogootter to fix", show=False),
             Binding("R", "rebase", "Rebase (parent / branch head)", show=False),
             Binding("w", "wip", "WIP toggle", show=False),
             Binding("y", "copy_menu", "Copy…"),
@@ -3763,6 +3764,50 @@ class GmineApp(App):
             except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
         self.notify(f"started {what} on {ok}/{len(nums)} change(s)")
+        self._clear_sel()
+        self.refresh_changes(nums)
+
+    def action_gogootter(self) -> None:
+        """Ask the gogootter otter workflow to address a change's open issues.
+
+        gogootter only acts on the owner's own changes, so the others in a selection are
+        left out rather than sent a comment that triggers nothing. The optional text rides
+        along as extra instructions; an empty line asks it to fix everything open."""
+        nums = self._targets()
+        if not nums:
+            return
+        me, bynum = self._my_username(), self._bynum()
+        mine = [n for n in nums if bynum.get(n, {}).get("owner", {}).get("username") == me]
+        if not mine:
+            self.notify("gogootter only works on your own changes", severity="warning")
+            return
+        what = f"#{mine[0]}" if len(mine) == 1 else f"{len(mine)} changes"
+        skipped = len(nums) - len(mine)
+        hint = "Optional instructions · Enter alone: every open comment and CI failure"
+        if skipped:
+            hint += f" · {skipped} not yours, skipped"
+        self.push_screen(
+            InputScreen(f"Ask gogootter to fix {what}:", hint=hint, allow_empty=True),
+            lambda text: self._ask_gogootter(mine, text) if text is not None else None,
+        )
+
+    @work
+    async def _ask_gogootter(self, nums: list[int], text: str) -> None:
+        # a change message, not a patchset comment: a comment thread would be one more
+        # unresolved comment for gogootter itself to go and "address"
+        msg = f"@gogootter {text}".strip()
+        if FAKE:
+            self.notify(f"(fake) {msg!r} ×{len(nums)}")
+            return
+        self.begin_action(nums)
+        ok = 0
+        for n in nums:
+            try:
+                await (await gerrit()).review(n, {"message": msg})
+                ok += 1
+            except Exception as e:
+                self.notify(f"#{n}: {e}", severity="error")
+        self.notify(f"asked gogootter on {ok}/{len(nums)} change(s)")
         self._clear_sel()
         self.refresh_changes(nums)
 

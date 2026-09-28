@@ -235,8 +235,9 @@ the name. A narrow mark set here is padded with a space rather than left to spil
 **Actions** — `v` vote (arrow-navigable) · `o` Owner +1 · `Ctrl+o` remove the Owner
 vote (posts the label as 0, which drops the approval) · `a` add reviewer/CC ·
 `O` suggest code owners · `D` remove reviewer/CC · `A` reviewer attention · `t` trigger CI
-· `s` submit · `R` rebase · `w` WIP toggle · `x` abandon/restore · `m` edit commit message
-· `M` move the Jira ticket · `C` comment ·
+· `f` ask gogootter to fix (your own changes; optional instructions) · `s` submit ·
+`R` rebase · `w` WIP toggle · `x` abandon/restore · `m` edit commit message ·
+`M` move the Jira ticket · `C` comment ·
 
 `R` asks what to rebase onto before it posts: **Parent tip** (first, so Enter picks
 it) keeps the chain and only picks up a newer parent patchset, or **Head of

@@ -1750,13 +1750,19 @@ class InputScreen(ModalScreen):
     BINDINGS = [Binding("escape", "dismiss", "Cancel")]
 
     def __init__(
-        self, prompt: str, suggester: Suggester | None = None, hint: str = "", value: str = ""
+        self,
+        prompt: str,
+        suggester: Suggester | None = None,
+        hint: str = "",
+        value: str = "",
+        allow_empty: bool = False,
     ) -> None:
         super().__init__()
         self.prompt = prompt
         self.suggester = suggester
         self.hint = hint
         self.value = value
+        self.allow_empty = allow_empty  # Enter on an empty line returns "", Escape None
 
     def compose(self) -> ComposeResult:
         with Vertical(id="ibox"):
@@ -1780,7 +1786,8 @@ class InputScreen(ModalScreen):
 
     @on(Input.Submitted, "#inp")
     def submitted(self, event: Input.Submitted) -> None:
-        self.dismiss(event.value.strip() or None)
+        value = event.value.strip()
+        self.dismiss(value if value or self.allow_empty else None)
 
 
 class LoadingScreen(InGmine, ModalScreen):

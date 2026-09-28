@@ -63,7 +63,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Iterator
 from datetime import date, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import aiohttp
 from rich import box
@@ -393,22 +393,6 @@ class Net:
         ) as response:
             return await response.text()
 
-    async def gerrit_call(self, kind: str, path: str, body: dict | None = None) -> Any:  # noqa: ANN401 - Gerrit's JSON
-        """One Gerrit REST call (the request log hears of it through _request_log)."""
-        client = await self.gerrit()
-        request = f"a/{path}"
-        if kind == "GET":
-            answer = await client.get(request)
-        elif kind == "POST":
-            answer = await client.post(request, body=body)
-        elif kind == "PUT":
-            answer = await client.put(request, body)
-        else:
-            await client.delete(request)
-            return None
-        return None if answer == "" else answer
-
-    # ------------------------------------------------------ answers kept between reloads
     async def my_account_id(self) -> str:
         """My Gerrit numeric account id (str), kept for the session; '' while Gerrit can't
         be asked — a failure is not kept, so an offline start learns it later."""
@@ -434,7 +418,7 @@ class Net:
             return set()
 
     async def _drafts(self) -> set[int]:
-        return {c["_number"] for c in await rest("changes/?q=has:draft&n=100")}
+        return {c["_number"] for c in await (await gerrit()).query("has:draft", limit=100)}
 
     async def locked_branches(self, force: bool = False) -> set[str]:
         """Branch names whose `submit` is BLOCKed in the project's Gerrit access rules —
@@ -453,8 +437,7 @@ class Net:
             return set()
 
     async def _locked(self) -> set[str]:
-        proj = urllib.parse.quote(remote().project, safe="")
-        local = (await rest(f"projects/{proj}/access")).get("local", {})
+        local = (await (await gerrit()).project_access(remote().project)).get("local", {})
         out = set()
         for ref, info in local.items():
             if not ref.startswith("refs/heads/") or "*" in ref:  # exact branch refs only
@@ -604,20 +587,18 @@ def in_background(coro: Coroutine[Any, Any, object]) -> None:
     task.add_done_callback(_BACKGROUND.discard)
 
 
-async def rest(path: str) -> Any:  # noqa: ANN401 - Gerrit's JSON
-    return await NET.gerrit_call("GET", path)
+async def gerrit() -> GerritClient:
+    """The shared Gerrit client (see Net.gerrit)."""
+    return await NET.gerrit()
 
 
-async def rest_post(path: str, body: dict) -> Any:  # noqa: ANN401 - Gerrit's JSON
-    return await NET.gerrit_call("POST", path, body)
+ChangeAction = Literal["abandon", "restore"]
 
 
-async def rest_put(path: str, body: dict | None = None) -> Any:  # noqa: ANN401 - Gerrit's JSON
-    return await NET.gerrit_call("PUT", path, body)
-
-
-async def rest_delete(path: str) -> None:
-    return await NET.gerrit_call("DELETE", path)
+async def change_action(num: int, action: ChangeAction) -> None:
+    """`abandon` or `restore` change @num."""
+    client = await gerrit()
+    await (client.abandon if action == "abandon" else client.restore)(num)
 
 
 # --------------------------------------------------------------- request budget
@@ -940,7 +921,7 @@ async def account_key(name: str, num: int | None = None) -> str:
     want = name_keys(name)
     for token in lookup_tokens(name):
         try:
-            hits = await rest(f"changes/{num}/suggest_reviewers?q={urllib.parse.quote(token)}&n=20")
+            hits = await (await gerrit()).suggest_reviewers(num, token, limit=20)
         except Exception:
             return name
         for h in hits:
@@ -1275,7 +1256,8 @@ def submit_gate(sr: dict[str, str | None]) -> tuple[str | None, bool]:
     return mcv, mcv == "UNSATISFIED" and others_ok
 
 
-EXTRAS_OPTS = "&o=SUBMITTABLE&o=SUBMIT_REQUIREMENTS&o=DETAILED_ACCOUNTS&o=DETAILED_LABELS&n=200"
+EXTRAS_OPTIONS = ("SUBMITTABLE", "SUBMIT_REQUIREMENTS", "DETAILED_ACCOUNTS", "DETAILED_LABELS")
+EXTRAS_LIMIT = 200
 EXTRAS_FAKE = {
     138557: {
         "unres": 2,
@@ -1333,12 +1315,9 @@ async def extras_maps(queries: list[str], conflicts: bool = False) -> dict[str, 
     if FAKE:
         return {q: dict(EXTRAS_FAKE) for q in qs}
     try:
-        data = await rest(
-            "changes/?" + "&".join(f"q={urllib.parse.quote(q)}" for q in qs) + EXTRAS_OPTS
-        )
+        sets = await (await gerrit()).query_each(qs, options=EXTRAS_OPTIONS, limit=EXTRAS_LIMIT)
     except Exception:
         return {}
-    sets = [data] if qs[1:] == [] or (data and isinstance(data[0], dict)) else data
     if len(sets) != len(qs):  # unexpected shape -> let the caller retry
         return {}
     mid, drafted = await NET.my_account_id(), await NET.changes_with_drafts()
@@ -1365,7 +1344,7 @@ async def extras_map(query: str, conflicts: bool = True) -> dict[int, dict]:
     if FAKE:
         return dict(EXTRAS_FAKE)
     try:
-        data = await rest(f"changes/?q={urllib.parse.quote(query)}" + EXTRAS_OPTS)
+        data = await (await gerrit()).query(query, options=EXTRAS_OPTIONS, limit=EXTRAS_LIMIT)
     except Exception:
         return {}
     out, open_nums = _extras_from_changes(
@@ -1472,7 +1451,7 @@ async def probe_reply(n: int, me: str) -> tuple[int, dict | None]:
     """
     verdict = {"reply": False, "mine": 0}
     try:
-        by_file = await rest(f"changes/{n}/comments")
+        by_file = await (await gerrit()).comments(n)
     except Exception:
         return n, None
     # NET.my_account_id() is a str (the attention set is a JSON object keyed by id), while
@@ -1495,9 +1474,7 @@ async def probe_reply(n: int, me: str) -> tuple[int, dict | None]:
 async def probe_conflict(n: int) -> tuple[int, bool | None]:
     """(n, is_conflict|None) — None = probe failed, keep the last-known value."""
     try:
-        return n, not (await rest(f"changes/{n}/revisions/current/mergeable")).get(
-            "mergeable", True
-        )
+        return n, not await (await gerrit()).mergeable(n)
     except Exception:
         return n, None
 
@@ -3437,11 +3414,10 @@ async def file_diff(num: int, ps: int, path: str, base: int | None = None) -> li
             ("ctx", 13, 13, ""),
             ("ctx", 14, 14, "x = 1"),
         ]
-    enc = urllib.parse.quote(path, safe="")
-    q = f"changes/{num}/revisions/{ps}/files/{enc}/diff?context=ALL"
-    if base is not None:  # diff against patchset <base> instead of the parent (interdiff)
-        q += f"&base={base}"
-    content = (await rest(q)).get("content", [])
+    # against patchset <base> instead of the parent: the interdiff
+    content = (await (await gerrit()).file_diff(num, path, revision=ps, base=base)).get(
+        "content", []
+    )
     out: list[tuple] = []
     na = nb = 1
     for blk in content:
@@ -3675,10 +3651,7 @@ def changed_files(change: dict) -> list[dict]:
 
 async def rest_file_list(num: int, target: int, base: int | None = None) -> list[str]:
     """Changed file paths for revision <target> (optionally vs patchset <base>)."""
-    q = f"changes/{num}/revisions/{target}/files"
-    if base is not None:
-        q += f"?base={base}"
-    data = await rest(q)
+    data = await (await gerrit()).files(num, revision=target, base=base)
     return sorted(p for p in data if p not in ("/COMMIT_MSG", "/MERGE_LIST"))
 
 
@@ -3852,7 +3825,7 @@ async def open_status(nums: set) -> set:
         return set()
     q = " OR ".join(f"change:{n}" for n in sorted(nums))
     try:
-        data = await rest(f"changes/?q={urllib.parse.quote(q)}&n=200")
+        data = await (await gerrit()).query(q, limit=200)
     except Exception:
         return set()
     return {c["_number"] for c in data if c.get("status") not in ("MERGED", "ABANDONED")}
@@ -4144,14 +4117,14 @@ async def fetch_comments(num: int, drafts: bool = True) -> dict[str, list]:
         return copy.deepcopy(_FAKE_COMMENTS)
     out: dict[str, list] = {}
     try:
-        for path, items in (await rest(f"changes/{num}/comments")).items():
+        for path, items in (await (await gerrit()).comments(num)).items():
             out.setdefault(path, []).extend({**c, "is_draft": False} for c in items)
     except Exception:
         pass
     if not drafts:
         return out
     try:
-        for path, items in (await rest(f"changes/{num}/drafts")).items():
+        for path, items in (await (await gerrit()).drafts(num)).items():
             out.setdefault(path, []).extend({**c, "is_draft": True} for c in items)
     except Exception:
         pass
@@ -5851,7 +5824,7 @@ class DiffScreen(InGmine, ModalScreen):
         if not FAKE:
             try:  # files I've already marked reviewed on this revision
                 self.reviewed = set(
-                    await rest(f"changes/{self.num}/revisions/{self.target}/files/?reviewed")
+                    await (await gerrit()).reviewed_files(self.num, revision=self.target)
                 )
             except Exception:
                 pass
@@ -5935,7 +5908,7 @@ class DiffScreen(InGmine, ModalScreen):
                     body["line"] = draft["line"]
                 if draft.get("in_reply_to"):
                     body["in_reply_to"] = draft["in_reply_to"]
-                await rest_put(f"changes/{self.num}/revisions/{ps}/drafts/{draft['id']}", body)
+                await (await gerrit()).save_draft(self.num, body, revision=ps, draft_id=draft["id"])
         except Exception as e:
             self.notify(f"edit failed: {e}", severity="error")
             return
@@ -5968,14 +5941,10 @@ class DiffScreen(InGmine, ModalScreen):
     async def _push_reviewed(self, path: str, state: bool) -> None:
         if FAKE:
             return
-        enc = urllib.parse.quote(path, safe="")
         try:
-            if state:
-                await rest_put(f"changes/{self.num}/revisions/{self.target}/files/{enc}/reviewed")
-            else:
-                await rest_delete(
-                    f"changes/{self.num}/revisions/{self.target}/files/{enc}/reviewed"
-                )
+            await (await gerrit()).set_reviewed(
+                self.num, path, reviewed=state, revision=self.target
+            )
         except Exception as e:
             self.notify(f"reviewed flag: {e}", severity="error")
 
@@ -6280,7 +6249,7 @@ class DiffScreen(InGmine, ModalScreen):
                         }
                         if line is not None:
                             body["line"] = line
-                        await rest_put(f"changes/{self.num}/revisions/current/drafts", body)
+                        await (await gerrit()).save_draft(self.num, body)
                     done += 1
         except Exception as e:
             self.notify(f"resolve-all failed: {e}", severity="error")
@@ -6315,7 +6284,7 @@ class DiffScreen(InGmine, ModalScreen):
                     body["in_reply_to"] = in_reply_to  # omit -> new root comment
                 if line is not None:
                     body["line"] = line
-                await rest_put(f"changes/{self.num}/revisions/current/drafts", body)
+                await (await gerrit()).save_draft(self.num, body)
         except Exception as e:
             self.notify(f"draft failed: {e}", severity="error")
             return
@@ -6333,10 +6302,7 @@ class DiffScreen(InGmine, ModalScreen):
                     for c in items:
                         c["is_draft"] = False
             else:
-                await rest_post(
-                    f"changes/{self.num}/revisions/current/review",
-                    {"drafts": "PUBLISH_ALL_REVISIONS"},
-                )
+                await (await gerrit()).review(self.num, {"drafts": "PUBLISH_ALL_REVISIONS"})
         except Exception as e:
             self.notify(f"publish failed: {e}", severity="error")
             return
@@ -6370,10 +6336,12 @@ class DiffScreen(InGmine, ModalScreen):
                         c for c in _FAKE_COMMENTS[path] if not c.get("is_draft")
                     ]
             else:
-                for items in (await rest(f"changes/{self.num}/drafts")).values():
+                gerrit_ = await gerrit()
+                for items in (await gerrit_.drafts(self.num)).values():
                     for c in items:
-                        ps = c.get("patch_set", self.ps)
-                        await rest_delete(f"changes/{self.num}/revisions/{ps}/drafts/{c['id']}")
+                        await gerrit_.delete_draft(
+                            self.num, c["id"], revision=c.get("patch_set", self.ps)
+                        )
         except Exception as e:
             self.notify(f"withdraw failed: {e}", severity="error")
             return
@@ -6718,9 +6686,7 @@ class VoteScreen(InGmine, ModalScreen):
             self.dismiss(True)
             return
         try:
-            await rest_post(
-                f"changes/{self.change['number']}/revisions/current/review", {"labels": labels}
-            )
+            await (await gerrit()).review(self.change["number"], {"labels": labels})
             self.gmine.notify(f"voted {labels} on #{self.change['number']}")
             # paint the vote before dismissing: after_vote's refresh fires ~1s from here
             # and the index is usually still behind it
@@ -6737,7 +6703,7 @@ class VoteScreen(InGmine, ModalScreen):
             self.dismiss(SUBMITTED)
             return
         try:
-            await rest_post(f"changes/{self.change['number']}/submit", {})
+            await (await gerrit()).submit(self.change["number"])
             self.gmine.notify(f"submitted #{self.change['number']}")
             # SUBMITTED (truthy, like the vote path's True) tells the caller to refresh
             # the whole ancestor chain — a submit lands the parents too
@@ -6760,9 +6726,7 @@ class ReviewerSuggester(Suggester):
 
         async def query() -> str | None:
             try:
-                data = await rest(
-                    f"changes/{self.num}/suggest_reviewers?q={urllib.parse.quote(value)}&n=8"
-                )
+                data = await (await gerrit()).suggest_reviewers(self.num, value, limit=8)
             except Exception:
                 return None
             for item in data:
@@ -6778,7 +6742,7 @@ class ReviewerSuggester(Suggester):
 async def account_complete(part: str) -> str | None:
     """Resolve a name/username prefix to the account's email (or username)."""
     try:
-        data = await rest(f"accounts/?q={urllib.parse.quote(part)}&n=8&o=DETAILS")
+        data = await (await gerrit()).accounts(part, limit=8, options=["DETAILS"])
     except Exception:
         return None
     low = part.lower()
@@ -6981,7 +6945,7 @@ class QuerySuggester(Suggester):
 
         async def q() -> str | None:
             try:
-                data = await rest(f"accounts/?q={urllib.parse.quote(part)}&n=8&o=DETAILS")
+                data = await (await gerrit()).accounts(part, limit=8, options=["DETAILS"])
             except Exception:
                 return None
             for a in data:
@@ -7555,7 +7519,7 @@ class EditMessageScreen(ModalScreen):
             self.dismiss(True)
             return
         try:
-            await rest_put(f"changes/{self.change['number']}/message", {"message": msg})
+            await (await gerrit()).set_commit_message(self.change["number"], msg)
             self.app.notify(f"commit message updated on #{self.change['number']} (new PS)")
             self.dismiss(True)
         except Exception as e:
@@ -9724,7 +9688,7 @@ class GmineApp(App):
         # with no `o=` options carries status and subject already.
         q = " OR ".join(f"change:{n}" for n in sorted(nums))
         try:
-            data = await rest(f"changes/?q={urllib.parse.quote(q)}&n=25")
+            data = await (await gerrit()).query(q, limit=25)
         except Exception:
             return {}
         return {
@@ -10107,9 +10071,7 @@ class GmineApp(App):
             c = {"message": text, "unresolved": unresolved}
             if reply_to:
                 c["in_reply_to"] = reply_to
-            await rest_post(
-                f"changes/{num}/revisions/current/review", {"comments": {PATCHSET_LEVEL: [c]}}
-            )
+            await (await gerrit()).review(num, {"comments": {PATCHSET_LEVEL: [c]}})
         except Exception as e:
             self.fail_action([num], f"reply failed: {e}")
             return
@@ -10135,7 +10097,7 @@ class GmineApp(App):
             ]
         else:
             try:
-                rev = await rest(f"changes/{num}/revisions/current?o=DOWNLOAD_COMMANDS")
+                rev = await (await gerrit()).revision(num, options=["DOWNLOAD_COMMANDS"])
             except Exception as e:
                 self.notify(f"checkout: {e}", severity="error")
                 return
@@ -10606,9 +10568,8 @@ class GmineApp(App):
         self.begin_action([num])
         try:
             # patchset-level comment so it carries a resolved/unresolved state
-            await rest_post(
-                f"changes/{num}/revisions/current/review",
-                {"comments": {"/PATCHSET_LEVEL": [{"message": msg, "unresolved": unresolved}]}},
+            await (await gerrit()).review(
+                num, {"comments": {PATCHSET_LEVEL: [{"message": msg, "unresolved": unresolved}]}}
             )
             self.notify(f"commented on #{num}")
             self._auto_snooze_commented([num])
@@ -10633,9 +10594,7 @@ class GmineApp(App):
         done = []
         for n in nums:
             try:
-                await rest_post(
-                    f"changes/{n}/revisions/current/review", {"drafts": "PUBLISH_ALL_REVISIONS"}
-                )
+                await (await gerrit()).review(n, {"drafts": "PUBLISH_ALL_REVISIONS"})
                 done.append(n)
             except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
@@ -10703,9 +10662,9 @@ class GmineApp(App):
         for num in nums:
             try:
                 if add:
-                    await rest_post(f"changes/{num}/attention", {"user": user, "reason": "gmine"})
+                    await (await gerrit()).add_to_attention_set(num, user, reason="gmine")
                 else:
-                    await rest_post(f"changes/{num}/attention/{user}/delete", {"reason": "gmine"})
+                    await (await gerrit()).remove_from_attention_set(num, user, reason="gmine")
                 ok += 1
             except Exception as e:
                 self.notify(f"#{num}: {e}", severity="error")
@@ -10724,9 +10683,9 @@ class GmineApp(App):
         for n in nums:
             try:
                 if state.get(n):  # currently in my attention set -> remove me
-                    await rest_post(f"changes/{n}/attention/self/delete", {"reason": "gmine"})
+                    await (await gerrit()).remove_from_attention_set(n, "self", reason="gmine")
                 else:  # not in it -> add me
-                    await rest_post(f"changes/{n}/attention", {"user": "self", "reason": "gmine"})
+                    await (await gerrit()).add_to_attention_set(n, "self", reason="gmine")
                 ok += 1
             except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
@@ -10892,7 +10851,7 @@ class GmineApp(App):
         ok = 0
         for num in nums:
             try:
-                await rest_delete(f"changes/{num}/reviewers/{urllib.parse.quote(user)}")
+                await (await gerrit()).remove_reviewer(num, user)
                 ok += 1
             except Exception as e:
                 self.notify(f"#{num}: {e}", severity="error")
@@ -11037,7 +10996,7 @@ class GmineApp(App):
         landed: list[int] = []  # only what really went in gets its ticket offered
         for n in ready:
             try:
-                await rest_post(f"changes/{n}/submit", {})
+                await (await gerrit()).submit(n)
                 ok += 1
                 landed += self.submit_chain(n)
             except Exception as e:
@@ -11045,9 +11004,7 @@ class GmineApp(App):
         posted, gated_ok = 0, []
         for n in gated:
             try:
-                await rest_post(
-                    f"changes/{n}/revisions/current/review", {"message": GATED_SUBMIT_COMMENT}
-                )
+                await (await gerrit()).review(n, {"message": GATED_SUBMIT_COMMENT})
                 posted += 1
                 gated_ok.append(n)
                 landed += self.submit_chain(n)  # the gated run carries the parents too
@@ -11082,9 +11039,7 @@ class GmineApp(App):
             return
         self.begin_action([num])
         try:
-            await rest_post(
-                f"changes/{num}/revisions/current/review", {"message": GATED_SUBMIT_COMMENT}
-            )
+            await (await gerrit()).review(num, {"message": GATED_SUBMIT_COMMENT})
             self.notify(
                 f"posted '{GATED_SUBMIT_COMMENT}' on #{num} — Gerrit will test and "
                 "auto-merge on green"
@@ -11128,7 +11083,7 @@ class GmineApp(App):
         try:
             # `base: ""` is Gerrit's "rebase straight onto the destination branch";
             # omitting base entirely keeps the parent, so the two paths differ only here.
-            await rest_post(f"changes/{num}/rebase", {"base": ""} if mode == "head" else {})
+            await (await gerrit()).rebase(num, base="" if mode == "head" else None)
             self.notify(f"rebased #{num} onto {onto} (new patchset)")
             self.refresh_changes([num])
         except Exception as e:
@@ -11160,7 +11115,7 @@ class GmineApp(App):
             return
         self.begin_action([num])
         try:
-            await rest_post(f"changes/{num}/{'wip' if to_wip else 'ready'}", {})
+            await (await gerrit()).set_work_in_progress(num, wip=to_wip)
             self.notify(f"#{num} marked {'WIP' if to_wip else 'ready for review'}")
             self.refresh_changes([num])
         except Exception as e:
@@ -11178,7 +11133,7 @@ class GmineApp(App):
         ok = 0
         for n, wip in states.items():
             try:
-                await rest_post(f"changes/{n}/{'wip' if wip else 'ready'}", {})
+                await (await gerrit()).set_work_in_progress(n, wip=wip)
                 ok += 1
             except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
@@ -11583,14 +11538,14 @@ class GmineApp(App):
         )
 
     @work
-    async def _abandon_restore(self, num: int, action: str) -> None:
+    async def _abandon_restore(self, num: int, action: ChangeAction) -> None:
         verb = {"abandon": "abandoned", "restore": "restored"}[action]
         if FAKE:
             self.notify(f"(fake) {verb} #{num}")
             return
         self.begin_action([num])
         try:
-            await rest_post(f"changes/{num}/{action}", {})
+            await change_action(num, action)
             self.notify(f"{verb} #{num}")
             self.refresh_all()
         except Exception as e:
@@ -11610,10 +11565,14 @@ class GmineApp(App):
         nums = list(abandon) + list(restore)
         self.begin_action(nums)
         done = {"abandon": 0, "restore": 0}
-        for action, group in (("abandon", abandon), ("restore", restore)):
+        groups: tuple[tuple[ChangeAction, list[int]], ...] = (
+            ("abandon", abandon),
+            ("restore", restore),
+        )
+        for action, group in groups:
             for n in group:
                 try:
-                    await rest_post(f"changes/{n}/{action}", {})
+                    await change_action(n, action)
                     done[action] += 1
                 except Exception as e:
                     self.notify(f"#{n}: {e}", severity="error")
@@ -11646,7 +11605,7 @@ class GmineApp(App):
         ok = 0
         for n in nums:
             try:
-                await rest_post(f"changes/{n}/revisions/current/review", {"message": msg})
+                await (await gerrit()).review(n, {"message": msg})
                 ok += 1
             except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
@@ -11663,7 +11622,7 @@ class GmineApp(App):
         ok, done = 0, []
         for n in nums:
             try:
-                await rest_post(f"changes/{n}/revisions/current/review", {"labels": labels})
+                await (await gerrit()).review(n, {"labels": labels})
                 ok += 1
                 done.append(n)
             except Exception as e:
@@ -11684,7 +11643,7 @@ class GmineApp(App):
         key = await account_key(user, nums[0])  # compass suggestions arrive as display names
         for n in nums:
             try:
-                await rest_post(f"changes/{n}/reviewers", {"reviewer": key, "state": state})
+                await (await gerrit()).add_reviewer(n, key, state=state)
                 ok += 1
             except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
@@ -11705,7 +11664,7 @@ class GmineApp(App):
         chain = self.submit_chain(num)
         self.begin_action(chain)
         try:
-            await rest_post(f"changes/{num}/submit", {})
+            await (await gerrit()).submit(num)
             self.notify(f"submitted #{num} (+parents)")
             self.paint_local_merged(chain)
             self.refresh_changes(chain)

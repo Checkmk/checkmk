@@ -6,6 +6,8 @@ Each interaction test owns its own event loop via asyncio.run (no async plugin n
 """
 
 import asyncio
+import urllib.parse
+import inspect
 import json
 import os
 import threading
@@ -84,6 +86,47 @@ def _as_coro(fake):
         return await result if inspect.isawaitable(result) else result
 
     return call
+
+
+class _PathGerrit(gm.GerritClient):
+    """A GerritClient whose requests go to path fakes instead of the network: get(path),
+    post(path, body), put(path, body), delete(path), with the path as the REST API spells
+    it after /a/ (query included), so a test asserts on the endpoint a typed call used."""
+
+    def __init__(self, **fakes):
+        super().__init__("https://gerrit.example.com", "u", "t")
+        self.fakes = fakes
+
+    async def _call(self, verb, request, params=None, *body):
+        path = request.removeprefix("a/")
+        if query := self._query_pairs(params):
+            sep = "&" if "?" in path else "?"
+            path += sep + "&".join(f"{k}={urllib.parse.quote(v, safe=':/@')}" for k, v in query)
+        if (fake := self.fakes.get(verb)) is None:
+            raise AssertionError(f"unexpected {verb.upper()} {path}")
+        answer = fake(path, *body)
+        return await answer if inspect.isawaitable(answer) else answer
+
+    async def get(self, request, params=None):
+        return await self._call("get", request, params)
+
+    async def post(self, request, params=None, body=None):
+        return await self._call("post", request, params, body or {})
+
+    async def put(self, request, body=None):
+        return await self._call("put", request, None, body)
+
+    async def delete(self, request):
+        await self._call("delete", request)
+
+
+def _fake_gerrit(monkeypatch, **fakes):
+    """Answer this test's Gerrit requests with @fakes (see _PathGerrit), on top of any
+    the test installed before."""
+    if isinstance(gm.NET._gerrit, _PathGerrit):
+        gm.NET._gerrit.fakes.update(fakes)
+    else:
+        monkeypatch.setattr(gm.NET, "_gerrit", _PathGerrit(**fakes))
 
 
 def run(coro_fn):
@@ -1185,12 +1228,12 @@ def test_annotate_open_deps_marks_only_open_off_view(monkeypatch):
         seen["q"] = path
         return [{"_number": 2, "status": "NEW"}, {"_number": 4, "status": "MERGED"}]
 
-    monkeypatch.setattr(gm, "rest", _as_coro(fake_rest))
+    _fake_gerrit(monkeypatch, get=_as_coro(fake_rest))
     monkeypatch.setattr(gm, "gerrit_query", _as_coro(_never_called))
     asyncio.run(gm.annotate_open_deps(changes))
     # only the off-view parents (2, 4) are status-queried; the in-view parent 1 isn't.
-    assert "change%3A2" in seen["q"] and "change%3A4" in seen["q"], seen["q"]
-    assert "change%3A1" not in seen["q"], seen["q"]
+    assert "change:2" in seen["q"] and "change:4" in seen["q"], seen["q"]
+    assert "change:1" not in seen["q"], seen["q"]
     assert changes[0]["_open_deps"] == [2]  # open off-view parent -> recorded
     assert changes[1]["_open_deps"] == []  # merged parent -> dropped
     assert changes[2]["_open_deps"] == []  # in-view parent -> not an off-view dep
@@ -1199,7 +1242,7 @@ def test_annotate_open_deps_marks_only_open_off_view(monkeypatch):
 def test_annotate_open_deps_noop_without_off_view_deps(monkeypatch):
     monkeypatch.setattr(gm, "FAKE", False)
     called = []
-    monkeypatch.setattr(gm, "rest", _as_coro(lambda p: called.append(p) or []))
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda p: called.append(p) or []))
     monkeypatch.setattr(gm, "gerrit_query", _as_coro(_never_called))
     # 1<->2 fully in view: no off-view parent -> no status query fired.
     changes = [{"number": 1, "dependsOn": [{"number": 2}]}, {"number": 2}]
@@ -1217,10 +1260,9 @@ def test_one_reload_resolves_every_views_dashes_in_a_single_call(monkeypatch):
     # fetch, so the rows could not render until it came back (19-28s on a bad minute)
     monkeypatch.setattr(gm, "FAKE", False)
     calls = []
-    monkeypatch.setattr(
-        gm,
-        "rest",
-        _as_coro(
+    _fake_gerrit(
+        monkeypatch,
+        get=_as_coro(
             lambda p: (
                 calls.append(p)
                 or [{"_number": 900, "status": "NEW"}, {"_number": 901, "status": "MERGED"}]
@@ -1254,7 +1296,7 @@ def test_one_reload_resolves_every_views_dashes_in_a_single_call(monkeypatch):
     }
     asyncio.run(gm.GmineApp._annotate_deps(app, collected))
     assert len(calls) == 1, calls  # ONE request for all three views
-    assert "change%3A900" in calls[0] and "change%3A901" in calls[0]
+    assert "change:900" in calls[0] and "change:901" in calls[0]
     assert collected["mine"][0]["_open_deps"] == [900]  # open parent -> dashed
     assert collected["review"][0]["_open_deps"] == []  # merged parent -> dropped
     assert app.applied == ["mine"], app.applied  # only the changed view re-renders
@@ -1490,7 +1532,7 @@ def test_submit_paints_the_chain_merged_before_the_refetch(monkeypatch):
     async def body(app, pilot):
         painted = []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b: None))
+        _fake_gerrit(monkeypatch, post=_as_coro(lambda p, b: None))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(type(app), "refresh_changes", lambda self, nums: None)
@@ -1510,7 +1552,7 @@ def test_gated_submit_paints_the_gating_chip_before_the_refetch(monkeypatch):
     async def body(app, pilot):
         painted = []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b: None))
+        _fake_gerrit(monkeypatch, post=_as_coro(lambda p, b: None))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(type(app), "refresh_changes", lambda self, nums: None)
@@ -2009,10 +2051,9 @@ def test_locked_branches_parses_submit_block(monkeypatch):
     monkeypatch.setattr(
         gm, "remote", lambda: gm.GerritRemote(user="u", host="h", port=1, project="check_mk")
     )
-    monkeypatch.setattr(
-        gm,
-        "rest",
-        _as_coro(
+    _fake_gerrit(
+        monkeypatch,
+        get=_as_coro(
             lambda path: {
                 "local": {
                     "refs/heads/master": {
@@ -2041,7 +2082,7 @@ def test_locked_branches_cached(monkeypatch):
     monkeypatch.setattr(
         gm, "remote", lambda: gm.GerritRemote(user="u", host="h", port=1, project="p")
     )
-    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: calls.append(path) or {"local": {}}))
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda path: calls.append(path) or {"local": {}}))
     gm.NET.locked.invalidate()
     try:
         asyncio.run(gm.NET.locked_branches())
@@ -2055,7 +2096,7 @@ def test_locked_branches_cached(monkeypatch):
 
 def test_changes_with_drafts_cached_and_invalidated(monkeypatch):
     calls = []
-    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: calls.append(path) or [{"_number": 7}]))
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda path: calls.append(path) or [{"_number": 7}]))
     gm.NET.drafts.invalidate()
     try:
         assert asyncio.run(gm.NET.changes_with_drafts()) == {7}
@@ -2068,7 +2109,7 @@ def test_changes_with_drafts_cached_and_invalidated(monkeypatch):
         def boom(path):
             raise RuntimeError("offline")
 
-        monkeypatch.setattr(gm, "rest", _as_coro(boom))
+        _fake_gerrit(monkeypatch, get=_as_coro(boom))
         assert asyncio.run(gm.NET.changes_with_drafts(force=True)) == {
             7
         }  # keep last-known on failure
@@ -2089,7 +2130,7 @@ def test_changes_with_drafts_dedupes_concurrent_reloads(monkeypatch):
     async def three_reloads():
         return await asyncio.gather(*(gm.NET.changes_with_drafts() for _ in range(3)))
 
-    monkeypatch.setattr(gm, "rest", slow_rest)
+    _fake_gerrit(monkeypatch, get=slow_rest)
     gm.NET.drafts.invalidate()
     try:
         assert asyncio.run(three_reloads()) == [{7}, {7}, {7}]
@@ -2102,7 +2143,7 @@ def test_changes_with_drafts_expires_after_ttl(monkeypatch):
     # the ✎ set is cached for drafts_ttl; past it the query runs again (drafts made
     # outside gmine — web UI, automation — are the only way it can go stale)
     calls = []
-    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: calls.append(path) or [{"_number": 7}]))
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda path: calls.append(path) or [{"_number": 7}]))
     monkeypatch.setattr(gm, "DRAFTS_TTL", 120.0)
     gm.NET.drafts.invalidate()
     try:
@@ -2171,7 +2212,7 @@ def test_extras_map_reuses_draft_query(monkeypatch):
 
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm.NET, "my_account_id", _as_coro(lambda: "1"))
-    monkeypatch.setattr(gm, "rest", _as_coro(fake_rest))
+    _fake_gerrit(monkeypatch, get=_as_coro(fake_rest))
     gm.NET.drafts.invalidate()
     try:
         a = asyncio.run(gm.extras_map("owner:self", conflicts=False))
@@ -2185,7 +2226,7 @@ def test_extras_map_reuses_draft_query(monkeypatch):
 def test_fetch_comments_can_skip_drafts(monkeypatch):
     paths = []
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "rest", _as_coro(lambda p: paths.append(p) or {"f.py": [{"id": "1"}]}))
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda p: paths.append(p) or {"f.py": [{"id": "1"}]}))
     asyncio.run(gm.fetch_comments(9, drafts=False))
     assert paths == ["changes/9/comments"]  # no drafts round-trip
     asyncio.run(gm.fetch_comments(9))
@@ -2277,7 +2318,7 @@ def test_detail_owners_come_from_compass_not_gerrit(monkeypatch, tmp_path):
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm, "COMPASS_CACHE", str(cache))
     gm.NET.compass.invalidate()
-    monkeypatch.setattr(gm, "rest", _as_coro(lambda p: rest_calls.append(p) or {}))
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda p: rest_calls.append(p) or {}))
 
     owners = asyncio.run(gm.fetch_detail_owners(1, ["cmk/plugins/synology/agent_based/x.py"], 2))
 
@@ -2390,10 +2431,9 @@ def test_account_key_resolves_a_display_name_once(monkeypatch):
     # pay for a lookup they don't need
     calls = []
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(
-        gm,
-        "rest",
-        _as_coro(
+    _fake_gerrit(
+        monkeypatch,
+        get=_as_coro(
             lambda p: (
                 calls.append(p)
                 or [
@@ -2479,7 +2519,7 @@ def test_extras_maps_batches_every_view_into_one_request(monkeypatch):
 
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm.NET, "my_account_id", _as_coro(lambda: "1"))
-    monkeypatch.setattr(gm, "rest", _as_coro(fake_rest))
+    _fake_gerrit(monkeypatch, get=_as_coro(fake_rest))
     gm.NET.drafts.invalidate()
     try:
         maps = asyncio.run(gm.extras_maps(["owner:self", "reviewer:self"]))
@@ -2502,7 +2542,7 @@ def test_extras_maps_signals_failure_so_views_fall_back(monkeypatch):
     def boom(path):
         raise RuntimeError("offline")
 
-    monkeypatch.setattr(gm, "rest", _as_coro(boom))
+    _fake_gerrit(monkeypatch, get=_as_coro(boom))
     assert asyncio.run(gm.extras_maps(["owner:self", "reviewer:self"])) == {}
     assert asyncio.run(gm.extras_maps([])) == {}
 
@@ -2511,10 +2551,9 @@ def test_extras_maps_handles_single_query_flat_response(monkeypatch):
     # with exactly one `q=` Gerrit answers with a flat list, not a list of lists
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm.NET, "my_account_id", _as_coro(lambda: "1"))
-    monkeypatch.setattr(
-        gm,
-        "rest",
-        _as_coro(
+    _fake_gerrit(
+        monkeypatch,
+        get=_as_coro(
             lambda p: (
                 []
                 if "has:draft" in p
@@ -2573,7 +2612,7 @@ def test_extras_map_probes_conflicts_only_for_open_changes(monkeypatch):
 
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm.NET, "my_account_id", _as_coro(lambda: "1"))
-    monkeypatch.setattr(gm, "rest", _as_coro(fake_rest))
+    _fake_gerrit(monkeypatch, get=_as_coro(fake_rest))
     monkeypatch.setattr(gm, "probe_conflict", _as_coro(lambda n: (probed.append(n), (n, False))[1]))
     gm.NET.drafts.invalidate()
     try:
@@ -4943,7 +4982,7 @@ def test_submit_refreshes_the_chain_instead_of_everything(monkeypatch):
         monkeypatch.setattr(type(app), "paint_local", lambda self, patched: None)
         posts, targeted, full = [], [], []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b: posts.append(p)))
+        _fake_gerrit(monkeypatch, post=_as_coro(lambda p, b: posts.append(p)))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(
@@ -5109,7 +5148,7 @@ def test_bulk_submit_posts_each_and_refreshes_every_chain_once(monkeypatch):
         monkeypatch.setattr(type(app), "paint_local", lambda self, patched: None)
         posts, refreshed = [], []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: posts.append(p)))
+        _fake_gerrit(monkeypatch, post=_as_coro(lambda p, b=None: posts.append(p)))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(
@@ -5192,7 +5231,7 @@ def test_an_action_marks_its_row_pending_before_the_request(monkeypatch):
         monkeypatch.setattr(
             type(app), "_mark_pending", lambda self, nums: order.append(("mark", list(nums)))
         )
-        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: order.append(("post", p))))
+        _fake_gerrit(monkeypatch, post=_as_coro(lambda p, b=None: order.append(("post", p))))
         app._set_wip(n, True)
         await app.workers.wait_for_complete()
         assert order[0] == ("mark", [n])  # dimmed first, then the POST
@@ -5221,7 +5260,7 @@ def test_a_failed_action_undims_its_row(monkeypatch):
         def boom(path, body=None):
             raise RuntimeError("boom")
 
-        monkeypatch.setattr(gm, "rest_post", _as_coro(boom))
+        _fake_gerrit(monkeypatch, post=_as_coro(boom))
         app._set_wip(n, True)
         await app.workers.wait_for_complete()
         assert restored == [[n]]
@@ -5240,7 +5279,7 @@ def test_attention_undims_when_there_is_nothing_to_refetch(monkeypatch):
         monkeypatch.setattr(gm, "FAKE", False)
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a, **k: fn(*a, **k))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
-        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: None))
+        _fake_gerrit(monkeypatch, post=_as_coro(lambda p, b=None: None))
         monkeypatch.setattr(
             type(app), "_mark_pending", lambda self, nums: marked.append(list(nums))
         )
@@ -5270,7 +5309,7 @@ def test_bulk_submit_marks_every_row_before_the_first_post(monkeypatch):
         monkeypatch.setattr(
             type(app), "_mark_pending", lambda self, nums: order.append(("mark", list(nums)))
         )
-        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: order.append(("post", p))))
+        _fake_gerrit(monkeypatch, post=_as_coro(lambda p, b=None: order.append(("post", p))))
         app._model = {
             "mine": [
                 {"number": 5, "dependsOn": [{"number": 4}]},
@@ -5805,7 +5844,7 @@ def _publisher(monkeypatch, fail=()):
             raise RuntimeError("nope")
         stub.posted.append(num)
 
-    monkeypatch.setattr(gm, "rest_post", _as_coro(post))
+    _fake_gerrit(monkeypatch, post=_as_coro(post))
     return stub
 
 
@@ -5875,13 +5914,13 @@ def test_probe_reply(monkeypatch):
             ]
         }
 
-    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: comments(my_last=False)))
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda path: comments(my_last=False)))
     # someone replied to me, unresolved -> ↩, and it is not one of "my own" threads
     assert asyncio.run(gm.probe_reply(1, me)) == (1, {"reply": True, "mine": 0})
-    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: comments(my_last=True)))
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda path: comments(my_last=True)))
     # last word is mine: I am waiting on them -> 💭, no ↩
     assert asyncio.run(gm.probe_reply(1, me)) == (1, {"reply": False, "mine": 1})
-    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: comments(my_last=False, resolved=True)))
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda path: comments(my_last=False, resolved=True)))
     assert asyncio.run(gm.probe_reply(1, me)) == (
         1,
         {"reply": False, "mine": 0},
@@ -5889,10 +5928,9 @@ def test_probe_reply(monkeypatch):
 
     # a thread I never touched, last word someone else's, is plain incoming work:
     # it counts as neither ↩ nor 💭
-    monkeypatch.setattr(
-        gm,
-        "rest",
-        _as_coro(
+    _fake_gerrit(
+        monkeypatch,
+        get=_as_coro(
             lambda path: {
                 "f.py": [
                     {
@@ -5908,10 +5946,9 @@ def test_probe_reply(monkeypatch):
     assert asyncio.run(gm.probe_reply(1, me)) == (1, {"reply": False, "mine": 0})
 
     # mixed: one thread mine, one theirs -> the list shows 💬1 💭1
-    monkeypatch.setattr(
-        gm,
-        "rest",
-        _as_coro(
+    _fake_gerrit(
+        monkeypatch,
+        get=_as_coro(
             lambda path: {
                 "f.py": [
                     {
@@ -5936,10 +5973,9 @@ def test_probe_reply(monkeypatch):
 
     # a patchset-level thread of mine counts too — `r` posts these, and they arrive
     # under the /PATCHSET_LEVEL pseudo-path rather than a file
-    monkeypatch.setattr(
-        gm,
-        "rest",
-        _as_coro(
+    _fake_gerrit(
+        monkeypatch,
+        get=_as_coro(
             lambda path: {
                 gm.PATCHSET_LEVEL: [
                     {"id": "a", "author": {"_account_id": mine}, "unresolved": True, "updated": "1"}
@@ -5950,15 +5986,14 @@ def test_probe_reply(monkeypatch):
     assert asyncio.run(gm.probe_reply(1, me)) == (1, {"reply": False, "mine": 1})
 
     # an author-less comment is nobody's, least of all mine (str(None) must not match)
-    monkeypatch.setattr(
-        gm,
-        "rest",
-        _as_coro(lambda path: {"f.py": [{"id": "a", "unresolved": True, "updated": "1"}]}),
+    _fake_gerrit(
+        monkeypatch,
+        get=_as_coro(lambda path: {"f.py": [{"id": "a", "unresolved": True, "updated": "1"}]}),
     )
     assert asyncio.run(gm.probe_reply(1, "")) == (1, {"reply": False, "mine": 0})
     assert asyncio.run(gm.probe_reply(1, me)) == (1, {"reply": False, "mine": 0})
 
-    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: (_ for _ in ()).throw(OSError("boom"))))
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda path: (_ for _ in ()).throw(OSError("boom"))))
     assert asyncio.run(gm.probe_reply(1, me)) == (1, None)  # failed probe: keep last verdict
 
 
@@ -7206,7 +7241,7 @@ def test_rebase_onto_branch_head_sends_an_empty_base(monkeypatch):
     # rebase must keep omitting base entirely.
     posts = []
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "rest_post", _as_coro(lambda path, body: posts.append((path, body))))
+    _fake_gerrit(monkeypatch, post=_as_coro(lambda path, body: posts.append((path, body))))
 
     async def body(app, pilot):
         await pilot.pause()
@@ -7293,7 +7328,7 @@ def test_bulk_wip_posts_both_endpoints_and_refreshes_once(monkeypatch):
     async def body(app, pilot):
         posts, marked, refreshed = [], [], []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: posts.append(p)))
+        _fake_gerrit(monkeypatch, post=_as_coro(lambda p, b=None: posts.append(p)))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(
@@ -7343,7 +7378,7 @@ def test_bulk_abandon_restore_posts_each_and_reloads(monkeypatch):
     async def body(app, pilot):
         posts, reloads = [], []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: posts.append(p)))
+        _fake_gerrit(monkeypatch, post=_as_coro(lambda p, b=None: posts.append(p)))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(type(app), "_mark_pending", lambda self, nums: None)

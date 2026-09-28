@@ -25,7 +25,8 @@ No `CMD` starts the TUI.
 - `members [COMPONENT ...]` - lead plus members. JSON gives `{id: [lead, member, ...]}`.
 - `paths COMPONENT [...]` - code locations of a component.
 - `owners PATH [...]` - who owns a path. The path must exist in the remote tree.
-- `component PATH [...]` - which component a path belongs to. Same path rule.
+- `component PATH [...]` - which components a path belongs to. Same path rule. JSON gives
+  `{path: [id, ...]}`, empty if unowned.
 - `config-files` - all `OWNERS` files in the repo.
 - `my-responsibilities` / `me` - components and paths of the logged-in user. Rich output only.
 - `validate-config` - runs Gerrit's own config check, then compares the local resolver with the

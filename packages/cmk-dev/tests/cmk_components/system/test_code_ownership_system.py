@@ -70,7 +70,7 @@ def test_ownership_from_files_on_disk(repo_root: Path, path: str, component: str
     """Paths resolve like on Gerrit, with the files read from disk"""
     ownership = CodeOwnership(LocalRepo(repo_root))
 
-    assert asyncio.run(ownership.component_for_path(PurePosixPath(path))) == component
+    assert asyncio.run(ownership.components_for_path(PurePosixPath(path))) == [component]
 
 
 def test_components_and_code_locations_from_files_on_disk(repo_root: Path) -> None:

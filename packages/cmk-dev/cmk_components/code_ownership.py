@@ -235,20 +235,20 @@ class CodeOwnership:
             )
         ).code_location
 
-    async def component_for_path(self, file_path: PurePosixPath) -> str | None:
-        """Get the component that owns a specific file path.
+    async def components_for_path(self, file_path: PurePosixPath) -> list[str]:
+        """Get the components that own a specific file path.
 
         This method finds the most specific OWNERS file that applies to the given path
-        and extracts the component name from its content.
+        and extracts the component names from its content.
 
         Args:
             file_path: Repository-relative path (e.g., "core_component/core_file.py")
 
         Returns:
-            Component name if found, None if no component owns the path
+            Sorted component names, empty if no component owns the path
         """
         await self._ensure_all_entries_loaded()
-        return ", ".join(self._query(file_path)[1]) or None
+        return list(self._query(file_path)[1])
 
     async def _component_details(self, definition_file: PurePosixPath) -> Component:
         """Reads OWNERS_DEFINITION and component_info.toml"""

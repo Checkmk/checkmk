@@ -454,16 +454,18 @@ async def _fn_component_for_path(
         )
 
     status.update("gather component details..")
-    component_for_path = {
-        path: await ownership.inferred.component_for_path(_repo_path(path))
+    components_for_path = {
+        path: await ownership.inferred.components_for_path(_repo_path(path))
         for path in cli_args.entities
     }
     if cli_args.mode == "json":
-        json.dump(component_for_path, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+        json.dump(components_for_path, sys.stdout, cls=GerritObjectsEncoder, indent=2)
         return
 
-    for path, component_id in component_for_path.items():
-        rich_print(f"[{STYLE_PATH}]{path}[/]: [{STYLE_COMPONENT_ID}]{component_id}[/]")
+    for path, component_ids in components_for_path.items():
+        rich_print(
+            f"[{STYLE_PATH}]{path}[/]: [{STYLE_COMPONENT_ID}]{', '.join(component_ids) or None}[/]"
+        )
 
 
 @_with_ownership()
@@ -874,7 +876,7 @@ async def _fn_stuff(
     log().debug("all_components_info..")
     rich_print(f"{await ownership.inferred.all_components_info()}")
     rich_print(
-        f"{await ownership.inferred.component_for_path(PurePosixPath('mixed_component/core_part'))}"
+        f"{await ownership.inferred.components_for_path(PurePosixPath('mixed_component/core_part'))}"
     )
     rich_print(f"{await ownership.inferred.code_locations('core_component')}")
     rich_print(f"{await code_owners_plugin.owners_for('mixed_component/core_part')}")

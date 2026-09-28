@@ -1,0 +1,13 @@
+import sys
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+APP = sys.argv[1] if len(sys.argv) > 1 else 'application://gmine.desktop'
+def emit(n):
+    v = GLib.Variant('(sa{sv})', (APP,
+        {'count': GLib.Variant('x', n), 'count-visible': GLib.Variant('b', n > 0),
+         'urgent': GLib.Variant('b', n > 0)}))
+    bus.emit_signal(None, '/com/canonical/unity/launcherentry/gmine',
+                    'com.canonical.Unity.LauncherEntry', 'Update', v)
+for line in sys.stdin:
+    try: emit(int(line.strip()))
+    except ValueError: pass

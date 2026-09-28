@@ -1,4 +1,4 @@
-"""Tests for cwz/gmine.py — run with `uv run pytest test/unit/cwz/test_gmine.py`.
+"""Tests for cwz/gmine/ — run with `uv run pytest test/unit/cwz/test_gmine.py`.
 
 Pure-function tests need no app; interaction tests drive the real TUI headlessly via
 Textual's run_test pilot under GMINE_FAKE=1 (built-in sample data, no network).
@@ -22,7 +22,55 @@ os.environ["GMINE_CONFIG"] = os.path.join(tempfile.mkdtemp(prefix="gmine-test-cf
 
 import pytest  # noqa: E402
 
-from cwz import gmine as gm  # noqa: E402
+import cwz.gmine  # noqa: E402
+from cwz.gerrit_utils.client import CodeOwner  # noqa: E402
+from cwz.gmine import (  # noqa: E402
+    absences,
+    app,
+    changes,
+    cli,
+    config,
+    desktop,
+    diff,
+    jira,
+    net,
+    netlog,
+    render,
+    sample,
+    screens,
+    configure as configure_module,
+    state,
+    widgets,
+)
+
+
+class _Gmine:
+    """gmine as one namespace, the way the tests see it: reading `gm.X` finds X in the
+    module that defines it, and setting it (monkeypatch.setattr included) rebinds X in
+    every gmine module that binds it — each one imported its own reference, and the
+    code reads its module's."""
+
+    MODULES = (config, netlog, sample, absences, net, changes, state, desktop, jira, diff,
+               render, widgets, screens, app, configure_module, cli)  # fmt: skip
+
+    def __getattr__(self, name):
+        for module in self.MODULES:
+            if name in vars(module):
+                return vars(module)[name]
+        return getattr(cwz.gmine, name)
+
+    def __setattr__(self, name, value):
+        bound = [m for m in self.MODULES if name in vars(m)]
+        if not bound:
+            raise AttributeError(f"no gmine module binds {name}")
+        # only for one object under one name: a module with its own thing under that name
+        # would be overwritten everywhere, and undo would restore the wrong value
+        assert len({id(vars(m)[name]) for m in bound}) == 1, f"{name} differs between modules"
+        for module in bound:
+            setattr(module, name, value)
+
+
+gm = _Gmine()
 
 # Isolation: never touch the user's real ~/.cache/gmine state. Redirect every writable
 # state file to a temp dir and start from a clean triage — otherwise the suite (and the
@@ -1957,7 +2005,7 @@ def test_gmine_cmd_prefers_the_installed_command(tmp_path, monkeypatch, capsys):
     assert gm.gmine_cmd(warn=True) == [str(exe)]
     assert "gmine is not installed" in capsys.readouterr().out
     monkeypatch.setattr(gm.sys, "argv", ["/some/pytest"])  # a checkout: python + file
-    assert gm.gmine_cmd() == [gm.sys.executable, os.path.abspath(gm.__file__)]
+    assert gm.gmine_cmd() == [gm.sys.executable, "-m", "cwz.gmine"]
 
 
 def test_install_desktop_launches_the_gmine_command(tmp_path, monkeypatch, capsys):
@@ -2245,7 +2293,7 @@ def test_code_owners_cache_shared_and_capped(monkeypatch):
             if path == "broken.py":
                 raise gm.aiohttp.ClientError("500")
             owner = {"account": {"_account_id": 1, "username": "u", "name": "U"}}
-            return [gm.CodeOwner.model_validate(owner)]
+            return [CodeOwner.model_validate(owner)]
 
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm.NET, "gerrit", _as_coro(Client))
@@ -2390,7 +2438,7 @@ def test_owner_candidates_fall_back_to_gerrit_without_compass(monkeypatch, tmp_p
         "code_owners_for_paths",
         _as_coro(
             lambda num, ps, files: [
-                gm.CodeOwner.model_validate(
+                CodeOwner.model_validate(
                     {"account": {"_account_id": 1, "username": "u1", "name": "One"}}
                 )
                 for _ in files

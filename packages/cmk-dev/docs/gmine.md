@@ -712,7 +712,7 @@ These were reverse-engineered the hard way; they matter if notifications/badge m
   dominant color**. Only Ubuntu's dock renders these; other docks ignore them.
 - **Launcher** (`--install-desktop`): the `.desktop` Exec calls the `gmine` command
   you ran it with (so it survives package upgrades; from a checkout it falls back to
-  the current interpreter + `cwz/gmine.py`) and `--app-id=gmine-tui` with a matching
+  `python -m cwz.gmine` on the current interpreter) and `--app-id=gmine-tui` with a matching
   `StartupWMClass` for correct window grouping. Run it from the installed `gmine`, not
   from `uvx`, whose environment is a throwaway cache.
 
@@ -965,3 +965,28 @@ another host's traffic into them would make the numbers lie.
 pilot flows; it sets `GMINE_FAKE=1` itself). Run it with
 `uv run pytest test/unit/cwz/test_gmine.py -n auto`, or a single test with `-k`. It is
 part of `ci/run-change-validation.sh unit`.
+The suite reads and patches gmine through one namespace (`gm`, see `_Gmine` at its
+top): `monkeypatch.setattr(gm, "X", ...)` rebinds `X` in every module of the package
+that imported it.
+
+## Code layout
+
+`cwz/gmine/` is a package, one module per concern, each importing only the ones above
+it. `cwz.gmine.main` (the entry point, `gmine = cwz.gmine:main`) imports `cli` only
+when it is called, so importing one module (say `config` or `sample`) doesn't load
+the app:
+
+| Module | What |
+|--------|------|
+| `config` | `~/.config/gmine.toml` (read at import), the values derived from it, `CONFIG_SAMPLE`, key presets |
+| `netlog` | the request log and `--net-stats` |
+| `sample` | the `GMINE_FAKE=1` sample data |
+| `absences` | the absence feed parser and the 🌴 marker |
+| `net` | the Gerrit connection, `Net` (clients, answers kept between reloads), `gerrit query` |
+| `changes` | reading change data: votes, CI, gated submits, extras, probes, owners, chains, comments |
+| `state` | triage, watches, event log, do-not-notify, layout, crash log, search history |
+| `desktop` | icon, windows, link routing, notifications, badge, launchers (scripts in `resources/`) |
+| `jira` | moving the tickets a submit names |
+| `diff`, `render` | diffs; links, markdown, cells and chips |
+| `widgets`, `screens`, `app` | the change table and diff view; the modal screens; the Textual app |
+| `configure`, `cli` | `--configure`; the command line and `main()` |

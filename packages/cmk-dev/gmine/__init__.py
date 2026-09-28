@@ -1,0 +1,47 @@
+"""gmine — a Textual TUI for Gerrit changes.
+
+Tabs: Mine / Review / CC / Closed / Merged·<branch> / Search (Closed/Merged/Search are
+lazy + paged with a "load more" row; Ctrl+F searches any Gerrit query with autocomplete
+and history; b picks the Merged branch). Left = change list (chains ┌│└, ├ fork, ┆ off-view, State chips,
+CI per job, votes CR/O/MCV/V, PS count, age, 💬 unresolved (💭 = my own) + ✎ drafts, reviewers with vote
+chips, topic); right = detail pane (commit hash to copy, per-reviewer votes, markdown
+commit message, CI links, files).
+
+Keys (press ? or F1 in-app for the full, always-current list):
+  navigation  ↑↓ · Ctrl+↑/↓ chains · Ctrl+Shift+↑/↓ top/bottom · PgUp/PgDn ±25
+              E expand/collapse the off-view members of the chain under the cursor
+  views       Enter/d diff · h change log · g gerrit · j jenkins · J jira ·
+              X crash group (Crash-Group-ID trailer) · y copy menu
+  actions     v vote (arrow-navigable) · o owner+1 · Ctrl+o remove owner vote ·
+              a reviewer · O suggest owners · t trigger CI · s submit ·
+              R rebase (onto parent or branch head) · w wip · x abandon/restore ·
+              m edit commit msg · M move the Jira ticket · Space select ·
+              Shift+Space select to here ·
+              U unselect all · ! attention · ctrl+r reload · ctrl+q quit
+Diff view: side-by-side default (b inline) · syntax highlighting · +/- patchsets ·
+P interdiff · comments pane (c new, r reply, m edit draft, t resolve, p publish,
+w withdraw, @mention Tab-completion) · v mark file reviewed · n/N hunk jump.
+
+Performance: instant startup from ~/.cache/gmine/state.json; parallel reloads;
+silent 5 min auto-reload diff-patches rows in place; actions refresh only the touched
+changes (dimmed + ⟳ while in flight); merge-conflict probes run async.
+Desktop notifications (new review/CC/comments/CI fail) + dock badge.
+
+Data: `ssh ... gerrit query` for lists; Gerrit REST for everything else, with the
+credentials cwz.credentials finds (~/.netrc, keyring, --gerrit-*-var; asked once if none).
+Env: GMINE_FAKE=1 offline sample data · GMINE_AUTORELOAD=<s> (0=off) ·
+GMINE_DIFF_CONTEXT=<n> · GMINE_NOTIFY=0.
+Config: ~/.config/gmine.toml (gmine --config-sample prints a commented template).
+Install: part of cmk-werk-zeug — `pipx install cmk-werk-zeug` or `uv tool install
+cmk-werk-zeug`; `uvx --from cmk-werk-zeug gmine` runs it without installing. gmine
+--install-desktop [--autostart] [--force] writes the launcher/autostart .desktop files
+(notifications, dock badge, app grid) from the config.
+"""
+
+
+def main() -> None:
+    """gmine's entry point, `cli.main`. Imported on the call: `cli` brings the whole app
+    (Textual and all), which importing one module - config, sample, ... - mustn't."""
+    from cwz.gmine.cli import main as cli_main  # noqa: PLC0415 - lazy on purpose
+
+    cli_main()

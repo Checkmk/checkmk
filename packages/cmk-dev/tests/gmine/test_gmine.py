@@ -7251,6 +7251,49 @@ def test_list_header_has_mcv_column():
     run(body)
 
 
+def _ai_cells(ch):
+    """(column heads, the row's vote cell) of the Mine table for change @ch."""
+    out = []
+
+    async def body(app, pilot):
+        tbl = app.query_one("#tbl-mine", gm.ChangeTable)
+        await pilot.pause()
+        heads = [str(c.label) for c in tbl.columns.values()]
+        out.append(((" ".join(heads)).split(), tbl._row(ch, {})[6].plain))
+
+    run(body)
+    return out[0]
+
+
+_AI_APPROVALS = [{"type": "AI-Review", "value": "1"}, {"type": "Code-Review", "value": "2"}]
+_AI_CHANGE = dict(gm._FAKE_CHANGES[0], currentPatchSet={"number": 1, "approvals": _AI_APPROVALS})
+
+
+def test_the_ai_review_vote_sits_next_to_mcv():
+    heads, votes = _ai_cells(_AI_CHANGE)
+    assert "AI" in heads and "+1" in votes
+
+
+def test_other_repos_leave_the_ai_column_blank():
+    # no AI bot votes there; the column stays, aligned
+    heads, votes = _ai_cells(dict(_AI_CHANGE, project="cmk-werk-zeug"))
+    assert "AI" in heads and "+1" not in votes and "+2" in votes
+
+
+@pytest.mark.parametrize(
+    ("value", "names"),
+    [(["check_mk", "cmk-frontend.git"], {"check_mk", "cmk-frontend"}), ("check_mk", {"check_mk"}), ([], set())],
+)  # fmt: skip
+def test_ai_projects_take_a_list_or_one_name(value, names):
+    assert gm.project_names(value) == names
+
+
+def test_no_ai_projects_no_ai_column(monkeypatch):
+    monkeypatch.setattr(gm, "AI_PROJECTS", set())
+    heads, votes = _ai_cells(_AI_CHANGE)
+    assert "AI" not in heads and "+1" not in votes
+
+
 def test_vote_mcv_row_send():
     notes = []
 

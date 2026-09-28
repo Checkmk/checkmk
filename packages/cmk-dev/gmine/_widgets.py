@@ -31,12 +31,15 @@ from cwz.gmine.changes import (
     effective_gate,
     ell,
     family_origin,
+    lock_project,
     needs_reviewer,
     order_chains,
     reviewers_cell,
     tally,
 )
 from cwz.gmine.config import (
+    AI_LABEL,
+    AI_PROJECTS,
     MCV_COLUMN,
     MCV_LABEL,
     MORE_KEY,
@@ -112,6 +115,8 @@ class ChangeTable(InGmine, DataTable):
             heads.append("O")
         if MCV_COLUMN:  # MCV sits right of the Owner column
             heads.append("MCV")
+        if AI_PROJECTS:
+            heads.append("AI")
         heads.append("V")
         votehdr = "".join(s.center(4) for s in heads)
         cols = ["✓", "!", "", "State", "#", "CI", votehdr, "PS", "C", "Age"]
@@ -321,10 +326,18 @@ class ChangeTable(InGmine, DataTable):
             mcell = Text("    ")  # blank (aligned) when the change needs no medium chain
         else:
             mcell = vote_cell(tally(ch, MCV_LABEL), alt)  # shows 0 when required but unvoted
+        if not AI_PROJECTS:
+            acell = Text("")
+        # a change without a project (sample data) is the connection's, as for the locks
+        elif str(ch.get("project") or lock_project()).removesuffix(".git") not in AI_PROJECTS:
+            acell = Text("    ")  # no AI review in this repo: blank, but aligned
+        else:
+            acell = vote_cell(tally(ch, AI_LABEL), alt)
         votes = Text.assemble(
             vote_cell(tally(ch, "Code-Review"), alt),
             ocell,
             mcell,
+            acell,
             vote_cell(tally(ch, "Verified"), alt),
         )
         sel = Text("✓", style="bold green") if n in self.selected else Text(" ")

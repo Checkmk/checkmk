@@ -284,6 +284,11 @@ age_red_days = 7
 # Gerrit instances. mcv_label is the votable label (range -1..+2).
 # mcv_column = true
 # mcv_label = "Medium-Chain-Verified"
+# The AI review bot's vote (ai_label) as a column next to MCV, for the changes of
+# ai_projects (the other repos have no such bot; [] drops the column). The vote
+# is optional, it doesn't gate a submit. It comes with the list query, no request.
+# ai_label = "AI-Review"
+# ai_projects = ["check_mk"]
 # mcv_requirement is the submit *requirement* (not the label) that gates merge
 # behind a medium-chain run; when it's the only unsatisfied gate, [s] posts a
 # gated-submit comment instead of a (doomed) direct submit and Gerrit auto-merges
@@ -531,6 +536,17 @@ MCV_LABEL = str(CFG.get("mcv_label", "Medium-Chain-Verified"))
 BACKPORT_AUTOVOTE = bool(CFG.get("backport_autovote", True))
 BACKPORT_VOTE_LABELS = {"Code-Review": 2, OWNER_LABEL: 1}
 MCV_COLUMN = bool(CFG.get("mcv_column", True))
+AI_LABEL = str(CFG.get("ai_label", "AI-Review"))
+
+
+def project_names(value: object) -> set[str]:
+    """Repo names from a config value: a list of them, or one ("check_mk" is not a set of
+    letters)."""
+    names = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+    return {str(name).removesuffix(".git") for name in names}
+
+
+AI_PROJECTS = project_names(CFG.get("ai_projects", ["check_mk"]))
 # The submit requirement (not the votable label) that gates merge behind a
 # medium-chain CI run; usually shares MCV_LABEL's name. See submit_gate().
 MCV_REQUIREMENT = str(CFG.get("mcv_requirement", MCV_LABEL))

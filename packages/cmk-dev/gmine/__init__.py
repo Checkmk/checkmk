@@ -3,7 +3,7 @@
 Tabs: Mine / Review / CC / Closed / Merged·<branch> / Search (Closed/Merged/Search are
 lazy + paged with a "load more" row; Ctrl+F searches any Gerrit query with autocomplete
 and history; b picks the Merged branch). Left = change list (chains ┌│└, ├ fork, ┆ off-view, State chips,
-CI per job, votes CR/O/MCV/V, PS count, age, 💬 unresolved (💭 = my own) + ✎ drafts, reviewers with vote
+CI per job, votes CR/O/MCV/(AI)/V, PS count, age, 💬 unresolved (💭 = my own) + ✎ drafts, reviewers with vote
 chips, topic); right = detail pane (commit hash to copy, per-reviewer votes, markdown
 commit message, CI links, files).
 

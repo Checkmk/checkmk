@@ -325,6 +325,10 @@ of the target list rather than earning a 409. The submits run in sequence, each 
 is reported on its own change, and every chain that moved is patched in **one** refresh
 at the end. In the list the **MCV** vote column is blank
 for un-gated changes and shows `0` only once the gate applies.
+The **AI** column next to MCV shows the AI review bot's vote (`ai_label`,
+`AI-Review`) for the repos in `ai_projects` (default `["check_mk"]`, `[]` drops the
+column); elsewhere it stays blank. The vote is optional: it doesn't gate a submit. It
+comes with the list query, no request.
 
 **Moving the Jira ticket** (`jira_close = true`, off by default) — after a successful
 submit, gmine asks once per closable ticket named in the commit message: *Move CMK-NNNNN

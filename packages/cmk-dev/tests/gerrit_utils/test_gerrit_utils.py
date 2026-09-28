@@ -216,3 +216,31 @@ def test_code_owners_of_a_branch_or_a_change_in_one_request_each() -> None:
         ("/a/projects/check_mk/branches/master/code_owners/a%2Fx.py", "DETAILS"),
         ("/a/changes/7/revisions/2/code_owners/a%2Fx.py", "DETAILS"),
     ]
+
+
+def test_params_repeat_keys_and_are_encoded() -> None:
+    """Pairs repeat q=, values are URL-encoded, None is dropped, a bare POST gets no "?",
+    and a Gerrit below a path keeps it."""
+    seen: list[str] = []
+
+    async def handle(request: web.Request) -> web.Response:
+        seen.append(request.raw_path)
+        return web.Response(text=")]}'\n[]")
+
+    async def scenario() -> None:
+        app = web.Application()
+        app.router.add_route("*", "/{tail:.*}", handle)
+        async with (
+            TestServer(app) as server,
+            GerritClient(str(server.make_url("/r")), "me", "token") as client,
+        ):
+            await client.get("a/changes/", [("q", "owner:self is:open"), ("q", "has:draft")])
+            await client.get("a/accounts/self", {"o": None})
+            await client.post("a/changes/1/submit")
+
+    asyncio.run(scenario())
+    assert seen == [
+        "/r/a/changes/?q=owner:self+is:open&q=has:draft",
+        "/r/a/accounts/self",
+        "/r/a/changes/1/submit",
+    ]

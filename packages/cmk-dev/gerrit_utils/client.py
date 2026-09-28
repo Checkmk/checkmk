@@ -59,6 +59,8 @@ from cwz.credentials import (
 )
 
 ReturnT = TypeVar("ReturnT")
+# query parameters: pairs repeat a key (q=a&q=b), a Mapping can't; None values are dropped
+Params = Mapping[str, None | str | int] | Sequence[tuple[str, None | str | int]]
 
 DEFAULT_GERRIT_URL = "https://review.lan.tribe29.com"
 DEFAULT_BRANCH = "master"
@@ -314,6 +316,7 @@ class GerritClient:
     def __init__(self, url: str, username: str, password: str) -> None:
         """Initializes a GerritClient with given credentials"""
         self.url = url
+        self._base = url.rstrip("/") + "/"  # with the slash urljoin keeps a base path
         self._username = username
         self._auth = aiohttp.BasicAuth(self._username, password)
         self._session: None | aiohttp.ClientSession = None
@@ -479,7 +482,7 @@ class GerritClient:
                         await self.get(
                             "a/changes/",
                             params={
-                                "q": "+".join(f"{key}:{value}" for key, value in query.items()),
+                                "q": " ".join(f"{key}:{value}" for key, value in query.items()),
                                 "start": f"{start_index}",
                             },
                         ),
@@ -504,28 +507,39 @@ class GerritClient:
             )
         return self._accounts[account_id]
 
-    async def get[T](self, request: str, params: None | Mapping[str, None | str | int] = None) -> T:
+    def _url(self, request: str) -> str:
+        return urljoin(self._base, request)
+
+    @staticmethod
+    def _query(params: None | Params) -> Sequence[tuple[str, str]]:
+        """@params as the (key, value) pairs aiohttp encodes, None values dropped: a
+        sequence of pairs, unlike a Mapping, can repeat a key (several q=)."""
+        pairs = params.items() if isinstance(params, Mapping) else params or ()
+        return [(key, str(value)) for key, value in pairs if value is not None]
+
+    async def get[T](self, request: str, params: None | Params = None) -> T:
         assert self._session
         # fixme(frans): check for Authentication required
-        args_str = "&".join(
-            f"{key}={value}" for key, value in (params or {}).items() if value is not None
-        )
-        url = f"{urljoin(self.url, request)}?{args_str}"
-        log().debug("GET %s", f"{request}?{args_str}")  # shorter log message
-        async with self._session.get(url, raise_for_status=True) as response:
+        query = self._query(params)
+        log().debug("GET %s %s", request, query)
+        async with self._session.get(
+            self._url(request), params=query, raise_for_status=True
+        ) as response:
             return await self._parse_response(response)
 
     async def post[T](
         self,
         request: str,
-        params: None | Mapping[str, str] = None,
+        params: None | Params = None,
         body: None | Mapping[str, Any] = None,
     ) -> T:
         assert self._session
         # fixme(frans): check for Authentication required
-        url = f"{urljoin(self.url, request)}?{'&'.join(f'{key}={value}' for key, value in (params or {}).items())}"
-        log().debug("POST %s", url)
-        async with self._session.post(url, json=body or {}, raise_for_status=True) as response:
+        query = self._query(params)
+        log().debug("POST %s %s", request, query)
+        async with self._session.post(
+            self._url(request), params=query, json=body or {}, raise_for_status=True
+        ) as response:
             return await self._parse_response(response)
 
     async def put[T](self, request: str, body: None | Mapping[str, Any] = None) -> T:
@@ -533,7 +547,7 @@ class GerritClient:
         assert self._session
         log().debug("PUT %s", request)
         async with self._session.put(
-            urljoin(self.url, request), json=body, raise_for_status=True
+            self._url(request), json=body, raise_for_status=True
         ) as response:
             return await self._parse_response(response)
 
@@ -541,7 +555,7 @@ class GerritClient:
         """DELETE @request"""
         assert self._session
         log().debug("DELETE %s", request)
-        async with self._session.delete(urljoin(self.url, request), raise_for_status=True):
+        async with self._session.delete(self._url(request), raise_for_status=True):
             pass
 
     async def code_owners(  # noqa: PLR0913 - keyword-only scope arguments

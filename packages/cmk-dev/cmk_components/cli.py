@@ -52,9 +52,9 @@ from trickkiste.logging_helper import apply_common_logging_cli_args, setup_loggi
 from trickkiste.misc import awatch_duration
 
 from . import __version__
+from .code_ownership import Component
 from .gerrit_utils.client import (
     CodeOwnersClient,
-    Component,
     GerritClient,
     apply_code_owner_cli_args,
     with_gerrit_client,

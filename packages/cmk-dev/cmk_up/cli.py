@@ -1126,8 +1126,19 @@ def deploy_setup_script(checkout: Path, site: str) -> str:
     return proc.stdout
 
 
-def deploy_checkout(site_version: str) -> Path | None:
-    """The checkout cmk-dev-deploy would run from, if this site can take it from here.
+HINT_TOOL = "bold cyan"  # tool names in a markup hint
+HINT_PATH = "yellow"  # paths in a markup hint
+
+
+def hint_path(path: Path | str) -> str:
+    """A path for a markup hint: coloured, escaped, $HOME as ~."""
+    home, text = str(Path.home()), str(path)
+    short = "~" + text[len(home) :] if text == home or text.startswith(home + "/") else text
+    return f"[{HINT_PATH}]{escape(short)}[/]"
+
+
+def deploy_checkout(site_version: str) -> tuple[Path | None, str]:
+    """The checkout cmk-dev-deploy would run from, or None and why not (Rich markup).
 
     "Here" is the current directory: it has to be a Checkmk checkout with the
     launcher and its venv, and its BRANCH_VERSION has to be the site's.
@@ -1135,14 +1146,26 @@ def deploy_checkout(site_version: str) -> Path | None:
     proc = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
     )
-    if proc.returncode != 0:
-        return None
-    root = Path(proc.stdout.strip())
-    branch = _branch_version_in(root / "defines.make")
-    if not branch or not site_version.startswith(branch + "."):
-        return None
-    launcher, venv = root / "scripts" / "cmk-dev-deploy.py", root / ".venv" / "bin" / "python3"
-    return root if launcher.is_file() and venv.is_file() else None
+    root = Path(proc.stdout.strip()) if proc.returncode == 0 else None
+    branch = _branch_version_in(root / "defines.make") if root else None
+    missing = [
+        rel
+        for rel in ("scripts/cmk-dev-deploy.py", ".venv/bin/python3")
+        if root and not (root / rel).is_file()
+    ]
+    cmk_up, dev_deploy = f"[{HINT_TOOL}]cmk-up[/]", f"[{HINT_TOOL}]cmk-dev-deploy[/]"
+    why = (
+        f"{hint_path(Path.cwd())} is no Checkmk checkout - start {cmk_up} from one "
+        f"to deploy with {dev_deploy}"
+        if root is None or branch is None
+        else f"the checkout {hint_path(root)} is {branch}, the site runs {escape(site_version)}"
+        if not site_version.startswith(branch + ".")
+        else f"the checkout {hint_path(root)} has no "
+        + " and no ".join(hint_path(rel) for rel in missing)
+        if missing
+        else ""
+    )
+    return (None, why) if why else (root, "")
 
 
 # --------------------------------------------------------------------------- playbook
@@ -2331,7 +2354,14 @@ def _load_versions(raw: object) -> dict[str, VersionSpec]:
         _reject_unknown(entry, VERSION_KEYS, f"versions '{key}'")
         spec = str(entry.get("spec", key))
         if key == NIGHTLY_MASTER and "spec" not in entry:
-            spec = _branch_version() or NIGHTLY_MASTER
+            spec = _branch_version() or ""
+            if not spec:
+                raise PlaybookError(
+                    f"versions '{key}': without a 'spec' it is the BRANCH_VERSION of the "
+                    f"Checkmk checkout cmk-up runs from, but neither {Path.cwd()} nor "
+                    f"{Path(__file__).resolve().parent} has a defines.make - run from a "
+                    f'checkout, or name the branch: {key}: {{spec: "3.0", ...}}'
+                )
         local_path = entry.get("local_path")
         alias = entry.get("alias")
         if alias is not None:
@@ -6238,7 +6268,8 @@ sites:
 #   "2.4": {}                                # installed by cmk-dev-install if missing
 #   "3.0": {spec: 3.0.0-2026.09.23, edition: pro}   # spec: what to install; else the key
 #                                            # community|pro|ultimate|ultimatemt|cloud
-#   nightly-master: {alias: master, keep_updated: true}
+#   nightly-master: {alias: master, keep_updated: true}   # BRANCH_VERSION of the checkout;
+#                                            # outside one an error: give spec: "3.0"
 #   own: {local_path: ~/some-checkmk.deb}
 #
 # ----------------------------------------------------------------- defaults
@@ -7389,6 +7420,9 @@ class CmkUpApp(App[None]):
     .site-buttons Button { margin: 0 1; min-width: 12; }
     .site-buttons Checkbox { margin: 0 1; }
     .site-buttons .deploy { width: 12; }  /* a label change does not resize a button */
+    .site-buttons .deploy-hint {
+        width: 1fr; height: 3; content-align: left middle; color: $text-muted;
+    }
     .site-logs { height: 1fr; }
     .site-logs .site-log { height: 1fr; border: round $accent; }
     .site-logs .site-log.covered { display: none; }  /* the deploy pane, until deploy is pressed */
@@ -7843,7 +7877,7 @@ class CmkUpApp(App[None]):
                 window.tail = Tail(site, window.prefix, self._cu_sink(site))
                 self._cu_pane_title(site, up=True)
             return
-        checkout = deploy_checkout(version)
+        checkout, no_deploy = deploy_checkout(version)
         # top to bottom: the site's buttons, its logs; then, when cmk-dev-deploy can run
         # from here, its controls and its own pane
         rows = [
@@ -7852,6 +7886,11 @@ class CmkUpApp(App[None]):
                 *(Button(label, id=f"btn-{site}-{act}") for act, label in SITE_ACTIONS),
                 Button("export logs", id=f"btn-{site}-export_log"),
                 Button("clear logs", id=f"btn-{site}-clear_log"),
+                *(
+                    [Label(f"no deploy: {no_deploy}", classes="deploy-hint", markup=True)]
+                    if no_deploy
+                    else []
+                ),
                 classes="site-buttons",
             ),
             self._cu_log_pane(f"site-log-{site}", "site logs"),

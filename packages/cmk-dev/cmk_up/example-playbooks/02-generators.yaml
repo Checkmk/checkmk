@@ -15,8 +15,9 @@ defaults:
 
 versions:
 
-  nightly-master:            # built in: BRANCH_VERSION from the checkout
-    keep_updated: true       # today's daily, every run
+  nightly-master:
+    spec: "3.0"         # pinned; omit to use BRANCH_VERSION of the checkout cmk-up runs from
+    keep_updated: true  # update to today's daily, every run
     alias: master
 
 sites:
@@ -24,7 +25,7 @@ sites:
   v300:
     version: master
 
-    # a container key holding a string is evaluated once, at load time
+    # a string containing a Python expression, evaluated once, at load time
     hosts: |
       {
         **{

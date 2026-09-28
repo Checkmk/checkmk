@@ -131,7 +131,8 @@ sites:
 #   "2.4": {}                                # installed by cmk-dev-install if missing
 #   "3.0": {spec: 3.0.0-2026.09.23, edition: pro}   # spec: what to install; else the key
 #                                            # community|pro|ultimate|ultimatemt|cloud
-#   nightly-master: {alias: master, keep_updated: true}
+#   nightly-master: {alias: master, keep_updated: true}   # BRANCH_VERSION of the checkout;
+#                                            # outside one an error: give spec: "3.0"
 #   own: {local_path: ~/some-checkmk.deb}
 #
 # ----------------------------------------------------------------- defaults
@@ -220,7 +221,7 @@ Keys use underscores. Unknown keys are errors that list the known ones.
 | `versions.<key>.local_path` | a `.deb` to install instead of downloading |
 | `versions.<key>.keep_updated` | always install the newest build of this version |
 | `versions.<key>.alias` | a second name a site may use |
-| `nightly-master` | a built-in key: the `BRANCH_VERSION` of the checkout's `defines.make` |
+| `nightly-master` | a built-in key: without `spec`, the `BRANCH_VERSION` of the `defines.make` of the Checkmk checkout cmk-up runs from - outside one that is an error, so give a `spec` (the shipped examples do) |
 | `sites.<name>.version` | a `versions:` key or alias; default: read off the name |
 | `sites.<name>.omd_config` | `omd config set` pairs applied after creation (YAML booleans become `on`/`off`) |
 | `sites.<name>.remotes` | remote sites to create on the same version and connect |
@@ -618,7 +619,9 @@ say that a password is required.
 `defines.make` has the site's `BRANCH_VERSION` and which has
 `scripts/cmk-dev-deploy.py` and `.venv/bin/python3`, the window gets a second
 row of controls and, once **deploy** is pressed for the first time, a second
-pane. **deploy** runs
+pane. Otherwise the first row ends in a dim `no deploy: ...` saying which of
+these is missing (no Checkmk checkout here, another branch, no launcher or
+venv). **deploy** runs
 `scripts/cmk-dev-deploy.py --site <site> -v` with the checkout's
 `.venv/bin/python3`, as you (the tool refuses root), unbuffered, in its own
 process group, and streams its output into that pane; `-v` because on a pipe

@@ -17,7 +17,8 @@ versions:
     edition: pro
     # local_path: ~/Downloads/check-mk-pro-3.0.0_0.noble_amd64.deb
 
-  nightly-master:            # built in: BRANCH_VERSION from the checkout
+  nightly-master:
+    spec: "3.0"              # pinned; omit to use BRANCH_VERSION of the checkout cmk-up runs from
     keep_updated: true       # today's daily, every run
     alias: master
 

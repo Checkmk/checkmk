@@ -353,6 +353,14 @@ def flush_input() -> None:
         termios.tcflush(sys.stdin, termios.TCIFLUSH)
 
 
+def package_version() -> str:
+    """cmk-werk-zeug's version as installed (editable in a checkout), '?' if not installed."""
+    try:
+        return importlib.metadata.version("cmk-werk-zeug")
+    except importlib.metadata.PackageNotFoundError:
+        return "?"
+
+
 def tool_version() -> str:
     """What is running: the installed package, or the file you are editing."""
     if "site-packages" in str(Path(__file__).resolve()):
@@ -5422,7 +5430,7 @@ def print_report(rows: list[Row], log: Log) -> None:
 
 ENROLL_PASSWORD = "cmk-up-enrolled"  # noqa: S105 - deliberately known, written into the header
 # an enrolled playbook is meant to be handed around and run, not explained
-SHEBANG = '#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.3" cmk-up'
+SHEBANG = '#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.5" cmk-up'
 SHIPPED_RULE_COMMENT = "This rule is shipped with Checkmk."
 SHIPPED_RULE_DESCRIPTIONS = frozenset(
     {
@@ -8280,6 +8288,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "creating sites where the playbook needs them. What a run created is "
             "removed again at the end (see --keep)."
         ),
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"cmk-up (cmk-werk-zeug) {package_version()}"
+        + ("" if tool_version().startswith("v") else " (local checkout)"),
+        help="print cmk-werk-zeug's version and quit",
     )
     parser.add_argument(
         "playbook",

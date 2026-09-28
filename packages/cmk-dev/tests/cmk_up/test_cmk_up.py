@@ -24,3 +24,11 @@ def test_nightly_master_takes_the_checkout_or_the_spec(monkeypatch: pytest.Monke
     assert load({"nightly-master": {}})["nightly-master"].spec == "3.1"
     pinned = load({"nightly-master": {"spec": "3.0"}})
     assert pinned["nightly-master"].spec == "3.0"
+
+
+def test_version_prints_and_quits(capsys: pytest.CaptureFixture[str]) -> None:
+    """--version exits 0 after printing the package version."""
+    with pytest.raises(SystemExit) as exit_info:
+        cmk_up.parse_args(["--version"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out.startswith(f"cmk-up (cmk-werk-zeug) {cmk_up.package_version()}")

@@ -83,7 +83,7 @@ the first install brings it. Sites are reached at
 **Three ways to run it:**
 
 ```
-uvx --from "cmk-werk-zeug>=0.4.3" cmk-up scenario.yaml   # installed
+uvx --from "cmk-werk-zeug>=0.4.5" cmk-up scenario.yaml   # installed
 uv run cmk-up scenario.yaml                               # from a cmk-werk-zeug checkout
 ./scenario.yaml                                           # playbooks from --init/--enroll are executable
 ```
@@ -438,6 +438,7 @@ The error under `fail` names the value and the layer that set it.
 | `--from-crash SOURCE` | with `--enroll`: a crash directory, the support tarball, or a `crash.info` |
 | `--all` | `--enroll`: include what a fresh site ships |
 | `--user`, `--secret` | `--enroll`: REST credentials for every site, default `cmkadmin` / `cmk` |
+| `--version` | print cmk-werk-zeug's version (`(local checkout)` when run from one) and quit |
 | `--init [FILE]` | write a playbook to start from; default `scenario.yaml` |
 | `--rm sites\|all`, `--hauweg` | wipe the machine, see below; `--hauweg` is `--rm=all` |
 

@@ -195,6 +195,8 @@ sites:
 #       {name: {"services": [{"name": "Load", "state": random_state()}]}
 #        for name in random_host_names(25)}
 #       # also random_host_name, random_alias, random_address, FlappyService(...)
+#       # a top-level `imports: {hg: ./hostgen.py}` (relative to the playbook, or
+#       # absolute) adds your own module: hg.names(random, 8)
 #
 # ------------------------------------------------------------------- phases
 # phases:                                    # instead of sites:, an ordered list
@@ -346,6 +348,30 @@ names are the same in every section. Seed precedence: `--seed`, the site's
 become lists, sets are refused (not reproducible), keys must be strings,
 anything not JSON-able is an error that names the line. Mappings may also be
 written as lists of `{name: ...}` items.
+
+#### Imports
+
+A top-level `imports:` maps an alias to a Python file; every snippet of the
+playbook can then call into it:
+
+```yaml
+imports:
+  hg: ./hostgen.py             # relative to the playbook; ~ and absolute paths work too
+sites:
+  v300:
+    hosts: |
+      {name: {"services": hg.services(random, 3)} for name in hg.names(random, 8)}
+```
+
+The file is a plain module, loaded once per playbook, with full Python
+(it is your code, not a snippet). It sees no seed of its own: pass the
+snippet's seeded `random` in, and the result stays reproducible. That also
+keeps it testable on its own, e.g. with doctests seeded by `random.Random(0)`:
+`python3 -m doctest -v hostgen.py`. An alias must be an identifier and may not
+hide a snippet name (`random`, `math`, the builtins above, ...). A failure in
+the file names it and the line. See
+[`10-imports.yaml`](example-playbooks/10-imports.yaml) and
+[`hostgen.py`](example-playbooks/hostgen.py).
 
 ### Phases
 
@@ -716,6 +742,7 @@ that name in the current directory wins. Paths work as before:
 | [`07-bi-phases.yaml`](example-playbooks/07-bi-phases.yaml) | SUP-30030 in two phases: a frozen aggregation keeps its function | `--keep`, `--list-phases` |
 | [`08-everything.yaml`](example-playbooks/08-everything.yaml) | two versions, a remote, generated and real hosts, BI in phases | `--keep --verify`, or `--phase break --only-site v300` |
 | [`09-service-kinds.yaml`](example-playbooks/09-service-kinds.yaml) | `transport: custom_check`, `state: P` from perfdata levels, passive with `freshness`, a rule with `conditions`, `verify_timeout` | `--keep --verify` |
+| [`10-imports.yaml`](example-playbooks/10-imports.yaml) | generators from a separate, doctested Python file ([`hostgen.py`](example-playbooks/hostgen.py)) | `--dry-run`, then `python3 -m doctest -v hostgen.py` |
 
 `repro-SUP-23138.yaml` and `repro-SUP-30030.yaml` in the project root are the
 two support-case reproductions the tool was built for. They are not in this

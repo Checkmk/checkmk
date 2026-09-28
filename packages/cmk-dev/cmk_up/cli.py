@@ -10,6 +10,7 @@ import builtins
 import codecs
 import grp
 import importlib.metadata
+import importlib.util
 import io
 import ipaddress
 import itertools
@@ -89,7 +90,7 @@ from textual.widgets import (
 )
 
 if TYPE_CHECKING:
-    from types import TracebackType
+    from types import ModuleType, TracebackType
 
     from textual.widgets.tree import TreeNode
 
@@ -1823,6 +1824,7 @@ class EvalContext:
     seed: Any = 0
     site: str = "-"
     counts: dict[str, int] = field(default_factory=dict)
+    imports: dict[str, ModuleType] = field(default_factory=dict)  # the playbook's `imports:`
 
 
 def _unique_host_names(seed: object, count: int) -> list[str]:
@@ -1937,15 +1939,25 @@ def _namespace(ctx: EvalContext, section: str) -> dict[str, Any]:
         "random_address": random_address,
         "random_state": random_state,
         "FlappyService": FlappyService,
+        **ctx.imports,
     }
 
 
 def _snippet_error(what: str, exc: BaseException, source: str, filename: str) -> str:
     lineno = exc.lineno if isinstance(exc, SyntaxError) else None
+    frames = traceback.extract_tb(exc.__traceback__)
     if lineno is None:
-        for frame in traceback.extract_tb(exc.__traceback__):
+        for frame in frames:
             if frame.filename == filename:
                 lineno = frame.lineno
+    imported = next(
+        (
+            f" (in {frame.filename}:{frame.lineno})"
+            for frame in reversed(frames)
+            if frame.filename in IMPORTED_FILES
+        ),
+        "",
+    )
     lines = source.splitlines()
     offending = f"\n    {lines[lineno - 1].strip()}" if lineno and 0 < lineno <= len(lines) else ""
     # format_exception_only carries 3.12's "Did you mean: ..." hints, but for a
@@ -1956,9 +1968,63 @@ def _snippet_error(what: str, exc: BaseException, source: str, filename: str) ->
         else "".join(traceback.format_exception_only(type(exc), exc)).strip()
     )
     return (
-        f"{what}{f', line {lineno}' if lineno else ''}: {detail}{offending}\n"
+        f"{what}{f', line {lineno}' if lineno else ''}{imported}: {detail}{offending}\n"
         f"    (a string in this position is evaluated as a Python expression)"
     )
+
+
+IMPORTED_FILES: set[str] = set()  # every file an `imports:` loaded, for _snippet_error
+
+
+def load_imports(raw: object, base: Path) -> dict[str, ModuleType]:
+    """`imports: {alias: path}` - plain Python files the playbook's snippets may call.
+
+    A relative path starts at the playbook's directory. The module is the
+    user's own code with full builtins; it gets the playbook's seed only
+    through the `random` a snippet passes in.
+    """
+    reserved = set(_namespace(EvalContext(), "-")) | set(_ALLOWED_BUILTINS)
+    return {
+        str(alias): _import_file(str(alias), str(path), base, reserved)
+        for alias, path in _as_dict(raw, "imports").items()
+    }
+
+
+def _import_file(alias: str, given: str, base: Path, reserved: set[str]) -> ModuleType:
+    what = f"imports: '{alias}' ({given})"
+    if problem := (
+        "is not a Python identifier"
+        if not alias.isidentifier()
+        else "would hide the snippet name of the same name"
+        if alias in reserved
+        else ""
+    ):
+        raise PlaybookError(f"{what}: the alias {problem}")
+    path = (base / Path(given).expanduser()).resolve()  # an absolute path replaces base
+    _readable(path, what)
+    if not path.is_file() or path.suffix != ".py":
+        raise PlaybookError(f"{what}: no such Python file: {path}")
+    name = f"cmk_up_imports.{alias}"
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise PlaybookError(f"{what}: cannot be imported")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses in the file look themselves up here
+    IMPORTED_FILES.add(str(path))
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:
+        where = next(
+            (
+                f", line {f.lineno}"
+                for f in reversed(traceback.extract_tb(exc.__traceback__))
+                if f.filename == str(path)
+            ),
+            f", line {exc.lineno}" if isinstance(exc, SyntaxError) and exc.lineno else "",
+        )
+        detail = "".join(traceback.format_exception_only(type(exc), exc)).strip()
+        raise PlaybookError(f"{what}{where}: {detail.splitlines()[-1]}") from exc
+    return module
 
 
 def _eval_snippet(source: str, what: str, section: str, ctx: EvalContext) -> object:
@@ -2081,7 +2147,7 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
         where,
         "mapping",
         "sites",
-        EvalContext(seed={**defaults, **overrides}.get("seed", 0)),
+        EvalContext(seed={**defaults, **overrides}.get("seed", 0), imports=layers.imports),
     )
     if not sites:
         raise PlaybookError(f"{where}: no sites defined")
@@ -2103,7 +2169,7 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                 f"site '{site_name}': on_conflict must be one of {', '.join(CONFLICT_MODES)}"
             )
 
-        ctx = EvalContext(seed=merged["seed"], site=site_name)
+        ctx = EvalContext(seed=merged["seed"], site=site_name, imports=layers.imports)
         hosts = [
             _parse_host(host_name, host_raw, merged, base, ctx)
             for host_name, host_raw in _container(
@@ -2305,7 +2371,7 @@ def _read_playbook(path: Path) -> dict[str, Any]:
     except yaml.YAMLError as exc:
         raise PlaybookError(f"invalid YAML: {exc}") from exc
     raw = _as_dict(raw, "playbook")
-    _reject_unknown(raw, {"defaults", "sites", "phases", "versions"}, "playbook")
+    _reject_unknown(raw, {"defaults", "sites", "phases", "versions", "imports"}, "playbook")
     return raw
 
 
@@ -2317,6 +2383,7 @@ class _Layers:
     overrides: dict[str, Any]  # the command line
     base: Path  # the playbook's directory: relative dump paths start here
     origin: str  # which layer set on_conflict, for the error that names it
+    imports: dict[str, ModuleType]  # `imports:`, loaded once per playbook
 
 
 def _layers(raw: dict[str, Any], overrides: dict[str, Any], base: Path) -> _Layers:
@@ -2332,7 +2399,7 @@ def _layers(raw: dict[str, Any], overrides: dict[str, Any], base: Path) -> _Laye
         origin = str(CONFIG_PATH)
     else:
         origin = "the built-in default"
-    return _Layers(defaults, overrides, base, origin)
+    return _Layers(defaults, overrides, base, origin, load_imports(raw.get("imports"), base))
 
 
 def _load_phase(idx: int, value: object, layers: _Layers, taken: set[str]) -> Phase:
@@ -6223,6 +6290,8 @@ sites:
 #       {name: {"services": [{"name": "Load", "state": random_state()}]}
 #        for name in random_host_names(25)}
 #       # also random_host_name, random_alias, random_address, FlappyService(...)
+#       # a top-level `imports: {hg: ./hostgen.py}` (relative to the playbook, or
+#       # absolute) adds your own module: hg.names(random, 8)
 #
 # ------------------------------------------------------------------- phases
 # phases:                                    # instead of sites:, an ordered list

@@ -1289,14 +1289,15 @@ def test_expand_chain_members_fetches_open_transitively():
             return [{"number": 102, "status": "MERGED"}]
         return []
 
-    found = gm.expand_chain_members([seed], q)
+    found = asyncio.run(gm.expand_chain_members([seed], _as_coro(q)))
     assert set(found) == {101}  # merged 102 traversed-through, not revealed
     assert found[101]["_foreign"] is True
 
 
 def test_expand_chain_members_skips_seeds_and_terminal():
     seed = {"number": 200, "neededBy": [{"number": 201}, {"number": 200}]}
-    assert gm.expand_chain_members([seed], lambda q: [{"number": 201, "status": "ABANDONED"}]) == {}
+    abandoned = _as_coro(lambda q: [{"number": 201, "status": "ABANDONED"}])
+    assert asyncio.run(gm.expand_chain_members([seed], abandoned)) == {}
 
 
 def test_expand_chain_members_respects_cap():
@@ -1305,7 +1306,9 @@ def test_expand_chain_members_respects_cap():
         n = int(query.split("change:")[1])
         return [{"number": n, "status": "NEW", "neededBy": [{"number": n + 1}]}]
 
-    found = gm.expand_chain_members([{"number": 0, "neededBy": [{"number": 1}]}], q, cap=3)
+    found = asyncio.run(
+        gm.expand_chain_members([{"number": 0, "neededBy": [{"number": 1}]}], _as_coro(q), cap=3)
+    )
     assert set(found) == {1, 2, 3}
 
 

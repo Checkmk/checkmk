@@ -60,20 +60,49 @@ import unicodedata
 import urllib.parse
 import webbrowser
 from collections import deque
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, Iterator
 from datetime import date, timedelta
 from pathlib import Path
-
-from rich.text import Text
-from rich.style import Style
-from rich.console import Group
-from rich.markdown import Markdown
-from rich.segment import Segment
-from rich.cells import cell_len
-from rich.panel import Panel
-from rich import box
-from rich.syntax import Syntax
+from typing import TYPE_CHECKING, Any, cast
 
 import aiohttp
+from rich import box
+from rich.cells import cell_len
+from rich.console import Group
+from rich.markdown import Markdown
+from rich.panel import Panel
+from rich.segment import Segment
+from rich.style import Style
+from rich.syntax import Syntax
+from rich.text import Text
+from textual import events, on, work
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
+from textual.geometry import Size
+from textual.message_pump import MessagePump
+from textual.screen import ModalScreen
+from textual.scroll_view import ScrollView
+from textual.strip import Strip
+from textual.suggester import Suggester
+from textual.widget import Widget
+from textual.widgets import (
+    Button,
+    DataTable,
+    Footer,
+    Header,
+    Input,
+    Label,
+    ListItem,
+    ListView,
+    LoadingIndicator,
+    Static,
+    TabbedContent,
+    TabPane,
+    Tabs,
+    TextArea,
+)
 
 from cwz.credentials import (
     CredentialPrompt,
@@ -101,32 +130,15 @@ from cwz.jira_utils.client import (
     store_token,
 )
 from cwz.memo import TtlMemo
-from textual import events, on, work
-from textual.app import App, ComposeResult
-from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.css.query import NoMatches
-from textual.scroll_view import ScrollView
-from textual.strip import Strip
-from textual.geometry import Size
-from textual.screen import ModalScreen
-from textual.suggester import Suggester
-from textual.widgets import (
-    Button,
-    DataTable,
-    Footer,
-    Header,
-    Input,
-    Label,
-    ListItem,
-    ListView,
-    LoadingIndicator,
-    Static,
-    Tabs,
-    TabbedContent,
-    TabPane,
-    TextArea,
-)
+
+if TYPE_CHECKING:
+    import socket
+    from types import SimpleNamespace
+
+    import yarl
+    from rich.console import Console, ConsoleOptions
+    from textual.selection import Selection
+
 
 # --------------------------------------------------------------------------- data
 
@@ -144,7 +156,7 @@ def remote() -> GerritRemote:
     return NET.remote
 
 
-async def find_remote(args) -> GerritRemote:
+async def find_remote(args: argparse.Namespace) -> GerritRemote:
     """The Gerrit connection. --gerrit-url (or gerrit_url in the config) names the REST
     base as given and its host; else gerrit_* in the config, else the origin remote of the
     checkout (repo / $CMK_REPO), else the package's DEFAULT_GERRIT_URL. --project-name
@@ -246,12 +258,12 @@ def netlog(kind: str, target: str, ms: float | None = None, note: str = "") -> N
                 f"{time.strftime('%Y-%m-%d %H:%M:%S')} {kind:<8}{dur}  {target}"
                 f"{'  · ' + note if note else ''}\n"
             )
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
 # ------------------------------------------------------------------- network
-def _hit_logger(target: str):
+def _hit_logger(target: str) -> Callable[[str], None]:
     """A TtlMemo on_hit that notes an answer served from memory in the request log."""
     return lambda note: netlog("hit", target, note=note)
 
@@ -306,19 +318,31 @@ class Net:
         """Every request the Gerrit session makes lands in the request log, the ones made
         inside the package's client helpers included: that log is the request budget."""
 
-        def target(url) -> str:
+        def target(url: yarl.URL) -> str:
             path = url.raw_path_qs
             return path[3:] if path.startswith("/a/") else path.lstrip("/")
 
-        async def started(_session, ctx, _params) -> None:
+        async def started(
+            _session: aiohttp.ClientSession,
+            ctx: SimpleNamespace,
+            _params: aiohttp.TraceRequestStartParams,
+        ) -> None:
             ctx.t0 = time.perf_counter()
 
-        async def ended(_session, ctx, params) -> None:
+        async def ended(
+            _session: aiohttp.ClientSession,
+            ctx: SimpleNamespace,
+            params: aiohttp.TraceRequestEndParams,
+        ) -> None:
             status = params.response.status
             note = f"✗ HTTP {status}" if status >= 400 else ""
             netlog(params.method, target(params.url), (time.perf_counter() - ctx.t0) * 1000, note)
 
-        async def failed(_session, ctx, params) -> None:
+        async def failed(
+            _session: aiohttp.ClientSession,
+            ctx: SimpleNamespace,
+            params: aiohttp.TraceRequestExceptionParams,
+        ) -> None:
             note = f"✗ {type(params.exception).__name__}"
             netlog(params.method, target(params.url), (time.perf_counter() - ctx.t0) * 1000, note)
 
@@ -343,7 +367,7 @@ class Net:
             self._jira = await self._clients.enter_async_context(JiraClient(JIRA_API, token))
         return self._jira
 
-    async def closing(self, coro):
+    async def closing[T](self, coro: Awaitable[T]) -> T:
         """Await @coro, then close the clients (a command-line run's whole life)."""
         try:
             return await coro
@@ -369,7 +393,7 @@ class Net:
         ) as response:
             return await response.text()
 
-    async def gerrit_call(self, kind: str, path: str, body: dict | None = None):
+    async def gerrit_call(self, kind: str, path: str, body: dict | None = None) -> Any:  # noqa: ANN401 - Gerrit's JSON
         """One Gerrit REST call (the request log hears of it through _request_log)."""
         client = await self.gerrit()
         request = f"a/{path}"
@@ -380,7 +404,8 @@ class Net:
         elif kind == "PUT":
             answer = await client.put(request, body)
         else:
-            answer = await client.delete(request)
+            await client.delete(request)
+            return None
         return None if answer == "" else answer
 
     # ------------------------------------------------------ answers kept between reloads
@@ -389,7 +414,7 @@ class Net:
         be asked — a failure is not kept, so an offline start learns it later."""
         try:
             return str(await self.account_id.get())
-        except Exception:  # noqa: BLE001
+        except Exception:
             return ""
 
     async def _account_id(self) -> int:
@@ -405,7 +430,7 @@ class Net:
         drop the ✎ markers."""
         try:
             return await self.drafts.get(force=force)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return set()
 
     async def _drafts(self) -> set[int]:
@@ -424,7 +449,7 @@ class Net:
             return set(_FAKE_LOCKED)
         try:
             return await self.locked.get(force=force)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return set()
 
     async def _locked(self) -> set[str]:
@@ -456,7 +481,7 @@ class Net:
         if fresh, else the net; a failed fetch keeps a stale cache, else []."""
         try:
             return await self.compass.get()
-        except Exception:  # noqa: BLE001
+        except Exception:
             return []
 
     async def _compass(self) -> list:
@@ -505,7 +530,7 @@ class Net:
             return {}
         try:
             return await self.absences.get()
-        except Exception:  # noqa: BLE001
+        except Exception:
             return {}
 
     async def vacation_url(self) -> str:
@@ -515,7 +540,7 @@ class Net:
             return VACATION_URL
         try:
             return await self.absence_feed.get()
-        except Exception:  # noqa: BLE001
+        except Exception:
             return ""
 
     async def _absence_feed(self) -> str:
@@ -550,11 +575,13 @@ class Net:
 NET = Net()
 
 
-async def gather_bounded(fn, items, parallel: int = 10) -> list:
+async def gather_bounded[T, R](
+    fn: Callable[[T], Awaitable[R]], items: Iterable[T], parallel: int = 10
+) -> list[R]:
     """[await fn(item) for item in items], at most @parallel at a time, in order."""
     gate = asyncio.Semaphore(parallel)
 
-    async def one(item):
+    async def one(item: T) -> R:
         async with gate:
             return await fn(item)
 
@@ -564,7 +591,7 @@ async def gather_bounded(fn, items, parallel: int = 10) -> list:
 _BACKGROUND: set = set()  # running in_background() tasks, so none is garbage-collected
 
 
-def in_background(coro) -> None:
+def in_background(coro: Coroutine[Any, Any, object]) -> None:
     """Run @coro as a task on the running event loop, for sync code (rendering, key
     handlers) that must not wait for it. Without a running loop it is dropped: a reader
     that can't refresh in the background returns what it has rather than block."""
@@ -577,19 +604,19 @@ def in_background(coro) -> None:
     task.add_done_callback(_BACKGROUND.discard)
 
 
-async def rest(path: str):
+async def rest(path: str) -> Any:  # noqa: ANN401 - Gerrit's JSON
     return await NET.gerrit_call("GET", path)
 
 
-async def rest_post(path: str, body: dict):
+async def rest_post(path: str, body: dict) -> Any:  # noqa: ANN401 - Gerrit's JSON
     return await NET.gerrit_call("POST", path, body)
 
 
-async def rest_put(path: str, body: dict | None = None):
+async def rest_put(path: str, body: dict | None = None) -> Any:  # noqa: ANN401 - Gerrit's JSON
     return await NET.gerrit_call("PUT", path, body)
 
 
-async def rest_delete(path: str):
+async def rest_delete(path: str) -> None:
     return await NET.gerrit_call("DELETE", path)
 
 
@@ -624,7 +651,7 @@ def lock_project() -> str:
         return "check_mk"
     try:
         return remote().project.removesuffix(".git")
-    except BaseException:  # noqa: BLE001 — no gerrit remote: nothing can be locked
+    except BaseException:
         return ""
 
 
@@ -754,7 +781,7 @@ OWNER_LIMIT = 50
 _OWNERS_CACHE: dict[tuple, list[CodeOwner]] = {}  # (num, ps, path) -> its owners
 
 
-async def code_owners_for_paths(num: int, ps, paths: list) -> list[CodeOwner]:
+async def code_owners_for_paths(num: int, ps: int | None, paths: list) -> list[CodeOwner]:
     """The code owners of `paths` in change `num` as of patchset `ps` — one REST call
     per uncached path (GerritClient.code_owners), 10 in flight, capped at OWNER_FILE_CAP
     paths.
@@ -866,7 +893,7 @@ def name_keys(name: str) -> set[str]:
     return {k for k in (low, low.translate(_UMLAUT), plain) if k}
 
 
-def fold_keys(keys) -> set[str]:
+def fold_keys(keys: Iterable[str]) -> set[str]:
     """`name_keys` over a whole set of names/usernames, ignoring the empty ones."""
     return {k2 for k in keys if k for k2 in name_keys(k)}
 
@@ -914,7 +941,7 @@ async def account_key(name: str, num: int | None = None) -> str:
     for token in lookup_tokens(name):
         try:
             hits = await rest(f"changes/{num}/suggest_reviewers?q={urllib.parse.quote(token)}&n=20")
-        except Exception:  # noqa: BLE001
+        except Exception:
             return name
         for h in hits:
             acc = h.get("account") or {}
@@ -925,7 +952,7 @@ async def account_key(name: str, num: int | None = None) -> str:
     return name
 
 
-async def fetch_detail_owners(num: int, files: list, ps=None) -> list:  # noqa: ARG001
+async def fetch_detail_owners(num: int, files: list, ps: int | None = None) -> list:  # noqa: ARG001
     """Code owners for a change, unioned across its files — from compass, no Gerrit.
 
     Returns [{"name": display, "keys": {…}}] — `keys` is what we intersect against
@@ -937,7 +964,7 @@ async def fetch_detail_owners(num: int, files: list, ps=None) -> list:  # noqa: 
     return compass_owners(files)
 
 
-async def owner_candidates(num: int, ps, files: list) -> dict:
+async def owner_candidates(num: int, ps: int | None, files: list) -> dict:
     """{key: [display name, file count]} — what [O] ranks and offers.
 
     compass answers this for free and with the same people the detail pane lists, so
@@ -986,7 +1013,7 @@ def stale_cr_votes(change: dict) -> dict[str, tuple[int, int]]:
     cur = _cur_ps(change)
     alias: dict[str, str] = {}  # username / display name -> canonical key
 
-    def canon(u, nm) -> str:
+    def canon(u: str, nm: str) -> str:
         key = alias.get(u) or alias.get(nm) or u or nm
         for k in (u, nm):
             if k:
@@ -1026,7 +1053,9 @@ def stale_cr_votes(change: dict) -> dict[str, tuple[int, int]]:
     return out
 
 
-def reviewers_cell(change: dict, owner_u: str, attn=(), ccs=()) -> Text:
+def reviewers_cell(
+    change: dict, owner_u: str, attn: Iterable[str] = (), ccs: Iterable[str] = ()
+) -> Text:
     """Reviewer names (owner + jenkins excluded), each with a colored CR-vote chip.
     A reviewer in the change's attention set gets a leading red '!', one who is away
     today a leading 🌴 (see NET.absent_today() — free, no per-row request).
@@ -1315,7 +1344,7 @@ async def extras_maps(queries: list[str], conflicts: bool = False) -> dict[str, 
     mid, drafted = await NET.my_account_id(), await NET.changes_with_drafts()
     out: dict[str, dict[int, dict]] = {}
     merged_open: set[int] = set()
-    for q, changes in zip(qs, sets):
+    for q, changes in zip(qs, sets, strict=False):
         per, open_nums = _extras_from_changes(changes, mid, drafted)
         out[q] = per
         merged_open |= open_nums
@@ -1348,7 +1377,7 @@ async def extras_map(query: str, conflicts: bool = True) -> dict[int, dict]:
 
 
 def _extras_from_changes(
-    data: list[dict], mid, drafted: set[int]
+    data: list[dict], mid: str, drafted: set[int]
 ) -> tuple[dict[int, dict], set[int]]:
     """One ChangeInfo list -> (extras map, open change numbers)."""
     out: dict[int, dict] = {}
@@ -1430,7 +1459,7 @@ def carry_probe_state(old_ex: dict, unres: dict, conflict: bool = True) -> None:
         ex["unres_mine"] = prev.get("unres_mine", 0)
 
 
-async def probe_reply(n: int, me):
+async def probe_reply(n: int, me: str) -> tuple[int, dict | None]:
     """(n, {"reply": bool, "mine": int}) — one pass over the change's unresolved threads.
 
     `reply`: some unresolved thread has a comment of mine but the latest one is
@@ -1444,7 +1473,7 @@ async def probe_reply(n: int, me):
     verdict = {"reply": False, "mine": 0}
     try:
         by_file = await rest(f"changes/{n}/comments")
-    except Exception:  # noqa: BLE001
+    except Exception:
         return n, None
     # NET.my_account_id() is a str (the attention set is a JSON object keyed by id), while
     # a comment's author._account_id comes back an int — compare them raw and NOTHING
@@ -1463,13 +1492,13 @@ async def probe_reply(n: int, me):
     return n, verdict
 
 
-async def probe_conflict(n: int):
+async def probe_conflict(n: int) -> tuple[int, bool | None]:
     """(n, is_conflict|None) — None = probe failed, keep the last-known value."""
     try:
         return n, not (await rest(f"changes/{n}/revisions/current/mergeable")).get(
             "mergeable", True
         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         return n, None
 
 
@@ -1882,7 +1911,7 @@ def _load_config() -> dict:
             return tomllib.load(f)
     except FileNotFoundError:
         return {}
-    except Exception as e:  # noqa: BLE001 — malformed config must not kill the app
+    except Exception as e:
         import sys
 
         print(f"gmine: ignoring bad config {CONFIG_FILE}: {e}", file=sys.stderr)
@@ -2061,7 +2090,7 @@ def remap_keys(bindings: list, scope: str = "") -> list:
     if not KEYMAP:
         return bindings
 
-    def key_for(b):
+    def key_for(b: Binding) -> str:
         act = b.action.split("(")[0]
         return KEYMAP.get(f"{scope}.{act}") or KEYMAP.get(act) or b.key
 
@@ -2084,6 +2113,7 @@ NET_LOG = os.path.expanduser("~/.cache/gmine/net.log")  # every Gerrit request (
 # and the last few hours are always still there when you go looking.
 NET_LOG_MAX = int(CFG.get("net_log_max", 2_000_000))
 CRASH_LOG_MAX = 1_000_000
+_FAULT_FH = None  # the crash log, kept open for faulthandler (see main)
 NET_LOG_ON = bool(int(os.environ.get("GMINE_NETLOG", "0") or 0)) or bool(CFG.get("net_log", False))
 
 # ------------------------------------------------------------ absence calendar
@@ -2198,7 +2228,7 @@ def absence_keys(name: str) -> set[str]:
     return keys | VACATION_ALIASES.get(n.casefold(), set())
 
 
-def is_absent(away, *ids: str | None) -> bool:
+def is_absent(away: dict[str, bool], *ids: str | None) -> bool:
     """True if any of an account's identifiers (username, display name) is away today.
 
     Case-folded both ways because Personio spells names and Gerrit spells usernames.
@@ -2207,7 +2237,7 @@ def is_absent(away, *ids: str | None) -> bool:
     return bool(away) and any(i and (i in away or i.casefold() in away) for i in ids)
 
 
-def absence_mark(away, *ids: str | None) -> str:
+def absence_mark(away: dict[str, bool], *ids: str | None) -> str:
     """The marker for an account: full-day 🌴, half-day ⛱, or "" when present.
 
     A full day anywhere wins over a half day, so someone with a half day on one
@@ -2300,19 +2330,19 @@ def net_stats_report(path: str | None = None) -> str:
     hours: dict[tuple[str, str], int] = {}  # (day, "HH:00") -> count
     days: dict[str, dict[str, int]] = {}
     for ln in lines:
-        f = ln.split()
-        if len(f) < 3:
+        fields = ln.split()
+        if len(fields) < 3:
             continue
         day = ""
-        if len(f[0]) == 10 and f[0][4] == "-":  # dated line; logs written before
-            day, f = f[0], f[1:]  # the date was added carry a bare clock
-            if len(f) < 3:
+        if len(fields[0]) == 10 and fields[0][4] == "-":  # dated line; logs written before
+            day, fields = fields[0], fields[1:]  # the date was added carry a bare clock
+            if len(fields) < 3:
                 continue
-        stamp, kind = f[0], f[1]
+        stamp, kind = fields[0], fields[1]
         if kind not in NET_KINDS:
             continue
-        ms = float(f[2][:-2]) if f[2].endswith("ms") else 0.0
-        target = " ".join(f[3:]).split("  · ")[0]
+        ms = float(fields[2][:-2]) if fields[2].endswith("ms") else 0.0
+        target = " ".join(fields[3:]).split("  · ")[0]
         kinds[kind] = kinds.get(kind, 0) + 1
         ent = paths.setdefault(f"{kind} {_endpoint(target)}", [0, 0.0])
         ent[0] += 1
@@ -2359,7 +2389,7 @@ def load_triage() -> dict:
                 "snoozed": dict(d.get("snoozed", {})),
                 "auto": dict(d.get("auto", {})),
             }
-    except Exception:  # noqa: BLE001
+    except Exception:
         return {"pinned": set(), "snoozed": {}, "auto": {}}
 
 
@@ -2375,7 +2405,7 @@ def save_triage(triage: dict) -> None:
                 },
                 f,
             )
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -2437,7 +2467,7 @@ def load_watches() -> list[dict]:
                 and w.get("kind") in WATCH_KINDS
                 and isinstance(w.get("num"), int)
             ]
-    except Exception:  # noqa: BLE001
+    except Exception:
         return []
 
 
@@ -2446,7 +2476,7 @@ def save_watches() -> None:
         os.makedirs(os.path.dirname(WATCH_FILE), exist_ok=True)
         with open(WATCH_FILE, "w") as f:
             json.dump(WATCHES, f)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -2485,7 +2515,6 @@ def arm_watch(num: int, kind: str, param: str = "", subject: str = "") -> bool:
 
 def disarm_watches(num: int) -> int:
     """Drop every watch on a change (what a second N on a watched row does)."""
-    global WATCHES
     before = len(WATCHES)
     WATCHES[:] = [w for w in WATCHES if w.get("num") != num]
     if len(WATCHES) != before:
@@ -2591,7 +2620,7 @@ def load_events() -> None:
                     continue
                 if isinstance(e, dict) and "ts" in e:
                     EVENT_LOG.append(e)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -2599,13 +2628,14 @@ def save_events() -> None:
     try:
         os.makedirs(os.path.dirname(EVENTS_FILE), exist_ok=True)
         with open(EVENTS_FILE, "w") as f:
-            for e in EVENT_LOG:
-                f.write(json.dumps(e) + "\n")
-    except Exception:  # noqa: BLE001
+            f.writelines(json.dumps(e) + "\n" for e in EVENT_LOG)
+    except Exception:
         pass
 
 
-def log_event(kind: str, title: str, body: str = "", num=None, prio: bool = False) -> dict:
+def log_event(
+    kind: str, title: str, body: str = "", num: int | None = None, prio: bool = False
+) -> dict:
     """Record something that happened. `prio` = an armed watch fired, which is what
     puts the ▌ marker on the row and the count on the tab until you look at it."""
     e = {
@@ -2647,7 +2677,7 @@ def refresh_alerts() -> set:
     return _ALERTS
 
 
-def ack_alerts(num=None) -> bool:
+def ack_alerts(num: int | None = None) -> bool:
     """Mark events seen — one change's (you opened it) or all of them (you read the log)."""
     hit = False
     for e in EVENT_LOG:
@@ -2664,22 +2694,22 @@ def ack_alerts(num=None) -> bool:
 # Deliberately NOT part of triage.json: that file is per-change (pins, snoozes) and
 # this is a global mute. It is persisted rather than in-memory because "until I
 # re-enable it" has to mean exactly that — a restart must not quietly un-mute you.
-def load_dnd():
+def load_dnd() -> float | None:
     """None = notifications on · 0 = muted until re-enabled · >0 = muted until epoch."""
     try:
         with open(DND_FILE) as f:
             v = json.load(f).get("until")
         return None if v is None else float(v)
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
 
 
-def save_dnd(until) -> None:
+def save_dnd(until: float | None) -> None:
     try:
         os.makedirs(os.path.dirname(DND_FILE), exist_ok=True)
         with open(DND_FILE, "w") as f:
             json.dump({"until": until}, f)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -2698,7 +2728,7 @@ def dnd_active() -> bool:
     return True
 
 
-def set_dnd(until) -> None:
+def set_dnd(until: float | None) -> None:
     global DND_UNTIL
     DND_UNTIL = until
     save_dnd(until)
@@ -2725,7 +2755,7 @@ def load_layout() -> dict:
     try:
         with open(LAYOUT_FILE) as f:
             return {k: v for k, v in json.load(f).items() if isinstance(v, (int, float))}
-    except Exception:  # noqa: BLE001
+    except Exception:
         return {}
 
 
@@ -2734,7 +2764,7 @@ def save_layout() -> None:
         os.makedirs(os.path.dirname(LAYOUT_FILE), exist_ok=True)
         with open(LAYOUT_FILE, "w") as f:
             json.dump(LAYOUT, f)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -2747,9 +2777,9 @@ def log_crash(exc: BaseException) -> None:
         os.makedirs(os.path.dirname(CRASH_LOG), exist_ok=True)
         rotate_log(CRASH_LOG, CRASH_LOG_MAX)
         with open(CRASH_LOG, "a") as f:
-            f.write("\n===== %s =====\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+            f.write("\n===== {} =====\n".format(time.strftime("%Y-%m-%d %H:%M:%S")))
             f.write("".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -2763,8 +2793,8 @@ def log_exit(reason: str) -> None:
     try:
         os.makedirs(os.path.dirname(CRASH_LOG), exist_ok=True)
         with open(CRASH_LOG, "a") as f:
-            f.write("--- %s exit: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), reason))
-    except Exception:  # noqa: BLE001
+            f.write("--- {} exit: {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), reason))
+    except Exception:
         pass
 
 
@@ -2772,7 +2802,7 @@ def load_search_history() -> list:
     try:
         with open(SEARCH_HIST) as f:
             return json.load(f)
-    except Exception:  # noqa: BLE001
+    except Exception:
         return []
 
 
@@ -2782,7 +2812,7 @@ def save_search_history(q: str) -> None:
         os.makedirs(os.path.dirname(SEARCH_HIST), exist_ok=True)
         with open(SEARCH_HIST, "w") as f:
             json.dump(hist[:HIST_MAX], f)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -2884,7 +2914,7 @@ def _ensure_icon(path: str) -> str:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "wb") as f:
                 f.write(base64.b64decode(_ICON_B64))
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     return path
 
@@ -2926,8 +2956,8 @@ def desktop_entry(path: str) -> dict:
     try:
         with open(path) as f:
             section = ""
-            for line in f:
-                line = line.strip()
+            for raw in f:
+                line = raw.strip()
                 if line.startswith("["):
                     section = line
                 elif "=" in line and section == "[Desktop Entry]" and not line.startswith("#"):
@@ -2982,7 +3012,7 @@ def desktop_command(path: str, url: str) -> list[str]:
     return argv
 
 
-def raise_window(candidates) -> bool:
+def raise_window(candidates: Iterable[str]) -> bool:
     """Focus an already-open window, trying each WM-class candidate in turn.
 
     True means one existed and was raised. Chrome PWAs need candidates because the
@@ -3009,8 +3039,9 @@ def raise_window(candidates) -> bool:
                 text=True,
                 timeout=5,
                 stdin=subprocess.DEVNULL,
+                check=False,
             ).stdout
-        except Exception:  # noqa: BLE001 — no extension / no session bus
+        except Exception:
             return False
         if "true" in out:
             return True
@@ -3047,7 +3078,7 @@ def route_command(route: dict, url: str) -> tuple[list[str], list[str]]:
     if not path:
         return [], explicit
     base = os.path.basename(path)[: -len(".desktop")]
-    classes = explicit + [base, desktop_entry(path).get("StartupWMClass", "")]
+    classes = [*explicit, base, desktop_entry(path).get("StartupWMClass", "")]
     if route.get("app_id"):
         classes.append(f"crx_{route['app_id']}")  # X11 name for a Chrome PWA
     argv = desktop_command(path, url)
@@ -3064,7 +3095,7 @@ def route_command(route: dict, url: str) -> tuple[list[str], list[str]]:
 ROUTER_SOCK = os.path.expanduser("~/.cache/gmine/route.sock")  # gmine -> extension bridge
 
 
-async def router_navigate(url: str, scope: str, timeout: float = 2.0) -> bool:
+async def router_navigate(url: str, scope: str, seconds: float = 2.0) -> bool:
     """Ask the browser extension to point an already-open app window at `url`.
 
     Chrome's command line can only ever *launch* (a new window); navigating a window
@@ -3075,7 +3106,7 @@ async def router_navigate(url: str, scope: str, timeout: float = 2.0) -> bool:
     if not os.path.exists(ROUTER_SOCK):
         return False
     try:
-        async with asyncio.timeout(timeout):
+        async with asyncio.timeout(seconds):
             reader, writer = await asyncio.open_unix_connection(ROUTER_SOCK)
             try:
                 writer.write(json.dumps({"url": url, "scope": scope}).encode() + b"\n")
@@ -3083,7 +3114,7 @@ async def router_navigate(url: str, scope: str, timeout: float = 2.0) -> bool:
                 reply = json.loads((await reader.read(4096)).decode() or "{}")
             finally:
                 writer.close()
-    except Exception:  # noqa: BLE001 — stale socket / host gone: fall back to launching
+    except Exception:
         return False
     ok = bool(reply.get("ok"))
     netlog(
@@ -3102,7 +3133,7 @@ async def router_navigate(url: str, scope: str, timeout: float = 2.0) -> bool:
 CDP_PORT = int(CFG.get("cdp_port", 0) or 0)
 
 
-def _ws_recv(sock, n: int) -> bytes:
+def _ws_recv(sock: socket.socket, n: int) -> bytes:
     buf = b""
     while len(buf) < n:
         chunk = sock.recv(n - len(buf))
@@ -3116,7 +3147,7 @@ async def cdp_targets(port: int) -> list:
     """Chrome's open pages, via the debugging port's plain-HTTP target list."""
     try:
         return json.loads(await NET.fetch_text(f"http://127.0.0.1:{port}/json", seconds=1.5))
-    except Exception:  # noqa: BLE001 — port closed / Chrome not started with it
+    except Exception:
         return []
 
 
@@ -3156,7 +3187,7 @@ async def cdp_navigate(url: str, scope: str, port: int) -> bool:
                             else f"cdp: {msg['error'].get('message', '?')}",
                         )
                         return ok
-    except Exception:  # noqa: BLE001 — any hiccup: fall back to launching
+    except Exception:
         return False
     return False
 
@@ -3198,7 +3229,7 @@ async def route_open(url: str) -> bool:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-    except Exception:  # noqa: BLE001 — misconfigured target: let the browser have it
+    except Exception:
         return False
     return True
 
@@ -3289,7 +3320,9 @@ class Babysat:
 BABYSAT = Babysat()
 
 
-def desktop_notify(title: str, body: str = "", urgency: str = "normal", num=None) -> None:
+def desktop_notify(
+    title: str, body: str = "", urgency: str = "normal", num: int | None = None
+) -> None:
     """Fire a libnotify desktop notification (best-effort, never waits). Clicking it
     raises the gmine window and (if num given) tells gmine to focus that change."""
     if not NOTIFY or FAKE:
@@ -3344,7 +3377,7 @@ def desktop_notify(title: str, body: str = "", urgency: str = "normal", num=None
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -3384,13 +3417,14 @@ def set_badge(count: int) -> None:
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-        _BADGE_PROC.stdin.write(f"{count}\n")
-        _BADGE_PROC.stdin.flush()
-    except Exception:  # noqa: BLE001
+        if _BADGE_PROC.stdin is not None:  # always: it is started with a pipe
+            _BADGE_PROC.stdin.write(f"{count}\n")
+            _BADGE_PROC.stdin.flush()
+    except Exception:
         pass
 
 
-async def file_diff(num: int, ps, path: str, base=None) -> list[tuple]:
+async def file_diff(num: int, ps: int, path: str, base: int | None = None) -> list[tuple]:
     """Full-file diff entries: (kind, a_no, b_no, code). kind ∈ ctx/del/add/gap;
     gap = lines the server collapsed (shouldn't happen with context=ALL)."""
     if FAKE:
@@ -3431,7 +3465,7 @@ async def file_diff(num: int, ps, path: str, base=None) -> list[tuple]:
     return out
 
 
-def collapse_entries(entries: list, full: bool = False):
+def collapse_entries(entries: list, full: bool = False) -> tuple[list, list]:
     """Display lines [(kind, text)] + parallel (side, lineno) refs for highlighting.
     full=True shows the whole file; else CTX lines around each change + ⋮."""
     show = [False] * len(entries)
@@ -3483,7 +3517,9 @@ def collapse_entries(entries: list, full: bool = False):
     return lines, refs
 
 
-def highlight_full(entries: list, path: str, keep: set | None = None):
+def highlight_full(
+    entries: list, path: str, keep: set | None = None
+) -> tuple[dict[int, Text], dict[int, Text]]:
     """Highlight each side -> ({a_no: Text}, {b_no: Text}).
     keep=None lexes the whole file (full-file mode — state stays correct across
     collapsed regions); otherwise only the given (side, lineno) lines are lexed,
@@ -3494,7 +3530,7 @@ def highlight_full(entries: list, path: str, keep: set | None = None):
     sample = "\n".join(e[3] for e in entries if e[0] != "gap" and len(e) > 3)
     try:
         lexer = Syntax.guess_lexer(path, code=sample or None)
-    except Exception:  # noqa: BLE001
+    except Exception:
         lexer = "text"
     syn = Syntax("", lexer, theme=SYNTAX_THEME)
 
@@ -3534,7 +3570,7 @@ def highlight_full(entries: list, path: str, keep: set | None = None):
                     )
                     for sp in t.spans
                 ]
-        except Exception:  # noqa: BLE001
+        except Exception:
             hl = [Text(c) for c in codes]
         return {n: (hl[j] if j < len(hl) else Text("")) for j, n in enumerate(nos)}
 
@@ -3549,7 +3585,7 @@ _ADD_WORD = str(_DIFF_TH.get("add_word", "#1f6b38"))  # brighter tints for chang
 _DEL_WORD = str(_DIFF_TH.get("del_word", "#6b1f1f"))
 
 
-def word_ranges(a: str, b: str):
+def word_ranges(a: str, b: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
     """Char ranges that differ between two similar lines (token/word-level diff).
     Returns ([(s,e)…] in a, [(s,e)…] in b); empty if the lines are too dissimilar."""
     import difflib
@@ -3583,7 +3619,7 @@ def word_ranges(a: str, b: str):
 SYNTAX_THEME = str(_UI.get("syntax_theme", "monokai"))
 
 
-def assemble_diff_line(ln: tuple, code_hl) -> Text:
+def assemble_diff_line(ln: tuple, code_hl: Text | None) -> Text:
     """One diff line: colored gutter + pre-highlighted code + add/del bg tint."""
     kind, text = ln
     if kind == "skip":
@@ -3610,9 +3646,8 @@ def side_by_side(lines: list) -> list:
     dels: list = []
     adds: list = []
 
-    def flush():
-        for l, r in zip_longest(dels, adds):
-            rows.append((l, r))
+    def flush() -> None:
+        rows.extend(zip_longest(dels, adds))
         dels.clear()
         adds.clear()
 
@@ -3638,7 +3673,7 @@ def changed_files(change: dict) -> list[dict]:
     ]
 
 
-async def rest_file_list(num: int, target, base=None) -> list[str]:
+async def rest_file_list(num: int, target: int, base: int | None = None) -> list[str]:
     """Changed file paths for revision <target> (optionally vs patchset <base>)."""
     q = f"changes/{num}/revisions/{target}/files"
     if base is not None:
@@ -3818,7 +3853,7 @@ async def open_status(nums: set) -> set:
     q = " OR ".join(f"change:{n}" for n in sorted(nums))
     try:
         data = await rest(f"changes/?q={urllib.parse.quote(q)}&n=200")
-    except Exception:  # noqa: BLE001 — network hiccup: leave _open_deps empty
+    except Exception:
         return set()
     return {c["_number"] for c in data if c.get("status") not in ("MERGED", "ABANDONED")}
 
@@ -3860,7 +3895,7 @@ async def annotate_open_deps(changes: list[dict]) -> None:
 VERSION_BRANCH = re.compile(r"\d+(?:\.\d+)+")
 
 
-@functools.lru_cache(maxsize=None)  # called once per row PAIR while marking a family
+@functools.cache  # called once per row PAIR while marking a family
 def branch_rank(branch: str) -> tuple:
     """Sort key ranking branches by how close they are to where work is introduced:
     master above every release branch, newer releases above older ones, everything else
@@ -3931,7 +3966,7 @@ def family_origin(ch: dict, pool: list[dict]) -> dict | None:
     return max(kin, key=lambda c: branch_rank(c.get("branch") or ""), default=None)
 
 
-def my_label_vote(change: dict, me, label: str) -> int:
+def my_label_vote(change: dict, me: str | None, label: str) -> int:
     """Your own vote on `label` on the current patchset, 0 if you haven't voted."""
     for a in change.get("currentPatchSet", {}).get("approvals", []):
         if a.get("type") == label and (a.get("by") or {}).get("username") == me:
@@ -3959,14 +3994,16 @@ def original_is_done(orig: dict, bynum: dict | None = None) -> bool:
         if c.get("status") == "MERGED" or gated_run_state(c) in ("pending", "run"):
             return True
         seen.add(c.get("number"))
-        for d in (c.get("neededBy") or ()) if bynum else ():
+        if bynum is None:  # the original alone
+            continue
+        for d in c.get("neededBy") or ():
             kid = bynum.get(d.get("number"))
             if kid is not None and kid.get("number") not in seen:
                 todo.append(kid)
     return False
 
 
-def pending_backport_votes(pool: list[dict], me) -> list[tuple[dict, dict]]:
+def pending_backport_votes(pool: list[dict], me: str | None) -> list[tuple[dict, dict]]:
     """(pick, original) for each of your open cherry-picks whose original is in or on its
     way in, and that you have not voted on yet. The review happened on the original;
     re-reviewing per edition is a formality that leaves backports sitting for days.
@@ -3999,7 +4036,7 @@ def pending_backport_votes(pool: list[dict], me) -> list[tuple[dict, dict]]:
     return out
 
 
-def human_reviewers(change: dict, ccs=()) -> list[dict]:
+def human_reviewers(change: dict, ccs: Iterable[str] = ()) -> list[dict]:
     """The people actually on the hook to review: everyone on the change except its own
     owner, the CI bot, and the CCs — a CC is kept informed, it does not vote."""
     owner_u = change.get("owner", {}).get("username")
@@ -4014,7 +4051,7 @@ def human_reviewers(change: dict, ccs=()) -> list[dict]:
     return out
 
 
-def needs_reviewer(ch: dict, ex: dict, me, pool: list[dict]) -> bool:
+def needs_reviewer(ch: dict, ex: dict, me: str | None, pool: list[dict]) -> bool:
     """👤 — your own open change with nobody to review it and nothing that explains why.
 
     The three exemptions are the three reasons an empty reviewer list is fine:
@@ -4066,7 +4103,9 @@ def chain_component(anchor: int, by_num: dict[int, dict]) -> set[int]:
     return seen
 
 
-def expand_chain_members(seeds: list[dict], query_fn, cap: int = 40) -> dict[int, dict]:
+async def expand_chain_members(
+    seeds: list[dict], query_fn: Callable[[str], Awaitable[list[dict]]], cap: int = 40
+) -> dict[int, dict]:
     """Transitively fetch the OPEN chain members linked to `seeds` (via dependsOn /
     neededBy, both directions) that aren't already among the seeds. `query_fn` is
     gerrit_query (or a stub in tests). Returns {number: change} of the newly found
@@ -4077,7 +4116,7 @@ def expand_chain_members(seeds: list[dict], query_fn, cap: int = 40) -> dict[int
     fetched: dict[int, dict] = {}
     frontier = {k for c in seeds for k in _chain_links(c) if k not in known}
     while frontier and len(fetched) < cap:
-        rows = query_fn(" OR ".join(f"change:{x}" for x in sorted(frontier)))
+        rows = await query_fn(" OR ".join(f"change:{x}" for x in sorted(frontier)))
         nxt: set[int] = set()
         for r in rows:
             num = r.get("number")
@@ -4136,10 +4175,10 @@ def build_threads(by_file: dict[str, list]) -> dict[str, list]:
         for c in items:
             children.setdefault(c.get("in_reply_to"), []).append(c)
 
-        def collect(c):
+        def collect(c: dict, children: dict[str, list[dict]] = children) -> list[dict]:
             chain = [c]
             for ch in sorted(children.get(c["id"], []), key=lambda x: x.get("updated", "")):
-                chain.extend(collect(ch))
+                chain.extend(collect(ch, children))
             return chain
 
         roots = [c for c in items if not c.get("in_reply_to") or c["in_reply_to"] not in ids]
@@ -4185,7 +4224,8 @@ def _ref(m: re.Match) -> tuple[str, str, str]:
     if g.get("ticket"):  # CMK-/SUP- ticket
         return "", g["ticket"], f"{JIRA}{g['ticket']}"
     tok = m.group(0)  # Werk #NNNN
-    return "", tok, f"{WERK}{re.search(r'[0-9]+', tok).group(0)}"
+    number = re.search(r"[0-9]+", tok)
+    return "", tok, f"{WERK}{number.group(0) if number else tok}"
 
 
 def linkify(s: str) -> Text:
@@ -4258,7 +4298,7 @@ def commit_md_source(msg: str) -> str:
     own wrapping is preserved — otherwise trailers (Change-Id, ticket refs) collapse
     onto one line."""
 
-    def repl(m):
+    def repl(m: re.Match[str]) -> str:
         pre, tok, url = _ref(m)
         return f"{pre}[{tok}]({url})"
 
@@ -4357,10 +4397,8 @@ async def jira_status(key: str) -> tuple[str, str, str]:
     costs no extra request. `name` is the Jira Server username `[~…]` wants; `key` is
     its older spelling, kept as the fallback."""
 
-    async def ask():
-        return await (await NET.jira()).status(key)
-
-    return tuple(await ask())
+    status = await (await NET.jira()).status(key)
+    return status.status, status.summary, status.reporter
 
 
 async def jira_transition_issue(
@@ -4377,7 +4415,7 @@ async def jira_transition_issue(
     In-Acceptance move passes none, since the ticket is not resolved by it."""
     target = status or JIRA_CLOSE_STATUS
 
-    async def move():
+    async def move() -> None:
         jira = await NET.jira()
         await jira.transition_to(key, target, comment=comment, resolution=resolution)
 
@@ -4394,10 +4432,10 @@ class ClickableMarkdown:
     swallows; the @click meta makes them clickable with a plain click, terminal-independent
     — while keeping full markdown rendering."""
 
-    def __init__(self, markup: str):
+    def __init__(self, markup: str) -> None:
         self._md = Markdown(markup or "")
 
-    def __rich_console__(self, console, options):
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> Iterator[Segment]:
         for seg in console.render(self._md, options):
             st = seg.style
             if st is not None and st.link:
@@ -4558,7 +4596,16 @@ def ci_chips(change: dict) -> Text:
     return t
 
 
-class ChangeTable(DataTable):
+class InGmine(MessagePump):
+    """For gmine's widgets and screens that call into the app: `self.gmine` is `self.app`
+    typed as the GmineApp it is."""
+
+    @property
+    def gmine(self) -> GmineApp:
+        return cast("GmineApp", self.app)
+
+
+class ChangeTable(InGmine, DataTable):
     BINDINGS = remap_keys(
         scope="list",
         bindings=[
@@ -4578,7 +4625,9 @@ class ChangeTable(DataTable):
 
     show_snoozed = False  # class-wide: reveal snoozed changes (toggled with Z)
 
-    def __init__(self, query: str, show_owner: bool = False, reveal_snoozed: bool = False, **kw):
+    def __init__(
+        self, query: str, show_owner: bool = False, reveal_snoozed: bool = False, **kw: object
+    ) -> None:
         super().__init__(cursor_type="row", zebra_stripes=True, **kw)
         self.query = query
         self.show_owner = show_owner
@@ -4612,7 +4661,7 @@ class ChangeTable(DataTable):
                 self._sel_col,
                 Text("✓", style="bold green") if n in self.selected else Text(" "),
             )
-        except Exception:  # noqa: BLE001 — row may be filtered out right now
+        except Exception:
             pass
 
     def action_toggle_select(self) -> None:
@@ -4637,14 +4686,14 @@ class ChangeTable(DataTable):
             return
         try:
             start = self.get_row_index(str(self._sel_anchor))
-        except Exception:  # noqa: BLE001 — no anchor yet, or its row is gone
+        except Exception:
             self.action_toggle_select()
             return
         lo, hi = sorted((start, self.cursor_row))
         for r in range(lo, hi + 1):
             try:
                 key = self.coordinate_to_cell_key((r, 0)).row_key.value
-            except Exception:  # noqa: BLE001
+            except Exception:
                 continue
             if key == MORE_KEY:  # the "load more" sentinel is not a change
                 continue
@@ -4656,7 +4705,7 @@ class ChangeTable(DataTable):
         """Dim a row + show ⟳ while its targeted refresh is in flight."""
         try:
             self.get_row_index(str(n))
-        except Exception:  # noqa: BLE001 — not shown here
+        except Exception:
             return
         for i, key in enumerate(self._col_keys):
             if i == 0:  # select column doubles as the indicator
@@ -4678,7 +4727,7 @@ class ChangeTable(DataTable):
         for ch in self.changes:
             try:
                 self.update_cell(str(ch["number"]), col, age_cell(ch))
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
     def update_change(self, ch: dict, ex: dict) -> bool:
@@ -4699,10 +4748,10 @@ class ChangeTable(DataTable):
         self.changes[self.changes.index(old)] = ch
         try:
             idx = self.get_row_index(str(n))
-        except Exception:  # noqa: BLE001 — row filtered out right now
+        except Exception:
             return False
         cells = self._row(ch, {n: ex}, alt=bool(idx % 2))
-        for key, cell in zip(self._col_keys, cells):
+        for key, cell in zip(self._col_keys, cells, strict=False):
             self.update_cell(str(n), key, cell)
         return True
 
@@ -4710,17 +4759,17 @@ class ChangeTable(DataTable):
         for n in list(self.selected):
             try:
                 self.update_cell(str(n), self._sel_col, Text(" "))
-            except Exception:  # noqa: BLE001 — row may be filtered out
+            except Exception:
                 pass
         self.selected.clear()
         self._sel_anchor = None
 
-    def _me(self):
+    def _me(self) -> str | None:
         """My Gerrit username, or None off-app. The app derives it from the remote once
         and caches it — no request, and nothing to re-resolve per row."""
         try:
-            return self.app._my_username()
-        except Exception:  # noqa: BLE001 — app not mounted yet (a bare table in a test)
+            return self.gmine._my_username()
+        except Exception:
             return None
 
     def _family_pool(self) -> list[dict]:
@@ -4739,14 +4788,14 @@ class ChangeTable(DataTable):
         # that turned B's single target into a picker of copies
         pool = {c["number"]: c for c in self.changes}
         try:
-            for _vid, tbl in self.app._each_table():
+            for _vid, tbl in self.gmine._each_table():
                 for c in tbl.changes:
                     pool.setdefault(c["number"], c)
-        except Exception:  # noqa: BLE001 — app not mounted yet (a bare table in a test)
+        except Exception:
             pass
         return list(pool.values())
 
-    def _row(self, ch: dict, extras: dict[int, dict], alt: bool = False):
+    def _row(self, ch: dict, extras: dict[int, dict], alt: bool = False) -> list:
         n = ch["number"]
         ex = extras.get(n, {})
         conflict = ex.get("conflict", False)
@@ -4864,8 +4913,8 @@ class ChangeTable(DataTable):
             subject = f"‹{o_nm}› " + subject
         branch = ch.get("branch", "")
         try:
-            frozen = branch_locked(ch, self.app._locked_branches)
-        except Exception:  # noqa: BLE001 — app not mounted yet
+            frozen = branch_locked(ch, self.gmine._locked_branches)
+        except Exception:
             frozen = False
         bcell = (
             Text(f"🔒 {branch}", style=f"bold white on {CHIP_NEG[alt]}") if frozen else Text(branch)
@@ -4939,7 +4988,7 @@ class ChangeTable(DataTable):
         if keep is not None:
             try:
                 self.move_cursor(row=self.get_row_index(str(keep)))
-            except Exception:  # noqa: BLE001 — change gone after reload
+            except Exception:
                 pass
 
     def _apply_triage(self, changes: list) -> list:
@@ -4995,14 +5044,14 @@ class ChangeTable(DataTable):
     def action_cursor_up(self) -> None:
         # Up on the first row jumps back to the tab bar
         if self.cursor_row <= 0:
-            self.app.focus_tabs()
+            self.gmine.focus_tabs()
         else:
             super().action_cursor_up()
 
     def action_cursor_down(self) -> None:
         # Down on the last row jumps to the tab bar (list only; the detail list uses default)
         if self.cursor_row >= self.row_count - 1:
-            self.app.focus_tabs()
+            self.gmine.focus_tabs()
         else:
             super().action_cursor_down()
 
@@ -5022,7 +5071,7 @@ class ChangeTable(DataTable):
         for r in range(self.row_count):
             try:
                 key = self.coordinate_to_cell_key((r, 0)).row_key.value
-            except Exception:  # noqa: BLE001
+            except Exception:
                 continue
             if bynum.get(key, {}).get("_chain", " ") in ("┌", " "):
                 starts.append(r)
@@ -5057,7 +5106,7 @@ class ChangeTable(DataTable):
         self.move_cursor(row=min(self.cursor_row + 25, self.row_count - 1))
         # if we hit the load-more row, fetch the next page automatically
         if self.more and self.cursor_row == self.row_count - 1:
-            self.app.trigger_load_more(self.app._vid())
+            self.gmine.trigger_load_more(self.gmine._vid())
 
 
 class DiffView(ScrollView):
@@ -5067,7 +5116,7 @@ class DiffView(ScrollView):
 
     can_focus = True
 
-    def __init__(self, **kw):
+    def __init__(self, **kw: object) -> None:
         super().__init__(**kw)
         self._lines: list = [Text("")]
         self._marked = None  # marked row index (into _lines), or None
@@ -5078,18 +5127,18 @@ class DiffView(ScrollView):
         self.virtual_size = Size(w, len(self._lines))
         self.refresh()
 
-    def set_marked(self, row, scroll: bool = True) -> None:
+    def set_marked(self, row: int | None, scroll: bool = True) -> None:
         self._marked = row
         self.refresh()
         if scroll and row is not None:
             self.scroll_to(y=max(0, row - self.size.height // 2), animate=False)
 
     # -- text selection (click-drag to select/copy; render_line widgets must opt in) --
-    def get_selection(self, selection):
+    def get_selection(self, selection: Selection) -> tuple[str, str] | None:
         text = "\n".join(t.plain for t in self._lines)
         return selection.extract(text), "\n"
 
-    def selection_updated(self, selection) -> None:
+    def selection_updated(self, selection: Selection | None) -> None:
         self.refresh()  # repaint the highlight while dragging
 
     def render_line(self, y: int) -> Strip:
@@ -5149,7 +5198,7 @@ class SelectableStatic(Static):
         # drag can start a selection (a Group renderable doesn't get these otherwise)
         return strip.apply_offsets(0, y)
 
-    def get_selection(self, selection):
+    def get_selection(self, selection: Selection) -> tuple[str, str] | None:
         try:
             renderable = self.render()
             renderable = getattr(renderable, "_renderable", renderable)  # unwrap RichVisual
@@ -5157,35 +5206,35 @@ class SelectableStatic(Static):
             lines = self.app.console.render_lines(
                 renderable, self.app.console.options.update_width(width), pad=False
             )
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None
         text = "\n".join("".join(seg.text for seg in line) for line in lines)
         return selection.extract(text), "\n"
 
 
-def screen_safe(fn):
+def screen_safe[F: Callable[..., object]](fn: F) -> F:
     """No-op a screen callback that a worker, timer or post-refresh hook reached after
     the screen was dismissed: its widgets are gone, so every query_one raises NoMatches.
     Thread workers can't be cancelled mid-flight, so the callback can only be absorbed."""
     if inspect.iscoroutinefunction(fn):
 
         @functools.wraps(fn)
-        async def awrap(*a, **kw):
+        async def awrap(*a: object, **kw: object) -> object:
             try:
-                return await fn(*a, **kw)
+                return await cast("Callable[..., Awaitable[object]]", fn)(*a, **kw)
             except NoMatches:
                 return None
 
-        return awrap
+        return cast("F", awrap)
 
     @functools.wraps(fn)
-    def wrap(*a, **kw):
+    def wrap(*a: object, **kw: object) -> object:
         try:
             return fn(*a, **kw)
         except NoMatches:
             return None
 
-    return wrap
+    return cast("F", wrap)
 
 
 class Splitter(Static):
@@ -5220,7 +5269,7 @@ class Splitter(Static):
         pct: bool = False,
         apply: str = "",
         id: str | None = None,
-    ):
+    ) -> None:
         super().__init__(id=id)
         self.target = target  # selector of the pane this handle measures
         self.apply = apply or target  # ...and of every pane the new width is written to
@@ -5232,17 +5281,17 @@ class Splitter(Static):
     def render_line(self, y: int) -> Strip:
         return Strip([Segment(self.GLYPH, self.rich_style)])
 
-    def _pane(self):
+    def _pane(self) -> Widget | None:
         try:
             return self.screen.query_one(self.target)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None
 
     def on_mount(self) -> None:
         if self.key in LAYOUT:
             self._write(LAYOUT[self.key])
 
-    def _write(self, val) -> None:
+    def _write(self, val: str) -> None:
         width = f"{val}%" if self.pct else int(val)
         for pane in self.screen.query(self.apply):
             pane.styles.width = width
@@ -5288,7 +5337,8 @@ class Splitter(Static):
         pane = self._pane()
         if pane is None:
             return
-        row = (pane.parent.size.width if pane.parent else 0) or self.screen.size.width
+        parent = pane.parent
+        row = (parent.size.width if isinstance(parent, Widget) else 0) or self.screen.size.width
         cells = max(self.MIN_W, min(cells, max(self.MIN_W, row - self.KEEP)))
         val = max(10, min(80, round(cells * 100 / max(1, row)))) if self.pct else cells
         self._write(val)
@@ -5296,7 +5346,7 @@ class Splitter(Static):
             LAYOUT[self.key] = val
 
 
-class DiffScreen(ModalScreen):
+class DiffScreen(InGmine, ModalScreen):
     CSS = f"""
     DiffScreen #difftitle {{ height: 1; padding: 0 1; background: $panel; color: $text; }}
     DiffScreen #files {{ width: {UI_FILES_W}; }}
@@ -5338,7 +5388,7 @@ class DiffScreen(ModalScreen):
         ],
     )
 
-    def __init__(self, change: dict):
+    def __init__(self, change: dict) -> None:
         super().__init__()
         self.change = change
         self.num = change["number"]
@@ -5403,8 +5453,8 @@ class DiffScreen(ModalScreen):
         self.cur_file = self.files[idx]
         # decouple navigation from rendering: arrowing the file list is instant;
         # the diff/comments render only once the cursor settles (big files won't block)
-        if getattr(self, "_diff_timer", None) is not None:
-            self._diff_timer.stop()
+        if (timer := getattr(self, "_diff_timer", None)) is not None:
+            timer.stop()
         self.query_one("#diffwrap", DiffView).set_lines([Text("  loading…", style="dim")])
         self._diff_timer = self.set_timer(0.1, self._render_current_file)
 
@@ -5433,13 +5483,13 @@ class DiffScreen(ModalScreen):
             )
         self.query_one("#difftitle", Static).update(title)
 
-    def _set_compare(self, base, target: int) -> None:
+    def _set_compare(self, base: int | None, target: int) -> None:
         self.base = base
         self.target = target
         self._update_title()
         self.load_files()  # file set + diffs depend on the (base, target) pair
 
-    def note_change(self, ch: dict) -> None:
+    def note_change(self, ch: dict) -> bool:
         """Take fresh data for the change this diff shows, and say so if it moved on.
 
         The screen snapshots the patchset count at open time, and the periodic reload is
@@ -5474,7 +5524,7 @@ class DiffScreen(ModalScreen):
             return
         try:
             rows = await gerrit_query(f"change:{self.num}")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.notify(f"re-check failed: {e}", severity="error")
             return
         ch = next((r for r in rows if r.get("number") == self.num), None)
@@ -5499,13 +5549,13 @@ class DiffScreen(ModalScreen):
         targets = [
             (f"PS{i}{'  (latest)' if i == self.ps else ''}", i) for i in range(self.ps, 0, -1)
         ]
-        self.app.push_screen(PickScreen("Compare — TARGET patchset:", targets), self._pick_base)
+        self.gmine.push_screen(PickScreen("Compare — TARGET patchset:", targets), self._pick_base)
 
-    def _pick_base(self, target) -> None:
+    def _pick_base(self, target: int) -> None:
         if not target:
             return
         bases = [("parent", "PARENT")] + [(f"PS{i}", i) for i in range(target - 1, 0, -1)]
-        self.app.push_screen(
+        self.gmine.push_screen(
             PickScreen(f"Base to diff PS{target} against:", bases),
             lambda b: (
                 self._set_compare(None if b == "PARENT" else b, target) if b is not None else None
@@ -5522,10 +5572,10 @@ class DiffScreen(ModalScreen):
                 paths = [f["file"] for f in changed_files(self.change)]
             else:
                 paths = await rest_file_list(self.num, self.target, self.base)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.notify(f"files: {e}", severity="error")
             return
-        await self._set_files(["/COMMIT_MSG"] + paths)
+        await self._set_files(["/COMMIT_MSG", *paths])
 
     @screen_safe
     async def _set_files(self, files: list) -> None:
@@ -5538,7 +5588,7 @@ class DiffScreen(ModalScreen):
         lv.index = 0  # fires show_diff -> render for the new (base, target)
 
     @screen_safe
-    def _set_diff_lines(self, lines) -> None:
+    def _set_diff_lines(self, lines: list[Text]) -> None:
         self.query_one("#diffwrap", DiffView).set_lines(lines)
 
     @work(exclusive=True, group="render_diff")
@@ -5558,7 +5608,7 @@ class DiffScreen(ModalScreen):
             return
         try:
             entries = await file_diff(self.change["number"], self.target, path, self.base)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self._diff_lines = []
             self._rendered = []
             self._set_diff_lines([Text(f"error: {e}", style="red")])
@@ -5583,7 +5633,7 @@ class DiffScreen(ModalScreen):
             self._hl_cache[hk] = (old_hl, new_hl)
         self._old_hl, self._new_hl = old_hl, new_hl
         hlmap = {}
-        for ln_t, ref in zip(lines, refs):
+        for ln_t, ref in zip(lines, refs, strict=True):
             if ref is not None:
                 side, no = ref
                 hlmap[id(ln_t)] = (old_hl if side == "old" else new_hl).get(no)
@@ -5627,7 +5677,7 @@ class DiffScreen(ModalScreen):
         # assemble is the expensive part and would otherwise run on every repaint
         if self._sxs:
             try:
-                width = (lambda: self.query_one("#diffwrap", DiffView).size.width)()
+                width = self.query_one("#diffwrap", DiffView).size.width
             except NoMatches:
                 return  # screen dismissed mid-render
 
@@ -5670,19 +5720,19 @@ class DiffScreen(ModalScreen):
         else:
             try:
                 self.query_one("#diffwrap", DiffView).scroll_to(y=max(0, row - 3), animate=False)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         self.notify(f"hunk {self._hunk_i + 1}/{len(self._hunks)}", timeout=1.5)
 
     def action_find(self) -> None:
-        self.app.push_screen(
+        self.gmine.push_screen(
             InputScreen("Find in diff (empty = next match):", value=self._find_q),
-            lambda q: self._do_find(q),
+            self._do_find,
         )
 
-    def _do_find(self, q) -> None:
+    def _do_find(self, q: str | None) -> None:
         new = bool(q and q.strip() != self._find_q)
-        q = (q if q else self._find_q).strip()
+        q = (q or self._find_q).strip()
         if not q:
             return
         self._find_q = q
@@ -5706,7 +5756,7 @@ class DiffScreen(ModalScreen):
         self._goto_hunk(getattr(self, "_hunk_i", 0) - 1)
 
     @staticmethod
-    def _diff_line_num(kind: str, text: str):
+    def _diff_line_num(kind: str, text: str) -> int | None:
         if kind in ("add", "ctx"):
             mn = re.match(r"[ +](\d+) ", text)  # new-file line number is the leading int
             if mn:
@@ -5714,7 +5764,7 @@ class DiffScreen(ModalScreen):
         return None
 
     @staticmethod
-    def _emphasize_words(line, del_text: str, add_text: str, bg: str, which: int) -> None:
+    def _emphasize_words(line: Text, del_text: str, add_text: str, bg: str, which: int) -> None:
         """Brighten the chars that differ between a del/add pair (word-level diff).
         line is the assembled (gutter+code) Text; del/add_text are the raw entry codes."""
         if line is None:
@@ -5736,7 +5786,7 @@ class DiffScreen(ModalScreen):
             return
         header = Text(f"── {self.cur_file} ──", style="bold")
         dv = self.query_one("#diffwrap", DiffView)
-        dv.set_lines([header, Text("")] + list(self._rows))
+        dv.set_lines([header, Text(""), *list(self._rows)])
         # if a comment thread is selected (it may have rendered before this diff did),
         # mark its line rather than the file's first line
         th = self._cur_thread()
@@ -5772,7 +5822,7 @@ class DiffScreen(ModalScreen):
             return  # a newer file was selected meanwhile
         try:
             dv = self.query_one("#diffwrap", DiffView)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return
         row = self._line_rows.get(self._marked_line) if self._marked_line is not None else None
         dv.set_marked(row)
@@ -5794,7 +5844,7 @@ class DiffScreen(ModalScreen):
     async def load_comments(self) -> None:
         try:
             threads = build_threads(await fetch_comments(self.num))
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.notify(f"comments: {e}", severity="error")
             return
         self._set_threads(threads)
@@ -5803,7 +5853,7 @@ class DiffScreen(ModalScreen):
                 self.reviewed = set(
                     await rest(f"changes/{self.num}/revisions/{self.target}/files/?reviewed")
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         if threads.get(PATCHSET_LEVEL) and PATCHSET_LEVEL not in self.files:
             self._add_patchset_entry()
@@ -5847,7 +5897,7 @@ class DiffScreen(ModalScreen):
                 lbl.append("✎ " if drafted else "  ", style="bold magenta")
                 lbl.append(name, style="dim" if f in self.reviewed else "white")
                 items[i].query_one(Label).update(lbl)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
     def action_edit_comment(self) -> None:
@@ -5859,7 +5909,7 @@ class DiffScreen(ModalScreen):
         if draft is None:  # published comments can't be edited in Gerrit
             self.notify("only your unpublished drafts (✎) can be edited", severity="warning")
             return
-        self.app.push_screen(
+        self.gmine.push_screen(
             CommentScreen(
                 "Edit draft:",
                 value=draft.get("message", ""),
@@ -5869,7 +5919,7 @@ class DiffScreen(ModalScreen):
         )
 
     @work
-    async def update_draft(self, draft: dict, msg: str, unresolved: bool = None) -> None:
+    async def update_draft(self, draft: dict, msg: str, unresolved: bool | None = None) -> None:
         if unresolved is None:
             unresolved = draft.get("unresolved", False)
         try:
@@ -5886,7 +5936,7 @@ class DiffScreen(ModalScreen):
                 if draft.get("in_reply_to"):
                     body["in_reply_to"] = draft["in_reply_to"]
                 await rest_put(f"changes/{self.num}/revisions/{ps}/drafts/{draft['id']}", body)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.notify(f"edit failed: {e}", severity="error")
             return
         self.notify("draft updated · press p to publish")
@@ -5901,7 +5951,7 @@ class DiffScreen(ModalScreen):
         diff and hands the outcome out through dismiss(): the refresh the caller already
         owes on close then covers it, where calling after_vote() here would spend a
         second one. A cancelled or failed vote leaves the diff exactly where it was."""
-        self.app.push_screen(VoteScreen(self.change), lambda ok: self.dismiss(ok) if ok else None)
+        self.gmine.push_screen(VoteScreen(self.change), lambda ok: self.dismiss(ok) if ok else None)
 
     def action_toggle_reviewed(self) -> None:
         f = self.cur_file
@@ -5926,7 +5976,7 @@ class DiffScreen(ModalScreen):
                 await rest_delete(
                     f"changes/{self.num}/revisions/{self.target}/files/{enc}/reviewed"
                 )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.notify(f"reviewed flag: {e}", severity="error")
 
     def action_toggle_expand_comments(self) -> None:
@@ -5938,7 +5988,7 @@ class DiffScreen(ModalScreen):
         self._comment_cache.clear()
         try:
             self._restore_comment_idx = self.query_one("#comments", ListView).index or 0
-        except Exception:  # noqa: BLE001
+        except Exception:
             self._restore_comment_idx = 0
         self.render_comments()
         self.notify(
@@ -6020,7 +6070,7 @@ class DiffScreen(ModalScreen):
 
         self.set_timer(0.05, sel)
 
-    def _render_thread(self, th: list):
+    def _render_thread(self, th: list) -> Group | Panel:
         unresolved = thread_unresolved(th)
         ln = th[0].get("line")
         loc = f"L{ln}" if ln else "patchset"  # patchset-level comments have no line
@@ -6097,7 +6147,7 @@ class DiffScreen(ModalScreen):
             return
         last = th[-1]
         author = last.get("author", {}).get("name", "thread")
-        self.app.push_screen(
+        self.gmine.push_screen(
             CommentScreen(f"Reply to {author}:", unresolved=thread_unresolved(th)),
             lambda r: self.apply_draft(th[0].get("line"), last["id"], r[0], r[1]) if r else None,
         )
@@ -6108,7 +6158,7 @@ class DiffScreen(ModalScreen):
         keyboard cursor."""
         try:
             dv = self.query_one("#diffwrap", DiffView)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None
         selr = self.selections.get(dv)
         if selr is None or selr.start is None or selr.end is None:
@@ -6127,7 +6177,7 @@ class DiffScreen(ModalScreen):
                 "no line to comment on — focus the diff (Tab) and use ↑/↓", severity="warning"
             )
             return
-        self.app.push_screen(
+        self.gmine.push_screen(
             CommentScreen(f"New comment on line {line}:", unresolved=True),
             lambda r: self.apply_draft(line, None, r[0], r[1]) if r else None,
         )
@@ -6163,7 +6213,7 @@ class DiffScreen(ModalScreen):
             return
         line = new_lines[0]
         body = f"```suggestion\n{code}\n```\n"
-        self.app.push_screen(
+        self.gmine.push_screen(
             CommentScreen(
                 f"Suggestion on line {line} (edit the code, then send):",
                 value=body,
@@ -6190,7 +6240,7 @@ class DiffScreen(ModalScreen):
         if not n:
             self.notify("no unresolved comments")
             return
-        self.app.push_screen(
+        self.gmine.push_screen(
             ConfirmScreen(
                 f"Mark all {n} unresolved thread(s) resolved? "
                 "(creates draft 'Done' replies — press p to publish)"
@@ -6232,7 +6282,7 @@ class DiffScreen(ModalScreen):
                             body["line"] = line
                         await rest_put(f"changes/{self.num}/revisions/current/drafts", body)
                     done += 1
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.notify(f"resolve-all failed: {e}", severity="error")
             return
         self.notify(f"marked {done} thread(s) resolved (draft) · press p to publish")
@@ -6242,7 +6292,9 @@ class DiffScreen(ModalScreen):
         self._mark_commented_files()
 
     @work
-    async def apply_draft(self, line, in_reply_to: str, message: str, unresolved: bool) -> None:
+    async def apply_draft(
+        self, line: int | None, in_reply_to: str, message: str, unresolved: bool
+    ) -> None:
         try:
             if FAKE:
                 _FAKE_COMMENTS.setdefault(self.cur_file, []).append(
@@ -6264,7 +6316,7 @@ class DiffScreen(ModalScreen):
                 if line is not None:
                     body["line"] = line
                 await rest_put(f"changes/{self.num}/revisions/current/drafts", body)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.notify(f"draft failed: {e}", severity="error")
             return
         self.notify("draft saved · press p to publish")
@@ -6285,11 +6337,11 @@ class DiffScreen(ModalScreen):
                     f"changes/{self.num}/revisions/current/review",
                     {"drafts": "PUBLISH_ALL_REVISIONS"},
                 )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.notify(f"publish failed: {e}", severity="error")
             return
         self.notify("drafts published ✓")
-        self.app._auto_snooze_commented([self.num])
+        self.gmine._auto_snooze_commented([self.num])
         NET.drafts.invalidate()
         self._set_threads(build_threads(await fetch_comments(self.num)))
         self.render_comments()
@@ -6302,7 +6354,7 @@ class DiffScreen(ModalScreen):
         if not n:
             self.notify("no drafts to withdraw")
             return
-        self.app.push_screen(
+        self.gmine.push_screen(
             ConfirmScreen(
                 f"Withdraw (delete) all {n} unpublished draft(s)? This cannot be undone."
             ),
@@ -6318,11 +6370,11 @@ class DiffScreen(ModalScreen):
                         c for c in _FAKE_COMMENTS[path] if not c.get("is_draft")
                     ]
             else:
-                for path, items in (await rest(f"changes/{self.num}/drafts")).items():
+                for items in (await rest(f"changes/{self.num}/drafts")).values():
                     for c in items:
                         ps = c.get("patch_set", self.ps)
                         await rest_delete(f"changes/{self.num}/revisions/{ps}/drafts/{c['id']}")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.notify(f"withdraw failed: {e}", severity="error")
             return
         self.notify("all drafts withdrawn")
@@ -6348,7 +6400,7 @@ class DiffScreen(ModalScreen):
         opts = copy_options(self.change)
         if self.cur_file and self.cur_file != "/COMMIT_MSG":
             opts.insert(0, ("File path", self.cur_file))
-        self.app.push_screen(CopyScreen(opts), lambda v: self.app._do_copy(v) if v else None)
+        self.gmine.push_screen(CopyScreen(opts), lambda v: self.gmine._do_copy(v) if v else None)
 
     def action_open_file_web(self) -> None:
         """g — open the current file in the Gerrit web UI, at the selected line."""
@@ -6360,7 +6412,7 @@ class DiffScreen(ModalScreen):
     def _focus_diff(self) -> None:
         try:
             self.query_one("#diffwrap", DiffView).focus()
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
     @on(ListView.Selected, "#comments")
@@ -6390,7 +6442,7 @@ def vote_desc(labels: dict) -> str:
     """One-line description of a labels dict — 'CR +2 MCV +1', abbreviated exactly like
     the list's vote columns. Used as the bulk [v]ote action's description."""
 
-    def fmt(v):
+    def fmt(v: int) -> str:
         return "0" if v == 0 else f"{v:+d}"
 
     return " ".join(f"{_LABEL_ABBR.get(k, k)} {fmt(v)}" for k, v in labels.items())
@@ -6443,7 +6495,7 @@ def with_local_gated_submit(change: dict, me: str) -> dict:
         "reviewer": {"username": me} if me else {},
         "message": f"Patch Set {cur}:\n\n{GATED_SUBMIT_COMMENT}",
     }
-    return {**change, "comments": list(change.get("comments") or []) + [cmt]}
+    return {**change, "comments": [*list(change.get("comments") or []), cmt]}
 
 
 def with_local_merged(change: dict) -> dict:
@@ -6454,7 +6506,7 @@ def with_local_merged(change: dict) -> dict:
     return {**change, "status": "MERGED"}
 
 
-class VoteScreen(ModalScreen):
+class VoteScreen(InGmine, ModalScreen):
     """Set Code-Review / Owner (Ignore-Ownership) / MCV (Medium-Chain-Verified) votes,
     or submit the change.
 
@@ -6483,7 +6535,7 @@ class VoteScreen(ModalScreen):
         ],
     )
 
-    def __init__(self, change: dict, nums: list[int] | None = None):
+    def __init__(self, change: dict, nums: list[int] | None = None) -> None:
         super().__init__()
         self.change = change
         # every change the vote lands on; `change` is only the one whose subject/labels
@@ -6598,17 +6650,15 @@ class VoteScreen(ModalScreen):
         ids = self.ROWS[self._row_sel]
         cur_val = getattr(self, attr)
         cur_idx = next((i for i, b in enumerate(ids) if sel[b][0] == cur_val), zero_idx)
-        if cur_val is None:  # first arrow press lands on 0
-            new_idx = cur_idx
-        else:
-            new_idx = max(0, min(len(ids) - 1, cur_idx + delta))
+        # the first arrow press lands on 0
+        new_idx = cur_idx if cur_val is None else max(0, min(len(ids) - 1, cur_idx + delta))
         bid = ids[new_idx]
         setattr(self, attr, sel[bid][0])
         self._mark(sel, bid)
         self._refresh_sel()
 
     def _refresh_sel(self) -> None:
-        def fmt(v):
+        def fmt(v: int) -> str:
             return "—" if v is None else ("0" if v == 0 else f"{v:+d}")
 
         parts = [f"CR {fmt(self.cr)}"]
@@ -6664,51 +6714,51 @@ class VoteScreen(ModalScreen):
     @work
     async def cast(self, labels: dict) -> None:
         if FAKE:
-            self.app.notify(f"(fake) {labels}")
+            self.gmine.notify(f"(fake) {labels}")
             self.dismiss(True)
             return
         try:
             await rest_post(
                 f"changes/{self.change['number']}/revisions/current/review", {"labels": labels}
             )
-            self.app.notify(f"voted {labels} on #{self.change['number']}")
+            self.gmine.notify(f"voted {labels} on #{self.change['number']}")
             # paint the vote before dismissing: after_vote's refresh fires ~1s from here
             # and the index is usually still behind it
-            self.app.paint_local_votes([self.change["number"]], labels)
+            self.gmine.paint_local_votes([self.change["number"]], labels)
             self.dismiss(True)
-        except Exception as e:  # noqa: BLE001
-            self.app.notify(f"vote failed: {e}", severity="error")
+        except Exception as e:
+            self.gmine.notify(f"vote failed: {e}", severity="error")
             self.dismiss(False)
 
     @work
     async def do_submit(self) -> None:
         if FAKE:
-            self.app.notify("(fake) submit")
+            self.gmine.notify("(fake) submit")
             self.dismiss(SUBMITTED)
             return
         try:
             await rest_post(f"changes/{self.change['number']}/submit", {})
-            self.app.notify(f"submitted #{self.change['number']}")
+            self.gmine.notify(f"submitted #{self.change['number']}")
             # SUBMITTED (truthy, like the vote path's True) tells the caller to refresh
             # the whole ancestor chain — a submit lands the parents too
             self.dismiss(SUBMITTED)
-        except Exception as e:  # noqa: BLE001
-            self.app.notify(f"submit failed: {e}", severity="error")
+        except Exception as e:
+            self.gmine.notify(f"submit failed: {e}", severity="error")
             self.dismiss(False)
 
 
 class ReviewerSuggester(Suggester):
     """Autocomplete reviewer usernames/emails via Gerrit suggest_reviewers."""
 
-    def __init__(self, num: int):
+    def __init__(self, num: int) -> None:
         super().__init__(use_cache=True, case_sensitive=False)
         self.num = num
 
-    async def get_suggestion(self, value: str):
+    async def get_suggestion(self, value: str) -> str | None:
         if len(value) < 2:
             return None
 
-        async def query():
+        async def query() -> str | None:
             try:
                 data = await rest(
                     f"changes/{self.num}/suggest_reviewers?q={urllib.parse.quote(value)}&n=8"
@@ -6725,11 +6775,11 @@ class ReviewerSuggester(Suggester):
         return await query()
 
 
-async def account_complete(part: str):
+async def account_complete(part: str) -> str | None:
     """Resolve a name/username prefix to the account's email (or username)."""
     try:
         data = await rest(f"accounts/?q={urllib.parse.quote(part)}&n=8&o=DETAILS")
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     low = part.lower()
     for a in data:  # prefer an email that prefix-matches (ghost text)
@@ -6745,10 +6795,10 @@ async def account_complete(part: str):
 class MentionSuggester(Suggester):
     """Autocomplete '@<partial>' to '@<email>' in comments (Gerrit mention -> notifies)."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(use_cache=True, case_sensitive=False)
 
-    async def get_suggestion(self, value: str):
+    async def get_suggestion(self, value: str) -> str | None:
         at = value.rfind("@")
         if at == -1:
             return None
@@ -6782,7 +6832,7 @@ class CommentScreen(ModalScreen):
 
     def __init__(
         self, prompt: str, value: str = "", unresolved: bool = True, resolvable: bool = True
-    ):
+    ) -> None:
         super().__init__()
         self.prompt = prompt
         self.value = value
@@ -6832,7 +6882,7 @@ class CommentScreen(ModalScreen):
         row, col = ta.cursor_location
         try:
             line = ta.document.get_line(row)[:col]
-        except Exception:  # noqa: BLE001
+        except Exception:
             return
         mt = re.search(r"@([\w.-]{2,})$", str(line))
         if not mt:
@@ -6896,10 +6946,10 @@ class QuerySuggester(Suggester):
     }
     SELF_OPS = ("owner:", "reviewer:", "cc:", "assignee:", "-owner:", "-reviewer:", "-cc:")
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(use_cache=True, case_sensitive=False)
 
-    async def get_suggestion(self, value: str):
+    async def get_suggestion(self, value: str) -> str | None:
         if not value or value.endswith(" "):
             return None
         head, _, tok = value.rpartition(" ")
@@ -6925,11 +6975,11 @@ class QuerySuggester(Suggester):
                 return prefix + op
         return None
 
-    async def _account(self, part: str):
+    async def _account(self, part: str) -> str | None:
         if len(part) < 2:
             return None
 
-        async def q():
+        async def q() -> str | None:
             try:
                 data = await rest(f"accounts/?q={urllib.parse.quote(part)}&n=8&o=DETAILS")
             except Exception:
@@ -6955,7 +7005,9 @@ class InputScreen(ModalScreen):
     """
     BINDINGS = [Binding("escape", "dismiss", "Cancel")]
 
-    def __init__(self, prompt: str, suggester=None, hint: str = "", value: str = ""):
+    def __init__(
+        self, prompt: str, suggester: Suggester | None = None, hint: str = "", value: str = ""
+    ) -> None:
         super().__init__()
         self.prompt = prompt
         self.suggester = suggester
@@ -6987,7 +7039,7 @@ class InputScreen(ModalScreen):
         self.dismiss(event.value.strip() or None)
 
 
-class LoadingScreen(ModalScreen):
+class LoadingScreen(InGmine, ModalScreen):
     """Blocking overlay with a spinner while a search runs (Esc to bail)."""
 
     CSS = """
@@ -6998,7 +7050,7 @@ class LoadingScreen(ModalScreen):
     """
     BINDINGS = [Binding("escape", "dismiss", "Cancel")]
 
-    def __init__(self, label: str = "Searching…"):
+    def __init__(self, label: str = "Searching…") -> None:
         super().__init__()
         self._label = label
 
@@ -7009,7 +7061,7 @@ class LoadingScreen(ModalScreen):
 
     def on_unmount(self) -> None:  # Esc or programmatic close -> drop the ref
         if getattr(self.app, "_search_modal", None) is self:
-            self.app._search_modal = None
+            self.gmine._search_modal = None
 
 
 class ConfirmScreen(ModalScreen):
@@ -7023,7 +7075,7 @@ class ConfirmScreen(ModalScreen):
     """
     BINDINGS = [Binding("escape", "dismiss", "Cancel"), Binding("y", "yes", "Yes")]
 
-    def __init__(self, prompt: str):
+    def __init__(self, prompt: str) -> None:
         super().__init__()
         self.prompt = prompt
 
@@ -7085,7 +7137,7 @@ class ChoiceScreen(ModalScreen):
         Binding("tab", "next", "Next", show=False),
     ]
 
-    def __init__(self, prompt: str, choices: list[tuple[str, str]]):
+    def __init__(self, prompt: str, choices: list[tuple[str, str]]) -> None:
         super().__init__()
         self.prompt = prompt
         self.choices = choices
@@ -7135,7 +7187,7 @@ class ChoiceScreen(ModalScreen):
     def action_prev(self) -> None:
         self._focus(self._index() - 1)
 
-    def action_dismiss(self, result=None) -> None:  # type: ignore[override]
+    def action_dismiss(self, result: object = None) -> None:  # type: ignore[override]
         # Escape is harmless, but it still throws the question away — inside the arm
         # window that would be a stray key silently skipping a ticket, so it waits too.
         if self._armed:
@@ -7250,7 +7302,7 @@ class SearchPromptScreen(ModalScreen):
     """
     BINDINGS = [Binding("escape", "dismiss", "Cancel")]
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.history = load_search_history()
 
@@ -7310,7 +7362,7 @@ class CISelectScreen(ModalScreen):
     """
     BINDINGS = [Binding("escape", "dismiss", "Cancel")]
 
-    def __init__(self, jobs: list):
+    def __init__(self, jobs: list) -> None:
         super().__init__()
         self.jobs = jobs
         self._shown = list(jobs)
@@ -7359,7 +7411,7 @@ class CISelectScreen(ModalScreen):
             event.stop()
 
 
-class CheckoutScreen(ModalScreen):
+class CheckoutScreen(InGmine, ModalScreen):
     """Gerrit download/checkout commands; Enter or click an entry to copy it."""
 
     AUTO_FOCUS = "#cmds"
@@ -7373,7 +7425,7 @@ class CheckoutScreen(ModalScreen):
     """
     BINDINGS = [Binding("escape", "dismiss", "Close")]
 
-    def __init__(self, num: int, subject: str, commands: list):
+    def __init__(self, num: int, subject: str, commands: list) -> None:
         super().__init__()
         self.num = num
         self.subject = subject
@@ -7399,12 +7451,12 @@ class CheckoutScreen(ModalScreen):
         idx = self.query_one("#cmds", ListView).index
         if idx is not None and idx < len(self.commands):
             label, cmd = self.commands[idx]
-            self.app.to_clipboard(cmd)
-            self.app.notify(f"copied {label} command to clipboard")
+            self.gmine.to_clipboard(cmd)
+            self.gmine.notify(f"copied {label} command to clipboard")
             self.dismiss()
 
 
-class ReviewerAttentionScreen(ModalScreen):
+class ReviewerAttentionScreen(InGmine, ModalScreen):
     """Toggle a reviewer in/out of the change's attention set; Enter on a name flips it."""
 
     AUTO_FOCUS = "#revs"
@@ -7416,7 +7468,7 @@ class ReviewerAttentionScreen(ModalScreen):
     """
     BINDINGS = [Binding("escape", "dismiss", "Close")]
 
-    def __init__(self, nums: list, reviewers: list):
+    def __init__(self, nums: list, reviewers: list) -> None:
         super().__init__()
         self.nums = nums
         # each reviewer: [user, display, in_attention_any, [nums-that-have-them]]
@@ -7445,9 +7497,9 @@ class ReviewerAttentionScreen(ModalScreen):
             return
         r = self.reviewers[idx]
         r[2] = not r[2]
-        self.app._set_reviewer_attention(r[3], r[0], r[2])  # only changes that have them
+        self.gmine._set_reviewer_attention(r[3], r[0], r[2])  # only changes that have them
         list(lv.query(ListItem))[idx].query_one(Static).update(self._fmt(r))
-        self.app.notify(
+        self.gmine.notify(
             f"{'added' if r[2] else 'removed'} {r[1] or r[0]} "
             f"{'to' if r[2] else 'from'} attention on {len(r[3])} change(s)"
         )
@@ -7470,7 +7522,7 @@ class EditMessageScreen(ModalScreen):
         ],
     )
 
-    def __init__(self, change: dict):
+    def __init__(self, change: dict) -> None:
         super().__init__()
         self.change = change
 
@@ -7506,7 +7558,7 @@ class EditMessageScreen(ModalScreen):
             await rest_put(f"changes/{self.change['number']}/message", {"message": msg})
             self.app.notify(f"commit message updated on #{self.change['number']} (new PS)")
             self.dismiss(True)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.app.notify(f"edit failed: {e}", severity="error")
 
 
@@ -7586,7 +7638,7 @@ _VOTE_RE = re.compile(
 )
 
 
-class EventLogScreen(ModalScreen):
+class EventLogScreen(InGmine, ModalScreen):
     """What gmine has told you, and what it is still watching for — one editable list.
 
     Watched changes (⏰) come first, then the history of everything that fired, newest
@@ -7680,7 +7732,7 @@ class EventLogScreen(ModalScreen):
         row.append(ell(body, 50), style="dim")
         return row
 
-    def _current(self):
+    def _current(self) -> tuple | None:
         rows = self.rows()
         if not rows:
             return None
@@ -7697,15 +7749,15 @@ class EventLogScreen(ModalScreen):
         if rows and keep is not None:
             lst.index = min(keep, len(rows) - 1)
         try:
-            self.app._reapply_current()  # drop the ⏰ / ▌ from the rows behind this
-        except Exception:  # noqa: BLE001 — app not mounted (probe/test)
+            self.gmine._reapply_current()  # drop the ⏰ / ▌ from the rows behind this
+        except Exception:
             pass
 
     def on_mount(self) -> None:
         if ack_alerts():  # reading the list acknowledges what is in it
             try:
-                self.app._reapply_current()
-            except Exception:  # noqa: BLE001
+                self.gmine._reapply_current()
+            except Exception:
                 pass
 
     def action_delete(self) -> None:
@@ -7745,8 +7797,8 @@ class EventLogScreen(ModalScreen):
 
     def _notify(self, msg: str) -> None:
         try:
-            self.app.notify(msg)
-        except Exception:  # noqa: BLE001 — app not mounted (probe/test)
+            self.gmine.notify(msg)
+        except Exception:
             pass
 
 
@@ -7766,7 +7818,7 @@ class HistoryScreen(ModalScreen):
         ],
     )
 
-    def __init__(self, change: dict, threads: dict | None = None):
+    def __init__(self, change: dict, threads: dict | None = None) -> None:
         super().__init__()
         self.change = change
         # {path: [thread]} of real review comments, or None until loaded. The ssh query
@@ -7803,12 +7855,12 @@ class HistoryScreen(ModalScreen):
         try:
             drafts = FAKE or num in await NET.changes_with_drafts()
             threads = build_threads(await fetch_comments(num, drafts))
-        except Exception:  # noqa: BLE001 — offline: show the messages we already have
+        except Exception:
             threads = {}
         self.threads = threads
         try:
             self._render_log()
-        except Exception:  # noqa: BLE001 — screen dismissed while the fetch was in flight
+        except Exception:
             pass
 
     def action_toggle_jenkins(self) -> None:
@@ -7911,10 +7963,10 @@ class HistoryScreen(ModalScreen):
             parts = [Text("no messages", style="dim")]
         return Group(*parts)
 
-    def _render_inline(self, kind: str, ps: int, payload, ts: int):
+    def _render_inline(self, kind: str, ps: int, payload: dict | tuple, ts: int) -> Group:
         """One file-line review comment, with the code location the ssh query drops."""
         if kind == "ssh_comment":  # REST unavailable: whatever the ssh query gave us
-            cm = payload
+            cm = cast("dict", payload)
             loc = cm.get("file", "?")
             line = cm.get("line")
             who = (cm.get("reviewer") or {}).get("name") or (cm.get("reviewer") or {}).get(
@@ -7965,7 +8017,7 @@ class CopyScreen(ModalScreen):
     """
     BINDINGS = [Binding("escape", "dismiss", "Cancel")]
 
-    def __init__(self, options: list):  # list[(label, value)]
+    def __init__(self, options: list) -> None:  # list[(label, value)]
         super().__init__()
         self.options = options
 
@@ -7998,7 +8050,7 @@ class PickScreen(ModalScreen):
     """
     BINDINGS = [Binding("escape", "dismiss", "Cancel")]
 
-    def __init__(self, title: str, options: list):  # options: list[(label, value)]
+    def __init__(self, title: str, options: list) -> None:  # options: list[(label, value)]
         super().__init__()
         self._title = title
         self.options = options
@@ -8145,14 +8197,14 @@ class GmineApp(App):
         ):
             if shutil.which(tool[0]):
                 try:
-                    subprocess.run(tool, input=text.encode(), timeout=5)
+                    subprocess.run(tool, input=text.encode(), timeout=5, check=False)
                     return tool[0]
-                except Exception:  # noqa: BLE001
+                except Exception:
                     pass
         try:
             self.copy_to_clipboard(text)  # OSC 52
             return "terminal"
-        except Exception:  # noqa: BLE001
+        except Exception:
             return ""
 
     def action_copy_selection(self) -> None:
@@ -8236,7 +8288,7 @@ class GmineApp(App):
         log_crash(error)
         super()._handle_exception(error)
 
-    def __init__(self, *args, **kw) -> None:
+    def __init__(self, *args: object, **kw: object) -> None:
         super().__init__(*args, **kw)
         # The notification path's own state. Here rather than in on_mount because the
         # reload runs in a worker: _flush_notifications can be reached before on_mount
@@ -8259,10 +8311,9 @@ class GmineApp(App):
         self._lazy_ts: dict[str, float] = {}  # last lazy-tab reload (focus throttle)
         self._model: dict[str, list] = {}  # latest changes per view (cache source)
         self._offline = False
-        self._unres: dict[str, dict[int, int]] = {}
-        self._detail_threads: dict[
-            int, list
-        ] = {}  # patchset-level threads per change (detail preview)
+        self._unres: dict[str, dict[int, dict]] = {}
+        # threads per change and file (detail preview: the patchset-level ones)
+        self._detail_threads: dict[int, dict[str, list]] = {}
         self._detail_owners: dict[
             int, dict
         ] = {}  # {num: {"ps": n, "owners": [...]}} — code owners per change
@@ -8324,7 +8375,7 @@ class GmineApp(App):
         # branches + any branch your loaded changes target (not the ~100 permanent release locks)
         try:
             bar = self.query_one("#lockbar", Static)
-        except Exception:  # noqa: BLE001 — compose not finished
+        except Exception:
             return
         # only the locked project's branches: another repo's 2.4.0 is not frozen
         shown = {
@@ -8341,7 +8392,7 @@ class GmineApp(App):
             else ""
         )
 
-    def notify(self, message: str, *, markup: bool = False, **kwargs) -> None:
+    def notify(self, message: str, *, markup: bool = False, **kwargs: object) -> None:
         """Notifications are plain text by default (markup=False).
 
         gmine never uses content markup in toasts, and error toasts routinely carry an
@@ -8434,9 +8485,9 @@ class GmineApp(App):
             bits.append(f"⏰{len(WATCHES)}")
         if dnd_label():
             bits.append(dnd_label())
-        flt = self.query("#filter")
-        if flt and flt.first().has_class("on") and flt.first().value:
-            bits.append(f"/{flt.first().value}")
+        flt = self.query("#filter").results(Input)
+        if (box_ := next(flt, None)) and box_.has_class("on") and box_.value:
+            bits.append(f"/{box_.value}")
         if NET_LOG_ON:  # measuring traffic: show the live request rate
             r = net_rates()
             bits.append(f"⇅{r['5m']}/5m ({r['total']})")
@@ -8452,7 +8503,7 @@ class GmineApp(App):
             with open(FOCUS_FILE) as f:
                 n = f.read().strip()
             os.remove(FOCUS_FILE)
-        except Exception:  # noqa: BLE001 — no request pending
+        except Exception:
             return
         if isinstance(self.screen, ModalScreen):
             return
@@ -8461,7 +8512,7 @@ class GmineApp(App):
         elif n.isdigit():
             self._goto_change(n)
 
-    def check_action(self, action: str, parameters: tuple):
+    def check_action(self, action: str, parameters: tuple) -> bool | None:
         # while a modal (input/confirm/vote/diff) is open, let it own the keyboard —
         # except the global force-quit (ctrl+q), which must work everywhere, and open_url:
         # clickable links in a modal (comment URLs, werk/jira refs in the diff) fire
@@ -8587,7 +8638,7 @@ class GmineApp(App):
         try:
             rows = await gerrit_query(q)
             ex = await extras_map(q, conflicts=False)
-        except Exception:  # noqa: BLE001 — keep last-known rows on a hiccup
+        except Exception:
             return {}
         by = {r["number"]: r for r in rows}
         fresh: dict[int, dict] = {}
@@ -8649,7 +8700,7 @@ class GmineApp(App):
         tables = self.query(f"#tbl-{AUTO_SNOOZE_VIEW}")
         if not tables:
             return
-        in_view = {c["number"] for c in tables.first().changes}
+        in_view = {c["number"] for c in tables.first(ChangeTable).changes}
         mine = [c for c in changes if c["number"] in in_view]
         if mine:
             self._auto_snooze_plus2(AUTO_SNOOZE_VIEW, mine)
@@ -8695,8 +8746,8 @@ class GmineApp(App):
     def _apply(
         self,
         vid: str,
-        changes,
-        unres,
+        changes: list[dict],
+        unres: dict[int, dict],
         patch: bool = False,
         old_extras: dict | None = None,
         visible_only: bool = False,
@@ -8757,7 +8808,7 @@ class GmineApp(App):
         tbl.loading = False
         self._tab_label(vid, changes, unres)
 
-    def _tab_label(self, vid: str, changes, unres) -> None:
+    def _tab_label(self, vid: str, changes: list[dict], unres: dict[int, dict]) -> None:
         title = next(t for v, t, *_ in VIEWS if v == vid)
         if vid == "merged":  # show the edition branch in the tab label
             title = f"Merged·{self._merged_branch}"
@@ -8768,7 +8819,7 @@ class GmineApp(App):
         try:
             tbl = self.query_one(f"#tbl-{vid}", ChangeTable)
             revealed = tbl.reveal_snoozed or ChangeTable.show_snoozed
-        except Exception:  # noqa: BLE001
+        except Exception:
             revealed = False
         visible = (
             changes
@@ -8831,7 +8882,9 @@ class GmineApp(App):
         # An empty result means the batch failed -> each view falls back on its own.
         batched = await extras_maps([q for _, q in jobs])
 
-        async def fetch(vid, query):
+        async def fetch(
+            vid: str, query: str
+        ) -> tuple[str, list[dict] | None, dict | None, dict | None, Exception | None]:
             try:
                 changes = await gerrit_query(query)
                 slice_ = batched.get(query)
@@ -8849,14 +8902,14 @@ class GmineApp(App):
                 fresh_exp = await self._refresh_expanded_members(vid)  # re-fetch revealed rows
                 # conflicts probed asynchronously afterwards (don't block the list)
                 return vid, changes, unres, fresh_exp, None
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 return vid, None, None, None, e
 
         collected: dict[str, list] = {}
         if jobs:
             for next_done in asyncio.as_completed([fetch(vid, q) for vid, q in jobs]):
                 vid, changes, unres, fresh_exp, err = await next_done
-                if err is not None:
+                if err is not None or changes is None or unres is None:
                     if not silent:
                         self.notify(f"{vid}: {err}", severity="error")
                     continue
@@ -8886,7 +8939,7 @@ class GmineApp(App):
         if collected:
             self._mark_refreshed()
 
-    def _offer_backport_votes(self, fresh=()) -> None:
+    def _offer_backport_votes(self, fresh: Iterable[dict] = ()) -> None:
         """Ask whether to carry a merged original's review onto its picks.
 
         Main thread. Runs after every reload AND every targeted refresh or local repaint
@@ -8934,7 +8987,7 @@ class GmineApp(App):
             lambda ans, ns=nums: self._do_backport_votes(ns, ans),
         )
 
-    def _do_backport_votes(self, nums: list[int], answer) -> None:
+    def _do_backport_votes(self, nums: list[int], answer: str | None) -> None:
         # answered either way -> don't ask again this session. On "vote" that also covers
         # the gap before the +2 is painted, when a repaint would otherwise re-raise it.
         self._bp_declined.update(nums)
@@ -8978,7 +9031,7 @@ class GmineApp(App):
             return
         try:
             rows = await gerrit_query(" OR ".join(f"change:{k}" for k in orphans))
-        except Exception:  # noqa: BLE001 — network hiccup: leave snoozes untouched
+        except Exception:
             return
         terminal = {str(o["number"]) for o in rows if o.get("status") in ("MERGED", "ABANDONED")}
         dead = [k for k in orphans if k in terminal]
@@ -9021,7 +9074,7 @@ class GmineApp(App):
         netlog("probe", f"replies {vid}", note=f"{len(todo)} probed · {len(nums) - len(todo)} memo")
         if todo:
 
-            async def probe(n):
+            async def probe(n: int) -> tuple[int, dict | None]:
                 return await probe_reply(n, me)
 
             for n, r in await gather_bounded(probe, todo):
@@ -9032,7 +9085,7 @@ class GmineApp(App):
 
     def _apply_replies(self, vid: str, res: dict) -> None:
         tables = self.query(f"#tbl-{vid}")
-        tbl = tables.first() if tables else None
+        tbl = tables.first(ChangeTable) if tables else None
         ex_map = self._unres.get(vid, {})
         for n, r in res.items():
             ex = ex_map.get(n)
@@ -9086,7 +9139,7 @@ class GmineApp(App):
 
     def _apply_conflicts(self, vid: str, res: dict) -> None:
         tables = self.query(f"#tbl-{vid}")
-        tbl = tables.first() if tables else None
+        tbl = tables.first(ChangeTable) if tables else None
         ex_map = self._unres.get(vid, {})
         for n, conflict in res.items():
             ex = ex_map.get(n)
@@ -9110,7 +9163,7 @@ class GmineApp(App):
         query = " OR ".join(f"change:{n}" for n in nums)
         try:
             changes, extras = await gerrit_query(query), await extras_map(query)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.notify(f"refresh: {e}", severity="error")
             self._restore_rows(nums)  # un-dim from the model
             return
@@ -9147,13 +9200,13 @@ class GmineApp(App):
             seen.add(nxt)
             cur = nxt
 
-    def after_vote(self, num: int, ok) -> None:
+    def after_vote(self, num: int, ok: bool | str | None) -> None:
         """Refresh what a VoteScreen actually did: a submit lands the whole ancestor
         chain, a plain vote only touches the one change."""
         if ok:
             self.refresh_changes(self.submit_chain(num) if ok == SUBMITTED else [num])
 
-    def _extras_for(self, nums) -> dict:
+    def _extras_for(self, nums: Iterable[int]) -> dict:
         """The extras (💬 counts, attention, conflict…) the rows already hold, by number.
 
         _patch_changes writes whatever extras it is handed straight into self._unres, so
@@ -9191,7 +9244,7 @@ class GmineApp(App):
         bynum = self._bynum()
         self.paint_local([with_local_merged(ch) for n in nums if (ch := bynum.get(n))])
 
-    def _each_table(self):
+    def _each_table(self) -> Iterator[tuple[str, ChangeTable]]:
         # Memoized: the tables are composed once and never replaced, but a query() walks
         # and selector-matches the whole DOM — and _row reaches this through
         # _family_pool, so an uncached lookup made one 80-row rebuild cost ~700 ms of
@@ -9203,7 +9256,7 @@ class GmineApp(App):
             for vid, *_ in VIEWS:
                 tables = self.query(f"#tbl-{vid}")
                 if tables:
-                    cache[vid] = tables.first()
+                    cache[vid] = tables.first(ChangeTable)
             self._tables = cache if len(cache) == len(VIEWS) else None
         yield from cache.items()
 
@@ -9283,7 +9336,7 @@ class GmineApp(App):
         if follow is not None:
             try:
                 tbl.move_cursor(row=tbl.get_row_index(str(follow)))
-            except Exception:  # noqa: BLE001 — the survivor is filtered out right now
+            except Exception:
                 pass
 
     def _patch_changes(self, changes: list, extras: dict) -> None:
@@ -9362,7 +9415,7 @@ class GmineApp(App):
                     f,
                     default=list,
                 )
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
     def _load_cache(self) -> None:
@@ -9371,7 +9424,7 @@ class GmineApp(App):
         try:
             with open(CACHE_FILE) as f:
                 data = json.load(f)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return
         if data.get("merged_branch") in MERGE_BRANCHES:
             self._merged_branch = data["merged_branch"]
@@ -9387,7 +9440,7 @@ class GmineApp(App):
             self._unres[vid] = unres
             try:
                 self._apply(vid, changes, unres)  # lazy tabs render cached too;
-            except Exception:  # noqa: BLE001     # first open still reloads (no _lazy_ts)
+            except Exception:  # first open still reloads (no _lazy_ts)
                 pass
         if data.get("ts"):
             self._cache_note = (
@@ -9395,11 +9448,11 @@ class GmineApp(App):
             )
             self.sub_title = self._cache_note
 
-    def _my_username(self):
+    def _my_username(self) -> str | None:
         if not hasattr(self, "_me_username"):
             try:
                 self._me_username = remote().user
-            except Exception:  # noqa: BLE001
+            except Exception:
                 self._me_username = None
         return self._me_username
 
@@ -9539,7 +9592,14 @@ class GmineApp(App):
         # ── ambient ─────────────────────────────────────────────────────────────
         pending: list[tuple] = []  # (kind, title, body, urgency, num, rollup line)
 
-        def notify(kind, title, body, urgency="normal", num=None, line=""):
+        def notify(
+            kind: str,
+            title: str,
+            body: str,
+            urgency: str = "normal",
+            num: int | None = None,
+            line: str = "",
+        ) -> None:
             # a snoozed change is hidden from the list; hiding it from the banners is
             # the same decision. Its snooze still auto-wakes on the next patchset, and
             # an armed watch on it never reaches here — that one always gets through.
@@ -9665,7 +9725,7 @@ class GmineApp(App):
         q = " OR ".join(f"change:{n}" for n in sorted(nums))
         try:
             data = await rest(f"changes/?q={urllib.parse.quote(q)}&n=25")
-        except Exception:  # noqa: BLE001 — a hiccup just means no event this reload
+        except Exception:
             return {}
         return {
             c["_number"]: {"status": c.get("status", ""), "subject": c.get("subject", "")}
@@ -9784,11 +9844,11 @@ class GmineApp(App):
     def update_detail(self) -> None:
         # detached from navigation: debounce so holding ↑/↓ moves the cursor freely;
         # the detail renders once the cursor rests, and skipped rows never render.
-        if getattr(self, "_det_timer", None) is not None:
-            self._det_timer.stop()
+        if (timer := getattr(self, "_det_timer", None)) is not None:
+            timer.stop()
         self._det_timer = self.set_timer(0.12, self._render_detail)
 
-    def _queue_owner_fetch(self, num: int, ps, files: list) -> None:
+    def _queue_owner_fetch(self, num: int, ps: int | None, files: list) -> None:
         """Defer the code-owner fan-out until the cursor really settles.
 
         One fetch is up to OWNER_FILE_CAP requests (one per file), so hanging it off
@@ -9805,13 +9865,13 @@ class GmineApp(App):
         self._det_timer = None
         try:
             screen = self.screen
-        except Exception:  # noqa: BLE001 — debounce timer fired during shutdown
+        except Exception:
             return
         if isinstance(screen, ModalScreen):
             return  # a modal owns the screen; its widgets aren't the list/detail
         try:
             self._render_detail_body()
-        except Exception as e:  # noqa: BLE001 — a render bug must not tear down the app
+        except Exception as e:
             log_crash(e)
             self._det_sig = None  # sig may have been set mid-render; force a retry
             self.notify(
@@ -9966,7 +10026,7 @@ class GmineApp(App):
             # threads too, and this one request is the only place they're fetched. Storing
             # the whole dict means opening [h] on the selected row costs no extra request.
             threads = build_threads(await fetch_comments(num, drafts))
-        except Exception:  # noqa: BLE001
+        except Exception:
             threads = {}
         self._detail_threads[num] = threads
         self._render_detail()
@@ -9977,10 +10037,10 @@ class GmineApp(App):
         return None if all_th is None else all_th.get(PATCHSET_LEVEL, [])
 
     @work
-    async def _load_detail_owners(self, num: int, ps, files: list) -> None:
+    async def _load_detail_owners(self, num: int, ps: int | None, files: list) -> None:
         try:
             owners = await fetch_detail_owners(num, files, ps)
-        except Exception:  # noqa: BLE001
+        except Exception:
             owners = []
         self._detail_owners[num] = {"ps": ps, "owners": owners}
         self._render_detail()
@@ -10036,7 +10096,9 @@ class GmineApp(App):
         )
 
     @work
-    async def _post_patchset_comment(self, num: int, reply_to, text: str, unresolved: bool) -> None:
+    async def _post_patchset_comment(
+        self, num: int, reply_to: str | None, text: str, unresolved: bool
+    ) -> None:
         if FAKE:
             self.notify(f"(fake) responded on #{num}")
             return
@@ -10048,7 +10110,7 @@ class GmineApp(App):
             await rest_post(
                 f"changes/{num}/revisions/current/review", {"comments": {PATCHSET_LEVEL: [c]}}
             )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.fail_action([num], f"reply failed: {e}")
             return
         self.notify(f"responded on #{num} ✓")
@@ -10074,7 +10136,7 @@ class GmineApp(App):
         else:
             try:
                 rev = await rest(f"changes/{num}/revisions/current?o=DOWNLOAD_COMMANDS")
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"checkout: {e}", severity="error")
                 return
             fetch = rev.get("fetch", {})
@@ -10179,7 +10241,7 @@ class GmineApp(App):
         elif forced:
             self.notify(
                 f"no {'/'.join(JIRA_CLOSE_PROJECTS)} ticket in the commit "
-                f"message of {', '.join('#%d' % n for n in nums)}",
+                f"message of {', '.join(f'#{n}' for n in nums)}",
                 severity="warning",
             )
 
@@ -10200,7 +10262,7 @@ class GmineApp(App):
         else:
             try:
                 status, summary, reporter = await jira_status(tk)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"{tk}: {e}", severity="warning")
                 self._jira_ask(targets, i + 1)
                 return
@@ -10252,7 +10314,7 @@ class GmineApp(App):
                 await jira_transition_issue(
                     tk, jira_comment(num, subject, template, reporter), status, resolution
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"{tk}: move failed: {e}", severity="error")
             else:
                 self.notify(f"{tk} → {where}")
@@ -10324,7 +10386,7 @@ class GmineApp(App):
         try:  # spinner on the row while fetching
             last_col = list(tbl.columns.keys())[-1]
             tbl.update_cell(MORE_KEY, last_col, Text("⏳  Loading…", style="bold yellow"))
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         self.load_more(vid)
 
@@ -10350,7 +10412,7 @@ class GmineApp(App):
         if m is not None:
             try:
                 m.dismiss()
-            except Exception:  # noqa: BLE001 — already dismissed (Esc)
+            except Exception:
                 pass
             self.call_after_refresh(lambda: self._focus_if_active("search"))
 
@@ -10362,7 +10424,7 @@ class GmineApp(App):
             self._set_merged_branch,
         )
 
-    def _set_merged_branch(self, branch) -> None:
+    def _set_merged_branch(self, branch: str | None) -> None:
         if not branch:
             return
         self._merged_branch = branch
@@ -10378,9 +10440,10 @@ class GmineApp(App):
             return
         if vid in self._stale_tabs and vid in self._model:  # deferred triage rebuild
             self._apply(vid, self._model[vid], self._unres.get(vid, {}))
-        if vid in ("closed", "merged") or (vid == "search" and self._search_query):
-            if time.time() - getattr(self, "_lazy_ts", {}).get(vid, 0) >= LAZY_THROTTLE:
-                self._reload_view(vid)
+        if (vid in ("closed", "merged") or (vid == "search" and self._search_query)) and (
+            time.time() - getattr(self, "_lazy_ts", {}).get(vid, 0) >= LAZY_THROTTLE
+        ):
+            self._reload_view(vid)
 
     @work
     async def _reload_view(self, vid: str) -> None:
@@ -10389,10 +10452,10 @@ class GmineApp(App):
             tbl = self.query_one(f"#tbl-{vid}", ChangeTable)
             had_rows = tbl.row_count > 0  # already showing cached/old rows?
             if not had_rows:
-                setattr(tbl, "loading", True)
+                tbl.loading = True
             if not query:
                 self._apply(vid, [], {})
-                setattr(tbl, "loading", False)
+                tbl.loading = False
                 return
             try:
                 # conflicts=False: don't block the open on per-change mergeable probes
@@ -10400,9 +10463,9 @@ class GmineApp(App):
                 changes, unres = await gerrit_query(query), await extras_map(query, conflicts=False)
                 if vid == "search":  # search may hold open changes -> resolve
                     await annotate_open_deps(changes)  # off-view parents for ┆
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"{vid}: {e}", severity="error")
-                setattr(tbl, "loading", False)
+                tbl.loading = False
                 return
             old_ex = dict(self._unres.get(vid, {}))
             carry_probe_state(old_ex, unres)
@@ -10411,7 +10474,7 @@ class GmineApp(App):
             # patch in place when rows are already shown (no spinner/flicker on reopen)
             self._apply(vid, changes, unres, had_rows, old_ex)
             if not had_rows:
-                setattr(tbl, "loading", False)
+                tbl.loading = False
             if vid == "search":  # open changes: probe conflicts/reply async
                 self.probe_conflicts(vid, list(unres), _revisions(changes))
                 self.probe_replies(
@@ -10445,7 +10508,7 @@ class GmineApp(App):
             changes, unres = await gerrit_query(query), await extras_map(query, conflicts=False)
             if vid == "search":
                 await annotate_open_deps(changes)  # off-view parents for ┆
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.notify(f"{vid}: {e}", severity="error")
             return
         carry_probe_state(dict(self._unres.get(vid, {})), unres)
@@ -10459,11 +10522,11 @@ class GmineApp(App):
         if anchor is not None:  # keep the view where it was (not jump to top)
             self._cursor_to(vid, anchor)
 
-    def _cursor_to(self, vid: str, num) -> None:
+    def _cursor_to(self, vid: str, num: int) -> None:
         tbl = self.query_one(f"#tbl-{vid}", ChangeTable)
         try:
             tbl.move_cursor(row=tbl.get_row_index(str(num)))
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
     def action_vote(self) -> None:
@@ -10550,7 +10613,7 @@ class GmineApp(App):
             self.notify(f"commented on #{num}")
             self._auto_snooze_commented([num])
             self.refresh_changes([num])
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.fail_action([num], f"comment failed: {e}")
 
     def action_publish_drafts(self) -> None:
@@ -10574,7 +10637,7 @@ class GmineApp(App):
                     f"changes/{n}/revisions/current/review", {"drafts": "PUBLISH_ALL_REVISIONS"}
                 )
                 done.append(n)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
         self.notify(f"published drafts on {len(done)}/{len(nums)} change(s)")
         self._auto_snooze_commented(done)
@@ -10644,7 +10707,7 @@ class GmineApp(App):
                 else:
                     await rest_post(f"changes/{num}/attention/{user}/delete", {"reason": "gmine"})
                 ok += 1
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"#{num}: {e}", severity="error")
         self.notify(
             f"{'added' if add else 'removed'} {user} attention on {ok}/{len(nums)} change(s)"
@@ -10665,7 +10728,7 @@ class GmineApp(App):
                 else:  # not in it -> add me
                     await rest_post(f"changes/{n}/attention", {"user": "self", "reason": "gmine"})
                 ok += 1
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
         self.notify(f"attention toggled on {ok}/{len(nums)} change(s)")
         self._clear_sel()
@@ -10723,7 +10786,9 @@ class GmineApp(App):
         )
 
     @work
-    async def suggest_owners(self, num: int, files: list, present: dict, ps=None) -> None:
+    async def suggest_owners(
+        self, num: int, files: list, present: dict, ps: int | None = None
+    ) -> None:
         counts = await owner_candidates(num, ps, files)
         # a candidate survives only where some target change lacks them; the add is
         # then scoped to exactly those changes
@@ -10829,7 +10894,7 @@ class GmineApp(App):
             try:
                 await rest_delete(f"changes/{num}/reviewers/{urllib.parse.quote(user)}")
                 ok += 1
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"#{num}: {e}", severity="error")
         self.notify(f"removed {user} from {ok}/{len(nums)} change(s)")
         self._clear_sel()
@@ -10907,7 +10972,9 @@ class GmineApp(App):
             lambda ok: self._bulk_submit(ready, gated) if ok else None,
         )
 
-    def _submit_one(self, by_num: dict, triggered, gated, blocked, ready) -> None:
+    def _submit_one(
+        self, by_num: dict, triggered: list, gated: list, blocked: list, ready: list
+    ) -> None:
         """The single-change [s] flow — one target, so it can say exactly what's wrong."""
         n = (triggered + gated + blocked + ready)[0]
         ch = by_num[n]
@@ -10973,7 +11040,7 @@ class GmineApp(App):
                 await rest_post(f"changes/{n}/submit", {})
                 ok += 1
                 landed += self.submit_chain(n)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
         posted, gated_ok = 0, []
         for n in gated:
@@ -10984,7 +11051,7 @@ class GmineApp(App):
                 posted += 1
                 gated_ok.append(n)
                 landed += self.submit_chain(n)  # the gated run carries the parents too
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
         done = ([f"submitted {ok}/{len(ready)} (+parents)"] if ready else []) + (
             [f"gated-submit on {posted}/{len(gated)}"] if gated else []
@@ -11025,7 +11092,7 @@ class GmineApp(App):
             self.paint_local_gated([num])
             self.refresh_changes([num])
             self.offer_jira_close(chain)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.fail_action([num], f"gated-submit failed: {e}")
 
     def action_rebase(self) -> None:
@@ -11064,7 +11131,7 @@ class GmineApp(App):
             await rest_post(f"changes/{num}/rebase", {"base": ""} if mode == "head" else {})
             self.notify(f"rebased #{num} onto {onto} (new patchset)")
             self.refresh_changes([num])
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             msg = str(e)
             if "409" in msg:  # already up to date or needs a manual (conflict) rebase
                 msg = "rebase not possible: already up to date or has conflicts (rebase locally)"
@@ -11096,7 +11163,7 @@ class GmineApp(App):
             await rest_post(f"changes/{num}/{'wip' if to_wip else 'ready'}", {})
             self.notify(f"#{num} marked {'WIP' if to_wip else 'ready for review'}")
             self.refresh_changes([num])
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.fail_action([num], f"wip toggle failed: {e}")
 
     @work
@@ -11113,7 +11180,7 @@ class GmineApp(App):
             try:
                 await rest_post(f"changes/{n}/{'wip' if wip else 'ready'}", {})
                 ok += 1
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
         self.notify(f"WIP toggled on {ok}/{len(nums)} change(s)")
         self._clear_sel()
@@ -11132,15 +11199,15 @@ class GmineApp(App):
         n = int(v)
         for vid, *_ in VIEWS:
             tbls = self.query(f"#tbl-{vid}")
-            if not tbls or not any(c["number"] == n for c in tbls.first().changes):
+            if not tbls or not any(c["number"] == n for c in tbls.first(ChangeTable).changes):
                 continue
             self.query_one(TabbedContent).active = vid
 
-            def go(v=vid, num=n):
+            def go(v: str = vid, num: int = n) -> None:
                 tbl = self.query_one(f"#tbl-{v}", ChangeTable)
                 try:
                     tbl.move_cursor(row=tbl.get_row_index(str(num)))
-                except Exception:  # noqa: BLE001
+                except Exception:
                     pass
                 tbl.focus()
 
@@ -11457,8 +11524,8 @@ class GmineApp(App):
     @work
     async def _expand_worker(self, vid: str, seeds: list[dict]) -> None:
         try:
-            found = expand_chain_members(seeds, gerrit_query)
-        except Exception as e:  # noqa: BLE001 — network hiccup
+            found = await expand_chain_members(seeds, gerrit_query)
+        except Exception as e:
             self.notify(f"expand failed: {e}", severity="error")
             return
         if not found:
@@ -11466,7 +11533,7 @@ class GmineApp(App):
             return
         try:  # extras so the rows show CI/votes/state
             ex = await extras_map(" OR ".join(f"change:{n}" for n in found), conflicts=False)
-        except Exception:  # noqa: BLE001
+        except Exception:
             ex = {}
         exp = self._expanded.setdefault(vid, {})
         for num, r in found.items():
@@ -11526,7 +11593,7 @@ class GmineApp(App):
             await rest_post(f"changes/{num}/{action}", {})
             self.notify(f"{verb} #{num}")
             self.refresh_all()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.fail_action([num], f"{action} failed: {e}")
 
     @work
@@ -11548,7 +11615,7 @@ class GmineApp(App):
                 try:
                     await rest_post(f"changes/{n}/{action}", {})
                     done[action] += 1
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     self.notify(f"#{n}: {e}", severity="error")
         parts = [f"{verbs[k]} {v}" for k, v in done.items() if v]
         msg = (
@@ -11581,7 +11648,7 @@ class GmineApp(App):
             try:
                 await rest_post(f"changes/{n}/revisions/current/review", {"message": msg})
                 ok += 1
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
         self.notify(f"started {what} on {ok}/{len(nums)} change(s)")
         self._clear_sel()
@@ -11599,7 +11666,7 @@ class GmineApp(App):
                 await rest_post(f"changes/{n}/revisions/current/review", {"labels": labels})
                 ok += 1
                 done.append(n)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
         self.paint_local_votes(done, labels)
         self.notify(f"{desc} on {ok}/{len(nums)} change(s)")
@@ -11619,7 +11686,7 @@ class GmineApp(App):
             try:
                 await rest_post(f"changes/{n}/reviewers", {"reviewer": key, "state": state})
                 ok += 1
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
         self.notify(f"added {user} as {role} to {ok}/{len(nums)} change(s)")
         self._clear_sel()
@@ -11643,7 +11710,7 @@ class GmineApp(App):
             self.paint_local_merged(chain)
             self.refresh_changes(chain)
             self.offer_jira_close(chain)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.fail_action(chain, f"submit failed: {e}")
 
     def action_search(self) -> None:
@@ -11793,7 +11860,7 @@ _FAKE_COMMENTS = {
 }
 
 
-def _change_id_from_url(url: str):
+def _change_id_from_url(url: str) -> int | None:
     for pat in (r"/\+/(\d+)", r"/c/(\d+)\b", r"/(\d+)(?:[/?#]|$)"):
         m = re.search(pat, url)
         if m:
@@ -11818,7 +11885,7 @@ def _focus_gerrit_change(url: str) -> bool:
     if not host:
         try:
             host = remote().host
-        except Exception:  # noqa: BLE001 — can't tell -> not ours
+        except Exception:
             return False
     if host not in url:
         return False
@@ -11829,7 +11896,7 @@ def _focus_gerrit_change(url: str) -> bool:
         os.makedirs(os.path.dirname(FOCUS_FILE), exist_ok=True)
         with open(FOCUS_FILE, "w") as f:
             f.write(str(num))
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
     running = False
     try:
@@ -11849,9 +11916,10 @@ def _focus_gerrit_change(url: str) -> bool:
             capture_output=True,
             text=True,
             timeout=5,
+            check=False,
         ).stdout
         running = "true" in out
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
     if not running:  # not open yet -> launch it (reads the focus file)
         desk = os.path.expanduser(f"~/.local/share/applications/{DESKTOP_ID}")
@@ -11865,7 +11933,7 @@ def _focus_gerrit_change(url: str) -> bool:
                 )
             else:
                 subprocess.Popen(gmine_cmd(), start_new_session=True)
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     return True
 
@@ -12112,8 +12180,9 @@ def _desktop_with_flags(src: str, dst: str, flags: list) -> bool:
                 head, _, rest = stripped.partition(" ")  # after the binary, before %U
                 new = f"{head} {joined} {rest}".rstrip() if rest else f"{head} {joined}"
                 changed = changed or new != line.rstrip("\n")
-                line = new + "\n"
-            out.append(line)
+                out.append(new + "\n")
+            else:
+                out.append(line)
     if not changed and src == dst:
         return False
     os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -12163,7 +12232,9 @@ def patch_chrome_launchers(flags: list, quiet: bool = False) -> str:
 def _chrome_running() -> bool:
     return (
         subprocess.run(
-            ["pgrep", "-f", "/opt/google/chrome/chrome "], capture_output=True
+            ["pgrep", "-f", "/opt/google/chrome/chrome "],
+            capture_output=True,
+            check=False,
         ).returncode
         == 0
     )
@@ -12279,7 +12350,7 @@ def desktop_tool(argv: list[str]) -> bool:
     """Run an optional desktop helper (update-desktop-database, xdg-settings, ...);
     False when it is not installed — a minimal system or container has none of them."""
     try:
-        return subprocess.run(argv, capture_output=True).returncode == 0
+        return subprocess.run(argv, capture_output=True, check=False).returncode == 0
     except OSError:
         return False
 
@@ -12318,7 +12389,10 @@ def install_url_handler() -> None:
     desk = os.path.expanduser(f"~/.local/share/applications/{desktop_id}")
     try:
         prev = subprocess.run(
-            ["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True
+            ["xdg-settings", "get", "default-web-browser"],
+            capture_output=True,
+            text=True,
+            check=False,
         ).stdout.strip()
     except OSError:  # no xdg-utils
         prev = ""
@@ -12326,7 +12400,7 @@ def install_url_handler() -> None:
         try:
             with open(os.path.expanduser("~/.cache/gmine/prev-browser"), "w") as f:
                 f.write(prev)
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     wmclass = str(CFG.get("browser_wmclass", "google-chrome"))  # for window focus
     prevfile = os.path.expanduser("~/.cache/gmine/prev-browser")
@@ -12383,7 +12457,7 @@ def uninstall_url_handler() -> None:
     try:
         with open(os.path.expanduser("~/.cache/gmine/prev-browser")) as f:
             prev = f.read().strip() or prev
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
     desktop_tool(["xdg-settings", "set", "default-web-browser", prev])
     for mt in ("x-scheme-handler/http", "x-scheme-handler/https", "text/html"):
@@ -12397,7 +12471,7 @@ def install_desktop(autostart: bool = False, force: bool = False) -> None:
     import shutil
 
     cmd = shlex.join(gmine_cmd(warn=True))
-    stem = DESKTOP_ID[:-8] if DESKTOP_ID.endswith(".desktop") else DESKTOP_ID
+    stem = DESKTOP_ID.removesuffix(".desktop")
     app_id = f"{stem}-tui"  # must differ from the notify app-name ("gmine ")
     icon = _NOTIFY_ICON if os.path.exists(_NOTIFY_ICON) else "utilities-terminal"
     if shutil.which("foot"):
@@ -12470,8 +12544,9 @@ StartupWMClass={wmclass}
             ["update-desktop-database", os.path.expanduser("~/.local/share/applications")],
             capture_output=True,
             timeout=10,
+            check=False,
         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
     print(f"""
 next steps:
@@ -12503,7 +12578,7 @@ def config_update(text: str, settings: dict) -> str:
     return doc.as_string()
 
 
-async def configure(args) -> int:
+async def configure(args: argparse.Namespace) -> int:
     """Interactive setup: Gerrit connection and token, Jira token, absence calendar,
     key preset, desktop integration. Settings go to CONFIG_FILE; tokens and the feed
     URL go through cwz.credentials (keyring), found and asked for by the same helpers
@@ -12518,7 +12593,7 @@ async def configure(args) -> int:
         a = input(f"  {prompt} [{'Y/n' if default else 'y/N'}]: ").strip().lower()
         return a.startswith("y") if a else default
 
-    def keep(what, store, *args, **kwargs) -> None:
+    def keep(what: str, store: Callable[..., None], *args: object, **kwargs: object) -> None:
         try:
             store(*args, **kwargs)
             print(f"  ✓ {what} stored in the keyring")
@@ -12547,7 +12622,7 @@ async def configure(args) -> int:
     try:
         await ssh_query(r, "limit:1", options=())
         print("  ✓ ssh works")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"  ✗ ssh failed: {exc}")
         print(f"    add your public key at {r.https_url}/settings/#SSHKeys")
 
@@ -12564,7 +12639,7 @@ async def configure(args) -> int:
     try:
         me = await (await NET.gerrit()).current_account()
         print(f"  ✓ REST works, you are {me.name or me.username}")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"  ✗ REST failed ({exc}); without it gmine shows no diffs or comments")
 
     print("\n3/5 Jira token (moving tickets on submit)")
@@ -12612,7 +12687,7 @@ async def configure(args) -> int:
     return 0
 
 
-def run_app(factory=None) -> None:
+def run_app(factory: Callable[[], App] | None = None) -> None:
     """Run the TUI, persisting any crash to CRASH_LOG before it leaves the process.
 
     Catches BaseException, not Exception. Textual's own handler and GmineApp's
@@ -12634,7 +12709,7 @@ def run_app(factory=None) -> None:
         where = f" at {tb[-1].name}:{tb[-1].lineno}" if tb else ""
         log_exit(f"{type(exc).__name__}({exc}){where}")
         raise
-    except BaseException as exc:  # noqa: BLE001 — persist crashes for later diagnosis
+    except BaseException as exc:
         log_crash(exc)
         raise
     log_exit(f"normal (return_code={getattr(app, 'return_code', None)})")
@@ -12730,7 +12805,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-def apply_connection_args(args) -> None:
+def apply_connection_args(args: argparse.Namespace) -> None:
     """The command line's connection options: the Gerrit connection (find_remote), the
     environment source for its credentials, --branch leading the Merged tab."""
     NET.remote = asyncio.run(find_remote(args))
@@ -12795,13 +12870,13 @@ def main() -> None:
     # spinning input thread) alive — so force a hard exit on hangup.
     import signal
 
-    def _hangup(*_):
+    def _hangup(*_: object) -> None:
         log_exit("SIGHUP (terminal window closed)")
         os._exit(0)
 
     signal.signal(signal.SIGHUP, _hangup)
 
-    def _term(*_):  # log, then die exactly as before
+    def _term(*_: object) -> None:  # log, then die exactly as before
         log_exit("SIGTERM")
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
         os.kill(os.getpid(), signal.SIGTERM)

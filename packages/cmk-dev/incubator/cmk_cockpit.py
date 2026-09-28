@@ -38,18 +38,17 @@ from contextlib import suppress
 import argcomplete
 from aiohttp import ClientConnectorError, ClientResponseError
 from rich.console import Console
-from textual import on, work
+from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
-from textual.screen import ModalScreen
-from textual.widgets import Button, Checkbox, Input, Label, Tree
+from textual.widgets import Tree
 from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args
 
 from . import __version__
 from .credentials import CredentialsError
+from .credentials_dialog import CredentialsDialog
 from .gerrit_utils.client import (
     GerritClient,
     aselect_credentials,
@@ -86,88 +85,6 @@ def parse_arguments(args: Sequence[str]) -> Args:
 
     argcomplete.autocomplete(parser)  # must precede parse_args; enables shell completion
     return parser.parse_args(args)
-
-
-class CredentialsDialog(ModalScreen):
-    """Modal dialog prompting for a service's username and API token.
-
-    Dismisses with `((username, token), store_in_keyring)` on confirmation or `None` when
-    cancelled, so it can be used as a `cwz.credentials.CredentialPrompt` via `push_screen_wait`.
-    """
-
-    DEFAULT_CSS = """
-    CredentialsDialog {
-        align: center middle;
-    }
-    #cred-dialog {
-        width: 74;
-        height: auto;
-        padding: 1 2;
-        border: thick $primary;
-        background: $surface;
-    }
-    #cred-title {
-        text-style: bold;
-        width: 100%;
-    }
-    #cred-hint {
-        text-style: italic;
-        width: 100%;
-        margin-bottom: 1;
-    }
-    #cred-dialog Input {
-        margin-bottom: 1;
-    }
-    #cred-store {
-        margin-bottom: 1;
-    }
-    #cred-buttons {
-        height: auto;
-        align-horizontal: right;
-    }
-    #cred-buttons Button {
-        margin-left: 2;
-    }
-    """
-
-    def __init__(self, service: str, token_hint: str, store_default: bool = False) -> None:
-        super().__init__()
-        self._service = service
-        self._token_hint = token_hint
-        self._store_default = store_default
-
-    def compose(self) -> ComposeResult:
-        with Vertical(id="cred-dialog"):
-            yield Label(f"Credentials required for {self._service}", id="cred-title")
-            yield Label(f"Get a token at {self._token_hint}", id="cred-hint")
-            yield Input(placeholder="username", id="cred-username")
-            yield Input(placeholder="API token", password=True, id="cred-token")
-            yield Checkbox("Store in keyring", value=self._store_default, id="cred-store")
-            with Horizontal(id="cred-buttons"):
-                yield Button("Cancel", id="cred-cancel")
-                yield Button("Connect", variant="primary", id="cred-connect")
-
-    def on_mount(self) -> None:
-        self.query_one("#cred-username", Input).focus()
-
-    def _submit(self) -> None:
-        username = self.query_one("#cred-username", Input).value.strip()
-        token = self.query_one("#cred-token", Input).value.strip()
-        if username and token:
-            store = self.query_one("#cred-store", Checkbox).value
-            self.dismiss(((username, token), store))
-
-    @on(Button.Pressed, "#cred-connect")
-    def _on_connect(self, _event: Button.Pressed) -> None:
-        self._submit()
-
-    @on(Button.Pressed, "#cred-cancel")
-    def _on_cancel(self, _event: Button.Pressed) -> None:
-        self.dismiss(None)
-
-    @on(Input.Submitted)
-    def _on_input_submitted(self, _event: Input.Submitted) -> None:
-        self._submit()
 
 
 class DevBoard(TuiBaseApp):

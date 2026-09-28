@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import dataclasses
 import functools
 import inspect
@@ -52,12 +53,12 @@ import re
 import shlex
 import subprocess
 import sys
-import threading
 import time
 import traceback
 import unicodedata
 import urllib.parse
 import webbrowser
+import weakref
 from collections import deque
 from datetime import date, timedelta
 from pathlib import Path
@@ -74,9 +75,11 @@ from rich.syntax import Syntax
 
 import aiohttp
 
-from cwz.credentials import alookup_credentials
+from cwz.credentials import CredentialPrompt, alookup_credentials
+from cwz.credentials_dialog import CredentialsDialog
 from cwz.gerrit_utils.client import (
     DEFAULT_GERRIT_URL,
+    CodeOwner,
     GerritClient,
     apply_common_gerrit_cli_args,
     gerrit_env_vars,
@@ -84,7 +87,7 @@ from cwz.gerrit_utils.client import (
     select_credentials,
 )
 from cwz.gerrit_utils.remote import GerritRemote, ssh_query
-from cwz.jira_utils.client import JiraClient, alookup_token
+from cwz.jira_utils.client import JiraClient, alookup_token, aselect_token
 from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -167,7 +170,6 @@ NET_KINDS = {"GET", "POST", "PUT", "DELETE", "ssh"}  # real round-trips (what ge
 _NET_EVENTS: deque = deque(maxlen=5000)  # (ts, kind) — pruned to the widest rate window
 _NET_TOTALS: dict[str, int] = {}  # kind -> count this session
 _NET_PATHS: dict[str, list] = {}  # endpoint -> [count, total ms] this session
-_NET_LOCK = threading.Lock()  # probes fan out over threads
 _NET_WRITES = 0  # writes since the last size check (rotation)
 
 
@@ -182,9 +184,8 @@ def _endpoint(target: str) -> str:
 def net_rates(now: float | None = None) -> dict:
     """{'1m': n, '5m': n, '15m': n, 'total': n} — Gerrit interactions per window."""
     now = now if now is not None else time.time()
-    with _NET_LOCK:
-        events = list(_NET_EVENTS)
-        total = sum(_NET_TOTALS.values())
+    events = list(_NET_EVENTS)
+    total = sum(_NET_TOTALS.values())
     out = {f"{w // 60}m": sum(1 for ts, _ in events if now - ts <= w) for w in NET_WINDOWS}
     out["total"] = total
     return out
@@ -206,16 +207,15 @@ def netlog(kind: str, target: str, ms: float | None = None, note: str = "") -> N
     Never raises — instrumentation must not break a fetch."""
     global _NET_WRITES
     if kind in NET_KINDS:  # annotations (hit/probe/reload/stats) are log-only
-        with _NET_LOCK:
-            now = time.time()
-            _NET_EVENTS.append((now, kind))
-            horizon = now - NET_WINDOWS[-1]  # keep the window small: net_rates runs 1×/s
-            while _NET_EVENTS and _NET_EVENTS[0][0] < horizon:
-                _NET_EVENTS.popleft()
-            _NET_TOTALS[kind] = _NET_TOTALS.get(kind, 0) + 1
-            ent = _NET_PATHS.setdefault(_endpoint(target), [0, 0.0])
-            ent[0] += 1
-            ent[1] += ms or 0.0
+        now = time.time()
+        _NET_EVENTS.append((now, kind))
+        horizon = now - NET_WINDOWS[-1]  # keep the window small: net_rates runs 1×/s
+        while _NET_EVENTS and _NET_EVENTS[0][0] < horizon:
+            _NET_EVENTS.popleft()
+        _NET_TOTALS[kind] = _NET_TOTALS.get(kind, 0) + 1
+        ent = _NET_PATHS.setdefault(_endpoint(target), [0, 0.0])
+        ent[0] += 1
+        ent[1] += ms or 0.0
     if not NET_LOG_ON:
         return
     try:
@@ -239,18 +239,16 @@ def netlog(kind: str, target: str, ms: float | None = None, note: str = "") -> N
 
 # ------------------------------------------------------------------- network
 class Net:
-    """gmine's connections, shared: a GerritClient for REST, a JiraClient, one aiohttp
-    session for plain HTTP (compass, the absence feed, Chrome's debugging endpoint), and
-    `gerrit query` over ssh — all on one event loop.
-
-    Blocking callers (the thread workers, the command-line helpers) go through `run()`,
-    which hands a coroutine to that loop and waits for it. The loop runs in one daemon
-    thread, started on first use."""
+    """gmine's connections, shared: a GerritClient for REST, a JiraClient and one aiohttp
+    session for plain HTTP (compass, the absence feed, Chrome's debugging endpoint),
+    created on first use on the running event loop — the TUI's, or a command-line run's
+    (see `closing`)."""
 
     def __init__(self, remote: GerritRemote | None = None) -> None:
         self.remote = remote  # the Gerrit connection, see find_remote
-        self._loop: asyncio.AbstractEventLoop | None = None
-        self._start = threading.Lock()
+        self._clients = contextlib.AsyncExitStack()  # closes what gerrit/jira/http opened
+        # asks for a missing Jira token (the TUI's dialog); without one nobody is asked
+        self.prompt: CredentialPrompt | None = None
         self._gerrit: GerritClient | None = None
         self._jira: JiraClient | None = None
         self._http: aiohttp.ClientSession | None = None
@@ -258,18 +256,6 @@ class Net:
         self.gerrit_env_vars: tuple[str, str] | None = None
         # what main() got from select_credentials, before the TUI owns the terminal
         self.gerrit_credentials: tuple[str, str] | None = None
-
-    def loop(self) -> asyncio.AbstractEventLoop:
-        with self._start:
-            if self._loop is None:
-                loop = asyncio.new_event_loop()
-                threading.Thread(target=loop.run_forever, daemon=True, name="gmine-net").start()
-                self._loop = loop
-        return self._loop
-
-    def run(self, coro):
-        """Run @coro on the network loop and return its result (from any other thread)."""
-        return asyncio.run_coroutine_threadsafe(coro, self.loop()).result()
 
     async def gerrit(self) -> GerritClient:
         if self._gerrit is None:
@@ -279,22 +265,70 @@ class Net:
             )
             if creds is None:
                 raise RuntimeError(f"no Gerrit credentials for {url}: run gmine --configure")
-            self._gerrit = await GerritClient(url, *creds).__aenter__()
+            self._gerrit = await self._clients.enter_async_context(
+                GerritClient(url, *creds, trace_configs=[self._request_log()])
+            )
         return self._gerrit
+
+    @staticmethod
+    def _request_log() -> aiohttp.TraceConfig:
+        """Every request the Gerrit session makes lands in the request log, the ones made
+        inside the package's client helpers included: that log is the request budget."""
+
+        def target(url) -> str:
+            path = url.raw_path_qs
+            return path[3:] if path.startswith("/a/") else path.lstrip("/")
+
+        async def started(_session, ctx, _params) -> None:
+            ctx.t0 = time.perf_counter()
+
+        async def ended(_session, ctx, params) -> None:
+            status = params.response.status
+            note = f"✗ HTTP {status}" if status >= 400 else ""
+            netlog(params.method, target(params.url), (time.perf_counter() - ctx.t0) * 1000, note)
+
+        async def failed(_session, ctx, params) -> None:
+            note = f"✗ {type(params.exception).__name__}"
+            netlog(params.method, target(params.url), (time.perf_counter() - ctx.t0) * 1000, note)
+
+        trace = aiohttp.TraceConfig()
+        trace.on_request_start.append(started)
+        trace.on_request_end.append(ended)
+        trace.on_request_exception.append(failed)
+        return trace
 
     async def jira(self) -> JiraClient:
         if self._jira is None:
-            token = await alookup_token(JIRA_API, token_command=JIRA_TOKEN_CMD or None)
+            command = JIRA_TOKEN_CMD or None
+            token = (
+                await aselect_token(JIRA_API, self.prompt, token_command=command)
+                if self.prompt
+                else await alookup_token(JIRA_API, token_command=command)
+            )
             if token is None:
                 raise RuntimeError(
                     "no Jira token — export JIRA_PAT, set jira_token_cmd or run gmine --configure"
                 )
-            self._jira = await JiraClient(JIRA_API, token).__aenter__()
+            self._jira = await self._clients.enter_async_context(JiraClient(JIRA_API, token))
         return self._jira
+
+    async def closing(self, coro):
+        """Await @coro, then close the clients (a command-line run's whole life)."""
+        try:
+            return await coro
+        finally:
+            await self.aclose()
+
+    async def aclose(self) -> None:
+        clients, self._clients = self._clients, contextlib.AsyncExitStack()
+        self._gerrit = self._jira = self._http = None
+        await clients.aclose()
 
     async def http(self) -> aiohttp.ClientSession:
         if self._http is None:
-            self._http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20))
+            self._http = await self._clients.enter_async_context(
+                aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20))
+            )
         return self._http
 
     async def fetch_text(self, url: str, seconds: float = 20) -> str:
@@ -305,57 +339,94 @@ class Net:
             return await response.text()
 
     async def gerrit_call(self, kind: str, path: str, body: dict | None = None):
-        """One Gerrit REST call, timed into the request log (failures too)."""
+        """One Gerrit REST call (the request log hears of it through _request_log)."""
         client = await self.gerrit()
         request = f"a/{path}"
-        t0 = time.perf_counter()
-        try:
-            if kind == "GET":
-                answer = await client.get(request)
-            elif kind == "POST":
-                answer = await client.post(request, body=body)
-            elif kind == "PUT":
-                answer = await client.put(request, body)
-            else:
-                answer = await client.delete(request)
-        except Exception as e:  # log the failure, then let it propagate
-            netlog(kind, path, (time.perf_counter() - t0) * 1000, f"✗ {type(e).__name__}")
-            raise
-        netlog(kind, path, (time.perf_counter() - t0) * 1000)
+        if kind == "GET":
+            answer = await client.get(request)
+        elif kind == "POST":
+            answer = await client.post(request, body=body)
+        elif kind == "PUT":
+            answer = await client.put(request, body)
+        else:
+            answer = await client.delete(request)
         return None if answer == "" else answer
 
 
 NET = Net()
 
 
-def rest(path: str):
-    return NET.run(NET.gerrit_call("GET", path))
+async def gather_bounded(fn, items, parallel: int = 10) -> list:
+    """[await fn(item) for item in items], at most @parallel at a time, in order."""
+    gate = asyncio.Semaphore(parallel)
+
+    async def one(item):
+        async with gate:
+            return await fn(item)
+
+    return list(await asyncio.gather(*(one(i) for i in items)))
+
+
+_BACKGROUND: set = set()  # running in_background() tasks, so none is garbage-collected
+_LOCKS: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()  # loop -> {name: Lock}
+
+
+def loop_lock(name: str) -> asyncio.Lock:
+    """The lock called @name on the running event loop (an asyncio.Lock belongs to
+    one loop; the TUI, a command-line run and each test have their own)."""
+    return _LOCKS.setdefault(asyncio.get_running_loop(), {}).setdefault(name, asyncio.Lock())
+
+
+def lock_busy(name: str) -> bool:
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    lock = _LOCKS.get(loop, {}).get(name)
+    return bool(lock and lock.locked())
+
+
+def in_background(coro) -> None:
+    """Run @coro as a task on the running event loop, for sync code (rendering, key
+    handlers) that must not wait for it. Without a running loop it is dropped: a reader
+    that can't refresh in the background returns what it has rather than block."""
+    try:
+        task = asyncio.get_running_loop().create_task(coro)
+    except RuntimeError:
+        coro.close()
+        return
+    _BACKGROUND.add(task)
+    task.add_done_callback(_BACKGROUND.discard)
+
+
+async def rest(path: str):
+    return await NET.gerrit_call("GET", path)
 
 
 _MY_ID: str | None = None
 
 
-def my_account_id() -> str:
+async def my_account_id() -> str:
     """My Gerrit numeric account id (str), cached; '' if unavailable/offline."""
     global _MY_ID
     if _MY_ID is None:
         try:
-            _MY_ID = str(rest("accounts/self").get("_account_id", ""))
+            _MY_ID = str((await rest("accounts/self")).get("_account_id", ""))
         except Exception:  # noqa: BLE001
             _MY_ID = ""
     return _MY_ID
 
 
-def rest_post(path: str, body: dict):
-    return NET.run(NET.gerrit_call("POST", path, body))
+async def rest_post(path: str, body: dict):
+    return await NET.gerrit_call("POST", path, body)
 
 
-def rest_put(path: str, body: dict | None = None):
-    return NET.run(NET.gerrit_call("PUT", path, body))
+async def rest_put(path: str, body: dict | None = None):
+    return await NET.gerrit_call("PUT", path, body)
 
 
-def rest_delete(path: str):
-    return NET.run(NET.gerrit_call("DELETE", path))
+async def rest_delete(path: str):
+    return await NET.gerrit_call("DELETE", path)
 
 
 # --------------------------------------------------------------- request budget
@@ -379,7 +450,6 @@ LOCKED_TTL = 600.0  # branch submit-freezes: changed by admins, on the order of 
 CONFLICT_TTL = TTL_DEFAULTS["conflict_ttl"]  # mergeable re-probe cadence for an unchanged patchset
 
 _DRAFTS_CACHE: tuple[float, set[int]] | None = None
-_DRAFTS_LOCK = threading.Lock()
 
 
 def _drafts_cached(force: bool) -> set[int] | None:
@@ -388,7 +458,7 @@ def _drafts_cached(force: bool) -> set[int] | None:
     return _DRAFTS_CACHE[1]
 
 
-def changes_with_drafts(force: bool = False) -> set[int]:
+async def changes_with_drafts(force: bool = False) -> set[int]:
     """Change numbers where I have unpublished draft comments (cached ~DRAFTS_TTL).
 
     A single global query that every extras_map() call needs, so without the cache
@@ -402,13 +472,13 @@ def changes_with_drafts(force: bool = False) -> set[int]:
     if hit is not None:
         netlog("hit", "changes/?q=has:draft", note="cached")
         return hit
-    with _DRAFTS_LOCK:
+    async with loop_lock("drafts"):
         hit = _drafts_cached(force)  # a concurrent reload may have just fetched it
         if hit is not None:
             netlog("hit", "changes/?q=has:draft", note="cached (waited)")
             return hit
         try:
-            nums = {c["_number"] for c in rest("changes/?q=has:draft&n=100")}
+            nums = {c["_number"] for c in await rest("changes/?q=has:draft&n=100")}
         except Exception:  # noqa: BLE001
             return _DRAFTS_CACHE[1] if _DRAFTS_CACHE else set()
         _DRAFTS_CACHE = (time.time(), nums)
@@ -425,7 +495,7 @@ _FAKE_LOCKED: set[str] = set()  # tests can populate this to exercise the lock b
 _LOCKED_CACHE: tuple[float, set[str]] | None = None
 
 
-def locked_branches(force: bool = False) -> set[str]:
+async def locked_branches(force: bool = False) -> set[str]:
     """Branch names whose `submit` is BLOCKed in the project's Gerrit access rules —
     i.e. locked for submit (release branches, or an active branch frozen during a
     release). Heuristic: a BLOCK rule on the exact branch ref; group membership isn't
@@ -441,7 +511,7 @@ def locked_branches(force: bool = False) -> set[str]:
         return _LOCKED_CACHE[1]
     try:
         proj = urllib.parse.quote(remote().project, safe="")
-        local = rest(f"projects/{proj}/access").get("local", {})
+        local = (await rest(f"projects/{proj}/access")).get("local", {})
     except Exception:  # noqa: BLE001 — offline / no access: assume nothing locked
         return _LOCKED_CACHE[1] if _LOCKED_CACHE else set()
     out = set()
@@ -475,7 +545,7 @@ def branch_locked(ch: dict, locked: set[str]) -> bool:
     return not proj or proj == lock_project()
 
 
-def gerrit_query(query: str) -> list[dict]:
+async def gerrit_query(query: str) -> list[dict]:
     """`gerrit query` over ssh (gerrit_utils.remote.ssh_query), timed into the request
     log. A failure raises: [] would look like an empty reload and reset the
     notification baselines."""
@@ -483,7 +553,7 @@ def gerrit_query(query: str) -> list[dict]:
         return _FAKE_CHANGES
     t0 = time.perf_counter()
     try:
-        changes = NET.run(ssh_query(remote(), query))
+        changes = await ssh_query(remote(), query)
     except Exception as e:
         netlog("ssh", query, (time.perf_counter() - t0) * 1000, f"✗ {type(e).__name__}")
         raise
@@ -589,44 +659,46 @@ OWNER_PREFETCH_DELAY = 0.6  # cursor-settle delay before that fan-out fires (see
 # of 5, a single-file change could never suggest the 6th owner, and on a wide change
 # the truncation silently biased the ×file counts toward whoever Gerrit ranks first.
 OWNER_LIMIT = 50
-_OWNERS_CACHE: dict[tuple, list] = {}  # (num, ps, path) -> [code_owner entry]
+_OWNERS_CACHE: dict[tuple, list[CodeOwner]] = {}  # (num, ps, path) -> its owners
 
 
-def code_owners_for_paths(num: int, ps, paths: list) -> list:
-    """[code_owner entry] for `paths` of change `num`, patchset `ps` — one REST call
-    per uncached path, 10 in flight, capped at OWNER_FILE_CAP paths.
+async def code_owners_for_paths(num: int, ps, paths: list) -> list[CodeOwner]:
+    """The code owners of `paths` in change `num` as of patchset `ps` — one REST call
+    per uncached path (GerritClient.code_owners), 10 in flight, capped at OWNER_FILE_CAP
+    paths.
 
     Only a *fallback* now: both the detail pane and the `O` picker answer from
     compass (see below), and this runs only where compass has nothing to say — a
     non-checkmk Gerrit, or compass unreachable with no cache. Cached per (change,
-    patchset, path). Deliberately NOT deduped per directory: checkmk's OWNERS files
-    use `per-file … = set noparent` rules, so two files in the same directory can
-    have entirely different owners."""
-    from concurrent.futures import ThreadPoolExecutor
-
+    patchset, path); a failed path isn't, so it is asked again next time. Deliberately
+    NOT deduped per directory: checkmk's OWNERS files use `per-file … = set noparent`
+    rules, so two files in the same directory can have entirely different owners."""
     todo = [p for p in paths[:OWNER_FILE_CAP] if (num, ps, p) not in _OWNERS_CACHE]
-
-    def fetch(path):
-        enc = urllib.parse.quote(path, safe="")
-        try:
-            data = rest(
-                f"changes/{num}/revisions/current/code_owners/{enc}?limit={OWNER_LIMIT}&o=DETAILS"
-            )
-        except Exception:  # noqa: BLE001
-            return path, None  # don't cache a failure — retry next time
-        return path, data.get("code_owners", [])
-
     if todo:
-        with ThreadPoolExecutor(max_workers=10) as pool:
-            for path, cos in pool.map(fetch, todo):
-                if cos is not None:
-                    _OWNERS_CACHE[(num, ps, path)] = cos
+        client = await NET.gerrit()
+
+        async def one(path: str) -> None:
+            try:
+                _OWNERS_CACHE[(num, ps, path)] = list(
+                    await client.code_owners(
+                        path,
+                        project=remote().project,
+                        branch="",  # the change's, as the scope says
+                        change=num,
+                        revision=str(ps or "current"),
+                        limit=OWNER_LIMIT,
+                    )
+                )
+            except (aiohttp.ClientError, TimeoutError):
+                pass
+
+        await gather_bounded(one, todo)
     netlog(
         "owners",
         f"change {num} ps {ps}",
         note=f"{len(todo)} fetched · {len(paths[:OWNER_FILE_CAP]) - len(todo)} cached",
     )
-    out: list = []
+    out: list[CodeOwner] = []
     for p in paths[:OWNER_FILE_CAP]:
         out.extend(_OWNERS_CACHE.get((num, ps, p), ()))
     return out
@@ -653,16 +725,29 @@ COMPASS_CACHE = os.path.expanduser(
 )  # shared with the pr/forum-watch skills
 COMPASS_TTL = 43200.0  # 12h — component membership moves on the order of weeks
 _COMPASS: tuple[float, list] | None = None
-_COMPASS_LOCK = threading.Lock()
 
 
 def compass_registry() -> list:
-    """The compass component list: process memo, then the file cache, then the net."""
+    """The compass component list as last loaded (memo, else the file cache even when
+    stale, else []). Never touches the network: `refresh_compass()` does, and the
+    workers that need owners await it first."""
+    if _COMPASS:
+        return _COMPASS[1]
+    try:
+        with open(COMPASS_CACHE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+async def refresh_compass() -> list:
+    """Load the compass component list when the memo is older than COMPASS_TTL: the
+    file cache if fresh, else the net; a failed fetch keeps a stale cache."""
     global _COMPASS
     now = time.time()
     if _COMPASS and now - _COMPASS[0] < COMPASS_TTL:
         return _COMPASS[1]
-    with _COMPASS_LOCK:
+    async with loop_lock("compass"):
         if _COMPASS and now - _COMPASS[0] < COMPASS_TTL:  # a concurrent load won
             return _COMPASS[1]
         data = None
@@ -675,7 +760,7 @@ def compass_registry() -> list:
             data = None
         if data is None:
             try:
-                data = json.loads(NET.run(NET.fetch_text(COMPASS_URL)))
+                data = json.loads(await NET.fetch_text(COMPASS_URL))
                 with open(COMPASS_CACHE, "w") as f:
                     json.dump(data, f)
                 netlog("compass", "atlas/compass.json", note=f"{len(data)} components")
@@ -760,7 +845,7 @@ def lookup_tokens(name: str) -> list[str]:
 _ACCOUNT_BY_NAME: dict[str, str] = {}
 
 
-def account_key(name: str, num: int | None = None) -> str:
+async def account_key(name: str, num: int | None = None) -> str:
     """A Gerrit account identifier for a compass display name — one cached request.
 
     compass knows display names only and `POST reviewers` wants something Gerrit can
@@ -785,7 +870,7 @@ def account_key(name: str, num: int | None = None) -> str:
     want = name_keys(name)
     for token in lookup_tokens(name):
         try:
-            hits = rest(f"changes/{num}/suggest_reviewers?q={urllib.parse.quote(token)}&n=20")
+            hits = await rest(f"changes/{num}/suggest_reviewers?q={urllib.parse.quote(token)}&n=20")
         except Exception:  # noqa: BLE001
             return name
         for h in hits:
@@ -797,7 +882,7 @@ def account_key(name: str, num: int | None = None) -> str:
     return name
 
 
-def fetch_detail_owners(num: int, files: list, ps=None) -> list:  # noqa: ARG001
+async def fetch_detail_owners(num: int, files: list, ps=None) -> list:  # noqa: ARG001
     """Code owners for a change, unioned across its files — from compass, no Gerrit.
 
     Returns [{"name": display, "keys": {…}}] — `keys` is what we intersect against
@@ -805,10 +890,11 @@ def fetch_detail_owners(num: int, files: list, ps=None) -> list:  # noqa: ARG001
     for the call sites (and because a future fallback would need them)."""
     if FAKE:
         return [{"name": "Logan Connolly", "keys": {"logan.connolly", "Logan Connolly"}}]
+    await refresh_compass()
     return compass_owners(files)
 
 
-def owner_candidates(num: int, ps, files: list) -> dict:
+async def owner_candidates(num: int, ps, files: list) -> dict:
     """{key: [display name, file count]} — what [O] ranks and offers.
 
     compass answers this for free and with the same people the detail pane lists, so
@@ -817,14 +903,13 @@ def owner_candidates(num: int, ps, files: list) -> dict:
     where it costs one request per uncached file."""
     if FAKE:
         return {"logan.connolly": ["Logan Connolly", 2]}
+    await refresh_compass()
     counts = {nm: [nm, c] for nm, c in compass_owner_counts(files).items()}
     if counts:
         return counts
-    for co in code_owners_for_paths(num, ps, files):
-        a = co.get("account", {})
-        u = a.get("username") or a.get("email")
-        if u:
-            ent = counts.setdefault(u, [a.get("name") or u, 0])
+    for co in await code_owners_for_paths(num, ps, files):
+        if u := co.account.username or co.account.email:
+            ent = counts.setdefault(u, [co.account.name or u, 0])
             ent[1] += 1
     return counts
 
@@ -907,7 +992,7 @@ def reviewers_cell(change: dict, owner_u: str, attn=(), ccs=()) -> Text:
     from an earlier one (see stale_cr_votes), chipped dim with a leading ⟲ — the
     same "bubbled up from an older patchset" marker the detail pane's comment
     preview uses."""
-    away = absent_today(wait=False)  # UI thread: never wait on the feed
+    away = absent_today()  # rendering: never waits on the feed
     stale = stale_cr_votes(change)
     cr: dict[str, int] = {}
     for a in change.get("currentPatchSet", {}).get("approvals", []):
@@ -1147,7 +1232,7 @@ EXTRAS_FAKE = {
 }
 
 
-def _probe_conflicts_for(out: dict[int, dict], open_nums: set[int]) -> None:
+async def _probe_conflicts_for(out: dict[int, dict], open_nums: set[int]) -> None:
     """Fill `conflict` in place for the open changes in `out` (one request each).
 
     Only open changes: a merged change is merged and an abandoned one is never
@@ -1155,17 +1240,11 @@ def _probe_conflicts_for(out: dict[int, dict], open_nums: set[int]) -> None:
     the one conflict path with no memo in front of it. The list endpoint can't answer
     it in bulk either: this Gerrit rejects `o=MERGEABLE` with HTTP 400, which is
     exactly why the web UI's one-call dashboard shows no ⚡ at all."""
-    todo = [n for n in out if n in open_nums]
-    if not todo:
-        return
-    from concurrent.futures import ThreadPoolExecutor
-
-    with ThreadPoolExecutor(max_workers=10) as pool:
-        for n, conflict in pool.map(probe_conflict, todo):
-            out[n]["conflict"] = bool(conflict)
+    for n, conflict in await gather_bounded(probe_conflict, [n for n in out if n in open_nums]):
+        out[n]["conflict"] = bool(conflict)
 
 
-def extras_maps(queries: list[str], conflicts: bool = False) -> dict[str, dict[int, dict]]:
+async def extras_maps(queries: list[str], conflicts: bool = False) -> dict[str, dict[int, dict]]:
     """{query: extras_map} for several queries in ONE request.
 
     Gerrit accepts repeated `q=` on /changes/ and answers with one result set per
@@ -1182,13 +1261,15 @@ def extras_maps(queries: list[str], conflicts: bool = False) -> dict[str, dict[i
     if FAKE:
         return {q: dict(EXTRAS_FAKE) for q in qs}
     try:
-        data = rest("changes/?" + "&".join(f"q={urllib.parse.quote(q)}" for q in qs) + EXTRAS_OPTS)
+        data = await rest(
+            "changes/?" + "&".join(f"q={urllib.parse.quote(q)}" for q in qs) + EXTRAS_OPTS
+        )
     except Exception:
         return {}
     sets = [data] if qs[1:] == [] or (data and isinstance(data[0], dict)) else data
     if len(sets) != len(qs):  # unexpected shape -> let the caller retry
         return {}
-    mid, drafted = my_account_id(), changes_with_drafts()
+    mid, drafted = await my_account_id(), await changes_with_drafts()
     out: dict[str, dict[int, dict]] = {}
     merged_open: set[int] = set()
     for q, changes in zip(qs, sets):
@@ -1200,24 +1281,24 @@ def extras_maps(queries: list[str], conflicts: bool = False) -> dict[str, dict[i
         for per in out.values():
             for n, ex in per.items():
                 seen.setdefault(n, ex)
-        _probe_conflicts_for(seen, merged_open)
+        await _probe_conflicts_for(seen, merged_open)
         for per in out.values():  # share the verdict with the other views
             for n, ex in per.items():
                 ex["conflict"] = seen[n]["conflict"]
     return out
 
 
-def extras_map(query: str, conflicts: bool = True) -> dict[int, dict]:
+async def extras_map(query: str, conflicts: bool = True) -> dict[int, dict]:
     """Per-change extras (REST): unresolved count, state (WIP/ready), merge conflict."""
     if FAKE:
         return dict(EXTRAS_FAKE)
     try:
-        data = rest(f"changes/?q={urllib.parse.quote(query)}" + EXTRAS_OPTS)
+        data = await rest(f"changes/?q={urllib.parse.quote(query)}" + EXTRAS_OPTS)
     except Exception:
         return {}
-    out, open_nums = _extras_from_changes(data, my_account_id(), changes_with_drafts())
+    out, open_nums = _extras_from_changes(data, await my_account_id(), await changes_with_drafts())
     if conflicts:  # else: caller probes asynchronously (probe_conflicts)
-        _probe_conflicts_for(out, open_nums)
+        await _probe_conflicts_for(out, open_nums)
     return out
 
 
@@ -1304,7 +1385,7 @@ def carry_probe_state(old_ex: dict, unres: dict, conflict: bool = True) -> None:
         ex["unres_mine"] = prev.get("unres_mine", 0)
 
 
-def probe_reply(n: int, me):
+async def probe_reply(n: int, me):
     """(n, {"reply": bool, "mine": int}) — one pass over the change's unresolved threads.
 
     `reply`: some unresolved thread has a comment of mine but the latest one is
@@ -1317,7 +1398,7 @@ def probe_reply(n: int, me):
     """
     verdict = {"reply": False, "mine": 0}
     try:
-        by_file = rest(f"changes/{n}/comments")
+        by_file = await rest(f"changes/{n}/comments")
     except Exception:  # noqa: BLE001
         return n, None
     # my_account_id() is a str (the attention set is a JSON object keyed by id), while
@@ -1337,10 +1418,12 @@ def probe_reply(n: int, me):
     return n, verdict
 
 
-def probe_conflict(n: int):
+async def probe_conflict(n: int):
     """(n, is_conflict|None) — None = probe failed, keep the last-known value."""
     try:
-        return n, not rest(f"changes/{n}/revisions/current/mergeable").get("mergeable", True)
+        return n, not (await rest(f"changes/{n}/revisions/current/mergeable")).get(
+            "mergeable", True
+        )
     except Exception:  # noqa: BLE001
         return n, None
 
@@ -1998,7 +2081,6 @@ VACATION_ALIASES = {
     for k, v in (CFG.get("vacation_aliases", {}) or {}).items()
 }
 _VACATION: tuple[float, date, dict[str, bool]] | None = None  # (fetched, day, key->half?)
-_VACATION_LOCK = threading.Lock()
 # "[Time off] Jane Doe (½ last day)" — the tag says which calendar this is, the trailing
 # (½ …) is a half-day annotation, not part of the name. It is captured, not discarded:
 # it says WHICH end of the span is a half day ("½ first day", "½ last day", or both).
@@ -2146,38 +2228,38 @@ def parse_absences(text: str, today: date) -> dict[str, bool]:
     return {k: v < 1.0 for k, v in out.items()}
 
 
-def absent_today(wait: bool = True) -> dict[str, bool]:
-    """{match key: is_half_day} for everyone away today: memo, file cache, then net.
+def _absences_fresh(memo) -> bool:
+    # The day is part of the memo key, not just the TTL: gmine gets left open for days,
+    # and a memo keyed on time alone would serve yesterday's answer past midnight.
+    return bool(memo) and memo[1] == date.today() and time.time() - memo[0] < VACATION_TTL
 
-    Mirrors compass_registry(): a stale cache beats no answer when the network is
-    gone, and any failure degrades to "nobody is away" rather than to an error —
-    this only decorates a name, it must never break the list.
 
-    wait=False is for the UI thread (row and detail rendering): on a memo miss it
-    returns the last answer (or {}) at once and refreshes on a daemon thread, instead
-    of freezing navigation behind a 20 s feed fetch — or behind the lock while a
-    worker holds it for one. The next repaint picks the fresh answer up."""
-    global _VACATION
+def absent_today() -> dict[str, bool]:
+    """{match key: is_half_day} for everyone away today, as last loaded — never waits.
+
+    Row and detail rendering call this: on a stale memo it returns the last answer (or
+    {}) at once and has `refresh_absences()` run in the background, instead of freezing
+    navigation behind a 20 s feed fetch. The next repaint picks the fresh answer up.
+    Any failure degrades to "nobody is away": this only decorates a name."""
     if FAKE:  # so GMINE_FAKE=1 shows the marker with no feed
         return dict.fromkeys(absence_keys("Logan Connolly"), False)
     if not VACATION_URL:
         return {}
-    now, today = time.time(), date.today()
+    if not _absences_fresh(_VACATION) and not lock_busy("absences"):
+        in_background(refresh_absences())
+    return _VACATION[2] if _VACATION else {}
 
-    # The day is part of the memo key, not just the TTL: gmine gets left open for days,
-    # and a memo keyed on time alone would serve yesterday's answer past midnight.
-    def fresh(memo):
-        return memo and memo[1] == today and now - memo[0] < VACATION_TTL
 
-    if fresh(_VACATION):
-        return _VACATION[2]
-    if not wait:
-        if not _VACATION_LOCK.locked():
-            threading.Thread(target=absent_today, daemon=True, name="gmine-absence").start()
-        return _VACATION[2] if _VACATION else {}
-    with _VACATION_LOCK:
-        if fresh(_VACATION):  # a concurrent load won
+async def refresh_absences() -> dict[str, bool]:
+    """Load today's absences when the memo is stale: the file cache if fresh, else the
+    feed; offline, a stale cache beats no answer (mirrors refresh_compass)."""
+    global _VACATION
+    if FAKE or not VACATION_URL:
+        return absent_today()
+    async with loop_lock("absences"):
+        if _absences_fresh(_VACATION):  # a concurrent load won
             return _VACATION[2]
+        now, today = time.time(), date.today()
         text = None
         try:
             if now - os.path.getmtime(VACATION_CACHE) < VACATION_TTL:
@@ -2188,7 +2270,7 @@ def absent_today(wait: bool = True) -> dict[str, bool]:
             text = None
         if text is None:
             try:
-                text = NET.run(NET.fetch_text(VACATION_URL))
+                text = await NET.fetch_text(VACATION_URL)
                 os.makedirs(os.path.dirname(VACATION_CACHE), exist_ok=True)
                 with open(VACATION_CACHE, "w", encoding="utf-8") as f:
                     f.write(text)
@@ -2996,7 +3078,7 @@ def route_command(route: dict, url: str) -> tuple[list[str], list[str]]:
 ROUTER_SOCK = os.path.expanduser("~/.cache/gmine/route.sock")  # gmine -> extension bridge
 
 
-def router_navigate(url: str, scope: str, timeout: float = 2.0) -> bool:
+async def router_navigate(url: str, scope: str, timeout: float = 2.0) -> bool:
     """Ask the browser extension to point an already-open app window at `url`.
 
     Chrome's command line can only ever *launch* (a new window); navigating a window
@@ -3006,14 +3088,15 @@ def router_navigate(url: str, scope: str, timeout: float = 2.0) -> bool:
     matching app window — the caller then falls back to launching."""
     if not os.path.exists(ROUTER_SOCK):
         return False
-    import socket
-
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(timeout)
-            s.connect(ROUTER_SOCK)
-            s.sendall(json.dumps({"url": url, "scope": scope}).encode() + b"\n")
-            reply = json.loads(s.recv(4096).decode() or "{}")
+        async with asyncio.timeout(timeout):
+            reader, writer = await asyncio.open_unix_connection(ROUTER_SOCK)
+            try:
+                writer.write(json.dumps({"url": url, "scope": scope}).encode() + b"\n")
+                await writer.drain()
+                reply = json.loads((await reader.read(4096)).decode() or "{}")
+            finally:
+                writer.close()
     except Exception:  # noqa: BLE001 — stale socket / host gone: fall back to launching
         return False
     ok = bool(reply.get("ok"))
@@ -3033,18 +3116,6 @@ def router_navigate(url: str, scope: str, timeout: float = 2.0) -> bool:
 CDP_PORT = int(CFG.get("cdp_port", 0) or 0)
 
 
-def _ws_frame(payload: bytes) -> bytes:
-    """One masked client text frame (RFC 6455) — all a CDP command needs."""
-    mask, n = os.urandom(4), len(payload)
-    if n < 126:
-        head = bytes([0x81, 0x80 | n])
-    elif n < 1 << 16:
-        head = bytes([0x81, 0xFE]) + n.to_bytes(2, "big")
-    else:
-        head = bytes([0x81, 0xFF]) + n.to_bytes(8, "big")
-    return head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
-
-
 def _ws_recv(sock, n: int) -> bytes:
     buf = b""
     while len(buf) < n:
@@ -3055,35 +3126,22 @@ def _ws_recv(sock, n: int) -> bytes:
     return buf
 
 
-def _ws_read(sock) -> bytes:
-    """One server frame (server->client frames are never masked)."""
-    head = _ws_recv(sock, 2)
-    if len(head) < 2:
-        return b""
-    ln = head[1] & 0x7F
-    if ln == 126:
-        ln = int.from_bytes(_ws_recv(sock, 2), "big")
-    elif ln == 127:
-        ln = int.from_bytes(_ws_recv(sock, 8), "big")
-    return _ws_recv(sock, ln)
-
-
-def cdp_targets(port: int) -> list:
+async def cdp_targets(port: int) -> list:
     """Chrome's open pages, via the debugging port's plain-HTTP target list."""
     try:
-        return json.loads(NET.run(NET.fetch_text(f"http://127.0.0.1:{port}/json", seconds=1.5)))
+        return json.loads(await NET.fetch_text(f"http://127.0.0.1:{port}/json", seconds=1.5))
     except Exception:  # noqa: BLE001 — port closed / Chrome not started with it
         return []
 
 
-def cdp_navigate(url: str, scope: str, port: int) -> bool:
+async def cdp_navigate(url: str, scope: str, port: int) -> bool:
     """Point the already-open page whose URL is in `scope` at `url`, via CDP."""
     if not port:
         return False
     hit = next(
         (
             t
-            for t in cdp_targets(port)
+            for t in await cdp_targets(port)
             if t.get("type") == "page"
             and (t.get("url") or "").startswith(scope)
             and t.get("webSocketDebuggerUrl")
@@ -3092,56 +3150,26 @@ def cdp_navigate(url: str, scope: str, port: int) -> bool:
     )
     if hit is None:
         return False
-    m = re.match(r"wss?://[^/]+(/.*)$", hit["webSocketDebuggerUrl"])
-    if not m:
-        return False
-    import base64
-    import socket
-
     try:
-        with socket.create_connection(("127.0.0.1", port), timeout=2.0) as s:
-            s.settimeout(2.0)
+        async with asyncio.timeout(4):
             # no Origin header: Chrome rejects cross-origin debugger handshakes
-            s.sendall(
-                f"GET {m.group(1)} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
-                "Upgrade: websocket\r\nConnection: Upgrade\r\n"
-                f"Sec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\n"
-                "Sec-WebSocket-Version: 13\r\n\r\n".encode()
-            )
-            head = b""
-            while b"\r\n\r\n" not in head:
-                chunk = s.recv(1024)
-                if not chunk:
-                    return False
-                head += chunk
-            if b" 101 " not in head.split(b"\r\n", 1)[0]:
-                return False
-            s.sendall(
-                _ws_frame(
-                    json.dumps(
-                        {"id": 1, "method": "Page.navigate", "params": {"url": url}}
-                    ).encode()
-                )
-            )
-            s.sendall(_ws_frame(json.dumps({"id": 2, "method": "Page.bringToFront"}).encode()))
-            for _ in range(8):  # events arrive interleaved; look for our reply
-                frame = _ws_read(s)
-                if not frame:
-                    break
-                try:
-                    msg = json.loads(frame)
-                except ValueError:
-                    continue
-                if msg.get("id") == 1:
-                    ok = "error" not in msg
-                    netlog(
-                        "route",
-                        url,
-                        note="cdp navigated existing window"
-                        if ok
-                        else f"cdp: {msg['error'].get('message', '?')}",
-                    )
-                    return ok
+            async with (await NET.http()).ws_connect(
+                hit["webSocketDebuggerUrl"], origin=None, autoping=False
+            ) as ws:
+                await ws.send_json({"id": 1, "method": "Page.navigate", "params": {"url": url}})
+                await ws.send_json({"id": 2, "method": "Page.bringToFront"})
+                for _ in range(8):  # events arrive interleaved; look for our reply
+                    msg = await ws.receive_json()
+                    if msg.get("id") == 1:
+                        ok = "error" not in msg
+                        netlog(
+                            "route",
+                            url,
+                            note="cdp navigated existing window"
+                            if ok
+                            else f"cdp: {msg['error'].get('message', '?')}",
+                        )
+                        return ok
     except Exception:  # noqa: BLE001 — any hiccup: fall back to launching
         return False
     return False
@@ -3155,7 +3183,7 @@ def route_scope(route: dict, url: str) -> str:
     return f"{m.group(1)}/" if m else url
 
 
-def route_open(url: str) -> bool:
+async def route_open(url: str) -> bool:
     """Open `url` in the app its route names. False = no route (or a broken one),
     so the caller falls back to the normal browser.
 
@@ -3168,14 +3196,14 @@ def route_open(url: str) -> bool:
         return False
     if route.get("navigate", True):  # reuse the window that is already open:
         scope = route_scope(route, url)  # extension first, CDP if it isn't loaded
-        if router_navigate(url, scope):
+        if await router_navigate(url, scope):
             return True
-        if cdp_navigate(url, scope, int(route.get("cdp_port", CDP_PORT) or 0)):
+        if await cdp_navigate(url, scope, int(route.get("cdp_port", CDP_PORT) or 0)):
             return True
     argv, classes = route_command(route, url)
     if not argv:
         return False
-    raise_window(classes)
+    await asyncio.to_thread(raise_window, classes)  # gdbus, up to its timeout
     try:
         subprocess.Popen(
             argv,
@@ -3191,10 +3219,15 @@ def route_open(url: str) -> bool:
 
 def open_url(url: str) -> None:
     """Open a URL: its routed app if one matches, else the real browser (bypassing
-    the gmine URL-router shim, so gmine's own links don't bounce back into gmine)."""
-    if not url:
-        return
-    if route_open(url):
+    the gmine URL-router shim, so gmine's own links don't bounce back into gmine).
+    Routing may ask Chrome's debugging port, so it runs in the background: a key
+    press returns at once."""
+    if url:
+        in_background(aopen_url(url))
+
+
+async def aopen_url(url: str) -> None:
+    if await route_open(url):
         return
     os.environ["GMINE_NO_INTERCEPT"] = "1"  # the router shim checks this and passes through
     try:
@@ -3225,30 +3258,39 @@ class Babysat:
         self._branches: set[str] = set()
         self._read_at = 0.0
 
-    def branches(self) -> set[str]:
+    async def branches(self) -> set[str]:
         if self._branches and time.time() - self._read_at < self.TTL:
             return self._branches
         self._read_at = time.time()
-        self._branches = self._read()
+        self._branches = await self._read()
         return self._branches
 
     @classmethod
-    def _read(cls) -> set[str]:
+    async def _read(cls) -> set[str]:
         if FAKE:
             return set()
         try:
-            done = subprocess.run(
-                ["otter", "status"],
-                capture_output=True,
-                text=True,
-                timeout=5,
-                stdin=subprocess.DEVNULL,
+            otter = await asyncio.create_subprocess_exec(
+                "otter",
+                "status",
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
             )
-        except (OSError, subprocess.SubprocessError):
+        except OSError:
             return set()
+        try:
+            async with asyncio.timeout(5):
+                stdout, _ = await otter.communicate()
+        except TimeoutError:
+            return set()
+        finally:
+            if otter.returncode is None:
+                otter.kill()
+                await otter.wait()
         return {
             cls.branch(match.group("branch"))
-            for line in done.stdout.splitlines()
+            for line in stdout.decode(errors="replace").splitlines()
             if (match := cls.ROW.match(line.strip())) and match.group("state").lower() == "running"
         }
 
@@ -3262,7 +3304,7 @@ BABYSAT = Babysat()
 
 
 def desktop_notify(title: str, body: str = "", urgency: str = "normal", num=None) -> None:
-    """Fire a libnotify desktop notification (best-effort, off-UI thread). Clicking it
+    """Fire a libnotify desktop notification (best-effort, never waits). Clicking it
     raises the gmine window and (if num given) tells gmine to focus that change."""
     if not NOTIFY or FAKE:
         return
@@ -3362,7 +3404,7 @@ def set_badge(count: int) -> None:
         pass
 
 
-def file_diff(num: int, ps, path: str, base=None) -> list[tuple]:
+async def file_diff(num: int, ps, path: str, base=None) -> list[tuple]:
     """Full-file diff entries: (kind, a_no, b_no, code). kind ∈ ctx/del/add/gap;
     gap = lines the server collapsed (shouldn't happen with context=ALL)."""
     if FAKE:
@@ -3379,7 +3421,7 @@ def file_diff(num: int, ps, path: str, base=None) -> list[tuple]:
     q = f"changes/{num}/revisions/{ps}/files/{enc}/diff?context=ALL"
     if base is not None:  # diff against patchset <base> instead of the parent (interdiff)
         q += f"&base={base}"
-    content = rest(q).get("content", [])
+    content = (await rest(q)).get("content", [])
     out: list[tuple] = []
     na = nb = 1
     for blk in content:
@@ -3610,12 +3652,12 @@ def changed_files(change: dict) -> list[dict]:
     ]
 
 
-def rest_file_list(num: int, target, base=None) -> list[str]:
+async def rest_file_list(num: int, target, base=None) -> list[str]:
     """Changed file paths for revision <target> (optionally vs patchset <base>)."""
     q = f"changes/{num}/revisions/{target}/files"
     if base is not None:
         q += f"?base={base}"
-    data = rest(q)
+    data = await rest(q)
     return sorted(p for p in data if p not in ("/COMMIT_MSG", "/MERGE_LIST"))
 
 
@@ -3776,7 +3818,7 @@ def offview_parents(changes: list[dict]) -> set:
     }
 
 
-def open_status(nums: set) -> set:
+async def open_status(nums: set) -> set:
     """Of `nums`, the ones that are still OPEN. One light REST call.
 
     Deliberately NOT gerrit_query: this needs exactly one field per change, and the ssh
@@ -3789,7 +3831,7 @@ def open_status(nums: set) -> set:
         return set()
     q = " OR ".join(f"change:{n}" for n in sorted(nums))
     try:
-        data = rest(f"changes/?q={urllib.parse.quote(q)}&n=200")
+        data = await rest(f"changes/?q={urllib.parse.quote(q)}&n=200")
     except Exception:  # noqa: BLE001 — network hiccup: leave _open_deps empty
         return set()
     return {c["_number"] for c in data if c.get("status") not in ("MERGED", "ABANDONED")}
@@ -3810,7 +3852,7 @@ def apply_open_deps(changes: list[dict], open_off: set) -> bool:
     return moved
 
 
-def annotate_open_deps(changes: list[dict]) -> None:
+async def annotate_open_deps(changes: list[dict]) -> None:
     """Resolve and apply `_open_deps` for ONE view (the single-view paths: opening a lazy
     tab, "load more"). The reload path does not use this — it collects every view's
     off-view parents and resolves them all in a single open_status() call instead of one
@@ -3821,7 +3863,7 @@ def annotate_open_deps(changes: list[dict]) -> None:
         return
     off = offview_parents(changes)
     if off:
-        apply_open_deps(changes, open_status(off))
+        apply_open_deps(changes, await open_status(off))
 
 
 # A release branch carries only cherry-picked work: a fix lands on master first and is
@@ -4064,7 +4106,7 @@ def expand_chain_members(seeds: list[dict], query_fn, cap: int = 40) -> dict[int
     return fetched
 
 
-def fetch_comments(num: int, drafts: bool = True) -> dict[str, list]:
+async def fetch_comments(num: int, drafts: bool = True) -> dict[str, list]:
     """{file_path: [comment]} merging published comments and my drafts; each
     comment gets is_draft. Comments carry id, line, message, author, unresolved,
     in_reply_to, updated.
@@ -4077,14 +4119,14 @@ def fetch_comments(num: int, drafts: bool = True) -> dict[str, list]:
         return copy.deepcopy(_FAKE_COMMENTS)
     out: dict[str, list] = {}
     try:
-        for path, items in rest(f"changes/{num}/comments").items():
+        for path, items in (await rest(f"changes/{num}/comments")).items():
             out.setdefault(path, []).extend({**c, "is_draft": False} for c in items)
     except Exception:
         pass
     if not drafts:
         return out
     try:
-        for path, items in rest(f"changes/{num}/drafts").items():
+        for path, items in (await rest(f"changes/{num}/drafts")).items():
             out.setdefault(path, []).extend({**c, "is_draft": True} for c in items)
     except Exception:
         pass
@@ -4320,7 +4362,7 @@ def jira_move_plan(action: str) -> tuple[str, str, str]:
     return JIRA_CLOSE_STATUS, JIRA_CLOSE_RESOLUTION, JIRA_CLOSE_COMMENT
 
 
-def jira_status(key: str) -> tuple[str, str, str]:
+async def jira_status(key: str) -> tuple[str, str, str]:
     """(status name, summary, reporter username) of one ticket — what the modal shows,
     how an already-closed ticket is skipped instead of asked about, and who the
     In-Acceptance comment mentions.
@@ -4332,10 +4374,12 @@ def jira_status(key: str) -> tuple[str, str, str]:
     async def ask():
         return await (await NET.jira()).status(key)
 
-    return tuple(NET.run(ask()))
+    return tuple(await ask())
 
 
-def jira_transition_issue(key: str, comment: str, status: str = "", resolution: str = "") -> None:
+async def jira_transition_issue(
+    key: str, comment: str, status: str = "", resolution: str = ""
+) -> None:
     """Move one ticket to `status` (default: jira_close_status), carrying the comment on
     the same transition (one request, and no half-done state where the comment lands but
     the transition doesn't).
@@ -4352,7 +4396,7 @@ def jira_transition_issue(key: str, comment: str, status: str = "", resolution: 
         await jira.transition_to(key, target, comment=comment, resolution=resolution)
 
     try:
-        NET.run(move())
+        await move()
     except LookupError:
         raise RuntimeError(f"no transition to '{target}' from its current status") from None
 
@@ -5435,24 +5479,24 @@ class DiffScreen(ModalScreen):
             )
         return newer
 
-    @work(thread=True)
-    def action_recheck(self) -> None:
+    @work
+    async def action_recheck(self) -> None:
         """`ctrl+r`: ask once whether a newer patchset landed (one query, on purpose —
         the diff view makes no periodic requests of its own)."""
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) re-check #{self.num}")
+            self.notify(f"(fake) re-check #{self.num}")
             return
         try:
-            rows = gerrit_query(f"change:{self.num}")
+            rows = await gerrit_query(f"change:{self.num}")
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.notify, f"re-check failed: {e}", severity="error")
+            self.notify(f"re-check failed: {e}", severity="error")
             return
         ch = next((r for r in rows if r.get("number") == self.num), None)
         if ch is None:
-            self.app.call_from_thread(self.notify, "re-check: change not found", severity="error")
+            self.notify("re-check: change not found", severity="error")
             return
-        if not self.app.call_from_thread(self.note_change, ch):
-            self.app.call_from_thread(self.notify, f"still PS{self.ps} — up to date", timeout=3)
+        if not self.note_change(ch):
+            self.notify(f"still PS{self.ps} — up to date", timeout=3)
 
     def action_ps_next(self) -> None:
         if self.ps and self.target < self.ps:
@@ -5482,8 +5526,8 @@ class DiffScreen(ModalScreen):
             ),
         )
 
-    @work(thread=True)
-    def load_files(self) -> None:
+    @work
+    async def load_files(self) -> None:
         try:
             # the embedded list is only a shortcut for the patchset it describes —
             # comparing against self.ps instead served a stale file set the moment a
@@ -5491,11 +5535,11 @@ class DiffScreen(ModalScreen):
             if FAKE or (self.base is None and self.target == self._files_ps):
                 paths = [f["file"] for f in changed_files(self.change)]
             else:
-                paths = rest_file_list(self.num, self.target, self.base)
+                paths = await rest_file_list(self.num, self.target, self.base)
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.notify, f"files: {e}", severity="error")
+            self.notify(f"files: {e}", severity="error")
             return
-        self.app.call_from_thread(self._set_files, ["/COMMIT_MSG"] + paths)
+        await self._set_files(["/COMMIT_MSG"] + paths)
 
     @screen_safe
     async def _set_files(self, files: list) -> None:
@@ -5511,28 +5555,27 @@ class DiffScreen(ModalScreen):
     def _set_diff_lines(self, lines) -> None:
         self.query_one("#diffwrap", DiffView).set_lines(lines)
 
-    @work(thread=True, exclusive=True, group="render_diff")
-    def render_diff(self, path: str) -> None:
+    @work(exclusive=True, group="render_diff")
+    async def render_diff(self, path: str) -> None:
         if path == PATCHSET_LEVEL:
             self._entries, self._entries_path = [], path
             self._diff_lines, self._rendered, self._sxs_pairs = [], [], []
             self._line_rows, self._nav_lines, self._hunks = {}, [], []
             self._marked_line = None
-            self.app.call_from_thread(
-                self._set_diff_lines,
+            self._set_diff_lines(
                 [
                     Text("Patchset-level comments — not attached to any file.", style="dim"),
                     Text("Use the comments pane (Tab) to read/reply.", style="dim"),
-                ],
+                ]
             )
-            self.app.call_from_thread(self._update_title)
+            self._update_title()
             return
         try:
-            entries = file_diff(self.change["number"], self.target, path, self.base)
+            entries = await file_diff(self.change["number"], self.target, path, self.base)
         except Exception as e:  # noqa: BLE001
             self._diff_lines = []
             self._rendered = []
-            self.app.call_from_thread(self._set_diff_lines, [Text(f"error: {e}", style="red")])
+            self._set_diff_lines([Text(f"error: {e}", style="red")])
             return
         self._entries, self._entries_path = entries, path
         lines, refs = collapse_entries(entries, self._full)
@@ -5549,7 +5592,8 @@ class DiffScreen(ModalScreen):
                 if self._full or len(entries) <= HL_FULL_LIMIT
                 else {r for r in refs if r is not None}
             )
-            old_hl, new_hl = highlight_full(entries, path, keep)
+            # lexing is CPU work: off the event loop, or the UI freezes meanwhile
+            old_hl, new_hl = await asyncio.to_thread(highlight_full, entries, path, keep)
             self._hl_cache[hk] = (old_hl, new_hl)
         self._old_hl, self._new_hl = old_hl, new_hl
         hlmap = {}
@@ -5593,13 +5637,11 @@ class DiffScreen(ModalScreen):
                     nav.append(n)
                 rendered.append(assemble_diff_line(ln_t, hlmap.get(id(ln_t))))
                 row += 1
-        # pre-assemble the final per-row Texts here (off the UI thread): truncate/pad/
+        # pre-assemble the final per-row Texts here, once: truncate/pad/
         # assemble is the expensive part and would otherwise run on every repaint
         if self._sxs:
             try:
-                width = self.app.call_from_thread(
-                    lambda: self.query_one("#diffwrap", DiffView).size.width
-                )
+                width = (lambda: self.query_one("#diffwrap", DiffView).size.width)()
             except NoMatches:
                 return  # screen dismissed mid-render
 
@@ -5628,7 +5670,7 @@ class DiffScreen(ModalScreen):
         self._cur = 0
         self._marked_line = nav[0] if nav else None  # mark the first line of the new file
         self._rendered_path = path
-        self.app.call_from_thread(self._show_rows)
+        self._show_rows()
 
     def _goto_hunk(self, idx: int) -> None:
         if not getattr(self, "_hunks", None):
@@ -5762,25 +5804,25 @@ class DiffScreen(ModalScreen):
         self._mark_line(self._nav_lines[self._cur])
 
     # -- comments -----------------------------------------------------------
-    @work(thread=True)
-    def load_comments(self) -> None:
+    @work
+    async def load_comments(self) -> None:
         try:
-            threads = build_threads(fetch_comments(self.num))
+            threads = build_threads(await fetch_comments(self.num))
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.notify, f"comments: {e}", severity="error")
+            self.notify(f"comments: {e}", severity="error")
             return
         self._set_threads(threads)
         if not FAKE:
             try:  # files I've already marked reviewed on this revision
                 self.reviewed = set(
-                    rest(f"changes/{self.num}/revisions/{self.target}/files/?reviewed")
+                    await rest(f"changes/{self.num}/revisions/{self.target}/files/?reviewed")
                 )
             except Exception:  # noqa: BLE001
                 pass
         if threads.get(PATCHSET_LEVEL) and PATCHSET_LEVEL not in self.files:
-            self.app.call_from_thread(self._add_patchset_entry)
-        self.app.call_from_thread(self.render_comments)
-        self.app.call_from_thread(self._mark_commented_files)
+            self._add_patchset_entry()
+        self.render_comments()
+        self._mark_commented_files()
 
     @screen_safe
     def _add_patchset_entry(self) -> None:
@@ -5840,8 +5882,8 @@ class DiffScreen(ModalScreen):
             lambda r: self.update_draft(draft, r[0], r[1]) if r else None,
         )
 
-    @work(thread=True)
-    def update_draft(self, draft: dict, msg: str, unresolved: bool = None) -> None:
+    @work
+    async def update_draft(self, draft: dict, msg: str, unresolved: bool = None) -> None:
         if unresolved is None:
             unresolved = draft.get("unresolved", False)
         try:
@@ -5857,14 +5899,14 @@ class DiffScreen(ModalScreen):
                     body["line"] = draft["line"]
                 if draft.get("in_reply_to"):
                     body["in_reply_to"] = draft["in_reply_to"]
-                rest_put(f"changes/{self.num}/revisions/{ps}/drafts/{draft['id']}", body)
+                await rest_put(f"changes/{self.num}/revisions/{ps}/drafts/{draft['id']}", body)
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.notify, f"edit failed: {e}", severity="error")
+            self.notify(f"edit failed: {e}", severity="error")
             return
-        self.app.call_from_thread(self.notify, "draft updated · press p to publish")
+        self.notify("draft updated · press p to publish")
         invalidate_drafts()  # the ✎ set in the list views is now stale
-        self._set_threads(build_threads(fetch_comments(self.num)))
-        self.app.call_from_thread(self.render_comments)
+        self._set_threads(build_threads(await fetch_comments(self.num)))
+        self.render_comments()
 
     def action_vote(self) -> None:
         """Vote on the whole change from the diff view (same VoteScreen as the list).
@@ -5886,18 +5928,20 @@ class DiffScreen(ModalScreen):
         self._mark_commented_files()
         self._push_reviewed(f, f in self.reviewed)
 
-    @work(thread=True)
-    def _push_reviewed(self, path: str, state: bool) -> None:
+    @work
+    async def _push_reviewed(self, path: str, state: bool) -> None:
         if FAKE:
             return
         enc = urllib.parse.quote(path, safe="")
         try:
             if state:
-                rest_put(f"changes/{self.num}/revisions/{self.target}/files/{enc}/reviewed")
+                await rest_put(f"changes/{self.num}/revisions/{self.target}/files/{enc}/reviewed")
             else:
-                rest_delete(f"changes/{self.num}/revisions/{self.target}/files/{enc}/reviewed")
+                await rest_delete(
+                    f"changes/{self.num}/revisions/{self.target}/files/{enc}/reviewed"
+                )
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.notify, f"reviewed flag: {e}", severity="error")
+            self.notify(f"reviewed flag: {e}", severity="error")
 
     def action_toggle_expand_comments(self) -> None:
         """Toggle every long comment on this change between truncated and full text.
@@ -5939,10 +5983,11 @@ class DiffScreen(ModalScreen):
         lv.append(ListItem(Static(Text("  loading comments…", style="dim"))))
         self._build_comments(file, list(self._items))
 
-    @work(thread=True, exclusive=True, group="render_comments")
-    def _build_comments(self, file: str, items: list) -> None:
-        rends = [self._render_thread(th) for th in items]  # Markdown parse off-thread
-        self.app.call_from_thread(self._mount_comments, file, rends)
+    @work(exclusive=True, group="render_comments")
+    async def _build_comments(self, file: str, items: list) -> None:
+        # Markdown parsing is CPU work: off the event loop
+        rends = await asyncio.to_thread(lambda: [self._render_thread(th) for th in items])
+        self._mount_comments(file, rends)
 
     @screen_safe
     def _mount_comments(self, file: str, rends: list) -> None:
@@ -6167,8 +6212,8 @@ class DiffScreen(ModalScreen):
             lambda ok: self.resolve_all() if ok else None,
         )
 
-    @work(thread=True)
-    def resolve_all(self) -> None:
+    @work
+    async def resolve_all(self) -> None:
         try:
             done = 0
             for file, ths in list(self.threads.items()):
@@ -6199,21 +6244,19 @@ class DiffScreen(ModalScreen):
                         }
                         if line is not None:
                             body["line"] = line
-                        rest_put(f"changes/{self.num}/revisions/current/drafts", body)
+                        await rest_put(f"changes/{self.num}/revisions/current/drafts", body)
                     done += 1
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.notify, f"resolve-all failed: {e}", severity="error")
+            self.notify(f"resolve-all failed: {e}", severity="error")
             return
-        self.app.call_from_thread(
-            self.notify, f"marked {done} thread(s) resolved (draft) · press p to publish"
-        )
+        self.notify(f"marked {done} thread(s) resolved (draft) · press p to publish")
         invalidate_drafts()
-        self._set_threads(build_threads(fetch_comments(self.num)))
-        self.app.call_from_thread(self.render_comments)
-        self.app.call_from_thread(self._mark_commented_files)
+        self._set_threads(build_threads(await fetch_comments(self.num)))
+        self.render_comments()
+        self._mark_commented_files()
 
-    @work(thread=True)
-    def apply_draft(self, line, in_reply_to: str, message: str, unresolved: bool) -> None:
+    @work
+    async def apply_draft(self, line, in_reply_to: str, message: str, unresolved: bool) -> None:
         try:
             if FAKE:
                 _FAKE_COMMENTS.setdefault(self.cur_file, []).append(
@@ -6234,36 +6277,36 @@ class DiffScreen(ModalScreen):
                     body["in_reply_to"] = in_reply_to  # omit -> new root comment
                 if line is not None:
                     body["line"] = line
-                rest_put(f"changes/{self.num}/revisions/current/drafts", body)
+                await rest_put(f"changes/{self.num}/revisions/current/drafts", body)
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.notify, f"draft failed: {e}", severity="error")
+            self.notify(f"draft failed: {e}", severity="error")
             return
-        self.app.call_from_thread(self.notify, "draft saved · press p to publish")
+        self.notify("draft saved · press p to publish")
         invalidate_drafts()
-        self._set_threads(build_threads(fetch_comments(self.num)))
-        self.app.call_from_thread(self.render_comments)
-        self.app.call_from_thread(self._mark_commented_files)
+        self._set_threads(build_threads(await fetch_comments(self.num)))
+        self.render_comments()
+        self._mark_commented_files()
 
-    @work(thread=True)
-    def publish(self) -> None:
+    @work
+    async def publish(self) -> None:
         try:
             if FAKE:
                 for items in _FAKE_COMMENTS.values():
                     for c in items:
                         c["is_draft"] = False
             else:
-                rest_post(
+                await rest_post(
                     f"changes/{self.num}/revisions/current/review",
                     {"drafts": "PUBLISH_ALL_REVISIONS"},
                 )
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.notify, f"publish failed: {e}", severity="error")
+            self.notify(f"publish failed: {e}", severity="error")
             return
-        self.app.call_from_thread(self.notify, "drafts published ✓")
-        self.app.call_from_thread(self.app._auto_snooze_commented, [self.num])
+        self.notify("drafts published ✓")
+        self.app._auto_snooze_commented([self.num])
         invalidate_drafts()
-        self._set_threads(build_threads(fetch_comments(self.num)))
-        self.app.call_from_thread(self.render_comments)
+        self._set_threads(build_threads(await fetch_comments(self.num)))
+        self.render_comments()
 
     def action_publish(self) -> None:
         self.publish()
@@ -6280,8 +6323,8 @@ class DiffScreen(ModalScreen):
             lambda ok: self.withdraw_drafts() if ok else None,
         )
 
-    @work(thread=True)
-    def withdraw_drafts(self) -> None:
+    @work
+    async def withdraw_drafts(self) -> None:
         try:
             if FAKE:
                 for path in list(_FAKE_COMMENTS):
@@ -6289,17 +6332,17 @@ class DiffScreen(ModalScreen):
                         c for c in _FAKE_COMMENTS[path] if not c.get("is_draft")
                     ]
             else:
-                for path, items in rest(f"changes/{self.num}/drafts").items():
+                for path, items in (await rest(f"changes/{self.num}/drafts")).items():
                     for c in items:
                         ps = c.get("patch_set", self.ps)
-                        rest_delete(f"changes/{self.num}/revisions/{ps}/drafts/{c['id']}")
+                        await rest_delete(f"changes/{self.num}/revisions/{ps}/drafts/{c['id']}")
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.notify, f"withdraw failed: {e}", severity="error")
+            self.notify(f"withdraw failed: {e}", severity="error")
             return
-        self.app.call_from_thread(self.notify, "all drafts withdrawn")
+        self.notify("all drafts withdrawn")
         invalidate_drafts()
-        self._set_threads(build_threads(fetch_comments(self.num)))
-        self.app.call_from_thread(self.render_comments)
+        self._set_threads(build_threads(await fetch_comments(self.num)))
+        self.render_comments()
 
     def _goto_comment_line(self) -> None:
         th = self._cur_thread()
@@ -6632,42 +6675,40 @@ class VoteScreen(ModalScreen):
             else:
                 self.do_submit()
 
-    @work(thread=True)
-    def cast(self, labels: dict) -> None:
+    @work
+    async def cast(self, labels: dict) -> None:
         if FAKE:
-            self.app.call_from_thread(self.app.notify, f"(fake) {labels}")
-            self.app.call_from_thread(self.dismiss, True)
+            self.app.notify(f"(fake) {labels}")
+            self.dismiss(True)
             return
         try:
-            rest_post(
+            await rest_post(
                 f"changes/{self.change['number']}/revisions/current/review", {"labels": labels}
             )
-            self.app.call_from_thread(
-                self.app.notify, f"voted {labels} on #{self.change['number']}"
-            )
+            self.app.notify(f"voted {labels} on #{self.change['number']}")
             # paint the vote before dismissing: after_vote's refresh fires ~1s from here
             # and the index is usually still behind it
-            self.app.call_from_thread(self.app.paint_local_votes, [self.change["number"]], labels)
-            self.app.call_from_thread(self.dismiss, True)
+            self.app.paint_local_votes([self.change["number"]], labels)
+            self.dismiss(True)
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.app.notify, f"vote failed: {e}", severity="error")
-            self.app.call_from_thread(self.dismiss, False)
+            self.app.notify(f"vote failed: {e}", severity="error")
+            self.dismiss(False)
 
-    @work(thread=True)
-    def do_submit(self) -> None:
+    @work
+    async def do_submit(self) -> None:
         if FAKE:
-            self.app.call_from_thread(self.app.notify, "(fake) submit")
-            self.app.call_from_thread(self.dismiss, SUBMITTED)
+            self.app.notify("(fake) submit")
+            self.dismiss(SUBMITTED)
             return
         try:
-            rest_post(f"changes/{self.change['number']}/submit", {})
-            self.app.call_from_thread(self.app.notify, f"submitted #{self.change['number']}")
+            await rest_post(f"changes/{self.change['number']}/submit", {})
+            self.app.notify(f"submitted #{self.change['number']}")
             # SUBMITTED (truthy, like the vote path's True) tells the caller to refresh
             # the whole ancestor chain — a submit lands the parents too
-            self.app.call_from_thread(self.dismiss, SUBMITTED)
+            self.dismiss(SUBMITTED)
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.app.notify, f"submit failed: {e}", severity="error")
-            self.app.call_from_thread(self.dismiss, False)
+            self.app.notify(f"submit failed: {e}", severity="error")
+            self.dismiss(False)
 
 
 class ReviewerSuggester(Suggester):
@@ -6680,11 +6721,10 @@ class ReviewerSuggester(Suggester):
     async def get_suggestion(self, value: str):
         if len(value) < 2:
             return None
-        import asyncio
 
-        def query():
+        async def query():
             try:
-                data = rest(
+                data = await rest(
                     f"changes/{self.num}/suggest_reviewers?q={urllib.parse.quote(value)}&n=8"
                 )
             except Exception:
@@ -6696,13 +6736,13 @@ class ReviewerSuggester(Suggester):
                         return cand
             return None
 
-        return await asyncio.to_thread(query)
+        return await query()
 
 
-def account_complete(part: str):
+async def account_complete(part: str):
     """Resolve a name/username prefix to the account's email (or username)."""
     try:
-        data = rest(f"accounts/?q={urllib.parse.quote(part)}&n=8&o=DETAILS")
+        data = await rest(f"accounts/?q={urllib.parse.quote(part)}&n=8&o=DETAILS")
     except Exception:  # noqa: BLE001
         return None
     low = part.lower()
@@ -6729,9 +6769,7 @@ class MentionSuggester(Suggester):
         partial = value[at + 1 :]
         if len(partial) < 2 or " " in partial or "@" in partial:  # need a bare partial after @
             return None
-        import asyncio
-
-        email = await asyncio.to_thread(account_complete, partial)
+        email = await account_complete(partial)
         return value[: at + 1] + email if email else None
 
 
@@ -6796,7 +6834,7 @@ class CommentScreen(ModalScreen):
         txt = self.query_one("#ctext", TextArea).text.strip()
         self.dismiss((txt, self.unresolved) if txt else None)
 
-    def on_key(self, event: events.Key) -> None:
+    async def on_key(self, event: events.Key) -> None:
         if event.key in ("ctrl+enter", "ctrl+j"):  # Ctrl+Enter (foot=ctrl+enter, others=LF) -> send
             event.prevent_default()
             event.stop()
@@ -6815,7 +6853,7 @@ class CommentScreen(ModalScreen):
             return
         event.prevent_default()
         event.stop()
-        full = account_complete(mt.group(1))  # quick lookup (sub-second)
+        full = await account_complete(mt.group(1))  # quick lookup (sub-second)
         if full and full.lower() != mt.group(1).lower():
             ta.insert(full[len(mt.group(1)) :])
 
@@ -6904,11 +6942,10 @@ class QuerySuggester(Suggester):
     async def _account(self, part: str):
         if len(part) < 2:
             return None
-        import asyncio
 
-        def q():
+        async def q():
             try:
-                data = rest(f"accounts/?q={urllib.parse.quote(part)}&n=8&o=DETAILS")
+                data = await rest(f"accounts/?q={urllib.parse.quote(part)}&n=8&o=DETAILS")
             except Exception:
                 return None
             for a in data:
@@ -6917,7 +6954,7 @@ class QuerySuggester(Suggester):
                         return cand
             return None
 
-        return await asyncio.to_thread(q)
+        return await q()
 
 
 class InputScreen(ModalScreen):
@@ -7473,20 +7510,18 @@ class EditMessageScreen(ModalScreen):
             return
         self.save_message(msg)
 
-    @work(thread=True)
-    def save_message(self, msg: str) -> None:
+    @work
+    async def save_message(self, msg: str) -> None:
         if FAKE:
-            self.app.call_from_thread(self.app.notify, "(fake) message updated")
-            self.app.call_from_thread(self.dismiss, True)
+            self.app.notify("(fake) message updated")
+            self.dismiss(True)
             return
         try:
-            rest_put(f"changes/{self.change['number']}/message", {"message": msg})
-            self.app.call_from_thread(
-                self.app.notify, f"commit message updated on #{self.change['number']} (new PS)"
-            )
-            self.app.call_from_thread(self.dismiss, True)
+            await rest_put(f"changes/{self.change['number']}/message", {"message": msg})
+            self.app.notify(f"commit message updated on #{self.change['number']} (new PS)")
+            self.dismiss(True)
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.app.notify, f"edit failed: {e}", severity="error")
+            self.app.notify(f"edit failed: {e}", severity="error")
 
 
 _KEYNAMES = {
@@ -7774,19 +7809,19 @@ class HistoryScreen(ModalScreen):
         if self.threads is None:  # not already fetched for the detail pane
             self._load_comments()
 
-    @work(thread=True)
-    def _load_comments(self) -> None:
+    @work
+    async def _load_comments(self) -> None:
         """The one request this screen can cost: only when the detail pane hasn't
         already fetched this change's comments (it caches them per change)."""
         num = self.change["number"]
         try:
-            drafts = FAKE or num in changes_with_drafts()
-            threads = build_threads(fetch_comments(num, drafts))
+            drafts = FAKE or num in await changes_with_drafts()
+            threads = build_threads(await fetch_comments(num, drafts))
         except Exception:  # noqa: BLE001 — offline: show the messages we already have
             threads = {}
         self.threads = threads
         try:
-            self.app.call_from_thread(self._render_log)
+            self._render_log()
         except Exception:  # noqa: BLE001 — screen dismissed while the fetch was in flight
             pass
 
@@ -8225,13 +8260,14 @@ class GmineApp(App):
         self._notif_buf: list[tuple] = []  # (arrived, event) held for NOTIFY_BULK_WINDOW
         self._dnd_held: list[tuple] = []  # ambient events do-not-notify swallowed
         self._alerts_dirty = False  # a watch fired: the rows need repainting
-        self._reload_lock = threading.Lock()  # one refresh_all at a time (see there)
+        self._reload_lock = asyncio.Lock()  # one refresh_all at a time (see there)
         self._reloading = False  # a manual reload is in flight (subtitle)
         self._stale_tabs: set[str] = set()  # hidden tabs whose rebuild waits for a visit
         self._filter_timer = None  # debounce for the / filter
 
     def on_mount(self) -> None:
         self.title = "gmine"
+        NET.prompt = self.prompt_credentials  # a missing Jira token is asked for in here
         self.det_entries: list[tuple] = []
         self._det_timer = None  # debounce for detail rendering
         self._lazy_ts: dict[str, float] = {}  # last lazy-tab reload (focus throttle)
@@ -8334,6 +8370,14 @@ class GmineApp(App):
         Opt back into markup explicitly if a caller ever needs it.
         """
         super().notify(message, markup=markup, **kwargs)
+
+    async def prompt_credentials(
+        self, service: str, token_hint: str, store_default: bool
+    ) -> None | tuple[tuple[str, str], bool]:
+        """A CredentialPrompt on a dialog. For Jira, whose token has no user, it asks for
+        the token alone."""
+        dialog = CredentialsDialog(service, token_hint, store_default, token_only=service == "Jira")
+        return await self.push_screen_wait(dialog)
 
     def on_unmount(self) -> None:
         set_badge(0)  # don't leave a stale badge after quitting
@@ -8543,11 +8587,11 @@ class GmineApp(App):
             self._expanded.pop(vid, None)
         return merged, unres
 
-    def _refresh_expanded_members(self, vid: str) -> dict[int, dict]:
+    async def _refresh_expanded_members(self, vid: str) -> dict[int, dict]:
         """Re-fetch this view's revealed foreign chain members (from `E`) so their
         votes / CI / state don't go stale across reloads. Returns {num: {"change",
         "ex"}} for the members re-fetched (status updated so _merge_expanded can prune
-        landed ones), or {} if nothing is expanded. Runs in the refresh worker thread;
+        landed ones), or {} if nothing is expanded. Runs in the refresh worker;
         a network hiccup returns {} (keep last-known)."""
         exp = self._expanded.get(vid)
         if not exp:
@@ -8555,8 +8599,8 @@ class GmineApp(App):
         nums = list(exp)
         q = " OR ".join(f"change:{n}" for n in nums)
         try:
-            rows = gerrit_query(q)
-            ex = extras_map(q, conflicts=False)
+            rows = await gerrit_query(q)
+            ex = await extras_map(q, conflicts=False)
         except Exception:  # noqa: BLE001 — keep last-known rows on a hiccup
             return {}
         by = {r["number"]: r for r in rows}
@@ -8569,7 +8613,7 @@ class GmineApp(App):
 
     def _apply_expanded_refresh(self, vid: str, fresh: dict[int, dict]) -> None:
         """Fold freshly re-fetched foreign members back into self._expanded — updating
-        only members still tracked (so a concurrent `E` isn't clobbered). UI thread."""
+        only members still tracked (so a concurrent `E` isn't clobbered)."""
         exp = self._expanded.get(vid)
         if not exp:
             return
@@ -8762,32 +8806,30 @@ class GmineApp(App):
         tab.set_class(bool(alert), "alert")
         tab.set_class(bool(att) and not alert, "attn")
 
-    @work(thread=True)
-    def refresh_all(self, silent: bool = False) -> None:
-        # One reload at a time. Workers are threads, so nothing stopped a Ctrl+R (or the
-        # next auto-reload tick, after a slow ssh minute) from running a second full
-        # fan-out alongside the first: double the requests, and two sets of _apply
-        # rebuilds racing on the UI thread. A background tick simply yields to the
-        # running reload; a manual one queues behind it, so it still reloads fresh.
-        if not self._reload_lock.acquire(blocking=False):
-            if silent:
-                netlog("reload", "skipped", note="previous reload still running")
-                return
-            self._reload_lock.acquire()
+    @work
+    async def refresh_all(self, silent: bool = False) -> None:
+        # One reload at a time: nothing else stops a Ctrl+R (or the next auto-reload
+        # tick, after a slow ssh minute) from running a second full fan-out alongside
+        # the first — double the requests, and two sets of _apply rebuilds. A
+        # background tick simply yields to the running reload; a manual one queues
+        # behind it, so it still reloads fresh.
+        if silent and self._reload_lock.locked():
+            netlog("reload", "skipped", note="previous reload still running")
+            return
         try:
-            self._refresh_all(silent)
+            async with self._reload_lock:
+                await self._refresh_all(silent)
         finally:
-            self._reload_lock.release()
             if not silent:  # never leave the tables disabled on an error
                 try:
-                    self.app.call_from_thread(self._set_loading, False)
+                    self._set_loading(False)
                 except RuntimeError:  # app already shut down
                     pass
 
-    def _refresh_all(self, silent: bool) -> None:
+    async def _refresh_all(self, silent: bool) -> None:
         if not silent:  # silent = periodic background reload, no spinner
-            self.app.call_from_thread(self._set_loading, True)
-        absent_today()  # warm the vacation memo here, off the UI thread
+            self._set_loading(True)
+        await refresh_absences()  # warm the vacation memo before the rows render
         r = net_rates()
         netlog(
             "reload",
@@ -8801,11 +8843,11 @@ class GmineApp(App):
         # per view. Fetched before the ssh fan-out because each view needs its slice:
         # that trades ~one round-trip of latency for five fewer requests per reload.
         # An empty result means the batch failed -> each view falls back on its own.
-        batched = extras_maps([q for _, q in jobs])
+        batched = await extras_maps([q for _, q in jobs])
 
-        def fetch(vid, query):
+        async def fetch(vid, query):
             try:
-                changes = gerrit_query(query)
+                changes = await gerrit_query(query)
                 slice_ = batched.get(query)
                 # copy per view: two views can carry the same query, and the batch
                 # deduped it to one shared dict that each view then patches (conflict
@@ -8813,55 +8855,50 @@ class GmineApp(App):
                 unres = (
                     {n: dict(ex) for n, ex in slice_.items()}
                     if slice_ is not None
-                    else extras_map(query, conflicts=False)
+                    else await extras_map(query, conflicts=False)
                 )
                 changes = self._route_wip(vid, changes, unres)  # WIP drafts -> right tab
                 for c in changes:  # dashed ┆ filled in after the fan-out, in
                     c["_open_deps"] = []  # one call for every view (see _annotate_deps)
-                fresh_exp = self._refresh_expanded_members(vid)  # re-fetch revealed rows
+                fresh_exp = await self._refresh_expanded_members(vid)  # re-fetch revealed rows
                 # conflicts probed asynchronously afterwards (don't block the list)
                 return vid, changes, unres, fresh_exp, None
             except Exception as e:  # noqa: BLE001
                 return vid, None, None, None, e
 
         collected: dict[str, list] = {}
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-
-        with ThreadPoolExecutor(max_workers=max(1, len(jobs))) as pool:
-            futs = [pool.submit(fetch, vid, q) for vid, q in jobs]
-            for fut in as_completed(futs):
-                vid, changes, unres, fresh_exp, err = fut.result()
+        if jobs:
+            for next_done in asyncio.as_completed([fetch(vid, q) for vid, q in jobs]):
+                vid, changes, unres, fresh_exp, err = await next_done
                 if err is not None:
                     if not silent:
-                        self.app.call_from_thread(self.notify, f"{vid}: {err}", severity="error")
+                        self.notify(f"{vid}: {err}", severity="error")
                     continue
                 old_ex = dict(self._unres.get(vid, {}))
                 carry_probe_state(old_ex, unres)  # keep probed markers until re-probed
                 self._unres[vid] = unres
                 collected[vid] = changes
                 if fresh_exp:  # refresh revealed foreign rows before applying
-                    self.app.call_from_thread(self._apply_expanded_refresh, vid, fresh_exp)
-                self.app.call_from_thread(self._apply, vid, changes, unres, silent, old_ex)
-                self.app.call_from_thread(
-                    self.probe_conflicts, vid, list(unres), _revisions(changes)
-                )
+                    self._apply_expanded_refresh(vid, fresh_exp)
+                self._apply(vid, changes, unres, silent, old_ex)
+                self.probe_conflicts(vid, list(unres), _revisions(changes))
                 waiting = [n for n, ex in unres.items() if ex.get("unres")]
-                self.app.call_from_thread(self.probe_replies, vid, waiting, _stamps(changes))
+                self.probe_replies(vid, waiting, _stamps(changes))
         prev_locked = self._locked_branches
         # manual refresh (Ctrl+R) bypasses the access-map TTL; background reloads don't
-        self._locked_branches = locked_branches(force=not silent)
-        self.app.call_from_thread(self._update_lockbar)
+        self._locked_branches = await locked_branches(force=not silent)
+        self._update_lockbar()
         if self._locked_branches != prev_locked:  # a branch (un)froze -> repaint the
-            self.app.call_from_thread(self._render_detail)  # detail banner and the
-            self.app.call_from_thread(self._rerender_locked_tables)  # branch-column locks
-        self._annotate_deps(collected)  # dashed ┆ — one call for all views
-        self._check_notifications(collected)  # off-UI-thread (notify-send subprocess)
-        self.app.call_from_thread(self._offer_backport_votes)
+            self._render_detail()  # detail banner and the
+            self._rerender_locked_tables()  # branch-column locks
+        await self._annotate_deps(collected)  # dashed ┆ — one call for all views
+        await self._check_notifications(collected)  # off-UI-thread (notify-send subprocess)
+        self._offer_backport_votes()
         self._save_cache(collected)
-        self._reconcile_snoozes(collected)  # drop snoozes for merged/abandoned changes
+        await self._reconcile_snoozes(collected)  # drop snoozes for merged/abandoned changes
         self._offline = bool(jobs) and not collected  # every view failed -> probably no VPN
         if collected:
-            self.app.call_from_thread(self._mark_refreshed)
+            self._mark_refreshed()
 
     def _offer_backport_votes(self, fresh=()) -> None:
         """Ask whether to carry a merged original's review onto its picks.
@@ -8919,7 +8956,7 @@ class GmineApp(App):
             return
         self._bulk_review(nums, dict(BACKPORT_VOTE_LABELS), "backport review")
 
-    def _annotate_deps(self, collected: dict) -> None:
+    async def _annotate_deps(self, collected: dict) -> None:
         """Fill every view's dashed-┆ parents in ONE request, after the rows have rendered.
 
         This used to be one heavy ssh query *per view*, run inside that view's fetch —
@@ -8934,20 +8971,19 @@ class GmineApp(App):
             off |= offview_parents(changes)
         if FAKE or not off:
             return
-        open_off = open_status(off)
+        open_off = await open_status(off)
         for vid, changes in collected.items():
             if apply_open_deps(changes, open_off):
-                self.call_from_thread(self._apply, vid, changes, self._unres.get(vid, {}), True)
+                self._apply(vid, changes, self._unres.get(vid, {}), True)
 
-    def _reconcile_snoozes(self, collected: dict) -> None:
+    async def _reconcile_snoozes(self, collected: dict) -> None:
         # Snoozes for changes that have since merged/abandoned can never wake —
         # a ps:/update: snooze waits for a new patchset that will never arrive,
         # and the change is gone from every open-only tab — so they inflate the
         # 💤 badge while showing in no tab (header counted len(snoozed), tabs only
         # count snoozes present in their loaded rows). Drop the provably-terminal
         # ones. An open change merely outside the current query window isn't
-        # confirmed terminal, so it's left snoozed. Runs in the refresh_all worker
-        # thread; the actual mutation hops to the UI thread via _drop_snoozes.
+        # confirmed terminal, so it's left snoozed. The mutation is _drop_snoozes.
         if FAKE or not collected or not TRIAGE["snoozed"]:
             return
         loaded = {str(c["number"]) for chs in collected.values() for c in chs}
@@ -8955,13 +8991,13 @@ class GmineApp(App):
         if not orphans:
             return
         try:
-            rows = gerrit_query(" OR ".join(f"change:{k}" for k in orphans))
+            rows = await gerrit_query(" OR ".join(f"change:{k}" for k in orphans))
         except Exception:  # noqa: BLE001 — network hiccup: leave snoozes untouched
             return
         terminal = {str(o["number"]) for o in rows if o.get("status") in ("MERGED", "ABANDONED")}
         dead = [k for k in orphans if k in terminal]
         if dead:
-            self.app.call_from_thread(self._drop_snoozes, dead)
+            self._drop_snoozes(dead)
 
     def _drop_snoozes(self, dead: list) -> None:
         # a merged/abandoned change never gets another patchset, so its +2 auto-snooze
@@ -8973,8 +9009,8 @@ class GmineApp(App):
             save_triage(TRIAGE)
             self._tick()  # refresh the 💤 badge promptly
 
-    @work(thread=True)
-    def probe_replies(self, vid: str, nums: list[int], stamps: dict | None = None) -> None:
+    @work
+    async def probe_replies(self, vid: str, nums: list[int], stamps: dict | None = None) -> None:
         """Async: classify each change's unresolved threads — awaiting my reply (↩) and
         how many are my own open comments (💭). Only changes with unresolved comments
         are probed, and one fetch answers both.
@@ -8984,7 +9020,7 @@ class GmineApp(App):
         verdict instead of re-fetching the change's whole comment set."""
         if FAKE or not nums:
             return
-        me = my_account_id()
+        me = await my_account_id()
         if not me:
             return
         stamps = stamps or {}
@@ -8998,14 +9034,15 @@ class GmineApp(App):
                 todo.append(n)
         netlog("probe", f"replies {vid}", note=f"{len(todo)} probed · {len(nums) - len(todo)} memo")
         if todo:
-            from concurrent.futures import ThreadPoolExecutor
 
-            with ThreadPoolExecutor(max_workers=10) as pool:
-                for n, r in pool.map(lambda n: probe_reply(n, me), todo):
-                    if r is not None:
-                        res[n] = r
-                        self._reply_probe[n] = (str(stamps.get(n, "")), r)
-        self.app.call_from_thread(self._apply_replies, vid, res)
+            async def probe(n):
+                return await probe_reply(n, me)
+
+            for n, r in await gather_bounded(probe, todo):
+                if r is not None:
+                    res[n] = r
+                    self._reply_probe[n] = (str(stamps.get(n, "")), r)
+        self._apply_replies(vid, res)
 
     def _apply_replies(self, vid: str, res: dict) -> None:
         tables = self.query(f"#tbl-{vid}")
@@ -9021,8 +9058,8 @@ class GmineApp(App):
                 if ch:
                     tbl.update_change(ch, ex)
 
-    @work(thread=True)
-    def probe_conflicts(self, vid: str, nums: list[int], revs: dict | None = None) -> None:
+    @work
+    async def probe_conflicts(self, vid: str, nums: list[int], revs: dict | None = None) -> None:
         """Async mergeable probes; patches only rows whose conflict state changed.
 
         One request per change per reload was gmine's single largest source of REST
@@ -9055,15 +9092,11 @@ class GmineApp(App):
             note=f"{len(todo)} probed · "
             f"{len(res)} memo · {len(nums) - len(todo) - len(res)} hidden",
         )
-        if todo:
-            from concurrent.futures import ThreadPoolExecutor
-
-            with ThreadPoolExecutor(max_workers=10) as pool:
-                for n, conflict in pool.map(probe_conflict, todo):
-                    if conflict is not None:
-                        res[n] = conflict
-                        self._conflict_probe[n] = (str(revs.get(n, "")), now, conflict)
-        self.app.call_from_thread(self._apply_conflicts, vid, res)
+        for n, conflict in await gather_bounded(probe_conflict, todo):
+            if conflict is not None:
+                res[n] = conflict
+                self._conflict_probe[n] = (str(revs.get(n, "")), now, conflict)
+        self._apply_conflicts(vid, res)
 
     def _apply_conflicts(self, vid: str, res: dict) -> None:
         tables = self.query(f"#tbl-{vid}")
@@ -9079,23 +9112,23 @@ class GmineApp(App):
                 if ch:
                     tbl.update_change(ch, ex)
 
-    @work(thread=True)
-    def refresh_changes(self, nums: list[int]) -> None:
+    @work
+    async def refresh_changes(self, nums: list[int]) -> None:
         """Targeted refresh: re-fetch only these changes and patch their rows in
         place — no full reload, cursor/scroll untouched. Rows that come back
         merged/abandoned leave the open-only views right here (see _patch_changes),
         so nothing has to wait for the next full reload."""
         if not nums:
             return
-        self.app.call_from_thread(self._mark_pending, nums)  # dim + ⟳ until data lands
+        self._mark_pending(nums)  # dim + ⟳ until data lands
         query = " OR ".join(f"change:{n}" for n in nums)
         try:
-            changes, extras = gerrit_query(query), extras_map(query)
+            changes, extras = await gerrit_query(query), await extras_map(query)
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.notify, f"refresh: {e}", severity="error")
-            self.app.call_from_thread(self._restore_rows, nums)  # un-dim from the model
+            self.notify(f"refresh: {e}", severity="error")
+            self._restore_rows(nums)  # un-dim from the model
             return
-        self.app.call_from_thread(self._patch_changes, changes, extras)
+        self._patch_changes(changes, extras)
 
     def _bynum(self) -> dict[int, dict]:
         """Every change any tab holds, plus the chain members `E` revealed, by number."""
@@ -9196,19 +9229,17 @@ class GmineApp(App):
         its rows first (bulk included) and the targeted refresh at the end repaints them;
         the paths that can finish without one call `end_action` / `fail_action` instead,
         because nothing else would clear the ⟳ — a reload only patches rows whose data
-        changed, and a failed action changed none.
-
-        Safe from a worker thread: it hops to the UI thread itself."""
-        self.app.call_from_thread(self._mark_pending, list(nums))
+        changed, and a failed action changed none."""
+        self._mark_pending(list(nums))
 
     def end_action(self, nums: list[int]) -> None:
         """Un-dim rows whose action finished with nothing left to refetch."""
-        self.app.call_from_thread(self._restore_rows, list(nums))
+        self._restore_rows(list(nums))
 
     def fail_action(self, nums: list[int], msg: str) -> None:
         """Report a failed action and un-dim the rows it had marked."""
-        self.app.call_from_thread(self.notify, msg, severity="error")
-        self.app.call_from_thread(self._restore_rows, list(nums))
+        self.notify(msg, severity="error")
+        self._restore_rows(list(nums))
 
     def _mark_pending(self, nums: list[int]) -> None:
         for _vid, tbl in self._each_table():
@@ -9386,7 +9417,7 @@ class GmineApp(App):
                 self._me_username = None
         return self._me_username
 
-    def _check_notifications(self, collected: dict) -> None:
+    async def _check_notifications(self, collected: dict) -> None:
         """Diff against the previous reload and fire everything that just happened.
 
         Two layers, deliberately different in loudness:
@@ -9411,10 +9442,9 @@ class GmineApp(App):
             ch["number"]: {job: info["state"] for job, info in ci_jobs(ch).items()}
             for ch in collected.get("mine", [])
         }
+        babysat_branches = await BABYSAT.branches()
         babysat = {
-            ch["number"]
-            for ch in collected.get("mine", [])
-            if ch.get("branch") in BABYSAT.branches()
+            ch["number"] for ch in collected.get("mine", []) if ch.get("branch") in babysat_branches
         }
         subj = {ch["number"]: ch.get("subject", "") for v in collected.values() for ch in v}
         cur_review = {ch["number"] for ch in collected.get("review", [])}
@@ -9469,7 +9499,7 @@ class GmineApp(App):
         if prev is not None:
             gone = set(prev.get("mine", ())) - cur_mine
             if gone:
-                closed = self._resolve_closed(gone)
+                closed = await self._resolve_closed(gone)
         cur_status = {num: info.get("status", "") for num, info in closed.items()}
 
         ps_bumped = {
@@ -9632,7 +9662,7 @@ class GmineApp(App):
         }
         self._update_badge()  # badge = visible attention (not snoozed/lazy)
 
-    def _resolve_closed(self, nums: set) -> dict:
+    async def _resolve_closed(self, nums: set) -> dict:
         """{num: {"status", "subject"}} for changes that just left the open tabs.
 
         One ssh query for the whole set, and only when the set is non-empty. A change
@@ -9648,7 +9678,7 @@ class GmineApp(App):
         # with no `o=` options carries status and subject already.
         q = " OR ".join(f"change:{n}" for n in sorted(nums))
         try:
-            data = rest(f"changes/?q={urllib.parse.quote(q)}&n=25")
+            data = await rest(f"changes/?q={urllib.parse.quote(q)}&n=25")
         except Exception:  # noqa: BLE001 — a hiccup just means no event this reload
             return {}
         return {
@@ -9863,7 +9893,7 @@ class GmineApp(App):
                     )
                     rows.append((rank[role], o["name"], role))
                 rows.sort(key=lambda r: (r[0], r[1].lower()))
-                away = absent_today(wait=False)
+                away = absent_today()
                 body.append("\nCode owners:\n", style="bold")
                 for _, nm, role in rows[:12]:
                     mark = absence_mark(away, nm)
@@ -9940,34 +9970,34 @@ class GmineApp(App):
                 t.append(ell(" ".join((last.get("message", "") or "").split()), 100) + "\n")
         body_w.update(t)
 
-    @work(thread=True)
-    def _load_detail_comments(self, num: int) -> None:
+    @work
+    async def _load_detail_comments(self, num: int) -> None:
         try:
             # the preview only shows published threads; skip the drafts request unless
             # has:draft (already cached for the ✎ column) says this change has mine
-            drafts = FAKE or num in changes_with_drafts()
+            drafts = FAKE or num in await changes_with_drafts()
             # Keep ALL paths, not just PATCHSET_LEVEL: the change log needs the file-line
             # threads too, and this one request is the only place they're fetched. Storing
             # the whole dict means opening [h] on the selected row costs no extra request.
-            threads = build_threads(fetch_comments(num, drafts))
+            threads = build_threads(await fetch_comments(num, drafts))
         except Exception:  # noqa: BLE001
             threads = {}
         self._detail_threads[num] = threads
-        self.app.call_from_thread(self._render_detail)
+        self._render_detail()
 
     def _ps_threads(self, num: int) -> list | None:
         """Patchset-level threads for a change; None while the fetch is still in flight."""
         all_th = self._detail_threads.get(num)
         return None if all_th is None else all_th.get(PATCHSET_LEVEL, [])
 
-    @work(thread=True)
-    def _load_detail_owners(self, num: int, ps, files: list) -> None:
+    @work
+    async def _load_detail_owners(self, num: int, ps, files: list) -> None:
         try:
-            owners = fetch_detail_owners(num, files, ps)
+            owners = await fetch_detail_owners(num, files, ps)
         except Exception:  # noqa: BLE001
             owners = []
         self._detail_owners[num] = {"ps": ps, "owners": owners}
-        self.app.call_from_thread(self._render_detail)
+        self._render_detail()
 
     # -- actions ------------------------------------------------------------
     def action_refresh(self) -> None:
@@ -10019,35 +10049,35 @@ class GmineApp(App):
             lambda r: self._post_patchset_comment(num, reply_to, r[0], r[1]) if r else None,
         )
 
-    @work(thread=True)
-    def _post_patchset_comment(self, num: int, reply_to, text: str, unresolved: bool) -> None:
+    @work
+    async def _post_patchset_comment(self, num: int, reply_to, text: str, unresolved: bool) -> None:
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) responded on #{num}")
+            self.notify(f"(fake) responded on #{num}")
             return
         self.begin_action([num])
         try:
             c = {"message": text, "unresolved": unresolved}
             if reply_to:
                 c["in_reply_to"] = reply_to
-            rest_post(
+            await rest_post(
                 f"changes/{num}/revisions/current/review", {"comments": {PATCHSET_LEVEL: [c]}}
             )
         except Exception as e:  # noqa: BLE001
             self.fail_action([num], f"reply failed: {e}")
             return
-        self.app.call_from_thread(self.notify, f"responded on #{num} ✓")
-        self.app.call_from_thread(self._auto_snooze_commented, [num])
+        self.notify(f"responded on #{num} ✓")
+        self._auto_snooze_commented([num])
         self._detail_threads.pop(num, None)  # invalidate -> preview reloads
-        self.app.call_from_thread(self.refresh_changes, [num])
-        self.app.call_from_thread(self._render_detail)
+        self.refresh_changes([num])
+        self._render_detail()
 
     def action_checkout(self) -> None:
         ch = self.active_table().current_change()
         if ch:
             self._load_checkout(ch["number"], ch.get("subject", ""))
 
-    @work(thread=True)
-    def _load_checkout(self, num: int, subject: str) -> None:
+    @work
+    async def _load_checkout(self, num: int, subject: str) -> None:
         if FAKE:
             base = f"ssh://review.lan.tribe29.com:29418/check_mk refs/changes/00/{num}/1"
             cmds = [
@@ -10057,17 +10087,17 @@ class GmineApp(App):
             ]
         else:
             try:
-                rev = rest(f"changes/{num}/revisions/current?o=DOWNLOAD_COMMANDS")
+                rev = await rest(f"changes/{num}/revisions/current?o=DOWNLOAD_COMMANDS")
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"checkout: {e}", severity="error")
+                self.notify(f"checkout: {e}", severity="error")
                 return
             fetch = rev.get("fetch", {})
             scheme = fetch.get("ssh") or (next(iter(fetch.values()), {}) if fetch else {})
             cmds = list((scheme.get("commands") or {}).items())
         if not cmds:
-            self.app.call_from_thread(self.notify, "no download commands available")
+            self.notify("no download commands available")
             return
-        self.app.call_from_thread(self.push_screen, CheckoutScreen(num, subject, cmds))
+        self.push_screen(CheckoutScreen(num, subject, cmds))
 
     def action_copy_menu(self) -> None:
         ch = self.active_table().current_change()
@@ -10136,7 +10166,6 @@ class GmineApp(App):
 
     def offer_jira_close(self, nums: list[int], forced: bool = False) -> None:
         """Ask, per closable ticket the just-submitted changes name, where to move it.
-        The submit workers reach this through call_from_thread; it runs on the main thread.
 
         Every submit path lands here, the medium-chain gated one included: that change
         merges minutes later on green, but "this ticket is done" is decided when [s] is
@@ -10168,12 +10197,12 @@ class GmineApp(App):
                 severity="warning",
             )
 
-    @work(thread=True)
-    def _jira_ask(self, targets: list, i: int) -> None:
+    @work
+    async def _jira_ask(self, targets: list, i: int) -> None:
         """One ticket's Resolve / In Acceptance / Cancel, then the next — Textual shows
         one modal at a time, and a chain submit can carry several tickets.
 
-        The status GET runs here, off the main thread, so the prompt can name the status
+        The status GET runs here, in the worker, so the prompt can name the status
         the ticket is actually in and an already-closed one is skipped silently instead of
         asked about. A Jira that is unreachable (no VPN, no token) costs one warning per
         ticket and nothing else — the submit itself has already happened."""
@@ -10184,14 +10213,14 @@ class GmineApp(App):
             status, summary, reporter = "Progress", f"(fake) {tk}", "fake.reporter"
         else:
             try:
-                status, summary, reporter = jira_status(tk)
+                status, summary, reporter = await jira_status(tk)
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"{tk}: {e}", severity="warning")
-                self.app.call_from_thread(self._jira_ask, targets, i + 1)
+                self.notify(f"{tk}: {e}", severity="warning")
+                self._jira_ask(targets, i + 1)
                 return
         if status.casefold() == JIRA_CLOSE_STATUS.casefold():
-            self.app.call_from_thread(self.notify, f"{tk} is already {status}")
-            self.app.call_from_thread(self._jira_ask, targets, i + 1)
+            self.notify(f"{tk} is already {status}")
+            self._jira_ask(targets, i + 1)
             return
         # who the In-Acceptance move would ping, before you press it
         ping = f" (pings {reporter})" if reporter else ""
@@ -10204,10 +10233,8 @@ class GmineApp(App):
         # own schedule (after the submit, after the status GET), so Enter must not be the
         # answer that writes to Jira. In Acceptance is for the ones QA still wants.
         choices = [("resolve", "Resolve"), ("accept", JIRA_ACCEPT_STATUS), ("cancel", "Cancel")]
-        # the callback runs on the main thread, so it starts the next step directly —
-        # call_from_thread would raise there
-        self.app.call_from_thread(
-            self.push_screen,
+        # the callback starts the next step directly
+        self.push_screen(
             ChoiceScreen(prompt, choices),
             lambda choice: (
                 self._jira_do(tk, num, subject, targets, i, choice, reporter)
@@ -10216,8 +10243,8 @@ class GmineApp(App):
             ),
         )
 
-    @work(thread=True)
-    def _jira_do(
+    @work
+    async def _jira_do(
         self,
         tk: str,
         num: int,
@@ -10233,17 +10260,17 @@ class GmineApp(App):
         status, resolution, template = jira_move_plan(action)
         where = f"{status} / {resolution}" if resolution else status
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) {tk} → {where}")
+            self.notify(f"(fake) {tk} → {where}")
         else:
             try:
-                jira_transition_issue(
+                await jira_transition_issue(
                     tk, jira_comment(num, subject, template, reporter), status, resolution
                 )
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"{tk}: move failed: {e}", severity="error")
+                self.notify(f"{tk}: move failed: {e}", severity="error")
             else:
-                self.app.call_from_thread(self.notify, f"{tk} → {where}")
-        self.app.call_from_thread(self._jira_ask, targets, i + 1)
+                self.notify(f"{tk} → {where}")
+        self._jira_ask(targets, i + 1)
 
     def action_crash_group(self) -> None:
         ch = self.active_table().current_change()
@@ -10369,50 +10396,45 @@ class GmineApp(App):
             if time.time() - getattr(self, "_lazy_ts", {}).get(vid, 0) >= LAZY_THROTTLE:
                 self._reload_view(vid)
 
-    @work(thread=True)
-    def _reload_view(self, vid: str) -> None:
+    @work
+    async def _reload_view(self, vid: str) -> None:
         try:
             query = self._view_query(vid)
             tbl = self.query_one(f"#tbl-{vid}", ChangeTable)
             had_rows = tbl.row_count > 0  # already showing cached/old rows?
             if not had_rows:
-                self.app.call_from_thread(setattr, tbl, "loading", True)
+                setattr(tbl, "loading", True)
             if not query:
-                self.app.call_from_thread(self._apply, vid, [], {})
-                self.app.call_from_thread(setattr, tbl, "loading", False)
+                self._apply(vid, [], {})
+                setattr(tbl, "loading", False)
                 return
             try:
                 # conflicts=False: don't block the open on per-change mergeable probes
                 # (and merged/abandoned changes can't conflict anyway)
-                changes, unres = gerrit_query(query), extras_map(query, conflicts=False)
+                changes, unres = await gerrit_query(query), await extras_map(query, conflicts=False)
                 if vid == "search":  # search may hold open changes -> resolve
-                    annotate_open_deps(changes)  # off-view parents for ┆
+                    await annotate_open_deps(changes)  # off-view parents for ┆
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"{vid}: {e}", severity="error")
-                self.app.call_from_thread(setattr, tbl, "loading", False)
+                self.notify(f"{vid}: {e}", severity="error")
+                setattr(tbl, "loading", False)
                 return
             old_ex = dict(self._unres.get(vid, {}))
             carry_probe_state(old_ex, unres)
             self._unres[vid] = unres
             self._lazy_ts[vid] = time.time()  # throttle re-loads on tab focus
             # patch in place when rows are already shown (no spinner/flicker on reopen)
-            self.app.call_from_thread(self._apply, vid, changes, unres, had_rows, old_ex)
+            self._apply(vid, changes, unres, had_rows, old_ex)
             if not had_rows:
-                self.app.call_from_thread(setattr, tbl, "loading", False)
+                setattr(tbl, "loading", False)
             if vid == "search":  # open changes: probe conflicts/reply async
-                self.app.call_from_thread(
-                    self.probe_conflicts, vid, list(unres), _revisions(changes)
+                self.probe_conflicts(vid, list(unres), _revisions(changes))
+                self.probe_replies(
+                    vid, [n for n, ex in unres.items() if ex.get("unres")], _stamps(changes)
                 )
-                self.app.call_from_thread(
-                    self.probe_replies,
-                    vid,
-                    [n for n, ex in unres.items() if ex.get("unres")],
-                    _stamps(changes),
-                )
-            self.app.call_from_thread(self._focus_if_active, vid)
+            self._focus_if_active(vid)
         finally:
             if vid == "search":  # always drop the blocking spinner
-                self.app.call_from_thread(self._end_search_loading)
+                self._end_search_loading()
 
     def _focus_if_active(self, vid: str) -> None:
         # focus the loaded table ONLY if its tab is still the active one — focusing a
@@ -10420,8 +10442,8 @@ class GmineApp(App):
         if self._vid() == vid and not isinstance(self.screen, ModalScreen):
             self.query_one(f"#tbl-{vid}", ChangeTable).focus()
 
-    @work(thread=True)
-    def load_more(self, vid: str) -> None:
+    @work
+    async def load_more(self, vid: str) -> None:
         if vid not in PAGED:
             return
         self._limit[vid] = self._limit.get(vid, PAGED[vid]) + PAGED[vid]
@@ -10434,25 +10456,22 @@ class GmineApp(App):
             # page (25 -> 50 -> 75 changes that can no longer conflict). Search can hold
             # open changes, so it probes below — through probe_conflicts, which memoizes
             # by revision and skips hidden rows.
-            changes, unres = gerrit_query(query), extras_map(query, conflicts=False)
+            changes, unres = await gerrit_query(query), await extras_map(query, conflicts=False)
             if vid == "search":
-                annotate_open_deps(changes)  # off-view parents for ┆
+                await annotate_open_deps(changes)  # off-view parents for ┆
         except Exception as e:  # noqa: BLE001
-            self.app.call_from_thread(self.notify, f"{vid}: {e}", severity="error")
+            self.notify(f"{vid}: {e}", severity="error")
             return
         carry_probe_state(dict(self._unres.get(vid, {})), unres)
         self._unres[vid] = unres
-        self.app.call_from_thread(self._apply, vid, changes, unres)
+        self._apply(vid, changes, unres)
         if vid == "search":
-            self.app.call_from_thread(self.probe_conflicts, vid, list(unres), _revisions(changes))
-            self.app.call_from_thread(
-                self.probe_replies,
-                vid,
-                [n for n, ex in unres.items() if ex.get("unres")],
-                _stamps(changes),
+            self.probe_conflicts(vid, list(unres), _revisions(changes))
+            self.probe_replies(
+                vid, [n for n, ex in unres.items() if ex.get("unres")], _stamps(changes)
             )
         if anchor is not None:  # keep the view where it was (not jump to top)
-            self.app.call_from_thread(self._cursor_to, vid, anchor)
+            self._cursor_to(vid, anchor)
 
     def _cursor_to(self, vid: str, num) -> None:
         tbl = self.query_one(f"#tbl-{vid}", ChangeTable)
@@ -10528,24 +10547,23 @@ class GmineApp(App):
             lambda r: self._post_comment(ch["number"], r[0], r[1]) if r else None,
         )
 
-    @work(thread=True)
-    def _post_comment(self, num: int, msg: str, unresolved: bool = True) -> None:
+    @work
+    async def _post_comment(self, num: int, msg: str, unresolved: bool = True) -> None:
         if FAKE:
-            self.app.call_from_thread(
-                self.notify,
-                f"(fake) commented on #{num} ({'unresolved' if unresolved else 'resolved'})",
+            self.notify(
+                f"(fake) commented on #{num} ({'unresolved' if unresolved else 'resolved'})"
             )
             return
         self.begin_action([num])
         try:
             # patchset-level comment so it carries a resolved/unresolved state
-            rest_post(
+            await rest_post(
                 f"changes/{num}/revisions/current/review",
                 {"comments": {"/PATCHSET_LEVEL": [{"message": msg, "unresolved": unresolved}]}},
             )
-            self.app.call_from_thread(self.notify, f"commented on #{num}")
-            self.app.call_from_thread(self._auto_snooze_commented, [num])
-            self.app.call_from_thread(self.refresh_changes, [num])
+            self.notify(f"commented on #{num}")
+            self._auto_snooze_commented([num])
+            self.refresh_changes([num])
         except Exception as e:  # noqa: BLE001
             self.fail_action([num], f"comment failed: {e}")
 
@@ -10557,32 +10575,30 @@ class GmineApp(App):
             return
         self._publish_drafts(nums)
 
-    @work(thread=True)
-    def _publish_drafts(self, nums: list[int]) -> None:
+    @work
+    async def _publish_drafts(self, nums: list[int]) -> None:
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) published drafts ×{len(nums)}")
+            self.notify(f"(fake) published drafts ×{len(nums)}")
             return
         self.begin_action(nums)
         done = []
         for n in nums:
             try:
-                rest_post(
+                await rest_post(
                     f"changes/{n}/revisions/current/review", {"drafts": "PUBLISH_ALL_REVISIONS"}
                 )
                 done.append(n)
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"#{n}: {e}", severity="error")
-        self.app.call_from_thread(
-            self.notify, f"published drafts on {len(done)}/{len(nums)} change(s)"
-        )
-        self.app.call_from_thread(self._auto_snooze_commented, done)
-        self.app.call_from_thread(self._clear_sel)
+                self.notify(f"#{n}: {e}", severity="error")
+        self.notify(f"published drafts on {len(done)}/{len(nums)} change(s)")
+        self._auto_snooze_commented(done)
+        self._clear_sel()
         # clear ✎ immediately (optimistic); gerrit's has:draft index lags a moment,
         # so an instant refetch would just repaint the stale flag
-        self.app.call_from_thread(self._clear_drafts_flag, nums)
-        time.sleep(1.5)
+        self._clear_drafts_flag(nums)
+        await asyncio.sleep(1.5)
         invalidate_drafts()  # re-ask has:draft (after the index lag, not before)
-        self.app.call_from_thread(self.refresh_changes, nums)
+        self.refresh_changes(nums)
 
     def _clear_drafts_flag(self, nums: list[int]) -> None:
         for vid, tbl in self._each_table():
@@ -10628,49 +10644,46 @@ class GmineApp(App):
             lambda _=None: (self._clear_sel(), self.refresh_changes(nums)),
         )
 
-    @work(thread=True)
-    def _set_reviewer_attention(self, nums: list[int], user: str, add: bool) -> None:
+    @work
+    async def _set_reviewer_attention(self, nums: list[int], user: str, add: bool) -> None:
         if FAKE:
-            self.app.call_from_thread(
-                self.notify, f"(fake) {'add' if add else 'rm'} attn {user} ×{len(nums)}"
-            )
+            self.notify(f"(fake) {'add' if add else 'rm'} attn {user} ×{len(nums)}")
             return
         self.begin_action(nums)
         ok = 0
         for num in nums:
             try:
                 if add:
-                    rest_post(f"changes/{num}/attention", {"user": user, "reason": "gmine"})
+                    await rest_post(f"changes/{num}/attention", {"user": user, "reason": "gmine"})
                 else:
-                    rest_post(f"changes/{num}/attention/{user}/delete", {"reason": "gmine"})
+                    await rest_post(f"changes/{num}/attention/{user}/delete", {"reason": "gmine"})
                 ok += 1
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"#{num}: {e}", severity="error")
-        self.app.call_from_thread(
-            self.notify,
-            f"{'added' if add else 'removed'} {user} attention on {ok}/{len(nums)} change(s)",
+                self.notify(f"#{num}: {e}", severity="error")
+        self.notify(
+            f"{'added' if add else 'removed'} {user} attention on {ok}/{len(nums)} change(s)"
         )
         self.end_action(nums)  # attention isn't in the list query — nothing to refetch
 
-    @work(thread=True)
-    def _toggle_attention(self, nums: list[int], state: dict) -> None:
+    @work
+    async def _toggle_attention(self, nums: list[int], state: dict) -> None:
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) toggle attention ×{len(nums)}")
+            self.notify(f"(fake) toggle attention ×{len(nums)}")
             return
         self.begin_action(nums)
         ok = 0
         for n in nums:
             try:
                 if state.get(n):  # currently in my attention set -> remove me
-                    rest_post(f"changes/{n}/attention/self/delete", {"reason": "gmine"})
+                    await rest_post(f"changes/{n}/attention/self/delete", {"reason": "gmine"})
                 else:  # not in it -> add me
-                    rest_post(f"changes/{n}/attention", {"user": "self", "reason": "gmine"})
+                    await rest_post(f"changes/{n}/attention", {"user": "self", "reason": "gmine"})
                 ok += 1
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"#{n}: {e}", severity="error")
-        self.app.call_from_thread(self.notify, f"attention toggled on {ok}/{len(nums)} change(s)")
-        self.app.call_from_thread(self._clear_sel)
-        self.app.call_from_thread(self.refresh_changes, nums)
+                self.notify(f"#{n}: {e}", severity="error")
+        self.notify(f"attention toggled on {ok}/{len(nums)} change(s)")
+        self._clear_sel()
+        self.refresh_changes(nums)
 
     def action_add_reviewer(self) -> None:
         nums = self._targets()
@@ -10723,9 +10736,9 @@ class GmineApp(App):
             src["number"], files, present, (src.get("currentPatchSet") or {}).get("number")
         )
 
-    @work(thread=True)
-    def suggest_owners(self, num: int, files: list, present: dict, ps=None) -> None:
-        counts = owner_candidates(num, ps, files)
+    @work
+    async def suggest_owners(self, num: int, files: list, present: dict, ps=None) -> None:
+        counts = await owner_candidates(num, ps, files)
         # a candidate survives only where some target change lacks them; the add is
         # then scoped to exactly those changes
         ranked = sorted(
@@ -10737,14 +10750,12 @@ class GmineApp(App):
         )
         ranked = [r for r in ranked if r[3]]
         if not ranked:
-            self.app.call_from_thread(
-                self.notify, "no code-owner suggestions (or all are already reviewers)"
-            )
+            self.notify("no code-owner suggestions (or all are already reviewers)")
             return
         multi = len(present) > 1
         # away today gets the same leading 🌴/⛱ as the list's reviewer cell — picking a
         # code owner is exactly the moment that matters, and it's free (one cached feed)
-        away = absent_today()
+        away = await refresh_absences()
         opts = []
         for u, nm, c, ns in ranked:
             label = f"{absence_mark(away, u, nm)}{nm}  (×{c} file{'s' if c != 1 else ''})"
@@ -10752,7 +10763,7 @@ class GmineApp(App):
                 label += f" → {len(ns)} change{'s' if len(ns) != 1 else ''}"
             opts.append((label, u))
         scope = {u: sorted(ns) for u, _, _, ns in ranked}
-        self.app.call_from_thread(self._owner_picker, num, opts, scope, len(present))
+        self._owner_picker(num, opts, scope, len(present))
 
     def _owner_picker(self, num: int, opts: list, scope: dict, total: int = 1) -> None:
         title = (
@@ -10821,24 +10832,22 @@ class GmineApp(App):
             lambda ok: self._remove_reviewer(nums, user) if ok else None,
         )
 
-    @work(thread=True)
-    def _remove_reviewer(self, nums: list[int], user: str) -> None:
+    @work
+    async def _remove_reviewer(self, nums: list[int], user: str) -> None:
         if FAKE:
-            self.app.call_from_thread(
-                self.notify, f"(fake) removed {user} from {len(nums)} change(s)"
-            )
+            self.notify(f"(fake) removed {user} from {len(nums)} change(s)")
             return
         self.begin_action(nums)
         ok = 0
         for num in nums:
             try:
-                rest_delete(f"changes/{num}/reviewers/{urllib.parse.quote(user)}")
+                await rest_delete(f"changes/{num}/reviewers/{urllib.parse.quote(user)}")
                 ok += 1
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"#{num}: {e}", severity="error")
-        self.app.call_from_thread(self.notify, f"removed {user} from {ok}/{len(nums)} change(s)")
-        self.app.call_from_thread(self._clear_sel)
-        self.app.call_from_thread(self.refresh_changes, nums)
+                self.notify(f"#{num}: {e}", severity="error")
+        self.notify(f"removed {user} from {ok}/{len(nums)} change(s)")
+        self._clear_sel()
+        self.refresh_changes(nums)
 
     def _submit_targets(self, nums: list[int]) -> list[int]:
         """`nums` minus every change another target's submit already lands.
@@ -10950,8 +10959,8 @@ class GmineApp(App):
             prompt = f"Submit #{n} and its parents?"
         self.push_screen(ConfirmScreen(prompt), lambda ok: self._submit(n) if ok else None)
 
-    @work(thread=True)
-    def _bulk_submit(self, ready: list[int], gated: list[int]) -> None:
+    @work
+    async def _bulk_submit(self, ready: list[int], gated: list[int]) -> None:
         """Submit each ready change, post `gated-submit:` on each gated one, then patch
         every chain that moved in ONE targeted refresh.
 
@@ -10963,12 +10972,8 @@ class GmineApp(App):
         Every row involved is marked pending before the first request, so a selection
         doesn't sit there looking untouched while the submits work through it."""
         if FAKE:
-            self.app.call_from_thread(
-                self.notify, f"(fake) submit ×{len(ready)} · gated ×{len(gated)}"
-            )
-            self.app.call_from_thread(
-                self.offer_jira_close, [a for n in ready + gated for a in self.submit_chain(n)]
-            )
+            self.notify(f"(fake) submit ×{len(ready)} · gated ×{len(gated)}")
+            self.offer_jira_close([a for n in ready + gated for a in self.submit_chain(n)])
             return
         # every row that is about to move shows ⟳ before the first request goes out —
         # on a selection the submits run one after another, so without this the rows
@@ -10979,60 +10984,61 @@ class GmineApp(App):
         landed: list[int] = []  # only what really went in gets its ticket offered
         for n in ready:
             try:
-                rest_post(f"changes/{n}/submit", {})
+                await rest_post(f"changes/{n}/submit", {})
                 ok += 1
                 landed += self.submit_chain(n)
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"#{n}: {e}", severity="error")
+                self.notify(f"#{n}: {e}", severity="error")
         posted, gated_ok = 0, []
         for n in gated:
             try:
-                rest_post(
+                await rest_post(
                     f"changes/{n}/revisions/current/review", {"message": GATED_SUBMIT_COMMENT}
                 )
                 posted += 1
                 gated_ok.append(n)
                 landed += self.submit_chain(n)  # the gated run carries the parents too
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"#{n}: {e}", severity="error")
+                self.notify(f"#{n}: {e}", severity="error")
         done = ([f"submitted {ok}/{len(ready)} (+parents)"] if ready else []) + (
             [f"gated-submit on {posted}/{len(gated)}"] if gated else []
         )
-        self.app.call_from_thread(self.notify, " · ".join(done) or "nothing submitted")
-        self.app.call_from_thread(self.paint_local_merged, landed)
-        self.app.call_from_thread(self.paint_local_gated, gated_ok)
-        self.app.call_from_thread(self._clear_sel)
+        self.notify(" · ".join(done) or "nothing submitted")
+        self.paint_local_merged(landed)
+        self.paint_local_gated(gated_ok)
+        self._clear_sel()
         # one refresh over every marked row — the same single query whatever its length,
         # and it repaints the ⟳ off the ones that didn't move as well
         if ok or posted:
-            self.app.call_from_thread(self.refresh_changes, marked)
+            self.refresh_changes(marked)
         else:  # everything failed — nothing else would clear the ⟳
             self.end_action(marked)
         if landed:
-            self.app.call_from_thread(self.offer_jira_close, landed)
+            self.offer_jira_close(landed)
 
-    @work(thread=True)
-    def _gated_submit(self, num: int) -> None:
+    @work
+    async def _gated_submit(self, num: int) -> None:
         # The gated run rebases and lands the whole ancestor chain, not just #num, so the
         # ticket question covers every change it carries — the same targets a direct
         # submit offers. Asking only about the tip left the parents' tickets open, which
         # is the half of a chain nobody remembers to go back to.
         chain = self.submit_chain(num)
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) {GATED_SUBMIT_COMMENT} on #{num}")
-            self.app.call_from_thread(self.offer_jira_close, chain)
+            self.notify(f"(fake) {GATED_SUBMIT_COMMENT} on #{num}")
+            self.offer_jira_close(chain)
             return
         self.begin_action([num])
         try:
-            rest_post(f"changes/{num}/revisions/current/review", {"message": GATED_SUBMIT_COMMENT})
-            self.app.call_from_thread(
-                self.notify,
-                f"posted '{GATED_SUBMIT_COMMENT}' on #{num} — Gerrit will test and "
-                "auto-merge on green",
+            await rest_post(
+                f"changes/{num}/revisions/current/review", {"message": GATED_SUBMIT_COMMENT}
             )
-            self.app.call_from_thread(self.paint_local_gated, [num])
-            self.app.call_from_thread(self.refresh_changes, [num])
-            self.app.call_from_thread(self.offer_jira_close, chain)
+            self.notify(
+                f"posted '{GATED_SUBMIT_COMMENT}' on #{num} — Gerrit will test and "
+                "auto-merge on green"
+            )
+            self.paint_local_gated([num])
+            self.refresh_changes([num])
+            self.offer_jira_close(chain)
         except Exception as e:  # noqa: BLE001
             self.fail_action([num], f"gated-submit failed: {e}")
 
@@ -11059,19 +11065,19 @@ class GmineApp(App):
             lambda mode, _n=ch["number"], _b=branch: self._rebase(_n, mode, _b) if mode else None,
         )
 
-    @work(thread=True)
-    def _rebase(self, num: int, mode: str = "parent", branch: str = "") -> None:
+    @work
+    async def _rebase(self, num: int, mode: str = "parent", branch: str = "") -> None:
         onto = f"head of {branch}" if mode == "head" else "parent tip"
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) rebase #{num} onto {onto}")
+            self.notify(f"(fake) rebase #{num} onto {onto}")
             return
         self.begin_action([num])
         try:
             # `base: ""` is Gerrit's "rebase straight onto the destination branch";
             # omitting base entirely keeps the parent, so the two paths differ only here.
-            rest_post(f"changes/{num}/rebase", {"base": ""} if mode == "head" else {})
-            self.app.call_from_thread(self.notify, f"rebased #{num} onto {onto} (new patchset)")
-            self.app.call_from_thread(self.refresh_changes, [num])
+            await rest_post(f"changes/{num}/rebase", {"base": ""} if mode == "head" else {})
+            self.notify(f"rebased #{num} onto {onto} (new patchset)")
+            self.refresh_changes([num])
         except Exception as e:  # noqa: BLE001
             msg = str(e)
             if "409" in msg:  # already up to date or needs a manual (conflict) rebase
@@ -11094,42 +11100,38 @@ class GmineApp(App):
             return
         self._bulk_wip({n: not w for n, w in wip.items()})
 
-    @work(thread=True)
-    def _set_wip(self, num: int, to_wip: bool) -> None:
+    @work
+    async def _set_wip(self, num: int, to_wip: bool) -> None:
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) {'wip' if to_wip else 'ready'} #{num}")
+            self.notify(f"(fake) {'wip' if to_wip else 'ready'} #{num}")
             return
         self.begin_action([num])
         try:
-            rest_post(f"changes/{num}/{'wip' if to_wip else 'ready'}", {})
-            self.app.call_from_thread(
-                self.notify, f"#{num} marked {'WIP' if to_wip else 'ready for review'}"
-            )
-            self.app.call_from_thread(self.refresh_changes, [num])
+            await rest_post(f"changes/{num}/{'wip' if to_wip else 'ready'}", {})
+            self.notify(f"#{num} marked {'WIP' if to_wip else 'ready for review'}")
+            self.refresh_changes([num])
         except Exception as e:  # noqa: BLE001
             self.fail_action([num], f"wip toggle failed: {e}")
 
-    @work(thread=True)
-    def _bulk_wip(self, states: dict) -> None:
+    @work
+    async def _bulk_wip(self, states: dict) -> None:
         """Flip each target to its own new WIP state ({num: to_wip}) — see action_wip."""
         nums = list(states)
         to_wip = sum(1 for v in states.values() if v)
         if FAKE:
-            self.app.call_from_thread(
-                self.notify, f"(fake) wip ×{to_wip} · ready ×{len(nums) - to_wip}"
-            )
+            self.notify(f"(fake) wip ×{to_wip} · ready ×{len(nums) - to_wip}")
             return
         self.begin_action(nums)
         ok = 0
         for n, wip in states.items():
             try:
-                rest_post(f"changes/{n}/{'wip' if wip else 'ready'}", {})
+                await rest_post(f"changes/{n}/{'wip' if wip else 'ready'}", {})
                 ok += 1
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"#{n}: {e}", severity="error")
-        self.app.call_from_thread(self.notify, f"WIP toggled on {ok}/{len(nums)} change(s)")
-        self.app.call_from_thread(self._clear_sel)
-        self.app.call_from_thread(self.refresh_changes, nums)
+                self.notify(f"#{n}: {e}", severity="error")
+        self.notify(f"WIP toggled on {ok}/{len(nums)} change(s)")
+        self._clear_sel()
+        self.refresh_changes(nums)
 
     def action_goto(self) -> None:
         self.push_screen(
@@ -11466,24 +11468,24 @@ class GmineApp(App):
         seeds = [loaded[m] for m in comp]
         self._expand_worker(vid, seeds)
 
-    @work(thread=True)
-    def _expand_worker(self, vid: str, seeds: list[dict]) -> None:
+    @work
+    async def _expand_worker(self, vid: str, seeds: list[dict]) -> None:
         try:
             found = expand_chain_members(seeds, gerrit_query)
         except Exception as e:  # noqa: BLE001 — network hiccup
-            self.app.call_from_thread(self.notify, f"expand failed: {e}", severity="error")
+            self.notify(f"expand failed: {e}", severity="error")
             return
         if not found:
-            self.app.call_from_thread(self.notify, "chain already fully in view")
+            self.notify("chain already fully in view")
             return
         try:  # extras so the rows show CI/votes/state
-            ex = extras_map(" OR ".join(f"change:{n}" for n in found), conflicts=False)
+            ex = await extras_map(" OR ".join(f"change:{n}" for n in found), conflicts=False)
         except Exception:  # noqa: BLE001
             ex = {}
         exp = self._expanded.setdefault(vid, {})
         for num, r in found.items():
             exp[num] = {"change": r, "ex": ex.get(num, {})}
-        self.app.call_from_thread(self._reapply_expanded, vid, len(found))
+        self._reapply_expanded(vid, len(found))
 
     def _reapply_expanded(self, vid: str, added: int) -> None:
         self._apply(vid, self._model.get(vid, []), self._unres.get(vid, {}))
@@ -11527,22 +11529,22 @@ class GmineApp(App):
             lambda ok: self._bulk_abandon_restore(abandon, restore) if ok else None,
         )
 
-    @work(thread=True)
-    def _abandon_restore(self, num: int, action: str) -> None:
+    @work
+    async def _abandon_restore(self, num: int, action: str) -> None:
         verb = {"abandon": "abandoned", "restore": "restored"}[action]
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) {verb} #{num}")
+            self.notify(f"(fake) {verb} #{num}")
             return
         self.begin_action([num])
         try:
-            rest_post(f"changes/{num}/{action}", {})
-            self.app.call_from_thread(self.notify, f"{verb} #{num}")
-            self.app.call_from_thread(self.refresh_all)
+            await rest_post(f"changes/{num}/{action}", {})
+            self.notify(f"{verb} #{num}")
+            self.refresh_all()
         except Exception as e:  # noqa: BLE001
             self.fail_action([num], f"{action} failed: {e}")
 
-    @work(thread=True)
-    def _bulk_abandon_restore(self, abandon: list[int], restore: list[int]) -> None:
+    @work
+    async def _bulk_abandon_restore(self, abandon: list[int], restore: list[int]) -> None:
         """Abandon and/or restore every target, then reload once.
 
         A status flip moves rows between the open tabs and Closed, which a targeted patch
@@ -11550,9 +11552,7 @@ class GmineApp(App):
         path."""
         verbs = {"abandon": "abandoned", "restore": "restored"}
         if FAKE:
-            self.app.call_from_thread(
-                self.notify, f"(fake) abandoned ×{len(abandon)} · restored ×{len(restore)}"
-            )
+            self.notify(f"(fake) abandoned ×{len(abandon)} · restored ×{len(restore)}")
             return
         nums = list(abandon) + list(restore)
         self.begin_action(nums)
@@ -11560,19 +11560,19 @@ class GmineApp(App):
         for action, group in (("abandon", abandon), ("restore", restore)):
             for n in group:
                 try:
-                    rest_post(f"changes/{n}/{action}", {})
+                    await rest_post(f"changes/{n}/{action}", {})
                     done[action] += 1
                 except Exception as e:  # noqa: BLE001
-                    self.app.call_from_thread(self.notify, f"#{n}: {e}", severity="error")
+                    self.notify(f"#{n}: {e}", severity="error")
         parts = [f"{verbs[k]} {v}" for k, v in done.items() if v]
         msg = (
             " · ".join(parts) + f" of {len(nums)} change(s)"
             if parts
             else "nothing was abandoned or restored"
         )
-        self.app.call_from_thread(self.notify, msg)
-        self.app.call_from_thread(self._clear_sel)
-        self.app.call_from_thread(self.refresh_all)
+        self.notify(msg)
+        self._clear_sel()
+        self.refresh_all()
 
     def action_trigger_ci(self) -> None:
         nums = self._targets()
@@ -11582,70 +11582,68 @@ class GmineApp(App):
             CISelectScreen(CI_JOBS), lambda job: self._trigger_ci(nums, job) if job else None
         )
 
-    @work(thread=True)
-    def _trigger_ci(self, nums: list[int], job: str) -> None:
+    @work
+    async def _trigger_ci(self, nums: list[int], job: str) -> None:
         jobs, msg = ci_trigger_body(job)
         what = f"{len(jobs)} heavy jobs" if len(jobs) > 1 else f"'{jobs[0]}'"
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) {msg!r} ×{len(nums)}")
+            self.notify(f"(fake) {msg!r} ×{len(nums)}")
             return
         self.begin_action(nums)
         ok = 0
         for n in nums:
             try:
-                rest_post(f"changes/{n}/revisions/current/review", {"message": msg})
+                await rest_post(f"changes/{n}/revisions/current/review", {"message": msg})
                 ok += 1
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"#{n}: {e}", severity="error")
-        self.app.call_from_thread(self.notify, f"started {what} on {ok}/{len(nums)} change(s)")
-        self.app.call_from_thread(self._clear_sel)
-        self.app.call_from_thread(self.refresh_changes, nums)
+                self.notify(f"#{n}: {e}", severity="error")
+        self.notify(f"started {what} on {ok}/{len(nums)} change(s)")
+        self._clear_sel()
+        self.refresh_changes(nums)
 
-    @work(thread=True)
-    def _bulk_review(self, nums: list[int], labels: dict, desc: str) -> None:
+    @work
+    async def _bulk_review(self, nums: list[int], labels: dict, desc: str) -> None:
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) {desc} ×{len(nums)}")
+            self.notify(f"(fake) {desc} ×{len(nums)}")
             return
         self.begin_action(nums)
         ok, done = 0, []
         for n in nums:
             try:
-                rest_post(f"changes/{n}/revisions/current/review", {"labels": labels})
+                await rest_post(f"changes/{n}/revisions/current/review", {"labels": labels})
                 ok += 1
                 done.append(n)
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"#{n}: {e}", severity="error")
-        self.app.call_from_thread(self.paint_local_votes, done, labels)
-        self.app.call_from_thread(self.notify, f"{desc} on {ok}/{len(nums)} change(s)")
-        self.app.call_from_thread(self._clear_sel)
-        self.app.call_from_thread(self.refresh_changes, nums)
+                self.notify(f"#{n}: {e}", severity="error")
+        self.paint_local_votes(done, labels)
+        self.notify(f"{desc} on {ok}/{len(nums)} change(s)")
+        self._clear_sel()
+        self.refresh_changes(nums)
 
-    @work(thread=True)
-    def _bulk_add_reviewer(self, nums: list[int], user: str, state: str = "REVIEWER") -> None:
+    @work
+    async def _bulk_add_reviewer(self, nums: list[int], user: str, state: str = "REVIEWER") -> None:
         role = "CC" if state == "CC" else "reviewer"
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) +{user} as {role} ×{len(nums)}")
+            self.notify(f"(fake) +{user} as {role} ×{len(nums)}")
             return
         self.begin_action(nums)
         ok = 0
-        key = account_key(user, nums[0])  # compass suggestions arrive as display names
+        key = await account_key(user, nums[0])  # compass suggestions arrive as display names
         for n in nums:
             try:
-                rest_post(f"changes/{n}/reviewers", {"reviewer": key, "state": state})
+                await rest_post(f"changes/{n}/reviewers", {"reviewer": key, "state": state})
                 ok += 1
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.notify, f"#{n}: {e}", severity="error")
-        self.app.call_from_thread(
-            self.notify, f"added {user} as {role} to {ok}/{len(nums)} change(s)"
-        )
-        self.app.call_from_thread(self._clear_sel)
-        self.app.call_from_thread(self.refresh_changes, nums)
+                self.notify(f"#{n}: {e}", severity="error")
+        self.notify(f"added {user} as {role} to {ok}/{len(nums)} change(s)")
+        self._clear_sel()
+        self.refresh_changes(nums)
 
-    @work(thread=True)
-    def _submit(self, num: int) -> None:
+    @work
+    async def _submit(self, num: int) -> None:
         if FAKE:
-            self.app.call_from_thread(self.notify, f"(fake) submit #{num}")
-            self.app.call_from_thread(self.offer_jira_close, self.submit_chain(num))
+            self.notify(f"(fake) submit #{num}")
+            self.offer_jira_close(self.submit_chain(num))
             return
         # only the chain that just landed, not a full reload of every tab: the rows below
         # this one in its block are the parents the submit takes along, and _patch_changes
@@ -11654,11 +11652,11 @@ class GmineApp(App):
         chain = self.submit_chain(num)
         self.begin_action(chain)
         try:
-            rest_post(f"changes/{num}/submit", {})
-            self.app.call_from_thread(self.notify, f"submitted #{num} (+parents)")
-            self.app.call_from_thread(self.paint_local_merged, chain)
-            self.app.call_from_thread(self.refresh_changes, chain)
-            self.app.call_from_thread(self.offer_jira_close, chain)
+            await rest_post(f"changes/{num}/submit", {})
+            self.notify(f"submitted #{num} (+parents)")
+            self.paint_local_merged(chain)
+            self.refresh_changes(chain)
+            self.offer_jira_close(chain)
         except Exception as e:  # noqa: BLE001
             self.fail_action(chain, f"submit failed: {e}")
 
@@ -11817,14 +11815,14 @@ def _change_id_from_url(url: str):
     return None
 
 
-def handle_open(url: str) -> bool:
+async def handle_open(url: str) -> bool:
     """Route an incoming link. Gerrit change links focus gmine itself (raise + focus
     file, or launch it); anything a [[routes]] entry claims goes to that app. False
     means neither applies, so the caller's browser handles it."""
     if FAKE or not url:
         return False
     if not _focus_gerrit_change(url):
-        return route_open(url)
+        return await route_open(url)
     return True
 
 
@@ -12644,7 +12642,7 @@ def main() -> None:
     if args.net_log:
         NET_LOG_ON = True
     if args.open is not None:
-        raise SystemExit(0 if handle_open(args.open) else 1)
+        raise SystemExit(0 if asyncio.run(NET.closing(handle_open(args.open))) else 1)
     if args.config_sample:
         print(CONFIG_SAMPLE, end="")
         raise SystemExit(0)

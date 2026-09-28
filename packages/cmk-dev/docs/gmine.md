@@ -363,7 +363,8 @@ opened them, not to a merge. An already-closed ticket is skipped with a note ins
 being asked about (an In-Acceptance one is still offered — it can still be resolved).
 Auth is a Jira personal access token, looked up by cwz.jira_utils: `$JIRA_PAT`,
 then `jira_token_cmd` (for launchers started outside the login shell), then `~/.netrc`
-and the keyring for the Jira host; unreachable Jira (no VPN,
+and the keyring for the Jira host, else a dialog asks for it once (and may keep it in the
+keyring); unreachable Jira (no VPN,
 no token) costs one warning per ticket and nothing else — the submit already happened.
 
 The **State** column tracks the gated submit through its whole life:

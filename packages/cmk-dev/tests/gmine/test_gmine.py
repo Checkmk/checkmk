@@ -72,6 +72,17 @@ gm.ChoiceScreen.ARM_AFTER = 0
 
 
 # --------------------------------------------------------------------------- helpers
+def _as_coro(fake):
+    """A coroutine function around a plain fake: the function it replaces is async."""
+    import inspect
+
+    async def call(*a, **k):
+        result = fake(*a, **k)
+        return await result if inspect.isawaitable(result) else result
+
+    return call
+
+
 def run(coro_fn):
     """Run an async test body that takes the pilot, against the real app.
 
@@ -97,6 +108,13 @@ def run(coro_fn):
                     pass
 
     asyncio.run(main())
+
+
+@pytest.fixture(autouse=True)
+def _fresh_clients(monkeypatch):
+    # an aiohttp session belongs to the event loop it was made on, and every test
+    # (and every pilot app) runs its own
+    monkeypatch.setattr(gm, "NET", gm.Net(_TEST_REMOTE))
 
 
 @pytest.fixture(autouse=True)
@@ -649,8 +667,8 @@ def test_a_background_reload_yields_to_a_running_one():
     async def body(app, pilot):
         await app.workers.wait_for_complete()
         ran = []
-        app._refresh_all = lambda silent: ran.append(silent)
-        app._reload_lock.acquire()
+        app._refresh_all = _as_coro(lambda silent: ran.append(silent))
+        await app._reload_lock.acquire()
         try:
             app.refresh_all(silent=True)
             await app.workers.wait_for_complete()
@@ -1164,9 +1182,9 @@ def test_annotate_open_deps_marks_only_open_off_view(monkeypatch):
         seen["q"] = path
         return [{"_number": 2, "status": "NEW"}, {"_number": 4, "status": "MERGED"}]
 
-    monkeypatch.setattr(gm, "rest", fake_rest)
-    monkeypatch.setattr(gm, "gerrit_query", _never_called)
-    gm.annotate_open_deps(changes)
+    monkeypatch.setattr(gm, "rest", _as_coro(fake_rest))
+    monkeypatch.setattr(gm, "gerrit_query", _as_coro(_never_called))
+    asyncio.run(gm.annotate_open_deps(changes))
     # only the off-view parents (2, 4) are status-queried; the in-view parent 1 isn't.
     assert "change%3A2" in seen["q"] and "change%3A4" in seen["q"], seen["q"]
     assert "change%3A1" not in seen["q"], seen["q"]
@@ -1178,11 +1196,11 @@ def test_annotate_open_deps_marks_only_open_off_view(monkeypatch):
 def test_annotate_open_deps_noop_without_off_view_deps(monkeypatch):
     monkeypatch.setattr(gm, "FAKE", False)
     called = []
-    monkeypatch.setattr(gm, "rest", lambda p: called.append(p) or [])
-    monkeypatch.setattr(gm, "gerrit_query", _never_called)
+    monkeypatch.setattr(gm, "rest", _as_coro(lambda p: called.append(p) or []))
+    monkeypatch.setattr(gm, "gerrit_query", _as_coro(_never_called))
     # 1<->2 fully in view: no off-view parent -> no status query fired.
     changes = [{"number": 1, "dependsOn": [{"number": 2}]}, {"number": 2}]
-    gm.annotate_open_deps(changes)
+    asyncio.run(gm.annotate_open_deps(changes))
     assert called == []
     assert all(c["_open_deps"] == [] for c in changes)
 
@@ -1199,12 +1217,14 @@ def test_one_reload_resolves_every_views_dashes_in_a_single_call(monkeypatch):
     monkeypatch.setattr(
         gm,
         "rest",
-        lambda p: (
-            calls.append(p)
-            or [{"_number": 900, "status": "NEW"}, {"_number": 901, "status": "MERGED"}]
+        _as_coro(
+            lambda p: (
+                calls.append(p)
+                or [{"_number": 900, "status": "NEW"}, {"_number": 901, "status": "MERGED"}]
+            )
         ),
     )
-    monkeypatch.setattr(gm, "gerrit_query", _never_called)
+    monkeypatch.setattr(gm, "gerrit_query", _as_coro(_never_called))
 
     # Driven against a stub rather than a GmineApp: _annotate_deps touches three
     # attributes and no UI, and *constructing* a Textual App — even without running it —
@@ -1229,7 +1249,7 @@ def test_one_reload_resolves_every_views_dashes_in_a_single_call(monkeypatch):
         "review": [{"number": 2, "dependsOn": [{"number": 901}], "_open_deps": []}],
         "cc": [{"number": 3, "_open_deps": []}],
     }
-    gm.GmineApp._annotate_deps(app, collected)
+    asyncio.run(gm.GmineApp._annotate_deps(app, collected))
     assert len(calls) == 1, calls  # ONE request for all three views
     assert "change%3A900" in calls[0] and "change%3A901" in calls[0]
     assert collected["mine"][0]["_open_deps"] == [900]  # open parent -> dashed
@@ -1464,7 +1484,7 @@ def test_submit_paints_the_chain_merged_before_the_refetch(monkeypatch):
     async def body(app, pilot):
         painted = []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", lambda p, b: None)
+        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b: None))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(type(app), "refresh_changes", lambda self, nums: None)
@@ -1484,7 +1504,7 @@ def test_gated_submit_paints_the_gating_chip_before_the_refetch(monkeypatch):
     async def body(app, pilot):
         painted = []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", lambda p, b: None)
+        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b: None))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(type(app), "refresh_changes", lambda self, nums: None)
@@ -1701,12 +1721,12 @@ def test_file_list_shortcut_follows_the_list_it_describes(monkeypatch):
     monkeypatch.setattr(
         gm,
         "rest_file_list",
-        lambda num, target, base: server.append((num, target, base)) or ["b.py"],
+        _as_coro(lambda num, target, base: server.append((num, target, base)) or ["b.py"]),
     )
     _patch_screen_app(monkeypatch)
-    scr._set_files = lambda files: got.append(files)
+    scr._set_files = _as_coro(lambda files: got.append(files))
 
-    gm.DiffScreen.load_files.__wrapped__(scr)  # target 2 == _files_ps 2
+    asyncio.run(gm.DiffScreen.load_files.__wrapped__(scr))  # target 2 == _files_ps 2
     assert server == [] and got == [["/COMMIT_MSG", "a.py"]]  # embedded list, no request
 
     got.clear()
@@ -1718,7 +1738,7 @@ def test_file_list_shortcut_follows_the_list_it_describes(monkeypatch):
         }
     )
     scr.target = 2  # still reading PS2 of 6
-    gm.DiffScreen.load_files.__wrapped__(scr)
+    asyncio.run(gm.DiffScreen.load_files.__wrapped__(scr))
     assert server == [(150408, 2, None)]  # PS2's real file set, from Gerrit
     assert got == [["/COMMIT_MSG", "b.py"]]
 
@@ -1758,10 +1778,10 @@ def test_a_server_collapsed_gap_reports_its_own_size():
 def test_recheck_reports_when_the_patchset_has_not_moved(monkeypatch):
     scr = _bare_diff_screen(ps=2)
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "gerrit_query", lambda q: [dict(scr.change)])
+    monkeypatch.setattr(gm, "gerrit_query", _as_coro(lambda q: [dict(scr.change)]))
     _patch_screen_app(monkeypatch)
 
-    gm.DiffScreen.action_recheck.__wrapped__(scr)  # the undecorated worker body
+    asyncio.run(gm.DiffScreen.action_recheck.__wrapped__(scr))  # the undecorated worker body
 
     assert any("up to date" in n for n in scr.notes)
     assert scr.ps == 2
@@ -1782,7 +1802,7 @@ def test_gerrit_query_rows_are_the_json_gmine_keeps(monkeypatch):
         return [QueryChange.model_validate(row)]
 
     monkeypatch.setattr(gm, "ssh_query", query)
-    rows = gm.gerrit_query("change:7")
+    rows = asyncio.run(gm.gerrit_query("change:7"))
     assert rows == [row] and rows[0]["currentPatchSet"]["number"] == 2
 
 
@@ -1803,7 +1823,7 @@ def test_gerrit_query_raises_on_failure(monkeypatch):
     monkeypatch.setattr(gm, "ssh_query", refused)
     monkeypatch.setattr(gm, "netlog", lambda kind, what, ms=0.0, note="": logged.append(note))
     with pytest.raises(RuntimeError, match="Connection refused"):
-        gm.gerrit_query("status:open")
+        asyncio.run(gm.gerrit_query("status:open"))
     assert logged == ["✗ GerritQueryError"]
 
 
@@ -1986,21 +2006,23 @@ def test_locked_branches_parses_submit_block(monkeypatch):
     monkeypatch.setattr(
         gm,
         "rest",
-        lambda path: {
-            "local": {
-                "refs/heads/master": {
-                    "permissions": {"submit": {"rules": {"g": {"action": "BLOCK"}}}}
-                },
-                "refs/heads/2.3.0": {
-                    "permissions": {"submit": {"rules": {"g": {"action": "ALLOW"}}}}
-                },
-                "refs/heads/release/*": {
-                    "permissions": {"submit": {"rules": {"g": {"action": "BLOCK"}}}}
-                },
+        _as_coro(
+            lambda path: {
+                "local": {
+                    "refs/heads/master": {
+                        "permissions": {"submit": {"rules": {"g": {"action": "BLOCK"}}}}
+                    },
+                    "refs/heads/2.3.0": {
+                        "permissions": {"submit": {"rules": {"g": {"action": "ALLOW"}}}}
+                    },
+                    "refs/heads/release/*": {
+                        "permissions": {"submit": {"rules": {"g": {"action": "BLOCK"}}}}
+                    },
+                }
             }
-        },
+        ),
     )
-    assert gm.locked_branches() == {"master"}
+    assert asyncio.run(gm.locked_branches()) == {"master"}
     gm._LOCKED_CACHE = None  # don't leak the cache into the next test
 
 
@@ -2014,13 +2036,13 @@ def test_locked_branches_cached(monkeypatch):
     monkeypatch.setattr(
         gm, "remote", lambda: gm.GerritRemote(user="u", host="h", port=1, project="p")
     )
-    monkeypatch.setattr(gm, "rest", lambda path: calls.append(path) or {"local": {}})
+    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: calls.append(path) or {"local": {}}))
     gm._LOCKED_CACHE = None
     try:
-        gm.locked_branches()
-        gm.locked_branches()
+        asyncio.run(gm.locked_branches())
+        asyncio.run(gm.locked_branches())
         assert len(calls) == 1  # second answer came from the cache
-        gm.locked_branches(force=True)  # manual Ctrl+R re-reads
+        asyncio.run(gm.locked_branches(force=True))  # manual Ctrl+R re-reads
         assert len(calls) == 2
     finally:
         gm._LOCKED_CACHE = None
@@ -2028,21 +2050,21 @@ def test_locked_branches_cached(monkeypatch):
 
 def test_changes_with_drafts_cached_and_invalidated(monkeypatch):
     calls = []
-    monkeypatch.setattr(gm, "rest", lambda path: calls.append(path) or [{"_number": 7}])
+    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: calls.append(path) or [{"_number": 7}]))
     gm.invalidate_drafts()
     try:
-        assert gm.changes_with_drafts() == {7}
-        assert gm.changes_with_drafts() == {7}
+        assert asyncio.run(gm.changes_with_drafts()) == {7}
+        assert asyncio.run(gm.changes_with_drafts()) == {7}
         assert len(calls) == 1  # within DRAFTS_TTL: no second query
         gm.invalidate_drafts()  # a draft was written -> re-ask
-        assert gm.changes_with_drafts() == {7}
+        assert asyncio.run(gm.changes_with_drafts()) == {7}
         assert len(calls) == 2
 
         def boom(path):
             raise RuntimeError("offline")
 
-        monkeypatch.setattr(gm, "rest", boom)
-        assert gm.changes_with_drafts(force=True) == {7}  # keep last-known on failure
+        monkeypatch.setattr(gm, "rest", _as_coro(boom))
+        assert asyncio.run(gm.changes_with_drafts(force=True)) == {7}  # keep last-known on failure
     finally:
         gm.invalidate_drafts()
 
@@ -2050,27 +2072,20 @@ def test_changes_with_drafts_cached_and_invalidated(monkeypatch):
 def test_changes_with_drafts_dedupes_concurrent_reloads(monkeypatch):
     # the views reload in parallel: without a lock all three miss the cold cache at
     # once and the global has:draft query runs three times per reload (measured)
-    import threading
-
     calls = []
 
-    def slow_rest(path):
+    async def slow_rest(path):
         calls.append(path)
-        time.sleep(0.05)  # long enough for the others to pile in
+        await asyncio.sleep(0.05)  # long enough for the others to pile in
         return [{"_number": 7}]
+
+    async def three_reloads():
+        return await asyncio.gather(*(gm.changes_with_drafts() for _ in range(3)))
 
     monkeypatch.setattr(gm, "rest", slow_rest)
     gm.invalidate_drafts()
     try:
-        out = []
-        threads = [
-            threading.Thread(target=lambda: out.append(gm.changes_with_drafts())) for _ in range(3)
-        ]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        assert out == [{7}, {7}, {7}]
+        assert asyncio.run(three_reloads()) == [{7}, {7}, {7}]
         assert len(calls) == 1  # one query, three callers served
     finally:
         gm.invalidate_drafts()
@@ -2080,19 +2095,19 @@ def test_changes_with_drafts_expires_after_ttl(monkeypatch):
     # the ✎ set is cached for drafts_ttl; past it the query runs again (drafts made
     # outside gmine — web UI, automation — are the only way it can go stale)
     calls = []
-    monkeypatch.setattr(gm, "rest", lambda path: calls.append(path) or [{"_number": 7}])
+    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: calls.append(path) or [{"_number": 7}]))
     monkeypatch.setattr(gm, "DRAFTS_TTL", 120.0)
     gm.invalidate_drafts()
     try:
-        assert gm.changes_with_drafts() == {7}
+        assert asyncio.run(gm.changes_with_drafts()) == {7}
         assert len(calls) == 1
         # pretend the cached answer was written just inside, then just outside, the TTL
         stamp, nums = gm._DRAFTS_CACHE
         gm._DRAFTS_CACHE = (stamp - 119.0, nums)
-        assert gm.changes_with_drafts() == {7}
+        assert asyncio.run(gm.changes_with_drafts()) == {7}
         assert len(calls) == 1  # still fresh
         gm._DRAFTS_CACHE = (stamp - 121.0, nums)
-        assert gm.changes_with_drafts() == {7}
+        assert asyncio.run(gm.changes_with_drafts()) == {7}
         assert len(calls) == 2  # expired -> re-asked
     finally:
         gm.invalidate_drafts()
@@ -2148,12 +2163,12 @@ def test_extras_map_reuses_draft_query(monkeypatch):
         ]
 
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "my_account_id", lambda: "1")
-    monkeypatch.setattr(gm, "rest", fake_rest)
+    monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1"))
+    monkeypatch.setattr(gm, "rest", _as_coro(fake_rest))
     gm.invalidate_drafts()
     try:
-        a = gm.extras_map("owner:self", conflicts=False)
-        b = gm.extras_map("reviewer:self", conflicts=False)
+        a = asyncio.run(gm.extras_map("owner:self", conflicts=False))
+        b = asyncio.run(gm.extras_map("reviewer:self", conflicts=False))
         assert a[42]["drafts"] and b[42]["drafts"]
         assert sum("has:draft" in p for p in seen) == 1
     finally:
@@ -2163,10 +2178,10 @@ def test_extras_map_reuses_draft_query(monkeypatch):
 def test_fetch_comments_can_skip_drafts(monkeypatch):
     paths = []
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "rest", lambda p: paths.append(p) or {"f.py": [{"id": "1"}]})
-    gm.fetch_comments(9, drafts=False)
+    monkeypatch.setattr(gm, "rest", _as_coro(lambda p: paths.append(p) or {"f.py": [{"id": "1"}]}))
+    asyncio.run(gm.fetch_comments(9, drafts=False))
     assert paths == ["changes/9/comments"]  # no drafts round-trip
-    gm.fetch_comments(9)
+    asyncio.run(gm.fetch_comments(9))
     assert paths[-1] == "changes/9/drafts"
 
 
@@ -2175,30 +2190,37 @@ def test_code_owners_cache_shared_and_capped(monkeypatch):
     # compass has no answer at all) — see the owner_candidates tests below. The
     # detail pane no longer feeds this cache either.
     calls = []
+
+    class Client:
+        async def code_owners(self, path, *, project, branch, change, revision, limit):
+            calls.append(f"changes/{change}/revisions/{revision}/code_owners/{path}?limit={limit}")
+            if path == "broken.py":
+                raise gm.aiohttp.ClientError("500")
+            owner = {"account": {"_account_id": 1, "username": "u", "name": "U"}}
+            return [gm.CodeOwner.model_validate(owner)]
+
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(
-        gm,
-        "rest",
-        lambda p: (
-            calls.append(p)
-            or {"code_owners": [{"account": {"_account_id": 1, "username": "u", "name": "U"}}]}
-        ),
-    )
+    monkeypatch.setattr(gm.NET, "gerrit", _as_coro(Client))
     gm._OWNERS_CACHE.clear()
     try:
-        cos = gm.code_owners_for_paths(5, 2, ["a.py", "b.py"])
-        assert len(calls) == 2 and cos[0]["account"]["name"] == "U"
-        gm.code_owners_for_paths(5, 2, ["a.py", "b.py"])
+        cos = asyncio.run(gm.code_owners_for_paths(5, 2, ["a.py", "b.py"]))
+        assert len(calls) == 2 and cos[0].account.name == "U"
+        assert calls[0] == f"changes/5/revisions/2/code_owners/a.py?limit={gm.OWNER_LIMIT}"
+        asyncio.run(gm.code_owners_for_paths(5, 2, ["a.py", "b.py"]))
         assert len(calls) == 2  # served entirely from the cache
-        gm.code_owners_for_paths(5, 3, ["a.py"])  # new patchset -> refetch
+        asyncio.run(gm.code_owners_for_paths(5, 3, ["a.py"]))  # new patchset -> refetch
         assert len(calls) == 3
         calls.clear()
-        gm.code_owners_for_paths(6, 1, [f"f{i}.py" for i in range(80)])
+        asyncio.run(gm.code_owners_for_paths(6, 1, [f"f{i}.py" for i in range(80)]))
         assert len(calls) == gm.OWNER_FILE_CAP  # fan-out stays capped
         # every owner of a path must come back, not the first handful: the limit is a
         # query param on a request the path already makes, so a generous one is free
         assert gm.OWNER_LIMIT >= 50
         assert all(f"limit={gm.OWNER_LIMIT}" in c for c in calls)
+        calls.clear()
+        asyncio.run(gm.code_owners_for_paths(7, 1, ["broken.py"]))
+        asyncio.run(gm.code_owners_for_paths(7, 1, ["broken.py"]))
+        assert len(calls) == 2  # a failure is asked again, not cached as "no owners"
     finally:
         gm._OWNERS_CACHE.clear()
 
@@ -2248,9 +2270,9 @@ def test_detail_owners_come_from_compass_not_gerrit(monkeypatch, tmp_path):
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm, "COMPASS_CACHE", str(cache))
     monkeypatch.setattr(gm, "_COMPASS", None)
-    monkeypatch.setattr(gm, "rest", lambda p: rest_calls.append(p) or {})
+    monkeypatch.setattr(gm, "rest", _as_coro(lambda p: rest_calls.append(p) or {}))
 
-    owners = gm.fetch_detail_owners(1, ["cmk/plugins/synology/agent_based/x.py"], 2)
+    owners = asyncio.run(gm.fetch_detail_owners(1, ["cmk/plugins/synology/agent_based/x.py"], 2))
 
     assert rest_calls == []  # no Gerrit traffic
     # longest codePath wins: the Synology component, not the broad Plugins bucket
@@ -2294,11 +2316,11 @@ def test_owner_candidates_come_from_compass_not_the_target_branch(monkeypatch, t
     )
     gerrit = []
     monkeypatch.setattr(
-        gm, "code_owners_for_paths", lambda num, ps, files: gerrit.append(files) or []
+        gm, "code_owners_for_paths", _as_coro(lambda num, ps, files: gerrit.append(files) or [])
     )
 
     files = ["cmk/plugins/synology/a.py", "cmk/plugins/synology/b.py", "cmk/plugins/x.py"]
-    cand = gm.owner_candidates(9, 1, files)
+    cand = asyncio.run(gm.owner_candidates(9, 1, files))
 
     assert gerrit == []  # no per-file Gerrit fan-out
     # keyed by display name (all compass has) and ranked by how many files each owns
@@ -2308,7 +2330,7 @@ def test_owner_candidates_come_from_compass_not_the_target_branch(monkeypatch, t
         "Broad Lead": ["Broad Lead", 1],
     }
     # exactly the people the detail pane shows for the same files
-    assert set(cand) == {o["name"] for o in gm.fetch_detail_owners(9, files, 1)}
+    assert set(cand) == {o["name"] for o in asyncio.run(gm.fetch_detail_owners(9, files, 1))}
 
 
 def test_owner_candidates_fall_back_to_gerrit_without_compass(monkeypatch, tmp_path):
@@ -2318,10 +2340,17 @@ def test_owner_candidates_fall_back_to_gerrit_without_compass(monkeypatch, tmp_p
     monkeypatch.setattr(
         gm,
         "code_owners_for_paths",
-        lambda num, ps, files: [{"account": {"username": "u1", "name": "One"}} for _ in files],
+        _as_coro(
+            lambda num, ps, files: [
+                gm.CodeOwner.model_validate(
+                    {"account": {"_account_id": 1, "username": "u1", "name": "One"}}
+                )
+                for _ in files
+            ]
+        ),
     )
 
-    assert gm.owner_candidates(9, 1, ["a.py", "b.py"]) == {"u1": ["One", 2]}
+    assert asyncio.run(gm.owner_candidates(9, 1, ["a.py", "b.py"])) == {"u1": ["One", 2]}
 
 
 def test_name_keys_bridge_the_umlaut_spellings():
@@ -2357,31 +2386,35 @@ def test_account_key_resolves_a_display_name_once(monkeypatch):
     monkeypatch.setattr(
         gm,
         "rest",
-        lambda p: (
-            calls.append(p)
-            or [
-                {"account": {"username": "seb.k", "name": "Sebastian Kirchmeyer"}},
-                {"account": {"username": "sebastian.groemcke", "name": "Sebastian Groemcke"}},
-            ]
+        _as_coro(
+            lambda p: (
+                calls.append(p)
+                or [
+                    {"account": {"username": "seb.k", "name": "Sebastian Kirchmeyer"}},
+                    {"account": {"username": "sebastian.groemcke", "name": "Sebastian Groemcke"}},
+                ]
+            )
         ),
     )
     gm._ACCOUNT_BY_NAME.clear()
     try:
-        assert gm.account_key("syn.owner", 9) == "syn.owner"  # already an id
-        assert gm.account_key("a@b.com", 9) == "a@b.com"
+        assert asyncio.run(gm.account_key("syn.owner", 9)) == "syn.owner"  # already an id
+        assert asyncio.run(gm.account_key("a@b.com", 9)) == "a@b.com"
         assert calls == []
         # the umlaut spelling resolves, and the near-miss on the same first name is
         # not mistaken for it
-        assert gm.account_key("Sebastian Grömcke", 9) == "sebastian.groemcke"
-        assert gm.account_key("Sebastian Grömcke", 9) == "sebastian.groemcke"  # memoized
+        assert asyncio.run(gm.account_key("Sebastian Grömcke", 9)) == "sebastian.groemcke"
+        assert (
+            asyncio.run(gm.account_key("Sebastian Grömcke", 9)) == "sebastian.groemcke"
+        )  # memoized
         assert len(calls) == 1
         assert calls[0].startswith("changes/9/suggest_reviewers?q=Sebastian")
         # unknown -> hand the name to Gerrit, and don't memoize the miss: the next
         # change may be able to resolve it. Both tokens are tried, then it gives up.
         calls.clear()
-        assert gm.account_key("Nobody Known", 9) == "Nobody Known"
+        assert asyncio.run(gm.account_key("Nobody Known", 9)) == "Nobody Known"
         assert len(calls) == 2
-        assert gm.account_key("Nobody Known", 9) == "Nobody Known"
+        assert asyncio.run(gm.account_key("Nobody Known", 9)) == "Nobody Known"
         assert len(calls) == 4
     finally:
         gm._ACCOUNT_BY_NAME.clear()
@@ -2438,11 +2471,11 @@ def test_extras_maps_batches_every_view_into_one_request(monkeypatch):
         ]
 
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "my_account_id", lambda: "1")
-    monkeypatch.setattr(gm, "rest", fake_rest)
+    monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1"))
+    monkeypatch.setattr(gm, "rest", _as_coro(fake_rest))
     gm.invalidate_drafts()
     try:
-        maps = gm.extras_maps(["owner:self", "reviewer:self"])
+        maps = asyncio.run(gm.extras_maps(["owner:self", "reviewer:self"]))
     finally:
         gm.invalidate_drafts()
 
@@ -2457,40 +2490,42 @@ def test_extras_maps_batches_every_view_into_one_request(monkeypatch):
 def test_extras_maps_signals_failure_so_views_fall_back(monkeypatch):
     # one shared request means one failure would otherwise blank every view at once
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "my_account_id", lambda: "1")
+    monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1"))
 
     def boom(path):
         raise RuntimeError("offline")
 
-    monkeypatch.setattr(gm, "rest", boom)
-    assert gm.extras_maps(["owner:self", "reviewer:self"]) == {}
-    assert gm.extras_maps([]) == {}
+    monkeypatch.setattr(gm, "rest", _as_coro(boom))
+    assert asyncio.run(gm.extras_maps(["owner:self", "reviewer:self"])) == {}
+    assert asyncio.run(gm.extras_maps([])) == {}
 
 
 def test_extras_maps_handles_single_query_flat_response(monkeypatch):
     # with exactly one `q=` Gerrit answers with a flat list, not a list of lists
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "my_account_id", lambda: "1")
+    monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1"))
     monkeypatch.setattr(
         gm,
         "rest",
-        lambda p: (
-            []
-            if "has:draft" in p
-            else [
-                {
-                    "_number": 7,
-                    "status": "NEW",
-                    "submit_requirements": [],
-                    "unresolved_comment_count": 0,
-                    "total_comment_count": 0,
-                }
-            ]
+        _as_coro(
+            lambda p: (
+                []
+                if "has:draft" in p
+                else [
+                    {
+                        "_number": 7,
+                        "status": "NEW",
+                        "submit_requirements": [],
+                        "unresolved_comment_count": 0,
+                        "total_comment_count": 0,
+                    }
+                ]
+            )
         ),
     )
     gm.invalidate_drafts()
     try:
-        maps = gm.extras_maps(["owner:self"])
+        maps = asyncio.run(gm.extras_maps(["owner:self"]))
     finally:
         gm.invalidate_drafts()
     assert list(maps["owner:self"]) == [7]
@@ -2530,12 +2565,12 @@ def test_extras_map_probes_conflicts_only_for_open_changes(monkeypatch):
         ]
 
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "my_account_id", lambda: "1")
-    monkeypatch.setattr(gm, "rest", fake_rest)
-    monkeypatch.setattr(gm, "probe_conflict", lambda n: (probed.append(n), (n, False))[1])
+    monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1"))
+    monkeypatch.setattr(gm, "rest", _as_coro(fake_rest))
+    monkeypatch.setattr(gm, "probe_conflict", _as_coro(lambda n: (probed.append(n), (n, False))[1]))
     gm.invalidate_drafts()
     try:
-        ex = gm.extras_map("status:merged", conflicts=True)
+        ex = asyncio.run(gm.extras_map("status:merged", conflicts=True))
     finally:
         gm.invalidate_drafts()
 
@@ -2548,11 +2583,11 @@ def test_load_more_defers_conflict_probes(monkeypatch):
     async def body(app, pilot):
         monkeypatch.setattr(gm, "FAKE", False)
         seen = {}
-        monkeypatch.setattr(gm, "gerrit_query", lambda q: [])
+        monkeypatch.setattr(gm, "gerrit_query", _as_coro(lambda q: []))
         monkeypatch.setattr(
             gm,
             "extras_map",
-            lambda q, conflicts=True: seen.setdefault("conflicts", conflicts) or {},
+            _as_coro(lambda q, conflicts=True: seen.setdefault("conflicts", conflicts) or {}),
         )
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         app.load_more("merged")
@@ -2567,7 +2602,9 @@ def test_probe_conflicts_memoizes_by_revision(monkeypatch):
     async def body(app, pilot):
         probed = []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "probe_conflict", lambda n: (probed.append(n), (n, False))[1])
+        monkeypatch.setattr(
+            gm, "probe_conflict", _as_coro(lambda n: (probed.append(n), (n, False))[1])
+        )
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         app._conflict_probe.clear()
         revs = {1: "aaa", 2: "bbb"}
@@ -2592,7 +2629,9 @@ def test_probe_conflicts_reprobes_after_ttl(monkeypatch):
         probed = []
         monkeypatch.setattr(gm, "FAKE", False)
         monkeypatch.setattr(gm, "CONFLICT_TTL", 900.0)
-        monkeypatch.setattr(gm, "probe_conflict", lambda n: (probed.append(n), (n, False))[1])
+        monkeypatch.setattr(
+            gm, "probe_conflict", _as_coro(lambda n: (probed.append(n), (n, False))[1])
+        )
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         app._conflict_probe.clear()
         revs = {1: "aaa"}
@@ -2621,7 +2660,9 @@ def test_probe_conflicts_skips_hidden_snoozed(monkeypatch):
         probed = []
         monkeypatch.setattr(gm, "FAKE", False)
         monkeypatch.setattr(gm, "TRIAGE", {"pinned": set(), "snoozed": {"1": "ps:1"}})
-        monkeypatch.setattr(gm, "probe_conflict", lambda n: (probed.append(n), (n, False))[1])
+        monkeypatch.setattr(
+            gm, "probe_conflict", _as_coro(lambda n: (probed.append(n), (n, False))[1])
+        )
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         app._conflict_probe.clear()
         app.probe_conflicts("mine", [1, 2], {1: "a", 2: "b"})
@@ -2641,9 +2682,11 @@ def test_probe_replies_memoizes_by_last_updated(monkeypatch):
     async def body(app, pilot):
         probed = []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "my_account_id", lambda: "1000")
+        monkeypatch.setattr(gm, "my_account_id", _as_coro(lambda: "1000"))
         monkeypatch.setattr(
-            gm, "probe_reply", lambda n, me: (probed.append(n), (n, {"reply": True, "mine": 0}))[1]
+            gm,
+            "probe_reply",
+            _as_coro(lambda n, me: (probed.append(n), (n, {"reply": True, "mine": 0}))[1]),
         )
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         app._reply_probe.clear()
@@ -2738,10 +2781,10 @@ def test_route_open_raises_then_launches(tmp_path, monkeypatch):
     monkeypatch.setattr(
         gm.subprocess, "Popen", lambda argv, **kw: calls.append(("launch", argv[-1]))
     )
-    assert gm.route_open("https://github.com/x/y") is True
+    assert asyncio.run(gm.route_open("https://github.com/x/y")) is True
     assert [c[0] for c in calls] == ["raise", "launch"]
     assert calls[1][1] == "https://github.com/x/y"
-    assert gm.route_open("https://elsewhere.test/") is False  # unrouted -> browser
+    assert asyncio.run(gm.route_open("https://elsewhere.test/")) is False  # unrouted -> browser
 
 
 def test_handle_open_routes_non_gerrit_links(monkeypatch):
@@ -2749,67 +2792,45 @@ def test_handle_open_routes_non_gerrit_links(monkeypatch):
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm, "_focus_gerrit_change", lambda url: "gerrit.test/c/" in url)
     routed = []
-    monkeypatch.setattr(gm, "route_open", lambda url: routed.append(url) or True)
-    assert gm.handle_open("https://gerrit.test/c/proj/+/123") is True
+    monkeypatch.setattr(gm, "route_open", _as_coro(lambda url: routed.append(url) or True))
+    assert asyncio.run(gm.handle_open("https://gerrit.test/c/proj/+/123")) is True
     assert routed == []  # gmine took it
-    assert gm.handle_open("https://github.com/x") is True
+    assert asyncio.run(gm.handle_open("https://github.com/x")) is True
     assert routed == ["https://github.com/x"]
 
 
-def test_ws_frame_masks_and_sizes():
-    # hand-rolled RFC 6455 client frames: FIN+text, mask bit set, three length forms
-    small = gm._ws_frame(b"hi")
-    assert small[0] == 0x81 and small[1] == 0x80 | 2 and len(small) == 2 + 4 + 2
-    mask, body = small[2:6], small[6:]
-    assert bytes(b ^ mask[i % 4] for i, b in enumerate(body)) == b"hi"  # unmasks back
-    mid = gm._ws_frame(b"x" * 200)
-    assert mid[1] == 0xFE and int.from_bytes(mid[2:4], "big") == 200
-    big = gm._ws_frame(b"x" * 70000)
-    assert big[1] == 0xFF and int.from_bytes(big[2:10], "big") == 70000
-
-
 def _fake_cdp(monkeypatch, targets, sent, reply=None):
-    """A stand-in Chrome debugging endpoint: /json over HTTP, CDP over a socket."""
-    import socket as _s, threading
+    """A stand-in Chrome page: a websocket that records one CDP command and answers it.
+    Returns `navigate(url, scope)`, which runs cdp_navigate against it."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
 
-    srv = _s.socket()
-    srv.bind(("127.0.0.1", 0))
-    srv.listen(1)
-    port = srv.getsockname()[1]
+    async def page(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        sent.append(await ws.receive_json())
+        await ws.send_json(reply if reply is not None else {"id": 1, "result": {}})
+        await ws.close()
+        return ws
 
-    def serve():
-        conn, _ = srv.accept()
-        with conn:
-            head = b""
-            while b"\r\n\r\n" not in head:
-                head += conn.recv(1024)
-            conn.sendall(
-                b"HTTP/1.1 101 Switching Protocols\r\n"
-                b"Upgrade: websocket\r\nConnection: Upgrade\r\n\r\n"
-            )
-            while len(sent) < 1:  # read one masked client frame
-                h = conn.recv(2)
-                if len(h) < 2:
-                    return
-                ln = h[1] & 0x7F
-                mask = conn.recv(4)
-                body = conn.recv(ln)
-                sent.append(json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(body))))
-            payload = json.dumps(reply if reply is not None else {"id": 1, "result": {}}).encode()
-            conn.sendall(bytes([0x81, len(payload)]) + payload)  # server frames unmasked
-        srv.close()
+    async def navigate(url, scope):
+        app = web.Application()
+        app.router.add_get("/devtools/page/X", page)
+        async with TestServer(app) as server:
+            for t in targets:
+                t["webSocketDebuggerUrl"] = str(server.make_url("/devtools/page/X")).replace(
+                    "http", "ws", 1
+                )
+            return await gm.cdp_navigate(url, scope, server.port)
 
-    threading.Thread(target=serve, daemon=True).start()
-    for t in targets:
-        t.setdefault("webSocketDebuggerUrl", f"ws://127.0.0.1:{port}/devtools/page/X")
-    monkeypatch.setattr(gm, "cdp_targets", lambda p: targets)
-    return port
+    monkeypatch.setattr(gm, "cdp_targets", _as_coro(lambda p: targets))
+    return navigate
 
 
 def test_cdp_navigate_sends_page_navigate(monkeypatch):
     sent = []
-    port = _fake_cdp(monkeypatch, [{"type": "page", "url": "https://github.com/old"}], sent)
-    assert gm.cdp_navigate("https://github.com/new", "https://github.com/", port) is True
+    navigate = _fake_cdp(monkeypatch, [{"type": "page", "url": "https://github.com/old"}], sent)
+    assert asyncio.run(navigate("https://github.com/new", "https://github.com/")) is True
     assert sent[0]["method"] == "Page.navigate"
     assert sent[0]["params"]["url"] == "https://github.com/new"
 
@@ -2818,28 +2839,34 @@ def test_cdp_navigate_needs_a_matching_page(monkeypatch):
     monkeypatch.setattr(
         gm,
         "cdp_targets",
-        lambda p: [
-            {"type": "page", "url": "https://gitlab.com/x", "webSocketDebuggerUrl": "ws://h/1"},
-            {
-                "type": "service_worker",
-                "url": "https://github.com/sw.js",
-                "webSocketDebuggerUrl": "ws://h/2",
-            },
-        ],
+        _as_coro(
+            lambda p: [
+                {"type": "page", "url": "https://gitlab.com/x", "webSocketDebuggerUrl": "ws://h/1"},
+                {
+                    "type": "service_worker",
+                    "url": "https://github.com/sw.js",
+                    "webSocketDebuggerUrl": "ws://h/2",
+                },
+            ]
+        ),
     )
-    assert gm.cdp_navigate("https://github.com/new", "https://github.com/", 9222) is False
-    assert gm.cdp_navigate("https://github.com/new", "https://github.com/", 0) is False  # off
+    assert (
+        asyncio.run(gm.cdp_navigate("https://github.com/new", "https://github.com/", 9222)) is False
+    )
+    assert (
+        asyncio.run(gm.cdp_navigate("https://github.com/new", "https://github.com/", 0)) is False
+    )  # off
 
 
 def test_cdp_navigate_reports_a_command_error(monkeypatch):
     sent = []
-    port = _fake_cdp(
+    navigate = _fake_cdp(
         monkeypatch,
         [{"type": "page", "url": "https://github.com/old"}],
         sent,
         reply={"id": 1, "error": {"message": "Cannot navigate"}},
     )
-    assert gm.cdp_navigate("https://github.com/new", "https://github.com/", port) is False
+    assert asyncio.run(navigate("https://github.com/new", "https://github.com/")) is False
 
 
 def test_route_open_falls_back_extension_then_cdp(tmp_path, monkeypatch):
@@ -2851,15 +2878,17 @@ def test_route_open_falls_back_extension_then_cdp(tmp_path, monkeypatch):
         gm, "ROUTES", [{"match": "github.com", "app_id": "mjoklplbddabcmpepnokjaffbmgbkkgg"}]
     )
     monkeypatch.setattr(gm.subprocess, "Popen", lambda argv, **kw: launched.append(argv[-1]))
-    monkeypatch.setattr(gm, "router_navigate", lambda url, scope: tried.append("ext") or False)
     monkeypatch.setattr(
-        gm, "cdp_navigate", lambda url, scope, port: tried.append(f"cdp:{port}") or True
+        gm, "router_navigate", _as_coro(lambda url, scope: tried.append("ext") or False)
     )
-    assert gm.route_open("https://github.com/x") is True
+    monkeypatch.setattr(
+        gm, "cdp_navigate", _as_coro(lambda url, scope, port: tried.append(f"cdp:{port}") or True)
+    )
+    assert asyncio.run(gm.route_open("https://github.com/x")) is True
     assert tried == ["ext", "cdp:9222"] and launched == []  # CDP reused the window
     tried.clear()
-    monkeypatch.setattr(gm, "cdp_navigate", lambda url, scope, port: False)
-    assert gm.route_open("https://github.com/x") is True
+    monkeypatch.setattr(gm, "cdp_navigate", _as_coro(lambda url, scope, port: False))
+    assert asyncio.run(gm.route_open("https://github.com/x")) is True
     assert launched == ["https://github.com/x"]  # neither -> launch
 
 
@@ -2988,7 +3017,7 @@ def test_route_scope_defaults_to_origin():
 
 def _router_server(tmp_path, reply, seen):
     """A stand-in for the native host: one request, one JSON reply."""
-    import socket as _s, threading
+    import socket as _s
 
     sock = str(tmp_path / "route.sock")
     srv = _s.socket(_s.AF_UNIX, _s.SOCK_STREAM)
@@ -3009,7 +3038,7 @@ def _router_server(tmp_path, reply, seen):
 def test_router_navigate_round_trip(tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(gm, "ROUTER_SOCK", _router_server(tmp_path, {"ok": True}, seen))
-    assert gm.router_navigate("https://github.com/x", "https://github.com/") is True
+    assert asyncio.run(gm.router_navigate("https://github.com/x", "https://github.com/")) is True
     assert seen == [{"url": "https://github.com/x", "scope": "https://github.com/"}]
     # the extension answering "no window in scope" reads as False, so the caller launches
     second = tmp_path / "b"
@@ -3017,16 +3046,16 @@ def test_router_navigate_round_trip(tmp_path, monkeypatch):
     monkeypatch.setattr(
         gm, "ROUTER_SOCK", _router_server(second, {"ok": False, "reason": "no app window"}, [])
     )
-    assert gm.router_navigate("https://github.com/x", "https://github.com/") is False
+    assert asyncio.run(gm.router_navigate("https://github.com/x", "https://github.com/")) is False
 
 
 def test_router_navigate_absent_or_dead(tmp_path, monkeypatch):
     monkeypatch.setattr(gm, "ROUTER_SOCK", str(tmp_path / "missing.sock"))
-    assert gm.router_navigate("https://github.com/x", "https://github.com/") is False
+    assert asyncio.run(gm.router_navigate("https://github.com/x", "https://github.com/")) is False
     dead = tmp_path / "stale.sock"  # a leftover socket file with nothing behind it
     dead.write_text("")
     monkeypatch.setattr(gm, "ROUTER_SOCK", str(dead))
-    assert gm.router_navigate("https://github.com/x", "https://github.com/") is False
+    assert asyncio.run(gm.router_navigate("https://github.com/x", "https://github.com/")) is False
 
 
 def test_route_open_prefers_the_router(tmp_path, monkeypatch):
@@ -3039,11 +3068,11 @@ def test_route_open_prefers_the_router(tmp_path, monkeypatch):
     monkeypatch.setattr(
         gm, "ROUTES", [{"match": "github.com", "app_id": "mjoklplbddabcmpepnokjaffbmgbkkgg"}]
     )
-    monkeypatch.setattr(gm, "router_navigate", lambda url, scope: True)
-    assert gm.route_open("https://github.com/x") is True
+    monkeypatch.setattr(gm, "router_navigate", _as_coro(lambda url, scope: True))
+    assert asyncio.run(gm.route_open("https://github.com/x")) is True
     assert launched == []  # window reused, no new one
-    monkeypatch.setattr(gm, "router_navigate", lambda url, scope: False)
-    assert gm.route_open("https://github.com/x") is True
+    monkeypatch.setattr(gm, "router_navigate", _as_coro(lambda url, scope: False))
+    assert asyncio.run(gm.route_open("https://github.com/x")) is True
     assert launched == ["https://github.com/x"]  # not running -> launch
     monkeypatch.setattr(
         gm,
@@ -3051,9 +3080,11 @@ def test_route_open_prefers_the_router(tmp_path, monkeypatch):
         [{"match": "github.com", "navigate": False, "app_id": "mjoklplbddabcmpepnokjaffbmgbkkgg"}],
     )
     monkeypatch.setattr(
-        gm, "router_navigate", lambda url, scope: pytest.fail("navigate = false must not ask")
+        gm,
+        "router_navigate",
+        _as_coro(lambda url, scope: pytest.fail("navigate = false must not ask")),
     )
-    assert gm.route_open("https://github.com/y") is True
+    assert asyncio.run(gm.route_open("https://github.com/y")) is True
 
 
 def test_install_app_router_writes_extension(tmp_path, monkeypatch, capsys):
@@ -3314,16 +3345,18 @@ def test_expanded_members_refetched_so_votes_dont_go_stale():
             }
         }
         orig_q, orig_e = gm.gerrit_query, gm.extras_map
-        gm.gerrit_query = lambda q: [
-            {
-                "number": 50,
-                "status": "NEW",
-                "currentPatchSet": {"approvals": [{"type": "Code-Review", "value": "2"}]},
-            }
-        ]
-        gm.extras_map = lambda q, conflicts=True: {50: {"unres": 3}}
+        gm.gerrit_query = _as_coro(
+            lambda q: [
+                {
+                    "number": 50,
+                    "status": "NEW",
+                    "currentPatchSet": {"approvals": [{"type": "Code-Review", "value": "2"}]},
+                }
+            ]
+        )
+        gm.extras_map = _as_coro(lambda q, conflicts=True: {50: {"unres": 3}})
         try:
-            fresh = app._refresh_expanded_members(vid)
+            fresh = await app._refresh_expanded_members(vid)
         finally:
             gm.gerrit_query, gm.extras_map = orig_q, orig_e
         assert fresh[50]["change"]["_foreign"] is True
@@ -3342,11 +3375,11 @@ def test_refresh_expanded_members_noop_without_expansion():
     async def body(app, pilot):
         called = []
         orig = gm.gerrit_query
-        gm.gerrit_query = lambda q: called.append(q) or []
+        gm.gerrit_query = _as_coro(lambda q: called.append(q) or [])
         try:
-            assert app._refresh_expanded_members("mine") == {}
+            assert await app._refresh_expanded_members("mine") == {}
         finally:
-            gm.gerrit_query = orig
+            gm.gerrit_query = _as_coro(orig)
         assert called == []
 
     run(body)
@@ -4051,28 +4084,31 @@ def test_absent_today_is_off_without_a_configured_feed(monkeypatch):
 
 def test_absent_today_never_waits_on_the_ui_thread(monkeypatch):
     # a memo miss from row rendering must not block on the feed: it answers from the
-    # last memo at once and refreshes on a daemon thread
+    # last memo at once and refreshes in the background
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm, "VACATION_URL", "https://example.invalid/feed.ics")
     monkeypatch.setattr(gm, "_VACATION", None)
-    gate = threading.Event()
-    fetched = threading.Event()
-
-    async def slow_fetch(url, seconds=20):
-        await asyncio.to_thread(gate.wait, 5)
-        fetched.set()
-        raise OSError("offline")
-
-    monkeypatch.setattr(gm.NET, "fetch_text", slow_fetch)
     monkeypatch.setattr(gm.os.path, "getmtime", lambda p: 0.0)  # file cache is stale
-    t0 = time.monotonic()
-    assert gm.absent_today(wait=False) == {}
-    assert time.monotonic() - t0 < 0.5
-    gate.set()
-    assert fetched.wait(5)  # the refresh did run, off-thread
-    for th in threading.enumerate():  # let it settle before monkeypatch restores
-        if th.name == "gmine-absence":
-            th.join(5)
+
+    async def scenario():
+        gate, fetched = asyncio.Event(), asyncio.Event()
+
+        async def slow_fetch(url, seconds=20):
+            await gate.wait()
+            fetched.set()
+            raise OSError("offline")
+
+        monkeypatch.setattr(gm.NET, "fetch_text", slow_fetch)
+        t0 = time.monotonic()
+        assert gm.absent_today() == {}
+        assert time.monotonic() - t0 < 0.5
+        gate.set()
+        async with asyncio.timeout(5):
+            await fetched.wait()  # the refresh did run, in the background
+        await asyncio.gather(*gm._BACKGROUND)  # let it settle before monkeypatch restores
+
+    asyncio.run(scenario())
+    assert gm.absent_today() == {}  # outside a loop: answers, starts nothing
 
 
 def test_reviewers_cell_marks_the_absent_reviewer():
@@ -4900,7 +4936,7 @@ def test_submit_refreshes_the_chain_instead_of_everything(monkeypatch):
         monkeypatch.setattr(type(app), "paint_local", lambda self, patched: None)
         posts, targeted, full = [], [], []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", lambda p, b: posts.append(p))
+        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b: posts.append(p)))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(
@@ -5066,7 +5102,7 @@ def test_bulk_submit_posts_each_and_refreshes_every_chain_once(monkeypatch):
         monkeypatch.setattr(type(app), "paint_local", lambda self, patched: None)
         posts, refreshed = [], []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", lambda p, b=None: posts.append(p))
+        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: posts.append(p)))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(
@@ -5149,7 +5185,7 @@ def test_an_action_marks_its_row_pending_before_the_request(monkeypatch):
         monkeypatch.setattr(
             type(app), "_mark_pending", lambda self, nums: order.append(("mark", list(nums)))
         )
-        monkeypatch.setattr(gm, "rest_post", lambda p, b=None: order.append(("post", p)))
+        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: order.append(("post", p))))
         app._set_wip(n, True)
         await app.workers.wait_for_complete()
         assert order[0] == ("mark", [n])  # dimmed first, then the POST
@@ -5178,7 +5214,7 @@ def test_a_failed_action_undims_its_row(monkeypatch):
         def boom(path, body=None):
             raise RuntimeError("boom")
 
-        monkeypatch.setattr(gm, "rest_post", boom)
+        monkeypatch.setattr(gm, "rest_post", _as_coro(boom))
         app._set_wip(n, True)
         await app.workers.wait_for_complete()
         assert restored == [[n]]
@@ -5197,7 +5233,7 @@ def test_attention_undims_when_there_is_nothing_to_refetch(monkeypatch):
         monkeypatch.setattr(gm, "FAKE", False)
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a, **k: fn(*a, **k))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
-        monkeypatch.setattr(gm, "rest_post", lambda p, b=None: None)
+        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: None))
         monkeypatch.setattr(
             type(app), "_mark_pending", lambda self, nums: marked.append(list(nums))
         )
@@ -5227,7 +5263,7 @@ def test_bulk_submit_marks_every_row_before_the_first_post(monkeypatch):
         monkeypatch.setattr(
             type(app), "_mark_pending", lambda self, nums: order.append(("mark", list(nums)))
         )
-        monkeypatch.setattr(gm, "rest_post", lambda p, b=None: order.append(("post", p)))
+        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: order.append(("post", p))))
         app._model = {
             "mine": [
                 {"number": 5, "dependsOn": [{"number": 4}]},
@@ -5368,11 +5404,13 @@ def test_reconcile_drops_terminal_snoozes():
         collected = {"mine": [{"number": 903}]}
         statuses = {900: "MERGED", 901: "ABANDONED", 902: "NEW"}
         orig_q, orig_fake, orig_cft = gm.gerrit_query, gm.FAKE, app.call_from_thread
-        gm.gerrit_query = lambda q: [{"number": n, "status": s} for n, s in statuses.items()]
+        gm.gerrit_query = _as_coro(
+            lambda q: [{"number": n, "status": s} for n, s in statuses.items()]
+        )
         gm.FAKE = False
         app.call_from_thread = lambda fn, *a: fn(*a)  # run the UI-thread hop inline
         try:
-            app._reconcile_snoozes(collected)
+            await app._reconcile_snoozes(collected)
             await pilot.pause()
         finally:
             gm.gerrit_query, gm.FAKE, app.call_from_thread = orig_q, orig_fake, orig_cft
@@ -5395,10 +5433,10 @@ def test_reconcile_keeps_snoozes_when_query_fails():
         def boom(q):
             raise RuntimeError("network down")
 
-        gm.gerrit_query = boom
+        gm.gerrit_query = _as_coro(boom)
         gm.FAKE = False
         try:
-            app._reconcile_snoozes({"mine": [{"number": 903}]})
+            await app._reconcile_snoozes({"mine": [{"number": 903}]})
             await pilot.pause()
         finally:
             gm.gerrit_query, gm.FAKE = orig_q, orig_fake
@@ -5760,7 +5798,7 @@ def _publisher(monkeypatch, fail=()):
             raise RuntimeError("nope")
         stub.posted.append(num)
 
-    monkeypatch.setattr(gm, "rest_post", post)
+    monkeypatch.setattr(gm, "rest_post", _as_coro(post))
     return stub
 
 
@@ -5768,15 +5806,15 @@ def test_every_publish_path_arms_the_comment_snooze(monkeypatch):
     # all four ways to publish words on a change go through the rule — a comment typed
     # in the list, a reply to a patchset thread, and drafts published from either place
     stub = _publisher(monkeypatch)
-    gm.GmineApp._post_comment.__wrapped__(stub, 8, "please rename this")
+    asyncio.run(gm.GmineApp._post_comment.__wrapped__(stub, 8, "please rename this"))
     assert stub.snoozed == [8]
 
     stub = _publisher(monkeypatch)
-    gm.GmineApp._post_patchset_comment.__wrapped__(stub, 8, None, "answered", False)
+    asyncio.run(gm.GmineApp._post_patchset_comment.__wrapped__(stub, 8, None, "answered", False))
     assert stub.snoozed == [8]
 
     stub = _publisher(monkeypatch)
-    gm.GmineApp._publish_drafts.__wrapped__(stub, [8, 9])
+    asyncio.run(gm.GmineApp._publish_drafts.__wrapped__(stub, [8, 9]))
     assert stub.snoozed == [8, 9]
 
     stub = _publisher(monkeypatch)
@@ -5785,19 +5823,19 @@ def test_every_publish_path_arms_the_comment_snooze(monkeypatch):
     scr._set_threads = lambda th: None
     scr.render_comments = lambda: None
     monkeypatch.setattr(gm.DiffScreen, "app", property(lambda self: stub))
-    monkeypatch.setattr(gm, "fetch_comments", lambda num: {})
-    gm.DiffScreen.publish.__wrapped__(scr)
+    monkeypatch.setattr(gm, "fetch_comments", _as_coro(lambda num: {}))
+    asyncio.run(gm.DiffScreen.publish.__wrapped__(scr))
     assert stub.snoozed == [8]
 
 
 def test_a_failed_publish_does_not_snooze(monkeypatch):
     # nothing was said, so nothing is finished — the row has to stay on the tab
     stub = _publisher(monkeypatch, fail=(9,))
-    gm.GmineApp._publish_drafts.__wrapped__(stub, [8, 9])
+    asyncio.run(gm.GmineApp._publish_drafts.__wrapped__(stub, [8, 9]))
     assert stub.posted == [8] and stub.snoozed == [8]
 
     stub = _publisher(monkeypatch, fail=(8,))
-    gm.GmineApp._post_comment.__wrapped__(stub, 8, "boom")
+    asyncio.run(gm.GmineApp._post_comment.__wrapped__(stub, 8, "boom"))
     assert stub.snoozed == []
 
 
@@ -5830,75 +5868,91 @@ def test_probe_reply(monkeypatch):
             ]
         }
 
-    monkeypatch.setattr(gm, "rest", lambda path: comments(my_last=False))
+    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: comments(my_last=False)))
     # someone replied to me, unresolved -> ↩, and it is not one of "my own" threads
-    assert gm.probe_reply(1, me) == (1, {"reply": True, "mine": 0})
-    monkeypatch.setattr(gm, "rest", lambda path: comments(my_last=True))
+    assert asyncio.run(gm.probe_reply(1, me)) == (1, {"reply": True, "mine": 0})
+    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: comments(my_last=True)))
     # last word is mine: I am waiting on them -> 💭, no ↩
-    assert gm.probe_reply(1, me) == (1, {"reply": False, "mine": 1})
-    monkeypatch.setattr(gm, "rest", lambda path: comments(my_last=False, resolved=True))
-    assert gm.probe_reply(1, me) == (1, {"reply": False, "mine": 0})  # resolved: neither
+    assert asyncio.run(gm.probe_reply(1, me)) == (1, {"reply": False, "mine": 1})
+    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: comments(my_last=False, resolved=True)))
+    assert asyncio.run(gm.probe_reply(1, me)) == (
+        1,
+        {"reply": False, "mine": 0},
+    )  # resolved: neither
 
     # a thread I never touched, last word someone else's, is plain incoming work:
     # it counts as neither ↩ nor 💭
     monkeypatch.setattr(
         gm,
         "rest",
-        lambda path: {
-            "f.py": [
-                {"id": "a", "author": {"_account_id": theirs}, "unresolved": True, "updated": "1"}
-            ]
-        },
+        _as_coro(
+            lambda path: {
+                "f.py": [
+                    {
+                        "id": "a",
+                        "author": {"_account_id": theirs},
+                        "unresolved": True,
+                        "updated": "1",
+                    }
+                ]
+            }
+        ),
     )
-    assert gm.probe_reply(1, me) == (1, {"reply": False, "mine": 0})
+    assert asyncio.run(gm.probe_reply(1, me)) == (1, {"reply": False, "mine": 0})
 
     # mixed: one thread mine, one theirs -> the list shows 💬1 💭1
     monkeypatch.setattr(
         gm,
         "rest",
-        lambda path: {
-            "f.py": [
-                {
-                    "id": "a",
-                    "line": 1,
-                    "author": {"_account_id": mine},
-                    "unresolved": True,
-                    "updated": "1",
-                },
-                {
-                    "id": "b",
-                    "line": 2,
-                    "author": {"_account_id": theirs},
-                    "unresolved": True,
-                    "updated": "2",
-                },
-            ]
-        },
+        _as_coro(
+            lambda path: {
+                "f.py": [
+                    {
+                        "id": "a",
+                        "line": 1,
+                        "author": {"_account_id": mine},
+                        "unresolved": True,
+                        "updated": "1",
+                    },
+                    {
+                        "id": "b",
+                        "line": 2,
+                        "author": {"_account_id": theirs},
+                        "unresolved": True,
+                        "updated": "2",
+                    },
+                ]
+            }
+        ),
     )
-    assert gm.probe_reply(1, me) == (1, {"reply": False, "mine": 1})
+    assert asyncio.run(gm.probe_reply(1, me)) == (1, {"reply": False, "mine": 1})
 
     # a patchset-level thread of mine counts too — `r` posts these, and they arrive
     # under the /PATCHSET_LEVEL pseudo-path rather than a file
     monkeypatch.setattr(
         gm,
         "rest",
-        lambda path: {
-            gm.PATCHSET_LEVEL: [
-                {"id": "a", "author": {"_account_id": mine}, "unresolved": True, "updated": "1"}
-            ]
-        },
+        _as_coro(
+            lambda path: {
+                gm.PATCHSET_LEVEL: [
+                    {"id": "a", "author": {"_account_id": mine}, "unresolved": True, "updated": "1"}
+                ]
+            }
+        ),
     )
-    assert gm.probe_reply(1, me) == (1, {"reply": False, "mine": 1})
+    assert asyncio.run(gm.probe_reply(1, me)) == (1, {"reply": False, "mine": 1})
 
     # an author-less comment is nobody's, least of all mine (str(None) must not match)
     monkeypatch.setattr(
-        gm, "rest", lambda path: {"f.py": [{"id": "a", "unresolved": True, "updated": "1"}]}
+        gm,
+        "rest",
+        _as_coro(lambda path: {"f.py": [{"id": "a", "unresolved": True, "updated": "1"}]}),
     )
-    assert gm.probe_reply(1, "") == (1, {"reply": False, "mine": 0})
-    assert gm.probe_reply(1, me) == (1, {"reply": False, "mine": 0})
+    assert asyncio.run(gm.probe_reply(1, "")) == (1, {"reply": False, "mine": 0})
+    assert asyncio.run(gm.probe_reply(1, me)) == (1, {"reply": False, "mine": 0})
 
-    monkeypatch.setattr(gm, "rest", lambda path: (_ for _ in ()).throw(OSError("boom")))
-    assert gm.probe_reply(1, me) == (1, None)  # failed probe: keep last verdict
+    monkeypatch.setattr(gm, "rest", _as_coro(lambda path: (_ for _ in ()).throw(OSError("boom"))))
+    assert asyncio.run(gm.probe_reply(1, me)) == (1, None)  # failed probe: keep last verdict
 
 
 def test_row_splits_own_unresolved_comments():
@@ -6547,7 +6601,7 @@ def test_overview_patchset_comments_preview_and_reply():
 
 def test_fetch_detail_owners_fake():
     # FAKE mode returns a deterministic owner with username + display-name keys
-    owners = gm.fetch_detail_owners(123, ["a.py", "b.py"])
+    owners = asyncio.run(gm.fetch_detail_owners(123, ["a.py", "b.py"]))
     assert owners and owners[0]["name"] == "Logan Connolly"
     assert "logan.connolly" in owners[0]["keys"]
 
@@ -6693,7 +6747,7 @@ def test_badge_tracks_attention_not_notifications(monkeypatch):
         app._update_badge()
         assert calls[-1] == 2  # 2 visible changes need attention
         app._notif_prev = None  # baseline reload: no notifications fire
-        app._check_notifications(
+        await app._check_notifications(
             {
                 "mine": [{"number": 1, "subject": "a"}, {"number": 2, "subject": "b"}],
                 "review": [{"number": 3, "subject": "c"}],
@@ -6711,41 +6765,41 @@ def test_badge_tracks_attention_not_notifications(monkeypatch):
 
 
 # --------------------------------------------------------------------------- notifications
-def _baseline(app):
+async def _baseline(app):
     full = {
         "mine": [],
         "review": [{"number": 500, "subject": "r", "currentPatchSet": {"number": 1}}],
         "cc": [],
     }
     app._unres = {"mine": {}, "review": {500: {"unres": 0}}, "cc": {}}
-    app._check_notifications(full)
+    await app._check_notifications(full)
     return full
 
 
 def test_notif_partial_reload_keeps_baseline():
-    def body(app, pilot):
-        full = _baseline(app)
+    async def body(app, pilot):
+        full = await _baseline(app)
         fired = []
         gm.desktop_notify  # noqa
         orig = gm.desktop_notify
         try:
             gm.desktop_notify = lambda *a, **k: fired.append(a[0])
-            app._check_notifications({"mine": [], "cc": []})  # review query "failed"
+            await app._check_notifications({"mine": [], "cc": []})  # review query "failed"
             assert fired == []  # no refire
             assert 500 in app._notif_prev["review"]  # baseline preserved
-            app._check_notifications(full)  # full, unchanged
+            await app._check_notifications(full)  # full, unchanged
             assert fired == []
         finally:
             gm.desktop_notify = orig
-        return asyncio.sleep(0)
+        return None
 
-    run(lambda app, pilot: body(app, pilot))
+    run(body)
 
 
 def test_notif_skips_my_own_comment(monkeypatch):
     monkeypatch.setattr(gm, "NOTIFY_BULK_WINDOW", 0.0)  # assert the send, not the wait
 
-    def body(app, pilot):
+    async def body(app, pilot):
         fired = []
         orig = gm.desktop_notify
         try:
@@ -6764,7 +6818,7 @@ def test_notif_skips_my_own_comment(monkeypatch):
                 ],
                 "cc": [],
             }
-            app._check_notifications(base)
+            await app._check_notifications(base)
             fired.clear()
             # unres bumps, newest comment is MINE -> no notification
             app._unres = {"mine": {}, "review": {500: {"unres": 1}}, "cc": {}}
@@ -6780,7 +6834,7 @@ def test_notif_skips_my_own_comment(monkeypatch):
                 ],
                 "cc": [],
             }
-            app._check_notifications(mine)
+            await app._check_notifications(mine)
             assert fired == [], fired
             # unres bumps again, newest comment is SOMEONE ELSE -> notify
             app._unres = {"mine": {}, "review": {500: {"unres": 2}}, "cc": {}}
@@ -6796,13 +6850,13 @@ def test_notif_skips_my_own_comment(monkeypatch):
                 ],
                 "cc": [],
             }
-            app._check_notifications(other)
+            await app._check_notifications(other)
             assert any("comment" in f.lower() for f in fired), fired
         finally:
             gm.desktop_notify = orig
-        return asyncio.sleep(0)
+        return None
 
-    run(lambda app, pilot: body(app, pilot))
+    run(body)
 
 
 def _ci_change(num, branch, tail):
@@ -6822,7 +6876,7 @@ def _ci_change(num, branch, tail):
     }
 
 
-def test_babysat_branch_names_and_states(monkeypatch):
+def test_babysat_branch_names_and_states(monkeypatch, tmp_path):
     assert gm.Babysat.branch("master") == "master"
     assert gm.Babysat.branch("2-5-0") == "2.5.0"
     out = (
@@ -6833,40 +6887,38 @@ def test_babysat_branch_names_and_states(monkeypatch):
         "gerrit-auto-review@checkmk Triggered Running \n"
     )
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(
-        gm.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": out, "returncode": 0})()
-    )
-    assert gm.Babysat()._read() == {"master"}
+    otter = tmp_path / "otter"
+    otter.write_text(f"#!/bin/sh\ncat <<'EOF'\n{out}EOF\n")
+    otter.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    assert asyncio.run(gm.Babysat()._read()) == {"master"}
 
 
-def test_babysat_read_survives_missing_otter(monkeypatch):
+def test_babysat_read_survives_missing_otter(monkeypatch, tmp_path):
     monkeypatch.setattr(gm, "FAKE", False)
-
-    def boom(*a, **k):
-        raise FileNotFoundError("otter")
-
-    monkeypatch.setattr(gm.subprocess, "run", boom)
-    assert gm.Babysat()._read() == set()
+    monkeypatch.setenv("PATH", str(tmp_path))  # no otter anywhere
+    assert asyncio.run(gm.Babysat()._read()) == set()
 
 
 def test_babysat_branches_are_cached(monkeypatch):
     calls = []
-    monkeypatch.setattr(gm.Babysat, "_read", lambda self: calls.append(1) or {"master"})
+    monkeypatch.setattr(gm.Babysat, "_read", _as_coro(lambda self: calls.append(1) or {"master"}))
     sitter = gm.Babysat()
-    assert sitter.branches() == {"master"} and sitter.branches() == {"master"}
+    assert asyncio.run(sitter.branches()) == {"master"}
+    assert asyncio.run(sitter.branches()) == {"master"}
     assert len(calls) == 1
     sitter._read_at -= gm.Babysat.TTL + 1
-    sitter.branches()
+    asyncio.run(sitter.branches())
     assert len(calls) == 2
 
 
 def test_notif_ci_silent_on_babysat_branch(monkeypatch):
     """A babysat branch's CI is the babysitter's job; every other branch still notifies."""
-    monkeypatch.setattr(gm.BABYSAT, "_read", lambda: {"master"})
+    monkeypatch.setattr(gm.BABYSAT, "_read", _as_coro(lambda: {"master"}))
     monkeypatch.setattr(gm.BABYSAT, "_read_at", 0.0)
     monkeypatch.setattr(gm.BABYSAT, "_branches", set())
 
-    def body(app, pilot):
+    async def body(app, pilot):
         fired = []
         orig = gm.desktop_notify
         try:
@@ -6880,7 +6932,7 @@ def test_notif_ci_silent_on_babysat_branch(monkeypatch):
                 "review": [],
                 "cc": [],
             }
-            app._check_notifications(running)
+            await app._check_notifications(running)
             fired.clear()
             failed = {
                 "mine": [
@@ -6890,25 +6942,25 @@ def test_notif_ci_silent_on_babysat_branch(monkeypatch):
                 "review": [],
                 "cc": [],
             }
-            app._check_notifications(failed)
+            await app._check_notifications(failed)
             assert len(fired) == 1, fired
             assert "#2" in fired[0], fired
             assert app._notif_prev["ci"][1] == {"test-system-gui-pro": "fail"}
         finally:
             gm.desktop_notify = orig
-        return asyncio.sleep(0)
+        return None
 
-    run(lambda app, pilot: body(app, pilot))
+    run(body)
 
 
 def test_notif_comments_still_fire_on_babysat_branch(monkeypatch):
     """Only CI is delegated: a colleague's comment on a babysat change still notifies."""
     monkeypatch.setattr(gm, "NOTIFY_BULK_WINDOW", 0.0)  # assert the send, not the wait
-    monkeypatch.setattr(gm.BABYSAT, "_read", lambda: {"master"})
+    monkeypatch.setattr(gm.BABYSAT, "_read", _as_coro(lambda: {"master"}))
     monkeypatch.setattr(gm.BABYSAT, "_read_at", 0.0)
     monkeypatch.setattr(gm.BABYSAT, "_branches", set())
 
-    def body(app, pilot):
+    async def body(app, pilot):
         fired = []
         orig = gm.desktop_notify
         try:
@@ -6922,20 +6974,20 @@ def test_notif_comments_still_fire_on_babysat_branch(monkeypatch):
                 "comments": [{"reviewer": {"username": "logan"}, "timestamp": 6}],
             }
             app._unres = {"mine": {1: {"unres": 0}}, "review": {}, "cc": {}}
-            app._check_notifications({"mine": [change], "review": [], "cc": []})
+            await app._check_notifications({"mine": [change], "review": [], "cc": []})
             fired.clear()
             app._unres = {"mine": {1: {"unres": 2}}, "review": {}, "cc": {}}
-            app._check_notifications({"mine": [change], "review": [], "cc": []})
+            await app._check_notifications({"mine": [change], "review": [], "cc": []})
             assert any("comment" in f.lower() for f in fired), fired
         finally:
             gm.desktop_notify = orig
-        return asyncio.sleep(0)
+        return None
 
-    run(lambda app, pilot: body(app, pilot))
+    run(body)
 
 
 def test_notif_suppresses_patchset_bump():
-    def body(app, pilot):
+    async def body(app, pilot):
         fired = []
         orig = gm.desktop_notify
         try:
@@ -6946,7 +6998,7 @@ def test_notif_suppresses_patchset_bump():
                 "review": [{"number": 500, "subject": "r", "currentPatchSet": {"number": 2}}],
                 "cc": [],
             }
-            app._check_notifications(base)
+            await app._check_notifications(base)
             fired.clear()
             # same change, new patchset + extra unresolved -> suppressed
             app._unres = {"mine": {}, "review": {500: {"attention": True, "unres": 1}}, "cc": {}}
@@ -6955,13 +7007,13 @@ def test_notif_suppresses_patchset_bump():
                 "review": [{"number": 500, "subject": "r", "currentPatchSet": {"number": 3}}],
                 "cc": [],
             }
-            app._check_notifications(bumped)
+            await app._check_notifications(bumped)
             assert fired == []
         finally:
             gm.desktop_notify = orig
-        return asyncio.sleep(0)
+        return None
 
-    run(lambda app, pilot: body(app, pilot))
+    run(body)
 
 
 # --------------------------------------------------------------------------- interaction
@@ -7147,7 +7199,7 @@ def test_rebase_onto_branch_head_sends_an_empty_base(monkeypatch):
     # rebase must keep omitting base entirely.
     posts = []
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "rest_post", lambda path, body: posts.append((path, body)))
+    monkeypatch.setattr(gm, "rest_post", _as_coro(lambda path, body: posts.append((path, body))))
 
     async def body(app, pilot):
         await pilot.pause()
@@ -7234,7 +7286,7 @@ def test_bulk_wip_posts_both_endpoints_and_refreshes_once(monkeypatch):
     async def body(app, pilot):
         posts, marked, refreshed = [], [], []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", lambda p, b=None: posts.append(p))
+        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: posts.append(p)))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(
@@ -7284,7 +7336,7 @@ def test_bulk_abandon_restore_posts_each_and_reloads(monkeypatch):
     async def body(app, pilot):
         posts, reloads = [], []
         monkeypatch.setattr(gm, "FAKE", False)
-        monkeypatch.setattr(gm, "rest_post", lambda p, b=None: posts.append(p))
+        monkeypatch.setattr(gm, "rest_post", _as_coro(lambda p, b=None: posts.append(p)))
         monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
         monkeypatch.setattr(app, "notify", lambda *a, **k: None)
         monkeypatch.setattr(type(app), "_mark_pending", lambda self, nums: None)
@@ -7335,8 +7387,10 @@ def test_diff_find_next_wraps():
     async def body(app, pilot):
         from textual.widgets import ListView, Input
 
-        gm.file_diff = lambda num, ps, path, base=None: (
-            [("ctx", i, i, ("MARK" if i in (10, 60) else f"line {i}")) for i in range(1, 100)]
+        gm.file_diff = _as_coro(
+            lambda num, ps, path, base=None: (
+                [("ctx", i, i, ("MARK" if i in (10, 60) else f"line {i}")) for i in range(1, 100)]
+            )
         )
         app.notify = lambda *a, **k: notes.append(a[0] if a else "")
         scr = await open_change(app, pilot)
@@ -7368,8 +7422,10 @@ def test_diff_full_file_toggle():
     async def body(app, pilot):
         from textual.widgets import ListView
 
-        gm.file_diff = lambda num, ps, path, base=None: (
-            [("ctx", i, i, f"l{i}") for i in range(1, 30)] + [("add", None, 30, "added")]
+        gm.file_diff = _as_coro(
+            lambda num, ps, path, base=None: (
+                [("ctx", i, i, f"l{i}") for i in range(1, 30)] + [("add", None, 30, "added")]
+            )
         )
         scr = await open_change(app, pilot)
         scr.query_one("#files", ListView).index = 1
@@ -8115,13 +8171,13 @@ def test_notif_rolls_three_new_reviews_into_one(monkeypatch):
     # notify_bulk_window = 0: the per-reload path, three arriving in one tick
     monkeypatch.setattr(gm, "NOTIFY_BULK_WINDOW", 0.0)
 
-    def body(app, pilot):
+    async def body(app, pilot):
         fired = []
         orig = gm.desktop_notify
         try:
             gm.desktop_notify = lambda *a, **k: fired.append(a)
             app._unres = {"mine": {}, "review": {}, "cc": {}}
-            app._check_notifications({"mine": [], "review": [], "cc": []})
+            await app._check_notifications({"mine": [], "review": [], "cc": []})
             rows = [
                 {"number": n, "subject": f"s{n}", "currentPatchSet": {"number": 1}}
                 for n in (501, 502, 503)
@@ -8131,7 +8187,7 @@ def test_notif_rolls_three_new_reviews_into_one(monkeypatch):
                 "cc": {},
                 "review": {n: {"unres": 0} for n in (501, 502, 503)},
             }
-            app._check_notifications({"mine": [], "review": rows, "cc": []})
+            await app._check_notifications({"mine": [], "review": rows, "cc": []})
             assert len(fired) == 1, fired
             title, body, _urgency, num = fired[0]
             assert title == "3 new reviews", fired
@@ -8141,14 +8197,14 @@ def test_notif_rolls_three_new_reviews_into_one(monkeypatch):
             assert num == 501, fired
         finally:
             gm.desktop_notify = orig
-        return asyncio.sleep(0)
+        return None
 
     run(body)
 
 
-def _review_tick(app, nums):
+async def _review_tick(app, nums):
     app._unres = {"mine": {}, "cc": {}, "review": {n: {"unres": 0} for n in nums}}
-    app._check_notifications(
+    await app._check_notifications(
         {
             "mine": [],
             "cc": [],
@@ -8164,19 +8220,19 @@ def test_notif_window_rolls_reviews_up_across_reloads(monkeypatch):
     # because the rollup could only ever group what a single tick brought
     monkeypatch.setattr(gm, "NOTIFY_BULK_WINDOW", 150.0)
 
-    def body(app, pilot):
+    async def body(app, pilot):
         fired = []
         orig, clock = gm.desktop_notify, [1000.0]
         monkeypatch.setattr(gm.time, "time", lambda: clock[0])
         try:
             gm.desktop_notify = lambda *a, **k: fired.append(a)
-            _review_tick(app, [])  # baseline
+            await _review_tick(app, [])  # baseline
             for t, nums in ((1000.0, [501]), (1060.0, [501, 502]), (1120.0, [501, 502, 503])):
                 clock[0] = t
-                _review_tick(app, nums)
+                await _review_tick(app, nums)
                 assert fired == [], f"sent at t={t}: {fired}"  # still gathering
             clock[0] = 1180.0  # first reload past the window
-            _review_tick(app, [501, 502, 503])
+            await _review_tick(app, [501, 502, 503])
             assert len(fired) == 1, fired
             assert fired[0][0] == "3 new reviews"
             assert [ln.split()[0] for ln in fired[0][1].splitlines()] == ["#501", "#502", "#503"]
@@ -8184,7 +8240,7 @@ def test_notif_window_rolls_reviews_up_across_reloads(monkeypatch):
             assert app._notif_buf == []  # nothing left held
         finally:
             gm.desktop_notify = orig
-        return asyncio.sleep(0)
+        return None
 
     run(body)
 
@@ -8281,7 +8337,7 @@ def test_merged_watch_reads_the_closed_probe():
     assert gm.watch_fires(w, _snap(status={1: "MERGED"}), _snap(status={1: "MERGED"})) == ""
 
 
-def _mine_tick(app, pairs, unres=None):
+async def _mine_tick(app, pairs, unres=None):
     """One reload of the Mine tab: [(number, patchset), ...]."""
     rows = [{"number": n, "subject": f"s{n}", "currentPatchSet": {"number": ps}} for n, ps in pairs]
     app._unres = {
@@ -8289,7 +8345,7 @@ def _mine_tick(app, pairs, unres=None):
         "review": {},
         "cc": {},
     }
-    app._check_notifications({"mine": rows, "review": [], "cc": []})
+    await app._check_notifications({"mine": rows, "review": [], "cc": []})
 
 
 def _watch_state():
@@ -8315,9 +8371,9 @@ def test_an_armed_watch_fires_once_and_then_disarms_itself(monkeypatch):
         _watch_state()
         try:
             gm.desktop_notify = lambda *a, **k: fired.append(a)
-            _mine_tick(app, [(700, 1)])  # baseline: nothing fires
+            await _mine_tick(app, [(700, 1)])  # baseline: nothing fires
             gm.arm_watch(700, "ps", "", "s700")
-            _mine_tick(app, [(700, 2)])  # the patchset it waited for
+            await _mine_tick(app, [(700, 2)])  # the patchset it waited for
             assert len(fired) == 1, fired
             title, text, urgency, num = fired[0]
             assert title == "⏰ new patchset" and num == 700, fired
@@ -8325,7 +8381,7 @@ def test_an_armed_watch_fires_once_and_then_disarms_itself(monkeypatch):
             # armed watches are the loud tier: critical, so the banner actually pins
             assert urgency == "critical", fired
             assert gm.WATCHES == []  # one-shot
-            _mine_tick(app, [(700, 3)])  # and never again
+            await _mine_tick(app, [(700, 3)])  # and never again
             assert len(fired) == 1, fired
         finally:
             gm.desktop_notify = orig
@@ -8351,9 +8407,9 @@ def test_an_armed_watch_fires_through_a_snooze_and_through_do_not_notify(monkeyp
             gm.desktop_notify = lambda *a, **k: fired.append(a)
             gm.TRIAGE["snoozed"]["701"] = "ps:1"
             gm.DND_UNTIL = 0  # muted until re-enabled
-            _mine_tick(app, [(701, 1)])
+            await _mine_tick(app, [(701, 1)])
             gm.arm_watch(701, "ps", "", "s701")
-            _mine_tick(app, [(701, 2)])
+            await _mine_tick(app, [(701, 2)])
             # snoozed AND do-not-notify, and it still gets through: you asked for it
             assert len(fired) == 1, fired
             assert fired[0][0] == "⏰ new patchset", fired
@@ -8381,8 +8437,8 @@ def test_a_snoozed_change_makes_no_ambient_noise(monkeypatch):
         try:
             gm.desktop_notify = lambda *a, **k: fired.append(a)
             gm.TRIAGE["snoozed"]["801"] = "ps:1"
-            _review_tick(app, [])
-            _review_tick(app, [801, 802])
+            await _review_tick(app, [])
+            await _review_tick(app, [801, 802])
             # 801 is snoozed: its row is hidden, so its banner is too. 802 still lands.
             assert len(fired) == 1, fired
             assert fired[0][3] == 802, fired
@@ -8410,8 +8466,8 @@ def test_do_not_notify_holds_ambient_events_and_releases_one_catch_up(monkeypatc
         try:
             gm.desktop_notify = lambda *a, **k: fired.append(a)
             gm.DND_UNTIL = 0
-            _review_tick(app, [])
-            _review_tick(app, [901, 902])
+            await _review_tick(app, [])
+            await _review_tick(app, [901, 902])
             assert fired == [], fired  # nothing reaches the desktop
             assert len(app._dnd_held) == 2  # ...but nothing is lost either
             gm.DND_UNTIL = None
@@ -8446,12 +8502,12 @@ def test_ci_recovered_closes_the_loop_a_ci_failure_opened(monkeypatch):
         _watch_state()
         try:
             gm.desktop_notify = lambda *a, **k: fired.append(a)
-            _mine_tick(app, [(950, 1)])  # baseline, job running
+            await _mine_tick(app, [(950, 1)])  # baseline, job running
             state["job"] = "fail"
-            _mine_tick(app, [(950, 1)])
+            await _mine_tick(app, [(950, 1)])
             assert [f[0] for f in fired] == ["CI failed ✗"], fired
             state["job"] = "ok"
-            _mine_tick(app, [(950, 1)])
+            await _mine_tick(app, [(950, 1)])
             # test-done only ever watched run->ok, so a retrigger that went green after
             # a red run told you nothing at all
             assert [f[0] for f in fired] == ["CI failed ✗", "CI recovered ✓"], fired
@@ -8769,21 +8825,25 @@ def _net_with(monkeypatch, jira):
 
 def test_jira_status_is_one_client_call(monkeypatch):
     _net_with(monkeypatch, _FakeJira())
-    assert gm.jira_status("CMK-1") == ("In Progress", "summary of CMK-1", "logan.connolly")
+    assert asyncio.run(gm.jira_status("CMK-1")) == (
+        "In Progress",
+        "summary of CMK-1",
+        "logan.connolly",
+    )
 
 
 def test_jira_moves_go_to_the_close_status_unless_told_otherwise(monkeypatch):
     jira = _FakeJira()
     _net_with(monkeypatch, jira)
-    gm.jira_transition_issue("CMK-1", "Submitted", resolution="Fixed")
-    gm.jira_transition_issue("CMK-2", "", status="In Acceptance")  # not resolved by it
+    asyncio.run(gm.jira_transition_issue("CMK-1", "Submitted", resolution="Fixed"))
+    asyncio.run(gm.jira_transition_issue("CMK-2", "", status="In Acceptance"))  # not resolved by it
     assert jira.moves == [
         ("CMK-1", gm.JIRA_CLOSE_STATUS, "Submitted", "Fixed"),
         ("CMK-2", "In Acceptance", "", ""),
     ]
     _net_with(monkeypatch, _FakeJira(missing=True))
     with pytest.raises(RuntimeError, match="no transition to 'In Acceptance'"):
-        gm.jira_transition_issue("CMK-3", "", status="In Acceptance")
+        asyncio.run(gm.jira_transition_issue("CMK-3", "", status="In Acceptance"))
 
 
 def test_the_jira_token_is_looked_up_like_the_other_tools(monkeypatch):
@@ -8802,22 +8862,56 @@ def test_the_jira_token_is_looked_up_like_the_other_tools(monkeypatch):
         async def __aenter__(self):
             return self
 
+        async def __aexit__(self, *exc):
+            return None
+
     monkeypatch.setattr(gm, "alookup_token", lookup)
     monkeypatch.setattr(gm, "JiraClient", Client)
     monkeypatch.setattr(gm, "JIRA_TOKEN_CMD", "pass jira")
     net = _net_with(monkeypatch, None)
-    assert net.run(net.jira()).token == "the-token"
+    assert asyncio.run(net.jira()).token == "the-token"
     monkeypatch.setattr(gm, "JIRA_TOKEN_CMD", "")
     net = _net_with(monkeypatch, None)
     with pytest.raises(RuntimeError, match="no Jira token"):
-        net.run(net.jira())
+        asyncio.run(net.jira())
     assert seen == ["pass jira", None]
+
+
+def test_a_missing_jira_token_is_asked_for_in_the_tui(monkeypatch):
+    # with the app's dialog plugged in, jira_utils' aselect_token asks it (token only,
+    # a PAT has no user) instead of the lookup giving up
+    asked = []
+
+    async def select(url, prompt, *, token_command):
+        answer = await prompt("Jira", "hint", False)
+        return answer[0][1]
+
+    async def prompt(service, hint, store):
+        asked.append(service)
+        return ("", "typed-token"), False
+
+    class Client:
+        def __init__(self, url, token):
+            self.token = token
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return None
+
+    monkeypatch.setattr(gm, "aselect_token", select)
+    monkeypatch.setattr(gm, "JiraClient", Client)
+    net = _net_with(monkeypatch, None)
+    net.prompt = prompt
+    assert asyncio.run(net.jira()).token == "typed-token"
+    assert asked == ["Jira"]
 
 
 def test_connection_options_override_the_config(monkeypatch):
     monkeypatch.setattr(gm, "CFG", {"gerrit_host": "other.example.com"})
     monkeypatch.setattr(gm, "MERGE_BRANCHES", ["master", "2.5.0"])
-    monkeypatch.setattr(gm, "NET", gm.Net())
+    monkeypatch.setattr(gm, "NET", gm.Net(_TEST_REMOTE))
     args = gm.parse_args(
         ["--gerrit-url", "https://gerrit.example.com", "--project-name", "p", "--branch", "2.5.0",
          "--gerrit-username-var", "U", "--gerrit-api-token-var", "T"]

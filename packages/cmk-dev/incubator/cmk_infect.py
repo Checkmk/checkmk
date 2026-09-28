@@ -22,140 +22,64 @@ import subprocess
 import sys
 from argparse import ArgumentParser
 from argparse import Namespace as Args
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
+from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import cache
+from itertools import chain
 from pathlib import Path
 
 from rich import traceback
 from rich.console import Console
 
 # Not implemented yet:
-# - check version consistency
 # - handle deleted/removed files
 # - watch changes
 # - infect -> heal contextmanager
 
 
-# mind the order
-PATH_MAPPINGS: Mapping[str, Mapping[str, Mapping[str, Sequence[str]]]] = {
-    "master": {
-        "system": {
-            "lib/python3.13/site-packages": [
-                "non-free/packages/cmk-bakery",
-                "non-free/packages/cmk-core-helpers",
-                "non-free/packages/cmk-dcd",
-                "non-free/packages/cmk-licensing-nonfree",
-                "non-free/packages/cmk-liveproxyd",
-                "non-free/packages/cmk-mcp",
-                "non-free/packages/cmk-mknotifyd",
-                "non-free/packages/cmk-notification-plugins-nonfree",
-                "non-free/packages/cmk-robotmk",
-                "packages/cmk-plugins",
-            ],
-            "lib/python3.13/site-packages/cmk/plugins/checkmk/bakery/custom_files.py": [
-                "cmk/gui/plugins/legacy_bakery_rulesets/custom_files.py",
-            ],
-            "lib/python3.13/site-packages/cmk": [
-                "cmk",
-            ],
-        },
-        "mkp": {
-            "local/lib/python3/cmk/plugins": [
-                # "cmk/gui/plugins",
-                "cmk/plugins",
-                "packages/cmk-plugins/cmk/plugins",
-            ],
-        },
-    },
-    "2.5.0": {
-        "system": {
-            "lib/python3.13/site-packages": [
-                "non-free/packages/cmk-core-helpers",
-                "non-free/packages/cmk-mknotifyd",
-                "packages/cmk-agent-receiver",
-                "packages/cmk-ccc",
-                "packages/cmk-check-engine",
-                "packages/cmk-crypto",
-                "packages/cmk-ec",
-                "packages/cmk-events",
-                "packages/cmk-flags",
-                "packages/cmk-livestatus-client",
-                "packages/cmk-messaging",
-                "packages/cmk-mkp-tool",
-                "packages/cmk-plugin-apis",
-                "packages/cmk-plugins",
-                "packages/cmk-relay-protocols",
-                "packages/cmk-trace",
-                "packages/cmk-werks",
-            ],
-            "lib/python3.13/site-packages/cmk/plugins/checkmk/bakery/custom_files.py": [
-                # "cmk/gui/plugins/legacy_bakery_rulesets/custom_files.py",
-            ],
-            "share/check_mk/checks": [
-                "cmk/base/legacy_checks",
-            ],
-            "share/check_mk/agents/plugins": [
-                "non-free/packages/cmk-update-agent",
-            ],
-            "lib/python3/cmk": [
-                "cmk",
-            ],
-        },
-        "mkp": {
-            "local/lib/python3/cmk/plugins": [
-                # "cmk/gui/plugins",
-                "cmk/plugins",
-                "packages/cmk-plugins/cmk/plugins",
-            ],
-        },
-    },
-    "2.4.0": {
-        "system": {
-            "lib/python3.12/site-packages": [
-                "non-free/packages/cmk-mknotifyd",
-                "packages/cmk-agent-based",
-                "packages/cmk-agent-receiver",
-                "packages/cmk-ccc",
-                "packages/cmk-crypto",
-                "packages/cmk-events",
-                "packages/cmk-graphing",
-                "packages/cmk-messaging",
-                "packages/cmk-mkp-tool",
-                "packages/cmk-rulesets",
-                "packages/cmk-server-side-calls",
-                "packages/cmk-trace",
-                "packages/cmk-werks",
-            ],
-            "share/check_mk/agents/plugins": [
-                "non-free/cmk-update-agent",
-                "agents/plugins",
-            ],
-            "share/check_mk/checks": [
-                "cmk/base/legacy_checks",
-            ],
-            "lib/python3/cmk": [
-                "cmk",
-            ],
-        },
-        "mkp": {
-            "local/lib/python3/cmk/plugins": [
-                "cmk/gui/plugins",
-                "cmk/plugins",
-            ],
-            "local/lib/python3/cmk/bi": [
-                "cmk/bi",
-            ],
-            "local/lib/python3/cmk/gui/bi": [
-                "cmk/gui/bi",
-            ],
-        },
-    },
+# source prefix (directory or file) -> path relative to an installed version, checked first
+SPECIAL_PATHS: Mapping[str, str] = {
+    "cmk/gui/plugins/legacy_bakery_rulesets/custom_files.py": (
+        "{site_packages}/cmk/plugins/checkmk/bakery/custom_files.py"
+    ),
+    "cmk/base/legacy_checks": "share/check_mk/checks",
+    "notifications": "share/check_mk/notifications",
+    "packages/cmk-notification-plugins/notifications": "share/check_mk/notifications",
+    "agents/plugins": "share/check_mk/agents/plugins",
+    "non-free/cmk-update-agent/cmk_update_agent.py": (
+        "share/check_mk/agents/plugins/cmk_update_agent.py"
+    ),
+    "non-free/packages/cmk-update-agent/cmk_update_agent.py": (
+        "share/check_mk/agents/plugins/cmk_update_agent.py"
+    ),
 }
+STEM_ONLY = {"cmk/base/legacy_checks", "packages/cmk-notification-plugins/notifications"}
+PACKAGE_DIRS = {"packages", "non-free/packages"}
+# mkp-tool parts (cmk.mkp_tool.PathConfig) source files can land in, relative to the
+# site's local/; 'lib' is left out: a module there only counts in a namespace package
+MKP_PARTS = (
+    "lib/python3/cmk/base/plugins/agent_based",
+    "lib/python3/cmk/gui/plugins",
+    "lib/python3/cmk/plugins",
+    "lib/python3/cmk_addons/plugins",
+    "share/check_mk/agents",
+    "share/check_mk/alert_handlers",
+    "share/check_mk/checkman",
+    "share/check_mk/checks",
+    "share/check_mk/inventory",
+    "share/check_mk/locale",
+    "share/check_mk/notifications",
+    "share/check_mk/pnp-templates",
+    "share/check_mk/web",
+)
 EXCLUDE_TOPLEVEL = (
     ".claude",
     ".github",
     ".ide",
+    ".werks",
     # "agents",
     "bazel",
     "bin",
@@ -165,47 +89,39 @@ EXCLUDE_TOPLEVEL = (
     "scripts",
     "tests",
 )
+# edition and optional packages are left to the "not in target" check
 EXCLUDE_NAMES = (
-    "azure",
-    "cce",
-    "cloud",
-    "cme",
-    "cme.py",
+    ".f12",
+    "BUILD",
+    "OWNERS",
+    "README",
     "cmk-update-config.py",
-    "cse",
-    "custom_query_metric_backend",
+    "example_api.py",
     "example_multisite.py",
     "example_singlesite.py",
-    "example_api.py",
-    "otel_collector",
     "post-rename-site.py",
-    "pro",
-    "relay_fetcher_trigger",
     "robotmk_test_lib",
     "testlib",
     "tests",
-    "ultimate",
-    "ultimatemt",
 )
 EXCLUDE_MATCHES = (
+    "cmk-core-helpers/cmk/fetcher_helper/fetch_ad_hoc.py",
     "cmk-core-helpers/fetcher.py",
+    "cmk-maps/cmk/maps/backend/server/cmk-maps-server.py",
     "cmk-mknotifyd/mknotifyd.py",
-    "cmk-shared-typing/source",
-    "cmk-shared-typing/utils",
+    "cmk-werks/cmk/werk_ids_server",
     "cmk/utils/urls.py",
-    "non-free/packages/cmc",
     "non-free/packages/cmk-mcp/cmk/gui/mcp",
     "non-free/packages/cmk-mcp/cmk/mcp",
-    "non-free/packages/cmk-metric-backend",
     "non-free/packages/cmk-multi-tenancy",
-    "non-free/packages/cmk-notification-plugins-nonfree",
-    "non-free/packages/cmk-plugins-nonfree",
-    "non-free/packages/cmk-relay-engine",
-    "non-free/packages/cmk-network-flow",
+    "non-free/packages/cmk-telemetry",
     "openapi/spec",
     "scripts/test_",
     "search/engines",
 )
+NOT_IN_TARGET = "not in target"
+CHECK_PATHS_MIN_WIDTH = 40
+ANSI_SKIPPED = ("\033[3;90m", "\033[0m")  # italic, grey
 STYLE_PATH = "orchid1"
 STYLE_SKIPPED = "grey50 italic"
 
@@ -214,6 +130,7 @@ def parse_arguments(args: Sequence[str]) -> Args:
     """parse command line arguments and return argument object"""
     parser = ArgumentParser()
     parser.add_argument("--test", action="store_true")
+    parser.add_argument("--check-paths", action="store_true")
     parser.add_argument("--info", action="store_true")
     parser.add_argument("--mkp", action="store_true")
     parser.add_argument("--copy", action="store_true")
@@ -224,58 +141,76 @@ def parse_arguments(args: Sequence[str]) -> Args:
     return parser.parse_args(args)
 
 
-def runtime_config(
-    cli_args: Args,
-) -> tuple[Path, Path, Mapping[str, Sequence[str]], str]:
-    """Resolve and report the checkout/deploy paths and path mapping for this run"""
+@dataclass(frozen=True)
+class Layout:
+    """Where changed files come from and where they go"""
+
+    checkout_root: Path
+    version_root: Path
+    deploy_root: Path
+    mkp: bool
+
+
+def checked_layout(cli_args: Args) -> Layout:
+    """Return the checkout and deploy paths for this run, refuse a target of another version"""
     checkout_root = checkout_toplevel()
-    system_root = cli_args.target_dir
-    deploy_target_commit_id = (system_root / "share/doc/COMMIT").read_text().strip()
+    version_root = cli_args.target_dir
+    branch_version, _upstream = branch_info(checkout_root)
+    if (installed := installed_version(version_root)) != branch_version:
+        raise SystemExit(
+            f"Checkout {checkout_root} is {branch_version} but {version_root} is {installed}:"
+            " refusing to mix them"
+        )
+    deploy_root = site_root(cli_args.site) if cli_args.mkp else version_root
+    return Layout(checkout_root, version_root, deploy_root, cli_args.mkp)
 
-    site_root = (
-        site
-        if (site := Path(cli_args.site or guess_site())).is_absolute()
-        else Path("/omd/sites") / site
-    )
-    deploy_root = site_root if cli_args.mkp else system_root
-    ancestor = current_ancestor()
-    merge_base = local_merge_base(f"origin/{ancestor}")
-    # changed_files = modified_files(merge_base)
 
-    path_mapping = PATH_MAPPINGS[ancestor]["mkp" if cli_args.mkp else "system"]
+def runtime_config(cli_args: Args) -> tuple[Layout, str]:
+    """Resolve and report the checkout and deploy paths for this run, return them together
+    with the local merge base"""
+    layout = checked_layout(cli_args)
+    branch_version, upstream = branch_info(layout.checkout_root)
+    deploy_target_commit_id = (layout.version_root / "share/doc/COMMIT").read_text().strip()
+    merge_base = local_merge_base(upstream)
 
     rich_print(f"COMMIT in site:   {rich_str(commit_details(deploy_target_commit_id))}")
     rich_print(f"local merge base: {rich_str(commit_details(merge_base))}")
-    rich_print(f"Files get deployed to {deploy_root}")
-    rich_print(f"You are on a [bold italic]'{ancestor}'[/]ish branch")
-    return checkout_root, deploy_root, path_mapping, deploy_target_commit_id
+    if (skew := commit_skew(deploy_target_commit_id, merge_base)) != (0, 0):
+        rich_print(
+            f"[bold yellow]site is {skew[0]} commits behind and {skew[1]} ahead of your merge"
+            " base: files you did not touch stay as installed[/]"
+        )
+    rich_print(f"Files get deployed to {layout.deploy_root}")
+    rich_print(f"You are on a [bold italic]'{upstream}'[/]ish branch ({branch_version})")
+    return layout, merge_base
 
 
 def infect(cli_args: Args) -> None:
     """Collect and display information about the checkout in $PWD and infect
     the provided site"""
-    checkout_root, deploy_root, path_mapping, deploy_target_commit_id = runtime_config(cli_args)
-    changed_files = modified_files(deploy_target_commit_id)
-    if not have_permissions(deploy_root):
+    layout, merge_base = runtime_config(cli_args)
+    changed_files = modified_files(merge_base)
+    if not have_permissions(layout.deploy_root):
         rich_print(
-            f"[bold red]You do not have permissions to even read [{STYLE_PATH}]{deploy_root}[/][/]"
+            f"[bold red]You do not have permissions to even read"
+            f" [{STYLE_PATH}]{layout.deploy_root}[/][/]"
         )
-        grant_permissions(deploy_root)
+        if not cli_args.info:
+            grant_permissions(layout.deploy_root)
 
     rich_print("Following files have modifications:")
-    for path, modification, reason in deploy_candidates(cli_args, checkout_root, changed_files):
-        if reason:
+    for path, modification, target, reason in deploy_candidates(cli_args, layout, changed_files):
+        if reason or target is None:
             rich_print(f"  - [{STYLE_SKIPPED}]{modification} {path}[/] ({reason})")
             continue
 
         rich_print(f"  - [{STYLE_PATH}]{modification} {path}[/]")
-        target_path = deploy_path(path, deploy_root, path_mapping)
         if not cli_args.info:
             infect_path(
-                checkout_root / path,
-                target_path,
+                layout.checkout_root / path,
+                target,
                 modification,
-                mkp_mode=cli_args.mkp,
+                mkp_mode=layout.mkp,
                 copy_mode=cli_args.copy,
             )
 
@@ -363,81 +298,266 @@ def infect_path(
         assert source.stat().st_nlink >= 2  # noqa: PLR2004 Magic value
 
 
-def skip_reason(path: Path, supplied_paths: set[Path], excludes: str) -> str:  # noqa: PLR0911 Too many return statements
+def skip_reason(path: Path, supplied_paths: set[Path], excludes: str) -> str:
     """Return a human-readable reason to skip a path, or "" if it should be deployed"""
-    # ignore top level files for now
-    # FIXME(frans): add --ignore
-    if not (path.suffix == ".py" or "libexec" in path.parts):
+    if not (
+        path.suffix == ".py"
+        or "libexec" in path.parts
+        or any(path.is_relative_to(p) for p in SPECIAL_PATHS)
+    ):
         return "no Python file"
     if supplied_paths and (path not in supplied_paths):
         return "ignored via CLI args"
     if excludes and re.match(excludes, path.as_posix()):
         return "ignored via --excludes"
-    if any(path.is_relative_to(p) for p in EXCLUDE_TOPLEVEL):
+    if (
+        any(path.is_relative_to(p) for p in EXCLUDE_TOPLEVEL)
+        or any(p in path.parts for p in EXCLUDE_NAMES)
+        or any(p in path.as_posix() for p in EXCLUDE_MATCHES)
+    ):
         return "non-deploy"
-    if any(p in path.parts for p in EXCLUDE_NAMES):
-        return "non-deploy"
-    if any(p in path.as_posix() for p in EXCLUDE_MATCHES):
-        return "non-deploy"
-
-    if path.is_relative_to("tests/"):
-        return "test file"
-    # ignore top level files for now
-    # FIXME(frans): add --ignore
-    if path.parent == Path():
-        return "stray top level file"
     return ""
 
 
-def deploy_path(path: Path, deploy_root: Path, path_mapping: Mapping[str, Sequence[str]]) -> Path:
-    """Map a checkout-relative path to its deploy target path"""
-    for deploy_base, prefixes in path_mapping.items():
-        for prefix in map(Path, prefixes):
-            prefix_parts = prefix.parts
-            if path.parts[0 : len(prefix_parts)] == prefix_parts:
-                mapped = Path(deploy_root / deploy_base / Path(*path.parts[len(prefix_parts) :]))
-                if prefix_parts == ("cmk", "base", "legacy_checks"):
-                    mapped = mapped.parent / mapped.stem
-                return mapped
-    raise RuntimeError(f"Could not find a deploy base for {path}")
+def target_reason(target: None | Path, layout: Layout) -> str:
+    """Return why @target can't be written, or "" if it can"""
+    return (
+        "no deploy mapping"
+        if target is None
+        else ""
+        if readable_dir(target.parent)
+        or (
+            layout.mkp
+            and any(target.is_relative_to(layout.deploy_root / "local" / p) for p in MKP_PARTS)
+        )
+        else "neither in the site's local/ nor in an mkp part"
+        if layout.mkp
+        else NOT_IN_TARGET
+    )
 
 
-def test_deploy_path(cli_args: Args) -> None:
-    """Sanity check that every tracked Python file maps to an existing deploy path"""
-    _checkout_root, deploy_root, path_mapping, _deploy_target_commit_id = runtime_config(cli_args)
-
-    for path in map(Path, cmd_run("git ls-files")):
-        if skip_reason(path, set(), cli_args.exclude) or path.name == "__init__.py":
-            continue
-        target_path = deploy_path(path, deploy_root, path_mapping)
-        assert target_path.exists(), f"{path} => {target_path}"
+def readable_dir(path: Path) -> bool:
+    """Return whether @path is a directory, False if we may not look (--info without ACLs)"""
+    with suppress(PermissionError):
+        return path.is_dir()
+    return False
 
 
-def current_ancestor() -> str:
-    """Guess the closest upstream branch this checkout is based on"""
-    return sorted(
-        (int(cmd_run(f"git rev-list --max-count=1000 --count HEAD...origin/{b}")[0]), b)
-        for b in ("master", "2.5.0", "2.4.0", "2.3.0", "2.2.0")
-    )[0][1]
+def deploy_target(path: Path, layout: Layout) -> None | Path:
+    """Return the absolute path @path gets deployed to, None if it has no mapping"""
+    return (
+        None
+        if (relative := version_path(path, layout.checkout_root, layout.version_root)) is None
+        else layout.deploy_root
+        / "local"
+        / re.sub(r"^lib/python3\.\d+/site-packages(?=/)", "lib/python3", relative.as_posix())
+        if layout.mkp
+        else layout.version_root / relative
+    )
+
+
+def version_path(path: Path, checkout_root: Path, version_root: Path) -> None | Path:
+    """Return where @path goes relative to an installed version, None if nowhere"""
+    site_packages = site_packages_dir(version_root)
+    return next(
+        (
+            mapped.parent / mapped.stem if prefix in STEM_ONLY else mapped
+            for prefix, target in SPECIAL_PATHS.items()
+            if path.is_relative_to(prefix)
+            for mapped in (
+                Path(target.format(site_packages=site_packages)) / path.relative_to(prefix),
+            )
+        ),
+        python_path(path, checkout_root, version_root),
+    )
+
+
+def python_path(path: Path, checkout_root: Path, version_root: Path) -> None | Path:
+    """Return where Python module @path goes relative to an installed version, None if it is
+    no module: the repo's own cmk/ goes to lib/python3 on 2.4/2.5, packages and everything
+    from 3.0 on to site-packages"""
+    root = package_root(path, checkout_root)
+    module = path.relative_to(root)
+    legacy = root == Path() and (version_root / "lib/python3/cmk").is_dir()
+    return (
+        (Path("lib/python3") if legacy else site_packages_dir(version_root)) / module
+        if module.parts[:1] == ("cmk",)
+        else None
+    )
+
+
+def package_root(path: Path, checkout_root: Path) -> Path:
+    """Return the package directory holding @path (packages/<x> or non-free/packages/<x>
+    with a cmk/ directory), the checkout root otherwise"""
+    return next(
+        (
+            root
+            for n in (2, 3)
+            if len(path.parts) > n
+            for root in (Path(*path.parts[:n]),)
+            if root.parent.as_posix() in PACKAGE_DIRS and (checkout_root / root / "cmk").is_dir()
+        ),
+        Path(),
+    )
+
+
+@cache
+def site_packages_dir(version_root: Path) -> Path:
+    """Return the site-packages directory relative to @version_root"""
+    return next(version_root.glob("lib/python3.*/site-packages")).relative_to(version_root)
+
+
+def test_deploy_path(cli_args: Args) -> int:
+    """Check that every deployable tracked file maps to an existing file, report what's
+    missing and what's not shipped with the target, return the number of misses"""
+    layout, _merge_base = runtime_config(cli_args)
+    candidates = deploy_candidates(
+        cli_args, layout, {Path(p): "m" for p in cmd_run("git ls-files --full-name")}
+    )
+    missing = [
+        (path, target)
+        for path, _, target, reason in candidates
+        if not reason and target and path.name != "__init__.py" and not target.exists()
+    ]
+    for path, target in missing:
+        rich_print(f"  - [{STYLE_PATH}]{path}[/] => {target}")
+    not_shipped = Counter(
+        Path(*path.parts[:3]).as_posix()
+        for path, *_, reason in candidates
+        if reason == NOT_IN_TARGET
+    )
+    rich_print(f"{NOT_IN_TARGET}: {dict(sorted(not_shipped.items()))}")
+    rich_print(f"{len(candidates)} files, {len(missing)} missing in {layout.deploy_root}")
+    return len(missing)
+
+
+def check_paths(cli_args: Args) -> None:
+    """Print each tracked and untracked file with its path relative to the version and to the
+    site's local/, or why it doesn't go there"""
+    layout = checked_layout(cli_args)
+    version = replace(layout, deploy_root=layout.version_root, mkp=False)
+    site = replace(layout, deploy_root=site_root(cli_args.site), mkp=True)
+    files = (
+        *cmd_run("git ls-files --full-name"),
+        *cmd_run("git ls-files --others --exclude-standard --full-name"),
+    )
+    width = max(CHECK_PATHS_MIN_WIDTH, (shutil.get_terminal_size().columns - 6) // 3)
+    style = ANSI_SKIPPED if sys.stdout.isatty() else ("", "")
+    header = (
+        ("checkout", False),
+        (f"{layout.version_root}", False),
+        (f"{site.deploy_root}/local", False),
+    )
+    rows = (
+        (
+            (path.as_posix(), False),
+            relative_target(path, version, version.version_root, cli_args.exclude),
+            relative_target(path, site, site.deploy_root / "local", cli_args.exclude),
+        )
+        for path in sorted(map(Path, files))
+        if not any(path.is_relative_to(p) for p in EXCLUDE_TOPLEVEL)
+    )
+    sys.stdout.writelines(
+        chain(
+            (table_row(header, width, style), "─┼─".join(("─" * width,) * len(header)) + "\n"),
+            (table_row(row, width, style) for row in rows),
+        )
+    )
+
+
+def table_row(cells: Sequence[tuple[str, bool]], width: int, style: tuple[str, str]) -> str:
+    """Return @cells (text, is-a-reason) as one line of fixed-width columns divided by '│',
+    reasons cut at the end and wrapped in @style, paths cut in the middle"""
+    return (
+        " │ ".join(
+            f"{style[0]}{text[:width]}{style[1]}{' ' * (width - len(text[:width]))}"
+            if is_reason
+            else shortened(text, width).ljust(width)
+            for text, is_reason in cells
+        ).rstrip()
+        + "\n"
+    )
+
+
+def shortened(path: str, width: int) -> str:
+    """Return @path cut in the middle to fit @width, on component boundaries if possible
+    >>> shortened("very/deep/and/long/path", 18)
+    'very/.../long/path'
+    >>> shortened("short", 18)
+    'short'
+    >>> shortened("a/" + "x" * 30, 10)
+    '...xxxxxxx'
+    """
+    parts = path.split("/")
+    return (
+        path
+        if len(path) <= width
+        else next(
+            (
+                candidate
+                for i in range(2, len(parts))
+                if len(candidate := f"{parts[0]}/.../{'/'.join(parts[i:])}") <= width
+            ),
+            "..." + path[-(width - 3) :],
+        )
+    )
+
+
+def relative_target(path: Path, layout: Layout, root: Path, excludes: str) -> tuple[str, bool]:
+    """Return where @path gets deployed relative to @root, or why it doesn't, plus whether
+    it's the latter"""
+    target = (
+        None if (structural := skip_reason(path, set(), excludes)) else deploy_target(path, layout)
+    )
+    reason = structural or target_reason(target, layout)
+    return (
+        (reason, True) if reason or target is None else (target.relative_to(root).as_posix(), False)
+    )
+
+
+def branch_info(checkout_root: Path) -> tuple[str, str]:
+    """Return the checkout's BRANCH_VERSION from defines.make and its upstream branch"""
+    defines = dict(
+        re.findall(
+            r"^(\w+)\s*:=[ \t]*(\S*)", (checkout_root / "defines.make").read_text(), re.MULTILINE
+        )
+    )
+    version = defines["BRANCH_VERSION"]
+    is_branch = defines.get("BRANCH_NAME_IS_BRANCH_VERSION") == "yes"
+    return version, f"origin/{version if is_branch else 'master'}"
+
+
+def installed_version(version_root: Path) -> str:
+    """Return the branch version of an installed version, e.g. 3.0.0 for
+    /omd/versions/default -> 3.0.0-2026.10.19.pro, 2.4.0 for 2.4.0p12.cee"""
+    return (
+        m.group()
+        if (m := re.match(r"\d+\.\d+\.\d+", name := version_root.resolve().name))
+        else name
+    )
 
 
 def deploy_candidates(
-    cli_args: Args, checkout_root: Path, changed_files: Mapping[Path, str]
-) -> Sequence[tuple[Path, str, str]]:
-    """Return sorted (path, modification, skip-reason) triples, expanded by package companions
-    in --mkp mode"""
+    cli_args: Args, layout: Layout, changed_files: Mapping[Path, str]
+) -> Sequence[tuple[Path, str, None | Path, str]]:
+    """Return sorted (path, modification, target, skip-reason) tuples, expanded by package
+    companions in --mkp mode"""
     supplied_paths = set(cli_args.include or ())
     candidates = {
         path: (modification, skip_reason(path, supplied_paths, cli_args.exclude))
         for path, modification in changed_files.items()
     }
-    if cli_args.mkp:
+    if layout.mkp:
         deployed = [path for path, (_, reason) in candidates.items() if not reason]
-        for path in package_companions(checkout_root, deployed):
+        for path in package_companions(layout.checkout_root, deployed):
             # companions bypass --include, but not the structural excludes
             modification = candidates.get(path, ("p", ""))[0]
             candidates[path] = (modification, skip_reason(path, set(), cli_args.exclude))
-    return sorted((path, mod, reason) for path, (mod, reason) in candidates.items())
+    return sorted(
+        (path, modification, target, reason or target_reason(target, layout))
+        for path, (modification, reason) in candidates.items()
+        for target in (None if reason else deploy_target(path, layout),)
+    )
 
 
 def package_companions(checkout_root: Path, paths: Iterable[Path]) -> Iterator[Path]:
@@ -446,29 +566,38 @@ def package_companions(checkout_root: Path, paths: Iterable[Path]) -> Iterator[P
     roots = {p.parent for p in paths if (checkout_root / p.parent / "__init__.py").is_file()}
     return (
         path
-        for path in map(Path, cmd_run("git ls-files"))
+        for path in map(Path, cmd_run("git ls-files --full-name"))
         if any(path.is_relative_to(root) for root in roots)
     )
 
 
-def modified_files(reference_branch: str) -> Mapping[Path, str]:
-    """Return a mapping of changed files to their (lower-cased) git status"""
+def modified_files(reference: str) -> Mapping[Path, str]:
+    """Return a mapping of files changed in the work tree since @reference (untracked ones
+    included) to their (lower-cased) git status"""
     return {
-        Path(path): status.lower()
-        for cmd in (
-            "git diff --name-status",
-            "git diff --cached --name-status",
-            # must be last, since 'A' for 'added' should stay 'A'
-            f"git diff --name-status '{reference_branch}' HEAD",
-        )
-        for line in cmd_run(cmd)
-        for status, path in (line.split(maxsplit=1),)
+        **{
+            Path(path): "a"
+            for path in cmd_run("git ls-files --others --exclude-standard --full-name")
+        },
+        **{
+            Path(path): status.lower()
+            for line in cmd_run(f"git diff --no-renames --name-status '{reference}'")
+            for status, path in (line.split(maxsplit=1),)
+        },
     }
 
 
-def guess_deploy_root() -> Path:
-    """Return the default OMD version deploy root"""
-    return Path("/omd/versions/default")
+def commit_skew(site_commit: str, merge_base: str) -> tuple[int, int]:
+    """Return how many commits @site_commit is behind and ahead of @merge_base"""
+    behind, ahead = cmd_run(f"git rev-list --left-right --count {merge_base}...{site_commit}")[
+        0
+    ].split()
+    return int(behind), int(ahead)
+
+
+def site_root(site: None | str) -> Path:
+    """Return the site directory for a site name or path, guessed if not given"""
+    return path if (path := Path(site or guess_site())).is_absolute() else Path("/omd/sites") / path
 
 
 def guess_site() -> str:
@@ -477,21 +606,6 @@ def guess_site() -> str:
         return site
     with suppress(FileNotFoundError):
         return Path(".site").read_text().strip()
-    """
-    cur = Path.cwd().resolve()
-    while True:
-        f = cur / ".site"
-        if f.is_file():
-            return f.read_text().strip()
-        if cur.parent == cur:
-            break
-        cur = cur.parent
-    out = subprocess.run(["omd", "sites", "--bare"], capture_output=True, text=True, check=True).stdout
-    sites = [s for s in out.splitlines() if s.strip()]
-    if len(sites) != 1:
-        raise SystemExit(f"Ambiguous or no site: {sites}")
-    return sites[0].strip()
-    """
     raise SystemExit("Could not determine site: set $SITE or create a .site file")
 
 
@@ -554,14 +668,16 @@ def rich_print(*args: None | str) -> None:
 def main(args: None | Sequence[str] = None) -> int:
     """See main docstring"""
     traceback.install()
-    cli_args = parse_arguments(args or sys.argv[1:])
+    cli_args = parse_arguments(sys.argv[1:] if args is None else args)
     # setup_logging(log(), level=cli_args.log_level, show_name=20, show_funcname=30)
 
     with suppress(KeyboardInterrupt):
         if cli_args.test:
-            test_deploy_path(cli_args)
-        else:
-            infect(cli_args)
+            return 1 if test_deploy_path(cli_args) else 0
+        if cli_args.check_paths:
+            check_paths(cli_args)
+            return 0
+        infect(cli_args)
     return 0
 
 

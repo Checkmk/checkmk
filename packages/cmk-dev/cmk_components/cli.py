@@ -251,11 +251,9 @@ class _BranchOwnership:
         await self._inferred.all_components_info()
 
 
-def _all_paths(files: Iterable[PurePosixPath]) -> list[str]:
-    """@files and all their directories as results show them, including the root"""
-    return sorted(
-        {gerrit_path(path) for file_path in files for path in (file_path, *file_path.parents)}
-    )
+def _all_paths(files: Iterable[PurePosixPath]) -> list[PurePosixPath]:
+    """@files and all their directories, including the root"""
+    return sorted({path for file_path in files for path in (file_path, *file_path.parents)})
 
 
 def _with_ownership(
@@ -447,11 +445,12 @@ async def _fn_component_for_path(
     status.update("gather path types..")
 
     if missing_paths := (
-        {f"/{path.lstrip('/').rstrip('/')}" for path in cli_args.entities}
+        {_repo_path(path) for path in cli_args.entities}
         - set(_all_paths(await ownership.repo.list_files()))
     ):
         raise FatalError(
-            f"Not a valid path in {cli_args.project_name} @ {cli_args.branch}: {' '.join(missing_paths)}"
+            f"Not a valid path in {cli_args.project_name} @ {cli_args.branch}:"
+            f" {' '.join(map(gerrit_path, missing_paths))}"
         )
 
     status.update("gather component details..")
@@ -521,11 +520,12 @@ async def _fn_owners_for(
     status.update("gather code locations..")
 
     if missing_paths := (
-        {f"/{path.lstrip('/').rstrip('/')}" for path in cli_args.entities}
+        {_repo_path(path) for path in cli_args.entities}
         - set(_all_paths(await ownership.repo.list_files()))
     ):
         raise FatalError(
-            f"Not a valid path in {cli_args.project_name} @ {cli_args.branch}: {' '.join(missing_paths)}"
+            f"Not a valid path in {cli_args.project_name} @ {cli_args.branch}:"
+            f" {' '.join(map(gerrit_path, missing_paths))}"
         )
 
     await ownership.inferred._ensure_all_entries_loaded()  # noqa: SLF001
@@ -585,16 +585,19 @@ async def _fn_all_code_owners_config_files(
     cli_args: Args, gerrit_client: GerritClient, ownership: _BranchOwnership
 ) -> None:
     """`config-files` command implementation"""
-    owners_files = list(map(gerrit_path, await ownership.repo.list_owners_files()))
+    owners_files = await ownership.repo.list_owners_files()
     if cli_args.mode == "json":
-        json.dump(owners_files, sys.stdout, cls=GerritObjectsEncoder, indent=2)
+        json.dump(list(map(gerrit_path, owners_files)), sys.stdout, indent=2)
         return
 
     for owners_file in owners_files:
         owners_file_content = await gerrit_client.repo_file_content(
-            owners_file, cli_args.project_name, cli_args.branch
+            str(owners_file), cli_args.project_name, cli_args.branch
         )
-        rich_print(f"[{STYLE_PATH}]{owners_file}[/] [italic]({len(owners_file_content)} bytes)[/]")
+        rich_print(
+            f"[{STYLE_PATH}]{gerrit_path(owners_file)}[/]"
+            f" [italic]({len(owners_file_content)} bytes)[/]"
+        )
 
 
 @_with_ownership()
@@ -667,17 +670,18 @@ async def _fn_validate_config(
     paths_to_check = {
         path
         for path in _all_paths(await ownership.repo.list_files())
-        if not path.startswith("/.werks/")
+        if not path.is_relative_to(".werks")
     }
 
-    for i, composite_path in enumerate(paths_to_check):
+    for i, path in enumerate(paths_to_check):
+        composite_path = gerrit_path(path)
         status.update(
             f"{100 / len(paths_to_check) * i:.1f}% validate and compare {composite_path}.."
         )
         plugin_response = await code_owners_plugin.owners_for(composite_path or "/")
         plugin_mails = sorted({a.email for a in plugin_response if a.email})
 
-        _entry, components, mails = ownership.inferred._query(_repo_path(composite_path))  # noqa: SLF001
+        _entry, components, mails = ownership.inferred._query(path)  # noqa: SLF001
 
         log().info(f"{composite_path} {components} {len(list(mails))}")
 
@@ -706,15 +710,16 @@ async def _fn_check_plausibility(
     status.start()
 
     await ownership.inferred._ensure_all_entries_loaded()  # noqa: SLF001
-    all_files = {Path(gerrit_path(path)) for path in await ownership.repo.list_files()}
-    sorted_file_strs = sorted(f"/{f.as_posix().lstrip('/')}" for f in all_files)
-    all_paths = set(map(Path, _all_paths(await ownership.repo.list_files())))
+    all_files = set(await ownership.repo.list_files())
+    sorted_file_strs = sorted(map(gerrit_path, all_files))
+    all_paths = set(_all_paths(await ownership.repo.list_files()))
     all_directories = all_paths - all_files
-    supplied_paths = {Path(f"/{path.lstrip('/').rstrip('/')}") for path in cli_args.entities}
+    supplied_paths = {_repo_path(path) for path in cli_args.entities}
 
     if missing_paths := (supplied_paths - all_paths):
         raise FatalError(
-            f"Not a valid path in {cli_args.project_name} @ {cli_args.branch}: {' '.join(map(str, missing_paths))}"
+            f"Not a valid path in {cli_args.project_name} @ {cli_args.branch}:"
+            f" {' '.join(map(gerrit_path, missing_paths))}"
         )
 
     # fixme(frans): currently we only check directories - paths to files will be replaced by their parent directory, but we might want to check them as well (e.g. for too much responsibility or wrong owners)
@@ -738,17 +743,15 @@ async def _fn_check_plausibility(
     )
 
     for i, dir_path in enumerate(sorted(paths_to_check)):
-        status.update(f"{i} / {len(all_directories)} [{STYLE_PATH}]{dir_path}[/]..")
-        dir_path_str = dir_path.as_posix()
+        dir_path_str = gerrit_path(dir_path)
+        status.update(f"{i} / {len(all_directories)} [{STYLE_PATH}]{dir_path_str}[/]..")
 
         file_count = len({f for f in sorted_file_strs if f.startswith(f"{dir_path_str}/")})
         # print({f for f in sorted_file_strs if f.startswith(f"{dir_path_str}/")})
         # print({f for f in all_files if f.is_relative_to(dir_path)})
         # assert file_count == (other_len:=len({f for f in all_files if f.is_relative_to(dir_path)})), f"{dir_path_str} {file_count} {other_len}"
 
-        entry, components, raw_owners_mails = ownership.inferred._query(  # noqa: SLF001
-            _repo_path(dir_path_str)
-        )
+        entry, components, raw_owners_mails = ownership.inferred._query(dir_path)  # noqa: SLF001
 
         # double check this: prune if the last entry already covered this one
         if last_dir and dir_path.is_relative_to(last_dir[0]) and entry == last_dir[1]:
@@ -785,7 +788,7 @@ async def _fn_check_plausibility(
             p
             for c in commits
             for p in c.affected_files
-            if (path := Path(f"/{p}")).is_relative_to(dir_path)
+            if (path := PurePosixPath(p)).is_relative_to(dir_path)
             if path in all_files
         }
 
@@ -862,11 +865,11 @@ async def _fn_stuff(
     log().debug("check configuration..")
     # await code_owners_plugin.check_config()
     log().debug("all_code_owners_config_files..")
-    for owners_file in map(gerrit_path, await ownership.repo.list_owners_files()):
+    for owners_file in await ownership.repo.list_owners_files():
         owners_file_content = await gerrit_client.repo_file_content(
-            owners_file, cli_args.project_name, cli_args.branch
+            str(owners_file), cli_args.project_name, cli_args.branch
         )
-        rich_print(f"{owners_file} {len(owners_file_content)}")
+        rich_print(f"{gerrit_path(owners_file)} {len(owners_file_content)}")
 
     log().debug("all_components_info..")
     rich_print(f"{await ownership.inferred.all_components_info()}")

@@ -48,7 +48,7 @@ gm.TRIAGE = {"pinned": set(), "snoozed": {}}
 # must not depend on the machine they run on.
 _TEST_REMOTE = gm.GerritRemote(user="test.user", host="review.lan.tribe29.com", port=29418,
                                 project="check_mk")  # fmt: skip
-gm.REMOTE = _TEST_REMOTE
+gm.NET.remote = _TEST_REMOTE
 # The watch/event/do-not-notify state was loaded from the REAL cache at import (above),
 # before those three paths were redirected — so clear it too, or a watch the user has
 # armed for real would show up in the tests and, worse, be saved back over.
@@ -1534,46 +1534,6 @@ def test_run_app_does_not_log_ordinary_quits(exc, tmp_path, monkeypatch):
     assert "Traceback" not in lines[0]
 
 
-def test_jira_token_cmd_never_touches_the_tui_terminal(monkeypatch):
-    # regression: `zsh -ic ...` inherited gmine's tty, took its foreground process group
-    # and left gmine a background job — the app quit right after a submit's Jira ask
-    seen = {}
-
-    class R:
-        stdout = "tok\n"
-
-    def fake_run(cmd, **kw):
-        seen.update(kw)
-        return R()
-
-    monkeypatch.setattr(gm, "_JIRA_TOKEN", None)
-    monkeypatch.setattr(gm, "JIRA_TOKEN_CMD", "zsh -ic 'print -rn -- $JIRA_PAT'")
-    monkeypatch.delenv("JIRA_PAT", raising=False)
-    monkeypatch.setattr(gm.subprocess, "run", fake_run)
-    assert gm.jira_token() == "tok"
-    assert seen["stdin"] is gm.subprocess.DEVNULL
-    assert seen["start_new_session"] is True
-
-
-def test_gerrit_query_ssh_does_not_read_the_terminal(monkeypatch):
-    seen = {}
-
-    class R:
-        returncode, stdout, stderr = 0, "", ""
-
-    def fake_run(cmd, **kw):
-        seen.update(kw)
-        return R()
-
-    monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(
-        gm, "remote", lambda: gm.GerritRemote(user="u", host="h", port=1, project="p")
-    )
-    monkeypatch.setattr(gm.subprocess, "run", fake_run)
-    gm.gerrit_query("change:1")
-    assert seen["stdin"] is gm.subprocess.DEVNULL
-
-
 def test_run_app_leaves_a_breadcrumb_on_a_normal_exit(tmp_path, monkeypatch):
     monkeypatch.setattr(gm, "CRASH_LOG", str(tmp_path / "crash.log"))
 
@@ -1807,6 +1767,25 @@ def test_recheck_reports_when_the_patchset_has_not_moved(monkeypatch):
     assert scr.ps == 2
 
 
+def test_gerrit_query_rows_are_the_json_gmine_keeps(monkeypatch):
+    # ssh_query validates the rows into models; the rest of gmine (rows, state.json)
+    # works on the JSON, so gerrit_query hands that on, spelled as the server did
+    from cwz.gerrit_utils.remote import QueryChange
+
+    row = {"number": 7, "project": "p", "branch": "master", "id": "I7", "subject": "s",
+           "status": "NEW", "owner": {"username": "me"}, "lastUpdated": 5,
+           "currentPatchSet": {"number": 2, "revision": "r", "approvals": []},
+           "commitMessage": "m"}  # fmt: skip
+    monkeypatch.setattr(gm, "FAKE", False)
+
+    async def query(remote, q):
+        return [QueryChange.model_validate(row)]
+
+    monkeypatch.setattr(gm, "ssh_query", query)
+    rows = gm.gerrit_query("change:7")
+    assert rows == [row] and rows[0]["currentPatchSet"]["number"] == 2
+
+
 def test_gerrit_query_raises_on_failure(monkeypatch):
     # a network failure must RAISE, not return [] (which would look like an empty
     # reload and reset the notification baseline -> refire-everything on recovery)
@@ -1815,17 +1794,17 @@ def test_gerrit_query_raises_on_failure(monkeypatch):
         gm, "remote", lambda: gm.GerritRemote(user="x", host="h", port=1, project="p")
     )
 
-    class R:
-        returncode = 255
-        stdout = ""
-        stderr = "ssh: connect to host h port 1: Connection refused"
+    async def refused(remote, query):
+        from cwz.gerrit_utils.remote import GerritQueryError
 
-    monkeypatch.setattr(gm.subprocess, "run", lambda *a, **k: R())
-    try:
+        raise GerritQueryError("gerrit query failed (255): Connection refused")
+
+    logged = []
+    monkeypatch.setattr(gm, "ssh_query", refused)
+    monkeypatch.setattr(gm, "netlog", lambda kind, what, ms=0.0, note="": logged.append(note))
+    with pytest.raises(RuntimeError, match="Connection refused"):
         gm.gerrit_query("status:open")
-        assert False, "should have raised"
-    except RuntimeError:
-        pass
+    assert logged == ["✗ GerritQueryError"]
 
 
 def test_highlight_only_visible_lines():
@@ -2416,9 +2395,11 @@ def test_compass_survives_a_failed_fetch(monkeypatch, tmp_path):
     os.utime(cache, (old, old))  # force the refetch path
     monkeypatch.setattr(gm, "COMPASS_CACHE", str(cache))
     monkeypatch.setattr(gm, "_COMPASS", None)
-    monkeypatch.setattr(
-        gm.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("no route"))
-    )
+
+    async def unreachable(url, seconds=20):
+        raise OSError("no route")
+
+    monkeypatch.setattr(gm.NET, "fetch_text", unreachable)
     assert [e["name"] for e in gm.compass_registry()] == ["X"]
 
     monkeypatch.setattr(gm, "_COMPASS", None)
@@ -3804,21 +3785,20 @@ def test_rest_ts_parses_gerrit_timestamps():
         gm.gerrit_time("garbage")
 
 
-def test_the_connection_comes_from_the_config_or_the_checkout(monkeypatch, tmp_path):
-    # found once, from gerrit_* in the config, else from the checkout's origin; neither
-    # is an exit with a hint — kept for whoever needs the connection later
-    monkeypatch.setattr(gm, "CFG", {"gerrit_host": "g.example.com", "gerrit_project": "p"})
-    assert asyncio.run(gm.find_remote()).change_url(3) == "https://g.example.com/c/p/+/3"
-    monkeypatch.setattr(gm, "CFG", {"repo": str(tmp_path)})
+def test_the_connection_comes_from_the_url_the_config_or_the_checkout(monkeypatch, tmp_path):
+    # --gerrit-url / gerrit_url keep scheme, port and path; gerrit_host names a host; the
+    # checkout's origin is next and the package's default Gerrit last
+    def found(cfg, *argv):
+        monkeypatch.setattr(gm, "CFG", cfg)
+        return asyncio.run(gm.find_remote(gm.parse_args(list(argv))))
+
     monkeypatch.delenv("CMK_REPO", raising=False)
-    with pytest.raises(SystemExit, match="not a gerrit ssh remote"):
-        asyncio.run(gm.find_remote())
-    monkeypatch.setattr(gm, "REMOTE", None)
-    monkeypatch.setattr(gm, "_NO_REMOTE", "")
-    gm.use_remote()
-    assert gm.REMOTE is None
-    with pytest.raises(SystemExit, match="not a gerrit ssh remote"):
-        gm.remote()
+    r = found({"gerrit_host": "g.example.com", "gerrit_project": "p"})
+    assert r.change_url(3) == "https://g.example.com/c/p/+/3"
+    r = found({"gerrit_url": "http://g:8080/r"}, "--project-name", "q")
+    assert (r.host, r.change_url(3)) == ("g", "http://g:8080/r/c/q/+/3")
+    r = found({"repo": str(tmp_path)})  # no checkout there
+    assert r.https_url == gm.DEFAULT_GERRIT_URL
 
 
 # ------------------------------------------------------------------ absence calendar
@@ -4078,12 +4058,12 @@ def test_absent_today_never_waits_on_the_ui_thread(monkeypatch):
     gate = threading.Event()
     fetched = threading.Event()
 
-    def slow_urlopen(*a, **k):
-        gate.wait(5)
+    async def slow_fetch(url, seconds=20):
+        await asyncio.to_thread(gate.wait, 5)
         fetched.set()
         raise OSError("offline")
 
-    monkeypatch.setattr(gm.urllib.request, "urlopen", slow_urlopen)
+    monkeypatch.setattr(gm.NET, "fetch_text", slow_fetch)
     monkeypatch.setattr(gm.os.path, "getmtime", lambda p: 0.0)  # file cache is stale
     t0 = time.monotonic()
     assert gm.absent_today(wait=False) == {}
@@ -7682,124 +7662,9 @@ def test_jira_move_plan_keeps_in_acceptance_unresolved(monkeypatch):
     assert gm.jira_move_plan("resolve") == ("Closed", "Done", gm.JIRA_CLOSE_COMMENT)
 
 
-def test_jira_status_reads_the_reporter_from_the_same_get(monkeypatch):
-    # mentioning the reporter must not cost a second request — it rides on the GET the
-    # modal already makes for status + summary.
-    seen = []
-
-    def fake_req(method, path, body=None):
-        seen.append(path)
-        return {
-            "fields": {
-                "status": {"name": "In Progress"},
-                "summary": "a ticket",
-                "reporter": {"name": "logan.connolly"},
-            }
-        }
-
-    monkeypatch.setattr(gm, "jira_req", fake_req)
-    assert gm.jira_status("CMK-1") == ("In Progress", "a ticket", "logan.connolly")
-    assert len(seen) == 1 and "reporter" in seen[0]
-    # a ticket without a reporter is not an error, it just gets no mention
-    monkeypatch.setattr(gm, "jira_req", lambda m, p, body=None: {"fields": {}})
-    assert gm.jira_status("CMK-1") == ("", "", "")
-
-
 def test_jira_api_base_is_the_browse_url_without_browse():
     assert not gm.JIRA_API.endswith("/browse")
     assert gm.JIRA_API.startswith("http")
-
-
-def _transitions(*names, resolution=True):
-    fields = {"resolution": {"required": True}} if resolution else {}
-    return {
-        "transitions": [
-            {"id": str(10 + i), "to": {"name": n}, "fields": fields} for i, n in enumerate(names)
-        ]
-    }
-
-
-def test_jira_transition_issue_picks_the_transition_by_target_status(monkeypatch):
-    # transition ids are workflow-local (41 on the CMK workflow), so the lookup goes by
-    # target status name — a hardcoded id would mean something else on another workflow.
-    calls = []
-
-    def fake_req(method, path, body=None):
-        calls.append((method, path, body))
-        return _transitions("Progress", "Closed") if method == "GET" else None
-
-    monkeypatch.setattr(gm, "jira_req", fake_req)
-    monkeypatch.setattr(gm, "JIRA_CLOSE_STATUS", "Closed")
-    monkeypatch.setattr(gm, "JIRA_CLOSE_RESOLUTION", "Done")
-    gm.jira_transition_issue("CMK-1", "merged in gerrit", "Closed", "Done")
-
-    assert calls[0][0] == "GET" and "expand=transitions.fields" in calls[0][1]
-    method, path, body = calls[1]
-    assert (method, path) == ("POST", "issue/CMK-1/transitions")
-    assert body["transition"] == {"id": "11"}  # the Closed one
-    assert body["fields"]["resolution"] == {"name": "Done"}
-    assert body["update"]["comment"] == [{"add": {"body": "merged in gerrit"}}]
-
-
-def test_jira_transition_issue_omits_resolution_when_the_transition_has_no_such_field(monkeypatch):
-    # sending an undeclared field is a 400 from Jira; only send what the transition wants.
-    posted = {}
-    monkeypatch.setattr(
-        gm,
-        "jira_req",
-        lambda m, p, body=None: (
-            _transitions("Closed", resolution=False) if m == "GET" else posted.update(body)
-        ),
-    )
-    gm.jira_transition_issue("CMK-1", "", "Closed", "Done")
-    assert "fields" not in posted and "update" not in posted  # no comment either
-
-
-def test_jira_transition_issue_sends_no_resolution_for_in_acceptance(monkeypatch):
-    # [In Acceptance] does not finish the ticket, so it must not set a resolution even
-    # though the transition happens to declare the field.
-    posted = {}
-    monkeypatch.setattr(
-        gm,
-        "jira_req",
-        lambda m, p, body=None: (
-            _transitions("Closed", "In Acceptance") if m == "GET" else posted.update(body)
-        ),
-    )
-    gm.jira_transition_issue("CMK-1", "merged", "In Acceptance")
-    assert posted["transition"] == {"id": "11"}  # the In Acceptance one
-    assert "fields" not in posted
-    assert posted["update"]["comment"] == [{"add": {"body": "merged"}}]
-
-
-def test_jira_transition_issue_reports_a_missing_transition(monkeypatch):
-    monkeypatch.setattr(gm, "jira_req", lambda m, p, body=None: _transitions("On Hold"))
-    monkeypatch.setattr(gm, "JIRA_CLOSE_STATUS", "Closed")
-    with pytest.raises(RuntimeError, match="no transition to 'Closed'"):
-        gm.jira_transition_issue("CMK-1", "")
-
-
-def test_jira_token_prefers_the_environment(monkeypatch):
-    monkeypatch.setattr(gm, "_JIRA_TOKEN", None)
-    monkeypatch.setenv("JIRA_PAT", "from-env")
-    monkeypatch.setattr(gm, "JIRA_TOKEN_CMD", "echo from-cmd")
-    assert gm.jira_token() == "from-env"
-
-
-def test_jira_token_falls_back_to_the_configured_command(monkeypatch):
-    # a launcher started outside the login shell has no JIRA_PAT in its environment.
-    monkeypatch.setattr(gm, "_JIRA_TOKEN", None)
-    monkeypatch.delenv("JIRA_PAT", raising=False)
-    monkeypatch.setattr(gm, "JIRA_TOKEN_CMD", "echo from-cmd")
-    assert gm.jira_token() == "from-cmd"
-
-
-def test_jira_req_refuses_without_a_token(monkeypatch):
-    monkeypatch.setattr(gm, "_JIRA_TOKEN", None)
-    monkeypatch.delenv("JIRA_PAT", raising=False)
-    monkeypatch.setattr(gm, "JIRA_TOKEN_CMD", "")
-    with pytest.raises(RuntimeError, match="no token"):
-        gm.jira_req("GET", "issue/CMK-1")
 
 
 def test_submit_offers_to_move_the_ticket_in_the_commit_message(monkeypatch):
@@ -8876,3 +8741,88 @@ def test_a_setup_option_runs_and_exits_without_the_tui(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         gm.main()
     assert capsys.readouterr().out == gm.CONFIG_SAMPLE
+
+
+class _FakeJira:
+    """What gmine asks of cwz.jira_utils.JiraClient, recorded."""
+
+    def __init__(self, token=None, missing=False):
+        self.token, self.missing, self.moves = token, missing, []
+
+    async def status(self, key):
+        from cwz.jira_utils.client import IssueStatus
+
+        return IssueStatus("In Progress", f"summary of {key}", "logan.connolly")
+
+    async def transition_to(self, key, status, *, comment="", resolution=""):
+        if self.missing:
+            raise LookupError(f"{key}: no transition to '{status}'")
+        self.moves.append((key, status, comment, resolution))
+
+
+def _net_with(monkeypatch, jira):
+    net = gm.Net(_TEST_REMOTE)
+    net._jira = jira
+    monkeypatch.setattr(gm, "NET", net)
+    return net
+
+
+def test_jira_status_is_one_client_call(monkeypatch):
+    _net_with(monkeypatch, _FakeJira())
+    assert gm.jira_status("CMK-1") == ("In Progress", "summary of CMK-1", "logan.connolly")
+
+
+def test_jira_moves_go_to_the_close_status_unless_told_otherwise(monkeypatch):
+    jira = _FakeJira()
+    _net_with(monkeypatch, jira)
+    gm.jira_transition_issue("CMK-1", "Submitted", resolution="Fixed")
+    gm.jira_transition_issue("CMK-2", "", status="In Acceptance")  # not resolved by it
+    assert jira.moves == [
+        ("CMK-1", gm.JIRA_CLOSE_STATUS, "Submitted", "Fixed"),
+        ("CMK-2", "In Acceptance", "", ""),
+    ]
+    _net_with(monkeypatch, _FakeJira(missing=True))
+    with pytest.raises(RuntimeError, match="no transition to 'In Acceptance'"):
+        gm.jira_transition_issue("CMK-3", "", status="In Acceptance")
+
+
+def test_the_jira_token_is_looked_up_like_the_other_tools(monkeypatch):
+    # jira_utils knows the sources ($JIRA_PAT, jira_token_cmd, ~/.netrc, the keyring);
+    # gmine only hands in its token command
+    seen = []
+
+    async def lookup(url, *, token_command):
+        seen.append(token_command)
+        return "the-token" if token_command else None
+
+    class Client:
+        def __init__(self, url, token):
+            self.token = token
+
+        async def __aenter__(self):
+            return self
+
+    monkeypatch.setattr(gm, "alookup_token", lookup)
+    monkeypatch.setattr(gm, "JiraClient", Client)
+    monkeypatch.setattr(gm, "JIRA_TOKEN_CMD", "pass jira")
+    net = _net_with(monkeypatch, None)
+    assert net.run(net.jira()).token == "the-token"
+    monkeypatch.setattr(gm, "JIRA_TOKEN_CMD", "")
+    net = _net_with(monkeypatch, None)
+    with pytest.raises(RuntimeError, match="no Jira token"):
+        net.run(net.jira())
+    assert seen == ["pass jira", None]
+
+
+def test_connection_options_override_the_config(monkeypatch):
+    monkeypatch.setattr(gm, "CFG", {"gerrit_host": "other.example.com"})
+    monkeypatch.setattr(gm, "MERGE_BRANCHES", ["master", "2.5.0"])
+    monkeypatch.setattr(gm, "NET", gm.Net())
+    args = gm.parse_args(
+        ["--gerrit-url", "https://gerrit.example.com", "--project-name", "p", "--branch", "2.5.0",
+         "--gerrit-username-var", "U", "--gerrit-api-token-var", "T"]
+    )  # fmt: skip
+    gm.apply_connection_args(args)
+    assert (gm.remote().host, gm.remote().project) == ("gerrit.example.com", "p")
+    assert gm.MERGE_BRANCHES == ["2.5.0", "master"]
+    assert gm.NET.gerrit_env_vars == ("U", "T")

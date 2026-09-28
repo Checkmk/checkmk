@@ -991,7 +991,7 @@ class CodeOwnersClient:
         return None, [], []
 
 
-def _gerrit_env_vars(cli_args: Args) -> None | tuple[str, str]:
+def gerrit_env_vars(cli_args: Args) -> None | tuple[str, str]:
     """Returns the (username, token) environment variable names from @cli_args if both given"""
     if (username_var := cli_args.gerrit_username_var) and (
         token_var := cli_args.gerrit_api_token_var
@@ -1009,7 +1009,7 @@ def select_credentials(cli_args: Args) -> tuple[str, str, str]:
     username, password = resolve_credentials(
         service="Gerrit",
         url=cli_args.gerrit_url,
-        env_vars=_gerrit_env_vars(cli_args),
+        env_vars=gerrit_env_vars(cli_args),
         store=bool(cli_args.store_credentials),
         token_hint=f"{cli_args.gerrit_url}/settings/#HTTPCredentials",
     )
@@ -1024,7 +1024,7 @@ async def aselect_credentials(cli_args: Args, prompt: CredentialPrompt) -> tuple
         service="Gerrit",
         url=cli_args.gerrit_url,
         prompt=prompt,
-        env_vars=_gerrit_env_vars(cli_args),
+        env_vars=gerrit_env_vars(cli_args),
         store=bool(cli_args.store_credentials),
         token_hint=f"{cli_args.gerrit_url}/settings/#HTTPCredentials",
     )

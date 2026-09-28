@@ -181,3 +181,21 @@ def test_a_stored_token_without_user_is_found() -> None:
     """A PAT stored with username '' (the TUI dialog's token-only form) comes back."""
     credentials.store_credentials("Jira", "jira.example.com", "", "pat")
     assert credentials.credentials_from_keyring("jira.example.com") == ("", "pat")
+
+
+def test_a_token_command_runs_in_its_own_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`zsh -ic ...` on the caller's tty took its foreground process group and left a TUI
+    a background job that quit on its next read; its own session prevents that."""
+    seen: dict[str, object] = {}
+
+    class Done:
+        stdout = "tok\n"
+
+    def fake_run(_command: str, **kwargs: object) -> Done:
+        seen.update(kwargs)
+        return Done()
+
+    monkeypatch.setattr(credentials.subprocess, "run", fake_run)
+    assert credentials.credentials_from_command("zsh -ic 'print $PAT'") == "tok"
+    assert seen["stdin"] is credentials.subprocess.DEVNULL
+    assert seen["start_new_session"] is True

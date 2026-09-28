@@ -15,8 +15,12 @@ Built for Checkmk's Gerrit but [configurable](#configuration) for any Gerrit ins
 - **The `cmk-werk-zeug` package** (Python ≥ 3.12), which brings the `gmine` command and
   its dependencies — see *Quick start*.
 - **SSH access to Gerrit** — used for the change queries (`gerrit query`).
-- **The Gerrit HTTP password**, for the REST API (diffs, comments,
-  votes, …). Generate the token in Gerrit → Settings → HTTP Credentials.
+- **The Gerrit HTTP password**, for the REST API (diffs, comments, votes, …), found
+  the same way as by the package's other tools (see [credentials.md](credentials.md)):
+  `--gerrit-username-var` / `--gerrit-api-token-var`, `~/.netrc`, or the desktop
+  keyring. With none of them gmine asks once in the terminal before it starts
+  (`--store-credentials yes` keeps the answer in the keyring).
+  Generate the token in Gerrit → Settings → HTTP Credentials.
 - Optional, for desktop integration (Ubuntu/GNOME): `libnotify-bin` (notifications),
   `python3-gi` (dock badge), the `foot` terminal, and the
   *activate-window-by-title* GNOME extension (click-notification-to-focus).
@@ -33,7 +37,8 @@ gmine --install-desktop --autostart     # launcher + login autostart + dock entr
 
 By default gmine derives the Gerrit host/port/user/project from the `origin` remote of
 `$CMK_REPO` (`~/git/checkmk`). To run without a checkout, set `gerrit_host`
-(and friends) in the config — see below.
+(and friends) or `gerrit_url` in the config, or pass `--gerrit-url` — see below.
+Without any of them it uses the package's default Gerrit.
 
 ## Tabs
 
@@ -356,8 +361,9 @@ prefixes may be closed is a separate, narrower list than `ticket_pattern`
 (`jira_close_projects`, default `["CMK"]`): `SUP-` tickets belong to the supporter who
 opened them, not to a merge. An already-closed ticket is skipped with a note instead of
 being asked about (an In-Acceptance one is still offered — it can still be resolved).
-Auth is a Jira personal access token from `$JIRA_PAT`, or
-`jira_token_cmd` for launchers started outside the login shell; unreachable Jira (no VPN,
+Auth is a Jira personal access token, looked up by cwz.jira_utils: `$JIRA_PAT`,
+then `jira_token_cmd` (for launchers started outside the login shell), then `~/.netrc`
+and the keyring for the Jira host; unreachable Jira (no VPN,
 no token) costs one warning per ticket and nothing else — the submit already happened.
 
 The **State** column tracks the gated submit through its whole life:
@@ -502,7 +508,9 @@ the author has already rewritten, and the diff gives no other hint that it happe
 documented template). Precedence: **env > config > built-in default**. Covers:
 
 - **Connection** — `repo`, or explicit `gerrit_host` / `gerrit_port` / `gerrit_user` /
-  `gerrit_project`.
+  `gerrit_project`; `gerrit_url` when the REST base is not `https://<host>`.
+  `gerrit_url` and `gerrit_project` are the defaults of `--gerrit-url` /
+  `--project-name`.
 - **Org specifics** — `jira_url`, `ticket_pattern`, `werk_url`, `crash_url`, `ci_bot`,
   `jira_close` / `jira_api_url` / `jira_close_projects` / `jira_close_status` /
   `jira_close_resolution` / `jira_accept_status` / `jira_close_comment` /

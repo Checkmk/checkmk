@@ -244,3 +244,17 @@ def test_params_repeat_keys_and_are_encoded() -> None:
         "/r/a/accounts/self",
         "/r/a/changes/1/submit",
     ]
+
+
+def test_ssh_query_does_not_hand_ssh_the_terminal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ssh forwards its stdin to the remote command: an inherited tty would lose keys to it.
+    With stdin on /dev/null a reading ssh sees EOF at once instead of waiting."""
+    _fake_ssh(tmp_path, monkeypatch, f"cat\necho '{json.dumps(_row(1, 'a'))}'")
+
+    async def bounded() -> int:
+        async with asyncio.timeout(5):
+            return len(await ssh_query(REMOTE, "change:1"))
+
+    assert asyncio.run(bounded()) == 1

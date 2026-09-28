@@ -28,7 +28,8 @@ silent 60s auto-reload diff-patches rows in place; actions refresh only the touc
 changes (dimmed + ⟳ while in flight); merge-conflict probes run async.
 Desktop notifications (new review/CC/comments/CI fail) + dock badge.
 
-Data: `ssh ... gerrit query` for lists; Gerrit REST (via ~/.netrc) for everything else.
+Data: `ssh ... gerrit query` for lists; Gerrit REST for everything else, with the
+credentials cwz.credentials finds (~/.netrc, keyring, --gerrit-*-var; asked once if none).
 Env: GMINE_FAKE=1 offline sample data · GMINE_AUTORELOAD=<s> (0=off) ·
 GMINE_DIFF_CONTEXT=<n> · GMINE_NOTIFY=0.
 Config: ~/.config/gmine.toml (gmine --config-sample prints a commented template).
@@ -42,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import functools
 import inspect
 import json
@@ -55,7 +57,6 @@ import time
 import traceback
 import unicodedata
 import urllib.parse
-import urllib.request
 import webbrowser
 from collections import deque
 from datetime import date, timedelta
@@ -71,8 +72,19 @@ from rich.panel import Panel
 from rich import box
 from rich.syntax import Syntax
 
-from cwz.gerrit_utils.client import gerrit_time
-from cwz.gerrit_utils.remote import GerritRemote
+import aiohttp
+
+from cwz.credentials import alookup_credentials
+from cwz.gerrit_utils.client import (
+    DEFAULT_GERRIT_URL,
+    GerritClient,
+    apply_common_gerrit_cli_args,
+    gerrit_env_vars,
+    gerrit_time,
+    select_credentials,
+)
+from cwz.gerrit_utils.remote import GerritRemote, ssh_query
+from cwz.jira_utils.client import JiraClient, alookup_token
 from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -109,46 +121,35 @@ def repo_dir() -> str:
     return os.path.expanduser(os.environ.get("CMK_REPO", CFG.get("repo", "~/git/checkmk")))
 
 
-# the Gerrit connection, found once by main() (find_remote) and read through remote()
-REMOTE: GerritRemote | None = None
-_NO_REMOTE = "gmine: no Gerrit connection; set gerrit_host in ~/.config/gmine.toml"
-
-
 def remote() -> GerritRemote:
-    if REMOTE is None:
-        raise SystemExit(_NO_REMOTE)
-    return REMOTE
+    """The Gerrit connection main() gave the network object (see find_remote)."""
+    if NET.remote is None:
+        raise RuntimeError("no Gerrit connection: find_remote has not run")
+    return NET.remote
 
 
-async def find_remote() -> GerritRemote:
-    """The Gerrit connection: gerrit_* in the config, else the origin remote of the
-    checkout (repo / $CMK_REPO). SystemExit when neither names one."""
+async def find_remote(args) -> GerritRemote:
+    """The Gerrit connection. --gerrit-url (or gerrit_url in the config) names the REST
+    base as given and its host; else gerrit_* in the config, else the origin remote of the
+    checkout (repo / $CMK_REPO), else the package's DEFAULT_GERRIT_URL. --project-name
+    (gerrit_project) names the project over any of them."""
     import getpass
 
-    if CFG.get("gerrit_host"):  # explicit connection — no checkout needed
-        return GerritRemote(
-            user=str(CFG.get("gerrit_user", getpass.getuser())),
-            host=str(CFG["gerrit_host"]),
-            port=int(CFG.get("gerrit_port", 29418)),
-            project=str(CFG.get("gerrit_project", "")),
+    user = str(CFG.get("gerrit_user", getpass.getuser()))
+    port = int(CFG.get("gerrit_port", 29418))
+    if args.gerrit_url:
+        found = GerritRemote(
+            user, urllib.parse.urlparse(args.gerrit_url).hostname or "", port, "", args.gerrit_url
         )
-    found = await GerritRemote.from_checkout(Path(repo_dir()), default_user=getpass.getuser())
-    if found is None:
-        raise SystemExit(
-            f"gmine: the origin of {repo_dir()} is not a gerrit ssh remote; "
-            f"set gerrit_host in ~/.config/gmine.toml"
+    elif CFG.get("gerrit_host"):  # explicit connection — no checkout needed
+        found = GerritRemote(user, str(CFG["gerrit_host"]), port, "")
+    else:
+        found = await GerritRemote.from_checkout(Path(repo_dir()), default_user=user) or (
+            GerritRemote(
+                user, urllib.parse.urlparse(DEFAULT_GERRIT_URL).hostname or "", port, "", ""
+            )
         )
-    return found
-
-
-def use_remote() -> None:
-    """Find the connection once, for everything after; a failure is kept as the
-    message remote() exits with (the setup commands work without one)."""
-    global REMOTE, _NO_REMOTE
-    try:
-        REMOTE = asyncio.run(find_remote())
-    except SystemExit as exc:
-        _NO_REMOTE = str(exc)
+    return dataclasses.replace(found, project=args.project_name or found.project)
 
 
 # ----------------------------------------------------------------- request log
@@ -236,25 +237,99 @@ def netlog(kind: str, target: str, ms: float | None = None, note: str = "") -> N
         pass
 
 
-def _req(kind: str, path: str, call):
-    """Run one HTTP call against Gerrit, timing it into the request log."""
-    t0 = time.perf_counter()
-    try:
-        r = call()
-        r.raise_for_status()
-    except Exception as e:  # noqa: BLE001 — log the failure, then let it propagate
-        netlog(kind, path, (time.perf_counter() - t0) * 1000, f"✗ {type(e).__name__}")
-        raise
-    netlog(kind, path, (time.perf_counter() - t0) * 1000)
-    return r
+# ------------------------------------------------------------------- network
+class Net:
+    """gmine's connections, shared: a GerritClient for REST, a JiraClient, one aiohttp
+    session for plain HTTP (compass, the absence feed, Chrome's debugging endpoint), and
+    `gerrit query` over ssh — all on one event loop.
+
+    Blocking callers (the thread workers, the command-line helpers) go through `run()`,
+    which hands a coroutine to that loop and waits for it. The loop runs in one daemon
+    thread, started on first use."""
+
+    def __init__(self, remote: GerritRemote | None = None) -> None:
+        self.remote = remote  # the Gerrit connection, see find_remote
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._start = threading.Lock()
+        self._gerrit: GerritClient | None = None
+        self._jira: JiraClient | None = None
+        self._http: aiohttp.ClientSession | None = None
+        # --gerrit-username-var / --gerrit-api-token-var (gerrit_env_vars)
+        self.gerrit_env_vars: tuple[str, str] | None = None
+        # what main() got from select_credentials, before the TUI owns the terminal
+        self.gerrit_credentials: tuple[str, str] | None = None
+
+    def loop(self) -> asyncio.AbstractEventLoop:
+        with self._start:
+            if self._loop is None:
+                loop = asyncio.new_event_loop()
+                threading.Thread(target=loop.run_forever, daemon=True, name="gmine-net").start()
+                self._loop = loop
+        return self._loop
+
+    def run(self, coro):
+        """Run @coro on the network loop and return its result (from any other thread)."""
+        return asyncio.run_coroutine_threadsafe(coro, self.loop()).result()
+
+    async def gerrit(self) -> GerritClient:
+        if self._gerrit is None:
+            url = remote().https_url
+            creds = self.gerrit_credentials or await alookup_credentials(
+                hostname=urllib.parse.urlparse(url).netloc, env_vars=self.gerrit_env_vars
+            )
+            if creds is None:
+                raise RuntimeError(f"no Gerrit credentials for {url}: run gmine --configure")
+            self._gerrit = await GerritClient(url, *creds).__aenter__()
+        return self._gerrit
+
+    async def jira(self) -> JiraClient:
+        if self._jira is None:
+            token = await alookup_token(JIRA_API, token_command=JIRA_TOKEN_CMD or None)
+            if token is None:
+                raise RuntimeError(
+                    "no Jira token — export JIRA_PAT, set jira_token_cmd or run gmine --configure"
+                )
+            self._jira = await JiraClient(JIRA_API, token).__aenter__()
+        return self._jira
+
+    async def http(self) -> aiohttp.ClientSession:
+        if self._http is None:
+            self._http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20))
+        return self._http
+
+    async def fetch_text(self, url: str, seconds: float = 20) -> str:
+        """GET @url with the shared session (not Gerrit: no auth, not in the request log)."""
+        async with (await self.http()).get(
+            url, raise_for_status=True, timeout=aiohttp.ClientTimeout(total=seconds)
+        ) as response:
+            return await response.text()
+
+    async def gerrit_call(self, kind: str, path: str, body: dict | None = None):
+        """One Gerrit REST call, timed into the request log (failures too)."""
+        client = await self.gerrit()
+        request = f"a/{path}"
+        t0 = time.perf_counter()
+        try:
+            if kind == "GET":
+                answer = await client.get(request)
+            elif kind == "POST":
+                answer = await client.post(request, body=body)
+            elif kind == "PUT":
+                answer = await client.put(request, body)
+            else:
+                answer = await client.delete(request)
+        except Exception as e:  # log the failure, then let it propagate
+            netlog(kind, path, (time.perf_counter() - t0) * 1000, f"✗ {type(e).__name__}")
+            raise
+        netlog(kind, path, (time.perf_counter() - t0) * 1000)
+        return None if answer == "" else answer
+
+
+NET = Net()
 
 
 def rest(path: str):
-    import requests  # uses ~/.netrc automatically (trust_env)
-
-    r = _req("GET", path, lambda: requests.get(f"{remote().https_url}/a/{path}", timeout=15))
-    body = r.text
-    return json.loads(body.split("\n", 1)[1] if body.startswith(")]}'") else body)
+    return NET.run(NET.gerrit_call("GET", path))
 
 
 _MY_ID: str | None = None
@@ -272,39 +347,15 @@ def my_account_id() -> str:
 
 
 def rest_post(path: str, body: dict):
-    import requests
-
-    return _req(
-        "POST",
-        path,
-        lambda: requests.post(f"{remote().https_url}/a/{path}", json=body, timeout=15),
-    )
+    return NET.run(NET.gerrit_call("POST", path, body))
 
 
 def rest_put(path: str, body: dict | None = None):
-    import requests
-
-    r = _req(
-        "PUT",
-        path,
-        lambda: requests.put(
-            f"{remote().https_url}/a/{path}",
-            json=body if body is not None else None,
-            timeout=15,
-        ),
-    )
-    txt = r.text
-    if not txt.strip():
-        return None
-    return json.loads(txt.split("\n", 1)[1] if txt.startswith(")]}'") else txt)
+    return NET.run(NET.gerrit_call("PUT", path, body))
 
 
 def rest_delete(path: str):
-    import requests
-
-    return _req(
-        "DELETE", path, lambda: requests.delete(f"{remote().https_url}/a/{path}", timeout=15)
-    )
+    return NET.run(NET.gerrit_call("DELETE", path))
 
 
 # --------------------------------------------------------------- request budget
@@ -425,54 +476,20 @@ def branch_locked(ch: dict, locked: set[str]) -> bool:
 
 
 def gerrit_query(query: str) -> list[dict]:
+    """`gerrit query` over ssh (gerrit_utils.remote.ssh_query), timed into the request
+    log. A failure raises: [] would look like an empty reload and reset the
+    notification baselines."""
     if FAKE:
         return _FAKE_CHANGES
-    p = remote()
     t0 = time.perf_counter()
-    r = subprocess.run(
-        [
-            "ssh",
-            "-o",
-            "ConnectTimeout=8",
-            "-p",
-            str(p.port),
-            f"{p.user}@{p.host}",
-            "gerrit",
-            "query",
-            "--format=JSON",
-            "--current-patch-set",
-            "--files",
-            "--commit-message",
-            "--all-reviewers",
-            "--dependencies",
-            "--comments",
-            query,
-        ],
-        # stdin from /dev/null: ssh forwards its stdin to the remote command, and the
-        # inherited one is the TUI's terminal — it could swallow your keystrokes
-        capture_output=True,
-        text=True,
-        timeout=40,
-        stdin=subprocess.DEVNULL,
-    )
-    ms = (time.perf_counter() - t0) * 1000
-    if r.returncode != 0:  # ssh/network failure -> RAISE (don't return [] as a "result",
-        netlog("ssh", query, ms, f"✗ rc={r.returncode}")
-        raise RuntimeError(  # which would look like an empty reload and reset notif baselines)
-            f"gerrit query failed ({r.returncode}): {r.stderr.strip().splitlines()[-1][:160]}"
-            if r.stderr.strip()
-            else f"gerrit query failed (rc={r.returncode})"
-        )
-    netlog("ssh", query, ms)
-    changes = []
-    for line in r.stdout.splitlines():
-        try:
-            obj = json.loads(line)
-        except ValueError:
-            continue
-        if "number" in obj:
-            changes.append(obj)
-    return changes
+    try:
+        changes = NET.run(ssh_query(remote(), query))
+    except Exception as e:
+        netlog("ssh", query, (time.perf_counter() - t0) * 1000, f"✗ {type(e).__name__}")
+        raise
+    netlog("ssh", query, (time.perf_counter() - t0) * 1000)
+    # the rows as the server sent them: gmine's rows (and state.json) are the JSON
+    return [c.model_dump(by_alias=True, exclude_unset=True) for c in changes]
 
 
 def tally(change: dict, label: str) -> int:
@@ -658,8 +675,7 @@ def compass_registry() -> list:
             data = None
         if data is None:
             try:
-                with urllib.request.urlopen(COMPASS_URL, timeout=20) as resp:
-                    data = json.load(resp)
+                data = json.loads(NET.run(NET.fetch_text(COMPASS_URL)))
                 with open(COMPASS_CACHE, "w") as f:
                     json.dump(data, f)
                 netlog("compass", "atlas/compass.json", note=f"{len(data)} components")
@@ -1452,7 +1468,8 @@ age_red_days = 7
 
 # ── Gerrit connection ────────────────────────────────────────────────────────
 # By default gmine derives host/port/user/project from the `origin` remote of
-# the checkout below. Set gerrit_host to skip the checkout entirely.
+# the checkout below. Set gerrit_host (or gerrit_url) to skip the checkout;
+# without either and without a checkout it is the package's default Gerrit.
 
 # Checkout whose `origin` points at Gerrit (env CMK_REPO overrides).
 # Values: a path to a git repo with an ssh://user@host:port/project remote.
@@ -1463,7 +1480,10 @@ age_red_days = 7
 # gerrit_host = "review.lan.tribe29.com"
 # gerrit_port = 29418
 # gerrit_user = "your.username"      # default: your local username
-# gerrit_project = "check_mk"
+# gerrit_project = "check_mk"        # the default of --project-name
+# The REST base when it isn't https://<host> (scheme, port or path); names the
+# host too. The default of --gerrit-url.
+# gerrit_url = "https://review.lan.tribe29.com"
 
 # ── Organisation specifics ───────────────────────────────────────────────────
 # Issue tracker: ticket ids matching ticket_pattern (a Python regex, no groups)
@@ -2168,8 +2188,7 @@ def absent_today(wait: bool = True) -> dict[str, bool]:
             text = None
         if text is None:
             try:
-                with urllib.request.urlopen(VACATION_URL, timeout=20) as resp:
-                    text = resp.read().decode("utf-8", "replace")
+                text = NET.run(NET.fetch_text(VACATION_URL))
                 os.makedirs(os.path.dirname(VACATION_CACHE), exist_ok=True)
                 with open(VACATION_CACHE, "w", encoding="utf-8") as f:
                     f.write(text)
@@ -3051,12 +3070,8 @@ def _ws_read(sock) -> bytes:
 
 def cdp_targets(port: int) -> list:
     """Chrome's open pages, via the debugging port's plain-HTTP target list."""
-    import requests
-
     try:
-        r = requests.get(f"http://127.0.0.1:{port}/json", timeout=1.5)
-        r.raise_for_status()
-        return r.json()
+        return json.loads(NET.run(NET.fetch_text(f"http://127.0.0.1:{port}/json", seconds=1.5)))
     except Exception:  # noqa: BLE001 — port closed / Chrome not started with it
         return []
 
@@ -4261,61 +4276,6 @@ JIRA_ACCEPT_COMMENT = str(
 )
 JIRA_CLOSE_COMMENT = str(CFG.get("jira_close_comment", "Submitted in Gerrit: {url}\n{subject}"))
 JIRA_TOKEN_CMD = str(CFG.get("jira_token_cmd", ""))
-_JIRA_TOKEN: str | None = None
-
-
-def jira_token() -> str:
-    """The Jira PAT: $JIRA_PAT, else `jira_token_cmd`'s output, else ''.
-
-    Cached for the process — the token is long-lived, and re-running a
-    password-manager command would mean a prompt per ticket."""
-    global _JIRA_TOKEN
-    if _JIRA_TOKEN is None:
-        tok = os.environ.get("JIRA_PAT", "").strip()
-        if not tok and JIRA_TOKEN_CMD:
-            try:
-                # Detached from the TUI's terminal: no stdin, own session. The typical
-                # command is an interactive shell (`zsh -ic 'print $JIRA_PAT'`), and one
-                # started on gmine's tty grabs its foreground process group. When it
-                # exits, gmine is left a background job on its own terminal: the next
-                # read fails, Textual's input loop ends and the app quits — no
-                # traceback, return_code None, the shell's startup noise on screen.
-                # That was the "crashes right after a submit" (the first Jira ask of a
-                # session is what runs this).
-                tok = subprocess.run(
-                    JIRA_TOKEN_CMD,
-                    shell=True,
-                    capture_output=True,
-                    text=True,
-                    timeout=30,
-                    stdin=subprocess.DEVNULL,
-                    start_new_session=True,
-                ).stdout.strip()
-            except Exception:  # noqa: BLE001
-                tok = ""
-        _JIRA_TOKEN = tok
-    return _JIRA_TOKEN
-
-
-def jira_req(method: str, path: str, body: dict | None = None):
-    """One authenticated Jira REST call; raises on transport error or non-2xx.
-
-    Deliberately NOT routed through _req/netlog: that log is the *Gerrit* request
-    budget, and mixing another host's traffic into it would make --net-stats lie."""
-    import requests
-
-    tok = jira_token()
-    if not tok:
-        raise RuntimeError("no token — export JIRA_PAT or set jira_token_cmd")
-    r = requests.request(
-        method,
-        f"{JIRA_API}/rest/api/2/{path}",
-        headers={"Authorization": f"Bearer {tok}"},
-        json=body,
-        timeout=15,
-    )
-    r.raise_for_status()
-    return json.loads(r.text) if r.text.strip() else None
 
 
 def jira_tickets(msg: str) -> list[str]:
@@ -4368,13 +4328,11 @@ def jira_status(key: str) -> tuple[str, str, str]:
     The reporter rides along on the GET the modal already makes, so mentioning them
     costs no extra request. `name` is the Jira Server username `[~…]` wants; `key` is
     its older spelling, kept as the fallback."""
-    f = (jira_req("GET", f"issue/{key}?fields=status,summary,reporter") or {}).get("fields") or {}
-    rep_ = f.get("reporter") or {}
-    return (
-        str((f.get("status") or {}).get("name", "")),
-        str(f.get("summary", "")),
-        str(rep_.get("name") or rep_.get("key") or ""),
-    )
+
+    async def ask():
+        return await (await NET.jira()).status(key)
+
+    return tuple(NET.run(ask()))
 
 
 def jira_transition_issue(key: str, comment: str, status: str = "", resolution: str = "") -> None:
@@ -4388,24 +4346,15 @@ def jira_transition_issue(key: str, comment: str, status: str = "", resolution: 
     whenever the caller wants one *and* the transition declares the field — the
     In-Acceptance move passes none, since the ticket is not resolved by it."""
     target = status or JIRA_CLOSE_STATUS
-    data = jira_req("GET", f"issue/{key}/transitions?expand=transitions.fields") or {}
-    want = target.casefold()
-    tr = next(
-        (
-            t
-            for t in data.get("transitions", [])
-            if str((t.get("to") or {}).get("name", "")).casefold() == want
-        ),
-        None,
-    )
-    if tr is None:
-        raise RuntimeError(f"no transition to '{target}' from its current status")
-    body: dict = {"transition": {"id": tr["id"]}}
-    if resolution and "resolution" in (tr.get("fields") or {}):
-        body["fields"] = {"resolution": {"name": resolution}}
-    if comment:
-        body["update"] = {"comment": [{"add": {"body": comment}}]}
-    jira_req("POST", f"issue/{key}/transitions", body)
+
+    async def move():
+        jira = await NET.jira()
+        await jira.transition_to(key, target, comment=comment, resolution=resolution)
+
+    try:
+        NET.run(move())
+    except LookupError:
+        raise RuntimeError(f"no transition to '{target}' from its current status") from None
 
 
 class ClickableMarkdown:
@@ -12596,6 +12545,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         epilog=rest,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    # --gerrit-url / --project-name / --branch / --gerrit-*-var / --store-credentials, as
+    # in the package's other Gerrit tools; unset, gmine's config and checkout decide
+    apply_common_gerrit_cli_args(parser)
+    # the config's keys are the defaults; without either, find_remote asks the checkout
+    parser.set_defaults(
+        gerrit_url=CFG.get("gerrit_url") or None,
+        project_name=CFG.get("gerrit_project") or None,
+        branch=None,
+    )
     setup = parser.add_argument_group("setup and desktop integration (each runs and exits)")
     actions = setup.add_mutually_exclusive_group()  # one at a time: each runs and exits
     actions.add_argument(
@@ -12653,10 +12611,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
+def apply_connection_args(args) -> None:
+    """The command line's connection options: the Gerrit connection (find_remote), the
+    environment source for its credentials, --branch leading the Merged tab."""
+    NET.remote = asyncio.run(find_remote(args))
+    NET.gerrit_env_vars = gerrit_env_vars(args)
+    if args.branch:
+        if args.branch in MERGE_BRANCHES:
+            MERGE_BRANCHES.remove(args.branch)
+        MERGE_BRANCHES.insert(0, args.branch)
+
+
 def main() -> None:
     global NET_LOG_ON, _FAULT_FH
     args = parse_args()
-    use_remote()
+    apply_connection_args(args)
     if args.list_apps:
         print(list_apps())
         raise SystemExit(0)
@@ -12695,6 +12664,10 @@ def main() -> None:
     # the launching terminal is closed but the process is orphaned). Bail early.
     if not sys.stdin.isatty():
         raise SystemExit("gmine needs an interactive terminal (stdin is not a tty)")
+    if not FAKE:  # the other tools' lookup; asks once, before the TUI owns the terminal
+        args.gerrit_url = remote().https_url
+        _url, *creds = select_credentials(args)
+        NET.gerrit_credentials = (creds[0], creds[1])
 
     # Closing the terminal sends SIGHUP. Python's default would terminate us, but
     # Textual installs its own handlers and can leave the orphaned process (and its

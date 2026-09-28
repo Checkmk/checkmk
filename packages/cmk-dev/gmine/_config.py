@@ -364,6 +364,10 @@ age_red_days = 7
 # notify_icon = "~/.config/gmine.png"
 # desktop_id = "gmine.desktop"
 
+# The font `gmine --window` (the launcher) starts foot with, as foot spells it.
+# A zoom (Ctrl+Plus / Ctrl+Minus) is remembered and replaces the size next time.
+# terminal_font = "monospace:size=8"
+
 # ── Tabs ─────────────────────────────────────────────────────────────────────
 # Define your own tabs; this REPLACES the default six. Each entry:
 #   id         unique slug ("merged" and "search" keep their special dynamic
@@ -592,6 +596,7 @@ NOTIFY_TIMEOUT = int(
 START_TAB = str(CFG.get("start_tab", ""))
 DEFAULT_SEARCH = str(CFG.get("default_search", ""))
 DESKTOP_ID = str(CFG.get("desktop_id", "gmine.desktop"))
+TERMINAL_FONT = str(CFG.get("terminal_font", "monospace:size=8"))
 _LABEL_ABBR[OWNER_LABEL] = "O"
 _LABEL_ABBR[MCV_LABEL] = "MCV"
 # Named [keys] sets for `key_preset`; [keys] entries still win over the preset. A

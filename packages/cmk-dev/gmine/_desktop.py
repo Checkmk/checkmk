@@ -29,14 +29,16 @@ from cwz.gmine.config import (
     NOTIFY_TIMEOUT,
     NOTIFY_URGENCY,
     ROUTES,
+    TERMINAL_FONT,
     WINDOW_TITLE,
 )
 from cwz.gmine.net import NET, in_background
 from cwz.gmine.netlog import netlog
+from cwz.gmine.state import LAYOUT, save_layout
 
 if TYPE_CHECKING:
     import socket
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
     from importlib.resources.abc import Traversable
 
 
@@ -931,6 +933,132 @@ def uninstall_url_handler() -> None:
     print(f"default web browser restored -> {prev}")
 
 
+# after gmine exits, the window stays until Enter. Drain typeahead first: a key already
+# in flight (you were voting) used to answer the prompt instantly and close the window
+# on the traceback
+_HOLD = (
+    "{ echo; echo gmine exited - see ~/.cache/gmine/crash.log; "
+    "read -t 0.5 -s -n 100000 _; echo press Enter to close; read -r _; }"
+)
+FONT_SIZE_ENV = "GMINE_FONT_SIZE"  # the size `--window` started foot with
+
+
+def configured_size() -> float:
+    """The size terminal_font names for its first font; foot's default without one."""
+    size = re.search(r":size=([\d.]+)", TERMINAL_FONT.split(",")[0])
+    return float(size[1]) if size else 8.0
+
+
+def window_size() -> float:
+    """The size `--window` starts foot at: the last zoom (layout.json's font_size) while
+    the config still names the size it was zoomed from, else the config's size - so
+    changing terminal_font resets the zoom."""
+    zoomed = LAYOUT.get("font_size")
+    return (
+        float(zoomed)
+        if zoomed and LAYOUT.get("font_size_from") == configured_size()
+        else configured_size()
+    )
+
+
+def font_spec(size: float) -> str:
+    """terminal_font at @size: the sizes in it scaled, everything else as written - other
+    fontconfig options, and fallback fonts, which keep their size relative to the first."""
+    scale = size / configured_size()
+    fonts = []
+    for i, written in enumerate(TERMINAL_FONT.split(",")):
+        if found := re.search(r":size=([\d.]+)", written):
+            start, end = found.span(1)
+            fonts.append(f"{written[:start]}{float(found[1]) * scale:g}{written[end:]}")
+        else:
+            fonts.append(f"{written}:size={size:g}" if i == 0 else written)
+    return ",".join(fonts)
+
+
+def window_argv(options: Sequence[str] = ()) -> list[str]:
+    """foot running gmine the way the launcher does: own app id (dock badge, window
+    grouping), maximized, at the remembered font size, held open after a crash; gmine
+    gets @options (the ones `--window` came with)."""
+    stem = DESKTOP_ID.removesuffix(".desktop")
+    return [
+        "foot",
+        f"--app-id={stem}-tui",
+        "--maximized",
+        f"--title={stem}",
+        f"--font={font_spec(window_size())}",
+        "bash",
+        "-c",
+        f"{shlex.join([*gmine_cmd(), *options])} || {_HOLD}",
+    ]
+
+
+def launch_window(options: Sequence[str] = ()) -> None:
+    """`gmine --window`: replace this process with foot running gmine with @options (see
+    window_argv); FONT_SIZE_ENV tells that gmine which size it was started at."""
+    import shutil
+
+    if not shutil.which("foot"):
+        raise SystemExit("gmine --window needs foot (apt install foot); gmine runs in any terminal")
+    argv = window_argv(options)
+    os.environ[FONT_SIZE_ENV] = f"{window_size():g}"
+    os.execvp(argv[0], argv)  # noqa: S606 - foot from PATH, fixed argv
+
+
+def cell_pixels() -> tuple[float, float] | None:
+    """The terminal's cell size in pixels from the pty's window size, which foot fills
+    in; None where the terminal reports no pixels (or there is no terminal)."""
+    import fcntl
+    import struct
+    import termios
+
+    if sys.__stdout__ is None:
+        return None
+    try:
+        rows, cols, xpix, ypix = struct.unpack(
+            "HHHH", fcntl.ioctl(sys.__stdout__.fileno(), termios.TIOCGWINSZ, b"\0" * 8)
+        )
+    except (OSError, ValueError):
+        return None
+    return (xpix / cols, ypix / rows) if rows and cols and xpix and ypix else None
+
+
+SCALE_JUMP = 0.2  # a cell growing or shrinking more than this at once: another monitor
+
+
+class ZoomMemo:
+    """foot's zoom, kept across restarts. foot doesn't say its font size, but a zoom
+    scales the cell: the size now is the size foot started with times the cell height
+    now over the cell height then, in foot's 0.5-point steps. A new size goes to
+    layout.json, with the configured size it was zoomed from, where `--window` picks
+    it up next time.
+
+    Moving the window to a monitor with another scale changes the cell too, without a
+    zoom. One zoom step changes it by a pixel or so; a jump of more than SCALE_JUMP in
+    one resize is taken as the monitor's, and only moves the reference."""
+
+    def __init__(self, started: float, cell: tuple[float, float] | None) -> None:
+        self.started = started
+        self.cell = cell  # the cell at `started` points, on the current monitor
+        self.last = cell
+
+    def update(self, cell: tuple[float, float] | None) -> float | None:
+        """The size @cell means, if it is new (then saved), else None."""
+        if cell is None or self.cell is None or self.last is None:
+            return None
+        jump = cell[1] / self.last[1]
+        self.last = cell
+        if abs(jump - 1) > SCALE_JUMP:  # another monitor: same size, other pixels
+            self.cell = (self.cell[0] * jump, self.cell[1] * jump)
+            return None
+        size = round(self.started * cell[1] / self.cell[1] * 2) / 2
+        if size <= 0 or LAYOUT.get("font_size", self.started) == size:
+            return None
+        LAYOUT["font_size"] = size
+        LAYOUT["font_size_from"] = configured_size()
+        save_layout()
+        return size
+
+
 def install_desktop(autostart: bool = False, force: bool = False) -> None:
     """Generate the .desktop launcher (and optionally autostart) so notifications,
     dock badge and app-grid entry work. Driven by desktop_id / notify_icon config."""
@@ -941,7 +1069,7 @@ def install_desktop(autostart: bool = False, force: bool = False) -> None:
     app_id = f"{stem}-tui"  # must differ from the notify app-name ("gmine ")
     icon = _NOTIFY_ICON if os.path.exists(_NOTIFY_ICON) else "utilities-terminal"
     if shutil.which("foot"):
-        term = f"foot --app-id={app_id} --maximized --title={stem}"
+        term = ""  # gmine --window starts foot itself, at the last zoom
         wmclass = app_id
     elif shutil.which("gnome-terminal"):
         term = f"gnome-terminal --title={stem} --"
@@ -953,13 +1081,7 @@ def install_desktop(autostart: bool = False, force: bool = False) -> None:
     else:
         print("error: no supported terminal found (install 'foot' or 'gnome-terminal')")
         raise SystemExit(1)
-    run = (
-        f'{term} bash -c "{cmd} || '
-        # drain typeahead first: a key already in flight (you were voting) used
-        # to answer the prompt instantly and close the window on the traceback
-        "{ echo; echo gmine exited - see ~/.cache/gmine/crash.log; "
-        'read -t 0.5 -s -n 100000 _; echo press Enter to close; read -r _; }"'
-    )
+    run = f"{cmd} --window" if not term else f'{term} bash -c "{cmd} || {_HOLD}"'
 
     def write(path: str, extra: str) -> bool:
         if os.path.exists(path) and not force:
@@ -986,7 +1108,11 @@ StartupWMClass={wmclass}
     write(launcher, "")
     if autostart:
         auto = os.path.expanduser(f"~/.config/autostart/{DESKTOP_ID}")
-        auto_run = run.replace('bash -c "', 'bash -c "sleep 8; ', 1)
+        auto_run = (
+            f'bash -c "sleep 8; exec {run}"'
+            if not term
+            else run.replace('bash -c "', 'bash -c "sleep 8; ', 1)
+        )
         if os.path.exists(auto) and not force:
             print(f"SKIP {auto} exists — re-run with --force to overwrite")
         else:

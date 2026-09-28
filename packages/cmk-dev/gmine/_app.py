@@ -117,6 +117,9 @@ from cwz.gmine.config import (
 from cwz.gmine.desktop import (
     BABYSAT,
     FOCUS_FILE,
+    FONT_SIZE_ENV,
+    ZoomMemo,
+    cell_pixels,
     desktop_notify,
     gmine_cmd,
     open_url,
@@ -218,6 +221,7 @@ NAV_QUIET = 1.2  # s of nav stillness before a deferred reload rebuilds the list
 
 
 class GmineApp(App):
+    _zoom: ZoomMemo | None = None  # see on_mount; a resize can come first
     CSS = f"""
     TabbedContent {{ height: 1fr; }}
     TabbedContent ContentSwitcher {{ height: 1fr; }}
@@ -411,6 +415,9 @@ class GmineApp(App):
 
     def on_mount(self) -> None:
         self.title = "gmine"
+        # started by `gmine --window`: follow foot's zoom, so the next start keeps it
+        started = os.environ.get(FONT_SIZE_ENV)
+        self._zoom = ZoomMemo(float(started), cell_pixels()) if started else None
         NET.prompt = self.prompt_credentials  # a missing Jira token is asked for in here
         self.det_entries: list[tuple] = []
         self._det_timer = None  # debounce for detail rendering
@@ -521,6 +528,10 @@ class GmineApp(App):
         the token alone."""
         dialog = CredentialsDialog(service, token_hint, store_default, token_only=service == "Jira")
         return await self.push_screen_wait(dialog)
+
+    def on_resize(self, _event: events.Resize) -> None:
+        if self._zoom is not None:  # a zoom resizes the grid: the cell size tells by how much
+            self._zoom.update(cell_pixels())
 
     def on_unmount(self) -> None:
         set_badge(0)  # don't leave a stale badge after quitting

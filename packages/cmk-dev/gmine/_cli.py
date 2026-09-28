@@ -27,6 +27,7 @@ from cwz.gmine.desktop import (
     install_cdp_profile,
     install_desktop,
     install_url_handler,
+    launch_window,
     list_apps,
     uninstall_url_handler,
 )
@@ -77,6 +78,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     actions.add_argument(
         "--install-desktop", action="store_true", help="write the launcher .desktop file"
+    )
+    actions.add_argument(
+        "--window",
+        action="store_true",
+        help="open gmine in its own foot window, at the font size it last had (the launcher)",
     )
     setup.add_argument(
         "--autostart", action="store_true", help="with --install-desktop: start at login too"
@@ -175,6 +181,8 @@ def main() -> None:
     if args.install_desktop:
         install_desktop(args.autostart, args.force)
         raise SystemExit(0)
+    if args.window:
+        launch_window([a for a in sys.argv[1:] if a != "--window"])  # does not return
 
     # gmine is a full-screen TUI: it needs an interactive terminal. Without one,
     # Textual's Linux input reader selects on stdin, which at EOF is *always*

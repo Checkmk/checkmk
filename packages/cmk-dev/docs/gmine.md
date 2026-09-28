@@ -710,6 +710,17 @@ These were reverse-engineered the hard way; they matter if notifications/badge m
   **persistent** helper (`python3-gi`) — the Ubuntu dock clears the badge if the emitter
   disconnects, so a throwaway emit doesn't stick. The badge color follows the **icon's
   dominant color**. Only Ubuntu's dock renders these; other docks ignore them.
+- **Zoom** is kept across restarts: the launcher runs `gmine --window`, which starts
+  foot with `terminal_font` (default `monospace:size=8`) at the size the last session
+  was zoomed to (Ctrl+Plus / Ctrl+Minus); options after `--window` go to the gmine
+  inside. foot doesn't report its font size, so gmine reads the cell size foot puts
+  in the pty on every resize and saves the size that means (in foot's 0.5-point
+  steps) as `font_size` in `~/.cache/gmine/layout.json`. Only the sizes in
+  `terminal_font` change: other fontconfig options and fallback fonts stay (a
+  fallback keeps its size relative to the first font). Changing the size in
+  `terminal_font` resets the zoom. A cell that jumps by more than 20% at once is
+  taken as a monitor with another scale, not as a zoom.
+  A launcher written before this runs foot directly: `gmine --install-desktop --force`.
 - **Launcher** (`--install-desktop`): the `.desktop` Exec calls the `gmine` command
   you ran it with (so it survives package upgrades; from a checkout it falls back to
   `python -m cwz.gmine` on the current interpreter) and `--app-id=gmine-tui` with a matching

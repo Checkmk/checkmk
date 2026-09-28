@@ -2023,8 +2023,87 @@ def test_install_desktop_launches_the_gmine_command(tmp_path, monkeypatch, capsy
     for d in ("local/share/applications", "config/autostart"):
         text = (tmp_path / f".{d}" / gm.DESKTOP_ID).read_text()
         (exec_line,) = [ln for ln in text.splitlines() if ln.startswith("Exec=")]
-        assert f'bash -c "{exe} ||' in exec_line or f"sleep 8; {exe} ||" in exec_line
-        assert "gmine.py" not in exec_line
+        # foot is started by `gmine --window`, which knows the last zoom
+        assert exec_line in (f"Exec={exe} --window", f'Exec=bash -c "sleep 8; exec {exe} --window"')
+
+
+@pytest.mark.parametrize(
+    ("written", "size", "spec"),
+    [
+        ("monospace:size=8", 9.5, "monospace:size=9.5"),
+        ("monospace", 9, "monospace:size=9"),  # no size: foot's default is the base
+        ("Iosevka:weight=bold:size=10", 12, "Iosevka:weight=bold:size=12"),
+        ("Iosevka:size=10,Noto Color Emoji:size=8", 12, "Iosevka:size=12,Noto Color Emoji:size=9.6"),
+        ("Iosevka:size=10,Noto Color Emoji", 12, "Iosevka:size=12,Noto Color Emoji"),
+    ],
+)  # fmt: skip
+def test_the_font_keeps_its_options_and_fallbacks(monkeypatch, written, size, spec):
+    # only the sizes change: other fontconfig options and fallbacks stay as written
+    monkeypatch.setattr(gm, "TERMINAL_FONT", written)
+    assert gm.font_spec(size) == spec
+
+
+def test_a_saved_zoom_counts_while_the_config_names_its_size(monkeypatch):
+    # a zoom from 10 is kept while terminal_font says 10; changing the config resets it
+    monkeypatch.setattr(gm, "LAYOUT", {"font_size": 11.5, "font_size_from": 10.0})
+    monkeypatch.setattr(gm, "TERMINAL_FONT", "Iosevka:size=10")
+    assert gm.window_size() == 11.5
+    monkeypatch.setattr(gm, "TERMINAL_FONT", "Iosevka:size=9")
+    assert gm.window_size() == 9.0
+
+
+def test_the_window_starts_foot_with_the_options_gmine_got(monkeypatch):
+    # the launcher's foot, at the remembered size; the gmine inside gets the other
+    # options and hears which size it was started at
+    started = {}
+    monkeypatch.setattr(gm.os, "environ", {})
+    monkeypatch.setattr(gm, "TERMINAL_FONT", "Iosevka:size=10")
+    monkeypatch.setattr(gm, "LAYOUT", {"font_size": 11.5, "font_size_from": 10.0})
+    monkeypatch.setattr(gm, "gmine_cmd", lambda warn=False: ["/bin/gmine"])
+    monkeypatch.setattr(gm.os, "execvp", lambda f, argv: started.update(argv=argv))
+    import shutil
+
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/foot")
+    gm.launch_window(["--net-log"])
+    argv = started["argv"]
+    assert argv[:5] == [
+        "foot", "--app-id=gmine-tui", "--maximized", "--title=gmine", "--font=Iosevka:size=11.5"
+    ]  # fmt: skip
+    assert argv[-1].startswith("/bin/gmine --net-log || ")  # held open after a crash
+    assert gm.os.environ[gm.FONT_SIZE_ENV] == "11.5"
+
+
+def test_the_window_without_foot_says_so(monkeypatch):
+    import shutil
+
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(gm.os, "execvp", lambda *a: pytest.fail("exec without foot"))
+    with pytest.raises(SystemExit, match="needs foot"):
+        gm.launch_window()
+
+
+def test_a_zoom_is_remembered_from_the_cell_size(monkeypatch):
+    # foot doesn't report its font size; a zoom scales the cell, in 0.5-point steps
+    saved = []
+    monkeypatch.setattr(gm, "LAYOUT", {})
+    monkeypatch.setattr(gm, "TERMINAL_FONT", "monospace:size=8")
+    monkeypatch.setattr(gm, "save_layout", lambda: saved.append(dict(gm.LAYOUT)))
+    zoom = gm.ZoomMemo(8.0, (9.0, 18.0))
+    assert zoom.update((9.0, 18.0)) is None  # a plain resize: same cell
+    assert zoom.update((9.5, 19.0)) == 8.5  # one Ctrl+Plus
+    assert zoom.update((10.0, 20.0)) == 9.0  # and another
+    assert saved[-1] == {"font_size": 9.0, "font_size_from": 8.0}
+    assert zoom.update(None) is None  # a terminal without pixel sizes: nothing to learn
+    assert gm.ZoomMemo(8.0, None).update((10.0, 20.0)) is None
+
+
+def test_another_monitor_is_not_a_zoom(monkeypatch):
+    # a 2x monitor doubles the cell without any zoom: the size stays, the reference moves
+    monkeypatch.setattr(gm, "LAYOUT", {})
+    monkeypatch.setattr(gm, "save_layout", lambda: None)
+    zoom = gm.ZoomMemo(8.0, (9.0, 18.0))
+    assert zoom.update((18.0, 36.0)) is None and "font_size" not in gm.LAYOUT
+    assert zoom.update((19.0, 38.0)) == 8.5  # a zoom there still counts
 
 
 def test_key_presets_only_name_actions_of_their_scope():
@@ -8852,6 +8931,7 @@ def test_install_url_handler_survives_a_system_without_desktop_tools(tmp_path, m
         ["--autostart"],  # a modifier without --install-desktop
         ["--force"],
         ["--install-cdp-profile", "chrome-cdp"],  # relative: would land under the cwd
+        ["--window", "--net-stats"],
     ],
 )
 def test_the_command_line_rejects(argv):

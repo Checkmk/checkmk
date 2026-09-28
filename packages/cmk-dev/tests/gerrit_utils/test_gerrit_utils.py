@@ -9,7 +9,7 @@ import asyncio
 import json
 import subprocess
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -287,3 +287,119 @@ def test_trace_configs_see_every_request() -> None:
 
     asyncio.run(scenario())
     assert heard == [("GET", 200)] * 3
+
+
+def _serve(answer: object, seen: list[tuple[str, str, Any]]) -> web.Application:
+    """A Gerrit answering every request with @answer (a callable gets the request),
+    recording (method, raw path, JSON body)."""
+
+    async def handle(request: web.Request) -> web.Response:
+        body = await request.json() if request.can_read_body else None
+        seen.append((request.method, request.raw_path, body))
+        if request.method == "DELETE":
+            return web.Response(status=204)
+        data = answer(request) if callable(answer) else answer
+        return web.Response(text=")]}'\n" + json.dumps(data))
+
+    app = web.Application()
+    app.router.add_route("*", "/{tail:.*}", handle)
+    return app
+
+
+def _with_client[T](app: web.Application, call: Callable[[GerritClient], Awaitable[T]]) -> T:
+    async def scenario() -> T:
+        async with (
+            TestServer(app) as server,
+            GerritClient(str(server.make_url("/")), "me", "token") as client,
+        ):
+            return await call(client)
+
+    return asyncio.run(scenario())
+
+
+CallCase = tuple[Callable[[GerritClient], Awaitable[object]], str, str, object]
+CHANGE_CALLS: list[CallCase] = [
+    (lambda g: g.query("is:open owner:self", options=["LABELS"], limit=5),
+     "GET", "/a/changes/?q=is:open+owner:self&o=LABELS&n=5", None),
+    (lambda g: g.query_each(["is:open", "has:draft"]),
+     "GET", "/a/changes/?q=is:open&q=has:draft", None),
+    (lambda g: g.project_access("check_mk"), "GET", "/a/projects/check_mk/access", None),
+    (lambda g: g.suggest_reviewers(7, "jo", limit=8),
+     "GET", "/a/changes/7/suggest_reviewers?q=jo&n=8", None),
+    (lambda g: g.accounts("jo", limit=8, options=["DETAILS"]),
+     "GET", "/a/accounts/?q=jo&n=8&o=DETAILS", None),
+    (lambda g: g.comments(7), "GET", "/a/changes/7/comments", None),
+    (lambda g: g.drafts(7), "GET", "/a/changes/7/drafts", None),
+    (lambda g: g.save_draft(7, {"path": "x", "message": "m"}),
+     "PUT", "/a/changes/7/revisions/current/drafts", {"path": "x", "message": "m"}),
+    (lambda g: g.save_draft(7, {"message": "m2"}, revision=2, draft_id="d1"),
+     "PUT", "/a/changes/7/revisions/2/drafts/d1", {"message": "m2"}),
+    (lambda g: g.delete_draft(7, "d1", revision=2), "DELETE", "/a/changes/7/revisions/2/drafts/d1", None),
+    (lambda g: g.review(7, {"labels": {"Code-Review": 1}}),
+     "POST", "/a/changes/7/revisions/current/review", {"labels": {"Code-Review": 1}}),
+    (lambda g: g.revision(7, options=["DOWNLOAD_COMMANDS"]),
+     "GET", "/a/changes/7/revisions/current?o=DOWNLOAD_COMMANDS", None),
+    (lambda g: g.mergeable(7), "GET", "/a/changes/7/revisions/current/mergeable", None),
+    (lambda g: g.files(7, revision=2, base=1), "GET", "/a/changes/7/revisions/2/files?base=1", None),
+    (lambda g: g.reviewed_files(7, revision=2), "GET", "/a/changes/7/revisions/2/files/?reviewed", None),
+    (lambda g: g.set_reviewed(7, "a/b.py", reviewed=True, revision=2),
+     "PUT", "/a/changes/7/revisions/2/files/a%2Fb.py/reviewed", None),
+    (lambda g: g.set_reviewed(7, "a/b.py", reviewed=False, revision=2),
+     "DELETE", "/a/changes/7/revisions/2/files/a%2Fb.py/reviewed", None),
+    (lambda g: g.file_diff(7, "a/b.py", revision=2, base=1),
+     "GET", "/a/changes/7/revisions/2/files/a%2Fb.py/diff?context=ALL&base=1", None),
+    (lambda g: g.submit(7), "POST", "/a/changes/7/submit", {}),
+    (lambda g: g.rebase(7), "POST", "/a/changes/7/rebase", {}),
+    (lambda g: g.rebase(7, base=""), "POST", "/a/changes/7/rebase", {"base": ""}),
+    (lambda g: g.set_work_in_progress(7, wip=True), "POST", "/a/changes/7/wip", {}),
+    (lambda g: g.set_work_in_progress(7, wip=False), "POST", "/a/changes/7/ready", {}),
+    (lambda g: g.abandon(7), "POST", "/a/changes/7/abandon", {}),
+    (lambda g: g.restore(7), "POST", "/a/changes/7/restore", {}),
+    (lambda g: g.set_commit_message(7, "new"), "PUT", "/a/changes/7/message", {"message": "new"}),
+    (lambda g: g.add_reviewer(7, "jo", state="CC"),
+     "POST", "/a/changes/7/reviewers", {"reviewer": "jo", "state": "CC"}),
+    (lambda g: g.remove_reviewer(7, "a.b@example.com"),
+     "DELETE", "/a/changes/7/reviewers/a.b@example.com", None),  # "@" may stand in a path
+    (lambda g: g.add_to_attention_set(7, "jo", reason="gmine"),
+     "POST", "/a/changes/7/attention", {"user": "jo", "reason": "gmine"}),
+    (lambda g: g.remove_from_attention_set(7, "self", reason="gmine"),
+     "POST", "/a/changes/7/attention/self/delete", {"reason": "gmine"}),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("call", "method", "path", "body"), CHANGE_CALLS)
+def test_a_change_call_is_one_request_of_the_documented_shape(
+    call: Callable[[GerritClient], Awaitable[object]], method: str, path: str, body: object
+) -> None:
+    """Verb, path, query and body as the REST API documents them."""
+    seen: list[tuple[str, str, Any]] = []
+    _with_client(_serve(lambda r: [[], []] if len(r.query.getall("q", [])) > 1 else {}, seen), call)
+    assert seen == [(method, path, body)]
+
+
+def test_a_query_pages_past_the_server_limit() -> None:
+    """_more_changes on the last row: the rest comes with start=, and the flag goes."""
+    seen: list[tuple[str, str, Any]] = []
+
+    def page(request: web.Request) -> list[Mapping[str, Any]]:
+        start = int(request.query.get("start", 0))
+        return (
+            [{"_number": 1}, {"_number": 2, "_more_changes": True}]
+            if not start
+            else [{"_number": 3}]
+        )
+
+    rows = _with_client(_serve(page, seen), lambda g: g.query("is:open"))
+    assert rows == [{"_number": 1}, {"_number": 2}, {"_number": 3}]
+    assert [path for _, path, _ in seen] == [
+        "/a/changes/?q=is:open",
+        "/a/changes/?q=is:open&start=2",
+    ]
+
+
+def test_no_queries_no_request_and_no_flag_no_mergeable() -> None:
+    """query_each([]) answers [] itself; a mergeable answer without the flag is False."""
+    seen: list[tuple[str, str, Any]] = []
+    assert _with_client(_serve({}, seen), lambda g: g.query_each([])) == []
+    assert seen == []
+    assert _with_client(_serve({}, seen), lambda g: g.mergeable(7)) is False

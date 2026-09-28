@@ -61,6 +61,7 @@ from cwz.credentials import (
 ReturnT = TypeVar("ReturnT")
 # query parameters: pairs repeat a key (q=a&q=b), a Mapping can't; None values are dropped
 Params = Mapping[str, None | str | int] | Sequence[tuple[str, None | str | int]]
+Revision = int | str  # a patchset number, a commit, or "current"
 
 DEFAULT_GERRIT_URL = "https://review.lan.tribe29.com"
 DEFAULT_BRANCH = "master"
@@ -520,7 +521,7 @@ class GerritClient:
         return urljoin(self._base, request)
 
     @staticmethod
-    def _query(params: None | Params) -> Sequence[tuple[str, str]]:
+    def _query_pairs(params: None | Params) -> Sequence[tuple[str, str]]:
         """@params as the (key, value) pairs aiohttp encodes, None values dropped: a
         sequence of pairs, unlike a Mapping, can repeat a key (several q=)."""
         pairs = params.items() if isinstance(params, Mapping) else params or ()
@@ -529,7 +530,7 @@ class GerritClient:
     async def get[T](self, request: str, params: None | Params = None) -> T:
         assert self._session
         # fixme(frans): check for Authentication required
-        query = self._query(params)
+        query = self._query_pairs(params)
         log().debug("GET %s %s", request, query)
         async with self._session.get(
             self._url(request), params=query, raise_for_status=True
@@ -544,7 +545,7 @@ class GerritClient:
     ) -> T:
         assert self._session
         # fixme(frans): check for Authentication required
-        query = self._query(params)
+        query = self._query_pairs(params)
         log().debug("POST %s %s", request, query)
         async with self._session.post(
             self._url(request), params=query, json=body or {}, raise_for_status=True
@@ -566,6 +567,183 @@ class GerritClient:
         log().debug("DELETE %s", request)
         async with self._session.delete(self._url(request), raise_for_status=True):
             pass
+
+    # --- changes, comments, drafts, reviews: one call per REST endpoint, answering with
+    # --- Gerrit's JSON as it comes (ChangeInfo, CommentInfo, ... - see the REST API
+    # --- documentation), for tools that keep the rows as they are. fetch_changes() is the
+    # --- same query as GerritChange models. A revision is always the keyword `revision`:
+    # --- a patchset number, a commit or "current" (the default).
+    async def query(
+        self, query: str, *, options: Sequence[str] = (), limit: None | int = None
+    ) -> Sequence[Mapping[str, Any]]:
+        """The ChangeInfo rows of @query, with the ChangeInfo @options (o=): all of them
+        (paging past the server's query limit), or the first @limit."""
+        return (await self.query_each([query], options=options, limit=limit))[0]
+
+    async def query_each(
+        self, queries: Sequence[str], *, options: Sequence[str] = (), limit: None | int = None
+    ) -> Sequence[Sequence[Mapping[str, Any]]]:
+        """One ChangeInfo list per query of @queries, in one request (repeated q=). A list
+        the server cut off (`_more_changes` on its last row) is completed with a request
+        of its own per further page, so every list is whole (or @limit long)."""
+        if not queries:
+            return []
+        answer = await self._change_page(queries, options, limit, start=0)
+        pages = [list(rows) for rows in ([answer] if len(queries) == 1 else answer)]
+        for query, rows in zip(queries, pages, strict=True):
+            while rows and rows[-1].get("_more_changes") and (limit is None or len(rows) < limit):
+                rows[-1] = {k: v for k, v in rows[-1].items() if k != "_more_changes"}
+                more = limit - len(rows) if limit is not None else None
+                rows.extend(await self._change_page([query], options, more, start=len(rows)))
+        return pages
+
+    async def _change_page(
+        self, queries: Sequence[str], options: Sequence[str], limit: None | int, *, start: int
+    ) -> Any:  # noqa: ANN401 - one list, or one per query
+        params: list[tuple[str, None | str | int]] = [("q", q) for q in queries]
+        params += [("o", o) for o in options] + [("n", limit), ("start", start or None)]
+        return await self.get("a/changes/", params)
+
+    async def project_access(self, project: str) -> Mapping[str, Any]:
+        """@project's access rights (ProjectAccessInfo)."""
+        return await self.get(f"a/projects/{quote(project, safe='')}/access")
+
+    async def suggest_reviewers(
+        self, number: int, text: str, *, limit: int = 10
+    ) -> Sequence[Mapping[str, Any]]:
+        """Accounts and groups matching @text that could review change @number."""
+        return await self.get(f"a/changes/{number}/suggest_reviewers", [("q", text), ("n", limit)])
+
+    async def accounts(
+        self, query: str, *, limit: int = 10, options: Sequence[str] = ()
+    ) -> Sequence[Mapping[str, Any]]:
+        """Accounts matching @query (AccountInfo, e.g. with o=DETAILS)."""
+        return await self.get(
+            "a/accounts/", [("q", query), ("n", limit), *(("o", o) for o in options)]
+        )
+
+    async def comments(self, number: int) -> Mapping[str, Sequence[Mapping[str, Any]]]:
+        """The published comments of change @number, all patchsets, by file."""
+        return await self.get(f"a/changes/{number}/comments")
+
+    async def drafts(self, number: int) -> Mapping[str, Sequence[Mapping[str, Any]]]:
+        """My unpublished comments on change @number, all patchsets, by file."""
+        return await self.get(f"a/changes/{number}/drafts")
+
+    async def save_draft(
+        self,
+        number: int,
+        draft: Mapping[str, Any],
+        *,
+        revision: Revision = "current",
+        draft_id: str = "",
+    ) -> Mapping[str, Any]:
+        """Creates @draft (a CommentInput) on @revision, or updates the one @draft_id."""
+        path = f"a/changes/{number}/revisions/{revision}/drafts"
+        return await self.put(f"{path}/{quote(draft_id, safe='')}" if draft_id else path, draft)
+
+    async def delete_draft(
+        self, number: int, draft_id: str, *, revision: Revision = "current"
+    ) -> None:
+        await self.delete(
+            f"a/changes/{number}/revisions/{revision}/drafts/{quote(draft_id, safe='')}"
+        )
+
+    async def review(
+        self, number: int, review: Mapping[str, Any], *, revision: Revision = "current"
+    ) -> Mapping[str, Any]:
+        """Posts @review (a ReviewInput: message, labels, comments, drafts=...)."""
+        return await self.post(f"a/changes/{number}/revisions/{revision}/review", body=review)
+
+    async def revision(
+        self, number: int, *, revision: Revision = "current", options: Sequence[str] = ()
+    ) -> Mapping[str, Any]:
+        """RevisionInfo of @revision, with the change @options (e.g. DOWNLOAD_COMMANDS)."""
+        return await self.get(
+            f"a/changes/{number}/revisions/{revision}", [("o", o) for o in options]
+        )
+
+    async def mergeable(self, number: int, *, revision: Revision = "current") -> bool:
+        """Whether @revision merges without conflicts (one request per change: the
+        query endpoint can't answer it). An answer without the flag counts as not
+        mergeable: a tool may offer Submit on it."""
+        answer: Mapping[str, Any] = await self.get(
+            f"a/changes/{number}/revisions/{revision}/mergeable"
+        )
+        return bool(answer.get("mergeable", False))
+
+    async def files(
+        self, number: int, *, revision: Revision = "current", base: None | int = None
+    ) -> Mapping[str, Mapping[str, Any]]:
+        """FileInfo per path of @revision, against its parent or patchset @base."""
+        return await self.get(f"a/changes/{number}/revisions/{revision}/files", [("base", base)])
+
+    async def reviewed_files(self, number: int, *, revision: Revision = "current") -> Sequence[str]:
+        """The paths of @revision I marked reviewed."""
+        # a bare flag: aiohttp would send params as "reviewed=", Gerrit wants "reviewed"
+        return await self.get(f"a/changes/{number}/revisions/{revision}/files/?reviewed")
+
+    async def set_reviewed(
+        self, number: int, path: str, *, reviewed: bool, revision: Revision = "current"
+    ) -> None:
+        request = f"a/changes/{number}/revisions/{revision}/files/{quote(path, safe='')}/reviewed"
+        if reviewed:
+            await self.put(request)
+        else:
+            await self.delete(request)
+
+    async def file_diff(
+        self, number: int, path: str, *, revision: Revision = "current", base: None | int = None
+    ) -> Mapping[str, Any]:
+        """DiffInfo of @path in @revision, whole file (context=ALL), against its parent or
+        patchset @base."""
+        return await self.get(
+            f"a/changes/{number}/revisions/{revision}/files/{quote(path, safe='')}/diff",
+            [("context", "ALL"), ("base", base)],
+        )
+
+    async def submit(self, number: int) -> Mapping[str, Any]:
+        return await self.post(f"a/changes/{number}/submit")
+
+    async def rebase(self, number: int, *, base: None | str = None) -> Mapping[str, Any]:
+        """Rebases change @number onto its parent change's patchset, or with @base onto
+        that commit ("" for the branch head)."""
+        return await self.post(
+            f"a/changes/{number}/rebase", body={} if base is None else {"base": base}
+        )
+
+    async def set_work_in_progress(self, number: int, *, wip: bool) -> None:
+        await self.post(f"a/changes/{number}/{'wip' if wip else 'ready'}")
+
+    async def abandon(self, number: int) -> Mapping[str, Any]:
+        return await self.post(f"a/changes/{number}/abandon")
+
+    async def restore(self, number: int) -> Mapping[str, Any]:
+        return await self.post(f"a/changes/{number}/restore")
+
+    async def set_commit_message(self, number: int, message: str) -> None:
+        """A new patchset with @message; the change's current revision stays the base."""
+        await self.put(f"a/changes/{number}/message", {"message": message})
+
+    async def add_reviewer(
+        self, number: int, reviewer: str, *, state: Literal["REVIEWER", "CC"] = "REVIEWER"
+    ) -> Mapping[str, Any]:
+        """Adds @reviewer (account or group) as REVIEWER or CC."""
+        return await self.post(
+            f"a/changes/{number}/reviewers", body={"reviewer": reviewer, "state": state}
+        )
+
+    async def remove_reviewer(self, number: int, account: str) -> None:
+        await self.delete(f"a/changes/{number}/reviewers/{quote(account, safe='')}")
+
+    async def add_to_attention_set(self, number: int, user: str, *, reason: str) -> None:
+        await self.post(f"a/changes/{number}/attention", body={"user": user, "reason": reason})
+
+    async def remove_from_attention_set(self, number: int, user: str, *, reason: str) -> None:
+        await self.post(
+            f"a/changes/{number}/attention/{quote(user, safe='')}/delete",
+            body={"reason": reason},
+        )
 
     async def code_owners(  # noqa: PLR0913 - keyword-only scope arguments
         self,

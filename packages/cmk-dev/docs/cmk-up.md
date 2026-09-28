@@ -569,6 +569,8 @@ postinst byte-compiles the whole tree in one process - minutes, not a hang.
 | Esc | between phases: closes the pause dialog to look around; Enter still continues |
 | Ctrl-Q | leave, undo first (at an earlier pause or mid-run: abort at the next step, then undo) |
 | Ctrl-K | leave, keep everything |
+| Ctrl-Z | suspend cmk-up to the shell (`fg` brings it back), also in the sudo password dialog |
+| Ctrl-C, Ctrl-Q in the sudo password dialog | leave at once: the run stops there and undoes what it created, without asking for root again |
 | k | toggle keep at the end |
 | d | toggle debug lines |
 | / | filter the log; Esc clears |
@@ -581,8 +583,8 @@ postinst byte-compiles the whole tree in one process - minutes, not a hang.
 With the Log or Report tab in front, the capitals only say so. With
 `--no-pause` the app leaves by itself when the run ends.
 
-**sudo.** A dialog asks once ("used once for sudo -v, then kept alive; never
-written anywhere", three tries, Escape counts as a wrong try). The password is
+**sudo.** A dialog asks once ("sudo password (for sites/versions/deploy)",
+"(needed only once, then kept alive)"; three tries, Escape counts as a wrong try). The password is
 used for `sudo -S -p '' -v` only and refreshed every 240 s; commands run with
 `sudo -n`. It is asked for before every privileged step, on cmk-up's own
 screen, so no child process ever prompts behind the UI. In plain mode sudo

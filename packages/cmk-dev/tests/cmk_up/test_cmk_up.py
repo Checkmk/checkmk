@@ -5,7 +5,10 @@
 
 """Tests for cwz.cmk_up."""
 
+import asyncio
+
 import pytest
+from textual.app import App
 
 from cwz import cmk_up
 
@@ -32,3 +35,23 @@ def test_version_prints_and_quits(capsys: pytest.CaptureFixture[str]) -> None:
         cmk_up.parse_args(["--version"])
     assert exit_info.value.code == 0
     assert capsys.readouterr().out.startswith(f"cmk-up (cmk-werk-zeug) {cmk_up.package_version()}")
+
+
+@pytest.mark.parametrize(("key", "expected"), [("ctrl+c", [None]), ("ctrl+shift+c", [])])
+def test_password_dialog_quits_on_ctrl_c_only(key: str, expected: list[str | None]) -> None:
+    """Ctrl-C leaves; Ctrl+Shift+C is the terminal's copy and must not."""
+
+    class Host(App[None]):
+        BINDINGS = cmk_up.CmkUpApp.BINDINGS
+
+    async def scenario() -> list[str | None]:
+        answers: list[str | None] = []
+        app = Host()
+        async with app.run_test() as pilot:
+            app.push_screen(cmk_up.PasswordScreen(0), callback=answers.append)
+            await pilot.pause()
+            await pilot.press(key)
+            await pilot.pause()
+        return answers
+
+    assert asyncio.run(scenario()) == expected

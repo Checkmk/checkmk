@@ -7150,7 +7150,7 @@ class TextualUI(UI):
         self.pending: deque[tuple[str, tuple[Any, ...]]] = deque()
         self.status_text = "starting"
         self._resume = threading.Event()
-        self._password: queue.Queue[str] = queue.Queue()
+        self._password: queue.Queue[str | None] = queue.Queue()  # None: the user aborted
         self._abort = False
 
     def call(self, func: Callable[..., object], *args: object, **kwargs: object) -> None:
@@ -7193,10 +7193,14 @@ class TextualUI(UI):
 
     @override
     def sudo_password(self, attempt: int) -> str | None:
+        if self._abort:  # e.g. the undo after an abort at the dialog: do not ask again
+            raise KeyboardInterrupt
         self.call(self.app.ask_password, attempt)
-        return self._password.get()
+        if (password := self._password.get()) is None:
+            raise KeyboardInterrupt
+        return password
 
-    def deliver_password(self, password: str) -> None:
+    def deliver_password(self, password: str | None) -> None:
         self._password.put(password)
 
     @override
@@ -7229,15 +7233,23 @@ class TextualUI(UI):
         return self._abort
 
 
-class PasswordScreen(ModalScreen[str]):
-    """One masked field; Enter submits, Escape submits nothing (counts as a wrong try)."""
+class PasswordScreen(ModalScreen[str | None]):
+    """One masked field; Enter submits, Escape submits nothing (counts as a wrong try).
+
+    Ctrl-C and Ctrl-Q leave cmk-up (None), Ctrl-Z suspends it: the field would
+    otherwise take Ctrl-C as copy, and the app's keys do not reach a modal screen.
+    """
 
     DEFAULT_CSS = """
     PasswordScreen { align: center middle; }
     #dialog { width: 60; height: auto; border: thick $accent; background: $surface; padding: 1 2; }
     #dialog Label { margin-bottom: 1; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel", show=False)]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "cancel", "Cancel", show=False),
+        Binding("ctrl+c,ctrl+q", "abort", "Quit", show=False, priority=True),
+        Binding("ctrl+z", "app.suspend_process", "Suspend", show=False, priority=True),
+    ]
 
     def __init__(self, attempt: int) -> None:
         """`attempt` counts from 0, so the dialog can say the last try was wrong."""
@@ -7247,9 +7259,10 @@ class PasswordScreen(ModalScreen[str]):
     def compose(self) -> ComposeResult:
         again = " (try again)" if self.attempt else ""
         with Vertical(id="dialog"):
-            yield Label(f"root access needed - your sudo password{again}")
+            yield Label(f"sudo password (for sites/versions/deploy){again}")
             yield Input(password=True, placeholder="password", id="password")
-            yield Label("used once for sudo -v, then kept alive; never written anywhere")
+            yield Label("(needed only once, then kept alive)")
+        yield Label(Text("Ctrl-C / Ctrl-Q: quit   Ctrl-Z: suspend", style="dim"))
 
     def on_mount(self) -> None:
         self.query_one(Input).focus()
@@ -7260,6 +7273,9 @@ class PasswordScreen(ModalScreen[str]):
 
     def action_cancel(self) -> None:
         self.dismiss("")
+
+    def action_abort(self) -> None:
+        self.dismiss(None)
 
 
 class PauseScreen(ModalScreen[bool]):
@@ -7443,6 +7459,7 @@ class CmkUpApp(App[None]):
         Binding("space", "next_step_space", "Next step", priority=True, show=False),
         Binding("ctrl+q", "quit_undo", "Quit + undo"),
         Binding("ctrl+k", "quit_keep", "Quit, keep"),
+        Binding("ctrl+z", "suspend_process", "Suspend", show=False, priority=True),
         Binding("k", "toggle_keep", "Keep"),
         Binding("d", "toggle_debug", "Debug"),
         Binding("slash", "filter", "Filter"),
@@ -7871,7 +7888,11 @@ class CmkUpApp(App[None]):
 
     def _cu_password_answered(self, password: str | None) -> None:
         self._cu_wait_ends()
-        self.ui.deliver_password(password or "")  # dismissed without a value: a wrong try
+        if password is None:  # Ctrl-C / Ctrl-Q: leave now, the worker raises at the dialog
+            self.opts.keep = False
+            self._cu_leaving = True
+            self.ui.request_abort()
+        self.ui.deliver_password(password)  # "" (Escape) counts as a wrong try
 
     # -- site windows --------------------------------------------------------
 

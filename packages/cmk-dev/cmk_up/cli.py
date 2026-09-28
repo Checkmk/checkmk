@@ -518,6 +518,7 @@ class Sudo:
         self.primed = False
         self.askpass = False  # primed through SUDO_ASKPASS: every call may ask the helper
         self._stop = threading.Event()
+        self._keeper: threading.Thread | None = None
 
     def prime(self, log: Log) -> None:
         """Root for what comes next, asked for here rather than inside a child.
@@ -529,6 +530,8 @@ class Sudo:
             raise CmkUpError("--no-privileged: this step needs root - it should have been skipped")
         if self.primed:
             self._refresh(log)
+            if self._keeper is not None:  # stopped by an earlier run or --rm: back on
+                self._keep_alive()
             return
         if self._prime_detached(log):
             return
@@ -544,12 +547,12 @@ class Sudo:
                 self.primed = True
                 # asked once, at the start: without this the timestamp expires
                 # mid-run and a child asks again behind whatever is on screen
-                threading.Thread(target=self._keepalive, daemon=True).start()
+                self._keep_alive()
                 return
             if self._validate(password):
                 self.password = password
                 self.primed = True
-                threading.Thread(target=self._keepalive, daemon=True).start()
+                self._keep_alive()
                 return
             log.warning("sudo did not accept the password")
         raise CmkUpError("sudo: no valid password after 3 attempts")
@@ -565,7 +568,7 @@ class Sudo:
                 raise CmkUpError("sudo: the SUDO_ASKPASS helper did not produce a valid password")
             self.askpass = self.primed = True
             log.debug("sudo primed through SUDO_ASKPASS")
-            threading.Thread(target=self._keepalive, daemon=True).start()
+            self._keep_alive()
             return True
         if sys.stdin.isatty() or not isinstance(log.ui, PlainUI):
             return False
@@ -602,8 +605,17 @@ class Sudo:
         )
         return proc.returncode == 0
 
-    def _keepalive(self) -> None:
-        while not self._stop.wait(self.KEEPALIVE):
+    def _keep_alive(self) -> None:
+        """Start the keep-alive unless it runs; each start gets its own stop event,
+        so one that is still winding down from stop() cannot be revived by it."""
+        if self._keeper is not None and self._keeper.is_alive() and not self._stop.is_set():
+            return
+        self._stop = threading.Event()
+        self._keeper = threading.Thread(target=self._keepalive, args=(self._stop,), daemon=True)
+        self._keeper.start()
+
+    def _keepalive(self, stop: threading.Event) -> None:
+        while not stop.wait(self.KEEPALIVE):
             if self.password:
                 self._validate(self.password)
             else:  # primed on the terminal: refresh it, never prompt
@@ -7513,7 +7525,6 @@ class CmkUpApp(App[None]):
         self._cu_pump()  # whatever the worker queued on its way out
         self.exit_code = code
         self._cu_finished = True
-        self.run_log.sudo.stop()
         if self._cu_leaving or not self.opts.pause:
             self._cu_teardown()
             self.exit(return_code=code)
@@ -7969,6 +7980,7 @@ class CmkUpApp(App[None]):
 
         def work() -> None:
             try:
+                self.run_log.sudo.prime(self.run_log)
                 self.run_log.run(
                     cmd,
                     "site",
@@ -8023,6 +8035,7 @@ class CmkUpApp(App[None]):
 
         def work() -> None:
             try:
+                self.run_log.sudo.prime(self.run_log)
                 ready = deploy_ready(window.site) or self._cu_deploy_setup(window, sink)
             except (CmkUpError, KeyboardInterrupt) as exc:
                 sink("error", f"! {exc}")
@@ -8090,12 +8103,17 @@ class CmkUpApp(App[None]):
                 self.query_one(f"#chk-{site}-{name}", Checkbox).disabled = running
 
     def _cu_teardown(self) -> None:
-        """Nothing outlives the app: every tail, every watcher."""
+        """Nothing outlives the app: every tail, every watcher, the sudo keep-alive.
+
+        The run stops the keep-alive when it ends; a site window's button or
+        deploy on the finished screen primes, which refreshes and restarts it.
+        """
         for window in self._cu_sites.values():
             if window.watcher is not None:
                 window.watcher.stop()
             if window.tail is not None:
                 window.tail.stop()
+        self.run_log.sudo.stop()
 
     def on_unmount(self) -> None:
         self._cu_teardown()

@@ -4386,13 +4386,16 @@ class SiteRunner:
             return "skipped"
         # rules carry no stable id and their number per host varies, so replace
         # rather than patch - a PUT-based merge would leave orphans behind
-        for rule_id in existing:
+        self._delete_markers(ruleset, prefix, existing)
+        return "updated"
+
+    def _delete_markers(self, ruleset: str, prefix: str, rule_ids: list[str]) -> None:
+        for rule_id in rule_ids:
             resp = self.api.request("DELETE", f"/objects/rule/{rule_id}", headers={"If-Match": "*"})
             self.api.expect(resp, f"delete rule {rule_id}", 200, 204)
         cached = self._marker_cache.get(ruleset, {})
         for marker in [m for m in cached if m == prefix or m.startswith(prefix + ":")]:
             del cached[marker]
-        return "updated"
 
     def _ensure_rules(
         self, ruleset: str, host: Host, kind: str, entries: list[tuple[str, Any]]
@@ -4424,6 +4427,26 @@ class SiteRunner:
                 shared.setdefault((ruleset, host.folder), []).append(host)
             else:
                 individual.append(host)
+        # ... but only when no agent host in its reach needs another datasource:
+        # the rule sits first in the folder and datasource_programs takes the first match
+        mixed = {
+            (ruleset, folder)
+            for ruleset, folder in shared
+            if ruleset == "datasource_programs"
+            and any(
+                not host.is_snmp
+                and _folder_ruleset(host) != ruleset
+                and f"{host.folder.rstrip('/')}/".startswith(f"{folder.rstrip('/')}/")
+                for host in self.spec.real_hosts
+            )
+        }
+        for ruleset, folder in mixed:
+            # one left by an earlier run is outdated, not a conflict: it would shadow the host rules
+            marker = f"cmk-up:folder:{folder}:{ruleset}"
+            if stale := self.rules_by_marker(ruleset).get(marker, []):
+                self._delete_markers(ruleset, marker, list(stale))
+                self.record("rule", f"{ruleset}:{folder}", "updated", "stale folder rule deleted")
+            individual.extend(shared.pop((ruleset, folder)))
         for (ruleset, folder), hosts in shared.items():
             self._folder_rule(ruleset, folder, len(hosts))
         for idx, host in enumerate(individual, 1):

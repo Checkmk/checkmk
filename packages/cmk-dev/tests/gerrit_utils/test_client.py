@@ -9,7 +9,7 @@ from typing import cast, override
 
 import pytest
 
-from cwz.gerrit_utils.client import CodeOwnersClient, GerritClient
+from cwz.gerrit_utils.client import CodeOwnersClient, GerritClient, Params
 
 _COMPONENT_INFO = 'type = "Component"\ndescription = "some component"\nmembers_required = false\n'
 
@@ -33,7 +33,7 @@ class _InMemoryRepoGerritClient(GerritClient):
         return [f"/{path}" for path in self._files]
 
     @override
-    async def get[T](self, request: str, params: None | Mapping[str, None | str | int] = None) -> T:
+    async def get[T](self, request: str, params: None | Params = None) -> T:
         assert request.endswith("/code_owners.config_files/")
         return cast("T", [f"/{path}" for path in self._files if path.endswith("OWNERS")])
 

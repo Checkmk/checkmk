@@ -7,6 +7,7 @@
 import json
 import shutil
 import subprocess
+from collections.abc import Sequence
 
 import pytest
 
@@ -65,7 +66,10 @@ from cwz.cmk_components import main
 )
 @pytest.mark.parametrize("mode", ["", "--mode=rich", "--mode=json"])
 def test_main(
-    capsys: int, sub_command: str, entities_variations: tuple[list[str], int], mode: str
+    capsys: pytest.CaptureFixture[str],
+    sub_command: str,
+    entities_variations: Sequence[tuple[list[str], int]],
+    mode: str,
 ) -> None:
     """Checks for call-ability of main() with various commands and modes. Doesn't check output correctness."""
     assert entities_variations, "entities_variations must not be empty"
@@ -104,6 +108,7 @@ def test_no_broken_pipe_when_output_truncated() -> None:
     assert proc.stdout is not None
     proc.stdout.close()
     proc.wait()
+    assert proc.stderr is not None
     stderr = proc.stderr.read().decode()
     assert "BrokenPipeError" not in stderr
     assert "Traceback" not in stderr

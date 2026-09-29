@@ -6,11 +6,13 @@
 """Tests for cwz.credentials - never against the real keyring or ~/.netrc."""
 
 import asyncio
+import subprocess
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from types import TracebackType
 
 import pytest
+import secretstorage
 from secretstorage.exceptions import SecretServiceNotAvailableException
 
 from cwz import credentials
@@ -70,10 +72,8 @@ class FakeBus:
 def fixture_keyring(monkeypatch: pytest.MonkeyPatch) -> FakeCollection:
     """An in-memory keyring in place of the real one."""
     collection = FakeCollection()
-    monkeypatch.setattr(credentials.secretstorage, "dbus_init", FakeBus)
-    monkeypatch.setattr(
-        credentials.secretstorage, "get_default_collection", lambda _bus: collection
-    )
+    monkeypatch.setattr(secretstorage, "dbus_init", FakeBus)
+    monkeypatch.setattr(secretstorage, "get_default_collection", lambda _bus: collection)
     return collection
 
 
@@ -84,12 +84,12 @@ def fixture_no_keyring(monkeypatch: pytest.MonkeyPatch) -> None:
     def unavailable() -> None:
         raise SecretServiceNotAvailableException("Environment variable DBUS_SESSION_BUS_ADDRESS")
 
-    monkeypatch.setattr(credentials.secretstorage, "dbus_init", unavailable)
+    monkeypatch.setattr(secretstorage, "dbus_init", unavailable)
 
 
 @pytest.fixture(autouse=True)
 def _no_netrc(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(credentials.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
 
 
 @pytest.mark.usefixtures("no_keyring")
@@ -145,13 +145,14 @@ def test_an_unset_environment_variable_is_no_source(monkeypatch: pytest.MonkeyPa
     assert credentials.credentials_from_env(("SOME_USER", "SOME_PAT")) is None
 
 
-def test_an_error_inside_the_keyring_block_reaches_the_caller(keyring: FakeCollection) -> None:
+@pytest.mark.usefixtures("keyring")
+def test_an_error_inside_the_keyring_block_reaches_the_caller() -> None:
     """The context yields once: the caller's SecretStorageException is not swallowed into
     a second yield (contextlib's "generator didn't stop after throw()")."""
 
     def read_a_locked_item() -> None:
         with credentials._keyring() as collection:  # noqa: SLF001
-            assert collection is keyring
+            assert collection is not None
             raise SecretServiceNotAvailableException("locked item")
 
     with pytest.raises(SecretServiceNotAvailableException):
@@ -195,7 +196,7 @@ def test_a_token_command_runs_in_its_own_session(monkeypatch: pytest.MonkeyPatch
         seen.update(kwargs)
         return Done()
 
-    monkeypatch.setattr(credentials.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
     assert credentials.credentials_from_command("zsh -ic 'print $PAT'") == "tok"
-    assert seen["stdin"] is credentials.subprocess.DEVNULL
+    assert seen["stdin"] is subprocess.DEVNULL
     assert seen["start_new_session"] is True

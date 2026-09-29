@@ -21,9 +21,10 @@ import tempfile  # noqa: E402
 os.environ["GMINE_CONFIG"] = os.path.join(tempfile.mkdtemp(prefix="gmine-test-cfg-"), "gmine.toml")
 
 import pytest  # noqa: E402
+from rich.text import Text  # noqa: E402
 
 import cwz.gmine  # noqa: E402
-from cwz.gerrit_utils.client import CodeOwner  # noqa: E402
+from cwz.gerrit_utils.client import CodeOwner, GerritClient  # noqa: E402
 from cwz.gmine import (  # noqa: E402
     absences,
     app,
@@ -136,7 +137,7 @@ def _as_coro(fake):
     return call
 
 
-class _PathGerrit(gm.GerritClient):
+class _PathGerrit(GerritClient):
     """A GerritClient whose requests go to path fakes instead of the network: get(path),
     post(path, body), put(path, body), delete(path), with the path as the REST API spells
     it after /a/ (query included), so a test asserts on the endpoint a typed call used."""
@@ -1746,7 +1747,7 @@ def _title_of(target: int, ps: int):
     scr.change = {"subject": "x"}
     scr.files = ["/COMMIT_MSG", "a.py"]
     scr.reviewed = set()
-    got = {}
+    got: dict[str, Text] = {}
     scr.query_one = lambda *a, **k: type(
         "S", (), {"update": lambda _s, t: got.setdefault("t", t)}
     )()

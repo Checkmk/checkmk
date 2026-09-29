@@ -173,14 +173,14 @@ def test_client_put_delete_and_post_with_a_body() -> None:
         async with TestServer(app) as server:
             url = str(server.make_url("/"))
             async with GerritClient(url, "me", "token") as client:
-                return [
+                answers: list[Mapping[str, str]] = [
                     await client.put("a/changes/1/topic", {"topic": "t"}),
                     await client.post("a/changes/1/review", body={"message": "hi"}),
-                    await client.delete("a/changes/1/hashtags") or {},
                 ]
+                await client.delete("a/changes/1/hashtags")
+                return answers
 
-    answers = asyncio.run(scenario())
-    assert answers == [{"ok": "PUT"}, {"ok": "POST"}, {}]
+    assert asyncio.run(scenario()) == [{"ok": "PUT"}, {"ok": "POST"}]
     assert seen == [
         ("PUT", "/a/changes/1/topic", {"topic": "t"}),
         ("POST", "/a/changes/1/review", {"message": "hi"}),

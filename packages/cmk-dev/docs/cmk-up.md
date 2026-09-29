@@ -185,6 +185,10 @@ sites:
 #                                              # policy: random|cycle
 #       h2: {agent_dump: linux-ps}           # a bare name is looked up in zeug_cmk
 #       h3: {snmp_walk: printer-brother-nc340h}       # tags the host snmp / no-agent
+#       h6:                                  # a multi-line string is the content itself
+#         agent_dump: |                      # (snmp_walk too; !!binary for non-UTF-8)
+#           <<<check_mk>>>
+#           Version: 2.4.0
 #       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
 #       h5: {services: [{name: Old, state: WARN, cached: 300}]}
 #       c1: {nodes: [h1, h2]}                # a cluster; services via rule clustered_services
@@ -254,6 +258,12 @@ activation, discovery and the BI state poll.
 | `transport` | `inline`, `dump` or `custom_check`, per host |
 | `register_agent` | install the machine's agent from the site if missing and register it through cmk-dev-site's `register_host_with_agent`; needs sudo |
 | `shadow` | a CMC shadow host: no REST host, no checks, states pushed |
+
+`agent_dump` and `snmp_walk` take a bare name (a glob in zeug_cmk), a path
+(anything with a slash), or the content itself: a multi-line string (`|`)
+holds the text exactly as the file would, `!!binary` (base64) the raw bytes of
+one that is not valid UTF-8. Either way the data is staged into the site with
+sudo.
 
 `services`, `agent_dump` and `snmp_walk` exclude each other. A site without
 `hosts:` gets one host named after the site on 127.0.0.1 with

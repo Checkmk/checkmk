@@ -198,3 +198,18 @@ def test_frame_tooltip_only_on_its_title_row(monkeypatch: pytest.MonkeyPatch) ->
             return on_title, frame.tooltip is not None
 
     assert asyncio.run(scenario()) == (True, False)
+
+
+def test_resolve_takes_a_name_a_path_or_the_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dump or walk is looked up, read from a path, or written out in the playbook."""
+    monkeypatch.setattr(cmk_up, "zeug_root", lambda _base: None)
+    (tmp_path / "linux-ps").write_text("<<<ps>>>\n")
+    resolve = cmk_up._resolve  # noqa: SLF001
+    assert resolve("linux-ps", tmp_path, "agent_dump") == tmp_path / "linux-ps"
+    assert resolve("./linux-ps", tmp_path, "agent_dump") == tmp_path / "linux-ps"
+    assert resolve("<<<uptime>>>\n42 7\n", tmp_path, "agent_dump") == b"<<<uptime>>>\n42 7\n"
+    assert resolve(b"\xff\x00", tmp_path, "snmp_walk") == b"\xff\x00"
+    with pytest.raises(cmk_up.PlaybookError, match="file not found"):
+        resolve("./missing", tmp_path, "agent_dump")

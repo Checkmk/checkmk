@@ -1299,8 +1299,8 @@ class Host:
     transport: str
     attributes: dict[str, Any] = field(default_factory=dict)
     services: list[Service] = field(default_factory=list)
-    agent_dump: Path | None = None
-    snmp_walk: Path | None = None
+    agent_dump: Path | bytes | None = None  # bytes: the content, written in the playbook
+    snmp_walk: Path | bytes | None = None
     register_agent: bool = False  # the machine's own agent, registered via cmk-agent-ctl
     shadow: bool = False  # a CMC shadow host (shadow_hosts config): no REST host, no checks
     nodes: list[str] = field(default_factory=list)  # a cluster: services come from the nodes
@@ -1732,11 +1732,18 @@ def _readable(path: Path, what: str) -> None:
         return  # missing, or broken in some other way - the caller reports that
 
 
-def _resolve(value: object, base: Path, what: str, subdir: str = "") -> Path | None:
-    """A path is a path; a bare name is looked up the way `use-dump` looks one up."""
+def _resolve(value: object, base: Path, what: str, subdir: str = "") -> Path | bytes | None:
+    """A path is a path; a bare name is looked up the way `use-dump` looks one up.
+
+    A multi-line string is the content itself, `!!binary` the same as raw bytes.
+    """
     if not value:
         return None
+    if isinstance(value, bytes):
+        return value
     raw = str(value)
+    if "\n" in raw:
+        return raw.encode("utf-8")
     if "/" not in raw:
         return _discover(raw, base, what, subdir)
     path = Path(raw).expanduser()  # ~ is how a dump collection is usually named
@@ -4081,6 +4088,11 @@ def _state_label(info: dict[str, Any]) -> object:
     return STATE_NAME.get(info["state"], info["state"])
 
 
+def _dump_bytes(source: Path | bytes) -> bytes:
+    """What a dump or walk file on the site holds: written in the playbook, or read."""
+    return source if isinstance(source, bytes) else source.read_bytes()
+
+
 def _folder_ruleset(host: Host) -> str:
     """The ruleset one rule per folder can serve for this host's data, or "" if none can."""
     if host.is_snmp:
@@ -4715,10 +4727,10 @@ class SiteRunner:
     def stage_files(self) -> None:
         for host in self.spec.real_hosts:
             if host.snmp_walk:
-                self.shell.add(f"{WALK_DIR}/{host.name}", host.snmp_walk.read_bytes())
+                self.shell.add(f"{WALK_DIR}/{host.name}", _dump_bytes(host.snmp_walk))
                 self.record("walk", host.name, "staged")
             elif host.agent_dump:
-                self.shell.add(f"{DUMP_DIR}/{host.name}", host.agent_dump.read_bytes())
+                self.shell.add(f"{DUMP_DIR}/{host.name}", _dump_bytes(host.agent_dump))
                 self.record("dump", host.name, "staged")
             elif host.agent_services and host.transport == "dump":
                 services = host.agent_services
@@ -6489,6 +6501,10 @@ sites:
 #                                              # policy: random|cycle
 #       h2: {agent_dump: linux-ps}           # a bare name is looked up in zeug_cmk
 #       h3: {snmp_walk: printer-brother-nc340h}       # tags the host snmp / no-agent
+#       h6:                                  # a multi-line string is the content itself
+#         agent_dump: |                      # (snmp_walk too; !!binary for non-UTF-8)
+#           <<<check_mk>>>
+#           Version: 2.4.0
 #       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
 #       h5: {services: [{name: Old, state: WARN, cached: 300}]}
 #       c1: {nodes: [h1, h2]}                # a cluster; services via rule clustered_services

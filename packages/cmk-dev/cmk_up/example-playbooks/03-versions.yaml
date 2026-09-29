@@ -30,5 +30,5 @@ sites:
     version: "3.0"
     omd_config: {MCP_TRACE_FORWARD: off}   # on by default, and it is telemetry
 
-  v300-master:
+  v300_master:
     version: master

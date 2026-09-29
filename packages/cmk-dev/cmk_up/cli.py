@@ -412,7 +412,7 @@ class UI(Protocol):
     def stop_status(self) -> None: ...
     def row(self, row: Row) -> None: ...
     def planned(self, items: list[tuple[tuple[str, ...], int]]) -> None: ...
-    def pause(self, stage: str, then: str, *, final: bool = False) -> None: ...
+    def pause(self, stage: str, then: str, *, final: bool = False, keep: bool = False) -> bool: ...
     def sudo_password(self, attempt: int) -> str | None: ...
     def abort_requested(self) -> bool: ...
     def site_up(self, site: str, version: str, url: str, log: Log) -> None: ...
@@ -472,13 +472,22 @@ class PlainUI(UI):
         pass  # the console reports what happened, not what is about to
 
     @override
-    def pause(self, stage: str, then: str, *, final: bool = False) -> None:
+    def pause(self, stage: str, then: str, *, final: bool = False, keep: bool = False) -> bool:
+        """True when the answer asks to keep everything standing (k at the final pause)."""
         if not sys.stdin.isatty():
-            return  # nobody there to press Enter
+            return False  # nobody there to press Enter
         self.stop_status()
         flush_input()
         alert(f"{stage} done - Enter to {then}")
-        input(f"   {stage} done - Enter to {then}, Ctrl-C to abort ")
+        # Ctrl-C ends the run the way Enter at the final pause does, so it is only
+        # worth a mention between phases; k is the one way out that keeps it all
+        choice = (
+            ("" if keep else ", k + Enter to keep everything standing")
+            if final
+            else ", Ctrl-C to abort" + ("" if keep else " (reverts too)")
+        )
+        answer = input(f"   {stage} done - Enter to {then}{choice} ")
+        return final and not keep and answer.strip().lower() == "k"
 
     @override
     def sudo_password(self, attempt: int) -> str | None:
@@ -537,6 +546,7 @@ class Sudo:
         self.password: str | None = None
         self.primed = False
         self.askpass = False  # primed through SUDO_ASKPASS: every call may ask the helper
+        self.silent = False  # primed from a live timestamp or NOPASSWD: nothing was asked
         self._stop = threading.Event()
         self._keeper: threading.Thread | None = None
 
@@ -578,10 +588,10 @@ class Sudo:
         raise CmkUpError("sudo: no valid password after 3 attempts")
 
     def _prime_detached(self, log: Log) -> bool:
-        """No terminal to ask on: SUDO_ASKPASS, or a timestamp/NOPASSWD rule, or a clear no.
+        """Root without asking: SUDO_ASKPASS, or a live timestamp/NOPASSWD rule; else a clear no.
 
         True when primed this way; False when there is a terminal and the usual
-        asking applies.
+        asking applies - only then does anything alert or ask.
         """
         if os.environ.get("SUDO_ASKPASS"):
             if subprocess.run(["sudo", "-A", "-v"], check=False).returncode != 0:
@@ -590,11 +600,13 @@ class Sudo:
             log.debug("sudo primed through SUDO_ASKPASS")
             self._keep_alive()
             return True
+        if subprocess.run(["sudo", "-n", "-v"], capture_output=True, check=False).returncode == 0:
+            self.primed = self.silent = True
+            log.debug("sudo primed from a live timestamp or a NOPASSWD rule - nothing to ask")
+            self._keep_alive()
+            return True
         if sys.stdin.isatty() or not isinstance(log.ui, PlainUI):
             return False
-        if subprocess.run(["sudo", "-n", "-v"], capture_output=True, check=False).returncode == 0:
-            self.primed = True  # a live timestamp or a NOPASSWD rule
-            return True
         raise CmkUpError(
             "root is needed and there is no terminal to ask for the password - set "
             "SUDO_ASKPASS to a helper that prints it, or run with --no-privileged"
@@ -607,6 +619,10 @@ class Sudo:
             return
         stale = subprocess.run(["sudo", "-n", "-v"], capture_output=True, check=False).returncode
         if not stale:
+            return
+        if self.silent:  # nothing was asked at the start: ask the usual way (the TUI dialog)
+            self.primed = self.silent = False
+            self.prime(log)
             return
         log.stop_status()
         log.warning("sudo wants your password again")
@@ -647,7 +663,8 @@ class Sudo:
     def prefix(self) -> list[str]:
         if self.askpass:
             return ["sudo", "-A"]
-        return ["sudo", "-n"] if self.password else ["sudo"]
+        # -n whenever nothing has to be typed: a child must never prompt behind the screen
+        return ["sudo", "-n"] if self.password or self.silent else ["sudo"]
 
 
 class Log:
@@ -842,9 +859,10 @@ class Log:
         """A rich renderable rather than a line - the outcome panel."""
         self.ui.write(renderable)
 
-    def pause(self, stage: str, then: str, *, final: bool = False) -> None:
+    def pause(self, stage: str, then: str, *, final: bool = False, keep: bool = False) -> bool:
+        """True when the answer asks to keep everything standing."""
         self._status_msg = ""  # or the ticker paints the last status over the prompt
-        self.ui.pause(stage, then, final=final)
+        return self.ui.pause(stage, then, final=final, keep=keep)
 
     def site_up(self, site: str, version: str, url: str) -> None:
         """A site answers: whoever shows the run may now show the site."""
@@ -3652,6 +3670,14 @@ class Setup:
                     "GET", f"/objects/site_connection/{step.name}"
                 )
                 existed = probe.status_code == HTTPStatus.OK
+            if existed:
+                # the REST login keeps a secret it already has (site_management.py: "when
+                # login is not already done"), and a remote created since has a new one
+                Api(central.spec, self.log, dry_run=False).request(
+                    "POST",
+                    f"/objects/site_connection/{step.name}/actions/logout/invoke",
+                    headers={"If-Match": "*"},
+                )
             self.log.status(f"connecting {step.name} to {central.name}")
             dev_site_child(
                 "connect",
@@ -3738,17 +3764,33 @@ class Setup:
             return
         self.log.status("reverting")
         self.log.head("revert" + (" (dry run)" if self.opts.dry_run else ""))
-        if self.opts.restore_moves:
-            self._restore_moves()  # before the folders they were moved into go
-        self._undo_objects()
-        self._undo_connections()
-        self._undo_files()
-        self._undo_sites()
-        if self.installed_agent:
-            self.sudo("dpkg", "-P", "check-mk-agent", what="purge check-mk-agent")
-            self.record("-", "agent", "check-mk-agent", "removed")
-        if self.installed_versions:
-            self._undo_versions()
+        # one failing step (an activation a broken remote refuses) must not keep the
+        # later ones - connections, sites, versions - from going
+        steps = [
+            *([self._restore_moves] if self.opts.restore_moves else []),  # before their folders go
+            self._undo_objects,
+            self._undo_connections,
+            self._undo_files,
+            self._undo_sites,
+            *([self._undo_agent] if self.installed_agent else []),
+            *([self._undo_versions] if self.installed_versions else []),
+        ]
+        failed = [str(exc) for exc in map(self._undo_step, steps) if exc is not None]
+        if failed:
+            raise CmkUpError("; ".join(failed))
+
+    def _undo_step(self, step: Callable[[], None]) -> CmkUpError | None:
+        """Run one revert step; its error is logged and handed back, the revert goes on."""
+        try:
+            step()
+        except CmkUpError as exc:
+            self.log.error(f"revert: {exc} - going on with the rest")
+            return exc
+        return None
+
+    def _undo_agent(self) -> None:
+        self.sudo("dpkg", "-P", "check-mk-agent", what="purge check-mk-agent")
+        self.record("-", "agent", "check-mk-agent", "removed")
 
     def _undo_connections(self) -> None:
         for central, remote in reversed(self.created_connections):
@@ -3936,7 +3978,7 @@ import json, logging, sys
 logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
 from cmk_dev_site.cmk_dev_site import (
     Site, parse_version, configure_tracing, checkmk_agent_needs_installing,
-    download_and_install_agent, connect_central_to_remote,
+    download_and_install_agent, connect_central_to_remote, activate_changes,
 )
 from cmk_dev_site.cmk.rest_api import APIClient
 """
@@ -3969,7 +4011,10 @@ connect_central_to_remote(central, api, remote)
 _DEVSITE_LANGUAGE = (
     _DEVSITE_PRELUDE
     + """
-APIClient(site_name=sys.argv[1], username=sys.argv[2], password=sys.argv[3]).set_user_language("en")
+api = APIClient(site_name=sys.argv[1], username=sys.argv[2], password=sys.argv[3])
+api.set_user_language("en")
+# as cmk-dev-site does: a remote with a pending change of its own refuses its central's sync
+activate_changes(api)
 """
 )
 _DEVSITE_AGENT = (
@@ -3993,12 +4038,28 @@ site.register_host_with_agent(sys.argv[5], sys.argv[3], sys.argv[4])
 _DEVSITE_DISCOVER = (
     _DEVSITE_PRELUDE
     + """
+import subprocess
+_run = subprocess.run
+def _noting(*args, **kwargs):  # cmk-dev-site keeps the exit code to itself
+    result = _run(*args, **kwargs)
+    if result.returncode:
+        print(f"cmk-up: exit {result.returncode}: {' '.join(kwargs.get('args') or args[0])}")
+    return result
+subprocess.run = _noting
 site = Site(sys.argv[1], parse_version(sys.argv[2]))
 site.trigger_site_checking_cycle()
+subprocess.run = _run
 site.discover_services()
 """
 )
 
+
+# trigger_site_checking_cycle runs `cmk -n <site>`, whose exit code is the Check_MK
+# service's state (cmk/base/modes/check_mk.py, run_checking); cmk-dev-site calls
+# any non-zero exit a failure. 1 WARN and 2 CRIT are the host's state; 3 UNKNOWN
+# (checking itself failed) stays a failure. The discover child prints the code.
+DEVSITE_STATE_EXIT: Final = "Failed to trigger the site checking cycle"
+DEVSITE_EXIT_CODE: Final = re.compile(r"^cmk-up: exit (\d+): .*\bcmk -n\b", re.MULTILINE)
 
 DEVSITE_STEPS = {
     "configure": _DEVSITE_CONFIGURE,
@@ -4018,8 +4079,16 @@ def dev_site_child(step: str, args: list[str], log: Log, what: str, *, dry_run: 
         return ""
     out = log.run([sys.executable, "-u", "-c", snippet, *args], "cmk-dev-site", what)
     # cmk-dev-site reports some failures as a line and still exits 0
-    if failed := [line for line in out.splitlines() if "Failed to" in line]:
-        raise CmkUpError(f"{what}: {failed[0].strip()}")
+    reported = [line.strip() for line in out.splitlines() if "Failed to" in line]
+    codes = [int(code) for code in DEVSITE_EXIT_CODE.findall(out)]
+    state_only = bool(codes) and all(code in (1, 2) for code in codes)
+    for line in [line for line in reported if DEVSITE_STATE_EXIT in line and state_only]:
+        log.warning(
+            f"{what}: {line} - `cmk -n` exited {codes[0]}, the host's Check_MK service "
+            "state (1 WARN, 2 CRIT), not a failure"
+        )
+    if failed := [line for line in reported if DEVSITE_STATE_EXIT not in line or not state_only]:
+        raise CmkUpError(f"{what}: {failed[0]}" + (f" (exit {codes[0]})" if codes else ""))
     return out
 
 
@@ -4029,7 +4098,7 @@ def pause(
     """`final`: the setup stands and nothing follows - leaving it is a decision."""
     if not opts.pause or opts.dry_run or opts.verify_only:
         return
-    log.pause(stage, then, final=final)
+    opts.keep = log.pause(stage, then, final=final, keep=opts.keep) or opts.keep
 
 
 PROBLEM_LINES = 12
@@ -4543,8 +4612,19 @@ class SiteRunner:
             },
         )
         self.api.expect(resp, f"create {ruleset} rule ({marker})", 200)
+        rule_id = str(resp.json().get("id", ""))
         if self.setup is not None:
-            self.setup.note_rule(self.spec.name, str(resp.json().get("id", "")))
+            self.setup.note_rule(self.spec.name, rule_id)
+        if ruleset == "datasource_programs" and conditions and rule_id:
+            # first match wins: a host's own program goes above any folder-wide one, a
+            # dump rule left by another playbook's --keep run included
+            move = self.api.request(
+                "POST",
+                f"/objects/rule/{rule_id}/actions/move/invoke",
+                payload={"position": "top_of_folder", "folder": folder},
+                headers={"If-Match": "*"},
+            )
+            self.api.expect(move, f"move {ruleset} rule ({marker}) to the top", 200)
 
     def _clear_markers(self, ruleset: str, prefix: str, ident: str) -> str:
         """Apply the conflict mode to every rule carrying this marker prefix."""
@@ -4862,10 +4942,34 @@ class SiteRunner:
             )
         if resp.status_code in (302, 303):
             self._follow(resp, "activate changes", timeout)
+            self._check_activation(resp.headers.get("Location", ""))
         else:
             self.api.expect(resp, "activate changes", 200, 204)
         self.log.good("changes activated")
         return True
+
+    def _check_activation(self, location: str) -> None:
+        """A finished run can still hold a site whose sync failed: say so now, with Checkmk's
+        reason, not later as a remote that lacks a host."""
+        if self.api.dry_run or not (
+            found := re.search(r"/objects/activation_run/([^/]+)", location)
+        ):
+            return
+        resp = self.api.request("GET", f"/objects/activation_run/{found[1]}")
+        self.api.expect(resp, "activation result", 200)
+        sites = resp.json().get("extensions", {}).get("status_per_site", [])
+        why = {
+            s.get("site", "?"): f"{s.get('status_text', '')} {s.get('status_details', '')}"
+            for s in sites
+        }
+        for site in [s.get("site", "?") for s in sites if s.get("state") == "warning"]:
+            self.log.warning(f"activation on '{site}': {why[site].strip()}")
+        if failed := [s.get("site", "?") for s in sites if s.get("state") == "error"]:
+            raise SiteError(
+                "activation failed on "
+                + "; ".join(f"'{site}': {why[site].strip()}" for site in failed)
+                + " - the site keeps its old configuration"
+            )
 
     def discover(self, host: Host, timeout: int) -> None:
         resp = self.api.request(
@@ -7480,7 +7584,7 @@ class TextualUI(UI):
         pass
 
     @override
-    def pause(self, stage: str, then: str, *, final: bool = False) -> None:
+    def pause(self, stage: str, then: str, *, final: bool = False, keep: bool = False) -> bool:
         prompt = (
             "everything is up - Ctrl-K to leave it standing, Ctrl-Q to revert and leave"
             if final
@@ -7492,6 +7596,7 @@ class TextualUI(UI):
         self.call(self.app.end_pause)
         if self._abort:
             raise KeyboardInterrupt
+        return False  # the app sets opts.keep itself (Ctrl-K, k)
 
     @override
     def sudo_password(self, attempt: int) -> str | None:

@@ -947,6 +947,16 @@ def test_needs_reviewer_is_quiet_once_somebody_is_on_it():
     assert gm.needs_reviewer(ch, {}, "benjamin.knapp", []) is False
 
 
+def test_needs_reviewer_still_flags_a_change_only_a_review_bot_is_on():
+    # reviewmk adds itself to every change; that is not somebody reviewing it
+    ch = _mine(
+        allReviewers=[{"username": "jenkins"}, {"username": "reviewmk"}, {"name": "reviewmk"}]
+    )
+    assert gm.needs_reviewer(ch, {}, "benjamin.knapp", []) is True
+    ch["allReviewers"].append({"username": "logan.connolly"})
+    assert gm.needs_reviewer(ch, {}, "benjamin.knapp", []) is False
+
+
 def test_needs_reviewer_is_quiet_for_wip_someone_elses_change_and_a_closed_one():
     assert gm.needs_reviewer(_mine(), {"state": "WIP"}, "benjamin.knapp", []) is False
     assert (

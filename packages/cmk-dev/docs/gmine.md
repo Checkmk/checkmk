@@ -120,9 +120,11 @@ compass) is the fix. Three cases are exempt, because for them an empty reviewer 
 the correct state: a change that is not **yours** (staffing it is its owner's job, and
 Review/CC are full of those), a **WIP** (you are not finished, so nobody is waiting on
 you), and a **🍒** (the original carried the review — asking per edition is how a backport
-chain collects three redundant +2s). Jenkins and the CCs don't count as reviewers: the bot
-votes Verified, a CC is kept informed. Costs nothing — `allReviewers` comes with the list
-query, the CC list and the WIP state with the extras call every view already makes.
+chain collects three redundant +2s). Jenkins, the review bots (`review_bots`, default
+`reviewmk`) and the CCs don't count as reviewers: Jenkins votes Verified, an AI reviewer
+adds itself to every change and staffs none, a CC is kept informed. Costs nothing —
+`allReviewers` comes with the list query, the CC list and the WIP state with the extras
+call every view already makes.
 
 **Backports (🍒 ↴)** — when a fix introduced on `master` is carried down to a release
 branch, the pick carries a **🍒** in the Branch column and the change it came from carries
@@ -538,7 +540,7 @@ documented template). Precedence: **env > config > built-in default**. Covers:
   entry), `owner_label` / `owner_requirement` / `owner_column`,
   `mcv_label` / `mcv_column` (Medium-Chain-Verified vote column + [v]ote row),
   `mcv_requirement` / `gated_submit_keyword` (the medium-chain submit gate; see `s` below),
-  `ci_labels`, `vacation_ical_url` / `vacation_ttl` / `vacation_mark` /
+  `review_bots`, `ci_labels`, `vacation_ical_url` / `vacation_ttl` / `vacation_mark` /
   `vacation_half_mark` / `[vacation_aliases]` (out-of-office marks — see below).
 - **Behaviour** — `autoreload` (seconds, default 300: each reload is a full round of
   Gerrit requests, so keep it modest), `diff_context`, `notifications`, `notify_on`

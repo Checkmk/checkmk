@@ -28,6 +28,7 @@ from cwz.gmine.config import (
     MCV_REQUIREMENT,
     MERGE_BRANCHES,
     OWNER_REQUIREMENT,
+    REVIEW_BOTS,
 )
 from cwz.gmine.net import NET, gather_bounded, gerrit, remote
 from cwz.gmine.netlog import netlog
@@ -1211,12 +1212,13 @@ def pending_backport_votes(pool: list[dict], me: str | None) -> list[tuple[dict,
 
 def human_reviewers(change: dict, ccs: Iterable[str] = ()) -> list[dict]:
     """The people actually on the hook to review: everyone on the change except its own
-    owner, the CI bot, and the CCs — a CC is kept informed, it does not vote."""
+    owner, the CI bot, the review bots, and the CCs — a CC is kept informed, it does not
+    vote, and a review bot (reviewmk) adds itself to every change, so it staffs none."""
     owner_u = change.get("owner", {}).get("username")
     out = []
     for r in change.get("allReviewers", []):
         key = r.get("username") or r.get("name")
-        if not key or key in (owner_u, CI_BOT):
+        if not key or key in (owner_u, CI_BOT) or key in REVIEW_BOTS:
             continue
         if r.get("username") in ccs or r.get("name") in ccs:
             continue

@@ -262,6 +262,10 @@ age_red_days = 7
 # in the change log, and excluded from the Reviewers column.
 # ci_bot = "jenkins"
 
+# Gerrit accounts that review automatically (an AI reviewer): being on a change
+# does not count as somebody reviewing it, so the 👤 marker still shows.
+# review_bots = ["reviewmk"]
+
 # Comment posted by [t] to trigger a CI job; {job} is replaced by the job name.
 # ci_trigger_format = "start: {job}"
 
@@ -526,6 +530,10 @@ UI_FILES_W = int(_UI.get("diff_files_width", 60))
 UI_COMMENTS_W = int(_UI.get("diff_comments_width", 50))
 
 CI_BOT = str(CFG.get("ci_bot", "jenkins"))
+_REVIEW_BOTS = CFG.get("review_bots", ["reviewmk"])
+REVIEW_BOTS = frozenset(
+    str(u) for u in ([_REVIEW_BOTS] if isinstance(_REVIEW_BOTS, str) else _REVIEW_BOTS)
+)
 CI_TRIGGER = str(CFG.get("ci_trigger_format", "start: {job}"))
 OWNER_LABEL = str(CFG.get("owner_label", "Ignore-Ownership"))
 OWNER_REQUIREMENT = str(CFG.get("owner_requirement", "Code-Owners"))

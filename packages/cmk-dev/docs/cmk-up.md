@@ -48,12 +48,12 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 
 **Watching the run**
 
-- Full-screen UI: the log beside a checkbox tree of everything the run is about to do, ticked off as it happens and unticked as the undo unrolls, with what a clicked item did at its bottom; report, keys; blue for what was already so.
+- Full-screen UI: the log beside a checkbox tree of everything the run is about to do, ticked off as it happens and unticked as the revert unrolls, with what a clicked item did at its bottom; keys, a window per site; blue for what was already so.
 - Long steps say what they do: cmk-dev-install's step names appear the moment they start, with what they hide ("Install package... - apt-get install: dpkg unpacks the package, postinst compiles it - minutes"), every command is on record as a debug line, and a version is removed in visible steps.
 - A window per site: web.log, apache access and error log and the core log tailed with the sidebar chatter dropped, under buttons and keys for omd restart, restart apache, cmk -R and omd stop; their output lands in that window.
 - Deploy: inside a checkout with the site's BRANCH_VERSION a **deploy** button runs `scripts/cmk-dev-deploy.py` for the site, **watch** and **full** are checkboxes (`--watch`, `--full`); it stops with the site or the app.
 - One sudo password, asked once on cmk-up's own screen and kept alive; no child process ever prompts behind the UI.
-- Keys that cannot destroy by accident: Enter and Space step between phases only, Ctrl-Q leaves after the undo, Ctrl-K leaves everything standing.
+- Keys that cannot destroy by accident: Enter and Space step between phases only, Ctrl-Q leaves after the revert, Ctrl-K leaves everything standing.
 - Plain mode (`--no-tui`, or any redirect): coloured log with mm:ss stamps, child stdout and stderr never hidden, `--logs` tails the sites into the output.
 - Progress you can see: a ticker on every wait, countdowns on polls, a bar for the package download.
 - Errors before the screen: a broken playbook or an impossible plan is printed plainly, no full screen.
@@ -92,7 +92,7 @@ uv run cmk-up scenario.yaml                               # from a cmk-werk-zeug
 
 ```
 cmk-up --init                        # writes scenario.yaml: one site, the schema below it
-cmk-up scenario.yaml                 # install 3.0 if missing, create v300, pause, undo
+cmk-up scenario.yaml                 # install 3.0 if missing, create v300, pause, revert
 cmk-up scenario.yaml --keep          # the same, left standing
 cmk-up 01-minimal                    # a shipped example, by name
 ```
@@ -112,7 +112,7 @@ cmk-up 01-minimal                    # a shipped example, by name
    the agent, `cmk -n; cmk -vI; cmk -O`), discovery, activate, shadow states,
    BI, activate, verify, actions.
 6. The outcome box (URL and credentials), then the final pause.
-7. Undo, unless `--keep`.
+7. Revert, unless `--keep`.
 8. What is left on this machine: the entries of `/omd/versions` and `/omd/sites`.
 
 ## The playbook
@@ -401,7 +401,7 @@ only one central may claim it. Remotes share the central's version, are
 created before it, and are connected with cmk-dev-site's
 `connect_central_to_remote`. Hosts land on a remote through
 `attributes: {site: <remote>}`. A connection added to a central that already
-existed is journaled and deleted at undo; the certificate stays. `--verify`
+existed is journaled and deleted at revert; the certificate stays. `--verify`
 checks the connections too.
 
 ### BI, rules, global settings
@@ -416,7 +416,7 @@ one of `value` (repr'd) or `value_raw` (verbatim). It is marked
 
 `global_settings` is merged into `etc/check_mk/conf.d/wato/global.mk`
 ("# Written by cmk-up"), never truncating it; needs sudo; not restored by
-the undo. The GUI's `multisite.d` file is not written.
+the revert. The GUI's `multisite.d` file is not written.
 
 ### Conflicts
 
@@ -433,7 +433,7 @@ The error under `fail` names the value and the layer that set it.
 | `--only-site SITE` | apply this site only; repeatable |
 | `--only-host HOST` | apply this host only, the site's other settings still apply; repeatable |
 | `--skip FEATURE` | leave out one kind of thing: `agent`, `bi`, `contact_groups`, `dumps`, `global_settings`, `remotes`, `roles`, `rules`, `shadow`, `users`, `walks`; repeatable, each is reported as skipped |
-| `--protect SITE` | never stop, remove or re-version this site - not by the undo, not by `--rm`; repeatable |
+| `--protect SITE` | never stop, remove or re-version this site - not by the revert, not by `--rm`; repeatable |
 | `--log-file FILE` | append every line with the wall-clock time, debug lines and request timings included |
 | `--phase NAME` | run this phase only; repeatable |
 | `--list-phases` | print `name<TAB>sites<TAB>description` and exit; needs no omd |
@@ -505,9 +505,9 @@ version mismatch, `--rm` survivors); 3 apply failed or a conflict under
 apache); `verify_timeout` (180 s) for site start, activation, discovery and
 the BI poll; sudo refreshed every 240 s.
 
-## Undo, keep, and what is never restored
+## Revert, keep, and what is never restored
 
-The undo runs on normal exit, on error and on Ctrl-C, unless `--keep` (or
+The revert runs on normal exit, on error and on Ctrl-C, unless `--keep` (or
 Ctrl-K in the UI). Order:
 
 1. Objects created on sites that already existed are deleted: BI
@@ -533,10 +533,10 @@ remaining site still uses is kept and says so.
 ## The UI
 
 Title: `cmk-up [<version>] · <playbook>`, the version being the installed
-package's or `local checkout`. Subtitle: keeping everything, or undo at the
-end. Tabs: **Log** (10,000 lines, stops following once you scroll up),
-**Report** (phase, site, kind, ident, action, note), and one tab per site once
-it is up. Right column: **Status** and **Keys**.
+package's or `local checkout`. Subtitle: keeping everything, or revert on
+shutdown. Tabs: **Log** (10,000 lines, stops following once you scroll up) and
+one tab per site once it is up; the table of rows is printed when the app ends
+(and `--report FILE` writes it as JSON). Right column: **Status** and **Keys**.
 
 The Status box starts with the playbook's name as a link: a click (or `e`)
 opens the file in an editor, detached from the TUI - the config key `editor`,
@@ -550,7 +550,7 @@ Below it the Status box is a tree: one node per stage (`setup`, `<site>`, or
 not drawn. Its border shows the elapsed time, turns yellow while paused and
 green when finished. Every stage, group and box that took a second or more
 carries its duration, mm:ss, at the right edge: the time between the rows that
-reached it, pauses and password prompts excluded, the undo's rows not counted. The top line is what runs right now, up to three lines,
+reached it, pauses and password prompts excluded, the revert's rows not counted. The top line is what runs right now, up to three lines,
 with the seconds it has been running. The bottom says "click a status item
 for more info" until you do; then it shows the item's last six rows and
 follows new ones.
@@ -571,35 +571,35 @@ postinst byte-compiles the whole tree in one process - minutes, not a hang.
 | `☑` blue | already so before the run: skipped, kept, reused |
 | `☒` red | failed |
 | `✓` / `✗` | a verify item |
-| box unticked again | the undo removed it |
+| box unticked again | the revert removed it |
 
 | Key | Does |
 |---|---|
 | Enter, Space | next step, between phases only; at the end it only reminds you of Ctrl-K / Ctrl-Q |
 | Esc | between phases: closes the pause dialog to look around; Enter still continues |
-| Ctrl-Q | leave, undo first (at an earlier pause or mid-run: abort at the next step, then undo) |
+| Ctrl-Q | leave, revert first (at an earlier pause or mid-run: abort at the next step, then revert) |
 | Ctrl-K | leave, keep everything |
 | Ctrl-Z | suspend cmk-up to the shell (`fg` brings it back), also in the sudo password dialog |
-| Ctrl-C, Ctrl-Q in the sudo password dialog | leave at once: the run stops there and undoes what it created, without asking for root again |
+| Ctrl-C, Ctrl-Q in the sudo password dialog | leave at once: the run stops there and reverts what it created, without asking for root again |
 | k | toggle keep at the end |
 | d | toggle debug lines |
 | / | filter the log; Esc clears |
-| l, r | Log tab, Report tab |
+| l | Log tab |
 | s | next site window |
 | R, A, C, S | the site window in front: omd restart, omd restart apache, cmk -R, omd stop |
 | D | the site window in front: deploy on or off, with the watch/full checkboxes as set |
 | e | open the playbook in an editor (same as clicking its name in the Status box) |
-| F1, ? | help panel: every key of the focused widget and of cmk-up, with the command behind it |
+| h, ? (F1) | help panel: every key of the focused widget and of cmk-up, with the command behind it |
 | Ctrl-P | command palette: search every action, and every site window control by site |
 
-With the Log or Report tab in front, the capitals only say so. With
+With the Log tab in front, the capitals only say so. With
 `--no-pause` the app leaves by itself when the run ends.
 
 **Help, where you look for it.** Every button, checkbox, pane, tab and the
 status parts have a tooltip (hover): what it does, then the exact command
 (`$ sudo -n su - v300 -c 'cmk -R'`), who it runs as, and where its output
 goes. The texts are built from the same argv the control runs, so they say
-what really happens. The help panel (F1 or `?`, not in the filter) lists each
+what really happens. The help panel (`h` or `?`, F1 where the terminal passes it on; not in the filter) lists each
 key with the same text; Ctrl-P finds any of them by name, e.g. `v300: cmk -R`.
 The entries of the Keys box are links: a click runs the key. The site log
 pane's subtitle is its `tail` command, and the deploy pane's subtitle is the
@@ -628,11 +628,15 @@ over `var/log/web.log`, `var/log/apache/access_log`,
 `var/log/apache/error_log`, `var/log/cmc.log` and `var/log/nagios.log`
 (the missing ones are waited for), each line marked with its source, lines
 matching `sidebar_|ajax_sidebar_` dropped. Above the log: buttons **omd
-restart**, **restart apache**, **cmk -R** (as the site user), **omd stop**.
+restart**, **restart apache**, **cmk -R** (as the site user), **omd stop**, coloured
+apart from the rest because they run a command on the site.
 One command at a time per site; its output lands in that window. When deploy is
 possible the window is split top to bottom: site logs above, cmk-dev-deploy
-below, each under its own row of buttons. **export logs** and **export deploy**
-dump a pane's plain text to `cmk-up-<site>-<pane>-<timestamp>.log` in the
+below, each under its own row of buttons. The deploy log stays folded until the
+first deploy; click its title to fold or unfold it. The bar above the deploy
+buttons and the one left of the right column can be dragged with the mouse to
+resize; a click on the Keys box's title folds it. **save to file** (in either row)
+dumps a pane's plain text to `cmk-up-<site>-<pane>-<timestamp>.log` in the
 current directory - a fixed name, for debugging. **clear logs** and **clear
 deploy** empty a pane. After
 `omd stop` the tab reads `<site> (down)` and keeps what it logged; a restart
@@ -671,7 +675,7 @@ by you and a sudoers drop-in `<you> ALL=(<site>) NOPASSWD: ALL`. Without a
 terminal it cannot ask for them. So the first press checks for both the way
 the tool does, and if they are missing asks the tool for its own
 administrator script, shows it in the window and runs it with cmk-up's
-sudo; the press is the consent. The drop-in is removed by the undo when the
+sudo; the press is the consent. The drop-in is removed by the revert when the
 site is; `/omd/dev-versions` stays (a site may run from it; cmk-dev-deploy's
 `--purge` is the way back).
 
@@ -749,7 +753,7 @@ not gone: ... - the versions stay until they are"). With `all`: every version
 but `default` is removed, leftover edition packages are purged (`check-mk-*`
 patterns that spare `check-mk-agent`), then `rm -rf /opt/omd/versions
 /opt/omd/sites /omd /opt/omd`. The report says **deleted**; the removal is
-never undone.
+never reverted.
 
 ## Example playbooks
 
@@ -830,7 +834,7 @@ repository.
   package split. B (distributed) is done.
 - Auto-creating referenced objects (an undeclared contact group) is not done.
 - Not verified live on this machine (sudo has no password-less path here):
-  a fresh version's install, create and undo; a flapping run; the distributed
+  a fresh version's install, create and revert; a flapping run; the distributed
   run; the reschedule demo on CMC; the real site tails, `omd restart` and the
   deploy watcher; `--rm` for real.
 - Shadow hosts need the CMC.
@@ -849,13 +853,13 @@ repository.
   underscores; version keys are quoted; the term is "phases", not "stages";
   mode switches (`--dry-run`, `--verify-only`, `--all`, `--list-phases`) have
   no `--no-` form; `removed` stays out of the done-actions set because a
-  removal unticks a box in the undo; "deleted" is `--rm`'s verb.
+  removal unticks a box in the revert; "deleted" is `--rm`'s verb.
 - History: `plan.md` holds the design notes and the Checkmk findings made on
   the way, `worklog.md` every prompt with its questions and answers,
   `prompts.md` the prompts alone, `ideas.md` the owner's list. `plan.md`,
   `prompts.md` and `ideas.md` are not in this repository.
 - Tests: sixteen scratch suites (about 600 checks: demos, visible output, TUI,
-  enroll, flapping, undo of versions, dev-site steps, service classes,
+  enroll, flapping, revert of versions, dev-site steps, service classes,
   distributed, stopped sites, flags, crash reports, init, rm, prepare, site
   windows) live in the session scratchpad, not in the repository, and are run
   with `uv run --no-project --python '>=3.11' --with cmk-dev-site --with

@@ -184,6 +184,8 @@ sites:
 # versions:
 #   "2.4": {}                                # installed by cmk-dev-install if missing
 #   "3.0": {spec: 3.0.0-2026.09.23, edition: pro}   # spec: what to install; else the key
+#   recent-master: {spec: "3.0>=2026.09.29"}   # a daily of 3.0 from that date on (> after it):
+#                                            # an installed one if new enough, else the newest
 #                                            # community|pro|ultimate|ultimatemt|cloud
 #   nightly-master: {alias: master, keep_updated: true}   # BRANCH_VERSION of the checkout;
 #                                            # outside one an error: give spec: "3.0"
@@ -277,7 +279,7 @@ Keys use underscores. Unknown keys are errors that list the known ones.
 
 | Key | Meaning |
 |---|---|
-| `versions.<key>.spec` | what cmk-dev-install installs; default: the key itself (`"2.4"`, `"3.0.0-2026.09.23"`) |
+| `versions.<key>.spec` | what cmk-dev-install installs; default: the key itself (`"2.4"`, `"3.0.0-2026.09.23"`); a date bound `"3.0>=2026.09.29"` / `"3.0>2026.09.29"`, see below |
 | `versions.<key>.edition` | `community`, `pro`, `ultimate`, `ultimatemt`, `cloud`; default `pro`, `cee` below 2.5 |
 | `versions.<key>.local_path` | a `.deb` to install instead of downloading |
 | `versions.<key>.keep_updated` | always install the newest build of this version |
@@ -294,6 +296,22 @@ quoted (`"2.10"` unquoted is the float `2.1` and is refused). An existing site
 on a version that does not match is an error with nothing changed: cmk-up
 never recreates a site. `keep_updated` never runs `omd update` on an existing
 site. A site to be created must use the user `cmkadmin`.
+
+A date bound takes a daily build of the branch from a date on (`>=`) or after it
+(`>`); the date may be written `2026.09.29` or `2026-09-29`:
+
+```yaml
+versions:
+  recent-master:
+    spec: "3.0>=2026.09.29"
+```
+
+An installed daily that meets it is reused (the newest of them); otherwise
+cmk-dev-install installs the branch's newest daily (`3.0`), and if even that one is
+older, the run stops with "there is no such daily build yet" (the fresh install is
+removed again by the revert). The plan says why an installed build does not count
+(`3.0.0-2026.09.28.pro is not 3.0>=2026.09.29`). Releases (`3.0.0p1`) carry no date
+and never meet a bound; `local_path` and a bound exclude each other.
 
 ### Defaults
 

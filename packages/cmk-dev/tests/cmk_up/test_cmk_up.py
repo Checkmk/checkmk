@@ -473,3 +473,53 @@ def test_merged_playbooks_keep_each_imports_own_directory(tmp_path: Path) -> Non
     )
     merged = cmk_up.merged_playbooks([first, second])
     assert merged["imports"] == {"hg": str(tmp_path / "two" / "hostgen.py")}
+
+
+@pytest.mark.parametrize(
+    ("spec", "version_dir", "matches"),
+    [
+        ("3.0>=2026.09.29", "3.0.0-2026.09.29.pro", True),
+        ("3.0>=2026.09.29", "3.0.0-2026.09.30.pro", True),
+        ("3.0>=2026.09.29", "3.0.0-2026.09.28.pro", False),
+        ("3.0>2026.09.29", "3.0.0-2026.09.29.pro", False),
+        ("3.0>2026.09.29", "3.0.0-2026.09.30.pro", True),
+        ("3.0>=2026-09-29", "3.0.0-2026.09.29.pro", True),  # dashes read as dots
+        ("3.0>=2026.09.29", "3.1.0-2026.09.30.pro", False),  # another branch
+        ("3.0>=2026.09.29", "3.0.0p1.pro", False),  # a release has no date to compare
+        ("2.4.0>=2026.01.01", "2.4.0-2026.02.01.cee", True),
+    ],
+)
+def test_a_date_bound_matches_daily_builds_from_that_date(
+    spec: str,
+    version_dir: str,
+    matches: bool,  # noqa: FBT001 - pytest passes parameters positionally
+) -> None:
+    """`3.0>=DATE` takes an installed daily of the branch only if it is new enough."""
+    assert cmk_up.VersionSpec("v", spec).matches(version_dir) is matches
+
+
+def test_only_a_date_bound_checks_what_was_installed() -> None:
+    """A local deb or a '-daily' spec is taken as cmk-dev-install reports it."""
+    setup = object.__new__(cmk_up.Setup)
+    setup.installed_versions = []
+    setup._check_installed(cmk_up.VersionSpec("own", "own"), "2.4.0p1.cee", set())  # noqa: SLF001
+    with pytest.raises(cmk_up.SiteError, match="no such daily build yet"):
+        setup._check_installed(  # noqa: SLF001
+            cmk_up.VersionSpec("v", "3.0>2026.09.30"), "3.0.0-2026.09.30.pro", set()
+        )
+    assert setup.installed_versions == ["3.0.0-2026.09.30.pro"]  # the revert removes it
+
+
+def test_a_date_bound_installs_the_branch_newest_daily() -> None:
+    """cmk-dev-install gets the branch (its newest daily), never the bound itself."""
+    version = cmk_up.VersionSpec("v", "3.0>=2026.09.29")
+    assert cmk_up.Setup._install_argv(version) == ["3.0", "--edition", "pro"]  # noqa: SLF001
+    assert cmk_up._load_versions({"v": {"spec": "2.4>2026.01.01"}})["v"].bound == (  # noqa: SLF001
+        "2.4",
+        ">",
+        "2026.01.01",
+    )
+    with pytest.raises(cmk_up.PlaybookError, match="a date bound reads"):
+        cmk_up._load_versions({"v": {"spec": "3.0=>2026.09.29"}})  # noqa: SLF001
+    with pytest.raises(cmk_up.PlaybookError, match="exclude each other"):
+        cmk_up._load_versions({"v": {"spec": "3.0>=2026.09.29", "local_path": "x.deb"}})  # noqa: SLF001

@@ -1476,6 +1476,13 @@ class Phase:
     actions: list[str] = field(default_factory=list)
 
 
+# "3.0>=2026.09.29": a daily build of the branch, from that date on (">": after it)
+DATE_BOUND: Final = re.compile(
+    r"(?P<base>\d+\.\d+)(?:\.\d+)?(?P<op>>=|>)(?P<date>\d{4}[.-]\d{2}[.-]\d{2})"
+)
+DAILY_DIR: Final = re.compile(r"\d+\.\d+\.\d+-(?P<date>\d{4}\.\d{2}\.\d{2})\.")
+
+
 @dataclass
 class VersionSpec:
     """One `versions:` entry: what cmk-dev-install is asked for."""
@@ -1487,8 +1494,22 @@ class VersionSpec:
     keep_updated: bool = False
     alias: str | None = None
 
+    @property
+    def bound(self) -> tuple[str, str, str] | None:
+        """(branch, ">=" or ">", date as YYYY.MM.DD) of a date-bound spec, else None."""
+        found = DATE_BOUND.fullmatch(self.spec)
+        return (
+            None if found is None else (found["base"], found["op"], found["date"].replace("-", "."))
+        )
+
+    def install_spec(self) -> str:
+        """What cmk-dev-install gets: a date-bound spec asks for the branch's newest daily."""
+        return self.bound[0] if self.bound else self.spec
+
     def prefix(self) -> str:
         """The start every matching /omd/versions dir name shares."""
+        if self.bound:
+            return self.bound[0] + "."
         if re.fullmatch(r"\d+\.\d+", self.spec):
             return self.spec + "."
         if self.spec.endswith("-daily"):
@@ -1498,7 +1519,15 @@ class VersionSpec:
     def matches(self, version_dir: str) -> bool:
         if not version_dir.startswith(self.prefix()):
             return False
-        return self.edition is None or _edition_of(version_dir) == self.edition
+        return (self.edition is None or _edition_of(version_dir) == self.edition) and (
+            self.bound is None or _daily_meets(version_dir, *self.bound[1:])
+        )
+
+
+def _daily_meets(version_dir: str, op: str, date: str) -> bool:
+    """A daily build's dir against a date bound; a release (no date) never meets one."""
+    found = DAILY_DIR.match(version_dir)
+    return found is not None and (found["date"] >= date if op == ">=" else found["date"] > date)
 
 
 @dataclass
@@ -2747,6 +2776,17 @@ def _branch_version_in(defines: Path) -> str | None:
     return None
 
 
+def _check_bound(key: str, spec: str, local_path: object) -> None:
+    """A spec with '>' must be a date bound, and a date bound needs no local deb."""
+    if ">" in spec and DATE_BOUND.fullmatch(spec) is None:
+        raise PlaybookError(
+            f"versions '{key}': spec {spec!r} - a date bound reads <branch>>=<date> or "
+            f'<branch>><date>, e.g. "3.0>=2026.09.29"'
+        )
+    if ">" in spec and local_path is not None:
+        raise PlaybookError(f"versions '{key}': a date bound and local_path exclude each other")
+
+
 def _load_versions(raw: object) -> dict[str, VersionSpec]:
     versions = _as_dict(raw, "versions")
     result: dict[str, VersionSpec] = {}
@@ -2771,6 +2811,7 @@ def _load_versions(raw: object) -> dict[str, VersionSpec]:
                     f'checkout, or name the branch: {key}: {{spec: "3.0", ...}}'
                 )
         local_path = entry.get("local_path")
+        _check_bound(key, spec, local_path)
         alias = entry.get("alias")
         if alias is not None:
             if str(alias) in result or str(alias) in aliases:
@@ -3929,7 +3970,15 @@ class Setup:
             elif self.opts.verify_only:
                 todo = f"have {present[-1]}" if present else "not installed"
             else:
-                todo = "install via cmk-dev-install" + (f" (have {present[-1]})" if present else "")
+                # a date bound the installed builds of the branch do not meet: say which
+                older = sorted(d for d in self.inventory.versions if d.startswith(version.prefix()))
+                todo = "install via cmk-dev-install" + (
+                    f" (have {present[-1]})"
+                    if present
+                    else f" ({older[-1]} is not {version.spec})"
+                    if version.bound and older
+                    else ""
+                )
             self.log.info(f"version '{name}' ({version.spec}): {todo}")
         for step in self.plan.sites:
             if step.exists_on:
@@ -3970,16 +4019,28 @@ class Setup:
                     f"cmk-dev-install reported '{installed}', but omd does not list it"
                 )
             self.plan.resolved[version.name] = installed
+            self._check_installed(version, installed, before)
             if installed in before:
                 self.record("-", "version", version.name, "reused", f"{installed} was installed")
             else:
                 self.installed_versions.append(installed)
                 self.record("-", "version", version.name, "installed", installed)
 
+    def _check_installed(self, version: VersionSpec, installed: str, before: set[str]) -> None:
+        """A date bound the newest daily does not meet: say so, and let the revert remove it."""
+        if version.bound is None or version.matches(installed):
+            return
+        if installed not in before:
+            self.installed_versions.append(installed)
+        raise SiteError(
+            f"version '{version.name}': cmk-dev-install brought {installed}, which is not "
+            f"{version.spec} - there is no such daily build yet"
+        )
+
     @staticmethod
     def _install_argv(version: VersionSpec) -> list[str]:
-        edition = version.edition or _default_edition(version.spec)
-        argv = [version.spec, "--edition", edition]
+        edition = version.edition or _default_edition(version.install_spec())
+        argv = [version.install_spec(), "--edition", edition]
         if version.local_path is not None:
             argv += ["--path", str(version.local_path)]
         return argv
@@ -7222,6 +7283,8 @@ sites:
 # versions:
 #   "2.4": {}                                # installed by cmk-dev-install if missing
 #   "3.0": {spec: 3.0.0-2026.09.23, edition: pro}   # spec: what to install; else the key
+#   recent-master: {spec: "3.0>=2026.09.29"}   # a daily of 3.0 from that date on (> after it):
+#                                            # an installed one if new enough, else the newest
 #                                            # community|pro|ultimate|ultimatemt|cloud
 #   nightly-master: {alias: master, keep_updated: true}   # BRANCH_VERSION of the checkout;
 #                                            # outside one an error: give spec: "3.0"

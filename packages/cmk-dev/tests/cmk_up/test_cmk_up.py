@@ -374,3 +374,73 @@ def test_a_playbook_from_stdin_takes_the_current_directory(
     )
     playbook = cmk_up.load_playbook(cmk_up.STDIN, {})
     assert playbook.phases[0].specs[0].hosts[0].agent_dump == tmp_path / "box.agent_output"
+
+
+def _playbook(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def test_merged_playbooks_take_shared_files_empty_sites_and_named_lists(tmp_path: Path) -> None:
+    """A defaults-only file goes with phases, `v300:` merges as {}, named lists merge by name."""
+    shared = _playbook(tmp_path / "shared.yaml", "defaults: {on_conflict: overwrite}\n")
+    phased = _playbook(tmp_path / "p.yaml", "phases: [{name: x, sites: {v300: }}]\n")
+    assert cmk_up.merged_playbooks([shared, phased])["defaults"] == {"on_conflict": "overwrite"}
+    first = _playbook(
+        tmp_path / "a.yaml",
+        "sites:\n  v300:\n    hosts: [{name: web, folder: /a}]\n    users: [{name: red}]\n",
+    )
+    second = _playbook(
+        tmp_path / "b.yaml",
+        "sites:\n  v300:\n    hosts: [{name: db, folder: /b}]\n  v301:\n",
+    )
+    empty = _playbook(tmp_path / "c.yaml", "sites:\n  v300:\n")
+    merged = cmk_up.merged_playbooks([first, second, empty])
+    assert merged["sites"]["v300"]["hosts"] == {"web": {"folder": "/a"}, "db": {"folder": "/b"}}
+    assert merged["sites"]["v300"]["users"] == {"red": {}}
+
+
+def test_merged_playbooks_merge_mappings_and_phases_by_name(tmp_path: Path) -> None:
+    """Two playbooks as one: new keys join, phases of the same name merge, order kept."""
+    first = _playbook(
+        tmp_path / "a.yaml",
+        "phases:\n  - {name: build, sites: {v300: {hosts: {a: {}}}}}\n",
+    )
+    second = _playbook(
+        tmp_path / "b.yaml",
+        "phases:\n  - {name: break, sites: {v300: {}}}\n"
+        "  - {name: build, sites: {v300: {hosts: {b: {}}}}}\n",
+    )
+    merged = cmk_up.merged_playbooks([first, second])
+    assert [phase["name"] for phase in merged["phases"]] == ["build", "break"]
+    assert set(merged["phases"][0]["sites"]["v300"]["hosts"]) == {"a", "b"}
+
+
+def test_merged_playbooks_list_every_conflict(tmp_path: Path) -> None:
+    """A place with two different values is a conflict, lists included; nothing merges then."""
+    first = _playbook(
+        tmp_path / "a.yaml",
+        "defaults: {seed: 1}\nsites: {v300: {hosts: {h: {services: [{name: X, state: OK}]}}}}\n",
+    )
+    second = _playbook(
+        tmp_path / "b.yaml",
+        "defaults: {seed: 2}\nsites: {v300: {hosts: {h: {services: [{name: X, state: CRIT}]}}}}\n",
+    )
+    with pytest.raises(cmk_up.PlaybookError, match="2 conflict") as caught:
+        cmk_up.merged_playbooks([first, second])
+    assert "defaults.seed" in str(caught.value)
+    assert "sites.v300.hosts.h.services" in str(caught.value)
+    phased = _playbook(tmp_path / "c.yaml", "phases: [{name: x, sites: {v300: {}}}]\n")
+    with pytest.raises(cmk_up.PlaybookError, match="one kind for all"):
+        cmk_up.merged_playbooks([first, phased])
+
+
+def test_merged_playbooks_keep_each_imports_own_directory(tmp_path: Path) -> None:
+    """A relative import starts at its own playbook, whichever came first."""
+    first = _playbook(tmp_path / "one" / "a.yaml", "sites: {v300: {}}\n")
+    second = _playbook(
+        tmp_path / "two" / "b.yaml", "imports: {hg: ./hostgen.py}\nsites: {v300: {}}\n"
+    )
+    merged = cmk_up.merged_playbooks([first, second])
+    assert merged["imports"] == {"hg": str(tmp_path / "two" / "hostgen.py")}

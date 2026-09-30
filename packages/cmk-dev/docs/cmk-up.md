@@ -121,6 +121,36 @@ question and the full screen work as usual; without a terminal the run is plain,
 with any redirect. Relative paths in it (`agent_dump: ./x`, `imports:`) start in the
 current directory; the Status box has no editor link.
 
+**Several playbooks at once:** they are merged into one scenario before anything is
+checked, and the merged one runs:
+
+```
+cmk-up base-site.yaml ticket-hosts.yaml          # the site from one, the hosts from the other
+cmk-up 04-distributed my-extra-hosts.yaml        # a shipped example plus your own
+cmk-up - base-site.yaml <<'EOF'                  # stdin counts as one of them
+sites: {v300: {hosts: {probe: {services: [{name: Probe, state: OK}]}}}}
+EOF
+```
+
+Mappings merge key by key (sites, hosts, users, `defaults`, `versions`, `imports`),
+phases merge by name in the order they first appear. The list form of the named
+sections (`hosts: [{name: web, ...}]`, likewise users, roles, contact groups and the BI
+sections) merges by name like a mapping, and an empty `v300:` like `{}`. A file with
+only `defaults:` / `imports:` / `versions:` goes with either kind of playbook. A value given twice must be the
+same; lists (a host's `services`, `rules`, `relations`, `remotes`) are values, so two
+different ones are a conflict, never glued together. Every conflict is listed with the
+place and both files, and nothing runs (exit code 1):
+
+```
+ E 2 conflict(s) between the playbooks - nothing was run:
+  defaults.on_conflict: web.yaml says 'overwrite', clash.yaml says 'skip'
+  sites.v300.hosts.web-01.services: web.yaml says [...], clash.yaml says [...]
+```
+
+All playbooks use `sites:`, or all use `phases:`. `imports:` start at each
+playbook's own directory; other relative paths (`agent_dump: ./x`) start at the first
+one's. The title and the editor link show the first.
+
 **What a run does, in order:**
 
 1. Load the playbook, apply `--phase` and `--only-site`, take the inventory

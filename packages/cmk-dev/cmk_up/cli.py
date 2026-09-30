@@ -39,7 +39,7 @@ import traceback
 import urllib.parse
 from base64 import b64decode, b64encode
 from collections import deque
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from http import HTTPStatus
@@ -2790,12 +2790,14 @@ def _load_versions(raw: object) -> dict[str, VersionSpec]:
     return result
 
 
-def load_playbook(path: Path, overrides: dict[str, Any]) -> Playbook:
-    """Read and check a playbook file; `overrides` is the command line's layer."""
-    raw = _read_playbook(path)
+def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path] = ()) -> Playbook:
+    """Read and check a playbook file; `overrides` is the command line's layer.
+
+    `also`: more playbooks, merged into this one (`merged_playbooks`).
+    """
+    raw = merged_playbooks([path, *also])
     versions = _load_versions(raw.get("versions"))
-    # from stdin, relative dump and import paths start where cmk-up was started
-    layers = _layers(raw, overrides, Path.cwd() if path == STDIN else path.parent.resolve())
+    layers = _layers(raw, overrides, _playbook_base(path))
     if ("sites" in raw) == ("phases" in raw):
         raise PlaybookError(
             "playbook needs exactly one of 'sites' (a single configuration) or "
@@ -2812,6 +2814,174 @@ def load_playbook(path: Path, overrides: dict[str, Any]) -> Playbook:
     for idx, phase_value in enumerate(phases_raw):
         phases.append(_load_phase(idx, phase_value, layers, {phase.name for phase in phases}))
     return Playbook(phases, versions)
+
+
+def _playbook_base(path: Path) -> Path:
+    """Where relative dump and import paths start: the playbook's directory; the current
+    directory for one read from stdin."""
+    return Path.cwd() if path == STDIN else path.parent.resolve()
+
+
+def merged_playbooks(paths: list[Path]) -> dict[str, Any]:
+    """Several playbooks as one: mappings merge, a value given twice must be the same.
+
+    Phases merge by name, in the order they first appear. Lists (services, rules,
+    relations, ...) are values: two different ones are a conflict, never glued. Every
+    conflict is listed, and nothing runs.
+    """
+    if len(paths) == 1:  # a single playbook goes to the loader as it is
+        return _read_playbook(paths[0])
+    raws = [
+        (_playbook_label(path), _named_as_mappings(_own_imports(_read_playbook(path), path)))
+        for path in paths
+    ]
+    # a file of only defaults/imports/versions has neither and goes with either kind
+    shapes = {
+        name: "phases" if "phases" in raw else "sites"
+        for name, raw in raws
+        if "phases" in raw or "sites" in raw
+    }
+    if len(set(shapes.values())) > 1:
+        raise PlaybookError(
+            "playbooks cannot be merged: "
+            + ", ".join(f"{name} has '{shape}'" for name, shape in shapes.items())
+            + " - one kind for all of them"
+        )
+    merged: dict[str, Any] = {}
+    merge = _Merge()
+    for name, raw in raws:
+        merge.into(merged, _phases_by_name(raw, name), (), name)
+    conflicts = merge.conflicts
+    if conflicts:
+        raise PlaybookError(
+            f"{len(conflicts)} conflict(s) between the playbooks - nothing was run:\n  "
+            + "\n  ".join(conflicts)
+        )
+    return {**merged, **({"phases": list(merged["phases"].values())} if "phases" in merged else {})}
+
+
+NAMED_SITE_SECTIONS: Final = ("hosts", "roles", "contact_groups", "users")
+NAMED_BI_SECTIONS: Final = ("packs", "rules", "aggregations")
+
+
+def _named_as_mappings(raw: dict[str, Any]) -> dict[str, Any]:
+    """`[{name: x, ...}]` sections as `{x: {...}}`, so that both forms merge key by key."""
+
+    def mapping(value: object) -> object:
+        entries = value if isinstance(value, list) else []
+        names = [e.get("name") for e in entries if isinstance(e, dict)]
+        keep = not entries or len(names) != len(entries) or len(set(names)) != len(names)
+        return (
+            value
+            if keep or not all(isinstance(n, str) and n for n in names)
+            else {e["name"]: {k: v for k, v in e.items() if k != "name"} for e in entries}
+        )
+
+    def site(value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        bi = value.get("bi_config")
+        return {
+            **value,
+            **{key: mapping(value[key]) for key in NAMED_SITE_SECTIONS if key in value},
+            **(
+                {"bi_config": {**bi, **{k: mapping(bi[k]) for k in NAMED_BI_SECTIONS if k in bi}}}
+                if isinstance(bi, dict)
+                else {}
+            ),
+        }
+
+    def sites(value: object) -> object:
+        return {n: site(v) for n, v in value.items()} if isinstance(value, dict) else value
+
+    phases = raw.get("phases")
+    return {
+        **raw,
+        **({"sites": sites(raw["sites"])} if "sites" in raw else {}),
+        **(
+            {
+                "phases": [
+                    {**ph, "sites": sites(ph.get("sites"))} if isinstance(ph, dict) else ph
+                    for ph in phases
+                ]
+            }
+            if isinstance(phases, list)
+            else {}
+        ),
+    }
+
+
+def _playbook_label(path: Path) -> str:
+    return "stdin" if path == STDIN else tilde(path)
+
+
+def _own_imports(raw: dict[str, Any], path: Path) -> dict[str, Any]:
+    """`imports:` with every relative path made absolute: each starts at its own playbook."""
+    imports = raw.get("imports")
+    if not isinstance(imports, dict):
+        return raw
+    base = _playbook_base(path)
+    return {
+        **raw,
+        "imports": {
+            alias: str(base / Path(str(given)).expanduser()) for alias, given in imports.items()
+        },
+    }
+
+
+def _phases_by_name(raw: dict[str, Any], name: str) -> dict[str, Any]:
+    """`phases:` as a mapping by phase name, so that phases of the same name merge."""
+    phases = raw.get("phases")
+    if not isinstance(phases, list):
+        return raw
+    keyed = {
+        str(phase.get("name", idx + 1)) if isinstance(phase, dict) else str(idx + 1): phase
+        for idx, phase in enumerate(phases)
+    }
+    if len(keyed) != len(phases):
+        raise PlaybookError(f"{name}: two phases have the same name")
+    return {**raw, "phases": keyed}
+
+
+@dataclass
+class _Merge:
+    """merged_playbooks' bookkeeping: which playbook set a place first, what disagrees."""
+
+    origins: dict[tuple[str, ...], str] = field(default_factory=dict)
+    conflicts: list[str] = field(default_factory=list)
+
+    def into(
+        self, into: dict[str, Any], new: dict[str, Any], where: tuple[str, ...], name: str
+    ) -> None:
+        """Merge `new` (from playbook `name`) into `into`; a differing value is a conflict."""
+        for key, value in new.items():
+            path = (*where, str(key))
+            if key not in into:
+                into[key] = value
+                self.origins[path] = name
+            elif isinstance(into[key], dict | None) and isinstance(value, dict | None):
+                # an empty `v300:` is an empty mapping to the schema, so it merges as one
+                if into[key] is None:
+                    into[key] = {}
+                self.into(into[key], value or {}, path, name)
+            elif into[key] != value:
+                earlier = next(
+                    self.origins[path[:n]]
+                    for n in range(len(path), 0, -1)
+                    if path[:n] in self.origins
+                )
+                self.conflicts.append(
+                    f"{'.'.join(path)}: {earlier} says {_short(into[key])}, "
+                    f"{name} says {_short(value)}"
+                )
+
+
+SHORT_VALUE: Final = 60  # characters of a value a conflict message quotes
+
+
+def _short(value: object) -> str:
+    text = repr(value)
+    return text if len(text) <= SHORT_VALUE else text[: SHORT_VALUE - 3] + "..."
 
 
 def _read_playbook(path: Path) -> dict[str, Any]:
@@ -8546,7 +8716,10 @@ class CmkUpApp(App[None]):
 
     def on_mount(self) -> None:
         target = self.opts.enroll or self.opts.playbook
-        name = "stdin" if target == STDIN else target.name if target else ""
+        more = len(getattr(self.opts, "more_playbooks", []))
+        name = ("stdin" if target == STDIN else target.name if target else "") + (
+            f" + {more} more" if more and not self.opts.enroll else ""
+        )
         self.title = f"cmk-up [{tool_version()}] · {name}"
         self._cu_logview = self.query_one("#logview", LockingRichLog)
         self._cu_tree = self.query_one("#state", Tree)
@@ -9497,6 +9670,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         f"the name of a shipped example ({', '.join(example_playbooks()) or 'none found'})",
     )
     parser.add_argument(
+        "more_playbooks",
+        nargs="*",
+        metavar="PLAYBOOK",
+        help="more playbooks, merged into the first: mappings merge, phases merge by name, "
+        "a value given twice must be the same - any conflict is listed and nothing runs",
+    )
+    parser.add_argument(
         "--enroll",
         type=Path,
         metavar="FILE",
@@ -9997,16 +10177,21 @@ def _cli(argv: list[str]) -> int:
     if (problem := _argument_error(opts)) is not None:
         Log().error(problem)
         return EXIT_PLAYBOOK
-    if opts.playbook == str(STDIN):
+    given = [*([opts.playbook] if opts.playbook is not None else []), *opts.more_playbooks]
+    if given.count(str(STDIN)) > 1:
+        Log().error("'-' (stdin) can be given once")
+        return EXIT_PLAYBOOK
+    if str(STDIN) in given:
         try:
             SETTINGS.stdin_playbook = read_stdin_playbook()
         except PlaybookError as exc:
             Log().error(str(exc))
             return EXIT_PLAYBOOK
-        opts.playbook = STDIN
-    elif opts.playbook is not None:
+    if given:
         try:
-            opts.playbook = resolve_playbook(opts.playbook)
+            opts.playbook, *opts.more_playbooks = [
+                STDIN if arg == str(STDIN) else resolve_playbook(arg) for arg in given
+            ]
         except PlaybookError as exc:
             Log().error(str(exc))
             return EXIT_PLAYBOOK
@@ -10161,7 +10346,9 @@ def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
     the terminal and not a red line inside an app that closes over it. With
     --rm the plan is built later, against the machine the cleanup leaves.
     """
-    playbook = load_playbook(opts.playbook, _overrides(opts))
+    playbook = load_playbook(
+        opts.playbook, _overrides(opts), also=getattr(opts, "more_playbooks", [])
+    )
     phases = _selected_phases(playbook.phases, opts)
     skipped: list[Row] = []
     phases = _trimmed_phases(phases, opts, skipped)

@@ -39,7 +39,7 @@ def parse_arguments(args: Sequence[str]) -> Args:
     return parser.parse_args(args)
 
 
-@with_gerrit_client(populate=False)
+@with_gerrit_client()
 async def update_gerrit_changes(
     cli_args: Args,  # noqa: ARG001
     status: Status,

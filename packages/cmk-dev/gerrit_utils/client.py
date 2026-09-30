@@ -6,7 +6,6 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 """
 
-# ruff: noqa: D411 doc
 # ruff: noqa: D417 doc
 
 import asyncio
@@ -19,6 +18,7 @@ from argparse import ArgumentParser
 from argparse import Namespace as Args
 from collections.abc import (
     AsyncIterable,
+    AsyncIterator,
     Callable,
     Coroutine,
     Iterable,
@@ -26,7 +26,7 @@ from collections.abc import (
     MutableMapping,
     Sequence,
 )
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, date, datetime
 from functools import wraps
 from pathlib import Path
@@ -47,7 +47,6 @@ from pydantic import (
 )
 from rich.status import Status
 
-from cwz.code_ownership import CodeOwnership, Component
 from cwz.credentials import (
     CredentialPrompt,
     aresolve_credentials,
@@ -806,8 +805,7 @@ class RemoteGerritRepo:
 
 
 class CodeOwnersClient:
-    """Code ownership of a branch on Gerrit: what CodeOwnership infers from the branch's files,
-    plus the endpoints of Gerrit's code-owners plugin"""
+    """The endpoints of Gerrit's code-owners plugin for a branch"""
 
     def __init__(self, gerrit_client: GerritClient, project: str, branch: str) -> None:
         """Initialize the Gerrit Code Owners client.
@@ -820,74 +818,6 @@ class CodeOwnersClient:
         self._gerrit_client = gerrit_client
         self._project = project
         self._branch = branch
-        self._repo = RemoteGerritRepo(gerrit_client, project, branch)
-        self._ownership = CodeOwnership(self._repo)
-
-    async def __aenter__(self) -> "CodeOwnersClient":
-        """Does nothing - populating ownership data is explicitly triggered by initialize_data()
-        to have better control over when we do it"""
-        return self
-
-    async def __aexit__(self, *args: object) -> None:
-        """Persists the cached repository files to file when exiting the context"""
-        self._repo.persist_cache()
-
-    @property
-    def ownership(self) -> CodeOwnership:
-        """Replaced by initialize_data()"""
-        return self._ownership
-
-    async def initialize_data(self, *, cache_mode: str) -> None:
-        await self._repo.load_cache(cache_mode)
-        # Ownership inferred so far may stem from other files
-        self._ownership = CodeOwnership(self._repo)
-        # For now we assert we always need component details, so we load them all right away
-        # Also, not all components might be referenced by OWNERS files, so pre-fetching independently from OWNERS files
-        # is required anyway
-        await self._ownership.all_components_info()
-
-    async def commit_id(self) -> str:
-        """Returns the remote commit ID ownership data is based on."""
-        return self._repo.commit_id
-
-    async def all_remote_files(self) -> Sequence[str]:
-        return await self._repo.list_files()
-
-    async def all_remote_paths(self) -> Sequence[str]:
-        all_file_paths = await self.all_remote_files()
-        return sorted(
-            {
-                "/".join(split_path[:pi])
-                for file_path in all_file_paths
-                for split_path in (file_path.split("/"),)
-                for pi in range(len(split_path), 0, -1)
-            }
-        )
-
-    async def get_log(self, file_path: str, since: datetime | date) -> Sequence[GerritCommit]:
-        log().debug("fetching log for %s since %s", file_path, since)
-        return await self._gerrit_client.get_log(file_path, since, self._project, self._branch)
-
-    async def all_code_owners_config_files(self) -> Sequence[str]:
-        """Get list of code owners configuration files using the official endpoint.
-        Returns:
-            List of file paths that are code owners configuration files
-        """
-        return await self._repo.list_owners_files()
-
-    async def all_components_info(
-        self, *, with_code_locations: bool = False
-    ) -> Mapping[str, Component]:
-        """See CodeOwnership.all_components_info()"""
-        return await self._ownership.all_components_info(with_code_locations=with_code_locations)
-
-    async def code_locations(self, component_name: str) -> None | Sequence[str]:
-        """See CodeOwnership.code_locations()"""
-        return await self._ownership.code_locations(component_name)
-
-    async def component_for_path(self, file_path: str) -> str | None:
-        """See CodeOwnership.component_for_path()"""
-        return await self._ownership.component_for_path(file_path)
 
     async def owners_for(
         self, file_path: str, *, change: None | int = None, revision: str = "current"
@@ -1022,51 +952,41 @@ def apply_code_owner_cli_args(parser: ArgumentParser) -> ArgumentParser:
     return parser
 
 
-def with_gerrit_client(
-    *, populate: bool = True
-) -> Callable[
-    [Callable[..., Coroutine[Any, Any, ReturnT]]],
-    Callable[..., Coroutine[Any, Any, ReturnT]],
+@asynccontextmanager
+async def connected_gerrit_client(cli_args: Args, status: Status) -> AsyncIterator[GerritClient]:
+    """A client of the Gerrit instance given by @cli_args, with the credentials it gives"""
+    gerrit_url, username, password = select_credentials(cli_args)
+
+    log().debug("authenticate on %s using username=%s", gerrit_url, username)
+    status.start()
+    status.update(f"authenticate at {gerrit_url}..")
+    async with GerritClient(gerrit_url, username, password) as gerrit_client:
+        yield gerrit_client
+
+
+def with_gerrit_client() -> Callable[
+    [Callable[..., Coroutine[object, object, ReturnT]]],
+    Callable[..., Coroutine[object, object, ReturnT]],
 ]:
-    """Provides an entrypoint function with a GerritClient and a CodeOwnersClient instance"""
+    """Provides an entrypoint function with a GerritClient instance"""
 
     def decorator(
-        func: Callable[..., Coroutine[Any, Any, ReturnT]],
-    ) -> Callable[..., Coroutine[Any, Any, ReturnT]]:
+        func: Callable[..., Coroutine[object, object, ReturnT]],
+    ) -> Callable[..., Coroutine[object, object, ReturnT]]:
         func_params = set(inspect.signature(func).parameters)
 
         @wraps(func)
         async def _with_gerrit_client(cli_args: Args, status: Status, **kwargs: object) -> ReturnT:
-            gerrit_url, username, password = select_credentials(cli_args)
-
-            log().debug("authenticate on %s using username=%s", gerrit_url, username)
-            status.start()
-            status.update(f"authenticate at {gerrit_url}..")
-            async with GerritClient(gerrit_url, username, password) as gerrit_client:
-                async with CodeOwnersClient(
-                    gerrit_client, cli_args.project_name, branch=cli_args.branch
-                ) as owners_client:
-                    if populate:
-                        cache_mode_hint = (
-                            "- use --cache-mode=always for faster repeated calls"
-                            if cli_args.cache_mode == "auto"
-                            else ""
-                        )
-                        status.update(
-                            f"populate code-owners data (cache-mode is {cli_args.cache_mode!r}{cache_mode_hint}).."
-                        )
-                        await owners_client.initialize_data(cache_mode=cli_args.cache_mode)
-
-                    available: dict[str, Any] = {
-                        "cli_args": cli_args,
-                        "status": status,
-                        "gerrit_client": gerrit_client,
-                        "owners_client": owners_client,
-                        **kwargs,
-                    }
-                    log().debug("call %s", func.__name__)
-                    status.stop()
-                    return await func(**{k: v for k, v in available.items() if k in func_params})
+            async with connected_gerrit_client(cli_args, status) as gerrit_client:
+                available = {
+                    "cli_args": cli_args,
+                    "status": status,
+                    "gerrit_client": gerrit_client,
+                    **kwargs,
+                }
+                log().debug("call %s", func.__name__)
+                status.stop()
+                return await func(**{k: v for k, v in available.items() if k in func_params})
 
         return _with_gerrit_client
 

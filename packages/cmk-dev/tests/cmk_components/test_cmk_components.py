@@ -8,6 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from cwz.cmk_components import _all_paths
+
+
+def test_all_paths_are_the_files_and_their_directories() -> None:
+    """Directories are derived from the files, the root is the empty string"""
+    assert _all_paths(["/OWNERS", "/a/b/c.py"]) == ["", "/OWNERS", "/a", "/a/b", "/a/b/c.py"]
+
+
 # from cwz.cmk_components import main
 
 # @pytest.mark.parametrize(

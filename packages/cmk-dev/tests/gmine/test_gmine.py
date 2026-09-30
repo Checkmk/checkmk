@@ -9305,3 +9305,18 @@ def test_input_screen_can_return_an_empty_line(monkeypatch):
         monkeypatch.setattr(scr, "dismiss", lambda value=None: got.append(value))
         scr.submitted(type("E", (), {"value": "   "})())
         assert got == [want]
+
+
+def test_a_link_to_an_unloaded_change_searches_and_clears_the_spinner():
+    # a clicked Gerrit link for a change on no tab lands in Search; the spinner must go
+    async def body(app, pilot):
+        loaded = {c["number"] for _v, tbl in app._each_table() for c in tbl.changes}
+        num = max(loaded) + 1000
+        with open(gm.FOCUS_FILE, "w") as f:
+            f.write(str(num))
+        app._check_focus_request()
+        assert await wait_until(pilot, lambda: app._search_modal is None)
+        assert app._search_query == f"change:{num}"
+        assert not isinstance(app.screen, gm.LoadingScreen)
+
+    run(body)

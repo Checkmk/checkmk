@@ -196,9 +196,31 @@ class _Settings:
     privileged: bool = True  # --no-privileged: nothing that needs root
     log_file: Path | None = None  # --log-file: every line, debug included, with the time
     protected: frozenset[str] = frozenset()  # --protect: sites never stopped or removed
+    stdin_playbook: str | None = None  # `cmk-up -`: the playbook as it came in on stdin
 
 
 SETTINGS = _Settings()
+STDIN: Final = Path("-")  # the playbook argument that means "read it from stdin"
+
+
+def read_stdin_playbook() -> str:
+    """The playbook from stdin; then stdin is the terminal again, if there is one.
+
+    Pauses, the sudo question and the full screen read the keyboard - a heredoc or a
+    pipe used stdin up.
+    """
+    if sys.stdin.isatty():  # `cmk-up -` typed without a heredoc or a pipe
+        Log().info("reading the playbook from stdin - end it with Ctrl-D")
+    try:
+        text = sys.stdin.read()
+    except UnicodeDecodeError as exc:
+        raise PlaybookError(f"cannot read the playbook from stdin: {exc}") from exc
+    with suppress(OSError):
+        tty = os.open("/dev/tty", os.O_RDWR)
+        os.dup2(tty, 0)
+        os.close(tty)
+        sys.stdin = open(0, encoding="utf-8", closefd=False)  # noqa: SIM115 - it is stdin
+    return text
 
 
 def alert(what: str, *, bell: bool = True) -> None:
@@ -2772,7 +2794,8 @@ def load_playbook(path: Path, overrides: dict[str, Any]) -> Playbook:
     """Read and check a playbook file; `overrides` is the command line's layer."""
     raw = _read_playbook(path)
     versions = _load_versions(raw.get("versions"))
-    layers = _layers(raw, overrides, path.parent.resolve())
+    # from stdin, relative dump and import paths start where cmk-up was started
+    layers = _layers(raw, overrides, Path.cwd() if path == STDIN else path.parent.resolve())
     if ("sites" in raw) == ("phases" in raw):
         raise PlaybookError(
             "playbook needs exactly one of 'sites' (a single configuration) or "
@@ -2793,7 +2816,11 @@ def load_playbook(path: Path, overrides: dict[str, Any]) -> Playbook:
 
 def _read_playbook(path: Path) -> dict[str, Any]:
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw = yaml.safe_load(
+            SETTINGS.stdin_playbook
+            if path == STDIN and SETTINGS.stdin_playbook is not None
+            else path.read_text(encoding="utf-8")
+        )
     except OSError as exc:
         raise PlaybookError(f"cannot read playbook: {exc}") from exc
     except yaml.YAMLError as exc:
@@ -8519,7 +8546,8 @@ class CmkUpApp(App[None]):
 
     def on_mount(self) -> None:
         target = self.opts.enroll or self.opts.playbook
-        self.title = f"cmk-up [{tool_version()}] · {target.name if target else ''}"
+        name = "stdin" if target == STDIN else target.name if target else ""
+        self.title = f"cmk-up [{tool_version()}] · {name}"
         self._cu_logview = self.query_one("#logview", LockingRichLog)
         self._cu_tree = self.query_one("#state", Tree)
         self._cu_activity_label = self.query_one("#activity", Label)
@@ -8527,7 +8555,7 @@ class CmkUpApp(App[None]):
         self._cu_keys = self.query_one("#keys", Static)
         self._cu_status_box = self.query_one("#status-box", Vertical)
         self._cu_status_box.border_title = "Status"
-        if self.opts.playbook is not None:
+        if self.opts.playbook is not None and self.opts.playbook != STDIN:
             link = self.query_one("#playbook", Static)
             name = escape(self.opts.playbook.name)
             link.update(f"playbook: [@click=app.edit_playbook][underline]{name}[/][/]")
@@ -8578,7 +8606,7 @@ class CmkUpApp(App[None]):
             "and the command behind it; Ctrl-P searches every command. "
             "Click this title to fold or unfold the box.",
         )
-        if self.opts.playbook is not None:
+        if self.opts.playbook is not None and self.opts.playbook != STDIN:
             tips.append(
                 (
                     self.query_one("#playbook", Static),
@@ -9342,7 +9370,7 @@ class CmkUpApp(App[None]):
 
     def action_edit_playbook(self) -> None:
         """The link in the Status box: the playbook in an editor, detached from the TUI."""
-        if self.opts.playbook is None:
+        if self.opts.playbook is None or self.opts.playbook == STDIN:
             return
         command = editor_command(self.opts.editor)
         try:
@@ -9465,8 +9493,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "playbook",
         nargs="?",
-        help="path to the YAML playbook, or the name of a shipped example "
-        f"({', '.join(example_playbooks()) or 'none found'})",
+        help="path to the YAML playbook, '-' to read it from stdin (a heredoc, a pipe), or "
+        f"the name of a shipped example ({', '.join(example_playbooks()) or 'none found'})",
     )
     parser.add_argument(
         "--enroll",
@@ -9969,7 +9997,14 @@ def _cli(argv: list[str]) -> int:
     if (problem := _argument_error(opts)) is not None:
         Log().error(problem)
         return EXIT_PLAYBOOK
-    if opts.playbook is not None:
+    if opts.playbook == str(STDIN):
+        try:
+            SETTINGS.stdin_playbook = read_stdin_playbook()
+        except PlaybookError as exc:
+            Log().error(str(exc))
+            return EXIT_PLAYBOOK
+        opts.playbook = STDIN
+    elif opts.playbook is not None:
         try:
             opts.playbook = resolve_playbook(opts.playbook)
         except PlaybookError as exc:

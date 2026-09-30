@@ -97,6 +97,30 @@ cmk-up scenario.yaml --keep          # the same, left standing
 cmk-up 01-minimal                    # a shipped example, by name
 ```
 
+**Without a file:** `-` reads the playbook from stdin, so a heredoc makes a one-liner to
+paste into a terminal, a ticket or a chat:
+
+```
+uvx --from "cmk-werk-zeug@latest" cmk-up - --verify <<'EOF'
+sites:
+  v300:
+    hosts:
+      web-01:
+        services:
+          - {name: HTTP, state: OK, summary: answers in 20 ms}
+          - {name: Disk /, state: WARN, summary: 85% used, perfdata: "used=85;80;90;0;100"}
+      db-01:
+        services:
+          - {name: Replication, state: CRIT, summary: 3 hours behind}
+EOF
+```
+
+A pipe works the same way (`curl -s https://example.com/case.yaml | cmk-up -`). Typed without either, cmk-up says it waits for the playbook (end it with Ctrl-D). Once the
+playbook is read, stdin is the terminal again (`/dev/tty`), so the pauses, the sudo
+question and the full screen work as usual; without a terminal the run is plain, as
+with any redirect. Relative paths in it (`agent_dump: ./x`, `imports:`) start in the
+current directory; the Status box has no editor link.
+
 **What a run does, in order:**
 
 1. Load the playbook, apply `--phase` and `--only-site`, take the inventory

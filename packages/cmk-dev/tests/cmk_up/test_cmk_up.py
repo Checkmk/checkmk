@@ -6,6 +6,7 @@
 """Tests for cwz.cmk_up."""
 
 import asyncio
+import sys
 from pathlib import Path
 
 import pytest
@@ -343,3 +344,33 @@ def test_relations_example_labels_its_hosts() -> None:
     assert len(cmk_up.relation_claims(list(hosts.values()))) == declared
     with pytest.raises(cmk_up.PlaybookError, match="no plain hosts of this site"):
         cmk_up._link_relations("s", _hosts(a=[{"host": "gone", "direction": "parent"}]))  # noqa: SLF001
+
+
+def test_stdin_that_is_no_utf8_is_a_playbook_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Undecodable input says so instead of a traceback."""
+
+    class Broken:
+        def isatty(self) -> bool:
+            return False
+
+        def read(self) -> str:
+            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+    monkeypatch.setattr(sys, "stdin", Broken())
+    with pytest.raises(cmk_up.PlaybookError, match="cannot read the playbook from stdin"):
+        cmk_up.read_stdin_playbook()
+
+
+def test_a_playbook_from_stdin_takes_the_current_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`cmk-up -`: the text as read, relative dump paths from where cmk-up was started."""
+    (tmp_path / "box.agent_output").write_text("<<<uptime>>>\n1 1\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        cmk_up.SETTINGS,
+        "stdin_playbook",
+        "sites:\n  v300:\n    hosts:\n      box: {agent_dump: ./box.agent_output}\n",
+    )
+    playbook = cmk_up.load_playbook(cmk_up.STDIN, {})
+    assert playbook.phases[0].specs[0].hosts[0].agent_dump == tmp_path / "box.agent_output"

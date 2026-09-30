@@ -1,0 +1,90 @@
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
+#
+# hint: to run the development version, change the shebang to
+#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+#
+# host relations (Checkmk 3.0 master, "Relations:" series): which host is whose management board
+#   cmk-up doc/example-playbooks/11-relations.yaml --keep --verify
+# then: Monitor > All hosts, column "Relations", and a host's details
+#
+# the public REST API cannot write relations, so cmk-up drives Checkmk's own relation
+# discovery (Setup > Relation discovery): the hosts get cmk-up/relation-* labels, one scan
+# proposes exactly the declared pairs, cmk-up accepts them. What the discovery refuses is
+# declared with `expect: refused`; --verify reads the RELATIONS custom variable.
+# Not shown, because no scan can propose it: a self link, a link to a missing host, both
+# directions from one host (refused at load time), hosts in locked folders.
+
+defaults:
+  on_conflict: overwrite
+  folder: /relations
+
+phases:
+
+  - name: link
+    description: every way to declare a relation, and one Checkmk refuses
+    sites:
+      v300:
+        remotes: [v300_r1]
+
+        hosts:
+
+          srv-01: {services: [{name: OS, state: OK}]}
+          srv-01-ilo:                                   # declared on the board
+            services: [{name: Board, state: OK}]
+            relations: [{host: srv-01, direction: parent}]
+
+          srv-02:                                       # declared on the OS host
+            services: [{name: OS, state: OK}]
+            relations: [{host: srv-02-idrac, direction: child}]
+          srv-02-idrac: {services: [{name: Board, state: OK}]}
+
+          srv-03:                                       # declared on both ends: stored once
+            services: [{name: OS, state: OK}]
+            relations: [{host: srv-03-ilo, direction: child}]
+          srv-03-ilo:
+            services: [{name: Board, state: OK}]
+            relations: [{host: srv-03, direction: parent}]
+
+          chassis-bmc:                                  # one board, several OS hosts
+            services: [{name: Chassis, state: OK}]
+            relations:
+              - {host: blade-1, direction: parent}
+              - {host: blade-2, direction: parent}
+              - {host: blade-3, direction: parent}
+          blade-1: {services: [{name: OS, state: OK}]}
+          blade-2: {services: [{name: OS, state: WARN, summary: a blade in trouble}]}
+          blade-3: {services: [{name: OS, state: OK}]}
+
+          rack-ilo:                                     # distributed: the board is monitored
+            attributes: {site: v300_r1}                 # by the remote, its OS host by the
+            services: [{name: Board, state: OK}]        # central - the relation is Setup's,
+            relations: [{host: db-01, direction: parent}]   # so it spans sites
+          db-01: {services: [{name: OS, state: OK}]}
+
+          srv-04:                                       # two boards for one OS host: Checkmk
+            services: [{name: OS, state: OK}]           # does not refuse it (it only checks
+            relations:                                  # each pair on its own)
+              - {host: srv-04-ilo-a, direction: child}
+              - {host: srv-04-ilo-b, direction: child}
+          srv-04-ilo-a: {services: [{name: Board, state: OK}]}
+          srv-04-ilo-b: {services: [{name: Board, state: OK}]}
+
+          node-a:                                       # each claims to be the other's board:
+            services: [{name: OS, state: OK}]           # the discovery sees a conflict and
+            relations:                                  # stores neither
+              - {host: node-b, direction: parent, expect: refused}
+          node-b:
+            services: [{name: OS, state: OK}]
+            relations:
+              - {host: node-a, direction: parent, expect: refused}
+
+  - name: reverse
+    description: turning a stored relation around is refused, the stored one stays
+    sites:
+      v300:
+        hosts:
+          srv-01:                                       # srv-01-ilo is srv-01's board since
+            services: [{name: OS, state: OK}]           # phase 'link': the discovery never
+            relations:                                  # overwrites a pair already related
+              - {host: srv-01-ilo, direction: parent, expect: refused}
+          srv-01-ilo: {services: [{name: Board, state: OK}]}

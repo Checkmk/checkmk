@@ -192,6 +192,9 @@ sites:
 #       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
 #       h5: {services: [{name: Old, state: WARN, cached: 300}]}
 #       c1: {nodes: [h1, h2]}                # a cluster; services via rule clustered_services
+#       h7: {relations: [{host: h1, direction: parent}]}   # h7 is h1's management board
+#                                            # (child: the reverse; expect: refused when
+#                                            # Checkmk's relation discovery must say no)
 #                                            # cached: N marks the whole section, so
 #                                            # every service of that host must say it
 #
@@ -258,6 +261,7 @@ activation, discovery and the BI state poll.
 | `transport` | `inline`, `dump` or `custom_check`, per host |
 | `register_agent` | install the machine's agent from the site if missing and register it through cmk-dev-site's `register_host_with_agent`; needs sudo |
 | `shadow` | a CMC shadow host: no REST host, no checks, states pushed |
+| `relations` | host relations, see below: `[{host, direction: parent\|child, expect: stored\|refused}]` |
 
 `agent_dump` and `snmp_walk` take a bare name (a glob in zeug_cmk), a path
 (anything with a slash), or the content itself: a multi-line string (`|`)
@@ -403,6 +407,40 @@ created before it, and are connected with cmk-dev-site's
 `attributes: {site: <remote>}`. A connection added to a central that already
 existed is journaled and deleted at revert; the certificate stays. `--verify`
 checks the connections too.
+
+### Host relations
+
+Checkmk 3.0 (master, the "Relations:" series) relates hosts: so far one kind,
+`management` - a management board (`direction: parent`, "is management board of") and
+its OS host (`child`). A host lists its relations:
+
+```yaml
+srv-01-ilo:
+  relations: [{host: srv-01, direction: parent}]
+srv-02:
+  relations: [{host: srv-02-idrac, direction: child, expect: stored}]
+```
+
+The public REST API cannot write relations, so cmk-up uses Checkmk's own relation
+discovery (Setup > Relation discovery, internal REST API): the hosts get labels
+`cmk-up/relation-pair-<n>` (the board's name) and `cmk-up/relation-board-<n>: yes` (on
+the board), one scan proposes exactly the declared pairs, and cmk-up accepts those -
+everything else the scan proposes is excluded. Rows: `created`, `kept` (already
+related), `refused` (Checkmk said no, as `expect: refused` declared) or `failed`.
+`--verify` reads the host custom variable `RELATIONS` of both ends.
+
+- Declaring a relation on one end or on both is the same; both ends must agree on
+  `expect`.
+- Checkmk refuses (so `expect: refused`): two hosts each claiming to be the other's
+  board (the discovery sees a conflict and stores neither), and turning around a pair
+  that is already related (`stored_otherwise` - it never overwrites).
+- Checkmk does not refuse a second board for an OS host.
+- Refused at load time, because no scan can propose it: a self link, a host listed as
+  both parent and child, a host that is not a plain host of the same site entry.
+- A relation to a host that already existed and was `skip`ped is not proposed (its
+  labels were not written): `on_conflict: overwrite`.
+- Deleting a host drops both halves (Checkmk), so the revert needs no step of its own;
+  relations between pre-existing hosts stay, like every changed object.
 
 ### BI, rules, global settings
 
@@ -775,6 +813,7 @@ that name in the current directory wins. Paths work as before:
 | [`08-everything.yaml`](example-playbooks/08-everything.yaml) | two versions, a remote, generated and real hosts, BI in phases | `--keep --verify`, or `--phase break --only-site v300` |
 | [`09-service-kinds.yaml`](example-playbooks/09-service-kinds.yaml) | `transport: custom_check`, `state: P` from perfdata levels, passive with `freshness`, a rule with `conditions`, `verify_timeout` | `--keep --verify` |
 | [`10-imports.yaml`](example-playbooks/10-imports.yaml) | generators from a separate, doctested Python file ([`hostgen.py`](example-playbooks/hostgen.py)) | `--dry-run`, then `python3 -m doctest -v hostgen.py` |
+| [`11-relations.yaml`](example-playbooks/11-relations.yaml) | host relations: board and OS host from either side, one board for several hosts, across sites, a second board, and what Checkmk refuses | `--keep --verify` |
 
 `repro-SUP-23138.yaml` and `repro-SUP-30030.yaml` in the project root are the
 two support-case reproductions the tool was built for. They are not in this

@@ -267,7 +267,11 @@ HOST_KEYS = {
     "register_agent",
     "shadow",
     "nodes",
+    "relations",
 }
+RELATION_KEYS = {"host", "direction", "kind", "expect"}
+RELATION_DIRECTIONS = ("parent", "child")  # parent: this host is the management board
+RELATION_EXPECT = ("stored", "refused")
 SERVICE_KEYS = {
     "name",
     "state",
@@ -1339,6 +1343,31 @@ class Service:
     cached_line: bool = False
 
 
+class Relation(NamedTuple):
+    """One `relations:` entry: `host` is the other end, `direction` where this host sits."""
+
+    host: str
+    direction: str  # parent: this host is `host`'s management board; child: the reverse
+    expect: str  # stored, or refused: Checkmk is expected not to store it
+
+
+class Claim(NamedTuple):
+    """A declared relation as Checkmk's discovery stores it: board -> OS host."""
+
+    board: str
+    os: str
+    expect: str
+
+    @property
+    def key(self) -> str:
+        """The discovery's key for the proposal (`host_relation_discovery.py`)."""
+        return f"{self.board}|management|{self.os}"
+
+    @property
+    def ident(self) -> str:
+        return f"{self.board} -> {self.os}"
+
+
 @dataclass
 class Host:
     name: str
@@ -1351,6 +1380,7 @@ class Host:
     register_agent: bool = False  # the machine's own agent, registered via cmk-agent-ctl
     shadow: bool = False  # a CMC shadow host (shadow_hosts config): no REST host, no checks
     nodes: list[str] = field(default_factory=list)  # a cluster: services come from the nodes
+    relations: list[Relation] = field(default_factory=list)
 
     @property
     def is_snmp(self) -> bool:
@@ -1632,6 +1662,7 @@ def _parse_host(
         register_agent=bool(raw.get("register_agent", False)),
         shadow=shadow,
         nodes=nodes,
+        relations=_parse_relations(name, raw.get("relations")),
     )
 
 
@@ -1657,14 +1688,218 @@ def _host_services(name: str, raw: dict[str, Any], ctx: EvalContext) -> list[Ser
     return services
 
 
+def _parse_relations(name: str, raw: object) -> list[Relation]:
+    """`relations:` of one host; what the discovery could never store is refused here."""
+    where = f"host '{name}' relations"
+    if raw is not None and not isinstance(raw, list):
+        raise PlaybookError(f"{where}: a list of {{host, direction}} entries is expected")
+    entries = [_as_dict(entry, f"{where} #{idx + 1}") for idx, entry in enumerate(raw or [])]
+    for idx, entry in enumerate(entries):
+        _reject_unknown(entry, RELATION_KEYS, f"{where} #{idx + 1}")
+    relations = [
+        Relation(
+            str(entry.get("host", "")),
+            str(entry.get("direction", "")),
+            str(entry.get("expect", "stored")),
+        )
+        for entry in entries
+    ]
+    problems = [
+        *(
+            f"#{idx + 1}: kind must be 'management', the one kind Checkmk has"
+            for idx, entry in enumerate(entries)
+            if entry.get("kind", "management") != "management"
+        ),
+        *(f"#{idx + 1}: 'host' is required" for idx, rel in enumerate(relations) if not rel.host),
+        *(
+            f"#{idx + 1}: direction must be one of {', '.join(RELATION_DIRECTIONS)}"
+            for idx, rel in enumerate(relations)
+            if rel.direction not in RELATION_DIRECTIONS
+        ),
+        *(
+            f"#{idx + 1}: expect must be one of {', '.join(RELATION_EXPECT)}"
+            for idx, rel in enumerate(relations)
+            if rel.expect not in RELATION_EXPECT
+        ),
+        *(
+            f"#{idx + 1}: a host cannot be related to itself"
+            for idx, rel in enumerate(relations)
+            if rel.host == name
+        ),
+        *(
+            f"'{other}' is listed as both parent and child - Checkmk refuses that on save, "
+            "and the discovery can never propose it"
+            for other in sorted(
+                {rel.host for rel in relations if rel.direction == "parent"}
+                & {rel.host for rel in relations if rel.direction == "child"}
+            )
+        ),
+    ]
+    if problems:
+        raise PlaybookError(f"{where}: " + "; ".join(problems))
+    return relations
+
+
+def relation_claims(hosts: list[Host]) -> list[Claim]:
+    """Every declared relation as board -> OS host, once; a pair declared both ways stays two.
+
+    Both ends may declare the same relation; they must expect the same then.
+    """
+    expected: dict[tuple[str, str], str] = {}
+    for host in hosts:
+        for rel in host.relations:
+            pair = (host.name, rel.host) if rel.direction == "parent" else (rel.host, host.name)
+            if expected.setdefault(pair, rel.expect) != rel.expect:
+                raise PlaybookError(
+                    f"relation {pair[0]} -> {pair[1]}: declared on both hosts with "
+                    f"different 'expect' ({expected[pair]} and {rel.expect})"
+                )
+    return [Claim(board, os, expect) for (board, os), expect in expected.items()]
+
+
+RELATION_GROUP_MAX: Final = 20  # the discovery drops a label group outside 2..20 hosts
+
+
+def relation_rounds(claims: list[Claim]) -> list[dict[str, list[str]]]:
+    """Claims spread over discovery findings: per round board -> OS hosts.
+
+    A host carries one value of a label, so it is in one group per round; a group
+    is one board and at most RELATION_GROUP_MAX - 1 OS hosts.
+    """
+    rounds: list[dict[str, list[str]]] = []
+    for claim in claims:
+        fitting = next((rnd for rnd in rounds if _round_fits(rnd, claim)), None)
+        if fitting is None:
+            fitting = {}
+            rounds.append(fitting)
+        fitting.setdefault(claim.board, []).append(claim.os)
+    return rounds
+
+
+def _round_fits(rnd: dict[str, list[str]], claim: Claim) -> bool:
+    members = {host for board, oses in rnd.items() for host in (board, *oses)}
+    group = rnd.get(claim.board)
+    return claim.os not in members and (
+        len(group) < RELATION_GROUP_MAX - 1 if group is not None else claim.board not in members
+    )
+
+
+# persisted on the hosts: renaming them strands the labels of every earlier run
+RELATION_PAIR_LABEL: Final = "cmk-up/relation-pair-{}"
+RELATION_BOARD_LABEL: Final = "cmk-up/relation-board-{}"
+
+
+def relation_labels(rounds: list[dict[str, list[str]]]) -> dict[str, dict[str, str]]:
+    """The labels that make the discovery propose exactly these groups, per host."""
+    labels: dict[str, dict[str, str]] = {}
+    for idx, rnd in enumerate(rounds):
+        for board, oses in rnd.items():
+            labels.setdefault(board, {}).update(
+                {RELATION_PAIR_LABEL.format(idx): board, RELATION_BOARD_LABEL.format(idx): "yes"}
+            )
+            for os_host in oses:
+                labels.setdefault(os_host, {})[RELATION_PAIR_LABEL.format(idx)] = board
+    return labels
+
+
+def relation_findings(rounds: list[dict[str, list[str]]]) -> list[dict[str, Any]]:
+    """The scan request's findings: one per round, marked by the board label."""
+    return [
+        {
+            "id": f"cmk-up-{idx}",
+            "kind": "management",
+            "marked_by": {
+                "source": "label",
+                "name": RELATION_BOARD_LABEL.format(idx),
+                "value": "yes",
+            },
+            "paired_by": {"source": "label", "name": RELATION_PAIR_LABEL.format(idx)},
+        }
+        for idx in range(len(rounds))
+    ]
+
+
+def relation_outcome(
+    claim: Claim, row: dict[str, Any] | None, *, in_conflict: bool, failed: set[str]
+) -> tuple[str, str]:
+    """(action, note) of one declared relation, from its scan row and the run's failures."""
+    outcome = (row or {}).get("outcome", "")
+    refusal = (
+        "a relation of this pair claims the other direction - the discovery stores neither"
+        if in_conflict
+        else "not proposed - a host that already existed was skipped "
+        "(on_conflict: overwrite writes its labels)"
+        if row is None
+        else f"{outcome}: {row.get('detail') or 'Checkmk will not store it'}"
+        if outcome in ("stored_otherwise", "not_writable")
+        else ""
+    )
+    if claim.expect == "refused":
+        return (
+            ("refused", refusal)
+            if refusal
+            else ("failed", "a refusal was expected, but Checkmk would store it")
+        )
+    return (
+        ("kept", "already related")
+        if outcome == "already_linked"
+        else ("failed", refusal)
+        if refusal
+        else ("failed", f"unexpected scan outcome '{outcome}' - nothing was stored")
+        if outcome != "link"
+        else ("failed", "the discovery run could not store it")
+        if claim.key in failed
+        else ("created", "")
+    )
+
+
+def _relation_held(held: dict[str, list[dict[str, Any]]], claim: Claim) -> bool:
+    """Both halves in the core: the board's parent entry and the OS host's child entry."""
+
+    def has(host: str, direction: str, other: str) -> bool:
+        return any(
+            entry.get("kind") == "management"
+            and entry.get("direction") == direction
+            and entry.get("host") == other
+            for entry in held.get(host, [])
+        )
+
+    return has(claim.board, "parent", claim.os) and has(claim.os, "child", claim.board)
+
+
+def _link_relations(site_name: str, hosts: list[Host]) -> None:
+    """Check the relations of one site's hosts and put the discovery's labels on them."""
+    names = {host.name for host in hosts if not host.shadow and not host.nodes}
+    if missing := sorted(
+        f"'{host.name}' -> '{rel.host}'"
+        for host in hosts
+        for rel in host.relations
+        if rel.host not in names
+    ):
+        raise PlaybookError(
+            f"site '{site_name}': relations name hosts that are no plain hosts of this site "
+            f"(the discovery only pairs hosts it writes): {', '.join(missing)}"
+        )
+    labels = relation_labels(relation_rounds(relation_claims(hosts)))
+    for host in hosts:
+        if host.name in labels:
+            own = _as_dict(host.attributes.get("labels"), f"host '{host.name}' labels")
+            host.attributes["labels"] = {**own, **labels[host.name]}
+
+
 def _check_cluster(name: str, raw: dict[str, Any], nodes: list[str]) -> None:
     if not nodes:
         raise PlaybookError(f"host '{name}': 'nodes' must list at least one host")
     if name in nodes:
         raise PlaybookError(f"host '{name}': a cluster cannot be its own node")
-    if set(raw) & {"services", "agent_dump", "snmp_walk", "transport", "register_agent"} or (
-        raw.get("shadow")
-    ):
+    if set(raw) & {
+        "services",
+        "agent_dump",
+        "snmp_walk",
+        "transport",
+        "register_agent",
+        "relations",
+    } or raw.get("shadow"):
         raise PlaybookError(
             f"host '{name}': a cluster has no data of its own - its services come "
             f"from its nodes (see the 'clustered_services' ruleset); only "
@@ -1679,9 +1914,10 @@ def _check_shadow(name: str, raw: dict[str, Any], services: list[Service]) -> No
         or raw.get("snmp_walk")
         or raw.get("register_agent")
         or raw.get("transport")
+        or raw.get("relations")
     ):
         raise PlaybookError(
-            f"host '{name}': a shadow host has no agent, no walk, no transport - only "
+            f"host '{name}': a shadow host has no agent, no walk, no transport, no relations - only "
             f"'services' with fixed states"
         )
     for svc in services:
@@ -2364,6 +2600,7 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                 ctx,
             ).items()
         ]
+        _link_relations(site_name, hosts)
 
         specs.append(
             SiteSpec(
@@ -2620,7 +2857,8 @@ def _load_phase(idx: int, value: object, layers: _Layers, taken: set[str]) -> Ph
 def _local_tail(svc: Service) -> str:
     r"""A <<<local>>> line without its state: item, perfdata, summary\ndetails."""
     item = f'"{svc.name}"' if " " in svc.name else svc.name
-    text = svc.summary
+    # without any text check_local yields no result: "Item not found in monitoring data"
+    text = svc.summary or svc.name
     if svc.details:
         # the local check parser turns a literal backslash-n into a newline,
         # everything after the first line becomes the service details
@@ -4670,6 +4908,106 @@ class SiteRunner:
         note = f"{len(entries)} rules" if len(entries) > 1 else ""
         self.record("rule", ident, action, note)
 
+    def apply_relations(self) -> None:
+        """Host relations, through Checkmk's relation discovery - the public API refuses them.
+
+        The hosts carry labels that make one scan propose exactly the declared pairs
+        (`_link_relations`); the declared proposals are accepted, everything else the
+        scan proposes is excluded.
+        """
+        claims = relation_claims(self.spec.hosts)
+        if not claims:
+            return
+        rounds = relation_rounds(claims)
+        if self.api.dry_run:
+            self.log.dry(
+                f"relation scan ({len(rounds)} finding(s)) for {len(claims)} declared relation(s), "
+                "then accept the ones expected to be stored"
+            )
+            for claim in claims:
+                self.record("relation", claim.ident, "planned", claim.expect)
+            return
+        scan_id = self._relation_job_start(
+            "/domain-types/host_relation_discovery/actions/scan/invoke",
+            {"findings": relation_findings(rounds)},
+            "relation scan",
+        )
+        rows = {row["key"]: row for row in self._relation_rows(scan_id, "relations")}
+        disputed = {
+            claim["key"]
+            for conflict in self._relation_rows(scan_id, "conflicts")
+            for claim in conflict.get("claims", [])
+        }
+        accept = [
+            claim.key
+            for claim in claims
+            if claim.expect == "stored" and rows.get(claim.key, {}).get("outcome") == "link"
+        ]
+        failed: set[str] = set()
+        if accept:
+            run_id = self._relation_job_start(
+                "/domain-types/host_relation_discovery/actions/accept/invoke",
+                {
+                    "scan_id": scan_id,
+                    "findings": [finding["id"] for finding in relation_findings(rounds)],
+                    "excluded": sorted(set(rows) - set(accept)),
+                },
+                "storing relations",
+            )
+            failed = {row["key"] for row in self._relation_rows(run_id, "failed")}
+        for claim in claims:
+            action, note = relation_outcome(
+                claim, rows.get(claim.key), in_conflict=claim.key in disputed, failed=failed
+            )
+            self.record("relation", claim.ident, action, note)
+
+    def _internal(
+        self, method: str, path: str, **options: Unpack[RequestOptions]
+    ) -> requests.Response:
+        """A request to the site's internal REST API (`api/internal`), where the discovery is."""
+        base = self.spec.url.rstrip("/").removesuffix("1.0") + "internal"
+        return self.api.request_url(method, base + path, path, **options)
+
+    def _relation_job_start(self, path: str, payload: dict[str, Any], what: str) -> str:
+        """Start a scan or a run, wait for it, hand back its job id."""
+        self.step(what)
+        resp = self._internal("POST", path, payload=payload)
+        self.api.expect(resp, what, 200)
+        job_id = str(resp.json().get("job_id", ""))
+        deadline = time.time() + self.spec.verify_timeout
+        while True:
+            poll = self._internal("GET", f"/objects/host_relation_discovery/{job_id}")
+            self.api.expect(poll, what, 200)
+            job = poll.json()
+            if not job.get("running"):
+                if job.get("scan") is None and job.get("run") is None:
+                    raise CmkUpError(f"{what}: {job.get('summary') or 'the job left no result'}")
+                return job_id
+            if time.time() > deadline:
+                raise CmkUpError(f"{what}: timed out after {self.spec.verify_timeout}s")
+            self.step(f"{what}: {job.get('message', '')}")
+            time.sleep(0.5)
+
+    def _relation_rows(self, job_id: str, part: str) -> list[dict[str, Any]]:
+        """Every row of one part of a finished scan or run, all pages."""
+        rows: list[dict[str, Any]] = []
+        while True:
+            resp = self._internal(
+                "GET",
+                f"/objects/host_relation_discovery/{job_id}/collections/rows",
+                params={"part": part, "offset": str(len(rows)), "limit": "500"},
+            )
+            self.api.expect(resp, f"relation rows ({part})", 200)
+            page = resp.json()
+            batch = [
+                *page.get("relations", []),
+                *page.get("groups", []),
+                *page.get("conflicts", []),
+            ]
+            rows.extend(batch)
+            if not batch or len(rows) >= int(page.get("total", 0)):
+                return rows
+
     def apply_source_rules(self) -> None:
         """The rules that feed each host its agent data: shared per folder where possible."""
         self._warn_inline()
@@ -5183,6 +5521,39 @@ class SiteRunner:
     # the keys that exist purely to drive the run - url, user, secret, seed,
     # on_conflict, transport, timeouts - have nothing to check.
 
+    def verify_relations(self) -> list[str]:
+        """What the core got: the RELATIONS custom variable of both ends of every claim."""
+        claims = relation_claims(self.spec.hosts)
+        if not claims:
+            return []
+        hosts = sorted({host for claim in claims for host in (claim.board, claim.os)})
+        resp = self.api.request(
+            "POST",
+            "/domain-types/host/collections/all",
+            payload={
+                "columns": ["name", "custom_variables"],
+                "query": {
+                    "op": "or",
+                    "expr": [{"op": "=", "left": "name", "right": name} for name in hosts],
+                },
+            },
+        )
+        self.api.expect(resp, "verify relations", 200)
+        held = {
+            entry["extensions"]["name"]: json.loads(
+                entry["extensions"].get("custom_variables", {}).get("RELATIONS") or "[]"
+            )
+            for entry in resp.json().get("value", [])
+        }
+        failures: list[str] = []
+        for claim in claims:
+            stored = _relation_held(held, claim)
+            if stored != (claim.expect == "stored"):
+                note = "stored, although a refusal was expected" if stored else "not in the core"
+                self._fail(f"relation {claim.ident}", note, failures)
+        self._tally("relations", len(claims), len(failures))
+        return failures
+
     def _fail(self, what: str, note: str, failures: list[str]) -> None:
         failures.append(f"{what}: {note}")
         self.record("verify", what, "failed", note)
@@ -5572,6 +5943,7 @@ class SiteRunner:
         return [
             *self.verify_remotes(),
             *self.verify_hosts(),
+            *self.verify_relations(),
             *self.verify_shadow_hosts(),
             *self.verify_services(timeout),
             *self.verify_contact_groups(),
@@ -5609,6 +5981,7 @@ class SiteRunner:
             ("creating contact groups", len(spec.contact_groups), self.apply_contact_groups),
             ("creating users", len(spec.users), self.apply_users),
             ("creating hosts", len(spec.real_hosts) + len(spec.clusters), self.apply_hosts),
+            ("storing host relations", len(relation_claims(spec.hosts)), self.apply_relations),
             ("writing agent data rules", len(spec.real_hosts), self.apply_source_rules),
             ("creating rules", len(spec.rules), self.apply_rules),
             ("writing global settings", len(spec.global_settings), self.apply_global_settings),
@@ -6233,6 +6606,21 @@ class Enroller:
                 count += 1
             if count:
                 self.warn(f"{count} {label} not enrolled - not in the playbook schema")
+        resp = self.api.request(
+            "POST",
+            "/domain-types/host/collections/all",
+            payload={"columns": ["name", "custom_variables"]},
+        )
+        related = [
+            entry
+            for entry in (resp.json().get("value", []) if resp.status_code == HTTPStatus.OK else [])
+            if entry.get("extensions", {}).get("custom_variables", {}).get("RELATIONS")
+        ]
+        if related:
+            self.warn(
+                f"relations of {len(related)} host(s) not enrolled - the REST API does not show "
+                "them (declare them as 'relations:' by hand)"
+            )
 
 
 def _dump_yaml(data: object) -> str:
@@ -6641,6 +7029,9 @@ sites:
 #       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
 #       h5: {services: [{name: Old, state: WARN, cached: 300}]}
 #       c1: {nodes: [h1, h2]}                # a cluster; services via rule clustered_services
+#       h7: {relations: [{host: h1, direction: parent}]}   # h7 is h1's management board
+#                                            # (child: the reverse; expect: refused when
+#                                            # Checkmk's relation discovery must say no)
 #                                            # cached: N marks the whole section, so
 #                                            # every service of that host must say it
 #
@@ -7406,7 +7797,7 @@ DONE_ACTIONS = frozenset(
     }
 )
 # nothing was done because it was already so - satisfied, but not by this run
-ALREADY_ACTIONS = frozenset({"skipped", "kept", "reused"})
+ALREADY_ACTIONS = frozenset({"skipped", "kept", "reused", "refused"})
 LEAF_STYLE = {"todo": "dim", "done": "green", "already": "blue", "failed": "red"}
 LEAF_GLYPH = {
     "todo": CHECKBOX_TODO,
@@ -9370,6 +9761,8 @@ class _Forecast:
             self.box(stage, "cluster", host.name)
         for host in spec.shadow_hosts:
             self.box(stage, "shadow", host.name)
+        for claim in relation_claims(spec.hosts):
+            self.box(stage, "relation", claim.ident)
 
     def _discovery(self, stage: str, spec: SiteSpec) -> None:
         hosts = spec.real_hosts

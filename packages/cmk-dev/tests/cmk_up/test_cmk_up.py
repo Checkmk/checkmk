@@ -213,3 +213,133 @@ def test_resolve_takes_a_name_a_path_or_the_content(
     assert resolve(b"\xff\x00", tmp_path, "snmp_walk") == b"\xff\x00"
     with pytest.raises(cmk_up.PlaybookError, match="file not found"):
         resolve("./missing", tmp_path, "agent_dump")
+
+
+def _hosts(**relations: list[dict[str, str]]) -> list[cmk_up.Host]:
+    return [
+        cmk_up.Host(
+            name=name,
+            folder="/",
+            transport="inline",
+            relations=cmk_up._parse_relations(name, rels),  # noqa: SLF001
+        )
+        for name, rels in relations.items()
+    ]
+
+
+@pytest.mark.parametrize(
+    ("raw", "error"),
+    [
+        ([{"host": "b", "direction": "up"}], "direction must be one of parent, child"),
+        ([{"host": "a", "direction": "parent"}], "cannot be related to itself"),
+        ([{"host": "b", "direction": "parent", "kind": "power"}], "kind must be 'management'"),
+        ([{"host": "b", "direction": "parent", "expect": "maybe"}], "expect must be one of"),
+        (
+            [{"host": "b", "direction": "parent"}, {"host": "b", "direction": "child"}],
+            "listed as both parent and child",
+        ),
+        ([{"direction": "parent"}], "'host' is required"),
+        ({"host": "b"}, "a list of"),
+    ],
+)
+def test_relations_the_discovery_cannot_store_are_refused_at_load(raw: object, error: str) -> None:
+    """What no scan can propose is a playbook error, not a surprise after the run."""
+    with pytest.raises(cmk_up.PlaybookError, match=error):
+        cmk_up._parse_relations("a", raw)  # noqa: SLF001
+
+
+def test_relation_claims_fold_both_ends_and_keep_opposite_claims() -> None:
+    """Board -> OS host once per pair; A board of B and B board of A stay two claims."""
+    hosts = _hosts(
+        ilo=[{"host": "srv", "direction": "parent"}],
+        srv=[{"host": "ilo", "direction": "child"}],
+        a=[{"host": "b", "direction": "parent", "expect": "refused"}],
+        b=[{"host": "a", "direction": "parent", "expect": "refused"}],
+    )
+    assert [c.ident for c in cmk_up.relation_claims(hosts)] == ["ilo -> srv", "a -> b", "b -> a"]
+    with pytest.raises(cmk_up.PlaybookError, match="different 'expect'"):
+        cmk_up.relation_claims(
+            _hosts(
+                ilo=[{"host": "srv", "direction": "parent"}],
+                srv=[{"host": "ilo", "direction": "child", "expect": "refused"}],
+            )
+        )
+
+
+def test_relation_rounds_put_a_host_in_one_group_per_round() -> None:
+    """One board for many hosts shares a round; a host in two relations needs a second."""
+    claim = cmk_up.Claim
+    rounds = cmk_up.relation_rounds(
+        [
+            claim("bmc", "blade-1", "stored"),
+            claim("bmc", "blade-2", "stored"),
+            claim("a", "b", "refused"),
+            claim("b", "a", "refused"),
+            claim("ilo-a", "srv", "stored"),
+            claim("ilo-b", "srv", "stored"),
+        ]
+    )
+    assert rounds == [
+        {"bmc": ["blade-1", "blade-2"], "a": ["b"], "ilo-a": ["srv"]},
+        {"b": ["a"], "ilo-b": ["srv"]},
+    ]
+    big = cmk_up.relation_rounds([claim("bmc", f"blade-{i}", "stored") for i in range(25)])
+    assert [len(rnd["bmc"]) for rnd in big] == [19, 6]  # a group holds 20 hosts at most
+
+
+def test_relation_labels_mark_the_board_and_pair_the_group() -> None:
+    """The board carries the pair and the board label, its OS hosts the pair label only."""
+    labels = cmk_up.relation_labels([{"bmc": ["blade-1"]}, {"x": ["bmc"]}])
+    assert labels == {
+        "bmc": {
+            "cmk-up/relation-pair-0": "bmc",
+            "cmk-up/relation-board-0": "yes",
+            "cmk-up/relation-pair-1": "x",
+        },
+        "blade-1": {"cmk-up/relation-pair-0": "bmc"},
+        "x": {"cmk-up/relation-pair-1": "x", "cmk-up/relation-board-1": "yes"},
+    }
+    assert [f["id"] for f in cmk_up.relation_findings([{}, {}])] == ["cmk-up-0", "cmk-up-1"]
+
+
+@pytest.mark.parametrize(
+    ("expect", "row", "in_conflict", "failed", "action"),
+    [
+        ("stored", {"outcome": "link"}, False, set(), "created"),
+        ("stored", {"outcome": "already_linked"}, False, set(), "kept"),
+        ("stored", {"outcome": "link"}, False, {"b|management|o"}, "failed"),
+        ("stored", {"outcome": "stored_otherwise", "detail": "x"}, False, set(), "failed"),
+        ("stored", None, False, set(), "failed"),
+        ("refused", None, True, set(), "refused"),
+        ("refused", {"outcome": "stored_otherwise", "detail": "x"}, False, set(), "refused"),
+        ("refused", {"outcome": "not_writable", "detail": "locked"}, False, set(), "refused"),
+        ("refused", {"outcome": "link"}, False, set(), "failed"),
+        ("stored", {"outcome": "some_new_outcome"}, False, set(), "failed"),
+    ],
+)
+def test_relation_outcome(
+    expect: str,
+    row: dict[str, str] | None,
+    in_conflict: bool,  # noqa: FBT001 - pytest passes parameters positionally
+    failed: set[str],
+    action: str,
+) -> None:
+    """A declared relation's row: stored, already so, refused as expected, or a failure."""
+    got, _note = cmk_up.relation_outcome(
+        cmk_up.Claim("b", "o", expect), row, in_conflict=in_conflict, failed=failed
+    )
+    assert got == action
+
+
+def test_relations_example_labels_its_hosts() -> None:
+    """11-relations loads, and only the hosts in relations carry the discovery's labels."""
+    playbook = cmk_up.load_playbook(EXAMPLES / "11-relations.yaml", {})
+    hosts = {h.name: h for h in playbook.phases[0].specs[0].real_hosts}
+    assert hosts["srv-01-ilo"].attributes["labels"] == {
+        "cmk-up/relation-pair-0": "srv-01-ilo",
+        "cmk-up/relation-board-0": "yes",
+    }
+    declared = 11  # srv-03 is declared on both ends and counts once
+    assert len(cmk_up.relation_claims(list(hosts.values()))) == declared
+    with pytest.raises(cmk_up.PlaybookError, match="no plain hosts of this site"):
+        cmk_up._link_relations("s", _hosts(a=[{"host": "gone", "direction": "parent"}]))  # noqa: SLF001

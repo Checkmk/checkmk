@@ -1303,7 +1303,13 @@ class GmineApp(App):
         Fork siblings and children are deliberately left out: a submit doesn't touch
         them. The walk follows `dependsOn` (the same links order_chains lays out) across
         every loaded view plus the members `E` revealed, and stops at the first ancestor
-        no tab holds — there would be no row to update for it anyway."""
+        no tab holds — there would be no row to update for it anyway.
+
+        It also stops at the first ancestor that is already merged or abandoned: a submit
+        doesn't take those along. A merged change's `dependsOn` is the commit before it
+        on the branch, so with the Merged tab loaded the walk would otherwise run down the
+        branch history, and every submit offered to close the tickets of other people's
+        long-merged changes."""
         bynum = self._bynum()
         out, seen, cur = [num], {num}, num
         while True:
@@ -1312,7 +1318,7 @@ class GmineApp(App):
                 (d["number"] for d in deps if d["number"] in bynum and d["number"] not in seen),
                 None,
             )
-            if nxt is None:
+            if nxt is None or bynum[nxt].get("status") in ("MERGED", "ABANDONED"):
                 return out
             out.append(nxt)
             seen.add(nxt)
@@ -3144,7 +3150,11 @@ class GmineApp(App):
         # every row that is about to move shows ⟳ before the first request goes out —
         # on a selection the submits run one after another, so without this the rows
         # further down look untouched for seconds
-        marked = list(dict.fromkeys([a for n in ready for a in self.submit_chain(n)] + gated))
+        # walked before the first submit: submit_chain stops at merged parents, and a
+        # reload landing between two submits would already show this chain's parents
+        # merged, leaving their tickets out of the offer
+        chains = {n: self.submit_chain(n) for n in ready + gated}
+        marked = list(dict.fromkeys([a for n in ready for a in chains[n]] + gated))
         self.begin_action(marked)
         ok = 0
         landed: list[int] = []  # only what really went in gets its ticket offered
@@ -3152,7 +3162,7 @@ class GmineApp(App):
             try:
                 await (await gerrit()).submit(n)
                 ok += 1
-                landed += self.submit_chain(n)
+                landed += chains[n]
             except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
         posted, gated_ok = 0, []
@@ -3161,7 +3171,7 @@ class GmineApp(App):
                 await (await gerrit()).review(n, {"message": GATED_SUBMIT_COMMENT})
                 posted += 1
                 gated_ok.append(n)
-                landed += self.submit_chain(n)  # the gated run carries the parents too
+                landed += chains[n]  # the gated run carries the parents too
             except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
         done = ([f"submitted {ok}/{len(ready)} (+parents)"] if ready else []) + (

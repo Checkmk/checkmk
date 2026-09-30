@@ -5059,6 +5059,59 @@ def test_submit_chain_walks_parents_only():
     run(body)
 
 
+def test_submit_chain_stops_at_a_merged_or_abandoned_parent():
+    # A merged change's dependsOn is the commit before it on the branch, so with the
+    # Merged tab loaded the walk ran down the branch history: submitting one change
+    # offered to close the tickets of 25 long-merged changes of other people.
+    async def body(app, pilot):
+        app._model = {
+            "mine": [
+                {"number": 5, "status": "NEW", "dependsOn": [{"number": 4}]},
+                {"number": 4, "status": "NEW", "dependsOn": [{"number": 3}]},
+            ],
+            "merged": [
+                {"number": 3, "status": "MERGED", "dependsOn": [{"number": 2}]},
+                {"number": 2, "status": "MERGED"},
+            ],
+        }
+        app._expanded = {}
+        assert app.submit_chain(5) == [5, 4]
+        app._model["merged"][0]["status"] = "ABANDONED"
+        assert app.submit_chain(5) == [5, 4]
+
+    run(body)
+
+
+def test_bulk_submit_offers_the_parents_a_reload_already_shows_merged(monkeypatch):
+    # The chains are walked before the first submit: a reload landing between two
+    # submits shows the parents merged, and a walk made then would drop their tickets.
+    async def body(app, pilot):
+        offered = []
+        monkeypatch.setattr(gm, "FAKE", False)
+
+        def submit_and_reload(path, body):
+            for c in app._model["mine"]:
+                c["status"] = "MERGED"
+
+        _fake_gerrit(monkeypatch, post=_as_coro(submit_and_reload))
+        monkeypatch.setattr(app, "notify", lambda *a, **k: None)
+        monkeypatch.setattr(type(app), "refresh_changes", lambda self, nums: None)
+        monkeypatch.setattr(type(app), "paint_local", lambda self, patched: None)
+        monkeypatch.setattr(type(app), "offer_jira_close", lambda self, nums: offered.extend(nums))
+        app._model = {
+            "mine": [
+                {"number": 5, "status": "NEW", "dependsOn": [{"number": 4}]},
+                {"number": 4, "status": "NEW"},
+            ]
+        }
+        app._expanded = {}
+        app._bulk_submit([5], [])
+        await app.workers.wait_for_complete()
+        assert offered == [5, 4]
+
+    run(body)
+
+
 def test_open_only_views_are_the_ones_a_landed_row_leaves():
     async def body(app, pilot):
         assert app._open_only("mine")

@@ -373,7 +373,9 @@ Only changes that really went in are offered (a failed submit in a selection is 
 Either path asks for the **whole chain**, not just the change under the cursor: a submit
 takes its parents along and a gated run rebases and lands them too, so the parents'
 tickets are as done as the tip's. Tickets are deduped across the chain, so a stack that
-carries one ticket asks once.
+carries one ticket asks once. The chain ends at the first parent that is already merged
+or abandoned: a merged change's parent is the commit before it on the branch, so going
+further would walk the Merged tab's history and ask about other people's old tickets.
 
 The transition is looked up by **target status name**, never by id (ids are workflow-local
 — `41` on Checkmk's), and `resolution` is only sent when the transition declares it. Which

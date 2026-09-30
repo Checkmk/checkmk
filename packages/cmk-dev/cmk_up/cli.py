@@ -4537,17 +4537,29 @@ def pause(
 
 
 PROBLEM_LINES = 12
+STALE_NOTE: Final = "differs from the playbook"  # the note of a skipped, differing object
 
 
 def warn_problems(log: Log, rows: list[Row], failures: list[str], warned: list[int]) -> None:
     """A dialog for each kind of trouble that came up since the last one.
 
-    `warned` holds how many failed rows and verification failures were shown already.
+    `warned` holds how many failed rows, verification failures and differing skips were
+    shown already.
     """
     failed = [row for row in rows if row.action == "failed"]
+    differing = [row for row in rows if row.action == "skipped" and STALE_NOTE in row.note]
     new_rows, new_failures = failed[warned[0] :], failures[warned[1] :]
-    warned[:] = [len(failed), len(failures)]
+    new_differing = differing[warned[2] :]
+    warned[:] = [len(failed), len(failures), len(differing)]
     for title, lines, implications in (
+        (
+            f"{len(new_differing)} existing object(s) left as they are, but they differ",
+            [f"{row.site}: {row.kind} {row.ident} - {row.note}" for row in new_differing],
+            "on_conflict: skip keeps what is there, and what is there is not what this "
+            "playbook describes (often left by another playbook's --keep run): what builds "
+            "on it - discovery, verification - shows the old state. on_conflict: overwrite "
+            "replaces it.",
+        ),
         (
             f"{len(new_rows)} step(s) failed",
             [f"{row.site}: {row.kind} {row.ident} - {row.note or row.action}" for row in new_rows],
@@ -5016,6 +5028,52 @@ class SiteRunner:
             )
         return self._rule_cache[ruleset]
 
+    def _record_skipped(
+        self, ruleset: str, prefix: str, ident: str, folder: str, values: list[Any]
+    ) -> None:
+        """A skipped rule's row: already correct, or how it differs (a warning, too)."""
+        if differs := self._stale_rules(ruleset, prefix, folder, values):
+            note = f"{STALE_NOTE} ({differs}) - on_conflict: overwrite replaces it"
+            self.log.warning(f"rule '{ident}' left as it is, but it {note}")
+            self.record("rule", ident, "skipped", note)
+            return
+        self.record("rule", ident, "skipped", "already correct")
+
+    def _stale_rules(self, ruleset: str, prefix: str, folder: str, values: list[Any]) -> str:
+        """How the rules carrying `prefix` differ from what the playbook wants, or "".
+
+        A skipped rule left by another playbook can sit in another folder - where it
+        matches nothing - or feed other data; the run should say so, not verify later.
+        """
+        existing = [
+            entry.get("extensions", {})
+            for entry in self.rule_entries(ruleset)
+            if (
+                description := entry.get("extensions", {})
+                .get("properties", {})
+                .get("description", "")
+            )
+            == prefix
+            or description.startswith(prefix + ":")
+        ]
+        folders = sorted({_folder_path(str(e.get("folder", ""))) for e in existing})
+        # parsed, so that quoting does not count as a difference
+        raws = [str(e.get("value_raw", "")) for e in existing]
+        # pformat sorts dict keys: the order the site hands them back does not matter
+        found = sorted(
+            pprint.pformat(raw if _literal(raw) is None else _literal(raw)) for raw in raws
+        )
+        return "; ".join(
+            [
+                *(
+                    [f"in folder {', '.join(folders)}, the host is in {_folder_path(folder)}"]
+                    if folders != [_folder_path(folder)]
+                    else []
+                ),
+                *(["another value"] if found != sorted(map(pprint.pformat, values)) else []),
+            ]
+        )
+
     def rules_by_marker(self, ruleset: str) -> dict[str, list[str]]:
         if ruleset in self._marker_cache:
             return self._marker_cache[ruleset]
@@ -5096,7 +5154,7 @@ class SiteRunner:
         ident = f"{ruleset}:{host.name}"
         action = self._clear_markers(ruleset, prefix, ident)
         if action == "skipped":
-            self.record("rule", ident, "skipped")
+            self._record_skipped(ruleset, prefix, ident, host.folder, [v for _, v in entries])
             return
         conditions = {"host_name": {"match_on": [host.name], "operator": "one_of"}}
         for suffix, value in entries:
@@ -5267,7 +5325,7 @@ class SiteRunner:
         ident = f"{ruleset}:{folder}"
         action = self._clear_markers(ruleset, marker, ident)
         if action == "skipped":
-            self.record("rule", ident, "skipped")
+            self._record_skipped(ruleset, marker, ident, folder, [value])
             return
         self._create_rule(ruleset, folder, marker, {}, repr(value))
         self.record("rule", ident, action, f"{count} hosts")
@@ -8354,7 +8412,7 @@ class ProblemScreen(ModalScreen[None]):
     ProblemScreen { align: center middle; }
     #problem-dialog { width: 90; max-width: 100%; height: auto; max-height: 90%;
                       border: thick $error; background: $surface; padding: 1 2; }
-    #problem-dialog Label { margin-bottom: 1; }
+    #problem-dialog Label { margin-bottom: 1; width: 1fr; }  /* 1fr: long text wraps */
     #problem-title { text-style: bold; color: $error; }
     #problem-lines { height: auto; max-height: 16; margin-bottom: 1; }
     #problem-buttons { height: auto; align-horizontal: center; }
@@ -10064,7 +10122,7 @@ def run_stages(
     phases: list[Phase], playbook: Playbook, setup: Setup, rows: list[Row], failures: list[str]
 ) -> None:
     """The run inside `setup`: every phase, every site, the pauses between them."""
-    warned = [0, 0]
+    warned = [0, 0, 0]
     _build_stage(playbook, setup, rows, failures, warned)
     done: list[str] = []
     for idx, phase in enumerate(phases):

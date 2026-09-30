@@ -145,21 +145,50 @@ def test_warn_problems_shows_only_what_is_new() -> None:
         def problem(self, title: str, lines: list[str], _implications: str) -> None:
             self.shown.append((title, lines))
 
-    log, warned = FakeLog(), [0, 0]
+    log, warned = FakeLog(), [0, 0, 0]
     rows = [cmk_up.Row("", "v300", "host", f"h{i}", "failed") for i in range(3)]
     cmk_up.warn_problems(log, rows, [], warned)  # type: ignore[arg-type]
     rows += [cmk_up.Row("", "v300", "host", f"h{i}", "failed") for i in range(3, 20)]
+    rows += [cmk_up.Row("", "v300", "rule", "r", "skipped", f"{cmk_up.STALE_NOTE} (x)")]
+    rows += [cmk_up.Row("", "v300", "rule", "s", "skipped", "already correct")]
     cmk_up.warn_problems(log, rows, ["x mismatch"], warned)  # type: ignore[arg-type]
     cmk_up.warn_problems(log, rows, ["x mismatch"], warned)  # type: ignore[arg-type]
     assert [title for title, _ in log.shown] == [
         "3 step(s) failed",
+        "1 existing object(s) left as they are, but they differ",
         "17 step(s) failed",
         "verification failed: 1 mismatch(es)",
     ]
-    second = log.shown[1][1]
+    second = log.shown[2][1]
     assert second[0].startswith("v300: host h3")
     assert second[-1] == f"... and {17 - cmk_up.PROBLEM_LINES} more in the log"
     assert len(second) == cmk_up.PROBLEM_LINES + 1
+
+
+def test_stale_rules_tell_a_correct_rule_from_a_moved_or_changed_one() -> None:
+    """Folder spelling and dict key order do not count; another folder or value does."""
+    runner = object.__new__(cmk_up.SiteRunner)
+    entries: list[dict[str, object]] = []
+    setattr(runner, "rule_entries", lambda _ruleset: entries)  # noqa: B010 - a fake
+
+    def rule(folder: str, value_raw: str) -> dict[str, object]:
+        return {
+            "extensions": {
+                "folder": folder,
+                "value_raw": value_raw,
+                "properties": {"description": "cmk-up:h:custom:Svc"},
+            }
+        }
+
+    stale = runner._stale_rules  # noqa: SLF001
+    entries[:] = [rule("~a~b", "{'b': 2, 'a': 1}")]
+    assert stale("custom_checks", "cmk-up:h:custom", "/a/b", [{"a": 1, "b": 2}]) == ""
+    entries[:] = [rule("/relations", "{'a': 1, 'b': 2}")]
+    assert "in folder /relations" in stale(
+        "custom_checks", "cmk-up:h:custom", "/a/b", [{"a": 1, "b": 2}]
+    )
+    entries[:] = [rule("/a/b", '"echo old"')]
+    assert stale("custom_checks", "cmk-up:h:custom", "/a/b", ["echo new"]) == "another value"
 
 
 def test_problem_dialogs_come_before_the_pause(monkeypatch: pytest.MonkeyPatch) -> None:

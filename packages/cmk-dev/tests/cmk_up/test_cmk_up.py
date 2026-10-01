@@ -375,6 +375,14 @@ def test_relations_example_labels_its_hosts() -> None:
         cmk_up._link_relations("s", _hosts(a=[{"host": "gone", "direction": "parent"}]))  # noqa: SLF001
 
 
+def test_include_example_takes_09_without_its_disabled_host() -> None:
+    """12-include gets 09's hosts and defaults, minus the one it disables."""
+    included_timeout = 300
+    (spec,) = cmk_up.load_playbook(EXAMPLES / "12-include.yaml", {}).phases[0].specs
+    assert [h.name for h in spec.hosts] == ["custom", "heartbeat", "extra"]
+    assert spec.verify_timeout == included_timeout
+
+
 def test_stdin_that_is_no_utf8_is_a_playbook_error(monkeypatch: pytest.MonkeyPatch) -> None:
     """Undecodable input says so instead of a traceback."""
 

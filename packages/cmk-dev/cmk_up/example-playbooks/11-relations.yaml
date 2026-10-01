@@ -15,7 +15,6 @@
 # directions from one host (refused at load time), hosts in locked folders.
 
 defaults:
-  on_conflict: overwrite
   folder: /relations
 
 phases:
@@ -82,6 +81,7 @@ phases:
     description: turning a stored relation around is refused, the stored one stays
     sites:
       v300:
+        on_conflict: overwrite                          # re-labels the hosts of phase 'link'
         hosts:
           srv-01:                                       # srv-01-ilo is srv-01's board since
             services: [{name: OS, state: OK}]           # phase 'link': the discovery never

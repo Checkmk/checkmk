@@ -11,9 +11,6 @@
 #   the data itself   a multi-line string (`|`), exactly what the file would hold -
 #                     a playbook for a ticket that needs no second file
 
-defaults:
-  on_conflict: overwrite
-
 sites:
 
   v300:

@@ -890,7 +890,7 @@ that name in the current directory wins. Paths work as before:
 |---|---|---|
 | [`01-minimal.yaml`](example-playbooks/01-minimal.yaml) | cmk-dev-install and cmk-dev-site in one file that takes itself back | plain, or `--keep` |
 | [`02-generators.yaml`](example-playbooks/02-generators.yaml) | hosts and services from Python expressions, one seed, one scenario | `--seed 7 --keep` |
-| [`03-versions.yaml`](example-playbooks/03-versions.yaml) | three versions side by side, 2.4 to master | `--keep`, or `--dry-run` for the plan |
+| [`03-versions.yaml`](example-playbooks/03-versions.yaml) | three versions side by side, 2.4 to master, and a date bound (`disabled`) | `--keep`, or `--dry-run` for the plan |
 | [`04-distributed.yaml`](example-playbooks/04-distributed.yaml) | one central, two remotes, hosts monitored from where they belong | `--keep --verify` |
 | [`05-reschedule.yaml`](example-playbooks/05-reschedule.yaml) | CMK-38969 / werk 22458: what "reschedule" means, one host per answer | `--keep`, then hover the reschedule icon |
 | [`06-dumps.yaml`](example-playbooks/06-dumps.yaml) | real services from the agent outputs and walks `use-dump` installs | `--keep` (needs sudo) |
@@ -899,6 +899,7 @@ that name in the current directory wins. Paths work as before:
 | [`09-service-kinds.yaml`](example-playbooks/09-service-kinds.yaml) | `transport: custom_check`, `state: P` from perfdata levels, passive with `freshness`, a rule with `conditions`, `verify_timeout` | `--keep --verify` |
 | [`10-imports.yaml`](example-playbooks/10-imports.yaml) | generators from a separate, doctested Python file ([`hostgen.py`](example-playbooks/hostgen.py)) | `--dry-run`, then `python3 -m doctest -v hostgen.py` |
 | [`11-relations.yaml`](example-playbooks/11-relations.yaml) | host relations: board and OS host from either side, one board for several hosts, across sites, a second board, and what Checkmk refuses | `--keep --verify` |
+| [`12-include.yaml`](example-playbooks/12-include.yaml) | `include:` of another example, a host of it `disabled`, one added | `--keep --verify`, or `cmk-up 09-service-kinds 12-include` |
 
 `repro-SUP-23138.yaml` and `repro-SUP-30030.yaml` in the project root are the
 two support-case reproductions the tool was built for. They are not in this

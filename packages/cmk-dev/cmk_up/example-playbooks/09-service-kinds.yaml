@@ -9,7 +9,6 @@
 #   cmk-up doc/example-playbooks/09-service-kinds.yaml --keep --verify
 
 defaults:
-  on_conflict: overwrite
   verify_timeout: 300      # site start, activation and discovery may take longer here
 
 sites:

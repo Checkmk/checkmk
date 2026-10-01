@@ -7,9 +7,6 @@
 #   cmk-up doc/example-playbooks/05-reschedule.yaml --keep
 # then: Monitor > All hosts > <host> > Services of host, and hover the reschedule icon
 
-defaults:
-  on_conflict: overwrite
-
 sites:
 
   v300:

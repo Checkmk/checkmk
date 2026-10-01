@@ -11,19 +11,10 @@ defaults:
   seed: 0
   folder: /bench
   transport: dump          # one rule per folder rather than one per host (sudo)
-  on_conflict: overwrite
-
-versions:
-
-  nightly-master:
-    spec: "3.0"         # pinned; omit to use BRANCH_VERSION of the checkout cmk-up runs from
-    keep_updated: true  # update to today's daily, every run
-    alias: master
 
 sites:
 
   v300:
-    version: master
 
     # a string containing a Python expression, evaluated once, at load time
     hosts: |

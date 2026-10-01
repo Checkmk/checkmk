@@ -20,7 +20,11 @@ versions:
   nightly-master:
     spec: "3.0"              # pinned; omit to use BRANCH_VERSION of the checkout cmk-up runs from
     keep_updated: true       # today's daily, every run
-    alias: master
+    alias: latest
+
+  recent-master:             # a daily of 3.0 from that date on: an installed one if new
+    spec: "3.0>=2026.09.29"  # enough, else the newest (">" means after it)
+    disabled: true           # as if this entry was not here - drop the line to use it
 
 sites:
 
@@ -31,4 +35,4 @@ sites:
     omd_config: {MCP_TRACE_FORWARD: off}   # on by default, and it is telemetry
 
   v300_master:
-    version: master
+    version: latest

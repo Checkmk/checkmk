@@ -463,7 +463,11 @@ description = CPU\\nFilter: host_name ~ morgen\\nNegate: \\nAnd: 3'
         Returns:
             The response as a list of lists.
         """
-        return sites.query(self.compile())
+        # Handed over whole rather than compiled to a string: a string cannot say whether its
+        # columns are blob-typed, so the connection assumes they might be and parses the answer
+        # with `ast.literal_eval` instead of `json.loads`. `_SupportsJsonFormat` exists for
+        # exactly this, and a Query already satisfies it.
+        return sites.query(self)
 
     def iterate(self, sites: MultiSiteConnection) -> Generator[ResultRow]:
         """Return a generator of the result.

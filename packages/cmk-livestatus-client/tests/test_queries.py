@@ -3,10 +3,12 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+from cmk.livestatus_client import intercept_queries
 from cmk.livestatus_client._connection import Query as ConnectionQuery
 from cmk.livestatus_client._connection import SingleSiteConnection
 from cmk.livestatus_client.queries import Query
 from cmk.livestatus_client.tables import Hosts
+from cmk.livestatus_client.testing import expect_single_query
 
 
 def test_extra_headers_only_split_on_newline() -> None:
@@ -76,3 +78,12 @@ def test_filter_keeps_extra_headers() -> None:
 
     assert filtered.extra_headers == ["Limit: 5"]
     assert filtered.compile() == "GET hosts\nColumns: name\nFilter: name = myhost\nLimit: 5"
+
+
+def test_typed_query_without_blob_columns_asks_for_json() -> None:
+    with expect_single_query("GET hosts\nColumns: name") as live, intercept_queries() as sent:
+        Query([Hosts.name]).fetch_values(live)
+
+    assert {line for query in sent for line in query.splitlines() if "OutputFormat" in line} == {
+        "OutputFormat: json"
+    }

@@ -9,6 +9,7 @@ from collections.abc import Sequence
 import pytest
 
 from cmk.gui.exceptions import MKUserError
+from cmk.livestatus_client.queries import Query
 from cmk.maps.gui import _object_queries
 from cmk.maps.gui._object_queries import (
     GeoCoordinates,
@@ -34,8 +35,8 @@ class _FakeLive:
         self._rows = rows
         self.queries: list[str] = []
 
-    def query(self, lql: str) -> Sequence[object]:
-        self.queries.append(lql)
+    def query(self, query: Query) -> Sequence[object]:
+        self.queries.append(query.compile())
         return self._rows
 
     def set_only_sites(self, _sites: object = None) -> None:

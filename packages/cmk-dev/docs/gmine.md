@@ -137,7 +137,12 @@ original's — **or** the same `gw` sandbox topic on a different edition
 (`sandbox/<user>/master/<slug>` ↔ `sandbox/<user>/2.5.0/<slug>`). The topic half matters
 more than it sounds: a pick that had to be *adapted* for the older edition is a new commit
 with a new Change-Id, and on the Change-Id alone gmine cannot tell it from work invented on
-2.5.0. The slug names the task and the base names the edition, so it can. Sitting on a release branch is not enough on its own, because work is
+2.5.0. The slug names the task and the base names the edition, so it can. Because the
+topic is per *task*, not per commit, the topic tie also needs the **same subject**, and it
+only pairs changes the Change-Id leaves unpaired: a change with a Change-Id relative on the
+other's branch already has its counterpart there. Without that, every master change of a
+backported chain got a `↴n` counting the whole topic below — siblings and abandoned
+attempts included. Sitting on a release branch is not enough on its own, because work is
 authored directly on `2.5.0` too — a SaaS fix, a test — and marking those claimed a
 backport that never existed and sent `B` off to search for a family that does not exist.
 The marks therefore fall away by themselves in a branch-scoped view (Merged·2.5.0, a

@@ -476,12 +476,14 @@ def test_same_work_ties_an_adapted_pick_by_its_sandbox_topic():
         "number": 155773,
         "branch": "master",
         "id": "Id66ca",
+        "subject": "SaaS switcher in the page menu",
         "topic": "sandbox/benjaminknapp/master/saas-switcher-in-page-menu",
     }
     pick = {
         "number": 155774,
         "branch": "2.5.0",
         "id": "I6137",
+        "subject": "SaaS switcher in the page menu",
         "topic": "sandbox/benjaminknapp/2.5.0/saas-switcher-in-page-menu",
     }
     assert gm.same_work(pick, master)
@@ -495,6 +497,80 @@ def test_same_work_keeps_unrelated_sandbox_tasks_apart():
     c = {"number": 3, "branch": "2.5.0", "id": "Ic", "topic": ""}
     assert not gm.same_work(a, b)
     assert not gm.same_work(a, c)
+
+
+def test_backports_in_counts_only_the_real_picks_of_a_backported_chain():
+    # the real case, #157456: a two-change chain on master, picked to 2.5.0 by Change-Id,
+    # plus an earlier, abandoned attempt of the same task on every edition — all on one
+    # sandbox topic. The topic tie used to pair 157456 with all six lower changes.
+    def row(num: int, branch: str, cid: str, subject: str, status: str = "NEW") -> dict:
+        topic = f"sandbox/benjaminknapp/{branch}/crash-group-4741"
+        return {
+            "number": num,
+            "branch": branch,
+            "id": cid,
+            "subject": subject,
+            "topic": topic,
+            "status": status,
+        }
+
+    test, fix, old_fix = "Add xfail test", "22541 FIX survive", "22516 FIX skip"
+    pool = [
+        row(157456, "master", "I315", test),
+        row(157457, "master", "I3cc", fix),
+        row(157458, "2.5.0", "I315", test),
+        row(157459, "2.5.0", "I3cc", fix),
+        row(156947, "master", "I2f3", test, "ABANDONED"),
+        row(157028, "2.5.0", "I2f3", test, "ABANDONED"),
+        row(157038, "2.4.0", "I2f3", test, "ABANDONED"),
+        row(156953, "master", "I895", old_fix, "ABANDONED"),
+        row(157029, "2.5.0", "I895", old_fix, "ABANDONED"),
+        row(157039, "2.4.0", "I895", old_fix, "ABANDONED"),
+    ]
+    by = {c["number"]: c for c in pool}
+    assert [c["number"] for c in gm.backports_in(by[157456], pool)] == [157458]
+    assert [c["number"] for c in gm.backports_in(by[157457], pool)] == [157459]
+    assert gm.family_origin(by[157458], pool)["number"] == 157456
+    assert gm.family_origin(by[157459], pool)["number"] == 157457
+    assert [c["number"] for c in gm.backports_in(by[156947], pool)] == [157028, 157038]
+
+
+def test_an_adapted_pick_after_an_abandoned_clean_pick_is_still_paired():
+    # werk cherry-pick to 2.5.0 conflicted and was abandoned (same Change-Id), then an
+    # adapted pick was pushed (new Change-Id, same topic and subject)
+    def row(num: int, branch: str, cid: str, status: str = "NEW") -> dict:
+        return {
+            "number": num,
+            "branch": branch,
+            "id": cid,
+            "subject": "fix it",
+            "topic": f"sandbox/bk/{branch}/task",
+            "status": status,
+        }
+
+    pool = [row(1, "master", "Ia"), row(2, "2.5.0", "Ia", "ABANDONED"), row(3, "2.5.0", "Ib")]
+    by = {c["number"]: c for c in pool}
+    assert [c["number"] for c in gm.backports_in(by[1], pool)] == [2, 3]
+    assert gm.family_origin(by[3], pool)["number"] == 1
+
+
+def test_same_work_needs_the_same_subject_for_a_topic_tie():
+    a = {
+        "number": 1,
+        "branch": "master",
+        "id": "Ia",
+        "subject": "one",
+        "topic": "sandbox/bk/master/task",
+    }
+    b = {
+        "number": 2,
+        "branch": "2.5.0",
+        "id": "Ib",
+        "subject": "two",
+        "topic": "sandbox/bk/2.5.0/task",
+    }
+    assert not gm.same_work(a, b)
+    assert gm.same_work(a, {**b, "subject": "one"})
 
 
 def test_same_work_still_ties_a_clean_pick_by_change_id():

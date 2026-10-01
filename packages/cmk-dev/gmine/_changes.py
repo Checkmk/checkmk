@@ -35,7 +35,7 @@ from cwz.gmine.netlog import netlog
 from cwz.gmine.sample import _FAKE_CHANGES, _FAKE_COMMENTS, EXTRAS_FAKE
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterable
+    from collections.abc import Awaitable, Callable, Iterable, Sequence
 
     from cwz.gerrit_utils.client import CodeOwner
 
@@ -1091,7 +1091,7 @@ def backports_in(ch: dict, pool: list[dict]) -> list[dict]:
         c
         for c in pool
         if c.get("number") != ch.get("number")
-        and same_work(ch, c)
+        and same_work(ch, c, pool)
         and branch_rank(c.get("branch") or "") < mine
     ]
 
@@ -1105,7 +1105,7 @@ def topic_key(ch: dict) -> tuple | None:
     return (m["user"], m["slug"]) if m else None
 
 
-def same_work(a: dict, b: dict) -> bool:
+def same_work(a: dict, b: dict, pool: Sequence[dict] = ()) -> bool:
     """Whether two changes are the same fix on different branches.
 
     The Change-Id is the exact tie: `werk cherry-pick` keeps the commit message, so a
@@ -1115,14 +1115,38 @@ def same_work(a: dict, b: dict) -> bool:
     on that evidence alone gmine cannot tell it from work invented on 2.5.0.
 
     `gw` names the branch `sandbox/<user>/<base>/<slug>` and `git gpr` pushes that as the
-    topic, so the slug names the task and the base names the edition. Same user, same
-    slug, different branch is therefore the same work — which is what catches the adapted
-    picks the Change-Id misses. Both halves are already in the list query.
+    topic, so the slug names the task and the base names the edition. But the topic is
+    TASK-level: every change of a backported chain, and every abandoned earlier attempt,
+    shares it — tying on it alone gave each master change of a two-change chain ↴ for
+    the whole 2.5.0/2.4.0 topic (#157456: ↴6 for one real pick). So the topic tie also
+    needs the same subject, which an adapted pick keeps, and it only pairs changes the
+    Change-Id leaves unpaired: a change that has a live (not abandoned) Change-Id relative
+    on the other's branch in `pool` already has its counterpart there. An abandoned change
+    never ties by topic — it is a dropped attempt, and its abandoned Change-Id relatives
+    would otherwise pair it with every live change of the task. Both halves are in the
+    list query.
     """
     if a.get("id") and a.get("id") == b.get("id"):
         return True
+    if "ABANDONED" in (a.get("status"), b.get("status")):
+        return False
     ka = topic_key(a)
-    return ka is not None and ka == topic_key(b)
+    if ka is None or ka != topic_key(b) or a.get("subject") != b.get("subject"):
+        return False
+    return not _picked_on(a, b.get("branch"), pool) and not _picked_on(b, a.get("branch"), pool)
+
+
+def _picked_on(ch: dict, branch: str | None, pool: Sequence[dict]) -> bool:
+    """Whether `ch` has a relative by Change-Id on `branch` among `pool` that is not
+    abandoned."""
+    cid = ch.get("id")
+    return bool(cid) and any(
+        c.get("id") == cid
+        and c.get("number") != ch.get("number")
+        and c.get("branch") == branch
+        and c.get("status") != "ABANDONED"
+        for c in pool
+    )
 
 
 def family_origin(ch: dict, pool: list[dict]) -> dict | None:
@@ -1134,7 +1158,7 @@ def family_origin(ch: dict, pool: list[dict]) -> dict | None:
         c
         for c in pool
         if c.get("number") != ch.get("number")
-        and same_work(ch, c)
+        and same_work(ch, c, pool)
         and branch_rank(c.get("branch") or "") > mine
     ]
     return max(kin, key=lambda c: branch_rank(c.get("branch") or ""), default=None)

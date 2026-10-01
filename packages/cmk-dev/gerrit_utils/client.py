@@ -48,8 +48,6 @@ from pydantic import (
 from rich.status import Status
 
 from cwz.credentials import (
-    CredentialPrompt,
-    aresolve_credentials,
     credentials_from_netrc,
     resolve_credentials,
 )
@@ -895,21 +893,6 @@ def select_credentials(cli_args: Args) -> tuple[str, str, str]:
     username, password = resolve_credentials(
         service="Gerrit",
         url=cli_args.gerrit_url,
-        env_vars=gerrit_env_vars(cli_args),
-        store=bool(cli_args.store_credentials),
-        token_hint=f"{cli_args.gerrit_url}/settings/#HTTPCredentials",
-    )
-    return cli_args.gerrit_url, username, password
-
-
-async def aselect_credentials(cli_args: Args, prompt: CredentialPrompt) -> tuple[str, str, str]:
-    """Like `select_credentials`, but obtains missing credentials via the async @prompt
-    (e.g. a TUI dialog) rather than a terminal prompt - see `cwz.credentials.aresolve_credentials`.
-    """
-    username, password = await aresolve_credentials(
-        service="Gerrit",
-        url=cli_args.gerrit_url,
-        prompt=prompt,
         env_vars=gerrit_env_vars(cli_args),
         store=bool(cli_args.store_credentials),
         token_hint=f"{cli_args.gerrit_url}/settings/#HTTPCredentials",

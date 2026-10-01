@@ -30,7 +30,14 @@ from typing import Any, NewType, TextIO, cast
 
 import argcomplete
 import yaml
-from cwz.jenkins_utils.client import (
+from pydantic import BaseModel, ConfigDict, ValidationError, model_validator  # noqa: F401
+from rich import print as rich_print
+from rich import traceback
+from rich.console import Console
+from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
+from trickkiste.misc import date_from, date_str, parse_age  # ,dur_str
+
+from ._jenkins_utils.client import (
     AugmentedJenkinsClient,
     Build,
     BuildStages,
@@ -40,12 +47,6 @@ from cwz.jenkins_utils.client import (
     apply_common_jenkins_cli_args,
     select_credentials,
 )
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator  # noqa: F401
-from rich import print as rich_print
-from rich import traceback
-from rich.console import Console
-from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
-from trickkiste.misc import date_from, date_str, parse_age  # ,dur_str
 
 CACHE_PATH = Path("~").expanduser() / ".cache" / "ci_metrics"
 BUILD_LOG_FILENAME = "build_log.txt"

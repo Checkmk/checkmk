@@ -31,7 +31,7 @@ from secretstorage.collection import Collection
 from secretstorage.exceptions import SecretStorageException
 
 Credentials = tuple[str, str]
-TOKEN_COMMAND_TIMEOUT = 30  # seconds; a password manager may wait for an unlock
+_TOKEN_COMMAND_TIMEOUT = 30  # seconds; a password manager may wait for an unlock
 
 # An async prompt obtaining credentials for a service. Called with
 # `(service, token_hint, store_default)` and returns `((username, token), store_in_keyring)`,
@@ -43,7 +43,7 @@ class CredentialsError(RuntimeError):
     """Raised when credentials could not be obtained (e.g. the user cancelled a prompt)."""
 
 
-def log() -> logging.Logger:
+def _log() -> logging.Logger:
     """Returns the logger instance to use here"""
     return logging.getLogger("trickkiste.credentials")
 
@@ -58,7 +58,7 @@ def credentials_from_env(env_vars: None | tuple[None | str, str]) -> None | Cred
     try:
         return (os.environ[username_var] if username_var else ""), os.environ[token_var]
     except KeyError as exc:
-        log().debug("no credentials from the environment: %s is not set", exc)
+        _log().debug("no credentials from the environment: %s is not set", exc)
         return None
 
 
@@ -85,13 +85,13 @@ def credentials_from_command(command: None | str) -> None | str:
             shell=True,
             capture_output=True,
             text=True,
-            timeout=TOKEN_COMMAND_TIMEOUT,
+            timeout=_TOKEN_COMMAND_TIMEOUT,
             stdin=subprocess.DEVNULL,
             start_new_session=True,
             check=False,
         ).stdout.strip()
     except (OSError, subprocess.TimeoutExpired) as exc:
-        log().warning("token command failed: %s", exc)
+        _log().warning("token command failed: %s", exc)
         return None
     return token or None
 
@@ -110,13 +110,13 @@ async def acredentials_from_command(command: None | str) -> None | str:
             start_new_session=True,
         )
     except OSError as exc:
-        log().warning("token command failed: %s", exc)
+        _log().warning("token command failed: %s", exc)
         return None
     try:
-        async with asyncio.timeout(TOKEN_COMMAND_TIMEOUT):
+        async with asyncio.timeout(_TOKEN_COMMAND_TIMEOUT):
             stdout, _ = await process.communicate()
     except TimeoutError:
-        log().warning("token command timed out after %ss", TOKEN_COMMAND_TIMEOUT)
+        _log().warning("token command timed out after %ss", _TOKEN_COMMAND_TIMEOUT)
         return None
     finally:
         if process.returncode is None:  # the whole session: a shell's children hold stdout
@@ -139,7 +139,7 @@ def _keyring() -> Iterator[None | Collection]:
                 collection.unlock()
             usable = None if collection.is_locked() else collection
         except (SecretStorageException, DBusErrorResponse) as exc:
-            log().debug("no usable keyring: %s", exc)
+            _log().debug("no usable keyring: %s", exc)
             usable = None
         yield usable
 
@@ -148,7 +148,7 @@ def credentials_from_keyring(hostname: str) -> None | Credentials:
     """Returns credentials for @hostname from a running secret service (e.g. GNOME keyring).
     Returns None if the keyring is unavailable or no matching entry exists for the given host.
     """
-    log().debug("try to retrieve credentials from keyring for %s", hostname)
+    _log().debug("try to retrieve credentials from keyring for %s", hostname)
     with _keyring() as collection:
         for item in collection.search_items({"server": hostname}) if collection else ():
             attrs = item.get_attributes()
@@ -174,7 +174,7 @@ def store_secret(name: str, secret: str, *, label: str) -> None:
         collection.create_item(
             label=label, attributes={"cwz-secret": name}, secret=secret.encode(), replace=True
         )
-        log().debug("stored secret %s in keyring", name)
+        _log().debug("stored secret %s in keyring", name)
 
 
 def credentials_from_interactive(service: str, token_hint: str) -> Credentials:
@@ -196,7 +196,7 @@ def store_credentials(service: str, hostname: str, username: str, password: str)
             secret=password.encode(),
             replace=True,
         )
-        log().debug("stored credentials for %s in keyring", hostname)
+        _log().debug("stored credentials for %s in keyring", hostname)
 
 
 def lookup_credentials(
@@ -210,16 +210,16 @@ def lookup_credentials(
     secret-service keyring. Returns None if none of them yields credentials.
     """
     if (creds := credentials_from_env(env_vars)) is not None:
-        log().debug("using credentials from environment for %s", hostname)
+        _log().debug("using credentials from environment for %s", hostname)
         return creds
     if (token := credentials_from_command(token_command)) is not None:
-        log().debug("using the token command for %s", hostname)
+        _log().debug("using the token command for %s", hostname)
         return "", token
     if (creds := credentials_from_netrc(hostname)) is not None:
-        log().debug("using credentials from .netrc for %s", hostname)
+        _log().debug("using credentials from .netrc for %s", hostname)
         return creds
     if (creds := credentials_from_keyring(hostname)) is not None:
-        log().debug("using credentials from keyring for %s", hostname)
+        _log().debug("using credentials from keyring for %s", hostname)
         return creds
     return None
 
@@ -233,16 +233,16 @@ async def alookup_credentials(
     """`lookup_credentials` for an event loop: the token command runs as a subprocess of
     the loop, the keyring's D-Bus round trip (maybe an unlock prompt) in a thread."""
     if (creds := credentials_from_env(env_vars)) is not None:
-        log().debug("using credentials from environment for %s", hostname)
+        _log().debug("using credentials from environment for %s", hostname)
         return creds
     if (token := await acredentials_from_command(token_command)) is not None:
-        log().debug("using the token command for %s", hostname)
+        _log().debug("using the token command for %s", hostname)
         return "", token
     if (creds := credentials_from_netrc(hostname)) is not None:
-        log().debug("using credentials from .netrc for %s", hostname)
+        _log().debug("using credentials from .netrc for %s", hostname)
         return creds
     if (creds := await asyncio.to_thread(credentials_from_keyring, hostname)) is not None:
-        log().debug("using credentials from keyring for %s", hostname)
+        _log().debug("using credentials from keyring for %s", hostname)
         return creds
     return None
 

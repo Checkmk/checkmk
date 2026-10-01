@@ -31,11 +31,11 @@ DEFAULT_QUERY_OPTIONS = (
     "--dependencies",
     "--comments",
 )
-QUERY_TIMEOUT = 40.0  # seconds; a slow ssh minute happens, a hung connection must not
+_QUERY_TIMEOUT = 40.0  # seconds; a slow ssh minute happens, a hung connection must not
 _SSH_REMOTE = re.compile(r"ssh://(?:([^@/]+)@)?([^:/]+):(\d+)/(.+?)(?:\.git)?/?$")
 
 
-def log() -> logging.Logger:
+def _log() -> logging.Logger:
     """Returns the logger instance to use here"""
     return logging.getLogger("cwz.gerrit_utils.remote")
 
@@ -162,7 +162,7 @@ async def ssh_query(
 ) -> Sequence[QueryChange]:
     """The changes `gerrit query @query` returns over ssh (the trailing stats row dropped).
 
-    Raises GerritQueryError on any failure, including QUERY_TIMEOUT passing, rather than
+    Raises GerritQueryError on any failure, including _QUERY_TIMEOUT passing, rather than
     returning [], which a caller could not tell apart from "no changes". A caller that
     wants less waiting wraps it in `asyncio.timeout()`; cancelled, the ssh process is
     killed rather than left behind. stdin is /dev/null: ssh forwards its stdin to the
@@ -185,10 +185,10 @@ async def ssh_query(
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        async with asyncio.timeout(QUERY_TIMEOUT):
+        async with asyncio.timeout(_QUERY_TIMEOUT):
             stdout, stderr = await process.communicate()
     except TimeoutError:
-        raise GerritQueryError(f"gerrit query timed out after {QUERY_TIMEOUT:g}s") from None
+        raise GerritQueryError(f"gerrit query timed out after {_QUERY_TIMEOUT:g}s") from None
     finally:
         if process.returncode is None:  # timed out or cancelled
             process.kill()
@@ -203,7 +203,7 @@ async def ssh_query(
         try:
             obj = json.loads(line)
         except ValueError:
-            log().debug("skipping non-JSON line %r", line[:80])
+            _log().debug("skipping non-JSON line %r", line[:80])
             continue
         if "number" not in obj:  # the stats row
             continue

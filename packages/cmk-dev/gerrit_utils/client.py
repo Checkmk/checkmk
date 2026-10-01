@@ -52,7 +52,7 @@ from cwz.credentials import (
     resolve_credentials,
 )
 
-ReturnT = TypeVar("ReturnT")
+_ReturnT = TypeVar("_ReturnT")
 # query parameters: pairs repeat a key (q=a&q=b), a Mapping can't; None values are dropped
 Params = Mapping[str, None | str | int] | Sequence[tuple[str, None | str | int]]
 Revision = int | str  # a patchset number, a commit, or "current"
@@ -63,7 +63,7 @@ DEFAULT_PROJECT_NAME = "check_mk"
 DEFAULT_REPO_CACHE_DIR = Path("~/.cache/cwz/gerrit-repo-files").expanduser()
 
 
-def log() -> logging.Logger:
+def _log() -> logging.Logger:
     """Returns the logger instance to use here"""
     return logging.getLogger("trickkiste.gerrit")
 
@@ -452,7 +452,7 @@ class GerritClient:
         assert self._session
         # fixme(frans): check for Authentication required
         query = self._query_pairs(params)
-        log().debug("GET %s %s", request, query)
+        _log().debug("GET %s %s", request, query)
         async with self._session.get(
             self._url(request), params=query, raise_for_status=True
         ) as response:
@@ -467,7 +467,7 @@ class GerritClient:
         assert self._session
         # fixme(frans): check for Authentication required
         query = self._query_pairs(params)
-        log().debug("POST %s %s", request, query)
+        _log().debug("POST %s %s", request, query)
         async with self._session.post(
             self._url(request), params=query, json=body or {}, raise_for_status=True
         ) as response:
@@ -476,7 +476,7 @@ class GerritClient:
     async def put[T](self, request: str, body: None | Mapping[str, Any] = None) -> T:
         """PUT @body (JSON) to @request; Gerrit answers some PUTs with an empty body"""
         assert self._session
-        log().debug("PUT %s", request)
+        _log().debug("PUT %s", request)
         async with self._session.put(
             self._url(request), json=body, raise_for_status=True
         ) as response:
@@ -485,7 +485,7 @@ class GerritClient:
     async def delete(self, request: str) -> None:
         """DELETE @request"""
         assert self._session
-        log().debug("DELETE %s", request)
+        _log().debug("DELETE %s", request)
         async with self._session.delete(self._url(request), raise_for_status=True):
             pass
 
@@ -742,7 +742,7 @@ class RemoteGerritRepo:
             return
 
         with suppress(FileNotFoundError, json.JSONDecodeError):
-            log().info("load local repository file cache..")
+            _log().info("load local repository file cache..")
             with self._cache_file.open() as f:
                 try:
                     cached = RemoteGerritRepo._Cache.model_validate(json.load(f))
@@ -751,11 +751,11 @@ class RemoteGerritRepo:
 
             if mode == "always" or cached.commit_id == self._cache.commit_id:
                 self._cache = cached
-                log().info(
+                _log().info(
                     f"{len(self._cache.contents)} files loaded from cache file (commit={cached.commit_id[:6]})"
                 )
                 return
-            log().info(
+            _log().info(
                 "commit ID %s from cache does not match current commit id %s => reload",
                 cached.commit_id[:6],
                 self._cache.commit_id[:6],
@@ -848,7 +848,7 @@ class CodeOwnersClient:
         ]
         if fatal_errors:
             for error in fatal_errors:
-                log().warning(error)
+                _log().warning(error)
             raise ValueError(
                 "Fatal errors detected in Gerrit Code Owners configuration. "
                 "Please resolve these issues before using the client."
@@ -925,7 +925,7 @@ async def connected_gerrit_client(cli_args: Args, status: Status) -> AsyncIterat
     """A client of the Gerrit instance given by @cli_args, with the credentials it gives"""
     gerrit_url, username, password = select_credentials(cli_args)
 
-    log().debug("authenticate on %s using username=%s", gerrit_url, username)
+    _log().debug("authenticate on %s using username=%s", gerrit_url, username)
     status.start()
     status.update(f"authenticate at {gerrit_url}..")
     async with GerritClient(gerrit_url, username, password) as gerrit_client:
@@ -933,18 +933,18 @@ async def connected_gerrit_client(cli_args: Args, status: Status) -> AsyncIterat
 
 
 def with_gerrit_client() -> Callable[
-    [Callable[..., Coroutine[object, object, ReturnT]]],
-    Callable[..., Coroutine[object, object, ReturnT]],
+    [Callable[..., Coroutine[object, object, _ReturnT]]],
+    Callable[..., Coroutine[object, object, _ReturnT]],
 ]:
     """Provides an entrypoint function with a GerritClient instance"""
 
     def decorator(
-        func: Callable[..., Coroutine[object, object, ReturnT]],
-    ) -> Callable[..., Coroutine[object, object, ReturnT]]:
+        func: Callable[..., Coroutine[object, object, _ReturnT]],
+    ) -> Callable[..., Coroutine[object, object, _ReturnT]]:
         func_params = set(inspect.signature(func).parameters)
 
         @wraps(func)
-        async def _with_gerrit_client(cli_args: Args, status: Status, **kwargs: object) -> ReturnT:
+        async def _with_gerrit_client(cli_args: Args, status: Status, **kwargs: object) -> _ReturnT:
             async with connected_gerrit_client(cli_args, status) as gerrit_client:
                 available = {
                     "cli_args": cli_args,
@@ -952,7 +952,7 @@ def with_gerrit_client() -> Callable[
                     "gerrit_client": gerrit_client,
                     **kwargs,
                 }
-                log().debug("call %s", func.__name__)
+                _log().debug("call %s", func.__name__)
                 status.stop()
                 return await func(**{k: v for k, v in available.items() if k in func_params})
 
@@ -961,7 +961,7 @@ def with_gerrit_client() -> Callable[
     return decorator
 
 
-async def demo_fetch_open_reviews() -> None:
+async def _demo_fetch_open_reviews() -> None:
     """Example: list all own open reviews"""
     query = {
         # "reviewer": "self",
@@ -998,7 +998,7 @@ async def demo_fetch_open_reviews() -> None:
             # print(yaml.dump(change))
 
 
-async def demo_show_code_owners_info() -> None:
+async def _demo_show_code_owners_info() -> None:
     """Example: use some of the Gerrit API wrappers"""
     if (creds := credentials_from_netrc(urlparse(GERRIT_URL).netloc)) is None:
         return
@@ -1031,5 +1031,5 @@ if __name__ == "__main__":
 
     DEFAULT_BRANCH = "master"
 
-    # asyncio.run(demo_show_code_owners_info())
-    asyncio.run(demo_fetch_open_reviews())
+    # asyncio.run(_demo_show_code_owners_info())
+    asyncio.run(_demo_fetch_open_reviews())

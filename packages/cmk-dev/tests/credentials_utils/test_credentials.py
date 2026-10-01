@@ -173,7 +173,7 @@ def test_the_async_lookup_asks_the_same_sources_without_blocking() -> None:
 
 def test_a_slow_token_command_is_killed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Past the timeout the command yields no token and is not left running."""
-    monkeypatch.setattr(credentials, "TOKEN_COMMAND_TIMEOUT", 0.1)
+    monkeypatch.setattr(credentials, "_TOKEN_COMMAND_TIMEOUT", 0.1)
     assert asyncio.run(credentials.acredentials_from_command("sleep 5; echo late")) is None
 
 

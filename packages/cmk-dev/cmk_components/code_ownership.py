@@ -19,7 +19,7 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, Json, model_validator
 
 
-def log() -> logging.Logger:
+def _log() -> logging.Logger:
     """Returns the logger instance to use here"""
     return logging.getLogger("trickkiste.code_ownership")
 
@@ -289,7 +289,7 @@ class CodeOwnership:
         for definition_file in (
             path for path in (await self._repo.list_files()) if path.name == "OWNERS_DEFINITION"
         ):
-            log().debug((await self._component_details(definition_file)).dump_rich())
+            _log().debug((await self._component_details(definition_file)).dump_rich())
         self._all_components_loaded = True
 
     async def _ensure_all_entries_loaded(self) -> Iterable[str]:

@@ -24,8 +24,8 @@ from cwz.credentials import (
 )
 
 # a personal access token has no user, so it comes from one variable
-JIRA_ENV_VARS = (None, "JIRA_PAT")
-REQUEST_TIMEOUT = 15  # seconds
+_JIRA_ENV_VARS = (None, "JIRA_PAT")
+_REQUEST_TIMEOUT = 15  # seconds
 
 
 def token_hint(url: str) -> str:
@@ -42,7 +42,7 @@ def select_token(url: str, *, token_command: None | str = None, store: bool = Fa
     return resolve_credentials(
         service="Jira",
         url=url,
-        env_vars=JIRA_ENV_VARS,
+        env_vars=_JIRA_ENV_VARS,
         token_command=token_command,
         store=store,
         token_hint=token_hint(url),
@@ -57,7 +57,7 @@ async def aselect_token(
         service="Jira",
         url=url,
         prompt=prompt,
-        env_vars=JIRA_ENV_VARS,
+        env_vars=_JIRA_ENV_VARS,
         token_command=token_command,
         store=store,
         token_hint=token_hint(url),
@@ -70,7 +70,7 @@ async def alookup_token(url: str, *, token_command: None | str = None) -> None |
     one."""
     creds = await alookup_credentials(
         hostname=urlparse(url).netloc,
-        env_vars=JIRA_ENV_VARS,
+        env_vars=_JIRA_ENV_VARS,
         token_command=token_command,
     )
     return None if creds is None else creds[1]
@@ -109,7 +109,7 @@ class JiraClient:
         """Opens the session"""
         self._session = aiohttp.ClientSession(
             headers={"Authorization": f"Bearer {self._token}", "Accept": "application/json"},
-            timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+            timeout=aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT),
             trace_configs=self._trace_configs,
         )
         return self
@@ -246,7 +246,7 @@ class JiraClient:
         }
 
 
-async def demo_list_issues() -> None:
+async def _demo_list_issues() -> None:
     """Prints my open tickets"""
     url = "https://jira.lan.tribe29.com"
     async with JiraClient(url, select_token(url)) as jira_session:
@@ -260,7 +260,7 @@ async def demo_list_issues() -> None:
     print(len(issues))
 
 
-async def demo_list_components() -> None:
+async def _demo_list_components() -> None:
     """Prints every project's components"""
     url = "https://jira.lan.tribe29.com"
     async with JiraClient(url, select_token(url)) as jira_session:
@@ -271,4 +271,4 @@ async def demo_list_components() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(demo_list_components())
+    asyncio.run(_demo_list_components())

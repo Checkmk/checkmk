@@ -19,7 +19,7 @@ import webbrowser
 from importlib.resources import files
 from typing import TYPE_CHECKING
 
-from cwz.gmine.config import (
+from ._config import (
     CDP_PORT,
     CFG,
     CONFIG_FILE,
@@ -32,9 +32,9 @@ from cwz.gmine.config import (
     TERMINAL_FONT,
     WINDOW_TITLE,
 )
-from cwz.gmine.net import NET, in_background
-from cwz.gmine.netlog import netlog
-from cwz.gmine.state import LAYOUT, save_layout
+from ._net import NET, in_background
+from ._netlog import netlog
+from ._state import LAYOUT, save_layout
 
 if TYPE_CHECKING:
     import socket

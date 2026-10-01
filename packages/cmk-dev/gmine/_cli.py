@@ -17,11 +17,12 @@ from cwz.gerrit_utils.client import (
     gerrit_env_vars,
     select_credentials,
 )
-from cwz.gmine import netlog as request_log
-from cwz.gmine.app import handle_open, run_app
-from cwz.gmine.config import CFG, CONFIG_SAMPLE, CRASH_LOG, FAKE, MERGE_BRANCHES
-from cwz.gmine.configure import configure
-from cwz.gmine.desktop import (
+
+from . import _netlog as request_log
+from ._app import handle_open, run_app
+from ._config import CFG, CONFIG_SAMPLE, CRASH_LOG, FAKE, MERGE_BRANCHES
+from ._configure import configure
+from ._desktop import (
     install_app_router,
     install_cdp_launcher,
     install_cdp_profile,
@@ -31,9 +32,9 @@ from cwz.gmine.desktop import (
     list_apps,
     uninstall_url_handler,
 )
-from cwz.gmine.net import NET, find_remote, remote
-from cwz.gmine.netlog import net_stats_report
-from cwz.gmine.state import log_exit
+from ._net import NET, find_remote, remote
+from ._netlog import net_stats_report
+from ._state import log_exit
 
 _FAULT_FH = None  # the crash log, kept open for faulthandler (see main)
 

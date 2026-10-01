@@ -26,22 +26,22 @@ from rich.text import Text  # noqa: E402
 import cwz.gmine  # noqa: E402
 from cwz.gerrit_utils.client import CodeOwner, GerritClient  # noqa: E402
 from cwz.gmine import (  # noqa: E402
-    absences,
-    app,
-    changes,
-    cli,
-    config,
-    desktop,
-    diff,
-    jira,
-    net,
-    netlog,
-    render,
-    sample,
-    screens,
-    configure as configure_module,
-    state,
-    widgets,
+    _absences as absences,
+    _app as app,
+    _changes as changes,
+    _cli as cli,
+    _config as config,
+    _desktop as desktop,
+    _diff as diff,
+    _jira as jira,
+    _net as net,
+    _netlog as netlog,
+    _render as render,
+    _sample as sample,
+    _screens as screens,
+    _configure as configure_module,
+    _state as state,
+    _widgets as widgets,
 )
 
 
@@ -866,7 +866,7 @@ def test_a_reload_keeps_the_cherry_on_the_row():
             return t.get_row("141902")[-3].plain
 
         assert "\U0001f352" in branch_cell()
-        app._apply("mine", [dict(c) for c in gm._FAKE_CHANGES], {}, patch=True, old_extras={})
+        app._apply("mine", [dict(c) for c in gm.FAKE_CHANGES], {}, patch=True, old_extras={})
         await pilot.pause()
         assert "\U0001f352" in branch_cell()
 
@@ -1660,7 +1660,7 @@ def test_paint_local_votes_updates_the_row_without_a_request(monkeypatch):
 
     async def body(app, pilot):
         monkeypatch.setattr(app, "_my_username", lambda: "benjamin.knapp")
-        num = gm._FAKE_CHANGES[0]["number"]
+        num = gm.FAKE_CHANGES[0]["number"]
         # +1, not +2: a +2 would (correctly) arm the auto-snooze rule and take the row
         # off the review tab, which is a different behaviour with its own tests
         app.paint_local_votes([num], {"Code-Review": 1})
@@ -1684,7 +1684,7 @@ def test_paint_local_keeps_the_comment_counts(monkeypatch):
     # with an empty dict would blank 💬/✓ off every row it touches.
     async def body(app, pilot):
         monkeypatch.setattr(app, "_my_username", lambda: "benjamin.knapp")
-        num = gm._FAKE_CHANGES[0]["number"]
+        num = gm.FAKE_CHANGES[0]["number"]
         vid = next(v for v, *_ in gm.VIEWS if num in app._unres.get(v, {}))
         before = dict(app._unres[vid][num])
         app.paint_local_votes([num], {"Code-Review": 1})  # +1: no auto-snooze in the way
@@ -1704,7 +1704,7 @@ def test_targeted_refresh_keeps_my_own_unresolved_threads_mine(monkeypatch):
         # let startup settle first: a reload landing mid-test replaces _unres[vid]
         # wholesale, which drops the state this test is about to write into it.
         await app.workers.wait_for_complete()
-        num = gm._FAKE_CHANGES[0]["number"]
+        num = gm.FAKE_CHANGES[0]["number"]
         vid = next(v for v, *_ in gm.VIEWS if num in app._unres.get(v, {}))
         # every view that holds this change, not just the first one in VIEWS order:
         # _extras_for scans self._unres and takes whichever view got there first, and
@@ -4585,7 +4585,7 @@ def test_ci_chip_label_distinguishes_test_system_jobs():
 
 
 def _chip(job):
-    return gm._CI_LABEL.get(job) or gm.ci_chip_label(job)
+    return gm.CI_LABEL.get(job) or gm.ci_chip_label(job)
 
 
 def test_gui_crawlers_have_their_own_chips():
@@ -4596,7 +4596,7 @@ def test_gui_crawlers_have_their_own_chips():
 def test_gui_job_chips_are_distinguishable():
     # Every test-system-gui-* name trims to a bare "gui", so without explicit
     # labels these chips are indistinguishable in the list. Guards a regression
-    # where dropping a _CI_LABEL entry silently collapses two jobs onto one chip.
+    # where dropping a CI_LABEL entry silently collapses two jobs onto one chip.
     jobs = [
         "test-system-gui-pro",
         "test-system-gui-crawl",
@@ -4845,7 +4845,7 @@ def test_action_submit_blocks_double_trigger():
         t.focus()
         await pilot.pause()
         ch = t.current_change()
-        orig = ch.get("comments")  # _FAKE_CHANGES is shared: restore it
+        orig = ch.get("comments")  # FAKE_CHANGES is shared: restore it
         ch["comments"] = list(orig or []) + [
             {
                 "reviewer": {"username": "jenkins"},
@@ -4876,7 +4876,7 @@ def test_action_submit_blocks_when_chain_head_is_gating():
         t = app.query_one("#tbl-mine", gm.ChangeTable)
         t.focus()
         await pilot.pause()
-        ch = t.current_change()  # _FAKE_CHANGES is shared
+        ch = t.current_change()  # FAKE_CHANGES is shared
         n = ch["number"]
         ch["_chain_gate"] = ("run", 999999)
         app._unres.setdefault(app._vid(), {})[n] = {"mcv": "UNSATISFIED", "needs_mcv": True}
@@ -6108,7 +6108,7 @@ def test_plus2_rule_is_wired_into_apply(monkeypatch):
         monkeypatch.setattr(gm, "TRIAGE", {"pinned": set(), "snoozed": {}, "auto": {}})
         monkeypatch.setattr(gm, "save_triage", lambda t: None)
         app._me_username = "benjamin.knapp"
-        changes = [dict(c) for c in gm._FAKE_CHANGES]
+        changes = [dict(c) for c in gm.FAKE_CHANGES]
         n = changes[0]["number"]
         changes[0]["currentPatchSet"] = dict(changes[0]["currentPatchSet"])
         changes[0]["currentPatchSet"]["approvals"] = [
@@ -6467,7 +6467,7 @@ def test_reload_deferred_while_navigating():
                 },
             }
         ]
-        data = new + copy.deepcopy(gm._FAKE_CHANGES)
+        data = new + copy.deepcopy(gm.FAKE_CHANGES)
         ex = app._unres.get("mine", {})
         app._nav_ts = _t.time()  # just navigated
         app._apply("mine", data, ex, patch=True, old_extras=dict(ex))
@@ -6529,7 +6529,7 @@ def test_resolve_all_threads():
     # T marks every unresolved thread resolved (draft 'Done' replies, publish with p)
     import copy
 
-    saved = copy.deepcopy(gm._FAKE_COMMENTS)
+    saved = copy.deepcopy(gm.FAKE_COMMENTS)
 
     async def body(app, pilot):
         app.query_one("#tbl-mine", gm.ChangeTable).focus()
@@ -6549,7 +6549,7 @@ def test_resolve_all_threads():
         assert after == 0
         drafts = [
             c
-            for items in gm._FAKE_COMMENTS.values()
+            for items in gm.FAKE_COMMENTS.values()
             for c in items
             if c.get("is_draft") and c.get("message") == "Done"
         ]
@@ -6558,8 +6558,8 @@ def test_resolve_all_threads():
     try:
         run(body)
     finally:
-        gm._FAKE_COMMENTS.clear()
-        gm._FAKE_COMMENTS.update(saved)
+        gm.FAKE_COMMENTS.clear()
+        gm.FAKE_COMMENTS.update(saved)
 
 
 def test_remove_reviewer_labels_reviewer_vs_cc():
@@ -7536,9 +7536,9 @@ def test_notify_with_brackets_does_not_crash():
 
 
 def test_mcv_vote_tallies_and_abbreviates():
-    ch = gm._FAKE_CHANGES[0]
+    ch = gm.FAKE_CHANGES[0]
     assert gm.tally(ch, gm.MCV_LABEL) == 1  # sample data carries an MCV +1
-    assert gm._LABEL_ABBR[gm.MCV_LABEL] == "MCV"
+    assert gm.LABEL_ABBR[gm.MCV_LABEL] == "MCV"
     assert "MCV" in gm.votes_text(ch).plain  # per-reviewer breakdown uses the abbr
 
 
@@ -7567,7 +7567,7 @@ def _ai_cells(ch):
 
 
 _AI_APPROVALS = [{"type": "AI-Review", "value": "1"}, {"type": "Code-Review", "value": "2"}]
-_AI_CHANGE = dict(gm._FAKE_CHANGES[0], currentPatchSet={"number": 1, "approvals": _AI_APPROVALS})
+_AI_CHANGE = dict(gm.FAKE_CHANGES[0], currentPatchSet={"number": 1, "approvals": _AI_APPROVALS})
 
 
 def test_the_ai_review_vote_sits_next_to_mcv():

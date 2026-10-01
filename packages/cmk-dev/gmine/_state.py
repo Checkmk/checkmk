@@ -14,7 +14,7 @@ import traceback
 from collections import deque
 from typing import TYPE_CHECKING
 
-from cwz.gmine.config import (
+from ._config import (
     CRASH_LOG,
     CRASH_LOG_MAX,
     DND_FILE,
@@ -27,7 +27,7 @@ from cwz.gmine.config import (
     TRIAGE_FILE,
     WATCH_FILE,
 )
-from cwz.gmine.netlog import rotate_log
+from ._netlog import rotate_log
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

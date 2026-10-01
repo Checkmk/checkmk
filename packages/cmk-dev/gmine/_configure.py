@@ -15,7 +15,9 @@ from typing import TYPE_CHECKING
 from cwz.credentials import CredentialsError, alookup_credentials, store_secret
 from cwz.gerrit_utils.client import gerrit_env_vars, select_credentials
 from cwz.gerrit_utils.remote import ssh_query
-from cwz.gmine.config import (
+from cwz.jira_utils.client import alookup_token, select_token, store_token
+
+from ._config import (
     ABSENCE_SECRET,
     CFG,
     CONFIG_FILE,
@@ -25,9 +27,8 @@ from cwz.gmine.config import (
     KEY_PRESET,
     KEY_PRESETS,
 )
-from cwz.gmine.desktop import install_desktop, install_url_handler
-from cwz.gmine.net import NET, find_remote, remote
-from cwz.jira_utils.client import alookup_token, select_token, store_token
+from ._desktop import install_desktop, install_url_handler
+from ._net import NET, find_remote, remote
 
 if TYPE_CHECKING:
     from collections.abc import Callable

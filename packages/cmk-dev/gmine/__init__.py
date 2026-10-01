@@ -40,8 +40,8 @@ cmk-werk-zeug`; `uvx --from cmk-werk-zeug gmine` runs it without installing. gmi
 
 
 def main() -> None:
-    """gmine's entry point, `cli.main`. Imported on the call: `cli` brings the whole app
+    """gmine's entry point, `_cli.main`. Imported on the call: `_cli` brings the whole app
     (Textual and all), which importing one module - config, sample, ... - mustn't."""
-    from cwz.gmine.cli import main as cli_main  # noqa: PLC0415 - lazy on purpose
+    from ._cli import main as cli_main  # noqa: PLC0415 - lazy on purpose
 
     cli_main()

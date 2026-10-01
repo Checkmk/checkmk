@@ -24,7 +24,7 @@ from textual.strip import Strip
 from textual.widget import Widget
 from textual.widgets import DataTable, Static
 
-from cwz.gmine.changes import (
+from ._changes import (
     backports_in,
     branch_locked,
     chain_blocks,
@@ -39,7 +39,7 @@ from cwz.gmine.changes import (
     stale_parents,
     tally,
 )
-from cwz.gmine.config import (
+from ._config import (
     AI_LABEL,
     AI_PROJECTS,
     HIDEABLE_COLUMNS,
@@ -52,7 +52,7 @@ from cwz.gmine.config import (
     UI_HIDE_COLUMNS,
     remap_keys,
 )
-from cwz.gmine.render import (
+from ._render import (
     CHIP_GATE,
     CHIP_NEG,
     CHIP_POS,
@@ -63,7 +63,7 @@ from cwz.gmine.render import (
     short_topic,
     vote_cell,
 )
-from cwz.gmine.state import (
+from ._state import (
     AUTO_PRIMED,
     LAYOUT,
     TRIAGE,
@@ -77,7 +77,7 @@ if TYPE_CHECKING:
     from textual import events
     from textual.selection import Selection
 
-    from cwz.gmine.app import GmineApp
+    from ._app import GmineApp
 
 
 class InGmine(MessagePump):

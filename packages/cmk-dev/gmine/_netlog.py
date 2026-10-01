@@ -12,7 +12,7 @@ import re
 import time
 from collections import deque
 
-from cwz.gmine.config import CFG, NET_LOG, NET_LOG_MAX
+from ._config import CFG, NET_LOG, NET_LOG_MAX
 
 # ----------------------------------------------------------------- request log
 # Counting is ALWAYS on (a few dict updates per request — the rates show up in the

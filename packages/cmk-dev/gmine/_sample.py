@@ -7,7 +7,7 @@ conditions defined in the file COPYING, which is part of this source code packag
 
 from __future__ import annotations
 
-_FAKE_LOCKED: set[str] = set()  # tests can populate this to exercise the lock banner
+FAKE_LOCKED: set[str] = set()  # tests can populate this to exercise the lock banner
 EXTRAS_FAKE = {
     138557: {
         "unres": 2,
@@ -36,7 +36,7 @@ EXTRAS_FAKE = {
 }
 
 
-_FAKE_CHANGES = [
+FAKE_CHANGES = [
     {
         "number": 138557,
         "subject": "feat(gui): drop main iframe",
@@ -126,7 +126,7 @@ _FAKE_CHANGES = [
     },
 ]
 
-_FAKE_COMMENTS = {
+FAKE_COMMENTS = {
     "cmk/gui/main.py": [
         {
             "id": "c1",

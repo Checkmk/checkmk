@@ -24,8 +24,11 @@ import aiohttp
 from cwz.credentials import CredentialPrompt, alookup_credentials, lookup_secret
 from cwz.gerrit_utils.client import DEFAULT_GERRIT_URL, GerritClient
 from cwz.gerrit_utils.remote import GerritRemote
-from cwz.gmine.absences import absence_keys, parse_absences
-from cwz.gmine.config import (
+from cwz.jira_utils.client import JiraClient, alookup_token, aselect_token
+from cwz.memo import TtlMemo
+
+from ._absences import absence_keys, parse_absences
+from ._config import (
     ABSENCE_SECRET,
     CFG,
     COMPASS_CACHE,
@@ -40,10 +43,8 @@ from cwz.gmine.config import (
     VACATION_TTL,
     VACATION_URL,
 )
-from cwz.gmine.netlog import netlog
-from cwz.gmine.sample import _FAKE_LOCKED
-from cwz.jira_utils.client import JiraClient, alookup_token, aselect_token
-from cwz.memo import TtlMemo
+from ._netlog import netlog
+from ._sample import FAKE_LOCKED
 
 if TYPE_CHECKING:
     import argparse
@@ -256,7 +257,7 @@ class Net:
         on every background reload. `force` (manual refresh) bypasses the memo; offline
         or without access, nothing is locked."""
         if FAKE:
-            return set(_FAKE_LOCKED)
+            return set(FAKE_LOCKED)
         try:
             return await self.locked.get(force=force)
         except Exception:

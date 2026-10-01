@@ -13,7 +13,7 @@ from datetime import date, timedelta
 
 from rich.cells import cell_len
 
-from cwz.gmine.config import CFG
+from ._config import CFG
 
 
 def two_cells(mark: str) -> str:
@@ -52,7 +52,7 @@ _ICAL_TIMEOFF = re.compile(r"^\[Time off\]\s*(.+?)(?:\s*\((½[^)]*)\))?$")
 _ICAL_SUBSTITUTE = re.compile(r",\s*Substitute:.*$")
 
 
-_UMLAUT = str.maketrans(
+UMLAUT = str.maketrans(
     {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue"}
 )
 
@@ -67,11 +67,11 @@ def _deaccent(s: str) -> set[str]:
     strip = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
     return {
         s,
-        s.translate(_UMLAUT),
+        s.translate(UMLAUT),
         strip,
         "".join(
             c
-            for c in unicodedata.normalize("NFKD", s.translate(_UMLAUT))
+            for c in unicodedata.normalize("NFKD", s.translate(UMLAUT))
             if not unicodedata.combining(c)
         ),
     }

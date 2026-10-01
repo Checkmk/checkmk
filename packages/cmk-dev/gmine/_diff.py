@@ -13,8 +13,8 @@ from rich.style import Style
 from rich.syntax import Syntax
 from rich.text import Text
 
-from cwz.gmine.config import _UI, CFG, CTX, FAKE
-from cwz.gmine.net import gerrit
+from ._config import CFG, CTX, FAKE, UI
+from ._net import gerrit
 
 
 async def file_diff(num: int, ps: int, path: str, base: int | None = None) -> list[tuple]:
@@ -169,12 +169,12 @@ def highlight_full(
     return side("old", 1), side("new", 2)
 
 
-_DIFF_GUTTER = re.compile(r"([ +-]\d+ )(.*)$")
+DIFF_GUTTER = re.compile(r"([ +-]\d+ )(.*)$")
 _DIFF_TH = CFG.get("theme", {})
 _ADD_BG = str(_DIFF_TH.get("add_bg", "#10311e"))  # subtle green/red line tints
 _DEL_BG = str(_DIFF_TH.get("del_bg", "#311414"))
-_ADD_WORD = str(_DIFF_TH.get("add_word", "#1f6b38"))  # brighter tints for changed words
-_DEL_WORD = str(_DIFF_TH.get("del_word", "#6b1f1f"))
+ADD_WORD = str(_DIFF_TH.get("add_word", "#1f6b38"))  # brighter tints for changed words
+DEL_WORD = str(_DIFF_TH.get("del_word", "#6b1f1f"))
 
 
 def word_ranges(a: str, b: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
@@ -208,7 +208,7 @@ def word_ranges(a: str, b: str) -> tuple[list[tuple[int, int]], list[tuple[int, 
     return da, db
 
 
-SYNTAX_THEME = str(_UI.get("syntax_theme", "monokai"))
+SYNTAX_THEME = str(UI.get("syntax_theme", "monokai"))
 
 
 def assemble_diff_line(ln: tuple, code_hl: Text | None) -> Text:
@@ -216,7 +216,7 @@ def assemble_diff_line(ln: tuple, code_hl: Text | None) -> Text:
     kind, text = ln
     if kind == "skip":
         return Text(text, style="dim")
-    m = _DIFF_GUTTER.match(text)
+    m = DIFF_GUTTER.match(text)
     if not m:
         return Text(text, style={"add": "green", "del": "red"}.get(kind, ""))
     gutter, code = m.group(1), m.group(2)

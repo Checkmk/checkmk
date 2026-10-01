@@ -1,5 +1,5 @@
 """`python -m cwz.gmine`: gmine from a checkout."""
 
-from cwz.gmine.cli import main
+from ._cli import main
 
 main()

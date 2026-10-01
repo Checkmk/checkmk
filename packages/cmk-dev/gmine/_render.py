@@ -16,8 +16,8 @@ from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
 
-from cwz.gmine.changes import ci_jobs, gated_cascade_state, gated_cascade_url, gerrit_url
-from cwz.gmine.config import (
+from ._changes import ci_jobs, gated_cascade_state, gated_cascade_url, gerrit_url
+from ._config import (
     AGE_RED,
     AGE_YELLOW,
     CFG,
@@ -269,14 +269,14 @@ def vote_cell(val: int, alt: bool = False) -> Text:
     return Text(txt, style=f"white on {CHIP_ZERO[alt]}")
 
 
-_CI_LABEL = {
+CI_LABEL = {
     "test-gerrit": "cv",
     "test-gerrit-crash-reporting": "cv",
     "test-system-gui-pro": "e2e",
     "test-system-gui-crawl": "cwl",
     "test-system-gui-crawl-xss": "xss",
 }
-_CI_LABEL.update({str(k): str(v) for k, v in CFG.get("ci_labels", {}).items()})
+CI_LABEL.update({str(k): str(v) for k, v in CFG.get("ci_labels", {}).items()})
 _CI_GLYPH = {"ok": ("✓", "green"), "fail": ("✗", "red"), "run": ("●", "yellow")}
 # Longest first: nearly every job is now `test-system-*`, so trimming only "test-"
 # would collapse them all to the same "syst" chip.
@@ -297,7 +297,7 @@ def ci_chips(change: dict) -> Text:
     t = Text()
     jobs = ci_jobs(change)
     for i, (job, info) in enumerate(jobs.items()):
-        lbl = _CI_LABEL.get(job) or ("mc" if GATED_JOB_MATCH in job else ci_chip_label(job))
+        lbl = CI_LABEL.get(job) or ("mc" if GATED_JOB_MATCH in job else ci_chip_label(job))
         glyph, color = _CI_GLYPH[info["state"]]
         if i:
             t.append(" ")

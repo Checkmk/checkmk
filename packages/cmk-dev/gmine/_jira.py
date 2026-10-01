@@ -7,8 +7,8 @@ conditions defined in the file COPYING, which is part of this source code packag
 
 from __future__ import annotations
 
-from cwz.gmine.changes import gerrit_url
-from cwz.gmine.config import (
+from ._changes import gerrit_url
+from ._config import (
     JIRA_ACCEPT_COMMENT,
     JIRA_ACCEPT_STATUS,
     JIRA_ACCEPT_VIA,
@@ -18,7 +18,7 @@ from cwz.gmine.config import (
     JIRA_CLOSE_STATUS,
     TICKET_RE,
 )
-from cwz.gmine.net import NET
+from ._net import NET
 
 
 def jira_tickets(msg: str) -> list[str]:

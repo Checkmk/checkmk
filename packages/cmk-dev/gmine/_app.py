@@ -27,15 +27,13 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Footer, Header, Input, Static, TabbedContent, TabPane, Tabs
 
 from cwz.credentials_dialog import CredentialsDialog
-from cwz.gmine import netlog as request_log
-from cwz.gmine.absences import absence_mark
-from cwz.gmine.changes import (
+
+from . import _netlog as request_log
+from ._absences import absence_mark
+from ._changes import (
     OWNER_PREFETCH_DELAY,
     PATCHSET_LEVEL,
     QUIET_PS_KINDS,
-    _cur_ps,
-    _revisions,
-    _stamps,
     account_key,
     annotate_open_deps,
     apply_open_deps,
@@ -47,6 +45,7 @@ from cwz.gmine.changes import (
     chain_component,
     changed_files,
     ci_jobs,
+    cur_ps,
     effective_gate,
     ell,
     expand_chain_members,
@@ -73,13 +72,15 @@ from cwz.gmine.changes import (
     probe_conflict,
     probe_reply,
     rebase_chain_order,
+    revisions,
     revotes_due,
+    stamps,
     submit_blockers,
     tally,
     thread_unresolved,
     votes_text,
 )
-from cwz.gmine.config import (
+from ._config import (
     AUTO_SNOOZE_COMMENT,
     AUTO_SNOOZE_PLUS2,
     AUTO_SNOOZE_VIEW,
@@ -126,7 +127,7 @@ from cwz.gmine.config import (
     WINDOW_TITLE,
     remap_keys,
 )
-from cwz.gmine.desktop import (
+from ._desktop import (
     BABYSAT,
     FOCUS_FILE,
     FONT_SIZE_ENV,
@@ -138,17 +139,17 @@ from cwz.gmine.desktop import (
     route_open,
     set_badge,
 )
-from cwz.gmine.jira import (
+from ._jira import (
     jira_comment,
     jira_move_plan,
     jira_status,
     jira_tickets,
     jira_transition_issue,
 )
-from cwz.gmine.net import NET, ChangeAction, change_action, gather_bounded, gerrit, remote
-from cwz.gmine.netlog import net_rates, netlog
-from cwz.gmine.render import _CI_LABEL, CRASH_RE, ClickableMarkdown, commit_md_source, copy_options
-from cwz.gmine.screens import (
+from ._net import NET, ChangeAction, change_action, gather_bounded, gerrit, remote
+from ._netlog import net_rates, netlog
+from ._render import CI_LABEL, CRASH_RE, ClickableMarkdown, commit_md_source, copy_options
+from ._screens import (
     CI_JOBS,
     SUBMITTED,
     CheckoutScreen,
@@ -175,7 +176,7 @@ from cwz.gmine.screens import (
     with_local_merged,
     with_local_votes,
 )
-from cwz.gmine.state import (
+from ._state import (
     AUTO_PRIMED,
     AUTO_WAITING,
     TRIAGE,
@@ -205,7 +206,7 @@ from cwz.gmine.state import (
     watch_label,
     watched,
 )
-from cwz.gmine.widgets import ChangeTable, SelectableStatic, Splitter
+from ._widgets import ChangeTable, SelectableStatic, Splitter
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -1083,9 +1084,9 @@ class GmineApp(App):
                 if fresh_exp:  # refresh revealed foreign rows before applying
                     self._apply_expanded_refresh(vid, fresh_exp)
                 self._apply(vid, changes, unres, silent, old_ex)
-                self.probe_conflicts(vid, list(unres), _revisions(changes))
+                self.probe_conflicts(vid, list(unres), revisions(changes))
                 waiting = [n for n, ex in unres.items() if ex.get("unres")]
-                self.probe_replies(vid, waiting, _stamps(changes))
+                self.probe_replies(vid, waiting, stamps(changes))
         prev_locked = self._locked_branches
         # manual refresh (Ctrl+R) bypasses the access-map TTL; background reloads don't
         self._locked_branches = await NET.locked_branches(force=not silent)
@@ -1814,7 +1815,7 @@ class GmineApp(App):
                     elif (
                         st == "ok"
                         and old == "run"
-                        and _CI_LABEL.get(job) != "cv"
+                        and CI_LABEL.get(job) != "cv"
                         and "test-done" in NOTIFY_ON
                     ):
                         notify(
@@ -2656,9 +2657,9 @@ class GmineApp(App):
             if not had_rows:
                 tbl.loading = False
             if vid == "search":  # open changes: probe conflicts/reply async
-                self.probe_conflicts(vid, list(unres), _revisions(changes))
+                self.probe_conflicts(vid, list(unres), revisions(changes))
                 self.probe_replies(
-                    vid, [n for n, ex in unres.items() if ex.get("unres")], _stamps(changes)
+                    vid, [n for n, ex in unres.items() if ex.get("unres")], stamps(changes)
                 )
             self._focus_if_active(vid)
         finally:
@@ -2695,9 +2696,9 @@ class GmineApp(App):
         self._unres[vid] = unres
         self._apply(vid, changes, unres)
         if vid == "search":
-            self.probe_conflicts(vid, list(unres), _revisions(changes))
+            self.probe_conflicts(vid, list(unres), revisions(changes))
             self.probe_replies(
-                vid, [n for n, ex in unres.items() if ex.get("unres")], _stamps(changes)
+                vid, [n for n, ex in unres.items() if ex.get("unres")], stamps(changes)
             )
         if anchor is not None:  # keep the view where it was (not jump to top)
             self._cursor_to(vid, anchor)
@@ -3754,7 +3755,7 @@ class GmineApp(App):
     def _chain_ps(self, num: int, bynum: dict) -> dict[str, int | None]:
         """The current patchset of every change `num`'s submit lands, as a 🚀 watch
         records it: a new one on any of them is checked for who uploaded it."""
-        return {str(m): _cur_ps(bynum.get(m) or {}) for m in self.submit_chain(num)}
+        return {str(m): cur_ps(bynum.get(m) or {}) for m in self.submit_chain(num)}
 
     def _orig_merged(self, w: dict, bynum: dict) -> bool:
         """Whether a pick watch's original is in. Remembered on the watch once seen: a
@@ -3797,7 +3798,7 @@ class GmineApp(App):
     def _auto_sig(self, num: int, bynum: dict) -> str:
         """What must not move between the two looks of the gate-12 window."""
         return " ".join(
-            f"{m}:{_cur_ps(bynum[m])}:{bynum[m].get('lastUpdated', '')}"
+            f"{m}:{cur_ps(bynum[m])}:{bynum[m].get('lastUpdated', '')}"
             for m in self.submit_chain(num)
         )
 
@@ -3841,7 +3842,7 @@ class GmineApp(App):
                 continue
             for m in self.submit_chain(num):
                 mc = bynum[m]
-                key = (m, _cur_ps(mc) or 0)
+                key = (m, cur_ps(mc) or 0)
                 up = (mc.get("currentPatchSet", {}).get("uploader") or {}).get("username")
                 if (
                     key in self._revoted
@@ -3882,7 +3883,7 @@ class GmineApp(App):
         if not isinstance(seen, dict):  # armed before chains: the change's own patchset
             seen, moved = {**self._chain_ps(w["num"], bynum), str(w["num"]): seen}, True
         for m in self.submit_chain(w["num"]):
-            ps = _cur_ps(bynum[m])
+            ps = cur_ps(bynum[m])
             if seen.get(str(m)) == ps:
                 continue
             up = (bynum[m].get("currentPatchSet", {}).get("uploader") or {}).get("username")
@@ -3904,10 +3905,10 @@ class GmineApp(App):
         for m in self.submit_chain(num):
             mc = bynum[m]
             kind = mc.get("currentPatchSet", {}).get("kind", "")
-            if kind in QUIET_PS_KINDS or (m, _cur_ps(mc) or 0) in self._revoted:
+            if kind in QUIET_PS_KINDS or (m, cur_ps(mc) or 0) in self._revoted:
                 continue
             if revotes_due(mc, me):
-                return f"PS{_cur_ps(mc)} of #{m} is a {kind or 'new'} patchset that lost its review"
+                return f"PS{cur_ps(mc)} of #{m} is a {kind or 'new'} patchset that lost its review"
         return ""
 
     def _auto_event(self, num: int, title: str, body: str = "") -> None:

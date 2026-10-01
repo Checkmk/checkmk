@@ -36,11 +36,12 @@ from textual.widgets import (
 )
 
 from cwz.gerrit_utils.client import gerrit_time
-from cwz.gmine.changes import (
+
+from ._changes import (
     PATCHSET_LEVEL,
-    _cur_ps,
     build_threads,
     changed_files,
+    cur_ps,
     ell,
     fetch_comments,
     file_label,
@@ -49,8 +50,7 @@ from cwz.gmine.changes import (
     rest_file_list,
     thread_unresolved,
 )
-from cwz.gmine.config import (
-    _LABEL_ABBR,
+from ._config import (
     CFG,
     CI_BOT,
     CI_TRIGGER,
@@ -60,6 +60,7 @@ from cwz.gmine.config import (
     FAKE,
     GATED_SUBMIT_COMMENT,
     HL_FULL_LIMIT,
+    LABEL_ABBR,
     MCV_COLUMN,
     MCV_LABEL,
     OWNER_COLUMN,
@@ -68,11 +69,11 @@ from cwz.gmine.config import (
     UI_FILES_W,
     remap_keys,
 )
-from cwz.gmine.desktop import open_url
-from cwz.gmine.diff import (
-    _ADD_WORD,
-    _DEL_WORD,
-    _DIFF_GUTTER,
+from ._desktop import open_url
+from ._diff import (
+    ADD_WORD,
+    DEL_WORD,
+    DIFF_GUTTER,
     assemble_diff_line,
     collapse_entries,
     file_diff,
@@ -80,10 +81,10 @@ from cwz.gmine.diff import (
     side_by_side,
     word_ranges,
 )
-from cwz.gmine.net import NET, gerrit
-from cwz.gmine.render import ClickableMarkdown, copy_options, linkify_md, mention_md
-from cwz.gmine.sample import _FAKE_COMMENTS
-from cwz.gmine.state import (
+from ._net import NET, gerrit
+from ._render import ClickableMarkdown, copy_options, linkify_md, mention_md
+from ._sample import FAKE_COMMENTS
+from ._state import (
     AUTO_PRIMED,
     AUTO_WAITING,
     EVENT_LOG,
@@ -95,7 +96,7 @@ from cwz.gmine.state import (
     save_watches,
     watch_label,
 )
-from cwz.gmine.widgets import ChangeTable, DiffView, InGmine, Splitter, screen_safe
+from ._widgets import ChangeTable, DiffView, InGmine, Splitter, screen_safe
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult
@@ -404,8 +405,8 @@ class DiffScreen(InGmine, ModalScreen):
                 lt = assemble_diff_line(left, hlmap.get(id(left))) if left else None
                 rt = assemble_diff_line(right, hlmap.get(id(right))) if right else None
                 if left and right and left[0] == "del" and right[0] == "add":
-                    self._emphasize_words(lt, left[1], right[1], _DEL_WORD, which=0)
-                    self._emphasize_words(rt, left[1], right[1], _ADD_WORD, which=1)
+                    self._emphasize_words(lt, left[1], right[1], DEL_WORD, which=0)
+                    self._emphasize_words(rt, left[1], right[1], ADD_WORD, which=1)
                 ln = self._diff_line_num(*right) if right else None
                 changed = (left and left[0] == "del") or (right and right[0] == "add")
                 if changed and not in_change:
@@ -524,9 +525,9 @@ class DiffScreen(InGmine, ModalScreen):
         line is the assembled (gutter+code) Text; del/add_text are the raw entry codes."""
         if line is None:
             return
-        md = _DIFF_GUTTER.match(line.plain)
-        dm = _DIFF_GUTTER.match(del_text)
-        am = _DIFF_GUTTER.match(add_text)
+        md = DIFF_GUTTER.match(line.plain)
+        dm = DIFF_GUTTER.match(del_text)
+        am = DIFF_GUTTER.match(add_text)
         if not (md and dm and am):
             return
         goff = len(md.group(1))  # code starts after the line-number gutter
@@ -679,7 +680,7 @@ class DiffScreen(InGmine, ModalScreen):
             unresolved = draft.get("unresolved", False)
         try:
             if FAKE:
-                for items in _FAKE_COMMENTS.values():
+                for items in FAKE_COMMENTS.values():
                     for c in items:
                         if c["id"] == draft["id"]:
                             c["message"] = msg
@@ -1010,7 +1011,7 @@ class DiffScreen(InGmine, ModalScreen):
                     line = th[0].get("line")
                     last = th[-1]["id"]
                     if FAKE:
-                        _FAKE_COMMENTS.setdefault(file, []).append(
+                        FAKE_COMMENTS.setdefault(file, []).append(
                             {
                                 "id": f"draft-resolve-{done}",
                                 "line": line,
@@ -1048,9 +1049,9 @@ class DiffScreen(InGmine, ModalScreen):
     ) -> None:
         try:
             if FAKE:
-                _FAKE_COMMENTS.setdefault(self.cur_file, []).append(
+                FAKE_COMMENTS.setdefault(self.cur_file, []).append(
                     {
-                        "id": f"draft-{len(_FAKE_COMMENTS.get(self.cur_file, []))}",
+                        "id": f"draft-{len(FAKE_COMMENTS.get(self.cur_file, []))}",
                         "line": line,
                         "in_reply_to": in_reply_to,
                         "author": {"name": "me"},
@@ -1080,7 +1081,7 @@ class DiffScreen(InGmine, ModalScreen):
     async def publish(self) -> None:
         try:
             if FAKE:
-                for items in _FAKE_COMMENTS.values():
+                for items in FAKE_COMMENTS.values():
                     for c in items:
                         c["is_draft"] = False
             else:
@@ -1113,10 +1114,8 @@ class DiffScreen(InGmine, ModalScreen):
     async def withdraw_drafts(self) -> None:
         try:
             if FAKE:
-                for path in list(_FAKE_COMMENTS):
-                    _FAKE_COMMENTS[path] = [
-                        c for c in _FAKE_COMMENTS[path] if not c.get("is_draft")
-                    ]
+                for path in list(FAKE_COMMENTS):
+                    FAKE_COMMENTS[path] = [c for c in FAKE_COMMENTS[path] if not c.get("is_draft")]
             else:
                 gerrit_ = await gerrit()
                 for items in (await gerrit_.drafts(self.num)).values():
@@ -1195,7 +1194,7 @@ def vote_desc(labels: dict) -> str:
     def fmt(v: int) -> str:
         return "0" if v == 0 else f"{v:+d}"
 
-    return " ".join(f"{_LABEL_ABBR.get(k, k)} {fmt(v)}" for k, v in labels.items())
+    return " ".join(f"{LABEL_ABBR.get(k, k)} {fmt(v)}" for k, v in labels.items())
 
 
 # --------------------------------------------- optimistic repaint after a write
@@ -1238,7 +1237,7 @@ def with_local_gated_submit(change: dict, me: str) -> dict:
 
     Shaped exactly like a Gerrit comment, because gated_trigger_ps parses the
     'Patch Set N:' prefix back out of the message to decide which patchset it sits on."""
-    cur = _cur_ps(change)
+    cur = cur_ps(change)
     if cur is None:
         return change
     cmt = {
@@ -2715,7 +2714,7 @@ class HistoryScreen(ModalScreen):
             for lab, val in _VOTE_RE.findall(first):
                 v = int(val)
                 head.append(
-                    f"  {_LABEL_ABBR.get(lab, lab)} {v:+d}",
+                    f"  {LABEL_ABBR.get(lab, lab)} {v:+d}",
                     style="bold green" if v > 0 else "bold red",
                 )
             parts.append(head)

@@ -17,14 +17,15 @@ import aiohttp
 from rich.text import Text
 
 from cwz.gerrit_utils.remote import ssh_query
-from cwz.gmine.absences import _UMLAUT, absence_mark
-from cwz.gmine.config import (
-    _LABEL_ABBR,
+
+from ._absences import UMLAUT, absence_mark
+from ._config import (
     BACKPORT_VOTE_LABELS,
     CI_BOT,
     FAKE,
     GATED_JOB_MATCH,
     GATED_SUBMIT_COMMENT,
+    LABEL_ABBR,
     MCV_LABEL,
     MCV_REQUIREMENT,
     MERGE_BRANCHES,
@@ -32,9 +33,9 @@ from cwz.gmine.config import (
     REVIEW_BOTS,
     REVIEWER_ALIASES,
 )
-from cwz.gmine.net import NET, gather_bounded, gerrit, remote
-from cwz.gmine.netlog import netlog
-from cwz.gmine.sample import _FAKE_CHANGES, _FAKE_COMMENTS, EXTRAS_FAKE
+from ._net import NET, gather_bounded, gerrit, remote
+from ._netlog import netlog
+from ._sample import EXTRAS_FAKE, FAKE_CHANGES, FAKE_COMMENTS
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Sequence
@@ -67,7 +68,7 @@ async def gerrit_query(query: str) -> list[dict]:
     log. A failure raises: [] would look like an empty reload and reset the
     notification baselines."""
     if FAKE:
-        return _FAKE_CHANGES
+        return FAKE_CHANGES
     t0 = time.perf_counter()
     try:
         changes = await ssh_query(remote(), query)
@@ -135,7 +136,7 @@ def votes_text(change: dict) -> Text | None:
     for a in aps:
         by = a.get("by", {})
         who = by.get("name") or by.get("username") or by.get("email") or "?"
-        lab = _LABEL_ABBR.get(a.get("type"), a.get("type", "?"))
+        lab = LABEL_ABBR.get(a.get("type"), a.get("type", "?"))
         try:
             val = int(a.get("value", 0))
         except (TypeError, ValueError):
@@ -260,7 +261,7 @@ def name_keys(name: str) -> set[str]:
     the same keys can carry them."""
     low = " ".join(name.casefold().split())
     plain = unicodedata.normalize("NFKD", low).encode("ascii", "ignore").decode()
-    return {k for k in (low, low.translate(_UMLAUT), plain) if k}
+    return {k for k in (low, low.translate(UMLAUT), plain) if k}
 
 
 def fold_keys(keys: Iterable[str]) -> set[str]:
@@ -298,7 +299,7 @@ def lookup_tokens(name: str) -> list[str]:
     toks = [t for t in name.split() if len(t) > 1]
     plain = sorted((t for t in toks if t.isascii()), key=len, reverse=True)
     other = sorted((t for t in toks if not t.isascii()), key=len, reverse=True)
-    return (plain + other + [t.casefold().translate(_UMLAUT) for t in other])[:2]
+    return (plain + other + [t.casefold().translate(UMLAUT) for t in other])[:2]
 
 
 _ACCOUNT_BY_NAME: dict[str, str] = {}
@@ -411,7 +412,7 @@ def stale_votes(change: dict, label: str) -> dict[str, tuple[int, int]]:
     bury an older +2 rather than letting it resurface. Messages are folded onto one
     canonical account first: a removal that names only the username has to cancel a
     +2 that also carried the display name, or the stale vote would outlive it."""
-    cur = _cur_ps(change)
+    cur = cur_ps(change)
     alias: dict[str, str] = {}  # username / display name -> canonical key
 
     def canon(u: str, nm: str) -> str:
@@ -552,7 +553,7 @@ def stale_parents(change: dict) -> list[int]:
     return [d["number"] for d in change.get("dependsOn", []) if d.get("isCurrentPatchSet") is False]
 
 
-def _cur_ps(change: dict) -> int | None:
+def cur_ps(change: dict) -> int | None:
     try:
         return int(change.get("currentPatchSet", {}).get("number"))
     except (TypeError, ValueError):
@@ -576,7 +577,7 @@ def gated_trigger_ps(change: dict) -> int | None:
 
 def gated_triggered(change: dict) -> bool:
     """True if a `gated-submit:` trigger comment sits on the *shown* patchset."""
-    cur, tps = _cur_ps(change), gated_trigger_ps(change)
+    cur, tps = cur_ps(change), gated_trigger_ps(change)
     return tps is not None and (cur is None or tps == cur)
 
 
@@ -591,7 +592,7 @@ def gogootter_ask(change: dict, now: float | None = None) -> str | None:
     """`"pending"` if the owner's own `@gogootter` sits unanswered on the current
     patchset, `"stale"` once it is older than gogootter's window (it won't run any
     more), else None. Read from the change messages the ssh query already returns."""
-    cur = _cur_ps(change)
+    cur = cur_ps(change)
     owner = change.get("owner", {}).get("username")
     asks: list[float] = []
     answers: list[float] = []
@@ -664,7 +665,7 @@ def gated_run_state(change: dict) -> str | None:
     cs = gated_cascade_state(change)
     if cs == "run":
         return "run"
-    cur, tps = _cur_ps(change), gated_trigger_ps(change)
+    cur, tps = cur_ps(change), gated_trigger_ps(change)
     if tps is not None and (cur is None or tps == cur):
         return "pending"  # (re-)triggered on the shown patchset
     if cs == "fail" or tally(change, MCV_LABEL) < 0:
@@ -830,7 +831,7 @@ def _extras_from_changes(
     return out, open_nums
 
 
-def _revisions(changes: list[dict]) -> dict[int, str]:
+def revisions(changes: list[dict]) -> dict[int, str]:
     """{number: current revision} — the probe-cache key for mergeability."""
     return {
         c["number"]: (c.get("currentPatchSet") or {}).get("revision", "")
@@ -839,7 +840,7 @@ def _revisions(changes: list[dict]) -> dict[int, str]:
     }
 
 
-def _stamps(changes: list[dict]) -> dict[int, str]:
+def stamps(changes: list[dict]) -> dict[int, str]:
     """{number: lastUpdated} — the probe-cache key for 'awaiting my reply'."""
     return {
         c["number"]: str(c.get("lastUpdated", "")) for c in changes if c.get("number") is not None
@@ -1569,7 +1570,7 @@ async def fetch_comments(num: int, drafts: bool = True) -> dict[str, list]:
     if FAKE:
         import copy
 
-        return copy.deepcopy(_FAKE_COMMENTS)
+        return copy.deepcopy(FAKE_COMMENTS)
     out: dict[str, list] = {}
     try:
         for path, items in (await (await gerrit()).comments(num)).items():

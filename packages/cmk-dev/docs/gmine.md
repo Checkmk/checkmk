@@ -1115,22 +1115,22 @@ that imported it.
 
 ## Code layout
 
-`cwz/gmine/` is a package, one module per concern, each importing only the ones above
-it. `cwz.gmine.main` (the entry point, `gmine = cwz.gmine:main`) imports `cli` only
-when it is called, so importing one module (say `config` or `sample`) doesn't load
-the app:
+`cwz/gmine/` is a package, one private module per concern, each importing only the ones
+above it. `cwz.gmine.main` (the entry point, `gmine = cwz.gmine:main`) is the only public
+name; it imports `_cli` only when it is called, so importing one module (say `_config` or
+`_sample`) doesn't load the app:
 
 | Module | What |
 |--------|------|
-| `config` | `~/.config/gmine.toml` (read at import), the values derived from it, `CONFIG_SAMPLE`, key presets |
-| `netlog` | the request log and `--net-stats` |
-| `sample` | the `GMINE_FAKE=1` sample data |
-| `absences` | the absence feed parser and the 🌴 marker |
-| `net` | the Gerrit connection, `Net` (clients, answers kept between reloads), `gerrit query` |
-| `changes` | reading change data: votes, CI, gated submits, extras, probes, owners, chains, comments |
-| `state` | triage, watches, event log, do-not-notify, layout, crash log, search history |
-| `desktop` | icon, windows, link routing, notifications, badge, launchers (scripts in `resources/`) |
-| `jira` | moving the tickets a submit names |
-| `diff`, `render` | diffs; links, markdown, cells and chips |
-| `widgets`, `screens`, `app` | the change table and diff view; the modal screens; the Textual app |
-| `configure`, `cli` | `--configure`; the command line and `main()` |
+| `_config` | `~/.config/gmine.toml` (read at import), the values derived from it, `CONFIG_SAMPLE`, key presets |
+| `_netlog` | the request log and `--net-stats` |
+| `_sample` | the `GMINE_FAKE=1` sample data |
+| `_absences` | the absence feed parser and the 🌴 marker |
+| `_net` | the Gerrit connection, `Net` (clients, answers kept between reloads), `gerrit query` |
+| `_changes` | reading change data: votes, CI, gated submits, extras, probes, owners, chains, comments |
+| `_state` | triage, watches, event log, do-not-notify, layout, crash log, search history |
+| `_desktop` | icon, windows, link routing, notifications, badge, launchers (scripts in `resources/`) |
+| `_jira` | moving the tickets a submit names |
+| `_diff`, `_render` | diffs; links, markdown, cells and chips |
+| `_widgets`, `_screens`, `_app` | the change table and diff view; the modal screens; the Textual app |
+| `_configure`, `_cli` | `--configure`; the command line and `main()` |

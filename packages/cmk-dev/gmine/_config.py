@@ -38,7 +38,7 @@ LOCKED_TTL = 600.0  # branch submit-freezes: changed by admins, on the order of 
 CONFLICT_TTL = TTL_DEFAULTS["conflict_ttl"]  # mergeable re-probe cadence for an unchanged patchset
 
 
-_LABEL_ABBR = {"Code-Review": "CR", "Verified": "V", "Ignore-Ownership": "O"}
+LABEL_ABBR = {"Code-Review": "CR", "Verified": "V", "Ignore-Ownership": "O"}
 
 
 # ------------------------------------------------------------- compass registry
@@ -528,7 +528,7 @@ def _load_config() -> dict:
 
 
 CFG = _load_config()
-_UI = CFG.get("ui", {})
+UI = CFG.get("ui", {})
 
 CTX = int(os.environ.get("GMINE_DIFF_CONTEXT", CFG.get("diff_context", 10)))
 HL_FULL_LIMIT = int(
@@ -560,13 +560,13 @@ AGE_YELLOW = int(CFG.get("age_yellow_days", 3))
 AGE_RED = int(CFG.get("age_red_days", 7))
 DRAFTS_TTL = float(CFG.get("drafts_ttl", TTL_DEFAULTS["drafts_ttl"]))  # see "request budget"
 CONFLICT_TTL = float(CFG.get("conflict_ttl", TTL_DEFAULTS["conflict_ttl"]))  # see "request budget"
-UI_DETAIL_W = int(_UI.get("detail_width", 35))
+UI_DETAIL_W = int(UI.get("detail_width", 35))
 DETAIL_POSITIONS = ("right", "below", "auto")
-UI_DETAIL_POS = str(_UI.get("detail_position", "right")).lower()
+UI_DETAIL_POS = str(UI.get("detail_position", "right")).lower()
 if UI_DETAIL_POS not in DETAIL_POSITIONS:
     UI_DETAIL_POS = "right"
-UI_DETAIL_H = int(_UI.get("detail_height", 40))
-UI_BELOW_UNDER = int(_UI.get("detail_below_under", 160))
+UI_DETAIL_H = int(UI.get("detail_height", 40))
+UI_BELOW_UNDER = int(UI.get("detail_below_under", 160))
 # The list columns `[ui] hide_columns` may leave out: config name -> column header.
 HIDEABLE_COLUMNS = {"number": "#", "ps": "PS", "age": "Age", "repo": "Repo", "topic": "Topic"}
 _COLUMN_ALIASES = {"id": "number", "#": "number", "patchset": "ps", "project": "repo"}
@@ -580,9 +580,9 @@ def hidden_columns(value: object) -> frozenset[str]:
     return frozenset(n for n in names if n in HIDEABLE_COLUMNS)
 
 
-UI_HIDE_COLUMNS = hidden_columns(_UI.get("hide_columns"))
-UI_FILES_W = int(_UI.get("diff_files_width", 60))
-UI_COMMENTS_W = int(_UI.get("diff_comments_width", 50))
+UI_HIDE_COLUMNS = hidden_columns(UI.get("hide_columns"))
+UI_FILES_W = int(UI.get("diff_files_width", 60))
+UI_COMMENTS_W = int(UI.get("diff_comments_width", 50))
 
 CI_BOT = str(CFG.get("ci_bot", "jenkins"))
 _REVIEW_BOTS = CFG.get("review_bots", ["reviewmk"])
@@ -683,8 +683,8 @@ START_TAB = str(CFG.get("start_tab", ""))
 DEFAULT_SEARCH = str(CFG.get("default_search", ""))
 DESKTOP_ID = str(CFG.get("desktop_id", "gmine.desktop"))
 TERMINAL_FONT = str(CFG.get("terminal_font", "monospace:size=8"))
-_LABEL_ABBR[OWNER_LABEL] = "O"
-_LABEL_ABBR[MCV_LABEL] = "MCV"
+LABEL_ABBR[OWNER_LABEL] = "O"
+LABEL_ABBR[MCV_LABEL] = "MCV"
 # Named [keys] sets for `key_preset`; [keys] entries still win over the preset. A
 # comma list binds several keys ("j,down" keeps the arrow working).
 KEY_PRESETS: dict[str, dict[str, str]] = {

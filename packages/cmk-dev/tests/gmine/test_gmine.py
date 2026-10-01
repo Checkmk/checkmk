@@ -6927,11 +6927,14 @@ def test_detail_marks_code_owners():
         # replaces the table's changes and _unres, and an owner fetch overwrites
         # _detail_owners. A render during the wait re-arms the timers, so stop them
         # after it; an owner prefetch would fire after OWNER_PREFETCH_DELAY mid-test.
+        # A timer firing during the wait starts a worker the wait does not cover (it
+        # waits for the workers running when it starts), so wait once more.
         await app.workers.wait_for_complete()
         for name in ("_det_timer", "_own_timer"):
             if (timer := getattr(app, name)) is not None:
                 timer.stop()
                 setattr(app, name, None)
+        await app.workers.wait_for_complete()
         ch = t.current_change()
         num = ch["number"]
         cur_ps = ch.get("currentPatchSet", {}).get("number")

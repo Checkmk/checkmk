@@ -151,6 +151,13 @@ All playbooks use `sites:`, or all use `phases:`. `imports:` start at each
 playbook's own directory; other relative paths (`agent_dump: ./x`) start at the first
 one's. The title and the editor link show the first.
 
+**Includes:** `include: common.yaml` (or a list) at the top of a playbook pulls the
+file in as if it was pasted there: it is merged like one more playbook on the command
+line, with the same conflict rules. Paths are relative to the including file, included
+files may include others, a file reached twice is read once, a cycle is an error.
+Relative paths inside an included file other than `imports:` start at the first
+playbook, as above.
+
 **What a run does, in order:**
 
 1. Load the playbook, apply `--phase` and `--only-site`, take the inventory
@@ -180,6 +187,8 @@ sites:
 
 
 # Everything below is reference. Uncomment what you need, delete the rest.
+# include: [common.yaml]                     # merged in like one more playbook on the
+#                                            # command line (relative to this file)
 # ----------------------------------------------------------------- versions
 # versions:
 #   "2.4": {}                                # installed by cmk-dev-install if missing

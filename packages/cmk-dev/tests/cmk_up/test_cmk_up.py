@@ -510,6 +510,44 @@ def test_disabled_must_be_a_bool(tmp_path: Path) -> None:
         cmk_up.load_playbook(path, {})
 
 
+def test_includes_nest_relative_to_their_file_and_are_read_once(tmp_path: Path) -> None:
+    """Depth first in front of the includer, each file once, `include:` itself dropped."""
+    _playbook(tmp_path / "lib" / "base.yaml", "defaults: {seed: 1}\n")
+    _playbook(
+        tmp_path / "lib" / "hosts.yaml",
+        "include: base.yaml\nsites: {v300: {hosts: {a: {}}}}\n",
+    )
+    top = _playbook(
+        tmp_path / "top.yaml",
+        "include: [lib/hosts.yaml, lib/base.yaml]\nsites: {v300: {hosts: {b: {}}}}\n",
+    )
+    files = cmk_up._with_includes([top], (), set())  # noqa: SLF001
+    assert [p.name for p, _ in files] == ["base.yaml", "hosts.yaml", "top.yaml"]
+    merged = cmk_up.merged_playbooks([top])
+    assert "include" not in merged
+    assert merged["defaults"] == {"seed": 1}
+    assert set(merged["sites"]["v300"]["hosts"]) == {"a", "b"}
+
+
+@pytest.mark.parametrize(
+    ("files", "error"),
+    [
+        ({"a.yaml": "include: b.yaml\n", "b.yaml": "include: a.yaml\n"}, "include cycle"),
+        ({"a.yaml": "include: [1]\n"}, "include must be a path or a list of paths"),
+        ({"a.yaml": "include: b.yaml\n", "b.yaml": "include: gone.yaml\n"}, "cannot read"),
+    ],
+)
+def test_bad_includes_are_playbook_errors(
+    tmp_path: Path, files: dict[str, str], error: str
+) -> None:
+    """A cycle, a bad value or a missing file stops the load and names the includer."""
+    for name, text in files.items():
+        _playbook(tmp_path / name, text)
+    with pytest.raises(cmk_up.PlaybookError, match=error) as caught:
+        cmk_up.merged_playbooks([tmp_path / "a.yaml"])
+    assert len(files) == 1 or "a.yaml: include: " in str(caught.value)
+
+
 @pytest.mark.parametrize(
     ("spec", "version_dir", "matches"),
     [

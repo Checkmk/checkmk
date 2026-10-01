@@ -2889,15 +2889,16 @@ def _playbook_base(path: Path) -> Path:
 def merged_playbooks(paths: list[Path]) -> dict[str, Any]:
     """Several playbooks as one: mappings merge, a value given twice must be the same.
 
+    `include:` files count as more playbooks, in front of the one that names them.
     Phases merge by name, in the order they first appear. Lists (services, rules,
     relations, ...) are values: two different ones are a conflict, never glued. Every
     conflict is listed, and nothing runs.
     """
-    if len(paths) == 1:  # a single playbook goes to the loader as it is
-        return _read_playbook(paths[0])
+    files = _with_includes(paths, (), set())
+    if len(files) == 1:  # a single playbook goes to the loader as it is
+        return files[0][1]
     raws = [
-        (_playbook_label(path), _named_as_mappings(_own_imports(_read_playbook(path), path)))
-        for path in paths
+        (_playbook_label(path), _named_as_mappings(_own_imports(raw, path))) for path, raw in files
     ]
     # a file of only defaults/imports/versions has neither and goes with either kind
     shapes = {
@@ -2922,6 +2923,38 @@ def merged_playbooks(paths: list[Path]) -> dict[str, Any]:
             + "\n  ".join(conflicts)
         )
     return {**merged, **({"phases": list(merged["phases"].values())} if "phases" in merged else {})}
+
+
+def _with_includes(
+    paths: Sequence[Path], chain: tuple[Path, ...], seen: set[Path]
+) -> list[tuple[Path, dict[str, Any]]]:
+    """The playbooks with their `include:` files in front, each file once, depth first."""
+    files: list[tuple[Path, dict[str, Any]]] = []
+    for path in paths:
+        key = path if path == STDIN else path.resolve()
+        if key in chain:
+            raise PlaybookError(
+                f"include cycle: {' -> '.join(_playbook_label(p) for p in (*chain, key))}"
+            )
+        if key in seen:
+            continue
+        seen.add(key)
+        raw = _read_playbook(path)
+        included = [_playbook_base(path) / Path(name).expanduser() for name in _includes(raw, path)]
+        try:
+            nested = _with_includes(included, (*chain, key), seen)
+        except PlaybookError as exc:
+            raise PlaybookError(f"{_playbook_label(path)}: include: {exc}") from exc
+        files += [*nested, (path, {k: v for k, v in raw.items() if k != "include"})]
+    return files
+
+
+def _includes(raw: dict[str, Any], path: Path) -> list[str]:
+    given = raw.get("include")
+    names = [given] if isinstance(given, str) else [] if given is None else given
+    if not isinstance(names, list) or not all(isinstance(n, str) and n for n in names):
+        raise PlaybookError(f"{_playbook_label(path)}: include must be a path or a list of paths")
+    return names
 
 
 NAMED_SITE_SECTIONS: Final = ("hosts", "roles", "contact_groups", "users")
@@ -3060,7 +3093,9 @@ def _read_playbook(path: Path) -> dict[str, Any]:
     except yaml.YAMLError as exc:
         raise PlaybookError(f"invalid YAML: {exc}") from exc
     raw = _as_dict(raw, "playbook")
-    _reject_unknown(raw, {"defaults", "sites", "phases", "versions", "imports"}, "playbook")
+    _reject_unknown(
+        raw, {"defaults", "sites", "phases", "versions", "imports", "include"}, "playbook"
+    )
     return raw
 
 
@@ -7302,6 +7337,8 @@ sites:
 
 
 # Everything below is reference. Uncomment what you need, delete the rest.
+# include: [common.yaml]                     # merged in like one more playbook on the
+#                                            # command line (relative to this file)
 # ----------------------------------------------------------------- versions
 # versions:
 #   "2.4": {}                                # installed by cmk-dev-install if missing

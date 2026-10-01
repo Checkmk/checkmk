@@ -6,11 +6,11 @@
 import asyncio
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
-from typing import cast, override
+from typing import override
 
 import pytest
 
-from cwz.gerrit_utils.client import GerritClient, Params, RemoteGerritRepo
+from cwz.gerrit_utils.client import GerritClient, RemoteGerritRepo
 
 
 class _InMemoryRepoGerritClient(GerritClient):
@@ -36,11 +36,6 @@ class _InMemoryRepoGerritClient(GerritClient):
     async def list_files(self, project: str, branch: str) -> Sequence[str]:
         return list(self._files)
 
-    @override
-    async def get[T](self, request: str, params: None | Params = None) -> T:
-        assert request.endswith("/code_owners.config_files/")
-        return cast("T", [f"/{path}" for path in self._files if path.endswith("OWNERS")])
-
 
 @pytest.mark.parametrize(
     ("mode", "commit", "expected_source"),
@@ -63,7 +58,6 @@ def test_cache_file_serves_files_of_its_commit(
     )
     asyncio.run(cached_repo.load_cache("auto"))
     asyncio.run(cached_repo.list_files())
-    asyncio.run(cached_repo.list_owners_files())
     asyncio.run(cached_repo.file_content(PurePosixPath("OWNERS")))
     cached_repo.persist_cache()
 
@@ -80,7 +74,6 @@ def test_cache_file_serves_files_of_its_commit(
         "gerrit": (["OWNERS", "sub/OWNERS"], "new"),
     }[expected_source]
     assert asyncio.run(repo.list_files()) == list(map(PurePosixPath, expected_files))
-    assert asyncio.run(repo.list_owners_files()) == list(map(PurePosixPath, expected_files))
     assert asyncio.run(repo.file_content(PurePosixPath("OWNERS"))) == expected_content
 
 

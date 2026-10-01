@@ -103,7 +103,7 @@ def test_deleted_files_are_left_out(repo_root: Path) -> None:
     _git(repo_root, "add", "engine/OWNERS")
     (repo_root / "engine/OWNERS").unlink()
 
-    assert asyncio.run(LocalRepo(repo_root).list_owners_files()) == [PurePosixPath("OWNERS")]
+    assert PurePosixPath("engine/OWNERS") not in asyncio.run(LocalRepo(repo_root).list_files())
 
 
 def test_files_of_nested_repositories_are_left_out(repo_root: Path) -> None:

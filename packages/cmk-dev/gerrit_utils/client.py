@@ -62,7 +62,6 @@ Revision = int | str  # a patchset number, a commit, or "current"
 DEFAULT_GERRIT_URL = "https://review.lan.tribe29.com"
 DEFAULT_BRANCH = "master"
 DEFAULT_PROJECT_NAME = "check_mk"
-USE_GERRIT_FALLBACK = False
 DEFAULT_REPO_CACHE_DIR = Path("~/.cache/cwz/gerrit-repo-files").expanduser()
 
 
@@ -712,7 +711,6 @@ class RemoteGerritRepo:
     class _Cache(GerritBase):
         commit_id: str
         files: None | Sequence[PurePosixPath] = None
-        owners_files: None | Sequence[PurePosixPath] = None
         contents: MutableMapping[PurePosixPath, str] = {}
 
     def __init__(
@@ -782,25 +780,6 @@ class RemoteGerritRepo:
                 for path in await self._gerrit_client.list_files(self._project, self._branch)
             ]
         return self._cache.files
-
-    async def list_owners_files(self) -> Sequence[PurePosixPath]:
-        """Uses the official code-owners endpoint unless USE_GERRIT_FALLBACK is set"""
-        if self._cache.owners_files is None:
-            if USE_GERRIT_FALLBACK:
-                log().warning("fetch OWNERS files via gitiles API..")
-                config_files = await self.list_files()
-            else:
-                log().debug("fetch OWNERS files..")
-                endpoint_paths: Sequence[str] = await self._gerrit_client.get(
-                    f"a/projects/{quote(self._project, safe='')}"
-                    f"/branches/{quote(self._branch, safe='')}"
-                    f"/code_owners.config_files/"
-                )
-                config_files = [PurePosixPath(path.lstrip("/")) for path in endpoint_paths]
-            self._cache.owners_files = [
-                path for path in config_files if path.name.endswith("OWNERS")
-            ]
-        return self._cache.owners_files
 
     async def file_content(self, file_path: PurePosixPath) -> str:
         if file_path not in self._cache.contents:

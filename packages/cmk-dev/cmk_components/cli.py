@@ -585,7 +585,7 @@ async def _fn_all_code_owners_config_files(
     cli_args: Args, gerrit_client: GerritClient, ownership: _BranchOwnership
 ) -> None:
     """`config-files` command implementation"""
-    owners_files = await ownership.repo.list_owners_files()
+    owners_files = await ownership.inferred.owners_files()
     if cli_args.mode == "json":
         json.dump(list(map(gerrit_path, owners_files)), sys.stdout, indent=2)
         return
@@ -865,7 +865,7 @@ async def _fn_stuff(
     log().debug("check configuration..")
     # await code_owners_plugin.check_config()
     log().debug("all_code_owners_config_files..")
-    for owners_file in await ownership.repo.list_owners_files():
+    for owners_file in await ownership.inferred.owners_files():
         owners_file_content = await gerrit_client.repo_file_content(
             str(owners_file), cli_args.project_name, cli_args.branch
         )

@@ -106,8 +106,6 @@ class RepoSource(Protocol):
 
     async def list_files(self) -> Sequence[PurePosixPath]: ...
 
-    async def list_owners_files(self) -> Sequence[PurePosixPath]: ...
-
     async def file_content(self, file_path: PurePosixPath) -> str: ...
 
 
@@ -152,9 +150,6 @@ class LocalRepo:
             for name in stdout.decode().split("\0")
             if name and (self._root / name).is_file()
         )
-
-    async def list_owners_files(self) -> Sequence[PurePosixPath]:
-        return [path for path in await self.list_files() if path.name == "OWNERS"]
 
     async def file_content(self, file_path: PurePosixPath) -> str:
         # A file outside the checkout is not part of the repository
@@ -215,6 +210,14 @@ class CodeOwnership:
         if with_code_locations:
             await self._ensure_all_entries_loaded()
         return self._components
+
+    async def owners_files(self) -> list[PurePosixPath]:
+        """The OWNERS files that apply to their directory, sorted
+
+        Like in Gerrit's find-owners backend, these are the files named exactly `OWNERS`. Files with
+        a prefix or suffix, such as `OWNERS_DEFINITION`, take effect only when imported.
+        """
+        return sorted(path for path in await self._repo.list_files() if path.name == "OWNERS")
 
     async def code_locations(self, component_name: str) -> None | Sequence[str]:
         """List all paths that belong to a specific component.
@@ -298,7 +301,7 @@ class CodeOwnership:
         entries: MutableMapping[_DirectoryParts, MutableMapping[str, CodeOwnership.Entry]] = (
             defaultdict(lambda: defaultdict(CodeOwnership.Entry))
         )
-        for owners_file in sorted(await self._repo.list_owners_files()):
+        for owners_file in await self.owners_files():
             reported_file = gerrit_path(owners_file)
             content = await self._repo.file_content(owners_file)
             for line in (

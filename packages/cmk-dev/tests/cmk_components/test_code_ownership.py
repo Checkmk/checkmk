@@ -23,9 +23,6 @@ class _InMemoryRepo:
     async def list_files(self) -> Sequence[PurePosixPath]:
         return [PurePosixPath(path) for path in self._files]
 
-    async def list_owners_files(self) -> Sequence[PurePosixPath]:
-        return [path for path in await self.list_files() if path.name == "OWNERS"]
-
     async def file_content(self, file_path: PurePosixPath) -> str:
         try:
             return self._files[str(file_path)]
@@ -257,6 +254,24 @@ def test_missing_definition_file_is_reported_and_not_attributed() -> None:
     assert asyncio.run(ownership.component_for_path(PurePosixPath("sub/x.py"))) == "other"
     assert asyncio.run(ownership.component_for_path(PurePosixPath("sub/y.py"))) == "root"
     assert asyncio.run(ownership.component_for_path(PurePosixPath("noparent/y.py"))) is None
+
+
+def test_only_files_named_owners_apply_to_their_directory() -> None:
+    """Like in Gerrit, files with a prefix or suffix take effect only when imported"""
+    ownership = _ownership(
+        {
+            **_component_files("root"),
+            "OWNERS": "file:/component_owners/root/OWNERS_DEFINITION\n",
+            "sub/OWNERS": "",
+            "sub/foo_OWNERS": "",
+            "sub/OWNERS_BUILD": "",
+        }
+    )
+
+    assert asyncio.run(ownership.owners_files()) == [
+        PurePosixPath("OWNERS"),
+        PurePosixPath("sub/OWNERS"),
+    ]
 
 
 def test_results_show_paths_absolute() -> None:

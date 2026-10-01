@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 
-"""Dev dashboard TUI showing open Gerrit reviews and assigned Jira tickets"""
+"""Dev dashboard TUI showing open Gerrit reviews and Jira tickets
 
-# Todo:
+Tickets are selected by a checkable filter tree kept in `~/.config/cmk-devboard.yaml`
+(see `DEFAULT_FILTER` and `node_jql`)
+"""
+
+# Ideas:
 # - Gerrit: show test runs
 # - connect Jira / Gerrit, warn about missing commit id
 # - add not-picked
@@ -21,9 +25,6 @@
 #     - wiki
 #     - jira own components
 
-# ruff: noqa: RUF012 Mutable class attributes should be annotated with `typing.ClassVar`
-# ruff: noqa: TCH003 Move standard library import
-
 import argparse
 import asyncio
 import logging
@@ -31,33 +32,64 @@ import sys
 from argparse import Namespace as Args
 from collections.abc import (
     Mapping,
+    MutableMapping,
     Sequence,
 )
 from contextlib import suppress
+from copy import deepcopy
+from pathlib import Path
+from string import Formatter
+from typing import Any, ClassVar, cast
 
 import argcomplete
-from aiohttp import ClientConnectorError, ClientResponseError
+import yaml
+from aiohttp import ClientConnectorError, ClientError, ClientResponseError
 from rich.console import Console
 from textual import work
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.widgets import Tree
 from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args
 
 from . import __version__
+from .code_ownership import CodeOwnership, Component
 from .credentials import CredentialPrompt, CredentialsError, aresolve_credentials
 from .credentials_dialog import CredentialsDialog
 from .gerrit_utils.client import (
     GerritClient,
+    RemoteGerritRepo,
     apply_common_gerrit_cli_args,
     gerrit_env_vars,
-    # with_gerrit_client,
+    select_credentials,
 )
 from .jira_utils.client import JiraClient, aselect_token, select_token
 
 JIRA_URL = "https://jira.lan.tribe29.com"
+CONFIG_FILE = Path("~/.config/cmk-devboard.yaml").expanduser()
+NODE_KEYS = ("jql", "enabled", "common-queries", "children")
+NO_FILTER = -1  # ticket count meaning: no filter enabled, nothing asked (0 is a real result)
+
+# A node's query is its own `jql` AND all enabled `common-queries` AND (any enabled child).
+# Placeholders are filled with the Jira component names from Gerrit's code-owners data.
+DEFAULT_FILTER: Mapping[str, Any] = {
+    "common-queries": {
+        "not-done": {"jql": "resolution is EMPTY and status not in (Done, Rejected, Closed)"},
+        "cmk": {"jql": "project = CMK"},
+    },
+    "children": {
+        "owner-of": {"jql": "component in ({owned})"},
+        "member-of": {"jql": "component in ({member_of})"},
+        "assigned-to": {"jql": "assignee = currentUser()"},
+    },
+}
+
+FilterNode = MutableMapping[str, Any]
+
+
+class FilterError(ValueError):
+    """Raised for a filter file which can't be used"""
 
 
 def log() -> logging.Logger:
@@ -71,6 +103,199 @@ def show_notification(summary: str, message: str, icon: str) -> None:
     #    Notification(summary, message, f"/usr/share/icons/gnome/32x32/emotes/{icon}").show()
     # except DBusException as exc:
     #    log().error("Could not show notification: %s", exc)
+
+
+def ticket_label(issue: Mapping[str, object]) -> str:
+    """Tree label markup for one Jira @issue as returned by `JiraClient.fetch_issues`"""
+    sprints = cast("Sequence[Mapping[str, None | str]]", issue["sprints"])
+    return (
+        f"[link={JIRA_URL}/browse/{issue['key']}]{issue['key']:10} {issue['summary']:100}[/link]"
+        f" ({issue['reporter']!s:22}, {issue['status']:24}, {[s['name'] for s in sprints]})"
+    )
+
+
+def filter_errors(node: object, path: str) -> Sequence[str]:
+    r"""Everything wrong with filter @node (and its descendants) at @path
+
+    >>> filter_errors(DEFAULT_FILTER, "filter")
+    []
+    >>> print(*filter_errors(
+    ...     {"jql": 1, "children": {"x": {"enabeld": False}, "y": []}}, "filter"), sep="\n")
+    filter/jql: expected a string
+    filter/children/x: unknown keys enabeld (known: jql, enabled, common-queries, children)
+    filter/children/y: expected a mapping
+    """
+    return (
+        [
+            *(
+                [f"{path}: unknown keys {', '.join(unknown)} (known: {', '.join(NODE_KEYS)})"]
+                if (unknown := sorted(set(node) - set(NODE_KEYS)))
+                else []
+            ),
+            *(
+                [f"{path}/jql: expected a string"]
+                if not isinstance(node.get("jql", ""), str)
+                else []
+            ),
+            *(
+                [f"{path}/enabled: expected true or false"]
+                if not isinstance(node.get("enabled", True), bool)
+                else []
+            ),
+            *(
+                error
+                for key in ("common-queries", "children")
+                for children in (node.get(key) or {},)
+                for error in (
+                    (
+                        error
+                        for name, child in children.items()
+                        for error in filter_errors(child, f"{path}/{key}/{name}")
+                    )
+                    if isinstance(children, Mapping)
+                    else [f"{path}/{key}: expected a mapping"]
+                )
+            ),
+        ]
+        if isinstance(node, Mapping)
+        else [f"{path}: expected a mapping"]
+    )
+
+
+def load_filter(path: Path) -> FilterNode:
+    """The filter tree from @path, which gets created from `DEFAULT_FILTER` if missing"""
+    if not path.exists():
+        save_filter(path, deepcopy(dict(DEFAULT_FILTER)))
+    try:
+        tree = (yaml.safe_load(path.read_text()) or {}).get("filter")
+    except (yaml.YAMLError, AttributeError) as exc:
+        raise FilterError(f"{path}: {exc}") from exc
+    if errors := filter_errors(tree, "filter"):
+        raise FilterError(f"{path}:\n  " + "\n  ".join(errors))
+    return cast("FilterNode", tree)
+
+
+def save_filter(path: Path, tree: Mapping[str, Any]) -> None:
+    """Writes filter @tree to @path (comments in an existing file get lost)"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump({"filter": tree}, sort_keys=False))
+
+
+def is_enabled(node: Mapping[str, Any]) -> bool:
+    """Whether filter @node is checked - nodes are by default"""
+    return bool(node.get("enabled", True))
+
+
+def filled(jql: str, values: Mapping[str, Sequence[str]]) -> None | str:
+    """@jql with its placeholders replaced by quoted @values, None if any of them is unknown
+    or empty (`component in ()` is no valid JQL)
+
+    >>> filled("component in ({owned})", {"owned": ["Agent Bakery", "BI"]})
+    'component in ("Agent Bakery", "BI")'
+    >>> print(filled("component in ({owned})", {"owned": []}))
+    None
+    >>> filled("assignee = currentUser()", {})
+    'assignee = currentUser()'
+    """
+    names = {name for _, name, _, _ in Formatter().parse(jql) if name}
+    return (
+        jql.format_map({name: ", ".join(f'"{v}"' for v in values[name]) for name in names})
+        if all(values.get(name) for name in names)
+        else None
+    )
+
+
+def joined(operator: str, parts: Sequence[str]) -> str:
+    """@parts combined with @operator, each in parentheses if there is more than one"""
+    return parts[0] if len(parts) == 1 else f" {operator} ".join(f"({p})" for p in parts)
+
+
+def node_jql(node: Mapping[str, Any], values: Mapping[str, Sequence[str]]) -> None | str:
+    """The JQL for filter @node: its own `jql` AND every enabled common query AND (any enabled
+    child). None if it can't match anything (disabled, all children disabled, a common query
+    without values).
+
+    >>> tree = {
+    ...     "common-queries": {"open": {"jql": "resolution is EMPTY"}},
+    ...     "children": {
+    ...         "owner-of": {"jql": "component in ({owned})"},
+    ...         "assigned-to": {"jql": "assignee = currentUser()"},
+    ...     },
+    ... }
+    >>> node_jql(tree, {"owned": ["BI"]})
+    '(resolution is EMPTY) AND ((component in ("BI")) OR (assignee = currentUser()))'
+    >>> node_jql(tree, {})
+    '(resolution is EMPTY) AND (assignee = currentUser())'
+    >>> tree["common-queries"]["open"]["enabled"] = False
+    >>> node_jql(tree, {})
+    'assignee = currentUser()'
+    >>> tree["children"]["assigned-to"]["enabled"] = False
+    >>> print(node_jql(tree, {}))
+    None
+    """
+    common = [
+        filled(child["jql"], values) if "jql" in child else node_jql(child, values)
+        for child in (node.get("common-queries") or {}).values()
+        if is_enabled(child)
+    ]
+    children = [
+        jql
+        for child in (node.get("children") or {}).values()
+        if is_enabled(child) and (jql := node_jql(child, values))
+    ]
+    parts = [
+        *([filled(node["jql"], values)] if "jql" in node else []),
+        *common,
+        *([joined("OR", children)] if children else []),
+    ]
+    return (
+        None
+        if not is_enabled(node)
+        or not parts
+        or None in parts
+        or (bool(node.get("children")) and not children)
+        else joined("AND", cast("Sequence[str]", parts))
+    )
+
+
+def component_lists(
+    components: Sequence[Component], email: None | str
+) -> Mapping[str, Sequence[str]]:
+    """Placeholder values: names of the components @email leads or is a code owner of
+
+    >>> def component(name, lead, members):
+    ...     return Component.model_validate({
+    ...         "component_id": name, "type": "Component", "members_required": 1,
+    ...         "code_location": None, "external_code_location": None,
+    ...         "component_owner_email": lead, "code_owners_email": members})
+    >>> component_lists(
+    ...     [component("bi", "me@x", []), component("agent_bakery", "you@x", ["Me@x"])], "me@x")
+    {'owned': ['Bi'], 'member_of': ['Agent Bakery']}
+    """
+    me = (email or "").lower()
+    return {
+        "owned": sorted(c.name for c in components if c.component_owner_email.lower() == me),
+        "member_of": sorted(
+            c.name for c in components if me in {e.lower() for e in c.code_owners_email}
+        ),
+    }
+
+
+async def fetch_component_lists(
+    gerrit_client: GerritClient, project: str, branch: str
+) -> Mapping[str, Sequence[str]]:
+    """`component_lists` for the current Gerrit user, from (cached) code-owners data"""
+    email = (await gerrit_client.current_account()).email
+    async with RemoteGerritRepo(gerrit_client, project, branch, cache_mode="auto") as repo:
+        components = await CodeOwnership(repo).all_components_info()
+    return component_lists(list(components.values()), email)
+
+
+def filter_label(name: str, node: Mapping[str, Any]) -> str:
+    """Tree label markup for filter @node"""
+    return f"{'☑' if is_enabled(node) else '☐'} {name}" + (
+        f" [dim]{node['jql']}[/]" if "jql" in node else ""
+    )
 
 
 async def aselect_credentials(cli_args: Args, prompt: CredentialPrompt) -> tuple[str, str, str]:
@@ -88,14 +313,14 @@ async def aselect_credentials(cli_args: Args, prompt: CredentialPrompt) -> tuple
     return cli_args.gerrit_url, username, password
 
 
-def parse_arguments(args: Sequence[str]) -> Args:
+def parse_arguments(args: None | Sequence[str]) -> Args:
     """parse command line arguments and return argument object"""
     parser = argparse.ArgumentParser(description=__doc__)
     apply_common_logging_cli_args(parser)
     apply_common_gerrit_cli_args(parser)
-    # self.add_default_arguments(parser)
     parser.add_argument("--review-update-interval", type=int, default=120)
     parser.add_argument("--ticket-update-interval", type=int, default=120)
+    parser.add_argument("--filter-file", type=Path, default=CONFIG_FILE)
     parser.add_argument("--demo", action="store_true")
 
     argcomplete.autocomplete(parser)  # must precede parse_args; enables shell completion
@@ -118,22 +343,25 @@ class DevBoard(TuiBaseApp):
       }
     """
 
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("r", "update_reviews", "Update Reviews"),
         Binding("t", "update_tickets", "Update Tickets"),
     ]
-    # CONFIG_FILE = "sheriff-state.json"
+    # CONFIG_FILE = "cmk-devboard.toml"
 
-    def __init__(self, cli_args: Args) -> None:
+    def __init__(self, cli_args: Args, filter_tree: FilterNode) -> None:
+        """Takes the parsed command line (see `parse_arguments`) and the ticket filter tree"""
         super().__init__(logger_show_funcname=False, logger_show_tid=True, logger_show_name=True)
         self.set_log_levels(cli_args.log_level, ("trickkiste", "DEBUG"))
 
         self.main_tree_widget: Tree[str] = Tree("Devboard")
         self.main_tree_widget.show_root = False
         self.cli_args = cli_args
+        self.filter_tree = filter_tree
+        self.filter_nodes: dict[str, FilterNode] = {}
+        self.component_lists: None | Mapping[str, Sequence[str]] = None
         # chime.notify_exceptions()
         # chime.theme(cli_args.chime_theme)
-
         # notify2_init("Test")
 
         self.force_review_update = asyncio.Event()
@@ -141,29 +369,68 @@ class DevBoard(TuiBaseApp):
 
     async def initialize(self) -> None:
         """UI entry point"""
-        # with suppress(FileNotFoundError):
-        #    with open(self.CONFIG_FILE, encoding="utf-8") as config_file:
-        #        self.config = json.load(config_file)
-
         self.review_tree_node = self.main_tree_widget.root.add(
             "[bold spring_green1]Reviews[/] [white](press 'r' to force update)[/]",
             expand=True,
             allow_expand=False,
         )
+        self.add_filter_nodes(
+            self.main_tree_widget.root.add(
+                "[bold spring_green1]Filters[/] [white](Enter or click toggles)[/]",
+                expand=True,
+                allow_expand=False,
+            ),
+            self.filter_tree,
+            "filter",
+        )
         self.ticket_tree_node = self.main_tree_widget.root.add(
-            "[bold spring_green1]Tickets[/] [white](press 't' to force update)[/]",
-            expand=True,
-            allow_expand=False,
+            self.ticket_label(), expand=True, allow_expand=False
         )
 
         self.maintain_review_tree()
         self.maintain_ticket_tree()
         self.maintain_statusbar()
 
-    def cleanup(self) -> None:
-        """Executed on shutdown - write config file containing job states"""
-        # with open(self.CONFIG_FILE, "w", encoding="utf-8") as config_file:
-        #    json.dump(self.config, config_file, indent=4, sort_keys=True)
+    # def cleanup(self) -> None:
+    #    """Executed on shutdown - write config file containing job states"""
+    #     with open(self.CONFIG_FILE, "w", encoding="utf-8") as config_file:
+    #        json.dump(self.config, config_file, indent=4, sort_keys=True)
+
+    @staticmethod
+    def ticket_label(count: None | int = None) -> str:
+        """Markup for the Tickets branch"""
+        return (
+            "[bold spring_green1]Tickets[/]"
+            + {None: "", NO_FILTER: " (no filter enabled)"}.get(count, f" ({count})")
+            + " [white](press 't' to force update)[/]"
+        )
+
+    def add_filter_nodes(self, parent: TreeNode[str], node: FilterNode, path: str) -> None:
+        """Adds @node's common queries and children below @parent, recursively"""
+        for key in ("common-queries", "children"):
+            for name, child in (node.get(key) or {}).items():
+                child_path = f"{path}/{key}/{name}"
+                self.filter_nodes[child_path] = child
+                self.add_filter_nodes(
+                    parent.add(
+                        filter_label(name, child),
+                        data=child_path,
+                        expand=True,
+                        allow_expand=False,
+                    ),
+                    child,
+                    child_path,
+                )
+
+    def on_tree_node_selected(self, event: Tree.NodeSelected[str]) -> None:
+        """Toggles a selected filter node, persists the filter tree and updates the tickets"""
+        if (path := event.node.data) not in self.filter_nodes:
+            return
+        node = self.filter_nodes[path]
+        node["enabled"] = not is_enabled(node)
+        event.node.set_label(filter_label(path.rsplit("/", 1)[-1], node))
+        save_filter(self.cli_args.filter_file, self.filter_tree)
+        self.force_ticket_update.set()
 
     def action_update_reviews(self) -> None:
         """Makes the review worker skip the rest of its wait, i.e. does a forced update"""
@@ -189,7 +456,10 @@ class DevBoard(TuiBaseApp):
         yield from super().compose()
 
     async def prompt_credentials(
-        self, service: str, token_hint: str, store_default: bool
+        self,
+        service: str,
+        token_hint: str,
+        store_default: bool,  # noqa: FBT001 - positional by `CredentialPrompt`
     ) -> None | tuple[tuple[str, str], bool]:
         """Credential prompt (a `cwz.credentials.CredentialPrompt`) backed by a Textual modal,
         so we ask for missing credentials inside the TUI instead of on the terminal."""
@@ -208,33 +478,37 @@ class DevBoard(TuiBaseApp):
             if key not in rows:
                 node.remove()
         for key, label in rows.items():
-            if node := known.get(key):
-                node.set_label(label)
+            if leaf := known.get(key):
+                leaf.set_label(label)
             else:
                 parent.add_leaf(label, data=key)
 
     async def update_ticket_tree(self, jira_session: JiraClient) -> None:
-        log().debug("update_ticket_tree")
-        rows = {
-            str(i["key"]): (
-                # f"{i['key']:10} "
-                f"[link={JIRA_URL}/browse/{i['key']}]"
-                f"{i['key']:10}"
-                f" {i['summary']:100}"
-                "[/link] ("
-                f"{str(i['reporter']):22}, "
-                f"{i['status']:24}, "
-                f"{[s['name'] for s in i['sprints']]}, "
-                ")"
-                # f"a={str(i['assignee']):22}"
-                # f"f={str(i['fixVersions'] and i['fixVersions'][0]):10}"
+        """One ticket tree update: the tickets matching the enabled filters"""
+        jql = node_jql(self.filter_tree, self.component_lists or {})
+        log().info("ticket query: %s", jql)
+        issues = await jira_session.fetch_issues(jql) if jql else []
+        self.ticket_tree_node.set_label(self.ticket_label(len(issues) if jql else NO_FILTER))
+        self.sync_tree_leaves(
+            self.ticket_tree_node, {str(i["key"]): ticket_label(i) for i in issues}
+        )
+
+    async def ensure_component_lists(self, gerrit_client: GerritClient) -> None:
+        """Fetches the placeholder values once and triggers a ticket update with them"""
+        if self.component_lists is not None:
+            return
+        try:
+            self.component_lists = await fetch_component_lists(
+                gerrit_client, self.cli_args.project_name, self.cli_args.branch
             )
-            for i in await jira_session.fetch_issues("status!=closed and assignee=currentUser()")
-        }
-        self.sync_tree_leaves(self.ticket_tree_node, rows)
+        except ClientError as exc:
+            log().error("could not fetch code-owners data: %s", exc)
+            return
+        log().info("component placeholders: %s", str(self.component_lists))
+        self.force_ticket_update.set()
 
     async def update_review_tree(self, gerrit_session: GerritClient) -> None:
-        """One tree building interation
+        """One review tree update: open changes with self in the attention set
 
         People (each takes a user, an email, or self):
         - owner:, author:, committer:
@@ -280,6 +554,7 @@ class DevBoard(TuiBaseApp):
         async for change in gerrit_session.fetch_changes(query):
             log().debug("%s", change)
             try:
+                # TODO(frans): we might get this
                 # ClientResponseError: 401, message='Unauthorized',
                 # url='https://review.lan.tribe29.com/a/changes/?q=reviewer:self+-owner:self+status:open&start=0'
 
@@ -289,32 +564,15 @@ class DevBoard(TuiBaseApp):
                     f"{change.project}/{change.branch} {change.change_id[:10]}/{change.number}"
                 )
                 rows[str(change.number)] = (
-                    f"[deep_sky_blue3 link ={gerrit_session.url}/c/{change.project}/+/{change.number}]{short_change:40}[/]"
+                    f"[deep_sky_blue3 link={gerrit_session.url}/c/{change.project}/+/{change.number}]{short_change:40}[/]"
                     f" - O: {owner.name}"
                     f" - [bold red]{change.subject}[/]"
                     f" - R: {', '.join(f'{r.name}' for r in reviewers)}"
                 )
             except ClientResponseError as exc:
                 log().error("%s", exc)
-                continue
 
         self.sync_tree_leaves(self.review_tree_node, rows)
-        r"""
-            job_node.set_label(
-                Text.from_markup(
-                    rf"[bold {'blink' if job.is_building else ''}]{status_icon}[/]"
-                    rf" [bold deep_sky_blue1 link={job.url}]{job.name}[/]"
-                    rf"{indentation * ' '}"
-                    rf" [blue][link={job.url}/build]\[build][/link]"
-                    f"{fail_str}"
-                    # f"[rebuild]({url}{last_build}/rebuild)"
-                )
-            )
-            job_node.add_leaf(rich_text_from(change))
-                job_node.expand()
-            else:
-                job_node.collapse()
-        """
 
     @work(exit_on_error=True)
     async def maintain_review_tree(self) -> None:
@@ -327,13 +585,12 @@ class DevBoard(TuiBaseApp):
             log().error("%s", exc)
             return
 
-        # status.start()
-        # status.update(f"authenticate at {gerrit_url}..")
         log().info("authenticate on %s using username=%s", gerrit_url, username)
         while True:
             try:
                 async with GerritClient(gerrit_url, username, password) as gerrit_client:
                     while True:
+                        await self.ensure_component_lists(gerrit_client)
                         try:
                             await self.update_review_tree(gerrit_client)
                         except ClientResponseError:
@@ -349,8 +606,7 @@ class DevBoard(TuiBaseApp):
                 log().error("%s - retry in a couple of seconds..", exc)
                 await asyncio.sleep(20)
 
-    @work()
-    # @work(exit_on_error=True)
+    @work()  # exit_on_error=True)
     async def maintain_ticket_tree(self) -> None:
         """Busy worker task continuously updating the ticket tree"""
         while True:
@@ -360,16 +616,7 @@ class DevBoard(TuiBaseApp):
                     while True:
                         try:
                             await self.update_ticket_tree(jira_session)
-
-                        # ConnectionRefusedError: [Errno 111] Connection refused
-                        # ClientResponseError: 503, message='Service Unavailable', url='https://review.lan.tribe29.com/a/changes/?q=reviewer:self+-owner:self+status:open&start=0'
-                        # ConnectTimeout: HTTPSConnectionPool(host='jira.lan.tribe29.com', port=443): Max retries exceeded with url:
-                        # NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x735de5d95bd0>: Failed to establish a new connection: [Errno 111] Connection refused
-                        # ConnectionError: HTTPSConnectionPool(host='jira.lan.tribe29.com', port=443): Max retries exceeded with url:
-                        # MaxRetryError: HTTPSConnectionPool(host='jira.lan.tribe29.com', port=443): Max retries exceeded with url:
-                        # TimeoutError: [Errno 110] Connection timed out
-                        # except ConnectionError as exc:
-                        except Exception:
+                        except (ClientError, TimeoutError):
                             log().exception("jira update failed")
                             await asyncio.sleep(5)
                             continue
@@ -395,35 +642,34 @@ class DevBoard(TuiBaseApp):
             await asyncio.sleep(3)
 
 
-async def demo() -> None:
+async def demo(cli_args: Args, filter_tree: FilterNode) -> None:
+    """Prints the tickets matching the enabled filters, without the TUI"""
     console = Console()
-    log().debug("update_ticket_tree")
+    gerrit_url, username, password = select_credentials(cli_args)
+    async with GerritClient(gerrit_url, username, password) as gerrit_client:
+        values = await fetch_component_lists(gerrit_client, cli_args.project_name, cli_args.branch)
+    console.print(values)
+    if not (jql := node_jql(filter_tree, values)):
+        console.print("no filter enabled")
+        return
+    console.print(jql)
     async with JiraClient(JIRA_URL, select_token(JIRA_URL)) as jira_session:
-        for i in await jira_session.fetch_issues("status!=closed and assignee=currentUser()"):
-            console.print(i)
-            console.print(
-                # f"{i['key']:10} "
-                f"[link={JIRA_URL}/browse/{i['key']}]"
-                f"{i['key']:10}"
-                f" {i['summary']:100}"
-                "[/link] ("
-                f"{str(i['reporter']):22}, "
-                f"{i['status']:24}, "
-                f"{[s['name'] for s in i['sprints']]}, "
-                ")"
-                # f"a={str(i['assignee']):22}"
-                # f"f={str(i['fixVersions'] and i['fixVersions'][0]):10}"
-            )
-            # print(max(len(str(i['status'])) for i in issues))
+        for issue in await jira_session.fetch_issues(jql):
+            console.print(ticket_label(issue))
 
 
 def main(args: None | Sequence[str] = None) -> int:
     """Entry point - runs the TUI, or the non-interactive ticket dump with `--demo`"""
-    cli_args = parse_arguments(args or sys.argv[1:])
+    cli_args = parse_arguments(args)
+    try:
+        filter_tree = load_filter(cli_args.filter_file)
+    except FilterError as exc:
+        print(f"cmk-devboard: {exc}", file=sys.stderr)
+        return 1
     if cli_args.demo:
-        asyncio.run(demo())
+        asyncio.run(demo(cli_args, filter_tree))
     else:
-        DevBoard(cli_args).execute()
+        DevBoard(cli_args, filter_tree).execute()
 
     return 0
 

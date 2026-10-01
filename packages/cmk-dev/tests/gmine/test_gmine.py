@@ -6847,16 +6847,20 @@ def test_detail_marks_code_owners():
         t = app.query_one(f"#tbl-{vid}", gm.ChangeTable)
         t.focus()
         await pilot.pause()
+        # let the startup workers finish before setting up the fixture: a reload
+        # replaces the table's changes and _unres, and an owner fetch overwrites
+        # _detail_owners. A render during the wait re-arms the timers, so stop them
+        # after it; an owner prefetch would fire after OWNER_PREFETCH_DELAY mid-test.
+        await app.workers.wait_for_complete()
+        for name in ("_det_timer", "_own_timer"):
+            if (timer := getattr(app, name)) is not None:
+                timer.stop()
+                setattr(app, name, None)
         ch = t.current_change()
         num = ch["number"]
         cur_ps = ch.get("currentPatchSet", {}).get("number")
         ch["allReviewers"] = [{"username": "alice", "name": "Alice"}]
         app._unres.setdefault(vid, {})[num] = {"ccs": {"bob"}}
-        # kill any owner prefetch the initial render queued: it fires after
-        # OWNER_PREFETCH_DELAY and would overwrite the fixture below mid-test
-        if getattr(app, "_own_timer", None) is not None:
-            app._own_timer.stop()
-            app._own_timer = None
         # pre-populate the cache for the current patchset so the render path skips the
         # async refetch and renders these owners deterministically
         app._detail_owners[num] = {

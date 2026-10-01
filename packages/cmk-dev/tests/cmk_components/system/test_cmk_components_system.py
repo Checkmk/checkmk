@@ -13,6 +13,8 @@ import pytest
 
 from cwz.cmk_components import main
 
+pytestmark = pytest.mark.manual
+
 
 @pytest.mark.parametrize(
     ("sub_command", "entities_variations"),

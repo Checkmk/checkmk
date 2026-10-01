@@ -5,9 +5,10 @@
 
 """Every shipped cmk-up example, run for real with --verify: build, verify, revert.
 
-Opt-in and slow (hours: 03 and 08 install versions through apt), serial only:
+Deselected unless asked for with `-m manual`, slow (hours: 03 and 08 install versions through
+apt), serial only:
 
-    sudo -v && CMK_UP_SYSTEM=1 uv run pytest -p no:xdist -m system \
+    sudo -v && uv run pytest -p no:xdist -m manual \
         test/system/cwz/test_cmk_up_system.py -v --durations=0
 
 Needs root without a terminal prompt (`sudo -v` in the same terminal, or
@@ -41,21 +42,18 @@ def _root_without_prompt() -> bool:
     )
 
 
-pytestmark = [
-    pytest.mark.system,
-    pytest.mark.skipif(
-        os.environ.get("CMK_UP_SYSTEM") != "1",
-        reason="opt-in, takes hours: set CMK_UP_SYSTEM=1",
-    ),
-    pytest.mark.skipif(
-        bool(os.environ.get("PYTEST_XDIST_WORKER")),
-        reason="the examples share sites and versions: run with -p no:xdist",
-    ),
-    pytest.mark.skipif(
-        not _root_without_prompt(),
-        reason="needs root without a prompt: run `sudo -v` in this terminal or set SUDO_ASKPASS",
-    ),
-]
+pytestmark = pytest.mark.manual
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _prerequisites() -> None:
+    # Checked only once the tests are selected: collecting them must not need sudo, CI has none
+    if os.environ.get("PYTEST_XDIST_WORKER"):
+        pytest.skip("the examples share sites and versions: run with -p no:xdist")
+    if not _root_without_prompt():
+        pytest.skip(
+            "needs root without a prompt: run `sudo -v` in this terminal or set SUDO_ASKPASS"
+        )
 
 
 @pytest.fixture(scope="module")

@@ -475,6 +475,41 @@ def test_merged_playbooks_keep_each_imports_own_directory(tmp_path: Path) -> Non
     assert merged["imports"] == {"hg": str(tmp_path / "two" / "hostgen.py")}
 
 
+def test_disabled_entries_are_left_out(tmp_path: Path) -> None:
+    """A disabled version, site or host is not there; every host disabled means no hosts."""
+    playbook = cmk_up.load_playbook(
+        _playbook(
+            tmp_path / "a.yaml",
+            "versions: {'2.4': {disabled: true}, '3.0': {}}\n"
+            "sites:\n"
+            "  v300: {hosts: {a: {}, b: {disabled: true}}}\n"
+            "  v301: {version: '3.0', hosts: {c: {disabled: true}}}\n"
+            "  v240: {disabled: true}\n",
+        ),
+        {},
+    )
+    assert list(playbook.versions) == ["3.0"]
+    assert {s.name: [h.name for h in s.hosts] for s in playbook.phases[0].specs} == {
+        "v300": ["a"],
+        "v301": [],
+    }
+
+
+def test_a_later_playbook_disables_an_earlier_entry(tmp_path: Path) -> None:
+    """Merged playbooks: `disabled: true` in the second drops the first one's host."""
+    first = _playbook(tmp_path / "a.yaml", "sites: {v300: {hosts: {a: {}, b: {}}}}\n")
+    second = _playbook(tmp_path / "b.yaml", "sites: {v300: {hosts: {b: {disabled: true}}}}\n")
+    (spec,) = cmk_up.load_playbook(first, {}, also=[second]).phases[0].specs
+    assert [h.name for h in spec.hosts] == ["a"]
+
+
+def test_disabled_must_be_a_bool(tmp_path: Path) -> None:
+    """`disabled: "yes"` is refused instead of read as true."""
+    path = _playbook(tmp_path / "a.yaml", "sites: {v300: {disabled: 'yes'}}\n")
+    with pytest.raises(cmk_up.PlaybookError, match="'v300': disabled must be true or false"):
+        cmk_up.load_playbook(path, {})
+
+
 @pytest.mark.parametrize(
     ("spec", "version_dir", "matches"),
     [

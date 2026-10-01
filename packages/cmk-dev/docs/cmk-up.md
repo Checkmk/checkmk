@@ -190,6 +190,8 @@ sites:
 #   nightly-master: {alias: master, keep_updated: true}   # BRANCH_VERSION of the checkout;
 #                                            # outside one an error: give spec: "3.0"
 #   own: {local_path: ~/some-checkmk.deb}
+#   old: {spec: "2.3", disabled: true}       # disabled: as if the entry was not there
+#                                            # (versions, sites and hosts)
 #
 # ----------------------------------------------------------------- defaults
 # defaults:                                  # every key here is also a site key
@@ -208,6 +210,7 @@ sites:
 #     version: "3.0"                         # a versions: key; else read off the name
 #     omd_config: {MCP_TRACE_FORWARD: off}
 #     remotes: [v300_r1]                     # created on this version and connected
+#     disabled: false                        # true: the site is left out
 #     global_settings: {debug_log: true}     # written into the site, needs sudo
 #     contact_groups: {cg_ops: Operations}
 #     roles:
@@ -247,6 +250,7 @@ sites:
 #           Version: 2.4.0
 #       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
 #       h5: {services: [{name: Old, state: WARN, cached: 300}]}
+#       h8: {disabled: true, agent_dump: linux-ps}    # left out
 #       c1: {nodes: [h1, h2]}                # a cluster; services via rule clustered_services
 #       h7: {relations: [{host: h1, direction: parent}]}   # h7 is h1's management board
 #                                            # (child: the reverse; expect: refused when

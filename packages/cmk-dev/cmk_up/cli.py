@@ -278,6 +278,7 @@ SITE_KEYS = set(DEFAULTS) | {
     "version",
     "omd_config",
     "remotes",
+    "disabled",
 }
 HOST_KEYS = {
     "attributes",
@@ -290,6 +291,7 @@ HOST_KEYS = {
     "shadow",
     "nodes",
     "relations",
+    "disabled",
 }
 RELATION_KEYS = {"host", "direction", "kind", "expect"}
 RELATION_DIRECTIONS = ("parent", "child")  # parent: this host is the management board
@@ -309,7 +311,7 @@ FLAP_KEYS = {"interval", "policy", "states"}
 FLAP_POLICIES = ("random", "cycle")
 FLAP_DEFAULT_STATES = ["OK", "WARN", "CRIT"]
 PHASE_KEYS = {"name", "description", "sites", "actions"}
-VERSION_KEYS = {"spec", "edition", "local_path", "keep_updated", "alias"}
+VERSION_KEYS = {"spec", "edition", "local_path", "keep_updated", "alias", "disabled"}
 NIGHTLY_MASTER = "nightly-master"
 OMD_VERSIONS = Path("/omd/versions")
 OMD_SITES = Path("/omd/sites")
@@ -1545,6 +1547,21 @@ def _as_dict(value: object, what: str) -> dict[str, Any]:
     return value
 
 
+def _enabled(entries: dict[str, Any], what: str) -> dict[str, Any]:
+    """`entries` without those marked `disabled: true`, as if they were not there."""
+    if bad := [
+        name
+        for name, entry in entries.items()
+        if isinstance(entry, dict) and not isinstance(entry.get("disabled", False), bool)
+    ]:
+        raise PlaybookError(f"{what} '{bad[0]}': disabled must be true or false")
+    return {
+        name: entry
+        for name, entry in entries.items()
+        if not (isinstance(entry, dict) and entry.get("disabled") is True)
+    }
+
+
 def _reject_unknown(got: dict[str, Any], known: set[str], what: str) -> None:
     unknown = sorted(set(got) - known)
     if unknown:
@@ -2613,12 +2630,15 @@ def _bi_config(raw: object, where: str, site_name: str, ctx: EvalContext) -> dic
 
 def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec]:
     defaults, overrides, base = layers.defaults, layers.overrides, layers.base
-    sites = _container(
-        sites_raw,
-        where,
-        "mapping",
-        "sites",
-        EvalContext(seed={**defaults, **overrides}.get("seed", 0), imports=layers.imports),
+    sites = _enabled(
+        _container(
+            sites_raw,
+            where,
+            "mapping",
+            "sites",
+            EvalContext(seed={**defaults, **overrides}.get("seed", 0), imports=layers.imports),
+        ),
+        f"{where}: site",
     )
     if not sites:
         raise PlaybookError(f"{where}: no sites defined")
@@ -2643,12 +2663,15 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
         ctx = EvalContext(seed=merged["seed"], site=site_name, imports=layers.imports)
         hosts = [
             _parse_host(host_name, host_raw, merged, base, ctx)
-            for host_name, host_raw in _container(
-                _hosts_raw(site_name, site_raw),
-                f"{where} site '{site_name}' hosts",
-                "named",
-                "hosts",
-                ctx,
+            for host_name, host_raw in _enabled(
+                _container(
+                    _hosts_raw(site_name, site_raw),
+                    f"{where} site '{site_name}' hosts",
+                    "named",
+                    "hosts",
+                    ctx,
+                ),
+                f"site '{site_name}': host",
             ).items()
         ]
         _link_relations(site_name, hosts)
@@ -2788,7 +2811,7 @@ def _check_bound(key: str, spec: str, local_path: object) -> None:
 
 
 def _load_versions(raw: object) -> dict[str, VersionSpec]:
-    versions = _as_dict(raw, "versions")
+    versions = _enabled(_as_dict(raw, "versions"), "versions")
     result: dict[str, VersionSpec] = {}
     aliases: dict[str, str] = {}
     for key, given in versions.items():
@@ -7289,6 +7312,8 @@ sites:
 #   nightly-master: {alias: master, keep_updated: true}   # BRANCH_VERSION of the checkout;
 #                                            # outside one an error: give spec: "3.0"
 #   own: {local_path: ~/some-checkmk.deb}
+#   old: {spec: "2.3", disabled: true}       # disabled: as if the entry was not there
+#                                            # (versions, sites and hosts)
 #
 # ----------------------------------------------------------------- defaults
 # defaults:                                  # every key here is also a site key
@@ -7307,6 +7332,7 @@ sites:
 #     version: "3.0"                         # a versions: key; else read off the name
 #     omd_config: {MCP_TRACE_FORWARD: off}
 #     remotes: [v300_r1]                     # created on this version and connected
+#     disabled: false                        # true: the site is left out
 #     global_settings: {debug_log: true}     # written into the site, needs sudo
 #     contact_groups: {cg_ops: Operations}
 #     roles:
@@ -7346,6 +7372,7 @@ sites:
 #           Version: 2.4.0
 #       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
 #       h5: {services: [{name: Old, state: WARN, cached: 300}]}
+#       h8: {disabled: true, agent_dump: linux-ps}    # left out
 #       c1: {nodes: [h1, h2]}                # a cluster; services via rule clustered_services
 #       h7: {relations: [{host: h1, direction: parent}]}   # h7 is h1's management board
 #                                            # (child: the reverse; expect: refused when

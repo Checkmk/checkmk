@@ -8,6 +8,7 @@
 import asyncio
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from textual.app import App
@@ -189,6 +190,34 @@ def test_stale_rules_tell_a_correct_rule_from_a_moved_or_changed_one() -> None:
     )
     entries[:] = [rule("/a/b", '"echo old"')]
     assert stale("custom_checks", "cmk-up:h:custom", "/a/b", ["echo new"]) == "another value"
+
+
+def test_verify_hosts_takes_a_default_tag_as_set() -> None:
+    """A host found on the site without tag_agent still has the default cmk-agent."""
+    (spec,) = cmk_up.load_playbook(EXAMPLES / "01-minimal.yaml", {}).phases[0].specs
+    seen: list[dict[str, str]] = []
+
+    def entry(effective: dict[str, str]) -> SimpleNamespace:
+        host = {"folder": "/cmk-up", "attributes": {"ipaddress": "127.0.0.1"}}
+        value = [{"id": "v300", "extensions": {**host, "effective_attributes": effective}}]
+        return SimpleNamespace(status_code=200, json=lambda: {"value": value})
+
+    def verify(effective: dict[str, str]) -> list[str]:
+        def request(*_args: object, params: dict[str, str]) -> SimpleNamespace:
+            seen.append(params)
+            return entry(effective)
+
+        runner = object.__new__(cmk_up.SiteRunner)
+        runner.spec = spec
+        runner.api = SimpleNamespace(request=request, expect=lambda resp, *_a: resp)  # type: ignore[assignment]
+        setattr(runner, "record", lambda *_a, **_k: None)  # noqa: B010 - a fake
+        return runner.verify_hosts()
+
+    assert verify({"ipaddress": "127.0.0.1", "tag_agent": "cmk-agent"}) == []
+    assert seen[0]["effective_attributes"] == "true"
+    assert verify({"ipaddress": "127.0.0.1", "tag_agent": "no-agent"}) == [
+        "host v300: tag_agent: expected 'cmk-agent', got 'no-agent'"
+    ]
 
 
 def test_problem_dialogs_come_before_the_pause(monkeypatch: pytest.MonkeyPatch) -> None:

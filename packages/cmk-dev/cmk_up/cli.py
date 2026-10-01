@@ -6117,7 +6117,7 @@ class SiteRunner:
         resp = self.api.request(
             "GET",
             "/domain-types/host_config/collections/all",
-            params={"include_links": "false"},
+            params={"include_links": "false", "effective_attributes": "true"},
         )
         self.api.expect(resp, "verify hosts", 200)
         found = {entry["id"]: entry.get("extensions", {}) for entry in resp.json().get("value", [])}
@@ -6135,9 +6135,10 @@ class SiteRunner:
                     what, f"folder {got_folder}, expected {_folder_path(host.folder)}", failures
                 )
                 continue
-            # only the attributes the playbook named: the site adds meta_data and
-            # re-renders some of its own
-            if bad := _subset_mismatch(host.attributes, info.get("attributes", {})):
+            # only the attributes cmk-up sent, compared with the effective ones: a host
+            # skipped as existing has the default tag_agent without it being set
+            got = info.get("effective_attributes") or info.get("attributes", {})
+            if bad := _subset_mismatch(host.attributes, got):
                 self._fail(what, bad, failures)
         self._tally("hosts", len(self.spec.real_hosts), len(failures))
         return failures

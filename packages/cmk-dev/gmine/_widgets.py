@@ -746,6 +746,11 @@ class Splitter(Static):
     `grows` says which way the pane gets bigger: "left" when the pane sits left of the
     handle (drag right = wider), "right" for the mirror image. Double-click drops the
     saved width and hands the pane back to the config value.
+
+    Inside a container with the `below` class (the list view's stacked layout,
+    `detail_position`) the handle is a row instead: it drags vertically, writes the
+    pane's *height*, and saves it under `below_key` — a height and a width are not the
+    same number, so neither layout clobbers the other's.
     """
 
     ALLOW_SELECT = False  # a drag here resizes, it doesn't select text
@@ -755,8 +760,10 @@ class Splitter(Static):
     Splitter.-drag { background: $accent; }
     """
     GLYPH = "│"
+    GLYPH_V = "─"
     MIN_W = 8  # no pane may be dragged narrower than this
     KEEP = 20  # ...nor may it leave the rest of the row less than this
+    MIN_H, KEEP_H = 3, 5  # the same two limits in rows, for a stacked layout
 
     def __init__(
         self,
@@ -766,16 +773,30 @@ class Splitter(Static):
         pct: bool = False,
         apply: str = "",
         id: str | None = None,
+        below_key: str = "",
     ) -> None:
         super().__init__(id=id)
         self.target = target  # selector of the pane this handle measures
         self.apply = apply or target  # ...and of every pane the new width is written to
         self.sign = 1 if grows == "left" else -1
-        self.key = key  # layout.json key ("" = a width worth saving it isn't)
+        self.key_w = key  # layout.json key ("" = a width worth saving it isn't)
+        self.below_key = below_key  # ...and for the pane's height when stacked
         self.pct = pct  # size in % of the row rather than in cells
-        self._grab: tuple[int, int] | None = None  # (screen_x, pane width) at mouse-down
+        self._grab: tuple[int, int] | None = None  # (screen pos, pane size) at mouse-down
+
+    @property
+    def vertical(self) -> bool:
+        """Stacked panes: the handle is a row and the pane grows downwards-up."""
+        parent = self.parent
+        return isinstance(parent, Widget) and parent.has_class("below")
+
+    @property
+    def key(self) -> str:
+        return self.below_key if self.vertical else self.key_w
 
     def render_line(self, y: int) -> Strip:
+        if self.vertical:
+            return Strip([Segment(self.GLYPH_V * self.size.width, self.rich_style)])
         return Strip([Segment(self.GLYPH, self.rich_style)])
 
     def _pane(self) -> Widget | None:
@@ -788,16 +809,33 @@ class Splitter(Static):
         if self.key in LAYOUT:
             self._write(LAYOUT[self.key])
 
-    def _write(self, val: str) -> None:
-        width = f"{val}%" if self.pct else int(val)
+    def relayout(self) -> None:
+        """The container just switched orientation: drop the size written for the old
+        one (an inline width would pin a stacked pane, an inline height a side pane)
+        and put back what was saved for the new one."""
         for pane in self.screen.query(self.apply):
-            pane.styles.width = width
+            pane.styles.width = None
+            pane.styles.height = None
+        if self.key in LAYOUT:
+            self._write(LAYOUT[self.key])
+        self.refresh()
+
+    def _write(self, val: str) -> None:
+        size = f"{val}%" if self.pct else int(val)
+        for pane in self.screen.query(self.apply):
+            if self.vertical:
+                pane.styles.height = size
+            else:
+                pane.styles.width = size
 
     def on_mouse_down(self, event: events.MouseDown) -> None:
         pane = self._pane()
         if pane is None:
             return
-        self._grab = (event.screen_x, pane.size.width)
+        if self.vertical:
+            self._grab = (event.screen_y, pane.size.height)
+        else:
+            self._grab = (event.screen_x, pane.size.width)
         self.capture_mouse()
         self.add_class("-drag")
         event.stop()
@@ -806,7 +844,8 @@ class Splitter(Static):
         if self._grab is None:
             return
         x0, w0 = self._grab
-        self._resize(w0 + self.sign * (event.screen_x - x0))
+        pos = event.screen_y if self.vertical else event.screen_x
+        self._resize(w0 + self.sign * (pos - x0))
         event.stop()
 
     def on_mouse_up(self, event: events.MouseUp) -> None:
@@ -825,9 +864,11 @@ class Splitter(Static):
             return
         for pane in self.screen.query(self.apply):
             pane.styles.width = None
+            pane.styles.height = None
         if LAYOUT.pop(self.key, None) is not None:
             save_layout()
-        self.app.notify("pane width reset to the config default", timeout=2)
+        what = "height" if self.vertical else "width"
+        self.app.notify(f"pane {what} reset to the config default", timeout=2)
         event.stop()
 
     def _resize(self, cells: int) -> None:
@@ -835,8 +876,15 @@ class Splitter(Static):
         if pane is None:
             return
         parent = pane.parent
-        row = (parent.size.width if isinstance(parent, Widget) else 0) or self.screen.size.width
-        cells = max(self.MIN_W, min(cells, max(self.MIN_W, row - self.KEEP)))
+        if self.vertical:
+            row = (
+                parent.size.height if isinstance(parent, Widget) else 0
+            ) or self.screen.size.height
+            lo, keep = self.MIN_H, self.KEEP_H
+        else:
+            row = (parent.size.width if isinstance(parent, Widget) else 0) or self.screen.size.width
+            lo, keep = self.MIN_W, self.KEEP
+        cells = max(lo, min(cells, max(lo, row - keep)))
         val = max(10, min(80, round(cells * 100 / max(1, row)))) if self.pct else cells
         self._write(val)
         if self.key:

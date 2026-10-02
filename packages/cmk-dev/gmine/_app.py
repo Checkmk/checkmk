@@ -22,7 +22,7 @@ from rich.text import Text
 from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Container, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Footer, Header, Input, Static, TabbedContent, TabPane, Tabs
 
@@ -116,6 +116,9 @@ from cwz.gmine.config import (
     REVOTE_REWORK,
     START_TAB,
     TICKET_RE,
+    UI_BELOW_UNDER,
+    UI_DETAIL_H,
+    UI_DETAIL_POS,
     UI_DETAIL_W,
     VIEWS,
     WINDOW_TITLE,
@@ -238,9 +241,12 @@ class GmineApp(App):
     TabbedContent {{ height: 1fr; }}
     TabbedContent ContentSwitcher {{ height: 1fr; }}
     TabbedContent TabPane {{ height: 1fr; padding: 0; }}
-    TabbedContent TabPane > Horizontal {{ height: 1fr; }}
+    TabbedContent TabPane > .panes {{ height: 1fr; layout: horizontal; }}
+    TabbedContent TabPane > .panes.below {{ layout: vertical; }}
     ChangeTable {{ width: 1fr; height: 1fr; }}
     .detail {{ width: {UI_DETAIL_W}%; }}
+    .panes.below > .detail {{ width: 1fr; height: {UI_DETAIL_H}%; }}
+    .panes.below > Splitter {{ width: 1fr; height: 1; }}
     .hashbar {{ height: auto; padding: 0 1; color: $accent; background: $panel-darken-1; }}
     .det-hdr {{ max-height: 55%; padding: 0 1; border-bottom: solid $panel; }}
     #legend {{ height: 1; padding: 0 1; background: $panel-darken-1; }}
@@ -347,7 +353,9 @@ class GmineApp(App):
         with TabbedContent():
             for vid, title, query, owner in VIEWS:
                 with TabPane(title, id=vid):
-                    with Horizontal():
+                    # side by side or stacked: the `below` class flips the layout (see
+                    # _place_detail), so switching never rebuilds a widget
+                    with Container(classes="panes below" if UI_DETAIL_POS == "below" else "panes"):
                         yield ChangeTable(
                             query,
                             show_owner=owner,
@@ -363,6 +371,7 @@ class GmineApp(App):
                             pct=True,
                             apply=".detail",
                             id=f"split-{vid}",
+                            below_key="detail_height",
                         )
                         with Vertical(classes="detail", id=f"detpane-{vid}"):
                             yield Static(id=f"hash-{vid}", classes="hashbar")
@@ -432,6 +441,7 @@ class GmineApp(App):
         started = os.environ.get(FONT_SIZE_ENV)
         self._zoom = ZoomMemo(float(started), cell_pixels()) if started else None
         NET.prompt = self.prompt_credentials  # a missing Jira token is asked for in here
+        self._place_detail(self.size.width)  # "auto" needs the real width to decide
         self.det_entries: list[tuple] = []
         self._det_timer = None  # debounce for detail rendering
         self._lazy_ts: dict[str, float] = {}  # last lazy-tab reload (focus throttle)
@@ -547,9 +557,21 @@ class GmineApp(App):
         dialog = CredentialsDialog(service, token_hint, store_default, token_only=service == "Jira")
         return await self.push_screen_wait(dialog)
 
-    def on_resize(self, _event: events.Resize) -> None:
+    def on_resize(self, event: events.Resize) -> None:
         if self._zoom is not None:  # a zoom resizes the grid: the cell size tells by how much
             self._zoom.update(cell_pixels())
+        self._place_detail(event.size.width)
+
+    def _place_detail(self, width: int) -> None:
+        """Put the detail pane right of the list or below it (`[ui] detail_position`).
+        "auto" decides by the window width, so it follows a resize or a zoom."""
+        below = UI_DETAIL_POS == "below" or (UI_DETAIL_POS == "auto" and width < UI_BELOW_UNDER)
+        for panes in self.query(".panes"):
+            if panes.has_class("below") == below:
+                continue
+            panes.set_class(below, "below")
+            for sp in panes.query(Splitter):
+                sp.relayout()
 
     def on_unmount(self) -> None:
         set_badge(0)  # don't leave a stale badge after quitting

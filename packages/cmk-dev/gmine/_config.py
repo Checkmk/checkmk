@@ -453,6 +453,19 @@ age_red_days = 7
 # Values: 10–80 are sensible; 0 effectively hides the pane.
 detail_width = 35
 
+# Where the detail pane sits relative to the change list.
+# Values: "right" (default, side by side), "below" (stacked: list on top, detail
+#         under it — for narrow screens), "auto" (below while the window is
+#         narrower than detail_below_under columns, right otherwise).
+# detail_position = "right"
+
+# Height of the detail pane when it sits below the list, in PERCENT of the tab.
+# detail_height = 40
+
+# For detail_position = "auto": the window width, in COLUMNS, under which the
+# detail pane moves below the list.
+# detail_below_under = 160
+
 # Width of the diff view's left file list, in terminal COLUMNS.
 # Values: integer ≥ ~20 (smaller truncates file paths harder).
 diff_files_width = 60
@@ -532,6 +545,12 @@ AGE_RED = int(CFG.get("age_red_days", 7))
 DRAFTS_TTL = float(CFG.get("drafts_ttl", TTL_DEFAULTS["drafts_ttl"]))  # see "request budget"
 CONFLICT_TTL = float(CFG.get("conflict_ttl", TTL_DEFAULTS["conflict_ttl"]))  # see "request budget"
 UI_DETAIL_W = int(_UI.get("detail_width", 35))
+DETAIL_POSITIONS = ("right", "below", "auto")
+UI_DETAIL_POS = str(_UI.get("detail_position", "right")).lower()
+if UI_DETAIL_POS not in DETAIL_POSITIONS:
+    UI_DETAIL_POS = "right"
+UI_DETAIL_H = int(_UI.get("detail_height", 40))
+UI_BELOW_UNDER = int(_UI.get("detail_below_under", 160))
 UI_FILES_W = int(_UI.get("diff_files_width", 60))
 UI_COMMENTS_W = int(_UI.get("diff_comments_width", 50))
 

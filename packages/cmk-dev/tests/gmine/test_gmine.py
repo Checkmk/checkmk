@@ -8367,8 +8367,8 @@ def test_no_modal_when_the_feature_is_off(monkeypatch):
 class _Mouse:
     """The two fields Splitter reads off a mouse event (chain: 2 == double-click)."""
 
-    def __init__(self, x=0, chain=1):
-        self.screen_x, self.chain = x, chain
+    def __init__(self, x=0, chain=1, y=0):
+        self.screen_x, self.chain, self.screen_y = x, chain, y
 
     def stop(self):
         pass
@@ -8430,6 +8430,60 @@ def test_a_saved_width_beats_the_stylesheet(monkeypatch):
 
     async def body(app, pilot):
         assert app.query_one("#detpane-mine").styles.width.value == 55
+
+    run(body)
+
+
+def _drag_v(sp, dy, y0=30):
+    sp.on_mouse_down(_Mouse(y=y0))
+    sp.on_mouse_move(_Mouse(y=y0 + dy))
+    sp.on_mouse_up(_Mouse(y=y0 + dy))
+
+
+def test_detail_below_stacks_the_pane_under_the_list_and_drags_its_height(monkeypatch):
+    # detail_position = "below": for a narrow screen the list keeps the whole width and
+    # the detail pane goes under it; the handle turns into a row and resizes the height
+    monkeypatch.setattr(gm, "UI_DETAIL_POS", "below")
+    monkeypatch.setattr(gm, "LAYOUT", {"detail_width": 55})  # a side-by-side drag
+    monkeypatch.setattr(gm, "save_layout", lambda: None)
+
+    async def body(app, pilot):
+        tbl, det = app.query_one("#tbl-mine"), app.query_one("#detpane-mine")
+        sp = app.query_one("#split-mine", gm.Splitter)
+        assert sp.vertical
+        assert det.region.y > tbl.region.y and det.region.x == tbl.region.x
+        assert det.size.width == tbl.size.width  # the saved width doesn't pin it
+        assert sp.size.height == 1
+        before = det.size.height
+        _drag_v(sp, -6)  # drag up: the detail pane grows
+        await pilot.pause()
+        assert det.size.height > before
+        assert 10 <= gm.LAYOUT["detail_height"] <= 80
+        assert gm.LAYOUT["detail_width"] == 55  # the side-by-side width is kept apart
+        assert (
+            app.query_one("#detpane-review").styles.height
+            == app.query_one("#detpane-mine").styles.height
+        )
+
+    run(body)
+
+
+def test_detail_auto_moves_the_pane_below_on_a_narrow_window(monkeypatch):
+    monkeypatch.setattr(gm, "UI_DETAIL_POS", "auto")
+    monkeypatch.setattr(gm, "UI_BELOW_UNDER", 160)
+    monkeypatch.setattr(gm, "LAYOUT", {"detail_width": 40, "detail_height": 30})
+
+    async def body(app, pilot):
+        tbl, det = app.query_one("#tbl-mine"), app.query_one("#detpane-mine")
+        assert det.region.x > tbl.region.x  # 200 columns: side by side
+        assert det.styles.width.value == 40
+        await pilot.resize_terminal(120, 50)
+        await pilot.pause()
+        assert det.region.y > tbl.region.y and det.region.x == tbl.region.x
+        assert det.styles.height.value == 30 and det.size.width == tbl.size.width
+        await pilot.resize_terminal(200, 50)
+        await pilot.pause()
+        assert det.region.x > tbl.region.x and det.styles.width.value == 40
 
     run(body)
 

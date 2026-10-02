@@ -513,6 +513,19 @@ also why the detail pane is stored in **%** and the diff lists in **cells**, the
 units those knobs use. Delete the file to reset everything. The detail pane is one width
 across all tabs: drag it on Mine and Review follows.
 
+**Detail pane below the list.** On a narrow screen the side-by-side split leaves both
+halves too thin. `[ui] detail_position` chooses the layout:
+
+| value | layout |
+|---|---|
+| `"right"` (default) | list and detail pane side by side |
+| `"below"` | stacked: the list on top with the full width, the detail pane under it, `detail_height` % (default 40) of the tab tall |
+| `"auto"` | below while the window is narrower than `detail_below_under` columns (default 160), side by side otherwise; it follows a resize or a zoom |
+
+Stacked, the handle between the two is a row: drag it up or down to resize the detail
+pane's **height**, saved as `detail_height` in `layout.json` next to (not over) the
+side-by-side `detail_width`, so `auto` switching back and forth keeps both.
+
 **Long comments collapse.** A comment over `comment_md_limit` (1200) characters or 20
 lines — CI-bot logs, tracebacks — renders as plain text truncated to `comment_max_lines`
 (14), ending in `… (+N more lines — e expands)`; Markdown-parsing and laying out those
@@ -582,7 +595,8 @@ documented template). Precedence: **env > config > built-in default**. Covers:
   list binds several keys (`"j,down"`).
 - **`[ui]` / `[theme]`** — pane widths (`detail_width` %, `diff_files_width` /
   `diff_comments_width` cells — the starting point for the mouse handles, see below),
-  syntax theme, chip + diff colors.
+  where the detail pane sits (`detail_position`, see below), syntax theme, chip + diff
+  colors.
 
 Env overrides: `GMINE_CONFIG` (config path), `GMINE_AUTORELOAD`, `GMINE_DIFF_CONTEXT`,
 `GMINE_NOTIFY`, `GMINE_NETLOG=1` (request log), `GMINE_FAKE=1` (offline sample data).

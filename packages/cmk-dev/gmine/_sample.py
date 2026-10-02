@@ -101,6 +101,10 @@ _FAKE_CHANGES = [
                 "reviewer": {"username": "jenkins"},
                 "message": "Patch Set 5:\n\nBuild Started https://ci/job/test-system-gui-pro/32/",
             },
+            {
+                "reviewer": {"username": "benjamin.knapp"},
+                "message": "Patch Set 5:\n\n@gogootter fix the flaky selector",
+            },
         ],
     },
     # the backport of 138557: cherry-picked to 2.5.0, so it carries the same Change-Id —

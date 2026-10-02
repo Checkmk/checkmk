@@ -72,7 +72,7 @@ review but don't own; `E` pulls those off-view members in) or **snoozed** (`Z` r
 and the chain is drawn whole again)),
 a **State** chip, **CI** status per job, **votes**
 (CR / Owner / MCV / Verified), **patchset count**, **age**, **💬 unresolved / 💭 mine /
-✓ resolved / ✎ drafts**, **reviewers** (CC'd dimmed), and a 📌/💤/!/👤 marker column.
+✓ resolved / ✎ drafts / 🦦 gogootter asked**, **reviewers** (CC'd dimmed), and a 📌/💤/!/👤 marker column.
 
 **💬 vs 💭** — the unresolved count is split by *who had the last word*. Yellow `💬N`
 counts the threads someone else spoke in last: those are for you. Dim cyan `💭N` counts
@@ -84,6 +84,12 @@ comments to drive `↩`, and classifies the threads in the same pass. Until that
 probe answers — and for views that don't run it — everything counts as `💬`, exactly as
 before; the bulk `unresolved_comment_count` stays authoritative, so a stale probe can
 shift the split but never the total.
+
+**🦦** — your own `@gogootter` (`f`) sits on the current patchset and gogootter has not
+answered it yet ("gogootter has pushed / looked at"): the otter workflow still owes the
+change a run. Dimmed once the ask is older than gogootter's two-hour window — it will not
+run any more, ask again. A new patchset clears it. Read from the change messages the ssh
+query already returns: **no** extra request.
 
 **Carried-over votes** — Gerrit clears Code-Review votes when a new patchset lands, which
 hides exactly the vote you most want to see: a `+2` given *with* review comments means

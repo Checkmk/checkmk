@@ -6280,11 +6280,46 @@ def test_row_splits_own_unresolved_comments():
     def comm(ex):
         return tbl._row(ch, {7: ex})[8].plain
 
-    assert comm({"unres": 3}) == "💬3 " + "    " + "   " + " "  # unprobed: all theirs
+    assert comm({"unres": 3}) == "💬3 " + "    " + "   " + " " + "  "  # unprobed: all theirs
     assert comm({"unres": 3, "unres_mine": 3}).startswith("    💭3 ")  # all mine: no 💬
     assert comm({"unres": 3, "unres_mine": 1}).startswith("💬2 💭1 ")  # mixed
     # a stale probe can never inflate the total past the authoritative bulk count
     assert comm({"unres": 1, "unres_mine": 5}).startswith("    💭1 ")
+
+
+def test_gogootter_ask_on_the_current_patchset():
+    def ch(*comments):
+        return {
+            "owner": {"username": "me"},
+            "currentPatchSet": {"number": 3},
+            "comments": [
+                {"reviewer": {"username": who}, "message": msg, "timestamp": ts}
+                for who, msg, ts in comments
+            ],
+        }
+
+    now = 10_000.0
+    ask = ("me", "Patch Set 3:\n\n@gogootter fix it", now - 60)
+    assert gm.gogootter_ask(ch(ask), now) == "pending"
+    assert gm.gogootter_ask(ch(("me", "Patch Set 3:\n\n@gogootter", now - 3 * 3600)), now) == (
+        "stale"
+    )
+    # an older patchset's ask, or someone else's, is no trigger
+    assert gm.gogootter_ask(ch(("me", "Patch Set 2:\n\n@gogootter", now - 60)), now) is None
+    assert gm.gogootter_ask(ch(("you", "Patch Set 3:\n\n@gogootter", now - 60)), now) is None
+    # gogootter's answer (under the owner's login) ends it; a newer ask re-arms it
+    done = ("me", "Patch Set 3:\n\ngogootter looked at it", now - 30)
+    assert gm.gogootter_ask(ch(ask, done), now) is None
+    again = ("me", "Patch Set 3:\n\n@gogootter and the test", now - 10)
+    assert gm.gogootter_ask(ch(ask, done, again), now) == "pending"
+    # an answer quoting the ask it answers is still an answer
+    quoting = ("me", "Patch Set 3:\n\ngogootter looked at @gogootter fix it", now - 30)
+    assert gm.gogootter_ask(ch(ask, quoting), now) is None
+
+    tbl = gm.ChangeTable("mine")
+    row = {**ch(ask), "number": 7, "lastUpdated": 0, "project": "p", "branch": "m", "subject": "s"}
+    row["comments"][0]["timestamp"] = 0  # undated (sample data): never stale
+    assert tbl._row(row, {})[8].plain.endswith("🦦")
 
 
 def test_reload_deferred_while_navigating():

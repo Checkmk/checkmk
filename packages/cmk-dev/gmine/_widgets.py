@@ -31,6 +31,7 @@ from cwz.gmine.changes import (
     effective_gate,
     ell,
     family_origin,
+    gogootter_ask,
     lock_project,
     needs_reviewer,
     order_chains,
@@ -282,11 +283,13 @@ class ChangeTable(InGmine, DataTable):
         # stale probe can never inflate the total.
         mine = min(ex.get("unres_mine", 0), u)
         theirs = u - mine
-        comm = Text()  # fixed slots: 💬theirs 💭mine ✓resolved ✎draft
+        comm = Text()  # fixed slots: 💬theirs 💭mine ✓resolved ✎draft 🦦gogootter
         comm.append(f"💬{theirs:<2}" if theirs else "    ", style="yellow")
         comm.append(f"💭{mine:<2}" if mine else "    ", style="dim cyan")
         comm.append(f"✓{res:<2}" if res else "   ", style="green")
         comm.append("✎" if ex.get("drafts") else " ", style="bold magenta")
+        ask = gogootter_ask(ch)  # an @gogootter on the current patchset, not yet answered
+        comm.append("🦦" if ask else "  ", style="dim" if ask == "stale" else "")
         gstate = effective_gate(ch)  # own or chain-head's gated run state
         if ch.get("status") == "ABANDONED":
             scell = Text(" abandoned ", style=f"black on {CHIP_WIP[alt]}")

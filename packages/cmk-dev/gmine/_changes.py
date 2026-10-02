@@ -541,6 +541,39 @@ def gated_triggered(change: dict) -> bool:
     return tps is not None and (cur is None or tps == cur)
 
 
+GOGOOTTER_ASK = "@gogootter"
+# gogootter-mine's own rule (~/otter-workflows/lib/gogootter.py): it answers under the
+# owner's login with one of these, and drops an ask left unanswered for two hours
+GOGOOTTER_ANSWERS = ("gogootter has pushed", "gogootter looked at")
+GOGOOTTER_WINDOW = 2 * 3600
+
+
+def gogootter_ask(change: dict, now: float | None = None) -> str | None:
+    """`"pending"` if the owner's own `@gogootter` sits unanswered on the current
+    patchset, `"stale"` once it is older than gogootter's window (it won't run any
+    more), else None. Read from the change messages the ssh query already returns."""
+    cur = _cur_ps(change)
+    owner = change.get("owner", {}).get("username")
+    asks: list[float] = []
+    answers: list[float] = []
+    for c in change.get("comments", []):
+        msg = c.get("message", "")
+        mp = re.match(r"Patch Set (\d+):", msg)
+        if not mp or int(mp.group(1)) != cur:
+            continue
+        ts = c.get("timestamp", 0)
+        if c.get("reviewer", {}).get("username") == owner and GOGOOTTER_ASK in msg.lower():
+            asks.append(ts)
+        if any(a in msg for a in GOGOOTTER_ANSWERS):
+            answers.append(ts)
+    if not asks or (answers and max(answers) >= max(asks)):
+        return None
+    # no timestamp (sample data): nothing to age it by
+    if max(asks) and (now or time.time()) - max(asks) > GOGOOTTER_WINDOW:
+        return "stale"
+    return "pending"
+
+
 def _gated_cascade_builds(change: dict) -> dict[int, list]:
     """{build_no: [state, url]} for every medium-chain cascade build seen across ALL
     patchsets. The cascade rebases the chain onto a new patchset mid-run and posts nothing

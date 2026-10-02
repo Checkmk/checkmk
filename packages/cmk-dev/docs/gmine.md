@@ -684,7 +684,8 @@ change that has since merged or been abandoned is dropped rather than left waiti
 in the marker column, and its tab carries `⚑N`; a change with a watch still armed shows
 `⏰` (or `🚀`, yellow while its window is open). The footer counts what you are watching
 (`🚀1 ⏰3`). In `n`, a 🚀 row says what it is waiting for. The dock badge adds fired watches to the
-attention count.
+attention count. A 🚀 event clears by itself once its change merges or is abandoned (the
+change has no row left to open); a fired ⏰ stays until you look at it.
 
 **`n` — watches and events, in one editable list.** Watched changes (⏰) first, then the
 history of everything that fired, newest first. Both belong here because both are

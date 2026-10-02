@@ -391,6 +391,21 @@ def ack_alerts(num: int | None = None) -> bool:
     return hit
 
 
+def ack_closed(nums: set) -> bool:
+    """Mark the 🚀 events of changes that have closed seen: a merged or abandoned change
+    asks nothing more of you, and has no row left to open to clear its ▌ and badge
+    count. Fired watches stay — you asked for those by name."""
+    hit = False
+    for e in EVENT_LOG:
+        if not e.get("seen") and e.get("kind") == "auto" and e.get("num") in nums:
+            e["seen"] = True
+            hit = True
+    if hit:
+        save_events()
+        refresh_alerts()
+    return hit
+
+
 # ── do-not-notify ────────────────────────────────────────────────────────────
 # Deliberately NOT part of triage.json: that file is per-change (pins, snoozes) and
 # this is a global mute. It is persisted rather than in-memory because "until I

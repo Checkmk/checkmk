@@ -183,6 +183,7 @@ from cwz.gmine.state import (
     WATCH_MENU,
     WATCHES,
     ack_alerts,
+    ack_closed,
     alerts,
     arm_watch,
     auto_nums,
@@ -1757,6 +1758,9 @@ class GmineApp(App):
                 body = f"#{num} {line}\n{subj.get(num) or w.get('subject', '')}"
                 log_event("watch", title, body, num=num, prio=True)
                 desktop_notify(title, body, "critical", num)  # past snooze and past DND
+
+        if ack_closed({n for n, st in cur_status.items() if st in ("MERGED", "ABANDONED")}):
+            self._alerts_dirty = True  # its 🚀 is answered: drop the ▌ and the badge count
 
         # ── ambient ─────────────────────────────────────────────────────────────
         pending: list[tuple] = []  # (kind, title, body, urgency, num, rollup line)

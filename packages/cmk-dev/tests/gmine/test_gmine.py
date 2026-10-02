@@ -8961,6 +8961,44 @@ def _watch_state():
     gm.DND_UNTIL = None
 
 
+def test_a_closed_change_takes_its_rocket_events_off_the_badge(monkeypatch):
+    # a merged change has no row left to open, so its unread 🚀 kept the badge up
+    monkeypatch.setattr(gm, "NOTIFY_BULK_WINDOW", 0.0)
+
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        app._notif_prev = None
+        orig = gm.desktop_notify
+        _watch_state()
+
+        async def closed(nums):
+            return {n: {"status": "MERGED", "subject": f"s{n}"} for n in nums if n == 702}
+
+        try:
+            gm.desktop_notify = lambda *a, **k: None
+            app._resolve_closed = closed
+            await _mine_tick(app, [(702, 1), (703, 1)])
+            gm.log_event("auto", "🚀 #702 submitted", num=702, prio=True)
+            gm.log_event("watch", "⏰ merged", num=702, prio=True)  # asked for by name
+            gm.log_event("auto", "🚀 #703 goes in on the next reload", num=703, prio=True)
+            assert gm.alerts() == {702, 703}
+            await _mine_tick(app, [(703, 1)])  # 702 left the tab: it merged
+            prio = [e for e in gm.EVENT_LOG if e["prio"]]  # the reload logs its own too
+            assert [(e["num"], e["seen"]) for e in prio] == [
+                (702, True),
+                (702, False),
+                (703, False),
+            ]
+            assert gm.alerts() == {702, 703}  # the watch still counts, 703 is open
+            gm.ack_alerts(702)
+            assert gm.alerts() == {703}
+        finally:
+            gm.desktop_notify = orig
+            _watch_state()
+
+    run(body)
+
+
 def test_an_armed_watch_fires_once_and_then_disarms_itself(monkeypatch):
     monkeypatch.setattr(gm, "NOTIFY_BULK_WINDOW", 0.0)
 

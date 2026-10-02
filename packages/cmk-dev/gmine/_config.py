@@ -466,6 +466,10 @@ detail_width = 35
 # detail pane moves below the list.
 # detail_below_under = 160
 
+# List columns to leave out, to make room on a small screen. Any of:
+# "number" (the Gerrit change number), "ps" (patchset), "age", "repo", "topic".
+# hide_columns = ["repo", "topic"]
+
 # Width of the diff view's left file list, in terminal COLUMNS.
 # Values: integer ≥ ~20 (smaller truncates file paths harder).
 diff_files_width = 60
@@ -551,6 +555,20 @@ if UI_DETAIL_POS not in DETAIL_POSITIONS:
     UI_DETAIL_POS = "right"
 UI_DETAIL_H = int(_UI.get("detail_height", 40))
 UI_BELOW_UNDER = int(_UI.get("detail_below_under", 160))
+# The list columns `[ui] hide_columns` may leave out: config name -> column header.
+HIDEABLE_COLUMNS = {"number": "#", "ps": "PS", "age": "Age", "repo": "Repo", "topic": "Topic"}
+_COLUMN_ALIASES = {"id": "number", "#": "number", "patchset": "ps", "project": "repo"}
+
+
+def hidden_columns(value: object) -> frozenset[str]:
+    """The known column names in a `hide_columns` value; unknown ones are ignored."""
+    if not isinstance(value, list | tuple):
+        return frozenset()
+    names = (_COLUMN_ALIASES.get(str(v).lower(), str(v).lower()) for v in value)
+    return frozenset(n for n in names if n in HIDEABLE_COLUMNS)
+
+
+UI_HIDE_COLUMNS = hidden_columns(_UI.get("hide_columns"))
 UI_FILES_W = int(_UI.get("diff_files_width", 60))
 UI_COMMENTS_W = int(_UI.get("diff_comments_width", 50))
 

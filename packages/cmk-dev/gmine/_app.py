@@ -583,8 +583,9 @@ class GmineApp(App):
     def _tick(self) -> None:
         # the periodic timer can still fire while the app is tearing down, when the last
         # screen has already been popped — and `self.screen` raises ScreenStackError on an
-        # empty stack. Nothing below has anything to update at that point.
-        if not self.screen_stack:
+        # empty stack — or while the screens are being pruned, their tables already gone.
+        # Nothing below has anything to update at that point.
+        if not self.is_running or not self.screen_stack:
             return
         self._check_focus_request()
         # a timed do-not-notify expiring is itself the trigger for the catch-up: waiting

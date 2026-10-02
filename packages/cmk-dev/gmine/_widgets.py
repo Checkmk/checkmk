@@ -42,12 +42,14 @@ from cwz.gmine.changes import (
 from cwz.gmine.config import (
     AI_LABEL,
     AI_PROJECTS,
+    HIDEABLE_COLUMNS,
     MCV_COLUMN,
     MCV_LABEL,
     MORE_KEY,
     OWNER_COLUMN,
     PAGE_SIZE,
     TICKET_RE,
+    UI_HIDE_COLUMNS,
     remap_keys,
 )
 from cwz.gmine.render import (
@@ -117,6 +119,7 @@ class ChangeTable(InGmine, DataTable):
         self.selected: set[int] = set()
         self._sel_anchor: int | None = None  # last row Space/Shift+Space acted on
         self.more = False  # show a "load more" sentinel row at the bottom
+        self._keep: list[int] | None = None  # cell positions shown (None: all), see on_mount
 
     def on_mount(self) -> None:
         self.cursor_foreground_priority = "renderable"  # keep cell colors on the cursor row
@@ -133,7 +136,11 @@ class ChangeTable(InGmine, DataTable):
         if self.show_owner:  # review / cc tabs: who owns the change
             cols.append("Submitter")
         cols += ["Reviewers", "Repo", "Branch", "Topic", "Subject"]
-        keys = self.add_columns(*cols)
+        # `[ui] hide_columns`: _row still builds every cell and drops the hidden ones by
+        # position, so the cell code stays one list whatever is shown
+        hidden = {HIDEABLE_COLUMNS[n] for n in UI_HIDE_COLUMNS}
+        self._keep = [i for i, c in enumerate(cols) if c not in hidden] if hidden else None
+        keys = self.add_columns(*(c for c in cols if c not in hidden))
         self._sel_col = keys[0]
         self._col_keys = list(keys)
 
@@ -446,7 +453,7 @@ class ChangeTable(InGmine, DataTable):
             for c in cells:
                 if c is not scell:
                     c.stylize("dim")
-        return cells
+        return [cells[i] for i in self._keep] if self._keep is not None else cells
 
     # NB: not `ordered_rows` — DataTable already has a property by that name, and
     # shadowing it breaks the table's own row bookkeeping.

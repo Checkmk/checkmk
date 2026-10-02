@@ -74,6 +74,12 @@ a **State** chip, **CI** status per job, **votes**
 (CR / Owner / MCV / Verified), **patchset count**, **age**, **💬 unresolved / 💭 mine /
 ✓ resolved / ✎ drafts / 🦦 gogootter asked**, **reviewers** (CC'd dimmed), and a 📌/💤/!/👤 marker column.
 
+On a small screen, `[ui] hide_columns` leaves columns out of every tab. Any of
+`"number"` (the Gerrit change number; `"id"` works too), `"ps"` (patchset), `"age"`,
+`"repo"` and `"topic"`; unknown names are ignored. For example
+`hide_columns = ["repo", "topic", "age"]`. The change number is still in the detail pane,
+and `g` still opens the change.
+
 **💬 vs 💭** — the unresolved count is split by *who had the last word*. Yellow `💬N`
 counts the threads someone else spoke in last: those are for you. Dim cyan `💭N` counts
 the threads you spoke in last — you are waiting on *them*, so nothing there is new work
@@ -595,8 +601,8 @@ documented template). Precedence: **env > config > built-in default**. Covers:
   list binds several keys (`"j,down"`).
 - **`[ui]` / `[theme]`** — pane widths (`detail_width` %, `diff_files_width` /
   `diff_comments_width` cells — the starting point for the mouse handles, see below),
-  where the detail pane sits (`detail_position`, see below), syntax theme, chip + diff
-  colors.
+  where the detail pane sits (`detail_position`, see below), which list columns to
+  leave out (`hide_columns`, see **Tabs**), syntax theme, chip + diff colors.
 
 Env overrides: `GMINE_CONFIG` (config path), `GMINE_AUTORELOAD`, `GMINE_DIFF_CONTEXT`,
 `GMINE_NOTIFY`, `GMINE_NETLOG=1` (request log), `GMINE_FAKE=1` (offline sample data).

@@ -10012,3 +10012,30 @@ def test_the_auto_submit_entry_is_only_offered_on_your_own_changes_on_mine(monke
             _watch_state()
 
     run(body)
+
+
+def test_hide_columns_leaves_the_named_columns_out_of_every_row(monkeypatch):
+    # `[ui] hide_columns`: a small screen drops what it can live without; the cells of
+    # what stays must still line up with their headers, on a reload and a patch alike
+    monkeypatch.setattr(gm, "UI_HIDE_COLUMNS", frozenset({"number", "ps", "age", "repo", "topic"}))
+
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        tbl = app.query_one("#tbl-mine", gm.ChangeTable)
+        labels = [str(c.label).strip() for c in tbl.columns.values()]
+        for gone in ("#", "PS", "Age", "Repo", "Topic"):
+            assert gone not in labels, labels
+        assert labels[-1] == "Subject" and "Branch" in labels
+        ch = tbl.changes[0]
+        row = tbl._row(ch, {})
+        assert len(row) == len(labels)
+        assert row[-1].plain.endswith(ch["subject"])
+        assert tbl.update_change(ch, {})  # the in-place patch path lines up too
+        tbl.refresh_ages()  # no Age column: a no-op, not a crash
+
+    run(body)
+
+
+def test_hide_columns_accepts_the_aliases_and_ignores_unknown_names():
+    assert gm.hidden_columns(["ID", "patchset", "project", "nope"]) == {"number", "ps", "repo"}
+    assert gm.hidden_columns("topic") == frozenset()  # a bare string is not a list

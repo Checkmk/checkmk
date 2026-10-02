@@ -1,1 +1,1 @@
-FROM artifacts.lan.tribe29.com:4000/python@sha256:360347229110fab2d1ac75433a67268cf968bdc496415f02791286b2df6af48f
+FROM int-registry.lan.checkmk.net/ci-build-images/python@sha256:176b2a9b290d7bec75c0346292fd53874f28f9f2e4236783ee1ea29d466edcd1

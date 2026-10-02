@@ -1,1 +1,1 @@
-FROM artifacts.lan.tribe29.com:4000/debian@sha256:40f71cd223a60afc1bac2adf1b204bfabef29cdef725e74993f86098ff87f92f
+FROM int-registry.lan.checkmk.net/ci-build-images/debian@sha256:fe3d1e17b4212cd7e605c78ebe5dcdd2165383e314c4b03e5bcac3822cc12460

@@ -1,1 +1,1 @@
-FROM artifacts.lan.tribe29.com:4000/alpine@sha256:e9e9d51e25e4343f56b64d5ef1717234ec62241d93bf59734c53b4108b5c19ca
+FROM int-registry.lan.checkmk.net/ci-build-images/alpine@sha256:75e59b7dfba855ac5fa432a585219ddbea516ad135967bffa801795413f712cb

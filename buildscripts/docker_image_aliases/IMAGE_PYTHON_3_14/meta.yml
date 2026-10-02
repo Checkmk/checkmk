@@ -1,2 +1,2 @@
 source: python:3.14-alpine3.23
-tag: artifacts.lan.tribe29.com:4000/python:3.14-alpine3.23-image-alias-master-e42a51014f7
+tag: int-registry.lan.checkmk.net/ci-build-images/python:3.14-alpine3.23-image-alias-master-0628fdbe8df

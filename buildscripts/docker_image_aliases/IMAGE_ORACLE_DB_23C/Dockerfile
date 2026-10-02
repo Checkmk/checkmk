@@ -1,1 +1,1 @@
-FROM artifacts.lan.tribe29.com:4000/free@sha256:e024751e27f02eb25921c15224d28cadd55d92ffc0058e5e52ec50c2edd469e2
+FROM int-registry.lan.checkmk.net/ci-build-images/free@sha256:f47a394df3166542c1fb21a0aab14d1afa2d8ec062390ce6ce861a80dc12c0b1

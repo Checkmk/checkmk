@@ -1,1 +1,1 @@
-FROM artifacts.lan.tribe29.com:4000/hadolint@sha256:886233f23f39c6066d3e23815e5dd47110585c3bc3eb601dbf5c7dcf88f79282
+FROM int-registry.lan.checkmk.net/ci-build-images/hadolint@sha256:41f52b39212721bc5ad6c1bcc38112eed14271f806b328f9da19c0c8c1cf24fc

@@ -1,1 +1,1 @@
-FROM artifacts.lan.tribe29.com:4000/bci-base@sha256:873977971d0a39c1e90dc0c8a6fe5a0728ca21b255b2d544039da4bfdf7b4fa4
+FROM int-registry.lan.checkmk.net/ci-build-images/bci-base@sha256:7a8757a6a3ac860ced7f4b578cd234442bb0f8d9eb994ce3404aa58d5b979186

@@ -1,1 +1,1 @@
-FROM artifacts.lan.tribe29.com:4000/ubuntu@sha256:965c061deb9e74d8f4697b0cacc8cd3b119e0152e5934ee485ab6dfe1e4ecc77
+FROM int-registry.lan.checkmk.net/ci-build-images/ubuntu@sha256:219135cd136d37e54cd3ab446a3262b62b775f480b6534a74aac8399a15c4ec1

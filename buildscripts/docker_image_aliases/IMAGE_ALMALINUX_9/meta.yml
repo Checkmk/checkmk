@@ -1,2 +1,2 @@
 source: almalinux:9.2
-tag: artifacts.lan.tribe29.com:4000/almalinux:9.2-image-alias-master-f2fdb270d85
+tag: int-registry.lan.checkmk.net/ci-build-images/almalinux:9.2-image-alias-master-0628fdbe8df

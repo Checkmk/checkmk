@@ -1,1 +1,1 @@
-FROM artifacts.lan.tribe29.com:4000/almalinux@sha256:b5da004b251dd893003e8c3b6029f6e5966d1d022fd44516116181b22b41e378
+FROM int-registry.lan.checkmk.net/ci-build-images/almalinux@sha256:7ed7027a094d1519f1cabb5e85bc9b66967722e0b570fadfe8285dda4e4c8efb

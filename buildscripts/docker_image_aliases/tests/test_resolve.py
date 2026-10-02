@@ -142,18 +142,31 @@ def test_incomplete_repo_tags_are_rejected(repo_tag: str) -> None:
         split_repo_tag(repo_tag)
 
 
-def test_environment_credentials_are_base64_encoded(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_nexus_environment_credentials_are_base64_encoded(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NEXUS_USERNAME", "jenkins")
     monkeypatch.setenv("NEXUS_PASSWORD", "s3cret")
 
-    assert credentials_from_environment() == base64.b64encode(b"jenkins:s3cret").decode()
+    assert (
+        credentials_from_environment(registry="artifacts.lan.tribe29.com:4000")
+        == base64.b64encode(b"jenkins:s3cret").decode()
+    )
+
+
+def test_harbor_environment_credentials_are_base64_encoded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HARBOR_USERNAME", "habbiharbo")
+    monkeypatch.setenv("HARBOR_PASSWORD", "s3cret")
+
+    assert (
+        credentials_from_environment(registry="int-registry.lan.checkmk.net")
+        == base64.b64encode(b"habbiharbo:s3cret").decode()
+    )
 
 
 def test_environment_credentials_need_both_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NEXUS_USERNAME", "jenkins")
     monkeypatch.delenv("NEXUS_PASSWORD", raising=False)
 
-    assert credentials_from_environment() is None
+    assert credentials_from_environment(registry="artifacts.lan.tribe29.com:4000") is None
 
 
 def test_docker_config_credentials_prefer_docker_config_env(
@@ -242,7 +255,9 @@ def test_basic_auth_falls_back_through_all_sources(
     assert basic_auth("reg.example.com") == base64.b64encode(b"alice:wonderland").decode()
 
 
-def test_keep_alive_sends_credentials_when_available(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_keep_alive_sends_no_credentials_without_matching_registry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     registry = _FakeRegistry()
     monkeypatch.setattr(urllib.request, "urlopen", registry.urlopen)
     monkeypatch.setenv("NEXUS_USERNAME", "jenkins")
@@ -251,9 +266,7 @@ def test_keep_alive_sends_credentials_when_available(monkeypatch: pytest.MonkeyP
     keep_repo_tag_alive("reg.example.com:4000/ubuntu:22.04")
 
     (request,) = registry.requests
-    assert request.get_header("Authorization") == (
-        f"Basic {base64.b64encode(b'jenkins:s3cret').decode()}"
-    )
+    assert request.get_header("Authorization") is None
 
 
 @pytest.mark.usefixtures("no_credentials")

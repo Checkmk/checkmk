@@ -96,12 +96,23 @@ def split_repo_tag(repo_tag: str) -> tuple[str, str, str]:
     return registry, image, tag
 
 
-def credentials_from_environment() -> str | None:
+def credentials_from_environment(registry: str) -> str | None:
     """Base64 encoded credentials as provided by our Jenkins jobs"""
-    user = os.environ.get("NEXUS_USERNAME")
-    password = os.environ.get("NEXUS_PASSWORD")
+
+    if "artifacts.lan.tribe29.com" in registry:
+        # Removal planned with CMK-40116
+        user = os.environ.get("NEXUS_USERNAME")
+        password = os.environ.get("NEXUS_PASSWORD")
+    elif "int-registry.lan.checkmk.net" in registry:
+        user = os.environ.get("HARBOR_USERNAME")
+        password = os.environ.get("HARBOR_PASSWORD")
+    else:
+        user = None
+        password = None
+
     if not (user and password):
         return None
+
     return base64.b64encode(f"{user}:{password}".encode()).decode()
 
 
@@ -137,7 +148,7 @@ def credentials_from_netrc(registry: str) -> str | None:
 def basic_auth(registry: str) -> str | None:
     """Base64 encoded credentials for @registry - whatever source we find them in first"""
     return (
-        credentials_from_environment()
+        credentials_from_environment(registry)
         or credentials_from_docker_config(registry)
         or credentials_from_netrc(registry)
     )

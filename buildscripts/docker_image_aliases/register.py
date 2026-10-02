@@ -11,7 +11,7 @@ based image name) referencing the remotly stored image via unique ID
 
 run
 
-  >> docker login artifacts.lan.tribe29.com:4000 --username USER.NAME
+  >> docker login int-registry.lan.checkmk.net --username USER.NAME
   >> ./register.py IMAGE_DEBIAN_DEFAULT debian:buster-slim
 
 to create an (internally used) Dockerfile inside `IMAGE_DEBIAN_DEFAULT/`:
@@ -38,7 +38,7 @@ type ImageName = str
 type Tags = list[str]
 
 LOG = logging.getLogger("register-dia")
-REGISTRY = "artifacts.lan.tribe29.com:4000"
+REGISTRY = "int-registry.lan.checkmk.net/ci-build-images"
 
 
 def split_source_name(raw_source: str) -> tuple[Registry, ImageName, Tags]:
@@ -51,6 +51,8 @@ def split_source_name(raw_source: str) -> tuple[Registry, ImageName, Tags]:
     ('', 'debian', ['latest'])
     >>> split_source_name("artifacts.lan.tribe29.com:4000/hadolint/hadolint")
     ('artifacts.lan.tribe29.com:4000/hadolint', 'hadolint', ['latest'])
+    >>> split_source_name("int-registry.lan.checkmk.net/ci-build-images/hadolint")
+    ('int-registry.lan.checkmk.net/ci-build-images', 'hadolint', ['latest'])
     """
     *registry_name, image_name = raw_source.split("/")
     base_name, *tags = image_name.split(":")

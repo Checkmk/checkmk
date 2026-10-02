@@ -41,7 +41,7 @@ the image alias (preferably uppper case and prefixed with "`IMAGE_`" for consist
 This step has to be performed for every branch, e.g. `master`, `2.4.0`, `2.3.0`
 
 Remember to login to the registry once by
-`docker login artifacts.lan.tribe29.com:4000 --username USER.NAME` to create the required
+`docker login int-registry.lan.checkmk.net --username USER.NAME` to create the required
 `~/.docker/config.json` file
 
 ```bash

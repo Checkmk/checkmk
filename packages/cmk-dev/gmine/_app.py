@@ -400,7 +400,7 @@ class GmineApp(App):
                 ("💭 mine", "dim cyan"),
                 "   ",
                 ("✎", "bold magenta"),
-                " drafts   🔧 werk   votes (CR O V) ",
+                " drafts   🔧 werk   💥 crash   votes (CR O V) ",
                 (" +1 ", "black on green"),
                 " ",
                 (" 0 ", "white on grey37"),

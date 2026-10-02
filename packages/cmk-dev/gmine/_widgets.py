@@ -57,6 +57,7 @@ from cwz.gmine.render import (
     CHIP_NEG,
     CHIP_POS,
     CHIP_WIP,
+    CRASH_RE,
     age_cell,
     ci_chips,
     short_topic,
@@ -411,7 +412,14 @@ class ChangeTable(InGmine, DataTable):
         )
         snoozed = str(n) in TRIAGE["snoozed"]
         ticket = bool(TICKET_RE.search(ch.get("commitMessage") or ch.get("subject", "")))
-        subject = ("🔧 " if werk else "") + ("🎫 " if ticket else "") + ch.get("subject", "")
+        # 💥: a `Crash-Group-ID:` trailer — the change fixes a crash report (X opens it)
+        crash = bool(CRASH_RE.search(ch.get("commitMessage") or ""))
+        subject = (
+            ("🔧 " if werk else "")
+            + ("🎫 " if ticket else "")
+            + ("💥 " if crash else "")
+            + ch.get("subject", "")
+        )
         if ch.get("_foreign"):  # revealed off-view chain member (E)
             o_nm = ch.get("owner", {}).get("name") or ch.get("owner", {}).get("username", "?")
             subject = f"‹{o_nm}› " + subject

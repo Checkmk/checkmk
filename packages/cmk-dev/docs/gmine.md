@@ -74,6 +74,10 @@ a **State** chip, **CI** status per job, **votes**
 (CR / Owner / MCV / Verified), **patchset count**, **age**, **💬 unresolved / 💭 mine /
 ✓ resolved / ✎ drafts / 🦦 gogootter asked**, **reviewers** (CC'd dimmed), and a 📌/💤/!/👤 marker column.
 
+The subject carries a few prefixes read from the commit message: **🔧** the change adds
+a werk, **🎫** it names a Jira ticket, **💥** it has a `Crash-Group-ID:` trailer (it fixes
+a crash report; `X` opens the crash group).
+
 On a small screen, `[ui] hide_columns` leaves columns out of every tab. Any of
 `"number"` (the Gerrit change number; `"id"` works too), `"ps"` (patchset), `"age"`,
 `"repo"` and `"topic"`; unknown names are ignored. For example

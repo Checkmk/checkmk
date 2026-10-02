@@ -10039,3 +10039,16 @@ def test_hide_columns_leaves_the_named_columns_out_of_every_row(monkeypatch):
 def test_hide_columns_accepts_the_aliases_and_ignores_unknown_names():
     assert gm.hidden_columns(["ID", "patchset", "project", "nope"]) == {"number", "ps", "repo"}
     assert gm.hidden_columns("topic") == frozenset()  # a bare string is not a list
+
+
+def test_a_crash_group_trailer_marks_the_subject_with_an_explosion():
+    t = gm.ChangeTable("q")
+    ch = {
+        "number": 1,
+        "subject": "fix the crash",
+        "owner": {"username": "x"},
+        "commitMessage": "fix the crash\n\nCrash-Group-ID: 4644\nChange-Id: I1\n",
+    }
+    assert t._row(ch, {})[-1].plain == "💥 fix the crash"
+    ch["commitMessage"] = "fix the crash\n\nno trailer, just the word crash-group\n"
+    assert t._row(ch, {})[-1].plain == "fix the crash"

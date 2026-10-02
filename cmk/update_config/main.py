@@ -17,6 +17,7 @@ import sys
 import traceback
 from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
 from typing import Literal
@@ -77,28 +78,55 @@ def main(
         {"yellow": tty.yellow, "normal": tty.normal},
     )
     edition = cmk_edition(paths.omd_root)
+    try:
+        actions = load_actions(edition, logger, debug=arguments.debug)
+    except Exception as e:
+        if arguments.debug:
+            raise
+        traceback.print_exc()
+        sys.stderr.write(
+            f"\nFailed to load update actions: {e}.\n"
+            "The update can be retried after the error has been fixed.\n"
+        )
+        return 1
+
     main_modules.register(edition, debug=arguments.debug)
 
     with _force_automations_cli_interface():
-        exit_code = main_check_config(edition, logger, arguments.conflict, debug=arguments.debug)
+        exit_code = main_check_config(
+            logger, arguments.conflict, actions.pre_update, debug=arguments.debug
+        )
         if exit_code != 0 or arguments.dry_run:
             return exit_code
         if arguments.verified_marker is not None:
             arguments.verified_marker.touch()
-        return main_update_config(edition, logger, arguments.conflict, debug=arguments.debug)
+        return main_update_config(logger, arguments.conflict, actions.update, debug=arguments.debug)
+
+
+@dataclass(frozen=True)
+class Actions:
+    pre_update: Sequence[PreUpdateAction]
+    update: Sequence[UpdateAction]
+
+
+# Having this function is slightly over the top, but it'll make the next commit easier to read
+def load_actions(edition: Edition, logger: logging.Logger, *, debug: bool) -> Actions:
+    """Load the (pre-)update actions, ordered by their sort index"""
+    return Actions(
+        pre_update=sorted(_load_pre_plugins(edition, debug=debug), key=lambda a: a.sort_index),
+        update=sorted(_load_plugins(edition, logger, debug=debug), key=lambda a: a.sort_index),
+    )
 
 
 def main_update_config(
-    edition: Edition,
     logger: logging.Logger,
     conflict: ConflictMode,  # noqa: ARG001
+    actions: Sequence[UpdateAction],
     *,
     debug: bool,
 ) -> Literal[0, 1]:
-    plugins = _load_plugins(edition, logger, debug=debug)
-
     try:
-        return update_config(plugins, logger, debug=debug)
+        return update_config(actions, logger, debug=debug)
     except Exception:
         if debug:
             raise
@@ -109,15 +137,18 @@ def main_update_config(
 
 
 def main_check_config(
-    edition: Edition, logger: logging.Logger, conflict: ConflictMode, *, debug: bool
+    logger: logging.Logger,
+    conflict: ConflictMode,
+    pre_update_actions: Sequence[PreUpdateAction],
+    *,
+    debug: bool,
 ) -> Literal[0, 1]:
-    pre_plugins = _load_pre_plugins(edition, debug=debug)
     try:
         # This has to be done BEFORE initializing the GUI context on start of
         # the pre update actions
         _cleanup_precompiled_files(logger)
 
-        check_config(pre_plugins, logger, conflict, debug=debug)
+        check_config(pre_update_actions, logger, conflict, debug=debug)
     except Exception as e:
         if not isinstance(e, MKUserError):
             traceback.print_exc()
@@ -272,14 +303,13 @@ def _load_pre_plugins(edition: Edition, *, debug: bool) -> Iterable[PreUpdateAct
 # change name assert_config or ensure_valid_config for example
 # or change logic
 def check_config(
-    pre_update_actions: Iterable[PreUpdateAction],
+    pre_update_actions: Sequence[PreUpdateAction],
     logger: logging.Logger,
     conflict_mode: ConflictMode,
     *,
     debug: bool,
 ) -> None:
     """Raise exception on failure"""
-    pre_update_actions = sorted(pre_update_actions, key=lambda a: a.sort_index)
     total = len(pre_update_actions)
 
     logger.info("Verifying Checkmk configuration...")
@@ -304,13 +334,12 @@ def check_config(
 
 
 def update_config(
-    actions: Iterable[UpdateAction], logger: logging.Logger, *, debug: bool
+    actions: Sequence[UpdateAction], logger: logging.Logger, *, debug: bool
 ) -> Literal[0, 1]:
     """Return exit code, 0 is ok, 1 is failure"""
     has_errors = False
     logger.log(VERBOSE, "Initializing application...")
 
-    actions = sorted(actions, key=lambda a: a.sort_index)
     total = len(actions)
 
     # Note: Redis has to be disabled first, the other contexts depend on it

@@ -16,7 +16,7 @@ from cmk.ccc.site import SiteId
 from cmk.ccc.version import Edition
 from cmk.gui.watolib.pending_changes import PendingChangesStore
 from cmk.gui.watolib.site_changes import ChangeSpec
-from cmk.update_config import main, registry
+from cmk.update_config import main
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
 
 
@@ -86,16 +86,10 @@ def test_config_updater_executes_plugins(
     packages_dir = cmk.utils.paths.var_dir / "packages"
     packages_dir.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(cmk.utils.paths, "installed_packages_dir", packages_dir)
-    reg = registry.UpdateActionRegistry()
-    reg.register(
-        mock_plugin := MockUpdateAction(
-            name="test",
-            title="Test Title",
-            sort_index=4,
-        )
+    mock_plugin = MockUpdateAction(name="test", title="Test Title", sort_index=4)
+    mocker.patch.object(
+        main, "load_actions", return_value=main.Actions(pre_update=[], update=[mock_plugin])
     )
-    mocker.patch.object(main, "pre_update_action_registry", registry.PreUpdateActionRegistry())
-    mocker.patch.object(main, "update_action_registry", reg)
     mocker.patch.object(main, "_initialize_base_environment")
 
     assert not main.main(["-v"], ensure_site_is_stopped_callback=lambda _: None)
@@ -108,9 +102,16 @@ def test_config_updater_executes_plugins(
     assert mock_plugin.calls == 1
 
 
-def test_load_plugins(test_edition: Edition) -> None:
-    main._load_plugins(test_edition, logging.getLogger(), debug=True)  # noqa: SLF001
-    assert registry.update_action_registry
+def test_load_actions(test_edition: Edition) -> None:
+    assert tuple(main.load_actions(test_edition, logging.getLogger(), debug=True).update)
+
+
+def test_load_actions_are_sorted(test_edition: Edition) -> None:
+    actions = main.load_actions(test_edition, logging.getLogger(), debug=True)
+    assert [a.sort_index for a in actions.pre_update] == sorted(
+        a.sort_index for a in actions.pre_update
+    )
+    assert [a.sort_index for a in actions.update] == sorted(a.sort_index for a in actions.update)
 
 
 class _WritesPendingChange(UpdateAction):

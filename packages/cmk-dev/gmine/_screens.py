@@ -84,6 +84,8 @@ from cwz.gmine.net import NET, gerrit
 from cwz.gmine.render import ClickableMarkdown, copy_options, linkify_md, mention_md
 from cwz.gmine.sample import _FAKE_COMMENTS
 from cwz.gmine.state import (
+    AUTO_PRIMED,
+    AUTO_WAITING,
     EVENT_LOG,
     WATCHES,
     ack_alerts,
@@ -2420,6 +2422,7 @@ class EventLogScreen(InGmine, ModalScreen):
 
     ICON = {
         "watch": "⏰",
+        "auto": "🚀",
         "ci-fail": "✗",
         "ci-recovered": "✓",
         "test-done": "✓",
@@ -2460,6 +2463,20 @@ class EventLogScreen(InGmine, ModalScreen):
 
     @classmethod
     def _line(cls, kind: str, rec: dict) -> Text:
+        if kind == "watch" and rec.get("kind") == "auto":
+            # 🚀 says what it is waiting for: "why hasn't it gone in yet" is the question
+            primed = rec["num"] in AUTO_PRIMED
+            row = Text("🚀 armed    ", style="black on yellow" if primed else "yellow")
+            row.append(f"#{rec['num']} ".ljust(9), style="bold")
+            waiting = AUTO_WAITING.get(rec["num"])
+            if primed:
+                row.append("goes in on the next reload — d calls it off", style="bold yellow")
+            elif waiting:
+                more = f" (+{len(waiting) - 1})" if len(waiting) > 1 else ""
+                row.append(f"waiting: {ell(waiting[0], 44)}{more}", style="yellow")
+            else:
+                row.append(ell(rec.get("subject", ""), 60), style="dim")
+            return row
         if kind == "watch":
             row = Text("⏰ watching ", style="magenta")
             row.append(f"#{rec['num']} ".ljust(9), style="bold")
@@ -2519,6 +2536,9 @@ class EventLogScreen(InGmine, ModalScreen):
         if kind == "watch":
             WATCHES.remove(rec)
             save_watches()
+            if rec.get("kind") == "auto":  # a 🚀 in its window must not still fire
+                AUTO_PRIMED.pop(rec["num"], None)
+                AUTO_WAITING.pop(rec["num"], None)
             self._notify(f"stopped watching #{rec['num']}: {watch_label(rec)}")
         else:
             try:

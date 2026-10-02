@@ -32,6 +32,8 @@ from cwz.gmine.absences import absence_mark
 from cwz.gmine.changes import (
     OWNER_PREFETCH_DELAY,
     PATCHSET_LEVEL,
+    QUIET_PS_KINDS,
+    _cur_ps,
     _revisions,
     _stamps,
     account_key,
@@ -60,13 +62,17 @@ from cwz.gmine.changes import (
     gerrit_query,
     gerrit_url,
     my_cr_vote,
+    my_label_vote,
     name_keys,
     offview_parents,
     open_status,
     owner_candidates,
     pending_backport_votes,
+    picks_of,
     probe_conflict,
     probe_reply,
+    revotes_due,
+    submit_blockers,
     tally,
     thread_unresolved,
     votes_text,
@@ -107,6 +113,7 @@ from cwz.gmine.config import (
     PAGE_SIZE,
     PAGED,
     REVEAL_SNOOZED,
+    REVOTE_REWORK,
     START_TAB,
     TICKET_RE,
     UI_DETAIL_W,
@@ -164,6 +171,8 @@ from cwz.gmine.screens import (
     with_local_votes,
 )
 from cwz.gmine.state import (
+    AUTO_PRIMED,
+    AUTO_WAITING,
     TRIAGE,
     WATCH_KINDS,
     WATCH_LABELS,
@@ -172,7 +181,10 @@ from cwz.gmine.state import (
     ack_alerts,
     alerts,
     arm_watch,
+    auto_nums,
     auto_snoozed,
+    auto_watches,
+    disarm_auto,
     disarm_watches,
     dnd_active,
     dnd_label,
@@ -445,6 +457,11 @@ class GmineApp(App):
         self._nav_ts = 0.0  # last user list-navigation keypress
         self._pending_rebuild: dict[str, tuple] = {}  # reloads deferred while navigating
         self._bp_declined: set[int] = set()  # backport-vote offers you said no to
+        # 🚀: what the last reload learnt about changes that left the open tabs (a pick's
+        # original merging is read from it), and the (num, patchset) pairs already
+        # re-voted, so a failed or slow re-vote is not re-posted on every reload
+        self._closed_last: dict[int, dict] = {}
+        self._revoted: set[tuple[int, int]] = set()
         self._landed: dict[int, dict] = {}  # merged by a targeted refresh (see _patch_changes)
         # per-view foreign chain members revealed with `E` (off-view, I'm not
         # reviewer/cc): {vid: {num: {"change": dict, "ex": extras}}}. Re-merged into
@@ -599,8 +616,10 @@ class GmineApp(App):
             bits.append(
                 f"💤{len(TRIAGE['snoozed'])}" + ("(shown)" if ChangeTable.show_snoozed else "")
             )
-        if WATCHES:
-            bits.append(f"⏰{len(WATCHES)}")
+        if n_auto := len(auto_watches()):
+            bits.append(f"🚀{n_auto}")
+        if len(WATCHES) > n_auto:
+            bits.append(f"⏰{len(WATCHES) - n_auto}")
         if dnd_label():
             bits.append(dnd_label())
         flt = self.query("#filter").results(Input)
@@ -1050,6 +1069,7 @@ class GmineApp(App):
             self._rerender_locked_tables()  # branch-column locks
         await self._annotate_deps(collected)  # dashed ┆ — one call for all views
         await self._check_notifications(collected)  # off-UI-thread (notify-send subprocess)
+        self._run_auto_submits(collected)
         self._offer_backport_votes()
         self._save_cache(collected)
         await self._reconcile_snoozes(collected)  # drop snoozes for merged/abandoned changes
@@ -1664,6 +1684,7 @@ class GmineApp(App):
             if gone:
                 closed = await self._resolve_closed(gone)
         cur_status = {num: info.get("status", "") for num, info in closed.items()}
+        self._closed_last = closed
 
         ps_bumped = {
             n
@@ -3482,7 +3503,18 @@ class GmineApp(App):
             self._clear_sel()
             self._reapply_current()
             return
-        opts = [(f"{group:<9}{WATCH_KINDS[k]}", k) for group, kinds in WATCH_MENU for k in kinds]
+        # 🚀 merges unattended, so it is offered only where that is yours to decide: your
+        # own change, on Mine
+        ch = next((c for c in self.active_table().changes if c["number"] == num), None)
+        mine = self._vid() == "mine" and (ch or {}).get("owner", {}).get("username") == (
+            self._my_username() or "\0"
+        )
+        opts = [
+            (f"{group:<9}{WATCH_KINDS[k]}", k)
+            for group, kinds in WATCH_MENU
+            for k in kinds
+            if k != "auto" or mine
+        ]
         self.push_screen(
             PickScreen(f"Notify me when #{num} …", opts),
             lambda k: self._watch_params(num, k) if k else None,
@@ -3519,6 +3551,9 @@ class GmineApp(App):
                 lambda p: self._arm(num, kind, p, subject) if p else None,
             )
             return
+        if kind == "auto":
+            self._arm_auto(num)
+            return
         self._arm(num, kind, "", subject)
 
     def _watch_hint(self, num: int, kind: str) -> str:
@@ -3550,6 +3585,336 @@ class GmineApp(App):
             self.notify(f"⏰ watching #{num}: {watch_label(w)}")
         self._clear_sel()
         self._reapply_current()
+
+    # ── 🚀 submit when submittable ──────────────────────────────────────────────
+    # An auto-submit is a watch that acts. Its gates are read from the reload (see
+    # changes.submit_blockers), so keeping one armed costs nothing; firing costs what
+    # pressing [s] would, plus one vote POST per backpick it carries the review onto.
+
+    def _ex_of(self, num: int) -> dict:
+        """`num`'s extras, from Mine when it is there (that is where a 🚀 lives)."""
+        for vid in ("mine", *self._unres):
+            if num in self._unres.get(vid, {}):
+                return self._unres[vid][num]
+        return {}
+
+    def _auto_pool(self) -> list[dict]:
+        return list({**self._bynum(), **self._landed}.values())
+
+    def _arm_auto(self, num: int) -> None:
+        """N → submit when submittable: arm it, and say what it is still waiting for.
+        If nothing is in the way already, ask — arming something that is ready this
+        minute almost always means "submit it", but the window is the safer default."""
+        if num in auto_nums():
+            self.notify(f"🚀 already armed on #{num}", severity="warning")
+            return
+        why = self._auto_blockers(num, self._bynum())
+        if why:
+            self._do_arm_auto(num)
+            more = f" (+{len(why) - 1} more, see n)" if len(why) > 1 else ""
+            self.notify(f"🚀 #{num} goes in once it is ready — waiting: {why[0]}{more}")
+            return
+
+        def answer(a: str | None) -> None:
+            if a in ("now", "arm"):
+                self._do_arm_auto(num)
+            if a == "now":
+                self._fire_auto([num])
+
+        self.push_screen(
+            ChoiceScreen(
+                f"#{num} is submittable right now.\nSubmit it (and its parents) now, or arm 🚀 "
+                "to submit it after a second look on the next reload?",
+                [("now", "Submit now"), ("arm", "Arm 🚀"), ("cancel", "Cancel")],
+            ),
+            answer,
+        )
+
+    def _do_arm_auto(self, num: int) -> None:
+        bynum = self._bynum()
+        ch = bynum.get(num) or {}
+        picks = self._arm_picks(num, bynum)
+        extra = {"ps": self._chain_ps(num, bynum), "picks": picks}
+        arm_watch(num, "auto", "", ch.get("subject", ""), extra)
+        AUTO_WAITING[num] = self._auto_blockers(num, bynum)
+        if picks:
+            self.notify(
+                f"🚀 also armed on {len(picks)} backpick(s): {' '.join(f'#{p}' for p in picks)}"
+            )
+        self._clear_sel()
+        self._reapply_current()
+
+    def _arm_picks(self, num: int, bynum: dict) -> list[int]:
+        """Arm 🚀 on your open backpicks of every change `num`'s submit lands, and return
+        them. Only at arm time: a pick pushed later was never seen when you said yes, so
+        it is left to the backpick offer. None with `backport_autovote = false`."""
+        if not BACKPORT_AUTOVOTE:
+            return []
+        me, pool, armed = self._my_username(), self._auto_pool(), []
+        for m in self.submit_chain(num):
+            for p in picks_of(bynum.get(m) or {}, pool, me):
+                extra = {"ps": self._chain_ps(p["number"], bynum)}
+                arm_watch(p["number"], "auto", str(m), p.get("subject", ""), extra)
+                armed.append(p["number"])
+        return armed
+
+    def _chain_ps(self, num: int, bynum: dict) -> dict[str, int | None]:
+        """The current patchset of every change `num`'s submit lands, as a 🚀 watch
+        records it: a new one on any of them is checked for who uploaded it."""
+        return {str(m): _cur_ps(bynum.get(m) or {}) for m in self.submit_chain(num)}
+
+    def _orig_merged(self, w: dict, bynum: dict) -> bool:
+        """Whether a pick watch's original is in. Remembered on the watch once seen: a
+        merged original leaves the open tabs, and Merged/Closed may not be loaded."""
+        if w.get("orig_merged"):
+            return True
+        try:
+            orig = int(w.get("param") or 0)
+        except ValueError:
+            return False
+        st = ((bynum.get(orig) or self._landed.get(orig) or {}).get("status")) or (
+            self._closed_last.get(orig) or {}
+        ).get("status")
+        if st == "MERGED":
+            w["orig_merged"] = True
+            save_watches()
+            return True
+        return False
+
+    def _auto_blockers(self, num: int, bynum: dict) -> list[str]:
+        """Everything still in the way of `num` going in unattended, for the tip and
+        each open ancestor its submit takes along. [] = every gate passes."""
+        if num not in bynum:
+            return [f"#{num} is not loaded"]
+        me, chain, why = self._my_username(), self.submit_chain(num), []
+        for m in chain:
+            probed = (self._reply_probe.get(m) or (None,))[0]
+            why += submit_blockers(bynum[m], self._ex_of(m), me, self._locked_branches, probed)
+            pw = next((w for w in auto_watches() if w["num"] == m and w.get("param")), None)
+            if pw and not self._orig_merged(pw, bynum):
+                why.append(f"#{m} waits for its original #{pw['param']} to merge")
+        base = bynum[chain[-1]]
+        for d in base.get("dependsOn") or ():
+            if d.get("number") not in bynum and d.get("number") in (base.get("_open_deps") or ()):
+                why.append(f"open parent #{d['number']} is not loaded")
+        if effective_gate(bynum[num]) in ("pending", "run"):
+            why.append("a gated submit is already in flight")
+        return why
+
+    def _auto_sig(self, num: int, bynum: dict) -> str:
+        """What must not move between the two looks of the gate-12 window."""
+        return " ".join(
+            f"{m}:{_cur_ps(bynum[m])}:{bynum[m].get('lastUpdated', '')}"
+            for m in self.submit_chain(num)
+        )
+
+    def _run_auto_submits(self, collected: dict) -> None:
+        """After every FULL reload: walk the armed 🚀, carry votes a new patchset lost,
+        and fire those whose gates passed on this reload and the one before with nothing
+        moving in between. The first passing reload announces it instead (yellow 🚀 and
+        a critical banner) — that interval is the window to press N and call it off."""
+        expected = {vid for vid, *_ in VIEWS if vid not in LAZY}
+        if not auto_watches() or not expected.issubset(collected):
+            return
+        me, bynum = self._my_username(), self._bynum()
+        revote: list[tuple[int, dict, str, int]] = []
+        ready: list[int] = []
+        for w in list(auto_watches()):
+            num = w["num"]
+            ch = bynum.get(num)
+            closed = (self._closed_last.get(num) or {}).get("status")
+            if closed in ("MERGED", "ABANDONED") or (ch or {}).get("status") in (
+                "MERGED",
+                "ABANDONED",
+            ):
+                disarm_auto([num])  # landed some other way, or gone
+                continue
+            if w.get("param"):
+                orig = int(w["param"])
+                if (self._closed_last.get(orig) or {}).get("status") == "ABANDONED":
+                    disarm_auto([num])
+                    self._auto_event(num, f"🚀 #{num} disarmed: its original #{orig} was abandoned")
+                    continue
+            if ch is None:
+                AUTO_WAITING[num] = [f"#{num} is not loaded"]
+                continue
+            if foreign := self._foreign_patchset(w, bynum, me):
+                disarm_auto([num])
+                self._auto_event(num, f"🚀 #{num} disarmed: {foreign}")
+                continue
+            if rework := self._unreviewed_rework(num, bynum, me):
+                disarm_auto([num])
+                self._auto_event(num, f"🚀 #{num} disarmed: {rework}")
+                continue
+            for m in self.submit_chain(num):
+                mc = bynum[m]
+                key = (m, _cur_ps(mc) or 0)
+                up = (mc.get("currentPatchSet", {}).get("uploader") or {}).get("username")
+                if (
+                    key in self._revoted
+                    or (mc.get("owner") or {}).get("username") != me
+                    or up != me
+                ):
+                    continue
+                if due := revotes_due(mc, me):
+                    self._revoted.add(key)
+                    revote.append((m, due, mc.get("currentPatchSet", {}).get("kind", ""), key[1]))
+            why = self._auto_blockers(num, bynum)
+            if why:
+                AUTO_WAITING[num] = why
+                AUTO_PRIMED.pop(num, None)
+                continue
+            AUTO_WAITING.pop(num, None)
+            sig = self._auto_sig(num, bynum)
+            if AUTO_PRIMED.get(num) == sig:
+                ready.append(num)
+            else:
+                AUTO_PRIMED[num] = sig
+                self._auto_event(
+                    num,
+                    f"🚀 #{num} goes in on the next reload",
+                    f"{ch.get('subject', '')}\nN on the change calls it off",
+                )
+        if revote:
+            self._auto_revote(revote)
+        if ready:
+            self._fire_auto(self._submit_targets(ready))
+        self._alerts_dirty = True  # repaint the 🚀 markers (_tick, on the UI thread)
+
+    def _foreign_patchset(self, w: dict, bynum: dict, me: str | None) -> str:
+        """Bring the patchsets `w` recorded up to date. Your own (or your babysitter's)
+        new patchset on any chain member keeps it armed; anyone else's is returned as
+        the reason to disarm, so their code never rides along on your earlier votes."""
+        seen, moved = w.get("ps") or {}, False
+        for m in self.submit_chain(w["num"]):
+            ps = _cur_ps(bynum[m])
+            if seen.get(str(m)) == ps:
+                continue
+            up = (bynum[m].get("currentPatchSet", {}).get("uploader") or {}).get("username")
+            if up != me:
+                return f"PS{ps} of #{m} was uploaded by {up or 'someone else'}"
+            seen[str(m)], moved = ps, True
+        if moved:
+            w["ps"] = seen
+            AUTO_PRIMED.pop(w["num"], None)
+            save_watches()
+        return ""
+
+    def _unreviewed_rework(self, num: int, bynum: dict, me: str | None) -> str:
+        """A chain member whose new code-changing patchset lost the review the 🚀 would
+        re-cast, returned as the reason to disarm. Re-casting it would be you approving
+        your own unreviewed code, so that only happens with `revote_rework = true`."""
+        if REVOTE_REWORK:
+            return ""
+        for m in self.submit_chain(num):
+            mc = bynum[m]
+            kind = mc.get("currentPatchSet", {}).get("kind", "")
+            if kind in QUIET_PS_KINDS or (m, _cur_ps(mc) or 0) in self._revoted:
+                continue
+            if revotes_due(mc, me):
+                return f"PS{_cur_ps(mc)} of #{m} is a {kind or 'new'} patchset that lost its review"
+        return ""
+
+    def _auto_event(self, num: int, title: str, body: str = "") -> None:
+        """A 🚀 milestone: loud on purpose — it merges, or is about to, unattended."""
+        log_event("auto", title, body, num=num, prio=True)
+        desktop_notify(title, body, "critical", num)
+
+    @work
+    async def _auto_revote(self, items: list[tuple[int, dict, str, int]]) -> None:
+        """Re-cast the carried-review votes a new patchset of yours dropped. A REWORK
+        only gets here with `revote_rework = true`: the votes were given for code that
+        has since changed, so it still goes in, but only after a critical warning and the
+        usual window."""
+        for n, labels, kind, ps in items:
+            text = " ".join(f"{k}{v:+d}" for k, v in labels.items())
+            if FAKE:
+                self.notify(f"(fake) 🚀 #{n}: {text}")
+                continue
+            try:
+                await (await gerrit()).review(n, {"labels": labels})
+            except Exception as e:
+                self._auto_event(n, f"🚀 #{n}: re-vote {text} failed", str(e))
+                continue
+            self.paint_local_votes([n], labels)
+            if kind in QUIET_PS_KINDS:
+                log_event("auto", f"🚀 #{n}: carried {text} onto PS{ps}", num=n)
+            else:
+                self._auto_event(
+                    n,
+                    f"🚀 #{n}: re-voted {text} on a {kind or 'new'} PS{ps}",
+                    "the code changed since those votes — it goes in after the window unless "
+                    "you press N",
+                )
+
+    @work
+    async def _fire_auto(self, nums: list[int]) -> None:
+        """Submit (or post `gated-submit:` on) each 🚀 whose window passed, then carry the
+        review onto the backpicks of everything it lands: Code-Review +2 and owner +1,
+        the same votes the backpick offer casts — only onto the picks armed along with
+        the 🚀. The picks keep their own 🚀, which waits for the original to merge."""
+        me, bynum, pool = self._my_username(), self._bynum(), self._auto_pool()
+        landed, direct, gated_ok, marked = [], [], [], []
+        for num in nums:
+            chain = self.submit_chain(num)
+            gated = any(self._ex_of(m).get("needs_mcv") for m in chain)
+            armed = {p for w in auto_watches() if w["num"] in chain for p in w.get("picks") or ()}
+            # pick number -> (pick, the chain member it was picked from)
+            picks = {
+                p["number"]: (p, m)
+                for m in chain
+                for p in picks_of(bynum.get(m) or {}, pool, me)
+                if BACKPORT_AUTOVOTE and p["number"] in armed
+            }
+            disarm_auto(chain)  # every 🚀 on the chain is answered by this one submit
+            if FAKE:
+                self.notify(
+                    f"(fake) 🚀 {'gated ' if gated else ''}submit #{num}, {len(picks)} pick(s)"
+                )
+                continue
+            self.begin_action(chain)
+            marked += chain
+            try:
+                if gated:
+                    await (await gerrit()).review(num, {"message": GATED_SUBMIT_COMMENT})
+                else:
+                    await (await gerrit()).submit(num)
+            except Exception as e:
+                self._auto_event(num, f"🚀 #{num} auto-submit failed", str(e))
+                continue
+            what = f"posted '{GATED_SUBMIT_COMMENT}'" if gated else "submitted"
+            parents = f" (+{len(chain) - 1} parent(s))" if len(chain) > 1 else ""
+            self._auto_event(
+                num, f"🚀 #{num} {what}{parents}", bynum.get(num, {}).get("subject", "")
+            )
+            landed += chain
+            if gated:
+                gated_ok.append(num)
+            else:
+                direct += chain
+            for pn, (p, orig) in picks.items():
+                extra = {"ps": self._chain_ps(pn, bynum)}
+                arm_watch(pn, "auto", str(orig), p.get("subject", ""), extra)
+                pw = next((w for w in auto_watches() if w["num"] == pn), None)
+                if pw is not None and not gated:
+                    pw["orig_merged"] = True  # a direct submit is in the moment it returns
+                self._bp_declined.add(pn)  # the offer would ask for what is being cast here
+                if my_label_vote(p, me, "Code-Review") >= 2:
+                    continue
+                try:
+                    await (await gerrit()).review(pn, {"labels": dict(BACKPORT_VOTE_LABELS)})
+                    self.paint_local_votes([pn], dict(BACKPORT_VOTE_LABELS))
+                except Exception as e:
+                    self._auto_event(pn, f"🚀 #{pn}: carrying the review failed", str(e))
+            save_watches()
+        if FAKE:
+            return
+        self.paint_local_merged(direct)
+        self.paint_local_gated(gated_ok)
+        if marked:
+            self.refresh_changes(marked)
+        if landed:
+            self.offer_jira_close(landed)  # sits there until you are back; Cancel is focused
 
     def action_event_log(self) -> None:
         """n — watches and events in one list; Enter jumps to the change it names."""

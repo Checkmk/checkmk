@@ -283,6 +283,12 @@ age_red_days = 7
 # would touch, and a declined offer is not raised again in that session.
 # backport_autovote = true
 
+# An armed 🚀 re-casts Code-Review+2 + owner_label+1 that a new patchset of yours
+# lost when it changes no code (a trivial rebase). A patchset that changes code
+# (REWORK) disarms the 🚀 instead, unless this is true: then the review is re-cast
+# onto code nobody has looked at, with a critical warning.
+# revote_rework = false
+
 # Medium-Chain-Verified (MCV) vote integration (Checkmk-specific). mcv_column =
 # false hides the MCV vote column and its row in the [v]ote dialog for plain
 # Gerrit instances. mcv_label is the votable label (range -1..+2).
@@ -543,6 +549,9 @@ MCV_LABEL = str(CFG.get("mcv_label", "Medium-Chain-Verified"))
 # pending_backport_votes). Never votes unasked — it only ever raises the question.
 BACKPORT_AUTOVOTE = bool(CFG.get("backport_autovote", True))
 BACKPORT_VOTE_LABELS = {"Code-Review": 2, OWNER_LABEL: 1}
+# Let an armed 🚀 re-cast the review a code-changing (REWORK) patchset of yours lost.
+# Off, such a patchset disarms the 🚀 instead: nobody has reviewed the new code.
+REVOTE_REWORK = bool(CFG.get("revote_rework", False))
 MCV_COLUMN = bool(CFG.get("mcv_column", True))
 AI_LABEL = str(CFG.get("ai_label", "AI-Review"))
 

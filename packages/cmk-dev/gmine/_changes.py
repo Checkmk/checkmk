@@ -20,6 +20,7 @@ from cwz.gerrit_utils.remote import ssh_query
 from cwz.gmine.absences import _UMLAUT, absence_mark
 from cwz.gmine.config import (
     _LABEL_ABBR,
+    BACKPORT_VOTE_LABELS,
     CI_BOT,
     FAKE,
     GATED_JOB_MATCH,
@@ -356,11 +357,20 @@ async def owner_candidates(num: int, ps: int | None, files: list) -> dict:
 # tokens only ever appear on that header line, so parsing it (and not the body) keeps a
 # reviewer who *writes* "Code-Review+2" in prose from being counted as a voter.
 _PS_HEADER = re.compile(r"^Patch Set (\d+):([^\n]*)")
-_CR_TOKEN = re.compile(r"(?:^|\s)(-?)Code-Review(?:([+-]\d+))?(?=\s|$)")
+
+
+@functools.cache
+def _label_token(label: str) -> re.Pattern:
+    """`Code-Review+2` / `-Code-Review` (a removal) in a change message header."""
+    return re.compile(rf"(?:^|\s)(-?){re.escape(label)}(?:([+-]\d+))?(?=\s|$)")
 
 
 def stale_cr_votes(change: dict) -> dict[str, tuple[int, int]]:
-    """Latest Code-Review vote per reviewer from *older* patchsets: {key: (value, ps)}.
+    return stale_votes(change, "Code-Review")
+
+
+def stale_votes(change: dict, label: str) -> dict[str, tuple[int, int]]:
+    """Latest `label` vote per reviewer from *older* patchsets: {key: (value, ps)}.
 
     Gerrit clears CR votes when a new patchset lands, so a +2 given before a
     typo-fix or comment-addressing revision disappears from
@@ -398,7 +408,7 @@ def stale_cr_votes(change: dict) -> dict[str, tuple[int, int]]:
         psn = int(m.group(1))
         if cur is not None and psn >= cur:  # current-patchset votes are in `approvals`
             continue
-        tok = _CR_TOKEN.search(m.group(2))
+        tok = _label_token(label).search(m.group(2))
         if not tok:
             continue
         val = 0 if tok.group(1) else int(tok.group(2) or 0)
@@ -1271,6 +1281,115 @@ def pending_backport_votes(pool: list[dict], me: str | None) -> list[tuple[dict,
         if orig is not None and original_is_done(orig, bynum):
             out.append((ch, orig))
     return out
+
+
+# ── 🚀 submit when submittable ───────────────────────────────────────────────
+# Everything an auto-submit decides on is read from the rows and extras a reload
+# already carries, so an armed 🚀 costs no request until it fires.
+
+# Patchset kinds that change no code. Any other kind (REWORK) disarms the 🚀 instead
+# of getting a re-vote, unless revote_rework is set: nobody has reviewed that code.
+QUIET_PS_KINDS = frozenset(
+    {
+        "TRIVIAL_REBASE",
+        "TRIVIAL_REBASE_WITH_MESSAGE_UPDATE",
+        "MERGE_FIRST_PARENT_UPDATE",
+        "NO_CODE_CHANGE",
+        "NO_CHANGE",
+    }
+)
+
+
+def picks_of(ch: dict, pool: Iterable[dict], me: str | None) -> list[dict]:
+    """Your open cherry-picks of `ch`: same Change-Id on a lower branch. Change-Id only,
+    for the reason pending_backport_votes gives — a 🚀 votes and merges on this."""
+    cid, rank = ch.get("id"), branch_rank(ch.get("branch") or "")
+    if not cid or not me:
+        return []
+    return [
+        c
+        for c in pool
+        if c.get("id") == cid
+        and c.get("number") != ch.get("number")
+        and c.get("status") in (None, "NEW")
+        and (c.get("owner") or {}).get("username") == me
+        and branch_rank(c.get("branch") or "") < rank
+    ]
+
+
+def revotes_due(ch: dict, me: str | None) -> dict[str, int]:
+    """The carried-review votes (BACKPORT_VOTE_LABELS) an earlier patchset had and the
+    current one lost: {label: value}. Anyone's earlier vote counts — yours re-cast on
+    the previous patchset included, which is what carries them across a series of
+    babysitter rebases. A label with a negative vote on the current patchset, or a
+    reviewer whose latest vote on an older one is negative, is left alone: casting
+    over someone's objection is not carrying a review, and Gerrit does not copy a -1
+    onto a new patchset."""
+    if not me:
+        return {}
+    due = {}
+    for label, want in BACKPORT_VOTE_LABELS.items():
+        if tally(ch, label) >= want or tally(ch, label) < 0:
+            continue
+        stale = stale_votes(ch, label).values()
+        if any(v < 0 for v, _ps in stale):
+            continue
+        if any(v >= want for v, _ps in stale):
+            due[label] = want
+    return due
+
+
+def _negative_votes(ch: dict) -> list[str]:
+    out = []
+    for a in ch.get("currentPatchSet", {}).get("approvals", []):
+        by = (a.get("by") or {}).get("username")
+        try:
+            val = int(a.get("value", 0))
+        except (TypeError, ValueError):
+            continue
+        if val < 0 and by != CI_BOT and by not in REVIEW_BOTS:
+            out.append(f"{a.get('type')} {val:+d} by {(a.get('by') or {}).get('name') or by}")
+    return out
+
+
+def submit_blockers(
+    ch: dict, ex: dict, me: str | None, locked: set[str], probed: str | None
+) -> list[str]:
+    """Why this one change is not ready to go in unattended — [] when it is.
+
+    `ex` is its extras, `probed` the `lastUpdated` stamp the reply probe classified its
+    threads at (None: never). The chain-level gates (every ancestor loaded, a pick's
+    original merged, the gate-12 second look) are the caller's: they need the pool."""
+    n = ch.get("number")
+    why: list[str] = []
+    if not me or (ch.get("owner") or {}).get("username") != me:
+        why.append(f"#{n} is not yours")
+    if ch.get("wip") or ex.get("state") == "WIP":
+        why.append(f"#{n} is WIP")
+    if not (ex.get("state") == "ready" or ex.get("needs_mcv")):
+        why.append(f"#{n} not submittable")
+    why += [f"#{n} {v}" for v in _negative_votes(ch)]
+    unres = int(ex.get("unres") or 0)
+    if unres:
+        if probed is None or probed != str(ch.get("lastUpdated", "")):
+            why.append(f"#{n} comment check pending")
+        elif left := unres - min(int(ex.get("unres_mine") or 0), unres):
+            why.append(f"#{n} {left} unresolved")  # the ones you had the last word in don't count
+    if ex.get("drafts"):
+        why.append(f"#{n} has your unpublished drafts")
+    if ex.get("conflict"):
+        why.append(f"#{n} merge conflict")
+    if branch_locked(ch, locked):
+        why.append(f"#{n} branch {ch.get('branch')} is frozen")
+    jobs = ci_jobs(ch)
+    if any(j["state"] == "run" for j in jobs.values()):
+        why.append(f"#{n} CI running")
+    elif bad := [j for j, i in jobs.items() if i["state"] == "fail"]:
+        why.append(f"#{n} CI failed ({', '.join(bad)})")
+    for d in ch.get("dependsOn") or ():
+        if d.get("isCurrentPatchSet") is False:
+            why.append(f"#{n} not on #{d.get('number')}'s current patchset")
+    return why
 
 
 def human_reviewers(change: dict, ccs: Iterable[str] = ()) -> list[dict]:

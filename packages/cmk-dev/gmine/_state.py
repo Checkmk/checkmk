@@ -12,6 +12,7 @@ import os
 import time
 import traceback
 from collections import deque
+from typing import TYPE_CHECKING
 
 from cwz.gmine.config import (
     CRASH_LOG,
@@ -27,6 +28,9 @@ from cwz.gmine.config import (
     WATCH_FILE,
 )
 from cwz.gmine.netlog import rotate_log
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 def load_triage() -> dict:
@@ -89,6 +93,7 @@ WATCH_KINDS = {
     "ci-all": "all CI jobs done",
     "wip": "leaves WIP (→ active)",
     "ready": "becomes submittable",
+    "auto": "submit when submittable 🚀",
     "merged": "merged",
     "abandoned": "abandoned",
     "ps": "new patchset",
@@ -100,7 +105,7 @@ WATCH_KINDS = {
 # arms straight away; "job"/"job-fail"/"vote" then ask for their parameter.
 WATCH_MENU = [
     ("CI", ["job", "job-fail", "ci-all"]),
-    ("State", ["wip", "ready", "merged", "abandoned"]),
+    ("State", ["wip", "ready", "auto", "merged", "abandoned"]),
     ("Activity", ["ps", "comment", "reply"]),
     ("Votes", ["vote"]),
 ]
@@ -138,6 +143,8 @@ def watch_label(w: dict) -> str:
     base = WATCH_KINDS.get(kind, kind)
     if kind in ("job", "job-fail") and param:
         base = f"{param} {'fails' if kind == 'job-fail' else 'finishes'}"
+    elif kind == "auto" and param:
+        base = f"submit when submittable 🚀 (pick of #{param})"
     elif kind == "vote" and param:
         label, _, sign = param.partition(":")
         how = {"any": "vote lands", "pos": "+2 lands", "neg": "goes negative"}.get(sign, sign)
@@ -149,23 +156,68 @@ def watched(num: int) -> list[dict]:
     return [w for w in WATCHES if w.get("num") == num]
 
 
-def arm_watch(num: int, kind: str, param: str = "", subject: str = "") -> bool:
-    """Arm one watch. Returns False if this exact watch was already armed."""
+def arm_watch(
+    num: int, kind: str, param: str = "", subject: str = "", extra: dict | None = None
+) -> bool:
+    """Arm one watch. Returns False if this exact watch was already armed — for 🚀,
+    any 🚀 on the change: one auto-submit per change, whoever armed it."""
     if any(
-        w["num"] == num and w["kind"] == kind and (w.get("param") or "") == param for w in WATCHES
+        w["num"] == num
+        and w["kind"] == kind
+        and (kind == "auto" or (w.get("param") or "") == param)
+        for w in WATCHES
     ):
         return False
     WATCHES.append(
-        {"num": num, "kind": kind, "param": param, "subject": subject, "at": time.time()}
+        {
+            "num": num,
+            "kind": kind,
+            "param": param,
+            "subject": subject,
+            "at": time.time(),
+            **(extra or {}),
+        }
     )
     save_watches()
     return True
+
+
+# 🚀 auto-submit watches are not edge-triggered like the rest (watch_fires never fires
+# one): the app checks their gates on every full reload and acts. The two dicts below
+# are its working state, mutated in place so every module sees the same object.
+# AUTO_PRIMED: num -> signature of the reload whose gates all passed — it fires on the
+# next one if nothing moved (the gate-12 window). AUTO_WAITING: num -> why not yet.
+AUTO_PRIMED: dict[int, str] = {}
+AUTO_WAITING: dict[int, list[str]] = {}
+
+
+def auto_watches() -> list[dict]:
+    return [w for w in WATCHES if w.get("kind") == "auto"]
+
+
+def auto_nums() -> set[int]:
+    return {w["num"] for w in WATCHES if w.get("kind") == "auto"}
+
+
+def disarm_auto(nums: Iterable[int]) -> None:
+    """Drop the 🚀 on each of `nums` (fired, failed, or landed by another's submit),
+    leaving any ⏰ on them armed."""
+    drop = set(nums)
+    before = len(WATCHES)
+    WATCHES[:] = [w for w in WATCHES if not (w.get("kind") == "auto" and w["num"] in drop)]
+    for n in drop:
+        AUTO_PRIMED.pop(n, None)
+        AUTO_WAITING.pop(n, None)
+    if len(WATCHES) != before:
+        save_watches()
 
 
 def disarm_watches(num: int) -> int:
     """Drop every watch on a change (what a second N on a watched row does)."""
     before = len(WATCHES)
     WATCHES[:] = [w for w in WATCHES if w.get("num") != num]
+    AUTO_PRIMED.pop(num, None)
+    AUTO_WAITING.pop(num, None)
     if len(WATCHES) != before:
         save_watches()
     return before - len(WATCHES)

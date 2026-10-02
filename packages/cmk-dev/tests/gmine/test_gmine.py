@@ -9519,3 +9519,442 @@ def test_a_link_to_an_unloaded_change_searches_and_clears_the_spinner():
         assert not isinstance(app.screen, gm.LoadingScreen)
 
     run(body)
+
+
+# ── 🚀 submit when submittable ───────────────────────────────────────────────────────
+_ME = "benjamin.knapp"
+
+
+def _auto_change(num, branch="master", cid=None, parent=None, ps=1, **kw):
+    ch = {
+        "number": num,
+        "branch": branch,
+        "id": cid or f"I{num}",
+        "status": "NEW",
+        "subject": f"change {num}",
+        "owner": {"username": _ME},
+        "lastUpdated": 1000 + ps,
+        "currentPatchSet": {
+            "number": ps,
+            "kind": "REWORK",
+            "uploader": {"username": _ME},
+            "approvals": [],
+        },
+        "comments": [],
+    }
+    if parent is not None:
+        ch["dependsOn"] = [{"number": parent, "isCurrentPatchSet": True}]
+    ch.update(kw)
+    return ch
+
+
+_READY = {"state": "ready", "unres": 0, "unres_mine": 0, "needs_mcv": False}
+
+
+def test_submit_blockers_pass_a_ready_change_and_name_each_gate():
+    ch, locked = _auto_change(1), set()
+    assert gm.submit_blockers(ch, dict(_READY), _ME, locked, None) == []
+    cases = [
+        ({}, {"owner": {"username": "someone.else"}}, "not yours"),
+        ({"state": "WIP"}, {}, "WIP"),
+        ({"state": ""}, {}, "not submittable"),
+        ({"drafts": True}, {}, "drafts"),
+        ({"conflict": True}, {}, "merge conflict"),
+        ({}, {"dependsOn": [{"number": 9, "isCurrentPatchSet": False}]}, "#9's current"),
+    ]
+    for ex_kw, ch_kw, want in cases:
+        why = gm.submit_blockers({**ch, **ch_kw}, {**_READY, **ex_kw}, _ME, locked, None)
+        assert any(want in w for w in why), (want, why)
+    assert gm.submit_blockers(ch, dict(_READY), _ME, {"master"}, None)  # frozen branch
+    # only Medium-Chain-Verified left: that is the gated-submit path, not a blocker
+    assert (
+        gm.submit_blockers(ch, {**_READY, "state": "", "needs_mcv": True}, _ME, locked, None) == []
+    )
+
+
+def test_submit_blockers_stop_at_any_negative_human_vote_but_not_a_bot_s():
+    def vote(user, label="Code-Review", val=-1):
+        return {"type": label, "value": str(val), "by": {"username": user, "name": user}}
+
+    ch = _auto_change(1)
+    ch["currentPatchSet"]["approvals"] = [vote("frans.fuerst")]
+    assert any(
+        "-1 by frans.fuerst" in w for w in gm.submit_blockers(ch, dict(_READY), _ME, set(), None)
+    )
+    ch["currentPatchSet"]["approvals"] = [vote("reviewmk", "AI-Review")]
+    assert gm.submit_blockers(ch, dict(_READY), _ME, set(), None) == []
+
+
+def test_submit_blockers_let_threads_you_had_the_last_word_in_through_once_probed():
+    ch = _auto_change(1)
+    stamp = str(ch["lastUpdated"])
+    ex = {**_READY, "unres": 2, "unres_mine": 2}
+    assert gm.submit_blockers(ch, ex, _ME, set(), stamp) == []
+    # an older probe may predate a reply that made one of them someone else's again
+    assert any("pending" in w for w in gm.submit_blockers(ch, ex, _ME, set(), "999"))
+    assert any("pending" in w for w in gm.submit_blockers(ch, ex, _ME, set(), None))
+    why = gm.submit_blockers(ch, {**ex, "unres_mine": 1}, _ME, set(), stamp)
+    assert any("1 unresolved" in w for w in why), why
+
+
+def _msg(ps, text, user="max.hoehl"):
+    return {"message": f"Patch Set {ps}: {text}", "reviewer": {"username": user, "name": user}}
+
+
+def test_revotes_due_carries_what_an_earlier_patchset_had():
+    ch = _auto_change(1, ps=2)
+    ch["comments"] = [_msg(1, f"Code-Review+2 {gm.OWNER_LABEL}+1")]
+    assert gm.revotes_due(ch, _ME) == {"Code-Review": 2, gm.OWNER_LABEL: 1}
+    # what the current patchset already has is not re-cast
+    ch["currentPatchSet"]["approvals"] = [
+        {"type": "Code-Review", "value": "2", "by": {"username": "max.hoehl"}}
+    ]
+    assert gm.revotes_due(ch, _ME) == {gm.OWNER_LABEL: 1}
+    # nor over an objection on the current patchset
+    ch["currentPatchSet"]["approvals"] = [
+        {"type": "Code-Review", "value": "-1", "by": {"username": "frans.fuerst"}}
+    ]
+    assert "Code-Review" not in gm.revotes_due(ch, _ME)
+    # a vote taken back later does not come back
+    ch = _auto_change(1, ps=3)
+    ch["comments"] = [_msg(1, "Code-Review+2"), _msg(2, "-Code-Review")]
+    assert gm.revotes_due(ch, _ME) == {}
+
+
+def test_revotes_due_does_not_vote_over_an_objection_on_an_older_patchset():
+    ch = _auto_change(1, ps=3)
+    ch["comments"] = [_msg(1, "Code-Review+2"), _msg(2, "Code-Review-1", "frans.fuerst")]
+    assert gm.revotes_due(ch, _ME) == {}
+    # once the objector moved on, the carried +2 is due again
+    ch["comments"].append(_msg(2, "Code-Review+1", "frans.fuerst"))
+    assert gm.revotes_due(ch, _ME) == {"Code-Review": 2}
+
+
+def test_picks_of_pairs_by_change_id_on_lower_branches_only():
+    orig = _auto_change(1, cid="Ia")
+    pick = _auto_change(2, branch="2.5.0", cid="Ia")
+    other = _auto_change(3, branch="2.4.0", cid="Ia", owner={"username": "someone.else"})
+    merged = _auto_change(4, branch="2.4.0", cid="Ia", status="MERGED")
+    unrelated = _auto_change(5, branch="2.5.0", cid="Ib")
+    pool = [orig, pick, other, merged, unrelated]
+    assert [p["number"] for p in gm.picks_of(orig, pool, _ME)] == [2]
+    assert gm.picks_of(pick, pool, _ME) == []  # master is not a pick of 2.5.0
+
+
+def test_one_auto_submit_per_change_whoever_armed_it():
+    _watch_state()
+    try:
+        assert gm.arm_watch(1, "auto", "", "s", {"ps": 1})
+        assert not gm.arm_watch(1, "auto", "7", "s", {"ps": 1})
+        assert gm.arm_watch(1, "ready", "", "s")  # a ⏰ beside it is fine
+        gm.disarm_auto([1])
+        assert [w["kind"] for w in gm.WATCHES] == ["ready"]
+    finally:
+        _watch_state()
+
+
+def _auto_app(app, monkeypatch, rows, ex=None):
+    """Point the app at `rows` on Mine, live (not sample) mode, with every outward
+    effect captured: Gerrit POSTs, banners, the refresh and the Jira ask."""
+    monkeypatch.setattr(gm, "FAKE", False)
+    app._my_username = lambda: _ME
+    app._model = {vid: [] for vid, *_ in gm.VIEWS}
+    app._model["mine"] = rows
+    app._unres["mine"] = {c["number"]: dict((ex or {}).get(c["number"], _READY)) for c in rows}
+    app._locked_branches = set()
+    app._closed_last = {}
+    posts, banners = [], []
+    _fake_gerrit(monkeypatch, post=lambda path, body=None: posts.append((path, body)) or {})
+    monkeypatch.setattr(gm, "desktop_notify", lambda *a, **k: banners.append(a))
+    app.refresh_changes = lambda nums: None
+    app.offer_jira_close = lambda nums, forced=False: None
+    return posts, banners
+
+
+def _collected(app):
+    return {vid: app._model.get(vid, []) for vid, *_ in gm.VIEWS}
+
+
+def test_auto_submit_announces_then_submits_the_tip_and_carries_the_review_to_the_pick(
+    monkeypatch,
+):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        _watch_state()
+        try:
+            base, tip = _auto_change(800), _auto_change(801, parent=800)
+            pick = _auto_change(901, branch="2.5.0", cid="I801")
+            posts, banners = _auto_app(app, monkeypatch, [tip, base, pick])
+            app._do_arm_auto(801)
+            assert {w["num"]: w["param"] for w in gm.auto_watches()} == {801: "", 901: "801"}
+
+            app._run_auto_submits(_collected(app))  # first look: announce, don't fire
+            await app.workers.wait_for_complete()
+            assert posts == [] and 801 in gm.AUTO_PRIMED
+            assert any("next reload" in b[0] for b in banners), banners
+            assert any("original #801" in w for w in gm.AUTO_WAITING[901])
+
+            app._run_auto_submits(_collected(app))  # second look, nothing moved: fire
+            await app.workers.wait_for_complete()
+            assert ("changes/801/submit", {}) in posts, posts
+            assert (
+                "changes/901/revisions/current/review",
+                {"labels": {"Code-Review": 2, gm.OWNER_LABEL: 1}},
+            ) in posts, posts
+            assert not any("800" in p for p, _ in posts)  # the parent rides on the tip
+            # the chain's 🚀 are answered; the pick's waits, with its original now in
+            assert {w["num"]: w.get("orig_merged") for w in gm.auto_watches()} == {901: True}
+            assert 901 in app._bp_declined  # and the backpick offer won't ask again
+        finally:
+            _watch_state()
+
+    run(body)
+
+
+def test_auto_submit_carries_the_review_only_to_picks_armed_with_it(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        _watch_state()
+        try:
+            tip = _auto_change(801)
+            pick = _auto_change(901, branch="2.5.0", cid="I801")
+            rows = [tip, pick]
+            posts, _ = _auto_app(app, monkeypatch, rows)
+            app._do_arm_auto(801)
+            later = _auto_change(902, branch="2.4.0", cid="I801")
+            rows.append(later)
+            app._unres["mine"][902] = dict(_READY)
+            app._run_auto_submits(_collected(app))
+            app._run_auto_submits(_collected(app))
+            await app.workers.wait_for_complete()
+            assert ("changes/801/submit", {}) in posts, posts
+            assert not any("902" in path for path, _ in posts), posts
+            assert 902 not in gm.auto_nums()
+        finally:
+            _watch_state()
+
+    run(body)
+
+
+def test_auto_submit_leaves_picks_alone_without_backport_autovote(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        _watch_state()
+        try:
+            tip = _auto_change(801)
+            pick = _auto_change(901, branch="2.5.0", cid="I801")
+            posts, _ = _auto_app(app, monkeypatch, [tip, pick])
+            monkeypatch.setattr(gm, "BACKPORT_AUTOVOTE", False)
+            app._do_arm_auto(801)
+            assert gm.auto_nums() == {801}
+            app._run_auto_submits(_collected(app))
+            app._run_auto_submits(_collected(app))
+            await app.workers.wait_for_complete()
+            assert posts == [("changes/801/submit", {})], posts
+        finally:
+            _watch_state()
+
+    run(body)
+
+
+def test_auto_submit_posts_the_gated_submit_when_only_mcv_is_left(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        _watch_state()
+        try:
+            tip = _auto_change(801)
+            ex = {801: {**_READY, "state": "", "needs_mcv": True}}
+            posts, _ = _auto_app(app, monkeypatch, [tip], ex)
+            app._do_arm_auto(801)
+            app._run_auto_submits(_collected(app))
+            app._run_auto_submits(_collected(app))
+            await app.workers.wait_for_complete()
+            assert posts == [
+                ("changes/801/revisions/current/review", {"message": gm.GATED_SUBMIT_COMMENT})
+            ]
+        finally:
+            _watch_state()
+
+    run(body)
+
+
+def test_auto_submit_restarts_its_window_when_something_moves(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        _watch_state()
+        try:
+            tip = _auto_change(801)
+            posts, _ = _auto_app(app, monkeypatch, [tip])
+            app._do_arm_auto(801)
+            app._run_auto_submits(_collected(app))
+            tip["lastUpdated"] += 1  # e.g. a comment landed in the window
+            app._run_auto_submits(_collected(app))
+            await app.workers.wait_for_complete()
+            assert posts == [] and 801 in gm.AUTO_PRIMED
+            app._unres["mine"][801]["conflict"] = True  # a gate fails: back to waiting
+            app._run_auto_submits(_collected(app))
+            assert 801 not in gm.AUTO_PRIMED and gm.AUTO_WAITING[801]
+        finally:
+            _watch_state()
+
+    run(body)
+
+
+def test_auto_submit_disarms_on_someone_else_s_patchset_and_keeps_yours(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        _watch_state()
+        try:
+            tip = _auto_change(801, ps=1)
+            posts, banners = _auto_app(app, monkeypatch, [tip])
+            app._do_arm_auto(801)
+            # your own (or your babysitter's) new patchset: still armed, re-votes carried
+            tip["currentPatchSet"] = {
+                **tip["currentPatchSet"],
+                "number": 2,
+                "kind": "TRIVIAL_REBASE",
+            }
+            tip["comments"] = [_msg(1, f"Code-Review+2 {gm.OWNER_LABEL}+1")]
+            app._unres["mine"][801]["state"] = ""  # the new patchset lost its votes
+            app._run_auto_submits(_collected(app))
+            await app.workers.wait_for_complete()
+            assert [w["ps"] for w in gm.auto_watches()] == [{"801": 2}]
+            assert posts == [
+                (
+                    "changes/801/revisions/current/review",
+                    {"labels": {"Code-Review": 2, gm.OWNER_LABEL: 1}},
+                )
+            ]
+            app._run_auto_submits(_collected(app))  # once per patchset, not per reload
+            await app.workers.wait_for_complete()
+            assert len(posts) == 1
+            # someone else's patchset: disarmed
+            tip["currentPatchSet"] = {
+                **tip["currentPatchSet"],
+                "number": 3,
+                "uploader": {"username": "frans.fuerst"},
+            }
+            app._run_auto_submits(_collected(app))
+            assert gm.auto_watches() == []
+            assert any("frans.fuerst" in b[0] for b in banners), banners
+        finally:
+            _watch_state()
+
+    run(body)
+
+
+def test_auto_submit_disarms_on_your_rework_that_lost_its_review(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        _watch_state()
+        try:
+            parent, tip = _auto_change(800), _auto_change(801, parent=800)
+            posts, banners = _auto_app(app, monkeypatch, [tip, parent])
+            app._do_arm_auto(801)
+            parent["currentPatchSet"] = {**parent["currentPatchSet"], "number": 2}
+            parent["comments"] = [_msg(1, f"Code-Review+2 {gm.OWNER_LABEL}+1")]
+            app._unres["mine"][800]["state"] = ""
+            app._run_auto_submits(_collected(app))
+            await app.workers.wait_for_complete()
+            assert gm.auto_watches() == [] and posts == []
+            assert any("#800" in b[0] and "REWORK" in b[0] for b in banners), banners
+        finally:
+            _watch_state()
+
+    run(body)
+
+
+def test_auto_submit_revotes_a_rework_only_when_opted_in(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        _watch_state()
+        try:
+            monkeypatch.setattr(gm, "REVOTE_REWORK", True)
+            tip = _auto_change(801)
+            posts, banners = _auto_app(app, monkeypatch, [tip])
+            app._do_arm_auto(801)
+            tip["currentPatchSet"] = {**tip["currentPatchSet"], "number": 2}
+            tip["comments"] = [_msg(1, f"Code-Review+2 {gm.OWNER_LABEL}+1")]
+            app._unres["mine"][801]["state"] = ""
+            app._run_auto_submits(_collected(app))
+            await app.workers.wait_for_complete()
+            assert [w["num"] for w in gm.auto_watches()] == [801]
+            assert posts == [
+                (
+                    "changes/801/revisions/current/review",
+                    {"labels": {"Code-Review": 2, gm.OWNER_LABEL: 1}},
+                )
+            ]
+            assert any("REWORK" in b[0] and b[2] == "critical" for b in banners), banners
+        finally:
+            _watch_state()
+
+    run(body)
+
+
+def test_auto_submit_disarms_on_someone_else_s_patchset_on_a_parent(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        _watch_state()
+        try:
+            parent, tip = _auto_change(800), _auto_change(801, parent=800)
+            posts, banners = _auto_app(app, monkeypatch, [tip, parent])
+            app._do_arm_auto(801)
+            parent["currentPatchSet"] = {
+                **parent["currentPatchSet"],
+                "number": 2,
+                "uploader": {"username": "frans.fuerst"},
+            }
+            parent["comments"] = [_msg(1, f"Code-Review+2 {gm.OWNER_LABEL}+1")]
+            app._unres["mine"][800]["state"] = ""
+            app._run_auto_submits(_collected(app))
+            await app.workers.wait_for_complete()
+            assert gm.auto_watches() == [] and posts == []
+            assert any("#800" in b[0] and "frans.fuerst" in b[0] for b in banners), banners
+        finally:
+            _watch_state()
+
+    run(body)
+
+
+def test_auto_submit_waits_for_an_open_parent_outside_the_tabs(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        _watch_state()
+        try:
+            tip = _auto_change(801, parent=800, _open_deps=[800])
+            posts, _ = _auto_app(app, monkeypatch, [tip])
+            app._do_arm_auto(801)
+            app._run_auto_submits(_collected(app))
+            app._run_auto_submits(_collected(app))
+            await app.workers.wait_for_complete()
+            assert posts == []
+            assert any("#800 is not loaded" in w for w in gm.AUTO_WAITING[801])
+        finally:
+            _watch_state()
+
+    run(body)
+
+
+def test_the_auto_submit_entry_is_only_offered_on_your_own_changes_on_mine(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        _watch_state()
+        try:
+            tbl = app.active_table()
+            assert await wait_until(pilot, lambda: app._targets())
+            num = app._targets()[0]
+            owner = next(c for c in tbl.changes if c["number"] == num)["owner"]["username"]
+            assert app._vid() == "mine"
+            for me, want in ((owner, True), ("nobody.else", False)):
+                app._my_username = lambda me=me: me
+                app.action_arm_watch()
+                assert await wait_until(pilot, lambda: isinstance(app.screen, gm.PickScreen))
+                kinds = [k for _, k in app.screen.options]
+                assert ("auto" in kinds) == want, (me, kinds)
+                app.screen.dismiss(None)
+                await pilot.pause()
+        finally:
+            _watch_state()
+
+    run(body)

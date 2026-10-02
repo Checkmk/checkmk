@@ -107,7 +107,8 @@ original. The moment gmine sees that — the targeted refresh after you submit o
 the original, or any reload — it offers to post **Code-Review +2** and **`owner_label` +1**
 on your own open picks of it, listing every change it would touch and which original it
 came from. A chain counts as a whole: gated-submitting the tip lands its parents too, so
-the picks of those parents are offered along with the tip's. It never votes unasked, it stands down while any other screen is up, and a
+the picks of those parents are offered along with the tip's. It never votes unasked (the one exception is a 🚀 original, see **Submit when
+submittable**), it stands down while any other screen is up, and a
 declined offer is not raised again in that session. `backport_autovote = false` turns the
 offer off entirely.
 
@@ -629,7 +630,7 @@ itself** — the question has been answered, so it stops being asked.
 |----------|-------|-----------|
 | CI       | job finished · job fails | which job (the change's live jobs, running ones included) or *any job* |
 | CI       | all CI jobs done | — |
-| State    | leaves WIP · becomes submittable · merged · abandoned | — |
+| State    | leaves WIP · becomes submittable · **submit when submittable 🚀** · merged · abandoned | — |
 | Activity | new patchset · any new comment · someone replies to me | — |
 | Votes    | a vote lands | which label, and *any* / *+2 or better* / *negative* |
 
@@ -642,7 +643,8 @@ change that has since merged or been abandoned is dropped rather than left waiti
 
 **Seeing it.** A change with a fired watch you have not looked at yet shows a red `▌`
 in the marker column, and its tab carries `⚑N`; a change with a watch still armed shows
-`⏰`. The footer counts what you are watching (`⏰3`). The dock badge adds fired watches to the
+`⏰` (or `🚀`, yellow while its window is open). The footer counts what you are watching
+(`🚀1 ⏰3`). In `n`, a 🚀 row says what it is waiting for. The dock badge adds fired watches to the
 attention count.
 
 **`n` — watches and events, in one editable list.** Watched changes (⏰) first, then the
@@ -664,11 +666,70 @@ meaningful the next time one appears.
 `~/.cache/gmine/events.jsonl`, 300 entries, so it survives a banner you missed, an
 afternoon of do-not-notify, or a restart.
 
-Every watch is **edge-triggered**: it waits for a transition, not a state. Arming
+Every watch except 🚀 is **edge-triggered**: it waits for a transition, not a state. Arming
 "leaves WIP" on a change that is not WIP waits for it to become WIP first, and arming
 "becomes submittable" on something already submittable waits for the next time it gets
 there. gmine says so when you arm one of those, because otherwise it is impossible to
 tell that watch apart from one that is merely quiet.
+
+### 🚀 Submit when submittable
+
+The one watch that **acts**. It is offered only on your own changes, on **Mine**. Once the
+change and every open ancestor its submit takes along are ready to go in, gmine submits
+the tip, the way `s` would. If Medium-Chain-Verified is the only requirement left, it
+posts `gated-submit: medium-chain` instead. All of these must hold, for each change in
+the chain:
+
+- it is yours and not WIP
+- Gerrit calls it submittable, or only Medium-Chain-Verified is missing
+- no negative human vote on any label (−1 included; CI and review bots don't count)
+- no unresolved thread where someone else has the last word. A thread you replied to
+  last doesn't block, but the split is only trusted once the reply probe has classified
+  the threads at the change's current `lastUpdated`
+- none of your drafts are unpublished, no merge conflict, the branch isn't frozen
+- no CI job running or failed
+- it sits on its parent's current patchset, and an open parent outside every tab
+  blocks (gmine waits rather than spend a request on it)
+- no gated submit already in flight
+
+**The window.** The first reload on which every gate passes doesn't fire. It turns the
+🚀 yellow and sends a critical banner: *"goes in on the next reload"*. The next reload
+fires, but only if nothing moved in between (patchset and `lastUpdated` of every chain
+member). Otherwise the window starts over. `N` on the change, or `d` in the `n` list,
+calls it off. Every 🚀 milestone — announced, fired, failed, disarmed — is a critical
+banner and a prio event.
+
+**New patchsets.** A patchset uploaded by you, which includes your babysitter (it
+uploads as you), keeps the 🚀 armed. One uploaded by anyone else, on the change or on
+any ancestor its submit takes along, disarms it and tells you. When your new patchset lost Code-Review +2 or `owner_label` +1 that an earlier one
+carried (anyone's vote, as read from the change messages), gmine casts it again, once
+per patchset, unless the current patchset already has a negative vote on that label, or
+a reviewer's latest vote on it on an older patchset is negative (Gerrit does not copy a
+−1 onto a new patchset, so the objection would otherwise be voted over).
+That re-vote only happens on its own for a patchset that changes no code (a trivial
+rebase, a message update). A code-changing patchset (`REWORK`, which includes a
+conflict resolution) that lost its review disarms the 🚀 and tells you: nobody has
+looked at the new code, and re-casting the +2 would be you approving it yourself. With
+`revote_rework = true` gmine re-votes there too, with a critical warning, and it goes in
+after the window.
+
+**Backpicks.** Arming 🚀 also arms it on your open picks of every change in the chain
+(same Change-Id on a lower branch — never the topic tie) that exist at that moment, and
+names them. A pick pushed later is not armed and gets no votes from the 🚀: it was not
+there when you said yes, so it is left to the backpick offer. When the original fires,
+gmine posts **Code-Review +2** and **`owner_label` +1** on the armed picks right away,
+without the backpick offer: arming 🚀 was the yes. With `backport_autovote = false` no
+pick is armed and none gets a vote. Each pick then has to pass all the gates on its own, plus one more: its
+original has **merged**. A gated run can still go red, and then the picks wait with
+their votes instead of landing alone.
+
+If the change is already submittable when you arm it, gmine asks: *Submit now*, *Arm 🚀*
+(go in after the window), or *Cancel*. After it fires, the Jira question is asked as
+for `s`. That modal waits with Cancel focused until you are back.
+
+**Cost.** Keeping a 🚀 armed costs no request: every gate reads the reload's rows and
+extras. Firing costs what `s` costs (one submit or one comment), plus one vote POST per
+backpick and one per re-vote.
 
 **`ctrl+n` — do not notify.** Mutes the **ambient** layer for *1h / 4h / until tomorrow
 09:00 / until you re-enable it*; `ctrl+n` again turns it straight back on. The choice is
@@ -969,6 +1030,10 @@ what used to dominate, so they're all memoized:
   cached per change+patchset+path, `OWNER_LIMIT` owners per path) survives only as the
   fallback for a Gerrit compass has no components for. On a marked multi-selection the
   candidates come from **one** change, so `O` is flat in the size of the selection.
+
+An armed 🚀 (*submit when submittable*) costs nothing per reload: every gate reads data
+the reload already holds. Firing costs what `s` costs, plus one vote POST per backpick
+it carries the review onto and one per re-vote after a new patchset of yours.
 
 Moving a Jira ticket (`jira_close`) costs **no Gerrit requests at all** and nothing per
 row or per reload: one GET for the ticket's status, summary and reporter when the modal

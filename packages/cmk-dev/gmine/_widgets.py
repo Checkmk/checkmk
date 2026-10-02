@@ -60,7 +60,15 @@ from cwz.gmine.render import (
     short_topic,
     vote_cell,
 )
-from cwz.gmine.state import LAYOUT, TRIAGE, alerts, save_layout, watched_nums
+from cwz.gmine.state import (
+    AUTO_PRIMED,
+    LAYOUT,
+    TRIAGE,
+    alerts,
+    auto_nums,
+    save_layout,
+    watched_nums,
+)
 
 if TYPE_CHECKING:
     from textual import events
@@ -353,7 +361,9 @@ class ChangeTable(InGmine, DataTable):
         att = Text()
         if n in alerts():  # an armed watch fired here and you haven't looked
             att.append("▌", style="bold red")
-        if n in watched_nums():
+        if n in auto_nums():  # yellow: its gates passed once, it goes in next reload
+            att.append("🚀", style="on yellow" if n in AUTO_PRIMED else "")
+        elif n in watched_nums():
             att.append("⏰", style="bold magenta")
         if n in TRIAGE["pinned"]:
             att.append("📌", style="bold yellow")

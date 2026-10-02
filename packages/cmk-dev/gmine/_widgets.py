@@ -36,6 +36,7 @@ from cwz.gmine.changes import (
     needs_reviewer,
     order_chains,
     reviewers_cell,
+    stale_parents,
     tally,
 )
 from cwz.gmine.config import (
@@ -307,6 +308,8 @@ class ChangeTable(InGmine, DataTable):
             scell = Text(" WIP ", style=f"black on {CHIP_WIP[alt]}")
         elif ex.get("needs_mcv"):  # ready except for the (untriggered) gate
             scell = Text(" gated ", style=f"bold black on {CHIP_GATE[alt]}")
+        elif ex.get("state") == "ready" and stale_parents(ch):  # submit would refuse it
+            scell = Text(" rebase ", style=f"black on {CHIP_WIP[alt]}")
         elif ex.get("state") == "ready":
             scell = Text(" ready ", style=f"black on {CHIP_POS[alt]}")
         else:

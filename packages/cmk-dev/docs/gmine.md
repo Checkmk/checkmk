@@ -400,6 +400,12 @@ and the keyring for the Jira host, else a dialog asks for it once (and may keep 
 keyring); unreachable Jira (no VPN,
 no token) costs one warning per ticket and nothing else — the submit already happened.
 
+A change stacked on an **outdated patchset** of its parent shows **` rebase `** (yellow)
+instead of ` ready `: Gerrit's `submittable` and `mergeable` both say yes, but the submit
+is refused until the change is rebased onto the parent's current patchset. Read from the
+ssh query's `dependsOn[].isCurrentPatchSet`, so it costs no request. ` gated ` keeps its
+chip: the gated-submit run rebases the chain itself.
+
 The **State** column tracks the gated submit through its whole life:
 
 - **` gated `** (cyan) — ready, not yet triggered.

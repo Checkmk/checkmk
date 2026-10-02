@@ -6322,6 +6322,33 @@ def test_gogootter_ask_on_the_current_patchset():
     assert tbl._row(row, {})[8].plain.endswith("🦦")
 
 
+def test_a_ready_change_on_an_outdated_parent_needs_a_rebase():
+    tbl = gm.ChangeTable("mine")
+    ch = {
+        "number": 7,
+        "owner": {"username": "me"},
+        "currentPatchSet": {"number": 1},
+        "lastUpdated": 0,
+        "project": "p",
+        "branch": "master",
+        "subject": "s",
+        "dependsOn": [{"number": 6, "isCurrentPatchSet": True}],
+    }
+
+    def chip(ex):
+        return next(
+            c.plain.strip()
+            for c in tbl._row(ch, {7: ex})
+            if c.plain.strip() in ("ready", "rebase", "gated")
+        )
+
+    assert chip({"state": "ready"}) == "ready"
+    ch["dependsOn"] = [{"number": 6, "isCurrentPatchSet": False}]
+    assert gm.stale_parents(ch) == [6]
+    assert chip({"state": "ready"}) == "rebase"
+    assert chip({"state": "ready", "needs_mcv": True}) == "gated"  # the run rebases itself
+
+
 def test_reload_deferred_while_navigating():
     # a background reload that needs a full rebuild (new entry at top) must NOT
     # rebuild the focused list mid-navigation -> it would eat keypresses/scroll.

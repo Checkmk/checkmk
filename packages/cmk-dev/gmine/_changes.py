@@ -513,6 +513,12 @@ def is_running(change: dict) -> bool:
     return any(j["state"] == "run" for j in ci_jobs(change).values())
 
 
+def stale_parents(change: dict) -> list[int]:
+    """The parents this change sits on an outdated patchset of: Gerrit refuses to submit
+    it until it is rebased, although `submittable` and `mergeable` both say yes."""
+    return [d["number"] for d in change.get("dependsOn", []) if d.get("isCurrentPatchSet") is False]
+
+
 def _cur_ps(change: dict) -> int | None:
     try:
         return int(change.get("currentPatchSet", {}).get("number"))

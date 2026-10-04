@@ -238,3 +238,18 @@ def postprocessable_passwordstore_password(
         back=_transform_passwordstore_password_back,
         validate=validate,
     )
+
+
+def trusted_explicit_password_id(password_id: str) -> str:
+    """The ID to save an explicit password with
+
+    The ID of an explicit password comes from the request. Only an ID in the generated format
+    that no stored password has is kept. Otherwise a request could give an explicit password
+    the ID of a stored password or an ID of its own choice.
+    """
+    if (
+        password_store.is_ad_hoc_password_id(password_id)
+        and password_id not in PasswordStore().load_for_reading()
+    ):
+        return password_id
+    return password_store.ad_hoc_password_id()

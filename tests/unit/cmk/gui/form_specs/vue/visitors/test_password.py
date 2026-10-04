@@ -7,8 +7,12 @@ from unittest.mock import ANY, patch
 
 import pytest
 
+from cmk.utils.password_store import is_ad_hoc_password_id
+from cmk.utils.password_store import Password as StoredPassword
+
 from cmk.gui.form_specs.vue.visitors import DataOrigin, get_visitor
 from cmk.gui.form_specs.vue.visitors._type_defs import VisitorOptions
+from cmk.gui.watolib.password_store import PasswordStore
 
 from cmk.rulesets.v1.form_specs import migrate_to_password, Password
 
@@ -60,11 +64,11 @@ def test_password_encrypts_password(
             id="migrate stored password",
         ),
         pytest.param(
-            ("explicit_password", "067408f0-d390-4dcc-ae3c-966f278ace7d", "abc"),
+            ("explicit_password", "uuid067408f0-d390-4dcc-ae3c-966f278ace7d", "abc"),
             (
                 "cmk_postprocessed",
                 "explicit_password",
-                ("067408f0-d390-4dcc-ae3c-966f278ace7d", "abc"),
+                ("uuid067408f0-d390-4dcc-ae3c-966f278ace7d", "abc"),
             ),
             id="old 3-tuple explicit password",
         ),
@@ -77,12 +81,12 @@ def test_password_encrypts_password(
             (
                 "cmk_postprocessed",
                 "explicit_password",
-                ("067408f0-d390-4dcc-ae3c-966f278ace7d", "abc"),
+                ("uuid067408f0-d390-4dcc-ae3c-966f278ace7d", "abc"),
             ),
             (
                 "cmk_postprocessed",
                 "explicit_password",
-                ("067408f0-d390-4dcc-ae3c-966f278ace7d", "abc"),
+                ("uuid067408f0-d390-4dcc-ae3c-966f278ace7d", "abc"),
             ),
             id="already migrated explicit password",
         ),
@@ -104,3 +108,38 @@ def test_password_migrates_password_on_disk(
     )
     disk_visitor_password = disk_visitor.to_disk(old)
     assert new == disk_visitor_password
+
+
+_GENERATED_ID = "uuid067408f0-d390-4dcc-ae3c-966f278ace7d"
+
+
+@pytest.mark.parametrize(
+    "password_id, kept",
+    [
+        pytest.param(_GENERATED_ID, True, id="generated ID"),
+        pytest.param("admin_secret", False, id="ID of a stored password"),
+        pytest.param("my_own_id", False, id="ID of the user's choice"),
+        pytest.param("", False, id="no ID"),
+    ],
+)
+@pytest.mark.usefixtures("request_context", "mock_password_file_regeneration")
+def test_explicit_password_keeps_only_generated_ids_of_no_stored_password(
+    password_id: str, kept: bool
+) -> None:
+    PasswordStore().save(
+        {
+            "admin_secret": StoredPassword(
+                title="", comment="", docu_url="", password="s3crit", owned_by=None, shared_with=[]
+            )
+        }
+    )
+    visitor = get_visitor(Password(), VisitorOptions(data_origin=DataOrigin.FRONTEND))
+
+    disk_value: PasswordOnDisk = visitor.to_disk(
+        ("explicit_password", password_id, "my_secret", False)
+    )
+
+    _, _, (saved_id, saved_password) = disk_value
+    assert saved_password == "my_secret"
+    assert (saved_id == password_id) is kept
+    assert is_ad_hoc_password_id(saved_id)

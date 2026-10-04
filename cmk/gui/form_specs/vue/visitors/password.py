@@ -5,12 +5,10 @@
 import base64
 from typing import Literal
 
-from cmk.utils.password_store import ad_hoc_password_id
-
 from cmk.gui.form_specs.vue.validators import build_vue_validators
 from cmk.gui.i18n import _
 from cmk.gui.utils.encrypter import Encrypter
-from cmk.gui.watolib.password_store import passwordstore_choices
+from cmk.gui.watolib.password_store import passwordstore_choices, trusted_explicit_password_id
 
 from cmk.rulesets.v1 import Title
 from cmk.rulesets.v1.form_specs import Password
@@ -143,6 +141,6 @@ class PasswordVisitor(FormSpecVisitor[Password, ParsedPassword, VuePassword]):
 
     def _to_disk(self, raw_value: object, parsed_value: ParsedPassword) -> object:
         postprocessed, password_type, (password_id, password) = parsed_value
-        if password_type == "explicit_password" and not password_id:
-            password_id = ad_hoc_password_id()
+        if password_type == "explicit_password":
+            password_id = trusted_explicit_password_id(password_id)
         return (postprocessed, password_type, (password_id, password))

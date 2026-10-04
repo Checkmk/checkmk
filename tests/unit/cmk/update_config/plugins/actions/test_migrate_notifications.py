@@ -43,6 +43,7 @@ from cmk.events.event_context import EventContext
 from cmk.base import notify
 
 import cmk.gui.exceptions
+from cmk.gui.form_specs.vue.visitors import password as password_visitor
 from cmk.gui.utils.script_helpers import application_and_request_context
 from cmk.gui.watolib import sample_config
 from cmk.gui.watolib.notifications import (
@@ -75,6 +76,15 @@ def patch_new_notification_parameter_id(monkeypatch: MonkeyPatch) -> None:
         return NotificationParameterID(f"<uuid-{current_id}>")
 
     monkeypatch.setattr(sample_config, "new_notification_parameter_id", patch)
+
+
+@pytest.fixture(autouse=True)
+def keep_explicit_password_ids(monkeypatch: MonkeyPatch) -> None:
+    """Keep the mock IDs of explicit passwords, so the tests can assert them
+
+    Which IDs the password form keeps is tested with the form itself.
+    """
+    monkeypatch.setattr(password_visitor, "trusted_explicit_password_id", lambda id_: id_)
 
 
 PW_STORE_KEY = "from_store"

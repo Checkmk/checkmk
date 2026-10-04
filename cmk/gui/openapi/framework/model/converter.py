@@ -27,7 +27,11 @@ from cmk.gui.userdb import connection_choices
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.watolib import groups_io, tags
 from cmk.gui.watolib.hosts_and_folders import Host, strip_hostname_whitespace_chars
-from cmk.gui.watolib.passwords import contact_group_choices, load_passwords
+from cmk.gui.watolib.passwords import (
+    contact_group_choices,
+    load_passwords,
+    password_id_in_use,
+)
 from cmk.gui.watolib.userroles import role_exists, RoleID
 from cmk.livestatus_client.queries import Query
 from cmk.livestatus_client.tables import Hostgroups, Servicegroups
@@ -391,7 +395,7 @@ class PasswordConverter:
 
     @staticmethod
     def not_exists(ident: str) -> str:
-        if ident in load_passwords():
+        if password_id_in_use(ident):
             raise ValueError(f'Password "{ident}" already exists.')
         return ident
 

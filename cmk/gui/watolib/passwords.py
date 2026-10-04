@@ -82,8 +82,13 @@ def _add_change(ident: str, change_type: str) -> None:
         )
 
 
-def password_exists(ident: str) -> bool:
-    return ident in load_passwords()
+def password_id_in_use(ident: str) -> bool:
+    """Whether any password has this ID, including the passwords the user may not use
+
+    A new password has to get an ID of its own. Saving it under the ID of a password the user
+    cannot see would replace that password.
+    """
+    return ident in PasswordStore().load_for_reading()
 
 
 def load_passwords() -> dict[str, Password]:

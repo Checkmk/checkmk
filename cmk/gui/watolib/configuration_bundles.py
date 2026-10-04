@@ -27,6 +27,7 @@ from cmk.gui.watolib import check_mk_automations
 from cmk.gui.watolib.configuration_bundle_store import BundleId, ConfigBundle, ConfigBundleStore
 from cmk.gui.watolib.host_attributes import HostAttributes
 from cmk.gui.watolib.hosts_and_folders import Folder, folder_tree, Host
+from cmk.gui.watolib.password_store import PasswordStore
 from cmk.gui.watolib.passwords import load_passwords, remove_password, save_password
 from cmk.gui.watolib.rulesets import AllRulesets, FolderRulesets, Rule, SingleRulesetRecursively
 
@@ -227,7 +228,12 @@ def _validate_and_prepare_create_calls(
     create_functions = []
     if entities.passwords:
         create_functions.append(
-            _prepare_create_passwords(bundle_ident, entities.passwords, load_passwords())
+            _prepare_create_passwords(
+                bundle_ident,
+                entities.passwords,
+                # Including the passwords the user may not use, see password_id_in_use()
+                PasswordStore().load_for_reading(),
+            )
         )
     if entities.hosts:
         create_functions.append(_prepare_create_hosts(bundle_ident, entities.hosts))

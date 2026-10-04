@@ -51,7 +51,7 @@ from cmk.gui.watolib import userroles
 from cmk.gui.watolib.groups_io import load_group_information
 from cmk.gui.watolib.host_attributes import host_attribute
 from cmk.gui.watolib.hosts_and_folders import Folder, folder_tree, Host
-from cmk.gui.watolib.passwords import contact_group_choices, password_exists
+from cmk.gui.watolib.passwords import contact_group_choices, load_passwords, password_id_in_use
 from cmk.gui.watolib.sites import site_management_registry
 from cmk.gui.watolib.tags import load_tag_group
 
@@ -1244,11 +1244,10 @@ class PasswordIdent(base.String):
         if pattern.match(value) is None:
             raise self.make_error("pattern", name=value)
 
-        exists = password_exists(value)
-        if self._should_exist and not exists:
+        if self._should_exist and value not in load_passwords():
             raise self.make_error("should_exist", name=value)
 
-        if not self._should_exist and exists:
+        if not self._should_exist and password_id_in_use(value):
             raise self.make_error("should_not_exist", name=value)
 
 

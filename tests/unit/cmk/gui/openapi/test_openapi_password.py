@@ -341,3 +341,43 @@ def test_normal_user_cannot_delete_another_users_password(
     # The password appears non-existent to this user (404), since visibility is filtered.
     clients.Password.set_credentials(*with_automation_user_not_admin)
     clients.Password.delete("admin_pw", expect_ok=False).assert_status_code(404)
+
+
+@pytest.mark.usefixtures("mock_password_file_regeneration")
+def test_normal_user_cannot_overwrite_another_users_password(
+    clients: ClientRegistry,
+    with_automation_user_not_admin: tuple[str, str],
+) -> None:
+    """Creating a password with the ID of a password the user cannot see must not replace it"""
+    PasswordStore().save(
+        {
+            "admin_pw": Password(
+                title="Admin Password",
+                comment="",
+                docu_url="",
+                password="admin_secret",
+                owned_by="other_group",
+                shared_with=[],
+            ),
+        },
+    )
+
+    # The contact group of the user, who may only create passwords editable by it, and the
+    # contact group owning the password, which the user is not a member of
+    clients.ContactGroup.create("all", "all")
+    clients.ContactGroup.create("other_group", "other_group")
+
+    clients.Password.set_credentials(*with_automation_user_not_admin)
+    resp = clients.Password.create(
+        ident="admin_pw",
+        title="Overwrite attempt",
+        password="attacker_secret",
+        shared=[],
+        editable_by="all",
+        expect_ok=False,
+    )
+
+    resp.assert_status_code(400)
+    assert "editable_by" not in resp.json.get("fields", {})
+    stored = PasswordStore().load_for_reading()["admin_pw"]
+    assert (stored["password"], stored["owned_by"]) == ("admin_secret", "other_group")

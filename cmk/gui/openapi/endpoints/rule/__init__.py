@@ -41,6 +41,7 @@ from cmk.gui.utils import permission_verification as permissions
 from cmk.gui.utils.escaping import strip_tags
 from cmk.gui.watolib.configuration_bundle_store import is_locked_by_quick_setup
 from cmk.gui.watolib.hosts_and_folders import Folder
+from cmk.gui.watolib.password_store import trusted_explicit_password_ids
 from cmk.gui.watolib.rulesets import (
     AllRulesets,
     FolderRulesets,
@@ -218,6 +219,8 @@ def create_rule(param):
             detail=exc.detail,
             title=exc.title,
         )
+    # The value is stored as sent, apart from the IDs of explicit passwords
+    value = trusted_explicit_password_ids(value)
 
     rule = _create_rule(
         folder, ruleset, body.get("conditions", {}), body.get("properties", {}), value, gen_id()
@@ -396,6 +399,8 @@ def edit_rule(param):
             detail=exc.detail,
             title=exc.title,
         )
+    # The value is stored as sent, apart from the IDs of explicit passwords
+    value = trusted_explicit_password_ids(value)
 
     new_rule = _create_rule(
         folder,

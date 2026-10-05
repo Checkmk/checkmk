@@ -1556,6 +1556,23 @@ def test_an_auto_watch_armed_before_chains_keeps_working(monkeypatch):
     assert "uploaded by other" in a._foreign_patchset(w, bynum, "me")
 
 
+def test_log_crash_keeps_a_failed_workers_traceback(tmp_path, monkeypatch):
+    # WorkerFailed is raised without a traceback; the line that broke is in .error
+    from textual.worker import WorkerFailed
+
+    monkeypatch.setattr(gm, "CRASH_LOG", str(tmp_path / "crash.log"))
+
+    def broken_worker():
+        return (1).get("x")
+
+    try:
+        broken_worker()
+    except AttributeError as e:
+        gm.log_crash(WorkerFailed(e))
+    out = open(gm.CRASH_LOG).read()
+    assert "WorkerFailed" in out and "in broken_worker" in out
+
+
 def test_handle_exception_persists_then_delegates(tmp_path, monkeypatch):
     # An exception in Textual's message pump reaches App._handle_exception, which
     # tears the app down and prints the trace to stderr *after* the terminal is

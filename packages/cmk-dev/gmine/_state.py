@@ -495,6 +495,12 @@ def log_crash(exc: BaseException) -> None:
         with open(CRASH_LOG, "a") as f:
             f.write("\n===== {} =====\n".format(time.strftime("%Y-%m-%d %H:%M:%S")))
             f.write("".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
+            # Textual's WorkerFailed carries no traceback of its own: the worker's
+            # exception, with the line that raised, is in `.error`
+            if isinstance(inner := getattr(exc, "error", None), BaseException):
+                f.write(
+                    "".join(traceback.format_exception(type(inner), inner, inner.__traceback__))
+                )
     except Exception:
         pass
 

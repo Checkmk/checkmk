@@ -342,6 +342,13 @@ age_red_days = 7
 # [vacation_aliases]
 # "Jay Shah" = "dhananjay.shah"
 
+# compass names code owners by display name, and [O] finds their Gerrit account by
+# that name. Where Gerrit names someone differently ("Andi" for "Andreas"), the add
+# fails; map the compass name to their username or email (the OWNERS_DEFINITION
+# files list the email). Also marks them as a reviewer in the detail pane.
+# [reviewer_aliases]
+# "Andreas Umbreit" = "andreas.umbreit@checkmk.com"
+
 # Short chip labels for CI jobs in the list's CI column (job name -> chip).
 # Unlisted jobs show a trimmed job name.
 # [ci_labels]
@@ -582,6 +589,10 @@ _REVIEW_BOTS = CFG.get("review_bots", ["reviewmk"])
 REVIEW_BOTS = frozenset(
     str(u) for u in ([_REVIEW_BOTS] if isinstance(_REVIEW_BOTS, str) else _REVIEW_BOTS)
 )
+REVIEWER_ALIASES = {
+    " ".join(str(k).casefold().split()): str(v)
+    for k, v in (CFG.get("reviewer_aliases", {}) or {}).items()
+}
 CI_TRIGGER = str(CFG.get("ci_trigger_format", "start: {job}"))
 OWNER_LABEL = str(CFG.get("owner_label", "Ignore-Ownership"))
 OWNER_REQUIREMENT = str(CFG.get("owner_requirement", "Code-Owners"))

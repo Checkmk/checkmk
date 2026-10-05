@@ -30,6 +30,7 @@ from cwz.gmine.config import (
     MERGE_BRANCHES,
     OWNER_REQUIREMENT,
     REVIEW_BOTS,
+    REVIEWER_ALIASES,
 )
 from cwz.gmine.net import NET, gather_bounded, gerrit, remote
 from cwz.gmine.netlog import netlog
@@ -244,7 +245,7 @@ def compass_owners(paths: list) -> list:
     `keys` carries display names only — that is all compass has, and it is enough to
     intersect against the reviewer/CC sets, which hold each account's name alongside
     its username."""
-    return [{"name": who, "keys": {who}} for who in compass_owner_counts(paths)]
+    return [{"name": who, "keys": {who} | alias_keys(who)} for who in compass_owner_counts(paths)]
 
 
 def name_keys(name: str) -> set[str]:
@@ -265,6 +266,25 @@ def name_keys(name: str) -> set[str]:
 def fold_keys(keys: Iterable[str]) -> set[str]:
     """`name_keys` over a whole set of names/usernames, ignoring the empty ones."""
     return {k2 for k in keys if k for k2 in name_keys(k)}
+
+
+def reviewer_alias(name: str) -> str | None:
+    """The Gerrit username/email `[reviewer_aliases]` maps a compass name to."""
+    return REVIEWER_ALIASES.get(" ".join(name.casefold().split()))
+
+
+def alias_keys(name: str) -> set[str]:
+    """The keys of the account an alias maps the name to, none without one.
+
+    An email alias also yields its local part, the username convention here, so it
+    meets a reviewer set that carries usernames and names but no emails."""
+    alias = reviewer_alias(name)
+    return fold_keys({alias, alias.split("@")[0]}) if alias else set()
+
+
+def person_keys(name: str) -> set[str]:
+    """`name_keys` plus `alias_keys`."""
+    return name_keys(name) | alias_keys(name)
 
 
 def lookup_tokens(name: str) -> list[str]:
@@ -301,7 +321,10 @@ async def account_key(name: str, num: int | None = None) -> str:
     An unresolved name is handed to Gerrit as-is rather than blocking the add — its
     own resolver matches full names too, and its error message beats an invented one.
     Only successes are memoized, so a name this change can't resolve is still tried
-    against the next one."""
+    against the next one. A `[reviewer_aliases]` entry answers without a request: it
+    is the way out for someone Gerrit names differently ("Andi" for "Andreas")."""
+    if alias := reviewer_alias(name):
+        return alias
     if " " not in name or num is None:
         return name
     if name in _ACCOUNT_BY_NAME:

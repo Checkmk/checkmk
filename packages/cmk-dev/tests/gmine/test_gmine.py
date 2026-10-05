@@ -2755,6 +2755,24 @@ def test_account_key_resolves_a_display_name_once(monkeypatch):
         gm._ACCOUNT_BY_NAME.clear()
 
 
+def test_a_reviewer_alias_resolves_a_name_gerrit_spells_differently(monkeypatch):
+    # compass says "Andreas Umbreit", Gerrit's account is named "Andi Umbreit": the
+    # name lookup can't match, so the alias answers, without a request
+    calls = []
+    monkeypatch.setattr(gm, "FAKE", False)
+    monkeypatch.setattr(gm, "REVIEWER_ALIASES", {"andreas umbreit": "andreas.umbreit@checkmk.com"})
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda p: calls.append(p) or []))
+    gm._ACCOUNT_BY_NAME.clear()
+    try:
+        assert asyncio.run(gm.account_key("Andreas  UMBREIT", 9)) == "andreas.umbreit@checkmk.com"
+        assert calls == []
+    finally:
+        gm._ACCOUNT_BY_NAME.clear()
+    # and the detail pane / [O] see him on a change that carries his username only
+    assert "andreas.umbreit" in gm.person_keys("Andreas Umbreit")
+    assert gm.person_keys("Someone Else") == gm.name_keys("Someone Else")
+
+
 def test_compass_survives_a_failed_fetch(monkeypatch, tmp_path):
     # VPN down: a stale cache still beats blanking every owner marker
     cache = tmp_path / "compass.json"

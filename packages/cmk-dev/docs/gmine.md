@@ -598,7 +598,8 @@ documented template). Precedence: **env > config > built-in default**. Covers:
   entry), `owner_label` / `owner_requirement` / `owner_column`,
   `mcv_label` / `mcv_column` (Medium-Chain-Verified vote column + [v]ote row),
   `mcv_requirement` / `gated_submit_keyword` (the medium-chain submit gate; see `s` below),
-  `review_bots`, `ci_labels`, `vacation_ical_url` / `vacation_ttl` / `vacation_mark` /
+  `review_bots`, `[reviewer_aliases]` (compass name → Gerrit username/email for [O]
+  when Gerrit names someone differently), `ci_labels`, `vacation_ical_url` / `vacation_ttl` / `vacation_mark` /
   `vacation_half_mark` / `[vacation_aliases]` (out-of-office marks — see below).
 - **Behaviour** — `autoreload` (seconds, default 300: each reload is a full round of
   Gerrit requests, so keep it modest), `diff_context`, `notifications`, `notify_on`

@@ -68,6 +68,7 @@ from cwz.gmine.changes import (
     open_status,
     owner_candidates,
     pending_backport_votes,
+    person_keys,
     picks_of,
     probe_conflict,
     probe_reply,
@@ -2970,7 +2971,7 @@ class GmineApp(App):
         # then scoped to exactly those changes
         ranked = sorted(
             (
-                (u, nm, c, [n for n in present if not name_keys(u) & present[n]])
+                (u, nm, c, [n for n in present if not person_keys(u) & present[n]])
                 for u, (nm, c) in counts.items()
             ),
             key=lambda t: -t[2],

@@ -3878,6 +3878,8 @@ class GmineApp(App):
         new patchset on any chain member keeps it armed; anyone else's is returned as
         the reason to disarm, so their code never rides along on your earlier votes."""
         seen, moved = w.get("ps") or {}, False
+        if not isinstance(seen, dict):  # armed before chains: the change's own patchset
+            seen, moved = {**self._chain_ps(w["num"], bynum), str(w["num"]): seen}, True
         for m in self.submit_chain(w["num"]):
             ps = _cur_ps(bynum[m])
             if seen.get(str(m)) == ps:

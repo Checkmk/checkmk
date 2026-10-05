@@ -1537,6 +1537,25 @@ def test_log_crash(tmp_path, monkeypatch):
     assert "ValueError: boom" in out and "=====" in out
 
 
+def test_an_auto_watch_armed_before_chains_keeps_working(monkeypatch):
+    # watches armed by an older gmine store "ps" as the change's own patchset number,
+    # not {change: patchset}; reading it crashed every reload
+    monkeypatch.setattr(gm, "save_watches", lambda: None)
+    a = gm.GmineApp()
+    me = {"username": "me"}
+    other = {"username": "other"}
+    bynum = {
+        6: {"number": 6, "currentPatchSet": {"number": 2, "uploader": other}},
+        7: {"number": 7, "currentPatchSet": {"number": 3, "uploader": me}},
+    }
+    monkeypatch.setattr(a, "submit_chain", lambda num: [6, 7])
+    w = {"num": 7, "kind": "auto", "ps": 3}
+    assert a._foreign_patchset(w, bynum, "me") == ""
+    assert w["ps"] == {"6": 2, "7": 3}
+    bynum[7]["currentPatchSet"] = {"number": 4, "uploader": {"username": "other"}}
+    assert "uploaded by other" in a._foreign_patchset(w, bynum, "me")
+
+
 def test_handle_exception_persists_then_delegates(tmp_path, monkeypatch):
     # An exception in Textual's message pump reaches App._handle_exception, which
     # tears the app down and prints the trace to stderr *after* the terminal is

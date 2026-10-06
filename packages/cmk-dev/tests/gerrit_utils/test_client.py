@@ -4,13 +4,19 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import asyncio
+from argparse import ArgumentParser
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import override
 
 import pytest
 
-from cwz.gerrit_utils.client import GerritClient, RemoteGerritRepo
+from cwz.gerrit_utils.client import (
+    GerritClient,
+    RemoteGerritRepo,
+    apply_code_owner_cli_args,
+    repo_from_cli_args,
+)
 
 
 class _InMemoryRepoGerritClient(GerritClient):
@@ -188,3 +194,9 @@ def test_files_are_read_at_the_entered_commit(tmp_path: Path) -> None:
         _MovingBranchGerritClient(), "project", "branch", cache_mode="never", cache_dir=tmp_path
     )
     assert asyncio.run(_files_and_owners(repo)) == ([PurePosixPath("first")], "first")
+
+
+def test_repo_from_cli_args_reads_the_code_owner_cli_args() -> None:
+    """Every argument repo_from_cli_args() reads is defined by apply_code_owner_cli_args()"""
+    cli_args = apply_code_owner_cli_args(ArgumentParser()).parse_args([])
+    repo_from_cli_args(cli_args, _InMemoryRepoGerritClient({}))

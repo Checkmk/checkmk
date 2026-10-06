@@ -61,6 +61,7 @@ from .gerrit_utils.client import (
     RemoteGerritRepo,
     apply_code_owner_cli_args,
     connected_gerrit_client,
+    repo_from_cli_args,
 )
 
 STYLE_COMPONENT_NAME = "italic spring_green1 bold"
@@ -259,9 +260,7 @@ def _with_ownership() -> Callable[
                 status.update(
                     f"populate code-owners data (cache-mode is {cli_args.cache_mode!r}{cache_mode_hint}).."
                 )
-                async with RemoteGerritRepo(
-                    gerrit_client, project, branch, cache_mode=cli_args.cache_mode
-                ) as repo:
+                async with repo_from_cli_args(cli_args, gerrit_client) as repo:
                     ownership = CodeOwnership(repo)
                     # Not all components might be referenced by OWNERS files, so they are fetched
                     # independently from them
@@ -891,7 +890,7 @@ async def _fn_tui(cli_args: Args, status: Status) -> None:  # noqa: C901 - too c
             Binding("u", "populate_tree"),
         ]
 
-        def __init__(self, gerrit_client: GerritClient, project: str, branch: str) -> None:
+        def __init__(self, gerrit_client: GerritClient) -> None:
             super().__init__(
                 logger_show_funcname=False, logger_show_tid=True, logger_show_name=True
             )
@@ -919,9 +918,9 @@ async def _fn_tui(cli_args: Args, status: Status) -> None:  # noqa: C901 - too c
                 allow_expand=True,
             )
             self.gerrit_client = gerrit_client
-            self.code_owners_plugin = CodeOwnersClient(gerrit_client, project, branch)
-            self.project = project
-            self.branch = branch
+            self.code_owners_plugin = CodeOwnersClient(
+                gerrit_client, cli_args.project_name, cli_args.branch
+            )
             # Set by action_populate_tree()
             self.repo: RemoteGerritRepo | None = None
             self.ownership: CodeOwnership | None = None
@@ -966,9 +965,7 @@ async def _fn_tui(cli_args: Args, status: Status) -> None:  # noqa: C901 - too c
                 log().info("query components to populate tree with")
                 self.input.placeholder = "Initialize component and ownership data.."
                 # A new repo starts over at the current branch tip
-                async with RemoteGerritRepo(
-                    self.gerrit_client, self.project, self.branch, cache_mode=cli_args.cache_mode
-                ) as repo:
+                async with repo_from_cli_args(cli_args, self.gerrit_client) as repo:
                     ownership = CodeOwnership(repo)
                     # Files read after leaving the repo would not reach the cache file
                     await ownership.all_components_info()
@@ -1086,7 +1083,7 @@ async def _fn_tui(cli_args: Args, status: Status) -> None:  # noqa: C901 - too c
 
     async with connected_gerrit_client(cli_args, status) as gerrit_client:
         status.stop()
-        await CmkComponents(gerrit_client, cli_args.project_name, cli_args.branch).run_async()
+        await CmkComponents(gerrit_client).run_async()
 
 
 def main(args: None | Sequence[str] = None) -> int:

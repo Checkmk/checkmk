@@ -947,6 +947,13 @@ async def connected_gerrit_client(cli_args: Args, status: Status) -> AsyncIterat
         yield gerrit_client
 
 
+def repo_from_cli_args(cli_args: Args, gerrit_client: GerritClient) -> RemoteGerritRepo:
+    """The repo of the branch given by the arguments of apply_code_owner_cli_args()"""
+    return RemoteGerritRepo(
+        gerrit_client, cli_args.project_name, cli_args.branch, cache_mode=cli_args.cache_mode
+    )
+
+
 def with_gerrit_client() -> Callable[
     [Callable[..., Coroutine[object, object, _ReturnT]]],
     Callable[..., Coroutine[object, object, _ReturnT]],

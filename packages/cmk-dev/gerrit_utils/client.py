@@ -31,7 +31,7 @@ from datetime import UTC, date, datetime
 from functools import wraps
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
-from typing import Any, Literal, TypeVar, cast  # fixme(frans): remove cast
+from typing import Any, Literal, Self, TypeVar, cast  # fixme(frans): remove cast
 from urllib.parse import quote, urljoin, urlparse
 
 # from aiohttp.http_exceptions import HttpBadRequest
@@ -709,8 +709,9 @@ class GerritClient:
 
 
 class RemoteGerritRepo:
-    """A branch of a project on Gerrit. What has been read is kept in a cache file per project and
-    branch, which is valid for one commit of the branch."""
+    """A branch of a project on Gerrit, to be used within ``async with``: it is pinned to the
+    branch tip at entry, and what has been read is kept in a cache file per project and branch,
+    which is valid for one commit of the branch."""
 
     class _Cache(GerritBase):
         commit_id: str
@@ -723,28 +724,39 @@ class RemoteGerritRepo:
         project: str,
         branch: str,
         *,
+        cache_mode: str,
         cache_dir: Path = DEFAULT_REPO_CACHE_DIR,
     ) -> None:
-        """Files are read from @branch of @project, cached in a file in @cache_dir"""
+        """Files are read from @branch of @project, cached in a file in @cache_dir. That file is
+        used if it belongs to the branch tip (@cache_mode "auto"), regardless of the commit
+        ("always") or not at all ("never")."""
         self._gerrit_client = gerrit_client
         self._project = project
         self._branch = branch
+        self._cache_mode = cache_mode
         self._cache_file = cache_dir / f"{quote(project, safe='')}@{quote(branch, safe='')}.json"
         self._cache = RemoteGerritRepo._Cache(commit_id="")
 
     @property
     def commit_id(self) -> str:
-        """The branch tip read by load_cache(), empty before"""
+        """The branch tip read at entry"""
         return self._cache.commit_id
 
-    async def load_cache(self, mode: str) -> None:
-        """Starts over at the current branch tip. Files are taken from the cache file if it belongs
-        to that commit (@mode "auto") or regardless of the commit (@mode "always")."""
+    async def __aenter__(self) -> Self:
+        """Starts over at the current branch tip"""
+        await self._load_cache()
+        return self
+
+    async def __aexit__(self, *_exc_info: object) -> None:
+        """Writes what has been read to the cache file, also after an error"""
+        self._persist_cache()
+
+    async def _load_cache(self) -> None:
         self._cache = RemoteGerritRepo._Cache(
             commit_id=await self._gerrit_client.commit_id(self._project, self._branch)
         )
 
-        if mode == "never":
+        if self._cache_mode == "never":
             return
 
         with suppress(FileNotFoundError, json.JSONDecodeError):
@@ -755,7 +767,7 @@ class RemoteGerritRepo:
                 except ValidationError:
                     raise RuntimeError(f"{self._cache_file} seems to be invalid") from None
 
-            if mode == "always" or cached.commit_id == self._cache.commit_id:
+            if self._cache_mode == "always" or cached.commit_id == self._cache.commit_id:
                 self._cache = cached
                 _log().info(
                     f"{len(self._cache.contents)} files loaded from cache file (commit={cached.commit_id[:6]})"
@@ -767,10 +779,7 @@ class RemoteGerritRepo:
                 self._cache.commit_id[:6],
             )
 
-    def persist_cache(self) -> None:
-        """Does nothing before load_cache(), which would replace the cache file with an empty one"""
-        if not self._cache.commit_id:
-            return
+    def _persist_cache(self) -> None:
         self._cache_file.parent.mkdir(parents=True, exist_ok=True)
         # An interrupted write must not leave a truncated cache file behind
         with NamedTemporaryFile("w", dir=self._cache_file.parent, delete=False) as f:

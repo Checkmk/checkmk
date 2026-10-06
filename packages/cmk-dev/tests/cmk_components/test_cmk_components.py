@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from cwz.cmk_components import _all_paths
+from cwz.cmk_components import _all_paths, parse_arguments
 
 
 def test_all_paths_are_the_files_and_their_directories() -> None:
@@ -16,6 +16,11 @@ def test_all_paths_are_the_files_and_their_directories() -> None:
     assert _all_paths(map(PurePosixPath, ("OWNERS", "a/b/c.py"))) == [
         PurePosixPath(path) for path in ("", "OWNERS", "a", "a/b", "a/b/c.py")
     ]
+
+
+def test_validate_config_ignores_cache_file() -> None:
+    """validate-config reads the branch from Gerrit, whatever --cache-mode says"""
+    assert parse_arguments(["--cache-mode=always", "validate-config"]).cache_mode == "never"
 
 
 # from cwz.cmk_components import main

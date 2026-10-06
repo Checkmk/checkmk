@@ -37,6 +37,23 @@ class _InMemoryRepoGerritClient(GerritClient):
         return list(self._files)
 
 
+class _UnreachableGerritClient(_InMemoryRepoGerritClient):
+    """Fails to tell the branch tip"""
+
+    def __init__(self) -> None:
+        super().__init__({})
+
+    @override
+    async def commit_id(self, project: str, branch: str) -> str:
+        raise ConnectionError
+
+
+async def _files_and_owners(repo: RemoteGerritRepo) -> tuple[Sequence[PurePosixPath], str]:
+    """The files of @repo and the content of its OWNERS file, read within ``async with``"""
+    async with repo:
+        return await repo.list_files(), await repo.file_content(PurePosixPath("OWNERS"))
+
+
 @pytest.mark.parametrize(
     ("mode", "commit", "expected_source"),
     [
@@ -54,56 +71,74 @@ def test_cache_file_serves_files_of_its_commit(
         _InMemoryRepoGerritClient({"OWNERS": "cached"}, commit="cached-commit"),
         "project",
         "branch",
+        cache_mode="auto",
         cache_dir=tmp_path,
     )
-    asyncio.run(cached_repo.load_cache("auto"))
-    asyncio.run(cached_repo.list_files())
-    asyncio.run(cached_repo.file_content(PurePosixPath("OWNERS")))
-    cached_repo.persist_cache()
+    asyncio.run(_files_and_owners(cached_repo))
 
     repo = RemoteGerritRepo(
         _InMemoryRepoGerritClient({"OWNERS": "new", "sub/OWNERS": "new"}, commit=commit),
         "project",
         "branch",
+        cache_mode=mode,
         cache_dir=tmp_path,
     )
-    asyncio.run(repo.load_cache(mode))
 
     expected_files, expected_content = {
         "cache": (["OWNERS"], "cached"),
         "gerrit": (["OWNERS", "sub/OWNERS"], "new"),
     }[expected_source]
-    assert asyncio.run(repo.list_files()) == list(map(PurePosixPath, expected_files))
-    assert asyncio.run(repo.file_content(PurePosixPath("OWNERS"))) == expected_content
+    assert asyncio.run(_files_and_owners(repo)) == (
+        list(map(PurePosixPath, expected_files)),
+        expected_content,
+    )
 
 
 def _write_cache(cache_dir: Path) -> None:
     """Writes the cache file of project and branch, holding the content "cached" for OWNERS"""
-    repo = RemoteGerritRepo(
-        _InMemoryRepoGerritClient({"OWNERS": "cached"}), "project", "branch", cache_dir=cache_dir
+    asyncio.run(
+        _files_and_owners(
+            RemoteGerritRepo(
+                _InMemoryRepoGerritClient({"OWNERS": "cached"}),
+                "project",
+                "branch",
+                cache_mode="auto",
+                cache_dir=cache_dir,
+            )
+        )
     )
-    asyncio.run(repo.load_cache("auto"))
-    asyncio.run(repo.file_content(PurePosixPath("OWNERS")))
-    repo.persist_cache()
 
 
 def _repo_on_gerrit_content(
-    cache_dir: Path, project: str = "project", branch: str = "branch"
+    cache_dir: Path, project: str = "project", branch: str = "branch", cache_mode: str = "auto"
 ) -> RemoteGerritRepo:
     """A repository whose Gerrit serves the content "new" for OWNERS"""
     return RemoteGerritRepo(
-        _InMemoryRepoGerritClient({"OWNERS": "new"}), project, branch, cache_dir=cache_dir
+        _InMemoryRepoGerritClient({"OWNERS": "new"}),
+        project,
+        branch,
+        cache_mode=cache_mode,
+        cache_dir=cache_dir,
     )
 
 
-def test_cache_file_is_kept_if_never_loaded(tmp_path: Path) -> None:
-    """A run that ends before load_cache() leaves the cache file alone"""
+def test_cache_file_is_kept_if_entering_fails(tmp_path: Path) -> None:
+    """A repository that could not read the branch tip leaves the cache file alone"""
     _write_cache(tmp_path)
-    _repo_on_gerrit_content(tmp_path).persist_cache()
+    with pytest.raises(ConnectionError):
+        asyncio.run(
+            _files_and_owners(
+                RemoteGerritRepo(
+                    _UnreachableGerritClient(),
+                    "project",
+                    "branch",
+                    cache_mode="auto",
+                    cache_dir=tmp_path,
+                )
+            )
+        )
 
-    repo = _repo_on_gerrit_content(tmp_path)
-    asyncio.run(repo.load_cache("auto"))
-    assert asyncio.run(repo.file_content(PurePosixPath("OWNERS"))) == "cached"
+    assert asyncio.run(_files_and_owners(_repo_on_gerrit_content(tmp_path)))[1] == "cached"
 
 
 @pytest.mark.parametrize(
@@ -119,14 +154,10 @@ def test_cache_file_belongs_to_project_and_branch(
 ) -> None:
     """Even @mode "always" neither serves nor overwrites the cache of another project or branch"""
     _write_cache(tmp_path)
-    other = _repo_on_gerrit_content(tmp_path, project, branch)
-    asyncio.run(other.load_cache("always"))
-    assert asyncio.run(other.file_content(PurePosixPath("OWNERS"))) == "new"
-    other.persist_cache()
+    other = _repo_on_gerrit_content(tmp_path, project, branch, cache_mode="always")
+    assert asyncio.run(_files_and_owners(other))[1] == "new"
 
-    repo = _repo_on_gerrit_content(tmp_path)
-    asyncio.run(repo.load_cache("auto"))
-    assert asyncio.run(repo.file_content(PurePosixPath("OWNERS"))) == "cached"
+    assert asyncio.run(_files_and_owners(_repo_on_gerrit_content(tmp_path)))[1] == "cached"
 
 
 class _MovingBranchGerritClient(GerritClient):
@@ -151,9 +182,9 @@ class _MovingBranchGerritClient(GerritClient):
         return [commit]
 
 
-def test_files_are_read_at_the_loaded_commit(tmp_path: Path) -> None:
-    """A branch moving on after load_cache() changes nothing about what is read"""
-    repo = RemoteGerritRepo(_MovingBranchGerritClient(), "project", "branch", cache_dir=tmp_path)
-    asyncio.run(repo.load_cache("never"))
-    assert asyncio.run(repo.list_files()) == [PurePosixPath("first")]
-    assert asyncio.run(repo.file_content(PurePosixPath("OWNERS"))) == "first"
+def test_files_are_read_at_the_entered_commit(tmp_path: Path) -> None:
+    """A branch moving on after entry changes nothing about what is read"""
+    repo = RemoteGerritRepo(
+        _MovingBranchGerritClient(), "project", "branch", cache_mode="never", cache_dir=tmp_path
+    )
+    assert asyncio.run(_files_and_owners(repo)) == ([PurePosixPath("first")], "first")

@@ -189,7 +189,8 @@ def parse_arguments(args: Sequence[str]) -> Args:  # noqa: PLR0915 - too many st
         "validate-config",
         help="Validate the code-owners configuration for consistency and correctness",
     )
-    parser_validate_config.set_defaults(func=_fn_validate_config)
+    # Overrides --cache-mode even if given: a validation must see the branch as it is
+    parser_validate_config.set_defaults(func=_fn_validate_config, cache_mode="never")
 
     # check-plausibility
     parser_check_plausibility = subparsers.add_parser(
@@ -229,41 +230,17 @@ class GerritObjectsEncoder(json.JSONEncoder):
         return super().default(o)
 
 
-class _BranchOwnership:
-    """What CodeOwnership infers from the files of a branch on Gerrit"""
-
-    def __init__(self, gerrit_client: GerritClient, project: str, branch: str) -> None:
-        self.repo = RemoteGerritRepo(gerrit_client, project, branch)
-        self._inferred = CodeOwnership(self.repo)
-
-    @property
-    def inferred(self) -> CodeOwnership:
-        """Replaced by initialize_data()"""
-        return self._inferred
-
-    async def initialize_data(self, *, cache_mode: str) -> None:
-        await self.repo.load_cache(cache_mode)
-        # Ownership inferred so far may stem from other files
-        self._inferred = CodeOwnership(self.repo)
-        # For now we assert we always need component details, so we load them all right away
-        # Also, not all components might be referenced by OWNERS files, so pre-fetching independently from OWNERS files
-        # is required anyway
-        await self._inferred.all_components_info()
-
-
 def _all_paths(files: Iterable[PurePosixPath]) -> list[PurePosixPath]:
     """@files and all their directories, including the root"""
     return sorted({path for file_path in files for path in (file_path, *file_path.parents)})
 
 
-def _with_ownership(
-    *, populate: bool = True
-) -> Callable[
+def _with_ownership() -> Callable[
     [Callable[..., Coroutine[object, object, ReturnT]]],
     Callable[..., Coroutine[object, object, ReturnT]],
 ]:
     """Provides an entrypoint function with a GerritClient, a CodeOwnersClient and the
-    _BranchOwnership of the branch given by the command line"""
+    RemoteGerritRepo and CodeOwnership of the branch given by the command line"""
 
     def decorator(
         func: Callable[..., Coroutine[object, object, ReturnT]],
@@ -272,33 +249,35 @@ def _with_ownership(
 
         @wraps(func)
         async def _entrypoint(cli_args: Args, status: Status) -> ReturnT:
+            project, branch = cli_args.project_name, cli_args.branch
             async with connected_gerrit_client(cli_args, status) as gerrit_client:
-                project, branch = cli_args.project_name, cli_args.branch
-                ownership = _BranchOwnership(gerrit_client, project, branch)
-                try:
-                    if populate:
-                        cache_mode_hint = (
-                            "- use --cache-mode=always for faster repeated calls"
-                            if cli_args.cache_mode == "auto"
-                            else ""
-                        )
-                        status.update(
-                            f"populate code-owners data (cache-mode is {cli_args.cache_mode!r}{cache_mode_hint}).."
-                        )
-                        await ownership.initialize_data(cache_mode=cli_args.cache_mode)
+                cache_mode_hint = (
+                    "- use --cache-mode=always for faster repeated calls"
+                    if cli_args.cache_mode == "auto"
+                    else ""
+                )
+                status.update(
+                    f"populate code-owners data (cache-mode is {cli_args.cache_mode!r}{cache_mode_hint}).."
+                )
+                async with RemoteGerritRepo(
+                    gerrit_client, project, branch, cache_mode=cli_args.cache_mode
+                ) as repo:
+                    ownership = CodeOwnership(repo)
+                    # Not all components might be referenced by OWNERS files, so they are fetched
+                    # independently from them
+                    await ownership.all_components_info()
 
                     available = {
                         "cli_args": cli_args,
                         "status": status,
                         "gerrit_client": gerrit_client,
                         "code_owners_plugin": CodeOwnersClient(gerrit_client, project, branch),
+                        "repo": repo,
                         "ownership": ownership,
                     }
                     log().debug("call %s", func.__name__)
                     status.stop()
                     return await func(**{k: v for k, v in available.items() if k in func_params})
-                finally:
-                    ownership.repo.persist_cache()
 
         return _entrypoint
 
@@ -308,12 +287,12 @@ def _with_ownership(
 @_with_ownership()
 async def _fn_list(
     cli_args: Args,
-    ownership: _BranchOwnership,
+    ownership: CodeOwnership,
 ) -> None:
     """Do what a 'list' command is expected to do without further information.
     Currently: List all components known to the code-owners plugin
     """
-    component_info = await ownership.inferred.all_components_info()
+    component_info = await ownership.all_components_info()
     if cli_args.mode == "json":
         json.dump(list(component_info), sys.stdout, cls=GerritObjectsEncoder, indent=2)
         return
@@ -333,12 +312,12 @@ def _print_emails(label: str, emails: Iterable[str]) -> None:
 async def _fn_info(  # noqa: C901 - too complex
     cli_args: Args,
     status: Status,
-    ownership: _BranchOwnership,
+    ownership: CodeOwnership,
 ) -> None:
     """`info` command implementation"""
     status.start()
     status.update("gather code locations..")
-    all_component_info = await ownership.inferred.all_components_info(with_code_locations=True)
+    all_component_info = await ownership.all_components_info(with_code_locations=True)
     if bad_keys := (set(cli_args.entities) - set(all_component_info)):
         raise FatalError(f"Unknown components: {', '.join(bad_keys)}")
 
@@ -389,11 +368,11 @@ async def _fn_info(  # noqa: C901 - too complex
 @_with_ownership()
 async def _fn_component_owners_and_members(
     cli_args: Args,
-    ownership: _BranchOwnership,
+    ownership: CodeOwnership,
 ) -> None:
     """`members` command implementation"""
 
-    all_component_info = await ownership.inferred.all_components_info()
+    all_component_info = await ownership.all_components_info()
     if bad_keys := (set(cli_args.entities) - set(all_component_info)):
         raise FatalError(f"Unknown components: {', '.join(bad_keys)}")
 
@@ -437,7 +416,8 @@ def _repo_path(arg: str) -> PurePosixPath:
 async def _fn_component_for_path(
     cli_args: Args,
     status: Status,
-    ownership: _BranchOwnership,
+    ownership: CodeOwnership,
+    repo: RemoteGerritRepo,
 ) -> None:
     """`component` command implementation"""
 
@@ -445,8 +425,7 @@ async def _fn_component_for_path(
     status.update("gather path types..")
 
     if missing_paths := (
-        {_repo_path(path) for path in cli_args.entities}
-        - set(_all_paths(await ownership.repo.list_files()))
+        {_repo_path(path) for path in cli_args.entities} - set(_all_paths(await repo.list_files()))
     ):
         raise FatalError(
             f"Not a valid path in {cli_args.project_name} @ {cli_args.branch}:"
@@ -455,8 +434,7 @@ async def _fn_component_for_path(
 
     status.update("gather component details..")
     components_for_path = {
-        path: await ownership.inferred.components_for_path(_repo_path(path))
-        for path in cli_args.entities
+        path: await ownership.components_for_path(_repo_path(path)) for path in cli_args.entities
     }
     if cli_args.mode == "json":
         json.dump(components_for_path, sys.stdout, cls=GerritObjectsEncoder, indent=2)
@@ -472,13 +450,13 @@ async def _fn_component_for_path(
 async def _fn_component_paths(
     cli_args: Args,
     status: Status,
-    ownership: _BranchOwnership,
+    ownership: CodeOwnership,
 ) -> None:
     """`paths` command implementation"""
 
     status.start()
     status.update("gather code locations..")
-    all_component_info = await ownership.inferred.all_components_info(with_code_locations=True)
+    all_component_info = await ownership.all_components_info(with_code_locations=True)
     if bad_keys := (set(cli_args.entities) - set(all_component_info)):
         raise FatalError(f"Unknown components: {', '.join(bad_keys)}")
 
@@ -515,22 +493,22 @@ async def _fn_component_paths(
 async def _fn_owners_for(
     cli_args: Args,
     status: Status,
-    ownership: _BranchOwnership,
+    ownership: CodeOwnership,
+    repo: RemoteGerritRepo,
 ) -> None:
     """`owners` command implementation"""
     status.start()
     status.update("gather code locations..")
 
     if missing_paths := (
-        {_repo_path(path) for path in cli_args.entities}
-        - set(_all_paths(await ownership.repo.list_files()))
+        {_repo_path(path) for path in cli_args.entities} - set(_all_paths(await repo.list_files()))
     ):
         raise FatalError(
             f"Not a valid path in {cli_args.project_name} @ {cli_args.branch}:"
             f" {' '.join(map(gerrit_path, missing_paths))}"
         )
 
-    await ownership.inferred._ensure_all_entries_loaded()  # noqa: SLF001
+    await ownership._ensure_all_entries_loaded()  # noqa: SLF001
     owners_dict = {
         path: {
             "entry": entry,
@@ -539,7 +517,7 @@ async def _fn_owners_for(
             "owners": owners,
         }
         for path in cli_args.entities
-        for entry, components, owners in (ownership.inferred._query(_repo_path(path)),)  # noqa: SLF001
+        for entry, components, owners in (ownership._query(_repo_path(path)),)  # noqa: SLF001
     }
     status.stop()
 
@@ -548,11 +526,11 @@ async def _fn_owners_for(
         return
 
     for path in cli_args.entities:
-        _entry, components, owners = ownership.inferred._query(_repo_path(path))  # noqa: SLF001
+        _entry, components, owners = ownership._query(_repo_path(path))  # noqa: SLF001
         if not (component_id := components[0] if components else None):
             rich_print(f"* [{STYLE_PATH}]{path}[/]: [red]No component found[/]")
             continue
-        component = (await ownership.inferred.all_components_info())[component_id]
+        component = (await ownership.all_components_info())[component_id]
         component_str = rf"[{STYLE_COMPONENT_NAME}]{component.name}[/] \[[{STYLE_COMPONENT_ID}]{component_id}[/]]"
         rich_print(f"* [{STYLE_PATH}]{path}[/]: {component_str}")
         for i, owner in enumerate(owners):
@@ -563,12 +541,12 @@ async def _fn_owners_for(
 async def _fn_my_responsibilities(
     status: Status,
     gerrit_client: GerritClient,
-    ownership: _BranchOwnership,
+    ownership: CodeOwnership,
 ) -> None:
     """`my-responsibilities`/`me` command implementation"""
     status.start()
     status.update("gather code locations..")
-    components = (await ownership.inferred.all_components_info(with_code_locations=True)).values()
+    components = (await ownership.all_components_info(with_code_locations=True)).values()
     status.stop()
 
     my_mail = (await gerrit_client.current_account()).email
@@ -584,10 +562,10 @@ async def _fn_my_responsibilities(
 
 @_with_ownership()
 async def _fn_all_code_owners_config_files(
-    cli_args: Args, gerrit_client: GerritClient, ownership: _BranchOwnership
+    cli_args: Args, gerrit_client: GerritClient, ownership: CodeOwnership
 ) -> None:
     """`config-files` command implementation"""
-    owners_files = await ownership.inferred.owners_files()
+    owners_files = await ownership.owners_files()
     if cli_args.mode == "json":
         json.dump(list(map(gerrit_path, owners_files)), sys.stdout, indent=2)
         return
@@ -628,7 +606,8 @@ async def _fn_config(
 async def _fn_validate_config(
     status: Status,
     code_owners_plugin: CodeOwnersClient,
-    ownership: _BranchOwnership,
+    ownership: CodeOwnership,
+    repo: RemoteGerritRepo,
 ) -> None:
     """
     Not validated yet:
@@ -651,11 +630,10 @@ async def _fn_validate_config(
         Console(stderr=True).print("Can't validate config via Gerrit API due to permission issues")
 
     status.update("load ownership and component data..")
-    await ownership.initialize_data(cache_mode="never")
-    issues: list[str] = list(await ownership.inferred._ensure_all_entries_loaded())  # noqa: SLF001
+    issues: list[str] = list(await ownership._ensure_all_entries_loaded())  # noqa: SLF001
 
     status.update("check OWNERS files consistency..")
-    for directory_parts, entries in ownership.inferred._entries.items():  # noqa: SLF001
+    for directory_parts, entries in ownership._entries.items():  # noqa: SLF001
         for pattern, entry in entries.items():
             if not entry.noparent:
                 issues.append(
@@ -670,9 +648,7 @@ async def _fn_validate_config(
 
     status.update("Check whether local path query returns same results as Gerrit API..")
     paths_to_check = {
-        path
-        for path in _all_paths(await ownership.repo.list_files())
-        if not path.is_relative_to(".werks")
+        path for path in _all_paths(await repo.list_files()) if not path.is_relative_to(".werks")
     }
 
     for i, path in enumerate(paths_to_check):
@@ -683,7 +659,7 @@ async def _fn_validate_config(
         plugin_response = await code_owners_plugin.owners_for(composite_path or "/")
         plugin_mails = sorted({a.email for a in plugin_response if a.email})
 
-        _entry, components, mails = ownership.inferred._query(path)  # noqa: SLF001
+        _entry, components, mails = ownership._query(path)  # noqa: SLF001
 
         log().info(f"{composite_path} {components} {len(list(mails))}")
 
@@ -701,7 +677,8 @@ async def _fn_check_plausibility(
     cli_args: Args,
     status: Status,
     gerrit_client: GerritClient,
-    ownership: _BranchOwnership,
+    ownership: CodeOwnership,
+    repo: RemoteGerritRepo,
 ) -> None:
 
     # compare owners / git blame
@@ -711,10 +688,10 @@ async def _fn_check_plausibility(
 
     status.start()
 
-    await ownership.inferred._ensure_all_entries_loaded()  # noqa: SLF001
-    all_files = set(await ownership.repo.list_files())
+    await ownership._ensure_all_entries_loaded()  # noqa: SLF001
+    all_files = set(await repo.list_files())
     sorted_file_strs = sorted(map(gerrit_path, all_files))
-    all_paths = set(_all_paths(await ownership.repo.list_files()))
+    all_paths = set(_all_paths(await repo.list_files()))
     all_directories = all_paths - all_files
     supplied_paths = {_repo_path(path) for path in cli_args.entities}
 
@@ -753,7 +730,7 @@ async def _fn_check_plausibility(
         # print({f for f in all_files if f.is_relative_to(dir_path)})
         # assert file_count == (other_len:=len({f for f in all_files if f.is_relative_to(dir_path)})), f"{dir_path_str} {file_count} {other_len}"
 
-        entry, components, raw_owners_mails = ownership.inferred._query(dir_path)  # noqa: SLF001
+        entry, components, raw_owners_mails = ownership._query(dir_path)  # noqa: SLF001
 
         # double check this: prune if the last entry already covered this one
         if last_dir and dir_path.is_relative_to(last_dir[0]) and entry == last_dir[1]:
@@ -862,33 +839,25 @@ async def _fn_stuff(
     cli_args: Args,
     gerrit_client: GerritClient,
     code_owners_plugin: CodeOwnersClient,
-    ownership: _BranchOwnership,
+    ownership: CodeOwnership,
 ) -> None:
     log().debug("check configuration..")
     # await code_owners_plugin.check_config()
     log().debug("all_code_owners_config_files..")
-    for owners_file in await ownership.inferred.owners_files():
+    for owners_file in await ownership.owners_files():
         owners_file_content = await gerrit_client.repo_file_content(
             str(owners_file), cli_args.project_name, cli_args.branch
         )
         rich_print(f"{gerrit_path(owners_file)} {len(owners_file_content)}")
 
     log().debug("all_components_info..")
-    rich_print(f"{await ownership.inferred.all_components_info()}")
-    rich_print(
-        f"{await ownership.inferred.components_for_path(PurePosixPath('mixed_component/core_part'))}"
-    )
-    rich_print(f"{await ownership.inferred.code_locations('core_component')}")
+    rich_print(f"{await ownership.all_components_info()}")
+    rich_print(f"{await ownership.components_for_path(PurePosixPath('mixed_component/core_part'))}")
+    rich_print(f"{await ownership.code_locations('core_component')}")
     rich_print(f"{await code_owners_plugin.owners_for('mixed_component/core_part')}")
 
 
-@_with_ownership(populate=False)
-async def _fn_tui(  # noqa: C901 - too complex
-    cli_args: Args,
-    gerrit_client: GerritClient,
-    code_owners_plugin: CodeOwnersClient,
-    ownership: _BranchOwnership,
-) -> None:
+async def _fn_tui(cli_args: Args, status: Status) -> None:  # noqa: C901 - too complex
     class TabCompleteInput(Input):
         """Input widget that accepts suggestions on Tab instead of right arrow."""
 
@@ -922,12 +891,7 @@ async def _fn_tui(  # noqa: C901 - too complex
             Binding("u", "populate_tree"),
         ]
 
-        def __init__(
-            self,
-            gerrit_client: GerritClient,
-            ownership: _BranchOwnership,
-            branch: str,
-        ) -> None:
+        def __init__(self, gerrit_client: GerritClient, project: str, branch: str) -> None:
             super().__init__(
                 logger_show_funcname=False, logger_show_tid=True, logger_show_name=True
             )
@@ -955,8 +919,12 @@ async def _fn_tui(  # noqa: C901 - too complex
                 allow_expand=True,
             )
             self.gerrit_client = gerrit_client
-            self.ownership = ownership
+            self.code_owners_plugin = CodeOwnersClient(gerrit_client, project, branch)
+            self.project = project
             self.branch = branch
+            # Set by action_populate_tree()
+            self.repo: RemoteGerritRepo | None = None
+            self.ownership: CodeOwnership | None = None
             self.ongoing_tasks: set[str] = set()
             self.own_mail = ""
 
@@ -983,11 +951,10 @@ async def _fn_tui(  # noqa: C901 - too complex
         @awatch_duration
         async def initialize(self) -> None:
             try:
-                self.own_mail = (await gerrit_client.current_account()).email or "n/a"
+                self.own_mail = (await self.gerrit_client.current_account()).email or "n/a"
                 self.lookup()
                 self.maintain_statusbar()
                 self.action_populate_tree()
-                self.populate_auto_completion_dict()
             except Exception as exc:  # noqa: BLE001
                 self.error_label.update(f"[black]Error during initialization: {exc}[/]")
                 self.error_label.display = True
@@ -998,23 +965,32 @@ async def _fn_tui(  # noqa: C901 - too complex
             async with self.task_indicator("query component and ownership via Gerrit"):
                 log().info("query components to populate tree with")
                 self.input.placeholder = "Initialize component and ownership data.."
-                await ownership.initialize_data(cache_mode=cli_args.cache_mode)
-                await ownership.inferred._ensure_all_entries_loaded()  # noqa: SLF001
-                self.populate_responsibilities()
-                self.populate_auto_completion_dict()
+                # A new repo starts over at the current branch tip
+                async with RemoteGerritRepo(
+                    self.gerrit_client, self.project, self.branch, cache_mode=cli_args.cache_mode
+                ) as repo:
+                    ownership = CodeOwnership(repo)
+                    # Files read after leaving the repo would not reach the cache file
+                    await ownership.all_components_info()
+                    await ownership._ensure_all_entries_loaded()  # noqa: SLF001
+                self.repo, self.ownership = repo, ownership
+                # A search entered while loading has only shown that data is still loading
+                self.lookup(self.input.value)
+                self.populate_responsibilities(ownership)
+                self.populate_auto_completion_dict(repo, ownership)
                 self.component_tree_node.remove_children()
                 await asyncio.sleep(0.1)
-                for component in await ownership.inferred.all_components_info():
+                for component in await ownership.all_components_info():
                     self.component_tree_node.add_leaf(f"[bold cyan]{component}[/]")
                 self.input.placeholder = "path or component"
 
         @work(exit_on_error=True)
-        async def populate_responsibilities(self) -> None:
+        async def populate_responsibilities(self, ownership: CodeOwnership) -> None:
             """Populate the 'my responsibilities' section of the tree"""
             async with self.task_indicator("populate responsibilities"):
                 self.my_components_tree_node.remove_children()
                 self.my_files_tree_node.remove_children()
-                for component in (await ownership.inferred.all_components_info()).values():
+                for component in (await ownership.all_components_info()).values():
                     if self.own_mail in (
                         component.component_owner_email,
                         *component.code_owners_email,
@@ -1039,13 +1015,15 @@ async def _fn_tui(  # noqa: C901 - too complex
             )
 
         @work(exit_on_error=True)
-        async def populate_auto_completion_dict(self) -> None:
+        async def populate_auto_completion_dict(
+            self, repo: RemoteGerritRepo, ownership: CodeOwnership
+        ) -> None:
             async with self.task_indicator("init auto completion"):
                 log().info("initialize auto completion with files and components")
                 # raw_paths = map(str.strip, process_output("git ls-files").split("\n"))
-                raw_paths = list(map(gerrit_path, await ownership.repo.list_files()))
+                raw_paths = list(map(gerrit_path, await repo.list_files()))
                 all_paths = self.suggestion_strings_from(raw_paths)
-                all_components = list(await ownership.inferred.all_components_info())
+                all_components = list(await ownership.all_components_info())
                 self.input.suggester = SuggestFromList(
                     sorted((*all_paths, *all_components)), case_sensitive=False
                 )
@@ -1061,11 +1039,14 @@ async def _fn_tui(  # noqa: C901 - too complex
         @work(group="search", exclusive=True)
         @awatch_duration
         async def lookup(self, phrase: str = "") -> None:
-            components = await ownership.inferred.all_components_info()
             self.result_tree_node.remove_children()
             if not phrase:
                 self.result_tree_node.label = "[italic]no search phrase given[/]"
                 return
+            if self.ownership is None:
+                self.result_tree_node.label = "[italic]ownership data still loading..[/]"
+                return
+            components = await self.ownership.all_components_info()
             self.result_tree_node.label = "[italic]searching...[/]"
             if phrase in components:
                 self.result_tree_node.label = f"component [bold cyan]{phrase}[/] found:"
@@ -1078,7 +1059,7 @@ async def _fn_tui(  # noqa: C901 - too complex
                 return
             if not (
                 result := sorted(
-                    await code_owners_plugin.owners_for(phrase), key=lambda o: o.email or ""
+                    await self.code_owners_plugin.owners_for(phrase), key=lambda o: o.email or ""
                 )
             ):
                 self.result_tree_node.label = f"no results for '{phrase}'"
@@ -1097,13 +1078,15 @@ async def _fn_tui(  # noqa: C901 - too complex
                     always = (
                         f"{len(asyncio.all_tasks())} async tasks │ CmkComponents v{__version__}"
                         f" │ logged in as [bold blue]{self.own_mail}[/]"
-                        f" │ commit: [bold blue]{self.ownership.repo.commit_id[:6]}[/]"
+                        f" │ commit: [bold blue]{self.repo.commit_id[:6] if self.repo else 'n/a'}[/]"
                     )
                     progress = (f"{'⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[i % 10]} [blue]{t}[/]" for t in self.ongoing_tasks)
                     self.update_status_bar(" │ ".join((always, *progress)))
                 await asyncio.sleep(0.3)
 
-    await CmkComponents(gerrit_client, ownership, cli_args.branch).run_async()
+    async with connected_gerrit_client(cli_args, status) as gerrit_client:
+        status.stop()
+        await CmkComponents(gerrit_client, cli_args.project_name, cli_args.branch).run_async()
 
 
 def main(args: None | Sequence[str] = None) -> int:

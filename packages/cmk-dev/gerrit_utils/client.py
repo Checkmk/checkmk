@@ -31,7 +31,7 @@ from datetime import UTC, date, datetime
 from functools import wraps
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
-from typing import Any, Literal, Self, TypeVar, cast  # fixme(frans): remove cast
+from typing import Any, Literal, Self, TypeVar, cast, get_args  # fixme(frans): remove cast
 from urllib.parse import quote, urljoin, urlparse
 
 # from aiohttp.http_exceptions import HttpBadRequest
@@ -56,6 +56,7 @@ _ReturnT = TypeVar("_ReturnT")
 # query parameters: pairs repeat a key (q=a&q=b), a Mapping can't; None values are dropped
 Params = Mapping[str, None | str | int] | Sequence[tuple[str, None | str | int]]
 Revision = int | str  # a patchset number, a commit, or "current"
+CacheMode = Literal["auto", "always", "never"]
 
 DEFAULT_GERRIT_URL = "https://review.lan.tribe29.com"
 DEFAULT_BRANCH = "master"
@@ -724,7 +725,7 @@ class RemoteGerritRepo:
         project: str,
         branch: str,
         *,
-        cache_mode: str,
+        cache_mode: CacheMode,
         cache_dir: Path = DEFAULT_REPO_CACHE_DIR,
     ) -> None:
         """Files are read from @branch of @project, cached in a file in @cache_dir. That file is
@@ -929,9 +930,7 @@ def apply_common_gerrit_cli_args(parser: ArgumentParser) -> ArgumentParser:
 def apply_code_owner_cli_args(parser: ArgumentParser) -> ArgumentParser:
     """Populates given @parser with arguments needed for a Gerrit connection"""
     apply_common_gerrit_cli_args(parser)
-    parser.add_argument(
-        "--cache-mode", type=str, default="auto", choices=["auto", "always", "never"]
-    )
+    parser.add_argument("--cache-mode", type=str, default="auto", choices=get_args(CacheMode))
     return parser
 
 

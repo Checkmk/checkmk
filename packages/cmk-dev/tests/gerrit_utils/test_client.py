@@ -12,6 +12,7 @@ from typing import override
 import pytest
 
 from cwz.gerrit_utils.client import (
+    CacheMode,
     GerritClient,
     RemoteGerritRepo,
     apply_code_owner_cli_args,
@@ -70,7 +71,7 @@ async def _files_and_owners(repo: RemoteGerritRepo) -> tuple[Sequence[PurePosixP
     ],
 )
 def test_cache_file_serves_files_of_its_commit(
-    tmp_path: Path, mode: str, commit: str, expected_source: str
+    tmp_path: Path, mode: CacheMode, commit: str, expected_source: str
 ) -> None:
     """What has been read is served from the cache file, depending on @mode and the branch tip"""
     cached_repo = RemoteGerritRepo(
@@ -116,7 +117,10 @@ def _write_cache(cache_dir: Path) -> None:
 
 
 def _repo_on_gerrit_content(
-    cache_dir: Path, project: str = "project", branch: str = "branch", cache_mode: str = "auto"
+    cache_dir: Path,
+    project: str = "project",
+    branch: str = "branch",
+    cache_mode: CacheMode = "auto",
 ) -> RemoteGerritRepo:
     """A repository whose Gerrit serves the content "new" for OWNERS"""
     return RemoteGerritRepo(

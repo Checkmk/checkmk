@@ -71,7 +71,7 @@ Five boxes. The only mutable, user-owned one is **B**.
    └──────────────┬──────────────┘        └───────────────┬──────────────────┘
                   │                                       │
                   └───────────────┬───────────────────────┘
-                                  │ join on ServiceKey
+                                  │ join on ServiceID
                                   v
                   ┌──────────────────────────────────┐
                   │ C. SERVICE TABLE                 │
@@ -101,23 +101,23 @@ than a decoration.
 ### 3.1 Identity
 
 ```
-ServiceKey = (CheckPluginName, Item)
+ServiceID = (CheckPluginName, Item)
 ```
 
 Identity is the key, nothing else. `description` is **derived** from the key plus
 configuration and can change without the service changing. Today the disabled-services
-ruleset is keyed by description while autochecks are keyed by `ServiceKey`; that
+ruleset is keyed by description while autochecks are keyed by `ServiceID`; that
 mismatch is the reason `add_disabled_rule`/`remove_disabled_rule` are `set[str]`
-while `autochecks_to_save` is keyed by `ServiceKey`. The model keeps the key as
-identity and treats the description-keyed exclusion as a _rendering_ of an
-exclusion on a key (§12, open decision 5).
+while `autochecks_to_save` is keyed by `ServiceID`. The model keeps the key as
+identity; §12.5 decides how the exclusion acquires one (the ruleset gains a key
+condition beside the description one, and the write path uses only that).
 
 ### 3.2 Context A — observation
 
 ```
 ObservedProperties   = { discovered_parameters, service_labels }
 ObservedService      = { key, properties, found_on_nodes }
-DiscoveryObservation = { host, services: {ServiceKey: ObservedService},
+DiscoveryObservation = { host, services: {ServiceID: ObservedService},
                          host_labels, source_results, observed_at }
 ```
 
@@ -133,7 +133,8 @@ action variant.
 ```
 ServiceOrigin    = Discovered | Enforced | Active | Custom
 StoredService    = { key, properties }          # one autochecks entry
-ServiceExclusion = { matches: ServiceKey }      # a "Disabled services" rule match
+ServiceExclusion = { matches: ServiceID }      # a "Disabled services" rule the product wrote
+                 | { matches: Predicate }      # a hand-written one; see §12.5
 ```
 
 Only `Discovered` services are subject to discovery operations. `Enforced`,
@@ -199,7 +200,7 @@ ServiceIntent  = Monitor(adopt: PropertyFacets)     # → MonitoringState.Monito
                | Disable                            # → MonitoringState.Disabled
                | Unmonitor                          # → MonitoringState.Unmonitored
 
-ServiceSelector = Explicit(set[ServiceKey])
+ServiceSelector = Explicit(set[ServiceID])
                 | ByStatus(set[DiscoveryStatus])
 
 ChangePlan     = { host, against_table_version, rules: [(ServiceSelector, ServiceIntent)] }
@@ -218,9 +219,9 @@ to adopt.
 A plan yields a reviewable delta before anything is written:
 
 ```
-ChangeSet = { autochecks:  {ServiceKey: properties},   # desired full content, per site
-              exclusions_added:   set[ServiceKey],     # central config
-              exclusions_removed: set[ServiceKey] }
+ChangeSet = { autochecks:  {ServiceID: properties},   # desired full content, per site
+              exclusions_added:   set[ServiceID],     # central config
+              exclusions_removed: set[ServiceID] }
 ```
 
 `ChangeSet` being the desired _full_ autochecks content preserves today's
@@ -682,7 +683,7 @@ Three properties the current code lacks:
 | `DiscoveryAction` (12 values)                                                                                                                                                                                                                               | `ScanRequest` + `ChangePlan` (§7)                                                                                                                                                                                                                                           |
 | `UpdateType` (4 values)                                                                                                                                                                                                                                     | `ServiceIntent` (3) — `UpdateType` is the right idea already: a target-only type. It has one value too many, because `UNDECIDED` and `REMOVED` are two labels for one command, and it is not the type the transition machinery actually uses (`update_target: str \| None`) |
 | `update_source` / `update_target` / `selected_services` as three loose parameters                                                                                                                                                                           | `(ServiceSelector, ServiceIntent)`                                                                                                                                                                                                                                          |
-| `selected_services` doing double duty — the rows a command may touch **and** the rows the user named as rows to disable, which is why a whole-table save must pass `EVERYTHING` and thereby disables the service it just accepted (behaviour matrix §10.11) | nothing: a `ChangePlan` is a set of `(ServiceKey, ServiceIntent)` pairs, so "the services the user asked to disable" is the subset with `Disable` and a batch accept contains none. The overload is not expressible                                                         |
+| `selected_services` doing double duty — the rows a command may touch **and** the rows the user named as rows to disable, which is why a whole-table save must pass `EVERYTHING` and thereby disables the service it just accepted (behaviour matrix §10.11) | nothing: a `ChangePlan` is a set of `(ServiceID, ServiceIntent)` pairs, so "the services the user asked to disable" is the subset with `Disable` and a batch accept contains none. The overload is not expressible                                                          |
 | `apply_changes` (host-global, string-comparison-derived)                                                                                                                                                                                                    | `ChangeSet != current`                                                                                                                                                                                                                                                      |
 | `Transition` literal in `_autodiscovery.py` (never includes `removed`)                                                                                                                                                                                      | — no transition type; the plan is the input                                                                                                                                                                                                                                 |
 | `DiscoveryResult.job_status`, `.is_active()`                                                                                                                                                                                                                | `ScanStatus`, beside the table                                                                                                                                                                                                                                              |
@@ -741,32 +742,24 @@ effective host, which is friendlier and considerably more surprising.
 **Recommendation:** reject with a redirect; the page that owns the autochecks
 should be the page that changes them.
 
-**12.5 Exclusion identity.** The disabled-services ruleset matches on service
-_description_; autochecks are keyed by `ServiceKey`. The model treats an exclusion
-as being on a key and the description as a rendering, which is a lie the ruleset
-does not support — a description-matching rule can catch services the plan never
-selected. Either the model admits `ServiceExclusion` is a _predicate_ rather than a
-set of keys (honest, and means `Disable`'s effect is not fully knowable at plan
-time), or the ruleset grows key-based matching. This is the one place where the
-clean model does not look reachable without a config-format decision.
+**12.5 Exclusion identity — decided, CMK-39108.** The disabled-services ruleset matches
+on service _description_; autochecks are keyed by `ServiceID`. **The ruleset gains a
+condition on the key, additively.** The write path uses only that; hand-written
+description rules keep matching as they do today. Description matching cannot be
+_replaced_, because the same ruleset governs active checks, custom checks, the PING
+services and the `Check_MK Discovery` service, whose identity is either a bare name or —
+for active and custom checks, `ActiveServiceID` — a pair whose second component **is** the
+name. There is nothing name-independent there to key on.
 
-Evidence that the mismatch is observable rather than theoretical: two plugins may
-render one service description (werk 6708's SNMP- and TCP-based _CPU utilization_),
-and a _Disabled checks_ rule can disable one of them. Discovery then has to avoid
-writing a description-matching exclusion that would catch the other — the
-`saved_services − selected_services` term, and two werks to get it right (behaviour
-matrix §4.2). Note also that both core config writers treat duplicate descriptions
-as an error and monitor only the first, so today's answer to "what does `Disable`
-affect" is genuinely ambiguous at plan time.
+For this model that settles three things. `ServiceExclusion` is a set of keys on the
+write side and a predicate on the read side (§3.3). `add_disabled_rule` /
+`remove_disabled_rule` become `set[ServiceID]`, beside the `autochecks_to_save` they
+already travel with. And the `saved_services − selected_services` subtraction leaves the
+write path: a key condition _is_ its subject, whereas a description condition is broader
+than the subject it was written for, which is what that term existed to compensate.
 
-The guard is also currently defeated on every whole-table save (matrix §10.11), which
-sharpens the decision rather than merely illustrating it. A key-based ruleset would
-make the guard unnecessary — there would be nothing to subtract, because an exclusion
-on one plugin's service could not reach the other's. Keeping the description-matching
-ruleset means keeping a guard, and a guard needs to know which services the user
-actually named. So 12.5 and §11.4's item 7 are the same decision seen from two sides:
-the predicate reading is honest about `Disable` being unknowable at plan time, and it
-is also what forces the plan to carry its subjects explicitly.
+The spike's evidence, the search for the earlier discarded attempt, the cost, the
+migration path, and why neither CMK-33244 nor CMK-33376 is subsumed: CMK-39108.
 
 **12.6 Naming.** `Disabled` (matches the GUI's "Disabled services" and the werks)
 vs `Excluded` (avoids collision with `MonitoringState.Disabled` being both a status

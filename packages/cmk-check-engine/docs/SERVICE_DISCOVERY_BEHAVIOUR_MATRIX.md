@@ -926,7 +926,7 @@ So the guard protects a service that would not have been monitored anyway had bo
 Two consequences: the arithmetic is worth keeping (a spurious rule is a _configuration_ change with
 a pending change and an automation round trip, whatever the core later does with it), and this is
 the sharpest available evidence for domain model §12.5 — exclusion identity is description-based
-while autochecks are `ServiceKey`-based, and here the two disagree observably.
+while autochecks are `ServiceID`-based, and here the two disagree observably.
 
 Note also what the guard does **not** need to protect against. On a host with no duplicate
 descriptions, losing the subtraction costs an automation round trip and a pending change but writes

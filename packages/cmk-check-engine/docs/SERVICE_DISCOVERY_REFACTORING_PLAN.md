@@ -253,7 +253,8 @@ The linchpin. If this is wrong, Phases 3 and 4 diverge independently and the pro
 way the PoC did. The Phase 0 matrix is the reference document for its review — and since the target
 semantics are now written down too (DM §5, §6.2, §6.3, with the divergences to dispose of indexed in
 matrix §11.5), much of this phase is ratification rather than design. **DM §12's open decisions are
-the gate**; take §12.5 (exclusion identity) first, as the one that may need a config-format change.
+the gate**; §12.5 (exclusion identity) is settled — CMK-39108 decided an additive `service_id`
+condition, so the config format question it raised is answered.
 
 **Canonical service identity.** Pull **CMK-32562** (support ServiceID) in here — critical path,
 not adjacent. Batch apply needs a collision-free key; the kickoff doc already noted that

@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 __all__ = [
     "allow_host_label_conditions",
@@ -14,6 +14,11 @@ __all__ = [
     "HostOrServiceConditionsSimple",
     "HostOrServiceConditionsNegated",
     "HostOrServiceConditions",
+    "ItemCondition",
+    "ServiceIDCondition",
+    "ServiceIDConditionsSimple",
+    "ServiceIDConditionsNegated",
+    "ServiceIDConditions",
 ]
 
 # TODO: These types call for a better name and a higher, common
@@ -50,3 +55,35 @@ def allow_service_label_conditions(rulespec_name: str) -> bool:
     return rulespec_name not in [
         "service_label_rules",
     ]
+
+
+type ItemCondition = tuple[Literal["any"], None] | tuple[Literal["exact"], str]
+
+
+class ServiceIDCondition(TypedDict):
+    """One service identity a rule names, as a check plug-in and an item
+
+    The item is one exact item, or "any item", which names every service the check
+    plug-in creates.  There is no third selection for "the service without an item":
+    a check plug-in gives every service it discovers an item or none of them, so
+    naming the plug-in names exactly those services already.
+
+    Unlike the description conditions these are matched exactly: a service either has
+    an identity the rule names or it does not.
+
+    Only the binary match consults them (`RulesetMatcher.get_service_bool_value`), which
+    is what the rulesets naming identities use.  The entry points that merge or collect
+    values pass no identity, so a rule carrying this condition never matches there.
+    """
+
+    check_plugin_name: str
+    item: ItemCondition
+
+
+type ServiceIDConditionsSimple = list[ServiceIDCondition]
+ServiceIDConditionsNegated = TypedDict(
+    "ServiceIDConditionsNegated",
+    {"$nor": ServiceIDConditionsSimple},
+)
+
+type ServiceIDConditions = ServiceIDConditionsSimple | ServiceIDConditionsNegated

@@ -18,6 +18,11 @@ from typing import TypedDict
 ServiceName = str
 Item = str | None
 
+# The structural counterpart of cmk.checkengine.plugins.ServiceID, which this package
+# must not import.  That one is a NamedTuple of (CheckPluginName, Item), so it is a
+# subtype of this alias and callers can pass it unchanged.
+ServiceID = tuple[str, Item]
+
 
 class GlobalIdent(TypedDict):
     site_id: str

@@ -16,8 +16,13 @@ import cmk.trace
 from cmk.ccc.hostaddress import HostAddress, HostName
 from cmk.ccc.regex import combine_patterns, regex
 
-from ._type_defs import GlobalIdent, Item, ServiceName
-from .conditions import HostOrServiceConditions, HostOrServiceConditionsSimple
+from ._type_defs import GlobalIdent, Item, ServiceID, ServiceName
+from .conditions import (
+    HostOrServiceConditions,
+    HostOrServiceConditionsSimple,
+    ServiceIDConditions,
+    ServiceIDConditionsSimple,
+)
 from .labels import (
     AndOrNotLiteral,
     BaseLabel,
@@ -74,6 +79,9 @@ def is_tag_condition_tag_id(condition: TagCondition) -> TypeGuard[TagID]:
 LabelGroupsCacheId = tuple[tuple[AndOrNotLiteral, tuple[tuple[AndOrNotLiteral, str], ...]], ...]
 
 type PreprocessedPattern = tuple[bool, Pattern[str]]
+# The identities a rule names: whether it names every identity but them, the ones
+# it names outright, and the check plug-ins whose every service it names.
+type PreprocessedServiceIDs = tuple[bool, frozenset[ServiceID], frozenset[str]]
 
 type _PreprocessedServiceRule[TRuleValue] = tuple[
     TRuleValue,
@@ -81,6 +89,7 @@ type _PreprocessedServiceRule[TRuleValue] = tuple[
     LabelGroups,
     LabelGroupsCacheId,
     PreprocessedPattern,
+    PreprocessedServiceIDs | None,
 ]
 
 # FIXME: A lot of signatures regarding rules and rule sets are simply lying:
@@ -105,6 +114,7 @@ class RuleConditionsSpec(TypedDict, total=True):
     host_label_groups: NotRequired[LabelGroups]
     host_name: NotRequired[HostOrServiceConditions | None]
     service_description: NotRequired[HostOrServiceConditions | None]
+    service_id: NotRequired[ServiceIDConditions | None]
     service_label_groups: NotRequired[LabelGroups]
     host_folder: NotRequired[str]
 
@@ -236,15 +246,20 @@ class RulesetMatcher:
         service_labels: Labels,
         ruleset: Sequence[RuleSpec[TRuleValue]],
         labels_of_host: Callable[[HostName], Labels],
+        service_id: ServiceID | None = None,
     ) -> bool:
         """Compute outcome of a ruleset set that just says yes/no
 
         The binary match only cares about the first matching rule of an object.
         Depending on the value the outcome is negated or not.
 
+        Services that have an identity pass it as `service_id`.  Those that do not --
+        active checks, custom checks, the PING services -- leave it out, and no rule
+        naming identities will match them.
+
         """
         for value in self._get_service_ruleset_values(
-            hostname, service_name, service_labels, ruleset, labels_of_host
+            hostname, service_name, service_labels, ruleset, labels_of_host, service_id
         ):
             # See `get_host_bool_value()`.
             assert isinstance(value, bool)
@@ -320,6 +335,7 @@ class RulesetMatcher:
         service_labels: Labels,
         ruleset: Sequence[RuleSpec[TRuleValue]],
         labels_of_host: Callable[[HostName], Labels],
+        service_id: ServiceID | None = None,
     ) -> Iterator[TRuleValue]:
         """Returns a generator of the values of the matched rules"""
         optimized_ruleset = self.ruleset_optimizer.get_service_ruleset(
@@ -332,11 +348,17 @@ class RulesetMatcher:
             service_label_groups,
             service_label_groups_cache_id,
             service_description_condition,
+            service_id_condition,
         ) in optimized_ruleset:
             if match_text is None:
                 continue
 
             if host_name not in hosts:
+                continue
+
+            if service_id_condition is not None and not _matches_service_id_condition(
+                service_id_condition, service_id
+            ):
                 continue
 
             service_cache_id = (
@@ -563,6 +585,9 @@ class RulesetOptimizer:
                         RulesetOptimizer._convert_pattern_list(
                             rule["condition"].get("service_description")
                         ),
+                        RulesetOptimizer._convert_service_id_list(
+                            rule["condition"].get("service_id")
+                        ),
                     )
                 )
             return new_rules
@@ -574,6 +599,38 @@ class RulesetOptimizer:
             return self.__service_ruleset_cache[cache_id]
 
         return self.__service_ruleset_cache.setdefault(cache_id, _impl(ruleset, with_foreign_hosts))
+
+    @staticmethod
+    def _convert_service_id_list(
+        conditions: ServiceIDConditions | None,
+    ) -> PreprocessedServiceIDs | None:
+        """Compile the identities a rule names to a set to look a service up in
+
+        Returns None for a rule that names no identity, which is the vast majority:
+        those must not pay for this condition, and they match every service whether it
+        has an identity or not.  An empty list of identities names none either way it
+        is spelled, so `{"$nor": []}` is no condition rather than "every identity".
+        """
+        if not conditions:
+            return None
+
+        negate, parsed_conditions = _parse_negated_service_id_conditions(conditions)
+        if not parsed_conditions:
+            return None
+
+        return (
+            negate,
+            frozenset(
+                (condition["check_plugin_name"], condition["item"][1])
+                for condition in parsed_conditions
+                if condition["item"][0] == "exact"
+            ),
+            frozenset(
+                condition["check_plugin_name"]
+                for condition in parsed_conditions
+                if condition["item"][0] == "any"
+            ),
+        )
 
     @staticmethod
     def _convert_pattern_list(patterns: HostOrServiceConditions | None) -> PreprocessedPattern:
@@ -978,6 +1035,30 @@ def _matches_service_conditions(
     return _matches_service_description_condition(service_description_condition, match_text) and (
         not service_labels_condition or matches_labels(service_labels, service_labels_condition)
     )
+
+
+def _parse_negated_service_id_conditions(
+    conditions: ServiceIDConditions,
+) -> tuple[bool, ServiceIDConditionsSimple]:
+    if isinstance(conditions, dict) and "$nor" in conditions:
+        return True, conditions["$nor"]
+    if isinstance(conditions, list):
+        return False, conditions
+    raise ValueError("unsupported conditions")
+
+
+def _matches_service_id_condition(
+    service_id_condition: PreprocessedServiceIDs,
+    service_id: ServiceID | None,
+) -> bool:
+    negate, service_ids, whole_check_plugins = service_id_condition
+
+    if service_id is None:
+        # A service without an identity is named by no identity, not by all of them.
+        return False
+    check_plugin_name, _item = service_id
+    names_it = service_id in service_ids or check_plugin_name in whole_check_plugins
+    return names_it is not negate
 
 
 def _matches_service_description_condition(

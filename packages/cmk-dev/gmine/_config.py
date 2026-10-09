@@ -240,6 +240,11 @@ age_red_days = 7
 # It is also the button's label, and no resolution is sent with it.
 # jira_accept_status = "In Acceptance"
 
+# Status the ticket passes through when its workflow has no direct move to
+# jira_accept_status (Checkmk's has none from On Hold). Tried only after the direct
+# move found no transition; "" turns the detour off.
+# jira_accept_via = "In Progress"
+
 # Comment posted with that move. {url}, {num}, {subject} as above, plus {reporter} —
 # a [~name] mention of whoever filed the ticket, so they are told it is ready to try
 # (it drops out, trailing space and all, when the ticket has no reporter).
@@ -815,6 +820,9 @@ JIRA_CLOSE_RESOLUTION = str(CFG.get("jira_close_resolution", "Done"))
 # The second offer next to closing: a change that is merged but still wants QA is moved
 # here rather than resolved. No resolution is sent with it — the ticket stays open.
 JIRA_ACCEPT_STATUS = str(CFG.get("jira_accept_status", "In Acceptance"))
+# The workflow has no edge from On Hold to In Acceptance: such a ticket is moved here
+# first (no comment), then on. Only tried when the direct move finds no transition.
+JIRA_ACCEPT_VIA = str(CFG.get("jira_accept_via", "In Progress"))
 # The comment that move posts. Same {url}/{num}/{subject} placeholders as
 # jira_close_comment, plus {reporter}: the Jira mention of whoever filed the ticket
 # ([~name] — Jira Server wiki markup), so the person who asked for it is told it is

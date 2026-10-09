@@ -378,6 +378,10 @@ in Jira?*, with the ticket's summary and its current status → the targets. Thr
   tested with the next daily build*. The modal names them up front (*pings …*), and the
   slot drops out cleanly when the ticket has no reporter. The mention costs no extra
   request: the reporter rides on the status GET the modal already makes.
+  Checkmk's workflow has no direct move from *On Hold* to *In Acceptance*: when the
+  direct transition is missing, the ticket first goes to `jira_accept_via` (default
+  *In Progress*, no comment), then on to In Acceptance with the comment. `""` turns
+  that detour off. A ticket that is already In Acceptance is not offered the move.
 - **Cancel** (or `Esc`) — leaves the ticket alone.
 
 Both moves post a comment linking the change (`jira_close_comment` /
@@ -1073,7 +1077,8 @@ it carries the review onto and one per re-vote after a new patchset of yours.
 Moving a Jira ticket (`jira_close`) costs **no Gerrit requests at all** and nothing per
 row or per reload: one GET for the ticket's status, summary and reporter when the modal
 opens, and on Resolve / In Acceptance one GET for its transitions plus one POST that
-carries the comment along.
+carries the comment along. An On-Hold ticket's detour through `jira_accept_via` adds
+one more GET + POST pair, and the retried move's GET.
 Cancel costs nothing beyond the status GET. It is also kept out
 of `net.log` on purpose — that log and `--net-stats` are the *Gerrit* budget, and folding
 another host's traffic into them would make the numbers lie.

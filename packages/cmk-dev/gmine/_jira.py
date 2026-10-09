@@ -11,6 +11,7 @@ from cwz.gmine.changes import gerrit_url
 from cwz.gmine.config import (
     JIRA_ACCEPT_COMMENT,
     JIRA_ACCEPT_STATUS,
+    JIRA_ACCEPT_VIA,
     JIRA_CLOSE_COMMENT,
     JIRA_CLOSE_PROJECTS,
     JIRA_CLOSE_RESOLUTION,
@@ -51,15 +52,17 @@ def jira_comment(num: int, subject: str, template: str = "", reporter: str = "")
     )
 
 
-def jira_move_plan(action: str) -> tuple[str, str, str]:
-    """(target status, resolution, comment template) for one answer of the modal.
+def jira_move_plan(action: str) -> tuple[str, str, str, str]:
+    """(target status, resolution, comment template, via status) for one answer of the
+    modal.
 
     Pure, and the single place the two moves differ: In Acceptance carries no
-    resolution (the ticket is not finished by it) and posts the comment that pings the
-    reporter, while anything else is the plain resolve."""
+    resolution (the ticket is not finished by it), posts the comment that pings the
+    reporter and may detour through jira_accept_via, while anything else is the plain
+    resolve."""
     if action == "accept":
-        return JIRA_ACCEPT_STATUS, "", JIRA_ACCEPT_COMMENT
-    return JIRA_CLOSE_STATUS, JIRA_CLOSE_RESOLUTION, JIRA_CLOSE_COMMENT
+        return JIRA_ACCEPT_STATUS, "", JIRA_ACCEPT_COMMENT, JIRA_ACCEPT_VIA
+    return JIRA_CLOSE_STATUS, JIRA_CLOSE_RESOLUTION, JIRA_CLOSE_COMMENT, ""
 
 
 async def jira_status(key: str) -> tuple[str, str, str]:
@@ -76,7 +79,7 @@ async def jira_status(key: str) -> tuple[str, str, str]:
 
 
 async def jira_transition_issue(
-    key: str, comment: str, status: str = "", resolution: str = ""
+    key: str, comment: str, status: str = "", resolution: str = "", via: str = ""
 ) -> None:
     """Move one ticket to `status` (default: jira_close_status), carrying the comment on
     the same transition (one request, and no half-done state where the comment lands but
@@ -86,14 +89,29 @@ async def jira_transition_issue(
     (41 here) and would silently mean something else under another issue type's
     workflow. `resolution` is mandatory on Checkmk's close transition, so it is sent
     whenever the caller wants one *and* the transition declares the field — the
-    In-Acceptance move passes none, since the ticket is not resolved by it."""
+    In-Acceptance move passes none, since the ticket is not resolved by it.
+
+    `via` is the detour for a workflow with no direct edge: Checkmk's has none from On
+    Hold to In Acceptance, so when the direct move finds no transition the ticket is
+    first moved to `via` (In Progress) without a comment, then on to `status` with it.
+    The detour is only taken on that miss, so the usual move still costs one GET and
+    one POST."""
     target = status or JIRA_CLOSE_STATUS
-
-    async def move() -> None:
-        jira = await NET.jira()
-        await jira.transition_to(key, target, comment=comment, resolution=resolution)
-
+    jira = await NET.jira()
     try:
-        await move()
+        await jira.transition_to(key, target, comment=comment, resolution=resolution)
     except LookupError:
-        raise RuntimeError(f"no transition to '{target}' from its current status") from None
+        if not via:
+            raise RuntimeError(f"no transition to '{target}' from its current status") from None
+    else:
+        return
+    try:
+        await jira.transition_to(key, via)
+    except LookupError:
+        raise RuntimeError(
+            f"no transition to '{target}' or '{via}' from its current status"
+        ) from None
+    try:
+        await jira.transition_to(key, target, comment=comment, resolution=resolution)
+    except LookupError:
+        raise RuntimeError(f"moved to '{via}', but no transition on to '{target}'") from None

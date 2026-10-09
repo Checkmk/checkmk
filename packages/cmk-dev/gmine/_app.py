@@ -2437,17 +2437,25 @@ class GmineApp(App):
             self.notify(f"{tk} is already {status}")
             self._jira_ask(targets, i + 1)
             return
+        # A ticket already there is not offered it again: the move would detour through
+        # jira_accept_via and ping the reporter a second time.
+        accept = status.casefold() != JIRA_ACCEPT_STATUS.casefold()
         # who the In-Acceptance move would ping, before you press it
         ping = f" (pings {reporter})" if reporter else ""
+        offer = f" or {JIRA_ACCEPT_STATUS}{ping}" if accept else ""
         prompt = (
             f"Move {tk} in Jira?\n{ell(summary, 64)}\n"
             f"{status or '?'} → {JIRA_CLOSE_STATUS} / {JIRA_CLOSE_RESOLUTION}"
-            f" or {JIRA_ACCEPT_STATUS}{ping}, commenting #{num}"
+            f"{offer}, commenting #{num}"
         )
         # Cancel goes last, which is what ChoiceScreen focuses: this modal arrives on its
         # own schedule (after the submit, after the status GET), so Enter must not be the
         # answer that writes to Jira. In Acceptance is for the ones QA still wants.
-        choices = [("resolve", "Resolve"), ("accept", JIRA_ACCEPT_STATUS), ("cancel", "Cancel")]
+        choices = [
+            ("resolve", "Resolve"),
+            *([("accept", JIRA_ACCEPT_STATUS)] if accept else []),
+            ("cancel", "Cancel"),
+        ]
         # the callback starts the next step directly
         self.push_screen(
             ChoiceScreen(prompt, choices),
@@ -2472,14 +2480,14 @@ class GmineApp(App):
         """Move the ticket where the modal chose, then on to the next one. Only the
         resolve action carries a resolution — In Acceptance leaves the ticket open and
         mentions the reporter instead, so they know it is theirs to verify."""
-        status, resolution, template = jira_move_plan(action)
+        status, resolution, template, via = jira_move_plan(action)
         where = f"{status} / {resolution}" if resolution else status
         if FAKE:
             self.notify(f"(fake) {tk} → {where}")
         else:
             try:
                 await jira_transition_issue(
-                    tk, jira_comment(num, subject, template, reporter), status, resolution
+                    tk, jira_comment(num, subject, template, reporter), status, resolution, via
                 )
             except Exception as e:
                 self.notify(f"{tk}: move failed: {e}", severity="error")

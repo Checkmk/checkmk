@@ -8236,8 +8236,14 @@ def test_jira_move_plan_keeps_in_acceptance_unresolved(monkeypatch):
     monkeypatch.setattr(gm, "JIRA_ACCEPT_STATUS", "In Acceptance")
     monkeypatch.setattr(gm, "JIRA_CLOSE_STATUS", "Closed")
     monkeypatch.setattr(gm, "JIRA_CLOSE_RESOLUTION", "Done")
-    assert gm.jira_move_plan("accept") == ("In Acceptance", "", gm.JIRA_ACCEPT_COMMENT)
-    assert gm.jira_move_plan("resolve") == ("Closed", "Done", gm.JIRA_CLOSE_COMMENT)
+    monkeypatch.setattr(gm, "JIRA_ACCEPT_VIA", "In Progress")
+    assert gm.jira_move_plan("accept") == (
+        "In Acceptance",
+        "",
+        gm.JIRA_ACCEPT_COMMENT,
+        "In Progress",
+    )
+    assert gm.jira_move_plan("resolve") == ("Closed", "Done", gm.JIRA_CLOSE_COMMENT, "")
 
 
 def test_jira_api_base_is_the_browse_url_without_browse():
@@ -8305,6 +8311,29 @@ def test_in_acceptance_moves_the_ticket_without_resolving_it(monkeypatch):
             assert await wait_until(pilot, lambda: bool(notes))
             assert notes == [f"(fake) CMK-12345 → {gm.JIRA_ACCEPT_STATUS}"]
             assert gm.JIRA_CLOSE_RESOLUTION not in notes[0]
+
+        return inner(app, pilot)
+
+    run(body)
+
+
+def test_a_ticket_already_in_acceptance_is_not_offered_it_again(monkeypatch):
+    # the move would detour through jira_accept_via and ping the reporter twice, e.g.
+    # for the second change of a chain naming the same ticket
+    monkeypatch.setattr(gm, "JIRA_CLOSE", True)
+    monkeypatch.setattr(gm, "JIRA_CLOSE_PROJECTS", ["CMK"])
+
+    async def status(key):
+        return gm.JIRA_ACCEPT_STATUS, "a summary", "the.reporter"
+
+    def body(app, pilot):
+        async def inner(app, pilot):
+            monkeypatch.setattr(gm, "FAKE", False)
+            monkeypatch.setattr(gm, "jira_status", status)
+            app.offer_jira_close([138557])
+            assert await armed_choice(pilot, app)
+            assert [b.id for b in app.screen.query(gm.Button)] == ["resolve", "cancel"]
+            assert "pings" not in app.screen.prompt
 
         return inner(app, pilot)
 
@@ -9421,6 +9450,46 @@ def test_jira_moves_go_to_the_close_status_unless_told_otherwise(monkeypatch):
     _net_with(monkeypatch, _FakeJira(missing=True))
     with pytest.raises(RuntimeError, match="no transition to 'In Acceptance'"):
         asyncio.run(gm.jira_transition_issue("CMK-3", "", status="In Acceptance"))
+
+
+class _WorkflowJira(_FakeJira):
+    """A ticket on hold, in Checkmk's workflow: no edge from On Hold to In Acceptance."""
+
+    EDGES = {("On Hold", "In Progress"), ("In Progress", "In Acceptance")}
+
+    def __init__(self, at="On Hold"):
+        super().__init__()
+        self.at = at
+
+    async def transition_to(self, key, status, *, comment="", resolution=""):
+        if (self.at, status) not in self.EDGES:
+            raise LookupError(f"{key}: no transition to '{status}'")
+        self.at = status
+        self.moves.append((key, status, comment, resolution))
+
+
+def test_an_on_hold_ticket_reaches_in_acceptance_through_in_progress(monkeypatch):
+    jira = _WorkflowJira()
+    _net_with(monkeypatch, jira)
+    asyncio.run(gm.jira_transition_issue("CMK-1", "ping", "In Acceptance", via="In Progress"))
+    # the detour carries no comment: the reporter is pinged once, by the real move
+    assert jira.moves == [
+        ("CMK-1", "In Progress", "", ""),
+        ("CMK-1", "In Acceptance", "ping", ""),
+    ]
+
+
+def test_a_ticket_already_in_progress_takes_no_detour(monkeypatch):
+    jira = _WorkflowJira(at="In Progress")
+    _net_with(monkeypatch, jira)
+    asyncio.run(gm.jira_transition_issue("CMK-1", "ping", "In Acceptance", via="In Progress"))
+    assert jira.moves == [("CMK-1", "In Acceptance", "ping", "")]
+
+
+def test_a_detour_that_leads_nowhere_says_so(monkeypatch):
+    _net_with(monkeypatch, _WorkflowJira(at="Open"))
+    with pytest.raises(RuntimeError, match="'In Acceptance' or 'In Progress'"):
+        asyncio.run(gm.jira_transition_issue("CMK-1", "", "In Acceptance", via="In Progress"))
 
 
 def test_the_jira_token_is_looked_up_like_the_other_tools(monkeypatch):

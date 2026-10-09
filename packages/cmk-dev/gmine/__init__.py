@@ -14,8 +14,8 @@ Keys (press ? or F1 in-app for the full, always-current list):
               X crash group (Crash-Group-ID trailer) · y copy menu
   actions     v vote (arrow-navigable) · o owner+1 · Ctrl+o remove owner vote ·
               a reviewer · O suggest owners · t trigger CI · s submit ·
-              R rebase (onto parent or branch head) · w wip · x abandon/restore ·
-              m edit commit msg · M move the Jira ticket · Space select ·
+              R rebase (onto parent, branch head or whole chain) · w wip ·
+              x abandon/restore · m edit commit msg · M move the Jira ticket · Space select ·
               Shift+Space select to here ·
               U unselect all · ! attention · ctrl+r reload · ctrl+q quit
 Diff view: side-by-side default (b inline) · syntax highlighting · +/- patchsets ·

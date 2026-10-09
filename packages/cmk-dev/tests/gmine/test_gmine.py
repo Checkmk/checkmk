@@ -1456,6 +1456,44 @@ def test_chain_component_ignores_links_outside_loaded_set():
     assert gm.chain_component(5, by) == {5}
 
 
+def _stack(*links, merged=(), off=()):
+    """{number: change} for parent→child @links; @off children have moved off their
+    parent (still in its neededBy, no longer depending on it)."""
+    by: dict[int, dict] = {}
+    for parent, child in links:
+        for n in (parent, child):
+            by.setdefault(n, {"number": n, "status": "NEW", "dependsOn": [], "neededBy": []})
+        by[parent]["neededBy"].append({"number": child})
+        if child not in off:
+            by[child]["dependsOn"].append({"number": parent})
+    for n in merged:
+        by[n]["status"] = "MERGED"
+    return by
+
+
+def test_rebase_chain_order_starts_at_the_bottom_whatever_the_anchor():
+    by = _stack((1, 2), (2, 3), (3, 4))
+    for anchor in (1, 3, 4):
+        assert gm.rebase_chain_order(anchor, by) == [(1, None), (2, 1), (3, 2), (4, 3)]
+
+
+def test_rebase_chain_order_puts_every_fork_after_its_parent():
+    by = _stack((1, 2), (2, 3), (2, 4), (4, 5))
+    assert gm.rebase_chain_order(5, by) == [(1, None), (2, 1), (3, 2), (4, 2), (5, 4)]
+
+
+def test_rebase_chain_order_stops_at_landed_and_moved_off_changes():
+    by = _stack((1, 2), (2, 3), (3, 4), merged=(1,), off=(4,))
+    assert gm.rebase_chain_order(3, by) == [(2, None), (3, 2)]
+    assert gm.rebase_chain_order(1, by) == []
+
+
+def test_rebase_chain_order_keeps_the_bottom_on_an_unloaded_parent():
+    by = _stack((1, 2), (2, 3))
+    by[1]["dependsOn"].append({"number": 99})
+    assert gm.rebase_chain_order(3, by) == [(1, 99), (2, 1), (3, 2)]
+
+
 def test_expand_chain_members_fetches_open_transitively():
     seed = {"number": 100, "dependsOn": [{"number": 101}]}
 
@@ -7615,6 +7653,32 @@ def test_rebase_asks_parent_or_branch_head(monkeypatch):
     run(body)
 
 
+def test_rebase_offers_the_whole_chain_only_for_a_chain(monkeypatch):
+    order = [(1, None), (2, 1), (3, 2)]
+    monkeypatch.setattr(gm, "rebase_chain_order", lambda anchor, by_num: order)
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        t.focus()
+        await pilot.pause()
+        ch = t.current_change()
+        called = []
+        monkeypatch.setattr(
+            type(app), "_rebase_chain", lambda self, o, branch: called.append((o, branch))
+        )
+        await pilot.press("R")
+        await pilot.pause()
+        scr = app.screen
+        assert [v for _lbl, v in scr.options] == ["parent", "head", "chain"]
+        assert "3 changes" in scr.options[2][0]
+        await pilot.press("down", "down", "enter")
+        for _ in range(3):
+            await pilot.pause()
+        assert called == [(order, ch["branch"])]
+
+    run(body)
+
+
 def test_rebase_onto_branch_head_sends_an_empty_base(monkeypatch):
     # Gerrit reads base="" as "straight onto the destination branch"; the parent
     # rebase must keep omitting base entirely.
@@ -7636,6 +7700,43 @@ def test_rebase_onto_branch_head_sends_an_empty_base(monkeypatch):
 
         assert await post(42, "head", "master") == ("changes/42/rebase", {"base": ""})
         assert await post(42, "parent", "master") == ("changes/42/rebase", {})
+
+    run(body)
+
+
+def test_rebase_chain_waits_for_each_parent_and_stops_above_a_conflict(monkeypatch):
+    # bottom onto the branch head, the rest onto their parent — in order, each after its
+    # parent returned. #3 conflicts after #2 moved: #4 on top of it stays put, while
+    # the fork #5 still goes; #1 was already on the head (409, nothing moved below it).
+    posts = []
+
+    def post(path, body):
+        posts.append((path, body))
+        if path in ("changes/1/rebase", "changes/3/rebase"):
+            raise RuntimeError("409, message='Conflict'")
+
+    monkeypatch.setattr(gm, "FAKE", False)
+    _fake_gerrit(monkeypatch, post=_as_coro(post))
+    order = [(1, None), (2, 1), (3, 2), (4, 3), (5, 2)]
+
+    async def body(app, pilot):
+        await pilot.pause()
+        refreshed = []
+        monkeypatch.setattr(type(app), "refresh_changes", lambda self, nums: refreshed.append(nums))
+        notes = []
+        monkeypatch.setattr(app, "notify", lambda msg, **kw: notes.append(msg))
+        app._rebase_chain(order, "master")
+        await app.workers.wait_for_complete()
+        assert posts == [
+            ("changes/1/rebase", {"base": ""}),
+            ("changes/2/rebase", {}),
+            ("changes/3/rebase", {}),
+            ("changes/5/rebase", {}),
+        ]
+        assert refreshed == [[1, 2, 3, 4, 5]]
+        assert "rebased 2/5 onto master" in notes[0] and "#1" in notes[0]
+        assert any("#3 not rebased: conflicts" in n for n in notes)
+        assert any("#4 not rebased: parent #3" in n for n in notes)
 
     run(body)
 

@@ -270,6 +270,17 @@ drops the dependency on the parent change. Esc posts nothing. Either way it is t
 same single request — a `409` still means "already up to date, or conflicts, rebase
 locally".
 
+On a change in a chain, a third option **Whole chain (N changes) onto head of
+&lt;branch&gt;** rebases the entire open chain the change belongs to, bottom first: the
+bottom-most open change goes onto the branch head, then every change onto its parent's
+new patchset, each only after its parent's rebase has returned. Forks are included. A
+`409` on a change whose parent didn't move counts as "already up to date" and the run
+goes on; on a change whose parent was just rebased it means conflicts, and that change
+and everything stacked on it stay put (other forks still go). It costs one request per
+change in the chain plus one refresh, and it only sees chain members gmine has loaded,
+like `s`. A bottom change whose parent gmine hasn't loaded is rebased onto that
+parent instead of the branch head, so its dependency is never dropped.
+
 `t` opens a filterable job picker. Its **first** entry, `ALL N heavy tests — one
 comment`, fires the whole `heavy_jobs` set in a **single** comment (one `start:` line
 per job) instead of one comment per job — the expensive system/e2e runs the per-change

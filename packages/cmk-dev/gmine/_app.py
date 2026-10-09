@@ -71,6 +71,7 @@ from cwz.gmine.changes import (
     picks_of,
     probe_conflict,
     probe_reply,
+    rebase_chain_order,
     revotes_due,
     submit_blockers,
     tally,
@@ -3265,21 +3266,32 @@ class GmineApp(App):
         chain intact and only picks up a newer parent patchset, while onto the branch
         head (master, 2.5.0, …) breaks the dependency on the parent change entirely —
         Gerrit does the latter when `base` is the empty string. Parent stays the
-        default, so Enter on the picker behaves like the old confirm did."""
+        default, so Enter on the picker behaves like the old confirm did. A change in
+        a chain gets a third target, the whole chain bottom first (see _rebase_chain)."""
         ch = self.active_table().current_change()
         if not ch:
             return
+        num: int = ch["number"]
         branch = ch.get("branch") or "branch"
-        # values are "parent"/"head", not None/"", so a cancelled picker (which
+        # values are "parent"/"head"/"chain", not None/"", so a cancelled picker (which
         # dismisses with None) can't read as a silent pick of the default.
         opts = [
             ("Parent tip (keep the chain)", "parent"),
             (f"Head of {branch} (drop the parent)", "head"),
         ]
-        self.push_screen(
-            PickScreen(f"Rebase #{ch['number']} onto:", opts),
-            lambda mode, _n=ch["number"], _b=branch: self._rebase(_n, mode, _b) if mode else None,
-        )
+        order = rebase_chain_order(num, self._bynum())
+        if len(order) > 1:
+            opts.append(
+                (f"Whole chain ({len(order)} changes) onto head of {branch}, bottom first", "chain")
+            )
+
+        def picked(mode: str | None) -> None:
+            if mode == "chain":
+                self._rebase_chain(order, branch)
+            elif mode:
+                self._rebase(num, mode, branch)
+
+        self.push_screen(PickScreen(f"Rebase #{num} onto:", opts), picked)
 
     @work
     async def _rebase(self, num: int, mode: str = "parent", branch: str = "") -> None:
@@ -3299,6 +3311,51 @@ class GmineApp(App):
             if "409" in msg:  # already up to date or needs a manual (conflict) rebase
                 msg = "rebase not possible: already up to date or has conflicts (rebase locally)"
             self.fail_action([num], msg)
+
+    @work
+    async def _rebase_chain(self, order: list[tuple[int, int | None]], branch: str) -> None:
+        """Rebase a whole chain, one change at a time, each onto its parent's new tip.
+
+        The bottom change goes onto the head of the branch (`base: ""`) unless it has a
+        parent gmine hasn't loaded, every other one onto its parent (no base) — and only after that parent's rebase has returned, so
+        it lands on the patchset just made. Gerrit's rebase answers once the new
+        patchset exists, so awaiting each request in turn is the whole wait.
+
+        A `409` carries no reason here. On a change whose parent was not rebased in this
+        run it reads as "already up to date" and the run goes on; on one whose parent
+        just moved it can only be a conflict, so that change and everything stacked on
+        it stay put (other forks still go). One request per change, then one refresh."""
+        nums = [n for n, _p in order]
+        if FAKE:
+            self.notify(f"(fake) rebase chain {', '.join(f'#{n}' for n in nums)} onto {branch}")
+            return
+        self.begin_action(nums)
+        rebased: list[int] = []
+        current: list[int] = []
+        stuck: dict[int, str] = {}
+        for num, parent in order:
+            if parent in stuck:
+                stuck[num] = f"parent #{parent} not rebased"
+                continue
+            try:
+                await (await gerrit()).rebase(num, base="" if parent is None else None)
+                rebased.append(num)
+            except Exception as e:
+                if "409" in str(e) and parent not in rebased:
+                    current.append(num)
+                elif "409" in str(e):
+                    stuck[num] = "conflicts, rebase locally"
+                else:
+                    stuck[num] = str(e)
+        parts = [f"rebased {len(rebased)}/{len(nums)} onto {branch}"]
+        if current:
+            parts.append(
+                f"unchanged (up to date or conflicts): {', '.join(f'#{n}' for n in current)}"
+            )
+        self.notify(" · ".join(parts))
+        for num, why in stuck.items():
+            self.notify(f"#{num} not rebased: {why}", severity="error")
+        self.refresh_changes(nums)
 
     def action_wip(self) -> None:
         """Toggle WIP⇄ready on the marked selection, else the cursor's change.

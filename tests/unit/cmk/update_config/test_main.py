@@ -16,6 +16,7 @@ from cmk.ccc.site import SiteId
 from cmk.ccc.version import Edition
 from cmk.gui.watolib.pending_changes import PendingChangesStore
 from cmk.gui.watolib.site_changes import ChangeSpec
+from cmk.plugins.update_config_test.update_config import actions as test_actions
 from cmk.update_config import main
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
 
@@ -106,12 +107,29 @@ def test_load_actions(test_edition: Edition) -> None:
     assert tuple(main.load_actions(test_edition, logging.getLogger(), debug=True).update)
 
 
-def test_load_actions_are_sorted(test_edition: Edition) -> None:
+def test_load_actions_dispatches_actions_by_kind(test_edition: Edition) -> None:
     actions = main.load_actions(test_edition, logging.getLogger(), debug=True)
-    assert [a.sort_index for a in actions.pre_update] == sorted(
-        a.sort_index for a in actions.pre_update
-    )
-    assert [a.sort_index for a in actions.update] == sorted(a.sort_index for a in actions.update)
+
+    assert test_actions.pre_update_action_update_config_test in actions.pre_update
+    assert test_actions.update_action_update_config_test_late in actions.update
+
+
+def test_load_actions_orders_by_sort_index(test_edition: Edition) -> None:
+    early = test_actions.update_action_update_config_test_b
+    late = test_actions.update_action_update_config_test_late
+
+    actions = main.load_actions(test_edition, logging.getLogger(), debug=True)
+
+    assert [a for a in actions.update if a in (early, late)] == [early, late]
+
+
+def test_load_actions_orders_ties_by_name(test_edition: Edition) -> None:
+    a = test_actions.update_action_update_config_test_a
+    b = test_actions.update_action_update_config_test_b
+
+    actions = main.load_actions(test_edition, logging.getLogger(), debug=True)
+
+    assert [x for x in actions.update if x in (a, b)] == [a, b]
 
 
 class _WritesPendingChange(UpdateAction):

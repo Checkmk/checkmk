@@ -34,6 +34,7 @@ from cmk.gui.watolib.rulespecs import rulespec_registry
 from cmk.gui.watolib.sample_config import USE_NEW_DESCRIPTIONS_FOR_SETTING
 from cmk.ruleset_matcher.matcher import RuleSpec
 from cmk.update_config.internal import UpdateAction
+from cmk.update_config.main import load_actions
 from cmk.update_config.plugins.actions.rulesets import validate_transformed_rule_values
 from cmk.update_config.plugins.lib.rulesets import (
     load_and_transform_with_outcomes,
@@ -42,8 +43,6 @@ from cmk.update_config.plugins.lib.rulesets import (
     RulesetProblem,
 )
 from cmk.update_config.plugins.pre_actions.rulesets import validate_rule_values_before_update
-from cmk.update_config.registry import update_action_registry
-from cmk.utils.plugin_loader import load_plugins_with_exceptions
 from cmk.utils.redis import disable_redis
 from tests.integration.update_rule_values.common.dataset import Drop, Merged, Versions
 from tests.integration.update_rule_values.common.gaps import ExpectedReport, Gap, TABLES, Tables
@@ -182,25 +181,8 @@ def _tree(config: Config) -> FolderTree:
 
 
 def update_actions(edition: Edition) -> Sequence[UpdateAction]:
-    """The edition's registered update actions, loaded as cmk-update-config loads them"""
-    packages = [
-        "cmk.update_config.plugins.actions",
-        *(
-            []
-            if edition is Edition.COMMUNITY
-            else ["cmk.update_config.nonfree.pro.plugins.actions"]
-        ),
-        *(
-            ["cmk.update_config.nonfree.ultimate.plugins.actions"]
-            if edition in (Edition.ULTIMATE, Edition.ULTIMATEMT)
-            else []
-        ),
-        *(["cmk.update_config.nonfree.cloud.plugins.actions"] if edition is Edition.CLOUD else []),
-    ]
-    for package in packages:
-        for plugin, exc in load_plugins_with_exceptions(package):
-            raise RuntimeError(f"update action plug-in {plugin} fails to load") from exc
-    return sorted(update_action_registry.values(), key=lambda action: action.sort_index)
+    """The edition's update actions, loaded as cmk-update-config loads them"""
+    return load_actions(edition, logging.getLogger(), debug=True).update
 
 
 def actions_loading_rulesets_before(actions: Sequence[UpdateAction]) -> Sequence[str]:

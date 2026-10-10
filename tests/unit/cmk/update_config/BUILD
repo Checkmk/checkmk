@@ -68,6 +68,7 @@ py_cmk_test(
         "//tests/testlib/unit",
         "//tests/unit:conftest",
         "//tests/unit/cmk/gui:helpers",
+        "//tests/unit/cmk/update_config/plugins_test",
         requirement("flask"),
         requirement("pytest-asyncio"),
         requirement("pytest-mock"),

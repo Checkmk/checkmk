@@ -18,6 +18,7 @@ import traceback
 from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 from typing import Literal
 
@@ -32,6 +33,7 @@ from cmk.ccc.site import omd_site, SiteId
 from cmk.ccc.version import Edition
 from cmk.ccc.version import edition as cmk_edition
 from cmk.config.paths import BaseConfigurationMKFiles
+from cmk.discover_plugins import discover_all_plugins, PluginGroup
 from cmk.gui import main_modules
 from cmk.gui.config import active_config
 from cmk.gui.exceptions import MKUserError
@@ -51,7 +53,12 @@ from cmk.gui.watolib.pending_changes import (
 )
 from cmk.gui.watolib.site_changes import ChangeSpec
 from cmk.gui.wsgi.app import gui_context
-from cmk.update_config.internal import ConflictMode, PreUpdateAction, UpdateAction
+from cmk.update_config.internal import (
+    ConflictMode,
+    entry_point_prefixes,
+    PreUpdateAction,
+    UpdateAction,
+)
 from cmk.utils import log, paths
 from cmk.utils.log import VERBOSE
 from cmk.utils.plugin_loader import load_plugins_with_exceptions
@@ -108,12 +115,37 @@ class Actions:
     update: Sequence[UpdateAction]
 
 
-# Having this function is slightly over the top, but it'll make the next commit easier to read
 def load_actions(edition: Edition, logger: logging.Logger, *, debug: bool) -> Actions:
-    """Load the (pre-)update actions, ordered by their sort index"""
+    """Discover the (pre-)update actions, ordered by their sort index and name
+
+    Plug-ins that fail to load are reported and skipped, unless in debug mode.
+    Of several actions of the same name, the last one loaded wins.
+    """
+    discovered = discover_all_plugins(
+        PluginGroup.UPDATE_CONFIG,
+        entry_point_prefixes(),
+        skip_wrong_types=False,
+        raise_errors=debug,
+    )
+    for exc in discovered.errors:
+        logger.error("Error in update action plug-in: %(exc)s", {"exc": exc})
+
+    pre_update_actions: dict[str, PreUpdateAction] = {}
+    update_actions: dict[str, UpdateAction] = {}
+    for plugin in chain(
+        discovered.plugins.values(),
+        _load_pre_plugins(edition, debug=debug),
+        _load_plugins(edition, logger, debug=debug),
+    ):
+        match plugin:
+            case PreUpdateAction():
+                pre_update_actions[plugin.name] = plugin
+            case UpdateAction():
+                update_actions[plugin.name] = plugin
+
     return Actions(
-        pre_update=sorted(_load_pre_plugins(edition, debug=debug), key=lambda a: a.sort_index),
-        update=sorted(_load_plugins(edition, logger, debug=debug), key=lambda a: a.sort_index),
+        pre_update=sorted(pre_update_actions.values(), key=lambda a: (a.sort_index, a.name)),
+        update=sorted(update_actions.values(), key=lambda a: (a.sort_index, a.name)),
     )
 
 
@@ -244,6 +276,8 @@ def ensure_site_is_stopped(logger: logging.Logger) -> None:
         sys.exit(1)
 
 
+# TODO: transitional. Plug-ins move to cmk/plugins/<family>/update_config/ one by one; once
+# the legacy packages below are gone this yields nothing, and it goes away with the registry.
 def _load_plugins(
     edition: Edition, logger: logging.Logger, *, debug: bool
 ) -> Iterable[UpdateAction]:
@@ -276,6 +310,8 @@ def _load_plugins(
     return update_action_registry.values()
 
 
+# TODO: transitional. Plug-ins move to cmk/plugins/<family>/update_config/ one by one; once
+# the legacy packages below are gone this yields nothing, and it goes away with the registry.
 def _load_pre_plugins(edition: Edition, *, debug: bool) -> Iterable[PreUpdateAction]:
     for plugin, exc in (
         *it

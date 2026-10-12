@@ -39,6 +39,9 @@ from cmk.gui.watolib.utils import wato_root_dir
 from cmk.ruleset_matcher.conditions import (
     HostOrServiceConditionRegex,
     HostOrServiceConditions,
+    ItemCondition,
+    ServiceIDCondition,
+    ServiceIDConditions,
 )
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.ruleset_matcher.labels import LabelGroups, Labels
@@ -241,6 +244,45 @@ def _anonymize_service_description(
             raise ValueError(f"Unknown service description type: {service_conditions}")
 
 
+def _anonymize_service_id(
+    service_id_conditions: ServiceIDConditions | None, anon_interface: AnonInterface
+) -> ServiceIDConditions | None:
+    match service_id_conditions:
+        case None:
+            return None
+        case {"$nor": list(conditions)}:
+            return {
+                "$nor": [
+                    _anonymize_service_id_condition(condition, anon_interface)
+                    for condition in conditions
+                ]
+            }
+        case list(conditions):
+            return [
+                _anonymize_service_id_condition(condition, anon_interface)
+                for condition in conditions
+            ]
+        case _:
+            raise ValueError(f"Unknown service identity condition: {service_id_conditions}")
+
+
+def _anonymize_service_id_condition(
+    condition: ServiceIDCondition, anon_interface: AnonInterface
+) -> ServiceIDCondition:
+    """The check plug-in name is not customer data, the item is
+
+    The item is mapped the same way as the one of the autochecks entry it names, so
+    the anonymized rule keeps matching the service it matched before.
+    """
+    match condition["item"]:
+        case ("exact", item):
+            anonymized: ItemCondition = ("exact", anon_interface.get_item(item))
+        case other:
+            # "Any item" names no item, so there is nothing in it to hide.
+            anonymized = other
+    return ServiceIDCondition(check_plugin_name=condition["check_plugin_name"], item=anonymized)
+
+
 def _anonymize_host_condition(
     condition: HostOrServiceConditionRegex | str, rule_folder: Folder, anon_interface: AnonInterface
 ) -> HostOrServiceConditionRegex | str:
@@ -376,6 +418,7 @@ def _anonymize_rule(
             plugins,
             anon_interface,
         ),
+        service_id=_anonymize_service_id(rule.conditions.service_id, anon_interface),
         host_label_groups=_anonymize_label_group(
             rule.conditions.host_label_groups,
             builtin_host_labels,

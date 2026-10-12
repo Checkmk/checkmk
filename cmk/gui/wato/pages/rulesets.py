@@ -161,6 +161,7 @@ from cmk.gui.watolib.rulesets import (
     RulesetCollection,
     RuleSpecItem,
     SearchOptions,
+    service_id_of,
     SingleRulesetRecursively,
     UseHostFolder,
     visible_ruleset,
@@ -1502,16 +1503,17 @@ class ModeEditRuleset(WatoMode):
                 "cmk.gui.service_name": repr(service_name),
             },
         ) as span:
-            service_labels = (
+            service_result = (
                 analyse_service(
                     automation_config,
                     host_name,
                     service_name,
                     debug=debug,
-                ).labels
+                )
                 if service_name
-                else {}
+                else None
             )
+            service_labels = service_result.labels if service_result else {}
             span.set_attribute("cmk.service_labels", repr(service_labels))
             self._get_host_labels_from_remote_site(automation_config, debug=debug)
 
@@ -1523,6 +1525,7 @@ class ModeEditRuleset(WatoMode):
                         (service_name if rulespec.item_type == "service" else item) or "",
                         service_labels,
                         [r.to_single_base_ruleset() for r in rules],
+                        service_id=service_id_of(service_result),
                         debug=debug,
                     ).results.items()
                 }

@@ -2254,8 +2254,10 @@ def _automation_analyze_service_rule_matches(
     # checkgroup rules.
     service_or_item = args[1]
 
-    # We read the list of rules from stdin since it could be too much for the command line
-    match_rules, service_labels = ast.literal_eval(sys.stdin.read())
+    # We read the list of rules from stdin since it could be too much for the command line.
+    # The identity travels with them: a service that has one is matched by it, and
+    # `service_or_item` alone cannot tell us what it is.
+    match_rules, service_labels, service_id = ast.literal_eval(sys.stdin.read())
 
     loading_result = state.loading_result
     # Rules from stdin must not enter the shared matcher: it caches by id(ruleset).
@@ -2274,6 +2276,7 @@ def _automation_analyze_service_rule_matches(
                         service_labels,
                         rules,
                         label_manager.labels_of_host,
+                        service_id,
                     )
                 )
                 # The caller needs to get one result per rule. For this reason we can not just

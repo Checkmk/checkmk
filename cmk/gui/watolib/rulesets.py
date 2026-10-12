@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, assert_never, cast, Final, Literal, override, TypedDict
 
 from cmk import trace
+from cmk.automations.results import AnalyseServiceResult
 from cmk.ccc import store
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.hostaddress import HostAddress, HostName
@@ -82,6 +83,7 @@ from cmk.ruleset_matcher.conditions import (
     HostOrServiceConditionRegex,
     HostOrServiceConditions,
     HostOrServiceConditionsSimple,
+    ServiceID,
     ServiceIDCondition,
     ServiceIDConditions,
     ServiceIDConditionsSimple,
@@ -1290,9 +1292,14 @@ class Ruleset:
         svc_desc: str | None,
         service_labels: Labels,
         *,
+        service_id: ServiceID | None = None,
         debug: bool,
     ) -> tuple[object, list[tuple[Folder, int, Rule]]]:
-        """Match the ruleset against the host or service, see `analyse_matching_rules`"""
+        """Match the ruleset against the host or service, see `analyse_matching_rules`
+
+        A service that has an identity passes it, or rules naming identities are
+        reported as not matching although the monitoring matches them.
+        """
         if self.rulespec.is_for_services:
             matching_rule_ids: Container[str] = {
                 rule_id
@@ -1301,6 +1308,7 @@ class Ruleset:
                     (svc_desc if self.rulespec.item_type == "service" else svc_desc_or_item) or "",
                     service_labels,
                     [r.to_single_base_ruleset() for _f, _i, r in self.get_rules()],
+                    service_id=service_id,
                     debug=debug,
                 ).results.items()
                 if matches
@@ -2322,6 +2330,22 @@ class RuleConfigFile(WatoConfigFile[Mapping[RulesetName, Any]]):
             )
         finally:
             folder.tree.cache.folder_updated(folder.filesystem_path())
+
+
+def service_id_of(service_result: AnalyseServiceResult | None) -> ServiceID | None:
+    """The identity to analyse a service ruleset with
+
+    Only discovered and enforced services have an identity.  An active or custom
+    check is identified by its name, which is not what identity conditions name.
+    """
+    if service_result is None:
+        return None
+    service_info = service_result.service_info
+    if service_info.get("origin") not in ("auto", "static"):
+        return None
+    if (check_plugin_name := service_info.get("checktype")) is None:
+        return None
+    return (check_plugin_name, service_info.get("item"))
 
 
 def may_edit_ruleset(varname: str) -> bool:

@@ -400,9 +400,8 @@ class ModePatternEditor(WatoMode):
         *,
         debug: bool,
     ) -> dict[str, bool]:
-        service_desc = get_service_name(
-            host_name, CheckPluginName("logwatch"), item, debug=debug
-        ).service_name
+        logwatch = CheckPluginName("logwatch")
+        service_desc = get_service_name(host_name, logwatch, item, debug=debug).service_name
         service_labels = analyse_service(
             automation_config,
             host_name,
@@ -417,6 +416,7 @@ class ModePatternEditor(WatoMode):
                 item,
                 service_labels,
                 [r.to_single_base_ruleset() for r in rules],
+                service_id=(str(logwatch), item),
                 debug=debug,
             ).results.items()
             for rule in rules

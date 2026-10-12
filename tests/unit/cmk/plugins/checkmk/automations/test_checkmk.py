@@ -48,13 +48,20 @@ from cmk.checkengine.fetcher_abc import Fetcher, Mode
 from cmk.checkengine.fetcher_utils.secrets import FetcherSecrets
 from cmk.checkengine.fetcher_utils.trigger import PlainFetcherTrigger
 from cmk.checkengine.fetchers.piggyback import PiggybackFetcher
-from cmk.checkengine.plugins import AutocheckEntry, CheckPluginName
+from cmk.checkengine.plugins import (
+    AgentBasedPlugins,
+    AutocheckEntry,
+    CheckPlugin,
+    CheckPluginName,
+    ParsedSectionName,
+)
 from cmk.checkengine.specs.checkresults import ServiceState
 from cmk.checkengine.submitters import ServiceDetails
 from cmk.config.paths import BaseConfigurationMKFiles
 from cmk.discover_plugins import PluginLocation
 from cmk.inventory.host_labels import InventorizedHostLabelsStore
 from cmk.plugins.checkmk.automations import checkmk
+from cmk.plugins.checkmk.automations._environment import AutomationEnvironment
 from cmk.relay_protocols.tasks import AdHocActiveCheckTask, AdHocSiteStores
 from cmk.ruleset_matcher.labels import LabelSource
 from cmk.ruleset_matcher.matcher import RuleConditionsSpec, RuleSpec
@@ -1222,3 +1229,68 @@ def test_analyse_service_reports_a_discovered_service(
     assert result.service_info["origin"] == "auto"
     assert result.service_info["checktype"] == "fsc_temp"
     assert result.service_info["item"] == "CPU"
+
+
+def _test_check_plugin() -> CheckPlugin:
+    return CheckPlugin(
+        name=CheckPluginName("my_plugin"),
+        sections=[ParsedSectionName("my_plugin")],
+        service_name="My service %s",
+        discovery_function=lambda *args, **kw: iter(()),  # noqa: ARG005
+        discovery_default_parameters=None,
+        discovery_ruleset_name=None,
+        discovery_ruleset_type="merged",
+        check_function=lambda *args, **kw: iter(()),  # noqa: ARG005
+        check_default_parameters={},
+        check_ruleset_name=None,
+        cluster_check_function=None,
+        location=PluginLocation(module="<test>", name="<test>"),
+    )
+
+
+def test_analyse_service_reports_a_service_disabled_by_its_identity(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """The pages asking about a service are the ones that want to know what disabled it
+
+    A disabled service is not part of the check table, so looking it up there alone
+    leaves those pages without the identity a rule names it by.
+    """
+    host_name = HostName("my_host")
+    ts = Scenario()
+    ts.add_host(host_name)
+    ts.set_autochecks(host_name, [AutocheckEntry(CheckPluginName("my_plugin"), "/var", {}, {})])
+    ts.set_ruleset(
+        "ignored_services",
+        [
+            {
+                "id": "01",
+                "condition": {
+                    "service_id": [{"check_plugin_name": "my_plugin", "item": ("exact", "/var")}]
+                },
+                "value": True,
+            }
+        ],
+    )
+    loading_result = ts.apply(monkeypatch)
+    monkeypatch.setattr(
+        AutomationEnvironment,
+        "plugins",
+        property(
+            lambda self: AgentBasedPlugins(  # noqa: ARG005
+                agent_sections={},
+                snmp_sections={},
+                check_plugins={CheckPluginName("my_plugin"): _test_check_plugin()},
+                inventory_plugins={},
+                errors=[],
+            )
+        ),
+    )
+
+    result = checkmk.automation_analyse_service.handler(
+        make_common_state(loading_result), [str(host_name), "My service /var"]
+    )
+
+    assert result.service_info["origin"] == "auto"
+    assert result.service_info["checktype"] == "my_plugin"
+    assert result.service_info["item"] == "/var"

@@ -6,6 +6,10 @@
 
 from typing import Literal, TypedDict
 
+# ServiceID is re-exported here for the callers that pass an identity to the matcher:
+# it is the value a ServiceIDCondition names, and they have nowhere else to take it from.
+from ._type_defs import ServiceID
+
 __all__ = [
     "allow_host_label_conditions",
     "allow_label_conditions",
@@ -16,6 +20,7 @@ __all__ = [
     "HostOrServiceConditionsNegated",
     "HostOrServiceConditions",
     "ItemCondition",
+    "ServiceID",
     "ServiceIDCondition",
     "ServiceIDConditionsSimple",
     "ServiceIDConditionsNegated",

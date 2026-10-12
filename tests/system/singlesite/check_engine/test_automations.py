@@ -369,6 +369,7 @@ def test_automation_analyze_service_rule_matches(site: Site) -> None:
                     ],
                 ],
                 {},
+                None,  # service_id: this service has none
             )
         ),
     )

@@ -29,7 +29,7 @@ from cmk.plugins.checkmk.automations.checkmk import (
     automation_analyze_host_rulesets,
     automation_analyze_service_rule_matches,
 )
-from cmk.ruleset_matcher.conditions import ServiceIDConditions
+from cmk.ruleset_matcher.conditions import ServiceID, ServiceIDConditions
 from cmk.ruleset_matcher.labels import Labels
 from cmk.ruleset_matcher.matcher import RulesetName, RuleSpec
 from cmk.utils.paths import default_config_dir
@@ -208,6 +208,7 @@ def fixture_mock_analyze_service_rule_matches_automation(monkeypatch: pytest.Mon
         service_labels: Labels,
         rules: Sequence[Sequence[RuleSpec]],
         *,
+        service_id: ServiceID | None,
         debug: bool,  # noqa: ARG001
     ) -> AutomationResult:
         ts = Scenario()
@@ -215,7 +216,7 @@ def fixture_mock_analyze_service_rule_matches_automation(monkeypatch: pytest.Mon
         loading_result = ts.apply(monkeypatch)
 
         with monkeypatch.context() as m:
-            m.setattr(sys, "stdin", StringIO(repr((rules, service_labels))))
+            m.setattr(sys, "stdin", StringIO(repr((rules, service_labels, service_id))))
             return automation_analyze_service_rule_matches.handler(
                 make_common_state(loading_result), [host_name, service_or_item]
             )
@@ -581,3 +582,81 @@ def test_check_plugins_that_cannot_be_read_leave_the_rule_editor_usable(
 
     assert rulesets._installed_check_plugin_choices() == []  # noqa: SLF001
     assert "no check information" in caplog.text
+
+
+def _test_service_id_ruleset(folder: Folder) -> Ruleset:
+    """A "Disabled services" rule that names one identity and no description"""
+    ruleset = Ruleset("ignored_services")
+    ruleset.append_rule(
+        folder,
+        Rule(
+            id_="1",
+            folder=folder,
+            ruleset=ruleset,
+            conditions=RuleConditions(
+                host_folder=folder.path(),
+                host_name=["ding"],
+                service_id=[{"check_plugin_name": "df", "item": ("exact", "/var")}],
+            ),
+            options=RuleOptions(disabled=None, description="", comment="", docu_url=""),
+            value=True,
+        ),
+    )
+    return ruleset
+
+
+@pytest.mark.usefixtures(
+    "request_context", "with_admin_login", "mock_analyze_service_rule_matches_automation"
+)
+def test_analyse_service_ruleset_matches_the_identity_it_is_given() -> None:
+    """Setup has to report the rule the monitoring applies, which needs the identity"""
+    ruleset = _test_service_id_ruleset(
+        folder := FolderTree(config=HostsAndFoldersConfig.from_config(active_config)).root_folder()
+    )
+    _test_hosts(folder)
+    FolderRulesets({ruleset.name: ruleset}, folder=folder).save_folder(
+        pprint_value=False, debug=False
+    )
+
+    setting, rules = ruleset.analyse_ruleset(
+        HostName("ding"),
+        "Filesystem /var",
+        "Filesystem /var",
+        {},
+        service_id=("df", "/var"),
+        debug=False,
+    )
+    assert setting is True
+    assert [rule.id for _folder, _index, rule in rules] == ["1"]
+
+
+@pytest.mark.usefixtures(
+    "request_context", "with_admin_login", "mock_analyze_service_rule_matches_automation"
+)
+@pytest.mark.parametrize(
+    "service_id",
+    [
+        pytest.param(None, id="service without an identity"),
+        pytest.param(("df", "/home"), id="another item"),
+        pytest.param(("mem_linux", "/var"), id="another check plug-in"),
+    ],
+)
+def test_analyse_service_ruleset_does_not_match_another_identity(
+    service_id: ServiceID | None,
+) -> None:
+    ruleset = _test_service_id_ruleset(
+        folder := FolderTree(config=HostsAndFoldersConfig.from_config(active_config)).root_folder()
+    )
+    _test_hosts(folder)
+    FolderRulesets({ruleset.name: ruleset}, folder=folder).save_folder(
+        pprint_value=False, debug=False
+    )
+
+    assert ruleset.analyse_ruleset(
+        HostName("ding"),
+        "Filesystem /var",
+        "Filesystem /var",
+        {},
+        service_id=service_id,
+        debug=False,
+    ) == (None, [])

@@ -33,6 +33,7 @@ from cmk.gui.watolib.automations import (
 )
 from cmk.gui.watolib.host_attributes import CollectedHostAttributes
 from cmk.gui.watolib.hosts_and_folders import collect_all_hosts, FolderTree
+from cmk.ruleset_matcher.conditions import ServiceID
 from cmk.ruleset_matcher.labels import HostLabel, Labels
 from cmk.ruleset_matcher.matcher import RulesetName, RuleSpec
 from cmk.utils.automation_config import LocalAutomationConfig, RemoteAutomationConfig
@@ -419,14 +420,20 @@ def analyze_service_rule_matches(
     service_labels: Labels,
     rules: Sequence[Sequence[RuleSpec]],
     *,
+    service_id: ServiceID | None,
     debug: bool,
 ) -> results.AnalyzeServiceRuleMatchesResult:
+    """Ask which of these rules match a service
+
+    Services that have an identity pass it as `service_id`, so that a rule naming
+    identities is matched the way the monitoring matches it.
+    """
     return _deserialize(
         _automation_serialized(
             AutomationID("analyze-service-rule-matches"),
             automation_config=LocalAutomationConfig(),
             args=[host_name, service_or_item],
-            indata=(rules, service_labels),
+            indata=(rules, service_labels, service_id),
             debug=debug,
         ),
         results.AnalyzeServiceRuleMatchesResult,

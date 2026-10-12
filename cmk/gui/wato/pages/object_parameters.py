@@ -43,7 +43,13 @@ from cmk.gui.watolib.hosts_and_folders import (
     make_folder_tree,
 )
 from cmk.gui.watolib.mode import ModeRegistry, WatoMode
-from cmk.gui.watolib.rulesets import AllRulesets, matching_host_rules, Rule, Ruleset
+from cmk.gui.watolib.rulesets import (
+    AllRulesets,
+    matching_host_rules,
+    Rule,
+    Ruleset,
+    service_id_of,
+)
 from cmk.gui.watolib.rulespecs import (
     AllowAll,
     get_rulegroup,
@@ -636,6 +642,7 @@ class ModeObjectParameters(WatoMode):
                 svc_desc_or_item,
                 svc_desc,
                 service_labels=service_result.labels if service_result else {},
+                service_id=service_id_of(service_result),
                 debug=debug,
             )
         )

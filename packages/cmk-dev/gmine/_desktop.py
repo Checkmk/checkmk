@@ -41,6 +41,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
     from importlib.resources.abc import Traversable
 
+    from aiohttp import ClientWebSocketResponse
+
 
 def resource(name: str) -> Traversable:
     """A file shipped next to gmine's code (cwz/gmine/resources): the icon, and the
@@ -122,9 +124,9 @@ def find_desktop(ident: str) -> str | None:
 def desktop_command(path: str, url: str) -> list[str]:
     """A .desktop's Exec as an argv, field codes resolved for `url`.
 
-    Chrome's PWA entries carry no %u (they hard-code --app-id), so the URL is
-    appended — that's what makes Chrome open the link inside the app window
-    instead of just raising it on its start page."""
+    An entry without %u gets the URL appended. Chrome's PWA entries are such
+    entries, but Chrome ignores that URL next to --app-id, so `route_command`
+    hands it over as --app-launch-url-for-shortcuts-menu-item instead."""
     exec_line = desktop_entry(path).get("Exec", "")
     if not exec_line:
         return []
@@ -212,6 +214,9 @@ def route_command(route: dict, url: str) -> tuple[list[str], list[str]]:
     if route.get("app_id"):
         classes.append(f"crx_{route['app_id']}")  # X11 name for a Chrome PWA
     argv = desktop_command(path, url)
+    if any(t.startswith("--app-id=") for t in argv) and not route.get("capture"):
+        argv = [t for t in argv if t != url]
+        argv.append(f"--app-launch-url-for-shortcuts-menu-item={url}")
     if route.get("capture"):
         # `chrome --app-id=<id> <url>` always opens a NEW app window — Chrome has no
         # command line for "navigate the window you already have". Dropping --app-id
@@ -273,44 +278,66 @@ async def cdp_targets(port: int) -> list:
         return []
 
 
+# a browser tab reports display-mode "browser"; an installed app's window doesn't
+_IN_APP_WINDOW = "!matchMedia('(display-mode: browser)').matches"
+
+
+async def _cdp_call(
+    ws: ClientWebSocketResponse, msg_id: int, method: str, params: dict | None = None
+) -> dict:
+    """Send one CDP command and return its reply (events arrive interleaved)."""
+    await ws.send_json({"id": msg_id, "method": method, "params": params or {}})
+    for _ in range(8):
+        msg = await ws.receive_json()
+        if msg.get("id") == msg_id:
+            return msg
+    return {"error": {"message": "no reply"}}
+
+
 async def cdp_navigate(url: str, scope: str, port: int) -> bool:
-    """Point the already-open page whose URL is in `scope` at `url`, via CDP."""
+    """Point the already-open *app window* whose URL is in `scope` at `url`, via CDP.
+
+    /json lists browser tabs and app windows alike, so a plain tab on the same site
+    must not win just by coming first — each candidate is asked for its display mode,
+    like the extension's `windowType: "app"` query."""
     if not port:
         return False
-    hit = next(
-        (
-            t
-            for t in await cdp_targets(port)
-            if t.get("type") == "page"
-            and (t.get("url") or "").startswith(scope)
-            and t.get("webSocketDebuggerUrl")
-        ),
-        None,
-    )
-    if hit is None:
-        return False
-    try:
-        async with asyncio.timeout(4):
-            # no Origin header: Chrome rejects cross-origin debugger handshakes
-            async with (await NET.http()).ws_connect(
-                hit["webSocketDebuggerUrl"], origin=None, autoping=False
-            ) as ws:
-                await ws.send_json({"id": 1, "method": "Page.navigate", "params": {"url": url}})
-                await ws.send_json({"id": 2, "method": "Page.bringToFront"})
-                for _ in range(8):  # events arrive interleaved; look for our reply
-                    msg = await ws.receive_json()
-                    if msg.get("id") == 1:
-                        ok = "error" not in msg
-                        netlog(
-                            "route",
-                            url,
-                            note="cdp navigated existing window"
-                            if ok
-                            else f"cdp: {msg['error'].get('message', '?')}",
-                        )
-                        return ok
-    except Exception:
-        return False
+    pages = [
+        t
+        for t in await cdp_targets(port)
+        if t.get("type") == "page"
+        and (t.get("url") or "").startswith(scope)
+        and t.get("webSocketDebuggerUrl")
+    ]
+    for page in pages:
+        try:
+            async with asyncio.timeout(4):
+                # no Origin header: Chrome rejects cross-origin debugger handshakes
+                async with (await NET.http()).ws_connect(
+                    page["webSocketDebuggerUrl"], origin=None, autoping=False
+                ) as ws:
+                    probe = await _cdp_call(
+                        ws,
+                        1,
+                        "Runtime.evaluate",
+                        {"expression": _IN_APP_WINDOW, "returnByValue": True},
+                    )
+                    if probe.get("result", {}).get("result", {}).get("value") is not True:
+                        continue  # a browser tab on the same site, not the app
+                    msg = await _cdp_call(ws, 2, "Page.navigate", {"url": url})
+                    ok = "error" not in msg
+                    if ok:
+                        await _cdp_call(ws, 3, "Page.bringToFront")
+                    netlog(
+                        "route",
+                        url,
+                        note="cdp navigated existing window"
+                        if ok
+                        else f"cdp: {msg['error'].get('message', '?')}",
+                    )
+                    return ok
+        except Exception as exc:  # a closed or hung page: try the next one
+            netlog("route", url, note=f"cdp: {type(exc).__name__}")
     return False
 
 

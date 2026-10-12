@@ -3086,13 +3086,16 @@ def test_route_for_matches_in_order(monkeypatch):
 
 
 def test_route_command_resolves_chrome_app(tmp_path, monkeypatch):
-    # a Chrome app id is enough: it yields the launch command, the URL (appended,
-    # since Chrome's entries carry no %u) and every WM class the raise should try
+    # a Chrome app id is enough: it yields the launch command, the URL (as the launch
+    # URL flag, since Chrome drops a bare URL next to --app-id and shows the start
+    # page) and every WM class the raise should try
     monkeypatch.setattr(gm, "APP_DIRS", [_fake_app(tmp_path)])
     url = "https://github.com/Checkmk/checkmk/pull/1"
     argv, classes = gm.route_command({"app_id": "mjoklplbddabcmpepnokjaffbmgbkkgg"}, url)
     assert argv[0].endswith("google-chrome")
-    assert "--app-id=mjoklplbddabcmpepnokjaffbmgbkkgg" in argv and argv[-1] == url
+    assert "--app-id=mjoklplbddabcmpepnokjaffbmgbkkgg" in argv
+    assert argv[-1] == f"--app-launch-url-for-shortcuts-menu-item={url}"
+    assert url not in argv
     assert "--profile-directory=Profile 5" in argv  # quoted arg stays one token
     # Wayland reports the .desktop basename, X11 the crx_ class — try both, no dupes
     assert classes == [
@@ -3135,7 +3138,7 @@ def test_route_open_raises_then_launches(tmp_path, monkeypatch):
     )
     assert asyncio.run(gm.route_open("https://github.com/x/y")) is True
     assert [c[0] for c in calls] == ["raise", "launch"]
-    assert calls[1][1] == "https://github.com/x/y"
+    assert calls[1][1] == "--app-launch-url-for-shortcuts-menu-item=https://github.com/x/y"
     assert asyncio.run(gm.route_open("https://elsewhere.test/")) is False  # unrouted -> browser
 
 
@@ -3152,25 +3155,35 @@ def test_handle_open_routes_non_gerrit_links(monkeypatch):
 
 
 def _fake_cdp(monkeypatch, targets, sent, reply=None):
-    """A stand-in Chrome page: a websocket that records one CDP command and answers it.
-    Returns `navigate(url, scope)`, which runs cdp_navigate against it."""
+    """Stand-in Chrome pages: one websocket per target that records the CDP commands
+    and answers them — the display-mode probe with the target's `app` (default True),
+    Page.navigate with `reply`. Returns `navigate(url, scope)`, which runs
+    cdp_navigate against them."""
     from aiohttp import web
     from aiohttp.test_utils import TestServer
 
     async def page(request):
+        t = targets[int(request.match_info["i"])]
         ws = web.WebSocketResponse()
         await ws.prepare(request)
-        sent.append(await ws.receive_json())
-        await ws.send_json(reply if reply is not None else {"id": 1, "result": {}})
-        await ws.close()
+        async for raw in ws:
+            msg = raw.json()
+            sent.append(msg)
+            if msg["method"] == "Runtime.evaluate":
+                answer = {"id": msg["id"], "result": {"result": {"value": t.get("app", True)}}}
+            elif msg["method"] == "Page.navigate" and reply is not None:
+                answer = reply
+            else:
+                answer = {"id": msg["id"], "result": {}}
+            await ws.send_json(answer)
         return ws
 
     async def navigate(url, scope):
         app = web.Application()
-        app.router.add_get("/devtools/page/X", page)
+        app.router.add_get("/devtools/page/{i}", page)
         async with TestServer(app) as server:
-            for t in targets:
-                t["webSocketDebuggerUrl"] = str(server.make_url("/devtools/page/X")).replace(
+            for i, t in enumerate(targets):
+                t["webSocketDebuggerUrl"] = str(server.make_url(f"/devtools/page/{i}")).replace(
                     "http", "ws", 1
                 )
             return await gm.cdp_navigate(url, scope, server.port)
@@ -3183,8 +3196,30 @@ def test_cdp_navigate_sends_page_navigate(monkeypatch):
     sent = []
     navigate = _fake_cdp(monkeypatch, [{"type": "page", "url": "https://github.com/old"}], sent)
     assert asyncio.run(navigate("https://github.com/new", "https://github.com/")) is True
-    assert sent[0]["method"] == "Page.navigate"
-    assert sent[0]["params"]["url"] == "https://github.com/new"
+    nav = next(m for m in sent if m["method"] == "Page.navigate")
+    assert nav["params"]["url"] == "https://github.com/new"
+
+
+def test_cdp_navigate_skips_a_browser_tab_for_the_app_window(monkeypatch):
+    sent = []
+    tab = {"type": "page", "url": "https://jira.test/browse/A-1", "app": False}
+    app_window = {"type": "page", "url": "https://jira.test/board"}
+    navigate = _fake_cdp(monkeypatch, [tab, app_window], sent)
+    assert asyncio.run(navigate("https://jira.test/browse/B-2", "https://jira.test/")) is True
+    assert [m["method"] for m in sent] == [
+        "Runtime.evaluate",  # the tab: probed, left alone
+        "Runtime.evaluate",
+        "Page.navigate",
+        "Page.bringToFront",
+    ]
+
+
+def test_cdp_navigate_leaves_browser_tabs_alone(monkeypatch):
+    sent = []
+    tab = {"type": "page", "url": "https://jira.test/browse/A-1", "app": False}
+    navigate = _fake_cdp(monkeypatch, [tab], sent)
+    assert asyncio.run(navigate("https://jira.test/browse/B-2", "https://jira.test/")) is False
+    assert all(m["method"] != "Page.navigate" for m in sent)  # the app gets launched instead
 
 
 def test_cdp_navigate_needs_a_matching_page(monkeypatch):
@@ -3241,7 +3276,9 @@ def test_route_open_falls_back_extension_then_cdp(tmp_path, monkeypatch):
     tried.clear()
     monkeypatch.setattr(gm, "cdp_navigate", _as_coro(lambda url, scope, port: False))
     assert asyncio.run(gm.route_open("https://github.com/x")) is True
-    assert launched == ["https://github.com/x"]  # neither -> launch
+    assert launched == [
+        "--app-launch-url-for-shortcuts-menu-item=https://github.com/x"
+    ]  # neither -> launch
 
 
 def test_desktop_with_flags_is_idempotent_and_replaces(tmp_path):
@@ -3425,7 +3462,9 @@ def test_route_open_prefers_the_router(tmp_path, monkeypatch):
     assert launched == []  # window reused, no new one
     monkeypatch.setattr(gm, "router_navigate", _as_coro(lambda url, scope: False))
     assert asyncio.run(gm.route_open("https://github.com/x")) is True
-    assert launched == ["https://github.com/x"]  # not running -> launch
+    assert launched == [
+        "--app-launch-url-for-shortcuts-menu-item=https://github.com/x"
+    ]  # not running -> launch
     monkeypatch.setattr(
         gm,
         "ROUTES",

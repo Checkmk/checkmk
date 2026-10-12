@@ -901,7 +901,7 @@ option lands somewhere different, and none of them reuses the app window:
 
 | route mode | where the link lands |
 |---|---|
-| `app_id` (default) | the app — but a **new app window** every time |
+| `app_id` (default) | the app — but a **new app window** every time, opened on the link via `--app-launch-url-for-shortcuts-menu-item` (a bare URL next to `--app-id` is dropped and the window shows the app's start page) |
 | `capture = true` (drops `--app-id`) | a tab in the **browser** window, not the app |
 
 Two Chrome features look like they should fix this. Neither does, so don't burn an
@@ -947,9 +947,10 @@ whole working profile over, and the launchers are repointed in the same pass. It
 refuses to run while Chrome is alive or if both directories exist, and never deletes
 anything — undo is restoring the `.gmine-bak` launchers and moving the directory back.
 Start Chrome from the launcher afterwards: a bare `google-chrome` in a shell has no
-`--user-data-dir` and would open an empty profile at the old path. gmine finds the page whose URL is in scope via `/json` and sends
-`Page.navigate` + `Page.bringToFront` over a hand-rolled WebSocket frame (no extra
-dependency). **The cost is real**: while Chrome runs with that port open, any process
+`--user-data-dir` and would open an empty profile at the old path. gmine finds the pages whose URL is in scope via `/json`, skips every one whose
+`display-mode` is `browser` (a plain tab on the same site — `/json` lists tabs and app
+windows alike, so without this a Jira tab would swallow links meant for the Jira app)
+and sends `Page.navigate` + `Page.bringToFront` to the first app window. **The cost is real**: while Chrome runs with that port open, any process
 on the machine can drive the browser — read cookies, open pages, act as you. Delete
 the generated `.desktop` to undo.
 

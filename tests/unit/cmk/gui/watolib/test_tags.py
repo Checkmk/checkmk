@@ -24,6 +24,7 @@ from cmk.gui.watolib.rulesets import (
     Ruleset,
 )
 from cmk.gui.watolib.tags import (
+    ABCTagGroupOperation,
     change_host_tags,
     OperationRemoveTagGroup,
     OperationReplaceGroupedTags,
@@ -311,3 +312,60 @@ def test_change_host_tags_updates_list_condition(
     )
 
     assert _networking_conditions(tree) == expected
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        pytest.param(OperationRemoveTagGroup(TagGroupID("criticality")), id="tag group removed"),
+        pytest.param(
+            OperationReplaceGroupedTags(
+                TagGroupID("criticality"),
+                remove_tag_ids=[],
+                replace_tag_ids={TagID("prod"): TagID("test")},
+            ),
+            id="tag replaced",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("with_admin_login")
+def test_change_host_tags_keeps_the_other_conditions_of_a_rule(
+    tree: FolderTree,
+    operation: ABCTagGroupOperation | OperationReplaceGroupedTags,
+) -> None:
+    """Rewriting the tag conditions of a rule must not drop its remaining conditions"""
+    folder = tree.root_folder()
+    ruleset = Ruleset("ignored_services")
+    ruleset.append_rule(
+        folder,
+        Rule(
+            id_="1",
+            folder=folder,
+            ruleset=ruleset,
+            conditions=RuleConditions(
+                host_folder=folder.path(),
+                host_tags={TagGroupID("criticality"): TagID("prod")},
+                service_id=[{"check_plugin_name": "uptime", "item": ("any", None)}],
+            ),
+            options=RuleOptions(disabled=None, description="", comment="", docu_url=""),
+            value=True,
+        ),
+    )
+    FolderRulesets({ruleset.name: ruleset}, folder=folder).save_folder(
+        pprint_value=False, debug=False
+    )
+
+    change_host_tags(
+        tree,
+        operation,
+        TagCleanupMode.REMOVE,
+        pprint_value=False,
+        debug=False,
+        pending_changes=_noop_pending_changes(),
+    )
+
+    tree.invalidate_caches()
+    (_folder, _index, rule) = (
+        AllRulesets.load_all_rulesets(tree).get("ignored_services").get_rules()[0]
+    )
+    assert rule.conditions.service_id == [{"check_plugin_name": "uptime", "item": ("any", None)}]

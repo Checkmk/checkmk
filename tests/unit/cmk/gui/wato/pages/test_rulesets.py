@@ -16,8 +16,9 @@ from cmk.gui.rule_specs.loader import LoadedRuleSpec
 from cmk.gui.rule_specs.registering import register_plugin
 from cmk.gui.wato.pages.rulesets import ModeNewRule, RuleConditionRenderer
 from cmk.gui.watolib.hosts_and_folders import FolderTree, make_folder_tree
+from cmk.gui.watolib.rulesets import RuleConditions
 from cmk.gui.watolib.rulespecs import rulespec_group_registry, rulespec_registry
-from cmk.ruleset_matcher.conditions import HostOrServiceConditions
+from cmk.ruleset_matcher.conditions import HostOrServiceConditions, ServiceIDConditions
 from cmk.ruleset_matcher.matcher import TagConditionNE
 from cmk.ruleset_matcher.tags import TagConfig, TagGroupID, TagID
 from cmk.rulesets.v1 import Help, Title
@@ -538,6 +539,63 @@ class TestRuleConditionRenderer:
     )
     def test_strip_regex_end_anchor(self, pattern: str, expected: str) -> None:
         assert RuleConditionRenderer._strip_regex_end_anchor(pattern) == expected  # noqa: SLF001
+
+    @pytest.mark.parametrize(
+        "conditions, expected",
+        [
+            pytest.param(None, [], id="no identity condition"),
+            pytest.param([], [], id="empty list names no identity"),
+            pytest.param({"$nor": []}, [], id="negated empty list names no identity"),
+            pytest.param(
+                [{"check_plugin_name": "df", "item": ("exact", "/var")}],
+                [HTML.without_escaping("Service identity is <b>df</b> with item <b>/var</b>")],
+                id="one identity with an item",
+            ),
+            pytest.param(
+                [{"check_plugin_name": "uptime", "item": ("any", None)}],
+                [HTML.without_escaping("Service identity is <b>uptime</b> with any item")],
+                id="one identity naming any item",
+            ),
+            pytest.param(
+                [
+                    {"check_plugin_name": "df", "item": ("exact", "/var")},
+                    {"check_plugin_name": "df", "item": ("exact", "/home")},
+                    {"check_plugin_name": "uptime", "item": ("any", None)},
+                ],
+                [
+                    HTML.without_escaping(
+                        "Service identity is <b>df</b> with item <b>/var</b>,"
+                        " <b>df</b> with item <b>/home</b>"
+                        " or <b>uptime</b> with any item"
+                    )
+                ],
+                id="three identities",
+            ),
+            pytest.param(
+                {"$nor": [{"check_plugin_name": "df", "item": ("exact", "/var")}]},
+                [HTML.without_escaping("Service identity is not <b>df</b> with item <b>/var</b>")],
+                id="negated identity",
+            ),
+        ],
+    )
+    def test_service_id_conditions(
+        self,
+        conditions: ServiceIDConditions | None,
+        expected: list[HTML],
+        tree: FolderTree,
+    ) -> None:
+        assert list(RuleConditionRenderer(tree)._service_id_conditions(conditions)) == expected  # noqa: SLF001
+
+    def test_disabled_services_renders_its_identity_conditions(self, tree: FolderTree) -> None:
+        assert list(
+            RuleConditionRenderer(tree).render(
+                rulespec_registry["ignored_services"],
+                RuleConditions(
+                    host_folder="",
+                    service_id=[{"check_plugin_name": "uptime", "item": ("any", None)}],
+                ),
+            )
+        ) == [HTML.without_escaping("Service identity is <b>uptime</b> with any item")]
 
 
 @pytest.fixture(name="special_agent_with_form_help")

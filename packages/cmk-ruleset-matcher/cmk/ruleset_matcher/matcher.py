@@ -614,7 +614,7 @@ class RulesetOptimizer:
         if not conditions:
             return None
 
-        negate, parsed_conditions = _parse_negated_service_id_conditions(conditions)
+        negate, parsed_conditions = parse_negated_service_id_conditions(conditions)
         if not parsed_conditions:
             return None
 
@@ -1037,7 +1037,7 @@ def _matches_service_conditions(
     )
 
 
-def _parse_negated_service_id_conditions(
+def parse_negated_service_id_conditions(
     conditions: ServiceIDConditions,
 ) -> tuple[bool, ServiceIDConditionsSimple]:
     if isinstance(conditions, dict) and "$nor" in conditions:

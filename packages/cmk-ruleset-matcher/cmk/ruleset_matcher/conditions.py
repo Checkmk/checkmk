@@ -9,6 +9,7 @@ from typing import Literal, TypedDict
 __all__ = [
     "allow_host_label_conditions",
     "allow_label_conditions",
+    "allow_service_id_conditions",
     "allow_service_label_conditions",
     "HostOrServiceConditionRegex",
     "HostOrServiceConditionsSimple",
@@ -54,6 +55,17 @@ def allow_service_label_conditions(rulespec_name: str) -> bool:
     """Rulesets that influence the labels of services must not use service label conditions"""
     return rulespec_name not in [
         "service_label_rules",
+    ]
+
+
+def allow_service_id_conditions(rulespec_name: str) -> bool:
+    """Only rulesets that are matched with the service identity at hand may condition on it
+
+    Everywhere else the identity is not passed to the matcher, so a rule carrying this
+    condition would never match (see `ServiceIDCondition`).
+    """
+    return rulespec_name in [
+        "ignored_services",
     ]
 
 

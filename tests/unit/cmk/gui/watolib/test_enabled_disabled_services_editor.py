@@ -26,6 +26,7 @@ from cmk.gui.watolib.rulesets import (
     Ruleset,
     service_description_to_condition,
 )
+from cmk.ruleset_matcher.conditions import ServiceIDConditions
 from cmk.utils.automation_config import LocalAutomationConfig
 
 PENDING_CHANGES = PendingChanges(
@@ -84,7 +85,11 @@ def fixture_mock_analyse_ruleset_no_other_match(mocker: MockerFixture) -> None:
     )
 
 
-def _seed_host_disable_rule(host: Host, service_descriptions: list[str]) -> None:
+def _seed_host_disable_rule(
+    host: Host,
+    service_descriptions: list[str],
+    service_id: ServiceIDConditions | None = None,
+) -> None:
     """Persist an ignored_services rule that disables ``service_descriptions`` on ``host``."""
     folder = host.folder()
     ruleset = Ruleset("ignored_services")
@@ -100,6 +105,7 @@ def _seed_host_disable_rule(host: Host, service_descriptions: list[str]) -> None
                 service_description=[
                     service_description_to_condition(s) for s in service_descriptions
                 ],
+                service_id=service_id,
             ),
             options=RuleOptions(
                 disabled=False,
@@ -222,3 +228,29 @@ def test_enable_one_of_multiple_disabled_services_produces_audit_log_entry(
         f"{[(e.action, str(e.text)) for e in new_entries]}"
     )
     assert new_entries[0].action == "edit-rule"
+
+
+@pytest.mark.usefixtures("mock_get_services_labels", "mock_analyse_ruleset_no_other_match")
+def test_disable_service_leaves_a_rule_naming_identities_alone(sample_host: Host) -> None:
+    """A rule that also names identities cannot disable a service by its description alone,
+    because the conditions are ANDed. The page has to write its own rule instead.
+
+    Characterization, not a contract: once the page names services by their identity
+    (CMK-32562), its own rules are the ones carrying identities and it has to adopt
+    them. Expect this to fail then, and replace it rather than restore the behaviour.
+    """
+    _seed_host_disable_rule(
+        sample_host, ["Foo"], service_id=[{"check_plugin_name": "df", "item": ("exact", "/var")}]
+    )
+    entries_before = len(AuditLogStore().read())
+
+    EnabledDisabledServicesEditor(sample_host).save_host_service_enable_disable_rules(
+        to_enable=set(),
+        to_disable={"Bar"},
+        automation_config=LocalAutomationConfig(),
+        pprint_value=False,
+        debug=False,
+        pending_changes=PENDING_CHANGES,
+    )
+
+    assert [e.action for e in _new_ignored_services_entries(entries_before)] == ["new-rule"]

@@ -151,6 +151,7 @@ from cmk.gui.watolib.rulesets import (
     may_edit_ruleset,
     parse_explicit_hosts_for_vue,
     parse_explicit_services_for_vue,
+    parse_service_ids_for_vue,
     Rule,
     RuleConditions,
     RuleIdentifier,
@@ -186,6 +187,8 @@ from cmk.ruleset_matcher.conditions import (
     allow_service_label_conditions,
     HostOrServiceConditions,
     HostOrServiceConditionsSimple,
+    ServiceIDCondition,
+    ServiceIDConditions,
 )
 from cmk.ruleset_matcher.definition import RuleGroup, RuleGroupType
 from cmk.ruleset_matcher.labels import LabelGroups
@@ -2182,6 +2185,7 @@ class ABCEditRuleMode(WatoMode):
                             else None
                         ),
                         is_service_rule=is_rulespec_for_service(self._rulespec),
+                        named_identities=self._rule.conditions.service_id,
                     ),
                 )
 
@@ -2204,6 +2208,7 @@ class ABCEditRuleMode(WatoMode):
                             else None
                         ),
                         is_service_rule=is_rulespec_for_service(self._rulespec),
+                        named_identities=self._rule.conditions.service_id,
                     ),
                 )
 
@@ -2587,6 +2592,8 @@ class ABCEditRuleMode(WatoMode):
             raw_explicit["explicit_services"] = parse_explicit_services_for_vue(
                 self._rule.conditions.service_description
             )
+        if (service_ids := parse_service_ids_for_vue(self._rule.conditions.service_id)) is not None:
+            raw_explicit["service_ids"] = service_ids
         if self._rule.conditions.service_label_groups:
             raw_explicit["service_label_groups"] = self._rule.conditions.service_label_groups
         return RawDiskData({"conditions": {"type": ("explicit", raw_explicit)}})
@@ -3049,6 +3056,7 @@ class RuleConditionRenderer:
         yield from self._service_conditions(
             rulespec.item_type, rulespec.item_name, conditions.service_description
         )
+        yield from self._service_id_conditions(conditions.service_id)
         yield from self._service_label_conditions(conditions)
 
     def _tag_conditions(
@@ -3135,6 +3143,43 @@ class RuleConditionRenderer:
         return escape_to_html_permissive(
             _("Unknown tag: Host has the tag <tt>%(tag_id)s</tt>") % {"tag_id": str(tag_id)}
         )
+
+    def _service_id_conditions(self, conditions: ServiceIDConditions | None) -> Iterable[HTML]:
+        if (named_service_ids := parse_service_ids_for_vue(conditions)) is None:
+            return
+
+        condition = HTML.with_escaping(
+            _("Service identity is not ")
+            if named_service_ids["negate"]
+            else _("Service identity is ")
+        )
+
+        text_list = [
+            self._render_service_id(service_id) for service_id in named_service_ids["value"]
+        ]
+        if len(text_list) == 1:
+            yield condition + text_list[0]
+            return
+
+        yield (
+            condition
+            + HTML.without_escaping(", ").join(text_list[:-1])
+            + HTML.with_escaping(_(" or "))
+            + text_list[-1]
+        )
+
+    @staticmethod
+    def _render_service_id(service_id: ServiceIDCondition) -> HTML:
+        check_plugin_name = HTMLWriter.render_b(service_id["check_plugin_name"])
+        match service_id["item"]:
+            case ("exact", str() as item):
+                return (
+                    check_plugin_name
+                    + HTML.with_escaping(_(" with item "))
+                    + HTMLWriter.render_b(item)
+                )
+            case _:
+                return check_plugin_name + HTML.with_escaping(_(" with any item"))
 
     def _host_label_conditions(self, conditions: RuleConditions) -> Iterable[HTML]:
         return self._label_conditions(conditions.host_label_groups, "host", _("Host"))

@@ -31,6 +31,7 @@ from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.hostaddress import HostAddress, HostName
 from cmk.ccc.regex import escape_regex_chars
 from cmk.ccc.version import Edition, edition
+from cmk.checkengine.plugins import CheckPluginName
 from cmk.gui import hooks
 from cmk.gui.config import active_config, Config
 from cmk.gui.exceptions import MKAuthException, MKUserError
@@ -63,6 +64,7 @@ from cmk.gui.watolib.check_mk_automations import (
     analyze_host_rulesets,
     analyze_host_rulesets_ineffective_rules,
     analyze_service_rule_matches,
+    get_check_information_cached,
 )
 from cmk.gui.watolib.config_domain_name import CORE
 from cmk.gui.watolib.configuration_bundle_store import is_locked_by_config_bundle
@@ -75,10 +77,14 @@ from cmk.gui.watolib.predefined_conditions import PredefinedConditionStore
 from cmk.ruleset_matcher import matcher as ruleset_matcher
 from cmk.ruleset_matcher.conditions import (
     allow_host_label_conditions,
+    allow_service_id_conditions,
     allow_service_label_conditions,
     HostOrServiceConditionRegex,
     HostOrServiceConditions,
     HostOrServiceConditionsSimple,
+    ServiceIDCondition,
+    ServiceIDConditions,
+    ServiceIDConditionsSimple,
 )
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.ruleset_matcher.labels import LabelGroups, Labels
@@ -117,7 +123,13 @@ from cmk.rulesets.v1.form_specs import DictElement as DictElementAPI
 from cmk.rulesets.v1.form_specs import Dictionary as DictionaryAPI
 from cmk.rulesets.v1.form_specs import FieldSize as FieldSizeAPI
 from cmk.rulesets.v1.form_specs import FixedValue as FixedValueAPI
-from cmk.rulesets.v1.form_specs import FormSpec, MatchingScope
+from cmk.rulesets.v1.form_specs import (
+    FormSpec,
+    InvalidElementMode,
+    InvalidElementValidator,
+    MatchingScope,
+)
+from cmk.rulesets.v1.form_specs import List as ListAPI
 from cmk.rulesets.v1.form_specs import MultipleChoice as MultipleChoiceAPI
 from cmk.rulesets.v1.form_specs import MultipleChoiceElement as MultipleChoiceElementAPI
 from cmk.rulesets.v1.form_specs import RegularExpression as RegularExpressionAPI
@@ -229,6 +241,7 @@ class RuleConditions:
         host_label_groups: LabelGroups | None = None,
         host_name: HostOrServiceConditions | None = None,
         service_description: HostOrServiceConditions | None = None,
+        service_id: ServiceIDConditions | None = None,
         service_label_groups: LabelGroups | None = None,
     ) -> None:
         self.host_folder: Final = host_folder
@@ -236,6 +249,7 @@ class RuleConditions:
         self.host_label_groups: Final = host_label_groups or []
         self.host_name: Final = host_name
         self.service_description: Final = service_description
+        self.service_id: Final = service_id
         self.service_label_groups: Final = service_label_groups or []
 
     @classmethod
@@ -246,6 +260,7 @@ class RuleConditions:
             host_label_groups=conditions.get("host_label_groups", []),
             host_name=conditions.get("host_name"),
             service_description=conditions.get("service_description"),
+            service_id=conditions.get("service_id"),
             service_label_groups=conditions.get("service_label_groups", []),
         )
 
@@ -281,6 +296,9 @@ class RuleConditions:
         if self.service_description is not None:
             cfg["service_description"] = self.service_description
 
+        if self.service_id is not None:
+            cfg["service_id"] = self.service_id
+
         if self.service_label_groups:
             cfg["service_label_groups"] = self.service_label_groups
 
@@ -297,6 +315,17 @@ class RuleConditions:
                 assert_never(use_host_folder)
 
         return cfg
+
+    def names_a_service_id(self) -> bool:
+        """Whether the identity condition names an identity at all
+
+        An empty list names none, however it is spelled, and is no condition at all:
+        the matcher drops such a condition rather than matching nothing with it.
+        """
+        if self.service_id is None:
+            return False
+        _negate, service_ids = ruleset_matcher.parse_negated_service_id_conditions(self.service_id)
+        return bool(service_ids)
 
     def has_only_explicit_service_conditions(self) -> bool:
         if self.service_description is None:
@@ -401,6 +430,16 @@ class RuleConditions:
                 )
                 else [*self.service_description]
                 if self.service_description is not None
+                else None
+            ),
+            service_id=(
+                self.service_id.copy()
+                if isinstance(
+                    self.service_id,
+                    dict,
+                )
+                else [*self.service_id]
+                if self.service_id is not None
                 else None
             ),
             service_label_groups=self.service_label_groups,
@@ -1749,10 +1788,19 @@ class Rule:
         return self.conditions
 
     def is_discovery_rule_of(self, host: Host) -> bool:
+        """Whether this is the rule the discovery page keeps for a host
+
+        That page names services by their description, so it must not adopt a rule
+        that also names identities: appending a description to it would not disable
+        the service, as the conditions are ANDed.  Once the page names services by
+        their identity (CMK-32562), the rules it keeps are the ones carrying them
+        and this condition inverts.
+        """
         return (
             self.conditions.host_name == [host.name()]
             and self.conditions.host_tags == {}
             and self.conditions.has_only_explicit_service_conditions()
+            and not self.conditions.names_a_service_id()
             and self.folder.is_transitive_parent_of(host.folder())
         )
 
@@ -2462,6 +2510,164 @@ def _create_explicit_rule_services_dict(rule_spec_item: RuleSpecItem) -> DictEle
     )
 
 
+def _check_plugin_choice(
+    check_plugin_name: CheckPluginName, info: Mapping[str, object]
+) -> SingleChoiceElementExtendedAPI[str]:
+    return SingleChoiceElementExtendedAPI(
+        name=str(check_plugin_name),
+        title=Title("%(title)s") % {"title": f"{check_plugin_name} - {info['title']}"[:60]},
+    )
+
+
+def _make_check_plugin_choices(
+    named_identities: ServiceIDConditions | None,
+) -> Callable[[], Sequence[SingleChoiceElementExtendedAPI[str]]]:
+    """The choices of the check plug-in field, for a rule that names these identities
+
+    A rule has to stay editable when a plug-in it names is not among the installed
+    ones, which happens when the automation supplying them fails and when the plug-in
+    was removed with its extension package.  The names the rule holds are therefore
+    offered beside the installed plug-ins, marked as not installed.
+    """
+    named = (
+        [condition["check_plugin_name"] for condition in parsed]
+        if named_identities is not None
+        and (parsed := ruleset_matcher.parse_negated_service_id_conditions(named_identities)[1])
+        else []
+    )
+
+    def choices() -> Sequence[SingleChoiceElementExtendedAPI[str]]:
+        installed = _installed_check_plugin_choices()
+        offered = {choice.name for choice in installed}
+        return [
+            *installed,
+            *(
+                SingleChoiceElementExtendedAPI(
+                    name=name,
+                    title=Title("%(name)s (not installed on this site)") % {"name": name},
+                )
+                for name in sorted(set(named) - offered)
+            ),
+        ]
+
+    return choices
+
+
+def _installed_check_plugin_choices() -> Sequence[SingleChoiceElementExtendedAPI[str]]:
+    """The check plug-ins a service may have been created by
+
+    Discovery derives a management board variant of every plug-in whose sections the
+    board provides, and names the autochecks entry by that derived name.  Those names
+    are not registered anywhere, so they are derived here as well.
+    """
+    try:
+        checks = get_check_information_cached(debug=active_config.debug)
+    except Exception:
+        # The rule editor has to stay usable when the automation answering this is not,
+        # so the condition is offered without choices rather than not at all.
+        logger.exception("Cannot offer the check plug-ins of the service identity condition")
+        return []
+    return [
+        choice
+        for check_plugin_name, info in checks.items()
+        for choice in (
+            [_check_plugin_choice(check_plugin_name, info)]
+            if check_plugin_name.is_management_name()
+            else [
+                _check_plugin_choice(check_plugin_name, info),
+                _check_plugin_choice(check_plugin_name.create_management_name(), info),
+            ]
+        )
+    ]
+
+
+def _create_explicit_rule_service_ids_dict(
+    named_identities: ServiceIDConditions | None,
+) -> DictElementAPI:
+    return DictElementAPI(
+        parameter_form=DictionaryAPI(
+            title=Title("Service identities"),
+            help_text=Help(
+                "Select services by the check plug-in that creates them and their item, "
+                "instead of by their name. Unlike the service name, which is configurable "
+                "and may change, the identity of a service is fixed."
+            ),
+            elements={
+                "value": DictElementAPI(
+                    parameter_form=ListAPI(
+                        element_template=DictionaryAPI(
+                            elements={
+                                "check_plugin_name": DictElementAPI(
+                                    parameter_form=SingleChoiceExtendedAPI[str](
+                                        title=Title("Check plug-in"),
+                                        elements=_make_check_plugin_choices(named_identities),
+                                        no_elements_text=Message("No check plug-ins available."),
+                                        invalid_element_validation=InvalidElementValidator(
+                                            mode=InvalidElementMode.KEEP
+                                        ),
+                                    ),
+                                    required=True,
+                                ),
+                                "item": DictElementAPI(
+                                    parameter_form=CascadingSingleChoiceAPI(
+                                        title=Title("Item"),
+                                        elements=[
+                                            CascadingSingleChoiceElementAPI(
+                                                name="any",
+                                                title=Title("Any item"),
+                                                parameter_form=FixedValueAPI(
+                                                    value=None,
+                                                    label=Label(
+                                                        "Every service this check plug-in "
+                                                        "creates, including the one it "
+                                                        "creates without an item"
+                                                    ),
+                                                ),
+                                            ),
+                                            CascadingSingleChoiceElementAPI(
+                                                name="exact",
+                                                title=Title("This item"),
+                                                parameter_form=StringAPI(
+                                                    custom_validate=[
+                                                        not_empty(
+                                                            error_msg=Message(
+                                                                "Please specify an item, or "
+                                                                "name any item instead."
+                                                            )
+                                                        )
+                                                    ],
+                                                ),
+                                            ),
+                                        ],
+                                        prefill=DefaultValueAPI("exact"),
+                                    ),
+                                    required=True,
+                                ),
+                            },
+                        ),
+                        add_element_label=Label("Add service identity"),
+                        remove_element_label=Label("Remove this service identity"),
+                        no_element_label=Label("No service identities"),
+                        editable_order=False,
+                        custom_validate=[
+                            not_empty(
+                                error_msg=Message("Please add at least one service identity.")
+                            ),
+                        ],
+                    ),
+                    required=True,
+                ),
+                "negate": DictElementAPI(
+                    parameter_form=BooleanChoiceAPI(
+                        label=Label("Negate: apply to all except the identities listed above"),
+                    ),
+                    required=True,
+                ),
+            },
+        ),
+    )
+
+
 @request_memoize()
 def _get_cached_tags() -> Sequence[TagGroup | AuxTag]:
     choices: list[TagGroup | AuxTag] = []
@@ -2506,6 +2712,7 @@ def create_explicit_rule_conditions_dict(
     rule_spec_name: str,
     rule_spec_item: RuleSpecItem | None,
     is_service_rule: bool,
+    named_identities: ServiceIDConditions | None = None,
 ) -> DictionaryAPI:
     """The explicit conditions of a rule, as the rule editor offers them."""
     elements: dict[str, DictElementAPI] = {
@@ -2594,6 +2801,8 @@ def create_explicit_rule_conditions_dict(
     }
     if rule_spec_item:
         elements["explicit_services"] = _create_explicit_rule_services_dict(rule_spec_item)
+    if allow_service_id_conditions(rule_spec_name):
+        elements["service_ids"] = _create_explicit_rule_service_ids_dict(named_identities)
     if is_service_rule and allow_service_label_conditions(rule_spec_name):
         elements["service_label_groups"] = DictElementAPI(
             parameter_form=BinaryConditionChoices(
@@ -2624,6 +2833,7 @@ def _create_rule_conditions_catalog_topic(
     rule_spec_name: str,
     rule_spec_item: RuleSpecItem | None,
     is_service_rule: bool,
+    named_identities: ServiceIDConditions | None = None,
 ) -> dict[str, Topic]:
     return {
         "conditions": Topic(
@@ -2641,6 +2851,7 @@ def _create_rule_conditions_catalog_topic(
                                     rule_spec_name=rule_spec_name,
                                     rule_spec_item=rule_spec_item,
                                     is_service_rule=is_service_rule,
+                                    named_identities=named_identities,
                                 ),
                             ),
                             CascadingSingleChoiceElementAPI(
@@ -2674,6 +2885,7 @@ def create_rule_conditions_catalog(
     rule_spec_name: str,
     rule_spec_item: RuleSpecItem | None,
     is_service_rule: bool,
+    named_identities: ServiceIDConditions | None = None,
 ) -> Catalog:
     return Catalog(
         elements=_create_rule_conditions_catalog_topic(
@@ -2682,6 +2894,7 @@ def create_rule_conditions_catalog(
             rule_spec_name=rule_spec_name,
             rule_spec_item=rule_spec_item,
             is_service_rule=is_service_rule,
+            named_identities=named_identities,
         )
     )
 
@@ -2696,6 +2909,7 @@ def create_rule_catalog(
     rule_spec_name: str,
     rule_spec_item: RuleSpecItem | None,
     is_service_rule: bool,
+    named_identities: ServiceIDConditions | None = None,
 ) -> Catalog:
     return Catalog(
         elements={
@@ -2717,6 +2931,7 @@ def create_rule_catalog(
                 rule_spec_name=rule_spec_name,
                 rule_spec_item=rule_spec_item,
                 is_service_rule=is_service_rule,
+                named_identities=named_identities,
             ),
         }
     )
@@ -2766,6 +2981,18 @@ def _parse_explicit_services_for_conditions(raw_value: object) -> HostOrServiceC
     return {"$nor": values} if raw_value["negate"] else values
 
 
+def _parse_service_ids_for_conditions(raw_value: object) -> ServiceIDConditions | None:
+    if raw_value is None:
+        return None
+    if not isinstance(raw_value, dict):
+        raise TypeError(raw_value)
+    values: ServiceIDConditionsSimple = [
+        ServiceIDCondition(check_plugin_name=e["check_plugin_name"], item=e["item"])
+        for e in raw_value["value"]
+    ]
+    return {"$nor": values} if raw_value["negate"] else values
+
+
 class ExplicitHostsOrServices(TypedDict):
     value: Sequence[str]
     negate: bool
@@ -2783,6 +3010,23 @@ def parse_explicit_hosts_for_vue(value: HostOrServiceConditions) -> ExplicitHost
             negate=True,
         )
     raise TypeError(value)
+
+
+class ExplicitServiceIDs(TypedDict):
+    value: Sequence[ServiceIDCondition]
+    negate: bool
+
+
+def parse_service_ids_for_vue(value: ServiceIDConditions | None) -> ExplicitServiceIDs | None:
+    """The identity condition as the editor shows it, or None if it names no identity
+
+    An empty list names none, however it is spelled, and is no condition at all: the
+    matcher drops such a condition rather than matching nothing with it.
+    """
+    if value is None:
+        return None
+    negate, service_ids = ruleset_matcher.parse_negated_service_id_conditions(value)
+    return ExplicitServiceIDs(value=service_ids, negate=negate) if service_ids else None
 
 
 def _parse_explicit_service_entry(entry: HostOrServiceConditionRegex | str) -> str:
@@ -2821,6 +3065,7 @@ def get_rule_conditions_from_catalog_value(raw_value: object) -> RuleConditions:
                 service_description=_parse_explicit_services_for_conditions(
                     raw_conditions.get("explicit_services")
                 ),
+                service_id=_parse_service_ids_for_conditions(raw_conditions.get("service_ids")),
                 service_label_groups=raw_conditions.get("service_label_groups"),
             )
         case _:

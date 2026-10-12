@@ -518,6 +518,7 @@ def _change_host_tags_in_rule(
                     host_label_groups=rule.conditions.host_label_groups,
                     host_name=rule.conditions.host_name,
                     service_description=rule.conditions.service_description,
+                    service_id=rule.conditions.service_id,
                     service_label_groups=rule.conditions.service_label_groups,
                 )
             )
@@ -569,6 +570,7 @@ def _remove_tag_group_condition(rule: Rule, tag_group_id: TagGroupID) -> None:
             host_label_groups=rule.conditions.host_label_groups,
             host_name=rule.conditions.host_name,
             service_description=rule.conditions.service_description,
+            service_id=rule.conditions.service_id,
             service_label_groups=rule.conditions.service_label_groups,
         )
     )

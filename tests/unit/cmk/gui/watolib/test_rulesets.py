@@ -12,9 +12,12 @@ from io import StringIO
 import pytest
 
 from cmk.automations.internal import AutomationResult
+from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.site import SiteId
+from cmk.checkengine.plugins import CheckPluginName
 from cmk.gui.config import active_config
+from cmk.gui.form_specs import get_visitor, RawDiskData, VisitorOptions
 from cmk.gui.logged_in import user
 from cmk.gui.watolib import rulesets
 from cmk.gui.watolib.hosts_and_folders import Folder, FolderTree, HostsAndFoldersConfig
@@ -26,6 +29,7 @@ from cmk.plugins.checkmk.automations.checkmk import (
     automation_analyze_host_rulesets,
     automation_analyze_service_rule_matches,
 )
+from cmk.ruleset_matcher.conditions import ServiceIDConditions
 from cmk.ruleset_matcher.labels import Labels
 from cmk.ruleset_matcher.matcher import RulesetName, RuleSpec
 from cmk.utils.paths import default_config_dir
@@ -336,3 +340,244 @@ def test_predefined_conditions_allows_id_with_dash(
         rule_spec_item=None,
         is_service_rule=False,
     )
+
+
+@pytest.mark.parametrize(
+    "service_ids, expected",
+    [
+        pytest.param(None, None, id="condition not enabled"),
+        pytest.param(
+            {"value": [{"check_plugin_name": "df", "item": ("exact", "/var")}], "negate": False},
+            [{"check_plugin_name": "df", "item": ("exact", "/var")}],
+            id="one identity with an item",
+        ),
+        pytest.param(
+            {"value": [{"check_plugin_name": "uptime", "item": ("any", None)}], "negate": False},
+            [{"check_plugin_name": "uptime", "item": ("any", None)}],
+            id="one identity without an item",
+        ),
+        pytest.param(
+            {"value": [{"check_plugin_name": "df", "item": ("exact", "/var")}], "negate": True},
+            {"$nor": [{"check_plugin_name": "df", "item": ("exact", "/var")}]},
+            id="negated identity",
+        ),
+    ],
+)
+def test_get_rule_conditions_from_catalog_value_service_ids(
+    service_ids: object, expected: object
+) -> None:
+    disk_value = {
+        "properties": {"description": "", "comment": "", "docu_url": "", "disabled": False},
+        "conditions": {
+            "type": ("explicit", {"folder_path": "", "service_ids": service_ids}),
+        },
+    }
+    assert rulesets.get_rule_conditions_from_catalog_value(disk_value).service_id == expected
+
+
+@pytest.mark.parametrize(
+    "service_id",
+    [
+        pytest.param(None, id="no identity condition"),
+        pytest.param([{"check_plugin_name": "df", "item": ("exact", "/var")}], id="one identity"),
+        pytest.param(
+            {"$nor": [{"check_plugin_name": "uptime", "item": ("any", None)}]},
+            id="negated identity",
+        ),
+    ],
+)
+def test_rule_conditions_service_id_survives_the_config(service_id: object) -> None:
+    config = {"host_folder": "", **({} if service_id is None else {"service_id": service_id})}
+    assert (
+        RuleConditions.from_config("", config).to_config(rulesets.UseHostFolder.HOST_FOLDER_FOR_UI)
+        == config
+    )
+
+
+@pytest.mark.parametrize(
+    "rule_spec_name, expected",
+    [
+        pytest.param("ignored_services", True, id="matched with the identity at hand"),
+        pytest.param("clustered_services", False, id="matched without it"),
+    ],
+)
+@pytest.mark.usefixtures("request_context")
+def test_service_ids_are_only_offered_where_they_match(rule_spec_name: str, expected: bool) -> None:
+    conditions = rulesets.create_explicit_rule_conditions_dict(
+        tree=FolderTree(config=HostsAndFoldersConfig.from_config(active_config)),
+        rule_spec_name=rule_spec_name,
+        rule_spec_item=None,
+        is_service_rule=True,
+    )
+    assert ("service_ids" in conditions.elements) is expected
+
+
+@pytest.mark.parametrize(
+    "service_id",
+    [
+        pytest.param([{"check_plugin_name": "df", "item": ("exact", "/var")}], id="one identity"),
+        pytest.param(
+            [
+                {"check_plugin_name": "df", "item": ("exact", "/var")},
+                {"check_plugin_name": "uptime", "item": ("any", None)},
+            ],
+            id="two identities, one without an item",
+        ),
+        pytest.param(
+            {"$nor": [{"check_plugin_name": "df", "item": ("exact", "/var")}]},
+            id="negated identity",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("request_context", "with_admin_login")
+def test_the_editor_hands_back_the_identity_condition_it_was_given(
+    service_id: ServiceIDConditions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rule has to survive being opened in the editor and saved unchanged"""
+    monkeypatch.setattr(
+        rulesets,
+        "get_check_information_cached",
+        lambda debug: {  # noqa: ARG005
+            CheckPluginName("df"): {"title": "Filesystem"},
+            CheckPluginName("uptime"): {"title": "Uptime"},
+        },
+    )
+    catalog = rulesets.create_rule_conditions_catalog(
+        locked_conditions=None,
+        tree=FolderTree(config=HostsAndFoldersConfig.from_config(active_config)),
+        rule_spec_name="ignored_services",
+        rule_spec_item=None,
+        is_service_rule=True,
+    )
+
+    rendered = RawDiskData(
+        {
+            "conditions": {
+                "type": (
+                    "explicit",
+                    {
+                        "folder_path": "",
+                        "service_ids": rulesets.parse_service_ids_for_vue(service_id),
+                    },
+                )
+            }
+        }
+    )
+    saved = get_visitor(catalog, VisitorOptions(migrate_values=False, mask_values=False)).to_disk(
+        rendered
+    )
+
+    assert rulesets.get_rule_conditions_from_catalog_value(saved).service_id == service_id
+
+
+@pytest.mark.usefixtures("request_context", "with_admin_login")
+def test_a_rule_naming_a_check_plugin_that_is_not_installed_stays_editable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Such a rule has to be saveable, or not even its comment could be changed
+
+    The choices come from an automation.  They are empty when it fails, and they miss a
+    plug-in whose extension package was removed.  The editor offers the plug-ins the
+    rule already names beside the installed ones, so the rule validates and is written
+    back naming the same services.
+    """
+    monkeypatch.setattr(
+        rulesets,
+        "get_check_information_cached",
+        lambda debug: {},  # noqa: ARG005
+    )
+    service_id: ServiceIDConditions = [{"check_plugin_name": "df", "item": ("exact", "/var")}]
+    catalog = rulesets.create_rule_conditions_catalog(
+        locked_conditions=None,
+        tree=FolderTree(config=HostsAndFoldersConfig.from_config(active_config)),
+        rule_spec_name="ignored_services",
+        rule_spec_item=None,
+        is_service_rule=True,
+        named_identities=service_id,
+    )
+
+    rendered = RawDiskData(
+        {
+            "conditions": {
+                "type": (
+                    "explicit",
+                    {
+                        "folder_path": "",
+                        "service_ids": rulesets.parse_service_ids_for_vue(service_id),
+                    },
+                )
+            }
+        }
+    )
+    visitor = get_visitor(catalog, VisitorOptions(migrate_values=False, mask_values=False))
+
+    assert visitor.validate(rendered) == []
+    assert (
+        rulesets.get_rule_conditions_from_catalog_value(visitor.to_disk(rendered)).service_id
+        == service_id
+    )
+
+
+@pytest.mark.parametrize(
+    "service_id, expected",
+    [
+        pytest.param(None, False, id="no identity condition"),
+        pytest.param([], False, id="empty list names no identity"),
+        pytest.param({"$nor": []}, False, id="negated empty list names no identity"),
+        pytest.param(
+            [{"check_plugin_name": "df", "item": ("exact", "/var")}], True, id="one identity"
+        ),
+        pytest.param(
+            {"$nor": [{"check_plugin_name": "df", "item": ("exact", "/var")}]},
+            True,
+            id="negated identity",
+        ),
+    ],
+)
+def test_rule_conditions_names_a_service_id(
+    service_id: ServiceIDConditions | None, expected: bool
+) -> None:
+    assert RuleConditions(host_folder="", service_id=service_id).names_a_service_id() is expected
+
+
+@pytest.mark.usefixtures("request_context")
+def test_a_management_board_service_can_be_named_by_its_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Discovery derives those plug-in names, so no registry lists them"""
+    monkeypatch.setattr(
+        rulesets,
+        "get_check_information_cached",
+        lambda debug: {CheckPluginName("df"): {"title": "Filesystem"}},  # noqa: ARG005
+    )
+
+    assert [choice.name for choice in rulesets._installed_check_plugin_choices()] == [  # noqa: SLF001
+        "df",
+        "mgmt_df",
+    ]
+
+
+@pytest.mark.usefixtures("request_context")
+def test_a_management_board_plug_in_is_offered_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        rulesets,
+        "get_check_information_cached",
+        lambda debug: {CheckPluginName("mgmt_df"): {"title": "Filesystem"}},  # noqa: ARG005
+    )
+
+    assert [choice.name for choice in rulesets._installed_check_plugin_choices()] == ["mgmt_df"]  # noqa: SLF001
+
+
+@pytest.mark.usefixtures("request_context")
+def test_check_plugins_that_cannot_be_read_leave_the_rule_editor_usable(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The automation behind the choices may be broken; the editor still has to render"""
+
+    def raise_(debug: bool) -> Mapping[CheckPluginName, Mapping[str, object]]:  # noqa: ARG001
+        raise MKGeneralException("no check information")
+
+    monkeypatch.setattr(rulesets, "get_check_information_cached", raise_)
+
+    assert rulesets._installed_check_plugin_choices() == []  # noqa: SLF001
+    assert "no check information" in caplog.text

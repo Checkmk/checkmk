@@ -75,6 +75,7 @@ from cmk.gui.watolib.pending_changes import (
     PendingChanges,
 )
 from cmk.gui.watolib.rulesets import EnabledDisabledServicesEditor, may_edit_ruleset
+from cmk.ruleset_matcher.conditions import ServiceID
 from cmk.ruleset_matcher.labels import HostLabel, HostLabelValueDict
 from cmk.utils.automation_config import LocalAutomationConfig, RemoteAutomationConfig
 from cmk.utils.object_diff import make_diff_text
@@ -257,8 +258,12 @@ class DiscoveryTransition:
     """Describes the computed transition of the discovery state"""
 
     need_sync: bool
-    remove_disabled_rule: set[str]
-    add_disabled_rule: set[str]
+    # The services to enable resp. disable, keyed by the description the rules name,
+    # with the identity to ask the matcher with.  Discovery will name identities in
+    # its own rules one day (CMK-32562); until then it needs them only to ask.
+    # A description two plug-ins render names no single service, and so no identity.
+    remove_disabled_rule: Mapping[ServiceName, ServiceID | None]
+    add_disabled_rule: Mapping[ServiceName, ServiceID | None]
     old_autochecks: SetAutochecksInput
     new_autochecks: SetAutochecksInput
 
@@ -354,6 +359,7 @@ class Discovery:
         add_disabled_rule: set[str] = set()
         saved_services: set[str] = set()
         selected_services: set[str] = set()
+        service_ids: dict[ServiceName, ServiceID | None] = {}
         apply_changes: bool = False
 
         for autochecks_host_name, check_table in self._get_effective_check_tables(
@@ -366,6 +372,13 @@ class Discovery:
             )
             for entry in check_table:
                 key = ServiceName(entry.description)
+                service_id = (entry.check_plugin_name, entry.item)
+                # Two plug-ins may render one description (werk 6708).  The rule names
+                # the description, so it names both services and neither identity
+                # describes what it disables.
+                service_ids[key] = (
+                    None if service_ids.get(key, service_id) != service_id else service_id
+                )
                 table_target = self._get_table_target(entry)
                 self._verify_permissions(table_target, entry)
                 unchanged_value, changed_value = self._get_autochecks_values(table_target, entry)
@@ -410,13 +423,18 @@ class Discovery:
             need_sync=bool(
                 remove_disabled_rule or add_disabled_rule
             ),  # Watch out! Can't be derived form the next two!
-            remove_disabled_rule=remove_disabled_rule,
+            remove_disabled_rule={
+                description: service_ids[description] for description in remove_disabled_rule
+            },
             # Caveats for duplicate service descriptions:
             # 1. If a plugin is disabled, we don't want to create "disabled services" rules for its services.
             # 2. If a user wants to disable a service, the "disabled services" rule must be created.
-            add_disabled_rule=(
-                add_disabled_rule - remove_disabled_rule - (saved_services - selected_services)
-            ),
+            add_disabled_rule={
+                description: service_ids[description]
+                for description in (
+                    add_disabled_rule - remove_disabled_rule - (saved_services - selected_services)
+                )
+            },
             old_autochecks=SetAutochecksInput(
                 target_host_name, unchanged_target_services, unchanged_nodes_services
             ),
@@ -427,8 +445,8 @@ class Discovery:
 
     def _save_host_service_enable_disable_rules(
         self,
-        remove_disabled_rule: set[str],
-        add_disabled_rule: set[str],
+        remove_disabled_rule: Mapping[ServiceName, ServiceID | None],
+        add_disabled_rule: Mapping[ServiceName, ServiceID | None],
         *,
         automation_config: LocalAutomationConfig | RemoteAutomationConfig,
         pprint_value: bool,

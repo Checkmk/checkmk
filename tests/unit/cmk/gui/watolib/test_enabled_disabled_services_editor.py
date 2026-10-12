@@ -26,7 +26,7 @@ from cmk.gui.watolib.rulesets import (
     Ruleset,
     service_description_to_condition,
 )
-from cmk.ruleset_matcher.conditions import ServiceIDConditions
+from cmk.ruleset_matcher.conditions import ServiceID, ServiceIDConditions
 from cmk.utils.automation_config import LocalAutomationConfig
 
 PENDING_CHANGES = PendingChanges(
@@ -121,6 +121,11 @@ def _seed_host_disable_rule(
     )
 
 
+def _services(*descriptions: str) -> dict[str, ServiceID]:
+    """The services to hand the editor, each with the identity of the service it names"""
+    return {description: ("my_plugin", description) for description in descriptions}
+
+
 def _new_ignored_services_entries(entries_before: int) -> list[AuditLogStore.Entry]:
     """Return audit entries added since ``entries_before`` that mention the Disabled services
     ruleset."""
@@ -138,8 +143,8 @@ def test_disable_service_produces_audit_log_entry(sample_host: Host) -> None:
     entries_before = len(AuditLogStore().read())
 
     EnabledDisabledServicesEditor(sample_host).save_host_service_enable_disable_rules(
-        to_enable=set(),
-        to_disable={"Foo"},
+        to_enable={},
+        to_disable=_services("Foo"),
         automation_config=LocalAutomationConfig(),
         pprint_value=False,
         debug=False,
@@ -162,8 +167,8 @@ def test_disable_second_service_produces_audit_log_entry(sample_host: Host) -> N
     entries_before = len(AuditLogStore().read())
 
     EnabledDisabledServicesEditor(sample_host).save_host_service_enable_disable_rules(
-        to_enable=set(),
-        to_disable={"Bar"},
+        to_enable={},
+        to_disable=_services("Bar"),
         automation_config=LocalAutomationConfig(),
         pprint_value=False,
         debug=False,
@@ -187,8 +192,8 @@ def test_enable_last_disabled_service_produces_audit_log_entry(sample_host: Host
     entries_before = len(AuditLogStore().read())
 
     EnabledDisabledServicesEditor(sample_host).save_host_service_enable_disable_rules(
-        to_enable={"Foo"},
-        to_disable=set(),
+        to_enable=_services("Foo"),
+        to_disable={},
         automation_config=LocalAutomationConfig(),
         pprint_value=False,
         debug=False,
@@ -214,8 +219,8 @@ def test_enable_one_of_multiple_disabled_services_produces_audit_log_entry(
     entries_before = len(AuditLogStore().read())
 
     EnabledDisabledServicesEditor(sample_host).save_host_service_enable_disable_rules(
-        to_enable={"Foo"},
-        to_disable=set(),
+        to_enable=_services("Foo"),
+        to_disable={},
         automation_config=LocalAutomationConfig(),
         pprint_value=False,
         debug=False,
@@ -245,8 +250,40 @@ def test_disable_service_leaves_a_rule_naming_identities_alone(sample_host: Host
     entries_before = len(AuditLogStore().read())
 
     EnabledDisabledServicesEditor(sample_host).save_host_service_enable_disable_rules(
-        to_enable=set(),
-        to_disable={"Bar"},
+        to_enable={},
+        to_disable=_services("Bar"),
+        automation_config=LocalAutomationConfig(),
+        pprint_value=False,
+        debug=False,
+        pending_changes=PENDING_CHANGES,
+    )
+
+    assert [e.action for e in _new_ignored_services_entries(entries_before)] == ["new-rule"]
+
+
+@pytest.fixture(name="mock_analyse_ruleset_identity_rule")
+def fixture_mock_analyse_ruleset_identity_rule(mocker: MockerFixture) -> None:
+    """Pretend a rule disables the service named by ("df", "/var"), and nothing else.
+
+    The editor has to ask about the identity to be told so; asking by description alone
+    is what the automation sees, and it answers for no rule naming identities."""
+    mocker.patch(
+        "cmk.gui.watolib.rulesets.Ruleset.analyse_ruleset",
+        side_effect=lambda *_args, service_id=None, **_kw: (
+            (True, []) if service_id == ("df", "/var") else (None, [])
+        ),
+    )
+
+
+@pytest.mark.usefixtures("mock_get_services_labels", "mock_analyse_ruleset_identity_rule")
+def test_enabling_a_service_disabled_by_its_identity_writes_a_rule(sample_host: Host) -> None:
+    """Without the identity the editor is told nothing disables the service, and writes
+    no rule -- the service stays disabled and the user is told nothing."""
+    entries_before = len(AuditLogStore().read())
+
+    EnabledDisabledServicesEditor(sample_host).save_host_service_enable_disable_rules(
+        to_enable={"Filesystem /var": ("df", "/var")},
+        to_disable={},
         automation_config=LocalAutomationConfig(),
         pprint_value=False,
         debug=False,

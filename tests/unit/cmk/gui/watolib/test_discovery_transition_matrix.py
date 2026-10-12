@@ -321,7 +321,7 @@ def test_already_disabled_service_is_cancelled_out_of_the_rule_delta() -> None:
         check_table=disabled_plus_unrelated_change(),
     )
     assert transition is not None
-    assert transition.add_disabled_rule == set()
+    assert transition.add_disabled_rule == {}
     # `need_sync` is computed from the *pre*-subtraction sets, so it stays True for an empty rule
     # delta -- and sets `force_sync=True` on the pending change while the rule editor no-ops.
     assert transition.need_sync is True
@@ -341,7 +341,7 @@ def test_no_disabled_rule_is_written_for_a_service_disabled_by_a_disabled_checks
         check_table=two_plugins_one_description(),
     )
     assert transition is not None
-    assert transition.add_disabled_rule == set()
+    assert transition.add_disabled_rule == {}
     # Autochecks are keyed by *description*, so only one of the two can occupy the slot: the
     # accepted one, with the values `FIX_ALL` adopts.
     assert transition.new_autochecks.target_services == {
@@ -364,7 +364,7 @@ def test_explicitly_selected_service_is_disabled_despite_the_shared_description(
         check_table=two_plugins_one_description(),
     )
     assert transition is not None
-    assert transition.add_disabled_rule == {SHARED_DESCRIPTION}
+    assert set(transition.add_disabled_rule) == {SHARED_DESCRIPTION}
     assert transition.need_sync is True
     # Neither row is written: the §4 invariant (a disabled service is never in the autochecks
     # file) holds on this path, unlike the `unchanged + disable` path quarantined as T1b.1.
@@ -928,7 +928,34 @@ def test_a_whole_table_value_update_leaves_a_disabled_service_disabled(
     # The disabled service is neither written back into the autochecks file ...
     assert set(transition.new_autochecks.target_services) == {OTHER_DESCRIPTION}
     # ... nor stripped of the rule that disables it.
-    assert transition.remove_disabled_rule == set()
+    assert transition.remove_disabled_rule == {}
     assert transition.new_autochecks.target_services[OTHER_DESCRIPTION] == autocheck(
         expected_params, expected_labels, item=OTHER_ITEM
     )
+
+
+def test_a_service_to_disable_carries_the_identity_of_the_service_it_names() -> None:
+    """The rule is written with the description, but matched with the identity."""
+    transition, _permissions = compute(
+        action=DiscoveryAction.SINGLE_UPDATE,
+        update_target=DiscoveryState.IGNORED,
+        check_table=[make_entry(DiscoveryState.UNDECIDED)],
+    )
+    assert transition is not None
+    assert transition.add_disabled_rule == {DESCRIPTION: (PLUGIN, None)}
+
+
+def test_a_description_two_plugins_render_carries_no_identity() -> None:
+    """Such a rule names both services, so neither identity describes what it disables.
+
+    Werk 6708's configuration: picking one of the two would answer "is this service still
+    disabled" about a service the rule is not written for.
+    """
+    transition, _permissions = compute(
+        action=DiscoveryAction.SINGLE_UPDATE,
+        update_target=DiscoveryState.IGNORED,
+        selected_services=((TCP_PLUGIN, None),),
+        check_table=two_plugins_one_description(),
+    )
+    assert transition is not None
+    assert transition.add_disabled_rule == {SHARED_DESCRIPTION: None}

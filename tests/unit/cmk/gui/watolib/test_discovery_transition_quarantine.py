@@ -446,7 +446,7 @@ def test_accepting_every_service_writes_the_same_rules_as_fix_all(
     assert reference is not None
     transition = _accept_everything(action, update_source, update_target, table)
 
-    assert transition.add_disabled_rule == reference.add_disabled_rule == set()
+    assert transition.add_disabled_rule == reference.add_disabled_rule == {}
 
 
 @pytest.mark.parametrize("action, update_source, update_target", _ACCEPT_EVERYTHING_PATHS)
@@ -465,7 +465,7 @@ def test_accepting_every_service_writes_a_rule_for_the_disabled_one(
     pending change is created either way because `need_sync` is computed before the subtraction.
     """
     transition = _accept_everything(action, update_source, update_target, table)
-    assert transition.add_disabled_rule == {disabled_description}
+    assert set(transition.add_disabled_rule) == {disabled_description}
     assert transition.need_sync is True
 
 
@@ -494,7 +494,7 @@ def test_accepting_every_service_disables_the_sibling_it_just_accepted(
     transition = _accept_everything(
         action, update_source, update_target, two_plugins_one_description
     )
-    assert transition.add_disabled_rule == {SHARED_DESCRIPTION}
+    assert set(transition.add_disabled_rule) == {SHARED_DESCRIPTION}
     # Which *values* get written on these two paths is A3's separate question -- neither adopts the
     # new ones (`services.py:Discovery._get_autochecks_values`), which is quarantined as T1b.8.
     # Asserting them here would make this test fail when that is fixed, so only the identity is

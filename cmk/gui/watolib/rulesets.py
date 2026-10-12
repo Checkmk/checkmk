@@ -145,6 +145,7 @@ from cmk.utils import paths
 from cmk.utils.automation_config import LocalAutomationConfig, RemoteAutomationConfig
 from cmk.utils.global_ident_type import GlobalIdent
 from cmk.utils.object_diff import make_diff, make_diff_text
+from cmk.utils.servicename import ServiceName
 from cmk.utils.timeperiod import TIMESPECIFIC_DEFAULT_KEY, TIMESPECIFIC_VALUES_KEY
 from cmk.web.utils.html import HTML
 from cmk.web.utils.urls import makeuri_contextless
@@ -1976,8 +1977,8 @@ class EnabledDisabledServicesEditor:
 
     def save_host_service_enable_disable_rules(
         self,
-        to_enable: set[str],
-        to_disable: set[str],
+        to_enable: Mapping[ServiceName, ServiceID | None],
+        to_disable: Mapping[ServiceName, ServiceID | None],
         *,
         automation_config: LocalAutomationConfig | RemoteAutomationConfig,
         pprint_value: bool,
@@ -2003,7 +2004,7 @@ class EnabledDisabledServicesEditor:
 
     def _save_service_enable_disable_rules(
         self,
-        services: set[str],
+        services: Mapping[ServiceName, ServiceID | None],
         *,
         value: bool,
         automation_config: LocalAutomationConfig | RemoteAutomationConfig,
@@ -2044,21 +2045,23 @@ class EnabledDisabledServicesEditor:
         services_labels = get_services_labels(
             automation_config, self._host.name(), services, debug=debug
         )
-        for service in list(services):
+        still_to_change = dict(services)
+        for service, service_id in services.items():
             service_labels = services_labels.labels[service]
             value_without_host_rule, _ = ruleset.analyse_ruleset(
                 self._host.name(),
                 service,
                 service,
                 service_labels=service_labels,
+                service_id=service_id,
                 debug=debug,
             )
             if (
                 not value and value_without_host_rule in [None, False]
             ) or value == value_without_host_rule:
-                services.remove(service)
+                del still_to_change[service]
 
-        service_patterns = [service_description_to_condition(s) for s in services]
+        service_patterns = [service_description_to_condition(s) for s in still_to_change]
         modified_folders += self._update_rule_of_host(
             ruleset, service_patterns, value=value, pending_changes=pending_changes
         )

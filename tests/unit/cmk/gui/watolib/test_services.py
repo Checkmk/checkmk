@@ -1159,7 +1159,7 @@ def test_perform_discovery_single_update__ignore(
     mock_save_function.assert_called_once()
     remove_disabled_rule, add_disabled_rule, *_ = mock_save_function.call_args_list[0][0]
     assert len(remove_disabled_rule) == 0
-    assert add_disabled_rule == {"MSSQL S2DT Instance"}
+    assert add_disabled_rule == {"MSSQL S2DT Instance": ("mssql_instance", "S2DT")}
 
 
 @pytest.mark.usefixtures("mock_set_autochecks")
@@ -1293,7 +1293,7 @@ def test_perform_discovery_single_update__ignore_does_not_re_add_existing_disabl
     remove_disabled_rule, add_disabled_rule, *_ = mock_save_function.call_args_list[0][0]
     assert len(remove_disabled_rule) == 0
     # Only the explicitly selected service, none of the already-disabled ones.
-    assert add_disabled_rule == {"MSSQL S2DT Instance"}
+    assert add_disabled_rule == {"MSSQL S2DT Instance": ("mssql_instance", "S2DT")}
 
 
 # NOTE: `TestPerformDiscoverySingleUpdate`'s duplicate-service-description tests (werk 19062,
@@ -1413,7 +1413,7 @@ class TestPerformDiscoverySingleUpdate:
 
         mock_save_function.assert_called_once()
         remove_disabled_rule, add_disabled_rule, *_ = mock_save_function.call_args_list[0][0]
-        assert remove_disabled_rule == {"Ignored Service"}
+        assert remove_disabled_rule == {"Ignored Service": ("ignored_plugin", "X")}
         assert len(add_disabled_rule) == 0
 
         # The service was removed from autochecks (it was present as 'ignored'; now it is gone).
@@ -1872,8 +1872,8 @@ class TestDiscovery:
             user_need_permission=_grant_all_permissions,
         ).compute_discovery_transition(discovery_result, target_host) == DiscoveryTransition(
             need_sync=False,
-            add_disabled_rule=set(),
-            remove_disabled_rule=set(),
+            add_disabled_rule={},
+            remove_disabled_rule={},
             old_autochecks=SetAutochecksInput(
                 discovered_host=target_host,
                 target_services={"my-description": _make_autocheck_entry("old")},
@@ -1912,8 +1912,8 @@ class TestDiscovery:
             user_need_permission=_grant_all_permissions,
         ).compute_discovery_transition(discovery_result, target_host) == DiscoveryTransition(
             need_sync=False,
-            remove_disabled_rule=set(),
-            add_disabled_rule=set(),
+            remove_disabled_rule={},
+            add_disabled_rule={},
             old_autochecks=SetAutochecksInput(
                 discovered_host=target_host,
                 target_services={"my-description": _make_autocheck_entry("old")},
@@ -1959,8 +1959,8 @@ class TestDiscovery:
             user_need_permission=_grant_all_permissions,
         ).compute_discovery_transition(discovery_result, target_host) == DiscoveryTransition(
             need_sync=True,
-            remove_disabled_rule={"my-description"},
-            add_disabled_rule=set(),
+            remove_disabled_rule={"my-description": ("dummy_plugin", None)},
+            add_disabled_rule={},
             old_autochecks=SetAutochecksInput(
                 discovered_host=target_host,
                 target_services={
@@ -2309,7 +2309,7 @@ def test_perform_discovery_bulk_update__ignored_service_set_to_undecided(
 
     mock_save_function.assert_called_once()
     remove_disabled_rule, add_disabled_rule, *_ = mock_save_function.call_args_list[0][0]
-    assert remove_disabled_rule == {"Disabled Service"}
+    assert remove_disabled_rule == {"Disabled Service": ("some_plugin", "A")}
     assert len(add_disabled_rule) == 0
 
     # The entry transitions to 'new' (undecided) in the result view.

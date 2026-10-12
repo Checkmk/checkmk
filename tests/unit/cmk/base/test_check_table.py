@@ -31,7 +31,7 @@ from cmk.checkengine.plugins import (
 )
 from cmk.checkengine.specs.parameters import TimespecificParameters, TimespecificParameterSet
 from cmk.discover_plugins import PluginLocation
-from cmk.ruleset_matcher.matcher import BundledHostRulesetMatcher
+from cmk.ruleset_matcher.matcher import BundledHostRulesetMatcher, RuleSpec
 from cmk.ruleset_matcher.tags import TagGroupID, TagID
 from cmk.utils.servicename import MAX_SERVICE_NAME_LEN, ServiceName
 
@@ -924,6 +924,160 @@ def test_service_disabled_by_rule_is_reported_as_ignored(
 
     assert set(chk_table) == {ServiceID(smart, "monitored")}
     assert [s.id() for s in chk_table.ignored_services] == [ServiceID(smart, "disabled")]
+
+
+# Two plug-ins that render one service name, the way the SNMP- and the TCP-based
+# "CPU utilization" plug-ins do.
+_LOOK_ALIKE_CHECK_PLUGINS: Mapping[CheckPluginName, CheckPlugin] = {
+    CheckPluginName("cpu_util_tcp"): _make_plugin("cpu_util_tcp", "CPU utilization", None),
+    CheckPluginName("cpu_util_snmp"): _make_plugin("cpu_util_snmp", "CPU utilization", None),
+}
+
+
+def _disabled_identities(*service_ids: ServiceID) -> Sequence[RuleSpec[bool]]:
+    return [
+        {
+            "id": "01",
+            "condition": {
+                "service_id": [
+                    {
+                        "check_plugin_name": str(service_id.name),
+                        "item": (
+                            ("any", None) if service_id.item is None else ("exact", service_id.item)
+                        ),
+                    }
+                    for service_id in service_ids
+                ]
+            },
+            "value": True,
+        }
+    ]
+
+
+def _check_table_of(
+    ts: Scenario,
+    host_name: HostName,
+    plugins: Mapping[CheckPluginName, CheckPlugin],
+    monkeypatch: pytest.MonkeyPatch,
+) -> HostCheckTable:
+    loading_result = ts.apply(monkeypatch)
+    config_cache = loading_result.config_cache
+    service_name_config = config_cache.make_passive_service_name_config(
+        make_final_service_name_config(loading_result.loaded_config, config_cache.ruleset_matcher)
+    )
+    return config_cache.check_table(
+        host_name,
+        plugins,
+        config_cache.make_service_configurer(plugins, service_name_config),
+        service_name_config,
+        lambda hn: {},  # noqa: ARG005
+    )
+
+
+def test_service_disabled_by_identity_leaves_its_look_alike_monitored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hostname = HostName("some-host")
+    tcp = ServiceID(CheckPluginName("cpu_util_tcp"), None)
+    snmp = ServiceID(CheckPluginName("cpu_util_snmp"), None)
+
+    ts = Scenario()
+    ts.add_host(hostname)
+    ts.set_autochecks(
+        hostname,
+        [AutocheckEntry(*tcp, {}, {}), AutocheckEntry(*snmp, {}, {})],
+    )
+    ts.set_ruleset("ignored_services", _disabled_identities(tcp))
+
+    chk_table = _check_table_of(ts, hostname, _LOOK_ALIKE_CHECK_PLUGINS, monkeypatch)
+
+    assert set(chk_table) == {snmp}
+    assert [s.id() for s in chk_table.ignored_services] == [tcp]
+
+
+def test_service_disabled_by_identity_stays_disabled_when_its_name_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hostname = HostName("some-host")
+    smart = CheckPluginName("smart_temp")
+
+    ts = Scenario()
+    ts.add_host(hostname)
+    ts.set_autochecks(
+        hostname,
+        [AutocheckEntry(smart, "disk1", {}, {}), AutocheckEntry(smart, "disk2", {}, {})],
+    )
+    ts.set_ruleset("ignored_services", _disabled_identities(ServiceID(smart, "disk1")))
+    ts.set_ruleset(
+        "service_description_translation",
+        [
+            {
+                "id": "02",
+                "condition": {},
+                "value": {"mapping": [("Temperature SMART disk1", "Disk 1 temperature")]},
+            }
+        ],
+    )
+
+    chk_table = _check_table_of(ts, hostname, _TEST_CHECK_PLUGINS, monkeypatch)
+
+    assert [(s.id(), s.description) for s in chk_table.ignored_services] == [
+        (ServiceID(smart, "disk1"), "Disk 1 temperature")
+    ]
+    assert set(chk_table) == {ServiceID(smart, "disk2")}
+
+
+@pytest.mark.parametrize(
+    "ignored_services_rules, expected_cluster_services",
+    [
+        pytest.param(
+            [],
+            [
+                ServiceID(CheckPluginName("smart_temp"), "shared"),
+                ServiceID(CheckPluginName("smart_temp"), "other"),
+            ],
+            id="no rule",
+        ),
+        pytest.param(
+            _disabled_identities(ServiceID(CheckPluginName("smart_temp"), "shared")),
+            [ServiceID(CheckPluginName("smart_temp"), "other")],
+            id="identity rule on the cluster",
+        ),
+    ],
+)
+def test_identity_rule_on_a_cluster_disables_only_the_service_it_names(
+    ignored_services_rules: Sequence[RuleSpec[bool]],
+    expected_cluster_services: Sequence[ServiceID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    node = HostName("node")
+    cluster = HostName("cluster")
+    smart = CheckPluginName("smart_temp")
+
+    ts = Scenario()
+    ts.add_host(node)
+    ts.add_cluster(cluster, nodes=[node])
+    ts.set_autochecks(
+        node, [AutocheckEntry(smart, "shared", {}, {}), AutocheckEntry(smart, "other", {}, {})]
+    )
+    ts.set_ruleset(
+        "clustered_services",
+        [
+            {
+                "id": "01",
+                "condition": {
+                    "service_description": [{"$regex": "Temperature SMART (shared|other)$"}],
+                    "host_name": [node],
+                },
+                "value": True,
+            }
+        ],
+    )
+    ts.set_ruleset("ignored_services", ignored_services_rules)
+
+    chk_table = _check_table_of(ts, cluster, _TEST_CHECK_PLUGINS, monkeypatch)
+
+    assert set(chk_table) == set(expected_cluster_services)
 
 
 def test_a_service_that_is_monitored_as_well_is_not_reported_as_ignored() -> None:

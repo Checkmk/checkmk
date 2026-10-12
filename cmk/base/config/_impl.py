@@ -430,6 +430,7 @@ class _ServiceFilter:
             effective_host,
             service.description,
             service.labels,
+            service.id(),
         )
 
     def is_mine(self, service: ConfiguredService) -> bool:
@@ -1029,7 +1030,9 @@ class AutochecksConfigurer:
         service_labels = self._label_manager.labels_of_service(
             host_name, service_name, entry.service_labels
         )
-        return self._config_cache.service_ignored(host_name, service_name, service_labels)
+        return self._config_cache.service_ignored(
+            host_name, service_name, service_labels, entry.id()
+        )
 
     def effective_host(self, host_name: HostName, entry: AutocheckEntry) -> HostName:
         service_name = self.service_description(host_name, entry)
@@ -2736,14 +2739,24 @@ class ConfigCache:
         return _translate_host_macros(_translate_legacy_macros(template))
 
     def service_ignored(
-        self, host_name: HostName, service_name: ServiceName, service_labels: Labels
+        self,
+        host_name: HostName,
+        service_name: ServiceName,
+        service_labels: Labels,
+        service_id: ServiceID | None = None,
     ) -> bool:
+        """Determine whether the user disabled this service
+
+        Services that have an identity pass it, so that a rule may name them by it.
+        Active checks, custom checks and the PING services have none.
+        """
         return self.ruleset_matcher.get_service_bool_value(
             host_name,
             service_name,
             service_labels,
             self._loaded_config.ignored_services,
             self.label_manager.labels_of_host,
+            service_id,
         )
 
     def check_plugin_ignored(

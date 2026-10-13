@@ -33,11 +33,15 @@ from pathlib import Path
 import docker
 import yaml
 
+type Registry = str
+type ImageName = str
+type Tags = list[str]
+
 LOG = logging.getLogger("register-dia")
 REGISTRY = "artifacts.lan.tribe29.com:4000"
 
 
-def split_source_name(raw_source: str) -> tuple[str, str, list[str]]:
+def split_source_name(raw_source: str) -> tuple[Registry, ImageName, Tags]:
     """
     >>> split_source_name("artifacts.lan.tribe29.com:4000/debian:latest")
     ('artifacts.lan.tribe29.com:4000', 'debian', ['latest'])

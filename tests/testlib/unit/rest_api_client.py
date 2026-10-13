@@ -265,6 +265,25 @@ class StringMatcher(TypedDict, total=False):
     operator: Literal["one_of", "none_of"]
 
 
+class AnyItem(TypedDict):
+    match: Literal["any"]
+
+
+class ExactItem(TypedDict):
+    match: Literal["exact"]
+    value: str
+
+
+class ServiceIdentity(TypedDict):
+    check_plugin_name: str
+    item: AnyItem | ExactItem
+
+
+class ServiceIdentityMatcher(TypedDict, total=False):
+    match_on: list[ServiceIdentity]
+    operator: Literal["one_of", "none_of"]
+
+
 class HostTagMatcher(TypedDict):
     key: str
     operator: Literal["is", "is_not", "none_of", "one_if"]
@@ -295,6 +314,7 @@ class RuleConditions(TypedDict, total=False):
     host_labels: list[LabelMatcher]
     service_labels: list[LabelMatcher]
     service_description: StringMatcher
+    service_id: ServiceIdentityMatcher
 
 
 class RestApiClient:

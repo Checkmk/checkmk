@@ -12,6 +12,7 @@ from pydantic import model_validator
 from cmk.gui.openapi.api_endpoints.rule.models.response_models import (
     MatchExpressionModel,
     RULESET_NAME_DESCRIPTION,
+    ServiceIdentityMatchExpressionModel,
     TagConditionModel,
 )
 from cmk.gui.openapi.framework.model import api_field, api_model
@@ -204,6 +205,15 @@ class RuleConditionsRequestModel:
             "match. Patterns use regular expressions, and the match is performed case sensitive "
             "from the beginning. BE AWARE: Depending on the service ruleset the service_description "
             "is only a check item or a full service name."
+        ),
+        default=None,
+    )
+    service_id: ServiceIdentityMatchExpressionModel | None = api_field(
+        description=(
+            "Specify the services this rule shall apply to by their identity, the check plug-in "
+            "that creates them and their item. The identity is matched exactly, and unlike the "
+            "service name it does not change. Only the disabled services ruleset is matched with "
+            "an identity at hand; sending this condition for any other ruleset is an error."
         ),
         default=None,
     )

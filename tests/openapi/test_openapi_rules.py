@@ -53,11 +53,13 @@ from tests.testlib.unit.gui.common_fixtures import make_default_config
 from tests.testlib.unit.gui.web_test_app import SetConfig
 from tests.testlib.unit.rest_api_client import (
     ClientRegistry,
+    ExactItem,
     Response,
     RestApiClient,
     RuleClient,
     RuleConditions,
     RuleProperties,
+    ServiceIdentity,
 )
 
 # Some core ruleset that is always registered, so this does not pull in the check_parameters
@@ -1363,3 +1365,152 @@ def test_user_role_lists_and_deletes_ordinary_rule_in_writable_folder(
     delete_resp = clients.Rule.delete(rule_id, expect_ok=False)
 
     delete_resp.assert_status_code(HTTPStatus.NO_CONTENT)
+
+
+_DISABLED_SERVICES_IDENTITY: RuleConditions = {
+    "service_id": {
+        "match_on": [
+            {"check_plugin_name": "df", "item": {"match": "exact", "value": "/var"}},
+            {"check_plugin_name": "uptime", "item": {"match": "any"}},
+        ],
+        "operator": "one_of",
+    }
+}
+
+
+def test_openapi_rule_reports_the_service_identity_it_was_given(
+    clients: ClientRegistry,
+) -> None:
+    resp = clients.Rule.create(
+        ruleset="ignored_services",
+        folder="~",
+        properties={"disabled": False},
+        value_raw="True",
+        conditions=_DISABLED_SERVICES_IDENTITY,
+    )
+
+    assert clients.Rule.get(rule_id=resp.json["id"]).json["extensions"]["conditions"][
+        "service_id"
+    ] == {
+        "match_on": [
+            {"check_plugin_name": "df", "item": {"match": "exact", "value": "/var"}},
+            {"check_plugin_name": "uptime", "item": {"match": "any"}},
+        ],
+        "operator": "one_of",
+    }
+
+
+def test_openapi_editing_a_rule_keeps_its_service_identity(clients: ClientRegistry) -> None:
+    """A client reads a rule, changes something else and writes it back"""
+    rule_id = clients.Rule.create(
+        ruleset="ignored_services",
+        folder="~",
+        properties={"disabled": False},
+        value_raw="True",
+        conditions=_DISABLED_SERVICES_IDENTITY,
+    ).json["id"]
+    conditions = clients.Rule.get(rule_id=rule_id).json["extensions"]["conditions"]
+
+    clients.Rule.edit(
+        rule_id=rule_id,
+        value_raw="True",
+        conditions=conditions,
+        properties={"disabled": False, "description": "Changed something else"},
+    )
+
+    assert (
+        clients.Rule.get(rule_id=rule_id).json["extensions"]["conditions"]["service_id"]
+        == conditions["service_id"]
+    )
+
+
+def test_openapi_rejects_a_service_identity_where_it_could_never_match(
+    clients: ClientRegistry,
+) -> None:
+    clients.Rule.create(
+        ruleset=DEFAULT_RULESET,
+        folder="~",
+        properties={"disabled": False},
+        value_raw=DEFAULT_VALUE_RAW,
+        conditions=_DISABLED_SERVICES_IDENTITY,
+        expect_ok=False,
+    ).assert_status_code(HTTPStatus.BAD_REQUEST)
+
+
+def test_openapi_the_etag_of_a_rule_covers_its_service_identity(
+    clients: ClientRegistry,
+) -> None:
+    """A client has to be able to tell that the rule it holds has changed"""
+    rule_id = clients.Rule.create(
+        ruleset="ignored_services",
+        folder="~",
+        properties={"disabled": False},
+        value_raw="True",
+        conditions=_DISABLED_SERVICES_IDENTITY,
+    ).json["id"]
+    before = clients.Rule.get(rule_id=rule_id).headers["ETag"]
+
+    clients.Rule.edit(
+        rule_id=rule_id,
+        value_raw="True",
+        properties={"disabled": False},
+        conditions={
+            "service_id": {
+                "match_on": [
+                    {"check_plugin_name": "df", "item": {"match": "exact", "value": "/home"}}
+                ],
+                "operator": "one_of",
+            }
+        },
+    )
+
+    assert clients.Rule.get(rule_id=rule_id).headers["ETag"] != before
+
+
+def test_openapi_rule_reports_a_negated_service_identity(clients: ClientRegistry) -> None:
+    conditions: RuleConditions = {
+        "service_id": {
+            "match_on": [{"check_plugin_name": "df", "item": {"match": "exact", "value": "/var"}}],
+            "operator": "none_of",
+        }
+    }
+    resp = clients.Rule.create(
+        ruleset="ignored_services",
+        folder="~",
+        properties={"disabled": False},
+        value_raw="True",
+        conditions=conditions,
+    )
+
+    assert (
+        clients.Rule.get(rule_id=resp.json["id"]).json["extensions"]["conditions"]["service_id"]
+        == conditions["service_id"]
+    )
+
+
+@pytest.mark.parametrize(
+    "match_on",
+    [
+        pytest.param([], id="no identity at all"),
+        pytest.param(
+            [ServiceIdentity(check_plugin_name="df", item=ExactItem(match="exact", value=""))],
+            id="an empty string is not an item",
+        ),
+        pytest.param(
+            [ServiceIdentity(check_plugin_name="", item=ExactItem(match="exact", value="/var"))],
+            id="no check plug-in",
+        ),
+    ],
+)
+def test_openapi_rejects_an_identity_that_names_no_service(
+    match_on: list[ServiceIdentity], clients: ClientRegistry
+) -> None:
+    conditions: RuleConditions = {"service_id": {"match_on": match_on, "operator": "one_of"}}
+    clients.Rule.create(
+        ruleset="ignored_services",
+        folder="~",
+        properties={"disabled": False},
+        value_raw="True",
+        conditions=conditions,
+        expect_ok=False,
+    ).assert_status_code(HTTPStatus.BAD_REQUEST)

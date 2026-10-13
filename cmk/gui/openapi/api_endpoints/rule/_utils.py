@@ -17,6 +17,8 @@ from cmk.gui.openapi.api_endpoints.rule.conditions import (
     label_groups_to_internal,
     match_expr_to_api,
     match_expr_to_internal,
+    service_id_expr_to_api,
+    service_id_expr_to_internal,
 )
 from cmk.gui.openapi.framework import ApiContext, ETag
 from cmk.gui.openapi.framework.endpoint_link import link_to_endpoint
@@ -45,7 +47,9 @@ from cmk.gui.watolib.rulesets import (
 from cmk.gui.watolib.rulespecs import FormSpecNotImplementedError
 from cmk.ruleset_matcher.conditions import (
     allow_host_label_conditions,
+    allow_service_id_conditions,
     allow_service_label_conditions,
+    ServiceIDConditions,
 )
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.ruleset_matcher.matcher import RuleOptionsSpec
@@ -62,6 +66,7 @@ from .models.response_models import (
     RuleExtensionsModel,
     RuleObjectModel,
     RulePropertiesResponseModel,
+    ServiceIdentityMatchExpressionModel,
 )
 
 PERMISSIONS = permissions.AllPerm(
@@ -275,6 +280,7 @@ def create_rule_object(
                 if conditions.service_description and ruleset.item_type()
                 else None
             ),
+            service_id=_service_id_to_internal(conditions.service_id, ruleset),
             service_label_groups=(
                 label_groups_to_internal(conditions.service_label_groups)
                 if ruleset.item_type() and allow_service_label_conditions(ruleset.rulespec.name)
@@ -284,6 +290,27 @@ def create_rule_object(
         RuleOptions.from_config(properties_to_config(properties)),
         validated_value,
     )
+
+
+def _service_id_to_internal(
+    model: ServiceIdentityMatchExpressionModel | None, ruleset: Ruleset
+) -> ServiceIDConditions | None:
+    """The identity condition of a rule, rejected where it could never match
+
+    Only the rulesets that are matched with an identity at hand honour it; anywhere else
+    the condition would be stored and silently ignored.
+    """
+    if model is None:
+        return None
+    if not allow_service_id_conditions(ruleset.rulespec.name):
+        raise RestAPIRequestDataValidationException(
+            title="Invalid condition.",
+            detail=(
+                f"The ruleset {ruleset.name!r} is not matched with a service identity, "
+                "so it cannot be conditioned on one."
+            ),
+        )
+    return service_id_expr_to_internal(model)
 
 
 def _masked_rule_value(rule: Rule) -> str:
@@ -313,6 +340,7 @@ def _conditions_to_api(conditions: RuleConditions) -> RuleConditionsModel:
     # must not be conflated with "no condition set".
     host_name = match_expr_to_api(conditions.host_name, "adaptive")
     service_description = match_expr_to_api(conditions.service_description, "always")
+    service_id = service_id_expr_to_api(conditions.service_id)
     # host_tags / host_label_groups / service_label_groups are always emitted (the old serializer
     # only dropped `None` values, and these internal fields default to `{}` / `[]`, never `None`).
     return RuleConditionsModel(
@@ -320,6 +348,7 @@ def _conditions_to_api(conditions: RuleConditions) -> RuleConditionsModel:
         host_tags=host_tags_to_api(conditions.host_tags),
         host_label_groups=label_groups_to_api(conditions.host_label_groups),
         service_description=ApiOmitted() if service_description is None else service_description,
+        service_id=ApiOmitted() if service_id is None else service_id,
         service_label_groups=label_groups_to_api(conditions.service_label_groups),
     )
 
@@ -366,6 +395,7 @@ def rule_etag(rule: Rule) -> ETag:
             "host_tags": repr(dict(rule.conditions.host_tags)),
             "host_name": repr(rule.conditions.host_name),
             "service_description": repr(rule.conditions.service_description),
+            "service_id": repr(rule.conditions.service_id),
             "host_label_groups": repr(rule.conditions.host_label_groups),
             "service_label_groups": repr(rule.conditions.service_label_groups),
             "properties": repr(rule.rule_options.to_config()),

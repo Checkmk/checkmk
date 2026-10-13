@@ -12,9 +12,13 @@ from cmk.gui.openapi.api_endpoints.rule.models.request_models import (
     LabelGroupConditionRequestModel,
 )
 from cmk.gui.openapi.api_endpoints.rule.models.response_models import (
+    AnyItemModel,
+    ExactItemModel,
     LabelConditionModel,
     LabelGroupConditionModel,
     MatchExpressionModel,
+    ServiceIdentityMatchExpressionModel,
+    ServiceIdentityModel,
     TagConditionCollectionModel,
     TagConditionModel,
     TagConditionScalarModel,
@@ -24,6 +28,10 @@ from cmk.ruleset_matcher.conditions import (
     HostOrServiceConditionRegex,
     HostOrServiceConditions,
     HostOrServiceConditionsSimple,
+    ItemCondition,
+    ServiceIDCondition,
+    ServiceIDConditions,
+    ServiceIDConditionsSimple,
 )
 from cmk.ruleset_matcher.labels import LabelGroups
 from cmk.ruleset_matcher.matcher import (
@@ -159,6 +167,67 @@ def match_expr_to_api(
 
     return MatchExpressionModel(
         match_on=[_unwrap_regex(entry, use_regex) for entry in entries],
+        operator=operator,
+    )
+
+
+def _item_to_internal(model: AnyItemModel | ExactItemModel) -> ItemCondition:
+    return ("exact", model.value) if isinstance(model, ExactItemModel) else ("any", None)
+
+
+def _item_to_api(item: ItemCondition) -> AnyItemModel | ExactItemModel:
+    match item:
+        case ("exact", str() as value):
+            return ExactItemModel(match="exact", value=value)
+        case _:
+            return AnyItemModel(match="any")
+
+
+def service_id_expr_to_internal(
+    model: ServiceIdentityMatchExpressionModel,
+) -> ServiceIDConditions:
+    """Convert an API match expression into the internal service identity condition."""
+    match_on: ServiceIDConditionsSimple = [
+        ServiceIDCondition(
+            check_plugin_name=identity.check_plugin_name, item=_item_to_internal(identity.item)
+        )
+        for identity in model.match_on
+    ]
+    if model.operator == "one_of":
+        return match_on
+    return {"$nor": match_on}
+
+
+def service_id_expr_to_api(
+    data: ServiceIDConditions | None,
+) -> ServiceIdentityMatchExpressionModel | None:
+    """Convert the internal service identity condition into an API match expression
+
+    A condition that names no identity, however it is spelled, is no condition at all --
+    the matcher drops it rather than matching nothing with it.
+    """
+    operator: Literal["one_of", "none_of"]
+    entries: ServiceIDConditionsSimple
+    match data:
+        case None:
+            return None
+        case {"$nor": list() as entries}:
+            operator = "none_of"
+        case list() as entries:
+            operator = "one_of"
+        case _:
+            return None
+
+    if not entries:
+        return None
+
+    return ServiceIdentityMatchExpressionModel(
+        match_on=[
+            ServiceIdentityModel(
+                check_plugin_name=entry["check_plugin_name"], item=_item_to_api(entry["item"])
+            )
+            for entry in entries
+        ],
         operator=operator,
     )
 

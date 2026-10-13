@@ -5,7 +5,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Discriminator, StringConstraints
+from pydantic import Discriminator, Field, StringConstraints
 
 from cmk.gui.openapi.framework.model import api_field, api_model, ApiOmitted
 from cmk.gui.openapi.framework.model.base_models import (
@@ -47,6 +47,17 @@ _HOST_LABEL_GROUPS_DESCRIPTION = (
     "does not have any effect."
 )
 
+_SERVICE_ID_CONDITION_DESCRIPTION = (
+    "Specify the services this rule shall apply to by their identity, the check plug-in that "
+    "creates them and their item.\n"
+    " * The identity is matched exactly: a service either has it or it does not.\n"
+    " * Unlike the service name, which is configurable, the identity of a service is fixed.\n"
+    " * Only the disabled services ruleset is matched with an identity at hand; no other "
+    "ruleset accepts this condition.\n"
+    " * Active checks, custom checks and the PING services have no identity, so no rule naming "
+    "identities applies to them."
+)
+
 _SERVICE_LABEL_GROUPS_DESCRIPTION = (
     "Restrict the application of the rule, by checking against service label conditions. Although "
     "all items in this list have a default operator value, the operator value for the the first "
@@ -65,6 +76,54 @@ class MatchExpressionModel:
             " * one_of - will match if any of the hosts or services is matched\n"
             " * none_of - will match if none of the hosts are matched. In other words: will match"
             " all hosts or services which are not specified.\n"
+        ),
+    )
+
+
+@api_model
+class AnyItemModel:
+    match: Literal["any"] = api_field(
+        description="Name every service the check plug-in creates, whatever its item.",
+    )
+
+
+@api_model
+class ExactItemModel:
+    match: Literal["exact"] = api_field(
+        description="Name the service that has this item.",
+    )
+    value: Annotated[str, StringConstraints(min_length=1)] = api_field(
+        description="The item of the service. An empty string is not an item.",
+    )
+
+
+@api_model
+class ServiceIdentityModel:
+    check_plugin_name: Annotated[str, StringConstraints(min_length=1)] = api_field(
+        description="The name of the check plug-in that creates the service.",
+    )
+    item: Annotated[AnyItemModel | ExactItemModel, Discriminator("match")] = api_field(
+        description=(
+            "Which of the services the check plug-in creates this names: the one with "
+            "a given item, or every one of them. Naming any item also names the "
+            "service a check plug-in creates without an item."
+        ),
+    )
+
+
+@api_model
+class ServiceIdentityMatchExpressionModel:
+    match_on: Annotated[list[ServiceIdentityModel], Field(min_length=1)] = api_field(
+        description=(
+            "A list of service identities, each a check plug-in and an item. Naming no "
+            "identity is no condition at all, so the list must not be empty."
+        ),
+    )
+    operator: Literal["none_of", "one_of"] = api_field(
+        description=(
+            "How the services should be matched.\n"
+            " * one_of - will match the services that have one of these identities\n"
+            " * none_of - will match every service that has none of them\n"
         ),
     )
 
@@ -152,6 +211,14 @@ class RuleConditionsModel:
     service_description: MatchExpressionModel | ApiOmitted = api_field(
         description=_SERVICE_DESCRIPTION_CONDITION_DESCRIPTION,
         example={"match_on": ["foo1", "bar2"], "operator": "none_of"},
+        default_factory=ApiOmitted,
+    )
+    service_id: ServiceIdentityMatchExpressionModel | ApiOmitted = api_field(
+        description=_SERVICE_ID_CONDITION_DESCRIPTION,
+        example={
+            "match_on": [{"check_plugin_name": "df", "item": {"match": "exact", "value": "/var"}}],
+            "operator": "one_of",
+        },
         default_factory=ApiOmitted,
     )
 

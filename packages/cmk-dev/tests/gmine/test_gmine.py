@@ -9886,6 +9886,26 @@ def test_gogootter_only_targets_your_own_changes(monkeypatch):
     assert stub.screens == [] and "only works on your own" in stub.notes[-1]
 
 
+def test_a_row_patch_widens_a_cell_that_outgrew_its_column(monkeypatch):
+    # update_cell keeps a column's width by default: a row patched to "🚫🤖!" in a
+    # column sized for "!" was drawn blank until the next full rebuild of the tab
+    monkeypatch.setattr(gm, "TRIAGE", {"pinned": set(), "snoozed": {}, "hands_off": set()})
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        ch = t.changes[1]
+        n = ch["number"]
+        gm.TRIAGE["hands_off"].add(n)
+        t.update_change(ch, app._unres["mine"].get(n, {}))
+        await pilot.pause()
+        drawn = [
+            "".join(seg.text for seg in strip) for strip in t.render_lines(t.region.reset_offset)
+        ]
+        assert any(str(n) in line and gm.HANDS_OFF_MARK in line for line in drawn)
+
+    run(body)
+
+
 def test_gogootter_leaves_hands_off_changes_out(monkeypatch):
     monkeypatch.setattr(gm, "TRIAGE", {"pinned": set(), "snoozed": {}, "hands_off": {3}})
     stub = type("G", (), {})()

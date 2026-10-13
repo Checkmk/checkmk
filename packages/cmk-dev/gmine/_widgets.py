@@ -245,7 +245,9 @@ class ChangeTable(InGmine, DataTable):
             return False
         cells = self._row(ch, {n: ex}, alt=bool(idx % 2))
         for key, cell in zip(self._col_keys, cells, strict=False):
-            self.update_cell(str(n), key, cell)
+            # a patched cell may outgrow its column (🚫🤖 next to !): without update_width
+            # Textual keeps the old width and draws the cell blank until a full rebuild
+            self.update_cell(str(n), key, cell, update_width=True)
         return True
 
     def action_clear_select(self) -> None:

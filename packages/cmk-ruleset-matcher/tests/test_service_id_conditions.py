@@ -92,6 +92,32 @@ def _rule_on_name(name: str) -> Sequence[RuleSpec[bool]]:
     ]
 
 
+def _rule_on_name_and_identity(name: str, service_id: ServiceID) -> Sequence[RuleSpec[bool]]:
+    return [
+        {
+            "id": "01",
+            "condition": {
+                "service_description": [{"$regex": f"{name}$"}],
+                "service_id": [_identity(service_id)],
+            },
+            "value": True,
+        }
+    ]
+
+
+_DISABLE_BY_NAME: RuleSpec[bool] = {
+    "id": "by-name",
+    "condition": {"service_description": [{"$regex": f"{_SHARED_NAME}$"}]},
+    "value": True,
+}
+
+_ENABLE_BY_IDENTITY: RuleSpec[bool] = {
+    "id": "by-identity",
+    "condition": {"service_id": [_identity(_TCP)]},
+    "value": False,
+}
+
+
 def _matches(
     matcher: RulesetMatcher,
     ruleset: Sequence[RuleSpec[bool]],
@@ -220,3 +246,42 @@ def test_a_rule_naming_no_identity_matches_every_service(
 
     assert _matches(matcher, ruleset, service_id=_TCP)
     assert _matches(matcher, ruleset)
+
+
+def test_a_rule_carrying_both_conditions_needs_both_of_them_to_match() -> None:
+    """The conditions of a rule are ANDed, whichever kinds they are"""
+    matcher = _matcher()
+    ruleset = _rule_on_name_and_identity(_SHARED_NAME, _TCP)
+
+    assert _matches(matcher, ruleset, service_id=_TCP)
+    assert not _matches(matcher, ruleset, service_id=_SNMP)
+    assert not _matches(matcher, ruleset, "Another service", _TCP)
+
+
+@pytest.mark.parametrize(
+    "ruleset, expected",
+    [
+        pytest.param(
+            [_ENABLE_BY_IDENTITY, _DISABLE_BY_NAME], False, id="the identity rule comes first"
+        ),
+        pytest.param([_DISABLE_BY_NAME, _ENABLE_BY_IDENTITY], True, id="the name rule comes first"),
+    ],
+)
+def test_the_first_matching_rule_decides_whichever_kind_it_names_services_by(
+    ruleset: Sequence[RuleSpec[bool]], expected: bool
+) -> None:
+    """A rule naming identities takes its turn in the order like any other rule
+
+    The service this asks about is named by both rules: by its name in the one, by its
+    identity in the other.
+    """
+    assert _matches(_matcher(), ruleset, service_id=_TCP) is expected
+
+
+def test_a_rule_is_skipped_when_it_does_not_name_the_service_by_its_identity() -> None:
+    """The enabling rule names the other service of the pair, so the name rule decides
+
+    The two services share a name, so the rule naming one of them by its identity must
+    not answer for the other one.
+    """
+    assert _matches(_matcher(), [_ENABLE_BY_IDENTITY, _DISABLE_BY_NAME], service_id=_SNMP)

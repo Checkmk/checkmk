@@ -26,14 +26,14 @@ class _InMemoryRepoGerritClient(GerritClient):
         return self._commit
 
     @override
-    async def repo_file_content(self, file_path: str, project: str, branch: str) -> str:
+    async def commit_file_content(self, file_path: str, project: str, commit: str) -> str:
         try:
             return self._files[file_path.lstrip("/")]
         except KeyError:
             raise FileNotFoundError(file_path) from None
 
     @override
-    async def list_files(self, project: str, branch: str) -> Sequence[str]:
+    async def list_files(self, project: str, commit: str) -> Sequence[str]:
         return list(self._files)
 
 
@@ -127,3 +127,33 @@ def test_cache_file_belongs_to_project_and_branch(
     repo = _repo_on_gerrit_content(tmp_path)
     asyncio.run(repo.load_cache("auto"))
     assert asyncio.run(repo.file_content(PurePosixPath("OWNERS"))) == "cached"
+
+
+class _MovingBranchGerritClient(GerritClient):
+    """A branch whose tip moves from commit "first" to "second" once it has been read. Every commit
+    has one file, named after the commit, whose content is the commit."""
+
+    def __init__(self) -> None:
+        super().__init__("https://gerrit.invalid", "user", "password")
+        self._tip = "first"
+
+    @override
+    async def commit_id(self, project: str, branch: str) -> str:
+        tip, self._tip = self._tip, "second"
+        return tip
+
+    @override
+    async def commit_file_content(self, file_path: str, project: str, commit: str) -> str:
+        return commit
+
+    @override
+    async def list_files(self, project: str, commit: str) -> Sequence[str]:
+        return [commit]
+
+
+def test_files_are_read_at_the_loaded_commit(tmp_path: Path) -> None:
+    """A branch moving on after load_cache() changes nothing about what is read"""
+    repo = RemoteGerritRepo(_MovingBranchGerritClient(), "project", "branch", cache_dir=tmp_path)
+    asyncio.run(repo.load_cache("never"))
+    assert asyncio.run(repo.list_files()) == [PurePosixPath("first")]
+    assert asyncio.run(repo.file_content(PurePosixPath("OWNERS"))) == "first"

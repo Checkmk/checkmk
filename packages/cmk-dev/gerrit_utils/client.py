@@ -351,36 +351,42 @@ class GerritClient:
             File content as string
         """
         if (file_path, project, branch) not in self._cached_file_contents:
-            endpoint = (
-                f"a/projects/{quote(project, safe='')}"
-                f"/branches/{quote(branch, safe='')}"
-                f"/files/{quote(file_path.lstrip('/'), safe='')}/content"
+            self._cached_file_contents[file_path, project, branch] = await self._file_content(
+                f"a/projects/{quote(project, safe='')}/branches/{quote(branch, safe='')}",
+                file_path,
+                f"{project}@{branch}",
             )
-            try:
-                raw_response = cast("str", await self.get(endpoint))
-            except aiohttp.ClientResponseError as exc:
-                if exc.status == 404:  # noqa: PLR2004 (magic value)
-                    raise FileNotFoundError(
-                        f"File not found in {project}@{branch}: {file_path}"
-                    ) from exc
-                raise
-            response_bytes = base64.b64decode(raw_response)
-            try:
-                self._cached_file_contents[file_path, project, branch] = response_bytes.decode(
-                    "utf-8"
-                )
-            except UnicodeDecodeError:
-                self._cached_file_contents[file_path, project, branch] = response_bytes.decode(
-                    "latin-1"
-                )
         return self._cached_file_contents[file_path, project, branch]
 
-    async def list_files(self, project: str, branch: str) -> Sequence[str]:
-        """Returns list of files on given @project and @branch"""
+    async def commit_file_content(self, file_path: str, project: str, commit: str) -> str:
+        """The content of @file_path in @commit of @project"""
+        return await self._file_content(
+            f"a/projects/{quote(project, safe='')}/commits/{commit}",
+            file_path,
+            f"{project}@{commit}",
+        )
+
+    async def _file_content(self, base: str, file_path: str, where: str) -> str:
+        try:
+            raw_response = cast(
+                "str",
+                await self.get(f"{base}/files/{quote(file_path.lstrip('/'), safe='')}/content"),
+            )
+        except aiohttp.ClientResponseError as exc:
+            if exc.status == 404:  # noqa: PLR2004 (magic value)
+                raise FileNotFoundError(f"File not found in {where}: {file_path}") from exc
+            raise
+        response_bytes = base64.b64decode(raw_response)
+        try:
+            return response_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            return response_bytes.decode("latin-1")
+
+    async def list_files(self, project: str, commit: str) -> Sequence[str]:
+        """Returns list of files in @commit of @project"""
         entries: list[dict[str, str]] = (
             await self.get(
-                f"a/plugins/gitiles/{quote(project, safe='')}"
-                f"/+/{quote(branch if 'refs/' in branch else f'refs/heads/{branch}', safe='')}/",
+                f"a/plugins/gitiles/{quote(project, safe='')}/+/{commit}/",
                 params={"format": "JSON", "recursive": "1", "long": "1"},
             )
         ).get("entries", [])
@@ -775,14 +781,14 @@ class RemoteGerritRepo:
         if self._cache.files is None:
             self._cache.files = [
                 PurePosixPath(path)
-                for path in await self._gerrit_client.list_files(self._project, self._branch)
+                for path in await self._gerrit_client.list_files(self._project, self.commit_id)
             ]
         return self._cache.files
 
     async def file_content(self, file_path: PurePosixPath) -> str:
         if file_path not in self._cache.contents:
-            self._cache.contents[file_path] = await self._gerrit_client.repo_file_content(
-                str(file_path), self._project, self._branch
+            self._cache.contents[file_path] = await self._gerrit_client.commit_file_content(
+                str(file_path), self._project, self.commit_id
             )
         return self._cache.contents[file_path]
 

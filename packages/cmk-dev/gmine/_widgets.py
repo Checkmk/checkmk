@@ -42,6 +42,7 @@ from ._changes import (
 from ._config import (
     AI_LABEL,
     AI_PROJECTS,
+    HANDS_OFF_MARK,
     HIDEABLE_COLUMNS,
     MCV_COLUMN,
     MCV_LABEL,
@@ -69,6 +70,7 @@ from ._state import (
     TRIAGE,
     alerts,
     auto_nums,
+    hands_off,
     save_layout,
     watched_nums,
 )
@@ -375,6 +377,8 @@ class ChangeTable(InGmine, DataTable):
             att.append("⏰", style="bold magenta")
         if n in TRIAGE["pinned"]:
             att.append("📌", style="bold yellow")
+        if n in hands_off():
+            att.append(HANDS_OFF_MARK, style="bold")
         if str(n) in TRIAGE["snoozed"]:
             att.append("💤", style="dim")
         if ex.get("reply"):

@@ -96,6 +96,7 @@ from ._config import (
     FAKE,
     GATED_JOB_MATCH,
     GATED_SUBMIT_COMMENT,
+    HANDS_OFF_MARK,
     JIRA,
     JIRA_ACCEPT_STATUS,
     JIRA_CLOSE,
@@ -195,6 +196,7 @@ from ._state import (
     disarm_watches,
     dnd_active,
     dnd_label,
+    hands_off,
     log_crash,
     log_event,
     log_exit,
@@ -297,6 +299,7 @@ class GmineApp(App):
             Binding("A", "reviewer_attention", "Rev attention"),
             Binding("x", "abandon_restore", "Abandon/Restore"),
             Binding("P", "pin", "Pin/unpin", show=False),
+            Binding("L", "hands_off", "Hands off for automation ±", show=False),
             Binding("z", "snooze", "Snooze (pick: update/1h/4h/tomorrow/week)", show=False),
             Binding("Z", "toggle_snoozed", "Show/hide snoozed", show=False),
             Binding("N", "arm_watch", "Notify me when…"),
@@ -639,6 +642,8 @@ class GmineApp(App):
         bits = []
         if TRIAGE["pinned"]:
             bits.append(f"📌{len(TRIAGE['pinned'])}")
+        if hands_off():
+            bits.append(f"{HANDS_OFF_MARK}{len(hands_off())}")
         if TRIAGE["snoozed"]:
             bits.append(
                 f"💤{len(TRIAGE['snoozed'])}" + ("(shown)" if ChangeTable.show_snoozed else "")
@@ -3506,6 +3511,24 @@ class GmineApp(App):
             self._clear_sel()
             self._reapply_current()
 
+    def action_hands_off(self) -> None:
+        """Toggle the automation lock: babysitters and gogootter skip a marked change."""
+        nums = self._targets()
+        if not nums:
+            return
+        off = hands_off()
+        if all(n in off for n in nums):
+            off.difference_update(nums)
+            self.notify(f"automation may touch {len(nums)} change(s) again")
+        else:
+            off.update(nums)
+            self.notify(
+                f"{HANDS_OFF_MARK} hands off {len(nums)} change(s): no automation touches them"
+            )
+        save_triage(TRIAGE)
+        self._clear_sel()
+        self._reapply_current()
+
     def action_snooze(self) -> None:
         nums = self._targets()
         if not nums:
@@ -4252,11 +4275,19 @@ class GmineApp(App):
         if not mine:
             self.notify("gogootter only works on your own changes", severity="warning")
             return
-        what = f"#{mine[0]}" if len(mine) == 1 else f"{len(mine)} changes"
-        skipped = len(nums) - len(mine)
+        free = [n for n in mine if n not in hands_off()]
+        if not free:
+            self.notify(
+                f"{HANDS_OFF_MARK} hands off for automation — `L` lifts it", severity="warning"
+            )
+            return
+        what = f"#{free[0]}" if len(free) == 1 else f"{len(free)} changes"
         hint = "Optional instructions · Enter alone: every open comment and CI failure"
-        if skipped:
+        if skipped := len(nums) - len(mine):
             hint += f" · {skipped} not yours, skipped"
+        if locked := len(mine) - len(free):
+            hint += f" · {locked} hands off ({HANDS_OFF_MARK}), skipped"
+        mine = free
         self.push_screen(
             InputScreen(f"Ask gogootter to fix {what}:", hint=hint, allow_empty=True),
             lambda text: self._ask_gogootter(mine, text) if text is not None else None,

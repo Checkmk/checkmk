@@ -39,6 +39,7 @@ CONFLICT_TTL = TTL_DEFAULTS["conflict_ttl"]  # mergeable re-probe cadence for an
 
 
 LABEL_ABBR = {"Code-Review": "CR", "Verified": "V", "Ignore-Ownership": "O"}
+HANDS_OFF_MARK = "🚫🤖"  # `L`: no automation on this change
 
 
 # ------------------------------------------------------------- compass registry

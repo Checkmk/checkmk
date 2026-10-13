@@ -6134,10 +6134,44 @@ def test_triage_roundtrip_keeps_auto_records(tmp_path, monkeypatch):
     f = tmp_path / "triage.json"
     monkeypatch.setattr(gm, "TRIAGE_FILE", str(f))
     gm.save_triage({"pinned": {1}, "snoozed": {"8": "ps:3"}, "auto": {"8": "3"}})
-    assert gm.load_triage() == {"pinned": {1}, "snoozed": {"8": "ps:3"}, "auto": {"8": "3"}}
+    assert gm.load_triage() == {
+        "pinned": {1},
+        "snoozed": {"8": "ps:3"},
+        "auto": {"8": "3"},
+        "hands_off": set(),
+    }
     # a triage.json written before this feature has no "auto" key at all
     f.write_text(json.dumps({"pinned": [], "snoozed": {"8": "ps:3"}}))
     assert gm.load_triage()["auto"] == {}
+
+
+def test_triage_roundtrip_keeps_hands_off_as_a_list(tmp_path, monkeypatch):
+    # the otter babysitters and gogootter read "hands_off" straight from the file
+    f = tmp_path / "triage.json"
+    monkeypatch.setattr(gm, "TRIAGE_FILE", str(f))
+    gm.save_triage({"pinned": set(), "snoozed": {}, "hands_off": {9, 3}})
+    assert json.loads(f.read_text())["hands_off"] == [3, 9]
+    assert gm.load_triage()["hands_off"] == {3, 9}
+
+
+def test_hands_off_toggles_marks_and_saves(monkeypatch):
+    monkeypatch.setattr(gm, "TRIAGE", {"pinned": set(), "snoozed": {}})
+    saved = []
+    monkeypatch.setattr(gm, "save_triage", lambda t: saved.append(set(t["hands_off"])))
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        n = t.current_change()["number"]
+        await pilot.press("L")
+        await pilot.pause()
+        assert saved[-1] == {n}
+        assert gm.HANDS_OFF_MARK in t.get_cell(str(n), col(t, "!")).plain
+        await pilot.press("L")
+        await pilot.pause()
+        assert saved[-1] == set()
+        assert gm.HANDS_OFF_MARK not in t.get_cell(str(n), col(t, "!")).plain
+
+    run(body)
 
 
 def test_plus2_rule_is_wired_into_apply(monkeypatch):
@@ -9850,6 +9884,28 @@ def test_gogootter_only_targets_your_own_changes(monkeypatch):
     stub._targets = lambda: [2]
     gm.GmineApp.action_gogootter(stub)
     assert stub.screens == [] and "only works on your own" in stub.notes[-1]
+
+
+def test_gogootter_leaves_hands_off_changes_out(monkeypatch):
+    monkeypatch.setattr(gm, "TRIAGE", {"pinned": set(), "snoozed": {}, "hands_off": {3}})
+    stub = type("G", (), {})()
+    stub.notes, stub.screens, stub.asked = [], [], []
+    stub._targets = lambda: [1, 3]
+    stub._my_username = lambda: "me"
+    stub._bynum = lambda: {n: {"owner": {"username": "me"}} for n in (1, 3)}
+    stub.notify = lambda msg, **k: stub.notes.append(msg)
+    stub.push_screen = lambda screen, callback: stub.screens.append((screen, callback))
+    stub._ask_gogootter = lambda nums, text: stub.asked.append((nums, text))
+    gm.GmineApp.action_gogootter(stub)
+    screen, callback = stub.screens[0]
+    assert "1 hands off" in screen.hint
+    callback("")
+    assert stub.asked == [([1], "")]
+
+    stub.screens.clear()
+    stub._targets = lambda: [3]
+    gm.GmineApp.action_gogootter(stub)
+    assert stub.screens == [] and "hands off" in stub.notes[-1]
 
 
 def test_input_screen_can_return_an_empty_line(monkeypatch):

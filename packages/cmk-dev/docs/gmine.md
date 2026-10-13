@@ -470,6 +470,8 @@ unresolved one.
 **Triage** — `Space` (de)select · `Shift+Space` select every row from the last one
 `Space` touched to the cursor (it only adds, and re-anchors on the cursor, so
 repeated presses walk the selection down) · `U` unselect all · `P` pin (floats to top, 📌) ·
+`L` hands off for automation (🚫🤖: the otter babysitters and gogootter leave the change
+alone, and never rebase a chain through it; `f` skips it too) ·
 `z` snooze (hide until next update, 💤) · `Z` reveal snoozed. A snoozed change that
 merges/abandons is dropped automatically on the next reload (it can never wake), so the
 💤 badge never strands counts you can't see in any tab.

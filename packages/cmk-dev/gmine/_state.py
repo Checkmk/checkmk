@@ -41,9 +41,10 @@ def load_triage() -> dict:
                 "pinned": set(d.get("pinned", [])),
                 "snoozed": dict(d.get("snoozed", {})),
                 "auto": dict(d.get("auto", {})),
+                "hands_off": set(d.get("hands_off", [])),
             }
     except Exception:
-        return {"pinned": set(), "snoozed": {}, "auto": {}}
+        return {"pinned": set(), "snoozed": {}, "auto": {}, "hands_off": set()}
 
 
 def save_triage(triage: dict) -> None:
@@ -55,6 +56,7 @@ def save_triage(triage: dict) -> None:
                     "pinned": sorted(triage["pinned"]),
                     "snoozed": triage["snoozed"],
                     "auto": triage.get("auto", {}),
+                    "hands_off": sorted(triage.get("hands_off", ())),
                 },
                 f,
             )
@@ -69,6 +71,12 @@ def auto_snoozed() -> dict:
     """{change: patchset} the +2 rule has already acted on — tolerates a TRIAGE dict
     built by hand (probes, older triage.json) that has no "auto" key yet."""
     return TRIAGE.setdefault("auto", {})
+
+
+def hands_off() -> set[int]:
+    """Changes no automation may touch (`L`): the otter babysitters and gogootter read
+    them from triage.json and leave the change, and any chain rebase through it, alone."""
+    return TRIAGE.setdefault("hands_off", set())
 
 
 # ── Watches · event log · do-not-notify ──────────────────────────────────────

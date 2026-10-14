@@ -120,6 +120,7 @@ DEFAULTS: dict[str, Any] = {
     "transport": "inline",
     "verify_timeout": 180,
     "seed": 0,
+    "checkout": None,  # the Checkmk checkout to deploy from; None: the current directory
 }
 
 CONFIG_PATH = Path.home() / ".config" / "cmk-up.toml"
@@ -447,7 +448,9 @@ class UI(Protocol):
     def pause(self, stage: str, then: str, *, final: bool = False, keep: bool = False) -> bool: ...
     def sudo_password(self, attempt: int) -> str | None: ...
     def abort_requested(self) -> bool: ...
-    def site_up(self, site: str, version: str, url: str, log: Log) -> None: ...
+    def site_up(
+        self, site: str, version: str, url: str, checkout: Path | None, log: Log
+    ) -> None: ...
     def site_down(self, site: str) -> None: ...
     def site_ready(self, site: str) -> None: ...
     def stop_tails(self) -> None: ...
@@ -532,7 +535,7 @@ class PlainUI(UI):
     tail_logs = False  # --logs; the console has no window, so the lines join the output
 
     @override
-    def site_up(self, site: str, version: str, url: str, log: Log) -> None:
+    def site_up(self, site: str, version: str, url: str, checkout: Path | None, log: Log) -> None:
         if not self.tail_logs or site in self._tails:
             return
         log.sudo.prime(log)  # the logs belong to the site user
@@ -896,9 +899,9 @@ class Log:
         self._status_msg = ""  # or the ticker paints the last status over the prompt
         return self.ui.pause(stage, then, final=final, keep=keep)
 
-    def site_up(self, site: str, version: str, url: str) -> None:
+    def site_up(self, site: str, version: str, url: str, checkout: Path | None = None) -> None:
         """A site answers: whoever shows the run may now show the site."""
-        self.ui.site_up(site, version, url, self)
+        self.ui.site_up(site, version, url, checkout, self)
 
     def site_ready(self, site: str) -> None:
         """A site's setup stands: whoever shows the run may bring it to the front."""
@@ -1311,16 +1314,30 @@ def hint_path(path: Path | str) -> str:
     return f"[{HINT_PATH}]{escape(tilde(path))}[/]"
 
 
-def deploy_checkout(site_version: str) -> tuple[Path | None, str]:
+def git_toplevel(here: Path) -> Path | None:
+    """The toplevel of the git checkout `here` is in, None if it is in none or gone."""
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=here,
+        )
+    except OSError:  # `here` was removed since the playbook was loaded
+        return None
+    return Path(proc.stdout.strip()) if proc.returncode == 0 else None
+
+
+def deploy_checkout(site_version: str, where: Path | None = None) -> tuple[Path | None, str]:
     """The checkout cmk-dev-deploy would run from, or None and why not (Rich markup).
 
-    "Here" is the current directory: it has to be a Checkmk checkout with the
-    launcher and its venv, and its BRANCH_VERSION has to be the site's.
+    `where` is the site's `checkout:`, else the current directory: it has to be (in) a
+    Checkmk checkout with the launcher and its venv, and its BRANCH_VERSION has to be
+    the site's.
     """
-    proc = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
-    )
-    root = Path(proc.stdout.strip()) if proc.returncode == 0 else None
+    here = where or Path.cwd()
+    root = git_toplevel(here)
     branch = _branch_version_in(root / "defines.make") if root else None
     missing = [
         rel
@@ -1329,8 +1346,11 @@ def deploy_checkout(site_version: str) -> tuple[Path | None, str]:
     ]
     cmk_up, dev_deploy = f"[{HINT_TOOL}]cmk-up[/]", f"[{HINT_TOOL}]cmk-dev-deploy[/]"
     why = (
-        f"{hint_path(Path.cwd())} is no Checkmk checkout - start {cmk_up} from one "
-        f"to deploy with {dev_deploy}"
+        f"{hint_path(here)} is no Checkmk checkout - fix the site's checkout: to deploy "
+        f"with {dev_deploy}"
+        if (root is None or branch is None) and where is not None
+        else f"{hint_path(here)} is no Checkmk checkout - start {cmk_up} from one or give "
+        f"the site a checkout: to deploy with {dev_deploy}"
         if root is None or branch is None
         else f"the checkout {hint_path(root)} is {branch}, the site runs {escape(site_version)}"
         if not site_version.startswith(branch + ".")
@@ -1449,6 +1469,7 @@ class SiteSpec:
     bi_config: dict[str, Any] = field(default_factory=dict)
     rules: list[Any] = field(default_factory=list)
     global_settings: dict[str, Any] = field(default_factory=dict)
+    checkout: Path | None = None  # deploy from here instead of the current directory
 
     @property
     def needs_sudo(self) -> bool:
@@ -2713,6 +2734,7 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                 on_conflict_from=came_from,
                 folder=str(merged["folder"]),
                 transport=str(merged["transport"]),
+                checkout=_checkout(merged["checkout"], base, site_name),
                 verify_timeout=_positive_int(
                     merged["verify_timeout"], f"site '{site_name}': verify_timeout"
                 ),
@@ -2788,6 +2810,16 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                 )
             owners[remote] = spec.name
     return specs
+
+
+def _checkout(raw: object, base: Path, site_name: str) -> Path | None:
+    """A site's `checkout:`, relative to the playbook; it has to be a directory."""
+    if raw is None:
+        return None
+    path = (base / Path(str(raw)).expanduser()).resolve()
+    if not path.is_dir():
+        raise PlaybookError(f"site '{site_name}': checkout {path} is no directory")
+    return path
 
 
 def _remote_names(site_name: str, raw: object) -> list[str]:
@@ -4910,7 +4942,7 @@ class SiteRunner:
             f"site '{self.spec.name}' is {self.version} ({self.edition}) - {site_url(self.spec)}"
         )
         if not self.api.dry_run:  # a window needs sudo for the tail; a dry run asks for none
-            self.log.site_up(self.spec.name, self.version, site_url(self.spec))
+            self.log.site_up(self.spec.name, self.version, site_url(self.spec), self.spec.checkout)
 
     def apply_roles(self) -> None:
         for role_id, given in self.spec.roles.items():
@@ -7431,6 +7463,7 @@ sites:
 #   transport: inline                        # inline|dump|custom_check
 #   verify_timeout: 180
 #   seed: 0                                  # what the generators are seeded with
+#   checkout: ~/git/check_mk               # deploy from here, not the current directory
 #
 # -------------------------------------------------------------------- sites
 # sites:
@@ -8454,10 +8487,10 @@ class TextualUI(UI):
         self._password.put(password)
 
     @override
-    def site_up(self, site: str, version: str, url: str, log: Log) -> None:
+    def site_up(self, site: str, version: str, url: str, checkout: Path | None, log: Log) -> None:
         # priming asks through the dialog, which has to block this thread, not the app's
         log.sudo.prime(log)
-        self.pending.append(("site_up", (site, version, url, log.sudo.prefix())))
+        self.pending.append(("site_up", (site, version, url, checkout, log.sudo.prefix())))
 
     @override
     def site_ready(self, site: str) -> None:
@@ -9414,13 +9447,15 @@ class CmkUpApp(App[None]):
         """Where a site's tail and its commands write: the pump, like everything else."""
         return lambda source, line: self.ui.pending.append(("tail", (site, source, line)))
 
-    def _cu_site_up(self, site: str, version: str, url: str, prefix: list[str]) -> None:
+    def _cu_site_up(
+        self, site: str, version: str, url: str, where: Path | None, prefix: list[str]
+    ) -> None:
         if (window := self._cu_sites.get(site)) is not None:
             if window.tail is None or not window.tail.alive():  # back after a stop
                 window.tail = Tail(site, window.prefix, self._cu_sink(site))
                 self._cu_pane_title(site, up=True)
             return
-        checkout, no_deploy = deploy_checkout(version)
+        checkout, no_deploy = deploy_checkout(version, where)
 
         def tip(act: str) -> Text:
             return marked(site_action_help(site, act, prefix, checkout))

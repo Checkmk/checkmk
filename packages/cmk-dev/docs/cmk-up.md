@@ -302,6 +302,7 @@ Keys use underscores. Unknown keys are errors that list the known ones.
 | `sites.<name>.version` | a `versions:` key or alias; default: read off the name |
 | `sites.<name>.omd_config` | `omd config set` pairs applied after creation (YAML booleans become `on`/`off`) |
 | `sites.<name>.remotes` | remote sites to create on the same version and connect |
+| `sites.<name>.checkout` | the Checkmk checkout the site window deploys from (relative to the playbook, also under `defaults:`); default: the current directory |
 
 How a site finds its version: `keep_updated` always installs. Otherwise the
 version a site already runs pins the choice, else the newest installed match,
@@ -772,7 +773,8 @@ brings the tail back. The tail shares cmk-up's terminal session on purpose:
 sudo's ticket is per terminal, and in a session of its own `sudo -n` would only
 say that a password is required.
 
-**Deploy.** When the current directory is inside a git checkout whose
+**Deploy.** When the site's `checkout:` (else the current directory) is inside a
+git checkout whose
 `defines.make` has the site's `BRANCH_VERSION` and which has
 `scripts/cmk-dev-deploy.py` and `.venv/bin/python3`, the window gets a second
 row of controls and, once **deploy** is pressed for the first time, a second

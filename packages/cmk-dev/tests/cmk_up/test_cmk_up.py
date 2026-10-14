@@ -104,7 +104,7 @@ def test_site_window_tooltips_and_palette(monkeypatch: pytest.MonkeyPatch) -> No
 
     monkeypatch.setattr(cmk_up, "Tail", FakeTail)
     monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
-    monkeypatch.setattr(cmk_up, "deploy_checkout", lambda _version: (Path("/co"), ""))
+    monkeypatch.setattr(cmk_up, "deploy_checkout", lambda _version, _where=None: (Path("/co"), ""))
     opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert"])
     opts.playbook = Path(opts.playbook)
 
@@ -112,7 +112,7 @@ def test_site_window_tooltips_and_palette(monkeypatch: pytest.MonkeyPatch) -> No
         app = cmk_up.CmkUpApp(opts)
         async with app.run_test(size=(180, 50)) as pilot:
             await pilot.pause()
-            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", ["sudo", "-n"])  # noqa: SLF001
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
             await pilot.pause()
             await pilot.pause()
             bare = [
@@ -725,3 +725,24 @@ def test_every_edition_cmk_dev_install_knows_is_accepted(tmp_path: Path) -> None
         tmp_path / "a.yaml", "versions: {'3.0': {edition: community}}\nsites: {v300: {}}\n"
     )
     assert cmk_up.load_playbook(path, {}).versions["3.0"].edition == "community"
+
+
+def test_a_site_checkout_is_resolved_against_the_playbook(tmp_path: Path) -> None:
+    """`checkout:` per site or under defaults, relative to the playbook; it must exist."""
+    (tmp_path / "co").mkdir()
+    path = _playbook(
+        tmp_path / "a.yaml",
+        "defaults: {checkout: co}\nsites: {v300: {}, v301: {checkout: /}, v302: {}}\n",
+    )
+    specs = cmk_up.load_playbook(path, {}).phases[0].specs
+    assert [spec.checkout for spec in specs] == [tmp_path / "co", Path("/"), tmp_path / "co"]
+    missing = _playbook(tmp_path / "b.yaml", "sites: {v300: {checkout: nowhere}}\n")
+    with pytest.raises(cmk_up.PlaybookError, match=r"'v300': checkout .*nowhere is no directory"):
+        cmk_up.load_playbook(missing, {})
+
+
+def test_deploy_checkout_looks_where_it_is_told(tmp_path: Path) -> None:
+    """Outside a git checkout the reason names the directory it looked at."""
+    root, why = cmk_up.deploy_checkout("3.0.0p1.pro", tmp_path)
+    assert root is None
+    assert str(tmp_path.name) in why and "checkout:" in why

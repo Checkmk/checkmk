@@ -802,10 +802,13 @@ def test_user_profile_merges_defaults_and_site(tmp_path: Path) -> None:
     specs = cmk_up.load_playbook(path, {}).phases[0].specs
     assert [spec.user_profile for spec in specs] == [
         {
-            "interface_options": {"mega_menu_icons": "entry", "show_mode": "enforce_show_more"},
+            "interface_options": {"show_mode": "enforce_show_more", "mega_menu_icons": "entry"},
             "language": "de",
         },
-        {"interface_options": {"mega_menu_icons": "entry"}, "language": "de"},
+        {
+            "interface_options": {"show_mode": "default_show_more", "mega_menu_icons": "entry"},
+            "language": "de",
+        },
     ]
     bad = _playbook(tmp_path / "b.yaml", "sites: {v300: {user_profile: {fullname: X}}}\n")
     with pytest.raises(cmk_up.PlaybookError, match="user_profile: unknown key"):
@@ -856,4 +859,17 @@ def test_user_profiles_reach_every_human_user_once() -> None:
             "/objects/user_config/red",
             {"interface_options": {"mega_menu_icons": "entry", "show_mode": "default_show_more"}},
         )
+    ]
+
+
+def test_users_see_more_unless_the_playbook_says_otherwise(tmp_path: Path) -> None:
+    """The built-in profile unfolds hidden menu entries; a playbook can set it back."""
+    path = _playbook(
+        tmp_path / "a.yaml",
+        "sites: {v300: {}, v301: {user_profile: {interface_options: {show_mode: default}}}}\n",
+    )
+    specs = cmk_up.load_playbook(path, {}).phases[0].specs
+    assert [spec.user_profile["interface_options"]["show_mode"] for spec in specs] == [
+        "default_show_more",
+        "default",
     ]

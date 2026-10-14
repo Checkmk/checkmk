@@ -8,6 +8,7 @@ import argparse
 import ast
 import builtins
 import codecs
+import functools
 import grp
 import importlib.metadata
 import importlib.util
@@ -121,7 +122,8 @@ DEFAULTS: dict[str, Any] = {
     "verify_timeout": 180,
     "seed": 0,
     "checkout": None,  # the Checkmk checkout to deploy from; None: the current directory
-    "user_profile": {},  # profile settings for every human user of a site
+    # profile settings for every human user of a site; "show more" unfolds every menu
+    "user_profile": {"interface_options": {"show_mode": "default_show_more"}},
 }
 
 CONFIG_PATH = Path.home() / ".config" / "cmk-up.toml"
@@ -2876,12 +2878,12 @@ def _profile(raw: dict[str, Any], what: str) -> dict[str, Any]:
 def _user_profile(
     defaults: dict[str, Any], site_raw: dict[str, Any], site_name: str
 ) -> dict[str, Any]:
-    """`user_profile` of `defaults:` with the site's own merged in, checked."""
+    """The built-in `user_profile`, then `defaults:`, then the site's own, merged and checked."""
     what = f"site '{site_name}' user_profile"
-    layers = [_as_dict(raw.get("user_profile"), what) for raw in (defaults, site_raw)]
+    layers = [_as_dict(raw.get("user_profile"), what) for raw in (DEFAULTS, defaults, site_raw)]
     for layer in layers:
         _reject_unknown(layer, set(PROFILE_KEYS), what)
-    return _profile(_deep_merge(*layers), what)
+    return _profile(functools.reduce(_deep_merge, layers), what)
 
 
 def _check_users(site_name: str, users: dict[str, Any]) -> None:
@@ -7608,7 +7610,8 @@ sites:
 #   seed: 0                                  # what the generators are seeded with
 #   checkout: ~/git/check_mk               # deploy from here, not the current directory
 #   user_profile:                            # every human user, existing ones too
-#     interface_options: {mega_menu_icons: entry}   # a site's own merges on top
+#     interface_options: {mega_menu_icons: entry}   # a site's own merges on top; built in:
+#                                            # show_mode: default_show_more
 #
 # -------------------------------------------------------------------- sites
 # sites:

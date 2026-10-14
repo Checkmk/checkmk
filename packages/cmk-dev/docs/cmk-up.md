@@ -338,7 +338,8 @@ and never meet a bound; `local_path` and a bound exclude each other.
 Every `defaults:` key is also a site key. Built-in values: `user: cmkadmin`,
 `secret: cmk`, `url: http://localhost/{site}/check_mk/api/1.0`,
 `on_conflict: skip`, `folder: /cmk-up`, `transport: inline`,
-`verify_timeout: 180`, `seed: 0`. `verify_timeout` bounds site start,
+`verify_timeout: 180`, `seed: 0`,
+`user_profile: {interface_options: {show_mode: default_show_more}}`. `verify_timeout` bounds site start,
 activation, discovery and the BI state poll.
 
 ### Hosts
@@ -563,7 +564,9 @@ the same profile settings for every human user of the site: declared ones, with
 their own settings on top, and existing ones such as `cmkadmin`, whatever
 `on_conflict` says. Automation users are left out. A user whose profile already
 matches is `kept`; `--verify` compares every one of them; the revert does not
-restore a changed profile.
+restore a changed profile. Built in is `show_mode: default_show_more`: menus show
+their hidden ("show more") entries. A playbook's `user_profile` merges on top of
+it; `show_mode: default` sets it back.
 
 ### Conflicts
 

@@ -558,6 +558,13 @@ enforce_show_more, `contextual_help_icon` show_icon/hide_icon,
 `temperature_unit` (default/celsius/fahrenheit) and `start_url`. Values are checked when the playbook is loaded and compared by
 `--verify`; an existing user follows `on_conflict` like everything else.
 
+`user_profile` (in `defaults:` and per site, the site's deep-merged on top) holds
+the same profile settings for every human user of the site: declared ones, with
+their own settings on top, and existing ones such as `cmkadmin`, whatever
+`on_conflict` says. Automation users are left out. A user whose profile already
+matches is `kept`; `--verify` compares every one of them; the revert does not
+restore a changed profile.
+
 ### Conflicts
 
 `on_conflict` is `skip` (default), `fail` or `overwrite`, set in `defaults:`,

@@ -14,6 +14,8 @@ versions:
 defaults:
   seed: 8   # not 02's seed: prefix-stable names would pick up 02's hosts
   on_conflict: overwrite
+  user_profile:   # every human user of every site, cmkadmin included
+    interface_options: {mega_menu_icons: entry}   # Mega menu icons: per entry
 
 phases:
 
@@ -48,7 +50,7 @@ phases:
             roles: [viewer]
             contactgroups: [cg_ops]
             email: red@example.com
-            interface_options: {mega_menu_icons: entry}   # Mega menu icons: per entry
+            interface_options: {sidebar_position: left}   # on top of user_profile
 
         global_settings: {debug_log: true}     # written into the site (sudo)
 

@@ -121,6 +121,7 @@ DEFAULTS: dict[str, Any] = {
     "verify_timeout": 180,
     "seed": 0,
     "checkout": None,  # the Checkmk checkout to deploy from; None: the current directory
+    "user_profile": {},  # profile settings for every human user of a site
 }
 
 CONFIG_PATH = Path.home() / ".config" / "cmk-up.toml"
@@ -1498,6 +1499,7 @@ class SiteSpec:
     rules: list[Any] = field(default_factory=list)
     global_settings: dict[str, Any] = field(default_factory=dict)
     checkout: Path | None = None  # deploy from here instead of the current directory
+    user_profile: dict[str, Any] = field(default_factory=dict)  # for every human user
 
     @property
     def needs_sudo(self) -> bool:
@@ -2763,6 +2765,7 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                 folder=str(merged["folder"]),
                 transport=str(merged["transport"]),
                 checkout=_checkout(merged["checkout"], base, site_name),
+                user_profile=_user_profile(defaults, site_raw, site_name),
                 verify_timeout=_positive_int(
                     merged["verify_timeout"], f"site '{site_name}': verify_timeout"
                 ),
@@ -2868,6 +2871,17 @@ def _profile(raw: dict[str, Any], what: str) -> dict[str, Any]:
         **({"interface_options": options} if options else {}),
         **{k: str(raw[k]) for k in ("language", "temperature_unit", "start_url") if k in raw},
     }
+
+
+def _user_profile(
+    defaults: dict[str, Any], site_raw: dict[str, Any], site_name: str
+) -> dict[str, Any]:
+    """`user_profile` of `defaults:` with the site's own merged in, checked."""
+    what = f"site '{site_name}' user_profile"
+    layers = [_as_dict(raw.get("user_profile"), what) for raw in (defaults, site_raw)]
+    for layer in layers:
+        _reject_unknown(layer, set(PROFILE_KEYS), what)
+    return _profile(_deep_merge(*layers), what)
 
 
 def _check_users(site_name: str, users: dict[str, Any]) -> None:
@@ -5069,6 +5083,44 @@ class SiteRunner:
                 update,
             )
 
+    def apply_user_profiles(self) -> None:
+        """`user_profile`, under each user's own settings, onto every human user of the site.
+
+        Existing users included, whatever on_conflict says: a profile default is meant
+        for everybody who logs in. Automation users have no GUI and are left out.
+        """
+        if not self.spec.user_profile:
+            return
+        for name, (wanted, ext) in self._profile_targets().items():
+            if not _subset_mismatch(wanted, ext):
+                self.record("profile", name, "kept", "already correct")
+                continue
+            resp = self.api.request(
+                "PUT", f"/objects/user_config/{name}", payload=wanted, headers={"If-Match": "*"}
+            )
+            self.api.expect(resp, f"set the profile of user '{name}'", 200)
+            self.record("profile", name, "updated")
+
+    def _profile_targets(self) -> dict[str, tuple[dict[str, Any], dict[str, Any]]]:
+        """Per human user of the site: the profile `user_profile` wants (the user's own
+        settings on top) and what the site has."""
+        resp = self.api.request("GET", "/domain-types/user_config/collections/all")
+        self.api.expect(resp, "list users", 200)
+        users = {entry["id"]: entry.get("extensions", {}) for entry in resp.json().get("value", [])}
+        declared = {name: _as_dict(raw, name) for name, raw in self.spec.users.items()}
+        if self.api.dry_run:  # the users this run would create are not there yet
+            users = {**{name: {} for name in declared}, **users}
+        return {
+            name: (
+                _deep_merge(
+                    self.spec.user_profile, _profile(declared.get(name, {}), f"user '{name}'")
+                ),
+                ext,
+            )
+            for name, ext in users.items()
+            if ext.get("auth_option", {}).get("auth_type") != "automation"
+        }
+
     def ensure_folder(self, path: str) -> None:
         if path in self._folders_done:
             return
@@ -6359,6 +6411,17 @@ class SiteRunner:
         self._tally("users", len(self.spec.users), len(failures))
         return failures
 
+    def verify_user_profiles(self) -> list[str]:
+        failures: list[str] = []
+        if not self.spec.user_profile:
+            return failures
+        targets = self._profile_targets()
+        for name, (wanted, ext) in targets.items():
+            if bad := _subset_mismatch(wanted, ext):
+                self._fail(f"profile of user {name}", bad, failures)
+        self._tally("user profiles", len(targets), len(failures))
+        return failures
+
     def verify_rules(self) -> list[str]:
         failures: list[str] = []
         for idx, given in enumerate(self.spec.rules):
@@ -6467,6 +6530,7 @@ class SiteRunner:
             *self.verify_host_groups(),
             *self.verify_roles(),
             *self.verify_users(),
+            *self.verify_user_profiles(),
             *self.verify_rules(),
             *self.verify_bi(),
             *self.verify_global_settings(),
@@ -6499,6 +6563,7 @@ class SiteRunner:
             ("creating contact groups", len(spec.contact_groups), self.apply_contact_groups),
             ("creating host groups", len(spec.host_groups), self.apply_host_groups),
             ("creating users", len(spec.users), self.apply_users),
+            ("setting user profiles", len(spec.user_profile), self.apply_user_profiles),
             ("creating hosts", len(spec.real_hosts) + len(spec.clusters), self.apply_hosts),
             ("storing host relations", len(relation_claims(spec.hosts)), self.apply_relations),
             ("writing agent data rules", len(spec.real_hosts), self.apply_source_rules),
@@ -7542,6 +7607,8 @@ sites:
 #   verify_timeout: 180
 #   seed: 0                                  # what the generators are seeded with
 #   checkout: ~/git/check_mk               # deploy from here, not the current directory
+#   user_profile:                            # every human user, existing ones too
+#     interface_options: {mega_menu_icons: entry}   # a site's own merges on top
 #
 # -------------------------------------------------------------------- sites
 # sites:

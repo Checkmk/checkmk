@@ -788,3 +788,72 @@ def test_user_profile_settings_are_checked_and_sent(tmp_path: Path) -> None:
         text = f"sites: {{v300: {{users: {{red: {bad}}}}}}}\n"
         with pytest.raises(cmk_up.PlaybookError, match=error):
             cmk_up.load_playbook(_playbook(tmp_path / "b.yaml", text), {})
+
+
+def test_user_profile_merges_defaults_and_site(tmp_path: Path) -> None:
+    """`defaults: user_profile` under the site's own, deep-merged and checked."""
+    path = _playbook(
+        tmp_path / "a.yaml",
+        "defaults: {user_profile: {interface_options: {mega_menu_icons: entry}, language: de}}\n"
+        "sites:\n"
+        "  v300: {user_profile: {interface_options: {show_mode: enforce_show_more}}}\n"
+        "  v301: {}\n",
+    )
+    specs = cmk_up.load_playbook(path, {}).phases[0].specs
+    assert [spec.user_profile for spec in specs] == [
+        {
+            "interface_options": {"mega_menu_icons": "entry", "show_mode": "enforce_show_more"},
+            "language": "de",
+        },
+        {"interface_options": {"mega_menu_icons": "entry"}, "language": "de"},
+    ]
+    bad = _playbook(tmp_path / "b.yaml", "sites: {v300: {user_profile: {fullname: X}}}\n")
+    with pytest.raises(cmk_up.PlaybookError, match="user_profile: unknown key"):
+        cmk_up.load_playbook(bad, {})
+
+
+def test_user_profiles_reach_every_human_user_once() -> None:
+    """Automation users are left out, a correct profile is kept, a user's own setting wins;
+    --verify compares the same users."""
+    users = {
+        "cmkadmin": {"interface_options": {"mega_menu_icons": "entry"}},
+        "red": {"interface_options": {"mega_menu_icons": "topic"}},
+        "automation": {"auth_option": {"auth_type": "automation"}},
+    }
+    sent: list[tuple[str, object]] = []
+    rows: list[tuple[str, str]] = []
+
+    def request(method: str, path: str, **options: object) -> SimpleNamespace:
+        value = [{"id": name, "extensions": ext} for name, ext in users.items()]
+        if method == "PUT":
+            sent.append((path, options.get("payload")))
+        return SimpleNamespace(status_code=200, json=lambda: {"value": value})
+
+    runner = object.__new__(cmk_up.SiteRunner)
+    runner.spec = cmk_up.SiteSpec(
+        name="v300",
+        url="",
+        user="cmkadmin",
+        secret=cmk_up.DEFAULTS["secret"],
+        on_conflict="skip",
+        folder="/",
+        transport="inline",
+        verify_timeout=1,
+        users={"red": {"interface_options": {"show_mode": "default_show_more"}}},
+        user_profile={"interface_options": {"mega_menu_icons": "entry"}},
+    )
+    runner.api = SimpleNamespace(request=request, expect=lambda r, *_a: r, dry_run=False)  # type: ignore[assignment]
+    setattr(runner, "record", lambda _kind, name, action, *_a: rows.append((name, action)))  # noqa: B010
+    runner.apply_user_profiles()
+    assert rows == [("cmkadmin", "kept"), ("red", "updated")]
+    rows.clear()  # the fake site still answers the old profiles: red's is off
+    failures = runner.verify_user_profiles()
+    assert len(failures) == 1
+    assert "red" in failures[0]
+    assert rows[-1] == ("user profiles 1 of 2", "failed")
+    assert sent == [
+        (
+            "/objects/user_config/red",
+            {"interface_options": {"mega_menu_icons": "entry", "show_mode": "default_show_more"}},
+        )
+    ]

@@ -316,6 +316,34 @@ FLAP_KEYS = {"interval", "policy", "states"}
 FLAP_POLICIES = ("random", "cycle")
 FLAP_DEFAULT_STATES = ["OK", "WARN", "CRIT"]
 PHASE_KEYS = {"name", "description", "sites", "actions"}
+# a user's profile settings, as the REST API names them (user_config)
+PROFILE_OPTIONS: Final = {
+    "interface_theme": ("default", "dark", "light"),
+    "sidebar_position": ("left", "right"),
+    "navigation_bar_icons": ("hide", "show"),
+    "mega_menu_icons": ("topic", "entry"),  # 3.0 also takes main_menu_icons
+    "main_menu_icons": ("topic", "entry"),
+    "show_mode": ("default", "default_show_less", "default_show_more", "enforce_show_more"),
+    "contextual_help_icon": ("show_icon", "hide_icon"),
+    "navbar_changes_action": ("slideout_ask", "slideout", "full_page"),
+}
+TEMPERATURE_UNITS: Final = ("default", "celsius", "fahrenheit")
+# what a fresh site answers for a user's interface options (--enroll leaves these out)
+PROFILE_STOCK: Final = {
+    "interface_theme": "default",
+    "sidebar_position": "right",
+    "navigation_bar_icons": "hide",
+    "mega_menu_icons": "topic",
+    "main_menu_icons": "topic",
+    "show_mode": "default",
+    "contextual_help_icon": "show_icon",
+    "navbar_changes_action": "slideout_ask",
+}
+PROFILE_KEYS: Final = frozenset({"interface_options", "language", "temperature_unit", "start_url"})
+USER_KEYS: Final = frozenset(
+    {"fullname", "password", "roles", "contactgroups", "contact_groups", "email", "disable_login"}
+    | PROFILE_KEYS
+)
 VERSION_KEYS = {"spec", "edition", "local_path", "keep_updated", "alias", "disabled"}
 NIGHTLY_MASTER = "nightly-master"
 OMD_VERSIONS = Path("/omd/versions")
@@ -2795,6 +2823,7 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                 ),
             )
         )
+        _check_users(site_name, specs[-1].users)
     names = {spec.name for spec in specs}
     owners: dict[str, str] = {}
     for spec in specs:
@@ -2820,6 +2849,35 @@ def _checkout(raw: object, base: Path, site_name: str) -> Path | None:
     if not path.is_dir():
         raise PlaybookError(f"site '{site_name}': checkout {path} is no directory")
     return path
+
+
+def _profile(raw: dict[str, Any], what: str) -> dict[str, Any]:
+    """The profile settings in `raw` (a user), checked, as the REST body takes them."""
+    options = _as_dict(raw.get("interface_options"), f"{what} interface_options")
+    _reject_unknown(options, set(PROFILE_OPTIONS), f"{what} interface_options")
+    if bad := [k for k, v in options.items() if v not in PROFILE_OPTIONS[k]]:
+        raise PlaybookError(
+            f"{what} interface_options: {bad[0]} must be one of "
+            f"{', '.join(PROFILE_OPTIONS[bad[0]])}, not {options[bad[0]]!r}"
+        )
+    if raw.get("temperature_unit", "default") not in TEMPERATURE_UNITS:
+        raise PlaybookError(
+            f"{what}: temperature_unit must be one of {', '.join(TEMPERATURE_UNITS)}"
+        )
+    return {
+        **({"interface_options": options} if options else {}),
+        **{k: str(raw[k]) for k in ("language", "temperature_unit", "start_url") if k in raw},
+    }
+
+
+def _check_users(site_name: str, users: dict[str, Any]) -> None:
+    for username, given in users.items():
+        what = f"site '{site_name}' user '{username}'"
+        raw = _as_dict(given, what)
+        _reject_unknown(raw, set(USER_KEYS), what)
+        if "disable_login" in raw:
+            _flag(raw["disable_login"], f"{what}: disable_login")
+        _profile(raw, what)
 
 
 def _remote_names(site_name: str, raw: object) -> list[str]:
@@ -4984,23 +5042,14 @@ class SiteRunner:
             self.ensure(otype, name, {"name": name, "alias": alias}, {"alias": alias})
 
     def apply_users(self) -> None:
-        known = {
-            "fullname",
-            "password",
-            "roles",
-            "contactgroups",
-            "contact_groups",
-            "email",
-            "disable_login",
-        }
         for username, given in self.spec.users.items():
             raw = _as_dict(given, f"user '{username}'")
-            _reject_unknown(raw, known, f"user '{username}'")
             body: dict[str, Any] = {
                 "username": username,
                 "fullname": str(raw.get("fullname", username)),
                 "roles": list(raw.get("roles") or ["user"]),
                 "contactgroups": list(raw.get("contactgroups") or raw.get("contact_groups") or []),
+                **_profile(raw, f"user '{username}'"),
             }
             if "password" in raw:
                 body["auth_option"] = {
@@ -6304,6 +6353,7 @@ class SiteRunner:
                 wanted["contact_options"] = {"email": str(raw["email"])}
             if "disable_login" in raw:
                 wanted["disable_login"] = bool(raw["disable_login"])
+            wanted.update(_profile(raw, what))
             if bad := _subset_mismatch(wanted, ext):
                 self._fail(what, bad, failures)
         self._tally("users", len(self.spec.users), len(failures))
@@ -6729,7 +6779,35 @@ def _enrolled_user(name: str, ext: dict[str, Any]) -> dict[str, Any]:
         spec["email"] = str(email)
     if ext.get("disable_login"):
         spec["disable_login"] = True
-    return spec
+    return spec | _enrolled_profile(ext)
+
+
+def _enrolled_profile(ext: dict[str, Any]) -> dict[str, Any]:
+    """A user's profile settings the schema takes and that differ from a fresh site's,
+    so every enrolled user does not repeat the stock interface options."""
+    options = {
+        key: value
+        for key, value in (ext.get("interface_options") or {}).items()
+        if value in PROFILE_OPTIONS.get(key, ()) and PROFILE_STOCK.get(key) != value
+    }
+    return {
+        **({"interface_options": options} if options else {}),
+        **(
+            {"temperature_unit": ext["temperature_unit"]}
+            if ext.get("temperature_unit") in set(TEMPERATURE_UNITS) - {"default"}
+            else {}
+        ),
+        **(
+            {"language": str(ext["language"])}
+            if ext.get("language") not in (None, "", "en")
+            else {}
+        ),
+        **(
+            {"start_url": str(ext["start_url"])}
+            if ext.get("start_url") not in (None, "", "welcome_page")  # 3.0's stock start
+            else {}
+        ),
+    }
 
 
 class Enroller:
@@ -7479,7 +7557,9 @@ sites:
 #       viewer: {base: user, alias: Read-only, permissions: {bi.see_all: "yes"}}
 #     users:
 #       red: {fullname: Red, password: cmk-up-pw-1234, roles: [viewer],
-#             contactgroups: [cg_ops], email: red@example.com}
+#             contactgroups: [cg_ops], email: red@example.com,
+#             interface_options: {mega_menu_icons: entry, interface_theme: dark},
+#             language: en, temperature_unit: celsius, start_url: welcome_page}
 #     rules:                                 # value is repr'd, value_raw goes verbatim
 #       - {id: ops, ruleset: host_contactgroups, value: cg_ops}
 #       - {id: lvl, ruleset: checkgroup_parameters:filesystem,

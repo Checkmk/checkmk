@@ -746,3 +746,45 @@ def test_deploy_checkout_looks_where_it_is_told(tmp_path: Path) -> None:
     root, why = cmk_up.deploy_checkout("3.0.0p1.pro", tmp_path)
     assert root is None
     assert str(tmp_path.name) in why and "checkout:" in why
+
+
+def test_enrolled_profile_keeps_what_differs_from_a_fresh_site() -> None:
+    """Stock values and keys or values the schema refuses are left out; the rest loads."""
+    ext = {
+        "interface_options": {
+            "interface_theme": "dark",
+            "sidebar_position": "right",
+            "show_mode": "nonsense",
+            "time_picker": {"start_of_week": "monday"},
+        },
+        "temperature_unit": "default",
+        "language": "de",
+        "start_url": "welcome_page",
+    }
+    profile = cmk_up._enrolled_profile(ext)  # noqa: SLF001
+    assert profile == {"interface_options": {"interface_theme": "dark"}, "language": "de"}
+    assert cmk_up._profile(profile, "user") == profile  # noqa: SLF001
+
+
+def test_user_profile_settings_are_checked_and_sent(tmp_path: Path) -> None:
+    """interface_options and friends go into the REST body as given; unknown values stop the load."""
+    path = _playbook(
+        tmp_path / "a.yaml",
+        "sites: {v300: {users: {red: {interface_options: {mega_menu_icons: entry},"
+        " temperature_unit: celsius}}}}\n",
+    )
+    (spec,) = cmk_up.load_playbook(path, {}).phases[0].specs
+    assert cmk_up._profile(spec.users["red"], "red") == {  # noqa: SLF001
+        "interface_options": {"mega_menu_icons": "entry"},
+        "temperature_unit": "celsius",
+    }
+    for bad, error in (
+        ("{interface_options: {mega_menu_icons: all}}", "mega_menu_icons must be one of topic"),
+        ("{interface_options: {icons: entry}}", "unknown"),
+        ("{temperature_unit: kelvin}", "temperature_unit must be one of"),
+        ("{disable_login: 'no'}", "disable_login must be true or false"),
+        ("{colour: red}", "unknown"),
+    ):
+        text = f"sites: {{v300: {{users: {{red: {bad}}}}}}}\n"
+        with pytest.raises(cmk_up.PlaybookError, match=error):
+            cmk_up.load_playbook(_playbook(tmp_path / "b.yaml", text), {})

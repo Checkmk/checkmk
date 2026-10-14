@@ -227,7 +227,8 @@ sites:
 #       viewer: {base: user, alias: Read-only, permissions: {bi.see_all: "yes"}}
 #     users:
 #       red: {fullname: Red, password: cmk-up-pw-1234, roles: [viewer],
-#             contactgroups: [cg_ops], email: red@example.com}
+#             contactgroups: [cg_ops], email: red@example.com,
+#             interface_options: {mega_menu_icons: entry}}   # profile settings
 #     rules:                                 # value is repr'd, value_raw goes verbatim
 #       - {id: ops, ruleset: host_contactgroups, value: cg_ops}
 #       - {id: lvl, ruleset: checkgroup_parameters:filesystem,
@@ -547,6 +548,16 @@ one of `value` (repr'd) or `value_raw` (verbatim). It is marked
 ("# Written by cmk-up"), never truncating it; needs sudo; not restored by
 the revert. The GUI's `multisite.d` file is not written.
 
+A user takes `fullname`, `password`, `roles`, `contactgroups`, `email`,
+`disable_login` and the profile settings as the REST API names them:
+`interface_options` (`interface_theme` default/dark/light, `sidebar_position`
+left/right, `navigation_bar_icons` hide/show, `mega_menu_icons` topic/entry - 3.0
+also `main_menu_icons` -, `show_mode` default/default_show_less/default_show_more/
+enforce_show_more, `contextual_help_icon` show_icon/hide_icon,
+`navbar_changes_action` slideout_ask/slideout/full_page), `language`,
+`temperature_unit` (default/celsius/fahrenheit) and `start_url`. Values are checked when the playbook is loaded and compared by
+`--verify`; an existing user follows `on_conflict` like everything else.
+
 ### Conflicts
 
 `on_conflict` is `skip` (default), `fail` or `overwrite`, set in `defaults:`,
@@ -820,8 +831,8 @@ is flushed before every prompt.
 **`--enroll FILE`** reads the machine's versions and sites and each site's
 configuration over REST (`--user` / `--secret`, default `cmkadmin` / `cmk`;
 `--only-site` narrows it) and writes the playbook that rebuilds them. Users
-get the password `cmk-up-enrolled`; role permissions are the difference to
-the base role. Left out unless `--all`: builtin roles, the stock users
+get the password `cmk-up-enrolled` and their profile settings where they differ
+from a fresh site's; role permissions are the difference to the base role. Left out unless `--all`: builtin roles, the stock users
 `agent_registration` and `automation` and the enrolling user, the contact
 group `all`, the shipped rules, the sample BI pack, stock global settings.
 The header lists what was **not** enrolled: host groups, service groups, time

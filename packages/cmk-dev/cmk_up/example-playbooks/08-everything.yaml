@@ -48,6 +48,7 @@ phases:
             roles: [viewer]
             contactgroups: [cg_ops]
             email: red@example.com
+            interface_options: {mega_menu_icons: entry}   # Mega menu icons: per entry
 
         global_settings: {debug_log: true}     # written into the site (sudo)
 

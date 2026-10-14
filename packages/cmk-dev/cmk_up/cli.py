@@ -1216,7 +1216,7 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
     run = {act: help_command([*prefix, *site_command(site, act)]) for act, _ in SITE_ACTIONS}
     deploy = (
         f"$ cd {tilde(checkout)} && "
-        + help_command(watcher_argv(checkout, site, full=False, watch=True))[2:]
+        + help_command(watcher_argv(checkout, site, full=True, watch=True))[2:]
         if checkout
         else ""
     )
@@ -1247,8 +1247,8 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
         "missing, its own admin_setup_commands script runs through sudo, shown in the pane.",
         "watch": "--watch: keep cmk-dev-deploy running and redeploy on every change; "
         "unticked it deploys once and ends. Frozen while it runs.",
-        "full": "--full: recreate the clone under /omd/dev-versions and redeploy everything "
-        "since the site build, incremental state cleared. Frozen while it runs.",
+        "full": "--full (on by default): recreate the clone under /omd/dev-versions and redeploy "
+        "everything since the site build, incremental state cleared. Frozen while it runs.",
         "export_deploy": "Write the cmk-dev-deploy pane's lines to a file,\n"
         + export.format(pane="cmk-dev-deploy"),
         "clear_deploy": "Empty the cmk-dev-deploy pane and its export buffer; "
@@ -9740,7 +9740,7 @@ class CmkUpApp(App[None]):
                         tooltip=tip("deploy"),
                     ),
                     Checkbox("watch", value=True, id=f"chk-{site}-watch", tooltip=tip("watch")),
-                    Checkbox("full", value=False, id=f"chk-{site}-full", tooltip=tip("full")),
+                    Checkbox("full", value=True, id=f"chk-{site}-full", tooltip=tip("full")),
                     Button(
                         "touch modified",
                         id=f"btn-{site}-touch_modified",

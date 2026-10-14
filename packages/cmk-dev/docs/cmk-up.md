@@ -808,7 +808,7 @@ venv). **deploy** runs
 process group, and streams its output into that pane; `-v` because on a pipe
 cmk-dev-deploy would otherwise hide bazel's output and its skip reasons. The
 checkboxes are modifiers: **watch** (on by default) adds `--watch`, without it
-the tool deploys once and ends; **full** adds `--full`: the clone is recreated
+the tool deploys once and ends; **full** (on by default) adds `--full`: the clone is recreated
 and everything since the site build is redeployed, incremental state cleared.
 One cmk-dev-deploy per site: while it runs the button says **stop** and the
 checkboxes are frozen. It stops with SIGINT (SIGTERM after eight seconds), when

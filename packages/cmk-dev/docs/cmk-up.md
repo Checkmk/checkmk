@@ -294,7 +294,7 @@ Keys use underscores. Unknown keys are errors that list the known ones.
 | Key | Meaning |
 |---|---|
 | `versions.<key>.spec` | what cmk-dev-install installs; default: the key itself (`"2.4"`, `"3.0.0-2026.09.23"`); a date bound `"3.0>=2026.09.29"` / `"3.0>2026.09.29"`, see below |
-| `versions.<key>.edition` | `community`, `pro`, `ultimate`, `ultimatemt`, `cloud`; default `pro`, `cee` below 2.5 |
+| `versions.<key>.edition` | `community`, `pro`, `ultimate`, `ultimatemt`, `cloud`, before 2.5 `cre`, `cee`, `cme`, `cce`, `cse` (what cmk-dev-install knows; anything else is refused); default `pro`, `cee` below 2.5 |
 | `versions.<key>.local_path` | a `.deb` to install instead of downloading |
 | `versions.<key>.keep_updated` | always install the newest build of this version |
 | `versions.<key>.alias` | a second name a site may use |
@@ -310,6 +310,10 @@ quoted (`"2.10"` unquoted is the float `2.1` and is refused). An existing site
 on a version that does not match is an error with nothing changed: cmk-up
 never recreates a site. `keep_updated` never runs `omd update` on an existing
 site. A site to be created must use the user `cmkadmin`.
+
+Site and remote names follow omd's rule: a letter or `_`, then letters, digits or
+`_`, at most 16 characters - no `-`. Yes/no keys (`keep_updated`, `register_agent`,
+`shadow`, `passive`, `disabled`) take `true` or `false` only, not `"no"`.
 
 A date bound takes a daily build of the branch from a date on (`>=`) or after it
 (`>`); the date may be written `2026.09.29` or `2026-09-29`:

@@ -107,6 +107,9 @@ EXIT_VERIFY = 4
 CONFLICT_MODES = ("fail", "overwrite", "skip")
 TRANSPORTS = ("inline", "dump", "custom_check")
 ACTIONS = ("bi_state",)
+EDITIONS = tuple(edition.value for edition in dev_install.Edition)
+# omd's own rule for a site name (omdlib sitename_must_be_valid)
+SITE_NAME = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]{0,15}")
 
 DEFAULTS: dict[str, Any] = {
     "url": "http://localhost/{site}/check_mk/api/1.0",
@@ -1631,7 +1634,7 @@ def _parse_service(raw: object, what: str) -> Service:
     if flap is not None and not summary:
         # also what verification looks for in the plugin output
         summary = f"flapping ({flap.policy}, every {flap.interval}s)"
-    passive = bool(raw.get("passive", False))
+    passive = _flag(raw.get("passive", False), f"{what}: passive")
     freshness = _positive_int(raw.get("freshness", 1), f"{what}: freshness (minutes)")
     cached, cached_line = _parse_cached(raw.get("cached", 0), what)
     if "freshness" in raw and not passive:
@@ -1692,6 +1695,22 @@ def _check_cache_uniform(host: str, services: list[Service]) -> None:
     )
 
 
+def _flag(raw: object, what: str) -> bool:
+    """A yes/no value: YAML's true/false only - bool("no") would be True."""
+    if not isinstance(raw, bool):
+        raise PlaybookError(f"{what} must be true or false, not {raw!r}")
+    return raw
+
+
+def _site_name(name: object, what: str) -> str:
+    if not isinstance(name, str) or SITE_NAME.fullmatch(name) is None:
+        raise PlaybookError(
+            f"{what} {name!r} is no valid site name: a letter or _, then letters, digits "
+            "or _, at most 16 characters (omd's rule; no '-')"
+        )
+    return name
+
+
 def _positive_int(raw: object, what: str, *, zero_ok: bool = False) -> int:
     try:
         value = int(raw) if isinstance(raw, int | float | str) else -1
@@ -1720,7 +1739,7 @@ def _parse_host(
     transport = str(raw.get("transport", site_defaults["transport"]))
     if transport not in TRANSPORTS:
         raise PlaybookError(f"host '{name}': transport must be one of {', '.join(TRANSPORTS)}")
-    shadow = bool(raw.get("shadow", False))
+    shadow = _flag(raw.get("shadow", False), f"host '{name}': shadow")
     if shadow:
         _check_shadow(name, raw, services)
     if transport == "custom_check":
@@ -1734,7 +1753,7 @@ def _parse_host(
         services=services,
         agent_dump=_resolve(agent_dump, base, f"host '{name}' agent_dump", "agent_output"),
         snmp_walk=_resolve(snmp_walk, base, f"host '{name}' snmp_walk", "walks"),
-        register_agent=bool(raw.get("register_agent", False)),
+        register_agent=_flag(raw.get("register_agent", False), f"host '{name}': register_agent"),
         shadow=shadow,
         nodes=nodes,
         relations=_parse_relations(name, raw.get("relations")),
@@ -2652,6 +2671,7 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
 
     specs = []
     for site_name, site_value in sites.items():
+        _site_name(site_name, f"{where}: site")
         site_raw = _as_dict(site_value, f"site '{site_name}'")
         _reject_unknown(site_raw, SITE_KEYS, f"site '{site_name}'")
 
@@ -2693,7 +2713,9 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                 on_conflict_from=came_from,
                 folder=str(merged["folder"]),
                 transport=str(merged["transport"]),
-                verify_timeout=int(merged["verify_timeout"]),
+                verify_timeout=_positive_int(
+                    merged["verify_timeout"], f"site '{site_name}': verify_timeout"
+                ),
                 seed=merged["seed"],
                 version=None if site_raw.get("version") is None else str(site_raw["version"]),
                 omd_config={
@@ -2775,7 +2797,7 @@ def _remote_names(site_name: str, raw: object) -> list[str]:
         raise PlaybookError(f"site '{site_name}': remotes must be a list of site names")
     if len(set(raw)) != len(raw):
         raise PlaybookError(f"site '{site_name}': duplicate remote names")
-    return list(raw)
+    return [_site_name(remote, f"site '{site_name}': remote") for remote in raw]
 
 
 def _base_version(version_dir: str) -> tuple[int, ...]:
@@ -2849,6 +2871,10 @@ def _load_versions(raw: object) -> dict[str, VersionSpec]:
                 )
         local_path = entry.get("local_path")
         _check_bound(key, spec, local_path)
+        if entry.get("edition") is not None and str(entry["edition"]) not in EDITIONS:
+            raise PlaybookError(
+                f"versions '{key}': edition {entry['edition']!r} is none of {', '.join(EDITIONS)}"
+            )
         alias = entry.get("alias")
         if alias is not None:
             if str(alias) in result or str(alias) in aliases:
@@ -2859,7 +2885,7 @@ def _load_versions(raw: object) -> dict[str, VersionSpec]:
             spec=spec,
             edition=None if entry.get("edition") is None else str(entry["edition"]),
             local_path=None if local_path is None else Path(str(local_path)).expanduser(),
-            keep_updated=bool(entry.get("keep_updated", False)),
+            keep_updated=_flag(entry.get("keep_updated", False), f"versions '{key}': keep_updated"),
             alias=None if alias is None else str(alias),
         )
     for alias, key in aliases.items():

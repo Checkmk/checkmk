@@ -695,3 +695,33 @@ def test_relation_jobs_fall_back_to_the_name_before_the_rename() -> None:
         "/domain-types/host_relation_discovery/actions/scan/invoke",
         "/objects/host_relation_discovery/j1",
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        ("versions: {'3.0': {edition: comunity}}\nsites: {v300: {}}\n", "edition 'comunity'"),
+        ("sites: {v3-00: {}}\n", "'v3-00' is no valid site name"),
+        ("sites: {a_site_name_too_long: {}}\n", "is no valid site name"),
+        ("sites: {v300: {remotes: [v300-r1]}}\n", "remote 'v300-r1' is no valid site name"),
+        ("sites: {v300: {verify_timeout: soon}}\n", "verify_timeout must be a whole number"),
+        ("versions: {'3.0': {keep_updated: 'no'}}\nsites: {v300: {}}\n", "keep_updated must"),
+        ("sites: {v300: {hosts: {h: {shadow: 'no'}}}}\n", "'h': shadow must be true or false"),
+        ("sites: {v300: {hosts: {h: {register_agent: 1}}}}\n", "register_agent must be true"),
+    ],
+)
+def test_values_are_checked_at_load(tmp_path: Path, text: str, error: str) -> None:
+    """A misspelt edition, an omd-invalid site name or a non-bool flag stops the load."""
+    with pytest.raises(cmk_up.PlaybookError, match=error):
+        cmk_up.load_playbook(_playbook(tmp_path / "a.yaml", text), {})
+
+
+def test_every_edition_cmk_dev_install_knows_is_accepted(tmp_path: Path) -> None:
+    """The editions come from cmk-dev-install itself, old and new names alike."""
+    assert {"community", "pro", "ultimate", "ultimatemt", "cloud", "cre", "cee"} <= set(
+        cmk_up.EDITIONS
+    )
+    path = _playbook(
+        tmp_path / "a.yaml", "versions: {'3.0': {edition: community}}\nsites: {v300: {}}\n"
+    )
+    assert cmk_up.load_playbook(path, {}).versions["3.0"].edition == "community"

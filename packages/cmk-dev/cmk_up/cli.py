@@ -1133,6 +1133,45 @@ class Tail:
 WATCHER_ENDED: Final = "cmk-dev-deploy ended"  # the watcher's last line; resets the buttons
 
 
+def site_commit_file(site: str) -> Path:
+    """The commit the site's version was built from (its dev-version, once deployed to)."""
+    return OMD_SITES / site / "version" / "share" / "doc" / "COMMIT"
+
+
+def modified_argvs(commit: str) -> list[list[str]]:
+    """The git commands behind "touch modified": changed since `commit`, and untracked.
+
+    Deleted files are left out - touching one would bring it back, empty.
+    """
+    return [
+        ["git", "diff", "--name-only", "--diff-filter=d", commit],
+        ["git", "ls-files", "--others", "--exclude-standard"],
+    ]
+
+
+def touch_modified(checkout: Path, site: str) -> list[str]:
+    """Touch every file of `checkout` that differs from the site's build; the paths touched.
+
+    A running cmk-dev-deploy --watch then picks them up as changed.
+    """
+    try:
+        commit = site_commit_file(site).read_text().strip()
+    except OSError as exc:
+        raise CmkUpError(f"no build commit for {site}: {exc}") from None
+    paths: list[str] = []
+    for argv in modified_argvs(commit):
+        proc = subprocess.run(argv, cwd=checkout, capture_output=True, text=True, check=False)
+        if proc.returncode != 0:
+            raise CmkUpError(
+                f"{shlex.join(argv)}: {proc.stderr.strip()} - is {commit[:10]} in this "
+                f"checkout? (git fetch origin {commit})"
+            )
+        paths += [line for line in proc.stdout.splitlines() if line]
+    for path in paths:
+        os.utime(checkout / path)
+    return paths
+
+
 def watcher_argv(checkout: Path, site: str, *, full: bool, watch: bool) -> list[str]:
     """The cmk-dev-deploy command line behind the deploy button and its two checkboxes.
 
@@ -1214,6 +1253,11 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
         + export.format(pane="cmk-dev-deploy"),
         "clear_deploy": "Empty the cmk-dev-deploy pane and its export buffer; "
         "cmk-dev-deploy keeps running.",
+        "touch_modified": "Touch every file this checkout changes against the commit "
+        f"{site} was built from ({tilde(site_commit_file(site))}), so that a running "
+        "cmk-dev-deploy --watch deploys them:\n"
+        + "\n".join(help_command(argv) for argv in modified_argvs("$COMMIT"))
+        + "\ndeleted files left out; the paths are listed in the deploy pane.",
     }[action]
 
 
@@ -8991,6 +9035,7 @@ class CmkUpCommands(Provider):
                     *(
                         (
                             ("deploy", "deploy / stop"),
+                            ("touch_modified", "touch modified"),
                             ("clear_deploy", "clear deploy"),
                             ("export_deploy", "save deploy to file"),
                         )
@@ -9697,6 +9742,11 @@ class CmkUpApp(App[None]):
                     Checkbox("watch", value=True, id=f"chk-{site}-watch", tooltip=tip("watch")),
                     Checkbox("full", value=False, id=f"chk-{site}-full", tooltip=tip("full")),
                     Button(
+                        "touch modified",
+                        id=f"btn-{site}-touch_modified",
+                        tooltip=tip("touch_modified"),
+                    ),
+                    Button(
                         "clear deploy", id=f"btn-{site}-clear_deploy", tooltip=tip("clear_deploy")
                     ),
                     Button(
@@ -9817,8 +9867,11 @@ class CmkUpApp(App[None]):
     def _cu_site_action(self, site: str, action: str) -> None:
         if (window := self._cu_sites.get(site)) is None:
             return
-        if action == "deploy":
-            self._cu_toggle_deploy(window)
+        if action in ("deploy", "touch_modified"):
+            if action == "deploy":
+                self._cu_toggle_deploy(window)
+            else:
+                self._cu_touch_modified(window)
             return
         if action in ("clear_log", "clear_deploy"):
             deploy = action == "clear_deploy"
@@ -9863,6 +9916,25 @@ class CmkUpApp(App[None]):
 
         self.run_worker(work, thread=True, exit_on_error=False, name=f"{site} {action}")
 
+    def _cu_touch_modified(self, window: _SiteWindow) -> None:
+        site, checkout = window.site, window.checkout
+        if checkout is None:
+            return
+        self._cu_uncover_deploy(site)
+        sink = self._cu_sink(site)
+
+        def work() -> None:
+            try:
+                paths = touch_modified(checkout, site)
+            except (CmkUpError, OSError) as exc:
+                sink("error", f"! touch modified: {exc}")
+                return
+            for path in paths:
+                sink("deploy", f"touched {path}")
+            sink("deploy", f"touched {len(paths)} file(s) changed against {site}'s build")
+
+        self.run_worker(work, thread=True, exit_on_error=False, name=f"{site} touch")
+
     def _cu_site_done(self, site: str, action: str) -> None:
         if (window := self._cu_sites.get(site)) is None:
             return
@@ -9876,7 +9948,9 @@ class CmkUpApp(App[None]):
 
     def _cu_set_buttons(self, site: str, *, disabled: bool) -> None:
         for button in self.query(f"#site-{site} Button").results(Button):
-            if not any(part in (button.id or "") for part in ("-deploy", "-export", "-clear")):
+            if not any(
+                part in (button.id or "") for part in ("-deploy", "-export", "-clear", "-touch")
+            ):
                 # the watcher toggles on its own; exports and clears never wait
                 button.disabled = disabled
 

@@ -6,6 +6,8 @@
 """Tests for cwz.cmk_up."""
 
 import asyncio
+import os
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -889,3 +891,46 @@ def test_a_version_no_site_runs_on_is_left_out_unless_forced(tmp_path: Path) -> 
     assert plan.unused == ["own"]
     assert sorted(plan.resolved) == ["2.3", "2.4"]
     assert [version.name for version in plan.to_install()] == ["2.4", "2.3"]
+
+
+def test_touch_modified_touches_changed_and_new_files_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Changed and untracked files are touched, deleted ones are not brought back."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(  # noqa: S603 - a fixed git command
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],  # noqa: S607
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    git("init", "-q")
+    for name in ("changed", "kept", "deleted"):
+        (tmp_path / name).write_text(name)
+    git("add", ".")
+    git("commit", "-qm", "build")
+    commit_file = tmp_path / "COMMIT"
+    commit_file.write_text(git("rev-parse", "HEAD") + "\n")
+    (tmp_path / ".gitignore").write_text("COMMIT\n")
+    (tmp_path / "changed").write_text("new")
+    (tmp_path / "deleted").unlink()
+    (tmp_path / "untracked").write_text("x")
+    for name in ("changed", "kept", "untracked"):
+        os.utime(tmp_path / name, (0, 0))
+    monkeypatch.setattr(cmk_up, "site_commit_file", lambda _site: commit_file)
+
+    assert sorted(cmk_up.touch_modified(tmp_path, "v300")) == [
+        ".gitignore",
+        "changed",
+        "untracked",
+    ]
+    assert not (tmp_path / "deleted").exists()
+    assert (tmp_path / "kept").stat().st_mtime == 0
+    assert (tmp_path / "changed").stat().st_mtime > 0
+
+    commit_file.write_text("0" * 40)
+    with pytest.raises(cmk_up.CmkUpError, match="git fetch origin"):
+        cmk_up.touch_modified(tmp_path, "v300")

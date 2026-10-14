@@ -347,7 +347,15 @@ USER_KEYS: Final = frozenset(
     {"fullname", "password", "roles", "contactgroups", "contact_groups", "email", "disable_login"}
     | PROFILE_KEYS
 )
-VERSION_KEYS = {"spec", "edition", "local_path", "keep_updated", "alias", "disabled"}
+VERSION_KEYS = {
+    "spec",
+    "edition",
+    "local_path",
+    "keep_updated",
+    "alias",
+    "disabled",
+    "force_install",
+}
 NIGHTLY_MASTER = "nightly-master"
 OMD_VERSIONS = Path("/omd/versions")
 OMD_SITES = Path("/omd/sites")
@@ -1553,6 +1561,7 @@ class VersionSpec:
     local_path: Path | None = None
     keep_updated: bool = False
     alias: str | None = None
+    force_install: bool = False  # installed even when no site runs on it
 
     @property
     def bound(self) -> tuple[str, str, str] | None:
@@ -2993,6 +3002,9 @@ def _load_versions(raw: object) -> dict[str, VersionSpec]:
             local_path=None if local_path is None else Path(str(local_path)).expanduser(),
             keep_updated=_flag(entry.get("keep_updated", False), f"versions '{key}': keep_updated"),
             alias=None if alias is None else str(alias),
+            force_install=_flag(
+                entry.get("force_install", False), f"versions '{key}': force_install"
+            ),
         )
     for alias, key in aliases.items():
         if alias in result:
@@ -3977,6 +3989,7 @@ class SetupPlan:
     versions: dict[str, VersionSpec]
     resolved: dict[str, str | None]  # version name -> dir to reuse, None -> install
     sites: list[SiteStep]
+    unused: list[str] = field(default_factory=list)  # versions no site runs on, left out
 
     @classmethod
     def build(
@@ -3993,8 +4006,14 @@ class SetupPlan:
             # remotes first: the central's tracing config reaches into them
             steps.extend(_remote_steps(spec, version, inventory))
             steps.append(SiteStep(spec, version, exists_on))
+        used = {step.version.name for step in steps if step.version is not None}
+        unused = [n for n, v in versions.items() if n not in used and not v.force_install]
+        versions = {n: v for n, v in versions.items() if n not in unused}
         return cls(
-            versions=versions, resolved=_resolve_versions(versions, steps, inventory), sites=steps
+            versions=versions,
+            resolved=_resolve_versions(versions, steps, inventory),
+            sites=steps,
+            unused=unused,
         )
 
     @classmethod
@@ -7595,6 +7614,7 @@ sites:
 #   nightly-master: {alias: master, keep_updated: true}   # BRANCH_VERSION of the checkout;
 #                                            # outside one an error: give spec: "3.0"
 #   own: {local_path: ~/some-checkmk.deb}
+#   spare: {spec: "2.4", force_install: true}   # installed though no site runs on it
 #   old: {spec: "2.3", disabled: true}       # disabled: as if the entry was not there
 #                                            # (versions, sites and hosts)
 #
@@ -10836,6 +10856,10 @@ def _plan(prepared: Prepared, log: Log) -> None:
         )
         if not SETTINGS.privileged:
             _unprivileged_plan(prepared, log)
+        why = "no site of this run uses it (force_install: true installs it anyway)"
+        for name in prepared.plan.unused:
+            log.info(f"version '{name}': {why} - skipped")
+            prepared.skipped.append(Row("setup", "-", "version", name, "skipped", why))
     finally:
         log.stop_status()
 

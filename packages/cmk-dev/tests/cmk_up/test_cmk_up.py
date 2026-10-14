@@ -873,3 +873,19 @@ def test_users_see_more_unless_the_playbook_says_otherwise(tmp_path: Path) -> No
         "default_show_more",
         "default",
     ]
+
+
+def test_a_version_no_site_runs_on_is_left_out_unless_forced(tmp_path: Path) -> None:
+    """Only versions a site needs reach the plan; force_install keeps one anyway."""
+    path = _playbook(
+        tmp_path / "a.yaml",
+        "versions: {'2.4': {}, '2.3': {force_install: true}, own: {spec: '3.0'}}\n"
+        "sites: {v240: {}}\n",
+    )
+    playbook = cmk_up.load_playbook(path, {})
+    plan = cmk_up.SetupPlan.build(
+        playbook.versions, playbook.phases[0].specs, cmk_up.Inventory(versions=[], sites={})
+    )
+    assert plan.unused == ["own"]
+    assert sorted(plan.resolved) == ["2.3", "2.4"]
+    assert [version.name for version in plan.to_install()] == ["2.4", "2.3"]

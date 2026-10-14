@@ -299,6 +299,7 @@ Keys use underscores. Unknown keys are errors that list the known ones.
 | `versions.<key>.local_path` | a `.deb` to install instead of downloading |
 | `versions.<key>.keep_updated` | always install the newest build of this version |
 | `versions.<key>.alias` | a second name a site may use |
+| `versions.<key>.force_install` | install it although no site runs on it; without it such a version is skipped (a `skipped` row) |
 | `nightly-master` | a built-in key: without `spec`, the `BRANCH_VERSION` of the `defines.make` of the Checkmk checkout cmk-up runs from - outside one that is an error, so give a `spec` (the shipped examples do) |
 | `sites.<name>.version` | a `versions:` key or alias; default: read off the name |
 | `sites.<name>.omd_config` | `omd config set` pairs applied after creation (YAML booleans become `on`/`off`) |

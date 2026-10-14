@@ -26,6 +26,7 @@ from cwz.credentials import (
 # a personal access token has no user, so it comes from one variable
 _JIRA_ENV_VARS = (None, "JIRA_PAT")
 _REQUEST_TIMEOUT = 15  # seconds
+_DOWNLOAD_TIMEOUT = 300  # seconds
 
 
 def token_hint(url: str) -> str:
@@ -230,6 +231,21 @@ class JiraClient:
         if comment:
             body["update"] = {"comment": [{"add": {"body": comment}}]}
         await self._request("POST", f"issue/{quote(key)}/transitions", body=body)
+
+    async def issue(self, key: str) -> Mapping[str, Any]:
+        """Ticket @key with all fields, their names and schemas (`expand=names,schema`)"""
+        return cast(
+            "Mapping[str, Any]",
+            await self._request("GET", f"issue/{quote(key)}", params={"expand": "names,schema"}),
+        )
+
+    async def download(self, url: str) -> bytes:
+        """The content at @url (e.g. an attachment's `content`), with a longer timeout"""
+        assert self._session
+        async with self._session.get(
+            url, raise_for_status=True, timeout=aiohttp.ClientTimeout(total=_DOWNLOAD_TIMEOUT)
+        ) as response:
+            return await response.read()
 
     async def add_comment(self, key: str, body: str) -> None:
         """Adds a comment to ticket @key."""

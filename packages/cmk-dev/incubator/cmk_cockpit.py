@@ -40,6 +40,7 @@ from copy import deepcopy
 from pathlib import Path
 from string import Formatter
 from typing import Any, ClassVar, cast
+from urllib.parse import quote
 
 import argcomplete
 import yaml
@@ -70,6 +71,7 @@ JIRA_URL = "https://jira.lan.tribe29.com"
 CONFIG_FILE = Path("~/.config/cmk-devboard.yaml").expanduser()
 NODE_KEYS = ("jql", "enabled", "common-queries", "children")
 NO_FILTER = -1  # ticket count meaning: no filter enabled, nothing asked (0 is a real result)
+TEXT_FIELD_TYPE = "com.atlassian.jira.plugin.system.customfieldtypes:textarea"
 
 # A node's query is its own `jql` AND all enabled `common-queries` AND (any enabled child).
 # Placeholders are filled with the Jira component names from Gerrit's code-owners data.
@@ -111,7 +113,115 @@ def ticket_label(issue: Mapping[str, object]) -> str:
     return (
         f"[link={JIRA_URL}/browse/{issue['key']}]{issue['key']:10} {issue['summary']:100}[/link]"
         f" ({issue['reporter']!s:22}, {issue['status']:24}, {[s['name'] for s in sprints]})"
+        f" [@click=app.export_ticket('{issue['key']}')]export[/]"
     )
+
+
+def attachment_names(attachments: Sequence[Mapping[str, Any]]) -> Mapping[str, str]:
+    """Local file name per attachment id: the base name only (anyone who may attach chooses
+    the name), the id prepended where it is ambiguous or taken by the export itself
+
+    >>> attachment_names([
+    ...     {"id": "1", "filename": "a.log"}, {"id": "2", "filename": "b.png"},
+    ...     {"id": "3", "filename": "a.log"}, {"id": "4", "filename": "../../.bashrc"},
+    ...     {"id": "5", "filename": "content.md"}, {"id": "6", "filename": ".."}])
+    {'1': '1-a.log', '2': 'b.png', '3': '3-a.log', '4': '.bashrc', '5': '5-content.md', '6': '6-..'}
+    """
+    names = [Path(a["filename"]).name for a in attachments]
+    return {
+        a["id"]: f"{a['id']}-{name}"
+        if names.count(name) > 1 or name in {"", ".", "..", "content.md"}
+        else name
+        for a, name in zip(attachments, names, strict=True)
+    }
+
+
+def ticket_markdown(issue: Mapping[str, Any], files: Mapping[str, str]) -> str:
+    """`content.md` for @issue as returned by `JiraClient.issue`, with attachments linked as
+    @files (see `attachment_names`). Texts stay Jira wiki markup.
+
+    >>> print(ticket_markdown({
+    ...     "key": "CMK-1",
+    ...     "names": {"customfield_1": "Root cause", "customfield_2": "Workaround"},
+    ...     "schema": {
+    ...         "customfield_1": {"custom": TEXT_FIELD_TYPE},
+    ...         "customfield_2": {"custom": TEXT_FIELD_TYPE}},
+    ...     "fields": {
+    ...         "summary": "It broke", "description": "*badly*",
+    ...         "customfield_1": "nobody knows", "customfield_2": None,
+    ...         "comment": {"comments": [
+    ...             {"author": {"displayName": "Me"}, "created": "2026-10-02", "body": "hm"}]},
+    ...         "attachment": [
+    ...             {"id": "1", "mimeType": "image/png"}, {"id": "2", "mimeType": "text/plain"}]},
+    ... }, {"1": "x.png", "2": "y.log"}))
+    # CMK-1: It broke
+    <BLANKLINE>
+    ## Description
+    <BLANKLINE>
+    *badly*
+    <BLANKLINE>
+    ## Root cause
+    <BLANKLINE>
+    nobody knows
+    <BLANKLINE>
+    ## Comments
+    <BLANKLINE>
+    ### Me - 2026-10-02
+    <BLANKLINE>
+    hm
+    <BLANKLINE>
+    ## Attachments
+    <BLANKLINE>
+    - ![x.png](x.png)
+    - [y.log](y.log)
+    <BLANKLINE>
+    """
+    fields = issue["fields"]
+    texts = [
+        (issue["names"][field], fields[field])
+        for field, schema in issue["schema"].items()
+        if schema.get("custom") == TEXT_FIELD_TYPE and fields.get(field)
+    ]
+    comments = [
+        (f"{c['author']['displayName']} - {c['created']}", c["body"])
+        for c in (fields.get("comment") or {}).get("comments", [])
+    ]
+    links = [
+        f"- {'!' if a['mimeType'].startswith('image/') else ''}"
+        f"[{files[a['id']]}]({quote(files[a['id']])})"
+        for a in fields.get("attachment") or []
+    ]
+    return (
+        "\n\n".join(
+            [
+                f"# {issue['key']}: {fields['summary']}",
+                *(
+                    f"## {title}\n\n{text}"
+                    for title, text in [("Description", fields.get("description") or ""), *texts]
+                ),
+                *(
+                    ["## Comments", *(f"### {title}\n\n{body}" for title, body in comments)]
+                    if comments
+                    else []
+                ),
+                *(["## Attachments", "\n".join(links)] if links else []),
+            ]
+        )
+        + "\n"
+    )
+
+
+async def export_ticket(jira: JiraClient, key: str, root: Path) -> Path:
+    """Writes ticket @key's `content.md` and attachments into @root/@key, returns that path"""
+    issue = await jira.issue(key)
+    attachments = issue["fields"].get("attachment") or []
+    files = attachment_names(attachments)
+    target = root / key
+    target.mkdir(parents=True, exist_ok=True)
+    for attachment in attachments:
+        (target / files[attachment["id"]]).write_bytes(await jira.download(attachment["content"]))
+    (target / "content.md").write_text(ticket_markdown(issue, files))
+    return target
 
 
 def filter_errors(node: object, path: str) -> Sequence[str]:
@@ -346,6 +456,7 @@ class DevBoard(TuiBaseApp):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("r", "update_reviews", "Update Reviews"),
         Binding("t", "update_tickets", "Update Tickets"),
+        Binding("x", "export_ticket", "Export Ticket"),
     ]
     # CONFIG_FILE = "cmk-devboard.toml"
 
@@ -360,6 +471,7 @@ class DevBoard(TuiBaseApp):
         self.filter_tree = filter_tree
         self.filter_nodes: dict[str, FilterNode] = {}
         self.component_lists: None | Mapping[str, Sequence[str]] = None
+        self.jira_session: None | JiraClient = None
         # chime.notify_exceptions()
         # chime.theme(cli_args.chime_theme)
         # notify2_init("Test")
@@ -441,6 +553,26 @@ class DevBoard(TuiBaseApp):
         """Makes the ticket worker skip the rest of its wait, i.e. does a forced update"""
         log().info("force ticket update")
         self.force_ticket_update.set()
+
+    def action_export_ticket(self, key: None | str = None) -> None:
+        """Exports ticket @key, or the highlighted one, to the current directory"""
+        node = self.main_tree_widget.cursor_node
+        if ticket := key or (node.data if node and node.parent is self.ticket_tree_node else None):
+            self.export_ticket(ticket)
+
+    @work()
+    async def export_ticket(self, key: str) -> None:
+        """Worker running `export_ticket` for @key"""
+        if not self.jira_session:
+            log().error("no Jira session yet - can't export %s", key)
+            return
+        log().info("export %s", key)
+        try:
+            log().info(
+                "exported %s to %s", key, await export_ticket(self.jira_session, key, Path())
+            )
+        except (ClientError, TimeoutError, OSError) as exc:
+            log().error("export of %s failed: %s", key, exc)
 
     @staticmethod
     async def wait_for_next_update(forced: asyncio.Event, interval: int) -> None:
@@ -613,6 +745,7 @@ class DevBoard(TuiBaseApp):
             try:
                 token = await aselect_token(JIRA_URL, self.prompt_credentials)
                 async with JiraClient(JIRA_URL, token) as jira_session:
+                    self.jira_session = jira_session
                     while True:
                         try:
                             await self.update_ticket_tree(jira_session)

@@ -879,8 +879,9 @@ def carry_probe_state(old_ex: dict, unres: dict, conflict: bool = True) -> None:
         prev = old_ex.get(n, {})
         if conflict:
             ex["conflict"] = prev.get("conflict", False)
-        ex["reply"] = prev.get("reply", False)
-        ex["unres_mine"] = prev.get("unres_mine", 0)
+        open_threads = bool(ex.get("unres"))
+        ex["reply"] = open_threads and prev.get("reply", False)
+        ex["unres_mine"] = prev.get("unres_mine", 0) if open_threads else 0
 
 
 async def probe_reply(n: int, me: str) -> tuple[int, dict | None]:

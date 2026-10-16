@@ -2193,6 +2193,14 @@ def test_a_timed_out_row_refresh_marks_the_row_stale_until_fresh_data(monkeypatc
     run(body)
 
 
+def test_a_reply_mark_does_not_outlive_the_last_open_thread():
+    old = {7: {"reply": True, "unres_mine": 2}, 8: {"reply": True, "unres_mine": 1}}
+    fresh = {7: {"unres": 0}, 8: {"unres": 3}}
+    gm.carry_probe_state(old, fresh)
+    assert (fresh[7]["reply"], fresh[7]["unres_mine"]) == (False, 0)
+    assert (fresh[8]["reply"], fresh[8]["unres_mine"]) == (True, 1)
+
+
 def test_highlight_only_visible_lines():
     # collapsed diff must highlight only the displayed lines, not the whole file
     # (full-file lexing of a big file hogs the GIL and freezes file navigation)

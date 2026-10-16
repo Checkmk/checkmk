@@ -88,7 +88,8 @@ and `g` still opens the change.
 counts the threads someone else spoke in last: those are for you. Dim cyan `💭N` counts
 the threads you spoke in last — you are waiting on *them*, so nothing there is new work
 for you, and a row showing only `💭` is one to scroll past. (A thread where they replied
-to *you* is `💬`, and also raises the `↩` marker.) The split costs **no** extra request:
+to *you* is `💬`, and also raises the `↩` marker: your turn in a thread you took part in.
+It goes with the last open thread; a resolved one never keeps it.) The split costs **no** extra request:
 `probe_reply` already fetches `changes/N/comments` for every change with unresolved
 comments to drive `↩`, and classifies the threads in the same pass. Until that async
 probe answers — and for views that don't run it — everything counts as `💬`, exactly as

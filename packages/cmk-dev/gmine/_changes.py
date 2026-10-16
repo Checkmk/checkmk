@@ -7,6 +7,7 @@ conditions defined in the file COPYING, which is part of this source code packag
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import re
 import time
@@ -63,15 +64,25 @@ def branch_locked(ch: dict, locked: set[str]) -> bool:
     return not proj or proj == lock_project()
 
 
-async def gerrit_query(query: str) -> list[dict]:
+class QueryTimeoutError(RuntimeError):
+    """The ssh query took longer than `ssh_timeout`; its process is already killed."""
+
+
+async def gerrit_query(query: str, *, timeout: float | None = None) -> list[dict]:  # noqa: ASYNC109
     """`gerrit query` over ssh (gerrit_utils.remote.ssh_query), timed into the request
     log. A failure raises: [] would look like an empty reload and reset the
-    notification baselines."""
+    notification baselines. Past `timeout` (opt-in, the reload passes `ssh_timeout`) it
+    raises QueryTimeoutError, so a reload stops waiting on a slow ssh minute and keeps
+    the tab's last rows instead; without it only ssh_query's hard limit applies."""
     if FAKE:
         return FAKE_CHANGES
     t0 = time.perf_counter()
     try:
-        changes = await ssh_query(remote(), query)
+        async with asyncio.timeout(timeout or None):
+            changes = await ssh_query(remote(), query)
+    except TimeoutError:
+        netlog("ssh", query, (time.perf_counter() - t0) * 1000, "✗ timeout")
+        raise QueryTimeoutError(f"ssh query timed out after {timeout:g}s") from None
     except Exception as e:
         netlog("ssh", query, (time.perf_counter() - t0) * 1000, f"✗ {type(e).__name__}")
         raise

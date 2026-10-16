@@ -36,6 +36,7 @@ DRAFTS_TTL = TTL_DEFAULTS[
 ]  # "which changes hold my drafts" — invalidated on any draft edit
 LOCKED_TTL = 600.0  # branch submit-freezes: changed by admins, on the order of weeks
 CONFLICT_TTL = TTL_DEFAULTS["conflict_ttl"]  # mergeable re-probe cadence for an unchanged patchset
+SSH_TIMEOUT_DEFAULT = 15.0  # the longest one ssh query may hold up a reload
 
 
 LABEL_ABBR = {"Code-Review": "CR", "Verified": "V", "Ignore-Ownership": "O"}
@@ -129,6 +130,12 @@ auto_snooze_comment = true
 # Values: seconds, number ≥ 0 · 0 re-asks on every reload (the old behaviour).
 drafts_ttl = 120
 conflict_ttl = 900
+
+# How long one ssh query may take before the reload gives up on it. The tab then
+# keeps its last rows, marked ⏳ (stale), until a later reload gets through. Most
+# queries take 1–2 s; a slow ssh minute stretches some to 30–40 s, and every reload
+# used to wait that out. Values: seconds · 0 waits for the hard 40 s limit.
+ssh_timeout = 15
 
 # Send matching URLs to a specific app instead of the default browser.
 # Only relevant with `gmine --install-url-handler` (gmine as default browser):
@@ -561,6 +568,7 @@ AGE_YELLOW = int(CFG.get("age_yellow_days", 3))
 AGE_RED = int(CFG.get("age_red_days", 7))
 DRAFTS_TTL = float(CFG.get("drafts_ttl", TTL_DEFAULTS["drafts_ttl"]))  # see "request budget"
 CONFLICT_TTL = float(CFG.get("conflict_ttl", TTL_DEFAULTS["conflict_ttl"]))  # see "request budget"
+SSH_TIMEOUT = float(CFG.get("ssh_timeout", SSH_TIMEOUT_DEFAULT))
 UI_DETAIL_W = int(UI.get("detail_width", 35))
 DETAIL_POSITIONS = ("right", "below", "auto")
 UI_DETAIL_POS = str(UI.get("detail_position", "right")).lower()

@@ -34,6 +34,7 @@ from ._changes import (
     OWNER_PREFETCH_DELAY,
     PATCHSET_LEVEL,
     QUIET_PS_KINDS,
+    QueryTimeoutError,
     account_key,
     annotate_open_deps,
     apply_open_deps,
@@ -118,6 +119,7 @@ from ._config import (
     PAGED,
     REVEAL_SNOOZED,
     REVOTE_REWORK,
+    SSH_TIMEOUT,
     START_TAB,
     TICKET_RE,
     UI_BELOW_UNDER,
@@ -439,6 +441,7 @@ class GmineApp(App):
         self._alerts_dirty = False  # a watch fired: the rows need repainting
         self._reload_lock = asyncio.Lock()  # one refresh_all at a time (see there)
         self._manual_reload_queued = False  # a Ctrl+R already waits for the lock
+        self._timed_out_views: set[str] = set()  # last ssh query timed out: rows are stale
         self._reloading = False  # a manual reload is in flight (subtitle)
         self._stale_tabs: set[str] = set()  # hidden tabs whose rebuild waits for a visit
         self._filter_timer = None  # debounce for the / filter
@@ -1000,6 +1003,8 @@ class GmineApp(App):
         count = f"!{att}/{len(visible)}" if att else f"{len(visible)}"
         if snz:  # how many are snoozed in this tab
             count += f" 💤{snz}"
+        if vid in self._timed_out_views:
+            count += " ⏳"
         # counted over `changes`, not `visible`: an armed watch fires through a snooze,
         # so hiding its ⚑ behind the snooze filter would lose the one thing you asked for
         alert = sum(1 for c in changes if c["number"] in alerts())
@@ -1067,7 +1072,7 @@ class GmineApp(App):
             vid: str, query: str
         ) -> tuple[str, list[dict] | None, dict | None, dict | None, Exception | None]:
             try:
-                changes = await gerrit_query(query)
+                changes = await gerrit_query(query, timeout=SSH_TIMEOUT)
                 slice_ = batched.get(query)
                 # copy per view: two views can carry the same query, and the batch
                 # deduped it to one shared dict that each view then patches (conflict
@@ -1091,9 +1096,15 @@ class GmineApp(App):
             for next_done in asyncio.as_completed([fetch(vid, q) for vid, q in jobs]):
                 vid, changes, unres, fresh_exp, err = await next_done
                 if err is not None or changes is None or unres is None:
-                    if not silent:
+                    if isinstance(err, QueryTimeoutError):
+                        self._timed_out_views.add(vid)
+                        self._tab_label(vid, self._model.get(vid, []), self._unres.get(vid, {}))
+                        if not silent:
+                            self.notify(f"{vid}: {err}, showing the last rows", severity="warning")
+                    elif not silent:
                         self.notify(f"{vid}: {err}", severity="error")
                     continue
+                self._timed_out_views.discard(vid)
                 old_ex = dict(self._unres.get(vid, {}))
                 carry_probe_state(old_ex, unres)  # keep probed markers until re-probed
                 self._unres[vid] = unres

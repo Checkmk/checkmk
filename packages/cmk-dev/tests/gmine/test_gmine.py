@@ -2105,6 +2105,51 @@ def test_gerrit_query_raises_on_failure(monkeypatch):
     assert logged == ["✗ GerritQueryError"]
 
 
+def test_gerrit_query_gives_up_after_ssh_timeout(monkeypatch):
+    monkeypatch.setattr(gm, "FAKE", False)
+    monkeypatch.setattr(
+        gm, "remote", lambda: gm.GerritRemote(user="x", host="h", port=1, project="p")
+    )
+
+    async def slow(remote, query):
+        await asyncio.sleep(5)
+
+    logged = []
+    monkeypatch.setattr(gm, "ssh_query", slow)
+    monkeypatch.setattr(gm, "netlog", lambda kind, what, ms=0.0, note="": logged.append(note))
+    with pytest.raises(gm.QueryTimeoutError, match=r"0\.05s"):
+        asyncio.run(gm.gerrit_query("status:open", timeout=0.05))
+    assert logged == ["✗ timeout"]
+
+
+def test_a_timed_out_view_keeps_its_rows_marked_stale(monkeypatch):
+    from textual.widgets import TabbedContent
+
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        before = [c["number"] for c in app._model["mine"]]
+        real = gm.gerrit_query
+
+        async def mine_times_out(query, *, timeout=None):
+            assert timeout == gm.SSH_TIMEOUT
+            if query == app._view_query("mine"):
+                raise gm.QueryTimeoutError("ssh query timed out after 15s")
+            return await real(query, timeout=timeout)
+
+        monkeypatch.setattr(gm, "gerrit_query", mine_times_out)
+        app.refresh_all(silent=True)
+        await app.workers.wait_for_complete()
+        tab = app.query_one(TabbedContent).get_tab("mine")
+        assert "⏳" in str(tab.label)
+        assert [c["number"] for c in app._model["mine"]] == before
+        monkeypatch.setattr(gm, "gerrit_query", real)
+        app.refresh_all(silent=True)
+        await app.workers.wait_for_complete()
+        assert "⏳" not in str(tab.label)
+
+    run(body)
+
+
 def test_highlight_only_visible_lines():
     # collapsed diff must highlight only the displayed lines, not the whole file
     # (full-file lexing of a big file hogs the GIL and freezes file navigation)
@@ -2500,6 +2545,7 @@ def test_ttl_defaults_match_config_sample():
     sample = tomllib.loads(gm.CONFIG_SAMPLE)
     for key, default in gm.TTL_DEFAULTS.items():
         assert sample[key] == default, f"{key}: sample says {sample[key]}, code {default}"
+    assert sample["ssh_timeout"] == gm.SSH_TIMEOUT_DEFAULT
 
 
 def test_extras_map_reuses_draft_query(monkeypatch):

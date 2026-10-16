@@ -807,8 +807,9 @@ venv). **deploy** runs
 `.venv/bin/python3`, as you (the tool refuses root), unbuffered, in its own
 process group, and streams its output into that pane; `-v` because on a pipe
 cmk-dev-deploy would otherwise hide bazel's output and its skip reasons. The
-checkboxes are modifiers: **watch** (on by default) adds `--watch`, without it
-the tool deploys once and ends; **full** (on by default) adds `--full`: the clone is recreated
+checkboxes are modifiers: the button always deploys once first; **watch** (on by
+default) then starts `--watch` - which only polls and would not deploy at its
+start -, without it the tool ends after that one deploy; **full** (on by default) adds `--full` to the first deploy: the clone is recreated
 and everything since the site build is redeployed, incremental state cleared.
 One cmk-dev-deploy per site: while it runs the button says **stop** and the
 checkboxes are frozen. It stops with SIGINT (SIGTERM after eight seconds), when

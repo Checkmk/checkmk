@@ -9,6 +9,7 @@ import asyncio
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -934,3 +935,51 @@ def test_touch_modified_touches_changed_and_new_files_only(
     commit_file.write_text("0" * 40)
     with pytest.raises(cmk_up.CmkUpError, match="git fetch origin"):
         cmk_up.touch_modified(tmp_path, "v300")
+
+
+def test_deploy_runs_once_before_it_watches() -> None:
+    """--full only on the first run; the watcher, which never deploys at its start, follows."""
+    co = Path("/co")
+    head = [str(co / ".venv/bin/python3"), str(co / "scripts/cmk-dev-deploy.py")]
+    assert cmk_up.deploy_argvs(co, "v300", full=True, watch=True) == [
+        [*head, "--full", "--site", "v300", "-v"],
+        [*head, "--watch", "--site", "v300", "-v"],
+    ]
+    assert cmk_up.deploy_argvs(co, "v300", full=False, watch=False) == [
+        [*head, "--site", "v300", "-v"]
+    ]
+
+
+def _watch(tmp_path: Path, steps: list[list[str]], *, stop_after: float = 0) -> list[str]:
+    lines: list[str] = []
+    watcher = cmk_up.Watcher(tmp_path, "v300", lambda _src, line: lines.append(line), steps)
+    if stop_after:
+        time.sleep(stop_after)
+        watcher.stop()
+    watcher._thread.join(timeout=20)  # noqa: SLF001
+    return [line for line in lines if not line.startswith("$ ")]
+
+
+def test_the_watcher_runs_its_steps_in_order_and_stops_on_failure(tmp_path: Path) -> None:
+    """Exit 2 (deployed, a service failed) goes on, anything else ends the sequence."""
+    ended = cmk_up.WATCHER_ENDED
+    assert _watch(tmp_path, [["sh", "-c", "echo a; exit 2"], ["echo", "b"]]) == [
+        "a",
+        "b",
+        f"{ended} (rc=0)",
+    ]
+    assert _watch(tmp_path, [["sh", "-c", "exit 1"], ["echo", "b"]]) == [f"{ended} (rc=1)"]
+
+
+def test_a_watcher_that_cannot_start_still_ends(tmp_path: Path) -> None:
+    """A missing launcher is a line in the pane and the end line, not a dead thread."""
+    lines = _watch(tmp_path, [[str(tmp_path / "no-such-launcher")], ["echo", "late"]])
+    assert lines[0].startswith("cannot start: ")
+    assert lines[1:] == [f"{cmk_up.WATCHER_ENDED} (rc=-1)"]
+
+
+def test_a_stopped_watcher_starts_no_further_step(tmp_path: Path) -> None:
+    """stop() during the first step: SIGINT ends it, the second never runs."""
+    lines = _watch(tmp_path, [["sleep", "30"], ["echo", "late"]], stop_after=0.5)
+    assert "late" not in lines
+    assert lines[-1].startswith(cmk_up.WATCHER_ENDED)

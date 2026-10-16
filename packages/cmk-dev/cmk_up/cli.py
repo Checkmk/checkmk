@@ -1172,19 +1172,20 @@ def touch_modified(checkout: Path, site: str) -> list[str]:
     return paths
 
 
-def watcher_argv(checkout: Path, site: str, *, full: bool, watch: bool) -> list[str]:
-    """The cmk-dev-deploy command line behind the deploy button and its two checkboxes.
+def deploy_argvs(checkout: Path, site: str, *, full: bool, watch: bool) -> list[list[str]]:
+    """The cmk-dev-deploy command lines behind the deploy button and its two checkboxes.
 
-    `--full` recreates the clone and redeploys everything since the site build;
-    without `--watch` it deploys once and ends.
+    A deploy first, `--full` recreating the clone and redeploying everything since the
+    site build; with `--watch` then the watcher, which only polls and never deploys at
+    its start - after a `--full` alone the site would lack every local change.
 
     Started with the checkout's own interpreter: the script's shebang would take whatever
     python3 is first on cmk-up's PATH, and the deploy button only exists when that venv is there.
     """
     python = str(checkout / ".venv" / "bin" / "python3")
     launcher = str(checkout / "scripts" / "cmk-dev-deploy.py")
-    flags = [*(["--full"] if full else []), *(["--watch"] if watch else [])]
-    return [python, launcher, *flags, "--site", site, "-v"]
+    once = [python, launcher, *(["--full"] if full else []), "--site", site, "-v"]
+    return [once, *([[python, launcher, "--watch", "--site", site, "-v"]] if watch else [])]
 
 
 def site_command(site: str, action: str) -> list[str]:
@@ -1216,7 +1217,9 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
     run = {act: help_command([*prefix, *site_command(site, act)]) for act, _ in SITE_ACTIONS}
     deploy = (
         f"$ cd {tilde(checkout)} && "
-        + help_command(watcher_argv(checkout, site, full=True, watch=True))[2:]
+        + " && ".join(
+            help_command(argv)[2:] for argv in deploy_argvs(checkout, site, full=True, watch=True)
+        )
         if checkout
         else ""
     )
@@ -1241,7 +1244,7 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
         "deploy": f"Deploy this checkout's changes into {site} with cmk-dev-deploy, "
         "again to stop.\n"
         f"{deploy}\n"
-        "(--watch and --full as ticked) - as you, cmk-dev-deploy refuses root; own process "
+        "(--full and the watcher as ticked) - as you, cmk-dev-deploy refuses root; own process "
         "group, PYTHONUNBUFFERED=1, stdin closed, -v for bazel's output; stop sends SIGINT, "
         "SIGTERM after 8 s. First press: if its sudoers rule or /omd/dev-versions is "
         "missing, its own admin_setup_commands script runs through sudo, shown in the pane.",
@@ -1262,56 +1265,73 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
 
 
 class Watcher:
-    """`cmk-dev-deploy --watch --site <site>`, from the checkout we were started in.
+    """cmk-dev-deploy for one site: its command lines one after another, then WATCHER_ENDED.
 
     Runs as the developer - the tool refuses root and brings its own sudoers
     rule. SIGINT is the one signal it handles; SIGTERM would leave its
     frontend override behind, so that is the fallback, not the first choice.
     `-v`, because on a pipe the tool hides bazel's output and its skip reasons.
-    `--full` (the checkbox) recreates the clone and redeploys everything since
-    the site build, incremental state cleared; without `--watch` it deploys once.
+    A step ending in anything but 0 or 2 (deployed, a service failed to restart)
+    ends the sequence; `stop()` ends the running step and starts no other.
     """
 
-    def __init__(
-        self, checkout: Path, site: str, sink: Sink, *, full: bool = False, watch: bool = True
-    ) -> None:
-        """Start cmk-dev-deploy for `site` from `checkout`; `full` and `watch` are its modifiers."""
+    def __init__(self, checkout: Path, site: str, sink: Sink, steps: list[list[str]]) -> None:
+        """Run `steps` (argvs, see `deploy_argvs`) in `checkout`, their output into `sink`."""
         self.site = site
-        self.full, self.watch = full, watch
-        self.proc = subprocess.Popen(
-            watcher_argv(checkout, site, full=full, watch=watch),
-            cwd=checkout,
-            env={**os.environ, "PYTHONUNBUFFERED": "1"},
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            process_group=0,
-        )
-        self._sink = sink
-        threading.Thread(target=self._pump, daemon=True, name=f"deploy {site}").start()
+        self._checkout, self._sink, self._steps = checkout, sink, steps
+        self._lock = threading.Lock()  # no step may start once stop() has looked
+        self._stopped = False
+        self.proc: subprocess.Popen[bytes] | None = None
+        self._thread = threading.Thread(target=self._run, daemon=True, name=f"deploy {site}")
+        self._thread.start()
 
-    def _pump(self) -> None:
-        assert self.proc.stdout is not None
-        for raw in io.TextIOWrapper(self.proc.stdout, encoding="utf-8", errors="replace"):
-            if line := raw.rstrip("\n"):
-                self._sink("deploy", line)
-        self._sink("deploy", f"{WATCHER_ENDED} (rc={self.proc.wait()})")
+    def _run(self) -> None:
+        rc = 0
+        for argv in self._steps:
+            with self._lock:
+                if self._stopped:
+                    break
+                self._sink("deploy", help_command(argv))
+                try:
+                    self.proc = proc = subprocess.Popen(
+                        argv,
+                        cwd=self._checkout,
+                        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        process_group=0,
+                    )
+                except OSError as exc:  # no launcher, not executable, checkout gone
+                    self._sink("deploy", f"cannot start: {exc}")
+                    rc = -1
+                    break
+            assert proc.stdout is not None
+            for raw in io.TextIOWrapper(proc.stdout, encoding="utf-8", errors="replace"):
+                if line := raw.rstrip("\n"):
+                    self._sink("deploy", line)
+            if (rc := proc.wait()) not in (0, 2):
+                break
+        self._sink("deploy", f"{WATCHER_ENDED} (rc={rc})")
 
     def alive(self) -> bool:
-        return self.proc.poll() is None
+        return self._thread.is_alive()
 
     def stop(self) -> None:
-        if not self.alive():
+        with self._lock:
+            self._stopped = True
+            proc = self.proc
+        if proc is None or proc.poll() is not None:
             return
         with suppress(ProcessLookupError, PermissionError, OSError):
-            os.killpg(self.proc.pid, signal.SIGINT)
+            os.killpg(proc.pid, signal.SIGINT)
         try:
-            self.proc.wait(timeout=8)
+            proc.wait(timeout=8)
         except subprocess.TimeoutExpired:
             with suppress(ProcessLookupError, PermissionError, OSError):
-                os.killpg(self.proc.pid, signal.SIGTERM)
+                os.killpg(proc.pid, signal.SIGTERM)
             with suppress(Exception):
-                self.proc.wait(timeout=3)
+                proc.wait(timeout=3)
 
 
 DEV_VERSIONS: Final = Path("/omd/dev-versions")  # cmk-dev-deploy's clones, owned by the developer
@@ -10031,14 +10051,12 @@ class CmkUpApp(App[None]):
         self._cu_set_buttons(site, disabled=False)
         if not ready or window.checkout is None or window.tail is None:
             return  # said why in the pane - or the site went down meanwhile
-        sink = self._cu_sink(site)
-        argv = watcher_argv(window.checkout, site, full=full, watch=watch)
-        sink("deploy", "$ " + " ".join(argv))
+        steps = deploy_argvs(window.checkout, site, full=full, watch=watch)
         with suppress(NoMatches):
             self.query_one(f"#deploy-log-{site}", LockingRichLog).border_subtitle = help_command(
-                argv
+                steps[-1]
             )
-        window.watcher = Watcher(window.checkout, site, sink, full=full, watch=watch)
+        window.watcher = Watcher(window.checkout, site, self._cu_sink(site), steps)
         self._cu_deploy_label(site, running=True)
 
     def _cu_deploy_label(self, site: str, *, running: bool) -> None:

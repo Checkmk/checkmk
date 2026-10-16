@@ -6,7 +6,6 @@
 """Tests for cwz.cmk_up."""
 
 import asyncio
-import os
 import subprocess
 import sys
 import time
@@ -894,47 +893,26 @@ def test_a_version_no_site_runs_on_is_left_out_unless_forced(tmp_path: Path) -> 
     assert [version.name for version in plan.to_install()] == ["2.4", "2.3"]
 
 
-def test_touch_modified_touches_changed_and_new_files_only(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Changed and untracked files are touched, deleted ones are not brought back."""
-
-    def git(*args: str) -> str:
-        return subprocess.run(  # noqa: S603 - a fixed git command
-            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],  # noqa: S607
-            cwd=tmp_path,
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-
-    git("init", "-q")
-    for name in ("changed", "kept", "deleted"):
-        (tmp_path / name).write_text(name)
-    git("add", ".")
-    git("commit", "-qm", "build")
-    commit_file = tmp_path / "COMMIT"
-    commit_file.write_text(git("rev-parse", "HEAD") + "\n")
-    (tmp_path / ".gitignore").write_text("COMMIT\n")
-    (tmp_path / "changed").write_text("new")
-    (tmp_path / "deleted").unlink()
-    (tmp_path / "untracked").write_text("x")
-    for name in ("changed", "kept", "untracked"):
-        os.utime(tmp_path / name, (0, 0))
-    monkeypatch.setattr(cmk_up, "site_commit_file", lambda _site: commit_file)
-
-    assert sorted(cmk_up.touch_modified(tmp_path, "v300")) == [
-        ".gitignore",
-        "changed",
-        "untracked",
-    ]
-    assert not (tmp_path / "deleted").exists()
-    assert (tmp_path / "kept").stat().st_mtime == 0
-    assert (tmp_path / "changed").stat().st_mtime > 0
-
-    commit_file.write_text("0" * 40)
-    with pytest.raises(cmk_up.CmkUpError, match="git fetch origin"):
-        cmk_up.touch_modified(tmp_path, "v300")
+def test_redeploy_forgets_the_deploy_state_through_the_tool(tmp_path: Path) -> None:
+    """The forget step calls cmk-dev-deploy's own delete_state for /omd/sites/<site>."""
+    state = tmp_path / "packages/cmk-dev-deploy/cmk/dev_deploy/state"
+    state.mkdir(parents=True)
+    (state / "deploy_state.py").write_text(
+        "from pathlib import Path\n"
+        "def state_file_path(site): return Path('/var/tmp/cmk-dev-deploy') / site.name\n"
+        "def delete_state(site): Path('deleted').write_text(str(site))\n"
+    )
+    (tmp_path / ".venv/bin").mkdir(parents=True)
+    (tmp_path / ".venv/bin/python3").symlink_to(sys.executable)
+    out = subprocess.run(  # noqa: S603 - our own argv builder
+        cmk_up.forget_argv(tmp_path, "v300"),
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert out == "forgetting /var/tmp/cmk-dev-deploy/v300\n"
+    assert (tmp_path / "deleted").read_text() == "/omd/sites/v300"
 
 
 def test_deploy_runs_once_before_it_watches() -> None:
@@ -969,6 +947,27 @@ def test_the_watcher_runs_its_steps_in_order_and_stops_on_failure(tmp_path: Path
         f"{ended} (rc=0)",
     ]
     assert _watch(tmp_path, [["sh", "-c", "exit 1"], ["echo", "b"]]) == [f"{ended} (rc=1)"]
+
+
+def test_a_stale_end_line_leaves_the_next_watcher_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Redeploy: the stopped watcher's last line arrives after its successor started."""
+
+    async def scenario() -> tuple[object, object]:
+        app = _app(monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            successor = SimpleNamespace(ended=False)
+            window = cmk_up._SiteWindow("v300", "3.0.0p1.pro", [], None, watcher=successor)  # type: ignore[arg-type]  # noqa: SLF001
+            app._cu_sites["v300"] = window  # noqa: SLF001
+            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=0)")  # noqa: SLF001
+            kept = window.watcher
+            successor.ended = True
+            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=0)")  # noqa: SLF001
+            return kept, window.watcher
+
+    kept, after = asyncio.run(scenario())
+    assert kept is not None
+    assert after is None
 
 
 def test_a_watcher_that_cannot_start_still_ends(tmp_path: Path) -> None:

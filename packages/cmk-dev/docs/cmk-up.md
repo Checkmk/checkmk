@@ -817,12 +817,13 @@ the site stops, when the button is pressed again, and when the app leaves; when
 it ends on its own the button says **deploy** again. Nothing of its output is
 parsed; it is not restarted.
 
-**touch modified** touches every file of the checkout that differs from the
-commit the site was built from (`/omd/sites/<site>/version/share/doc/COMMIT`):
-`git diff --name-only --diff-filter=d <commit>` plus the untracked files of
-`git ls-files --others --exclude-standard`; deleted files are left out. A running
-`--watch` then deploys them. The touched paths go to the deploy pane; a commit the
-checkout does not have is an error naming the `git fetch` that brings it.
+**redeploy** deploys and builds again everything the checkout changes since the
+site build, without recreating the clone. cmk-dev-deploy decides by content and by
+its own record of what it deployed (`/var/tmp/cmk-dev-deploy/<site>/deploy_state.json`),
+never by mtime - touching a file changes nothing. redeploy stops a running
+cmk-dev-deploy, drops that record through the tool's own `delete_state()` (run with
+the checkout's venv), deploys once and starts the watcher again if **watch** is
+ticked.
 
 Whether a cycle put the Vue bundle into the site is a question for the site, not
 for the log: `find /omd/sites/<site>/share/check_mk/web/htdocs -newermt '<cycle

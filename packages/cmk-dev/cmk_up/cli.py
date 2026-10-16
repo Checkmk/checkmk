@@ -1133,45 +1133,6 @@ class Tail:
 WATCHER_ENDED: Final = "cmk-dev-deploy ended"  # the watcher's last line; resets the buttons
 
 
-def site_commit_file(site: str) -> Path:
-    """The commit the site's version was built from (its dev-version, once deployed to)."""
-    return OMD_SITES / site / "version" / "share" / "doc" / "COMMIT"
-
-
-def modified_argvs(commit: str) -> list[list[str]]:
-    """The git commands behind "touch modified": changed since `commit`, and untracked.
-
-    Deleted files are left out - touching one would bring it back, empty.
-    """
-    return [
-        ["git", "diff", "--name-only", "--diff-filter=d", commit],
-        ["git", "ls-files", "--others", "--exclude-standard"],
-    ]
-
-
-def touch_modified(checkout: Path, site: str) -> list[str]:
-    """Touch every file of `checkout` that differs from the site's build; the paths touched.
-
-    A running cmk-dev-deploy --watch then picks them up as changed.
-    """
-    try:
-        commit = site_commit_file(site).read_text().strip()
-    except OSError as exc:
-        raise CmkUpError(f"no build commit for {site}: {exc}") from None
-    paths: list[str] = []
-    for argv in modified_argvs(commit):
-        proc = subprocess.run(argv, cwd=checkout, capture_output=True, text=True, check=False)
-        if proc.returncode != 0:
-            raise CmkUpError(
-                f"{shlex.join(argv)}: {proc.stderr.strip()} - is {commit[:10]} in this "
-                f"checkout? (git fetch origin {commit})"
-            )
-        paths += [line for line in proc.stdout.splitlines() if line]
-    for path in paths:
-        os.utime(checkout / path)
-    return paths
-
-
 def deploy_argvs(checkout: Path, site: str, *, full: bool, watch: bool) -> list[list[str]]:
     """The cmk-dev-deploy command lines behind the deploy button and its two checkboxes.
 
@@ -1223,6 +1184,18 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
         if checkout
         else ""
     )
+    redeploy = (
+        f"$ cd {tilde(checkout)} && "
+        + " && ".join(
+            help_command(argv)[2:]
+            for argv in [
+                forget_argv(checkout, site),
+                *deploy_argvs(checkout, site, full=False, watch=True),
+            ]
+        )
+        if checkout
+        else ""
+    )
     as_root = "runs as root through the sudo cmk-up primed; its output lands in this window"
     export = (
         f"into {tilde(Path.cwd())}/cmk-up-{site}-{{pane}}-<YYYYmmdd-HHMMSS>.log "
@@ -1256,11 +1229,11 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
         + export.format(pane="cmk-dev-deploy"),
         "clear_deploy": "Empty the cmk-dev-deploy pane and its export buffer; "
         "cmk-dev-deploy keeps running.",
-        "touch_modified": "Touch every file this checkout changes against the commit "
-        f"{site} was built from ({tilde(site_commit_file(site))}), so that a running "
-        "cmk-dev-deploy --watch deploys them:\n"
-        + "\n".join(help_command(argv) for argv in modified_argvs("$COMMIT"))
-        + "\ndeleted files left out; the paths are listed in the deploy pane.",
+        "redeploy": "Deploy and build again everything this checkout changes since "
+        f"{site}'s build, without recreating the clone: cmk-dev-deploy goes by content and "
+        "its own record of what it deployed, never by mtime, so touching files does "
+        "nothing - this drops the record (stops a running deploy first).\n"
+        f"{redeploy}\n(the watcher as ticked).",
     }[action]
 
 
@@ -1281,6 +1254,7 @@ class Watcher:
         self._checkout, self._sink, self._steps = checkout, sink, steps
         self._lock = threading.Lock()  # no step may start once stop() has looked
         self._stopped = False
+        self.ended = False  # set before WATCHER_ENDED goes out (see _cu_tail_line)
         self.proc: subprocess.Popen[bytes] | None = None
         self._thread = threading.Thread(target=self._run, daemon=True, name=f"deploy {site}")
         self._thread.start()
@@ -1312,6 +1286,7 @@ class Watcher:
                     self._sink("deploy", line)
             if (rc := proc.wait()) not in (0, 2):
                 break
+        self.ended = True
         self._sink("deploy", f"{WATCHER_ENDED} (rc={rc})")
 
     def alive(self) -> bool:
@@ -1341,6 +1316,20 @@ _DEPLOY_SETUP_PROGRAM = (
     "from cmk.dev_deploy.site.sudoers import admin_setup_commands; "
     "print(admin_setup_commands(sys.argv[1]))"
 )
+
+
+# cmk-dev-deploy's own way to forget what it deployed (what --full does, minus the new clone)
+_DEPLOY_FORGET_PROGRAM = (
+    "import sys; from pathlib import Path; sys.path.insert(0, 'packages/cmk-dev-deploy'); "
+    "from cmk.dev_deploy.state.deploy_state import delete_state, state_file_path; "
+    "site = Path('/omd/sites', sys.argv[1]); print('forgetting', state_file_path(site)); "
+    "delete_state(site)"
+)
+
+
+def forget_argv(checkout: Path, site: str) -> list[str]:
+    """Drop cmk-dev-deploy's deploy state of `site`: its next deploy starts at the site build."""
+    return [str(checkout / ".venv" / "bin" / "python3"), "-c", _DEPLOY_FORGET_PROGRAM, site]
 
 
 def deploy_ready(site: str) -> bool:
@@ -9055,7 +9044,7 @@ class CmkUpCommands(Provider):
                     *(
                         (
                             ("deploy", "deploy / stop"),
-                            ("touch_modified", "touch modified"),
+                            ("redeploy", "redeploy everything changed"),
                             ("clear_deploy", "clear deploy"),
                             ("export_deploy", "save deploy to file"),
                         )
@@ -9761,11 +9750,7 @@ class CmkUpApp(App[None]):
                     ),
                     Checkbox("watch", value=True, id=f"chk-{site}-watch", tooltip=tip("watch")),
                     Checkbox("full", value=True, id=f"chk-{site}-full", tooltip=tip("full")),
-                    Button(
-                        "touch modified",
-                        id=f"btn-{site}-touch_modified",
-                        tooltip=tip("touch_modified"),
-                    ),
+                    Button("redeploy", id=f"btn-{site}-redeploy", tooltip=tip("redeploy")),
                     Button(
                         "clear deploy", id=f"btn-{site}-clear_deploy", tooltip=tip("clear_deploy")
                     ),
@@ -9849,8 +9834,16 @@ class CmkUpApp(App[None]):
             )
 
     def _cu_tail_line(self, site: str, source: str, line: str) -> None:
-        if source == "deploy" and line.startswith(WATCHER_ENDED):  # on its own or stopped
-            if (window := self._cu_sites.get(site)) is not None:
+        window = self._cu_sites.get(site)
+        current = window.watcher if window is not None else None
+        # on its own or stopped; after a redeploy the stopped one's last line may come in
+        # when its successor already runs - that one is left alone
+        if (
+            source == "deploy"
+            and line.startswith(WATCHER_ENDED)
+            and (current is None or current.ended)
+        ):
+            if window is not None:
                 window.watcher = None
             self._cu_deploy_label(site, running=False)
             with suppress(NoMatches):
@@ -9887,11 +9880,8 @@ class CmkUpApp(App[None]):
     def _cu_site_action(self, site: str, action: str) -> None:
         if (window := self._cu_sites.get(site)) is None:
             return
-        if action in ("deploy", "touch_modified"):
-            if action == "deploy":
-                self._cu_toggle_deploy(window)
-            else:
-                self._cu_touch_modified(window)
+        if action in ("deploy", "redeploy"):
+            self._cu_toggle_deploy(window, forget=action == "redeploy")
             return
         if action in ("clear_log", "clear_deploy"):
             deploy = action == "clear_deploy"
@@ -9936,25 +9926,6 @@ class CmkUpApp(App[None]):
 
         self.run_worker(work, thread=True, exit_on_error=False, name=f"{site} {action}")
 
-    def _cu_touch_modified(self, window: _SiteWindow) -> None:
-        site, checkout = window.site, window.checkout
-        if checkout is None:
-            return
-        self._cu_uncover_deploy(site)
-        sink = self._cu_sink(site)
-
-        def work() -> None:
-            try:
-                paths = touch_modified(checkout, site)
-            except (CmkUpError, OSError) as exc:
-                sink("error", f"! touch modified: {exc}")
-                return
-            for path in paths:
-                sink("deploy", f"touched {path}")
-            sink("deploy", f"touched {len(paths)} file(s) changed against {site}'s build")
-
-        self.run_worker(work, thread=True, exit_on_error=False, name=f"{site} touch")
-
     def _cu_site_done(self, site: str, action: str) -> None:
         if (window := self._cu_sites.get(site)) is None:
             return
@@ -9969,7 +9940,7 @@ class CmkUpApp(App[None]):
     def _cu_set_buttons(self, site: str, *, disabled: bool) -> None:
         for button in self.query(f"#site-{site} Button").results(Button):
             if not any(
-                part in (button.id or "") for part in ("-deploy", "-export", "-clear", "-touch")
+                part in (button.id or "") for part in ("-deploy", "-redeploy", "-export", "-clear")
             ):
                 # the watcher toggles on its own; exports and clears never wait
                 button.disabled = disabled
@@ -9979,14 +9950,16 @@ class CmkUpApp(App[None]):
             return self.query_one(f"#chk-{site}-{name}", Checkbox).value
         return False
 
-    def _cu_toggle_deploy(self, window: _SiteWindow) -> None:
+    def _cu_toggle_deploy(self, window: _SiteWindow, *, forget: bool = False) -> None:
+        """deploy starts or stops cmk-dev-deploy; redeploy (`forget`) restarts it from scratch."""
         sink = self._cu_sink(window.site)
         full, watch = self._cu_checked(window.site, "full"), self._cu_checked(window.site, "watch")
         if window.watcher is not None and window.watcher.alive():
             window.watcher.stop()
             window.watcher = None
             self._cu_deploy_label(window.site, running=False)
-            return
+            if not forget:
+                return
         if window.checkout is None:
             self.notify(f"{window.site}: not deployable from here", severity="warning")
             return
@@ -10004,7 +9977,9 @@ class CmkUpApp(App[None]):
             except (CmkUpError, KeyboardInterrupt) as exc:
                 sink("error", f"! {exc}")
                 ready = False
-            self.ui.call(self._cu_deploy_go, window.site, ready=ready, full=full, watch=watch)
+            self.ui.call(
+                self._cu_deploy_go, window.site, ready=ready, full=full, watch=watch, forget=forget
+            )
 
         self.run_worker(work, thread=True, exit_on_error=False, name=f"{window.site} deploy")
 
@@ -10044,14 +10019,19 @@ class CmkUpApp(App[None]):
             return False
         return True
 
-    def _cu_deploy_go(self, site: str, *, ready: bool, full: bool, watch: bool) -> None:
+    def _cu_deploy_go(
+        self, site: str, *, ready: bool, full: bool, watch: bool, forget: bool = False
+    ) -> None:
         if (window := self._cu_sites.get(site)) is None:
             return
         window.busy = False
         self._cu_set_buttons(site, disabled=False)
         if not ready or window.checkout is None or window.tail is None:
             return  # said why in the pane - or the site went down meanwhile
-        steps = deploy_argvs(window.checkout, site, full=full, watch=watch)
+        steps = [
+            *([forget_argv(window.checkout, site)] if forget else []),
+            *deploy_argvs(window.checkout, site, full=full and not forget, watch=watch),
+        ]
         with suppress(NoMatches):
             self.query_one(f"#deploy-log-{site}", LockingRichLog).border_subtitle = help_command(
                 steps[-1]

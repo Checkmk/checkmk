@@ -438,6 +438,7 @@ class GmineApp(App):
         self._dnd_held: list[tuple] = []  # ambient events do-not-notify swallowed
         self._alerts_dirty = False  # a watch fired: the rows need repainting
         self._reload_lock = asyncio.Lock()  # one refresh_all at a time (see there)
+        self._manual_reload_queued = False  # a Ctrl+R already waits for the lock
         self._reloading = False  # a manual reload is in flight (subtitle)
         self._stale_tabs: set[str] = set()  # hidden tabs whose rebuild waits for a visit
         self._filter_timer = None  # debounce for the / filter
@@ -1018,14 +1019,25 @@ class GmineApp(App):
         # tick, after a slow ssh minute) from running a second full fan-out alongside
         # the first — double the requests, and two sets of _apply rebuilds. A
         # background tick simply yields to the running reload; a manual one queues
-        # behind it, so it still reloads fresh.
+        # behind it, so it still reloads fresh — but only one: presses while one
+        # already waits would each run another full fan-out once the stall clears.
         if silent and self._reload_lock.locked():
             netlog("reload", "skipped", note="previous reload still running")
             return
+        if not silent and self._manual_reload_queued:
+            netlog("reload", "skipped", note="a manual reload is already queued")
+            return
+        queued = not silent and self._reload_lock.locked()
+        self._manual_reload_queued |= queued
         try:
             async with self._reload_lock:
+                if queued:
+                    self._manual_reload_queued = False
+                    queued = False
                 await self._refresh_all(silent)
         finally:
+            if queued:
+                self._manual_reload_queued = False
             if not silent:  # never leave the tables disabled on an error
                 try:
                     self._set_loading(False)

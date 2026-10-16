@@ -853,6 +853,27 @@ def test_a_background_reload_yields_to_a_running_one():
     run(body)
 
 
+def test_repeated_manual_reloads_queue_only_once_behind_a_running_one():
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        ran = []
+        app._refresh_all = _as_coro(lambda silent: ran.append(silent))
+        await app._reload_lock.acquire()
+        try:
+            for _ in range(3):
+                app.refresh_all()
+                await pilot.pause()
+        finally:
+            app._reload_lock.release()
+        await app.workers.wait_for_complete()
+        assert ran == [False]
+        app.refresh_all()
+        await app.workers.wait_for_complete()
+        assert ran == [False, False]
+
+    run(body)
+
+
 def test_a_reload_keeps_the_cherry_on_the_row():
     # regression: the mark used to be stamped onto the change dict by the layout pass, so
     # the patch path — which repaints a row from a freshly fetched dict — dropped it

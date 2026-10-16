@@ -1764,6 +1764,7 @@ class InputScreen(ModalScreen):
         self.hint = hint
         self.value = value
         self.allow_empty = allow_empty  # Enter on an empty line returns "", Escape None
+        self._answered = False
 
     def compose(self) -> ComposeResult:
         with Vertical(id="ibox"):
@@ -1788,7 +1789,18 @@ class InputScreen(ModalScreen):
     @on(Input.Submitted, "#inp")
     def submitted(self, event: Input.Submitted) -> None:
         value = event.value.strip()
-        self.dismiss(value if value or self.allow_empty else None)
+        self._answer(value if value or self.allow_empty else None)
+
+    async def action_dismiss(self, result: object = None) -> None:
+        self._answer(None)
+
+    def _answer(self, result: str | None) -> None:
+        # a second Enter (or an Escape) still queued after the first answer would pop
+        # the screen underneath: "Can't pop screen; there must be at least one screen"
+        if self._answered:
+            return
+        self._answered = True
+        self.dismiss(result)
 
 
 class LoadingScreen(InGmine, ModalScreen):

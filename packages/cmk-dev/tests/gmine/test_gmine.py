@@ -10037,6 +10037,23 @@ def test_input_screen_can_return_an_empty_line(monkeypatch):
         assert got == [want]
 
 
+def test_an_input_screen_answers_once_however_often_enter_and_escape_arrive():
+    async def body(app, pilot):
+        got = []
+        scr = gm.InputScreen("x")
+        app.push_screen(scr, got.append)
+        await pilot.pause()
+        enter = type("E", (), {"value": "abc"})()
+        scr.submitted(enter)
+        scr.submitted(enter)
+        await scr.action_dismiss()
+        await pilot.pause()
+        assert got == ["abc"]
+        assert not isinstance(app.screen, gm.InputScreen)
+
+    run(body)
+
+
 def test_a_link_to_an_unloaded_change_searches_and_clears_the_spinner():
     # a clicked Gerrit link for a change on no tab lands in Search; the spinner must go
     async def body(app, pilot):

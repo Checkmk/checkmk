@@ -428,11 +428,15 @@ and the keyring for the Jira host, else a dialog asks for it once (and may keep 
 keyring); unreachable Jira (no VPN,
 no token) costs one warning per ticket and nothing else — the submit already happened.
 
-A change stacked on an **outdated patchset** of its parent shows **` rebase `** (yellow)
-instead of ` ready `: Gerrit's `submittable` and `mergeable` both say yes, but the submit
-is refused until the change is rebased onto the parent's current patchset. Read from the
-ssh query's `dependsOn[].isCurrentPatchSet`, so it costs no request. ` gated ` keeps its
-chip: the gated-submit run rebases the chain itself.
+A change stacked on an **outdated patchset** of its parent shows **` rebase `** (red),
+whatever else its state — ready, gated, or still waiting for votes; only ` abandoned `,
+` merged `, ` conflict `, a gated run already in flight or failed (` gate✗ `) and ` WIP `
+win over it. Gerrit's `submittable` and `mergeable` both say yes, but the chain is not
+what you reviewed: `s`
+refuses it — and every change whose submit would take such a change along as a parent —
+with "#N is on an old patchset of #M — rebase the chain first (R)", a gated submit
+included. Read from the ssh query's `dependsOn[].isCurrentPatchSet`, so it costs no
+request.
 
 The **State** column tracks the gated submit through its whole life:
 

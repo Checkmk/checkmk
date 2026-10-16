@@ -6597,7 +6597,7 @@ def test_gogootter_ask_on_the_current_patchset():
     assert tbl._row(row, {})[8].plain.endswith("🦦")
 
 
-def test_a_ready_change_on_an_outdated_parent_needs_a_rebase():
+def test_a_change_on_an_outdated_parent_shows_rebase_whatever_its_state():
     tbl = gm.ChangeTable("mine")
     ch = {
         "number": 7,
@@ -6621,7 +6621,32 @@ def test_a_ready_change_on_an_outdated_parent_needs_a_rebase():
     ch["dependsOn"] = [{"number": 6, "isCurrentPatchSet": False}]
     assert gm.stale_parents(ch) == [6]
     assert chip({"state": "ready"}) == "rebase"
-    assert chip({"state": "ready", "needs_mcv": True}) == "gated"  # the run rebases itself
+    assert chip({"state": "ready", "needs_mcv": True}) == "rebase"  # gated submit refuses it
+    assert chip({}) == "rebase"  # not ready yet either: still on an old parent patchset
+
+
+def test_submit_refuses_a_chain_with_a_change_on_an_old_parent_patchset(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        submitted, notes = [], []
+        monkeypatch.setattr(type(app), "_submit", lambda self, n: submitted.append(n))
+        monkeypatch.setattr(type(app), "_gated_submit", lambda self, n: submitted.append(n))
+        monkeypatch.setattr(app, "notify", lambda msg, **kw: notes.append(msg))
+        bynum = app._bynum()
+        tip, parent = bynum[141418], bynum[138557]
+        assert any(d["number"] == 138557 for d in tip["dependsOn"])
+        parent["dependsOn"] = [{"number": 1, "isCurrentPatchSet": False}]
+        for target in (138557, 141418):
+            assert app._stale_link(target) == "#138557 is on an old patchset of #1"
+            triggered, stale, gated, blocked, ready = app._submit_groups({target: bynum[target]})
+            assert stale == [target] and not (gated or ready)
+            app._submit_one({target: bynum[target]}, triggered, stale, gated, blocked, ready)
+            await pilot.pause()
+            assert not isinstance(app.screen, gm.ConfirmScreen)
+        assert submitted == []
+        assert all("rebase the chain first" in n for n in notes) and len(notes) == 2
+
+    run(body)
 
 
 def test_reload_deferred_while_navigating():

@@ -332,10 +332,10 @@ class ChangeTable(InGmine, DataTable):
             scell = Text(" gate✗ ", style=f"bold white on {CHIP_NEG[alt]}")
         elif ex.get("state") == "WIP":
             scell = Text(" WIP ", style=f"black on {CHIP_WIP[alt]}")
+        elif stale_parents(ch):  # on an old parent patchset: [s] refuses it until [R]
+            scell = Text(" rebase ", style=f"bold white on {CHIP_NEG[alt]}")
         elif ex.get("needs_mcv"):  # ready except for the (untriggered) gate
             scell = Text(" gated ", style=f"bold black on {CHIP_GATE[alt]}")
-        elif ex.get("state") == "ready" and stale_parents(ch):  # submit would refuse it
-            scell = Text(" rebase ", style=f"black on {CHIP_WIP[alt]}")
         elif ex.get("state") == "ready":
             scell = Text(" ready ", style=f"black on {CHIP_POS[alt]}")
         else:

@@ -75,6 +75,7 @@ from ._changes import (
     rebase_chain_order,
     revisions,
     revotes_due,
+    stale_parents,
     stamps,
     submit_blockers,
     tally,
@@ -3129,16 +3130,29 @@ class GmineApp(App):
         covered = {a for n in nums for a in self.submit_chain(n)[1:]}
         return [n for n in nums if n not in covered]
 
-    def _submit_groups(self, by_num: dict) -> tuple[list, list, list, list]:
-        """Split submit targets into (triggered, gated, blocked, ready) — the same four
+    def _stale_link(self, num: int) -> str:
+        """Why a submit of `num` must not go out: it, or an ancestor the submit takes
+        along, sits on an old patchset of its parent. Gerrit would land the old parent
+        patchset's content, or refuse, so [R] (whole chain) has to come first. "" if none."""
+        bynum = self._bynum()
+        for m in self.submit_chain(num):
+            if parents := stale_parents(bynum.get(m) or {}):
+                return f"#{m} is on an old patchset of #{parents[0]}"
+        return ""
+
+    def _submit_groups(self, by_num: dict) -> tuple[list, list, list, list, list]:
+        """Split submit targets into (triggered, stale, gated, blocked, ready) — the same
         cases a single [s] distinguishes, so a selection behaves like pressing [s] on
-        each row in turn."""
+        each row in turn. Stale ones (see _stale_link) are refused before the gate is
+        even looked at: a gated run would submit the chain as it is too."""
         ex_map = self._unres.get(self._vid(), {})
-        triggered, gated, blocked, ready = [], [], [], []
+        triggered, stale, gated, blocked, ready = [], [], [], [], []
         for n in self._submit_targets(list(by_num)):
             ch, ex = by_num[n], ex_map.get(n, {})
             if effective_gate(ch) in ("pending", "run"):  # already triggered
                 triggered.append(n)
+            elif self._stale_link(n):
+                stale.append(n)
             # Medium-chain-gated changes can't be submitted directly: the merge happens
             # once a `gated-submit: medium-chain` run votes MCV green.
             elif ex.get("needs_mcv"):
@@ -3147,7 +3161,7 @@ class GmineApp(App):
                 blocked.append(n)
             else:
                 ready.append(n)
-        return triggered, gated, blocked, ready
+        return triggered, stale, gated, blocked, ready
 
     def action_submit(self) -> None:
         """Submit the marked selection (like [a]/[D]/[O]), else the cursor's change.
@@ -3160,12 +3174,14 @@ class GmineApp(App):
         by_num = {c["number"]: c for c in tbl.changes if c["number"] in self._targets()}
         if not by_num:
             return
-        triggered, gated, blocked, ready = self._submit_groups(by_num)
-        if len(triggered) + len(gated) + len(blocked) + len(ready) == 1:
-            self._submit_one(by_num, triggered, gated, blocked, ready)
+        triggered, stale, gated, blocked, ready = self._submit_groups(by_num)
+        if len(triggered) + len(stale) + len(gated) + len(blocked) + len(ready) == 1:
+            self._submit_one(by_num, triggered, stale, gated, blocked, ready)
             return
-        skipped = ([f"{len(triggered)} already gating"] if triggered else []) + (
-            [f"{len(blocked)} blocked by other gates"] if blocked else []
+        skipped = (
+            ([f"{len(triggered)} already gating"] if triggered else [])
+            + ([f"{len(stale)} on an old parent patchset (rebase first)"] if stale else [])
+            + ([f"{len(blocked)} blocked by other gates"] if blocked else [])
         )
         if not ready and not gated:
             self.notify("nothing to submit — " + ", ".join(skipped), severity="warning")
@@ -3192,10 +3208,16 @@ class GmineApp(App):
         )
 
     def _submit_one(
-        self, by_num: dict, triggered: list, gated: list, blocked: list, ready: list
+        self, by_num: dict, triggered: list, stale: list, gated: list, blocked: list, ready: list
     ) -> None:
         """The single-change [s] flow — one target, so it can say exactly what's wrong."""
-        n = (triggered + gated + blocked + ready)[0]
+        n = (triggered + stale + gated + blocked + ready)[0]
+        if stale:
+            self.notify(
+                f"not submitting #{n}: {self._stale_link(n)} — rebase the chain first (R)",
+                severity="warning",
+            )
+            return
         ch = by_num[n]
         if triggered:
             head = (ch.get("_chain_gate") or (None, None))[1]

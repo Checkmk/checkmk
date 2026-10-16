@@ -147,13 +147,19 @@ class ChangeTable(InGmine, DataTable):
         self._sel_col = keys[0]
         self._col_keys = list(keys)
 
+    def _sel_cell(self, n: int) -> Text:
+        """The indicator column: ✓ when selected, else ⏳ when a refresh of it timed out."""
+        if n in self.selected:
+            return Text("✓", style="bold green")
+        try:
+            stale = n in self.gmine._stale_rows
+        except Exception:
+            stale = False
+        return Text("⏳", style="yellow") if stale else Text(" ")
+
     def _paint_sel(self, n: int) -> None:
         try:
-            self.update_cell(
-                str(n),
-                self._sel_col,
-                Text("✓", style="bold green") if n in self.selected else Text(" "),
-            )
+            self.update_cell(str(n), self._sel_col, self._sel_cell(n))
         except Exception:
             pass
 
@@ -366,7 +372,7 @@ class ChangeTable(InGmine, DataTable):
             acell,
             vote_cell(tally(ch, "Verified"), alt),
         )
-        sel = Text("✓", style="bold green") if n in self.selected else Text(" ")
+        sel = self._sel_cell(n)
         pool = getattr(self, "_pool_memo", None)  # render_rows gathered it once
         if pool is None:
             pool = self._family_pool()  # the 🍒/↴n link, and what exempts 👤 below

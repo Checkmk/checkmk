@@ -442,6 +442,7 @@ class GmineApp(App):
         self._reload_lock = asyncio.Lock()  # one refresh_all at a time (see there)
         self._manual_reload_queued = False  # a Ctrl+R already waits for the lock
         self._timed_out_views: set[str] = set()  # last ssh query timed out: rows are stale
+        self._stale_rows: set[int] = set()  # a targeted refresh of these timed out
         self._reloading = False  # a manual reload is in flight (subtitle)
         self._stale_tabs: set[str] = set()  # hidden tabs whose rebuild waits for a visit
         self._filter_timer = None  # debounce for the / filter
@@ -1112,6 +1113,9 @@ class GmineApp(App):
                 if fresh_exp:  # refresh revealed foreign rows before applying
                     self._apply_expanded_refresh(vid, fresh_exp)
                 self._apply(vid, changes, unres, silent, old_ex)
+                if confirmed := self._stale_rows & {c["number"] for c in changes}:
+                    self._stale_rows -= confirmed
+                    self._restore_rows(sorted(confirmed))
                 self.probe_conflicts(vid, list(unres), revisions(changes))
                 waiting = [n for n, ex in unres.items() if ex.get("unres")]
                 self.probe_replies(vid, waiting, stamps(changes))
@@ -1355,11 +1359,20 @@ class GmineApp(App):
         self._mark_pending(nums)  # dim + ⟳ until data lands
         query = " OR ".join(f"change:{n}" for n in nums)
         try:
-            changes, extras = await gerrit_query(query), await extras_map(query)
+            changes, extras = (
+                await gerrit_query(query, timeout=SSH_TIMEOUT),
+                await extras_map(query),
+            )
+        except QueryTimeoutError as e:
+            self._stale_rows.update(nums)
+            self._restore_rows(nums)
+            self.notify(f"refresh: {e}, rows marked ⏳ stale", severity="warning")
+            return
         except Exception as e:
             self.notify(f"refresh: {e}", severity="error")
             self._restore_rows(nums)  # un-dim from the model
             return
+        self._stale_rows.difference_update(nums)
         self._patch_changes(changes, extras)
 
     def _bynum(self) -> dict[int, dict]:

@@ -2150,6 +2150,39 @@ def test_a_timed_out_view_keeps_its_rows_marked_stale(monkeypatch):
     run(body)
 
 
+def test_a_timed_out_row_refresh_marks_the_row_stale_until_fresh_data(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        tbl = app.query_one("#tbl-mine", gm.ChangeTable)
+        n = tbl.changes[0]["number"]
+        real = gm.gerrit_query
+
+        async def times_out(query, *, timeout=None):
+            assert timeout == gm.SSH_TIMEOUT
+            raise gm.QueryTimeoutError("ssh query timed out after 15s")
+
+        monkeypatch.setattr(gm, "gerrit_query", times_out)
+        app.refresh_changes([n])
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert str(tbl.get_cell(str(n), tbl._col_keys[0])) == "⏳"
+        tbl.render_rows(app._unres.get("mine", {}))
+        tbl.update_change(tbl.changes[0], {})
+        tbl.selected.add(n)
+        tbl._paint_sel(n)
+        tbl.selected.discard(n)
+        tbl._paint_sel(n)
+        assert str(tbl.get_cell(str(n), tbl._col_keys[0])) == "⏳"
+        monkeypatch.setattr(gm, "gerrit_query", real)
+        app.refresh_all(silent=True)
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert n not in app._stale_rows
+        assert str(tbl.get_cell(str(n), tbl._col_keys[0])) != "⏳"
+
+    run(body)
+
+
 def test_highlight_only_visible_lines():
     # collapsed diff must highlight only the displayed lines, not the whole file
     # (full-file lexing of a big file hogs the GIL and freezes file navigation)

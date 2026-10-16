@@ -1498,11 +1498,14 @@ def chain_component(anchor: int, by_num: dict[int, dict]) -> set[int]:
 def rebase_chain_order(anchor: int, by_num: dict[int, dict]) -> list[tuple[int, int | None]]:
     """The open chain `anchor` belongs to, parents first, as (change, parent) pairs.
 
-    The walk climbs `dependsOn` to the bottom-most open change, then descends `neededBy` breadth-first, so every change comes
-    after the parent it is rebased onto — forks included. A child only counts if its
-    current patchset still depends on the parent (on any of its patchsets): `neededBy`
-    also lists changes that have moved off it since. Stays within the loaded set, and
-    stops at merged or abandoned changes.
+    The walk climbs `dependsOn` to the bottom-most open change, then descends
+    breadth-first to every loaded change whose current patchset depends on the parent
+    (on any of its patchsets), so every change comes after the parent it is rebased
+    onto — forks included. The children come from the children's own `dependsOn`, not
+    from the parent's `neededBy`: Gerrit lists only children of the parent's *current*
+    patchset there, so a child left on an older one — exactly the chain that needs a
+    rebase — was missing, and the chain ended at its parent. Stays within the loaded
+    set, and stops at merged or abandoned changes.
 
     The bottom change's parent is None (it goes onto the branch head) only when all
     its `dependsOn` are loaded; otherwise it is an unloaded one, whose status is
@@ -1527,16 +1530,17 @@ def rebase_chain_order(anchor: int, by_num: dict[int, dict]) -> list[tuple[int, 
         d["number"] for d in by_num[root].get("dependsOn") or () if d["number"] not in by_num
     )
     order: list[tuple[int, int | None]] = [(root, next(unloaded, None))]
+    children: dict[int, list[int]] = {}
+    for n, change in by_num.items():
+        for d in change.get("dependsOn") or ():
+            children.setdefault(d["number"], []).append(n)
     done = {root}
     i = 0
     while i < len(order):
         parent = order[i][0]
         i += 1
-        for d in by_num[parent].get("neededBy") or ():
-            child = d["number"]
+        for child in sorted(children.get(parent, ())):
             if child in done or not is_open(child):
-                continue
-            if parent not in {p["number"] for p in by_num[child].get("dependsOn") or ()}:
                 continue
             order.append((child, parent))
             done.add(child)

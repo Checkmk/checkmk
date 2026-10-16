@@ -1509,6 +1509,16 @@ def test_rebase_chain_order_stops_at_landed_and_moved_off_changes():
     assert gm.rebase_chain_order(1, by) == []
 
 
+def test_rebase_chain_order_follows_a_child_left_on_an_older_parent_patchset():
+    # 160496 PS2 / 160497 on PS1 of it: Gerrit's neededBy of the parent is empty then
+    by = _stack((1, 2), (2, 3))
+    for change in by.values():
+        change["neededBy"] = None
+    by[3]["dependsOn"][0]["isCurrentPatchSet"] = False
+    for anchor in (1, 2, 3):
+        assert gm.rebase_chain_order(anchor, by) == [(1, None), (2, 1), (3, 2)]
+
+
 def test_rebase_chain_order_keeps_the_bottom_on_an_unloaded_parent():
     by = _stack((1, 2), (2, 3))
     by[1]["dependsOn"].append({"number": 99})
@@ -7855,7 +7865,7 @@ def test_rebase_asks_parent_or_branch_head(monkeypatch):
         await pilot.pause()
         scr = app.screen
         assert type(scr).__name__ == "PickScreen"
-        assert [v for _lbl, v in scr.options] == ["parent", "head"]
+        assert [v for _lbl, v in scr.options][:2] == ["parent", "head"]  # + "chain" in one
         assert ch["branch"] in scr.options[1][0]  # "Head of master (…)"
         await pilot.press("escape")  # cancel posts nothing
         await pilot.pause()

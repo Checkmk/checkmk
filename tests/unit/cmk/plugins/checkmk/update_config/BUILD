@@ -30,6 +30,7 @@ py_cmk_test(
         "//packages/cmk-mkp-tool",
         "//packages/cmk-plugin-apis:discover_plugins",
         "//packages/cmk-plugin-apis:update_config",
+        "//packages/cmk-plugins/cmk/plugins/lib",
         "//packages/cmk-ruleset-matcher",
         "//tests/unit:conftest",
         requirement("pytest-mock"),

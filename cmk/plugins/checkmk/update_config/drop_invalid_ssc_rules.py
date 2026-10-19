@@ -14,7 +14,6 @@ from cmk.gui.watolib.pending_changes import NoopPendingChangesStore, PendingChan
 from cmk.gui.watolib.rulesets import AllRulesets, RulesetCollection
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 
 
 def _is_valid_ssc_value(value: object) -> bool:
@@ -73,11 +72,9 @@ class DropInvalidSSCRules(UpdateAction):
             )
 
 
-update_action_registry.register(
-    DropInvalidSSCRules(
-        name="drop_invalid_ssc_rules",
-        title="Drop invalid rules of active checks and special agents",
-        sort_index=18,  # before rulesets
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_drop_invalid_ssc_rules = DropInvalidSSCRules(
+    name="drop_invalid_ssc_rules",
+    title="Drop invalid rules of active checks and special agents",
+    sort_index=18,  # before rulesets
+    expiry_version=ExpiryVersion.CMK_310,
 )

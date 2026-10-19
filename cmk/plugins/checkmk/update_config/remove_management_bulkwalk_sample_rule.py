@@ -14,7 +14,6 @@ from cmk.gui.watolib.hosts_and_folders import FolderTree, make_folder_tree
 from cmk.gui.watolib.pending_changes import NoopPendingChangesStore, PendingChanges
 from cmk.gui.watolib.rulesets import AllRulesets, RulesetCollection, UseHostFolder
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 
 RULESET_NAME = "management_bulkwalk_hosts"
 SAMPLE_RULE_ID = "59d84cde-ee3a-4f8d-8bec-fce35a2b0d15"
@@ -88,11 +87,9 @@ class RemoveManagementBulkwalkSampleRule(UpdateAction):
             )
 
 
-update_action_registry.register(
-    RemoveManagementBulkwalkSampleRule(
-        name="remove_management_bulkwalk_sample_rule",
-        title="Remove the unused sample rule for management boards",
-        sort_index=40,  # after ruleset migration
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_remove_management_bulkwalk_sample_rule = RemoveManagementBulkwalkSampleRule(
+    name="remove_management_bulkwalk_sample_rule",
+    title="Remove the unused sample rule for management boards",
+    sort_index=40,  # after ruleset migration
+    expiry_version=ExpiryVersion.CMK_310,
 )

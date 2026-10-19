@@ -12,7 +12,6 @@ from cmk.gui.watolib.global_settings import (
 )
 from cmk.gui.watolib.sample_config import USE_NEW_DESCRIPTIONS_FOR_SETTING
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 
 
 class UpdateUseNewServiceDescription(UpdateAction):
@@ -45,11 +44,9 @@ class UpdateUseNewServiceDescription(UpdateAction):
         save_global_settings_raw(updated_global_settings)
 
 
-update_action_registry.register(
-    UpdateUseNewServiceDescription(
-        name="use_new_service_description",
-        title="Use new service description",
-        sort_index=17,  # before rulesets and global settings
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_use_new_service_description = UpdateUseNewServiceDescription(
+    name="use_new_service_description",
+    title="Use new service description",
+    sort_index=17,  # before rulesets and global settings
+    expiry_version=ExpiryVersion.NEVER,
 )

@@ -18,7 +18,6 @@ from cmk.gui.watolib.sites import site_globals_editable, site_management_registr
 from cmk.livestatus_client import SiteConfigurations
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
 from cmk.update_config.lib import format_warning
-from cmk.update_config.registry import update_action_registry
 from cmk.utils import paths
 
 _GLOBAL_SETTING: Final = "snmp_backend_default"
@@ -113,11 +112,9 @@ class WarnUnavailableSNMPBackend(UpdateAction):
         )
 
 
-update_action_registry.register(
-    WarnUnavailableSNMPBackend(
-        name="warn_unavailable_snmp_backend",
-        title="Checking for an unavailable SNMP backend",
-        sort_index=100,  # pure read-only check, no ordering constraints
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_warn_unavailable_snmp_backend = WarnUnavailableSNMPBackend(
+    name="warn_unavailable_snmp_backend",
+    title="Checking for an unavailable SNMP backend",
+    sort_index=100,  # pure read-only check, no ordering constraints
+    expiry_version=ExpiryVersion.CMK_310,
 )

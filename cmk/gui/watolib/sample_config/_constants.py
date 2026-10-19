@@ -430,7 +430,7 @@ USE_NEW_DESCRIPTIONS_FOR_SETTING = {
         "hr_fs": True,
         "hr_mem": True,
         # TODO: can be removed when
-        #  cmk.update_config.plugins.actions.rulesets._force_old_http_service_description
+        #  cmk.update_config.rulesets._force_old_http_service_description
         #  can be removed
         "http": True,
         "huawei_switch_mem": True,

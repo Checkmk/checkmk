@@ -16,10 +16,10 @@ from cmk.gui.watolib.global_settings import (
     save_global_settings_raw,
 )
 from cmk.gui.watolib.sample_config import USE_NEW_DESCRIPTIONS_FOR_SETTING
-from cmk.update_config.internal import ExpiryVersion
-from cmk.update_config.plugins.actions.use_new_service_description import (
+from cmk.plugins.checkmk.update_config.use_new_service_description import (
     UpdateUseNewServiceDescription,
 )
+from cmk.update_config.internal import ExpiryVersion
 
 
 @contextmanager

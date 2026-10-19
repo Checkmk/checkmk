@@ -12,7 +12,6 @@ from cmk.gui.watolib.rulesets import AllRulesets, Rule, Ruleset
 from cmk.gui.watolib.sample_config import INVENTORY_PROCESS_DISCOVERY_RULES
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 
 PS_DISCOVERY_RULE_NAME = RuleGroup.DiscoveryParameters("inventory_processes_rules")
 _NEW_DEFAULT_RULE_IDS = frozenset(
@@ -152,11 +151,9 @@ def _some_shipped_rules_present(current_rules: Ruleset) -> bool:
     return False
 
 
-update_action_registry.register(
-    UpdatePSDiscovery(
-        name="rulesets_add_ps_discovery",
-        title="Process discovery for self monitoring",
-        sort_index=40,  # after ruleset migration
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_rulesets_add_ps_discovery = UpdatePSDiscovery(
+    name="rulesets_add_ps_discovery",
+    title="Process discovery for self monitoring",
+    sort_index=40,  # after ruleset migration
+    expiry_version=ExpiryVersion.NEVER,
 )

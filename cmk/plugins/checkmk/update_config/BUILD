@@ -6,6 +6,7 @@ py_library(
     imports = ["../../../.."],
     visibility = ["//visibility:public"],
     deps = [
+        "//cmk/base/config",
         "//cmk/config",
         "//cmk/gui:app",
         "//cmk/gui:config",

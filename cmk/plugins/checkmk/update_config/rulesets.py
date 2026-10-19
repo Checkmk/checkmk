@@ -17,7 +17,6 @@ from cmk.gui.watolib.pending_changes import (
     PendingChanges,
 )
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 from cmk.update_config.rulesets import load_and_transform, validate_rule_values
 
 
@@ -45,11 +44,9 @@ class UpdateRulesets(UpdateAction):
         all_rulesets.save(pprint_value=active_config.wato_pprint_config, debug=active_config.debug)
 
 
-update_action_registry.register(
-    UpdateRulesets(
-        name="rulesets",
-        title="Rulesets",
-        sort_index=30,
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_rulesets = UpdateRulesets(
+    name="rulesets",
+    title="Rulesets",
+    sort_index=30,
+    expiry_version=ExpiryVersion.NEVER,
 )

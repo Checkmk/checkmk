@@ -12,7 +12,6 @@ from cmk.gui.watolib.rulesets import AllRulesets, RulesetCollection
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
 from cmk.update_config.lib import format_warning
-from cmk.update_config.registry import update_action_registry
 
 _LEGACY_RULESET_NAME = RuleGroup.SpecialAgents("hivemanager_ng")
 
@@ -54,11 +53,9 @@ class WarnObsoleteHivemanagerNgRules(UpdateAction):
         )
 
 
-update_action_registry.register(
-    WarnObsoleteHivemanagerNgRules(
-        name="warn_obsolete_hivemanager_ng_rules",
-        title="Warn about obsolete Aerohive HiveManager NG special agent rules",
-        sort_index=19,  # after drop_invalid_ssc_rules (18), before rulesets (30)
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_warn_obsolete_hivemanager_ng_rules = WarnObsoleteHivemanagerNgRules(
+    name="warn_obsolete_hivemanager_ng_rules",
+    title="Warn about obsolete Aerohive HiveManager NG special agent rules",
+    sort_index=19,  # after drop_invalid_ssc_rules (18), before rulesets (30)
+    expiry_version=ExpiryVersion.CMK_310,
 )

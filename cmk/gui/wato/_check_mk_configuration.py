@@ -3091,7 +3091,7 @@ def use_new_descriptions_for_form_spec(context: GlobalSettingsContext) -> fs.Dic
             "hr_fs": use_new_service_name(Title("Used space in file systems via SNMP")),
             "hr_mem": use_new_service_name(Title("HR: Used memory via SNMP")),
             # TODO: can be removed when
-            #  cmk.update_config.plugins.actions.rulesets._force_old_http_service_description
+            #  cmk.update_config.rulesets._force_old_http_service_description
             #  can be removed
             "http": use_new_service_name(
                 Title(

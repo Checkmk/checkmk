@@ -19,12 +19,12 @@ from cmk.gui.watolib.rulesets import Rule, Ruleset, RulesetCollection
 from cmk.gui.watolib.rulespec_groups import RulespecGroupMonitoringConfigurationVarious
 from cmk.gui.watolib.rulespecs import HostRulespec
 from cmk.livestatus_client import NetworkSocketDetails, SiteConfiguration, SiteConfigurations
-from cmk.update_config.internal import ExpiryVersion
-from cmk.update_config.plugins.actions import warn_unavailable_snmp_backend as action_module
-from cmk.update_config.plugins.actions.warn_unavailable_snmp_backend import (
+from cmk.plugins.checkmk.update_config import warn_unavailable_snmp_backend as action_module
+from cmk.plugins.checkmk.update_config.warn_unavailable_snmp_backend import (
     warn_unavailable_snmp_backend,
     WarnUnavailableSNMPBackend,
 )
+from cmk.update_config.internal import ExpiryVersion
 from cmk.utils import paths
 
 LOGGER = logging.getLogger("test")

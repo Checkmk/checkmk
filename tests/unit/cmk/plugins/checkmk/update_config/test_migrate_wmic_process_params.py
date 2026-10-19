@@ -17,12 +17,12 @@ from cmk.gui.form_specs import get_visitor, RawDiskData, VisitorOptions
 from cmk.gui.rule_specs.legacy_converter import convert_to_legacy_rulespec
 from cmk.gui.watolib.hosts_and_folders import FolderTree
 from cmk.gui.watolib.rulesets import Rule, Ruleset, RulesetCollection
-from cmk.plugins.windows.agent_based.wmic_process import check_plugin_wmic_process
-from cmk.plugins.windows.rulesets.wmic_process import rule_spec_wmic_process
-from cmk.update_config.plugins.actions.migrate_wmic_process_params import (
+from cmk.plugins.checkmk.update_config.migrate_wmic_process_params import (
     migrate_rules,
     migrated_parameters,
 )
+from cmk.plugins.windows.agent_based.wmic_process import check_plugin_wmic_process
+from cmk.plugins.windows.rulesets.wmic_process import rule_spec_wmic_process
 
 _MIGRATED = {
     "name": "notepad.exe",

@@ -11,8 +11,7 @@ from cmk.gui.watolib.rulesets import Rule, Ruleset
 from cmk.gui.watolib.rulespec_groups import RulespecGroupMonitoringConfigurationVarious
 from cmk.gui.watolib.rulespecs import HostRulespec
 from cmk.gui.watolib.sample_config import INVENTORY_PROCESS_DISCOVERY_RULES
-from cmk.plugins.lib.ps import process_matches
-from cmk.update_config.plugins.actions.rulesets_add_ps_discovery import (
+from cmk.plugins.checkmk.update_config.rulesets_add_ps_discovery import (
     _NEW_DEFAULT_RULE_IDS,
     add_ps_discovery_rules,
     EVENT_CONSOLE_RULE_ID,
@@ -22,6 +21,7 @@ from cmk.update_config.plugins.actions.rulesets_add_ps_discovery import (
     PS_DISCOVERY_RULE_NAME,
     rule_present,
 )
+from cmk.plugins.lib.ps import process_matches
 
 _AI_CONTROL_PLANE_RULE_ID = "11683ac1-4306-47c2-bad5-d117c2fdd1d6"
 

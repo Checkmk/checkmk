@@ -26,7 +26,6 @@ from cmk.gui.watolib.rulesets import AllRulesets, RulesetCollection
 from cmk.gui.watolib.sites import site_globals_editable, site_management_registry
 from cmk.livestatus_client import SiteConfigurations
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 
 _GLOBAL_SETTING: Final = "snmp_backend_default"
 _RULESET_NAME: Final = "snmp_backend_hosts"
@@ -169,11 +168,9 @@ class MigrateSNMPBackendValues(UpdateAction):
         _migrate_rules(logger, active_config)
 
 
-update_action_registry.register(
-    MigrateSNMPBackendValues(
-        name="migrate_snmp_backend_values",
-        title="Migrating legacy SNMP backend values",
-        sort_index=16,  # before global settings (20) and rulesets (30)
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_migrate_snmp_backend_values = MigrateSNMPBackendValues(
+    name="migrate_snmp_backend_values",
+    title="Migrating legacy SNMP backend values",
+    sort_index=16,  # before global settings (20) and rulesets (30)
+    expiry_version=ExpiryVersion.CMK_310,
 )

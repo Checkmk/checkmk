@@ -13,11 +13,11 @@ from cmk.gui.watolib.hosts_and_folders import FolderTree
 from cmk.gui.watolib.rulesets import Rule, Ruleset, RulesetCollection
 from cmk.gui.watolib.rulespec_groups import RulespecGroupMonitoringConfigurationVarious
 from cmk.gui.watolib.rulespecs import HostRulespec
-from cmk.ruleset_matcher.definition import RuleGroup
-from cmk.ruleset_matcher.matcher import RulesetName
-from cmk.update_config.plugins.actions.warn_obsolete_hivemanager_ng import (
+from cmk.plugins.checkmk.update_config.warn_obsolete_hivemanager_ng import (
     warn_obsolete_hivemanager_ng_rules,
 )
+from cmk.ruleset_matcher.definition import RuleGroup
+from cmk.ruleset_matcher.matcher import RulesetName
 
 LOGGER = logging.getLogger("test")
 

@@ -23,7 +23,6 @@ from cmk.gui.watolib.rulesets import AllRulesets, RulesetCollection
 from cmk.plugins.windows.agent_based.wmic_process import Params
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 from cmk.utils.timeperiod import TIMESPECIFIC_DEFAULT_KEY
 
 _RULESET_NAME: Final = RuleGroup.StaticChecks("wmic_process")
@@ -150,11 +149,9 @@ class MigrateWmicProcessParams(UpdateAction):
         _migrate_rules(logger, active_config)
 
 
-update_action_registry.register(
-    MigrateWmicProcessParams(
-        name="migrate_wmic_process_params",
-        title="Migrating enforced wmic_process service parameters",
-        sort_index=21,  # before the rulesets action (30) validates the rule values
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_migrate_wmic_process_params = MigrateWmicProcessParams(
+    name="migrate_wmic_process_params",
+    title="Migrating enforced wmic_process service parameters",
+    sort_index=21,  # before the rulesets action (30) validates the rule values
+    expiry_version=ExpiryVersion.CMK_310,
 )

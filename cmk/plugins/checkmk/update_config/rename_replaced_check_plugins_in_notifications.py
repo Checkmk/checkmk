@@ -17,7 +17,6 @@ from cmk.gui.config import active_config
 from cmk.gui.userdb.store import load_users_uncached
 from cmk.gui.watolib.notifications import NotificationRuleConfigFile
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 from cmk.update_config.replaced_check_plugins import rename_matched_check_plugins
 
 
@@ -55,7 +54,7 @@ class RenameReplacedCheckPluginsInNotificationRules(UpdateAction):
         )
 
 
-update_action_registry.register(
+update_action_rename_replaced_check_plugins_in_notification_rules = (
     RenameReplacedCheckPluginsInNotificationRules(
         name="rename_replaced_check_plugins_in_notification_rules",
         title="Rename replaced check plug-ins in notification rules",

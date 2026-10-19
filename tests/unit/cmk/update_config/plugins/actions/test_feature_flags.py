@@ -14,11 +14,13 @@ from cmk.flags.config import CONFIG_FILENAME, flag_names, read
 from cmk.flags.descriptions import DeprecatedFeature, ExperimentalFeature
 from cmk.flags.gui import global_config
 from cmk.flags.gui.global_config import ConfigDomainFeatureFlags
+from cmk.plugins.checkmk.update_config.migrate_snmp_backend_values import (
+    update_action_migrate_snmp_backend_values,
+)
 from cmk.rulesets.v1 import Help, Title
 from cmk.update_config.plugins.actions import (  # noqa: F401
     feature_flags,
     global_settings,
-    migrate_snmp_backend_values,
 )
 from cmk.update_config.registry import update_action_registry
 
@@ -138,8 +140,8 @@ def test_moved_files_survive_the_actions_resaving_all_config_domains(tmp_path: P
     (tmp_path / "_pending_release_flag.json").write_text('{"exp_ai_assistant": false}')
     actions = sorted(
         (
-            update_action_registry[name]
-            for name in ("migrate_snmp_backend_values", "global_settings", "feature_flags")
+            update_action_migrate_snmp_backend_values,
+            *(update_action_registry[name] for name in ("global_settings", "feature_flags")),
         ),
         key=lambda action: action.sort_index,
     )

@@ -8,10 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from cmk.update_config.plugins.actions.livestatus_tcp_xinetd_migration import (
-    action,
+from cmk.plugins.checkmk.update_config.livestatus_tcp_xinetd_migration import (
+    update_action_clean_up_livestatus_xinetd_conf as action,
 )
-from cmk.update_config.plugins.lib.livestatus_tcp_xinetd_migration import _DEFAULT_XINETD_CONF
+from cmk.update_config.plugins.lib.livestatus_tcp_xinetd_migration import (
+    _DEFAULT_XINETD_CONF,
+)
 
 LOGGER = logging.getLogger("test")
 

@@ -3697,7 +3697,7 @@ def test_checking_config(
 _KNOWN_EXCEPTIONS = frozenset(
     [  # handled in ConfigCache.service_discovery_name()
         "cmk_inventory",
-        # handled in cmk.update_config.plugins.actions.rulesets._force_old_http_service_description
+        # handled in cmk.update_config.rulesets._force_old_http_service_description
         "http",
         # TODO investigate if bug, cmk.base.config._old_service_descriptions uses key "hyperv_vm",
         #  but cmk.gui.watolib.sample_config.USE_NEW_DESCRIPTIONS_FOR_SETTING uses "hyperv_vms"

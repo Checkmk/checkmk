@@ -257,6 +257,7 @@ allows = [
   # The update config actions (update_config) migrate the configuration of
   # all of Checkmk, and share the ruleset helpers with the engine.
   "@mkp_tool",
+  "cmk.plugins.windows",
   "cmk.update_config",
   "cmk.web.utils",
 ]

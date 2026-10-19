@@ -17,7 +17,7 @@ from cmk.gui.watolib.host_attributes import HostAttributes
 from cmk.gui.watolib.hosts_and_folders import Folder, FolderTree
 from cmk.gui.watolib.pending_changes import NoopPendingChangesStore, PendingChanges
 from cmk.gui.watolib.rulesets import Rule, Ruleset, RulesetCollection
-from cmk.update_config.plugins.actions.remove_management_bulkwalk_sample_rule import (
+from cmk.plugins.checkmk.update_config.remove_management_bulkwalk_sample_rule import (
     remove_management_bulkwalk_sample_rule,
     RULESET_NAME,
     SAMPLE_RULE_ID,

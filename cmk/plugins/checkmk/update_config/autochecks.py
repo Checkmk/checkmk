@@ -10,7 +10,6 @@ from cmk.gui.config import active_config
 from cmk.gui.watolib.hosts_and_folders import make_folder_tree
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
 from cmk.update_config.plugins.lib.autochecks import rewrite_yielding_errors
-from cmk.update_config.registry import update_action_registry
 
 
 class UpdateAutochecks(UpdateAction):
@@ -23,11 +22,9 @@ class UpdateAutochecks(UpdateAction):
             pass
 
 
-update_action_registry.register(
-    UpdateAutochecks(
-        name="autochecks",
-        title="Autochecks",
-        sort_index=40,
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_autochecks = UpdateAutochecks(
+    name="autochecks",
+    title="Autochecks",
+    sort_index=40,
+    expiry_version=ExpiryVersion.NEVER,
 )

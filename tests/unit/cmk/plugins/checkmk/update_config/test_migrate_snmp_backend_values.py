@@ -15,7 +15,7 @@ from cmk.gui.watolib.rulesets import Rule, Ruleset, RulesetCollection
 from cmk.gui.watolib.rulespec_groups import RulespecGroupMonitoringConfigurationVarious
 from cmk.gui.watolib.rulespecs import HostRulespec
 from cmk.livestatus_client import NetworkSocketDetails, SiteConfiguration, SiteConfigurations
-from cmk.update_config.plugins.actions.migrate_snmp_backend_values import (
+from cmk.plugins.checkmk.update_config.migrate_snmp_backend_values import (
     migrate_global_setting,
     migrate_rules,
     migrate_site_globals,

@@ -11,7 +11,6 @@ from cmk.gui.watolib.hosts_and_folders import FolderTree, make_folder_tree
 from cmk.gui.watolib.rulesets import AllRulesets, Rule, Ruleset, RulesetCollection
 from cmk.gui.watolib.sample_config import CMK_INV_RULES
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 
 CMK_INV_RULESET_NAME = "active_checks:cmk_inv"
 
@@ -50,11 +49,9 @@ def _rule_present(current_rules: Ruleset, rule_id: str) -> bool:
     return False
 
 
-update_action_registry.register(
-    UpdateInventoryRules(
-        name="rulesets_add_inventory_rules",
-        title="Inventory rules for shipped dashboards",
-        sort_index=40,  # after ruleset migration
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_rulesets_add_inventory_rules = UpdateInventoryRules(
+    name="rulesets_add_inventory_rules",
+    title="Inventory rules for shipped dashboards",
+    sort_index=40,  # after ruleset migration
+    expiry_version=ExpiryVersion.NEVER,
 )

@@ -13,7 +13,6 @@ from cmk.update_config.internal import ExpiryVersion, UpdateAction
 from cmk.update_config.plugins.lib.livestatus_tcp_xinetd_migration import (
     xinetd_has_local_modifications,
 )
-from cmk.update_config.registry import update_action_registry
 from cmk.utils.paths import omd_root
 
 
@@ -49,10 +48,9 @@ class CleanUpLivestatusXinetdConf(UpdateAction):
         (site_root / "etc/xinetd.d/mk-livestatus").unlink(missing_ok=True)
 
 
-action = CleanUpLivestatusXinetdConf(
+update_action_clean_up_livestatus_xinetd_conf = CleanUpLivestatusXinetdConf(
     name="clean_up_livestatus_xinetd_conf",
     title="Clean up old Livestatus xinetd Configuration",
     sort_index=1,
     expiry_version=ExpiryVersion.CMK_310,
 )
-update_action_registry.register(action)

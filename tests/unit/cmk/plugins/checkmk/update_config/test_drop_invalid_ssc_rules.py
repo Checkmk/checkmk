@@ -15,9 +15,9 @@ from cmk.gui.watolib.pending_changes import NoopPendingChangesStore, PendingChan
 from cmk.gui.watolib.rulesets import Rule, Ruleset, RulesetCollection
 from cmk.gui.watolib.rulespec_groups import RulespecGroupMonitoringConfigurationVarious
 from cmk.gui.watolib.rulespecs import HostRulespec
+from cmk.plugins.checkmk.update_config.drop_invalid_ssc_rules import drop_invalid_ssc_rules
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.ruleset_matcher.matcher import RulesetName
-from cmk.update_config.plugins.actions.drop_invalid_ssc_rules import drop_invalid_ssc_rules
 
 LOGGER = logging.getLogger("test")
 

@@ -8,7 +8,7 @@ import logging
 from cmk.gui.watolib.hosts_and_folders import FolderTree
 from cmk.gui.watolib.rulesets import Rule, Ruleset, RulesetCollection
 from cmk.gui.watolib.sample_config import CMK_INV_RULES
-from cmk.update_config.plugins.actions.rulesets_add_inventory_rules import (
+from cmk.plugins.checkmk.update_config.rulesets_add_inventory_rules import (
     add_cmk_inv_rules,
     CMK_INV_RULESET_NAME,
 )

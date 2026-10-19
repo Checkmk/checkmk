@@ -31,6 +31,8 @@ from cwz.credentials_dialog import CredentialsDialog
 from . import _netlog as request_log
 from ._absences import absence_mark
 from ._changes import (
+    ARCH_WATCH_ASK,
+    GOGOOTTER_ASK,
     OWNER_PREFETCH_DELAY,
     PATCHSET_LEVEL,
     QUIET_PS_KINDS,
@@ -83,6 +85,7 @@ from ._changes import (
     votes_text,
 )
 from ._config import (
+    ASK_PRESETS,
     AUTO_SNOOZE_COMMENT,
     AUTO_SNOOZE_PLUS2,
     AUTO_SNOOZE_VIEW,
@@ -170,6 +173,7 @@ from ._screens import (
     InputScreen,
     LoadingScreen,
     PickScreen,
+    PresetInputScreen,
     ReviewerAttentionScreen,
     ReviewerSuggester,
     SearchPromptScreen,
@@ -292,7 +296,7 @@ class GmineApp(App):
             Binding("p", "publish_drafts", "Publish ✎", show=False),
             Binding("s", "submit", "Submit"),
             Binding("t", "trigger_ci", "Trigger CI"),
-            Binding("f", "gogootter", "Ask gogootter to fix", show=False),
+            Binding("f", "gogootter", "Ask gogootter to fix / arch-watch to review", show=False),
             Binding("R", "rebase", "Rebase (parent / branch head)", show=False),
             Binding("w", "wip", "WIP toggle", show=False),
             Binding("y", "copy_menu", "Copy…"),
@@ -4343,42 +4347,73 @@ class GmineApp(App):
         self.refresh_changes(nums)
 
     def action_gogootter(self) -> None:
-        """Ask the gogootter otter workflow to address a change's open issues.
+        """Ask an otter workflow on the change(s) with a change message: first pick
+        which one, then type (or pick a preset of that workflow) the instructions.
 
-        gogootter only acts on the owner's own changes, so the others in a selection are
-        left out rather than sent a comment that triggers nothing. The optional text rides
-        along as extra instructions; an empty line asks it to fix everything open."""
+        `@gogootter` addresses your own change's open issues (no text = fix everything
+        open); `@arch-watch` reviews the architecture of any change — yours or one you
+        review — and leaves its findings as your drafts. gogootter only acts on the
+        owner's own changes, so the others in a selection are left out of its ask
+        rather than sent a comment that triggers nothing; with none of those left, the
+        picker is skipped and it goes straight to arch-watch."""
         nums = self._targets()
         if not nums:
             return
         me, bynum = self._my_username(), self._bynum()
         mine = [n for n in nums if bynum.get(n, {}).get("owner", {}).get("username") == me]
-        if not mine:
-            self.notify("gogootter only works on your own changes", severity="warning")
-            return
         free = [n for n in mine if n not in hands_off()]
         if not free:
-            self.notify(
-                f"{HANDS_OFF_MARK} hands off for automation — `L` lifts it", severity="warning"
-            )
+            self._ask_input("arch-watch", nums, len(nums))
             return
-        what = f"#{free[0]}" if len(free) == 1 else f"{len(free)} changes"
-        hint = "Optional instructions · Enter alone: every open comment and CI failure"
-        if skipped := len(nums) - len(mine):
-            hint += f" · {skipped} not yours, skipped"
-        if locked := len(mine) - len(free):
-            hint += f" · {locked} hands off ({HANDS_OFF_MARK}), skipped"
-        mine = free
+        what = f"#{nums[0]}" if len(nums) == 1 else f"{len(nums)} changes"
+        mine_txt = "" if len(free) == len(nums) else f" ({len(free)} of {len(nums)})"
         self.push_screen(
-            InputScreen(f"Ask gogootter to fix {what}:", hint=hint, allow_empty=True),
-            lambda text: self._ask_gogootter(mine, text) if text is not None else None,
+            PickScreen(
+                f"Ask an otter workflow on {what}:",
+                [
+                    (f"🦦 {GOGOOTTER_ASK} — fix your change{mine_txt}", "gogootter"),
+                    (f"🏛  {ARCH_WATCH_ASK} — architecture review, drafts for you", "arch-watch"),
+                ],
+            ),
+            lambda who: (
+                self._ask_input(who, free if who == "gogootter" else nums, len(nums))
+                if who
+                else None
+            ),
+        )
+
+    def _ask_input(self, who: str, nums: list[int], asked: int) -> None:
+        """The instructions for `who`, prefilled from nothing; its presets via Up/Down."""
+        what = f"#{nums[0]}" if len(nums) == 1 else f"{len(nums)} changes"
+        hint = "Up/Down: presets · "
+        hint += (
+            "Enter alone: every open comment and CI failure"
+            if who == "gogootter"
+            else "Enter alone: the whole commit"
+        )
+        if who == "gogootter" and (left := asked - len(nums)):
+            hint += f" · {left} not yours or hands off ({HANDS_OFF_MARK}), skipped"
+        elif who == "arch-watch" and asked == len(nums) and len(nums) == 1:
+            hint += " · gogootter only fixes your own changes"
+        ask = self._ask_gogootter if who == "gogootter" else self._ask_arch_watch
+        self.push_screen(
+            PresetInputScreen(
+                f"@{who} on {what} — instructions:", ASK_PRESETS.get(who, []), hint=hint
+            ),
+            lambda text: ask(nums, text) if text is not None else None,
         )
 
     @work
+    async def _ask_arch_watch(self, nums: list[int], text: str) -> None:
+        await self._post_ask(nums, f"{ARCH_WATCH_ASK} {text}".strip(), "arch-watch")
+
+    @work
     async def _ask_gogootter(self, nums: list[int], text: str) -> None:
+        await self._post_ask(nums, f"{GOGOOTTER_ASK} {text}".strip(), "gogootter")
+
+    async def _post_ask(self, nums: list[int], msg: str, who: str) -> None:
         # a change message, not a patchset comment: a comment thread would be one more
         # unresolved comment for gogootter itself to go and "address"
-        msg = f"@gogootter {text}".strip()
         if FAKE:
             self.notify(f"(fake) {msg!r} ×{len(nums)}")
             return
@@ -4390,7 +4425,7 @@ class GmineApp(App):
                 ok += 1
             except Exception as e:
                 self.notify(f"#{n}: {e}", severity="error")
-        self.notify(f"asked gogootter on {ok}/{len(nums)} change(s)")
+        self.notify(f"asked {who} on {ok}/{len(nums)} change(s)")
         self._clear_sel()
         self.refresh_changes(nums)
 

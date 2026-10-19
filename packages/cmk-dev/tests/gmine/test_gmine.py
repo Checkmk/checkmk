@@ -6384,6 +6384,7 @@ def _publisher(monkeypatch, fail=()):
     stub._render_detail = lambda: None
     stub._detail_threads = {}
     stub._auto_snooze_commented = lambda nums: stub.snoozed.extend(nums)
+    stub._post_ask = lambda *a: gm.GmineApp._post_ask(stub, *a)
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setattr(gm.NET.drafts, "invalidate", lambda: None)
     monkeypatch.setattr(gm.time, "sleep", lambda s: None)  # the has:draft index wait
@@ -10033,30 +10034,101 @@ def test_gogootter_posts_a_change_message_not_a_comment_thread(monkeypatch):
     assert [p.split("/")[1] for p, _ in bodies] == ["8", "9", "8"]
 
 
-def test_gogootter_only_targets_your_own_changes(monkeypatch):
+def test_arch_watch_ask_posts_its_own_change_message(monkeypatch):
+    stub = _publisher(monkeypatch)
+    bodies = []
+    _fake_gerrit(monkeypatch, post=_as_coro(lambda path, body: bodies.append(body)))
+    asyncio.run(gm.GmineApp._ask_arch_watch.__wrapped__(stub, [8], ""))
+    asyncio.run(gm.GmineApp._ask_arch_watch.__wrapped__(stub, [8], "only the new import"))
+    assert bodies == [{"message": "@arch-watch"}, {"message": "@arch-watch only the new import"}]
+
+
+def test_ask_presets_fill_the_input_with_up_and_down():
+    presets = ["rebase on parent tip and solve conflicts", "only the new imports"]
+
+    from textual.app import App
+    from textual.widgets import Input
+
+    class _Host(App):
+        def on_mount(self) -> None:
+            self.got = "unset"
+            self.push_screen(
+                gm.PresetInputScreen("ask", presets),
+                lambda v: setattr(self, "got", v),
+            )
+
+    async def main() -> None:
+        app = _Host()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            assert app.screen.styles.align == ("center", "middle")  # not top-left
+            inp = app.screen.query_one("#inp", Input)
+            assert inp.value == ""
+            await pilot.press("down")
+            assert inp.value == presets[0]
+            await pilot.press("down", "down")  # wraps around
+            assert inp.value == presets[0]
+            await pilot.press("up")
+            assert inp.value == presets[1]
+            await pilot.press("space", "x", "enter")  # adjusted before sending
+            await pilot.pause()
+        assert app.got == "only the new imports x"
+
+    asyncio.run(main())
+
+
+def _asker(targets, owners, hands_off=()):
+    """A stub app for action_gogootter: records screens, notes and posted asks."""
     stub = type("G", (), {})()
     stub.notes, stub.screens, stub.asked = [], [], []
-    stub._targets = lambda: [1, 2, 3]
+    stub._targets = lambda: targets
     stub._my_username = lambda: "me"
-    stub._bynum = lambda: {
-        1: {"owner": {"username": "me"}},
-        2: {"owner": {"username": "someone"}},
-        3: {"owner": {"username": "me"}},
-    }
+    stub._bynum = lambda: {n: {"owner": {"username": owners[n]}} for n in targets}
     stub.notify = lambda msg, **k: stub.notes.append(msg)
     stub.push_screen = lambda screen, callback: stub.screens.append((screen, callback))
-    stub._ask_gogootter = lambda nums, text: stub.asked.append((nums, text))
-    gm.GmineApp.action_gogootter(stub)
-    screen, callback = stub.screens[0]
-    assert "1 not yours" in screen.hint
-    callback("")  # Enter on an empty line: fix everything
-    callback(None)  # Escape: nothing
-    assert stub.asked == [([1, 3], "")]
+    stub._ask_gogootter = lambda nums, text: stub.asked.append(("gogootter", nums, text))
+    stub._ask_arch_watch = lambda nums, text: stub.asked.append(("arch-watch", nums, text))
+    stub._ask_input = lambda who, nums, asked: gm.GmineApp._ask_input(stub, who, nums, asked)
+    return stub
 
-    stub.screens.clear()
-    stub._targets = lambda: [2]
+
+def test_f_picks_the_workflow_first_and_gogootter_only_gets_your_changes(monkeypatch):
+    monkeypatch.setattr(gm, "ASK_PRESETS", {"gogootter": ["rebase on parent tip"]})
+    stub = _asker([1, 2, 3], {1: "me", 2: "someone", 3: "me"})
     gm.GmineApp.action_gogootter(stub)
-    assert stub.screens == [] and "only works on your own" in stub.notes[-1]
+    picker, pick = stub.screens[0]
+    assert isinstance(picker, gm.PickScreen)
+    assert [v for _, v in picker.options] == ["gogootter", "arch-watch"]  # gogootter first
+
+    pick("gogootter")
+    screen, send = stub.screens[1]
+    assert isinstance(screen, gm.PresetInputScreen)
+    assert screen.presets == ["rebase on parent tip"] and "1 not yours" in screen.hint
+    send("")  # Enter alone: fix everything
+    send(None)  # Escape: nothing
+    send("rebase on parent tip")
+
+    pick("arch-watch")  # reaches every target, theirs too; its own (empty) presets
+    screen, send = stub.screens[2]
+    assert screen.presets == []
+    send("focus on the API")
+    pick(None)  # Escape in the picker: nothing
+    assert stub.asked == [
+        ("gogootter", [1, 3], ""),
+        ("gogootter", [1, 3], "rebase on parent tip"),
+        ("arch-watch", [1, 2, 3], "focus on the API"),
+    ]
+
+
+def test_f_on_someone_elses_change_goes_straight_to_arch_watch(monkeypatch):
+    monkeypatch.setattr(gm, "ASK_PRESETS", {"arch-watch": ["only the new imports"]})
+    stub = _asker([2], {2: "someone"})
+    gm.GmineApp.action_gogootter(stub)
+    assert len(stub.screens) == 1  # no picker: gogootter could do nothing here
+    screen, send = stub.screens[0]
+    assert screen.presets == ["only the new imports"] and "@arch-watch" in screen.prompt
+    send("")
+    assert stub.asked == [("arch-watch", [2], "")]
 
 
 def test_a_row_patch_widens_a_cell_that_outgrew_its_column(monkeypatch):
@@ -10081,24 +10153,19 @@ def test_a_row_patch_widens_a_cell_that_outgrew_its_column(monkeypatch):
 
 def test_gogootter_leaves_hands_off_changes_out(monkeypatch):
     monkeypatch.setattr(gm, "TRIAGE", {"pinned": set(), "snoozed": {}, "hands_off": {3}})
-    stub = type("G", (), {})()
-    stub.notes, stub.screens, stub.asked = [], [], []
-    stub._targets = lambda: [1, 3]
-    stub._my_username = lambda: "me"
-    stub._bynum = lambda: {n: {"owner": {"username": "me"}} for n in (1, 3)}
-    stub.notify = lambda msg, **k: stub.notes.append(msg)
-    stub.push_screen = lambda screen, callback: stub.screens.append((screen, callback))
-    stub._ask_gogootter = lambda nums, text: stub.asked.append((nums, text))
+    stub = _asker([1, 3], {1: "me", 3: "me"})
     gm.GmineApp.action_gogootter(stub)
-    screen, callback = stub.screens[0]
-    assert "1 hands off" in screen.hint
-    callback("")
-    assert stub.asked == [([1], "")]
+    _, pick = stub.screens[0]
+    pick("gogootter")
+    screen, send = stub.screens[1]
+    assert "1 not yours or hands off" in screen.hint
+    send("")
+    assert stub.asked == [("gogootter", [1], "")]
 
     stub.screens.clear()
-    stub._targets = lambda: [3]
+    stub._targets = lambda: [3]  # hands off alone: no gogootter, arch-watch still offered
     gm.GmineApp.action_gogootter(stub)
-    assert stub.screens == [] and "hands off" in stub.notes[-1]
+    assert len(stub.screens) == 1 and "@arch-watch" in stub.screens[0][0].prompt
 
 
 def test_input_screen_can_return_an_empty_line(monkeypatch):

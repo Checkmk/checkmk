@@ -593,6 +593,9 @@ def gated_triggered(change: dict) -> bool:
 
 
 GOGOOTTER_ASK = "@gogootter"
+# the arch-watch otter workflow (~/otter-workflows/lib/arch_watch.py) reviews any open
+# master change on your own top-level comment carrying this
+ARCH_WATCH_ASK = "@arch-watch"
 # gogootter-mine's own rule (~/otter-workflows/lib/gogootter.py): it answers under the
 # owner's login with one of these, and drops an ask left unanswered for two hours
 GOGOOTTER_ANSWERS = ("gogootter has pushed", "gogootter looked at")

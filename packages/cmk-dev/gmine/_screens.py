@@ -21,7 +21,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen
-from textual.suggester import Suggester
+from textual.suggester import Suggester, SuggestFromList
 from textual.widgets import (
     Button,
     Footer,
@@ -1801,6 +1801,33 @@ class InputScreen(ModalScreen):
             return
         self._answered = True
         self.dismiss(result)
+
+
+class PresetInputScreen(InputScreen):
+    """An InputScreen whose presets fill the line with Up/Down, to be adjusted before
+    Enter, and complete as you type (Tab accepts). Enter on an empty line returns ""."""
+
+    # a screen's own type selector doesn't reach its subclass: InputScreen's
+    # `align: center middle` left this one in the top-left corner
+    CSS = InputScreen.CSS + "PresetInputScreen { align: center middle; }"
+
+    def __init__(self, prompt: str, presets: list[str], hint: str = "", value: str = "") -> None:
+        suggester = SuggestFromList(presets, case_sensitive=False) if presets else None
+        super().__init__(prompt, suggester, hint=hint, value=value, allow_empty=True)
+        self.presets = presets
+        self._preset = -1
+
+    def on_key(self, event: events.Key) -> None:
+        if event.key in ("up", "down") and self.presets:
+            step = 1 if event.key == "down" else -1
+            self._preset = (self._preset + step) % len(self.presets)
+            inp = self.query_one("#inp", Input)
+            inp.value = self.presets[self._preset]
+            inp.cursor_position = len(inp.value)
+            event.prevent_default()
+            event.stop()
+            return
+        super().on_key(event)
 
 
 class LoadingScreen(InGmine, ModalScreen):

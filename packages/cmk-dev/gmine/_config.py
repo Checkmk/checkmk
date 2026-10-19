@@ -363,6 +363,15 @@ age_red_days = 7
 # "test-gerrit" = "cv"
 # "test-system-gui-pro" = "e2e"
 
+# [f] asks an otter workflow on the change: first pick @gogootter (fixes your own
+# change: open comments, CI) or @arch-watch (architecture review of any change, also
+# one you review; its findings become your drafts), then type the instructions.
+# These presets, per workflow, fill that line with Up/Down (or complete as you type,
+# Tab accepts) so you can adjust them before Enter.
+# [ask_presets]
+# gogootter = ["rebase on parent tip and solve conflicts"]
+# "arch-watch" = ["only the new dependencies"]
+
 # ── Notifications / desktop ──────────────────────────────────────────────────
 # Which events fire a desktop notification (and bump the dock badge).
 # Values: any subset of ["ci-fail", "ci-recovered", "test-done", "comments", "review",
@@ -643,6 +652,9 @@ GATED_SUBMIT_COMMENT = f"gated-submit: {GATED_SUBMIT_KEYWORD}"
 # A broader "medium-gated" would match both jobs and, keyed by build number, pick the
 # numerically larger (unrelated) build across the two — so keep the "tests-" prefix.
 GATED_JOB_MATCH = str(CFG.get("gated_job_match", "tests-medium-gated"))
+ASK_PRESETS = {
+    str(who): [str(p) for p in presets] for who, presets in CFG.get("ask_presets", {}).items()
+}
 NOTIFY_ON = set(
     CFG.get(
         "notify_on",

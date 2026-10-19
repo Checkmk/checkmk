@@ -262,9 +262,22 @@ vote (posts the label as 0, which drops the approval) · `a` add reviewer/CC ·
 `O` suggest code owners · `D` remove reviewer/CC · `A` reviewer attention ·
 `Ctrl+a` take yourself out of the attention set on every row of the tab (after a
 confirm; one request per change that has you) · `t` trigger CI
-· `f` ask gogootter to fix (your own changes; optional instructions) · `s` submit ·
+· `f` ask an otter workflow (see below) · `s` submit ·
 `R` rebase · `w` WIP toggle · `x` abandon/restore · `m` edit commit message ·
 `M` move the Jira ticket · `C` comment ·
+
+`f` posts a change message that an otter workflow acts on. It first asks which:
+**🦦 @gogootter** (first, so Enter picks it) fixes your own change — open comments, CI
+failures; **🏛 @arch-watch** reviews the architecture of any open master change, also
+one you review, and leaves its findings as your drafts. Then it asks for the
+instructions that ride along after the name; Enter on an empty line sends the bare
+`@gogootter` (fix everything open) or `@arch-watch` (the whole commit). A gogootter ask
+skips the selected changes it can't act on (not yours, or hands off); when none is left,
+the picker is skipped and `f` goes straight to arch-watch. Presets per workflow, in the
+config's `[ask_presets]` table (`gogootter = […]`, `"arch-watch" = […]`), fill the line
+with Up/Down (or complete as you type, Tab accepts), so a stock instruction like
+"rebase on parent tip and solve conflicts" is one key away and still editable. One
+request per change.
 
 `R` asks what to rebase onto before it posts: **Parent tip** (first, so Enter picks
 it) keeps the chain and only picks up a newer parent patchset, or **Head of

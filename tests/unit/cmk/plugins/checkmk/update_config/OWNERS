@@ -2,6 +2,8 @@
 
 per-file test_pre_rulesets.py=file:/component_owners/ui_setup/OWNERS_DEFINITION
 per-file test_pre_rulesets.py=set noparent
+per-file test_feature_flags.py=file:/component_owners/feature_flags/OWNERS_DEFINITION
+per-file test_feature_flags.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

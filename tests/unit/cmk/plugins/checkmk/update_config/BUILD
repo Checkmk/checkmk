@@ -7,7 +7,10 @@ py_library(
     testonly = True,
     srcs = ["conftest.py"],
     visibility = [":__subpackages__"],
-    deps = ["//tests/testlib/unit"],
+    deps = [
+        "//tests/testlib/unit",
+        requirement("pytest"),
+    ],
 )
 
 py_cmk_test(
@@ -18,6 +21,9 @@ py_cmk_test(
     ),
     args = ["--random-order-bucket=global"],
     env = {"EDITION": "community"},
+    tags = [
+        "deballast-keep=//packages/cmk-maps:registration",  # FIXME: test exercises feature specific code
+    ],
     use_project_pytest_config = True,
     visibility = ["//visibility:private"],
     deps = [
@@ -26,13 +32,21 @@ py_cmk_test(
         "//cmk/gui/watolib",
         "//cmk/plugins/checkmk/update_config",
         "//cmk/update_config",
+        "//packages/cmk-backup:utils",
         "//packages/cmk-check-engine/cmk/checkengine/plugins",
+        "//packages/cmk-flags:descriptions",
+        "//packages/cmk-flags:gui",
+        "//packages/cmk-maps:registration",
         "//packages/cmk-mkp-tool",
         "//packages/cmk-plugin-apis:discover_plugins",
+        "//packages/cmk-plugin-apis:server_side_programs",
         "//packages/cmk-plugin-apis:update_config",
         "//packages/cmk-plugins/cmk/plugins/lib",
         "//packages/cmk-ruleset-matcher",
         "//tests/unit:conftest",
+        "//tests/unit/cmk/gui:helpers",
+        requirement("flask"),
+        requirement("pytest-asyncio"),
         requirement("pytest-mock"),
         requirement("pytest-random-order"),
     ],

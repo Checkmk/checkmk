@@ -108,7 +108,7 @@ def round_trip_disk_value(
     config_variable: ConfigVariable, context: GlobalSettingsContext, value: object
 ) -> object:
     """The load-and-save-again path of cmk-update-config, see
-    _transform_global_config_value in cmk.update_config.plugins.actions.global_settings."""
+    _transform_global_config_value in cmk.plugins.checkmk.update_config.global_settings."""
     return migrate_form_spec_disk_value(config_variable.value_model(context), value)
 
 

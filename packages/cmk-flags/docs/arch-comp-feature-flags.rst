@@ -11,7 +11,7 @@ Design
 
 The flags are persisted as JSON in ``$OMD_ROOT/etc/check_mk/feature_flags.json``.
 The file always holds every declared flag:
-a new site gets it from the sample config, and on every update the ``feature_flags`` update action (``cmk/update_config/plugins/actions/feature_flags.py``) adds newly declared flags with their defaults and drops undeclared ones.
+a new site gets it from the sample config, and on every update the ``feature_flags`` update action (``cmk/plugins/checkmk/update_config/feature_flags.py``) adds newly declared flags with their defaults and drops undeclared ones.
 Readers don't rely on that, as ``read()`` takes a missing key or a missing file as off.
 The update action does: the one exception is that an existing site keeps its deprecated features, so the update action stores the newly declared flag of a ``DeprecatedFeature`` as on.
 It tells the two cases apart by whether the site stores the flag already.

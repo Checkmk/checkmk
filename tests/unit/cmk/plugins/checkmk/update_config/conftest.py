@@ -3,6 +3,8 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import pytest
+
 from tests.testlib.unit.update_config_fixtures import (  # noqa: F401
     fixture_config,
     fixture_init_setup_git_repo,
@@ -17,3 +19,7 @@ from tests.testlib.unit.update_config_fixtures import (  # noqa: F401
     with_user,
     wsgi_app,
 )
+
+# The shared test bodies assert on behalf of the tests that call them and are imported
+# by the test modules of every edition, so they need the rewrite the test modules get.
+pytest.register_assert_rewrite("tests.unit.cmk.gui.helpers")

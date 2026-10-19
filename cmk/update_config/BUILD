@@ -1,5 +1,4 @@
 load("@aspect_rules_py//py:defs.bzl", "py_binary", "py_library")
-load("@cmk_requirements//:requirements.bzl", "requirement")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
 
 # Only for static analysis.
@@ -48,14 +47,12 @@ py_library(
         "//cmk/gui:page_toolkit",
         "//cmk/gui:request_globals",
         "//cmk/gui:session_context",
-        "//cmk/gui/dashboard",
         "//cmk/gui/form_specs",
         "//cmk/gui/job_scheduler",
         "//cmk/gui/pagetypes",
         "//cmk/gui/rule_specs:loader",
         "//cmk/gui/rule_specs:types",
         "//cmk/gui/search:index",
-        "//cmk/gui/userdb",
         "//cmk/gui/utils:middle",
         "//cmk/gui/visuals",
         "//cmk/gui/watolib",
@@ -66,8 +63,6 @@ py_library(
         "//cmk/utils:paths",
         "//cmk/utils:redis",
         "//cmk/validate_config",
-        "//packages/cmk-backup:gui",
-        "//packages/cmk-backup:utils",
         "//packages/cmk-ccc:exceptions",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:log",
@@ -81,21 +76,15 @@ py_library(
         "//packages/cmk-check-engine/cmk/checkengine/plugin_backend",
         "//packages/cmk-check-engine/cmk/checkengine/plugins",
         "//packages/cmk-ec",
-        "//packages/cmk-flags:descriptions",
-        "//packages/cmk-flags:gui",
-        "//packages/cmk-maps:migration",
         "//packages/cmk-mkp-tool",
         "//packages/cmk-plugin-apis:agent_based",
         "//packages/cmk-plugin-apis:discover_plugins",
-        "//packages/cmk-plugin-apis:password_store",
         "//packages/cmk-plugin-apis:rulesets",
-        "//packages/cmk-plugin-apis:server_side_programs",
         "//packages/cmk-plugin-apis:update_config",
         "//packages/cmk-schema-manager",
         "//packages/cmk-werks:core",
         "//packages/cmk-werks:flavor_cmk",
         "//packages/cmk-werks:site",
         "//packages/cmk-wsgi",
-        requirement("cryptography"),
     ],
 )

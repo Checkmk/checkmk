@@ -42,7 +42,7 @@ py_library(
     imports = ["../../../.."],
     visibility = [
         "//tests/unit/cmk/gui:__subpackages__",
-        "//tests/unit/cmk/update_config:__subpackages__",  # FIXME
+        "//tests/unit/cmk/plugins/checkmk/update_config:__subpackages__",  # FIXME
     ],
     deps = [
         "//cmk/config",

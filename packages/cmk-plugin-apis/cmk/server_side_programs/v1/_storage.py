@@ -9,7 +9,7 @@ from typing import Final, final, Protocol
 from urllib.parse import quote as urlquote
 
 _STORAGE_PATH_ENV: Final = "SERVER_SIDE_PROGRAM_STORAGE_PATH"
-# Keep in sync with cmk/update_config/plugins/actions/server_side_program_storage.py
+# Keep in sync with cmk/plugins/checkmk/update_config/server_side_program_storage.py
 _STORAGE_NAMESPACE: Final = "storage"
 _OBFUSCATED_NAMESPACE: Final = "obfuscated_storage"
 

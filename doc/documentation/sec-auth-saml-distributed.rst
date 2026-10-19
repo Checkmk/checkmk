@@ -423,7 +423,7 @@ Where to look in the code
    "``cmk/gui/nonfree/pro/saml2_auth/_connector.py``", "User creation and update during a SAML login."
    "``cmk/gui/ldap_integration/ldap_connector.py``", "User creation gate, takeover of SAML owned users."
    "``cmk/gui/watolib/activate_changes.py``", "User preservation during configuration pushes."
-   "``cmk/update_config/plugins/actions/``", "The two update actions."
+   "``cmk/plugins/checkmk/update_config/``", "The two update actions."
    "``tests/system/multisite/user_management/``", "End to end tests across a central site and two remote sites."
    "``tests/unit/cmk/gui/userdb/test_identity_unification.py``", "Ownership and connector order rules."
 

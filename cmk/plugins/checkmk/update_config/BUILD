@@ -1,4 +1,5 @@
 load("@aspect_rules_py//py:defs.bzl", "py_library")
+load("@cmk_requirements//:requirements.bzl", "requirement")
 
 py_library(
     name = "update_config",
@@ -13,13 +14,17 @@ py_library(
         "//cmk/gui:core_toolkit",
         "//cmk/gui:request_globals",
         "//cmk/gui:session_context",
+        "//cmk/gui/dashboard",
         "//cmk/gui/form_specs",
+        "//cmk/gui/userdb",
         "//cmk/gui/watolib",
         "//cmk/gui/watolib:groups_io",
         "//cmk/update_config",
         "//cmk/utils",
         "//cmk/utils:paths",
         "//cmk/utils:redis",
+        "//packages/cmk-backup:gui",
+        "//packages/cmk-backup:utils",
         "//packages/cmk-ccc:exceptions",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:regex",
@@ -27,13 +32,19 @@ py_library(
         "//packages/cmk-ccc:tty",
         "//packages/cmk-ccc:version",
         "//packages/cmk-check-engine/cmk/checkengine/plugins",
+        "//packages/cmk-flags:descriptions",
+        "//packages/cmk-flags:gui",
         "//packages/cmk-inventory:host_names",
         "//packages/cmk-inventory:transformation",
+        "//packages/cmk-maps:migration",
         "//packages/cmk-mkp-tool",
         "//packages/cmk-plugin-apis:discover_plugins",
         "//packages/cmk-plugin-apis:graphing",
+        "//packages/cmk-plugin-apis:password_store",
+        "//packages/cmk-plugin-apis:server_side_programs",
         "//packages/cmk-plugin-apis:update_config",
         "//packages/cmk-web/cmk/web/utils",
         "//packages/cmk-wsgi",
+        requirement("cryptography"),
     ],
 )

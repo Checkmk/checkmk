@@ -299,6 +299,7 @@ class GmineApp(App):
             Binding("c", "comment", "Comment"),
             Binding("C", "checkout", "Checkout cmds", show=False),
             Binding("exclamation_mark", "toggle_attention", "Attention±"),
+            Binding("ctrl+a", "clear_my_attention", "Attention off tab-wide"),
             Binding("A", "reviewer_attention", "Rev attention"),
             Binding("x", "abandon_restore", "Abandon/Restore"),
             Binding("P", "pin", "Pin/unpin", show=False),
@@ -2889,6 +2890,24 @@ class GmineApp(App):
         ex = self._unres.get(self._vid(), {})
         state = {n: bool(ex.get(n, {}).get("attention")) for n in nums}
         self._toggle_attention(nums, state)
+
+    def action_clear_my_attention(self) -> None:
+        """Take yourself out of the attention set on every row of this tab that has
+        you in it (snoozed rows only when the tab shows them). One request per such
+        change, the same as [!] on that selection; nothing to send when none has you."""
+        ex = self._unres.get(self._vid(), {})
+        nums = [
+            c["number"]
+            for c in self.active_table().changes
+            if ex.get(c["number"], {}).get("attention")
+        ]
+        if not nums:
+            self.notify("you're in no attention set in this tab")
+            return
+        self.push_screen(
+            ConfirmScreen(f"Remove yourself from the attention set of {len(nums)} change(s)?"),
+            lambda ok: self._toggle_attention(nums, dict.fromkeys(nums, True)) if ok else None,
+        )
 
     def action_reviewer_attention(self) -> None:
         nums = self._targets()

@@ -17,7 +17,8 @@ Keys (press ? or F1 in-app for the full, always-current list):
               R rebase (onto parent, branch head or whole chain) · w wip ·
               x abandon/restore · m edit commit msg · M move the Jira ticket · Space select ·
               Shift+Space select to here ·
-              U unselect all · ! attention · ctrl+r reload · ctrl+q quit
+              U unselect all · ! attention · ctrl+a attention off tab-wide ·
+              ctrl+r reload · ctrl+q quit
 Diff view: side-by-side default (b inline) · syntax highlighting · +/- patchsets ·
 P interdiff · comments pane (c new, r reply, m edit draft, t resolve, p publish,
 w withdraw, @mention Tab-completion) · v mark file reviewed · n/N hunk jump.

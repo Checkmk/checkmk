@@ -8074,6 +8074,36 @@ def test_wip_on_a_selection_flips_each_row_its_own_way(monkeypatch):
     run(body)
 
 
+def test_clear_my_attention_removes_me_from_every_attention_row_of_the_tab(monkeypatch):
+    # ctrl+a confirms, then removes me (never adds) on exactly the rows that have me
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        t.focus()
+        await pilot.pause()
+        a, b = t.changes[0]["number"], t.changes[1]["number"]
+        vid = app._vid()
+        app._unres[vid] = {a: {"attention": True}, b: {"attention": False}}
+        called = []
+        monkeypatch.setattr(
+            type(app),
+            "_toggle_attention",
+            lambda self, nums, state: called.append((list(nums), dict(state))),
+        )
+        await pilot.press("ctrl+a")
+        await pilot.pause()
+        assert isinstance(app.screen, gm.ConfirmScreen)
+        await pilot.press("y")
+        await pilot.pause()
+        assert called == [([a], {a: True})]
+        app._unres[vid] = {}
+        app.action_clear_my_attention()  # nobody has me -> no dialog, no request
+        await pilot.pause()
+        assert not isinstance(app.screen, gm.ConfirmScreen)
+        assert len(called) == 1
+
+    run(body)
+
+
 def test_bulk_wip_posts_both_endpoints_and_refreshes_once(monkeypatch):
     async def body(app, pilot):
         posts, marked, refreshed = [], [], []

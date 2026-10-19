@@ -259,7 +259,9 @@ the name. A narrow mark set here is padded with a space rather than left to spil
 
 **Actions** — `v` vote (arrow-navigable) · `o` Owner +1 · `Ctrl+o` remove the Owner
 vote (posts the label as 0, which drops the approval) · `a` add reviewer/CC ·
-`O` suggest code owners · `D` remove reviewer/CC · `A` reviewer attention · `t` trigger CI
+`O` suggest code owners · `D` remove reviewer/CC · `A` reviewer attention ·
+`Ctrl+a` take yourself out of the attention set on every row of the tab (after a
+confirm; one request per change that has you) · `t` trigger CI
 · `f` ask gogootter to fix (your own changes; optional instructions) · `s` submit ·
 `R` rebase · `w` WIP toggle · `x` abandon/restore · `m` edit commit message ·
 `M` move the Jira ticket · `C` comment ·

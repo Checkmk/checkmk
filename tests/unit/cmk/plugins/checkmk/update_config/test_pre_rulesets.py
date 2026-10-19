@@ -19,13 +19,13 @@ from cmk.gui.watolib.rulesets import (
     Ruleset,
     RulesetCollection,
 )
-from cmk.ruleset_matcher.conditions import HostOrServiceConditions
-from cmk.ruleset_matcher.definition import RuleGroup
-from cmk.update_config.internal import ConflictMode, ExpiryVersion
-from cmk.update_config.plugins.pre_actions.rulesets import (
+from cmk.plugins.checkmk.update_config.pre_rulesets import (
     PreUpdateRulesets,
     validate_rule_values_before_update,
 )
+from cmk.ruleset_matcher.conditions import HostOrServiceConditions
+from cmk.ruleset_matcher.definition import RuleGroup
+from cmk.update_config.internal import ConflictMode, ExpiryVersion
 
 pytestmark = pytest.mark.usefixtures("load_plugins")
 
@@ -103,7 +103,7 @@ def test_validate_host_condition(
         ),
     )
     mocker.patch(
-        "cmk.update_config.plugins.pre_actions.rulesets.AllRulesets.load_all_rulesets",
+        "cmk.plugins.checkmk.update_config.pre_rulesets.AllRulesets.load_all_rulesets",
         return_value=AllRulesets({ruleset_name: ruleset}, root_folder.tree),
     )
     if expected:
@@ -149,7 +149,7 @@ def test_legacy_wmic_process_parameters_survive_the_pre_action(
         ),
     )
     mocker.patch(
-        "cmk.update_config.plugins.pre_actions.rulesets.AllRulesets.load_all_rulesets",
+        "cmk.plugins.checkmk.update_config.pre_rulesets.AllRulesets.load_all_rulesets",
         return_value=AllRulesets({ruleset_name: ruleset}, root_folder.tree),
     )
 
@@ -187,7 +187,7 @@ def test_rules_referring_to_a_replaced_snmp_section_pass_the_pre_action(
         ),
     )
     mocker.patch(
-        "cmk.update_config.plugins.pre_actions.rulesets.AllRulesets.load_all_rulesets",
+        "cmk.plugins.checkmk.update_config.pre_rulesets.AllRulesets.load_all_rulesets",
         return_value=AllRulesets({ruleset_name: ruleset}, root_folder.tree),
     )
     # the section choices come from an automation call

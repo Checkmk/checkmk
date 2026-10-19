@@ -12,12 +12,12 @@ from cmk.checkengine.plugins import AgentBasedPlugins
 from cmk.discover_plugins import PluginConflict, PluginLocation
 from cmk.gui.exceptions import MKUserError
 from cmk.mkp_tool import Manifest, PackageID, PackageName, PackageVersion
-from cmk.update_config.internal import ConflictMode
-from cmk.update_config.plugins.pre_actions.agent_based_plugins import (
+from cmk.plugins.checkmk.update_config.pre_agent_based_plugins import (
     find_plugin_problems,
     PluginProblems,
     report_plugin_problems,
 )
+from cmk.update_config.internal import ConflictMode
 
 LOCAL_ROOT = Path("/omd/sites/heute/local")
 SHIPPED_MODULE = "cmk.plugins.network.agent_based.openvpn_clients"

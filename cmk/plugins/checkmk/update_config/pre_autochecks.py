@@ -18,11 +18,9 @@ from cmk.update_config.internal import (
     ExpiryVersion,
     PreUpdateAction,
 )
+from cmk.update_config.plugins.lib.autochecks import rewrite_yielding_errors
 from cmk.update_config.plugins.pre_actions.utils import AUTOCHECK_REWRITE_PREACTION_SORT_INDEX
-from cmk.update_config.registry import pre_update_action_registry
 from cmk.utils.log import VERBOSE
-
-from ..lib.autochecks import rewrite_yielding_errors
 
 
 def _continue_per_users_choice(conflict_mode: ConflictMode, msg: str) -> bool:
@@ -88,11 +86,9 @@ class PreUpdateAgentBasedPlugins(PreUpdateAction):
             raise MKUserError(None, "Failed to migrate autochecks")
 
 
-pre_update_action_registry.register(
-    PreUpdateAgentBasedPlugins(
-        name="autochecks",
-        title="Autochecks",
-        sort_index=AUTOCHECK_REWRITE_PREACTION_SORT_INDEX,
-        expiry_version=ExpiryVersion.NEVER,
-    )
+pre_update_action_autochecks = PreUpdateAgentBasedPlugins(
+    name="autochecks",
+    title="Autochecks",
+    sort_index=AUTOCHECK_REWRITE_PREACTION_SORT_INDEX,
+    expiry_version=ExpiryVersion.NEVER,
 )

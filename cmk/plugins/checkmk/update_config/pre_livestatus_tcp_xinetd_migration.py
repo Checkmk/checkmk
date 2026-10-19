@@ -18,7 +18,6 @@ from cmk.update_config.internal import (
 from cmk.update_config.plugins.lib.livestatus_tcp_xinetd_migration import (
     xinetd_has_local_modifications,
 )
-from cmk.update_config.registry import pre_update_action_registry
 from cmk.utils.paths import omd_root
 
 
@@ -65,10 +64,9 @@ class LivestatusXinetdMigrationWarning(PreUpdateAction):
                 raise MKUserError(None, "Failed to migrate livestatus xinetd.conf")
 
 
-action = LivestatusXinetdMigrationWarning(
+pre_update_action_livestatus_xinetd_migration = LivestatusXinetdMigrationWarning(
     name="livestatus_xinetd_migration",
     title="Migrate livestatus xinetd configuration",
     sort_index=1,
     expiry_version=ExpiryVersion.CMK_310,
 )
-pre_update_action_registry.register(action)

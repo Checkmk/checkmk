@@ -9,11 +9,13 @@ from pathlib import Path
 import pytest
 
 from cmk.gui.exceptions import MKUserError
-from cmk.update_config.internal import ConflictMode
-from cmk.update_config.plugins.pre_actions.service_descriptions import (
-    action,
+from cmk.plugins.checkmk.update_config.pre_service_descriptions import (
     find_outdated_entries,
 )
+from cmk.plugins.checkmk.update_config.pre_service_descriptions import (
+    pre_update_action_service_descriptions_plugin_names as action,
+)
+from cmk.update_config.internal import ConflictMode
 
 LOGGER = logging.getLogger("test")
 

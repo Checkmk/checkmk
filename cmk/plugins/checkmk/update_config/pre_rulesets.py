@@ -32,7 +32,6 @@ from cmk.update_config.internal import (
     PreUpdateAction,
     Resume,
 )
-from cmk.update_config.registry import pre_update_action_registry
 from cmk.update_config.rulesets import rename_replaced_plugins, RuleOutcome, SKIP_PREACTION
 from cmk.utils import paths
 from cmk.utils.log import VERBOSE
@@ -308,11 +307,9 @@ def _additional_info(
     )
 
 
-pre_update_action_registry.register(
-    PreUpdateRulesets(
-        name="rulesets",
-        title="Rulesets",
-        sort_index=10,
-        expiry_version=ExpiryVersion.NEVER,
-    )
+pre_update_action_rulesets = PreUpdateRulesets(
+    name="rulesets",
+    title="Rulesets",
+    sort_index=10,
+    expiry_version=ExpiryVersion.NEVER,
 )

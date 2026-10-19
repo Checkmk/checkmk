@@ -50,8 +50,6 @@ py_cmk_test(
         "//packages/cmk-flags:descriptions",
         "//packages/cmk-flags:gui",
         "//packages/cmk-maps:registration",
-        "//packages/cmk-mkp-tool",
-        "//packages/cmk-plugin-apis:discover_plugins",
         "//packages/cmk-plugin-apis:server_side_programs",
         "//packages/cmk-plugin-apis:update_config",
         "//packages/cmk-plugins/cmk/plugins/lib",

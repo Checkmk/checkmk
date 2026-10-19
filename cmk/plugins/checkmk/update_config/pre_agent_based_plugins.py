@@ -29,7 +29,6 @@ from cmk.update_config.plugins.pre_actions.utils import (
     make_path_config,
     PACKAGE_STORE,
 )
-from cmk.update_config.registry import pre_update_action_registry
 from cmk.utils.paths import local_agent_based_plugins_dir, local_root
 from cmk.web.utils.doc_references import werk_reference_url, WerkReference
 
@@ -243,11 +242,9 @@ def _log_error_message_obsolete_files(logger: Logger, paths: Sequence[Path]) -> 
     logger.error("See: %(url)s", {"url": werk_reference_url(WerkReference.DECOMMISSION_V1_API)})
 
 
-pre_update_action_registry.register(
-    PreUpdateAgentBasedPlugins(
-        name="agent_based_plugins",
-        title="Agent based plugins",
-        sort_index=AGENT_BASED_PLUGINS_PREACTION_SORT_INDEX,
-        expiry_version=ExpiryVersion.NEVER,
-    )
+pre_update_action_agent_based_plugins = PreUpdateAgentBasedPlugins(
+    name="agent_based_plugins",
+    title="Agent based plugins",
+    sort_index=AGENT_BASED_PLUGINS_PREACTION_SORT_INDEX,
+    expiry_version=ExpiryVersion.NEVER,
 )

@@ -39,6 +39,7 @@ py_library(
         "//cmk/plugins/checkmk/cli",
         "//cmk/plugins/checkmk/cli/handlers",
         "//cmk/plugins/checkmk/post_rename_site",
+        "//cmk/plugins/checkmk/update_config",
         "//cmk/plugins/diagnostics/automations",
         "//cmk/plugins/diagnostics/cli",
         "//cmk/plugins/diagnostics/cli/handlers",

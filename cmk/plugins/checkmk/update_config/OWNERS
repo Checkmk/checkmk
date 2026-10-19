@@ -1,7 +1,7 @@
 
 
-per-file rulesets.py=file:/component_owners/ui_setup/OWNERS_DEFINITION
-per-file rulesets.py=set noparent
+per-file pre_rulesets.py=file:/component_owners/ui_setup/OWNERS_DEFINITION
+per-file pre_rulesets.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

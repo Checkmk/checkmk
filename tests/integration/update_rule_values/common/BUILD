@@ -19,6 +19,7 @@ py_library(
     deps = [
         "//cmk/gui:config",
         "//cmk/gui/watolib",
+        "//cmk/plugins/checkmk/update_config",
         "//cmk/update_config",
         "//cmk/utils:redis",
         "//packages/cmk-ccc:site",

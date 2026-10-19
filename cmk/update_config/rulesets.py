@@ -106,7 +106,7 @@ SKIP_PREACTION: Final = SKIP_ACTION | {
     # * when replacing a ruleset, we have no check anymore subscribing to the old name
     # * in that case, the validation will always fail, so we skip it during update
     # * the rule validation with the replaced ruleset will happen after the replacing anyway again
-    # see cmk.update_config.plugins.pre_actions.rulesets.validate_rule_values_before_update
+    # see cmk.plugins.checkmk.update_config.pre_rulesets.validate_rule_values_before_update
     *{ruleset for ruleset in REPLACED_RULESETS if ruleset.startswith("static_checks:")},
     # Same situation, without a rename: the parameters are still a positional tuple until
     # the migrate_wmic_process_params action rewrites them, and that runs after this

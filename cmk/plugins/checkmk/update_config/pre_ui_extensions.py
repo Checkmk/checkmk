@@ -31,7 +31,6 @@ from cmk.update_config.plugins.pre_actions.utils import (
     make_path_config,
     PACKAGE_STORE,
 )
-from cmk.update_config.registry import pre_update_action_registry
 
 
 def _get_package_manifest(package_map: Mapping[Path, Manifest], rel_path: str) -> Manifest | None:
@@ -116,11 +115,9 @@ def _continue_on_incomp_local_file(conflict_mode: ConflictMode) -> Resume:
             )
 
 
-pre_update_action_registry.register(
-    PreUpdateUIExtensions(
-        name="ui_extensions",
-        title="UI extensions",
-        sort_index=GUI_PLUGINS_PREACTION_SORT_INDEX,
-        expiry_version=ExpiryVersion.NEVER,
-    )
+pre_update_action_ui_extensions = PreUpdateUIExtensions(
+    name="ui_extensions",
+    title="UI extensions",
+    sort_index=GUI_PLUGINS_PREACTION_SORT_INDEX,
+    expiry_version=ExpiryVersion.NEVER,
 )

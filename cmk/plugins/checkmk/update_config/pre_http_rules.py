@@ -21,7 +21,6 @@ from cmk.update_config.internal import (
     PreUpdateAction,
     Resume,
 )
-from cmk.update_config.registry import pre_update_action_registry
 from cmk.utils.redis import disable_redis
 
 
@@ -63,11 +62,9 @@ def _should_abort(conflict_mode: ConflictMode) -> Resume:
             )
 
 
-pre_update_action_registry.register(
-    CheckHTTPRules(
-        name="check_http_rules",
-        title="Check for deprecated check_http plug-in rules",
-        sort_index=50,
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+pre_update_action_check_http_rules = CheckHTTPRules(
+    name="check_http_rules",
+    title="Check for deprecated check_http plug-in rules",
+    sort_index=50,
+    expiry_version=ExpiryVersion.CMK_310,
 )

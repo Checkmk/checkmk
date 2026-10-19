@@ -11,7 +11,6 @@ from cmk.inventory.host_names import collect_all_host_names
 from cmk.inventory.transformation.tree_files import count_legacy_trees, TransformationResultsStore
 from cmk.update_config.internal import ConflictMode, ExpiryVersion, PreUpdateAction
 from cmk.update_config.lib import format_warning
-from cmk.update_config.registry import pre_update_action_registry
 from cmk.utils.paths import omd_root
 from cmk.utils.render import approx_age
 from cmk.web.utils.doc_references import werk_reference_url, WerkReference
@@ -105,15 +104,13 @@ class LegacyInventoryTrees(PreUpdateAction):
             )
 
 
-pre_update_action_registry.register(
-    LegacyInventoryTrees(
-        name="legacy_inventory_trees",
-        title="Check for HW/SW Inventory trees in the legacy file format",
-        sort_index=100,
-        expiry_version=ExpiryVersion.CMK_310,
-        count_legacy_trees=lambda: count_legacy_trees(
-            omd_root=omd_root, all_host_names=collect_all_host_names()
-        ),
-        load_transformation_results=TransformationResultsStore(omd_root).load_raw,
-    )
+pre_update_action_legacy_inventory_trees = LegacyInventoryTrees(
+    name="legacy_inventory_trees",
+    title="Check for HW/SW Inventory trees in the legacy file format",
+    sort_index=100,
+    expiry_version=ExpiryVersion.CMK_310,
+    count_legacy_trees=lambda: count_legacy_trees(
+        omd_root=omd_root, all_host_names=collect_all_host_names()
+    ),
+    load_transformation_results=TransformationResultsStore(omd_root).load_raw,
 )

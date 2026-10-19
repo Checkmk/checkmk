@@ -17,7 +17,6 @@ from cmk.update_config.internal import (
     ExpiryVersion,
     PreUpdateAction,
 )
-from cmk.update_config.registry import pre_update_action_registry
 from cmk.utils import paths
 from cmk.utils.check_utils import maincheckify
 
@@ -112,10 +111,9 @@ class CheckServiceDescriptionsPluginNames(PreUpdateAction):
             raise MKUserError(None, f"Outdated check plug-in names in {_VARNAME!r}")
 
 
-action = CheckServiceDescriptionsPluginNames(
+pre_update_action_service_descriptions_plugin_names = CheckServiceDescriptionsPluginNames(
     name="service_descriptions_plugin_names",
     title="Check for outdated plug-in names in 'service_descriptions'",
     sort_index=5,
     expiry_version=ExpiryVersion.CMK_310,
 )
-pre_update_action_registry.register(action)

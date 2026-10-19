@@ -7,8 +7,8 @@ import logging
 
 import pytest
 
+from cmk.plugins.checkmk.update_config.pre_legacy_inventory_trees import LegacyInventoryTrees
 from cmk.update_config.internal import ConflictMode, ExpiryVersion
-from cmk.update_config.plugins.pre_actions.legacy_inventory_trees import LegacyInventoryTrees
 
 _LEGACY_TREE_COUNT = 5
 

@@ -32,10 +32,10 @@ from cmk.gui.watolib.pending_changes import NoopPendingChangesStore, PendingChan
 from cmk.gui.watolib.rulesets import AllRulesets, Ruleset
 from cmk.gui.watolib.rulespecs import rulespec_registry
 from cmk.gui.watolib.sample_config import USE_NEW_DESCRIPTIONS_FOR_SETTING
+from cmk.plugins.checkmk.update_config.pre_rulesets import validate_rule_values_before_update
 from cmk.ruleset_matcher.matcher import RuleSpec
 from cmk.update_config.internal import UpdateAction
 from cmk.update_config.main import load_actions
-from cmk.update_config.plugins.pre_actions.rulesets import validate_rule_values_before_update
 from cmk.update_config.rulesets import (
     load_and_transform_with_outcomes,
     REPLACED_RULESETS,
@@ -316,7 +316,7 @@ def update_rules(config: Config, edition: Edition) -> Mapping[str, Outcome]:
 _UNCAUGHT: Final = (
     "cmk-update-config catches MKUserError, AssertionError, ValueError, TypeError and"
     " RegexFutureWarning per rule (_validation_problem in"
-    " cmk/update_config/plugins/pre_actions/rulesets.py) and aborts on anything else, so"
+    " cmk/plugins/checkmk/update_config/pre_rulesets.py) and aborts on anything else, so"
     " the real update aborts here as well: a product finding, not a gap"
 )
 

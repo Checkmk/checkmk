@@ -254,6 +254,11 @@ allows = [
   "cmk.ruleset_matcher",
   "cmk.server_side_calls_backend",
   "cmk.utils",
+  # The update config actions (update_config) migrate the configuration of
+  # all of Checkmk, and share the ruleset helpers with the engine.
+  "@mkp_tool",
+  "cmk.update_config",
+  "cmk.web.utils",
 ]
 
 [plugin_families.violations.rtc]
@@ -1841,7 +1846,6 @@ allows = []
 
 [components."cmk.update_config"]
 allows = [
-  "cmk.web.utils",
   "@ccc",
   "@livestatus_client",
   "@messaging",
@@ -1861,7 +1865,6 @@ allows = [
   "cmk.discover_plugins",
   "cmk.diskspace.config",
   "cmk.gui",
-  "cmk.inventory",
   "cmk.licensing",
   "cmk.flags.descriptions",
   "cmk.flags.gui",

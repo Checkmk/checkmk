@@ -9,10 +9,12 @@ from pathlib import Path
 import pytest
 
 from cmk.gui.exceptions import MKUserError
+from cmk.plugins.checkmk.update_config.pre_livestatus_tcp_xinetd_migration import (
+    pre_update_action_livestatus_xinetd_migration as action,
+)
 from cmk.update_config.internal import ConflictMode
-from cmk.update_config.plugins.lib.livestatus_tcp_xinetd_migration import _DEFAULT_XINETD_CONF
-from cmk.update_config.plugins.pre_actions.livestatus_tcp_xinetd_migration import (
-    action,
+from cmk.update_config.plugins.lib.livestatus_tcp_xinetd_migration import (
+    _DEFAULT_XINETD_CONF,
 )
 
 LOGGER = logging.getLogger("test")

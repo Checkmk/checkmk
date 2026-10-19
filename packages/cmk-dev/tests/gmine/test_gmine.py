@@ -10125,13 +10125,17 @@ def test_ask_presets_fill_the_input_with_up_and_down():
     asyncio.run(main())
 
 
-def _asker(targets, owners, hands_off=()):
-    """A stub app for action_gogootter: records screens, notes and posted asks."""
+def _asker(targets, owners, branches=None):
+    """A stub app for action_gogootter: records screens, notes and posted asks. Every
+    change is on master (arch-watch's branch) unless `branches` says otherwise."""
     stub = type("G", (), {})()
     stub.notes, stub.screens, stub.asked = [], [], []
     stub._targets = lambda: targets
     stub._my_username = lambda: "me"
-    stub._bynum = lambda: {n: {"owner": {"username": owners[n]}} for n in targets}
+    stub._bynum = lambda: {
+        n: {"owner": {"username": owners[n]}, "branch": (branches or {}).get(n, "master")}
+        for n in stub._targets()
+    }
     stub.notify = lambda msg, **k: stub.notes.append(msg)
     stub.push_screen = lambda screen, callback: stub.screens.append((screen, callback))
     stub._ask_gogootter = lambda nums, text: stub.asked.append(("gogootter", nums, text))
@@ -10177,6 +10181,32 @@ def test_f_on_someone_elses_change_goes_straight_to_arch_watch(monkeypatch):
     assert screen.presets == ["only the new imports"] and "@arch-watch" in screen.prompt
     send("")
     assert stub.asked == [("arch-watch", [2], "")]
+
+
+def test_f_offers_arch_watch_only_on_its_branch(monkeypatch):
+    # an @arch-watch on a 2.5.0 change would start nothing: arch-watch reviews master
+    stub = _asker([1, 2], {1: "me", 2: "me"}, branches={2: "2.5.0"})
+    gm.GmineApp.action_gogootter(stub)
+    picker, pick = stub.screens[0]
+    assert "(1 of 2)" in picker.options[1][0]
+    pick("arch-watch")
+    screen, send = stub.screens[1]
+    assert "1 not on master, skipped" in screen.hint
+    send("")
+    assert stub.asked == [("arch-watch", [1], "")]
+
+    stub.screens.clear()
+    stub._targets = lambda: [2]  # yours, off master: straight to gogootter
+    gm.GmineApp.action_gogootter(stub)
+    assert len(stub.screens) == 1 and "@gogootter" in stub.screens[0][0].prompt
+
+
+def test_f_on_a_hands_off_change_off_master_says_why_nothing_acts(monkeypatch):
+    monkeypatch.setattr(gm, "TRIAGE", {"pinned": set(), "snoozed": {}, "hands_off": {5}})
+    stub = _asker([5], {5: "me"}, branches={5: "2.5.0"})
+    gm.GmineApp.action_gogootter(stub)
+    assert stub.screens == [] and stub.asked == []
+    assert "`L` lifts it" in stub.notes[-1] and "only reviews master" in stub.notes[-1]
 
 
 def test_a_row_patch_widens_a_cell_that_outgrew_its_column(monkeypatch):

@@ -274,12 +274,14 @@ confirm; one request per change that has you) · `t` trigger CI
 
 `f` posts a change message that an otter workflow acts on. It first asks which:
 **🦦 @gogootter** (first, so Enter picks it) fixes your own change — open comments, CI
-failures; **📐 @arch-watch** reviews the architecture of any open master change, also
-one you review, and leaves its findings as your drafts. Then it asks for the
+failures; **📐 @arch-watch** reviews the architecture of any open change on
+`arch_watch_branch` (master), also one you review, and leaves its findings as your
+drafts. Then it asks for the
 instructions that ride along after the name; Enter on an empty line sends the bare
-`@gogootter` (fix everything open) or `@arch-watch` (the whole commit). A gogootter ask
-skips the selected changes it can't act on (not yours, or hands off); when none is left,
-the picker is skipped and `f` goes straight to arch-watch. Presets per workflow, in the
+`@gogootter` (fix everything open) or `@arch-watch` (the whole commit). Each ask skips the
+selected changes its workflow can't act on — gogootter the ones not yours or hands off,
+arch-watch the ones on another branch, where an ask would start nothing. With only one
+workflow left the picker is skipped; with none, `f` says why (`L` lifts hands-off). Presets per workflow, in the
 config's `[ask_presets]` table (`gogootter = […]`, `"arch-watch" = […]`), fill the line
 with Up/Down (or complete as you type, Tab accepts), so a stock instruction like
 "rebase on parent tip and solve conflicts" is one key away and still editable. One

@@ -327,6 +327,10 @@ age_red_days = 7
 # " gating "); e.g. use "tests-medium-gated", not the broader "medium-gated".
 # gated_job_match = "tests-medium-gated"
 
+# The branch the arch-watch otter workflow reviews (its TARGET_BRANCH): [f] offers
+# @arch-watch only for changes on it, since an ask elsewhere would start nothing.
+# arch_watch_branch = "master"
+
 # Mark reviewers who are out of office today with a leading 🌴, from an iCal feed of
 # time-off events (Personio: Settings → Calendar → iCal link, "absences"). One GET per
 # vacation_ttl covers everyone, so this costs nothing per change or per row.
@@ -364,12 +368,13 @@ age_red_days = 7
 # "test-system-gui-pro" = "e2e"
 
 # [f] asks an otter workflow on the change: first pick @gogootter (fixes your own
-# change: open comments, CI) or @arch-watch (architecture review of any change, also
-# one you review; its findings become your drafts), then type the instructions.
+# change: open comments, CI) or @arch-watch (architecture review of any change on
+# arch_watch_branch, also one you review; its findings become your drafts), then
+# type the instructions.
 # These presets, per workflow, fill that line with Up/Down (or complete as you type,
 # Tab accepts) so you can adjust them before Enter.
 # [ask_presets]
-# gogootter = ["rebase on parent tip and solve conflicts"]
+# gogootter = ["rebase onto the branch head and resolve the conflicts"]
 # "arch-watch" = ["only the new dependencies"]
 
 # ── Notifications / desktop ──────────────────────────────────────────────────
@@ -652,6 +657,7 @@ GATED_SUBMIT_COMMENT = f"gated-submit: {GATED_SUBMIT_KEYWORD}"
 # A broader "medium-gated" would match both jobs and, keyed by build number, pick the
 # numerically larger (unrelated) build across the two — so keep the "tests-" prefix.
 GATED_JOB_MATCH = str(CFG.get("gated_job_match", "tests-medium-gated"))
+ARCH_WATCH_BRANCH = str(CFG.get("arch_watch_branch", "master"))
 ASK_PRESETS = {
     str(who): [str(p) for p in presets] for who, presets in CFG.get("ask_presets", {}).items()
 }

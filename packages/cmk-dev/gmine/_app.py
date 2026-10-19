@@ -85,6 +85,7 @@ from ._changes import (
     votes_text,
 )
 from ._config import (
+    ARCH_WATCH_BRANCH,
     ASK_PRESETS,
     AUTO_SNOOZE_COMMENT,
     AUTO_SNOOZE_PLUS2,
@@ -4351,32 +4352,46 @@ class GmineApp(App):
         which one, then type (or pick a preset of that workflow) the instructions.
 
         `@gogootter` addresses your own change's open issues (no text = fix everything
-        open); `@arch-watch` reviews the architecture of any change — yours or one you
-        review — and leaves its findings as your drafts. gogootter only acts on the
-        owner's own changes, so the others in a selection are left out of its ask
-        rather than sent a comment that triggers nothing; with none of those left, the
-        picker is skipped and it goes straight to arch-watch."""
+        open); `@arch-watch` reviews the architecture of any change on its branch
+        (arch_watch_branch, master) — yours or one you review — and leaves its findings
+        as your drafts. Each ask goes only to the changes its workflow acts on — your
+        own ones not hands off for gogootter, the ones on that branch for arch-watch —
+        rather than as a comment that triggers nothing; with only one workflow left the
+        picker is skipped, with none `f` says why."""
         nums = self._targets()
         if not nums:
             return
         me, bynum = self._my_username(), self._bynum()
         mine = [n for n in nums if bynum.get(n, {}).get("owner", {}).get("username") == me]
         free = [n for n in mine if n not in hands_off()]
-        if not free:
-            self._ask_input("arch-watch", nums, len(nums))
+        arch = [n for n in nums if bynum.get(n, {}).get("branch") == ARCH_WATCH_BRANCH]
+        if not free and not arch:
+            self.notify(
+                "no otter workflow acts here: gogootter needs your own change, not hands "
+                f"off ({HANDS_OFF_MARK}, `L` lifts it); arch-watch only reviews "
+                f"{ARCH_WATCH_BRANCH}",
+                severity="warning",
+            )
+            return
+        if not free or not arch:
+            who = "gogootter" if free else "arch-watch"
+            self._ask_input(who, free or arch, len(nums))
             return
         what = f"#{nums[0]}" if len(nums) == 1 else f"{len(nums)} changes"
-        mine_txt = "" if len(free) == len(nums) else f" ({len(free)} of {len(nums)})"
+
+        def of(part: list[int]) -> str:
+            return "" if len(part) == len(nums) else f" ({len(part)} of {len(nums)})"
+
         self.push_screen(
             PickScreen(
                 f"Ask an otter workflow on {what}:",
                 [
-                    (f"🦦 {GOGOOTTER_ASK} — fix your change{mine_txt}", "gogootter"),
-                    (f"📐 {ARCH_WATCH_ASK} — architecture review, drafts for you", "arch-watch"),
+                    (f"🦦 {GOGOOTTER_ASK} — fix your change{of(free)}", "gogootter"),
+                    (f"📐 {ARCH_WATCH_ASK} — architecture review{of(arch)}", "arch-watch"),
                 ],
             ),
             lambda who: (
-                self._ask_input(who, free if who == "gogootter" else nums, len(nums))
+                self._ask_input(who, free if who == "gogootter" else arch, len(nums))
                 if who
                 else None
             ),
@@ -4389,12 +4404,14 @@ class GmineApp(App):
         hint += (
             "Enter alone: every open comment and CI failure"
             if who == "gogootter"
-            else "Enter alone: the whole commit"
+            else "Enter alone: the whole commit, findings become your drafts"
         )
-        if who == "gogootter" and (left := asked - len(nums)):
-            hint += f" · {left} not yours or hands off ({HANDS_OFF_MARK}), skipped"
-        elif who == "arch-watch" and asked == len(nums) and len(nums) == 1:
-            hint += " · gogootter only fixes your own changes"
+        if left := asked - len(nums):
+            hint += (
+                f" · {left} not yours or hands off ({HANDS_OFF_MARK}), skipped"
+                if who == "gogootter"
+                else f" · {left} not on {ARCH_WATCH_BRANCH}, skipped"
+            )
         ask = self._ask_gogootter if who == "gogootter" else self._ask_arch_watch
         self.push_screen(
             PresetInputScreen(

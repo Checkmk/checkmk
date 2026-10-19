@@ -12,7 +12,7 @@ from cmk.gui.watolib.hosts_and_folders import Folder, FolderTree
 from cmk.gui.watolib.rulesets import Rule, RuleConditions, RuleOptions, Ruleset
 from cmk.gui.watolib.rulespec_groups import RulespecGroupMonitoringConfigurationVarious
 from cmk.gui.watolib.rulespecs import Rulespec
-from cmk.update_config.plugins.lib.mk_oracle_migration import (
+from cmk.update_config.mk_oracle_migration import (
     disable_migrated_legacy_rules,
     migrate_ruleset,
     MIGRATION_NAMESPACE,

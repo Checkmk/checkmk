@@ -19,7 +19,7 @@ from cmk.gui.watolib.rulespecs import FormSpecDefinition, HostRulespec, Rulespec
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.ruleset_matcher.matcher import RulesetName
 from cmk.rulesets.v1 import form_specs
-from cmk.update_config.plugins.actions import rulesets as rulesets_updater
+from cmk.update_config import rulesets as rulesets_updater
 
 _FORM_SPEC_RULESET = RuleGroup.CheckgroupParameters("form_spec_only")
 

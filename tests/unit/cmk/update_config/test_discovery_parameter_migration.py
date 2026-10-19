@@ -16,7 +16,7 @@ from cmk.gui.watolib.rulespec_groups import RulespecGroupMonitoringConfiguration
 from cmk.gui.watolib.rulespecs import HostRulespec, Rulespec, rulespec_registry
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.ruleset_matcher.matcher import RuleSpec
-from cmk.update_config.plugins.lib import rulesets as rulesets_updater
+from cmk.update_config import rulesets as rulesets_updater
 
 
 @pytest.fixture(name="legacy_name")

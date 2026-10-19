@@ -14,7 +14,7 @@ _EXPECTED = {"counters": [{"section": ("name", "processor"), "counter": "238"}]}
 def _migrate_like_update_config(value: object) -> object:
     """Run the step cmk-update-config applies to every rule value.
 
-    See transform_rule_values in cmk/update_config/plugins/lib/rulesets.py.
+    See transform_rule_values in cmk/update_config/rulesets.py.
     """
     visitor = get_visitor(
         rule_spec_winperf.parameter_form(),

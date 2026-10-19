@@ -14,7 +14,7 @@ from cmk.gui.form_specs import get_visitor, RawDiskData, VisitorOptions
 from cmk.gui.watolib.hosts_and_folders import FolderTree
 from cmk.gui.watolib.rulesets import AllRulesets, Ruleset, RulesetCollection
 from cmk.ruleset_matcher.definition import RuleGroup
-from cmk.update_config.plugins.lib.replaced_check_plugins import ALL_REPLACED_CHECK_PLUGINS
+from cmk.update_config.replaced_check_plugins import ALL_REPLACED_CHECK_PLUGINS
 from cmk.utils import paths
 
 type ItemTransformer = Callable[[str | None], str | None]

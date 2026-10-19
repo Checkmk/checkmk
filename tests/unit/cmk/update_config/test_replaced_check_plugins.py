@@ -8,11 +8,11 @@ from cmk.plugins.ups.agent_based.ups_eaton_environment import (
     check_plugin_ups_eaton_environment,
     snmp_section_ups_eaton_environment,
 )
-from cmk.update_config.plugins.lib.replaced_check_plugins import (
+from cmk.update_config.replaced_check_plugins import (
     ALL_REPLACED_CHECK_PLUGINS,
     rename_matched_check_plugins,
 )
-from cmk.update_config.plugins.lib.rulesets import REPLACED_SNMP_SECTIONS
+from cmk.update_config.rulesets import REPLACED_SNMP_SECTIONS
 
 
 def test_misspelled_eaton_environment_services_are_taken_over_by_the_renamed_plugin() -> None:

@@ -12,7 +12,7 @@ A rule's value on disk is whatever the form of the release that wrote it
 produced: every cascading choice, every alternative, every optional key
 present and absent. The migrations in `cmk-update-config` (the form spec's
 `migrate`, the valuespec's `Migrate`, the ruleset tables in
-`cmk/update_config/plugins/lib/rulesets.py`) have to take each of those
+`cmk/update_config/rulesets.py`) have to take each of those
 shapes to the current definition. A shape they miss is a rule the user
 loses, usually silently (a value changed silently is another matter, see
 "What the in-process run does not cover").

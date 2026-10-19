@@ -32,12 +32,8 @@ from cmk.update_config.internal import (
     PreUpdateAction,
     Resume,
 )
-from cmk.update_config.plugins.lib.rulesets import (
-    rename_replaced_plugins,
-    RuleOutcome,
-    SKIP_PREACTION,
-)
 from cmk.update_config.registry import pre_update_action_registry
+from cmk.update_config.rulesets import rename_replaced_plugins, RuleOutcome, SKIP_PREACTION
 from cmk.utils import paths
 from cmk.utils.log import VERBOSE
 from cmk.utils.redis import disable_redis

@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from cmk.update_config.plugins.lib.mk_oracle_migration import convert, dump
+from cmk.update_config.mk_oracle_migration import convert, dump
 
 
 def _merge(rules: Sequence[Mapping[str, Any]]) -> dict[str, Any]:

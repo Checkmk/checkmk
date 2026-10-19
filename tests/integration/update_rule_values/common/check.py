@@ -35,14 +35,14 @@ from cmk.gui.watolib.sample_config import USE_NEW_DESCRIPTIONS_FOR_SETTING
 from cmk.ruleset_matcher.matcher import RuleSpec
 from cmk.update_config.internal import UpdateAction
 from cmk.update_config.main import load_actions
-from cmk.update_config.plugins.actions.rulesets import validate_transformed_rule_values
-from cmk.update_config.plugins.lib.rulesets import (
+from cmk.update_config.plugins.pre_actions.rulesets import validate_rule_values_before_update
+from cmk.update_config.rulesets import (
     load_and_transform_with_outcomes,
     REPLACED_RULESETS,
     RuleOutcome,
     RulesetProblem,
+    validate_transformed_rule_values,
 )
-from cmk.update_config.plugins.pre_actions.rulesets import validate_rule_values_before_update
 from cmk.utils.redis import disable_redis
 from tests.integration.update_rule_values.common.dataset import Drop, Merged, Versions
 from tests.integration.update_rule_values.common.gaps import ExpectedReport, Gap, TABLES, Tables
@@ -101,7 +101,7 @@ How to resolve this failure:
   tests/integration/update_rule_values/dataset/README.md for reading it).
 
 * The ruleset is unknown to the update or its rules vanished: tell cmk-update-config what
-  to do with the stored rules in cmk/update_config/plugins/lib/rulesets.py
+  to do with the stored rules in cmk/update_config/rulesets.py
   (REPLACED_RULESETS, REMOVED_RULESETS or DEPRECATED_RULESET_PATTERNS).
 
 * The base release's own definition rejects a value its form offers: that release's

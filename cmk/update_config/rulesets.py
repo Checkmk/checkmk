@@ -11,8 +11,12 @@ from dataclasses import dataclass
 from logging import Logger
 from typing import Final
 
+from cmk.ccc.exceptions import MKGeneralException
 from cmk.checkengine.plugins import CheckPluginName, SectionName
+from cmk.gui.crash_handler import create_gui_crash_report
+from cmk.gui.exceptions import MKUserError
 from cmk.gui.form_specs import get_visitor, RawDiskData, VisitorOptions
+from cmk.gui.valuespec import ValueSpec
 from cmk.gui.watolib.hosts_and_folders import Folder, FolderTree
 from cmk.gui.watolib.pending_changes import PendingChanges
 from cmk.gui.watolib.rulesets import (
@@ -23,12 +27,13 @@ from cmk.gui.watolib.rulesets import (
     Ruleset,
     RulesetCollection,
 )
-from cmk.gui.watolib.rulespecs import rulespec_registry
+from cmk.gui.watolib.rulespecs import FormSpecNotImplementedError, Rulespec, rulespec_registry
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.ruleset_matcher.matcher import RulesetName, TagCondition
 from cmk.ruleset_matcher.tags import TagGroupID
 from cmk.rulesets.v1.form_specs import FormSpec
-from cmk.update_config.plugins.lib.replaced_check_plugins import ALL_REPLACED_CHECK_PLUGINS
+from cmk.update_config.lib import format_warning
+from cmk.update_config.replaced_check_plugins import ALL_REPLACED_CHECK_PLUGINS
 from cmk.utils.log import VERBOSE
 
 # 3.0: metric backend -> data backend / telemetry metrics
@@ -101,7 +106,7 @@ SKIP_PREACTION: Final = SKIP_ACTION | {
     # * when replacing a ruleset, we have no check anymore subscribing to the old name
     # * in that case, the validation will always fail, so we skip it during update
     # * the rule validation with the replaced ruleset will happen after the replacing anyway again
-    # see cmk.update_config.plugins.actions.rulesets._validate_rule_values
+    # see cmk.update_config.plugins.pre_actions.rulesets.validate_rule_values_before_update
     *{ruleset for ruleset in REPLACED_RULESETS if ruleset.startswith("static_checks:")},
     # Same situation, without a rename: the parameters are still a positional tuple until
     # the migrate_wmic_process_params action rewrites them, and that runs after this
@@ -571,3 +576,117 @@ def transform_remove_null_host_tag_conditions_from_rulesets(
                     },
                 )
     return migrated_rulesets
+
+
+def validate_transformed_rule_values(all_rulesets: RulesetCollection) -> Iterator[RuleOutcome]:
+    """Validate every transformed rule value against the current definition
+
+    One outcome per rule. An MKUserError is a value the user can fix in the
+    GUI, any other exception a broken migration or ruleset implementation.
+    """
+    for ruleset in all_rulesets.get_rulesets().values():
+        if ruleset.name in SKIP_ACTION:
+            continue
+
+        # Note: the rule values in these rulesets are already transformed
+        # "thanks" to the load_and_transform call from above..
+        for folder, index, rule in ruleset.get_rules():
+            try:
+                _validate_rule_value(ruleset.rulespec, rule.value)
+            except Exception as exc:
+                yield RuleOutcome(ruleset, folder, index, rule, exc)
+            else:
+                yield RuleOutcome(ruleset, folder, index, rule, None)
+
+
+class UnparsableRuleValue(Exception):
+    pass
+
+
+def _validate_rule_value(rulespec: Rulespec, value: object) -> None:
+    try:
+        form_spec = rulespec.form_spec
+    except FormSpecNotImplementedError:
+        _validate_valuespec_value(rulespec.valuespec, value)
+    else:
+        _validate_form_spec_value(form_spec, RawDiskData(value))
+
+
+def _validate_form_spec_value[T](form_spec: FormSpec[T], value: RawDiskData) -> None:
+    visitor = get_visitor(form_spec, VisitorOptions(migrate_values=False, mask_values=True))
+    try:
+        visitor.to_disk(value)
+    except MKGeneralException as e:
+        raise UnparsableRuleValue(str(e)) from e
+    if validation_errors := visitor.validate(value):
+        raise MKUserError(None, f"Validation errors: {validation_errors}")
+
+
+def _validate_valuespec_value[T](valuespec: ValueSpec[T], value: T) -> None:
+    try:
+        valuespec.validate_datatype(value, "")
+    except MKUserError as e:
+        raise UnparsableRuleValue(str(e)) from e
+    valuespec.validate_value(value, "")
+
+
+def validate_rule_values(
+    logger: Logger,
+    all_rulesets: RulesetCollection,
+) -> None:
+    n_invalid, n_broken = 0, 0
+    for outcome in validate_transformed_rule_values(all_rulesets):
+        match outcome.problem:
+            case None:
+                continue
+            case MKUserError() as excpt:
+                n_invalid += 1
+                logger.warning(
+                    format_warning(
+                        f"WARNING: Invalid rule configuration detected ({_make_rule_reference(outcome.ruleset, outcome.folder, outcome.index, excpt)})"
+                    ),
+                )
+            case Exception() as excpt:
+                n_broken += 1
+                logger.warning(
+                    format_warning(
+                        f"WARNING: Exception in ruleset implementation detected ({_make_rule_reference(outcome.ruleset, outcome.folder, outcome.index, excpt)})"
+                    ),
+                    exc_info=excpt,
+                )
+                # the crash report is built from the exception being handled
+                try:
+                    raise excpt
+                except Exception:
+                    identity = create_gui_crash_report().ident_to_text()
+                logger.warning(
+                    "A crash report was generated with ID: %(crash_report_id)s",
+                    {"crash_report_id": identity},
+                )
+
+    if n_invalid:
+        logger.warning(
+            format_warning(
+                "Detected %(n_invalid)s issue(s) in configured rules.\n"
+                "To correct these issues, we recommend to open the affected rules in the GUI.\n"
+                "Upon attempting to save them, any problematic fields will be highlighted."
+            ),
+            {"n_invalid": n_invalid},
+        )
+    if n_broken:
+        logger.warning(
+            format_warning(
+                "Detected %(n_broken)s issue(s) in loaded rulesets. This is a problem with the "
+                "plug-in implementation. It needs to be addressed by the maintainers. Please "
+                "review the crashes in the crash reports page to help fix the issues. "
+                "Until all issues are resolved, we recommend disabling the affected rules."
+            ),
+            {"n_broken": n_broken},
+        )
+
+
+def _make_rule_reference(ruleset: Ruleset, folder: Folder, index: int, excpt: Exception) -> str:
+    return (
+        f"Ruleset: {ruleset.name}, Title: {ruleset.title()}, Folder: {folder.path()},\n"
+        f"Rule nr: {index}, Exception: {excpt}"
+    )

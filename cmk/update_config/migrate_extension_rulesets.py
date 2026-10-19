@@ -64,12 +64,10 @@ from cmk.rulesets.v1.rule_specs import (
     SNMP,
     SpecialAgent,
 )
-from cmk.update_config.plugins.actions.rulesets import (
-    validate_rule_values,
-)
-from cmk.update_config.plugins.lib.rulesets import (
+from cmk.update_config.rulesets import (
     transform_replaced_wato_rulesets,
     transform_wato_rulesets_params,
+    validate_rule_values,
 )
 from cmk.utils import paths
 from cmk.utils.redis import disable_redis

@@ -19,7 +19,7 @@ from cmk.gui.watolib.rulesets import Rule, RuleConditions, Ruleset, RulesetColle
 from cmk.gui.watolib.rulespec_groups import RulespecGroupMonitoringConfigurationVarious
 from cmk.gui.watolib.rulespecs import Rulespec
 from cmk.gui.watolib.utils import wato_root_dir
-from cmk.update_config.plugins.lib import rulesets as rulesets_updater
+from cmk.update_config import rulesets as rulesets_updater
 
 
 @pytest.fixture(name="rulespec_with_migration")

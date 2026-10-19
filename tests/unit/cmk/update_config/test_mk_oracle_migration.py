@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from cmk.update_config.plugins.lib.mk_oracle_migration import convert, dump
+from cmk.update_config.mk_oracle_migration import convert, dump
 
 
 def test_empty_body_says_nothing_about_deployment() -> None:

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from cmk.ccc.version import Edition
-from cmk.update_config.plugins.lib.rulesets import DEPRECATED_RULESET_PATTERNS, REMOVED_RULESETS
+from cmk.update_config.rulesets import DEPRECATED_RULESET_PATTERNS, REMOVED_RULESETS
 from tests.testlib.common.version import CMKVersion
 
 _ALL_EDITIONS: Final = frozenset(edition.long for edition in Edition)

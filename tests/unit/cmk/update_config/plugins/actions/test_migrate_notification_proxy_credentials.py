@@ -28,8 +28,8 @@ from cmk.update_config.plugins.actions.migrate_notification_proxy_credentials im
     ProxyCredentialsMigration,
     save_new_passwords,
 )
-from cmk.update_config.plugins.lib.rulesets import transform_wato_rulesets_params
 from cmk.update_config.registry import update_action_registry
+from cmk.update_config.rulesets import transform_wato_rulesets_params
 from cmk.utils import password_store
 from cmk.utils.http_proxy_config import http_proxy_config_from_user_setting
 from cmk.utils.password_store import PasswordConfig

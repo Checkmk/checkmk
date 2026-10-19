@@ -4372,7 +4372,7 @@ class GmineApp(App):
                 f"Ask an otter workflow on {what}:",
                 [
                     (f"🦦 {GOGOOTTER_ASK} — fix your change{mine_txt}", "gogootter"),
-                    (f"🏛  {ARCH_WATCH_ASK} — architecture review, drafts for you", "arch-watch"),
+                    (f"📐 {ARCH_WATCH_ASK} — architecture review, drafts for you", "arch-watch"),
                 ],
             ),
             lambda who: (

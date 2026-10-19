@@ -72,7 +72,7 @@ review but don't own; `E` pulls those off-view members in) or **snoozed** (`Z` r
 and the chain is drawn whole again)),
 a **State** chip, **CI** status per job, **votes**
 (CR / Owner / MCV / Verified), **patchset count**, **age**, **💬 unresolved / 💭 mine /
-✓ resolved / ✎ drafts / 🦦 gogootter asked**, **reviewers** (CC'd dimmed), and a 📌/💤/!/👤 marker column.
+✓ resolved / ✎ drafts / 🦦 gogootter asked / 📐 arch-watch asked**, **reviewers** (CC'd dimmed), and a 📌/💤/!/👤 marker column.
 
 The subject carries a few prefixes read from the commit message: **🔧** the change adds
 a werk, **🎫** it names a Jira ticket, **💥** it has a `Crash-Group-ID:` trailer (it fixes
@@ -95,6 +95,12 @@ comments to drive `↩`, and classifies the threads in the same pass. Until that
 probe answers — and for views that don't run it — everything counts as `💬`, exactly as
 before; the bulk `unresolved_comment_count` stays authoritative, so a stale probe can
 shift the split but never the total.
+
+**📐** — your own `@arch-watch` (`f`) sits on the current patchset and its review is
+not done yet. arch-watch answers nothing on the change (its findings are your drafts,
+plus a Slack DM), so gmine reads its ledger `~/.cache/otter/arch-watch/ledger.json`
+(locally, no request) to see which asks it took and which reviews are still open.
+Dimmed when an ask nobody took is older than arch-watch's one-day window.
 
 **🦦** — your own `@gogootter` (`f`) sits on the current patchset and gogootter has not
 answered it yet ("gogootter has pushed / looked at"): the otter workflow still owes the
@@ -268,7 +274,7 @@ confirm; one request per change that has you) · `t` trigger CI
 
 `f` posts a change message that an otter workflow acts on. It first asks which:
 **🦦 @gogootter** (first, so Enter picks it) fixes your own change — open comments, CI
-failures; **🏛 @arch-watch** reviews the architecture of any open master change, also
+failures; **📐 @arch-watch** reviews the architecture of any open master change, also
 one you review, and leaves its findings as your drafts. Then it asks for the
 instructions that ride along after the name; Enter on an empty line sends the bare
 `@gogootter` (fix everything open) or `@arch-watch` (the whole commit). A gogootter ask

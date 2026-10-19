@@ -91,6 +91,7 @@ for _name in (
     "WATCH_FILE",
     "EVENTS_FILE",
     "DND_FILE",
+    "ARCH_WATCH_LEDGER",
 ):
     setattr(gm, _name, os.path.join(_TMP, os.path.basename(getattr(gm, _name))))
 gm.TRIAGE = {"pinned": set(), "snoozed": {}}
@@ -6564,7 +6565,7 @@ def test_row_splits_own_unresolved_comments():
     def comm(ex):
         return tbl._row(ch, {7: ex})[8].plain
 
-    assert comm({"unres": 3}) == "💬3 " + "    " + "   " + " " + "  "  # unprobed: all theirs
+    assert comm({"unres": 3}) == "💬3 " + "    " + "   " + " " + "  " + "  "  # unprobed: theirs
     assert comm({"unres": 3, "unres_mine": 3}).startswith("    💭3 ")  # all mine: no 💬
     assert comm({"unres": 3, "unres_mine": 1}).startswith("💬2 💭1 ")  # mixed
     # a stale probe can never inflate the total past the authoritative bulk count
@@ -6603,7 +6604,54 @@ def test_gogootter_ask_on_the_current_patchset():
     tbl = gm.ChangeTable("mine")
     row = {**ch(ask), "number": 7, "lastUpdated": 0, "project": "p", "branch": "m", "subject": "s"}
     row["comments"][0]["timestamp"] = 0  # undated (sample data): never stale
-    assert tbl._row(row, {})[8].plain.endswith("🦦")
+    assert tbl._row(row, {})[8].plain.rstrip().endswith("🦦")
+
+
+def test_arch_watch_ask_lasts_until_its_review_is_done():
+    def ch(*comments):
+        return {
+            "number": 7,
+            "owner": {"username": "someone"},
+            "currentPatchSet": {"number": 3},
+            "comments": [
+                {"reviewer": {"username": who}, "message": msg, "timestamp": ts}
+                for who, msg, ts in comments
+            ],
+        }
+
+    now = 1_000_000.0
+    ask = ("me", "Patch Set 3:\n\n@arch-watch only the imports", now - 60)
+    assert gm.arch_watch_ask(ch(ask), "me", {}, now) == "pending"  # not taken yet
+    # someone else's ask, an older patchset's, or no username: nothing
+    assert gm.arch_watch_ask(ch(("you", "Patch Set 3:\n\n@arch-watch", now)), "me", {}) is None
+    assert gm.arch_watch_ask(ch(("me", "Patch Set 2:\n\n@arch-watch", now)), "me", {}) is None
+    assert gm.arch_watch_ask(ch(ask), None, {}, now) is None
+    # taken and still open -> pending; taken and done -> gone
+    taken = {"asks": {"7": now - 60}, "requests": {"7": {}}}
+    assert gm.arch_watch_ask(ch(ask), "me", taken, now) == "pending"
+    assert gm.arch_watch_ask(ch(ask), "me", {"asks": {"7": now - 60}}, now) is None
+    # a newer ask after the done one re-arms it; an untaken one goes stale after a day
+    again = ("me", "Patch Set 3:\n\n@arch-watch again", now - 10)
+    assert gm.arch_watch_ask(ch(ask, again), "me", {"asks": {"7": now - 60}}, now) == "pending"
+    old = ("me", "Patch Set 3:\n\n@arch-watch", now - 2 * 86400)
+    assert gm.arch_watch_ask(ch(old), "me", {}, now) == "stale"
+    # a ledger entry in a format we don't know counts as not taken
+    for odd in ({"asks": {"7": {"at": now}}}, {"asks": ["7"]}, {"requests": ["7"]}):
+        assert gm.arch_watch_ask(ch(ask), "me", odd, now) == "pending"
+
+
+def test_arch_watch_ledger_is_read_from_disk_and_missing_means_empty(monkeypatch, tmp_path):
+    path = tmp_path / "ledger.json"
+    monkeypatch.setattr(gm, "ARCH_WATCH_LEDGER", str(path))
+    monkeypatch.setattr(gm, "_ARCH_WATCH_SEEN", {"at": 0.0, "mtime": None, "ledger": {}})
+    assert gm.arch_watch_ledger() == {}
+    path.write_text('{"asks": {"7": 1.0}}')
+    gm._ARCH_WATCH_SEEN["at"] = 0.0  # past the few-seconds re-check window
+    assert gm.arch_watch_ledger() == {"asks": {"7": 1.0}}
+    path.write_text('["not", "a", "ledger"]')
+    os.utime(path, (2.0, 2.0))
+    gm._ARCH_WATCH_SEEN["at"] = 0.0
+    assert gm.arch_watch_ledger() == {}
 
 
 def test_a_change_on_an_outdated_parent_shows_rebase_whatever_its_state():

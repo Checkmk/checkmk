@@ -25,6 +25,8 @@ from textual.widget import Widget
 from textual.widgets import DataTable, Static
 
 from ._changes import (
+    arch_watch_ask,
+    arch_watch_ledger,
     backports_in,
     branch_locked,
     chain_blocks,
@@ -310,13 +312,16 @@ class ChangeTable(InGmine, DataTable):
         # stale probe can never inflate the total.
         mine = min(ex.get("unres_mine", 0), u)
         theirs = u - mine
-        comm = Text()  # fixed slots: 💬theirs 💭mine ✓resolved ✎draft 🦦gogootter
+        comm = Text()  # fixed slots: 💬theirs 💭mine ✓resolved ✎draft 🦦gogootter 📐arch
         comm.append(f"💬{theirs:<2}" if theirs else "    ", style="yellow")
         comm.append(f"💭{mine:<2}" if mine else "    ", style="dim cyan")
         comm.append(f"✓{res:<2}" if res else "   ", style="green")
         comm.append("✎" if ex.get("drafts") else " ", style="bold magenta")
         ask = gogootter_ask(ch)  # an @gogootter on the current patchset, not yet answered
         comm.append("🦦" if ask else "  ", style="dim" if ask == "stale" else "")
+        # your @arch-watch on the current patchset, its review not done yet
+        arch = arch_watch_ask(ch, self._me(), arch_watch_ledger())
+        comm.append("📐" if arch else "  ", style="dim" if arch == "stale" else "")
         gstate = effective_gate(ch)  # own or chain-head's gated run state
         if ch.get("status") == "ABANDONED":
             scell = Text(" abandoned ", style=f"black on {CHIP_WIP[alt]}")

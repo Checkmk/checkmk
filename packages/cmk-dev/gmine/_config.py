@@ -781,6 +781,9 @@ LAYOUT_FILE = os.path.expanduser("~/.cache/gmine/layout.json")  # pane widths yo
 WATCH_FILE = os.path.expanduser("~/.cache/gmine/watches.json")  # armed event watches
 EVENTS_FILE = os.path.expanduser("~/.cache/gmine/events.jsonl")  # what fired (the n log)
 DND_FILE = os.path.expanduser("~/.cache/gmine/dnd.json")  # do-not-notify until
+# arch-watch's own ledger (read only): which of your @arch-watch asks it took and which
+# reviews are still open — it answers nothing on the change, so this is how 📐 ends
+ARCH_WATCH_LEDGER = os.path.expanduser("~/.cache/otter/arch-watch/ledger.json")
 NET_LOG = os.path.expanduser("~/.cache/gmine/net.log")  # every Gerrit request (opt-in)
 # Both logs are append-only and rotate at one previous generation (.1) — bounded disk,
 # and the last few hours are always still there when you go looking.

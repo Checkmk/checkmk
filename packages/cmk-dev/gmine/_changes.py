@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import json
 import re
 import time
 import unicodedata
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import aiohttp
@@ -21,6 +23,7 @@ from cwz.gerrit_utils.remote import ssh_query
 
 from ._absences import UMLAUT, absence_mark
 from ._config import (
+    ARCH_WATCH_LEDGER,
     BACKPORT_VOTE_LABELS,
     CI_BOT,
     FAKE,
@@ -594,8 +597,11 @@ def gated_triggered(change: dict) -> bool:
 
 GOGOOTTER_ASK = "@gogootter"
 # the arch-watch otter workflow (~/otter-workflows/lib/arch_watch.py) reviews any open
-# master change on your own top-level comment carrying this
+# master change on your own top-level comment carrying this, and ignores asks older
+# than a day
 ARCH_WATCH_ASK = "@arch-watch"
+ARCH_WATCH_WINDOW = 24 * 3600
+_ARCH_WATCH_SEEN: dict = {"at": 0.0, "mtime": None, "ledger": {}}
 # gogootter-mine's own rule (~/otter-workflows/lib/gogootter.py): it answers under the
 # owner's login with one of these, and drops an ask left unanswered for two hours
 GOGOOTTER_ANSWERS = ("gogootter has pushed", "gogootter looked at")
@@ -624,6 +630,60 @@ def gogootter_ask(change: dict, now: float | None = None) -> str | None:
         return None
     # no timestamp (sample data): nothing to age it by
     if max(asks) and (now or time.time()) - max(asks) > GOGOOTTER_WINDOW:
+        return "stale"
+    return "pending"
+
+
+def arch_watch_ledger() -> dict:
+    """arch-watch's ledger, re-read when it changed (a stat every few seconds at most,
+    so a table rebuild can ask once per row); {} where arch-watch isn't installed."""
+    seen = _ARCH_WATCH_SEEN
+    now = time.time()
+    if now - seen["at"] < 5:
+        return seen["ledger"]
+    seen["at"] = now
+    try:
+        path = Path(ARCH_WATCH_LEDGER)
+        mtime = path.stat().st_mtime
+        if mtime != seen["mtime"]:
+            ledger = json.loads(path.read_text())
+            seen["ledger"], seen["mtime"] = ledger if isinstance(ledger, dict) else {}, mtime
+    except (OSError, ValueError):
+        seen["ledger"], seen["mtime"] = {}, None
+    return seen["ledger"]
+
+
+def arch_watch_ask(
+    change: dict, me: str | None, ledger: dict, now: float | None = None
+) -> str | None:
+    """`"pending"` while your latest `@arch-watch` on the current patchset waits for
+    arch-watch (not taken yet, or taken and its review still open), `"stale"` once an
+    untaken ask is older than arch-watch's window, else None. Unlike gogootter it posts
+    no answer on the change: its ledger says what it took (`asks`: change → the ask's
+    time) and what is still open (`requests`)."""
+    if not me:
+        return None
+    cur = cur_ps(change)
+    asks = [
+        float(c.get("timestamp", 0))
+        for c in change.get("comments", [])
+        if c.get("reviewer", {}).get("username") == me
+        and ARCH_WATCH_ASK in c.get("message", "").lower()
+        and (mp := re.match(r"Patch Set (\d+):", c.get("message", "")))
+        and int(mp.group(1)) == cur
+    ]
+    if not asks:
+        return None
+    num = str(change.get("number"))
+    taken, requests = ledger.get("asks"), ledger.get("requests")
+    try:
+        taken_at = float(taken.get(num, -1)) if isinstance(taken, dict) else -1.0
+    except (TypeError, ValueError):  # an entry in a format we don't know: not taken
+        taken_at = -1.0
+    if taken_at >= max(asks):
+        return "pending" if isinstance(requests, dict) and num in requests else None
+    # no timestamp (sample data): nothing to age it by
+    if max(asks) and (now or time.time()) - max(asks) > ARCH_WATCH_WINDOW:
         return "stale"
     return "pending"
 

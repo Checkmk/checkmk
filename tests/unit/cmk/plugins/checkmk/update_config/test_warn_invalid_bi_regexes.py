@@ -7,7 +7,7 @@ import logging
 
 import pytest
 
-from cmk.update_config.plugins.actions.warn_invalid_bi_regexes import (
+from cmk.plugins.checkmk.update_config.warn_invalid_bi_regexes import (
     invalid_bi_regexes,
     InvalidBIRegex,
     warn_invalid_bi_regexes,

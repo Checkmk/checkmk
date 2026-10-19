@@ -14,7 +14,7 @@ from cmk.update_config.plugins.lib.selfbootstrap_conf_d_files import (
     ExtendOnlyFile,
     resave_extend_only_files,
 )
-from tests.unit.cmk.update_config.plugins.actions.selfbootstrap_conf_d_helpers import (
+from tests.unit.cmk.plugins.checkmk.update_config.selfbootstrap_conf_d_helpers import (
     make_wato_dir,
 )
 

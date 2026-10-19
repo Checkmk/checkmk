@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from cmk.update_config.plugins.actions.graph_user_files_cleanup import (
+from cmk.plugins.checkmk.update_config.graph_user_files_cleanup import (
     RemoveOrphanedGraphUserFiles,
 )
 

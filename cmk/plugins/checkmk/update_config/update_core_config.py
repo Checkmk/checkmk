@@ -9,7 +9,6 @@ from typing import override
 
 from cmk.ccc.site import get_omd_config
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 from cmk.utils.paths import omd_root
 
 
@@ -23,11 +22,9 @@ class UpdateCoreConfig(UpdateAction):
         subprocess.check_call(["cmk", "-U"], shell=False)
 
 
-update_action_registry.register(
-    UpdateCoreConfig(
-        name="update_core_config",
-        title="Update core config",
-        sort_index=999,  # Run at the end
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_update_core_config = UpdateCoreConfig(
+    name="update_core_config",
+    title="Update core config",
+    sort_index=999,  # Run at the end
+    expiry_version=ExpiryVersion.NEVER,
 )

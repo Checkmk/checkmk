@@ -17,7 +17,7 @@ def test_load_actions_reports_and_skips_broken_modules(
     with caplog.at_level(logging.ERROR):
         actions = main.load_actions(test_edition, logging.getLogger(), debug=False)
 
-    assert actions.update
+    assert "update_config_test_healthy" in {a.name for a in actions.update}
     assert sorted(r.getMessage() for r in caplog.records) == [
         "Error in update action plug-in: cmk.plugins.update_config_test_broken.update_config.one: one",
         "Error in update action plug-in: cmk.plugins.update_config_test_broken.update_config.two: two",

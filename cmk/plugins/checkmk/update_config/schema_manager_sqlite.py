@@ -9,7 +9,6 @@ from typing import override
 
 from cmk.schema_manager.backend.sqlite import ensure_sqlite_up_to_date
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 
 
 class MigrateSqliteSchemas(UpdateAction):
@@ -18,11 +17,9 @@ class MigrateSqliteSchemas(UpdateAction):
         ensure_sqlite_up_to_date(logger)
 
 
-update_action_registry.register(
-    MigrateSqliteSchemas(
-        name="schema_manager_sqlite",
-        title="Apply pending SQLite schema-manager revisions",
-        sort_index=5,
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_schema_manager_sqlite = MigrateSqliteSchemas(
+    name="schema_manager_sqlite",
+    title="Apply pending SQLite schema-manager revisions",
+    sort_index=5,
+    expiry_version=ExpiryVersion.NEVER,
 )

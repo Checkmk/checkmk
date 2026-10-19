@@ -257,12 +257,17 @@ allows = [
   # The update config actions (update_config) migrate the configuration of
   # all of Checkmk, and share the ruleset helpers with the engine.
   "@mkp_tool",
+  "@werks",
+  "cmk.agent_based.prediction_backend",
   "cmk.backup",
+  "cmk.crash",
   "cmk.flags.descriptions",
   "cmk.flags.gui",
   "cmk.maps.migration",
   "cmk.plugins.windows",
+  "cmk.schema_manager",
   "cmk.update_config",
+  "cmk.validate_config",
   "cmk.web.utils",
 ]
 
@@ -1858,12 +1863,10 @@ allows = [
   "@plugin_apis",
   "@trace",
   "@werks",
-  "cmk.agent_based.prediction_backend",
   "cmk.base",
   "cmk.checkengine",
   "cmk.config",
   "cmk.checkengine.fetchers",
-  "cmk.crash",
   "cmk.dcd.gui",
   "cmk.dcd.protocols",
   "cmk.discover_plugins",
@@ -1877,10 +1880,7 @@ allows = [
   "cmk.plugins",
   "cmk.robotmk",
   "cmk.ruleset_matcher",
-  "cmk.schema_manager",
   "cmk.utils",
-  "cmk.validate_config",
-  "cmk.werks.site",
 ]
 
 [components."cmk.validate_config"]

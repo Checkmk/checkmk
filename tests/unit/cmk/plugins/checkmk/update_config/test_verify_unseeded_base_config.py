@@ -14,10 +14,10 @@ import pytest
 import cmk.utils.paths
 from cmk.ccc import store
 from cmk.config.paths import BaseConfigurationMKFiles
-from cmk.update_config.internal import ExpiryVersion
-from cmk.update_config.plugins.actions.verify_unseeded_base_config import (
+from cmk.plugins.checkmk.update_config.verify_unseeded_base_config import (
     VerifyUnseededBaseConfig,
 )
+from cmk.update_config.internal import ExpiryVersion
 
 _ACTION = VerifyUnseededBaseConfig(
     name="verify_unseeded_base_config",

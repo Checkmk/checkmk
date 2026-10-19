@@ -8,7 +8,6 @@ from typing import override
 
 from cmk.gui import job_scheduler
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 
 
 class ResetDeprecationsScheduling(UpdateAction):
@@ -20,11 +19,9 @@ class ResetDeprecationsScheduling(UpdateAction):
         job_scheduler.reset_scheduling("execute_deprecation_tests_and_notify_users")
 
 
-update_action_registry.register(
-    ResetDeprecationsScheduling(
-        name="reset_deprecations_scheduling",
-        title="Reset deprecations scheduling",
-        sort_index=200,
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_reset_deprecations_scheduling = ResetDeprecationsScheduling(
+    name="reset_deprecations_scheduling",
+    title="Reset deprecations scheduling",
+    sort_index=200,
+    expiry_version=ExpiryVersion.NEVER,
 )

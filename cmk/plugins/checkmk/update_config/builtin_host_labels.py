@@ -10,7 +10,6 @@ import cmk.utils.paths
 from cmk.ccc.site import omd_site
 from cmk.ruleset_matcher.labels import BuiltinLabelsKey, update_builtin_host_labels
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 
 
 class CreateBuiltinHostLabelsFile(UpdateAction):
@@ -29,11 +28,9 @@ class CreateBuiltinHostLabelsFile(UpdateAction):
         )
 
 
-update_action_registry.register(
-    CreateBuiltinHostLabelsFile(
-        name="create_builtin_host_labels_file",
-        title="Create builtin host labels file",
-        sort_index=101,  # no ordering constraints
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_create_builtin_host_labels_file = CreateBuiltinHostLabelsFile(
+    name="create_builtin_host_labels_file",
+    title="Create builtin host labels file",
+    sort_index=101,  # no ordering constraints
+    expiry_version=ExpiryVersion.CMK_310,
 )

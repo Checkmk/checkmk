@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import override
 
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 from cmk.werks.flavor.cmk.models import WerkV3
 from cmk.werks.site import load as load_werks
 from cmk.werks.site.acknowledgement import load_acknowledgements, write_unacknowledged_werks
@@ -82,11 +81,9 @@ class UnacknowledgedWerks(UpdateAction):
         )
 
 
-update_action_registry.register(
-    UnacknowledgedWerks(
-        name="store_unacknowledged_werks",
-        title="Storing unacknowledged werks",
-        sort_index=41,
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_store_unacknowledged_werks = UnacknowledgedWerks(
+    name="store_unacknowledged_werks",
+    title="Storing unacknowledged werks",
+    sort_index=41,
+    expiry_version=ExpiryVersion.NEVER,
 )

@@ -6,10 +6,10 @@
 import logging
 
 import cmk.utils.paths
-from cmk.update_config.internal import ExpiryVersion
-from cmk.update_config.plugins.actions.selfbootstrap_agent_signature_keys import (
+from cmk.plugins.checkmk.update_config.selfbootstrap_agent_signature_keys import (
     SelfbootstrapAgentSignatureKeys,
 )
+from cmk.update_config.internal import ExpiryVersion
 from cmk.utils.keypair_store import KeypairStore
 
 _ACTION = SelfbootstrapAgentSignatureKeys(

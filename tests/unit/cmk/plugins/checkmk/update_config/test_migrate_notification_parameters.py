@@ -18,10 +18,10 @@ from cmk.gui.watolib.notification_parameter import (
     NotificationParameterRegistry,
 )
 from cmk.gui.watolib.notifications import NotificationParameterConfigFile
-from cmk.update_config.plugins.actions.migrate_notification_parameters import (
+from cmk.plugins.checkmk.update_config.migrate_notification_parameters import (
     migrate_notification_parameters,
+    update_action_migrate_notification_parameters,
 )
-from cmk.update_config.registry import update_action_registry
 from cmk.utils import password_store
 
 _GENERAL = {"description": "Parameter", "comment": "", "docu_url": ""}
@@ -51,7 +51,7 @@ def _stored_value(method: str, key: str) -> object:
 def test_the_update_stores_an_explicit_webhook_url_as_password() -> None:
     _save("slack", _parameter(webhook_url=("webhook_url", _WEBHOOK_URL)))
 
-    update_action_registry["migrate_notification_parameters"](getLogger(), debug=True)
+    update_action_migrate_notification_parameters(getLogger(), debug=True)
 
     match _stored_value("slack", "webhook_url"):
         case ("cmk_postprocessed", "explicit_password", (_, url)):
@@ -64,7 +64,7 @@ def test_the_update_stores_an_explicit_webhook_url_as_password() -> None:
 def test_the_update_stores_a_webhook_url_from_the_password_store_as_password() -> None:
     _save("msteams", _parameter(webhook_url=("store", "teams_webhook")))
 
-    update_action_registry["migrate_notification_parameters"](getLogger(), debug=True)
+    update_action_migrate_notification_parameters(getLogger(), debug=True)
 
     assert _stored_value("msteams", "webhook_url") == (
         "cmk_postprocessed",
@@ -83,7 +83,7 @@ def test_the_update_stores_an_explicit_legacy_pagerduty_routing_key_as_password(
         ),
     )
 
-    update_action_registry["migrate_notification_parameters"](getLogger(), debug=True)
+    update_action_migrate_notification_parameters(getLogger(), debug=True)
 
     match _stored_value("pagerduty", "routing_key"):
         case ("cmk_postprocessed", "explicit_password", (_, key)):
@@ -104,7 +104,7 @@ def test_the_update_stores_a_legacy_pagerduty_routing_key_from_the_password_stor
         ),
     )
 
-    update_action_registry["migrate_notification_parameters"](getLogger(), debug=True)
+    update_action_migrate_notification_parameters(getLogger(), debug=True)
 
     assert _stored_value("pagerduty", "routing_key") == (
         "cmk_postprocessed",

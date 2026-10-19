@@ -32,7 +32,6 @@ from typing import override
 from cmk.config import ConfigFileLoadError, get_legacy_default_base_config, load_raw_config_files
 from cmk.config.paths import BaseConfigurationMKFiles
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 from cmk.utils import paths
 
 
@@ -136,12 +135,10 @@ def _warn_relying_on_defaults(
         )
 
 
-update_action_registry.register(
-    VerifyUnseededBaseConfig(
-        name="verify_unseeded_base_config",
-        title="Verifying the configuration files load without predefined variables",
-        sort_index=997,  # after every action that rewrites .mk files
-        expiry_version=ExpiryVersion.CMK_310,
-        continue_on_failure=True,
-    )
+update_action_verify_unseeded_base_config = VerifyUnseededBaseConfig(
+    name="verify_unseeded_base_config",
+    title="Verifying the configuration files load without predefined variables",
+    sort_index=997,  # after every action that rewrites .mk files
+    expiry_version=ExpiryVersion.CMK_310,
+    continue_on_failure=True,
 )

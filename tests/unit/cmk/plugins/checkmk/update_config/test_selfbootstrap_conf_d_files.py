@@ -12,12 +12,12 @@ import pytest
 
 from cmk.gui.watolib.password_store import PasswordStore
 from cmk.gui.watolib.utils import multisite_dir
-from cmk.update_config.plugins.actions.selfbootstrap_conf_d_files import (
+from cmk.plugins.checkmk.update_config.selfbootstrap_conf_d_files import (
     COMMUNITY_EXTEND_ONLY_FILES,
 )
 from cmk.update_config.plugins.lib.selfbootstrap_conf_d_files import resave_extend_only_files
 from cmk.utils import password_store
-from tests.unit.cmk.update_config.plugins.actions.selfbootstrap_conf_d_helpers import (
+from tests.unit.cmk.plugins.checkmk.update_config.selfbootstrap_conf_d_helpers import (
     load_unseeded,
     make_wato_dir,
 )

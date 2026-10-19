@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from cmk.agent_based.prediction_backend import PredictionInfo, PredictionParameters
-from cmk.update_config.plugins.actions.prediction_files_cleanup import RemoveUnreadablePredictions
+from cmk.plugins.checkmk.update_config.prediction_files_cleanup import RemoveUnreadablePredictions
 from cmk.utils.prediction import DataStat, PredictionData
 
 PREDICTION_INFO = PredictionInfo(

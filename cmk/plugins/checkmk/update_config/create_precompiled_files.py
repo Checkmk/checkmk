@@ -9,7 +9,6 @@ from cmk.gui.config import active_config
 from cmk.gui.logged_in import user
 from cmk.gui.watolib.hosts_and_folders import make_folder_tree
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 
 
 class CreatePrecompiledFiles(UpdateAction):
@@ -30,11 +29,9 @@ class CreatePrecompiledFiles(UpdateAction):
             folder.save_hosts(pprint_value=active_config.wato_pprint_config, acting_user=user)
 
 
-update_action_registry.register(
-    CreatePrecompiledFiles(
-        name="create_precompiled_files",
-        title="Create precompiled host and folder files",
-        sort_index=5,
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_create_precompiled_files = CreatePrecompiledFiles(
+    name="create_precompiled_files",
+    title="Create precompiled host and folder files",
+    sort_index=5,
+    expiry_version=ExpiryVersion.NEVER,
 )

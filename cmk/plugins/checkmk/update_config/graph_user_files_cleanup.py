@@ -10,7 +10,6 @@ from typing import override
 import cmk.utils.paths
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
 from cmk.update_config.plugins.lib.user_profiles import user_directories
-from cmk.update_config.registry import update_action_registry
 
 
 class RemoveOrphanedGraphUserFiles(UpdateAction):
@@ -45,11 +44,9 @@ class RemoveOrphanedGraphUserFiles(UpdateAction):
             logger.info("Removed %(count)d orphaned graph files", {"count": removed})
 
 
-update_action_registry.register(
-    RemoveOrphanedGraphUserFiles(
-        name="remove_orphaned_graph_user_files",
-        title="Remove orphaned per-user graph files",
-        sort_index=101,  # no ordering constraints
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_remove_orphaned_graph_user_files = RemoveOrphanedGraphUserFiles(
+    name="remove_orphaned_graph_user_files",
+    title="Remove orphaned per-user graph files",
+    sort_index=101,  # no ordering constraints
+    expiry_version=ExpiryVersion.CMK_310,
 )

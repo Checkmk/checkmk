@@ -21,7 +21,6 @@ from cmk.gui.watolib.notification_parameter import (
 )
 from cmk.gui.watolib.notifications import NotificationParameterConfigFile
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 
 
 def migrate_notification_parameters(
@@ -67,13 +66,11 @@ class MigrateNotificationParameters(UpdateAction):
             config_file.save(parameters, pprint_value=active_config.wato_pprint_config)
 
 
-update_action_registry.register(
-    MigrateNotificationParameters(
-        name="migrate_notification_parameters",
-        title="Migrating notification parameters",
-        # After the proxy credentials are moved to the password store (22), which the form spec
-        # migration of the proxy URLs would keep as explicit passwords.
-        sort_index=23,
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_migrate_notification_parameters = MigrateNotificationParameters(
+    name="migrate_notification_parameters",
+    title="Migrating notification parameters",
+    # After the proxy credentials are moved to the password store (22), which the form spec
+    # migration of the proxy URLs would keep as explicit passwords.
+    sort_index=23,
+    expiry_version=ExpiryVersion.CMK_310,
 )

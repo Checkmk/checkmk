@@ -10,7 +10,6 @@ from typing import override
 import cmk.utils.paths
 from cmk.agent_based.prediction_backend import PredictionInfo
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 from cmk.utils.prediction import iter_prediction_files, PredictionData
 from cmk.utils.prediction import Paths as PredictionPaths
 
@@ -38,11 +37,9 @@ class RemoveUnreadablePredictions(UpdateAction):
                 files.unlink()
 
 
-update_action_registry.register(
-    RemoveUnreadablePredictions(
-        name="remove_unreadable_predictions",
-        title="Remove unreadable prediction files",
-        sort_index=101,  # can run whenever
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_remove_unreadable_predictions = RemoveUnreadablePredictions(
+    name="remove_unreadable_predictions",
+    title="Remove unreadable prediction files",
+    sort_index=101,  # can run whenever
+    expiry_version=ExpiryVersion.NEVER,
 )

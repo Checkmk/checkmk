@@ -28,7 +28,6 @@ from cmk.update_config.plugins.lib.selfbootstrap_conf_d_files import (
     resave_config_file,
     SelfbootstrapConfDFiles,
 )
-from cmk.update_config.registry import update_action_registry
 
 
 def _resave_tags(pprint_value: bool) -> None:
@@ -60,12 +59,10 @@ COMMUNITY_EXTEND_ONLY_FILES: Sequence[ExtendOnlyFile] = (
 """The files written below conf.d/wato by every edition"""
 
 
-update_action_registry.register(
-    SelfbootstrapConfDFiles(
-        name="selfbootstrap_conf_d_files",
-        title="Make the generated conf.d files define their variables",
-        sort_index=31,
-        files=COMMUNITY_EXTEND_ONLY_FILES,
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_selfbootstrap_conf_d_files = SelfbootstrapConfDFiles(
+    name="selfbootstrap_conf_d_files",
+    title="Make the generated conf.d files define their variables",
+    sort_index=31,
+    files=COMMUNITY_EXTEND_ONLY_FILES,
+    expiry_version=ExpiryVersion.CMK_310,
 )

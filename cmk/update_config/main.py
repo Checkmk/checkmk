@@ -284,7 +284,12 @@ def _load_plugins(
     for plugin, exc in (
         *it
         for it in (
-            load_plugins_with_exceptions("cmk.update_config.plugins.actions"),
+            (
+                # only the multi-tenancy actions are left here
+                load_plugins_with_exceptions("cmk.update_config.plugins.actions")
+                if edition is Edition.ULTIMATEMT
+                else []
+            ),
             (
                 []
                 if edition is Edition.COMMUNITY

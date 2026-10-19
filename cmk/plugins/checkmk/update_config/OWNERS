@@ -1,5 +1,7 @@
 
 
+per-file update_core_config.py=file:/component_owners/core_config_generator/OWNERS_DEFINITION
+per-file update_core_config.py=set noparent
 per-file pre_rulesets.py=file:/component_owners/ui_setup/OWNERS_DEFINITION
 per-file pre_rulesets.py=set noparent
 

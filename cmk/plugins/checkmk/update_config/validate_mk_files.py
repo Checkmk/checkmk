@@ -9,7 +9,6 @@ from typing import override
 from cmk.gui.config import active_config
 from cmk.gui.watolib.hosts_and_folders import make_folder_tree
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 from cmk.validate_config import validate_mk_files
 
 
@@ -29,12 +28,10 @@ class ValidateConfigFiles(UpdateAction):
                 )
 
 
-update_action_registry.register(
-    ValidateConfigFiles(
-        name="validate_config_files",
-        title="Validating configuration files",
-        sort_index=998,  # Should be run after any mk file modifications.
-        expiry_version=ExpiryVersion.NEVER,
-        continue_on_failure=True,
-    )
+update_action_validate_config_files = ValidateConfigFiles(
+    name="validate_config_files",
+    title="Validating configuration files",
+    sort_index=998,  # Should be run after any mk file modifications.
+    expiry_version=ExpiryVersion.NEVER,
+    continue_on_failure=True,
 )

@@ -9,7 +9,6 @@ from typing import override
 
 from cmk.gui.visuals._store import _CombinedVisualsCache
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 from cmk.utils import paths as paths_utils
 
 
@@ -41,11 +40,9 @@ class VersionSpecificCachesCleaner(UpdateAction):
         _CombinedVisualsCache.invalidate_all_caches()
 
 
-update_action_registry.register(
-    VersionSpecificCachesCleaner(
-        name="version_specific_caches",
-        title="Cleanup version specific caches",
-        sort_index=50,
-        expiry_version=ExpiryVersion.NEVER,
-    )
+update_action_version_specific_caches = VersionSpecificCachesCleaner(
+    name="version_specific_caches",
+    title="Cleanup version specific caches",
+    sort_index=50,
+    expiry_version=ExpiryVersion.NEVER,
 )

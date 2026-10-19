@@ -13,11 +13,22 @@ py_library(
     ],
 )
 
+py_library(
+    name = "selfbootstrap_conf_d_helpers",
+    testonly = True,
+    srcs = ["selfbootstrap_conf_d_helpers.py"],
+    visibility = ["//tests/unit/cmk:__subpackages__"],
+    deps = ["//cmk/gui/watolib"],
+)
+
 py_cmk_test(
     name = "update_config",
     srcs = glob(
         include = ["**/*.py"],
-        exclude = ["conftest.py"],
+        exclude = [
+            "conftest.py",
+            "selfbootstrap_conf_d_helpers.py",
+        ],
     ),
     args = ["--random-order-bucket=global"],
     env = {"EDITION": "community"},
@@ -28,11 +39,14 @@ py_cmk_test(
     visibility = ["//visibility:private"],
     deps = [
         ":conftest",
+        ":selfbootstrap_conf_d_helpers",
+        "//cmk/config",
         "//cmk/gui:core_toolkit",
         "//cmk/gui/watolib",
         "//cmk/plugins/checkmk/update_config",
         "//cmk/update_config",
         "//packages/cmk-backup:utils",
+        "//packages/cmk-ccc:store",
         "//packages/cmk-check-engine/cmk/checkengine/plugins",
         "//packages/cmk-flags:descriptions",
         "//packages/cmk-flags:gui",
@@ -43,6 +57,9 @@ py_cmk_test(
         "//packages/cmk-plugin-apis:update_config",
         "//packages/cmk-plugins/cmk/plugins/lib",
         "//packages/cmk-ruleset-matcher",
+        "//packages/cmk-werks:core",
+        "//packages/cmk-werks:flavor_cmk",
+        "//packages/cmk-werks:site",
         "//tests/unit:conftest",
         "//tests/unit/cmk/gui:helpers",
         requirement("flask"),

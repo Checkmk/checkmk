@@ -14,7 +14,6 @@ from cmk.gui.config import active_config
 from cmk.gui.site_config import is_distributed_setup_remote_site
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
 from cmk.update_config.lib import format_warning
-from cmk.update_config.registry import update_action_registry
 from cmk.utils.paths import default_config_dir
 
 _REGEX_FIELDS: Final = frozenset(
@@ -104,11 +103,9 @@ class WarnInvalidBIRegexes(UpdateAction):
         warn_invalid_bi_regexes(_list(_mapping(config).get("packs")), logger)
 
 
-update_action_registry.register(
-    WarnInvalidBIRegexes(
-        name="warn_invalid_bi_regexes",
-        title="Checking BI rules and aggregations for invalid regular expressions",
-        sort_index=100,  # pure read-only check, no ordering constraints
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_warn_invalid_bi_regexes = WarnInvalidBIRegexes(
+    name="warn_invalid_bi_regexes",
+    title="Checking BI rules and aggregations for invalid regular expressions",
+    sort_index=100,  # pure read-only check, no ordering constraints
+    expiry_version=ExpiryVersion.CMK_310,
 )

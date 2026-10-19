@@ -24,7 +24,6 @@ from logging import Logger
 from typing import override
 
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
-from cmk.update_config.registry import update_action_registry
 from cmk.utils import paths
 from cmk.utils.keypair_store import KeypairStore
 
@@ -45,11 +44,9 @@ class SelfbootstrapAgentSignatureKeys(UpdateAction):
         logger.info("Rewrote %(path)s to self-bootstrap its variable", {"path": path})
 
 
-update_action_registry.register(
-    SelfbootstrapAgentSignatureKeys(
-        name="selfbootstrap_agent_signature_keys",
-        title="Make the agent signature keys file self-bootstrap",
-        sort_index=30,
-        expiry_version=ExpiryVersion.CMK_310,
-    )
+update_action_selfbootstrap_agent_signature_keys = SelfbootstrapAgentSignatureKeys(
+    name="selfbootstrap_agent_signature_keys",
+    title="Make the agent signature keys file self-bootstrap",
+    sort_index=30,
+    expiry_version=ExpiryVersion.CMK_310,
 )

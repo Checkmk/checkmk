@@ -633,3 +633,23 @@ def test_a_date_bound_installs_the_branch_newest_daily() -> None:
         cmk_up._load_versions({"v": {"spec": "3.0=>2026.09.29"}})  # noqa: SLF001
     with pytest.raises(cmk_up.PlaybookError, match="exclude each other"):
         cmk_up._load_versions({"v": {"spec": "3.0>=2026.09.29", "local_path": "x.deb"}})  # noqa: SLF001
+
+
+def test_host_groups_load_in_both_forms_and_are_reverted(tmp_path: Path) -> None:
+    """`name: alias` and the list form both give the alias; a created group is reverted."""
+    path = _playbook(
+        tmp_path / "a.yaml",
+        "sites:\n"
+        "  v300: {host_groups: {web: Web servers}}\n"
+        "  v301: {version: '3.0', host_groups: [{name: db, alias: Databases}]}\n",
+    )
+    specs = cmk_up.load_playbook(path, {}).phases[0].specs
+    alias = cmk_up._group_alias  # noqa: SLF001
+    assert {
+        spec.name: {name: alias(name, raw, name) for name, raw in spec.host_groups.items()}
+        for spec in specs
+    } == {"v300": {"web": "Web servers"}, "v301": {"db": "Databases"}}
+    kind = cmk_up.HOST_GROUP.kind
+    assert kind in cmk_up.Setup._UNDO_ORDER  # noqa: SLF001
+    undo_path = cmk_up.Setup._UNDO_PATHS[kind]  # noqa: SLF001
+    assert undo_path.format("web") == cmk_up.HOST_GROUP.path("web")

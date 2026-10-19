@@ -3,7 +3,7 @@
 cmk-up reads a YAML **playbook** and builds what it describes on local OMD
 sites: it installs Checkmk versions (through cmk-dev-install), creates sites
 (through cmk-dev-site) and fills them with hosts, faked or real services,
-users, roles, contact groups, rules, BI configuration and global settings.
+users, roles, contact groups, host groups, rules, BI configuration and global settings.
 When the run is over it takes everything it created back again, unless told to
 keep it. The playbook is the thing you attach to a ticket: a colleague runs it
 and gets the same setup, down to the service summaries.
@@ -17,7 +17,7 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 
 **Scenario and playbook**
 
-- One YAML playbook builds a complete Checkmk setup on local OMD sites: versions installed (cmk-dev-install), sites created (cmk-dev-site), hosts, faked services, users, roles, contact groups, rules, BI, global settings.
+- One YAML playbook builds a complete Checkmk setup on local OMD sites: versions installed (cmk-dev-install), sites created (cmk-dev-site), hosts, faked services, users, roles, contact groups, host groups, rules, BI, global settings.
 - Everything the run created is taken back at the end, also after a failure or Ctrl-C; `--keep` leaves it standing. Existing sites are never recreated, changed objects never restored.
 - Faked services with exact state, summary, perfdata and details; three transports: inline datasource program, dump file, custom_check.
 - Real data by name: `agent_dump:` / `snmp_walk:` resolved like `use-dump` does (a bare name is a glob in zeug_cmk, exactly one match) or by path.
@@ -134,7 +134,7 @@ EOF
 
 Mappings merge key by key (sites, hosts, users, `defaults`, `versions`, `imports`),
 phases merge by name in the order they first appear. The list form of the named
-sections (`hosts: [{name: web, ...}]`, likewise users, roles, contact groups and the BI
+sections (`hosts: [{name: web, ...}]`, likewise users, roles, contact groups, host groups and the BI
 sections) merges by name like a mapping, and an empty `v300:` like `{}`. A file with
 only `defaults:` / `imports:` / `versions:` goes with either kind of playbook. A value given twice must be the
 same; lists (a host's `services`, `rules`, `relations`, `remotes`) are values, so two
@@ -168,7 +168,7 @@ playbook, as above.
 4. Create sites (`omd create --no-autostart`), configure them as cmk-dev-site
    does (LIVESTATUS_TCP, MCP, tracing, `omd_config:`), start them, set the
    admin's language to `en`, connect remotes.
-5. Per site: roles, contact groups, users, hosts, agent-data rules, rules,
+5. Per site: roles, contact groups, host groups, users, hosts, agent-data rules, rules,
    global settings, staged files, activate, agent hosts (install and register
    the agent, `cmk -n; cmk -vI; cmk -O`), discovery, activate, shadow states,
    BI, activate, verify, actions.
@@ -222,6 +222,7 @@ sites:
 #     disabled: false                        # true: the site is left out
 #     global_settings: {debug_log: true}     # written into the site, needs sudo
 #     contact_groups: {cg_ops: Operations}
+#     host_groups: {hg_web: Web servers}      # members come from a host_groups rule
 #     roles:
 #       viewer: {base: user, alias: Read-only, permissions: {bi.see_all: "yes"}}
 #     users:
@@ -426,7 +427,7 @@ the copy-out command (`sudo cp -a ... && sudo chown -R "$USER" ...`).
 
 Where a container is expected, a string is evaluated **once, at load time**
 as a Python expression. Positions: `sites`; per site `hosts`, `roles`,
-`contact_groups`, `users`, `rules`, `global_settings`, `bi_config` and its
+`contact_groups`, `host_groups`, `users`, `rules`, `global_settings`, `bi_config` and its
 `packs` / `rules` / `aggregations`; per host `services` and `attributes`; any
 string item of a `services` list. Leaf values (summary, alias, `value_raw`)
 are never evaluated.
@@ -555,7 +556,7 @@ The error under `fail` names the value and the layer that set it.
 | `playbook` | the YAML file, or the name of a shipped example (`01-minimal`, a unique prefix like `01` does); optional with `--enroll`, `--init` and `--rm` |
 | `--only-site SITE` | apply this site only; repeatable |
 | `--only-host HOST` | apply this host only, the site's other settings still apply; repeatable |
-| `--skip FEATURE` | leave out one kind of thing: `agent`, `bi`, `contact_groups`, `dumps`, `global_settings`, `remotes`, `roles`, `rules`, `shadow`, `users`, `walks`; repeatable, each is reported as skipped |
+| `--skip FEATURE` | leave out one kind of thing: `agent`, `bi`, `contact_groups`, `dumps`, `global_settings`, `host_groups`, `remotes`, `roles`, `rules`, `shadow`, `users`, `walks`; repeatable, each is reported as skipped |
 | `--protect SITE` | never stop, remove or re-version this site - not by the revert, not by `--rm`; repeatable |
 | `--log-file FILE` | append every line with the wall-clock time, debug lines and request timings included |
 | `--phase NAME` | run this phase only; repeatable |

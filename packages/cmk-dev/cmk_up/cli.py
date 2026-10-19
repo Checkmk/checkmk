@@ -270,6 +270,7 @@ VERIFY_SAMPLE: Final = 5
 SITE_KEYS = set(DEFAULTS) | {
     "roles",
     "contact_groups",
+    "host_groups",
     "users",
     "hosts",
     "bi_config",
@@ -1439,6 +1440,7 @@ class SiteSpec:
     generated: dict[str, int] = field(default_factory=dict)
     roles: dict[str, Any] = field(default_factory=dict)
     contact_groups: dict[str, Any] = field(default_factory=dict)
+    host_groups: dict[str, Any] = field(default_factory=dict)
     users: dict[str, Any] = field(default_factory=dict)
     hosts: list[Host] = field(default_factory=list)
     bi_config: dict[str, Any] = field(default_factory=dict)
@@ -1545,6 +1547,11 @@ def _as_dict(value: object, what: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise PlaybookError(f"{what} must be a mapping, got {type(value).__name__}")
     return value
+
+
+def _group_alias(name: str, raw: object, what: str) -> str:
+    """A contact or host group is `name: alias` or `name: {alias: ...}`."""
+    return str(raw if isinstance(raw, str) else _as_dict(raw, what).get("alias", name))
 
 
 def _enabled(entries: dict[str, Any], what: str) -> dict[str, Any]:
@@ -2712,6 +2719,13 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                     "contact_groups",
                     ctx,
                 ),
+                host_groups=_container(
+                    site_raw.get("host_groups"),
+                    f"{where} site '{site_name}' host_groups",
+                    "named",
+                    "host_groups",
+                    ctx,
+                ),
                 users=_container(
                     site_raw.get("users"),
                     f"{where} site '{site_name}' users",
@@ -2957,7 +2971,7 @@ def _includes(raw: dict[str, Any], path: Path) -> list[str]:
     return names
 
 
-NAMED_SITE_SECTIONS: Final = ("hosts", "roles", "contact_groups", "users")
+NAMED_SITE_SECTIONS: Final = ("hosts", "roles", "contact_groups", "host_groups", "users")
 NAMED_BI_SECTIONS: Final = ("packs", "rules", "aggregations")
 
 
@@ -3419,6 +3433,7 @@ class ObjectType:
 
 ROLE = ObjectType("role", "user_role")
 CONTACT_GROUP = ObjectType("contact group", "contact_group_config")
+HOST_GROUP = ObjectType("host group", "host_group_config")
 USER = ObjectType("user", "user_config")
 HOST = ObjectType("host", "host_config")
 CLUSTER = ObjectType("cluster", "host_config", "clusters")
@@ -3778,6 +3793,7 @@ def _remote_steps(
             hosts=[],
             roles={},
             contact_groups={},
+            host_groups={},
             users={},
             bi_config={},
             rules=[],
@@ -4300,6 +4316,7 @@ class Setup:
         "user",
         "role",
         "contact group",
+        "host group",
     )
     _UNDO_PATHS: ClassVar[dict[str, str]] = {
         "bi_aggregation": "/objects/bi_aggregation/{}",
@@ -4311,6 +4328,7 @@ class Setup:
         "user": "/objects/user_config/{}",
         "role": "/objects/user_role/{}",
         "contact group": "/objects/contact_group_config/{}",
+        "host group": "/objects/host_group_config/{}",
     }
 
     def undo(self) -> None:
@@ -4891,18 +4909,15 @@ class SiteRunner:
                 self.api.expect(resp, f"set permissions on role '{role_id}'", 200)
 
     def apply_contact_groups(self) -> None:
-        for name, raw in self.spec.contact_groups.items():
-            alias = (
-                raw
-                if isinstance(raw, str)
-                else _as_dict(raw, f"contact group '{name}'").get("alias", name)
-            )
-            self.ensure(
-                CONTACT_GROUP,
-                name,
-                {"name": name, "alias": str(alias)},
-                {"alias": str(alias)},
-            )
+        self._apply_groups(CONTACT_GROUP, self.spec.contact_groups)
+
+    def apply_host_groups(self) -> None:
+        self._apply_groups(HOST_GROUP, self.spec.host_groups)
+
+    def _apply_groups(self, otype: ObjectType, groups: dict[str, Any]) -> None:
+        for name, raw in groups.items():
+            alias = _group_alias(name, raw, f"{otype.kind} '{name}'")
+            self.ensure(otype, name, {"name": name, "alias": alias}, {"alias": alias})
 
     def apply_users(self) -> None:
         known = {
@@ -6144,19 +6159,25 @@ class SiteRunner:
         return failures
 
     def verify_contact_groups(self) -> list[str]:
+        return self._verify_groups(CONTACT_GROUP, self.spec.contact_groups)
+
+    def verify_host_groups(self) -> list[str]:
+        return self._verify_groups(HOST_GROUP, self.spec.host_groups)
+
+    def _verify_groups(self, otype: ObjectType, groups: dict[str, Any]) -> list[str]:
         failures: list[str] = []
-        for name, raw in self.spec.contact_groups.items():
-            what = f"contact group {name}"
-            alias = raw if isinstance(raw, str) else _as_dict(raw, what).get("alias", name)
-            resp = self.api.request("GET", f"/objects/contact_group_config/{name}")
+        for name, raw in groups.items():
+            what = f"{otype.kind} {name}"
+            alias = _group_alias(name, raw, what)
+            resp = self.api.request("GET", otype.path(name))
             if resp.status_code != HTTPStatus.OK:
                 self._fail(what, "not on the site", failures)
                 continue
             body = resp.json()
             got = body.get("extensions", {}).get("alias") or body.get("title")
-            if got != str(alias):
-                self._fail(what, f"alias {got!r}, expected {str(alias)!r}", failures)
-        self._tally("contact groups", len(self.spec.contact_groups), len(failures))
+            if got != alias:
+                self._fail(what, f"alias {got!r}, expected {alias!r}", failures)
+        self._tally(f"{otype.kind}s", len(groups), len(failures))
         return failures
 
     def verify_roles(self) -> list[str]:
@@ -6322,6 +6343,7 @@ class SiteRunner:
             *self.verify_shadow_hosts(),
             *self.verify_services(timeout),
             *self.verify_contact_groups(),
+            *self.verify_host_groups(),
             *self.verify_roles(),
             *self.verify_users(),
             *self.verify_rules(),
@@ -6354,6 +6376,7 @@ class SiteRunner:
         for what, count, apply in (
             ("creating roles", len(spec.roles), self.apply_roles),
             ("creating contact groups", len(spec.contact_groups), self.apply_contact_groups),
+            ("creating host groups", len(spec.host_groups), self.apply_host_groups),
             ("creating users", len(spec.users), self.apply_users),
             ("creating hosts", len(spec.real_hosts) + len(spec.clusters), self.apply_hosts),
             ("storing host relations", len(relation_claims(spec.hosts)), self.apply_relations),
@@ -6570,7 +6593,6 @@ USER_FIELDS_KNOWN = frozenset(
 STOCK_NOTIFICATION_RULE = "HTML email to all contacts about service/host status changes"
 # object types the schema has no section for: (label, collection path, stock ids)
 UNSUPPORTED_COLLECTIONS: tuple[tuple[str, str, frozenset[str]], ...] = (
-    ("host groups", "/domain-types/host_group_config/collections/all", frozenset()),
     ("service groups", "/domain-types/service_group_config/collections/all", frozenset()),
     ("time periods", "/domain-types/time_period/collections/all", frozenset({"24X7"})),
     ("passwords", "/domain-types/password/collections/all", frozenset()),
@@ -6672,6 +6694,7 @@ class Enroller:
             ("remotes", self.remotes),
             ("roles", self.roles),
             ("contact_groups", self.contact_groups),
+            ("host_groups", self.host_groups),
             ("users", self.users),
             ("hosts", self.hosts),
             ("rules", self.rules),
@@ -6733,10 +6756,16 @@ class Enroller:
         return result
 
     def contact_groups(self) -> dict[str, Any]:
+        return self._groups(CONTACT_GROUP, STOCK_CONTACT_GROUPS)
+
+    def host_groups(self) -> dict[str, Any]:
+        return self._groups(HOST_GROUP, frozenset())
+
+    def _groups(self, otype: ObjectType, stock: frozenset[str]) -> dict[str, Any]:
         result: dict[str, Any] = {}
-        for entry in self._list("/domain-types/contact_group_config/collections/all"):
+        for entry in self._list(otype.create_path):
             name = str(entry["id"])
-            if name in STOCK_CONTACT_GROUPS and not self.everything:
+            if name in stock and not self.everything:
                 continue
             result[name] = str(
                 entry.get("title") or entry.get("extensions", {}).get("alias") or name
@@ -7373,6 +7402,7 @@ sites:
 #     disabled: false                        # true: the site is left out
 #     global_settings: {debug_log: true}     # written into the site, needs sudo
 #     contact_groups: {cg_ops: Operations}
+#     host_groups: {hg_web: Web servers}      # members come from a host_groups rule
 #     roles:
 #       viewer: {base: user, alias: Read-only, permissions: {bi.see_all: "yes"}}
 #     users:
@@ -10122,6 +10152,7 @@ class _Forecast:
         for kind, names in (
             ("role", spec.roles),
             ("contact group", spec.contact_groups),
+            ("host group", spec.host_groups),
             ("user", spec.users),
             ("global setting", spec.global_settings),
         ):
@@ -10172,8 +10203,8 @@ class _Forecast:
             self.box(stage, "discovery", host.name)
 
     def _verification(self, stage: str, spec: SiteSpec) -> None:
-        # remotes, contact groups, roles, users and rules always report
-        sections = 5 + sum(
+        # remotes, contact groups, host groups, roles, users and rules always report
+        sections = 6 + sum(
             bool(x)
             for x in (
                 spec.real_hosts,
@@ -10421,6 +10452,7 @@ SKIPPABLE = (
     "contact_groups",
     "dumps",
     "global_settings",
+    "host_groups",
     "remotes",
     "roles",
     "rules",
@@ -10437,6 +10469,7 @@ _SPEC_FEATURES = (  # feature -> SiteSpec field emptied by --skip
     ("users", "users"),
     ("roles", "roles"),
     ("contact_groups", "contact_groups"),
+    ("host_groups", "host_groups"),
 )
 
 

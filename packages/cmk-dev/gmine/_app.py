@@ -4379,15 +4379,20 @@ class GmineApp(App):
             return
         what = f"#{nums[0]}" if len(nums) == 1 else f"{len(nums)} changes"
 
-        def of(part: list[int]) -> str:
-            return "" if len(part) == len(nums) else f" ({len(part)} of {len(nums)})"
+        def of(part: list[int], who: str) -> str:
+            share = "" if len(part) == len(nums) else f" ({len(part)} of {len(nums)})"
+            n = len(ASK_PRESETS.get(who, []))
+            return share + (f" · {n} preset{'s' if n != 1 else ''}" if n else "")
 
         self.push_screen(
             PickScreen(
                 f"Ask an otter workflow on {what}:",
                 [
-                    (f"🦦 {GOGOOTTER_ASK} — fix your change{of(free)}", "gogootter"),
-                    (f"📐 {ARCH_WATCH_ASK} — architecture review{of(arch)}", "arch-watch"),
+                    (f"🦦 {GOGOOTTER_ASK} — fix your change{of(free, 'gogootter')}", "gogootter"),
+                    (
+                        f"📐 {ARCH_WATCH_ASK} — architecture review{of(arch, 'arch-watch')}",
+                        "arch-watch",
+                    ),
                 ],
             ),
             lambda who: (
@@ -4400,7 +4405,12 @@ class GmineApp(App):
     def _ask_input(self, who: str, nums: list[int], asked: int) -> None:
         """The instructions for `who`, prefilled from nothing; its presets via Up/Down."""
         what = f"#{nums[0]}" if len(nums) == 1 else f"{len(nums)} changes"
-        hint = "Up/Down: presets · "
+        presets = ASK_PRESETS.get(who, [])
+        hint = (
+            f"Up/Down: {len(presets)} preset{'s' if len(presets) != 1 else ''} · "
+            if presets
+            else f'no presets (add "{who}" to [ask_presets] in the config) · '
+        )
         hint += (
             "Enter alone: every open comment and CI failure"
             if who == "gogootter"
@@ -4414,9 +4424,7 @@ class GmineApp(App):
             )
         ask = self._ask_gogootter if who == "gogootter" else self._ask_arch_watch
         self.push_screen(
-            PresetInputScreen(
-                f"@{who} on {what} — instructions:", ASK_PRESETS.get(who, []), hint=hint
-            ),
+            PresetInputScreen(f"@{who} on {what} — instructions:", presets, hint=hint),
             lambda text: ask(nums, text) if text is not None else None,
         )
 

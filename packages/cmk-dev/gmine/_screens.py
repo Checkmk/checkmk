@@ -1805,7 +1805,8 @@ class InputScreen(ModalScreen):
 
 class PresetInputScreen(InputScreen):
     """An InputScreen whose presets fill the line with Up/Down, to be adjusted before
-    Enter, and complete as you type (Tab accepts). Enter on an empty line returns ""."""
+    Enter, and complete as you type (Tab accepts). Enter on an empty line returns "".
+    The presets are listed under the line, the one Up/Down last filled in marked."""
 
     # a screen's own type selector doesn't reach its subclass: InputScreen's
     # `align: center middle` left this one in the top-left corner
@@ -1817,6 +1818,20 @@ class PresetInputScreen(InputScreen):
         self.presets = presets
         self._preset = -1
 
+    def on_mount(self) -> None:
+        super().on_mount()
+        if self.presets:
+            self.query_one("#ibox", Vertical).mount(Static(self._listing(), id="presets"))
+
+    def _listing(self) -> Text:
+        out = Text()
+        for i, preset in enumerate(self.presets):
+            if i:
+                out.append("\n")
+            on = i == self._preset
+            out.append(f"{'›' if on else ' '} {preset}", style="bold" if on else "dim")
+        return out
+
     def on_key(self, event: events.Key) -> None:
         if event.key in ("up", "down") and self.presets:
             step = 1 if event.key == "down" else -1
@@ -1824,6 +1839,7 @@ class PresetInputScreen(InputScreen):
             inp = self.query_one("#inp", Input)
             inp.value = self.presets[self._preset]
             inp.cursor_position = len(inp.value)
+            self.query_one("#presets", Static).update(self._listing())
             event.prevent_default()
             event.stop()
             return

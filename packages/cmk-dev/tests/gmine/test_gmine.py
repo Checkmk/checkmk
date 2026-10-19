@@ -10094,8 +10094,12 @@ def test_arch_watch_ask_posts_its_own_change_message(monkeypatch):
 def test_ask_presets_fill_the_input_with_up_and_down():
     presets = ["rebase on parent tip and solve conflicts", "only the new imports"]
 
+    from typing import cast
+
     from textual.app import App
-    from textual.widgets import Input
+    from textual.widgets import Input, Static
+
+    from cwz.gmine._screens import PresetInputScreen
 
     class _Host(App):
         def on_mount(self) -> None:
@@ -10112,8 +10116,14 @@ def test_ask_presets_fill_the_input_with_up_and_down():
             assert app.screen.styles.align == ("center", "middle")  # not top-left
             inp = app.screen.query_one("#inp", Input)
             assert inp.value == ""
+            screen = cast(PresetInputScreen, app.screen)
+            assert screen.query_one("#presets", Static).display
+            assert screen._listing().plain == (
+                "  rebase on parent tip and solve conflicts\n  only the new imports"
+            )  # every preset's words, before any key
             await pilot.press("down")
             assert inp.value == presets[0]
+            assert screen._listing().plain.startswith("› rebase")  # the one filled in
             await pilot.press("down", "down")  # wraps around
             assert inp.value == presets[0]
             await pilot.press("up")
@@ -10151,18 +10161,21 @@ def test_f_picks_the_workflow_first_and_gogootter_only_gets_your_changes(monkeyp
     picker, pick = stub.screens[0]
     assert isinstance(picker, gm.PickScreen)
     assert [v for _, v in picker.options] == ["gogootter", "arch-watch"]  # gogootter first
+    # how many presets each workflow has shows before you pick it
+    assert picker.options[0][0].endswith("· 1 preset") and "preset" not in picker.options[1][0]
 
     pick("gogootter")
     screen, send = stub.screens[1]
     assert isinstance(screen, gm.PresetInputScreen)
     assert screen.presets == ["rebase on parent tip"] and "1 not yours" in screen.hint
+    assert screen.hint.startswith("Up/Down: 1 preset ·")
     send("")  # Enter alone: fix everything
     send(None)  # Escape: nothing
     send("rebase on parent tip")
 
     pick("arch-watch")  # reaches every target, theirs too; its own (empty) presets
     screen, send = stub.screens[2]
-    assert screen.presets == []
+    assert screen.presets == [] and "no presets" in screen.hint
     send("focus on the API")
     pick(None)  # Escape in the picker: nothing
     assert stub.asked == [

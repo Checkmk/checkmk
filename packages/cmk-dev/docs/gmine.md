@@ -284,7 +284,10 @@ arch-watch the ones on another branch, where an ask would start nothing. With on
 workflow left the picker is skipped; with none, `f` says why (`L` lifts hands-off). Presets per workflow, in the
 config's `[ask_presets]` table (`gogootter = […]`, `"arch-watch" = […]`), fill the line
 with Up/Down (or complete as you type, Tab accepts), so a stock instruction like
-"rebase on parent tip and solve conflicts" is one key away and still editable. One
+"rebase onto the branch head and resolve the conflicts" is one key away and still
+editable. The picker shows how many presets each workflow has (`· 7 presets`), the
+instructions dialog lists every preset's text under the line (the one Up/Down filled
+in marked `›`), or names the config table when there are none. One
 request per change.
 
 `R` asks what to rebase onto before it posts: **Parent tip** (first, so Enter picks

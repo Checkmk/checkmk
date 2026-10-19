@@ -146,6 +146,16 @@ py_binary(
     ],
 )
 
+py_binary(
+    name = "lint_vulnerability_info",
+    srcs = ["lint_vulnerability_info.py"],
+    main = "lint_vulnerability_info.py",
+    deps = [
+        requirement("pyyaml"),
+        requirement("requests"),
+    ],
+)
+
 dependency_list(
     name = "list_of_dependencies",
     manifest_srcs = [

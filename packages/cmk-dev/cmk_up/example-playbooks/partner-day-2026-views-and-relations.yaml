@@ -1,0 +1,160 @@
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
+#
+# hint: to run the development version, change the shebang to
+#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+#
+# an incident a management board relation explains: two chassis, one board with four
+# blades each - chassis A is fine, the board of chassis B is gone
+#   cmk-up doc/example-playbooks/partner-day-2026-views-and-relations.yaml --keep
+# then ask Livestatus which hosts the broken board manages:
+#   lq "GET hosts\nColumns: name custom_variables\nFilter: name = chassis-b-oa"
+#   lq 'GET hosts
+#   Columns: name state worst_service_state
+#   Filter: custom_variables ~ CMK_RELATIONS "direction": "child", "host": "chassis-b-oa",'
+#
+# the board of chassis B gets an address from TEST-NET-1 (RFC 5737) that never answers,
+# so its host check goes DOWN; leave --verify off, the faked data does not need the address.
+# blade-a3 and the noise hosts at the end have problems of their own that the broken board
+# does not explain - another DOWN host, a board with a WARN, a CRIT shop: a drilldown along
+# the relation must return blade-b1..b4 and nothing else.
+#
+# the drilldown to show is the host group of each board (board plus its blades):
+#   legacy views: Monitor > All hosts is a fixed view - clone it, add the column "Host
+#     groups the host is member of"; a group name links to the view of that group
+#   new All hosts page: switch on the column "Host groups" and filter it to
+#     managed-by-chassis-b-oa on the fly - no customization needed
+# neither shows the relation itself: the "Host custom variables" painter hides CMK_RELATIONS.
+
+defaults:
+  folder: /relation-incident
+
+sites:
+
+  v300:
+
+    host_groups:
+      managed-by-chassis-a-oa: Managed by chassis-a-oa
+      managed-by-chassis-b-oa: Managed by chassis-b-oa
+
+    rules:
+      - id: hg-chassis-a
+        ruleset: host_groups
+        value: managed-by-chassis-a-oa
+        conditions:
+          host_name:
+            match_on: [chassis-a-oa, blade-a1, blade-a2, blade-a3, blade-a4]
+            operator: one_of
+      - id: hg-chassis-b
+        ruleset: host_groups
+        value: managed-by-chassis-b-oa
+        conditions:
+          host_name:
+            match_on: [chassis-b-oa, blade-b1, blade-b2, blade-b3, blade-b4]
+            operator: one_of
+
+    hosts:
+
+      chassis-a-oa:
+        services:
+          - {name: Chassis power, state: OK, summary: 2 of 2 supplies OK}
+          - {name: Chassis fans, state: OK, summary: 6 of 6 fans OK}
+        relations:
+          - {host: blade-a1, direction: parent}
+          - {host: blade-a2, direction: parent}
+          - {host: blade-a3, direction: parent}
+          - {host: blade-a4, direction: parent}
+      blade-a1:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.40}
+          - {name: Hardware health, state: OK, summary: all sensors OK (via chassis-a-oa)}
+      blade-a2:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.70}
+          - {name: Hardware health, state: OK, summary: all sensors OK (via chassis-a-oa)}
+      blade-a3:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.50}
+          - {name: Hardware health, state: OK, summary: all sensors OK (via chassis-a-oa)}
+          - {name: Filesystem /var, state: CRIT, summary: 97% used}
+      blade-a4:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.30}
+          - {name: Hardware health, state: OK, summary: all sensors OK (via chassis-a-oa)}
+
+      chassis-b-oa:
+        attributes: {ipaddress: 192.0.2.10}
+        services:
+          - {name: Chassis power, state: CRIT, summary: no response from management board}
+          - {name: Chassis fans, state: CRIT, summary: no response from management board}
+        relations:
+          - {host: blade-b1, direction: parent}
+          - {host: blade-b2, direction: parent}
+          - {host: blade-b3, direction: parent}
+          - {host: blade-b4, direction: parent}
+      blade-b1:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.60}
+          - {name: Hardware health, state: UNKNOWN, summary: chassis-b-oa not reachable}
+      blade-b2:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.20}
+          - {name: Hardware health, state: UNKNOWN, summary: chassis-b-oa not reachable}
+      blade-b3:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.90}
+          - {name: Hardware health, state: UNKNOWN, summary: chassis-b-oa not reachable}
+      blade-b4:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.10}
+          - {name: Hardware health, state: UNKNOWN, summary: chassis-b-oa not reachable}
+
+      # noise: problems no board explains, and a board whose trouble stays with itself
+
+      srv-db-01-ilo:                                    # a board with a problem of its own:
+        services:                                       # it is UP, so its OS host is unaffected
+          - {name: Power supplies, state: WARN, summary: "redundancy lost, 1 of 2 supplies OK"}
+        relations: [{host: srv-db-01, direction: parent}]
+      srv-db-01:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 1.20}
+          - {name: Hardware health, state: OK, summary: all sensors OK (via srv-db-01-ilo)}
+          - {name: MySQL replication, state: OK, summary: lag 0 s}
+
+      srv-web-01:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.80}
+          - {name: HTTPS shop.example.com, state: CRIT, summary: 503 Service Unavailable}
+      srv-web-02:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.60}
+          - {name: HTTPS shop.example.com, state: OK, summary: "200 OK, 180 ms"}
+      app-01:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.20}
+          - {name: Memory, state: OK, summary: 41% used}
+      app-02:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.30}
+          - {name: Memory, state: WARN, summary: 88% used}
+      app-03:
+        services:
+          - {name: CPU load, state: OK, summary: 15 min load 0.10}
+          - {name: Memory, state: OK, summary: 37% used}
+
+      sw-core-01:
+        services:
+          - {name: Interface Gi1/0/1, state: OK, summary: "up, 10 Gbit/s"}
+          - {name: Interface Gi1/0/2, state: OK, summary: "up, 10 Gbit/s"}
+      sw-access-07:
+        services:
+          - {name: Interface Gi1/0/14, state: WARN, summary: 312 input errors in the last 5 min}
+      mgmt-proxy:                                       # a board word in its name, but no board:
+        services:                                       # the scan must not relate it to anything
+          - {name: Squid, state: OK, summary: 12 req/s}
+      nas-01:
+        services:
+          - {name: Filesystem /export, state: OK, summary: 64% used}
+      printer-02:                                       # DOWN as well, but no board and no
+        attributes: {ipaddress: 192.0.2.20}             # relation: a second DOWN host the
+        services:                                       # drilldown must not pick up
+          - {name: Toner, state: WARN, summary: black 8% left}

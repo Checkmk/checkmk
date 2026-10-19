@@ -404,6 +404,16 @@ def test_relations_example_labels_its_hosts() -> None:
         cmk_up._link_relations("s", _hosts(a=[{"host": "gone", "direction": "parent"}]))  # noqa: SLF001
 
 
+def test_partner_day_example_links_board_b_to_its_blades_only() -> None:
+    """The partner day example loads its host groups and rules; chassis-b-oa manages b1..b4."""
+    playbook = cmk_up.load_playbook(EXAMPLES / "partner-day-2026-views-and-relations.yaml", {})
+    (spec,) = playbook.phases[0].specs
+    assert set(spec.host_groups) == {"managed-by-chassis-a-oa", "managed-by-chassis-b-oa"}
+    assert [rule["value"] for rule in spec.rules] == list(spec.host_groups)
+    managed = [c.os for c in cmk_up.relation_claims(spec.real_hosts) if c.board == "chassis-b-oa"]
+    assert managed == ["blade-b1", "blade-b2", "blade-b3", "blade-b4"]
+
+
 def test_include_example_takes_09_without_its_disabled_host() -> None:
     """12-include gets 09's hosts and defaults, minus the one it disables."""
     included_timeout = 300

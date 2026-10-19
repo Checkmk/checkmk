@@ -1385,7 +1385,7 @@ class Claim(NamedTuple):
 
     @property
     def key(self) -> str:
-        """The discovery's key for the proposal (`host_relation_discovery.py`)."""
+        """The discovery's key for the proposal (`host_relation_detection.py`)."""
         return f"{self.board}|management|{self.os}"
 
     @property
@@ -3431,6 +3431,11 @@ class ObjectType:
         return f"/domain-types/{self.domain}/collections/{self.collection}"
 
 
+# the internal REST API of the relation detection; 3.0 dailies before 2026-10-02 named it
+# after the "relation discovery"
+RELATION_DOMAIN: Final = "host_relation_detection"
+RELATION_DOMAIN_BEFORE_RENAME: Final = "host_relation_discovery"
+
 ROLE = ObjectType("role", "user_role")
 CONTACT_GROUP = ObjectType("contact group", "contact_group_config")
 HOST_GROUP = ObjectType("host group", "host_group_config")
@@ -4809,6 +4814,7 @@ class SiteRunner:
         self._folders_done: set[str] = set()
         self._marker_cache: dict[str, dict[str, list[str]]] = {}
         self._rule_cache: dict[str, list[dict[str, Any]]] = {}
+        self._relation_domain = RELATION_DOMAIN
 
     # -- bookkeeping --------------------------------------------------------
 
@@ -5317,7 +5323,7 @@ class SiteRunner:
                 self.record("relation", claim.ident, "planned", claim.expect)
             return
         scan_id = self._relation_job_start(
-            "/domain-types/host_relation_discovery/actions/scan/invoke",
+            "scan",
             {"findings": relation_findings(rounds)},
             "relation scan",
         )
@@ -5335,7 +5341,7 @@ class SiteRunner:
         failed: set[str] = set()
         if accept:
             run_id = self._relation_job_start(
-                "/domain-types/host_relation_discovery/actions/accept/invoke",
+                "accept",
                 {
                     "scan_id": scan_id,
                     "findings": [finding["id"] for finding in relation_findings(rounds)],
@@ -5357,15 +5363,18 @@ class SiteRunner:
         base = self.spec.url.rstrip("/").removesuffix("1.0") + "internal"
         return self.api.request_url(method, base + path, path, **options)
 
-    def _relation_job_start(self, path: str, payload: dict[str, Any], what: str) -> str:
+    def _relation_job_start(self, action: str, payload: dict[str, Any], what: str) -> str:
         """Start a scan or a run, wait for it, hand back its job id."""
         self.step(what)
-        resp = self._internal("POST", path, payload=payload)
+        resp = self._relation_action(action, payload)
+        if resp.status_code == HTTPStatus.NOT_FOUND and self._relation_domain == RELATION_DOMAIN:
+            self._relation_domain = RELATION_DOMAIN_BEFORE_RENAME
+            resp = self._relation_action(action, payload)
         self.api.expect(resp, what, 200)
         job_id = str(resp.json().get("job_id", ""))
         deadline = time.time() + self.spec.verify_timeout
         while True:
-            poll = self._internal("GET", f"/objects/host_relation_discovery/{job_id}")
+            poll = self._internal("GET", f"/objects/{self._relation_domain}/{job_id}")
             self.api.expect(poll, what, 200)
             job = poll.json()
             if not job.get("running"):
@@ -5377,13 +5386,17 @@ class SiteRunner:
             self.step(f"{what}: {job.get('message', '')}")
             time.sleep(0.5)
 
+    def _relation_action(self, action: str, payload: dict[str, Any]) -> requests.Response:
+        path = f"/domain-types/{self._relation_domain}/actions/{action}/invoke"
+        return self._internal("POST", path, payload=payload)
+
     def _relation_rows(self, job_id: str, part: str) -> list[dict[str, Any]]:
         """Every row of one part of a finished scan or run, all pages."""
         rows: list[dict[str, Any]] = []
         while True:
             resp = self._internal(
                 "GET",
-                f"/objects/host_relation_discovery/{job_id}/collections/rows",
+                f"/objects/{self._relation_domain}/{job_id}/collections/rows",
                 params={"part": part, "offset": str(len(rows)), "limit": "500"},
             )
             self.api.expect(resp, f"relation rows ({part})", 200)

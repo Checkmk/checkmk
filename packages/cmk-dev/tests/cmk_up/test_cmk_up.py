@@ -9,6 +9,7 @@ import asyncio
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 from textual.app import App
@@ -663,3 +664,34 @@ def test_host_groups_load_in_both_forms_and_are_reverted(tmp_path: Path) -> None
     assert kind in cmk_up.Setup._UNDO_ORDER  # noqa: SLF001
     undo_path = cmk_up.Setup._UNDO_PATHS[kind]  # noqa: SLF001
     assert undo_path.format("web") == cmk_up.HOST_GROUP.path("web")
+
+
+def test_relation_jobs_fall_back_to_the_name_before_the_rename() -> None:
+    """A site from before 2026-10-02 answers 404 to the detection: the discovery is asked."""
+    calls: list[str] = []
+
+    def internal(_method: str, path: str, **_options: object) -> SimpleNamespace:
+        calls.append(path)
+        missing = path.startswith(f"/domain-types/{cmk_up.RELATION_DOMAIN}/")
+        return SimpleNamespace(
+            status_code=404 if missing else 200,
+            json=lambda: {"job_id": "j1", "running": False, "scan": {}},
+        )
+
+    runner = SimpleNamespace(
+        step=lambda _what: None,
+        _internal=internal,
+        _relation_domain=cmk_up.RELATION_DOMAIN,
+        api=SimpleNamespace(expect=lambda *_args: None),
+        spec=SimpleNamespace(verify_timeout=5),
+    )
+    as_runner = cast("cmk_up.SiteRunner", runner)
+    runner._relation_action = lambda action, payload: cmk_up.SiteRunner._relation_action(  # noqa: SLF001
+        as_runner, action, payload
+    )
+    assert cmk_up.SiteRunner._relation_job_start(as_runner, "scan", {}, "scan") == "j1"  # noqa: SLF001
+    assert calls == [
+        "/domain-types/host_relation_detection/actions/scan/invoke",
+        "/domain-types/host_relation_discovery/actions/scan/invoke",
+        "/objects/host_relation_discovery/j1",
+    ]

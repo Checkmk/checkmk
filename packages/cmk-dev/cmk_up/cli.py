@@ -8600,7 +8600,14 @@ def _drain[T](queue_: deque[T]) -> Iterator[T]:
 
 
 # the TUI's keys and generic widgets: the help panel (h, ?, F1), the palette (Ctrl-P) and tooltips
+# where feedback goes (FeedbackScreen)
+FEEDBACK_SLACK_CHANNEL: Final = "https://tribe29.slack.com/archives/C0CAFFNLSAX"
+FEEDBACK_GERRIT: Final = "https://review.lan.tribe29.com/plugins/gitiles/cmk-werk-zeug/"
+FEEDBACK_SLACK_FRANS: Final = "https://checkmk.slack.com/team/DS24Y5P5Z"
+
 HELP: Final = {
+    "feedback": "How to tell us what works, what doesn't and what's missing: Slack, a Gerrit "
+    "change or Frans directly.",
     "next_step": "Between phases: go on with the next one (the pause dialog's continue). "
     "Mid-run and at the end it only reminds you of Ctrl-K / Ctrl-Q - it never tears "
     "anything down. In the filter it closes the filter.",
@@ -8903,6 +8910,55 @@ class ProblemScreen(ModalScreen[None]):
         self.dismiss(None)
 
 
+class FeedbackScreen(ModalScreen[None]):
+    """The ways to give feedback on cmk-up."""
+
+    DEFAULT_CSS = """
+    FeedbackScreen { align: center middle; }
+    #feedback-dialog { width: 80; max-width: 100%; height: auto; max-height: 90%;
+                       border: thick $accent; background: $surface; padding: 1 2; }
+    #feedback-dialog Label { margin-bottom: 1; width: 1fr; }
+    #feedback-title { text-style: bold; color: $accent; }
+    #feedback-buttons { height: auto; align-horizontal: center; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "close", "Close", show=False),
+    ]
+
+    @staticmethod
+    def _link(url: str, label: str | None = None) -> str:
+        """`url` shown as itself or behind `label`: a terminal hyperlink (`link=`) that a plain
+        click opens as well."""
+        return f"[link=\"{url}\"][@click=app.open_link('{url}')][underline]{label or url}[/][/][/]"
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="feedback-dialog"):
+            yield Label("Feedback on cmk-up", id="feedback-title")
+            yield Label(
+                "[b]1. Slack channel[/b] - bugs, ideas, questions; others see the answers"
+                f" too:\n{self._link(FEEDBACK_SLACK_CHANNEL, '#cmk-up')}"
+            )
+            yield Label(
+                "[b]2. A Gerrit change[/b] for cmk-werk-zeug - the tool is cwz/cmk_up.py, the"
+                f" docs doc/cmk-up.md, read AGENTS.md first:\n{self._link(FEEDBACK_GERRIT)}"
+            )
+            yield Label(
+                f"[b]3. Frans directly[/b] on Slack:\n{self._link(FEEDBACK_SLACK_FRANS, '@Frans')}"
+            )
+            with Horizontal(id="feedback-buttons"):
+                yield Button("close", variant="primary", id="feedback-close")
+
+    def on_mount(self) -> None:
+        self.query_one("#feedback-close", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
 TERMINAL_EDITORS = frozenset(
     {"vi", "vim", "nvim", "nano", "micro", "hx", "helix", "emacs", "joe", "mcedit"}
 )
@@ -9026,6 +9082,7 @@ class CmkUpCommands(Provider):
             ("show the log", "show_log", app.action_show_log),
             ("next site window", "next_site", app.action_next_site),
             ("edit the playbook", "edit_playbook", app.action_edit_playbook),
+            ("feedback", "feedback", app.action_feedback),
             ("help panel", "toggle_help", app.action_toggle_help),
         ]
         return [
@@ -9077,6 +9134,9 @@ class CmkUpApp(App[None]):
         CmkUpCommands
     }
     CSS = """
+    Screen { layers: base top; }
+    #feedback-bar { position: absolute; layer: top; width: auto; height: 1; }  /* see on_resize */
+    #feedback-bar Button { height: 1; min-width: 0; width: auto; border: none; margin-right: 1; }
     #main { width: 1fr; }
     #side { width: 56; }
     #status-box { height: 1fr; border: round $accent; padding: 0 1; }
@@ -9210,6 +9270,12 @@ class CmkUpApp(App[None]):
 
     def compose(self) -> ComposeResult:
         yield Header()
+        yield Horizontal(
+            Button(
+                "feedback", id="feedback", action="app.feedback", tooltip=marked(HELP["feedback"])
+            ),
+            id="feedback-bar",
+        )
         side = Vertical(id="side")
         with Horizontal():
             with Vertical(id="main"):
@@ -9227,6 +9293,7 @@ class CmkUpApp(App[None]):
                 yield Static("", id="keys")
 
     def on_mount(self) -> None:
+        self.call_after_refresh(self._cu_place_feedback)  # needs the button's width
         target = self.opts.enroll or self.opts.playbook
         more = len(getattr(self.opts, "more_playbooks", []))
         name = ("stdin" if target == STDIN else target.name if target else "") + (
@@ -10072,6 +10139,24 @@ class CmkUpApp(App[None]):
             self.notify("no site window in front - s brings one up", severity="warning")
             return
         self._cu_site_action(active[len("site-") :], action)
+
+    def on_resize(self, event: events.Resize) -> None:
+        self._cu_place_feedback(event.size.width)
+
+    def _cu_place_feedback(self, width: int | None = None) -> None:
+        """The feedback button stays in the header's right end (`width`: the new one); the
+        main screen is asked, so a resize behind a dialog counts too."""
+        with suppress(NoMatches):
+            bar = self.screen_stack[0].query_one("#feedback-bar")
+            bar.styles.offset = ((width or self.size.width) - bar.outer_size.width, 0)
+
+    def action_open_link(self, url: str) -> None:
+        """A click on a link in a dialog: the browser."""
+        self.open_url(url)
+
+    def action_feedback(self) -> None:
+        """The feedback button: the ways to reach us."""
+        self.push_screen(FeedbackScreen())
 
     def action_edit_playbook(self) -> None:
         """The link in the Status box: the playbook in an editor, detached from the TUI."""

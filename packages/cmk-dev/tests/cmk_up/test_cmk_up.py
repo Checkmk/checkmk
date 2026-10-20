@@ -16,6 +16,7 @@ from typing import cast
 import pytest
 from textual.app import App
 from textual.binding import Binding
+from textual.widgets import Label
 
 from cwz import cmk_up
 
@@ -137,6 +138,51 @@ def _app(monkeypatch: pytest.MonkeyPatch) -> cmk_up.CmkUpApp:
     opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert"])
     opts.playbook = Path(opts.playbook)
     return cmk_up.CmkUpApp(opts)
+
+
+def test_feedback_button_top_right_opens_the_ways_to_reach_us(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The button sits in the header's right end, also after a resize behind its dialog; the
+    dialog shows the Slack links by their names, and a click on each link opens it."""
+
+    async def scenario() -> tuple[int, int, list[str], list[str], bool]:
+        app = _app(monkeypatch)
+        opened: list[str] = []
+        monkeypatch.setattr(app, "open_url", lambda url, **_kw: opened.append(url))
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            button = app.query_one("#feedback")
+            await pilot.click("#feedback")
+            await pilot.pause()
+            dialog = app.screen
+            ways = list(dialog.query(Label))[1:]
+            shown = [str(way.render()).splitlines()[-1] for way in ways]
+            for way in ways:  # the link is the last line
+                await pilot.click(way, offset=(2, way.size.height - 1))
+                await pilot.pause()
+            await pilot.resize_terminal(90, 40)  # behind the dialog
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+            return (
+                button.region.y,
+                button.region.right,
+                shown,
+                opened,
+                isinstance(dialog, cmk_up.FeedbackScreen) and app.screen is not dialog,
+            )
+
+    y, right, shown, opened, closed = asyncio.run(scenario())
+    assert y == 0
+    assert 88 <= right <= 90  # noqa: PLR2004
+    assert closed
+    assert shown == ["#cmk-up", cmk_up.FEEDBACK_GERRIT, "@Frans"]
+    assert opened == [
+        cmk_up.FEEDBACK_SLACK_CHANNEL,
+        cmk_up.FEEDBACK_GERRIT,
+        cmk_up.FEEDBACK_SLACK_FRANS,
+    ]
 
 
 def test_warn_problems_shows_only_what_is_new() -> None:

@@ -118,6 +118,8 @@ from ._config import (
     NOTIFY_BULK_TITLE,
     NOTIFY_BULK_WINDOW,
     NOTIFY_ON,
+    OTTER_GATE_CONSUMERS,
+    OTTER_MARKS,
     OWNER_COLUMN,
     OWNER_LABEL,
     PAGE_SIZE,
@@ -169,6 +171,7 @@ from ._screens import (
     DiffScreen,
     EditMessageScreen,
     EventLogScreen,
+    GatesScreen,
     HelpScreen,
     HistoryScreen,
     InputScreen,
@@ -205,9 +208,12 @@ from ._state import (
     dnd_active,
     dnd_label,
     hands_off,
+    load_gates,
     log_crash,
     log_event,
     log_exit,
+    mark_producers,
+    save_gates,
     save_search_history,
     save_triage,
     save_watches,
@@ -309,6 +315,7 @@ class GmineApp(App):
             Binding("x", "abandon_restore", "Abandon/Restore"),
             Binding("P", "pin", "Pin/unpin", show=False),
             Binding("L", "hands_off", "Hands off for automation ±", show=False),
+            Binding("ctrl+g", "gates", "Automation gates…", show=False),
             Binding("z", "snooze", "Snooze (pick: update/1h/4h/tomorrow/week)", show=False),
             Binding("Z", "toggle_snoozed", "Show/hide snoozed", show=False),
             Binding("N", "arm_watch", "Notify me when…"),
@@ -3614,6 +3621,31 @@ class GmineApp(App):
         save_triage(TRIAGE)
         self._clear_sel()
         self._reapply_current()
+
+    def action_gates(self) -> None:
+        """Pick which commit marks each otter workflow waits for before it fixes a commit
+        (gates.json): no gogootter or babysitter fix before arch-watch went over it."""
+        producers, gates = mark_producers(), load_gates()
+        if not producers and not any(gates.values()):
+            self.notify(f"no otter workflow writes commit marks yet ({OTTER_MARKS})")
+            return
+        consumers = OTTER_GATE_CONSUMERS
+        self.push_screen(GatesScreen(consumers, producers, gates), self._gates_chosen)
+
+    def _gates_chosen(self, chosen: dict[str, list[str]] | None) -> None:
+        if chosen is None:
+            return
+        try:
+            save_gates(chosen)
+        except Exception as e:
+            self.notify(f"gates not saved: {e}", severity="error")
+            return
+        waits = [
+            f"{OTTER_GATE_CONSUMERS.get(c, c)}: wait for {', '.join(p)}"
+            for c, p in chosen.items()
+            if p
+        ]
+        self.notify("; ".join(waits) or "no automation waits for any marks")
 
     def action_snooze(self) -> None:
         nums = self._targets()

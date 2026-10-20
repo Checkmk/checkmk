@@ -31,6 +31,7 @@ from textual.widgets import (
     ListItem,
     ListView,
     LoadingIndicator,
+    SelectionList,
     Static,
     TextArea,
 )
@@ -2858,6 +2859,57 @@ class CopyScreen(ModalScreen):
     def _picked(self, event: ListView.Selected) -> None:
         idx = self.query_one("#copyopts", ListView).index
         self.dismiss(self.options[idx][1] if idx is not None and idx < len(self.options) else None)
+
+
+class GatesScreen(ModalScreen):
+    """The otter workflows' commit gates: which producers' marks each consumer waits
+    for before it fixes a commit (gogootter and the babysitters wait for arch-watch).
+    Returns the chosen {consumer: [producer, …]}, or None on cancel."""
+
+    AUTO_FOCUS = "#gates"
+    CSS = """
+    GatesScreen { align: center middle; }
+    #gatesbox { width: 80; height: auto; max-height: 80%; border: thick $accent; background: $surface; padding: 1 2; }
+    #gates { height: auto; max-height: 100%; margin: 1 0; }
+    """
+    BINDINGS = [Binding("escape", "dismiss", "Cancel"), Binding("s", "save", "Save")]
+
+    def __init__(
+        self, consumers: dict[str, str], producers: dict[str, str], gates: dict[str, list[str]]
+    ) -> None:
+        super().__init__()
+        self.consumers = consumers
+        # a producer a gate names but that writes no marks (yet) still shows: it blocks
+        self.producers = {
+            **{p: f"{p} (writes no marks: blocks everything)" for v in gates.values() for p in v},
+            **producers,
+        }
+        self.gates = gates
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="gatesbox"):
+            yield Label("Before fixing a commit, wait until it is marked by:")
+            yield SelectionList[str](
+                *[
+                    (
+                        f"{who}: wait for {label}",
+                        f"{consumer}\t{producer}",
+                        producer in self.gates.get(consumer, []),
+                    )
+                    for consumer, who in self.consumers.items()
+                    for producer, label in self.producers.items()
+                    if producer != consumer  # waiting for its own marks never ends
+                ],
+                id="gates",
+            )
+            yield Label("space toggles · s saves · esc cancels")
+
+    def action_save(self) -> None:
+        chosen: dict[str, list[str]] = {consumer: [] for consumer in self.consumers}
+        for value in self.query_one("#gates", SelectionList).selected:
+            consumer, producer = str(value).split("\t", 1)
+            chosen[consumer].append(producer)
+        self.dismiss(chosen)
 
 
 class PickScreen(ModalScreen):

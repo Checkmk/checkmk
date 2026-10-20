@@ -541,9 +541,20 @@ unresolved one.
 repeated presses walk the selection down) · `U` unselect all · `P` pin (floats to top, 📌) ·
 `L` hands off for automation (🚫🤖: the otter babysitters and gogootter leave the change
 alone, and never rebase a chain through it; `f` skips it too) ·
+`Ctrl+G` automation gates (which commit marks each otter workflow waits for before it
+fixes a commit, e.g. gogootter and the babysitters wait for arch-watch; see below) ·
 `z` snooze (hide until next update, 💤) · `Z` reveal snoozed. A snoozed change that
 merges/abandons is dropped automatically on the next reload (it can never wake), so the
 💤 badge never strands counts you can't see in any tab.
+
+**Automation gates (`Ctrl+G`).** otter workflows that go over a commit write *marks*
+for it (`~/.cache/otter/marks/<producer>.json`: arch-watch marks every revision of your
+open master changes once its architecture review, if any, is done). The modal lists
+every producer for each consumer (gogootter, the babysitters); a ticked one makes that
+consumer wait for the producer's mark before it fixes a commit in the producer's scope
+(another branch or project passes). The choice lands in `~/.config/otter/gates.json`,
+which the workflows read on every poll; gmine reads both files locally, no Gerrit
+request.
 
 **+2 auto-snooze (Review tab).** Once you have given a change **+2**, it is snoozed
 **until its next patchset** — the review is done, and it only needs you again when new

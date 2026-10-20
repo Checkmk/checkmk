@@ -6322,6 +6322,62 @@ def test_mark_producers_reads_each_label(tmp_path, monkeypatch):
     assert gm.mark_producers() == {"arch-watch": "Architecture review", "broken": "broken"}
 
 
+def test_the_gates_modal_saves_what_is_ticked(tmp_path, monkeypatch):
+    marks = tmp_path / "marks"
+    marks.mkdir()
+    (marks / "arch-watch.json").write_text(json.dumps({"label": "Architecture review"}))
+    gates = tmp_path / "gates.json"
+    gates.write_text(json.dumps({"gogootter-mine": ["arch-watch"]}))
+    monkeypatch.setattr(gm, "OTTER_MARKS", str(marks))
+    monkeypatch.setattr(gm, "OTTER_GATES", str(gates))
+
+    async def body(app, pilot):
+        await pilot.press("ctrl+g")
+        await wait_until(pilot, lambda: type(app.screen).__name__ == "GatesScreen")
+        listing = app.screen.query_one("#gates", gm.SelectionList)
+        assert listing.selected == ["gogootter-mine\tarch-watch"]
+        listing.select("gerrit-babysit\tarch-watch")
+        listing.deselect("gogootter-mine\tarch-watch")
+        await pilot.press("s")
+        await pilot.pause()
+        assert json.loads(gates.read_text()) == {"gerrit-babysit": ["arch-watch"]}
+
+    run(body)
+
+
+def test_the_gates_modal_offers_no_consumer_its_own_marks(tmp_path, monkeypatch):
+    marks = tmp_path / "marks"
+    marks.mkdir()
+    for name in ("arch-watch", "gogootter-mine"):
+        (marks / f"{name}.json").write_text(json.dumps({"label": name}))
+    monkeypatch.setattr(gm, "OTTER_MARKS", str(marks))
+    monkeypatch.setattr(gm, "OTTER_GATES", str(tmp_path / "gates.json"))
+
+    async def body(app, pilot):
+        await pilot.press("ctrl+g")
+        await wait_until(pilot, lambda: type(app.screen).__name__ == "GatesScreen")
+        listing = app.screen.query_one("#gates", gm.SelectionList)
+        values = [listing.get_option_at_index(i).value for i in range(listing.option_count)]
+        assert "gogootter-mine\tgogootter-mine" not in values
+        assert "gerrit-babysit\tgogootter-mine" in values
+
+    run(body)
+
+
+def test_the_gates_modal_needs_a_producer(monkeypatch, tmp_path):
+    monkeypatch.setattr(gm, "OTTER_MARKS", str(tmp_path / "none"))
+    monkeypatch.setattr(gm, "OTTER_GATES", str(tmp_path / "gates.json"))
+
+    async def body(app, pilot):
+        before = type(app.screen).__name__
+        await pilot.press("ctrl+g")
+        await pilot.pause()
+        assert type(app.screen).__name__ == before
+        assert not (tmp_path / "gates.json").exists()
+
+    run(body)
+
+
 def test_plus2_rule_is_wired_into_apply(monkeypatch):
     # the rule has to run inside _apply, before the rows are laid out — a +2'd change
     # must be gone from the Review table on the very reload that carries the vote

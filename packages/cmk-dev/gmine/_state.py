@@ -108,6 +108,57 @@ def save_gates(gates: dict[str, list[str]]) -> None:
         raise
 
 
+_MARKS_READ: dict[str, tuple[float, dict]] = {}
+
+
+def _marks_file(name: str) -> dict:
+    """One producer's marks file, re-read only when it changed: the detail pane asks
+    on every render, and arch-watch rewrites the file once a minute."""
+    path = os.path.join(OTTER_MARKS, f"{name}.json")
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return {}
+    cached = _MARKS_READ.get(path)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except Exception:
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    _MARKS_READ[path] = (mtime, data)
+    return data
+
+
+def revision_marks(revision: str) -> list[tuple[str, str, dict]]:
+    """[(producer, label, mark)] for every mark an otter workflow wrote for @revision."""
+    return [
+        (name, label, mark)
+        for name, label in mark_producers().items()
+        for mark in (_marks_file(name).get("marks") or {}).get(revision) or []
+    ]
+
+
+def gate_waits(revision: str, project: str, branch: str, wip: bool) -> dict[str, list[str]]:
+    """{consumer: [producer, …]} the gates still hold @revision back for: required,
+    in the producer's scope, and not marked yet (the rule of otter's `Gates`)."""
+    waits: dict[str, list[str]] = {}
+    for consumer, producers in load_gates().items():
+        for name in producers:
+            data = _marks_file(name)
+            scope = data.get("scope") or {}
+            in_scope = (
+                scope.get("project") in (None, project)
+                and scope.get("branch") in (None, branch)
+                and (scope.get("wip") is None or bool(scope["wip"]) == wip)
+            )
+            if in_scope and not (data.get("marks") or {}).get(revision):
+                waits.setdefault(consumer, []).append(name)
+    return waits
+
+
 def mark_producers() -> dict[str, str]:
     """{producer: label} of every otter workflow that writes commit marks."""
     found = {}
@@ -115,15 +166,10 @@ def mark_producers() -> dict[str, str]:
         names = sorted(os.listdir(OTTER_MARKS))
     except OSError:
         return {}
-    for name in names:
-        if not name.endswith(".json"):
-            continue
-        try:
-            with open(os.path.join(OTTER_MARKS, name)) as f:
-                label = json.load(f).get("label", "")
-        except Exception:
-            label = ""
-        found[name.removesuffix(".json")] = str(label or name.removesuffix(".json"))
+    for file_name in names:
+        if file_name.endswith(".json"):
+            name = file_name.removesuffix(".json")
+            found[name] = str(_marks_file(name).get("label") or name)
     return found
 
 

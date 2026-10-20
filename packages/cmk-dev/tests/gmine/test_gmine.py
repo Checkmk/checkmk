@@ -10,6 +10,7 @@ import urllib.parse
 import inspect
 import json
 import os
+import re
 import threading
 import time
 
@@ -6376,6 +6377,35 @@ def test_the_gates_modal_needs_a_producer(monkeypatch, tmp_path):
         assert not (tmp_path / "gates.json").exists()
 
     run(body)
+
+
+def _write_marks(directory, revision, verdict="findings", scope=None):
+    directory.mkdir(exist_ok=True)
+    (directory / "arch-watch.json").write_text(
+        json.dumps(
+            {
+                "label": "Architecture review",
+                "scope": scope or {"project": "check_mk", "branch": "master", "wip": False},
+                "marks": {revision: [{"verdict": verdict, "at": time.time() - 120}]}
+                if revision
+                else {},
+            }
+        )
+    )
+
+
+def test_revision_marks_and_gate_waits(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_MARKS", str(tmp_path / "marks"))
+    monkeypatch.setattr(gm, "OTTER_GATES", str(tmp_path / "gates.json"))
+    _write_marks(tmp_path / "marks", "abc")
+    (tmp_path / "gates.json").write_text(json.dumps({"gogootter-mine": ["arch-watch"]}))
+    assert [(n, m["verdict"]) for n, _, m in gm.revision_marks("abc")] == [
+        ("arch-watch", "findings")
+    ]
+    assert gm.gate_waits("abc", "check_mk", "master", False) == {}
+    # unmarked and in scope: held back; another branch is outside arch-watch's scope
+    assert gm.gate_waits("def", "check_mk", "master", False) == {"gogootter-mine": ["arch-watch"]}
+    assert gm.gate_waits("def", "check_mk", "2.5.0", False) == {}
 
 
 def test_plus2_rule_is_wired_into_apply(monkeypatch):

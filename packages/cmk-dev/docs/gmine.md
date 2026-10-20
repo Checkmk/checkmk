@@ -541,6 +541,8 @@ unresolved one.
 repeated presses walk the selection down) · `U` unselect all · `P` pin (floats to top, 📌) ·
 `L` hands off for automation (🚫🤖: the otter babysitters and gogootter leave the change
 alone, and never rebase a chain through it; `f` skips it too) ·
+🤖 an otter workflow is working on the change right now (it locks its whole
+chain; the detail pane names the workflow, read from `~/.cache/otter/locks`) ·
 `Ctrl+G` automation gates (which commit marks each otter workflow waits for before it
 fixes a commit, e.g. gogootter and the babysitters wait for arch-watch; see below) ·
 `z` snooze (hide until next update, 💤) · `Z` reveal snoozed. A snoozed or pinned

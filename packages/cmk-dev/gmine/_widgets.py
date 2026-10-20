@@ -51,6 +51,7 @@ from ._config import (
     MORE_KEY,
     OWNER_COLUMN,
     PAGE_SIZE,
+    RUNNING_MARK,
     TICKET_RE,
     UI_HIDE_COLUMNS,
     remap_keys,
@@ -72,6 +73,7 @@ from ._state import (
     TRIAGE,
     alerts,
     auto_nums,
+    automation_locks,
     hands_off,
     save_layout,
     watched_nums,
@@ -392,6 +394,8 @@ class ChangeTable(InGmine, DataTable):
             att.append("📌", style="bold yellow")
         if n in hands_off():
             att.append(HANDS_OFF_MARK, style="bold")
+        elif n in automation_locks():  # a workflow is on it (its whole chain is locked)
+            att.append(RUNNING_MARK, style="bold cyan")
         if str(n) in TRIAGE["snoozed"]:
             att.append("💤", style="dim")
         if ex.get("reply"):

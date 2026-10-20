@@ -24,6 +24,7 @@ from ._config import (
     LAYOUT_FILE,
     MCV_LABEL,
     OTTER_GATES,
+    OTTER_LOCKS,
     OTTER_MARKS,
     OWNER_LABEL,
     SEARCH_HIST,
@@ -106,6 +107,62 @@ def save_gates(gates: dict[str, list[str]]) -> None:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+
+
+_LOCKS_READ: dict[str, tuple[float, list[tuple[int, float, str]]]] = {}
+
+
+def locks_signature() -> tuple:
+    """(file, mtime) of every lock file: changes when a workflow starts or ends a run."""
+    try:
+        names = sorted(n for n in os.listdir(OTTER_LOCKS) if n.endswith(".json"))
+    except OSError:
+        return ()
+    found = []
+    for name in names:
+        try:
+            found.append((name, os.path.getmtime(os.path.join(OTTER_LOCKS, name))))
+        except OSError:
+            continue
+    return tuple(found)
+
+
+def _lock_entries(path: str) -> list[tuple[int, float, str]]:
+    """[(change, expires, reason), …] of one lock file; another tool writes it, so
+    anything malformed is skipped instead of trusted."""
+    try:
+        with open(path) as f:
+            changes = json.load(f).get("changes")
+    except Exception:
+        return []
+    entries = []
+    for number, entry in changes.items() if isinstance(changes, dict) else ():
+        try:
+            if isinstance(entry, dict):
+                entries.append(
+                    (int(number), float(entry.get("expires") or 0), str(entry.get("reason", "")))
+                )
+        except (TypeError, ValueError):
+            continue
+    return entries
+
+
+def automation_locks() -> dict[int, list[tuple[str, str]]]:
+    """{change: [(workflow, reason), …]} the otter workflows hold right now (🤖).
+
+    One file per workflow, each re-read only when it changed; expired entries (a
+    run that died without releasing) do not count."""
+    now = time.time()
+    held: dict[int, list[tuple[str, str]]] = {}
+    for name, mtime in locks_signature():
+        path = os.path.join(OTTER_LOCKS, name)
+        cached = _LOCKS_READ.get(path)
+        if cached is None or cached[0] != mtime:
+            cached = _LOCKS_READ[path] = (mtime, _lock_entries(path))
+        for number, expires, reason in cached[1]:
+            if expires > now:
+                held.setdefault(number, []).append((name.removesuffix(".json"), reason))
+    return held
 
 
 _MARKS_READ: dict[str, tuple[float, dict]] = {}

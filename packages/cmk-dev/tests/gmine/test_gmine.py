@@ -94,6 +94,7 @@ for _name in (
     "DND_FILE",
     "ARCH_WATCH_LEDGER",
     "OTTER_GATES",
+    "OTTER_LOCKS",
     "OTTER_MARKS",
 ):
     setattr(gm, _name, os.path.join(_TMP, os.path.basename(getattr(gm, _name))))
@@ -6015,6 +6016,81 @@ def test_reconcile_drops_pins_and_hands_off_of_closed_changes():
         assert gm.TRIAGE["pinned"] == {"902"}  # open orphan kept
         assert gm.TRIAGE["hands_off"] == {901, 902, 903}
         gm.TRIAGE["pinned"], gm.TRIAGE["hands_off"] = set(), set()
+
+    run(body)
+
+
+def test_automation_locks_skip_expired_entries(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_LOCKS", str(tmp_path))
+    soon, gone = time.time() + 600, time.time() - 1
+    (tmp_path / "gogootter-mine.json").write_text(
+        json.dumps({"changes": {"7": {"reason": "on its chain", "expires": soon}}})
+    )
+    (tmp_path / "arch-watch.json").write_text(
+        json.dumps({"changes": {"8": {"reason": "review pending", "expires": gone}}})
+    )
+    assert gm.automation_locks() == {7: [("gogootter-mine", "on its chain")]}
+
+
+def test_automation_locks_skip_malformed_entries(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_LOCKS", str(tmp_path))
+    soon = time.time() + 600
+    (tmp_path / "gogootter-mine.json").write_text(
+        json.dumps(
+            {
+                "changes": {
+                    "7": {"reason": "on its chain", "expires": soon},
+                    "8": "not a dict",
+                    "9": {"expires": None},
+                    "ten": {"expires": soon},
+                }
+            }
+        )
+    )
+    (tmp_path / "arch-watch.json").write_text(json.dumps({"changes": []}))
+    (tmp_path / "gerrit-babysit-master.json").write_text(json.dumps([1, 2]))
+    assert gm.automation_locks() == {7: [("gogootter-mine", "on its chain")]}
+
+
+def test_a_running_workflow_marks_the_row_and_the_detail_pane(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_LOCKS", str(tmp_path))
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        t.focus()
+        await pilot.pause()
+        n = t.current_change()["number"]
+        assert gm.RUNNING_MARK not in t.get_cell(str(n), col(t, "!")).plain
+        (tmp_path / "gerrit-babysit-master.json").write_text(
+            json.dumps(
+                {
+                    "changes": {
+                        str(n): {"reason": "working on its chain", "expires": time.time() + 600}
+                    }
+                }
+            )
+        )
+        await wait_until(pilot, lambda: gm.RUNNING_MARK in t.get_cell(str(n), col(t, "!")).plain)
+        hdr = app.query_one(f"#hdr-{app._vid()}", gm.Static)
+        assert "gerrit-babysit-master: working on its chain" in _rich_text(hdr.render())
+
+    run(body)
+
+
+def test_an_expired_lock_unmarks_the_row_without_a_file_change(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_LOCKS", str(tmp_path))
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        t.focus()
+        await pilot.pause()
+        n = t.current_change()["number"]
+        (tmp_path / "gogootter-mine.json").write_text(
+            json.dumps({"changes": {str(n): {"expires": time.time() + 2}}})
+        )
+        mark = lambda: gm.RUNNING_MARK in t.get_cell(str(n), col(t, "!")).plain  # noqa: E731
+        assert await wait_until(pilot, mark, tries=500)
+        assert await wait_until(pilot, lambda: not mark(), tries=500)
 
     run(body)
 

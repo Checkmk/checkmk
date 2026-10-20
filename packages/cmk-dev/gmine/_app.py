@@ -127,6 +127,7 @@ from ._config import (
     PAGED,
     REVEAL_SNOOZED,
     REVOTE_REWORK,
+    RUNNING_MARK,
     SSH_TIMEOUT,
     START_TAB,
     TICKET_RE,
@@ -211,6 +212,7 @@ from ._state import (
     auto_nums,
     auto_snoozed,
     auto_watches,
+    automation_locks,
     disarm_auto,
     disarm_watches,
     dnd_active,
@@ -467,6 +469,7 @@ class GmineApp(App):
         self._notif_buf: list[tuple] = []  # (arrived, event) held for NOTIFY_BULK_WINDOW
         self._dnd_held: list[tuple] = []  # ambient events do-not-notify swallowed
         self._alerts_dirty = False  # a watch fired: the rows need repainting
+        self._locks_shown: dict = {}  # the otter locks last painted (🤖)
         self._reload_lock = asyncio.Lock()  # one refresh_all at a time (see there)
         self._manual_reload_queued = False  # a Ctrl+R already waits for the lock
         self._timed_out_views: set[str] = set()  # last ssh query timed out: rows are stale
@@ -635,6 +638,14 @@ class GmineApp(App):
         if self._alerts_dirty and not isinstance(self.screen, ModalScreen):
             self._alerts_dirty = False
             self._reapply_current()  # paint the ▌ / ⚑ a watch just earned
+        # an otter run started, ended or its lock expired: repaint the 🤖 now, not at
+        # the next reload
+        if (locks := automation_locks()) != self._locks_shown and not isinstance(
+            self.screen, ModalScreen
+        ):
+            self._locks_shown = locks
+            self._reapply_current()
+            self._render_detail()
         # wake timed snoozes the moment they elapse (don't wait for the next reload) so
         # the per-tab 💤 indicator + badge update promptly
         if not isinstance(self.screen, ModalScreen):
@@ -2287,8 +2298,9 @@ class GmineApp(App):
             if revision and mine
             else {}
         )
+        running = automation_locks().get(ch.get("number", 0), [])
         t = Text()
-        if not marks and not waits:
+        if not marks and not waits and not running:
             return t
         t.append("\nAutomation:\n", style="bold")
         for _name, label, mark in marks:
@@ -2308,6 +2320,10 @@ class GmineApp(App):
             if at:
                 t.append(f"  {age_cell({'lastUpdated': at}).plain} ago", style="dim")
             t.append("\n")
+        for workflow, reason in running:
+            t.append(
+                f"  {RUNNING_MARK} {workflow}: {reason or 'working on it'}\n", style="bold cyan"
+            )
         for consumer, producers in waits.items():
             who = OTTER_GATE_CONSUMERS.get(consumer, consumer)
             t.append(f"  ⏳ {who}: wait for {', '.join(producers)}\n", style="yellow")

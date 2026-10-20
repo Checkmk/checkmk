@@ -41,6 +41,7 @@ SSH_TIMEOUT_DEFAULT = 15.0  # the longest one ssh query may hold up a reload
 
 LABEL_ABBR = {"Code-Review": "CR", "Verified": "V", "Ignore-Ownership": "O"}
 HANDS_OFF_MARK = "🚫🤖"  # `L`: no automation on this change
+RUNNING_MARK = "🤖"  # an otter workflow is working on this change right now
 
 
 # ------------------------------------------------------------- compass registry
@@ -795,6 +796,8 @@ ARCH_WATCH_LEDGER = os.path.expanduser("~/.cache/otter/arch-watch/ledger.json")
 # fixes a commit. ctrl+g edits gates.json; the workflows only read it.
 OTTER_GATES = os.path.expanduser("~/.config/otter/gates.json")
 OTTER_MARKS = os.path.expanduser("~/.cache/otter/marks")
+# the changes each otter workflow is working on right now (AutomationLocks): 🤖
+OTTER_LOCKS = os.path.expanduser("~/.cache/otter/locks")
 OTTER_GATE_CONSUMERS = {"gogootter-mine": "gogootter", "gerrit-babysit": "babysitters"}
 # how the detail pane colours a mark's verdict (arch-watch's verdicts; others: cyan)
 MARK_COLORS = {

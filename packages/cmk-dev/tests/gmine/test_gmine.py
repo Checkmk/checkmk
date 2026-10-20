@@ -5976,7 +5976,7 @@ def test_reconcile_drops_terminal_snoozes():
         gm.FAKE = False
         app.call_from_thread = lambda fn, *a: fn(*a)  # run the UI-thread hop inline
         try:
-            await app._reconcile_snoozes(collected)
+            await app._reconcile_triage(collected)
             await pilot.pause()
         finally:
             gm.gerrit_query, gm.FAKE, app.call_from_thread = orig_q, orig_fake, orig_cft
@@ -5985,6 +5985,36 @@ def test_reconcile_drops_terminal_snoozes():
         assert "902" in gm.TRIAGE["snoozed"]  # open orphan kept
         assert "903" in gm.TRIAGE["snoozed"]  # loaded change never queried, kept
         gm.TRIAGE["snoozed"].clear()
+
+    run(body)
+
+
+def test_reconcile_drops_pins_and_hands_off_of_closed_changes():
+    # the header counted every pin and hands-off mark, also those of changes merged
+    # or abandoned long ago, so 📌 and 🚫🤖 matched nothing in the tabs; an abandoned
+    # change can be restored, so its hands-off opt-out from automation stays
+    async def body(app, pilot):
+        gm.TRIAGE["pinned"] = {"900", "901", "902"}
+        gm.TRIAGE["hands_off"] = {900, 901, 902, 903}
+        statuses = {900: "MERGED", 901: "ABANDONED", 902: "NEW"}
+        orig_q, orig_fake = gm.gerrit_query, gm.FAKE
+        asked = []
+
+        def query(q):
+            asked.append(q)
+            return [{"number": n, "status": s} for n, s in statuses.items()]
+
+        gm.gerrit_query = _as_coro(query)
+        gm.FAKE = False
+        try:
+            await app._reconcile_triage({"mine": [{"number": 903}]})
+            await pilot.pause()
+        finally:
+            gm.gerrit_query, gm.FAKE = orig_q, orig_fake
+        assert asked == ["change:900 OR change:901 OR change:902"]  # one query, loaded skipped
+        assert gm.TRIAGE["pinned"] == {"902"}  # open orphan kept
+        assert gm.TRIAGE["hands_off"] == {901, 902, 903}
+        gm.TRIAGE["pinned"], gm.TRIAGE["hands_off"] = set(), set()
 
     run(body)
 
@@ -6002,7 +6032,7 @@ def test_reconcile_keeps_snoozes_when_query_fails():
         gm.gerrit_query = _as_coro(boom)
         gm.FAKE = False
         try:
-            await app._reconcile_snoozes({"mine": [{"number": 903}]})
+            await app._reconcile_triage({"mine": [{"number": 903}]})
             await pilot.pause()
         finally:
             gm.gerrit_query, gm.FAKE = orig_q, orig_fake

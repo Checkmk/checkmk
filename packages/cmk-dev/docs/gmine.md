@@ -543,9 +543,11 @@ repeated presses walk the selection down) · `U` unselect all · `P` pin (floats
 alone, and never rebase a chain through it; `f` skips it too) ·
 `Ctrl+G` automation gates (which commit marks each otter workflow waits for before it
 fixes a commit, e.g. gogootter and the babysitters wait for arch-watch; see below) ·
-`z` snooze (hide until next update, 💤) · `Z` reveal snoozed. A snoozed change that
-merges/abandons is dropped automatically on the next reload (it can never wake), so the
-💤 badge never strands counts you can't see in any tab.
+`z` snooze (hide until next update, 💤) · `Z` reveal snoozed. A snoozed or pinned
+change that merges/abandons is dropped from that list automatically on the next reload
+(it can never wake, and the mark no longer means anything), and so is a hands-off change
+that merges (an abandoned one keeps its mark: it can be restored), so the 💤 📌 🚫🤖
+counts never strand entries you can't see in any tab.
 
 **Automation gates (`Ctrl+G`).** otter workflows that go over a commit write *marks*
 for it (`~/.cache/otter/marks/<producer>.json`: arch-watch marks every revision of your

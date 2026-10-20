@@ -1159,7 +1159,7 @@ class GmineApp(App):
         self._run_auto_submits(collected)
         self._offer_backport_votes()
         self._save_cache(collected)
-        await self._reconcile_snoozes(collected)  # drop snoozes for merged/abandoned changes
+        await self._reconcile_triage(collected)  # drop triage for merged/abandoned changes
         self._offline = bool(jobs) and not collected  # every view failed -> probably no VPN
         if collected:
             self._mark_refreshed()
@@ -1240,38 +1240,52 @@ class GmineApp(App):
             if apply_open_deps(changes, open_off):
                 self._apply(vid, changes, self._unres.get(vid, {}), True)
 
-    async def _reconcile_snoozes(self, collected: dict) -> None:
-        # Snoozes for changes that have since merged/abandoned can never wake —
-        # a ps:/update: snooze waits for a new patchset that will never arrive,
-        # and the change is gone from every open-only tab — so they inflate the
-        # 💤 badge while showing in no tab (header counted len(snoozed), tabs only
-        # count snoozes present in their loaded rows). Drop the provably-terminal
-        # ones. An open change merely outside the current query window isn't
-        # confirmed terminal, so it's left snoozed. The mutation is _drop_snoozes.
-        if FAKE or not collected or not TRIAGE["snoozed"]:
+    async def _reconcile_triage(self, collected: dict) -> None:
+        # Snoozes, pins and hands-off marks for changes that have since merged or been
+        # abandoned are gone from every open-only tab: a ps:/update: snooze waits for a
+        # new patchset that will never arrive, and a pin or `L` on a closed change
+        # marks nothing. They still inflated the header's 💤 📌 🚫🤖 counts while
+        # showing in no tab (the header counted the whole set, tabs only their loaded
+        # rows). Drop the provably-terminal ones: one ssh query for every key not
+        # loaded, only while there are such keys. An open change merely outside the
+        # current query window isn't confirmed terminal, so it is kept. A hands-off
+        # mark opts a change out of automation and an abandoned change can be
+        # restored, so only a merge drops it.
+        if FAKE or not collected:
             return
+        keys = (
+            set(TRIAGE["snoozed"])
+            | {str(n) for n in TRIAGE["pinned"]}
+            | {str(n) for n in hands_off()}
+        )
         loaded = {str(c["number"]) for chs in collected.values() for c in chs}
-        orphans = [k for k in TRIAGE["snoozed"] if k not in loaded]
+        orphans = sorted(keys - loaded)
         if not orphans:
             return
         try:
             rows = await gerrit_query(" OR ".join(f"change:{k}" for k in orphans))
         except Exception:
             return
-        terminal = {str(o["number"]) for o in rows if o.get("status") in ("MERGED", "ABANDONED")}
-        dead = [k for k in orphans if k in terminal]
+        status = {str(o["number"]): o.get("status") for o in rows}
+        dead = [k for k in orphans if status.get(k) in ("MERGED", "ABANDONED")]
         if dead:
-            self._drop_snoozes(dead)
+            self._drop_triage(dead, [k for k in dead if status[k] == "MERGED"])
 
-    def _drop_snoozes(self, dead: list) -> None:
+    def _drop_triage(self, dead: list, merged: list) -> None:
         # a merged/abandoned change never gets another patchset, so its +2 auto-snooze
-        # record can never re-arm either — drop it with the snooze itself
+        # record can never re-arm either — drop it with the snooze, pin and (merged only)
+        # hands-off
         auto = auto_snoozed()
         pruned = [k for k in dead if auto.pop(k, None) is not None]
         gone = [k for k in dead if TRIAGE["snoozed"].pop(k, None) is not None]
-        if gone or pruned:
+        unpinned = [n for n in list(TRIAGE["pinned"]) if str(n) in dead]
+        TRIAGE["pinned"].difference_update(unpinned)
+        off = hands_off()
+        freed = [n for n in list(off) if str(n) in merged]
+        off.difference_update(freed)
+        if gone or pruned or unpinned or freed:
             save_triage(TRIAGE)
-            self._tick()  # refresh the 💤 badge promptly
+            self._tick()  # refresh the header counts promptly
 
     @work
     async def probe_replies(self, vid: str, nums: list[int], stamps: dict | None = None) -> None:

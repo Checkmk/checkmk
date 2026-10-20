@@ -417,6 +417,20 @@ age_red_days = 7
 # A zoom (Ctrl+Plus / Ctrl+Minus) is remembered and replaces the size next time.
 # terminal_font = "monospace:size=8"
 
+# CI-trigger picker ([t]) entries (top-level keys, not under [ui]); each entry is ["<jenkins-job-name>", "<label>"].
+# The job name is what gets posted as a "start: <name>" comment on the change
+# (must match a job Gerrit/Jenkins knows); the label is what the picker shows.
+#
+# ci_jobs REPLACES the built-in list of ~50 jobs entirely:
+# ci_jobs = [["test-gerrit", "Gerrit (cv)"], ["test-system-gui-pro", "System GUI (Pro)"]]
+#
+# extra_ci_jobs keeps the built-in list and prepends these at the top:
+# extra_ci_jobs = [["my-special-job", "My special job"]]
+#
+# heavy_jobs is the set behind the picker's top "ALL N heavy tests" entry, which
+# posts every "start:" line in ONE comment. Job names only, no labels:
+# heavy_jobs = ["test-system-gui-pro", "test-system-gui-crawl"]
+
 # ── Tabs ─────────────────────────────────────────────────────────────────────
 # Define your own tabs; this REPLACES the default six. Each entry:
 #   id         unique slug ("merged" and "search" keep their special dynamic
@@ -517,20 +531,6 @@ diff_comments_width = 50
 # Values: "monokai" (default), "ansi_dark" (terminal palette), "dracula",
 #         "github-dark", "one-dark", "gruvbox-dark", …
 # syntax_theme = "monokai"
-
-# CI-trigger picker ([t]) entries; each entry is ["<jenkins-job-name>", "<label>"].
-# The job name is what gets posted as a "start: <name>" comment on the change
-# (must match a job Gerrit/Jenkins knows); the label is what the picker shows.
-#
-# ci_jobs REPLACES the built-in list of ~50 jobs entirely:
-# ci_jobs = [["test-gerrit", "Gerrit (cv)"], ["test-system-gui-pro", "System GUI (Pro)"]]
-#
-# extra_ci_jobs keeps the built-in list and prepends these at the top:
-# extra_ci_jobs = [["my-special-job", "My special job"]]
-#
-# heavy_jobs is the set behind the picker's top "ALL N heavy tests" entry, which
-# posts every "start:" line in ONE comment. Job names only, no labels:
-# heavy_jobs = ["test-system-gui-pro", "test-system-gui-crawl"]
 """
 
 

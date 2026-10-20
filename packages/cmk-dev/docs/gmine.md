@@ -53,6 +53,30 @@ By default gmine derives the Gerrit host/port/user/project from the `origin` rem
 (and friends) or `gerrit_url` in the config, or pass `--gerrit-url` — see below.
 Without any of them it uses the package's default Gerrit.
 
+## Command line
+
+`gmine` alone runs the TUI. Everything else is for setup or one-off actions; the setup
+options each run and exit.
+
+| Option | What it does |
+|---|---|
+| `--gerrit-url`, `--project-name` | Gerrit REST base and project (defaults: `gerrit_url` / `gerrit_project` in the config) |
+| `--branch B` | put `B` first among the Merged·&lt;branch&gt; tabs |
+| `--gerrit-username-var`, `--gerrit-api-token-var` | environment variables holding the Gerrit user and HTTP token |
+| `--store-credentials` | store the credentials in the local keyring |
+| `--configure` | walk through connection, tokens, key preset and desktop (see above) |
+| `--config-sample` | print the documented `gmine.toml` |
+| `--install-desktop` (`--autostart`, `--force`) | write the launcher `.desktop`; also start at login; overwrite existing files |
+| `--window` | open gmine in its own foot window at its last font size (what the launcher runs) |
+| `--install-url-handler` / `--uninstall-url-handler` | make gmine the default browser for Gerrit change links, or undo it |
+| `--open URL` | focus a Gerrit change link in a running gmine (exit 0 if it did, 1 if not) |
+| `--list-apps` | the app ids and WM classes for `[[routes]]` |
+| `--install-app-router` | the Chrome extension that navigates an open app window |
+| `--install-cdp-launcher [PORT]` | the same for a Chrome that blocks extensions (port 9222) |
+| `--install-cdp-profile [DIR]` | move Chrome's data to DIR (default `~/.config/google-chrome-cdp`) so its debugging port works (Chrome 136+) |
+| `--net-log` | log every Gerrit request (see Performance) |
+| `--net-stats` | tally the request log; works while gmine runs |
+
 ## Tabs
 
 | Tab | Contents |
@@ -196,6 +220,10 @@ the list looking standalone. Any CI vote, comment or rebase could flip the whole
 with the topology unchanged. **Pinning** a change floats its entire block, so a pinned
 mid-chain member keeps neighbours its connector actually describes.
 
+The bottom line is a legend for the marks in the list: `!` attention, chain glyphs
+`┌│└ ├ ┆`, CI `✓ ✗ ●`, 💬 unresolved / 💭 mine, ✎ drafts, ↩ your turn, 🍒 ↴n backports,
+🔧 werk, 💥 crash and the vote chips.
+
 ## Keys
 
 Press **`?`** or **`F1`** in the app for the always-current list. Highlights:
@@ -203,6 +231,13 @@ Press **`?`** or **`F1`** in the app for the always-current list. Highlights:
 **Navigation** — `↑↓` move · `Ctrl+↑/↓` jump commit chains · `Ctrl+Shift+↑/↓` top/bottom
 · `PgUp/PgDn` ±25 · `Shift+←/→` switch tab · `#` go to a change · `/` filter the list
 · `B` move between a 🍒 and its original (picker when the family is larger).
+`Esc` closes the filter, `Ctrl+Shift+C` copies marked text (list, detail pane and diff),
+`Ctrl+Q` quits.
+
+**In dialogs** — comment editor: `Ctrl+S` / `Ctrl+J` / `Ctrl+Enter` send, `Ctrl+R`
+toggles resolved · commit-message editor (`m`): `Ctrl+S` saves as a new patchset · vote
+dialog: `←/→` pick a value, `↑/↓` switch the label row · confirmations: `y` is yes ·
+`Esc` cancels everywhere.
 
 **Expand chain** — `E` on a change reveals the **off-view members of its chain** — the
 stacked changes you're not owner/reviewer/CC on, so the tab's query never returned them.
@@ -270,7 +305,8 @@ vote (posts the label as 0, which drops the approval) · `a` add reviewer/CC ·
 confirm; one request per change that has you) · `t` trigger CI
 · `f` ask an otter workflow (see below) · `s` submit ·
 `R` rebase · `w` WIP toggle · `x` abandon/restore · `m` edit commit message ·
-`M` move the Jira ticket · `C` comment ·
+`M` move the Jira ticket · `c` comment · `C` checkout commands (fetch / checkout /
+cherry-pick / pull lines for the current patchset, to copy) · `!` toggle your attention ·
 
 `f` posts a change message that an otter workflow acts on. It first asks which:
 **🦦 @gogootter** (first, so Enter picks it) fixes your own change — open comments, CI
@@ -629,10 +665,12 @@ documented template). Precedence: **env > config > built-in default**. Covers:
   `jira_close` / `jira_api_url` / `jira_close_projects` / `jira_close_status` /
   `jira_close_resolution` / `jira_accept_status` / `jira_close_comment` /
   `jira_accept_comment` / `jira_token_cmd` (move the ticket on submit — see `s` above),
-  `ci_trigger_format`, `heavy_jobs` (the set behind the picker's `ALL N heavy tests`
-  entry), `owner_label` / `owner_requirement` / `owner_column`,
+  `ci_trigger_format`, `ci_jobs` (replaces the `t` picker's ~50 built-in jobs) /
+  `extra_ci_jobs` (put on top of them) / `heavy_jobs` (the set behind the picker's
+  `ALL N heavy tests` entry) - top-level keys, `owner_label` / `owner_requirement` / `owner_column`,
   `mcv_label` / `mcv_column` (Medium-Chain-Verified vote column + [v]ote row),
-  `mcv_requirement` / `gated_submit_keyword` (the medium-chain submit gate; see `s` below),
+  `mcv_requirement` / `gated_submit_keyword` / `gated_job_match` (default
+  `tests-medium-gated`; the medium-chain submit gate, see `s` above),
   `review_bots`, `[reviewer_aliases]` (compass name → Gerrit username/email for [O]
   when Gerrit names someone differently), `ci_labels`, `vacation_ical_url` / `vacation_ttl` / `vacation_mark` /
   `vacation_half_mark` / `[vacation_aliases]` (out-of-office marks — see below).
@@ -646,21 +684,46 @@ documented template). Precedence: **env > config > built-in default**. Covers:
   `comment_md_limit` / `comment_max_lines` (when a comment collapses — see `e` above),
   `auto_snooze_plus2` (default `true` — snooze a Review-tab change once you +2 it),
   `auto_snooze_comment` (default `true` — the same once you publish a comment on one),
-  `default_search`, age thresholds, `drafts_ttl` / `conflict_ttl` and
-  `net_log` / `net_log_max` (see Performance).
-- **Custom `[[tabs]]`** — define your own tabs (any Gerrit query) replacing the defaults.
+  `default_search`, age thresholds (`age_yellow_days` 3, `age_red_days` 7),
+  `drafts_ttl` / `conflict_ttl`, `ssh_timeout` (15 s), `highlight_full_limit` (6000
+  lines: longer files are syntax-highlighted only where visible), `backport_autovote`,
+  `revote_rework`, `ai_label` / `ai_projects`, `arch_watch_branch`, `[ask_presets]`,
+  `jira_accept_via`, `cdp_port`, and `net_log` / `net_log_max` (see Performance).
+- **Desktop** — `notify_urgency` (`normal`), `notify_timeout` (ms, 0 = no hard
+  expire), `notify_icon` (notification and dock icon), `desktop_id` (`gmine.desktop`),
+  `terminal_font`, `window_title`.
+- **Custom `[[tabs]]`** — define your own tabs, replacing the defaults entirely: `id`
+  (`merged` and `search` keep their dynamic behaviour), `title`, `query` (any Gerrit
+  query), `show_owner` (adds the Submitter column), `lazy` (load when opened), `paged`
+  (a "load more" row).
 - **`[[routes]]`** — send matching URLs to a specific app (see URL routing below).
 - **`key_preset`** — a named key set: `default`, `vim` or `gerrit` (see Key presets
-  below). **`[keys]`** — remap any action to another key (scoped:
-  `comment.submit = "ctrl+enter"`); `[keys]` entries override the preset, and a comma
-  list binds several keys (`"j,down"`).
+  below). **`[keys]`** — remap any action (the names `?` shows) to another key. A bare
+  name applies everywhere; a scope prefix targets one screen: `list.`, `diff.`,
+  `comment.`, `editmsg.`, `log.`, `vote.` (`comment.submit = "ctrl+enter"`). `[keys]`
+  entries override the preset, and a comma list binds several keys (`"j,down"`).
 - **`[ui]` / `[theme]`** — pane widths (`detail_width` %, `diff_files_width` /
   `diff_comments_width` cells — the starting point for the mouse handles, see below),
   where the detail pane sits (`detail_position`, see below), which list columns to
   leave out (`hide_columns`, see **Tabs**), syntax theme, chip + diff colors.
 
 Env overrides: `GMINE_CONFIG` (config path), `GMINE_AUTORELOAD`, `GMINE_DIFF_CONTEXT`,
-`GMINE_NOTIFY`, `GMINE_NETLOG=1` (request log), `GMINE_FAKE=1` (offline sample data).
+`GMINE_NOTIFY`, `GMINE_NETLOG=1` (request log), `GMINE_FAKE=1` (offline sample data),
+`GMINE_VACATION_URL` (instead of `vacation_ical_url`), `GMINE_COMPASS_URL` (see
+Performance), `CMK_REPO` (the checkout whose `origin` names the Gerrit, default
+`~/git/checkmk`).
+
+Files:
+
+| Path | What |
+|---|---|
+| `~/.config/gmine.toml` | the configuration |
+| `~/.cache/gmine/state.json` | the last reload, shown at startup before the first request |
+| `~/.cache/gmine/searches.json` | the `Ctrl+F` history |
+| `~/.cache/gmine/focus` | which change a clicked notification should open |
+| `~/.cache/gmine/*` (others) | caches named in Performance and the request log |
+| `~/.local/share/applications/<desktop_id>` | the launcher (`--install-desktop`) |
+| `~/.config/autostart/<desktop_id>` | the login start (`--autostart`) |
 
 ### Key presets
 
@@ -921,6 +984,8 @@ app_id = "mjoklplbddabcmpepnokjaffbmgbkkgg"      # from `gmine --list-apps`
 # exec    = "firefox -P work %u"                 # …or a raw command (URL appended if no %u)
 # wmclass = "…"                                  # override the window to raise
 # capture = true                                 # see "reusing a window" below
+# scope   = "https://example.com/app/"            # the app window's URL prefix (default: the URL's origin)
+# navigate = false                               # don't steer an open window to the URL; launch the app
 ```
 
 `gmine --list-apps` prints every installed app with the id and WM class to use. The

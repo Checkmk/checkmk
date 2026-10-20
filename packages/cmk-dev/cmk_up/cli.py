@@ -9736,9 +9736,9 @@ class CmkUpApp(App[None]):
                     [
                         tipped(
                             Label(f"no deploy: {no_deploy}", classes="deploy-hint", markup=True),
-                            "The deploy controls need the current directory to be a Checkmk "
-                            "checkout of this site's branch, with scripts/cmk-dev-deploy.py "
-                            "and .venv/bin/python3 (make .venv) - start cmk-up from there.",
+                            "The deploy controls need the site's checkout: (else the current "
+                            "directory) to be a Checkmk checkout of this site's branch, with "
+                            "scripts/cmk-dev-deploy.py and .venv/bin/python3 (make .venv).",
                         )
                     ]
                     if no_deploy
@@ -10379,7 +10379,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help=f"read defaults from FILE instead of {CONFIG_PATH}",
     )
     for name, (default, text) in BOOL_FLAGS.items():
-        flags = ["-v", f"--{name}"] if name == "verbose" else [f"--{name}"]
+        flag = f"--{name.replace('_', '-')}"  # the config file keeps the underscore
+        flags = ["-v", flag] if name == "verbose" else [flag]
         parser.add_argument(
             *flags,
             action=argparse.BooleanOptionalAction,

@@ -50,8 +50,9 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 
 - Full-screen UI: the log beside a checkbox tree of everything the run is about to do, ticked off as it happens and unticked as the revert unrolls, with what a clicked item did at its bottom; keys, a window per site; blue for what was already so.
 - Long steps say what they do: cmk-dev-install's step names appear the moment they start, with what they hide ("Install package... - apt-get install: dpkg unpacks the package, postinst compiles it - minutes"), every command is on record as a debug line, and a version is removed in visible steps.
-- A window per site: web.log, apache access and error log and the core log tailed with the sidebar chatter dropped, under buttons and keys for omd restart, restart apache, cmk -R and omd stop; their output lands in that window.
-- Deploy: inside a checkout with the site's BRANCH_VERSION a **deploy** button runs `scripts/cmk-dev-deploy.py` for the site, **watch** and **full** are checkboxes (`--watch`, `--full`); it stops with the site or the app.
+- A window per site: web.log, apache access and error log and the core log tailed with the sidebar chatter dropped, under buttons and keys for omd restart, restart apache, cmk -R and omd stop; their output lands in that window. **clear logs** and **save to file** per pane, a draggable split between site log and deploy log.
+- Deploy: in a checkout with the site's BRANCH_VERSION (the current directory, or the site's `checkout:`) a **deploy** button runs `scripts/cmk-dev-deploy.py` for the site: once first, then watching; **watch** and **full** are checkboxes, both ticked by default. **redeploy** drops cmk-dev-deploy's state and deploys everything changed since the site's build. It stops with the site or the app.
+- A **feedback** button in the header's right end: Slack #cmk-up, a Gerrit change, or @Frans directly.
 - One sudo password, asked once on cmk-up's own screen and kept alive; no child process ever prompts behind the UI.
 - Keys that cannot destroy by accident: Enter and Space step between phases only, Ctrl-Q leaves after the revert, Ctrl-K leaves everything standing.
 - Plain mode (`--no-tui`, or any redirect): coloured log with mm:ss stamps, child stdout and stderr never hidden, `--logs` tails the sites into the output.
@@ -64,7 +65,7 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 - Every switch as `--x` / `--no-x`, defaults in `~/.config/cmk-up.toml`; command line beats playbook beats config file beats built-in, and errors name the layer that decided.
 - `--dry-run`: real probes, every write and root command printed, nothing changed.
 - `--report FILE` JSON summary; exit codes 0 ok, 1 playbook, 2 site, 3 apply, 4 verify, 130 interrupted.
-- `--only-site` and `--phase` filters.
+- Filters and limits: `--only-site`, `--only-host`, `--phase`, `--skip FEATURE`, `--protect SITE` (never stop, remove or recreate it), `--no-privileged` (leave out everything that needs root), `--log-file`.
 
 **Engineering**
 
@@ -168,7 +169,8 @@ playbook, as above.
 4. Create sites (`omd create --no-autostart`), configure them as cmk-dev-site
    does (LIVESTATUS_TCP, MCP, tracing, `omd_config:`), start them, set the
    admin's language to `en`, connect remotes.
-5. Per site: roles, contact groups, host groups, users, hosts, agent-data rules, rules,
+5. Per site: `--purge`, roles, contact groups, host groups, users, user profiles, hosts,
+   host relations, agent-data rules, rules,
    global settings, staged files, activate, agent hosts (install and register
    the agent, `cmk -n; cmk -vI; cmk -O`), discovery, activate, shadow states,
    BI, activate, verify, actions.
@@ -199,6 +201,7 @@ sites:
 #   nightly-master: {alias: master, keep_updated: true}   # BRANCH_VERSION of the checkout;
 #                                            # outside one an error: give spec: "3.0"
 #   own: {local_path: ~/some-checkmk.deb}
+#   spare: {spec: "2.4", force_install: true}   # installed though no site runs on it
 #   old: {spec: "2.3", disabled: true}       # disabled: as if the entry was not there
 #                                            # (versions, sites and hosts)
 #
@@ -212,6 +215,10 @@ sites:
 #   transport: inline                        # inline|dump|custom_check
 #   verify_timeout: 180
 #   seed: 0                                  # what the generators are seeded with
+#   checkout: ~/git/check_mk               # deploy from here, not the current directory
+#   user_profile:                            # every human user, existing ones too
+#     interface_options: {mega_menu_icons: entry}   # a site's own merges on top; built in:
+#                                            # show_mode: default_show_more
 #
 # -------------------------------------------------------------------- sites
 # sites:
@@ -228,7 +235,8 @@ sites:
 #     users:
 #       red: {fullname: Red, password: cmk-up-pw-1234, roles: [viewer],
 #             contactgroups: [cg_ops], email: red@example.com,
-#             interface_options: {mega_menu_icons: entry}}   # profile settings
+#             interface_options: {mega_menu_icons: entry, interface_theme: dark},
+#             language: en, temperature_unit: celsius, start_url: welcome_page}
 #     rules:                                 # value is repr'd, value_raw goes verbatim
 #       - {id: ops, ruleset: host_contactgroups, value: cg_ops}
 #       - {id: lvl, ruleset: checkgroup_parameters:filesystem,
@@ -287,7 +295,8 @@ sites:
 #     sites: {v300: {hosts: {h1: {services: [{name: Load, state: CRIT}]}}}}
 ```
 
-Top level: `versions`, `defaults`, and exactly one of `sites` or `phases`.
+Top level: `include`, `imports`, `versions`, `defaults`, and exactly one of `sites` or
+`phases`.
 Keys use underscores. Unknown keys are errors that list the known ones.
 
 ### Versions and sites
@@ -304,7 +313,7 @@ Keys use underscores. Unknown keys are errors that list the known ones.
 | `sites.<name>.version` | a `versions:` key or alias; default: read off the name |
 | `sites.<name>.omd_config` | `omd config set` pairs applied after creation (YAML booleans become `on`/`off`) |
 | `sites.<name>.remotes` | remote sites to create on the same version and connect |
-| `sites.<name>.checkout` | the Checkmk checkout the site window deploys from (relative to the playbook, also under `defaults:`); default: the current directory |
+| `sites.<name>.checkout` | the Checkmk checkout the site window deploys from (`~` expanded, relative to the playbook, also under `defaults:`; must be a directory when the playbook loads, branch, launcher and venv are checked when the window opens); default: the current directory |
 
 How a site finds its version: `keep_updated` always installs. Otherwise the
 version a site already runs pins the choice, else the newest installed match,
@@ -315,8 +324,9 @@ never recreates a site. `keep_updated` never runs `omd update` on an existing
 site. A site to be created must use the user `cmkadmin`.
 
 Site and remote names follow omd's rule: a letter or `_`, then letters, digits or
-`_`, at most 16 characters - no `-`. Yes/no keys (`keep_updated`, `register_agent`,
-`shadow`, `passive`, `disabled`) take `true` or `false` only, not `"no"`.
+`_`, at most 16 characters - no `-`. Yes/no keys (`keep_updated`, `force_install`,
+`register_agent`, `shadow`, `passive`, `disabled`, a user's `disable_login`) take `true` or
+`false` only, not `"no"`. `verify_timeout` is a whole number of at least 1.
 
 A date bound takes a daily build of the branch from a date on (`>=`) or after it
 (`>`); the date may be written `2026.09.29` or `2026-09-29`:
@@ -339,7 +349,7 @@ and never meet a bound; `local_path` and a bound exclude each other.
 Every `defaults:` key is also a site key. Built-in values: `user: cmkadmin`,
 `secret: cmk`, `url: http://localhost/{site}/check_mk/api/1.0`,
 `on_conflict: skip`, `folder: /cmk-up`, `transport: inline`,
-`verify_timeout: 180`, `seed: 0`,
+`verify_timeout: 180`, `seed: 0`, `checkout:` unset (the current directory),
 `user_profile: {interface_options: {show_mode: default_show_more}}`. `verify_timeout` bounds site start,
 activation, discovery and the BI state poll.
 
@@ -355,7 +365,7 @@ activation, discovery and the BI state poll.
 | `transport` | `inline`, `dump` or `custom_check`, per host |
 | `register_agent` | install the machine's agent from the site if missing and register it through cmk-dev-site's `register_host_with_agent`; needs sudo |
 | `shadow` | a CMC shadow host: no REST host, no checks, states pushed |
-| `relations` | host relations, see below: `[{host, direction: parent\|child, expect: stored\|refused}]` |
+| `relations` | host relations, see below: `[{host, direction: parent\|child, kind: management, expect: stored\|refused}]` (`kind` defaults to the only one there is) |
 
 `agent_dump` and `snmp_walk` take a bare name (a glob in zeug_cmk), a path
 (anything with a slash), or the content itself: a multi-line string (`|`)
@@ -550,7 +560,7 @@ one of `value` (repr'd) or `value_raw` (verbatim). It is marked
 ("# Written by cmk-up"), never truncating it; needs sudo; not restored by
 the revert. The GUI's `multisite.d` file is not written.
 
-A user takes `fullname`, `password`, `roles`, `contactgroups`, `email`,
+A user takes `fullname`, `password`, `roles`, `contactgroups` (or `contact_groups`), `email`,
 `disable_login` and the profile settings as the REST API names them:
 `interface_options` (`interface_theme` default/dark/light, `sidebar_position`
 left/right, `navigation_bar_icons` hide/show, `mega_menu_icons` topic/entry - 3.0
@@ -580,7 +590,7 @@ The error under `fail` names the value and the layer that set it.
 
 | Option | Does |
 |---|---|
-| `playbook` | the YAML file, or the name of a shipped example (`01-minimal`, a unique prefix like `01` does); optional with `--enroll`, `--init` and `--rm` |
+| `playbook` | the YAML file, or the name of a shipped example (`01-minimal`, a unique prefix like `01` does); `-` reads it from stdin; more playbooks after it are merged into it (see Quick start); optional with `--enroll`, `--init` and `--rm` |
 | `--only-site SITE` | apply this site only; repeatable |
 | `--only-host HOST` | apply this host only, the site's other settings still apply; repeatable |
 | `--skip FEATURE` | leave out one kind of thing: `agent`, `bi`, `contact_groups`, `dumps`, `global_settings`, `host_groups`, `remotes`, `roles`, `rules`, `shadow`, `users`, `walks`; repeatable, each is reported as skipped |
@@ -592,7 +602,7 @@ The error under `fail` names the value and the layer that set it.
 | `--seed VALUE` | overrides the playbook's seed |
 | `-n`, `--dry-run` | real probes, every write printed as `~`, nothing changed, no pauses, no verify |
 | `--verify-only` | no install, create or start; replay the generators and compare |
-| `--report FILE` | the rows (phase, site, kind, ident, action, note) as JSON |
+| `--report FILE` | the rows (`phase`, `site`, `kind`, `ident`, `action`, `note`) as a JSON list; written before failed rows turn exit 0 into 3, so look at the `action` values rather than the exit code |
 | `--dump-root DIR` | the zeug_cmk checkout for bare dump names |
 | `--config FILE` | read defaults from FILE instead of `~/.config/cmk-up.toml` |
 | `--enroll FILE` | write this machine as a playbook; honours `--only-site`, `--user`, `--secret`, `--all`, `-n` |
@@ -645,7 +655,9 @@ Error messages name the layer that decided.
 
 **Pauses.** After the sites stage when anything was built and the playbook has
 phases; after every phase but the last; always once at the end. Skipped with
-`--no-pause`, `--dry-run`, `--verify-only`, or without a terminal.
+`--no-pause`, `--dry-run`, `--verify-only`, or without a terminal. In plain mode the
+final pause takes Enter (revert and finish, or finish with `--keep`) or `k` + Enter
+(keep everything); between phases Ctrl-C aborts - and reverts too, unless `--keep`.
 
 **Exit codes.** 0 ok; 1 playbook or arguments (also a written playbook that
 does not load back); 2 site (does not answer, authentication, omd missing,
@@ -688,6 +700,17 @@ package's or `local checkout`. Subtitle: keeping everything, or revert on
 shutdown. Tabs: **Log** (10,000 lines, stops following once you scroll up) and
 one tab per site once it is up; the table of rows is printed when the app ends
 (and `--report FILE` writes it as JSON). Right column: **Status** and **Keys**.
+
+A **feedback** button at the right end of the header opens a dialog with three
+ways to reach us: the Slack channel #cmk-up, a Gerrit change for cmk-werk-zeug
+(read AGENTS.md first) and @Frans on Slack. A plain click opens a link; Esc or
+**close** shuts the dialog.
+
+Dialogs: between phases a pause dialog offers **continue** (as Enter) and **not
+yet** (as Esc; the pause stays, Enter still continues). When steps fail, a red
+problem dialog comes up before the next pause: what went wrong and what it means
+for the run; **ok** or Esc closes it, the details stay in the Log tab and the
+Status tree. Ctrl-Q and Ctrl-K work in both.
 
 The Status box starts with the playbook's name as a link: a click (or `e`)
 opens the file in an editor, detached from the TUI - the config key `editor`,
@@ -811,6 +834,9 @@ checkboxes are modifiers: the button always deploys once first; **watch** (on by
 default) then starts `--watch` - which only polls and would not deploy at its
 start -, without it the tool ends after that one deploy; **full** (on by default) adds `--full` to the first deploy: the clone is recreated
 and everything since the site build is redeployed, incremental state cleared.
+The watch only starts when that first deploy exits with 0 (deployed) or 2 (deployed,
+a service failed to restart); any other exit ends the sequence and the pane's
+subtitle shows the code.
 One cmk-dev-deploy per site: while it runs the button says **stop** and the
 checkboxes are frozen. It stops with SIGINT (SIGTERM after eight seconds), when
 the site stops, when the button is pressed again, and when the app leaves; when
@@ -855,7 +881,8 @@ get the password `cmk-up-enrolled` and their profile settings where they differ
 from a fresh site's; role permissions are the difference to the base role. Left out unless `--all`: builtin roles, the stock users
 `agent_registration` and `automation` and the enrolling user, the contact
 group `all`, the shipped rules, the sample BI pack, stock global settings.
-The header lists what was **not** enrolled: host groups, service groups, time
+The header lists what was **not** enrolled: host relations (the REST API does not
+show them), service groups, time
 periods, passwords, host tag groups, auxiliary tags, notification rules, site
 connections, two-factor enforcement, non-password authentication, dropped
 user attributes, cluster hosts, walk files, disabled rules (enrolled as
@@ -986,13 +1013,13 @@ repository.
 - Only `etc/check_mk/conf.d/wato/global.mk` is written, not the GUI's
   `multisite.d` settings.
 - Open in `ideas.md`: fix permissions using ACL where possible; Assertions
-  (per phase); "fix: --verify"; "fix: auto-discovery"; add version to shebang
-  (the shebang pins `>=0.4.3`, nothing more).
+  (per phase); "fix: --verify"; "fix: auto-discovery". The shebang of written
+  playbooks pins `cmk-werk-zeug>=0.4.5` (raise it when the schema grows).
 - Roadmap from the assessment against "automated site-provisioning
   playbooks": A dependencies outside the site (OpenLDAP, a mail sink, Samba AD
-  in podman); C `vars:` / `--var`, `include:`, `extends:`, `--diff`; D full
+  in podman); C `vars:` / `--var`, `extends:`, `--diff`; D full
   restore via `omd backup` / `restore`; E parallel sites and triggered checks;
-  F the test suites into the repository; G assertions per phase,
+  F the rest of the scratch test suites into the repository; G assertions per phase,
   `secret: auto` (reading `automation.secret` via sudo), agent containers, a
   package split. B (distributed) is done.
 - Auto-creating referenced objects (an undeclared contact group) is not done.
@@ -1009,7 +1036,8 @@ repository.
 
 ## Development
 
-- One file, `cwz/cmk_up.py`, about 7400 lines, run with `uv run cmk-up` from
+- One file, `cwz/cmk_up.py`, about 11,000 lines (plus the shared `Splitter` in
+  `cwz/tui_widgets.py`), run with `uv run cmk-up` from
   this checkout. No optional or lazy imports. Line width 100. Checked by
   `ci/run-change-validation.sh` (ruff, mypy, yamllint, tests), like CI does.
 - Conventions: never rename the identity anchors; playbook keys use
@@ -1021,13 +1049,12 @@ repository.
   the way, `worklog.md` every prompt with its questions and answers,
   `prompts.md` the prompts alone, `ideas.md` the owner's list. `plan.md`,
   `prompts.md` and `ideas.md` are not in this repository.
-- Tests: sixteen scratch suites (about 600 checks: demos, visible output, TUI,
-  enroll, flapping, revert of versions, dev-site steps, service classes,
-  distributed, stopped sites, flags, crash reports, init, rm, prepare, site
-  windows) live in the session scratchpad, not in the repository, and are run
-  with `uv run --no-project --python '>=3.11' --with cmk-dev-site --with
-  pyyaml --with requests --with rich --with textual python test_<name>.py`.
-  Moving them in is roadmap item F.
+- Tests: `test/unit/cwz/test_cmk_up.py` (pytest, run by
+  `ci/run-change-validation.sh`). The older sixteen scratch suites (about 600
+  checks: demos, visible output, TUI, enroll, flapping, revert of versions,
+  dev-site steps, service classes, distributed, stopped sites, flags, crash
+  reports, init, rm, prepare, site windows) lived in a session scratchpad and are
+  not in the repository; moving the rest in is roadmap item F.
 - `--report FILE` gives the machine-readable result; `--dry-run --no-pause
   --no-tui` is the smoke test for every demo (strip the stamps with
   `sed -E 's/^[0-9][0-9]:[0-9][0-9] //'` before diffing).

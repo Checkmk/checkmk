@@ -37,6 +37,8 @@ from collections.abc import (
 )
 from contextlib import suppress
 from copy import deepcopy
+from datetime import UTC, datetime
+from math import log2
 from pathlib import Path
 from string import Formatter
 from typing import Any, ClassVar, cast
@@ -46,6 +48,7 @@ import argcomplete
 import yaml
 from aiohttp import ClientConnectorError, ClientError, ClientResponseError
 from rich.console import Console
+from rich.markup import escape
 from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
@@ -89,6 +92,49 @@ DEFAULT_FILTER: Mapping[str, Any] = {
 
 FilterNode = MutableMapping[str, Any]
 
+SUMMARY_WIDTH = 60
+# urgency points per priority and issue type, on top of a band by assignee (`urgency`) (Jira's old and new priority names)
+PRIORITY_WEIGHT: Mapping[str, int] = {
+    "Blocker": 35,
+    "Highest": 35,
+    "Critical": 26,
+    "High": 26,
+    "Major": 17,
+    "Medium": 17,
+    "Minor": 7,
+    "Low": 7,
+    "Trivial": 0,
+    "Lowest": 0,
+}
+TYPE_WEIGHT: Mapping[str, int] = {
+    "Bug": 18,
+    "Support": 18,
+    "Story": 10,
+    "Task": 7,
+    "Sub-task": 7,
+    "Epic": 0,
+}
+PRIORITY_STYLE: Mapping[str, str] = {
+    "Blocker": "bold red",
+    "Highest": "bold red",
+    "Critical": "red",
+    "High": "red",
+    "Major": "yellow",
+    "Medium": "yellow",
+    "Minor": "green",
+    "Low": "green",
+    "Trivial": "grey50",
+    "Lowest": "grey50",
+}
+TYPE_STYLE: Mapping[str, str] = {
+    "Bug": "red",
+    "Support": "orange1",
+    "Story": "green",
+    "Task": "deep_sky_blue1",
+    "Sub-task": "deep_sky_blue3",
+    "Epic": "medium_purple",
+}
+
 
 class FilterError(ValueError):
     """Raised for a filter file which can't be used"""
@@ -107,13 +153,88 @@ def show_notification(summary: str, message: str, icon: str) -> None:
     #    log().error("Could not show notification: %s", exc)
 
 
-def ticket_label(issue: Mapping[str, object]) -> str:
-    """Tree label markup for one Jira @issue as returned by `JiraClient.fetch_issues`"""
-    sprints = cast("Sequence[Mapping[str, None | str]]", issue["sprints"])
+def days_since(timestamp: object, now: datetime) -> float:
+    """Days between Jira @timestamp and @now
+    >>> days_since("2026-10-01T12:00:00.000+0200", datetime(2026, 10, 3, 10, tzinfo=UTC))
+    2.0
+    """
+    return (now - datetime.fromisoformat(str(timestamp))).total_seconds() / 86400
+
+
+def age(days: float) -> str:
+    """Compact age for @days
+    >>> [age(d) for d in (0.1, 3, 20, 400)]
+    ['2h', '3d', '3w', '1y']
+    """
     return (
-        f"[link={JIRA_URL}/browse/{issue['key']}]{issue['key']:10} {issue['summary']:100}[/link]"
-        f" ({issue['reporter']!s:22}, {issue['status']:24}, {[s['name'] for s in sprints]})"
-        f" [@click=app.export_ticket('{issue['key']}')]export[/]"
+        f"{days * 24:.0f}h"
+        if days < 1
+        else f"{days:.0f}d"
+        if days < 14  # noqa: PLR2004
+        else f"{days / 7:.0f}w"
+        if days < 365  # noqa: PLR2004
+        else f"{days / 365:.0f}y"
+    )
+
+
+def urgency(issue: Mapping[str, object], me: str, now: datetime) -> int:
+    """Urgency index 0..99 of @issue for user @me (bigger is more urgent): priority, type,
+    age, staleness and whether someone else commented last (0..99, a third of it, at most
+    32), on top of a band by assignee: mine 66..98, unassigned 33..65, someone else's 0..32
+    >>> issue = {"priority": "Critical", "issuetype": "Bug", "assignee_name": "me",
+    ...     "created": "2026-09-01T00:00:00.000+0000", "updated": "2026-10-01T00:00:00.000+0000",
+    ...     "last_commenter_name": "you"}
+    >>> [urgency({**issue, "assignee_name": assignee}, "me", datetime(2026, 10, 3, tzinfo=UTC))
+    ...  for assignee in ("me", None, "you")]
+    [93, 60, 27]
+    >>> [urgency({**issue, "priority": "Trivial", "issuetype": "Epic", "assignee_name": assignee,
+    ...     "last_commenter_name": "me"}, "me", datetime(2026, 9, 1, tzinfo=UTC))
+    ...  for assignee in ("me", None, "you")]
+    [66, 33, 0]
+    """
+    assignee = issue.get("assignee_name")
+    commenter = issue.get("last_commenter_name")
+    return (66 if assignee == me else 33 if assignee is None else 0) + min(
+        32,
+        round(
+            (
+                PRIORITY_WEIGHT.get(str(issue.get("priority")), 12)
+                + TYPE_WEIGHT.get(str(issue.get("issuetype")), 6)
+                + min(18, 3.5 * log2(1 + max(0, days_since(issue["created"], now))))
+                + min(12, 2.5 * log2(1 + max(0, days_since(issue["updated"], now))))
+                + (16 if commenter not in {None, me} else 0)
+            )
+            / 3
+        ),
+    )
+
+
+def ticket_label(issue: Mapping[str, object], me: str, now: datetime, reasons: str = "") -> str:
+    """Tree label markup for one Jira @issue as returned by `JiraClient.fetch_issues`"""
+    index = urgency(issue, me, now)
+    summary = str(issue["summary"])
+    components = ", ".join(cast("Sequence[str]", issue.get("components") or [])) or "-"
+    short = summary if len(summary) <= SUMMARY_WIDTH else summary[: SUMMARY_WIDTH - 1] + "…"
+    assignee = "unassigned" if issue.get("assignee_name") is None else str(issue["assignee"])
+    assignee_style = (
+        "bold"
+        if issue.get("assignee_name") == me
+        else "dim"
+        if issue.get("assignee_name") is None
+        else ""
+    )
+    return (
+        f"{reason_markup(reasons)}{' ' if reasons else ''}"
+        f"[{'bold red' if index >= 66 else 'yellow' if index >= 33 else 'green'}]{index:2}[/]"  # noqa: PLR2004
+        f" [link={JIRA_URL}/browse/{issue['key']}]{issue['key']:10}[/link]"
+        f" [{TYPE_STYLE.get(str(issue['issuetype']), 'white')}]{issue['issuetype']!s:8.8}[/]"
+        f" [{PRIORITY_STYLE.get(str(issue.get('priority')), 'white')}]{issue.get('priority')!s:8.8}[/]"
+        f" {escape(f'{short:{SUMMARY_WIDTH}}')}"
+        f" [steel_blue1]{escape(f'{components:16.16}')}[/]"
+        f" [{assignee_style or 'cyan'}]{escape(f'{assignee:20.20}')}[/]"
+        f" [grey62]{age(days_since(issue['created'], now)):>4}/{age(days_since(issue['updated'], now)):<4}[/]"
+        f" [magenta]{issue['status']!s:16.16}[/]"
+        f" [@click=app.export_ticket('{issue['key']}')][bold white on dark_green] export [/][/]"
     )
 
 
@@ -368,6 +489,59 @@ def node_jql(node: Mapping[str, Any], values: Mapping[str, Sequence[str]]) -> No
     )
 
 
+def reason_queries(
+    tree: Mapping[str, Any], values: Mapping[str, Sequence[str]]
+) -> Mapping[str, str]:
+    """The JQL per enabled top-level child of filter @tree (with the root's own query and
+    common queries), telling why a ticket is listed; children that can't match are left out
+
+    >>> tree = {
+    ...     "common-queries": {"open": {"jql": "resolution is EMPTY"}},
+    ...     "children": {
+    ...         "owner-of": {"jql": "component in ({owned})"},
+    ...         "member-of": {"jql": "component in ({member_of})"},
+    ...         "assigned-to": {"jql": "assignee = currentUser()", "enabled": False},
+    ...     },
+    ... }
+    >>> reason_queries(tree, {"owned": ["BI"]})
+    {'owner-of': '(resolution is EMPTY) AND (component in ("BI"))'}
+    """
+    return {
+        name: jql
+        for name, child in (tree.get("children") or {}).items()
+        if is_enabled(child) and (jql := node_jql({**tree, "children": {name: child}}, values))
+    }
+
+
+def reasons_by_key(names: Sequence[str], hits: Sequence[set[str]]) -> Mapping[str, str]:
+    """One slot per filter name in @names per ticket key in @hits: the name's first letter
+    if the ticket matched that filter, '·' otherwise
+
+    >>> reasons_by_key(["owner-of", "member-of"], [{"A"}, {"A", "B"}])
+    {'A': 'om', 'B': '·m'}
+    """
+    return {
+        key: "".join(
+            name[0] if key in found else "·" for name, found in zip(names, hits, strict=True)
+        )
+        for key in sorted(set().union(*hits))
+    }
+
+
+async def fetch_reasons(
+    jira_session: JiraClient, tree: Mapping[str, Any], values: Mapping[str, Sequence[str]]
+) -> tuple[int, Mapping[str, str]]:
+    """The number of reason slots and the reasons per ticket key (see `reasons_by_key`)"""
+    queries = reason_queries(tree, values)
+    hits = await asyncio.gather(*(jira_session.fetch_keys(jql) for jql in queries.values()))
+    return len(queries), reasons_by_key(list(queries), hits)
+
+
+def reason_markup(reasons: str) -> str:
+    """Markup for the reason slots of one ticket: letters bold, gaps dim"""
+    return "".join("[grey42]·[/]" if slot == "·" else f"[bold cyan]{slot}[/]" for slot in reasons)
+
+
 def component_lists(
     components: Sequence[Component], email: None | str
 ) -> Mapping[str, Sequence[str]]:
@@ -472,6 +646,7 @@ class DevBoard(TuiBaseApp):
         self.filter_nodes: dict[str, FilterNode] = {}
         self.component_lists: None | Mapping[str, Sequence[str]] = None
         self.jira_session: None | JiraClient = None
+        self.jira_myself: None | Mapping[str, Any] = None
         # chime.notify_exceptions()
         # chime.theme(cli_args.chime_theme)
         # notify2_init("Test")
@@ -601,19 +776,21 @@ class DevBoard(TuiBaseApp):
     def sync_tree_leaves(parent: TreeNode[str], rows: Mapping[str, str]) -> None:
         """Reconciles @parent's leaves with @rows (key -> label markup) in place
 
-        In contrast to `remove_children()` + rebuild this keeps selection, scroll position
-        and expansion state intact, so the tree doesn't jump around on every update.
-        New keys are appended - existing leaves are never reordered.
+        Labels are updated in place while the order of the keys stays the same, which keeps
+        the tree from jumping around on every update. A new order rebuilds the leaves and
+        puts the cursor back on the key it was on.
         """
         known = {node.data: node for node in parent.children}
-        for key, node in known.items():
-            if key not in rows:
-                node.remove()
-        for key, label in rows.items():
-            if leaf := known.get(key):
-                leaf.set_label(label)
-            else:
-                parent.add_leaf(label, data=key)
+        if list(known) == list(rows):
+            for key, label in rows.items():
+                known[key].set_label(label)
+            return
+        tree = parent.tree
+        selected = next((key for key, node in known.items() if node is tree.cursor_node), None)
+        parent.remove_children()
+        leaves = {key: parent.add_leaf(label, data=key) for key, label in rows.items()}
+        if selected in leaves:
+            tree.move_cursor(leaves[selected])
 
     async def update_ticket_tree(self, jira_session: JiraClient) -> None:
         """One ticket tree update: the tickets matching the enabled filters"""
@@ -621,9 +798,24 @@ class DevBoard(TuiBaseApp):
         log().info("ticket query: %s", jql)
         issues = await jira_session.fetch_issues(jql) if jql else []
         self.ticket_tree_node.set_label(self.ticket_label(len(issues) if jql else NO_FILTER))
-        self.sync_tree_leaves(
-            self.ticket_tree_node, {str(i["key"]): ticket_label(i) for i in issues}
+        me = str((await self.jira_me(jira_session)).get("name"))
+        slots, reasons = await fetch_reasons(
+            jira_session, self.filter_tree, self.component_lists or {}
         )
+        now = datetime.now(UTC)
+        self.sync_tree_leaves(
+            self.ticket_tree_node,
+            {
+                str(i["key"]): ticket_label(i, me, now, reasons.get(str(i["key"]), "·" * slots))
+                for i in sorted(issues, key=lambda i: -urgency(i, me, now))
+            },
+        )
+
+    async def jira_me(self, jira_session: JiraClient) -> Mapping[str, Any]:
+        """The Jira user of @jira_session, fetched once per session"""
+        if self.jira_myself is None:
+            self.jira_myself = await jira_session.myself()
+        return self.jira_myself
 
     async def ensure_component_lists(self, gerrit_client: GerritClient) -> None:
         """Fetches the placeholder values once and triggers a ticket update with them"""
@@ -746,6 +938,7 @@ class DevBoard(TuiBaseApp):
                 token = await aselect_token(JIRA_URL, self.prompt_credentials)
                 async with JiraClient(JIRA_URL, token) as jira_session:
                     self.jira_session = jira_session
+                    self.jira_myself = None
                     while True:
                         try:
                             await self.update_ticket_tree(jira_session)
@@ -787,8 +980,13 @@ async def demo(cli_args: Args, filter_tree: FilterNode) -> None:
         return
     console.print(jql)
     async with JiraClient(JIRA_URL, select_token(JIRA_URL)) as jira_session:
-        for issue in await jira_session.fetch_issues(jql):
-            console.print(ticket_label(issue))
+        me = str((await jira_session.myself()).get("name"))
+        slots, reasons = await fetch_reasons(jira_session, filter_tree, values)
+        now = datetime.now(UTC)
+        for issue in sorted(
+            await jira_session.fetch_issues(jql), key=lambda i: -urgency(i, me, now)
+        ):
+            console.print(ticket_label(issue, me, now, reasons.get(str(issue["key"]), "·" * slots)))
 
 
 def main(args: None | Sequence[str] = None) -> int:

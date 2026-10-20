@@ -24,6 +24,7 @@ from cwz.jira_utils.client import (
     store_token,
 )
 
+NEW_FIELDS = ("assignee_name", "updated", "priority", "components", "last_commenter_name")
 TRANSITIONS = [
     {"id": "11", "name": "Start", "to": {"name": "In Progress"}, "fields": {}},
     {"id": "41", "name": "Close", "to": {"name": "Closed"}, "fields": {"resolution": {}}},
@@ -48,6 +49,8 @@ class FakeJira(BaseHTTPRequestHandler):
         self.calls.append(("GET", self.path, self.headers.get("Authorization")))
         if "/transitions" in self.path:
             self._answer({"transitions": TRANSITIONS})
+        elif self.path.endswith("/myself"):
+            self._answer({"name": "frans.fuerst", "displayName": "Frans"})
         elif "/search" in self.path:
             issue = {
                 "id": "1",
@@ -55,8 +58,18 @@ class FakeJira(BaseHTTPRequestHandler):
                 "fields": {
                     "summary": "Fix it",
                     "created": "2026-09-25",
+                    "updated": "2026-09-26",
                     "status": {"name": "Open"},
                     "issuetype": {"name": "Bug"},
+                    "assignee": {"name": "frans.fuerst", "displayName": "Frans"},
+                    "priority": {"name": "Major"},
+                    "components": [{"name": "BI"}, {"name": "Agent Bakery"}],
+                    "comment": {
+                        "comments": [
+                            {"author": {"name": "frans.fuerst"}},
+                            {"author": {"name": "someone.else"}},
+                        ]
+                    },
                 },
             }
             self._answer({"issues": [] if "startAt=0" not in self.path else [issue]})
@@ -131,16 +144,49 @@ def test_the_token_comes_from_a_variable_without_user(monkeypatch: pytest.Monkey
 def test_issues_come_page_by_page(jira_url: str) -> None:
     """fetch_issues pages through search until a page is empty."""
 
-    async def scenario() -> list[str]:
+    async def scenario() -> list[Any]:
         async with JiraClient(jira_url, "pat") as jira:
-            return [str(i["key"]) for i in await jira.fetch_issues("assignee=currentUser()")]
+            return list(await jira.fetch_issues("assignee=currentUser()"))
 
-    assert asyncio.run(scenario()) == ["CMK-1"]
+    [issue] = asyncio.run(scenario())
+    assert issue["key"] == "CMK-1"
+    assert {key: issue[key] for key in NEW_FIELDS} == {
+        "assignee_name": "frans.fuerst",
+        "updated": "2026-09-26",
+        "priority": "Major",
+        "components": ["BI", "Agent Bakery"],
+        "last_commenter_name": "someone.else",
+    }
     searches = [path for method, path, _ in FakeJira.calls if "/search" in path]
     assert [("startAt=0" in p, "startAt=1" in p) for p in searches] == [
         (True, False),
         (False, True),
     ]
+
+
+def test_keys_come_page_by_page_without_fields(jira_url: str) -> None:
+    """fetch_keys pages like fetch_issues but asks for the keys only."""
+
+    async def scenario() -> set[str]:
+        async with JiraClient(jira_url, "pat") as jira:
+            return await jira.fetch_keys("component = BI")
+
+    assert asyncio.run(scenario()) == {"CMK-1"}
+    searches = [path for method, path, _ in FakeJira.calls if "/search" in path]
+    assert [("startAt=0" in p, "startAt=1" in p, "fields=key" in p) for p in searches] == [
+        (True, False, True),
+        (False, True, True),
+    ]
+
+
+def test_myself_is_the_token_s_user(jira_url: str) -> None:
+    """myself() is Jira's answer to who the token belongs to."""
+
+    async def scenario() -> str:
+        async with JiraClient(jira_url, "pat") as jira:
+            return str((await jira.myself())["name"])
+
+    assert asyncio.run(scenario()) == "frans.fuerst"
 
 
 def test_a_stored_token_is_found_again(monkeypatch: pytest.MonkeyPatch) -> None:

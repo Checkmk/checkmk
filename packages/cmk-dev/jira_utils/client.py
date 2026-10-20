@@ -155,7 +155,18 @@ class JiraClient:
             "creator": (fields.get("creator") or {"displayName": "None"})["displayName"],
             "reporter": (fields.get("reporter") or {"displayName": "None"})["displayName"],
             "assignee": (fields.get("assignee") or {"displayName": "None"})["displayName"],
+            "assignee_name": (fields.get("assignee") or {}).get("name"),
             "created": fields["created"],
+            "updated": fields["updated"],
+            "priority": (fields.get("priority") or {}).get("name"),
+            "components": [component["name"] for component in fields.get("components") or []],
+            "last_commenter_name": next(
+                (
+                    (comment.get("author") or {}).get("name")
+                    for comment in reversed((fields.get("comment") or {}).get("comments") or [])
+                ),
+                None,
+            ),
             "status": fields["status"]["name"],
             "issuetype": fields["issuetype"]["name"],
             "sprints": [sprint(raw) for raw in fields.get("customfield_10104") or []],
@@ -178,6 +189,23 @@ class JiraClient:
                 break
             issues.extend(issues_chunk)
         return issues
+
+    async def fetch_keys(self, query: str) -> set[str]:
+        """The keys of the issues matching @query, without their fields"""
+        keys: set[str] = set()
+        while True:
+            chunk = await self._request(
+                "GET",
+                "search",
+                params={"jql": query, "startAt": len(keys), "maxResults": 100, "fields": "key"},
+            )
+            if not chunk["issues"]:
+                return keys
+            keys.update(issue["key"] for issue in chunk["issues"])
+
+    async def myself(self) -> Mapping[str, Any]:
+        """The authenticated user (`name`, `displayName`, ...)"""
+        return cast("Mapping[str, Any]", await self._request("GET", "myself"))
 
     async def status(self, key: str) -> IssueStatus:
         """Status name, summary and reporter of ticket @key, in one request."""

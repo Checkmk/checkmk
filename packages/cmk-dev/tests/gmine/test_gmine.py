@@ -92,6 +92,8 @@ for _name in (
     "EVENTS_FILE",
     "DND_FILE",
     "ARCH_WATCH_LEDGER",
+    "OTTER_GATES",
+    "OTTER_MARKS",
 ):
     setattr(gm, _name, os.path.join(_TMP, os.path.basename(getattr(gm, _name))))
 gm.TRIAGE = {"pinned": set(), "snoozed": {}}
@@ -6291,6 +6293,33 @@ def test_hands_off_toggles_marks_and_saves(monkeypatch):
         assert gm.HANDS_OFF_MARK not in t.get_cell(str(n), col(t, "!")).plain
 
     run(body)
+
+
+def test_gates_roundtrip_keeps_other_consumers(tmp_path, monkeypatch):
+    # the otter polls read gates.json; a consumer the modal does not show must survive
+    f = tmp_path / "gates.json"
+    f.write_text(json.dumps({"other-workflow": ["x"]}))
+    monkeypatch.setattr(gm, "OTTER_GATES", str(f))
+    gm.save_gates({"gogootter-mine": ["arch-watch"], "gerrit-babysit": []})
+    assert json.loads(f.read_text()) == {"gogootter-mine": ["arch-watch"], "other-workflow": ["x"]}
+    assert gm.load_gates()["gogootter-mine"] == ["arch-watch"]
+
+
+def test_save_gates_never_overwrites_what_it_cannot_parse(tmp_path, monkeypatch):
+    f = tmp_path / "gates.json"
+    f.write_text("{")
+    monkeypatch.setattr(gm, "OTTER_GATES", str(f))
+    with pytest.raises(ValueError):
+        gm.save_gates({"gogootter-mine": ["arch-watch"]})
+    assert f.read_text() == "{"
+    assert list(tmp_path.iterdir()) == [f]
+
+
+def test_mark_producers_reads_each_label(tmp_path, monkeypatch):
+    (tmp_path / "arch-watch.json").write_text(json.dumps({"label": "Architecture review"}))
+    (tmp_path / "broken.json").write_text("{")
+    monkeypatch.setattr(gm, "OTTER_MARKS", str(tmp_path))
+    assert gm.mark_producers() == {"arch-watch": "Architecture review", "broken": "broken"}
 
 
 def test_plus2_rule_is_wired_into_apply(monkeypatch):

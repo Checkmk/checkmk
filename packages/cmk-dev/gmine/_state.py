@@ -7,6 +7,7 @@ conditions defined in the file COPYING, which is part of this source code packag
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import time
@@ -22,6 +23,8 @@ from ._config import (
     HIST_MAX,
     LAYOUT_FILE,
     MCV_LABEL,
+    OTTER_GATES,
+    OTTER_MARKS,
     OWNER_LABEL,
     SEARCH_HIST,
     TRIAGE_FILE,
@@ -65,6 +68,63 @@ def save_triage(triage: dict) -> None:
 
 
 TRIAGE = load_triage()
+
+
+def load_gates() -> dict[str, list[str]]:
+    """{consumer: [producer, …]} from the otter workflows' gates.json (`ctrl+g`)."""
+    try:
+        with open(OTTER_GATES) as f:
+            data = json.load(f)
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): [str(p) for p in v] for k, v in data.items() if isinstance(v, list)}
+
+
+def save_gates(gates: dict[str, list[str]]) -> None:
+    """Write the gates of the consumers in @gates, keeping any other consumer's entry.
+
+    Atomic (temp file + rename): the otter polls read this file every minute. Raises
+    instead of overwriting a gates.json it cannot parse.
+    """
+    try:
+        with open(OTTER_GATES) as f:
+            current = json.load(f)
+    except FileNotFoundError:
+        current = {}
+    if not isinstance(current, dict):
+        raise TypeError(f"{OTTER_GATES} is not a JSON object; not overwriting it")
+    merged = {**current, **{k: sorted(v) for k, v in gates.items()}}
+    os.makedirs(os.path.dirname(OTTER_GATES), exist_ok=True)
+    tmp = f"{OTTER_GATES}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w") as f:
+            json.dump({k: v for k, v in sorted(merged.items()) if v}, f, indent=1)
+        os.replace(tmp, OTTER_GATES)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def mark_producers() -> dict[str, str]:
+    """{producer: label} of every otter workflow that writes commit marks."""
+    found = {}
+    try:
+        names = sorted(os.listdir(OTTER_MARKS))
+    except OSError:
+        return {}
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(OTTER_MARKS, name)) as f:
+                label = json.load(f).get("label", "")
+        except Exception:
+            label = ""
+        found[name.removesuffix(".json")] = str(label or name.removesuffix(".json"))
+    return found
 
 
 def auto_snoozed() -> dict:

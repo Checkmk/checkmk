@@ -790,6 +790,12 @@ DND_FILE = os.path.expanduser("~/.cache/gmine/dnd.json")  # do-not-notify until
 # arch-watch's own ledger (read only): which of your @arch-watch asks it took and which
 # reviews are still open — it answers nothing on the change, so this is how 📐 ends
 ARCH_WATCH_LEDGER = os.path.expanduser("~/.cache/otter/arch-watch/ledger.json")
+# The otter workflows' commit gates: per consumer, the producers whose commit marks
+# (~/.cache/otter/marks/<producer>.json, arch-watch's for one) it waits for before it
+# fixes a commit. ctrl+g edits gates.json; the workflows only read it.
+OTTER_GATES = os.path.expanduser("~/.config/otter/gates.json")
+OTTER_MARKS = os.path.expanduser("~/.cache/otter/marks")
+OTTER_GATE_CONSUMERS = {"gogootter-mine": "gogootter", "gerrit-babysit": "babysitters"}
 NET_LOG = os.path.expanduser("~/.cache/gmine/net.log")  # every Gerrit request (opt-in)
 # Both logs are append-only and rotate at one previous generation (.1) — bounded disk,
 # and the last few hours are always still there when you go looking.

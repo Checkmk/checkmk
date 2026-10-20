@@ -94,6 +94,8 @@ from textual.widgets import (
     Tree,
 )
 
+from cwz.tui_widgets import Splitter
+
 if TYPE_CHECKING:
     from types import ModuleType, TracebackType
 
@@ -8527,55 +8529,6 @@ class StatusTree(Tree[Any]):
 
     def on_resize(self) -> None:
         self.call_after_refresh(cast("CmkUpApp", self.app)._cu_realign)  # noqa: SLF001
-
-
-class Splitter(Widget):
-    """A one-cell bar; dragging it resizes `target`, the widget after it (or before it)."""
-
-    DEFAULT_CSS = """
-    Splitter { height: 1; width: 1fr; background: $panel; }
-    Splitter.vertical { height: 1fr; width: 1; }
-    Splitter:hover, Splitter.-dragging { background: $accent; }
-    """
-    MIN = 3
-
-    def __init__(
-        self,
-        target: Widget,
-        *,
-        vertical: bool = False,
-        before: bool = False,
-        widget_id: str | None = None,
-    ) -> None:
-        """`vertical`: a bar between columns, dragging sets the width instead of the height."""
-        super().__init__(id=widget_id, classes="vertical" if vertical else "")
-        self.target, self.vertical, self.before = target, vertical, before
-        self.tooltip = marked("Drag to resize.")
-
-    def render(self) -> str:
-        return ""
-
-    def on_mouse_down(self, event: events.MouseDown) -> None:
-        event.stop()
-        self.capture_mouse()
-        self.add_class("-dragging")
-
-    def on_mouse_up(self, event: events.MouseUp) -> None:
-        event.stop()
-        self.release_mouse()
-        self.remove_class("-dragging")
-
-    def on_mouse_move(self, event: events.MouseMove) -> None:
-        if not self.has_class("-dragging"):
-            return
-        region, room = self.target.region, cast("Widget", self.parent).region
-        pos, start, end, span = (
-            (event.screen_x, region.x, region.right, room.width)
-            if self.vertical
-            else (event.screen_y, region.y, region.bottom, room.height)
-        )
-        size = max(self.MIN, min(span - self.MIN, pos - start if self.before else end - pos))
-        setattr(self.target.styles, "width" if self.vertical else "height", size)
 
 
 class LockingRichLog(RichLog):

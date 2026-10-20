@@ -49,10 +49,10 @@ import yaml
 from aiohttp import ClientConnectorError, ClientError, ClientResponseError
 from rich.console import Console
 from rich.markup import escape
-from textual import work
+from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.widgets import Tree
+from textual.widgets import Collapsible, Tree
 from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args
@@ -69,6 +69,7 @@ from .gerrit_utils.client import (
     select_credentials,
 )
 from .jira_utils.client import JiraClient, aselect_token, select_token
+from .tui_widgets import Splitter
 
 JIRA_URL = "https://jira.lan.tribe29.com"
 CONFIG_FILE = Path("~/.config/cmk-devboard.yaml").expanduser()
@@ -625,6 +626,10 @@ class DevBoard(TuiBaseApp):
       #app_log {
           height: 8;
       }
+      #log-box, #log-box > Contents {
+          padding: 0;
+          border-top: none;
+      }
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -760,7 +765,14 @@ class DevBoard(TuiBaseApp):
     def compose(self) -> ComposeResult:
         """Set up the UI"""
         yield self.main_tree_widget
-        yield from super().compose()
+        yield Splitter(self._richlog, widget_id="log-split")
+        yield Collapsible(self._richlog, title="Log", collapsed=False, id="log-box")
+        yield self._footer_label
+
+    @on(Collapsible.Toggled)
+    def log_folded(self, event: Collapsible.Toggled) -> None:
+        """Folded: no splitter, the tree gets the room"""
+        self.query_one("#log-split", Splitter).display = not event.collapsible.collapsed
 
     async def prompt_credentials(
         self,

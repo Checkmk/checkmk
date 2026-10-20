@@ -796,6 +796,14 @@ ARCH_WATCH_LEDGER = os.path.expanduser("~/.cache/otter/arch-watch/ledger.json")
 OTTER_GATES = os.path.expanduser("~/.config/otter/gates.json")
 OTTER_MARKS = os.path.expanduser("~/.cache/otter/marks")
 OTTER_GATE_CONSUMERS = {"gogootter-mine": "gogootter", "gerrit-babysit": "babysitters"}
+# how the detail pane colours a mark's verdict (arch-watch's verdicts; others: cyan)
+MARK_COLORS = {
+    "clean": "green",
+    "not-flagged": "green",
+    "findings": "yellow",
+    "findings addressed": "green",
+    "gave-up": "red",
+}
 NET_LOG = os.path.expanduser("~/.cache/gmine/net.log")  # every Gerrit request (opt-in)
 # Both logs are append-only and rotate at one previous generation (.1) — bounded disk,
 # and the last few hours are always still there when you go looking.

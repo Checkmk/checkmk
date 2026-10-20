@@ -111,6 +111,7 @@ from ._config import (
     JIRA_CLOSE_STATUS,
     LAZY,
     LAZY_THROTTLE,
+    MARK_COLORS,
     MERGE_BRANCHES,
     MORE_KEY,
     NOTIFY_BULK,
@@ -158,7 +159,14 @@ from ._jira import (
 )
 from ._net import NET, ChangeAction, change_action, gather_bounded, gerrit, remote
 from ._netlog import net_rates, netlog
-from ._render import CI_LABEL, CRASH_RE, ClickableMarkdown, commit_md_source, copy_options
+from ._render import (
+    CI_LABEL,
+    CRASH_RE,
+    ClickableMarkdown,
+    age_cell,
+    commit_md_source,
+    copy_options,
+)
 from ._screens import (
     CI_JOBS,
     SUBMITTED,
@@ -207,12 +215,14 @@ from ._state import (
     disarm_watches,
     dnd_active,
     dnd_label,
+    gate_waits,
     hands_off,
     load_gates,
     log_crash,
     log_event,
     log_exit,
     mark_producers,
+    revision_marks,
     save_gates,
     save_search_history,
     save_triage,
@@ -2141,6 +2151,7 @@ class GmineApp(App):
         if votes is not None:
             body.append("\nVotes:\n", style="bold")
             body.append_text(votes)
+        body.append_text(self._automation_text(ch))
         if OWNER_COLUMN:  # code-owners plugin in use: mark owners among reviewers/CCs
             cnum = ch["number"]
             cur_ps = ch.get("currentPatchSet", {}).get("number")
@@ -2249,6 +2260,44 @@ class GmineApp(App):
                 t.append(f"{mark} {who}{tag}: ", style=f"bold {color}")  # tag bubbled-up ones
                 t.append(ell(" ".join((last.get("message", "") or "").split()), 100) + "\n")
         body_w.update(t)
+
+    def _automation_text(self, ch: dict) -> Text:
+        """The otter commit marks of the current patch set (arch-watch went over it, with
+        its verdict) and the gates still holding it back (`Ctrl+G`): local files only."""
+        revision = ch.get("currentPatchSet", {}).get("revision", "")
+        marks = revision_marks(revision) if revision else []
+        # the gated workflows (gogootter, the babysitters) only work on your own changes
+        mine = (ch.get("owner") or {}).get("username") == self._my_username()
+        waits = (
+            gate_waits(revision, ch.get("project", ""), ch.get("branch", ""), bool(ch.get("wip")))
+            if revision and mine
+            else {}
+        )
+        t = Text()
+        if not marks and not waits:
+            return t
+        t.append("\nAutomation:\n", style="bold")
+        for _name, label, mark in marks:
+            if not isinstance(mark, dict):  # written by other tools: skip what is no mark
+                continue
+            verdict = str(mark.get("verdict", "marked"))
+            color = MARK_COLORS.get(verdict, "cyan")
+            t.append(f"  ✓ {label}: ", style="bold")
+            t.append(verdict, style=color)
+            tally = [f"{mark[k]} {k}" for k in ("fixed", "disputed") if mark.get(k)]
+            if tally or mark.get("note"):
+                t.append(f" ({', '.join(tally) or mark['note']})", style=color)
+            try:
+                at = int(mark.get("at") or 0)
+            except (TypeError, ValueError):
+                at = 0
+            if at:
+                t.append(f"  {age_cell({'lastUpdated': at}).plain} ago", style="dim")
+            t.append("\n")
+        for consumer, producers in waits.items():
+            who = OTTER_GATE_CONSUMERS.get(consumer, consumer)
+            t.append(f"  ⏳ {who}: wait for {', '.join(producers)}\n", style="yellow")
+        return t
 
     @work
     async def _load_detail_comments(self, num: int) -> None:

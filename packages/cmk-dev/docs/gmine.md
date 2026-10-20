@@ -555,6 +555,9 @@ consumer wait for the producer's mark before it fixes a commit in the producer's
 (another branch or project passes). The choice lands in `~/.config/otter/gates.json`,
 which the workflows read on every poll; gmine reads both files locally, no Gerrit
 request.
+The detail pane shows them per change under **Automation**: each mark of the current
+patch set with its verdict and age (`✓ Architecture review (arch-watch): findings`),
+and `⏳ gogootter: wait for arch-watch` while a gate still holds the patch set back.
 
 **+2 auto-snooze (Review tab).** Once you have given a change **+2**, it is snoozed
 **until its next patchset** — the review is done, and it only needs you again when new

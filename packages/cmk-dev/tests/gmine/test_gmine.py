@@ -6408,6 +6408,61 @@ def test_revision_marks_and_gate_waits(tmp_path, monkeypatch):
     assert gm.gate_waits("def", "check_mk", "2.5.0", False) == {}
 
 
+def test_the_detail_pane_shows_marks_and_waiting_gates(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_MARKS", str(tmp_path / "marks"))
+    monkeypatch.setattr(gm, "OTTER_GATES", str(tmp_path / "gates.json"))
+    (tmp_path / "gates.json").write_text(json.dumps({"gerrit-babysit": ["arch-watch"]}))
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        t.focus()
+        await pilot.pause()
+        ch = t.current_change()
+        monkeypatch.setattr(app, "_me_username", (ch.get("owner") or {}).get("username"))
+        rev = "f00dfeed"  # the sample changes carry no revision
+        monkeypatch.setitem(ch.setdefault("currentPatchSet", {}), "revision", rev)
+        scope = {"project": ch.get("project"), "branch": ch.get("branch")}
+        hdr = app.query_one(f"#hdr-{app._vid()}", gm.Static)
+        _write_marks(tmp_path / "marks", None, scope=scope)
+        app._render_detail()
+        await pilot.pause()
+        assert "babysitters: wait for arch-watch" in _rich_text(hdr.render())
+        _write_marks(tmp_path / "marks", rev, scope=scope)
+        os.utime(tmp_path / "marks" / "arch-watch.json", (time.time() + 5, time.time() + 5))
+        app._render_detail()
+        await pilot.pause()
+        text = re.sub(r"\x1b\[[0-9;]*m", "", _rich_text(hdr.render()))
+        assert "✓ Architecture review: findings  2m ago" in text
+        assert "wait for" not in text
+        # gogootter's own mark: the findings it worked through, with the tally
+        (tmp_path / "marks" / "gogootter-mine.json").write_text(
+            json.dumps(
+                {
+                    "label": "gogootter",
+                    "scope": {},
+                    "marks": {rev: [{"verdict": "findings addressed", "fixed": 7, "disputed": 1}]},
+                }
+            )
+        )
+        app._render_detail()
+        await pilot.pause()
+        text = re.sub(r"\x1b\[[0-9;]*m", "", _rich_text(hdr.render()))
+        assert "✓ gogootter: findings addressed (7 fixed, 1 disputed)" in text
+        # marks are written by other tools: one that is no mark, or a bad age, is skipped
+        (tmp_path / "marks" / "gogootter-mine.json").write_text(
+            json.dumps(
+                {"label": "gogootter", "marks": {rev: ["junk", {"at": "soon", "verdict": "x"}]}}
+            )
+        )
+        os.utime(tmp_path / "marks" / "gogootter-mine.json", (time.time() + 9, time.time() + 9))
+        app._render_detail()
+        await pilot.pause()
+        text = re.sub(r"\x1b\[[0-9;]*m", "", _rich_text(hdr.render()))
+        assert "✓ gogootter: x\n" in text
+
+    run(body)
+
+
 def test_plus2_rule_is_wired_into_apply(monkeypatch):
     # the rule has to run inside _apply, before the rows are laid out — a +2'd change
     # must be gone from the Review table on the very reload that carries the vote

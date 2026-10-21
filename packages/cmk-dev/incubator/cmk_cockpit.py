@@ -52,7 +52,9 @@ from rich.markup import escape
 from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.widgets import Collapsible, Tree
+from textual.containers import Horizontal, Vertical
+from textual.screen import ModalScreen
+from textual.widgets import Button, Collapsible, Label, Tree
 from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args
@@ -127,6 +129,10 @@ PRIORITY_STYLE: Mapping[str, str] = {
     "Trivial": "grey50",
     "Lowest": "grey50",
 }
+# ticket keys coloured by their Jira project (CMK-…, SUP-…)
+PROJECT_STYLE: Mapping[str, str] = {"CMK": "bold deep_sky_blue1", "SUP": "bold orange1"}
+# statuses in which the ticket waits for someone outside: a third of the urgency points
+WAITING_STATUSES = frozenset({"waiting for customer"})
 TYPE_STYLE: Mapping[str, str] = {
     "Bug": "red",
     "Support": "orange1",
@@ -181,7 +187,8 @@ def age(days: float) -> str:
 def urgency(issue: Mapping[str, object], me: str, now: datetime) -> int:
     """Urgency index 0..99 of @issue for user @me (bigger is more urgent): priority, type,
     age, staleness and whether someone else commented last (0..99, a third of it, at most
-    32), on top of a band by assignee: mine 66..98, unassigned 33..65, someone else's 0..32
+    32; a ninth while it waits for the customer), on top of a band by assignee: mine
+    66..98, unassigned 33..65, someone else's 0..32
     >>> issue = {"priority": "Critical", "issuetype": "Bug", "assignee_name": "me",
     ...     "created": "2026-09-01T00:00:00.000+0000", "updated": "2026-10-01T00:00:00.000+0000",
     ...     "last_commenter_name": "you"}
@@ -192,9 +199,12 @@ def urgency(issue: Mapping[str, object], me: str, now: datetime) -> int:
     ...     "last_commenter_name": "me"}, "me", datetime(2026, 9, 1, tzinfo=UTC))
     ...  for assignee in ("me", None, "you")]
     [66, 33, 0]
+    >>> urgency({**issue, "status": "Waiting for Customer"}, "me", datetime(2026, 10, 3, tzinfo=UTC))
+    75
     """
     assignee = issue.get("assignee_name")
     commenter = issue.get("last_commenter_name")
+    waiting = str(issue.get("status", "")).lower() in WAITING_STATUSES
     return (66 if assignee == me else 33 if assignee is None else 0) + min(
         32,
         round(
@@ -205,7 +215,7 @@ def urgency(issue: Mapping[str, object], me: str, now: datetime) -> int:
                 + min(12, 2.5 * log2(1 + max(0, days_since(issue["updated"], now))))
                 + (16 if commenter not in {None, me} else 0)
             )
-            / 3
+            / (9 if waiting else 3)
         ),
     )
 
@@ -227,7 +237,8 @@ def ticket_label(issue: Mapping[str, object], me: str, now: datetime, reasons: s
     return (
         f"{reason_markup(reasons)}{' ' if reasons else ''}"
         f"[{'bold red' if index >= 66 else 'yellow' if index >= 33 else 'green'}]{index:2}[/]"  # noqa: PLR2004
-        f" [link={JIRA_URL}/browse/{issue['key']}]{issue['key']:10}[/link]"
+        f" [{PROJECT_STYLE.get(str(issue['key']).split('-')[0], 'bold')}"
+        f" link={JIRA_URL}/browse/{issue['key']}]{issue['key']:10}[/]"
         f" [{TYPE_STYLE.get(str(issue['issuetype']), 'white')}]{issue['issuetype']!s:8.8}[/]"
         f" [{PRIORITY_STYLE.get(str(issue.get('priority')), 'white')}]{issue.get('priority')!s:8.8}[/]"
         f" {escape(f'{short:{SUMMARY_WIDTH}}')}"
@@ -612,6 +623,43 @@ def parse_arguments(args: None | Sequence[str]) -> Args:
     return parser.parse_args(args)
 
 
+class ConfirmDialog(ModalScreen[bool]):
+    """A yes/no question: `y` / Enter on yes confirms, `n` / Esc cancels"""
+
+    DEFAULT_CSS = """
+    ConfirmDialog { align: center middle; }
+    #confirm { width: auto; max-width: 90%; height: auto; padding: 1 2;
+               border: thick $primary; background: $surface; }
+    #confirm-buttons { height: auto; align-horizontal: right; margin-top: 1; }
+    #confirm-buttons Button { margin-left: 2; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("y", "answer(True)", "Yes"),
+        Binding("n,escape", "answer(False)", "No"),
+    ]
+
+    def __init__(self, question: str) -> None:
+        """Asks @question"""
+        super().__init__()
+        self.question = question
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="confirm"):
+            yield Label(self.question)
+            with Horizontal(id="confirm-buttons"):
+                yield Button("yes", variant="primary", id="yes")
+                yield Button("no", id="no")
+
+    def on_mount(self) -> None:
+        self.query_one("#yes", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(event.button.id == "yes")
+
+    def action_answer(self, yes: bool) -> None:  # noqa: FBT001 - an action argument
+        self.dismiss(yes)
+
+
 class DevBoard(TuiBaseApp):
     """Dev dashboard TUI"""
 
@@ -738,7 +786,12 @@ class DevBoard(TuiBaseApp):
         """Exports ticket @key, or the highlighted one, to the current directory"""
         node = self.main_tree_widget.cursor_node
         if ticket := key or (node.data if node and node.parent is self.ticket_tree_node else None):
-            self.export_ticket(ticket)
+
+            def confirmed(ok: bool | None) -> None:  # noqa: FBT001 - push_screen's callback
+                if ok:
+                    self.export_ticket(ticket)
+
+            self.push_screen(ConfirmDialog(f"Export {ticket} to {Path.cwd() / ticket}?"), confirmed)
 
     @work()
     async def export_ticket(self, key: str) -> None:

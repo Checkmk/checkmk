@@ -4116,6 +4116,17 @@ class SetupPlan:
     def to_create(self) -> list[SiteStep]:
         return [s for s in self.sites if s.exists_on is None]
 
+    def to_update(self) -> list[SiteStep]:
+        """Existing sites on a keep_updated version: they follow its newest build."""
+        return [
+            s
+            for s in self.sites
+            if s.exists_on is not None
+            and s.version is not None
+            and s.version.keep_updated
+            and s.version.name in self.versions
+        ]
+
 
 LIFECYCLE_VERBS = frozenset({"stop", "rm", "mv", "cp", "update", "setversion", "config"})
 
@@ -4266,7 +4277,12 @@ class Setup:
                 )
             self.log.info(f"version '{name}' ({version.spec}): {todo}")
         for step in self.plan.sites:
-            if step.exists_on:
+            if step.exists_on and step in self.plan.to_update():
+                self.log.info(
+                    f"site '{step.name}': exists on {step.exists_on}, follows "
+                    f"'{step.version.name if step.version else ''}' to its newest build"
+                )
+            elif step.exists_on:
                 self.log.info(f"site '{step.name}': exists on {step.exists_on}")
             elif step.version is not None:
                 todo = "missing" if self.opts.verify_only else f"create on '{step.version.name}'"
@@ -4372,6 +4388,49 @@ class Setup:
         for step in pending:
             self.set_language(step)
         self.connect_remotes()
+
+    def update_sites(self) -> None:
+        """keep_updated on an existing site: `omd update` onto the newest build, its data kept.
+
+        There is no way back (omd cannot downgrade), so the revert leaves it there and
+        keeps the new version; the old one stays installed as it was.
+        """
+        for step in self.plan.to_update():
+            assert step.version is not None  # to_update's promise
+            old, new = step.exists_on, self.plan.resolved.get(step.version.name)
+            if new is None and not self.opts.dry_run:
+                continue  # not installed (--no-privileged): nothing to update to
+            new = new or f"<{step.version.name}>"
+            if new == old:
+                self.record("-", "site update", step.name, "kept", f"already on {new}")
+                continue
+            if step.name in SETTINGS.protected:
+                self.record("-", "site update", step.name, "skipped", f"protected, stays on {old}")
+                continue
+            running = self.opts.dry_run or self._answers(step.spec)
+            if running:
+                self.sudo("omd", "stop", step.name, what=f"omd stop {step.name}")
+            try:
+                self.sudo(
+                    "omd",
+                    "-f",
+                    "-V",
+                    new,
+                    "update",
+                    "--conflict=install",
+                    step.name,
+                    what=f"omd update {step.name} to {new}",
+                )
+            finally:
+                if running:  # a failed update (a downgrade) must not leave the site down
+                    self.sudo("omd", "start", step.name, what=f"omd start {step.name}")
+            note = f"{old} -> {new}; the revert leaves it there"
+            self.record("-", "site update", step.name, "updated", note)
+            # a dry run too: the revert's version check must see the site on the new one
+            self.inventory.sites[step.name] = new
+            step.exists_on = new
+            if running and not self.opts.dry_run:
+                self._wait_ready(step.spec)
 
     def ensure_running(self) -> None:
         """A site that exists but is stopped is started - a 404 is not a scenario.
@@ -10487,6 +10546,8 @@ class _Forecast:
             self.box("setup", "site", step.name)
             self.box("setup", "site config", step.name)
             self.box("setup", "site config", f"{step.name} language")
+        for step in plan.to_update():
+            self.box("setup", "site update", step.name)
         for step in plan.sites:
             if step.central:
                 self.box("setup", "connection", f"{step.central} -> {step.name}")
@@ -10671,6 +10732,7 @@ def _build_stage(
         if not opts.verify_only:
             setup.install_versions()
             setup.create_sites()
+            setup.update_sites()
         if (opts.verify or opts.verify_only) and not opts.dry_run:
             failures.extend(setup.verify())
     # outside that block: a site can be stopped without anything to build

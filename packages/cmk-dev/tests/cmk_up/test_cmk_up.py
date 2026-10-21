@@ -5,6 +5,7 @@
 
 """Tests for cwz.cmk_up."""
 
+import argparse
 import asyncio
 import subprocess
 import sys
@@ -943,6 +944,57 @@ def test_a_version_no_site_runs_on_is_left_out_unless_forced(tmp_path: Path) -> 
     assert plan.unused == ["own"]
     assert sorted(plan.resolved) == ["2.3", "2.4"]
     assert [version.name for version in plan.to_install()] == ["2.4", "2.3"]
+
+
+def test_keep_updated_moves_an_existing_site_to_the_newest_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An existing site on a keep_updated version is omd-updated onto the new build (stopped
+    around it when running); one already there is kept, a protected one is left alone."""
+    path = _playbook(
+        tmp_path / "a.yaml",
+        "versions: {nightly: {spec: '3.0', keep_updated: true}}\n"
+        "sites: {v300: {version: nightly}, v301: {version: nightly}}\n",
+    )
+    playbook = cmk_up.load_playbook(path, {})
+    inventory = cmk_up.Inventory(
+        versions=["3.0.0-2026.10.19.pro"], sites={"v300": "3.0.0-2026.10.19.pro"}
+    )
+    plan = cmk_up.SetupPlan.build(playbook.versions, playbook.phases[0].specs, inventory)
+    assert [step.name for step in plan.to_update()] == ["v300"]  # v301 is to be created
+    plan.resolved["nightly"] = "3.0.0-2026.10.21.pro"  # what install_versions found
+
+    setup = object.__new__(cmk_up.Setup)
+    setup.plan, setup.inventory = plan, inventory
+    setup.opts = argparse.Namespace(dry_run=False)
+    calls: list[tuple[str, ...]] = []
+    rows: list[tuple[str, str]] = []
+
+    def sudo(*cmd: str, what: str) -> str:
+        assert what
+        calls.append(cmd)
+        return ""
+
+    monkeypatch.setattr(setup, "sudo", sudo)
+    monkeypatch.setattr(setup, "_answers", lambda _spec: True)
+    monkeypatch.setattr(setup, "_wait_ready", lambda _spec: None)
+    monkeypatch.setattr(
+        setup, "record", lambda _s, _k, ident, action, _n="": rows.append((ident, action))
+    )
+
+    setup.update_sites()
+    assert calls == [
+        ("omd", "stop", "v300"),
+        ("omd", "-f", "-V", "3.0.0-2026.10.21.pro", "update", "--conflict=install", "v300"),
+        ("omd", "start", "v300"),
+    ]
+    assert inventory.sites["v300"] == "3.0.0-2026.10.21.pro"
+    setup.update_sites()  # already there
+    monkeypatch.setattr(cmk_up.SETTINGS, "protected", frozenset({"v300"}))
+    plan.resolved["nightly"] = "3.0.0-2026.10.22.pro"
+    setup.update_sites()
+    assert rows == [("v300", "updated"), ("v300", "kept"), ("v300", "skipped")]
+    assert len(calls) == 3  # noqa: PLR2004
 
 
 def test_redeploy_forgets_the_deploy_state_through_the_tool(tmp_path: Path) -> None:

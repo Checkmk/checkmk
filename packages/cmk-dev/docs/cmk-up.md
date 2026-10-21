@@ -306,7 +306,7 @@ Keys use underscores. Unknown keys are errors that list the known ones.
 | `versions.<key>.spec` | what cmk-dev-install installs; default: the key itself (`"2.4"`, `"3.0.0-2026.09.23"`); a date bound `"3.0>=2026.09.29"` / `"3.0>2026.09.29"`, see below |
 | `versions.<key>.edition` | `community`, `pro`, `ultimate`, `ultimatemt`, `cloud`, before 2.5 `cre`, `cee`, `cme`, `cce`, `cse` (what cmk-dev-install knows; anything else is refused); default `pro`, `cee` below 2.5 |
 | `versions.<key>.local_path` | a `.deb` to install instead of downloading |
-| `versions.<key>.keep_updated` | always install the newest build of this version |
+| `versions.<key>.keep_updated` | always install the newest build of this version, and `omd update` existing sites on it onto that build |
 | `versions.<key>.alias` | a second name a site may use |
 | `versions.<key>.force_install` | install it although no site runs on it; without it such a version is skipped (a `skipped` row) |
 | `nightly-master` | a built-in key: without `spec`, the `BRANCH_VERSION` of the `defines.make` of the Checkmk checkout cmk-up runs from - outside one that is an error, so give a `spec` (the shipped examples do) |
@@ -320,8 +320,12 @@ version a site already runs pins the choice, else the newest installed match,
 else an install. A site name like `v240` implies `2.4`. Version keys must be
 quoted (`"2.10"` unquoted is the float `2.1` and is refused). An existing site
 on a version that does not match is an error with nothing changed: cmk-up
-never recreates a site. `keep_updated` never runs `omd update` on an existing
-site. A site to be created must use the user `cmkadmin`.
+never recreates a site. An existing site on a `keep_updated` version follows it:
+once the newest build is installed, the site is stopped (if it runs), moved with
+`omd -f -V <new> update --conflict=install`, and started again - its data stays.
+omd cannot go back, so the revert leaves the site on the new build and keeps
+that version; the old one stays installed. `--protect` keeps a site where it is.
+A site to be created must use the user `cmkadmin`.
 
 Site and remote names follow omd's rule: a letter or `_`, then letters, digits or
 `_`, at most 16 characters - no `-`. Yes/no keys (`keep_updated`, `force_install`,
@@ -1009,7 +1013,7 @@ repository.
 - Header-form `cached` is CMC only; the raw edition hardcodes `cached_at` 0.
 - `customer` (managed edition) is not handled.
 - BI bodies are passed through unvalidated.
-- `keep_updated` never runs `omd update` on an existing site.
+- `keep_updated` updates an existing site for good: the revert cannot downgrade it.
 - Only `etc/check_mk/conf.d/wato/global.mk` is written, not the GUI's
   `multisite.d` settings.
 - Open in `ideas.md`: fix permissions using ACL where possible; Assertions

@@ -2111,8 +2111,12 @@ class AutomationAnalyseServices:
             )
         )
 
+        # A service the user disabled is not in the table either, and the pages asking
+        # about one are exactly the pages that want to know what disabled it.
+        host_service_ids = {*table, *(service.id() for service in table.ignored_services)}
+
         for service in services:
-            if service.id() not in table:
+            if service.id() not in host_service_ids:
                 continue  # this is a clustered service
 
             if service.description != servicedesc:

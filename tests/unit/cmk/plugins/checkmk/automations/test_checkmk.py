@@ -48,6 +48,7 @@ from cmk.checkengine.fetcher_abc import Fetcher, Mode
 from cmk.checkengine.fetcher_utils.secrets import FetcherSecrets
 from cmk.checkengine.fetcher_utils.trigger import PlainFetcherTrigger
 from cmk.checkengine.fetchers.piggyback import PiggybackFetcher
+from cmk.checkengine.plugins import AutocheckEntry, CheckPluginName
 from cmk.checkengine.specs.checkresults import ServiceState
 from cmk.checkengine.submitters import ServiceDetails
 from cmk.config.paths import BaseConfigurationMKFiles
@@ -1187,3 +1188,37 @@ rtt min/avg/max/mdev = 0.035/0.037/0.040/0.002 ms
     status, _output = checkmk.ping_target(["ping6"], "::1", _ping_printing(output))
 
     assert status == 0
+
+
+@pytest.mark.parametrize(
+    "disabling_rules",
+    [
+        pytest.param([], id="the service is monitored"),
+        pytest.param(
+            [
+                {
+                    "id": "01",
+                    "condition": {"service_description": [{"$regex": "Temperature CPU"}]},
+                    "value": True,
+                }
+            ],
+            id="the service is disabled",
+        ),
+    ],
+)
+def test_analyse_service_reports_a_discovered_service(
+    disabling_rules: Sequence[RuleSpec[bool]], monkeypatch: MonkeyPatch
+) -> None:
+    host_name = HostName("my_host")
+    ts = Scenario()
+    ts.add_host(host_name)
+    ts.set_autochecks(host_name, [AutocheckEntry(CheckPluginName("fsc_temp"), "CPU", {}, {})])
+    ts.set_ruleset("ignored_services", disabling_rules)
+
+    result = checkmk.automation_analyse_service.handler(
+        make_common_state(ts.apply(monkeypatch)), [str(host_name), "Temperature CPU"]
+    )
+
+    assert result.service_info["origin"] == "auto"
+    assert result.service_info["checktype"] == "fsc_temp"
+    assert result.service_info["item"] == "CPU"

@@ -58,7 +58,7 @@ from omdlib.config_hooks import (
     save_site_conf,
 )
 from omdlib.console import ok, show_success
-from omdlib.contexts import RootContext, SiteContext
+from omdlib.contexts import RootContext, SelectedSites, SiteContext
 from omdlib.dialog import (
     ask_user_choices,
     dialog_config_choice_has_error,
@@ -83,6 +83,7 @@ from omdlib.options import (
     RmCommand,
     Root,
     Run,
+    RunOnSites,
     SuCommand,
 )
 from omdlib.options_legacy import ArgsToDispatch, DispatcherError, parse_arguments_dispatcher
@@ -2716,7 +2717,7 @@ def main_umount(
 
 
 def main_init_action(
-    site: SiteContext | RootContext,
+    site: SiteContext | RootContext | SelectedSites,
     global_opts: GlobalOptions,
     command: Literal["start", "stop", "restart", "reload", "status"],
     args: Arguments,
@@ -2740,19 +2741,28 @@ def main_init_action(
 
         sys.exit(exit_status)
 
-    # if no site is selected, all sites are affected
+    site_names: Iterable[str]
+    if isinstance(site, SelectedSites):
+        for site_name in site.names:
+            if version_from_site_dir(Path(SitePaths.from_site_name(site_name).home)) is None:
+                sys.exit(f"omd: The site '{site_name}' does not exist.")
+        site_names = site.names
+    else:
+        # if no site is selected, all sites are affected
+        site_names = all_sites(Path("/omd/"))
+    all_sites_affected = isinstance(site, RootContext)
 
     only_version = options.get("version")
     bare = "bare" in options
     parallel = "parallel" in options
 
-    max_site_len = max([8] + [len(site_id) for site_id in all_sites(Path("/omd/"))])
+    max_site_len = max([8] + [len(site_id) for site_id in site_names])
 
     def parallel_output(site_id: str, line: str) -> None:
         sys.stdout.write(("%-" + str(max_site_len) + "s - %s") % (site_id, line))
 
     exit_states, processes = [], []
-    for sitename in all_sites(Path("/omd/")):
+    for sitename in site_names:
         site = SiteContext(sitename)
         site_paths = SitePaths.from_site_name(sitename)
         site_home = SitePaths.from_site_name(sitename).home
@@ -2765,7 +2775,7 @@ def main_init_action(
             continue
 
         # Skip disabled sites completely
-        if is_disabled(site_paths.apache_conf):
+        if all_sites_affected and is_disabled(site_paths.apache_conf):
             continue
 
         config = read_site_config(site_home)
@@ -2773,7 +2783,7 @@ def main_init_action(
         # Handle non autostart sites
         if (
             (
-                command in ["start", "restart", "reload"]
+                (all_sites_affected and command in ["start", "restart", "reload"])
                 or ("auto" in options and command == "status")
             )
             and not global_opts.force
@@ -3282,7 +3292,7 @@ def main_cleanup(
 
 def _run_command(
     command: Command,
-    site: SiteContext | RootContext | str,
+    site: SiteContext | RootContext | SelectedSites | str,
     global_opts: GlobalOptions,
     args: Arguments,
     command_options: CommandOptions,
@@ -3329,19 +3339,19 @@ def _run_command(
                 assert command.needs_site == 1 and isinstance(site, SiteContext)
                 main_update(site, global_opts, object(), command_options)
             case "start":
-                assert isinstance(site, SiteContext | RootContext)
+                assert isinstance(site, SiteContext | RootContext | SelectedSites)
                 main_init_action(site, global_opts, "start", args, command_options)
             case "stop":
-                assert isinstance(site, SiteContext | RootContext)
+                assert isinstance(site, SiteContext | RootContext | SelectedSites)
                 main_init_action(site, global_opts, "stop", args, command_options)
             case "restart":
-                assert isinstance(site, SiteContext | RootContext)
+                assert isinstance(site, SiteContext | RootContext | SelectedSites)
                 main_init_action(site, global_opts, "restart", args, command_options)
             case "reload":
-                assert isinstance(site, SiteContext | RootContext)
+                assert isinstance(site, SiteContext | RootContext | SelectedSites)
                 main_init_action(site, global_opts, "reload", args, command_options)
             case "status":
-                assert isinstance(site, SiteContext | RootContext)
+                assert isinstance(site, SiteContext | RootContext | SelectedSites)
                 main_init_action(site, global_opts, "status", args, command_options)
             case "config":
                 assert command.needs_site == 1 and isinstance(site, SiteContext)
@@ -3395,6 +3405,8 @@ def main() -> None:
                 site = site_name
 
             _run_command(command, site, global_opts, args, options)
+        case RunOnSites(site_names, global_opts, command, options, args):
+            _run_command(command, SelectedSites(site_names), global_opts, args, options)
         case SuCommand(target_site):
             main_su(object(), target_site, object(), object(), object())
         case RmCommand(target_site, global_opts, command_options):

@@ -46,6 +46,8 @@ exclude_options = [
     ),
 ]
 
+site_option = Option("site", "s", True, "act on site ARG, repeatable")
+
 
 #  command       The id of the command
 #  only_root     This option is only available when omd command is run as root
@@ -365,9 +367,10 @@ COMMANDS: Final = [
         options=[
             Option("version", "V", True, "only start services having version ARG"),
             Option("parallel", "p", False, "Invoke start of sites in parallel"),
+            site_option,
         ],
         description=(
-            "Start services of one or all sites. This command reports one of the following exit codes.\n"
+            "Start services of site(s). This command reports one of the following exit codes.\n"
             " * 0: All services started successfully.\n"
             " * 1: The command failed to start any service.\n"
             " * 2: When targeting a single site, this indicates that one or more services failed to start. "
@@ -384,6 +387,7 @@ COMMANDS: Final = [
         options=[
             Option("version", "V", True, "only stop sites having version ARG"),
             Option("parallel", "p", False, "Invoke stop of sites in parallel"),
+            site_option,
         ],
         description="Stop services of site(s) and terminate processes owned by the site user",
     ),
@@ -396,6 +400,7 @@ COMMANDS: Final = [
         args_text="[SERVICE]",
         options=[
             Option("version", "V", True, "only restart sites having version ARG"),
+            site_option,
         ],
         description="Restart services of site(s)",
     ),
@@ -408,6 +413,7 @@ COMMANDS: Final = [
         args_text="[SERVICE]",
         options=[
             Option("version", "V", True, "only reload sites having version ARG"),
+            site_option,
         ],
         description="Reload services of site(s)",
     ),
@@ -422,6 +428,7 @@ COMMANDS: Final = [
             Option("version", "V", True, "show only sites having version ARG"),
             Option("auto", None, False, "show only sites with AUTOSTART = on"),
             Option("bare", "b", False, "output plain format optimized for parsing"),
+            site_option,
         ],
         description="Show status of services of site(s)",
     ),
@@ -551,6 +558,13 @@ def _get_command(command_arg: str) -> Command:
 def _parse_command_options(
     description: str, args: Arguments, options: list[Option]
 ) -> tuple[Arguments, CommandOptions]:
+    args, given_options = _parse_command_option_list(description, args, options)
+    return args, dict(given_options)
+
+
+def _parse_command_option_list(
+    description: str, args: Arguments, options: list[Option]
+) -> tuple[Arguments, list[tuple[str, str | None]]]:
     # Give a short overview over the command specific options
     # when the user specifies --help or -h:
     if any(arg in ["-h", "--help"] for arg in args):
@@ -570,7 +584,7 @@ def _parse_command_options(
             )
         sys.exit(0)
 
-    set_options: CommandOptions = {}
+    given_options: list[tuple[str, str | None]] = []
 
     while len(args) >= 1 and args[0][0] == "-" and len(args[0]) > 1:
         opt = args[0]
@@ -585,7 +599,7 @@ def _parse_command_options(
                     sys.exit("Invalid option '%s'" % opt)
                 if not found_option.needs_arg:
                     sys.exit("The option %s does not take an argument" % opt)
-                set_options[found_option.long_opt] = optarg
+                given_options.append((found_option.long_opt, optarg))
             else:
                 found_option = next((o for o in options if o.long_opt == opt[2:]), None)
                 if found_option is None:
@@ -596,7 +610,7 @@ def _parse_command_options(
                     if not args:
                         sys.exit("Option '%s' needs an argument." % opt)
                     optarg, args = args[0], args[1:]
-                set_options[found_option.long_opt] = optarg
+                given_options.append((found_option.long_opt, optarg))
         else:
             found_options: list[Option] = []
             for char in opt:
@@ -613,8 +627,8 @@ def _parse_command_options(
                     if not args:
                         sys.exit("Option '%s' needs an argument." % opt)
                     optarg, args = args[0], args[1:]
-                set_options[option.long_opt] = optarg
-    return (args, set_options)
+                given_options.append((option.long_opt, optarg))
+    return (args, given_options)
 
 
 def is_root() -> bool:
@@ -709,6 +723,15 @@ class Run:
 
 
 @dataclass(frozen=True)
+class RunOnSites:
+    site_names: Sequence[str]
+    global_opts: GlobalOptions
+    command: Command
+    options: CommandOptions
+    args: Arguments
+
+
+@dataclass(frozen=True)
 class SuCommand:
     target_site: str
 
@@ -739,7 +762,7 @@ def _require_site_name(args: Sequence[str]) -> tuple[str, Sequence[str]]:
 
 def parse_args_or_exec_other_omd(
     user: str | Root, main_args: list[str], omd_path: Path = Path("/omd/")
-) -> Run | ExecOtherOmd | SuCommand | RmCommand:
+) -> Run | RunOnSites | ExecOtherOmd | SuCommand | RmCommand:
     # Why not argparse: We only want to parse the arguments until the first command is encountered.
     # However, we also allow *any* command while parsing global options.
     # E.g., running `omd -V XY abc` should raise an error if and only if Version `XY` does not
@@ -759,7 +782,11 @@ def parse_args_or_exec_other_omd(
 
     # Parse command options. We need to do this now in order to know
     # if a site name has been specified or not.
-    args, options = _parse_command_options(command.description, main_args[1:], command.options)
+    args, given_options = _parse_command_option_list(
+        command.description, main_args[1:], command.options
+    )
+    site_options = [value for name, value in given_options if name == "site" and value is not None]
+    options = {name: value for name, value in given_options if name != "site"}
 
     match command.command:
         case "su":
@@ -778,6 +805,11 @@ def parse_args_or_exec_other_omd(
             if exec_version is not None:
                 return exec_version
             return RmCommand(target_site=target_site, global_opts=global_opts, options=options)
+        case "start" | "stop" | "restart" | "reload" | "status" if site_options:
+            _require_root(user)
+            return RunOnSites(
+                list(dict.fromkeys(site_options)), global_opts, command, options, args
+            )
         case _:
             # Some commands need a site to be specified. If we are
             # called as root, this must be done explicitly. If we

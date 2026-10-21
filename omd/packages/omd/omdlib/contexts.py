@@ -5,6 +5,8 @@
 
 
 import os
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from omdlib.init_scripts import check_status
@@ -95,3 +97,8 @@ class SiteContext:
 
 class RootContext:
     pass
+
+
+@dataclass(frozen=True)
+class SelectedSites:
+    names: Sequence[str]

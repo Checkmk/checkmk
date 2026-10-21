@@ -285,7 +285,7 @@ If \fBcmk-update-config\fP detects a conflict, abort the update.
 This is the default behaviour of interactive conflict resolution.
 
 .TP
-.B omd [-f, --force] start [-p, --parallel]    [SITE] [SERVICE]
+.B omd [-f, --force] start [-p, --parallel] [-s, --site SITE]...    [SITE] [SERVICE]
 Start a site, i.e. start all activated daemons and services of a site.
 If you call this as root, you need to specify the site to
 be started. If you do not specify a site, then all sites with AUTOSTART=on
@@ -297,6 +297,11 @@ If you add the name of a service, e.g. \fBnagios\fP, then only that
 service is being started. If being called as root, a service can only
 be specified if also a site is specified.
 
+As root, \fB-s\fP or \fB--site\fP selects a site instead of SITE and
+can be repeated to select several sites. SERVICE applies to every
+selected site, e.g. \fBomd restart --site a --site b apache\fP.
+Selected sites are handled regardless of AUTOSTART.
+
 When you use the start operation with multiple sites, this is done sequentially
 for each site and service. You can execute the operations on the different
 sites in parallel by providing the option \fB-p\fP or \fB--parallel\fP. This
@@ -304,7 +309,7 @@ will slightly change the output of the command and invoke the start operation
 on each site at first and then collect the results from each site after that
 and block till the start operations for all sites have been completed.
 .TP
-.B omd stop [-p, --parallel]      [SITE] [SERVICE]
+.B omd stop [-p, --parallel] [-s, --site SITE]...      [SITE] [SERVICE]
 Stop a site. See \fBomd start\fP for details. This stops also sites where
 AUTOSTART=off.
 
@@ -317,15 +322,15 @@ It waits up to 5 seconds for them to stop. In case the processes did not
 finish in time, it terminates the OMD call with an exit code of 1.
 
 .TP
-.B omd [-f, --force] restart    [SITE] [SERVICE]
+.B omd [-f, --force] restart [-s, --site SITE]...    [SITE] [SERVICE]
 Restart site. See \fBcmd start\fP for details.
 .TP
-.B omd [-f, --force] reload     [SITE] [SERVICE]
+.B omd [-f, --force] reload [-s, --site SITE]...     [SITE] [SERVICE]
 Reload services of site(s). That is the same as calling all of the sites
 init scripts with the option \fBreload\fP. Refer to \fBomd start\fP for
 how to specify sites.
 .TP
-.B omd status     [SITE] [SERVICE] [-b,--bare] [--auto]
+.B omd status [-s, --site SITE]...     [SITE] [SERVICE] [-b,--bare] [--auto]
 Show status of site(s). Refer to \fBomd start\fP for
 how to specify sites.
 

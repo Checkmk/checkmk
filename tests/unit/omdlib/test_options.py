@@ -17,6 +17,7 @@ from omdlib.options import (
     RmCommand,
     Root,
     Run,
+    RunOnSites,
     SuCommand,
 )
 from omdlib.update_check import prepare_conflict_resolution
@@ -445,6 +446,28 @@ def test_parse_command_options_update_default() -> None:
         ),
         (
             Root(),
+            ["restart", "-s", "monitoring_prod", "--site", "monitoring_test", "apache"],
+            RunOnSites(
+                ["monitoring_prod", "monitoring_test"],
+                GlobalOptions(version=None, verbose=False, force=False),
+                _get_command("restart"),
+                {},
+                ["apache"],
+            ),
+        ),
+        (
+            Root(),
+            ["start", "-p", "--site=site_a", "--site", "site_a"],
+            RunOnSites(
+                ["site_a"],
+                GlobalOptions(version=None, verbose=False, force=False),
+                _get_command("start"),
+                {"parallel": None},
+                [],
+            ),
+        ),
+        (
+            Root(),
             ["backup", "monitoring_prod", "/tmp/prod_backup.tar.gz"],
             Run(
                 "monitoring_prod",
@@ -766,6 +789,12 @@ def test_parse_args_or_exec_other_omd(
         (
             "v250",
             ["su", "abc"],
+            "",
+            "omd: root permissions are needed for this command.",
+        ),
+        (
+            "v250",
+            ["stop", "--site", "v250"],
             "",
             "omd: root permissions are needed for this command.",
         ),

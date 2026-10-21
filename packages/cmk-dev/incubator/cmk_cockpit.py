@@ -54,7 +54,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
-from textual.widgets import Button, Collapsible, Label, Tree
+from textual.widgets import Button, Collapsible, Header, Label, Tree
 from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args
@@ -71,7 +71,7 @@ from .gerrit_utils.client import (
     select_credentials,
 )
 from .jira_utils.client import JiraClient, aselect_token, select_token
-from .tui_widgets import Splitter
+from .tui_widgets import HEADER_CSS, Splitter
 
 JIRA_URL = "https://jira.lan.tribe29.com"
 CONFIG_FILE = Path("~/.config/cmk-devboard.yaml").expanduser()
@@ -663,7 +663,9 @@ class ConfirmDialog(ModalScreen[bool]):
 class DevBoard(TuiBaseApp):
     """Dev dashboard TUI"""
 
-    CSS = """
+    CSS = (
+        HEADER_CSS
+        + """
       Tree > .tree--guides {
         color: $success-darken-3;
       }
@@ -679,6 +681,7 @@ class DevBoard(TuiBaseApp):
           border-top: none;
       }
     """
+    )
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("r", "update_reviews", "Update Reviews"),
@@ -709,6 +712,8 @@ class DevBoard(TuiBaseApp):
 
     async def initialize(self) -> None:
         """UI entry point"""
+        self.title = f"cmk-devboard [v{__version__}]"
+        self.sub_title = f"{self.cli_args.project_name} @ {self.cli_args.branch}"
         self.review_tree_node = self.main_tree_widget.root.add(
             "[bold spring_green1]Reviews[/] [white](press 'r' to force update)[/]",
             expand=True,
@@ -817,6 +822,7 @@ class DevBoard(TuiBaseApp):
 
     def compose(self) -> ComposeResult:
         """Set up the UI"""
+        yield Header()
         yield self.main_tree_widget
         yield Splitter(self._richlog, widget_id="log-split")
         yield Collapsible(self._richlog, title="Log", collapsed=False, id="log-box")

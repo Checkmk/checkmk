@@ -94,7 +94,7 @@ from textual.widgets import (
     Tree,
 )
 
-from cwz.tui_widgets import Splitter
+from cwz.tui_widgets import HEADER_CSS, Splitter
 
 if TYPE_CHECKING:
     from types import ModuleType, TracebackType
@@ -9313,10 +9313,16 @@ class CmkUpApp(App[None]):
     COMMANDS: ClassVar[set[type[Provider] | Callable[[], type[Provider]]]] = App.COMMANDS | {
         CmkUpCommands
     }
-    CSS = """
+    CSS = (
+        HEADER_CSS
+        + """
     Screen { layers: base top; }
     #feedback-bar { position: absolute; layer: top; width: auto; height: 1; }  /* see on_resize */
-    #feedback-bar Button { height: 1; min-width: 0; width: auto; border: none; margin-right: 1; }
+    #feedback-bar Button {
+        height: 1; min-width: 0; width: auto; border: none; margin-right: 1;
+        background: cyan; color: black;
+    }
+    #feedback-bar Button:hover { background: darkcyan; }
     #main { width: 1fr; }
     #side { width: 56; }
     #status-box { height: 1fr; border: round $accent; padding: 0 1; }
@@ -9346,6 +9352,7 @@ class CmkUpApp(App[None]):
     .site-logs Collapsible.-collapsed { height: auto; }
     .site-logs Collapsible > Contents { height: 1fr; padding: 0; }
     """
+    )
     BINDINGS: ClassVar[list[BindingType]] = [
         # priority: a focused tree or table would otherwise eat the step key.
         # Leaving is deliberate and takes a modifier - Enter and Escape must

@@ -30,6 +30,7 @@ from typing import Any, NewType, TextIO, cast
 
 import argcomplete
 import yaml
+from jenkins import JenkinsException
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator  # noqa: F401
 from rich import print as rich_print
 from rich import traceback
@@ -856,18 +857,31 @@ async def _fn_fetch(cli_args: Args) -> None:
                 build_infos_downloaded += 1
 
                 # we need raw data to later store it
-                build_info = Build.model_validate(
-                    raw_build_info := await jenkins_client.raw_build_info(job_full_name, build_nr)
-                )
+                try:
+                    raw_build_info = await jenkins_client.raw_build_info(job_full_name, build_nr)
+                except JenkinsException as exc:
+                    # listed in the job a moment ago, gone now (log rotation deleted it) or
+                    # Jenkins answered with an error: nothing stored, so a later run retries
+                    log().warning("skip %s:%d: %s", job_full_name, build_nr, exc)
+                    continue
+                build_info = Build.model_validate(raw_build_info)
 
                 if start_timestamp is not None and build_info.timestamp < start_timestamp:
                     # as soon as we find a too old build, we can abort looking for more
                     break
 
-                assert build_info.inProgress == raw_build_info["building"]
+                # Jenkins' Run states: building -> post-production -> completed. `building`
+                # turns false at post-production (artifacts, test reports, notifiers still
+                # running), `inProgress` only once the build is completed - so a building
+                # build is always in progress, but not the other way round
+                assert build_info.inProgress is not False or not raw_build_info["building"], (
+                    f"building, but not in progress: {job_full_name}:{build_nr}"
+                )
 
-                if build_info.inProgress or raw_build_info["building"]:
-                    # we're only interested in finished builds
+                if build_info.inProgress or (
+                    build_info.inProgress is None and raw_build_info["building"]
+                ):
+                    # we're only interested in completed builds
                     continue
 
                 raw_build_stages = await jenkins_client.raw_build_stages(job_full_name, build_nr)

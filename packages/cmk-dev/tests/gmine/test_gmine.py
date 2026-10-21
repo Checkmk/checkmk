@@ -6569,6 +6569,46 @@ def test_the_detail_pane_shows_marks_and_waiting_gates(tmp_path, monkeypatch):
     run(body)
 
 
+def test_the_detail_pane_shows_the_open_otter_asks(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_MARKS", str(tmp_path / "marks"))
+    monkeypatch.setattr(gm, "OTTER_GATES", str(tmp_path / "gates.json"))
+    monkeypatch.setattr(gm, "ARCH_WATCH_LEDGER", str(tmp_path / "ledger.json"))
+    monkeypatch.setattr(gm, "_ARCH_WATCH_SEEN", {"at": 0.0, "mtime": None, "ledger": {}})
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        t.focus()
+        await pilot.pause()
+        ch = t.current_change()
+        me = (ch.get("owner") or {}).get("username")
+        monkeypatch.setattr(app, "_me_username", me)
+        ps = ch["currentPatchSet"]["number"]
+        hdr = app.query_one(f"#hdr-{app._vid()}", gm.Static)
+
+        def ask(msg, ago):
+            return {
+                "reviewer": {"username": me},
+                "message": f"Patch Set {ps}:\n\n{msg}",
+                "timestamp": time.time() - ago,
+            }
+
+        monkeypatch.setitem(
+            ch, "comments", [ask("@gogootter fix the test", 120), ask("@arch-watch", 2 * 86400)]
+        )
+        app._render_detail()
+        await pilot.pause()
+        text = re.sub(r"\x1b\[[0-9;]*m", "", _rich_text(hdr.render()))
+        assert "🦦 @gogootter fix the test  pending  2m ago" in text
+        assert "📐 @arch-watch (everything)  expired, never picked up  2d ago" in text
+        # answered: gone from the pane
+        ch["comments"].append(ask("gogootter looked at it", 60))
+        app._render_detail()
+        await pilot.pause()
+        assert "@gogootter" not in _rich_text(hdr.render())
+
+    run(body)
+
+
 def test_plus2_rule_is_wired_into_apply(monkeypatch):
     # the rule has to run inside _apply, before the rows are laid out — a +2'd change
     # must be gone from the Review table on the very reload that carries the vote
@@ -6914,6 +6954,28 @@ def test_arch_watch_ask_lasts_until_its_review_is_done():
     # a ledger entry in a format we don't know counts as not taken
     for odd in ({"asks": {"7": {"at": now}}}, {"asks": ["7"]}, {"requests": ["7"]}):
         assert gm.arch_watch_ask(ch(ask), "me", odd, now) == "pending"
+
+
+def test_latest_ask_is_the_askers_newest_on_the_current_patchset():
+    def ch(*comments):
+        return {
+            "currentPatchSet": {"number": 3},
+            "comments": [
+                {"reviewer": {"username": who}, "message": msg, "timestamp": ts}
+                for who, msg, ts in comments
+            ],
+        }
+
+    first = ("me", "Patch Set 3:\n\n@gogootter fix\nthe   test", 10)
+    second = ("me", "Patch Set 3: Code-Review+1\n\n@GoGootter", 20)
+    assert gm.latest_ask(ch(first), "@gogootter", "me") == (10.0, "fix the test")
+    assert gm.latest_ask(ch(first, second), "@gogootter", "me") == (20.0, "")
+    # an older patchset's, someone else's, another workflow's, or no asker: none
+    old = ("me", "Patch Set 2:\n\n@gogootter", 30)
+    assert gm.latest_ask(ch(first, old), "@gogootter", "me") == (10.0, "fix the test")
+    assert gm.latest_ask(ch(first), "@gogootter", "you") is None
+    assert gm.latest_ask(ch(first), "@arch-watch", "me") is None
+    assert gm.latest_ask(ch(first), "@gogootter", None) is None
 
 
 def test_arch_watch_ledger_is_read_from_disk_and_missing_means_empty(monkeypatch, tmp_path):

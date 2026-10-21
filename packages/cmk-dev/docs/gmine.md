@@ -562,6 +562,11 @@ request.
 The detail pane shows them per change under **Automation**: each mark of the current
 patch set with its verdict and age (`✓ Architecture review (arch-watch): findings`),
 and `⏳ gogootter: wait for arch-watch` while a gate still holds the patch set back.
+Below the marks it lists the `f` asks still open on the patch set — the 🦦/📐 of the
+list row, spelled out: `🦦 @gogootter fix the test  pending  2m ago` (the owner's
+newest unanswered ask) and `📐 @arch-watch …` (yours, until its review is done), or
+`expired, never picked up` once the workflow's window has passed. Read from the
+change messages the reload already has and arch-watch's ledger: no request.
 
 **+2 auto-snooze (Review tab).** Once you have given a change **+2**, it is snoozed
 **until its next patchset** — the review is done, and it only needs you again when new

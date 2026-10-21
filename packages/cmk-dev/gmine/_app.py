@@ -40,6 +40,8 @@ from ._changes import (
     account_key,
     annotate_open_deps,
     apply_open_deps,
+    arch_watch_ask,
+    arch_watch_ledger,
     backports_in,
     branch_locked,
     branch_rank,
@@ -63,6 +65,8 @@ from ._changes import (
     gated_run_state,
     gerrit_query,
     gerrit_url,
+    gogootter_ask,
+    latest_ask,
     my_cr_vote,
     my_label_vote,
     name_keys,
@@ -2288,11 +2292,27 @@ class GmineApp(App):
 
     def _automation_text(self, ch: dict) -> Text:
         """The otter commit marks of the current patch set (arch-watch went over it, with
-        its verdict) and the gates still holding it back (`Ctrl+G`): local files only."""
+        its verdict), the `f` asks still open on it, and the gates still holding it back
+        (`Ctrl+G`): local files and the change's own messages only."""
         revision = ch.get("currentPatchSet", {}).get("revision", "")
         marks = revision_marks(revision) if revision else []
+        me = self._my_username()
+        owner = (ch.get("owner") or {}).get("username")
+        asks = [
+            (mark, token, state, ask)
+            for mark, token, state, ask in (
+                ("🦦", GOGOOTTER_ASK, gogootter_ask(ch), latest_ask(ch, GOGOOTTER_ASK, owner)),
+                (
+                    "📐",
+                    ARCH_WATCH_ASK,
+                    arch_watch_ask(ch, me, arch_watch_ledger()),
+                    latest_ask(ch, ARCH_WATCH_ASK, me),
+                ),
+            )
+            if state and ask
+        ]
         # the gated workflows (gogootter, the babysitters) only work on your own changes
-        mine = (ch.get("owner") or {}).get("username") == self._my_username()
+        mine = owner == me
         waits = (
             gate_waits(revision, ch.get("project", ""), ch.get("branch", ""), bool(ch.get("wip")))
             if revision and mine
@@ -2300,7 +2320,7 @@ class GmineApp(App):
         )
         running = automation_locks().get(ch.get("number", 0), [])
         t = Text()
-        if not marks and not waits and not running:
+        if not marks and not waits and not running and not asks:
             return t
         t.append("\nAutomation:\n", style="bold")
         for _name, label, mark in marks:
@@ -2324,6 +2344,16 @@ class GmineApp(App):
             t.append(
                 f"  {RUNNING_MARK} {workflow}: {reason or 'working on it'}\n", style="bold cyan"
             )
+        for mark, token, state, (at, text) in asks:
+            t.append(f"  {mark} {token}", style="bold")
+            t.append(f" {ell(text, 80)}" if text else " (everything)")
+            t.append(
+                "  pending" if state == "pending" else "  expired, never picked up",
+                style="cyan" if state == "pending" else "dim",
+            )
+            if at:
+                t.append(f"  {age_cell({'lastUpdated': int(at)}).plain} ago", style="dim")
+            t.append("\n")
         for consumer, producers in waits.items():
             who = OTTER_GATE_CONSUMERS.get(consumer, consumer)
             t.append(f"  ⏳ {who}: wait for {', '.join(producers)}\n", style="yellow")

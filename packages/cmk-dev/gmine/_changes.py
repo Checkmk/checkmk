@@ -608,28 +608,44 @@ GOGOOTTER_ANSWERS = ("gogootter has pushed", "gogootter looked at")
 GOGOOTTER_WINDOW = 2 * 3600
 
 
+def latest_ask(change: dict, token: str, by: str | None) -> tuple[float, str] | None:
+    """(time, instructions) of the latest change message carrying @token that @by posted
+    on the current patchset, or None: what an otter workflow was asked to do."""
+    if not by:
+        return None
+    cur = cur_ps(change)
+    found = None
+    for c in change.get("comments", []):
+        msg = c.get("message", "")
+        at = msg.lower().find(token)
+        mp = re.match(r"Patch Set (\d+):", msg)
+        if c.get("reviewer", {}).get("username") != by or at < 0 or not mp:
+            continue
+        ts = float(c.get("timestamp", 0))
+        if int(mp.group(1)) == cur and (found is None or ts >= found[0]):
+            found = (ts, " ".join(msg[at + len(token) :].split()))
+    return found
+
+
 def gogootter_ask(change: dict, now: float | None = None) -> str | None:
     """`"pending"` if the owner's own `@gogootter` sits unanswered on the current
     patchset, `"stale"` once it is older than gogootter's window (it won't run any
     more), else None. Read from the change messages the ssh query already returns."""
+    ask = latest_ask(change, GOGOOTTER_ASK, change.get("owner", {}).get("username"))
+    if ask is None:
+        return None
     cur = cur_ps(change)
-    owner = change.get("owner", {}).get("username")
-    asks: list[float] = []
-    answers: list[float] = []
-    for c in change.get("comments", []):
-        msg = c.get("message", "")
-        mp = re.match(r"Patch Set (\d+):", msg)
-        if not mp or int(mp.group(1)) != cur:
-            continue
-        ts = c.get("timestamp", 0)
-        if c.get("reviewer", {}).get("username") == owner and GOGOOTTER_ASK in msg.lower():
-            asks.append(ts)
-        if any(a in msg for a in GOGOOTTER_ANSWERS):
-            answers.append(ts)
-    if not asks or (answers and max(answers) >= max(asks)):
+    answers = [
+        float(c.get("timestamp", 0))
+        for c in change.get("comments", [])
+        if any(a in c.get("message", "") for a in GOGOOTTER_ANSWERS)
+        and (mp := re.match(r"Patch Set (\d+):", c.get("message", "")))
+        and int(mp.group(1)) == cur
+    ]
+    if answers and max(answers) >= ask[0]:
         return None
     # no timestamp (sample data): nothing to age it by
-    if max(asks) and (now or time.time()) - max(asks) > GOGOOTTER_WINDOW:
+    if ask[0] and (now or time.time()) - ask[0] > GOGOOTTER_WINDOW:
         return "stale"
     return "pending"
 
@@ -661,18 +677,8 @@ def arch_watch_ask(
     untaken ask is older than arch-watch's window, else None. Unlike gogootter it posts
     no answer on the change: its ledger says what it took (`asks`: change → the ask's
     time) and what is still open (`requests`)."""
-    if not me:
-        return None
-    cur = cur_ps(change)
-    asks = [
-        float(c.get("timestamp", 0))
-        for c in change.get("comments", [])
-        if c.get("reviewer", {}).get("username") == me
-        and ARCH_WATCH_ASK in c.get("message", "").lower()
-        and (mp := re.match(r"Patch Set (\d+):", c.get("message", "")))
-        and int(mp.group(1)) == cur
-    ]
-    if not asks:
+    ask = latest_ask(change, ARCH_WATCH_ASK, me)
+    if ask is None:
         return None
     num = str(change.get("number"))
     taken, requests = ledger.get("asks"), ledger.get("requests")
@@ -680,10 +686,10 @@ def arch_watch_ask(
         taken_at = float(taken.get(num, -1)) if isinstance(taken, dict) else -1.0
     except (TypeError, ValueError):  # an entry in a format we don't know: not taken
         taken_at = -1.0
-    if taken_at >= max(asks):
+    if taken_at >= ask[0]:
         return "pending" if isinstance(requests, dict) and num in requests else None
     # no timestamp (sample data): nothing to age it by
-    if max(asks) and (now or time.time()) - max(asks) > ARCH_WATCH_WINDOW:
+    if ask[0] and (now or time.time()) - ask[0] > ARCH_WATCH_WINDOW:
         return "stale"
     return "pending"
 

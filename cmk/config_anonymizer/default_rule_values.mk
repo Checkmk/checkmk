@@ -915,7 +915,7 @@ agent_config = locals().setdefault('agent_config', {})
 agent_config.setdefault('real_time_checks', [])
 
 agent_config['real_time_checks'] = [
-{'id': '600f5cb4-6751-4e22-b3f4-e695f34f28e7', 'value': {'encryption': ('enabled', ('password', 'yMeCbPqxfJmlygfXZxUpSvC')), 'sections': [], 'real_time_plugins': [], 'port': ('auto', None), 'timeout': 90}, 'condition': {}, 'options': {'disabled': False}},
+{'id': '600f5cb4-6751-4e22-b3f4-e695f34f28e7', 'value': {'encryption': ('enabled', ('cmk_postprocessed', 'explicit_password', ('600f5cb4-6751-4e22-b3f4-e695f34f28e7', 'yMeCbPqxfJmlygfXZxUpSvC'))), 'sections': [], 'real_time_plugins': [], 'port': ('auto', None), 'timeout': 90.0}, 'condition': {}, 'options': {'disabled': False}},
 ] + agent_config['real_time_checks']
 
 

@@ -76,6 +76,7 @@ from .jira_utils.client import JiraClient, aselect_token, select_token
 from .tui_widgets import HEADER_CSS, Splitter, StatusBar
 
 JIRA_URL = "https://jira.lan.tribe29.com"
+LOG_MAX_LINES = 2_000  # the log panel's lines; every line is a rendered Rich object
 CONFIG_FILE = Path("~/.config/cmk-devboard.yaml").expanduser()
 NODE_KEYS = ("jql", "enabled", "common-queries", "children")
 NO_FILTER = -1  # ticket count meaning: no filter enabled, nothing asked (0 is a real result)
@@ -707,6 +708,7 @@ def parse_arguments(args: None | Sequence[str]) -> Args:
     """parse command line arguments and return argument object"""
     parser = argparse.ArgumentParser(description=__doc__)
     apply_common_logging_cli_args(parser)
+    parser.set_defaults(log_level="INFO")  # trickkiste's WARNING would hide the app's own news
     apply_common_gerrit_cli_args(parser)
     parser.add_argument("--review-update-interval", type=int, default=120)
     parser.add_argument("--ticket-update-interval", type=int, default=120)
@@ -786,8 +788,18 @@ class DevBoard(TuiBaseApp):
 
     def __init__(self, cli_args: Args, filter_tree: FilterNode) -> None:
         """Takes the parsed command line (see `parse_arguments`) and the ticket filter tree"""
-        super().__init__(logger_show_funcname=False, logger_show_tid=True, logger_show_name=True)
-        self.set_log_levels(cli_args.log_level, ("trickkiste", "DEBUG"))
+        super().__init__(
+            logger_show_funcname=False,
+            logger_show_tid=True,
+            logger_show_name=True,
+            logger_max_lines=LOG_MAX_LINES,
+        )
+        # cwz's own loggers are all "trickkiste.*": --log-level is theirs, other libraries
+        # stay at WARNING unless ALL_DEBUG
+        self.set_log_levels(
+            ("trickkiste", cli_args.log_level),
+            others_level="DEBUG" if cli_args.log_level == "ALL_DEBUG" else "WARNING",
+        )
 
         self.main_tree_widget: Tree[str] = Tree("Devboard")
         self.main_tree_widget.show_root = False

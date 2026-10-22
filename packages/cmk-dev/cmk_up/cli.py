@@ -1199,6 +1199,37 @@ def help_command(argv: Iterable[str]) -> str:
     return "$ " + shlex.join(argv).replace(str(Path.home()) + "/", "~/")
 
 
+DEPLOY_CYCLE = re.compile(r"Deploy cycle #(\d+)")  # cmk-dev-deploy --watch starts deploying
+
+
+def deploy_phase(line: str) -> str | None:
+    r"""What a deploy pane line says cmk-dev-deploy does now: deploying, watching (idle),
+    stopped, or None (no news). Only the watcher's own lines and cmk-dev-deploy's two
+    watch markers count - a change in their wording costs the spinner, nothing else.
+
+    >>> [deploy_phase(line) for line in (
+    ...     "$ ~/co/.venv/bin/python3 scripts/cmk-dev-deploy.py --site v300 -v --full",
+    ...     "$ ~/co/.venv/bin/python3 scripts/cmk-dev-deploy.py --site v300 -v --watch",
+    ...     "\x1b[1mWatching for changes...\x1b[0m (site: v300, Ctrl-C to stop)",
+    ...     "[deploy] [10:12:03] Deploy cycle #3",
+    ...     "  deployed: python",
+    ...     "cmk-dev-deploy ended (rc=0)")]
+    ['deploying', 'watching', 'watching', 'deploying cycle #3', None, 'stopped']
+    """
+    plain = clean_line(line).plain
+    return (
+        ("watching" if "--watch" in plain.split() else "deploying")
+        if plain.startswith("$ ")
+        else f"deploying cycle #{match.group(1)}"
+        if (match := DEPLOY_CYCLE.search(plain))
+        else "watching"
+        if "Watching for changes" in plain
+        else "stopped"
+        if plain.startswith(WATCHER_ENDED)
+        else None
+    )
+
+
 def site_action_help(site: str, action: str, prefix: list[str], checkout: Path | None) -> str:
     """What a site window control does and the command behind it (tooltip, palette, help).
 
@@ -8632,6 +8663,30 @@ GROUP_DEPTH, LEAF_DEPTH = 2, 3  # status tree keys: (stage,), (stage, kind), (st
 LEAF_CAP = 200
 LOG_LINES = 10_000
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+# one hue, pure red, only the lightness steps down: the light, its afterglow, the rest
+SCANNER_TAIL = ("bold #d70000", "#af0000", "#870000")
+SCANNER_DARK = "#5f0000"  # the letters the light is not on
+
+
+def scanner(tick: int, label: str) -> Text:
+    """@label with a K.I.T.T. light sweeping over it, left and right, its trail fading.
+
+    >>> [[s.style for s in scanner(tick, "abcd").spans] for tick in (0, 2, 4)]
+    [['bold #d70000', '#5f0000', '#5f0000', '#5f0000'], ['#870000', '#af0000', 'bold #d70000', '#5f0000'], ['#5f0000', '#5f0000', 'bold #d70000', '#af0000']]
+    """
+    width = len(label)
+    period = max(1, 2 * (width - 1))
+
+    def light_at(t: int) -> int:  # 0 .. width-1 .. 0
+        return (width - 1) - abs(t % period - (width - 1))
+
+    # the newest position wins where the trail doubles back on itself
+    lit = {light_at(tick - age): age for age in reversed(range(min(tick + 1, len(SCANNER_TAIL))))}
+    text = Text()
+    for cell, char in enumerate(label):
+        age = lit.get(cell)
+        text.append(char, SCANNER_TAIL[age] if age is not None else SCANNER_DARK)
+    return text
 
 
 class StatusTree(Tree[Any]):
@@ -9158,6 +9213,7 @@ class _SiteWindow:
     # the panes' lines as plain text, for the export buttons
     log_lines: deque[str] = field(default_factory=lambda: deque(maxlen=LOG_LINES))
     deploy_lines: deque[str] = field(default_factory=lambda: deque(maxlen=LOG_LINES))
+    deploy_state: str = ""  # deploy_phase: "deploying …" / "watching" / "" (stopped)
 
 
 def _already(row: Row) -> bool:
@@ -9278,6 +9334,8 @@ class CmkUpApp(App[None]):
     .site-buttons Button { height: 1; border: none; margin: 0 1; min-width: 12; }
     .site-buttons Checkbox { height: 1; border: none; padding: 0; margin: 0 1; }
     .site-buttons .deploy { width: 15; }  /* a label change does not resize a button */
+    .site-buttons .deploy-state { width: 1fr; height: 1; content-align: right middle; }
+    .site-buttons .row-gap { width: 1fr; height: 1; }
     .site-buttons .deploy-hint {
         width: 1fr; height: 1; content-align: left middle; color: $text-muted;
     }
@@ -9378,6 +9436,7 @@ class CmkUpApp(App[None]):
         self._cu_leaving = False  # a quit key was pressed; do not wait again
         self._cu_finished = False
         self._cu_spin = 0
+        self._cu_ticks = 0  # every spinner tick, for the deploy scanner's sweep
         self._cu_started = time.time()
         # status tree durations: time between the rows that reach it, waits for a human excluded
         self._cu_last_row_at = time.monotonic()
@@ -9561,15 +9620,36 @@ class CmkUpApp(App[None]):
                     handlers[kind](*args)
         self._cu_refresh_activity()
 
+    def _cu_deploying(self) -> list[_SiteWindow]:
+        """The site windows whose cmk-dev-deploy deploys right now (not just watching)."""
+        return [w for w in self._cu_sites.values() if w.deploy_state.startswith("deploying")]
+
     def _cu_spin_tick(self) -> None:
-        if self._cu_finished or self._cu_paused:
-            return
+        deploying = self._cu_deploying()
+        if (self._cu_finished or self._cu_paused) and not deploying:
+            return  # a deploy turns the spinner on a finished or paused screen too
         self._cu_spin = (self._cu_spin + 1) % len(SPINNER)
+        self._cu_ticks += 1
+        for window in deploying:
+            self._cu_show_deploy_state(window)
         self._cu_refresh_activity()
 
+    def _cu_show_deploy_state(self, window: _SiteWindow) -> None:
+        state = window.deploy_state
+        with suppress(NoMatches):
+            self.query_one(f"#deploy-state-{window.site}", Label).update(
+                scanner(self._cu_ticks, state)
+                if state.startswith("deploying")
+                else Text(state, style="dim")
+            )
+
     def _cu_refresh_activity(self) -> None:
-        glyph = " " if self._cu_finished or self._cu_paused else SPINNER[self._cu_spin]
-        line = f"{glyph} {self.ui.status_text}"
+        deploying = self._cu_deploying()
+        idle = (self._cu_finished or self._cu_paused) and not deploying
+        glyph = " " if idle else SPINNER[self._cu_spin]
+        line = f"{glyph} {self.ui.status_text}" + "".join(
+            f" · {window.site}: deploying…" for window in deploying
+        )
         if line != self._cu_activity:  # only a change is worth a repaint
             self._cu_activity = line
             text = Text(line, overflow="ellipsis")
@@ -9910,20 +9990,17 @@ class CmkUpApp(App[None]):
                     )
                     for act, label in SITE_ACTIONS
                 ),
+                # the room in between: the hint why there is no deploy, or nothing
+                tipped(
+                    Label(f"no deploy: {no_deploy}", classes="deploy-hint", markup=True),
+                    "The deploy controls need the site's checkout: (else the current "
+                    "directory) to be a Checkmk checkout of this site's branch, with "
+                    "scripts/cmk-dev-deploy.py and .venv/bin/python3 (make .venv).",
+                )
+                if no_deploy
+                else Label("", classes="row-gap"),
                 Button("clear logs", id=f"btn-{site}-clear_log", tooltip=tip("clear_log")),
                 Button("save to file", id=f"btn-{site}-export_log", tooltip=tip("export_log")),
-                *(
-                    [
-                        tipped(
-                            Label(f"no deploy: {no_deploy}", classes="deploy-hint", markup=True),
-                            "The deploy controls need the site's checkout: (else the current "
-                            "directory) to be a Checkmk checkout of this site's branch, with "
-                            "scripts/cmk-dev-deploy.py and .venv/bin/python3 (make .venv).",
-                        )
-                    ]
-                    if no_deploy
-                    else []
-                ),
                 classes="site-buttons",
             ),
             site_log,
@@ -9951,6 +10028,8 @@ class CmkUpApp(App[None]):
                     Checkbox("watch", value=True, id=f"chk-{site}-watch", tooltip=tip("watch")),
                     Checkbox("full", value=True, id=f"chk-{site}-full", tooltip=tip("full")),
                     Button("redeploy", id=f"btn-{site}-redeploy", tooltip=tip("redeploy")),
+                    # takes the room in between, its text right next to the pane's buttons
+                    Label("", id=f"deploy-state-{site}", classes="deploy-state"),
                     Button(
                         "clear deploy", id=f"btn-{site}-clear_deploy", tooltip=tip("clear_deploy")
                     ),
@@ -10038,11 +10117,16 @@ class CmkUpApp(App[None]):
         current = window.watcher if window is not None else None
         # on its own or stopped; after a redeploy the stopped one's last line may come in
         # when its successor already runs - that one is left alone
+        live_end = current is None or current.ended
         if (
-            source == "deploy"
-            and line.startswith(WATCHER_ENDED)
-            and (current is None or current.ended)
+            window is not None
+            and source == "deploy"
+            and (phase := deploy_phase(line))
+            and (phase != "stopped" or live_end)
         ):
+            window.deploy_state = "" if phase == "stopped" else phase
+            self._cu_show_deploy_state(window)
+        if source == "deploy" and line.startswith(WATCHER_ENDED) and live_end:
             if window is not None:
                 window.watcher = None
             self._cu_deploy_label(site, running=False)

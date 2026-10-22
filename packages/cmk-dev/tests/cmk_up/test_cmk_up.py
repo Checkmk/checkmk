@@ -94,6 +94,72 @@ def test_site_action_help_shows_the_command_that_runs(action: str) -> None:
     assert cmk_up.help_command([*prefix, *cmk_up.site_command("v300", action)]) in text
 
 
+def test_the_deploy_row_and_the_activity_say_when_it_deploys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The one-shot deploy and a watch cycle spin, watching is dim, the end clears it."""
+
+    class FakeTail:
+        def __init__(self, *_args: object) -> None:
+            pass
+
+        def alive(self) -> bool:
+            return True
+
+        def stop(self) -> None:
+            pass
+
+    monkeypatch.setattr(cmk_up, "Tail", FakeTail)
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    monkeypatch.setattr(cmk_up, "deploy_checkout", lambda _version, _where=None: (Path("/co"), ""))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert"])
+    opts.playbook = Path(opts.playbook)
+    lines = [
+        "$ ~/co/.venv/bin/python3 scripts/cmk-dev-deploy.py --site v300 -v --full",
+        "  deployed: python",
+        "$ ~/co/.venv/bin/python3 scripts/cmk-dev-deploy.py --site v300 -v --watch",
+        "Watching for changes... (site: v300, Ctrl-C to stop)",
+        "[10:12:03] Deploy cycle #2",
+        "Watching for changes... (Ctrl-C to stop)",
+        f"{cmk_up.WATCHER_ENDED} (rc=0)",
+    ]
+
+    async def scenario() -> list[tuple[str, str, bool]]:
+        app = cmk_up.CmkUpApp(opts)
+        seen = []
+        async with app.run_test(size=(180, 50)) as pilot:
+            await pilot.pause()
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            await pilot.pause()
+            label = app.query_one("#deploy-state-v300", Label)
+            for line in lines:
+                app._cu_tail_line("v300", "deploy", line)  # noqa: SLF001
+                app._cu_refresh_activity()  # noqa: SLF001
+                seen.append(
+                    (
+                        str(label.render()),
+                        app._cu_sites["v300"].deploy_state,  # noqa: SLF001
+                        "v300: deploying" in app._cu_activity,  # noqa: SLF001
+                    )
+                )
+        return seen
+
+    seen = asyncio.run(scenario())
+    assert [state for _, state, _ in seen] == [
+        "deploying",
+        "deploying",
+        "watching",
+        "watching",
+        "deploying cycle #2",
+        "watching",
+        "",
+    ]
+    assert [busy for *_, busy in seen] == [True, True, False, False, True, False, False]
+    assert seen[4][0] == "deploying cycle #2"
+    assert seen[3][0] == "watching"
+    assert not seen[-1][0]
+
+
 def test_site_window_tooltips_and_palette(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every control of a site window has a tooltip; Ctrl-P finds a site command."""
 

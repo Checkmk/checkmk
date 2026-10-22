@@ -157,7 +157,7 @@ def test_the_deploy_row_and_the_activity_say_when_it_deploys(
     assert [busy for *_, busy in seen] == [True, True, False, False, True, False, False]
     assert seen[4][0] == "deploying cycle #2"
     assert seen[3][0] == "watching"
-    assert not seen[-1][0]
+    assert seen[-1][0] == cmk_up.NOT_DEPLOYING
 
 
 def test_site_window_tooltips_and_palette(monkeypatch: pytest.MonkeyPatch) -> None:

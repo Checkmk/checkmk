@@ -850,11 +850,12 @@ subtitle shows the code.
 One cmk-dev-deploy per site: while it runs the button says **stop** and the
 checkboxes are frozen. It stops with SIGINT (SIGTERM after eight seconds), when
 the site stops, when the button is pressed again, and when the app leaves; when
-it ends on its own the button says **deploy** again. It is not restarted. Right of
-the buttons **deploying** shows, a red light sweeping over it, while it actually deploys (the first,
-one-off deploy, and every `Deploy cycle #n` of the watch) and a dim **watching**
-while it waits for changes; the Status box's top line adds `<site>: deploying…`.
-Of its output only those two markers are read.
+it ends on its own the button says **deploy** again. It is not restarted. Right
+next to the deploy buttons a line says what it does: **deploying**, a red light
+sweeping over it, while it actually deploys (the first, one-off deploy, and every
+`Deploy cycle #n` of the watch), **watching** in dark cyan while it waits for
+changes, a grey **not deploying** otherwise; the Status box's top line adds
+`<site>: deploying…`. Of its output only those two markers are read.
 
 **redeploy** deploys and builds again everything the checkout changes since the
 site build, without recreating the clone. cmk-dev-deploy decides by content and by

@@ -1199,6 +1199,7 @@ def help_command(argv: Iterable[str]) -> str:
     return "$ " + shlex.join(argv).replace(str(Path.home()) + "/", "~/")
 
 
+NOT_DEPLOYING: Final = "not deploying"  # the deploy row while cmk-dev-deploy does not run
 DEPLOY_CYCLE = re.compile(r"Deploy cycle #(\d+)")  # cmk-dev-deploy --watch starts deploying
 
 
@@ -9334,7 +9335,7 @@ class CmkUpApp(App[None]):
     .site-buttons Button { height: 1; border: none; margin: 0 1; min-width: 12; }
     .site-buttons Checkbox { height: 1; border: none; padding: 0; margin: 0 1; }
     .site-buttons .deploy { width: 15; }  /* a label change does not resize a button */
-    .site-buttons .deploy-state { width: 1fr; height: 1; content-align: right middle; }
+    .site-buttons .deploy-state { width: 1fr; height: 1; content-align: left middle; }
     .site-buttons .row-gap { width: 1fr; height: 1; }
     .site-buttons .deploy-hint {
         width: 1fr; height: 1; content-align: left middle; color: $text-muted;
@@ -9640,7 +9641,9 @@ class CmkUpApp(App[None]):
             self.query_one(f"#deploy-state-{window.site}", Label).update(
                 scanner(self._cu_ticks, state)
                 if state.startswith("deploying")
-                else Text(state, style="dim")
+                else Text(state, style="dark_cyan")
+                if state
+                else Text(NOT_DEPLOYING, style="grey50")
             )
 
     def _cu_refresh_activity(self) -> None:
@@ -10028,8 +10031,12 @@ class CmkUpApp(App[None]):
                     Checkbox("watch", value=True, id=f"chk-{site}-watch", tooltip=tip("watch")),
                     Checkbox("full", value=True, id=f"chk-{site}-full", tooltip=tip("full")),
                     Button("redeploy", id=f"btn-{site}-redeploy", tooltip=tip("redeploy")),
-                    # takes the room in between, its text right next to the pane's buttons
-                    Label("", id=f"deploy-state-{site}", classes="deploy-state"),
+                    # takes the room in between, its text right next to the deploy buttons
+                    Label(
+                        Text(NOT_DEPLOYING, style="grey50"),
+                        id=f"deploy-state-{site}",
+                        classes="deploy-state",
+                    ),
                     Button(
                         "clear deploy", id=f"btn-{site}-clear_deploy", tooltip=tip("clear_deploy")
                     ),

@@ -327,6 +327,12 @@ omd cannot go back, so the revert leaves the site on the new build and keeps
 that version; the old one stays installed. `--protect` keeps a site where it is.
 A site to be created must use the user `cmkadmin`.
 
+When an install fails because download.checkmk.com cannot be reached (no network,
+VPN or DNS) and a build that fits the version is installed already, cmk-up asks
+(a dialog, or `[y/N]` on the terminal) whether to go on with that build; the row
+says `reused`. Without anyone to ask, and for a `local_path` `.deb`, the failure
+stands.
+
 Site and remote names follow omd's rule: a letter or `_`, then letters, digits or
 `_`, at most 16 characters - no `-`. Yes/no keys (`keep_updated`, `force_install`,
 `register_agent`, `shadow`, `passive`, `disabled`, a user's `disable_login`) take `true` or

@@ -496,6 +496,7 @@ class UI(Protocol):
     def site_ready(self, site: str) -> None: ...
     def stop_tails(self) -> None: ...
     def problem(self, title: str, lines: list[str], implications: str) -> None: ...
+    def ask(self, title: str, question: str) -> bool: ...
 
 
 class PlainUI(UI):
@@ -604,6 +605,15 @@ class PlainUI(UI):
         body = Text("\n".join([*lines, "", implications]))
         panel = Panel(body, title=title, border_style="red", title_align="left")
         self.console.print(panel, soft_wrap=False)  # soft wrap would crop the box
+
+    @override
+    def ask(self, title: str, question: str) -> bool:
+        if not sys.stdin.isatty():
+            return False  # nobody there to answer: the cautious way
+        self.stop_status()
+        flush_input()
+        alert(title)
+        return input(f"   {title}: {question} [y/N] ").strip().lower() in {"y", "yes"}
 
 
 class Sudo:
@@ -955,6 +965,11 @@ class Log:
         """Something went wrong that a log line would hide: whoever shows the run says so."""
         self.ui.problem(title, lines, implications)
 
+    def ask(self, title: str, question: str) -> bool:
+        """A yes/no decision only a human can take; no without one."""
+        self._status_msg = ""
+        return self.ui.ask(title, question)
+
 
 _PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 
@@ -1165,6 +1180,18 @@ def tail_argv(prefix: list[str], site: str) -> list[str]:
     """The site log pane's command: every SITE_LOGS file, followed across rotation."""
     files = [str(OMD_SITES / site / rel) for rel in SITE_LOGS.values()]
     return [*prefix, "tail", "-n", "20", "-F", *files]
+
+
+DOWNLOAD_HOST: Final = "download.checkmk.com"  # where cmk-dev-install gets its packages
+
+
+def reachable(host: str, port: int = 443, timeout: float = 5) -> bool:
+    """Whether a TCP connection to @host:@port opens (name resolution included)."""
+    try:
+        socket.create_connection((host, port), timeout=timeout).close()
+    except OSError:
+        return False
+    return True
 
 
 def help_command(argv: Iterable[str]) -> str:
@@ -4305,13 +4332,8 @@ class Setup:
         self.prime_sudo()
         before = set(self.inventory.versions)
         for version in pending:
-            argv = self._install_argv(version)
-            self.log.info(f"cmk-dev-install {' '.join(argv)}")
-            out = self.log.run(
-                [sys.executable, "-u", "-c", _INSTALL_CHILD, *argv],
-                "cmk-dev-install",
-                f"installing {version.spec} ({argv[2]})",
-            )
+            if (out := self._install(version)) is None:
+                continue  # the download server is out of reach: an installed build serves
             # cmk-dev-install's contract: its last stdout line is the installed OMD version
             installed = next((ln.strip() for ln in reversed(out.splitlines()) if ln.strip()), "")
             self.inventory.versions = _omd_bare("versions", "--bare")
@@ -4326,6 +4348,38 @@ class Setup:
             else:
                 self.installed_versions.append(installed)
                 self.record("-", "version", version.name, "installed", installed)
+
+    def _install(self, version: VersionSpec) -> str | None:
+        """cmk-dev-install's output, or None where an installed build stands in for it."""
+        argv = self._install_argv(version)
+        self.log.info(f"cmk-dev-install {' '.join(argv)}")
+        try:
+            return self.log.run(
+                [sys.executable, "-u", "-c", _INSTALL_CHILD, *argv],
+                "cmk-dev-install",
+                f"installing {version.spec} ({argv[2]})",
+            )
+        except CmkUpError:
+            if (fallback := self._offline_fallback(version)) is None:
+                raise
+        self.plan.resolved[version.name] = fallback
+        note = f"{fallback} is installed; {DOWNLOAD_HOST} is unreachable"
+        self.record("-", "version", version.name, "reused", note)
+        return None
+
+    def _offline_fallback(self, version: VersionSpec) -> str | None:
+        """After a failed install: the newest installed build that fits `version`, if the
+        failure was the download server out of reach and a human agrees to use it."""
+        present = sorted(d for d in self.inventory.versions if version.matches(d))
+        if not present or version.local_path is not None or reachable(DOWNLOAD_HOST):
+            return None
+        fallback = present[-1]
+        question = (
+            f"cmk-dev-install cannot reach {DOWNLOAD_HOST} (no network, VPN or DNS?), so "
+            f"'{version.name}' ({version.spec}) cannot be installed or updated. Use the "
+            f"installed {fallback} instead?"
+        )
+        return fallback if self.log.ask(f"{DOWNLOAD_HOST} unreachable", question) else None
 
     def _check_installed(self, version: VersionSpec, installed: str, before: set[str]) -> None:
         """A date bound the newest daily does not meet: say so, and let the revert remove it."""
@@ -8653,6 +8707,8 @@ HELP: Final = {
     "created, and does not ask for root again.",
     "password_cancel": "Submit nothing - counts as a wrong try (three in all).",
     "pause_later": "Close this dialog; the pause stays and Enter still continues.",
+    "ask_yes": "Answer yes.",
+    "ask_no": "Answer no.",
     "problem_ok": "Close this warning; the details stay in the Log tab and the Status tree.",
 }
 
@@ -8675,6 +8731,7 @@ class TextualUI(UI):
         self.status_text = "starting"
         self._resume = threading.Event()
         self._password: queue.Queue[str | None] = queue.Queue()  # None: the user aborted
+        self._answer: queue.Queue[bool] = queue.Queue()
         self._abort = False
 
     def call(self, func: Callable[..., object], *args: object, **kwargs: object) -> None:
@@ -8727,6 +8784,16 @@ class TextualUI(UI):
 
     def deliver_password(self, password: str | None) -> None:
         self._password.put(password)
+
+    @override
+    def ask(self, title: str, question: str) -> bool:
+        if self._abort:
+            raise KeyboardInterrupt
+        self.call(self.app.ask_question, title, question)
+        return self._answer.get()
+
+    def deliver_answer(self, yes: bool) -> None:  # noqa: FBT001 - the dialog's result
+        self._answer.put(yes)
 
     @override
     def site_up(self, site: str, version: str, url: str, checkout: Path | None, log: Log) -> None:
@@ -8875,6 +8942,50 @@ class PauseScreen(ModalScreen[bool]):
 
     def action_later(self) -> None:
         self.dismiss(result=False)
+
+
+class AskScreen(ModalScreen[bool]):
+    """A yes/no decision the run waits for: y / Enter on yes, n / Esc."""
+
+    DEFAULT_CSS = """
+    AskScreen { align: center middle; }
+    #ask-dialog { width: 80; max-width: 100%; height: auto; border: thick $warning;
+                  background: $surface; padding: 1 2; }
+    #ask-dialog Label { margin-bottom: 1; width: 1fr; }
+    #ask-title { text-style: bold; color: $warning; }
+    #ask-buttons { height: auto; align-horizontal: center; }
+    #ask-buttons Button { margin: 0 1; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("y", "answer(True)", "Yes", show=False, tooltip=HELP["ask_yes"]),
+        Binding("n,escape", "answer(False)", "No", show=False, tooltip=HELP["ask_no"]),
+        # the app's own do not reach through a modal screen
+        Binding("ctrl+q", "app.quit_undo", "Quit + revert", show=False, tooltip=HELP["quit_undo"]),
+        Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False, tooltip=HELP["quit_keep"]),
+    ]
+
+    def __init__(self, title: str, question: str) -> None:
+        """`question` is answered with yes or no."""
+        super().__init__()
+        self.title_text, self.question = title, question
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="ask-dialog"):
+            yield Label(Text(f"? {self.title_text}"), id="ask-title")
+            yield Label(Text(self.question))
+            with Horizontal(id="ask-buttons"):
+                yield Button("yes", variant="warning", id="ask-yes")
+                yield Button("no", id="ask-no")
+
+    def on_mount(self) -> None:
+        self.query_one("#ask-yes", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.dismiss(event.button.id == "ask-yes")
+
+    def action_answer(self, yes: bool) -> None:  # noqa: FBT001 - an action argument
+        self.dismiss(yes)
 
 
 class ProblemScreen(ModalScreen[None]):
@@ -9730,6 +9841,16 @@ class CmkUpApp(App[None]):
         self._cu_alert(title)
         self.push_screen(ProblemScreen(title, lines, implications), callback=self._cu_offer_pause)
 
+    def ask_question(self, title: str, question: str) -> None:
+        self._cu_pump()
+        self._cu_wait_begins()
+        self._cu_alert(title)
+        self.push_screen(AskScreen(title, question), callback=self._cu_question_answered)
+
+    def _cu_question_answered(self, yes: bool | None) -> None:  # noqa: FBT001 - the dialog's
+        self._cu_wait_ends()
+        self.ui.deliver_answer(bool(yes))
+
     def ask_password(self, attempt: int) -> None:
         self._cu_pump()
         self._cu_wait_begins()
@@ -10200,6 +10321,8 @@ class CmkUpApp(App[None]):
             self.screen.dismiss(None)
         elif isinstance(self.screen, PauseScreen):
             self.screen.dismiss(result=True)
+        elif isinstance(self.screen, AskScreen):  # the button in focus answers
+            self.screen.dismiss(self.focused is not None and self.focused.id == "ask-yes")
         elif self.focused is not None and self.focused.id == "filter":
             self.action_clear_filter()
         elif self._cu_paused and not self._cu_final_pause:
@@ -10215,6 +10338,8 @@ class CmkUpApp(App[None]):
         self.action_next_step()
 
     def _cu_leave(self, *, keep: bool) -> None:
+        if isinstance(self.screen, AskScreen):  # the worker waits for the answer
+            self.screen.dismiss(result=False)
         self.opts.keep = keep
         self._cu_leaving = True
         self._cu_render_keys()

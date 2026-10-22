@@ -76,6 +76,7 @@ def test_every_key_says_what_it_runs() -> None:
             cmk_up.CmkUpApp,
             cmk_up.PasswordScreen,
             cmk_up.PauseScreen,
+            cmk_up.AskScreen,
             cmk_up.ProblemScreen,
         )
         for binding in screen.BINDINGS
@@ -995,6 +996,61 @@ def test_keep_updated_moves_an_existing_site_to_the_newest_build(
     setup.update_sites()
     assert rows == [("v300", "updated"), ("v300", "kept"), ("v300", "skipped")]
     assert len(calls) == 3  # noqa: PLR2004
+
+
+def test_an_unreachable_download_server_offers_the_installed_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only when the server is out of reach, a matching build is installed and the human
+    says yes; a local .deb or a reachable server is no reason to fall back."""
+    path = _playbook(
+        tmp_path / "a.yaml",
+        "versions: {nightly: {spec: '3.0', keep_updated: true}}\nsites: {v300: {version: nightly}}\n",
+    )
+    playbook = cmk_up.load_playbook(path, {})
+    version = playbook.versions["nightly"]
+    setup = object.__new__(cmk_up.Setup)
+    setup.inventory = cmk_up.Inventory(
+        versions=["2.4.0p1.cee", "3.0.0-2026.10.21.pro", "3.0.0-2026.10.22.pro"], sites={}
+    )
+    asked: list[str] = []
+    answer = [True]
+
+    def ask(title: str, question: str) -> bool:
+        asked.append(f"{title}: {question}")
+        return answer[0]
+
+    setup.log = SimpleNamespace(ask=ask)  # type: ignore[assignment]
+    monkeypatch.setattr(cmk_up, "reachable", lambda _host: False)
+    assert setup._offline_fallback(version) == "3.0.0-2026.10.22.pro"  # noqa: SLF001
+    assert "download.checkmk.com" in asked[0]
+    answer[0] = False
+    assert setup._offline_fallback(version) is None  # noqa: SLF001
+    monkeypatch.setattr(cmk_up, "reachable", lambda _host: True)
+    assert setup._offline_fallback(version) is None  # noqa: SLF001
+    assert len(asked) == 2  # a reachable server: nothing to ask  # noqa: PLR2004
+
+
+def test_the_ask_dialog_answers_the_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """y and Enter on yes say yes, n and Esc say no; plain mode without a terminal says no."""
+
+    async def scenario() -> list[bool]:
+        app = _app(monkeypatch)
+        answers = []
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            for key in ("y", "n", "escape", "enter"):
+                app.ask_question("download.checkmk.com unreachable", "use the installed one?")
+                await pilot.pause()
+                assert isinstance(app.screen, cmk_up.AskScreen)
+                await pilot.press(key)
+                await pilot.pause()
+                answers.append(app.ui._answer.get_nowait())  # noqa: SLF001
+        return answers
+
+    assert asyncio.run(scenario()) == [True, False, False, True]
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    assert cmk_up.PlainUI().ask("title", "question?") is False
 
 
 def test_redeploy_forgets_the_deploy_state_through_the_tool(tmp_path: Path) -> None:

@@ -635,7 +635,7 @@ def parse_arguments_dispatcher(
             # Allow `omd rm` with the wrong version. This behaviour is already happening,
             # if your site is missing the version indicator, thus is probably acceptable. All
             # supported sites have the correct behaviour anyway.
-            return RmCommand(target_site, global_opts, options)
+            return RmCommand([target_site], global_opts, options)
         case "su":
             if args_before_site_name_count >= len(args):
                 sys.exit("omd: please specify site.")

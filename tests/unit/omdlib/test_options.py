@@ -324,9 +324,18 @@ def test_parse_command_options_update_default() -> None:
             Root(),
             ["rm", "monitoring_test"],
             RmCommand(
-                target_site="monitoring_test",
+                target_sites=["monitoring_test"],
                 global_opts=GlobalOptions(version=None, verbose=False, force=False),
                 options={},
+            ),
+        ),
+        (
+            Root(),
+            ["rm", "--kill", "--site", "monitoring_test", "--site", "old_site"],
+            RmCommand(
+                ["monitoring_test", "old_site"],
+                GlobalOptions(version=None, verbose=False, force=False),
+                {"kill": None},
             ),
         ),
         (
@@ -798,6 +807,12 @@ def test_parse_args_or_exec_other_omd(
             "",
             "omd: root permissions are needed for this command.",
         ),
+        (
+            Root(),
+            ["rm", "--site", "v250", "v250"],
+            "",
+            "omd: please specify sites either with --site or as arguments.",
+        ),
     ],
 )
 def test_parse_args_or_exec_other_omd_error(
@@ -829,7 +844,7 @@ def test_parse_args_or_exec_other_omd_no_version_link_rm_warns(
 
     result = parse_args_or_exec_other_omd(Root(), ["rm", "broken_site"], tmp_path)
     assert result == RmCommand(
-        target_site="broken_site",
+        target_sites=["broken_site"],
         global_opts=GlobalOptions(version=None, verbose=False, force=False),
         options={},
     )

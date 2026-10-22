@@ -202,8 +202,9 @@ COMMANDS: Final = [
                 False,
                 "Issue a reload of the system apache instead of a restart",
             ),
+            site_option,
         ],
-        description="Remove a site (and its data)",
+        description="Remove site(s) (and their data)",
     ),
     Command(
         command="disable",
@@ -738,7 +739,7 @@ class SuCommand:
 
 @dataclass(frozen=True)
 class RmCommand:
-    target_site: str
+    target_sites: Sequence[str]
     global_opts: GlobalOptions
     options: CommandOptions
 
@@ -799,12 +800,16 @@ def parse_args_or_exec_other_omd(
             return SuCommand(target_site=target_site)
         case "rm":
             _require_root(user)
+            if site_options:
+                if args:
+                    sys.exit("omd: please specify sites either with --site or as arguments.")
+                return RmCommand(list(dict.fromkeys(site_options)), global_opts, options)
             target_site, args = _require_site_name(args)
             site_home = SitePaths.from_site_name(target_site, omd_path=omd_path).home
             exec_version = _exec_omd_version_of_site(target_site, site_home, command)
             if exec_version is not None:
                 return exec_version
-            return RmCommand(target_site=target_site, global_opts=global_opts, options=options)
+            return RmCommand(target_sites=[target_site], global_opts=global_opts, options=options)
         case "start" | "stop" | "restart" | "reload" | "status" if site_options:
             _require_root(user)
             return RunOnSites(

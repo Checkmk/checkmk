@@ -151,6 +151,7 @@ from omdlib.utils import (
     get_editor,
     is_containerized,
     replace_tags,
+    site_exists,
 )
 from omdlib.version import main_version, main_versions
 from omdlib.version_info import VersionInfo
@@ -2007,9 +2008,59 @@ def init_site(
 
 def main_rm(
     version_info: VersionInfo,
-    site_name: str,
+    site_names: Sequence[str],
     global_opts: GlobalOptions,
     _args: object,
+    options: CommandOptions,
+) -> None:
+    for site_name in site_names:
+        if not site_exists(Path(SitePaths.from_site_name(site_name).home)):
+            sys.exit(f"omd: The site '{site_name}' does not exist.")
+    removed = [_rm_site(version_info, site_name, global_opts, options) for site_name in site_names]
+    if not all(removed):
+        sys.exit(1)
+
+
+def _rm_site(
+    version_info: VersionInfo,
+    site_name: str,
+    global_opts: GlobalOptions,
+    options: CommandOptions,
+) -> bool:
+    site_version = version_from_site_dir(Path(SitePaths.from_site_name(site_name).home))
+    if site_version not in (None, omdlib.__version__) and verify_security(site_version):
+        return (
+            subprocess.run(
+                [
+                    f"/omd/versions/{site_version}/bin/omd",
+                    *(["--force"] if global_opts.force else []),
+                    *(["--verbose"] if global_opts.verbose else []),
+                    "rm",
+                    *(f"--{option}" for option in options),
+                    site_name,
+                ],
+                env={
+                    name: value
+                    for name, value in os.environ.items()
+                    if name not in ("PYTHONPATH", "LD_LIBRARY_PATH")
+                },
+                check=False,
+            ).returncode
+            == 0
+        )
+    try:
+        _confirm_and_rm(version_info, site_name, global_opts, options)
+    except SystemExit as system_exit:
+        if isinstance(system_exit.code, str):
+            sys.stderr.write(f"{system_exit.code}\n")
+        return False
+    return True
+
+
+def _confirm_and_rm(
+    version_info: VersionInfo,
+    site_name: str,
+    global_opts: GlobalOptions,
     options: CommandOptions,
 ) -> None:
     if not global_opts.force:
@@ -3409,8 +3460,8 @@ def main() -> None:
             _run_command(command, SelectedSites(site_names), global_opts, args, options)
         case SuCommand(target_site):
             main_su(object(), target_site, object(), object(), object())
-        case RmCommand(target_site, global_opts, command_options):
-            main_rm(VersionInfo(), target_site, global_opts, object(), command_options)
+        case RmCommand(target_sites, global_opts, command_options):
+            main_rm(VersionInfo(), target_sites, global_opts, object(), command_options)
 
 
 def _escape_to_site_context(version: str, args: Sequence[str]) -> NoReturn:
@@ -3426,8 +3477,8 @@ def _escape_to_site_context(version: str, args: Sequence[str]) -> NoReturn:
             exec_other_omd(version)
         case SuCommand(target_site):
             main_su(object(), target_site, object(), object(), object())
-        case RmCommand(target_site, global_opts, command_options):
-            main_rm(VersionInfo(), target_site, global_opts, object(), command_options)
+        case RmCommand(target_sites, global_opts, command_options):
+            main_rm(VersionInfo(), target_sites, global_opts, object(), command_options)
             sys.exit(0)
         case DispatcherError(message):
             sys.stderr.write(message)

@@ -123,10 +123,14 @@ The following options can be used:
 \fB--apache-reload\fP Issue a reload of the apache process instead of the default restart
 
 .TP
-.B omd [-f, --force] rm [OPTIONS] SITE
+.B omd [-f, --force] rm [OPTIONS] [-s, --site SITE]... [SITE]
 Remove a site and all of its data. This includes deleting the
 directory \fB/omd/sites/\fPSITE and removing the system user
 and group of that site. This - of course - needs root permissions.
+
+\fB-s\fP or \fB--site\fP selects a site instead of SITE and can be
+repeated to select several sites, e.g. \fBomd rm --site a --site b\fP.
+A site that cannot be removed does not stop the removal of the others.
 
 The following options can be used:
 

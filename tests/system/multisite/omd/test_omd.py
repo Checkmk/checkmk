@@ -23,11 +23,13 @@ def test_status_covers_exactly_the_selected_sites(central_site: Site, remote_sit
     }
 
 
-def test_selecting_a_nonexistent_site_fails(central_site: Site) -> None:
+@pytest.mark.parametrize("command", ["status", "rm"])
+def test_selecting_a_nonexistent_site_fails(central_site: Site, command: str) -> None:
     result = run(
-        ["omd", "status", "--site", central_site.id, "--site", "nonexistent"],
+        ["omd", command, "--site", central_site.id, "--site", "nonexistent"],
         sudo=True,
         check=False,
+        input_="no\n",
     )
 
     assert (result.returncode, result.stdout, result.stderr) == (

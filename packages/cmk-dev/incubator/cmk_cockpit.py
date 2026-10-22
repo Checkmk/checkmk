@@ -28,6 +28,8 @@ Tickets are selected by a checkable filter tree kept in `~/.config/cmk-devboard.
 import argparse
 import asyncio
 import logging
+import shutil
+import subprocess
 import sys
 from argparse import Namespace as Args
 from collections.abc import (
@@ -41,7 +43,7 @@ from datetime import UTC, datetime
 from math import log2
 from pathlib import Path
 from string import Formatter
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar, NamedTuple, cast
 from urllib.parse import quote
 
 import argcomplete
@@ -63,6 +65,7 @@ from .code_ownership import CodeOwnership, Component
 from .credentials import CredentialPrompt, CredentialsError, aresolve_credentials
 from .credentials_dialog import CredentialsDialog
 from .gerrit_utils.client import (
+    GerritChange,
     GerritClient,
     RemoteGerritRepo,
     apply_common_gerrit_cli_args,
@@ -151,12 +154,104 @@ def log() -> logging.Logger:
     return logging.getLogger("trickkiste.devboard")
 
 
-def show_notification(summary: str, message: str, icon: str) -> None:
-    """Convenience wrapper for showing notifications"""
-    # try:
-    #    Notification(summary, message, f"/usr/share/icons/gnome/32x32/emotes/{icon}").show()
-    # except DBusException as exc:
-    #    log().error("Could not show notification: %s", exc)
+def show_notification(summary: str, message: str) -> None:
+    """A desktop notification (notify-send, if installed), fire and forget"""
+    if shutil.which("notify-send"):
+        subprocess.Popen(  # noqa: S603 - fixed program, our own text
+            ["notify-send", "--app-name=cmk-devboard", summary, message],  # noqa: S607
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+# the changes the Reviews tree watches: yours and those waiting for you, open or touched today
+REVIEW_QUERY = "(owner:self OR attention:self) (status:open OR -age:1d)"
+CI_NEWS = {"OK": "CI passed", "REJECT": "CI failed"}  # Verified submit record status
+REVIEW_NEWS = {"OK": "+2", "REJECT": "-2"}  # Code-Review submit record status
+
+
+class ChangeState(NamedTuple):
+    """What of a Gerrit change is worth news when it changes"""
+
+    status: str
+    patchset: int
+    comments: int
+    unresolved: int
+    review: str  # Code-Review submit record status: OK, REJECT, NEED, ...
+    ci: str  # Verified submit record status
+    attention: bool  # you are in its attention set
+    wip: bool
+
+
+def change_state(change: GerritChange, me: int) -> ChangeState:
+    """The @change's `ChangeState` for account @me"""
+    labels = {
+        label.label: label.status
+        for record in change.submit_records
+        for label in record.labels or []
+    }
+    return ChangeState(
+        change.status,
+        change.current_revision_number,
+        change.total_comment_count,
+        change.unresolved_comment_count,
+        labels.get("Code-Review", ""),
+        labels.get("Verified", ""),
+        str(me) in (change.attention_set or {}),
+        bool(change.work_in_progress),
+    )
+
+
+def change_news(old: None | ChangeState, new: ChangeState) -> list[str]:
+    """What happened between two looks at a change; a change seen the first time is news
+    only when it wants you
+
+    >>> base = ChangeState("NEW", 1, 2, 0, "NEED", "NEED", False, False)
+    >>> change_news(None, base), change_news(None, base._replace(attention=True))
+    ([], ['needs you'])
+    >>> change_news(base, base._replace(patchset=2, comments=5, ci="REJECT", attention=True))
+    ['PS2', '3 new comments', 'CI failed', 'needs you']
+    >>> change_news(base, base._replace(status="MERGED", review="OK", ci="OK"))
+    ['merged', 'CI passed', '+2']
+    """
+    if old is None:
+        return ["needs you"] if new.attention else []
+    added = new.comments - old.comments
+    return [
+        text
+        for happened, text in (
+            (new.status != old.status, new.status.lower()),
+            (new.patchset > old.patchset, f"PS{new.patchset}"),
+            (added > 0, f"{added} new comment{'s' if added > 1 else ''}"),
+            (new.ci != old.ci and new.ci in CI_NEWS, CI_NEWS.get(new.ci, "")),
+            (
+                new.review != old.review and new.review in REVIEW_NEWS,
+                REVIEW_NEWS.get(new.review, ""),
+            ),
+            (new.attention and not old.attention, "needs you"),
+        )
+        if happened
+    ]
+
+
+def change_tags(state: ChangeState) -> str:
+    """Markup tags for what a change is right now
+
+    >>> change_tags(ChangeState("MERGED", 3, 4, 1, "OK", "OK", True, False))
+    '[bold yellow]⚑[/] [bold magenta]merged[/] [green]+2[/] [green]CI ✓[/] [yellow]💬1[/]'
+    """
+    tags = [
+        ("⚑", "bold yellow", state.attention),
+        (state.status.lower(), "bold magenta", state.status == "MERGED"),
+        (state.status.lower(), "grey50", state.status == "ABANDONED"),
+        ("WIP", "yellow", state.wip),
+        ("+2", "green", state.review == "OK"),
+        ("-2", "bold red", state.review == "REJECT"),
+        ("CI ✓", "green", state.ci == "OK"),
+        ("CI ✗", "bold red", state.ci == "REJECT"),
+        (f"💬{state.unresolved}", "yellow", state.unresolved > 0),
+    ]
+    return " ".join(f"[{style}]{text}[/]" for text, style, shown in tags if shown)
 
 
 def days_since(timestamp: object, now: datetime) -> float:
@@ -702,6 +797,11 @@ class DevBoard(TuiBaseApp):
         self.component_lists: None | Mapping[str, Sequence[str]] = None
         self.jira_session: None | JiraClient = None
         self.jira_myself: None | Mapping[str, Any] = None
+        self.gerrit_me: None | int = None  # your Gerrit account id
+        self.review_states: dict[str, ChangeState] = {}  # last look at each watched change
+        self.review_news: dict[str, list[str]] = {}  # what happened since you clicked the row
+        self.review_labels: dict[str, str] = {}  # each row's label without its news
+        self.reviews_seen = False  # the first look sets the baseline: no news yet
         # chime.notify_exceptions()
         # chime.theme(cli_args.chime_theme)
         # notify2_init("Test")
@@ -714,7 +814,8 @@ class DevBoard(TuiBaseApp):
         self.title = "cmk-devboard"
         self.sub_title = f"{self.cli_args.project_name} @ {self.cli_args.branch}"
         self.review_tree_node = self.main_tree_widget.root.add(
-            "[bold spring_green1]Reviews[/] [white](press 'r' to force update)[/]",
+            "[bold spring_green1]Gerrit changes[/] [white](yours and waiting for you; click a row"
+            " to dismiss its news; 'r' updates)[/]",
             expand=True,
             allow_expand=False,
         )
@@ -766,7 +867,12 @@ class DevBoard(TuiBaseApp):
                 )
 
     def on_tree_node_selected(self, event: Tree.NodeSelected[str]) -> None:
-        """Toggles a selected filter node, persists the filter tree and updates the tickets"""
+        """Toggles a selected filter node, persists the filter tree and updates the tickets;
+        a selected change has been seen: its news go"""
+        if event.node.parent is self.review_tree_node and event.node.data:
+            if self.review_news.pop(event.node.data, None) is not None:
+                event.node.set_label(self.review_labels.get(event.node.data, event.node.label))
+            return
         if (path := event.node.data) not in self.filter_nodes:
             return
         node = self.filter_nodes[path]
@@ -901,7 +1007,8 @@ class DevBoard(TuiBaseApp):
         self.force_ticket_update.set()
 
     async def update_review_tree(self, gerrit_session: GerritClient) -> None:
-        """One review tree update: open changes with self in the attention set
+        """One review tree update: your changes and those waiting for you (`REVIEW_QUERY`),
+        tagged with what they are, marked and notified with what happened since the last look
 
         People (each takes a user, an email, or self):
         - owner:, author:, committer:
@@ -934,17 +1041,12 @@ class DevBoard(TuiBaseApp):
         #     # "status": "closed",
         # }
 
-        # query for open reviews
-        query = {
-            # "reviewer": "self",
-            # "-owner": "self",
-            "status": "open",
-            "attention": "self",
-        }
-        # accounts = {}
-
+        if self.gerrit_me is None:
+            self.gerrit_me = (await gerrit_session.current_account()).account_id
+        first_look = not self.reviews_seen
+        news: dict[str, tuple[list[str], str]] = {}  # what happened, the change's subject
         rows: dict[str, str] = {}
-        async for change in gerrit_session.fetch_changes(query):
+        async for change in gerrit_session.fetch_changes(REVIEW_QUERY):
             log().debug("%s", change)
             try:
                 # TODO(frans): we might get this
@@ -956,15 +1058,30 @@ class DevBoard(TuiBaseApp):
                 short_change = (
                     f"{change.project}/{change.branch} {change.change_id[:10]}/{change.number}"
                 )
-                rows[str(change.number)] = (
+                key = str(change.number)
+                state = change_state(change, self.gerrit_me)
+                if not first_look and (happened := change_news(self.review_states.get(key), state)):
+                    news[key] = happened, change.subject
+                    self.review_news[key] = [*self.review_news.get(key, []), *happened]
+                self.review_states[key] = state
+                self.review_labels[key] = (
                     f"[deep_sky_blue3 link={gerrit_session.url}/c/{change.project}/+/{change.number}]{short_change:40}[/]"
+                    f" {change_tags(state)}"
                     f" - O: {owner.name}"
-                    f" - [bold red]{change.subject}[/]"
+                    f" - [bold red]{escape(change.subject)}[/]"
                     f" - R: {', '.join(f'{r.name}' for r in reviewers)}"
+                )
+                rows[key] = self.review_labels[key] + (
+                    f" [bold black on yellow] {escape(', '.join(self.review_news[key]))} [/]"
+                    if self.review_news.get(key)
+                    else ""
                 )
             except ClientResponseError as exc:
                 log().error("%s", exc)
+        self.reviews_seen = True  # only after a complete look: a failed one sets no baseline
 
+        for key, (happened, subject) in news.items():
+            show_notification(f"Gerrit {key}: {', '.join(happened)}", subject)
         self.sync_tree_leaves(self.review_tree_node, rows)
 
     @work(exit_on_error=True)

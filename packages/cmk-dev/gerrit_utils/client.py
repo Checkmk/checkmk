@@ -413,7 +413,7 @@ class GerritClient:
             )
         ]
 
-    async def fetch_changes(self, query: Mapping[str, str]) -> AsyncIterable[GerritChange]:
+    async def fetch_changes(self, query: Mapping[str, str] | str) -> AsyncIterable[GerritChange]:
         start_index = 0
         while True:
             if not (
@@ -424,7 +424,9 @@ class GerritClient:
                         await self.get(
                             "a/changes/",
                             params={
-                                "q": " ".join(f"{key}:{value}" for key, value in query.items()),
+                                "q": query
+                                if isinstance(query, str)
+                                else " ".join(f"{key}:{value}" for key, value in query.items()),
                                 "start": f"{start_index}",
                             },
                         ),

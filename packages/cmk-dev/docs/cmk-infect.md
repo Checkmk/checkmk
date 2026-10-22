@@ -11,12 +11,12 @@ from the checkout's layout and the installed version, not from a list per branch
 
 ## What you need
 
-- To run it inside a `check_mk` checkout. The branch comes from `defines.make`
-  (`BRANCH_VERSION`; `origin/<version>`, or `origin/master` where the branch name is not the
-  version), so that upstream branch has to be fetched.
+- To run it inside a `check_mk` checkout. Its branch comes from `defines.make`
+  (`BRANCH_VERSION`).
 - An installed version of **the same branch** under `/omd/versions/...`. A 2.5.0 checkout and a
   3.0.0 version are refused.
-- The version's commit (`share/doc/COMMIT`) in your local history, for the report. If not:
+- The version's commit (`share/doc/COMMIT`) in your local history: your changes are
+  measured against it. If not:
 
       git fetch origin $(cat <target_dir>/share/doc/COMMIT)
 
@@ -31,10 +31,11 @@ from the checkout's layout and the installed version, not from a list per branch
 - `site` (`--mkp` only) - a name or a path; falls back to `$SITE`, then a `.site` file in the
   current directory.
 
-"Changed" means everything since the merge base with the upstream branch: committed, staged,
-unstaged and untracked (not ignored) files. Renames count as a deletion plus an addition. When
-the installed version is not at that merge base, a yellow line says how many commits it is
-behind and ahead: files you did not touch stay as installed.
+"Changed" means what your checkout adds to the installed version's commit: your local
+commits on top of it, staged, unstaged and untracked (not ignored) files - measured from the
+merge base of HEAD and that commit, so neither a stale nor a newer `origin/<branch>` counts.
+Renames count as a deletion plus an addition. When the installed version has commits your
+checkout does not, a yellow line says how many: files you did not touch stay as installed.
 
 Options (the tool has no help texts):
 

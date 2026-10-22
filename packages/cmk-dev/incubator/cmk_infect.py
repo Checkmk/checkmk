@@ -171,14 +171,18 @@ def runtime_config(cli_args: Args) -> tuple[Layout, str]:
     layout = checked_layout(cli_args)
     branch_version, upstream = branch_info(layout.checkout_root)
     deploy_target_commit_id = (layout.version_root / "share/doc/COMMIT").read_text().strip()
-    merge_base = local_merge_base(upstream)
+    # what you changed is what HEAD and the work tree add to the site's own commit - not to
+    # an upstream branch, which may be stale or ahead of the site
+    site_details = commit_details(deploy_target_commit_id)  # unknown commit: says to fetch it
+    merge_base = local_merge_base(deploy_target_commit_id)
 
-    rich_print(f"COMMIT in site:   {rich_str(commit_details(deploy_target_commit_id))}")
+    rich_print(f"COMMIT in site:   {rich_str(site_details)}")
     rich_print(f"local merge base: {rich_str(commit_details(merge_base))}")
-    if (skew := commit_skew(deploy_target_commit_id, merge_base)) != (0, 0):
+    if (skew := commit_skew(deploy_target_commit_id, merge_base))[1]:
         rich_print(
-            f"[bold yellow]site is {skew[0]} commits behind and {skew[1]} ahead of your merge"
-            " base: files you did not touch stay as installed[/]"
+            f"[bold yellow]the site has {skew[1]} commits your checkout does not: your"
+            " changes go on top of a newer installation, files you did not touch stay"
+            " as installed[/]"
         )
     rich_print(f"Files get deployed to {layout.deploy_root}")
     rich_print(f"You are on a [bold italic]'{upstream}'[/]ish branch ({branch_version})")

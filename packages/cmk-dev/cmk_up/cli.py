@@ -94,7 +94,7 @@ from textual.widgets import (
     Tree,
 )
 
-from cwz.tui_widgets import HEADER_CSS, Splitter
+from cwz.tui_widgets import HEADER_CSS, Splitter, StatusBar, tool_version
 
 if TYPE_CHECKING:
     from types import ModuleType, TracebackType
@@ -437,14 +437,6 @@ def package_version() -> str:
         return importlib.metadata.version("cmk-werk-zeug")
     except importlib.metadata.PackageNotFoundError:
         return "?"
-
-
-def tool_version() -> str:
-    """What is running: the installed package, or the file you are editing."""
-    if "site-packages" in str(Path(__file__).resolve()):
-        with suppress(importlib.metadata.PackageNotFoundError):
-            return "v" + importlib.metadata.version("cmk-werk-zeug")
-    return "local checkout"
 
 
 CONFLICT_PREVIEW = 5  # existing objects named in a conflict error
@@ -9460,6 +9452,7 @@ class CmkUpApp(App[None]):
 
     def compose(self) -> ComposeResult:
         yield Header()
+        yield StatusBar("cmk-up")
         yield Horizontal(
             Button(
                 "feedback", id="feedback", action="app.feedback", tooltip=marked(HELP["feedback"])
@@ -9489,7 +9482,7 @@ class CmkUpApp(App[None]):
         name = ("stdin" if target == STDIN else target.name if target else "") + (
             f" + {more} more" if more and not self.opts.enroll else ""
         )
-        self.title = f"cmk-up [{tool_version()}] · {name}"
+        self.title = f"cmk-up · {name}"
         self._cu_logview = self.query_one("#logview", LockingRichLog)
         self._cu_tree = self.query_one("#state", Tree)
         self._cu_activity_label = self.query_one("#activity", Label)

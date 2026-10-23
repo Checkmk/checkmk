@@ -59,7 +59,6 @@ from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args
 
-from . import __version__
 from .code_ownership import CodeOwnership, Component
 from .credentials import CredentialPrompt, CredentialsError, aresolve_credentials
 from .credentials_dialog import CredentialsDialog
@@ -71,7 +70,7 @@ from .gerrit_utils.client import (
     select_credentials,
 )
 from .jira_utils.client import JiraClient, aselect_token, select_token
-from .tui_widgets import HEADER_CSS, Splitter
+from .tui_widgets import HEADER_CSS, Splitter, StatusBar
 
 JIRA_URL = "https://jira.lan.tribe29.com"
 CONFIG_FILE = Path("~/.config/cmk-devboard.yaml").expanduser()
@@ -712,7 +711,7 @@ class DevBoard(TuiBaseApp):
 
     async def initialize(self) -> None:
         """UI entry point"""
-        self.title = f"cmk-devboard [v{__version__}]"
+        self.title = "cmk-devboard"
         self.sub_title = f"{self.cli_args.project_name} @ {self.cli_args.branch}"
         self.review_tree_node = self.main_tree_widget.root.add(
             "[bold spring_green1]Reviews[/] [white](press 'r' to force update)[/]",
@@ -734,7 +733,6 @@ class DevBoard(TuiBaseApp):
 
         self.maintain_review_tree()
         self.maintain_ticket_tree()
-        self.maintain_statusbar()
 
     # def cleanup(self) -> None:
     #    """Executed on shutdown - write config file containing job states"""
@@ -826,7 +824,7 @@ class DevBoard(TuiBaseApp):
         yield self.main_tree_widget
         yield Splitter(self._richlog, widget_id="log-split")
         yield Collapsible(self._richlog, title="Log", collapsed=False, id="log-box")
-        yield self._footer_label
+        yield StatusBar("cmk-devboard")
 
     @on(Collapsible.Toggled)
     def log_folded(self, event: Collapsible.Toggled) -> None:
@@ -1028,15 +1026,6 @@ class DevBoard(TuiBaseApp):
             except TimeoutError as exc:
                 log().error("%s - retry in a couple of seconds..", exc)
                 await asyncio.sleep(20)
-
-    @work(exit_on_error=True)
-    async def maintain_statusbar(self) -> None:
-        """Status bar stub (to avoid 'nonsense' status)"""
-        while True:
-            self.update_status_bar(
-                f"{len(asyncio.all_tasks())} async tasks │ Devboard v{__version__}"
-            )
-            await asyncio.sleep(3)
 
 
 async def demo(cli_args: Args, filter_tree: FilterNode) -> None:

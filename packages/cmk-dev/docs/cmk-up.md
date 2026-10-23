@@ -705,9 +705,9 @@ remaining site still uses is kept and says so.
 
 ## The UI
 
-Title: `cmk-up [<version>] · <playbook>`, the version being the installed
-package's or `local checkout`. Subtitle: keeping everything, or revert on
-shutdown. Tabs: **Log** (10,000 lines, stops following once you scroll up) and
+Title: `cmk-up · <playbook>`. Subtitle: keeping everything, or revert on
+shutdown. The bottom line shows how many async tasks run (hover: every one,
+grouped) and the version: the installed package's or `local checkout`. Tabs: **Log** (10,000 lines, stops following once you scroll up) and
 one tab per site once it is up; the table of rows is printed when the app ends
 (and `--report FILE` writes it as JSON). Right column: **Status** and **Keys**.
 

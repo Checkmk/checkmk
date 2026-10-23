@@ -49,14 +49,17 @@ from urllib.parse import quote
 import argcomplete
 import yaml
 from aiohttp import ClientConnectorError, ClientError, ClientResponseError
-from rich.console import Console
+from rich.console import Console, RenderableType
 from rich.markup import escape
-from textual import on, work
+from rich.text import Text
+from textual import events, on, work
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
+from textual.coordinate import Coordinate
+from textual.message import Message
 from textual.screen import ModalScreen
-from textual.widgets import Button, Collapsible, Header, Label, Tree
+from textual.widgets import Button, Collapsible, DataTable, Header, Label, Tree
 from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args
@@ -235,26 +238,6 @@ def change_news(old: None | ChangeState, new: ChangeState) -> list[str]:
     ]
 
 
-def change_tags(state: ChangeState) -> str:
-    """Markup tags for what a change is right now
-
-    >>> change_tags(ChangeState("MERGED", 3, 4, 1, "OK", "OK", True, False))
-    '[bold yellow]⚑[/] [bold magenta]merged[/] [green]+2[/] [green]CI ✓[/] [yellow]💬1[/]'
-    """
-    tags = [
-        ("⚑", "bold yellow", state.attention),
-        (state.status.lower(), "bold magenta", state.status == "MERGED"),
-        (state.status.lower(), "grey50", state.status == "ABANDONED"),
-        ("WIP", "yellow", state.wip),
-        ("+2", "green", state.review == "OK"),
-        ("-2", "bold red", state.review == "REJECT"),
-        ("CI ✓", "green", state.ci == "OK"),
-        ("CI ✗", "bold red", state.ci == "REJECT"),
-        (f"💬{state.unresolved}", "yellow", state.unresolved > 0),
-    ]
-    return " ".join(f"[{style}]{text}[/]" for text, style, shown in tags if shown)
-
-
 def days_since(timestamp: object, now: datetime) -> float:
     """Days between Jira @timestamp and @now
     >>> days_since("2026-10-01T12:00:00.000+0200", datetime(2026, 10, 3, 10, tzinfo=UTC))
@@ -279,6 +262,33 @@ def age(days: float) -> str:
     )
 
 
+def urgency_parts(
+    issue: Mapping[str, object], me: str, now: datetime
+) -> tuple[tuple[int, str], list[tuple[float, str]], int]:
+    """What `urgency` adds up: the band by assignee, the points and what they are for, and
+    what they are divided by (a ninth while the ticket waits for the customer)"""
+    assignee = issue.get("assignee_name")
+    commenter = issue.get("last_commenter_name")
+    created, updated = days_since(issue["created"], now), days_since(issue["updated"], now)
+    priority, issuetype = str(issue.get("priority")), str(issue.get("issuetype"))
+    band = (
+        (66, "yours")
+        if assignee == me
+        else (33, "unassigned")
+        if assignee is None
+        else (0, "someone else's")
+    )
+    points = [
+        (float(PRIORITY_WEIGHT.get(priority, 12)), priority),
+        (float(TYPE_WEIGHT.get(issuetype, 6)), issuetype),
+        (min(18, 3.5 * log2(1 + max(0, created))), f"age {age(created)}"),
+        (min(12, 2.5 * log2(1 + max(0, updated))), f"untouched {age(updated)}"),
+        (16.0 if commenter not in {None, me} else 0.0, "someone else commented last"),
+    ]
+    waiting = str(issue.get("status", "")).lower() in WAITING_STATUSES
+    return band, points, 9 if waiting else 3
+
+
 def urgency(issue: Mapping[str, object], me: str, now: datetime) -> int:
     """Urgency index 0..99 of @issue for user @me (bigger is more urgent): priority, type,
     age, staleness and whether someone else commented last (0..99, a third of it, at most
@@ -297,21 +307,32 @@ def urgency(issue: Mapping[str, object], me: str, now: datetime) -> int:
     >>> urgency({**issue, "status": "Waiting for Customer"}, "me", datetime(2026, 10, 3, tzinfo=UTC))
     75
     """
-    assignee = issue.get("assignee_name")
-    commenter = issue.get("last_commenter_name")
-    waiting = str(issue.get("status", "")).lower() in WAITING_STATUSES
-    return (66 if assignee == me else 33 if assignee is None else 0) + min(
-        32,
-        round(
-            (
-                PRIORITY_WEIGHT.get(str(issue.get("priority")), 12)
-                + TYPE_WEIGHT.get(str(issue.get("issuetype")), 6)
-                + min(18, 3.5 * log2(1 + max(0, days_since(issue["created"], now))))
-                + min(12, 2.5 * log2(1 + max(0, days_since(issue["updated"], now))))
-                + (16 if commenter not in {None, me} else 0)
-            )
-            / (9 if waiting else 3)
-        ),
+    (band, _), points, divisor = urgency_parts(issue, me, now)
+    return band + min(32, round(sum(value for value, _ in points) / divisor))
+
+
+def urgency_explained(issue: Mapping[str, object], me: str, now: datetime) -> str:
+    """How `urgency` came about, for its tooltip
+
+    >>> print(urgency_explained({"priority": "Critical", "issuetype": "Bug",
+    ...     "assignee_name": None, "created": "2026-09-01T00:00:00.000+0000",
+    ...     "updated": "2026-10-01T00:00:00.000+0000", "last_commenter_name": "you"},
+    ...     "me", datetime(2026, 10, 3, tzinfo=UTC)))
+    60 = 33 unassigned + 27, a third (at most 32) of
+      26.0 Critical
+      18.0 Bug
+      17.7 age 5w
+       4.0 untouched 2d
+      16.0 someone else commented last
+    """
+    (band, why), points, divisor = urgency_parts(issue, me, now)
+    share = {3: "a third", 9: "a ninth, waiting for the customer,"}[divisor]
+    return "\n".join(
+        [
+            f"{urgency(issue, me, now)} = {band} {why} + {urgency(issue, me, now) - band},"
+            f" {share} (at most 32) of",
+            *(f"  {value:4.1f} {label}" for value, label in points if value),
+        ]
     )
 
 
@@ -500,6 +521,458 @@ def filter_errors(node: object, path: str) -> Sequence[str]:
     )
 
 
+# A sort chain (multi-column sort): (column key, descending) pairs, the first the primary
+# key, each next one breaking the ties of those before it
+SortChain = list[tuple[str, bool]]
+Cell = tuple[Any, RenderableType, str]  # (what it sorts by, what it shows, its tooltip)
+
+
+def cell(value: Any, shown: RenderableType, tip: str = "") -> Cell:  # noqa: ANN401 - any value
+    """One table cell: sorted by @value, showing @shown, @tip on hover ("": none)"""
+    return value, shown, tip
+
+
+def chained(chain: SortChain, column: str, *, add: bool, descending_first: bool) -> SortChain:
+    """@chain after a click on @column's header: a plain click sorts by it alone (again:
+    reversed), a Ctrl+click appends it to the chain (again: reverses it where it is)
+
+    >>> chained([("urgency", True)], "status", add=False, descending_first=False)
+    [('status', False)]
+    >>> chained([("status", False), ("key", False)], "status", add=False, descending_first=False)
+    [('status', True)]
+    >>> chained([("urgency", True)], "status", add=True, descending_first=False)
+    [('urgency', True), ('status', False)]
+    >>> chained([("urgency", True), ("status", False)], "urgency", add=True, descending_first=False)
+    [('urgency', False), ('status', False)]
+    """
+    current = dict(chain)
+    return (
+        [(key, not descending if key == column else descending) for key, descending in chain]
+        if add and column in current
+        else [*chain, (column, descending_first)]
+        if add
+        else [(column, not current[column])]
+        if chain[:1] and chain[0][0] == column
+        else [(column, descending_first)]
+    )
+
+
+def sorted_keys(rows: Mapping[str, Mapping[str, Cell]], chain: SortChain) -> list[str]:
+    """The keys of @rows in the order of @chain; rows without a value for a column go last,
+    whichever the direction
+
+    >>> rows = {"a": {"s": cell("x", ""), "n": cell(1, "")}, "b": {"s": cell("y", ""), "n": cell(1, "")},
+    ...         "c": {"s": cell("x", ""), "n": cell(2, "")}, "d": {"s": cell(None, ""), "n": cell(3, "")}}
+    >>> sorted_keys(rows, [("n", True)]), sorted_keys(rows, [("s", False), ("n", True)])
+    (['d', 'c', 'a', 'b'], ['c', 'a', 'b', 'd'])
+    >>> sorted_keys(rows, [("s", True), ("n", False)])
+    ['b', 'a', 'c', 'd']
+    """
+    keys = list(rows)
+    for column, descending in reversed(chain):  # stable sorts, the least significant first
+
+        def by(
+            key: str, column: str = column, *, descending: bool = descending
+        ) -> tuple[bool, Any]:
+            return _sortable(rows[key].get(column, EMPTY_CELL)[0], descending=descending)
+
+        keys.sort(key=by, reverse=descending)
+    return keys
+
+
+def _sortable(value: Any, *, descending: bool) -> tuple[bool, Any]:  # noqa: ANN401 - any cell
+    """A sort key that puts a missing value last in either direction"""
+    return ((value is None) != descending, 0 if value is None else value)
+
+
+def sort_chain_from(raw: object, columns: Sequence[str], default: SortChain) -> SortChain:
+    """The sort chain stored as `["urgency:desc", "key:asc"]`, unknown columns dropped
+
+    >>> sort_chain_from(["urgency:desc", "gone:asc", "key"], ["urgency", "key"], [])
+    [('urgency', True), ('key', False)]
+    >>> sort_chain_from(None, ["key"], [("key", True)])
+    [('key', True)]
+    """
+    chain = [
+        (column, direction == "desc")
+        for entry in (raw if isinstance(raw, list) else [])
+        for column, _, direction in (str(entry).partition(":"),)
+        if column in columns
+    ]
+    return chain or default
+
+
+def sort_chain_to(chain: SortChain) -> list[str]:
+    """@chain as stored in the config file"""
+    return [f"{column}:{'desc' if descending else 'asc'}" for column, descending in chain]
+
+
+def load_sorting(path: Path) -> Mapping[str, Any]:
+    """The `sorting:` section of the config file at @path ({} if there is none)"""
+    with suppress(OSError, yaml.YAMLError, AttributeError):
+        return dict((yaml.safe_load(path.read_text()) or {}).get("sorting") or {})
+    return {}
+
+
+def save_section(path: Path, section: str, value: object) -> None:
+    """Writes @section of the config file at @path, keeping the others (comments get lost)"""
+    current: object = {}
+    with suppress(OSError, yaml.YAMLError):
+        current = yaml.safe_load(path.read_text()) if path.exists() else {}
+    data = {**(current if isinstance(current, dict) else {}), section: value}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+
+
+EMPTY_CELL: Cell = (None, "", "")
+
+
+class Column(NamedTuple):
+    """One column of a `SortableTable`"""
+
+    key: str
+    label: str
+    descending_first: bool = False  # what a first click sorts by: the biggest (newest) first
+    flex: bool = False  # gets the width the others leave, cut to it (the full text on hover)
+
+
+class SortableTable(DataTable[RenderableType]):
+    """A table sorted by a chain of columns: a click on a header sorts by that column (again:
+    reversed), Ctrl+click adds it as the next sort key (again: reverses it); the headers show
+    each key's direction and rank. Rows come as {row key: {column key: (sort value, cell)}}."""
+
+    class SortChanged(Message):
+        """The sort chain of @table changed (to persist it)"""
+
+        def __init__(self, table: "SortableTable") -> None:
+            """@table is the one whose chain changed"""
+            super().__init__()
+            self.table = table
+
+    class CellClicked(Message):
+        """A click on a cell (DataTable itself only reports a click on the cursor's cell)"""
+
+        def __init__(self, table: "SortableTable", row: str, column: str) -> None:
+            """@row and @column are the clicked cell's keys"""
+            super().__init__()
+            self.table, self.row, self.column = table, row, column
+
+        @property
+        def control(self) -> "SortableTable":
+            """For @on(..., selector)"""
+            return self.table
+
+    def __init__(self, columns: Sequence[Column], chain: SortChain, *, table_id: str) -> None:
+        """@columns in order, sorted by @chain"""
+        super().__init__(id=table_id, cursor_type="row", zebra_stripes=True)
+        self.spec = list(columns)
+        self.chain = chain
+        self.rows_data: dict[str, Mapping[str, Cell]] = {}
+        self._ctrl = False
+
+    def on_mount(self) -> None:
+        self._redraw()
+
+    def set_rows(self, rows: Mapping[str, Mapping[str, Cell]]) -> None:
+        """Shows @rows, sorted, the cursor kept on its row"""
+        self.rows_data = dict(rows)
+        self._redraw()
+
+    def _header(self, column: Column) -> Text:
+        rank = next((i for i, (key, _) in enumerate(self.chain) if key == column.key), None)
+        mark = (
+            ""
+            if rank is None
+            else f" {'▼' if self.chain[rank][1] else '▲'}{rank + 1 if len(self.chain) > 1 else ''}"
+        )
+        return Text(column.label + mark, style="bold" if mark else "")
+
+    def _flex_width(self) -> int:
+        """What the other columns leave for the flexible one (each cell is padded by 2)"""
+        fixed = sum(
+            max(
+                [
+                    self._header(column).cell_len,
+                    *(
+                        self._width_of(cells.get(column.key, EMPTY_CELL)[1])
+                        for cells in self.rows_data.values()
+                    ),
+                ]
+            )
+            + 2
+            for column in self.spec
+            if not column.flex
+        )
+        # the vertical scrollbar comes with more rows than fit (below the header); while the
+        # table is being refilled it is not there yet, so it is predicted, not looked up
+        scrollbar = (
+            self.styles.scrollbar_size_vertical if len(self.rows_data) > self.size.height - 1 else 0
+        )
+        return max(12, self.size.width - scrollbar - fixed - 2)  # - its own padding
+
+    @staticmethod
+    def _width_of(shown: RenderableType) -> int:
+        return shown.cell_len if isinstance(shown, Text) else len(str(shown))
+
+    def _shown(self, column: Column, shown: RenderableType, width: int) -> RenderableType:
+        if not column.flex:
+            return shown
+        text = shown.copy() if isinstance(shown, Text) else Text(str(shown))
+        text.truncate(width, overflow="ellipsis")
+        return text
+
+    def _redraw(self) -> None:
+        current = (
+            self.coordinate_to_cell_key(self.cursor_coordinate).row_key.value
+            if self.row_count
+            else None
+        )
+        width = self._flex_width()
+        self.clear(columns=True)
+        for column in self.spec:
+            self.add_column(self._header(column), key=column.key)
+        for key in sorted_keys(self.rows_data, self.chain):
+            cells = self.rows_data[key]
+            self.add_row(
+                *(self._shown(c, cells.get(c.key, EMPTY_CELL)[1], width) for c in self.spec),
+                key=key,
+            )
+        if current in self.rows_data:
+            self.move_cursor(row=self.get_row_index(current))
+
+    def on_resize(self, _event: events.Resize) -> None:
+        self._redraw()  # the flexible column follows the width
+
+    def tip_at(self, row: int, column: int) -> str:
+        """The tooltip of the cell at @row / @column: its own, else the full text of one cut"""
+        if not 0 <= row < self.row_count or not 0 <= column < len(self.spec):
+            return ""
+        spec = self.spec[column]
+        _, shown, tip = self.rows_data[
+            str(self.coordinate_to_cell_key(Coordinate(row, 0)).row_key.value)
+        ].get(spec.key, EMPTY_CELL)
+        full = shown.plain if isinstance(shown, Text) else str(shown)
+        cut = spec.flex and self._width_of(shown) > self._flex_width()
+        return tip or (full if cut else "")
+
+    def on_mouse_move(self, event: events.MouseMove) -> None:
+        meta = event.style.meta
+        row, column = meta.get("row"), meta.get("column")
+        tip = self.tip_at(row, column) if isinstance(row, int) and isinstance(column, int) else ""
+        self.tooltip = tip or None
+
+    def on_click(self, event: events.Click) -> None:
+        row, column = event.style.meta.get("row"), event.style.meta.get("column")
+        if isinstance(row, int) and isinstance(column, int) and 0 <= row < self.row_count:
+            key = self.coordinate_to_cell_key(Coordinate(row, 0)).row_key.value
+            self.post_message(self.CellClicked(self, str(key), self.spec[column].key))
+
+    def on_mouse_down(self, event: events.MouseDown) -> None:
+        self._ctrl = event.ctrl  # the header click that follows chains or not
+
+    def on_data_table_header_selected(self, event: DataTable.HeaderSelected) -> None:
+        event.stop()
+        column = next(c for c in self.spec if c.key == event.column_key.value)
+        self.chain = chained(
+            self.chain, column.key, add=self._ctrl, descending_first=column.descending_first
+        )
+        self._redraw()
+        self.post_message(self.SortChanged(self))
+
+
+GERRIT_COLUMNS = (
+    Column("news", "news", descending_first=True),
+    Column("change", "change"),
+    Column("repo", "repo"),
+    Column("attention", "⚑", descending_first=True),
+    Column("state", "state"),
+    Column("review", "CR", descending_first=True),
+    Column("ci", "CI", descending_first=True),
+    Column("unresolved", "💬", descending_first=True),
+    Column("owner", "owner"),
+    Column("subject", "subject", flex=True),
+    Column("reviewers", "reviewers"),
+    Column("updated", "upd", descending_first=True),
+)
+GERRIT_SORT: SortChain = [("news", True), ("updated", True)]
+JIRA_COLUMNS = (
+    Column("why", "why"),
+    Column("urgency", "urg", descending_first=True),
+    Column("key", "key"),
+    Column("type", "type"),
+    Column("priority", "prio", descending_first=True),
+    Column("summary", "summary (click to export)", flex=True),
+    Column("components", "component"),
+    Column("assignee", "who"),
+    Column("created", "new", descending_first=True),
+    Column("updated", "upd", descending_first=True),
+    Column("status", "status"),
+)
+JIRA_SORT: SortChain = [("urgency", True)]
+REVIEW_RANK = {"OK": 2, "REJECT": -2}  # Code-Review submit record status -> sort value
+CI_RANK = {"OK": 1, "REJECT": -1}  # Verified submit record status -> sort value
+TYPE_SHORT = {"Bug": "bug", "Task": "task", "Story": "story", "Sub-task": "sub", "Epic": "epic"}
+PRIORITY_SHORT = {
+    "Blocker": "block",
+    "Highest": "high!",
+    "Critical": "crit",
+    "High": "high",
+    "Major": "major",
+    "Medium": "med",
+    "Minor": "minor",
+    "Low": "low",
+    "Trivial": "triv",
+    "Lowest": "low-",
+}
+STATUS_WIDTH = 12
+NAME_WIDTH = 14
+
+
+def clipped(text: str, width: int) -> str:
+    """@text cut to @width characters, the cut marked
+    >>> clipped("a long summary", 6), clipped("short", 6)
+    ('a lon…', 'short')
+    """
+    return text if len(text) <= width else text[: width - 1] + "…"
+
+
+def short_name(name: str) -> str:
+    """A person's name as short as it stays recognisable
+    >>> short_name("Frans Fürst"), short_name("Jenkins"), short_name("Anna Maria von Bergen")
+    ('Frans F.', 'Jenkins', 'Anna M.')
+    """
+    first, *rest = name.split()
+    return f"{first} {rest[0][0]}." if rest else first
+
+
+def shortened(text: str, short: str, style: str = "") -> Cell:
+    """A cell showing @short, the full @text on hover where they differ"""
+    return cell(text, Text(short, style=style), text if short != text else "")
+
+
+def change_row(  # noqa: PLR0913 - one row needs them all
+    change: GerritChange,
+    state: ChangeState,
+    news: Sequence[str],
+    names: tuple[str, str],
+    url: str,
+    now: datetime,
+) -> dict[str, Cell]:
+    """The cells of one Gerrit change: @names are its owner's and its reviewers'"""
+    updated_days = (now - change.updated.astimezone(UTC)).total_seconds() / 86400
+    status = "WIP" if state.wip and state.status == "NEW" else state.status.lower()
+    owner, reviewers = names
+    return {
+        "news": cell(
+            len(news), Text(", ".join(news), style="bold black on yellow" if news else "")
+        ),
+        "change": cell(change.number, Text(str(change.number), style=f"deep_sky_blue3 link {url}")),
+        "repo": cell(f"{change.project}/{change.branch}", f"{change.project}/{change.branch}"),
+        "attention": cell(
+            state.attention,
+            Text("⚑" if state.attention else "", style="bold yellow"),
+            "waiting for you (attention set)" if state.attention else "",
+        ),
+        "state": cell(
+            status,
+            Text(status, style={"merged": "bold magenta", "abandoned": "grey50"}.get(status, "")),
+        ),
+        "review": cell(
+            REVIEW_RANK.get(state.review, 0),
+            Text(
+                {"OK": "+2", "REJECT": "-2"}.get(state.review, ""),
+                style="green" if state.review == "OK" else "bold red",
+            ),
+        ),
+        "ci": cell(
+            CI_RANK.get(state.ci, 0),
+            Text(
+                {"OK": "✓", "REJECT": "✗"}.get(state.ci, ""),
+                style="green" if state.ci == "OK" else "bold red",
+            ),
+            {"OK": "CI passed (Verified)", "REJECT": "CI failed (Verified)"}.get(state.ci, ""),
+        ),
+        "unresolved": cell(
+            state.unresolved,
+            Text(str(state.unresolved) if state.unresolved else "", style="yellow"),
+            f"{state.unresolved} unresolved comments" if state.unresolved else "",
+        ),
+        "owner": shortened(owner, short_name(owner)),
+        "subject": cell(change.subject, Text(change.subject, style="bold")),
+        "reviewers": shortened(
+            reviewers,
+            clipped(", ".join(map(short_name, reviewers.split(", "))) if reviewers else "", 24),
+        ),
+        "updated": cell(change.updated, Text(age(updated_days), style="grey62")),
+    }
+
+
+def ticket_row(
+    issue: Mapping[str, object], me: str, now: datetime, reasons: tuple[str, Sequence[str]]
+) -> dict[str, Cell]:
+    """The cells of one Jira @issue as returned by `JiraClient.fetch_issues`; @reasons are
+    its reason slots and the filters they stand for"""
+    index = urgency(issue, me, now)
+    key = str(issue["key"])
+    project, _, number = key.partition("-")
+    priority, issuetype, status = (str(issue.get(k)) for k in ("priority", "issuetype", "status"))
+    assignee = "unassigned" if issue.get("assignee_name") is None else str(issue["assignee"])
+    components = ", ".join(cast("Sequence[str]", issue.get("components") or []))
+    created, updated = days_since(issue["created"], now), days_since(issue["updated"], now)
+    return {
+        "why": cell(
+            reasons[0],
+            Text.from_markup(reason_markup(reasons[0])),
+            reasons_explained(*reasons),
+        ),
+        "urgency": cell(
+            index,
+            Text(
+                str(index),
+                style="bold red" if index >= 66 else "yellow" if index >= 33 else "green",  # noqa: PLR2004
+            ),
+            urgency_explained(issue, me, now),
+        ),
+        "key": cell(
+            (project, int(number) if number.isdigit() else 0),
+            Text(key, style=f"{PROJECT_STYLE.get(project, 'bold')} link {JIRA_URL}/browse/{key}"),
+        ),
+        "type": shortened(
+            issuetype,
+            TYPE_SHORT.get(issuetype, clipped(issuetype, 5).lower()),
+            TYPE_STYLE.get(issuetype, "white"),
+        ),
+        "priority": cell(
+            PRIORITY_WEIGHT.get(priority, 12),
+            Text(
+                PRIORITY_SHORT.get(priority, clipped(priority, 5)),
+                style=PRIORITY_STYLE.get(priority, "white"),
+            ),
+            priority,
+        ),
+        "summary": cell(
+            str(issue["summary"]),
+            str(issue["summary"]),
+            f"{issue['summary']}\n(click to export {key})",
+        ),
+        "components": shortened(components, clipped(components, 16), "steel_blue1"),
+        "assignee": shortened(
+            assignee,
+            "-"
+            if issue.get("assignee_name") is None
+            else clipped(short_name(assignee), NAME_WIDTH),
+            "bold"
+            if issue.get("assignee_name") == me
+            else "dim"
+            if issue.get("assignee_name") is None
+            else "cyan",
+        ),
+        "created": cell(-created, Text(age(created), style="grey62"), str(issue["created"])[:16]),
+        "updated": cell(-updated, Text(age(updated), style="grey62"), str(issue["updated"])[:16]),
+        "status": shortened(status, clipped(status, STATUS_WIDTH), "magenta"),
+    }
+
+
 def load_filter(path: Path) -> FilterNode:
     """The filter tree from @path, which gets created from `DEFAULT_FILTER` if missing"""
     if not path.exists():
@@ -515,8 +988,7 @@ def load_filter(path: Path) -> FilterNode:
 
 def save_filter(path: Path, tree: Mapping[str, Any]) -> None:
     """Writes filter @tree to @path (comments in an existing file get lost)"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump({"filter": tree}, sort_keys=False))
+    save_section(path, "filter", tree)
 
 
 def is_enabled(node: Mapping[str, Any]) -> bool:
@@ -637,11 +1109,29 @@ def reasons_by_key(names: Sequence[str], hits: Sequence[set[str]]) -> Mapping[st
 
 async def fetch_reasons(
     jira_session: JiraClient, tree: Mapping[str, Any], values: Mapping[str, Sequence[str]]
-) -> tuple[int, Mapping[str, str]]:
-    """The number of reason slots and the reasons per ticket key (see `reasons_by_key`)"""
+) -> tuple[Sequence[str], Mapping[str, str]]:
+    """The filters a reason slot stands for and the reasons per ticket key (see
+    `reasons_by_key`)"""
     queries = reason_queries(tree, values)
     hits = await asyncio.gather(*(jira_session.fetch_keys(jql) for jql in queries.values()))
-    return len(queries), reasons_by_key(list(queries), hits)
+    return list(queries), reasons_by_key(list(queries), hits)
+
+
+def reasons_explained(reasons: str, names: Sequence[str]) -> str:
+    """The filters a ticket matches, for the 'why' tooltip
+
+    >>> print(reasons_explained("o·", ["owner-of", "member-of"]))
+    listed by: owner-of
+    not by: member-of
+    """
+    hit = [name for slot, name in zip(reasons, names, strict=False) if slot != "·"]
+    miss = [name for slot, name in zip(reasons, names, strict=False) if slot == "·"]
+    return "\n".join(
+        [
+            *([f"listed by: {', '.join(hit)}"] if hit else []),
+            *([f"not by: {', '.join(miss)}"] if miss else []),
+        ]
+    )
 
 
 def reason_markup(reasons: str) -> str:
@@ -769,6 +1259,19 @@ class DevBoard(TuiBaseApp):
         text-style: none;
         color: $success-darken-1;
       }
+      SortableTable {
+          height: 1fr;
+          border: round $accent;
+          border-title-color: $text;
+      }
+      #filter-box, #filter-box > Contents {
+          padding: 0;
+          border-top: none;
+      }
+      #filter-tree {
+          height: auto;
+          max-height: 12;
+      }
       #app_log {
           height: 8;
       }
@@ -801,8 +1304,19 @@ class DevBoard(TuiBaseApp):
             others_level="DEBUG" if cli_args.log_level == "ALL_DEBUG" else "WARNING",
         )
 
-        self.main_tree_widget: Tree[str] = Tree("Devboard")
-        self.main_tree_widget.show_root = False
+        sorting = load_sorting(cli_args.filter_file)
+        self.changes_table = SortableTable(
+            GERRIT_COLUMNS,
+            sort_chain_from(sorting.get("gerrit"), [c.key for c in GERRIT_COLUMNS], GERRIT_SORT),
+            table_id="changes",
+        )
+        self.tickets_table = SortableTable(
+            JIRA_COLUMNS,
+            sort_chain_from(sorting.get("jira"), [c.key for c in JIRA_COLUMNS], JIRA_SORT),
+            table_id="tickets",
+        )
+        self.filter_tree_widget: Tree[str] = Tree("filters", id="filter-tree")
+        self.filter_tree_widget.show_root = False
         self.cli_args = cli_args
         self.filter_tree = filter_tree
         self.filter_nodes: dict[str, FilterNode] = {}
@@ -812,7 +1326,7 @@ class DevBoard(TuiBaseApp):
         self.gerrit_me: None | int = None  # your Gerrit account id
         self.review_states: dict[str, ChangeState] = {}  # last look at each watched change
         self.review_news: dict[str, list[str]] = {}  # what happened since you clicked the row
-        self.review_labels: dict[str, str] = {}  # each row's label without its news
+        self.review_rows: dict[str, dict[str, Cell]] = {}  # the changes table's rows
         self.reviews_seen = False  # the first look sets the baseline: no news yet
         # chime.notify_exceptions()
         # chime.theme(cli_args.chime_theme)
@@ -825,24 +1339,10 @@ class DevBoard(TuiBaseApp):
         """UI entry point"""
         self.title = "cmk-devboard"
         self.sub_title = f"{self.cli_args.project_name} @ {self.cli_args.branch}"
-        self.review_tree_node = self.main_tree_widget.root.add(
-            "[bold spring_green1]Gerrit changes[/] [white](yours and waiting for you; click a row"
-            " to dismiss its news; 'r' updates)[/]",
-            expand=True,
-            allow_expand=False,
-        )
-        self.add_filter_nodes(
-            self.main_tree_widget.root.add(
-                "[bold spring_green1]Filters[/] [white](Enter or click toggles)[/]",
-                expand=True,
-                allow_expand=False,
-            ),
-            self.filter_tree,
-            "filter",
-        )
-        self.ticket_tree_node = self.main_tree_widget.root.add(
-            self.ticket_label(), expand=True, allow_expand=False
-        )
+        self.changes_table.border_title = self.changes_title()
+        self.tickets_table.border_title = self.tickets_title()
+        self.add_filter_nodes(self.filter_tree_widget.root, self.filter_tree, "filter")
+        self.filter_tree_widget.root.expand()
 
         self.maintain_review_tree()
         self.maintain_ticket_tree()
@@ -853,12 +1353,22 @@ class DevBoard(TuiBaseApp):
     #        json.dump(self.config, config_file, indent=4, sort_keys=True)
 
     @staticmethod
-    def ticket_label(count: None | int = None) -> str:
-        """Markup for the Tickets branch"""
+    def changes_title(count: None | int = None) -> str:
+        """The changes table's title"""
         return (
-            "[bold spring_green1]Tickets[/]"
+            "[bold spring_green1]Gerrit changes[/]"
+            + ("" if count is None else f" ({count})")
+            + " [white]yours and waiting for you - select a row to dismiss its news,"
+            " 'r' updates, Ctrl+click on a header adds a sort key[/]"
+        )
+
+    @staticmethod
+    def tickets_title(count: None | int = None) -> str:
+        """The tickets table's title"""
+        return (
+            "[bold spring_green1]Jira tickets[/]"
             + {None: "", NO_FILTER: " (no filter enabled)"}.get(count, f" ({count})")
-            + " [white](press 't' to force update)[/]"
+            + " [white]'t' updates, 'x' or a click on a summary exports the ticket[/]"
         )
 
     def add_filter_nodes(self, parent: TreeNode[str], node: FilterNode, path: str) -> None:
@@ -879,12 +1389,7 @@ class DevBoard(TuiBaseApp):
                 )
 
     def on_tree_node_selected(self, event: Tree.NodeSelected[str]) -> None:
-        """Toggles a selected filter node, persists the filter tree and updates the tickets;
-        a selected change has been seen: its news go"""
-        if event.node.parent is self.review_tree_node and event.node.data:
-            if self.review_news.pop(event.node.data, None) is not None:
-                event.node.set_label(self.review_labels.get(event.node.data, event.node.label))
-            return
+        """Toggles a selected filter node, persists the filter tree and updates the tickets"""
         if (path := event.node.data) not in self.filter_nodes:
             return
         node = self.filter_nodes[path]
@@ -892,6 +1397,40 @@ class DevBoard(TuiBaseApp):
         event.node.set_label(filter_label(path.rsplit("/", 1)[-1], node))
         save_filter(self.cli_args.filter_file, self.filter_tree)
         self.force_ticket_update.set()
+
+    @on(DataTable.RowSelected, "#changes")
+    def change_selected(self, event: DataTable.RowSelected) -> None:
+        """Enter on a change: it has been seen"""
+        self.change_seen(str(event.row_key.value))
+
+    @on(SortableTable.CellClicked, "#changes")
+    def change_clicked(self, event: SortableTable.CellClicked) -> None:
+        """A click on a change: it has been seen"""
+        self.change_seen(event.row)
+
+    def change_seen(self, key: str) -> None:
+        """Change @key has been seen: its news go"""
+        if self.review_news.pop(key, None) is not None and key in self.review_rows:
+            self.review_rows[key]["news"] = cell(0, Text(""))
+            self.changes_table.set_rows(self.review_rows)
+
+    @on(SortableTable.CellClicked, "#tickets")
+    def ticket_clicked(self, event: SortableTable.CellClicked) -> None:
+        """A click on a ticket's summary exports it"""
+        if event.column == "summary":
+            self.action_export_ticket(event.row)
+
+    @on(SortableTable.SortChanged)
+    def persist_sorting(self, _event: SortableTable.SortChanged) -> None:
+        """Both tables' sort chains into the config file's `sorting:` section"""
+        save_section(
+            self.cli_args.filter_file,
+            "sorting",
+            {
+                "gerrit": sort_chain_to(self.changes_table.chain),
+                "jira": sort_chain_to(self.tickets_table.chain),
+            },
+        )
 
     def action_update_reviews(self) -> None:
         """Makes the review worker skip the rest of its wait, i.e. does a forced update"""
@@ -905,8 +1444,13 @@ class DevBoard(TuiBaseApp):
 
     def action_export_ticket(self, key: None | str = None) -> None:
         """Exports ticket @key, or the highlighted one, to the current directory"""
-        node = self.main_tree_widget.cursor_node
-        if ticket := key or (node.data if node and node.parent is self.ticket_tree_node else None):
+        table = self.tickets_table
+        cursor = (
+            str(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value)
+            if table.row_count
+            else None
+        )
+        if ticket := key or cursor:
 
             def confirmed(ok: bool | None) -> None:  # noqa: FBT001 - push_screen's callback
                 if ok:
@@ -939,12 +1483,19 @@ class DevBoard(TuiBaseApp):
     def compose(self) -> ComposeResult:
         """Set up the UI"""
         yield Header()
-        yield self.main_tree_widget
+        yield self.changes_table
+        yield Collapsible(
+            self.filter_tree_widget,
+            title="Jira ticket filters (Enter or click toggles one)",
+            collapsed=True,
+            id="filter-box",
+        )
+        yield self.tickets_table
         yield Splitter(self._richlog, widget_id="log-split")
         yield Collapsible(self._richlog, title="Log", collapsed=False, id="log-box")
         yield StatusBar("cmk-devboard")
 
-    @on(Collapsible.Toggled)
+    @on(Collapsible.Toggled, "#log-box")
     def log_folded(self, event: Collapsible.Toggled) -> None:
         """Folded: no splitter, the tree gets the room"""
         self.query_one("#log-split", Splitter).display = not event.collapsible.collapsed
@@ -959,43 +1510,24 @@ class DevBoard(TuiBaseApp):
         so we ask for missing credentials inside the TUI instead of on the terminal."""
         return await self.push_screen_wait(CredentialsDialog(service, token_hint, store_default))
 
-    @staticmethod
-    def sync_tree_leaves(parent: TreeNode[str], rows: Mapping[str, str]) -> None:
-        """Reconciles @parent's leaves with @rows (key -> label markup) in place
-
-        Labels are updated in place while the order of the keys stays the same, which keeps
-        the tree from jumping around on every update. A new order rebuilds the leaves and
-        puts the cursor back on the key it was on.
-        """
-        known = {node.data: node for node in parent.children}
-        if list(known) == list(rows):
-            for key, label in rows.items():
-                known[key].set_label(label)
-            return
-        tree = parent.tree
-        selected = next((key for key, node in known.items() if node is tree.cursor_node), None)
-        parent.remove_children()
-        leaves = {key: parent.add_leaf(label, data=key) for key, label in rows.items()}
-        if selected in leaves:
-            tree.move_cursor(leaves[selected])
-
     async def update_ticket_tree(self, jira_session: JiraClient) -> None:
         """One ticket tree update: the tickets matching the enabled filters"""
         jql = node_jql(self.filter_tree, self.component_lists or {})
         log().info("ticket query: %s", jql)
         issues = await jira_session.fetch_issues(jql) if jql else []
-        self.ticket_tree_node.set_label(self.ticket_label(len(issues) if jql else NO_FILTER))
+        self.tickets_table.border_title = self.tickets_title(len(issues) if jql else NO_FILTER)
         me = str((await self.jira_me(jira_session)).get("name"))
-        slots, reasons = await fetch_reasons(
+        names, reasons = await fetch_reasons(
             jira_session, self.filter_tree, self.component_lists or {}
         )
         now = datetime.now(UTC)
-        self.sync_tree_leaves(
-            self.ticket_tree_node,
+        self.tickets_table.set_rows(
             {
-                str(i["key"]): ticket_label(i, me, now, reasons.get(str(i["key"]), "·" * slots))
-                for i in sorted(issues, key=lambda i: -urgency(i, me, now))
-            },
+                str(i["key"]): ticket_row(
+                    i, me, now, (reasons.get(str(i["key"]), "·" * len(names)), names)
+                )
+                for i in issues
+            }
         )
 
     async def jira_me(self, jira_session: JiraClient) -> Mapping[str, Any]:
@@ -1057,7 +1589,8 @@ class DevBoard(TuiBaseApp):
             self.gerrit_me = (await gerrit_session.current_account()).account_id
         first_look = not self.reviews_seen
         news: dict[str, tuple[list[str], str]] = {}  # what happened, the change's subject
-        rows: dict[str, str] = {}
+        rows: dict[str, dict[str, Cell]] = {}
+        now = datetime.now(UTC)
         async for change in gerrit_session.fetch_changes(REVIEW_QUERY):
             log().debug("%s", change)
             try:
@@ -1067,26 +1600,19 @@ class DevBoard(TuiBaseApp):
 
                 owner = await gerrit_session.get_account(change.owner)
                 reviewers = await gerrit_session.change_reviewers(change)
-                short_change = (
-                    f"{change.project}/{change.branch} {change.change_id[:10]}/{change.number}"
-                )
                 key = str(change.number)
                 state = change_state(change, self.gerrit_me)
                 if not first_look and (happened := change_news(self.review_states.get(key), state)):
                     news[key] = happened, change.subject
                     self.review_news[key] = [*self.review_news.get(key, []), *happened]
                 self.review_states[key] = state
-                self.review_labels[key] = (
-                    f"[deep_sky_blue3 link={gerrit_session.url}/c/{change.project}/+/{change.number}]{short_change:40}[/]"
-                    f" {change_tags(state)}"
-                    f" - O: {owner.name}"
-                    f" - [bold red]{escape(change.subject)}[/]"
-                    f" - R: {', '.join(f'{r.name}' for r in reviewers)}"
-                )
-                rows[key] = self.review_labels[key] + (
-                    f" [bold black on yellow] {escape(', '.join(self.review_news[key]))} [/]"
-                    if self.review_news.get(key)
-                    else ""
+                rows[key] = change_row(
+                    change,
+                    state,
+                    self.review_news.get(key, []),
+                    (owner.name, ", ".join(r.name for r in reviewers)),
+                    f"{gerrit_session.url}/c/{change.project}/+/{change.number}",
+                    now,
                 )
             except ClientResponseError as exc:
                 log().error("%s", exc)
@@ -1094,7 +1620,9 @@ class DevBoard(TuiBaseApp):
 
         for key, (happened, subject) in news.items():
             show_notification(f"Gerrit {key}: {', '.join(happened)}", subject)
-        self.sync_tree_leaves(self.review_tree_node, rows)
+        self.review_rows = rows
+        self.changes_table.border_title = self.changes_title(len(rows))
+        self.changes_table.set_rows(rows)
 
     @work(exit_on_error=True)
     async def maintain_review_tree(self) -> None:
@@ -1170,12 +1698,14 @@ async def demo(cli_args: Args, filter_tree: FilterNode) -> None:
     console.print(jql)
     async with JiraClient(JIRA_URL, select_token(JIRA_URL)) as jira_session:
         me = str((await jira_session.myself()).get("name"))
-        slots, reasons = await fetch_reasons(jira_session, filter_tree, values)
+        names, reasons = await fetch_reasons(jira_session, filter_tree, values)
         now = datetime.now(UTC)
         for issue in sorted(
             await jira_session.fetch_issues(jql), key=lambda i: -urgency(i, me, now)
         ):
-            console.print(ticket_label(issue, me, now, reasons.get(str(issue["key"]), "·" * slots)))
+            console.print(
+                ticket_label(issue, me, now, reasons.get(str(issue["key"]), "·" * len(names)))
+            )
 
 
 def main(args: None | Sequence[str] = None) -> int:

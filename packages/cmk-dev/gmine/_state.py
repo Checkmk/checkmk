@@ -23,6 +23,7 @@ from ._config import (
     HIST_MAX,
     LAYOUT_FILE,
     MCV_LABEL,
+    OTTER_GATE_CONSUMERS,
     OTTER_GATES,
     OTTER_LOCKS,
     OTTER_MARKS,
@@ -163,6 +164,20 @@ def automation_locks() -> dict[int, list[tuple[str, str]]]:
             if expires > now:
                 held.setdefault(number, []).append((name.removesuffix(".json"), reason))
     return held
+
+
+def run_locked(workflow: str) -> bool:
+    """Whether @workflow's locks belong to one run that `K` may stop: gogootter's and
+    the babysitters', which release them when the run ends — not a standing block
+    list such as arch-watch's."""
+    return any(workflow == c or workflow.startswith(f"{c}-") for c in OTTER_GATE_CONSUMERS)
+
+
+def release_locks(workflow: str) -> None:
+    """Drop @workflow's lock file, as its run does when it ends (`release_all`): a
+    stopped run never gets there, and its locks would hold the chain for hours."""
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(os.path.join(OTTER_LOCKS, f"{workflow}.json"))
 
 
 _MARKS_READ: dict[str, tuple[float, dict]] = {}

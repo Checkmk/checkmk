@@ -156,7 +156,9 @@ from ._desktop import (
     gmine_cmd,
     open_url,
     route_open,
+    running_runs,
     set_badge,
+    stop_run,
 )
 from ._jira import (
     jira_comment,
@@ -231,7 +233,9 @@ from ._state import (
     log_event,
     log_exit,
     mark_producers,
+    release_locks,
     revision_marks,
+    run_locked,
     save_gates,
     save_search_history,
     save_triage,
@@ -334,6 +338,7 @@ class GmineApp(App):
             Binding("x", "abandon_restore", "Abandon/Restore"),
             Binding("P", "pin", "Pin/unpin", show=False),
             Binding("L", "hands_off", "Hands off for automation ±", show=False),
+            Binding("K", "stop_run", "Stop the otter run on it (🤖)", show=False),
             Binding("ctrl+g", "gates", "Automation gates…", show=False),
             Binding("z", "snooze", "Snooze (pick: update/1h/4h/tomorrow/week)", show=False),
             Binding("Z", "toggle_snoozed", "Show/hide snoozed", show=False),
@@ -3798,6 +3803,57 @@ class GmineApp(App):
         save_triage(TRIAGE)
         self._clear_sel()
         self._reapply_current()
+
+    def action_stop_run(self) -> None:
+        """Stop the gogootter or babysitter run working on the change(s) (🤖) and
+        release its locks, which the run would otherwise hold for hours."""
+        held = automation_locks()
+        workflows = sorted(
+            {wf for n in self._targets() for wf, _reason in held.get(n, []) if run_locked(wf)}
+        )
+        if not workflows:
+            self.notify(f"no gogootter or babysitter run is on this change ({RUNNING_MARK})")
+            return
+        self._stop_runs(workflows)
+
+    @work
+    async def _stop_runs(self, workflows: list[str]) -> None:
+        held = automation_locks()
+        runs = {wf: await running_runs(wf) for wf in workflows}
+        lines = []
+        for wf, found in runs.items():
+            locked = sum(any(w == wf for w, _ in holders) for holders in held.values())
+            if found is None:
+                what = "otter could not tell whether a run is on it, its locks stay"
+            else:
+                what = ", ".join(trigger or run_id[:8] for run_id, trigger in found)
+            lines.append(
+                f"{RUNNING_MARK} {wf}: {what or 'no run is running, the lock is stale'}"
+                f" ({locked} change(s) locked)"
+            )
+        prompt = "Stop and release the locks?\n\n" + "\n".join(lines)
+        if not await self.push_screen_wait(ConfirmScreen(prompt)):
+            return
+        for wf, found in runs.items():
+            if found is None:
+                self.notify(f"{wf}: otter could not tell — its locks stay", severity="error")
+                continue
+            failed = [
+                f"{run_id[:8]}: {err}" for run_id, _ in found if (err := await stop_run(run_id))
+            ]
+            if failed:
+                self.notify(f"{wf}: not stopped — {'; '.join(failed)}", severity="error")
+                continue
+            now = await running_runs(wf)
+            if now is None:
+                self.notify(f"{wf}: otter could not tell — its locks stay", severity="error")
+            elif now:
+                self.notify(
+                    f"{wf}: {'stopped, but ' if found else ''}a run is on it now — its locks stay"
+                )
+            else:
+                release_locks(wf)
+                self.notify(f"{wf}: {'stopped, ' if found else ''}locks released")
 
     def action_gates(self) -> None:
         """Pick which commit marks each otter workflow waits for before it fixes a commit

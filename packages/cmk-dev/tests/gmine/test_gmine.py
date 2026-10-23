@@ -7968,6 +7968,169 @@ def test_babysat_branch_names_and_states(monkeypatch, tmp_path):
     assert asyncio.run(gm.Babysat()._read()) == {"master"}
 
 
+def test_running_runs_reads_otter_run_list(monkeypatch, tmp_path):
+    out = (
+        "RUN ID                               STARTED             STATUS       WORKFLOW             TRIGGER\n"
+        "──────────────────────────────────────────────────\n"
+        "cb351bb0-7da7-4dd3-9376-32ce2666dd1c  2026-10-23 04:31:37 running      gerrit-babysit-master rebase-161647-5\n"
+        "18cfaad4-8308-4f5e-96cd-07b0a8341a43  2026-10-23 04:30:31 completed    gerrit-babysit-master rebase-161198-16\n"
+    )
+    monkeypatch.setattr(gm, "FAKE", False)
+    otter = tmp_path / "otter"
+    otter.write_text(f"#!/bin/sh\ncat <<'EOF'\n{out}EOF\n")
+    otter.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    assert asyncio.run(gm.running_runs("gerrit-babysit-master")) == [
+        ("cb351bb0-7da7-4dd3-9376-32ce2666dd1c", "rebase-161647-5")
+    ]
+    assert asyncio.run(gm.running_runs("gogootter-mine")) == []
+
+
+def test_running_runs_tells_a_failing_otter_from_no_run(monkeypatch, tmp_path):
+    monkeypatch.setattr(gm, "FAKE", False)
+    otter = tmp_path / "otter"
+    otter.write_text("#!/bin/sh\necho 'database is locked' >&2\nexit 1\n")
+    otter.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    assert asyncio.run(gm.running_runs("gogootter-mine")) is None
+    monkeypatch.setenv("PATH", str(tmp_path / "nowhere"))
+    assert asyncio.run(gm.running_runs("gogootter-mine")) is None
+
+
+def test_stop_run_reports_why_otter_refused(monkeypatch, tmp_path):
+    otter = tmp_path / "otter"
+    otter.write_text("#!/bin/sh\necho 'no such run' >&2\nexit 1\n")
+    otter.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    assert asyncio.run(gm.stop_run("cb351bb0")) == "no such run"
+    otter.write_text("#!/bin/sh\nexit 0\n")
+    assert asyncio.run(gm.stop_run("cb351bb0")) is None
+    monkeypatch.setenv("PATH", str(tmp_path / "nowhere"))
+    assert asyncio.run(gm.stop_run("cb351bb0")) == "otter is not installed or did not answer"
+
+
+def test_only_run_locks_are_stoppable():
+    assert gm.run_locked("gerrit-babysit-master")
+    assert gm.run_locked("gerrit-babysit-2-5-0")
+    assert gm.run_locked("gogootter-mine")
+    assert not gm.run_locked("arch-watch")  # a standing block list, not a run
+
+
+def _lock(path, workflow, *nums):
+    entry = {"reason": f"{workflow} working on its chain", "expires": time.time() + 600}
+    path.joinpath(f"{workflow}.json").write_text(
+        json.dumps({"changes": {str(n): entry for n in nums}})
+    )
+
+
+def test_stop_run_stops_the_run_and_releases_its_locks(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_LOCKS", str(tmp_path))
+    running = [("cb351bb0-7da7-4dd3-9376-32ce2666dd1c", "rebase-161647-5")]
+    stopped = []
+
+    async def stop(run_id):
+        stopped.append(run_id)
+        running.clear()
+
+    monkeypatch.setattr(gm, "running_runs", _as_coro(lambda wf: list(running)))
+    monkeypatch.setattr(gm, "stop_run", stop)
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        t.focus()
+        await pilot.pause()
+        n = t.current_change()["number"]
+        _lock(tmp_path, "gerrit-babysit-master", n, n + 1)
+        _lock(tmp_path, "arch-watch", n)
+        app.action_stop_run()
+        await wait_until(pilot, lambda: type(app.screen).__name__ == "ConfirmScreen")
+        assert "gerrit-babysit-master: rebase-161647-5 (2 change(s) locked)" in app.screen.prompt
+        assert "arch-watch" not in app.screen.prompt
+        await pilot.press("y")
+        await wait_until(pilot, lambda: stopped)
+        await wait_until(pilot, lambda: not (tmp_path / "gerrit-babysit-master.json").exists())
+        assert (tmp_path / "arch-watch.json").exists()
+
+    run(body)
+
+
+def test_stop_run_keeps_the_locks_of_a_run_it_could_not_stop(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_LOCKS", str(tmp_path))
+    monkeypatch.setattr(gm, "running_runs", _as_coro(lambda wf: [("cb351bb0", "fix-1")]))
+    monkeypatch.setattr(gm, "stop_run", _as_coro(lambda run_id: "no such run"))
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        t.focus()
+        await pilot.pause()
+        _lock(tmp_path, "gogootter-mine", t.current_change()["number"])
+        app.action_stop_run()
+        await wait_until(pilot, lambda: type(app.screen).__name__ == "ConfirmScreen")
+        await pilot.press("y")
+        await wait_until(pilot, lambda: type(app.screen).__name__ != "ConfirmScreen")
+        await pilot.pause()
+        assert (tmp_path / "gogootter-mine.json").exists()
+
+    run(body)
+
+
+def test_stop_run_keeps_the_locks_when_otter_cannot_tell(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_LOCKS", str(tmp_path))
+    monkeypatch.setattr(gm, "running_runs", _as_coro(lambda wf: None))
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        t.focus()
+        await pilot.pause()
+        _lock(tmp_path, "gogootter-mine", t.current_change()["number"])
+        app.action_stop_run()
+        await wait_until(pilot, lambda: type(app.screen).__name__ == "ConfirmScreen")
+        assert "otter could not tell" in app.screen.prompt
+        await pilot.press("y")
+        await wait_until(pilot, lambda: type(app.screen).__name__ != "ConfirmScreen")
+        await pilot.pause()
+        assert (tmp_path / "gogootter-mine.json").exists()
+
+    run(body)
+
+
+def test_stale_lock_stays_when_a_run_took_it_meanwhile(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_LOCKS", str(tmp_path))
+    answers = [[], [("cb351bb0", "fix-1")]]
+    monkeypatch.setattr(gm, "running_runs", _as_coro(lambda wf: answers.pop(0)))
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        t.focus()
+        await pilot.pause()
+        _lock(tmp_path, "gogootter-mine", t.current_change()["number"])
+        app.action_stop_run()
+        await wait_until(pilot, lambda: type(app.screen).__name__ == "ConfirmScreen")
+        assert "the lock is stale" in app.screen.prompt
+        await pilot.press("y")
+        await wait_until(pilot, lambda: not answers)
+        await pilot.pause()
+        assert (tmp_path / "gogootter-mine.json").exists()
+
+    run(body)
+
+
+def test_stop_run_without_a_run_on_the_change_asks_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(gm, "OTTER_LOCKS", str(tmp_path))
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        t.focus()
+        await pilot.pause()
+        _lock(tmp_path, "arch-watch", t.current_change()["number"])
+        before = type(app.screen).__name__
+        app.action_stop_run()
+        await pilot.pause()
+        assert type(app.screen).__name__ == before
+
+    run(body)
+
+
 def test_babysat_read_survives_missing_otter(monkeypatch, tmp_path):
     monkeypatch.setattr(gm, "FAKE", False)
     monkeypatch.setenv("PATH", str(tmp_path))  # no otter anywhere

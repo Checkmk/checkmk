@@ -551,6 +551,12 @@ repeated presses walk the selection down) · `U` unselect all · `P` pin (floats
 alone, and never rebase a chain through it; `f` skips it too) ·
 🤖 an otter workflow is working on the change right now (it locks its whole
 chain; the detail pane names the workflow, read from `~/.cache/otter/locks`) ·
+`K` stops that run when it is gogootter or a babysitter (asks first, naming the run's
+trigger: `otter run stop`, then it drops the workflow's lock file as the run would on
+its way out — a stopped run never gets there, and its locks would hold the chain for up
+to 4 h; a lock whose run already died is offered for release alone, and when otter
+cannot tell whether a run is on it, the locks stay; arch-watch's
+review blocks are no run and stay) ·
 `Ctrl+G` automation gates (which commit marks each otter workflow waits for before it
 fixes a commit, e.g. gogootter and the babysitters wait for arch-watch; see below) ·
 `z` snooze (hide until next update, 💤) · `Z` reveal snoozed. A snoozed or pinned

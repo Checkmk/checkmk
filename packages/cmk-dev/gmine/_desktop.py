@@ -433,30 +433,11 @@ class Babysat:
 
     @classmethod
     async def _read(cls) -> set[str]:
-        if FAKE:
+        if FAKE or (status := await otter("status")) is None:
             return set()
-        try:
-            otter = await asyncio.create_subprocess_exec(
-                "otter",
-                "status",
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
-            )
-        except OSError:
-            return set()
-        try:
-            async with asyncio.timeout(5):
-                stdout, _ = await otter.communicate()
-        except TimeoutError:
-            return set()
-        finally:
-            if otter.returncode is None:
-                otter.kill()
-                await otter.wait()
         return {
             cls.branch(match.group("branch"))
-            for line in stdout.decode(errors="replace").splitlines()
+            for line in status[1].splitlines()
             if (match := cls.ROW.match(line.strip())) and match.group("state").lower() == "running"
         }
 
@@ -467,6 +448,61 @@ class Babysat:
 
 
 BABYSAT = Babysat()
+
+
+async def otter(*argv: str, seconds: float = 5) -> tuple[int, str] | None:
+    """Run `otter <argv>`: (exit code, stdout and stderr), or None when otter is not
+    installed or does not answer within @seconds."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "otter",
+            *argv,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+        )
+    except OSError:
+        return None
+    try:
+        async with asyncio.timeout(seconds):
+            stdout, _ = await proc.communicate()
+    except TimeoutError:
+        return None
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+    return proc.returncode or 0, stdout.decode(errors="replace")
+
+
+RUN_ROW = re.compile(
+    r"^(?P<id>[0-9a-f-]{36})\s+\S+ \S+\s+(?P<status>\w+)\s+(?P<workflow>\S+)\s*(?P<trigger>\S*)"
+)
+
+
+async def running_runs(workflow: str) -> list[tuple[str, str]] | None:
+    """[(run id, trigger)] of @workflow's runs that are running right now, from
+    `otter run list`; None when otter can't tell."""
+    if FAKE:
+        return []
+    listed = await otter("run", "list", "--workflow", workflow)
+    if listed is None or listed[0] != 0:
+        return None
+    return [
+        (match["id"], match["trigger"])
+        for line in listed[1].splitlines()
+        if (match := RUN_ROW.match(line.strip()))
+        and match["status"] == "running"
+        and match["workflow"] == workflow
+    ]
+
+
+async def stop_run(run_id: str) -> str | None:
+    """`otter run stop`: None once the run's processes are gone, else why not."""
+    stopped = await otter("run", "stop", run_id, seconds=30)
+    if stopped is None:
+        return "otter is not installed or did not answer"
+    return None if stopped[0] == 0 else stopped[1].strip() or f"exit code {stopped[0]}"
 
 
 def desktop_notify(

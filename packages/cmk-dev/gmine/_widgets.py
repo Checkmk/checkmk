@@ -331,6 +331,8 @@ class ChangeTable(InGmine, DataTable):
             scell = Text(" merged ", style=f"black on {CHIP_POS[alt]}")
         elif conflict:
             scell = Text(" conflict ", style=f"bold white on {CHIP_NEG[alt]}")
+        elif ex.get("werk_outdated"):  # the werk names an already released version
+            scell = Text(" werk ", style=f"bold white on {CHIP_NEG[alt]}")
         elif gstate == "pending":  # triggered via comment, cascade not started yet
             scell = Text(" submitted ", style=f"bold black on {CHIP_WIP[alt]}")
         elif gstate == "run":  # cascade actually running, in flight

@@ -13,6 +13,7 @@ import dataclasses
 import json
 import math
 import os
+import re
 import time
 import urllib.parse
 from datetime import date
@@ -30,6 +31,7 @@ from cwz.memo import TtlMemo
 from ._absences import absence_keys, parse_absences
 from ._config import (
     ABSENCE_SECRET,
+    BRANCH_VERSION_TTL,
     CFG,
     COMPASS_CACHE,
     COMPASS_TTL,
@@ -119,6 +121,7 @@ class Net:
             self._absences, lambda: VACATION_TTL, key=date.today
         )
         self.absence_feed: TtlMemo[str] = TtlMemo(self._absence_feed, math.inf)
+        self.branch_versions: dict[str, TtlMemo[str | None]] = {}  # see branch_version
         self._gerrit: GerritClient | None = None
         self._jira: JiraClient | None = None
         self._http: aiohttp.ClientSession | None = None
@@ -273,6 +276,32 @@ class Net:
             if any(r.get("action") == "BLOCK" for r in rules.values()):
                 out.add(ref[len("refs/heads/") :])
         return out
+
+    async def branch_version(self, branch: str) -> str | None:
+        """`VERSION` from `defines.make` at the head of @branch — the version a werk on
+        that branch has to name (see probe_werks). One request per branch, kept for
+        BRANCH_VERSION_TTL: it only moves when a release is cut. None when it can't be
+        read (no such file, offline)."""
+        if FAKE:
+            return None
+        memo = self.branch_versions.get(branch)
+        if memo is None:
+            memo = self.branch_versions[branch] = TtlMemo(
+                lambda: self._branch_version(branch),
+                lambda: BRANCH_VERSION_TTL,
+                on_hit=_hit_logger(f"branches/{branch}/files/defines.make"),
+            )
+        try:
+            return await memo.get()
+        except Exception:
+            return None
+
+    async def _branch_version(self, branch: str) -> str | None:
+        text = await (await gerrit()).repo_file_content(
+            "defines.make", remote().project, branch, cached=False
+        )
+        found = re.search(r"^VERSION\s*:=\s*(\S+)", text, re.MULTILINE)
+        return found.group(1) if found else None
 
     def compass_registry(self) -> list:
         """The compass component list as last loaded (memo, else the file cache even when

@@ -6,6 +6,7 @@ Each interaction test owns its own event loop via asyncio.run (no async plugin n
 """
 
 import asyncio
+import base64
 import urllib.parse
 import inspect
 import json
@@ -11115,3 +11116,163 @@ def test_a_crash_group_trailer_marks_the_subject_with_an_explosion():
     assert t._row(ch, {})[-1].plain == "💥 fix the crash"
     ch["commitMessage"] = "fix the crash\n\nno trailer, just the word crash-group\n"
     assert t._row(ch, {})[-1].plain == "fix the crash"
+
+
+def _b64(text: str) -> str:
+    return base64.b64encode(text.encode()).decode()
+
+
+_WERK = "[//]: # (werk v2)\n# HP MSA: x\n\nkey | value\n--- | ---\nversion    | 2.4.0p38\n"
+
+
+def test_werk_id_is_the_bare_id_the_subject_starts_with():
+    assert gm.werk_id({"subject": "22772 FIX HP MSA: component with empty location"}) == "22772"
+    assert gm.werk_id({"subject": "test(hp_msa): xfail for crash group 4648"}) is None
+    assert gm.werk_id({"subject": "fix 22772 later in the subject"}) is None
+
+
+def test_werk_file_version_reads_the_version_row():
+    assert gm.werk_file_version(_WERK) == "2.4.0p38"
+    assert gm.werk_file_version("# no table") is None
+
+
+def test_version_key_orders_betas_before_the_release_before_its_patches():
+    keys = [gm.version_key(v) for v in ("2.5.0b9", "2.5.0", "2.5.0p1", "2.5.0p17", "2.6.0b1")]
+    assert keys == sorted(keys)
+    assert gm.version_key("2.5.0-2026.01.13") is None
+
+
+def test_werk_outdated_only_when_both_versions_parse_and_the_werk_is_older():
+    assert gm.werk_outdated("2.4.0p38", "2.4.0p39")
+    assert not gm.werk_outdated("2.4.0p39", "2.4.0p39")
+    assert not gm.werk_outdated("2.5.0p18", "2.5.0p17")
+    assert not gm.werk_outdated("2.4.0p38", None)
+    assert not gm.werk_outdated("", "2.4.0p39")
+
+
+def test_probe_werk_reads_the_werk_file_at_the_current_patchset(monkeypatch):
+    paths = []
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda path: paths.append(path) or _b64(_WERK)))
+    change = {
+        "number": 7,
+        "project": "check_mk",
+        "subject": "22772 FIX HP MSA: component with empty location",
+        "currentPatchSet": {"revision": "abc123"},
+    }
+    assert asyncio.run(gm.probe_werk(change)) == (7, "2.4.0p38")
+    assert paths == ["projects/check_mk/commits/abc123/files/.werks%2F22772.md/content"]
+
+
+def test_probe_werk_without_werk_file_or_id_says_none(monkeypatch):
+    def missing(path):
+        raise gm.aiohttp.ClientResponseError(None, (), status=404)
+
+    _fake_gerrit(monkeypatch, get=_as_coro(missing))
+    change = {
+        "number": 7,
+        "project": "p",
+        "subject": "22772 FIX x",
+        "currentPatchSet": {"revision": "r"},
+    }
+    assert asyncio.run(gm.probe_werk(change)) == (7, "")
+    assert asyncio.run(gm.probe_werk({"number": 8, "subject": "no werk"})) == (8, "")
+
+
+def test_branch_version_is_read_once_per_ttl(monkeypatch):
+    calls = []
+    monkeypatch.setattr(gm, "FAKE", False)
+    monkeypatch.setattr(
+        gm, "remote", lambda: gm.GerritRemote(user="u", host="h", port=1, project="p")
+    )
+    defines = "EDITION := x\nVERSION            := 2.4.0p39\nOMD_VERSION := y\n"
+    _fake_gerrit(monkeypatch, get=_as_coro(lambda path: calls.append(path) or _b64(defines)))
+    gm.NET.branch_versions.clear()
+    assert asyncio.run(gm.NET.branch_version("2.4.0")) == "2.4.0p39"
+    assert asyncio.run(gm.NET.branch_version("2.4.0")) == "2.4.0p39"
+    assert calls == ["projects/p/branches/2.4.0/files/defines.make/content"]
+
+
+def _status_cells(extras: dict) -> list[str]:
+    t = gm.ChangeTable("q")
+    ch = {"number": 7, "subject": "22772 FIX x", "branch": "2.4.0", "project": "check_mk"}
+    t.changes = [ch]
+    return [getattr(c, "plain", c) for c in t._row(ch, {7: extras})]
+
+
+def test_an_outdated_werk_shows_the_red_werk_chip():
+    assert " werk " in _status_cells({"werk_outdated": ("2.4.0p38", "2.4.0p39")})
+    assert " werk " not in _status_cells({"werk_outdated": None})
+
+
+def test_a_conflict_wins_over_the_werk_chip():
+    cells = _status_cells({"conflict": True, "werk_outdated": ("2.4.0p38", "2.4.0p39")})
+    assert " conflict " in cells and " werk " not in cells
+
+
+def test_a_reload_keeps_the_werk_verdict_until_reprobed():
+    unres = {7: {"unres": 0}}
+    gm.carry_probe_state({7: {"werk_outdated": ("2.4.0p38", "2.4.0p39")}}, unres)
+    assert unres[7]["werk_outdated"] == ("2.4.0p38", "2.4.0p39")
+
+
+def test_probe_werks_marks_outdated_werks_and_memoizes_per_revision(monkeypatch):
+    async def body(app, pilot):
+        probed = []
+        monkeypatch.setattr(gm, "FAKE", False)
+        monkeypatch.setattr(
+            gm,
+            "probe_werk",
+            _as_coro(lambda ch: (probed.append(ch["number"]), (ch["number"], "2.4.0p38"))[1]),
+        )
+        monkeypatch.setattr(gm.NET, "branch_version", _as_coro(lambda branch: "2.4.0p39"))
+        app._werk_probe.clear()
+        app._unres["mine"] = {7: {}, 8: {}}
+        changes = [
+            {
+                "number": 7,
+                "subject": "22772 FIX x",
+                "branch": "2.4.0",
+                "currentPatchSet": {"revision": "r7"},
+            },
+            {
+                "number": 8,
+                "subject": "test(x): xfail",
+                "branch": "2.4.0",
+                "currentPatchSet": {"revision": "r8"},
+            },
+        ]
+        app.probe_werks("mine", changes)
+        await app.workers.wait_for_complete()
+        assert probed == [7]  # only the change whose subject names a werk
+        assert app._unres["mine"][7]["werk_outdated"] == ("2.4.0p38", "2.4.0p39")
+        assert "werk_outdated" not in app._unres["mine"][8]
+        app.probe_werks("mine", changes)
+        await app.workers.wait_for_complete()
+        assert probed == [7]  # same revision: served from the memo
+
+    run(body)
+
+
+def test_a_targeted_refresh_reprobes_the_werk_of_a_new_patchset(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        monkeypatch.setattr(gm, "FAKE", False)
+        monkeypatch.setattr(gm, "probe_werk", _as_coro(lambda ch: (ch["number"], "2.4.0p39")))
+        monkeypatch.setattr(gm.NET, "branch_version", _as_coro(lambda branch: "2.4.0p39"))
+        ch = {
+            "number": 7,
+            "subject": "22772 FIX x",
+            "branch": "2.4.0",
+            "status": "NEW",
+            "currentPatchSet": {"number": 1, "revision": "r1"},
+        }
+        app._model["mine"] = [ch]
+        app._unres["mine"] = {7: {"werk_outdated": ("2.4.0p38", "2.4.0p39")}}
+        app._apply("mine", [ch], app._unres["mine"])
+        app._werk_probe[7] = ("r1", "2.4.0p38")
+        bumped = {**ch, "currentPatchSet": {"number": 2, "revision": "r2"}}
+        app._patch_changes([bumped], {7: {}})
+        await app.workers.wait_for_complete()
+        assert app._unres["mine"][7]["werk_outdated"] is None
+
+    run(body)

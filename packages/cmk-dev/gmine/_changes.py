@@ -948,6 +948,7 @@ def carry_probe_state(old_ex: dict, unres: dict, conflict: bool = True) -> None:
         prev = old_ex.get(n, {})
         if conflict:
             ex["conflict"] = prev.get("conflict", False)
+        ex["werk_outdated"] = prev.get("werk_outdated")
         open_threads = bool(ex.get("unres"))
         ex["reply"] = open_threads and prev.get("reply", False)
         ex["unres_mine"] = prev.get("unres_mine", 0) if open_threads else 0
@@ -992,6 +993,60 @@ async def probe_conflict(n: int) -> tuple[int, bool | None]:
         return n, not await (await gerrit()).mergeable(n)
     except Exception:
         return n, None
+
+
+_WERK_SUBJECT = re.compile(r"(\d{5})\b")  # a werk commit starts with its bare werk id
+_WERK_VERSION = re.compile(r"^version\s*\|\s*(\S+)", re.MULTILINE)
+_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:([bp])(\d+))?$")
+
+
+def werk_id(change: dict) -> str | None:
+    """The werk id a change's subject starts with (`22809 FIX …`), else None — the
+    convention that ties a commit to its `.werks/<id>.md`."""
+    found = _WERK_SUBJECT.match(change.get("subject") or "")
+    return found.group(1) if found else None
+
+
+def werk_file_version(text: str) -> str | None:
+    """The `version` a werk file names (its `version | 2.4.0p39` table row)."""
+    found = _WERK_VERSION.search(text)
+    return found.group(1) if found else None
+
+
+def version_key(version: str) -> tuple[int, int, int, int, int] | None:
+    """A sortable key for a Checkmk version: betas before the release, the release
+    before its patch releases. None for anything else (daily builds, typos)."""
+    found = _VERSION.match(version)
+    if not found:
+        return None
+    major, minor, sub, kind, num = found.groups()
+    rank = {"b": 0, None: 1, "p": 2}[kind]
+    return int(major), int(minor), int(sub), rank, int(num or 0)
+
+
+def werk_outdated(werk_version: str | None, branch_version: str | None) -> bool:
+    """A werk names a version older than its branch is at now — it was released
+    meanwhile, so the werk has to move to the branch's current version."""
+    werk, branch = version_key(werk_version or ""), version_key(branch_version or "")
+    return werk is not None and branch is not None and werk < branch
+
+
+async def probe_werk(change: dict) -> tuple[int, str | None]:
+    """(n, the version its werk file names at the current patchset) — "" when the
+    change carries no such werk file, None when the probe failed (ask again later)."""
+    n, wid = change["number"], werk_id(change)
+    rev = (change.get("currentPatchSet") or {}).get("revision", "")
+    if not wid or not rev:
+        return n, ""
+    try:
+        text = await (await gerrit()).commit_file_content(
+            f".werks/{wid}.md", change.get("project") or remote().project, rev
+        )
+    except FileNotFoundError:
+        return n, ""
+    except Exception:
+        return n, None
+    return n, werk_file_version(text) or ""
 
 
 def gerrit_url(num: int) -> str:

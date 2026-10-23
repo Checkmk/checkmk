@@ -501,6 +501,14 @@ with "#N is on an old patchset of #M — rebase the chain first (R)", a gated su
 included. Read from the ssh query's `dependsOn[].isCurrentPatchSet`, so it costs no
 request.
 
+A werk change whose werk names a version its branch has **already released** shows
+**` werk `** (red): the werk's `version` (`.werks/<id>.md` at the current patchset) is
+lower than `VERSION` in the branch head's `defines.make` — e.g. a 2.4.0 backport still
+saying 2.4.0p38 after p38 shipped and the branch moved to p39. Bump the werk to the
+branch's version. Only ` conflict ` and the closed states win over it; the detail pane
+says which version the branch is at. Werk changes are those whose subject starts with
+the bare werk id (`22772 FIX …`); see **Request budget** for what the check costs.
+
 The **State** column tracks the gated submit through its whole life:
 
 - **` gated `** (cyan) — ready, not yet triggered.
@@ -1153,6 +1161,11 @@ what used to dominate, so they're all memoized:
   (including every "load more" page) cost the two list queries and nothing per change.
   Gerrit can't answer this one in bulk — `o=MERGEABLE` on the list endpoint is rejected
   with HTTP 400 here, which is also why the web UI's single-call dashboard shows no ⚡.
+- *werk version* (the red ` werk `) — one request per open werk change, for its
+  werk file at the current patchset, memoized by revision for good (a patchset's file
+  never changes): asked again only after a new patchset. Changes whose subject doesn't
+  start with a werk id, and merged/abandoned ones, are never asked. The branch side is
+  one request per branch for its `defines.make`, kept 1 h.
 - *awaiting my reply* — keyed on the change's `lastUpdated`; an untouched change
   replays the cached verdict instead of re-fetching its comments.
 - *has:draft* (the ✎ column) — one global query shared by all views, cached

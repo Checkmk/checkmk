@@ -341,17 +341,21 @@ class GerritClient:
 
         return results
 
-    async def repo_file_content(self, file_path: str, project: str, branch: str) -> str:
+    async def repo_file_content(
+        self, file_path: str, project: str, branch: str, *, cached: bool = True
+    ) -> str:
         """Get the content of a file from Gerrit.
 
         Args:
             file_path: Path to the file in the repository
             branch: Branch name
+            cached: Answer from this client's memory if it read the file before. A
+                long-lived client that needs the branch head as it is now passes False.
 
         Returns:
             File content as string
         """
-        if (file_path, project, branch) not in self._cached_file_contents:
+        if not cached or (file_path, project, branch) not in self._cached_file_contents:
             self._cached_file_contents[file_path, project, branch] = await self._file_content(
                 f"a/projects/{quote(project, safe='')}/branches/{quote(branch, safe='')}",
                 file_path,

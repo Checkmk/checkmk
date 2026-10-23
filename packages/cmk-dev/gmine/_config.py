@@ -35,6 +35,7 @@ DRAFTS_TTL = TTL_DEFAULTS[
     "drafts_ttl"
 ]  # "which changes hold my drafts" — invalidated on any draft edit
 LOCKED_TTL = 600.0  # branch submit-freezes: changed by admins, on the order of weeks
+BRANCH_VERSION_TTL = 3600.0  # a branch's defines.make VERSION: moves once per release
 CONFLICT_TTL = TTL_DEFAULTS["conflict_ttl"]  # mergeable re-probe cadence for an unchanged patchset
 SSH_TIMEOUT_DEFAULT = 15.0  # the longest one ssh query may hold up a reload
 

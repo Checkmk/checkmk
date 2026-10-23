@@ -78,6 +78,7 @@ from ._changes import (
     picks_of,
     probe_conflict,
     probe_reply,
+    probe_werk,
     rebase_chain_order,
     revisions,
     revotes_due,
@@ -87,6 +88,8 @@ from ._changes import (
     tally,
     thread_unresolved,
     votes_text,
+    werk_id,
+    werk_outdated,
 )
 from ._config import (
     ARCH_WATCH_BRANCH,
@@ -506,6 +509,7 @@ class GmineApp(App):
         self._conflict_probe: dict[
             int, tuple[str, float, bool]
         ] = {}  # num -> (revision, ts, conflict)
+        self._werk_probe: dict[int, tuple[str, str]] = {}  # num -> (revision, werk version)
         self._limit: dict[str, int] = dict(PAGED)  # current fetch limit per paged view
         self._search_query = ""  # Search tab query (ctrl+f)
         self._merged_branch = MERGE_BRANCHES[0]  # Merged tab edition branch (b toggles)
@@ -1160,6 +1164,7 @@ class GmineApp(App):
                     self._stale_rows -= confirmed
                     self._restore_rows(sorted(confirmed))
                 self.probe_conflicts(vid, list(unres), revisions(changes))
+                self.probe_werks(vid, changes)
                 waiting = [n for n, ex in unres.items() if ex.get("unres")]
                 self.probe_replies(vid, waiting, stamps(changes))
         prev_locked = self._locked_branches
@@ -1390,6 +1395,58 @@ class GmineApp(App):
                 res[n] = conflict
                 self._conflict_probe[n] = (str(revs.get(n, "")), now, conflict)
         self._apply_conflicts(vid, res)
+
+    @work
+    async def probe_werks(self, vid: str, changes: list[dict]) -> None:
+        """Mark open werk changes whose werk names an already released version.
+
+        A werk has to name the version its branch's `defines.make` is at; once that
+        version ships, every open werk still naming it needs a bump (` werk `, red). Only
+        changes whose subject starts with a werk id are read, once per patchset — a
+        revision's file never changes, so the memo needs no TTL. The branch versions cost
+        one request per branch per BRANCH_VERSION_TTL (see NET.branch_version)."""
+        if FAKE or not changes:
+            return
+        todo: list[dict] = []
+        found: dict[int, str] = {}
+        for ch in changes:
+            n = ch["number"]
+            if ch.get("status") in ("MERGED", "ABANDONED") or not werk_id(ch):
+                continue
+            rev = (ch.get("currentPatchSet") or {}).get("revision", "")
+            hit = self._werk_probe.get(n)
+            if hit and rev and hit[0] == rev:
+                found[n] = hit[1]
+            else:
+                todo.append(ch)
+        netlog("probe", f"werks {vid}", note=f"{len(todo)} probed · {len(found)} memo")
+        revs = revisions(todo)
+        for n, version in await gather_bounded(probe_werk, todo):
+            if version is not None:
+                found[n] = version
+                self._werk_probe[n] = (revs.get(n, ""), version)
+        branch_of = {ch["number"]: ch.get("branch", "") for ch in changes}
+        res: dict[int, tuple[str, str] | None] = {}
+        for n, version in found.items():
+            branch = await NET.branch_version(branch_of[n]) if version else None
+            res[n] = (version, branch) if branch and werk_outdated(version, branch) else None
+        self._apply_werks(vid, res)
+
+    def _apply_werks(self, vid: str, res: dict[int, tuple[str, str] | None]) -> None:
+        tables = self.query(f"#tbl-{vid}")
+        tbl = tables.first(ChangeTable) if tables else None
+        ex_map = self._unres.get(vid, {})
+        for n, outdated in res.items():
+            ex = ex_map.get(n)
+            if ex is None or ex.get("werk_outdated") == outdated:
+                continue
+            ex["werk_outdated"] = outdated
+            if tbl is not None:
+                ch = next((c for c in tbl.changes if c["number"] == n), None)
+                if ch:
+                    tbl.update_change(ch, ex)
+        if res:
+            self._render_detail()
 
     def _apply_conflicts(self, vid: str, res: dict) -> None:
         tables = self.query(f"#tbl-{vid}")
@@ -1626,6 +1683,7 @@ class GmineApp(App):
         # each 💭 (an unresolved thread I had the last word in) back into a 💬 "new for
         # me", and it stayed wrong until the next full reload. Mergeability is excluded:
         # this path probes it fresh, so carrying would undo the new verdict.
+        # The werk verdict is carried, then re-probed per patched view below.
         carry_probe_state(self._extras_for([c["number"] for c in changes]), extras, conflict=False)
         landed = {c["number"] for c in changes if c.get("status") in ("MERGED", "ABANDONED")}
         self._auto_snooze_refreshed(changes)
@@ -1638,17 +1696,19 @@ class GmineApp(App):
             shown = {c["number"] for c in tbl._apply_triage(list(changes))}
             drop |= {c["number"] for c in changes} - shown
             gone = [n for n in drop if any(c["number"] == n for c in tbl.changes)]
-            hit = False
+            patched = []
             for ch in changes:
                 if ch["number"] in gone:  # about to leave — don't paint it first
                     continue
                 ex = extras.get(ch["number"], {})
                 if tbl.update_change(ch, ex):
                     self._unres.setdefault(vid, {})[ch["number"]] = ex
-                    hit = True
+                    patched.append(ch)
+            if patched:  # a new patchset may have bumped the werk: misses the memo
+                self.probe_werks(vid, patched)
             if gone:
                 self._drop_rows(vid, gone)  # re-applies the view (incl. its tab label)
-            elif hit:  # attention may have flipped -> recount the (!x/y) label.
+            elif patched:  # attention may have flipped -> recount the (!x/y) label.
                 # use the full model (incl. snoozed), not tbl.changes (visible only), or
                 # the 💤 count drops to 0 here and the indicator briefly vanishes
                 self._tab_label(vid, self._model.get(vid, tbl.changes), self._unres.get(vid, {}))
@@ -2172,6 +2232,12 @@ class GmineApp(App):
         if branch_locked(ch, self._locked_branches):  # frozen branch -> can't submit
             body.append(
                 f"🔒 branch '{ch['branch']}' is locked — submit frozen\n", style="bold white on red"
+            )
+        if outdated := self._unres.get(vid, {}).get(ch["number"], {}).get("werk_outdated"):
+            body.append(
+                f"werk version {outdated[0]} is already released — "
+                f"'{ch.get('branch', '')}' is at {outdated[1]}\n",
+                style="bold white on red",
             )
         body.append(
             f"#{ch['number']}  {ch.get('project', '')} [{ch.get('branch', '')}]\n", style="dim"
@@ -2826,6 +2892,7 @@ class GmineApp(App):
                 tbl.loading = False
             if vid == "search":  # open changes: probe conflicts/reply async
                 self.probe_conflicts(vid, list(unres), revisions(changes))
+                self.probe_werks(vid, changes)
                 self.probe_replies(
                     vid, [n for n, ex in unres.items() if ex.get("unres")], stamps(changes)
                 )
@@ -2865,6 +2932,7 @@ class GmineApp(App):
         self._apply(vid, changes, unres)
         if vid == "search":
             self.probe_conflicts(vid, list(unres), revisions(changes))
+            self.probe_werks(vid, changes)
             self.probe_replies(
                 vid, [n for n, ex in unres.items() if ex.get("unres")], stamps(changes)
             )

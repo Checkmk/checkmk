@@ -18,6 +18,7 @@ LABEL maintainer="feedback@checkmk.com"
 EXPOSE 5000 6557
 
 # When all processes of the site are running everything should be fine
+# hadolint ignore=DL3025
 HEALTHCHECK --interval=1m --timeout=5s \
     CMD omd status || exit 1
 
@@ -26,6 +27,7 @@ ENV CMK_SITE_ID="cmk"
 # Set this to "on" to enable livestatus via network
 ENV CMK_LIVESTATUS_TCP=""
 # A random password will be generated in case you don't set this
+# hadolint ignore=DL3064
 ENV CMK_PASSWORD=""
 
 # Specify the FQDN of your relay mail server to sent mails to

@@ -67,10 +67,12 @@ Options (the tool has no help texts):
   `packages/cmk-notification-plugins/notifications/*.py` without the `.py`) to
   `share/check_mk/notifications/`; `agents/plugins/` and the agent updater to
   `share/check_mk/agents/plugins/`. See `SPECIAL_PATHS` in `cwz/cmk_infect.py`.
-- `--mkp`: the same path below the site's `local/`, with site-packages as `lib/python3`. Only
-  where that directory already exists in `local/` or is one of the parts the mkp tool knows
-  (`cmk/plugins`, `cmk_addons/plugins`, GUI plugins, checks, notifications, agents, ...;
-  `MKP_PARTS`).
+- `--mkp`: the same path below the site's `local/`, with site-packages as `lib/python3`.
+  Python goes anywhere below `local/lib/python3`: the site puts it first on `sys.path` and
+  `cmk` is a namespace package, so a package copied there whole (which `--mkp` does) hides
+  the installed one - e.g. `cmk/bi`. Other files only where the directory already exists in
+  `local/` or is one of the parts the mkp tool knows (checks, notifications, agents, web,
+  ...; `MKP_PARTS`).
 
 ## What gets skipped
 

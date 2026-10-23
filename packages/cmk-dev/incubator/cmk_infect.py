@@ -58,13 +58,13 @@ SPECIAL_PATHS: Mapping[str, str] = {
 }
 STEM_ONLY = {"cmk/base/legacy_checks", "packages/cmk-notification-plugins/notifications"}
 PACKAGE_DIRS = {"packages", "non-free/packages"}
-# mkp-tool parts (cmk.mkp_tool.PathConfig) source files can land in, relative to the
-# site's local/; 'lib' is left out: a module there only counts in a namespace package
+# Where --mkp may put a file, relative to the site's local/ (besides a directory local/
+# already has): Python goes anywhere below lib/python3 - the site's sitecustomize puts it
+# first on sys.path and `cmk` is a namespace package, so a package copied there whole (see
+# package_companions) hides the installed one; other files only into the mkp tool's parts
+# (cmk.mkp_tool.PathConfig).
+MKP_PYTHON = "lib/python3"
 MKP_PARTS = (
-    "lib/python3/cmk/base/plugins/agent_based",
-    "lib/python3/cmk/gui/plugins",
-    "lib/python3/cmk/plugins",
-    "lib/python3/cmk_addons/plugins",
     "share/check_mk/agents",
     "share/check_mk/alert_handlers",
     "share/check_mk/checkman",
@@ -332,7 +332,10 @@ def target_reason(target: None | Path, layout: Layout) -> str:
         if readable_dir(target.parent)
         or (
             layout.mkp
-            and any(target.is_relative_to(layout.deploy_root / "local" / p) for p in MKP_PARTS)
+            and any(
+                target.is_relative_to(layout.deploy_root / "local" / p)
+                for p in (MKP_PYTHON, *MKP_PARTS)
+            )
         )
         else "neither in the site's local/ nor in an mkp part"
         if layout.mkp

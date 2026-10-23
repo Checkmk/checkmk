@@ -92,7 +92,7 @@ def test_news_are_notified_marked_and_dismissed(
 ) -> None:
     """The first look is the baseline; later news are notified once, stay on the row until
     it is selected, and the other columns always say what the change is"""
-    notified: list[tuple[str, str]] = []
+    notified: list[tuple[str, str, str]] = []
     monkeypatch.setattr(devboard, "show_notification", lambda *args: notified.append(args))
 
     async def scenario() -> list[dict[str, str]]:
@@ -138,6 +138,7 @@ def test_news_are_notified_marked_and_dismissed(
         (
             "Gerrit 161212: 2 new comments, CI failed, needs you",
             "cmk-up: a [bracket] in the subject",
+            "https://review.example.com/c/cmk-werk-zeug/+/161212",
         )
     ]
 

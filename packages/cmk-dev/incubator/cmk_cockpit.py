@@ -158,11 +158,23 @@ def log() -> logging.Logger:
     return logging.getLogger("trickkiste.devboard")
 
 
-def show_notification(summary: str, message: str) -> None:
-    """A desktop notification (notify-send, if installed), fire and forget"""
+def show_notification(summary: str, message: str, url: str) -> None:
+    """A desktop notification (notify-send, if installed) showing @url, a click on it opens
+    @url; fire and forget"""
     if shutil.which("notify-send"):
         subprocess.Popen(  # noqa: S603 - fixed program, our own text
-            ["notify-send", "--app-name=cmk-devboard", summary, message],  # noqa: S607
+            [  # noqa: S607
+                "sh",
+                "-c",
+                # --wait prints the action clicked; GNOME has no hyperlinks in the body
+                '[ "$(notify-send "$@")" = default ] && xdg-open "$0"',
+                url,
+                "--app-name=cmk-devboard",
+                "--action=default=open",
+                "--wait",
+                summary,
+                f"{message}\n{url}",
+            ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -1588,7 +1600,7 @@ class DevBoard(TuiBaseApp):
         if self.gerrit_me is None:
             self.gerrit_me = (await gerrit_session.current_account()).account_id
         first_look = not self.reviews_seen
-        news: dict[str, tuple[list[str], str]] = {}  # what happened, the change's subject
+        news: dict[str, tuple[list[str], str, str]] = {}  # what happened, subject, URL
         rows: dict[str, dict[str, Cell]] = {}
         now = datetime.now(UTC)
         async for change in gerrit_session.fetch_changes(REVIEW_QUERY):
@@ -1601,9 +1613,10 @@ class DevBoard(TuiBaseApp):
                 owner = await gerrit_session.get_account(change.owner)
                 reviewers = await gerrit_session.change_reviewers(change)
                 key = str(change.number)
+                url = f"{gerrit_session.url}/c/{change.project}/+/{change.number}"
                 state = change_state(change, self.gerrit_me)
                 if not first_look and (happened := change_news(self.review_states.get(key), state)):
-                    news[key] = happened, change.subject
+                    news[key] = happened, change.subject, url
                     self.review_news[key] = [*self.review_news.get(key, []), *happened]
                 self.review_states[key] = state
                 rows[key] = change_row(
@@ -1611,15 +1624,15 @@ class DevBoard(TuiBaseApp):
                     state,
                     self.review_news.get(key, []),
                     (owner.name, ", ".join(r.name for r in reviewers)),
-                    f"{gerrit_session.url}/c/{change.project}/+/{change.number}",
+                    url,
                     now,
                 )
             except ClientResponseError as exc:
                 log().error("%s", exc)
         self.reviews_seen = True  # only after a complete look: a failed one sets no baseline
 
-        for key, (happened, subject) in news.items():
-            show_notification(f"Gerrit {key}: {', '.join(happened)}", subject)
+        for key, (happened, subject, url) in news.items():
+            show_notification(f"Gerrit {key}: {', '.join(happened)}", subject, url)
         self.review_rows = rows
         self.changes_table.border_title = self.changes_title(len(rows))
         self.changes_table.set_rows(rows)

@@ -870,17 +870,9 @@ async def _fn_fetch(cli_args: Args) -> None:
                     # as soon as we find a too old build, we can abort looking for more
                     break
 
-                # Jenkins' Run states: building -> post-production -> completed. `building`
-                # turns false at post-production (artifacts, test reports, notifiers still
-                # running), `inProgress` only once the build is completed - so a building
-                # build is always in progress, but not the other way round
-                assert build_info.inProgress is not False or not raw_build_info["building"], (
-                    f"building, but not in progress: {job_full_name}:{build_nr}"
-                )
-
-                if build_info.inProgress or (
-                    build_info.inProgress is None and raw_build_info["building"]
-                ):
+                # neither flag implies the other: `building` turns false at post-production,
+                # a pipeline's `inProgress` is false while it starts up (`completed` still null)
+                if build_info.inProgress or raw_build_info["building"]:
                     # we're only interested in completed builds
                     continue
 

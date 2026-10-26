@@ -33,7 +33,11 @@ def migrate(value: object) -> Mapping[str, object]:
     if isinstance(value, dict) and "counters" in value:
         return value
     if isinstance(value, list):
-        return {"counters": [_migrate_counter(v) for v in value]}
+        # Older releases stored counters without a section, which bake to nothing
+        # and which the form rejects now.
+        return {
+            "counters": [c for v in value if (c := _migrate_counter(v))["section"] != ("name", "")]
+        }
     raise ValueError(f"Unexpected value: {value!r}")
 
 

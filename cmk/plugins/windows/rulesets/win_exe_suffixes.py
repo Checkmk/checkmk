@@ -27,7 +27,8 @@ def migrate(value: object) -> Mapping[str, object]:
         case None:
             return {"mode": ("all_files", None)}
         case list() as suffixes:
-            return {"mode": ("only", suffixes)}
+            # Older releases stored empty suffixes, which the form rejects now.
+            return {"mode": ("only", [s for s in suffixes if s])}
         case _:
             raise ValueError(f"Unexpected value: {value!r}")
 

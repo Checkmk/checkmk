@@ -16,6 +16,7 @@ _MIGRATED = {"counters": [{"section": ("name", "processor"), "counter": "238"}]}
         pytest.param([], {"counters": []}, id="empty_list"),
         pytest.param([("processor", "238")], _MIGRATED, id="list_of_tuples"),
         pytest.param([["processor", "238"]], _MIGRATED, id="list_of_lists"),
+        pytest.param([("", "238"), ("processor", "238")], _MIGRATED, id="empty_section_dropped"),
         pytest.param(_MIGRATED, _MIGRATED, id="already_migrated"),
     ],
 )

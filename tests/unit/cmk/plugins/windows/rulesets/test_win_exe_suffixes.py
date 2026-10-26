@@ -14,6 +14,7 @@ from cmk.plugins.windows.rulesets.win_exe_suffixes import migrate
         pytest.param(None, {"mode": ("all_files", None)}, id="execute_all"),
         pytest.param(["exe", "ps1"], {"mode": ("only", ["exe", "ps1"])}, id="list"),
         pytest.param([], {"mode": ("only", [])}, id="execute_nothing"),
+        pytest.param(["", "exe"], {"mode": ("only", ["exe"])}, id="empty_suffix_dropped"),
         pytest.param(
             {"mode": ("only", ["exe"])}, {"mode": ("only", ["exe"])}, id="already_migrated"
         ),

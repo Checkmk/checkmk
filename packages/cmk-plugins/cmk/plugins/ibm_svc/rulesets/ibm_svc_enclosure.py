@@ -20,10 +20,8 @@ from cmk.rulesets.v1.form_specs import (
 from cmk.rulesets.v1.rule_specs import CheckParameters, HostAndItemCondition, Topic
 
 
-def _migrate(value: object) -> dict[str, object]:
-    if not isinstance(value, dict):
-        return {}
-    result = dict(value)
+def migrate(value: object) -> dict[str, object]:
+    result = dict(value) if isinstance(value, dict) else {}
     canisters = result.get("levels_lower_online_canisters")
     # Legacy "All must be online" was stored as ``False``.
     if canisters is False:
@@ -34,12 +32,14 @@ def _migrate(value: object) -> dict[str, object]:
             "levels",
             migrate_to_integer_simple_levels(canisters),
         )
+    # Older releases stored nothing for the check's default, the form requires a value.
+    result.setdefault("levels_lower_online_canisters", ("all_online", None))
     return result
 
 
 def _parameter_form_ibm_svc_enclosure() -> Dictionary:
     return Dictionary(
-        migrate=_migrate,
+        migrate=migrate,
         elements={
             "levels_lower_online_canisters": DictElement(
                 required=True,

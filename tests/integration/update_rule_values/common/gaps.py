@@ -89,7 +89,6 @@ KNOWN_UPDATE_GAPS: Final[Mapping[str, Gap]] = {
         f"see checkgroup_parameters:checkpoint_packets; also {_NEGATIVE_LEVELS}",
         messages=(_MINIMUM_ZERO, *_NO_PREDICTIVE_LEVELS),
     ),
-    "static_checks:ibm_svc_enclosure": Gap("see checkgroup_parameters:ibm_svc_enclosure"),
     "agent_config:mk_oracle_unified": Gap(
         "2.5.0 took any cache age, the form now insists on 30 seconds or more",
         messages=("message='The minimum allowed value is 30 seconds.'",),
@@ -156,10 +155,6 @@ KNOWN_UPDATE_GAPS: Final[Mapping[str, Gap]] = {
         "2.5 offered predictive levels, the form now has SimpleLevels whose migration"
         f" refuses them; also {_NEGATIVE_LEVELS}",
         messages=(*_NO_PREDICTIVE_LEVELS, _MINIMUM_ZERO),
-    ),
-    "checkgroup_parameters:ibm_svc_enclosure": Gap(
-        "levels_lower_online_canisters became required and the migration does not add it to a"
-        " value without it"
     ),
     "checkgroup_parameters:ibm_svc_total_latency": Gap(
         "see checkgroup_parameters:checkpoint_packets", messages=_NO_PREDICTIVE_LEVELS

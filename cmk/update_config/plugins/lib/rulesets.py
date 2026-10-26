@@ -72,6 +72,13 @@ REMOVED_RULESETS: Iterable[RulesetName] = (
     RuleGroup.CheckgroupParameters("systemd_services"),
     RuleGroup.DiscoveryParameters("discovery_systemd_units_services_rules"),
     "discovery_systemd_units_services_rules",
+    # 3.0: removed by werk 19340, use the BI special agent instead
+    RuleGroup.ActiveChecks("bi_aggr"),
+    # 3.0: removed with the kernel check by werk 18601
+    RuleGroup.CheckgroupParameters("vm_counter"),
+    RuleGroup.StaticChecks("vm_counter"),
+    # 3.0: had no effect any more
+    "non_inline_snmp_hosts",
 )
 
 SKIP_ACTION: Final = {

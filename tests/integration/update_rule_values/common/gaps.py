@@ -202,10 +202,6 @@ way is a finding, not covered. An entry that no longer fails is reported, so
 the list cannot go stale."""
 
 REMOVED_WITHOUT_HANDLING: Final[Mapping[str, Gap]] = {
-    "active_checks:bi_aggr": Gap("removed without an entry in REMOVED_RULESETS"),
-    "checkgroup_parameters:vm_counter": Gap("removed without an entry in REMOVED_RULESETS"),
-    "static_checks:vm_counter": Gap("removed without an entry in REMOVED_RULESETS"),
-    "non_inline_snmp_hosts": Gap("removed without an entry in REMOVED_RULESETS"),
     "notification_parameters:jira_issues": Gap(
         "the notification plug-in moved to the nonfree editions, community sites keep the"
         " rules as unknown ruleset",

@@ -122,7 +122,7 @@ def test_news_are_notified_marked_and_dismissed(
             await pilot.press("enter")
             await pilot.pause()
             rows.append(_cells(app.changes_table, 0))
-        assert tips == ["CI failed (Verified)"]
+        assert tips == ["None"]  # a symbol is no cut value: no tooltip
         return rows
 
     first, after, dismissed = asyncio.run(scenario())

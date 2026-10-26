@@ -857,9 +857,17 @@ def short_name(name: str) -> str:
     return f"{first} {rest[0][0]}." if rest else first
 
 
+def cut_tip(text: str, short: str) -> str:
+    """@text as the tooltip of @short where that cuts it, not where it only lower-cases it
+    >>> cut_tip("Critical", "crit"), cut_tip("Bug", "bug")
+    ('Critical', '')
+    """
+    return "" if short.casefold() == text.casefold() else text
+
+
 def shortened(text: str, short: str, style: str = "") -> Cell:
-    """A cell showing @short, the full @text on hover where they differ"""
-    return cell(text, Text(short, style=style), text if short != text else "")
+    """A cell showing @short, the full @text on hover where @short cuts it"""
+    return cell(text, Text(short, style=style), cut_tip(text, short))
 
 
 def change_row(  # noqa: PLR0913 - one row needs them all
@@ -883,7 +891,6 @@ def change_row(  # noqa: PLR0913 - one row needs them all
         "attention": cell(
             state.attention,
             Text("⚑" if state.attention else "", style="bold yellow"),
-            "waiting for you (attention set)" if state.attention else "",
         ),
         "state": cell(
             status,
@@ -902,12 +909,10 @@ def change_row(  # noqa: PLR0913 - one row needs them all
                 {"OK": "✓", "REJECT": "✗"}.get(state.ci, ""),
                 style="green" if state.ci == "OK" else "bold red",
             ),
-            {"OK": "CI passed (Verified)", "REJECT": "CI failed (Verified)"}.get(state.ci, ""),
         ),
         "unresolved": cell(
             state.unresolved,
             Text(str(state.unresolved) if state.unresolved else "", style="yellow"),
-            f"{state.unresolved} unresolved comments" if state.unresolved else "",
         ),
         "owner": shortened(owner, short_name(owner)),
         "subject": cell(change.subject, Text(change.subject, style="bold")),
@@ -931,6 +936,7 @@ def ticket_row(
     assignee = "unassigned" if issue.get("assignee_name") is None else str(issue["assignee"])
     components = ", ".join(cast("Sequence[str]", issue.get("components") or []))
     created, updated = days_since(issue["created"], now), days_since(issue["updated"], now)
+    short_priority = PRIORITY_SHORT.get(priority, clipped(priority, 5))
     return {
         "why": cell(
             reasons[0],
@@ -956,17 +962,10 @@ def ticket_row(
         ),
         "priority": cell(
             PRIORITY_WEIGHT.get(priority, 12),
-            Text(
-                PRIORITY_SHORT.get(priority, clipped(priority, 5)),
-                style=PRIORITY_STYLE.get(priority, "white"),
-            ),
-            priority,
+            Text(short_priority, style=PRIORITY_STYLE.get(priority, "white")),
+            cut_tip(priority, short_priority),
         ),
-        "summary": cell(
-            str(issue["summary"]),
-            str(issue["summary"]),
-            f"{issue['summary']}\n(click to export {key})",
-        ),
+        "summary": cell(str(issue["summary"]), str(issue["summary"])),
         "components": shortened(components, clipped(components, 16), "steel_blue1"),
         "assignee": shortened(
             assignee,

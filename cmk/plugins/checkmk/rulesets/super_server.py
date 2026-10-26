@@ -42,7 +42,7 @@ def _parameter_form_super_server() -> Dictionary:
             ' rule set. See rule set "Allowed agent access via IP address".'
         ),
         elements={
-            "deployment": DictElement(
+            "deployment_mode": DictElement(
                 required=True,
                 parameter_form=SingleChoice(
                     elements=[

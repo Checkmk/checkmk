@@ -140,9 +140,6 @@ KNOWN_UPDATE_GAPS: Final[Mapping[str, Gap]] = {
         " underscores, dots and colons",
         messages=("destination",),
     ),
-    "agent_config:super_server": Gap(
-        "'auto' migrates to a dictionary with the dropped key deployment_mode"
-    ),
     "agent_config:winperf": Gap("2.5 allowed an empty section name"),
     "snmp_backend_hosts": Gap(
         "werk 20124: the inline SNMP backend left the community edition on purpose, the"

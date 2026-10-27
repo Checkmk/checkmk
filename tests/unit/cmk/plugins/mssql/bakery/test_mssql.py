@@ -6,7 +6,7 @@
 from pathlib import Path
 
 from cmk.bakery.v2 import OS, Plugin, PluginConfig, Secret
-from cmk.base.plugins.bakery.mssql import bakery_plugin_mssql, get_mssql_files
+from cmk.plugins.mssql.bakery.mssql import bakery_plugin_mssql, get_mssql_files
 
 _PASSWORD = Secret("mypass", "explicit_password", "uuid-1")
 

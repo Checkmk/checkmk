@@ -3,20 +3,18 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel
 
-from cmk.utils.password_store import extract_formspec_password, FormSpecPassword
-
-from .bakery_api.v1 import FileGenerator, OS, Plugin, PluginConfig, register
+from cmk.bakery.v2 import BakeryPlugin, FileGenerator, OS, Plugin, PluginConfig, Secret
 
 
 class _DbCredentials(BaseModel):
     user: str
-    password: FormSpecPassword
+    password: Secret
 
 
 _Auth = tuple[Literal["system"], None] | tuple[Literal["db"], _DbCredentials]
@@ -36,8 +34,7 @@ class _Config(BaseModel):
     timeout_command: int | None = None
 
 
-def get_mssql_files(conf: Mapping[str, object]) -> FileGenerator:
-    config = _Config.model_validate(conf)
+def get_mssql_files(config: _Config) -> FileGenerator:
     if config.deployment[0] == "do_not_deploy":
         return
 
@@ -75,7 +72,7 @@ def _get_mssql_ini_lines(
         case ("db", credentials):
             yield "type = db"
             yield f"username = {credentials.user}"
-            yield f"password = {extract_formspec_password(credentials.password)}"
+            yield f"password = {credentials.password.revealed}"
 
     if excludes:
         yield "[instance]"
@@ -94,7 +91,9 @@ def _sanitize_instance_for_filename(instance: str) -> str:
     return instance.replace("\\", "_").replace(",", "_")
 
 
-register.bakery_plugin(
+bakery_plugin_mssql = BakeryPlugin(
     name="mssql",
+    parameter_parser=_Config.model_validate,
+    default_parameters=None,
     files_function=get_mssql_files,
 )

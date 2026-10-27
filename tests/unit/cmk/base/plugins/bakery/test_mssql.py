@@ -5,15 +5,15 @@
 
 from pathlib import Path
 
-from cmk.bakery.v1 import OS, Plugin, PluginConfig
-from cmk.base.plugins.bakery.mssql import get_mssql_files
+from cmk.bakery.v2 import OS, Plugin, PluginConfig, Secret
+from cmk.base.plugins.bakery.mssql import bakery_plugin_mssql, get_mssql_files
 
-_PASSWORD = ("cmk_postprocessed", "explicit_password", ("uuid-1", "mypass"))
+_PASSWORD = Secret("mypass", "explicit_password", "uuid-1")
 
 
 def test_mssql_files_system_auth() -> None:
     conf = {"deployment": ("sync", None), "auth_default": ("system", None)}
-    assert sorted(get_mssql_files(conf), key=repr) == sorted(
+    assert sorted(get_mssql_files(bakery_plugin_mssql.parameter_parser(conf)), key=repr) == sorted(
         [
             Plugin(base_os=OS.WINDOWS, source=Path("mssql.vbs")),
             PluginConfig(
@@ -31,7 +31,7 @@ def test_mssql_files_db_auth() -> None:
         "deployment": ("sync", None),
         "auth_default": ("db", {"user": "myuser", "password": _PASSWORD}),
     }
-    assert sorted(get_mssql_files(conf), key=repr) == sorted(
+    assert sorted(get_mssql_files(bakery_plugin_mssql.parameter_parser(conf)), key=repr) == sorted(
         [
             Plugin(base_os=OS.WINDOWS, source=Path("mssql.vbs")),
             PluginConfig(
@@ -56,7 +56,7 @@ def test_mssql_files_with_excludes() -> None:
         "auth_default": ("system", None),
         "inst_excludes": ["inst1", "inst2"],
     }
-    assert sorted(get_mssql_files(conf), key=repr) == sorted(
+    assert sorted(get_mssql_files(bakery_plugin_mssql.parameter_parser(conf)), key=repr) == sorted(
         [
             Plugin(base_os=OS.WINDOWS, source=Path("mssql.vbs")),
             PluginConfig(
@@ -82,7 +82,7 @@ def test_mssql_files_with_timeouts() -> None:
         "timeout_connection": 10,
         "timeout_command": 30,
     }
-    assert sorted(get_mssql_files(conf), key=repr) == sorted(
+    assert sorted(get_mssql_files(bakery_plugin_mssql.parameter_parser(conf)), key=repr) == sorted(
         [
             Plugin(base_os=OS.WINDOWS, source=Path("mssql.vbs")),
             PluginConfig(
@@ -109,7 +109,7 @@ def test_mssql_files_with_auth_instances() -> None:
             {"instance": "SERVER\\INST1", "auth": ("db", {"user": "user1", "password": _PASSWORD})},
         ],
     }
-    assert sorted(get_mssql_files(conf), key=repr) == sorted(
+    assert sorted(get_mssql_files(bakery_plugin_mssql.parameter_parser(conf)), key=repr) == sorted(
         [
             Plugin(base_os=OS.WINDOWS, source=Path("mssql.vbs")),
             PluginConfig(
@@ -142,7 +142,7 @@ def test_mssql_files_all_options() -> None:
         "timeout_connection": 15,
         "timeout_command": 30,
     }
-    assert sorted(get_mssql_files(conf), key=repr) == sorted(
+    assert sorted(get_mssql_files(bakery_plugin_mssql.parameter_parser(conf)), key=repr) == sorted(
         [
             Plugin(base_os=OS.WINDOWS, source=Path("mssql.vbs")),
             PluginConfig(
@@ -182,7 +182,11 @@ def test_mssql_files_sanitize_instance_with_comma() -> None:
         "auth_default": ("system", None),
         "auth_instances": [{"instance": "SERVER,1433", "auth": ("system", None)}],
     }
-    assert [f.target for f in get_mssql_files(conf) if isinstance(f, PluginConfig)] == [
+    assert [
+        f.target
+        for f in get_mssql_files(bakery_plugin_mssql.parameter_parser(conf))
+        if isinstance(f, PluginConfig)
+    ] == [
         Path("mssql.ini"),
         Path("mssql_SERVER_1433.ini"),
     ]
@@ -190,4 +194,4 @@ def test_mssql_files_sanitize_instance_with_comma() -> None:
 
 def test_mssql_files_do_not_deploy() -> None:
     conf = {"deployment": ("do_not_deploy", None)}
-    assert list(get_mssql_files(conf)) == []
+    assert list(get_mssql_files(bakery_plugin_mssql.parameter_parser(conf))) == []

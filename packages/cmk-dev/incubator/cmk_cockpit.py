@@ -619,10 +619,10 @@ def sort_chain_to(chain: SortChain) -> list[str]:
     return [f"{column}:{'desc' if descending else 'asc'}" for column, descending in chain]
 
 
-def load_sorting(path: Path) -> Mapping[str, Any]:
-    """The `sorting:` section of the config file at @path ({} if there is none)"""
-    with suppress(OSError, yaml.YAMLError, AttributeError):
-        return dict((yaml.safe_load(path.read_text()) or {}).get("sorting") or {})
+def load_section(path: Path, section: str) -> Mapping[str, Any]:
+    """@section of the config file at @path ({} if there is none)"""
+    with suppress(OSError, yaml.YAMLError, AttributeError, TypeError, ValueError):
+        return dict((yaml.safe_load(path.read_text()) or {}).get(section) or {})
     return {}
 
 
@@ -1315,7 +1315,8 @@ class DevBoard(TuiBaseApp):
             others_level="DEBUG" if cli_args.log_level == "ALL_DEBUG" else "WARNING",
         )
 
-        sorting = load_sorting(cli_args.filter_file)
+        sorting = load_section(cli_args.filter_file, "sorting")
+        self.log_state = load_section(cli_args.filter_file, "log")
         self.changes_table = SortableTable(
             GERRIT_COLUMNS,
             sort_chain_from(sorting.get("gerrit"), [c.key for c in GERRIT_COLUMNS], GERRIT_SORT),
@@ -1502,14 +1503,33 @@ class DevBoard(TuiBaseApp):
             id="filter-box",
         )
         yield self.tickets_table
-        yield Splitter(self._richlog, widget_id="log-split")
-        yield Collapsible(self._richlog, title="Log", collapsed=False, id="log-box")
+        collapsed = self.log_state.get("collapsed") is True
+        if isinstance(height := self.log_state.get("height"), int) and height >= Splitter.MIN:
+            self._richlog.styles.height = height
+        splitter = Splitter(self._richlog, widget_id="log-split")
+        splitter.display = not collapsed
+        yield splitter
+        yield Collapsible(self._richlog, title="Log", collapsed=collapsed, id="log-box")
         yield StatusBar("cmk-devboard")
 
     @on(Collapsible.Toggled, "#log-box")
     def log_folded(self, event: Collapsible.Toggled) -> None:
         """Folded: no splitter, the tree gets the room"""
         self.query_one("#log-split", Splitter).display = not event.collapsible.collapsed
+        self.persist_log_state()
+
+    @on(Splitter.Dragged, "#log-split")
+    def persist_log_state(self) -> None:
+        """The Log panel's fold and height into the config file's `log:` section"""
+        height = self._richlog.styles.height
+        save_section(
+            self.cli_args.filter_file,
+            "log",
+            {
+                "collapsed": self.query_one("#log-box", Collapsible).collapsed,
+                **({"height": int(height.value)} if height and height.is_cells else {}),
+            },
+        )
 
     async def prompt_credentials(
         self,

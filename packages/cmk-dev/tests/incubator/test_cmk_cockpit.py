@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 from textual.coordinate import Coordinate
+from textual.widgets import Collapsible
 from textual.widgets.data_table import ColumnKey
 
 from cwz import cmk_devboard as devboard
@@ -233,3 +234,41 @@ def test_a_click_sorts_a_ctrl_click_chains_and_the_chain_persists(
     assert "- status:asc\n" in config
     assert "- urgency:desc\n" in config
     assert _app(tmp_path, monkeypatch).tickets_table.chain == [("status", False), ("urgency", True)]
+
+
+def test_the_log_panel_keeps_its_height_and_fold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A drag of the splitter and a fold of the Log land in the config file; the next devboard
+    starts with both"""
+
+    async def drag_and_fold() -> tuple[str, object]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            split = app.query_one("#log-split")
+            await pilot.mouse_down(split)
+            await pilot.hover(split, offset=(0, -5))
+            await pilot.mouse_up(split, offset=(0, -5))
+            await pilot.pause()
+            dragged = app.query_one("#app_log").styles.height
+            app.query_one("#log-box", Collapsible).collapsed = True
+            await pilot.pause()
+        return (tmp_path / "cmk-devboard.yaml").read_text(), dragged
+
+    async def restarted() -> tuple[bool, object, bool]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            return (
+                app.query_one("#log-box", Collapsible).collapsed,
+                app.query_one("#app_log").styles.height,
+                app.query_one("#log-split").display,
+            )
+
+    config, dragged = asyncio.run(drag_and_fold())
+    assert "collapsed: true" in config
+    collapsed, height, split_shown = asyncio.run(restarted())
+    assert (collapsed, split_shown) == (True, False)
+    assert dragged is not None
+    assert height == dragged

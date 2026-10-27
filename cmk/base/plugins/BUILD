@@ -14,7 +14,6 @@ py_library(
     deps = [
         "//cmk/base/api",
         "//cmk/utils",
-        "//packages/cmk-ccc:exceptions",
         "//packages/cmk-plugin-apis:bakery",
         requirement("pyyaml"),
     ],

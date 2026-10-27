@@ -4,17 +4,15 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from shlex import quote
 from typing import Literal
 
 from pydantic import BaseModel
 
+from cmk.bakery.v2 import BakeryPlugin, FileGenerator, OS, Plugin, PluginConfig, Secret
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.utils.password_store import extract_formspec_password, FormSpecPassword
-
-from .bakery_api.v1 import FileGenerator, OS, Plugin, PluginConfig, register
 
 
 class _Tcp(BaseModel):
@@ -29,7 +27,7 @@ class _UnixSocket(BaseModel):
 class _Instance(BaseModel):
     instance: str
     connection: tuple[Literal["tcp"], _Tcp] | tuple[Literal["unix_socket"], _UnixSocket]
-    password: tuple[Literal["no_password"], None] | tuple[Literal["password"], FormSpecPassword]
+    password: tuple[Literal["no_password"], None] | tuple[Literal["password"], Secret]
 
 
 class _Config(BaseModel):
@@ -42,8 +40,7 @@ class _Config(BaseModel):
     )
 
 
-def get_mk_redis_files(conf: Mapping[str, object]) -> FileGenerator:
-    config = _Config.model_validate(conf)
+def get_mk_redis_files(config: _Config) -> FileGenerator:
     if config.deployment[0] == "do_not_deploy":
         return
 
@@ -116,12 +113,14 @@ def _get_static_instances_config(instances: Sequence[_Instance]) -> Iterator[str
             case ("no_password", _):
                 pass
             case ("password", password):
-                yield f"REDIS_PASSWORD_{suffix}={quote(extract_formspec_password(password))}"
+                yield f"REDIS_PASSWORD_{suffix}={quote(password.revealed)}"
 
     yield "REDIS_INSTANCES=(%s)" % " ".join(quote(i.instance) for i in instances)
 
 
-register.bakery_plugin(
+bakery_plugin_mk_redis = BakeryPlugin(
     name="mk_redis",
+    parameter_parser=_Config.model_validate,
+    default_parameters=None,
     files_function=get_mk_redis_files,
 )

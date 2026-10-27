@@ -3,14 +3,13 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Mapping
 from pathlib import Path
 from shlex import quote
 from typing import Literal
 
 from pydantic import BaseModel
 
-from .bakery_api.v1 import FileGenerator, OS, Plugin, PluginConfig, register
+from cmk.bakery.v2 import BakeryPlugin, FileGenerator, OS, Plugin, PluginConfig
 
 
 class _Config(BaseModel):
@@ -19,8 +18,7 @@ class _Config(BaseModel):
     paths: list[str] = []
 
 
-def get_jar_signature_files(conf: Mapping[str, object]) -> FileGenerator:
-    config = _Config.model_validate(conf)
+def get_jar_signature_files(config: _Config) -> FileGenerator:
     if config.deployment[0] == "do_not_deploy":
         return
 
@@ -45,7 +43,9 @@ def _get_jar_signature_config_lines(config: _Config) -> list[str]:
     ]
 
 
-register.bakery_plugin(
+bakery_plugin_jar_signature = BakeryPlugin(
     name="jar_signature",
+    parameter_parser=_Config.model_validate,
+    default_parameters=None,
     files_function=get_jar_signature_files,
 )

@@ -43,7 +43,7 @@ from datetime import UTC, datetime
 from math import log2
 from pathlib import Path
 from string import Formatter
-from typing import Any, ClassVar, NamedTuple, cast
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, cast
 from urllib.parse import quote
 
 import argcomplete
@@ -77,6 +77,9 @@ from .gerrit_utils.client import (
 )
 from .jira_utils.client import JiraClient, aselect_token, select_token
 from .tui_widgets import HEADER_CSS, Splitter, StatusBar
+
+if TYPE_CHECKING:
+    from textual.timer import Timer
 
 JIRA_URL = "https://jira.lan.tribe29.com"
 LOG_MAX_LINES = 2_000  # the log panel's lines; every line is a rendered Rich object
@@ -184,6 +187,8 @@ def show_notification(summary: str, message: str, url: str) -> None:
 REVIEW_QUERY = "(owner:self OR attention:self) (status:open OR -age:1d)"
 CI_NEWS = {"OK": "CI passed", "REJECT": "CI failed"}  # Verified submit record status
 REVIEW_NEWS = {"OK": "+2", "REJECT": "-2"}  # Code-Review submit record status
+NEWS_QUIET = 30.0  # seconds without news before the collected ones are notified, bundled
+NEWS_WIDTH = 24
 
 
 class ChangeState(NamedTuple):
@@ -219,14 +224,14 @@ def change_state(change: GerritChange, me: int) -> ChangeState:
 
 
 def change_news(old: None | ChangeState, new: ChangeState) -> list[str]:
-    """What happened between two looks at a change; a change seen the first time is news
-    only when it wants you
+    """What happened between two looks at a change, the weightiest first (the column cuts
+    the rest); a change seen the first time is news only when it wants you
 
     >>> base = ChangeState("NEW", 1, 2, 0, "NEED", "NEED", False, False)
     >>> change_news(None, base), change_news(None, base._replace(attention=True))
     ([], ['needs you'])
     >>> change_news(base, base._replace(patchset=2, comments=5, ci="REJECT", attention=True))
-    ['PS2', '3 new comments', 'CI failed', 'needs you']
+    ['needs you', 'CI failed', 'PS2', '3 new comments']
     >>> change_news(base, base._replace(status="MERGED", review="OK", ci="OK"))
     ['merged', 'CI passed', '+2']
     """
@@ -236,18 +241,41 @@ def change_news(old: None | ChangeState, new: ChangeState) -> list[str]:
     return [
         text
         for happened, text in (
+            (new.attention and not old.attention, "needs you"),
             (new.status != old.status, new.status.lower()),
-            (new.patchset > old.patchset, f"PS{new.patchset}"),
-            (added > 0, f"{added} new comment{'s' if added > 1 else ''}"),
             (new.ci != old.ci and new.ci in CI_NEWS, CI_NEWS.get(new.ci, "")),
             (
                 new.review != old.review and new.review in REVIEW_NEWS,
                 REVIEW_NEWS.get(new.review, ""),
             ),
-            (new.attention and not old.attention, "needs you"),
+            (new.patchset > old.patchset, f"PS{new.patchset}"),
+            (added > 0, f"{added} new comment{'s' if added > 1 else ''}"),
         )
         if happened
     ]
+
+
+def news_digest(
+    items: Sequence[tuple[str, Sequence[str], str, str]], gerrit_url: str
+) -> tuple[str, str, str]:
+    r"""One notification (summary, message, URL a click opens) for the news on @items, each
+    (change, what happened, subject, URL)
+
+    >>> news_digest([("1", ["PS2"], "fix", "u/c/1")], "u")
+    ('Gerrit 1: PS2', 'fix', 'u/c/1')
+    >>> news_digest([("1", ["PS2"], "fix", "u/c/1"), ("2", ["+2", "merged"], "feat", "u/c/2")], "u")
+    ('Gerrit: news on 2 changes', '1: PS2 - fix\n2: +2, merged - feat', 'u/dashboard/self')
+    """
+    (key, happened, subject, url), *more = items
+    return (
+        (f"Gerrit {key}: {', '.join(happened)}", subject, url)
+        if not more
+        else (
+            f"Gerrit: news on {len(items)} changes",
+            "\n".join(f"{k}: {', '.join(h)} - {s}" for k, h, s, _ in items),
+            f"{gerrit_url}/dashboard/self",
+        )
+    )
 
 
 def days_since(timestamp: object, now: datetime) -> float:
@@ -646,6 +674,7 @@ class Column(NamedTuple):
     label: str
     descending_first: bool = False  # what a first click sorts by: the biggest (newest) first
     flex: bool = False  # gets the width the others leave, cut to it (the full text on hover)
+    width: None | int = None  # fixed, cut to it (the full text on hover)
 
 
 class SortableTable(DataTable[RenderableType]):
@@ -702,14 +731,17 @@ class SortableTable(DataTable[RenderableType]):
     def _flex_width(self) -> int:
         """What the other columns leave for the flexible one (each cell is padded by 2)"""
         fixed = sum(
-            max(
-                [
-                    self._header(column).cell_len,
-                    *(
-                        self._width_of(cells.get(column.key, EMPTY_CELL)[1])
-                        for cells in self.rows_data.values()
-                    ),
-                ]
+            (
+                column.width
+                or max(
+                    [
+                        self._header(column).cell_len,
+                        *(
+                            self._width_of(cells.get(column.key, EMPTY_CELL)[1])
+                            for cells in self.rows_data.values()
+                        ),
+                    ]
+                )
             )
             + 2
             for column in self.spec
@@ -727,10 +759,10 @@ class SortableTable(DataTable[RenderableType]):
         return shown.cell_len if isinstance(shown, Text) else len(str(shown))
 
     def _shown(self, column: Column, shown: RenderableType, width: int) -> RenderableType:
-        if not column.flex:
+        if not column.flex and not column.width:
             return shown
         text = shown.copy() if isinstance(shown, Text) else Text(str(shown))
-        text.truncate(width, overflow="ellipsis")
+        text.truncate(column.width or width, overflow="ellipsis")
         return text
 
     def _redraw(self) -> None:
@@ -742,7 +774,7 @@ class SortableTable(DataTable[RenderableType]):
         width = self._flex_width()
         self.clear(columns=True)
         for column in self.spec:
-            self.add_column(self._header(column), key=column.key)
+            self.add_column(self._header(column), key=column.key, width=column.width)
         for key in sorted_keys(self.rows_data, self.chain):
             cells = self.rows_data[key]
             self.add_row(
@@ -764,7 +796,9 @@ class SortableTable(DataTable[RenderableType]):
             str(self.coordinate_to_cell_key(Coordinate(row, 0)).row_key.value)
         ].get(spec.key, EMPTY_CELL)
         full = shown.plain if isinstance(shown, Text) else str(shown)
-        cut = spec.flex and self._width_of(shown) > self._flex_width()
+        cut = (spec.flex or spec.width) and self._width_of(shown) > (
+            spec.width or self._flex_width()
+        )
         return tip or (full if cut else "")
 
     def on_mouse_move(self, event: events.MouseMove) -> None:
@@ -793,7 +827,7 @@ class SortableTable(DataTable[RenderableType]):
 
 
 GERRIT_COLUMNS = (
-    Column("news", "news", descending_first=True),
+    Column("news", "news", descending_first=True, width=NEWS_WIDTH),
     Column("change", "change"),
     Column("repo", "repo"),
     Column("attention", "⚑", descending_first=True),
@@ -1337,7 +1371,12 @@ class DevBoard(TuiBaseApp):
         self.jira_myself: None | Mapping[str, Any] = None
         self.gerrit_me: None | int = None  # your Gerrit account id
         self.review_states: dict[str, ChangeState] = {}  # last look at each watched change
-        self.review_news: dict[str, list[str]] = {}  # what happened since you clicked the row
+        # each change as it was when you last clicked it: its news are what changed since
+        self.review_baseline: dict[str, ChangeState] = {}
+        # news not notified yet: {change: (state before, state now, subject, URL)}
+        self.news_spool: dict[str, tuple[None | ChangeState, ChangeState, str, str]] = {}
+        self.news_timer: None | Timer = None
+        self.gerrit_url = ""
         self.review_rows: dict[str, dict[str, Cell]] = {}  # the changes table's rows
         self.reviews_seen = False  # the first look sets the baseline: no news yet
         # chime.notify_exceptions()
@@ -1422,9 +1461,11 @@ class DevBoard(TuiBaseApp):
 
     def change_seen(self, key: str) -> None:
         """Change @key has been seen: its news go"""
-        if self.review_news.pop(key, None) is not None and key in self.review_rows:
-            self.review_rows[key]["news"] = cell(0, Text(""))
-            self.changes_table.set_rows(self.review_rows)
+        if key in self.review_states and key in self.review_rows:
+            self.review_baseline[key] = self.review_states[key]
+            if self.review_rows[key]["news"][0]:  # the count of news: redraw only for some
+                self.review_rows[key]["news"] = cell(0, Text(""))
+                self.changes_table.set_rows(self.review_rows)
 
     @on(SortableTable.CellClicked, "#tickets")
     def ticket_clicked(self, event: SortableTable.CellClicked) -> None:
@@ -1619,7 +1660,7 @@ class DevBoard(TuiBaseApp):
         if self.gerrit_me is None:
             self.gerrit_me = (await gerrit_session.current_account()).account_id
         first_look = not self.reviews_seen
-        news: dict[str, tuple[list[str], str, str]] = {}  # what happened, subject, URL
+        self.gerrit_url = gerrit_session.url
         rows: dict[str, dict[str, Cell]] = {}
         now = datetime.now(UTC)
         async for change in gerrit_session.fetch_changes(REVIEW_QUERY):
@@ -1634,14 +1675,18 @@ class DevBoard(TuiBaseApp):
                 key = str(change.number)
                 url = f"{gerrit_session.url}/c/{change.project}/+/{change.number}"
                 state = change_state(change, self.gerrit_me)
-                if not first_look and (happened := change_news(self.review_states.get(key), state)):
-                    news[key] = happened, change.subject, url
-                    self.review_news[key] = [*self.review_news.get(key, []), *happened]
+                before = self.review_states.get(key)
+                # a change new since the first look: all it does is news, wanting you too
+                self.review_baseline.setdefault(
+                    key, state if first_look else state._replace(attention=False)
+                )
+                if not first_look and change_news(before, state):
+                    self.spool_news(key, before, state, change.subject, url)
                 self.review_states[key] = state
                 rows[key] = change_row(
                     change,
                     state,
-                    self.review_news.get(key, []),
+                    change_news(self.review_baseline[key], state),
                     (owner.name, ", ".join(r.name for r in reviewers)),
                     url,
                     now,
@@ -1650,11 +1695,30 @@ class DevBoard(TuiBaseApp):
                 log().error("%s", exc)
         self.reviews_seen = True  # only after a complete look: a failed one sets no baseline
 
-        for key, (happened, subject, url) in news.items():
-            show_notification(f"Gerrit {key}: {', '.join(happened)}", subject, url)
         self.review_rows = rows
         self.changes_table.border_title = self.changes_title(len(rows))
         self.changes_table.set_rows(rows)
+
+    def spool_news(
+        self, key: str, before: None | ChangeState, state: ChangeState, subject: str, url: str
+    ) -> None:
+        """Collects news on change @key; each one restarts the wait for a quiet moment"""
+        since = self.news_spool[key][0] if key in self.news_spool else before
+        self.news_spool[key] = since, state, subject, url
+        if self.news_timer is not None:
+            self.news_timer.stop()
+        self.news_timer = self.set_timer(NEWS_QUIET, self.flush_news)
+
+    def flush_news(self) -> None:
+        """What the spool collected as one notification - only what is still news"""
+        items = [
+            (key, happened, subject, url)
+            for key, (since, state, subject, url) in self.news_spool.items()
+            if (happened := change_news(since, state))
+        ]
+        self.news_spool.clear()
+        if items:
+            show_notification(*news_digest(items, self.gerrit_url))
 
     @work(exit_on_error=True)
     async def maintain_review_tree(self) -> None:

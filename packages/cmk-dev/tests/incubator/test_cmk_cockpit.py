@@ -91,10 +91,12 @@ def _cells(table: devboard.SortableTable, row: int) -> dict[str, str]:
 def test_news_are_notified_marked_and_dismissed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The first look is the baseline; later news are notified once, stay on the row until
-    it is selected, and the other columns always say what the change is"""
+    """The first look is the baseline; later news are notified once after a quiet moment,
+    stay on the row until it is selected, and the other columns always say what the change is"""
     notified: list[tuple[str, str, str]] = []
+    early: list[tuple[str, str, str]] = []
     monkeypatch.setattr(devboard, "show_notification", lambda *args: notified.append(args))
+    monkeypatch.setattr(devboard, "NEWS_QUIET", 0.2)
 
     async def scenario() -> list[dict[str, str]]:
         app = _app(tmp_path, monkeypatch)
@@ -109,6 +111,8 @@ def test_news_are_notified_marked_and_dismissed(
                 _change(total_comment_count=2, ci="REJECT", attention_set={str(ME): {}})
             ]
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            early.extend(notified)
+            await pilot.pause(0.4)
             rows.append(_cells(app.changes_table, 0))
             table = app.changes_table
             await pilot.pause()  # the column widths are known once it is drawn
@@ -124,11 +128,12 @@ def test_news_are_notified_marked_and_dismissed(
             await pilot.pause()
             rows.append(_cells(app.changes_table, 0))
         assert tips == ["None"]  # a symbol is no cut value: no tooltip
+        assert early == []
         return rows
 
     first, after, dismissed = asyncio.run(scenario())
     assert (first["news"], first["ci"]) == ("", "")
-    assert after["news"] == "2 new comments, CI failed, needs you"
+    assert after["news"] == "needs you, CI failed, 2…"  # cut to the column
     assert (after["ci"], after["attention"], after["subject"]) == (
         "✗",
         "⚑",
@@ -137,7 +142,7 @@ def test_news_are_notified_marked_and_dismissed(
     assert (dismissed["news"], dismissed["ci"]) == ("", "✗")
     assert notified == [
         (
-            "Gerrit 161212: 2 new comments, CI failed, needs you",
+            "Gerrit 161212: needs you, CI failed, 2 new comments",
             "cmk-up: a [bracket] in the subject",
             "https://review.example.com/c/cmk-werk-zeug/+/161212",
         )
@@ -272,3 +277,44 @@ def test_the_log_panel_keeps_its_height_and_fold(
     assert (collapsed, split_shown) == (True, False)
     assert dragged is not None
     assert height == dragged
+
+
+def test_news_say_what_is_new_since_the_last_click_and_are_notified_bundled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A CI that failed and passed again is just 'CI passed', comments add up, the newest
+    patch set counts; news on several changes within the quiet time are one notification"""
+    notified: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(devboard, "show_notification", lambda *args: notified.append(args))
+    monkeypatch.setattr(devboard, "NEWS_QUIET", 0.3)
+
+    async def scenario() -> str:
+        app = _app(tmp_path, monkeypatch)
+        gerrit = FakeGerrit()
+        async with app.run_test(size=(200, 40)) as pilot:
+            looks = [
+                [_change(), _change(number=2)],
+                [_change(ci="REJECT", total_comment_count=1), _change(number=2)],
+                [
+                    _change(ci="OK", total_comment_count=3, current_revision_number=3),
+                    _change(number=2, status="MERGED"),
+                ],
+            ]
+            for changes in looks:
+                gerrit.changes = changes
+                await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+                await pilot.pause(0.1)  # shorter than the quiet time: no notification yet
+            assert notified == []
+            await pilot.pause(0.5)
+            return app.changes_table.tip_at(app.changes_table.get_row_index("161212"), 0)
+
+    tip = asyncio.run(scenario())
+    assert tip == "CI passed, PS3, 3 new comments"  # longer than the column: on hover
+    assert notified == [
+        (
+            "Gerrit: news on 2 changes",
+            "161212: CI passed, PS3, 3 new comments - cmk-up: a [bracket] in the subject\n"
+            "2: merged - cmk-up: a [bracket] in the subject",
+            "https://review.example.com/dashboard/self",
+        )
+    ]

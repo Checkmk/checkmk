@@ -1314,3 +1314,20 @@ def test_mock_auth_starts_once_and_goes_with_the_revert_unless_kept(
     setup.opts.mock_auth = "always"
     setup.start_mock_auth()
     assert len(started) == 1 and rows[-1] == ("mock auth", "skipped")
+
+
+def test_purge_takes_every_phase_folder_of_a_site_once(tmp_path: Path) -> None:
+    """A later phase must not wipe what an earlier one built: one purge per site, first."""
+    path = _playbook(
+        tmp_path / "a.yaml",
+        "phases:\n"
+        "  - {name: one, sites: {v300: {hosts: {a: {folder: /x}}}}}\n"
+        "  - {name: two, sites: {v300: {hosts: {b: {folder: /y}}}, v240: {hosts: {c: {}}}}}\n",
+    )
+    phases = cmk_up.load_playbook(path, {}).phases
+    assert cmk_up.purge_folders(phases) == {"v300": {"/x", "/y"}, "v240": {"/cmk-up"}}
+    setup = SimpleNamespace(unpurged=cmk_up.purge_folders(phases))
+    runs = [
+        setup.unpurged.pop(spec.name, set()) for phase in phases for spec in phase.specs
+    ]  # what SiteRunner.run does per phase and site
+    assert runs == [{"/x", "/y"}, set(), {"/cmk-up"}]

@@ -656,7 +656,7 @@ Switches, each with a `--no-` form (`--keep` / `--no-keep`):
 | `--verify` | off | read everything back after applying |
 | `--activate` | on | activate changes; off also skips discovery and verification |
 | `--discovery` | on | discover services on hosts with agent data |
-| `--purge` | off | delete the playbook's host folders before applying (never the root folder) |
+| `--purge` | off | delete the playbook's host folders before applying (never the root folder); once per site, before its first phase, the folders of every phase |
 | `--logs` | off | plain mode: tail the sites' logs into the output |
 | `--privileged` | on | do what needs root; `--no-privileged` skips installs, site creation, remotes, dumps, walks, shadow hosts, global settings and agents, and reports each as skipped |
 | `--foreign-changes` | on | activate other users' pending changes too; without it such an activation is refused |

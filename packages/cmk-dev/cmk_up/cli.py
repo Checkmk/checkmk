@@ -4331,6 +4331,7 @@ class Setup:
         self.moved_hosts: list[tuple[SiteSpec, str, str]] = []  # site, host, folder before
         self.outcome_shown = False  # the box went up while the sites were still there
         self.mock_auth: MockAuth | None = None  # started by this run
+        self.unpurged: dict[str, set[str]] = {}  # --purge: site -> folders, see purge_folders
         self._sudo_primed = False
 
     def __enter__(self) -> Setup:
@@ -5489,9 +5490,9 @@ class SiteRunner:
             self.api.expect(resp, f"create folder '/{'/'.join(parts[: idx + 1])}'", 200)
             self.record("folder", "/" + "/".join(parts[: idx + 1]), "created")
 
-    def purge(self) -> None:
-        """Delete the folders this playbook's hosts live in, hosts and rules alike."""
-        for folder in sorted({host.folder for host in self.spec.hosts}):
+    def purge(self, folders: set[str]) -> None:
+        """Delete these folders (where the playbook's hosts live), hosts and rules alike."""
+        for folder in sorted(folders):
             if not folder.strip("/"):
                 self.log.warning("refusing to purge the root folder")
                 continue
@@ -6900,9 +6901,15 @@ class SiteRunner:
             self.log.head(f"verifying site '{self.spec.name}'")
             return self.verify(self.spec.verify_timeout)
 
-        if self.opts.purge:
+        # once per site and run, before its first phase: a later one must not wipe the earlier
+        folders = (
+            self.setup.unpurged.pop(self.spec.name, set())
+            if self.setup is not None
+            else {host.folder for host in self.spec.hosts}
+        )
+        if self.opts.purge and folders:
             self.step("deleting the playbook's folders (--purge)")
-            self.purge()
+            self.purge(folders)
 
         spec = self.spec
         for what, count, apply in (
@@ -11064,6 +11071,7 @@ def run_stages(
 ) -> None:
     """The run inside `setup`: every phase, every site, the pauses between them."""
     warned = [0, 0, 0]
+    setup.unpurged = purge_folders(phases)
     _build_stage(playbook, setup, rows, failures, warned)
     done: list[str] = []
     for idx, phase in enumerate(phases):
@@ -11080,6 +11088,22 @@ def run_stages(
             pause(stage, then, setup.opts, setup.log, final=True)
         elif playbook.explicit:
             pause(stage, "continue", setup.opts, setup.log)
+
+
+def purge_folders(phases: list[Phase]) -> dict[str, set[str]]:
+    """Per site, the folders --purge deletes before its first phase: those of its hosts in
+    every phase, so no phase wipes what an earlier one built."""
+    names = {spec.name for phase in phases for spec in phase.specs}
+    return {
+        name: {
+            host.folder
+            for phase in phases
+            for spec in phase.specs
+            if spec.name == name
+            for host in spec.hosts
+        }
+        for name in names
+    }
 
 
 def _build_stage(

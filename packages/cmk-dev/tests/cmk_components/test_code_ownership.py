@@ -312,3 +312,15 @@ def test_results_show_paths_absolute() -> None:
     }
     assert ownership._query(PurePosixPath("sub/x.py"))[0] == "/sub:"  # noqa: SLF001
     assert ownership._query(PurePosixPath("x.md"))[0] == ":*.md"  # noqa: SLF001
+
+
+def test_component_without_info_file_gets_defaults() -> None:
+    """A component with only its OWNERS_DEFINITION (CMK-40102 added one) still has its owners"""
+    files = _component_files("new")
+    del files["component_owners/new/component_info.toml"]
+    components = asyncio.run(_ownership(files).all_components_info())
+
+    assert (components["new"].component_owner_email, components["new"].type) == (
+        "new@example.com",
+        "Component",
+    )

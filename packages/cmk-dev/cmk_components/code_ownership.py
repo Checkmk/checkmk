@@ -260,9 +260,13 @@ class CodeOwnership:
                 for raw in definition_file_content.splitlines()
                 if (line := raw.split("#", 1)[0].strip())
             ]
-            meta_info = tomllib.loads(
-                await self._repo.file_content(definition_file.with_name("component_info.toml"))
-            )
+            info_file = definition_file.with_name("component_info.toml")
+            try:
+                meta_info = tomllib.loads(await self._repo.file_content(info_file))
+            except FileNotFoundError:
+                # a component in the making may lack it - its owners still count
+                _log().warning("%s missing, %s gets defaults", info_file, component_id)
+                meta_info = {"type": "Component", "description": "", "members_required": 0}
             self._components[component_id] = Component(
                 component_id=component_id,
                 display_name=meta_info.get("display_name") or None,

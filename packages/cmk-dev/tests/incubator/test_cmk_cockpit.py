@@ -6,6 +6,7 @@
 """cmk-devboard's Gerrit changes view: tags, news and notifications against a fake Gerrit"""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,10 +14,11 @@ from types import SimpleNamespace
 
 import pytest
 from textual.coordinate import Coordinate
-from textual.widgets import Collapsible
+from textual.widgets import Collapsible, RichLog
 from textual.widgets.data_table import ColumnKey
 
 from cwz import cmk_devboard as devboard
+from cwz.tui_widgets import with_alerts
 
 ME = 1000
 
@@ -318,3 +320,43 @@ def test_news_say_what_is_new_since_the_last_click_and_are_notified_bundled(
             "https://review.example.com/dashboard/self",
         )
     ]
+
+
+def test_a_warning_unfolds_the_log_and_stands_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Info lines stay plain and the Log folded; a warning gets a red-ish background and
+    unfolds the Log"""
+
+    def backgrounds(app: devboard.DevBoard, text: str) -> set[str]:
+        log_widget = app.query_one("#app_log", RichLog)
+        strip = next(line for line in log_widget.lines if text in line.text)
+        return {seg.style.bgcolor.name for seg in strip if seg.style and seg.style.bgcolor}
+
+    async def scenario() -> tuple[bool, bool, set[str], set[str]]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            with_alerts()
+            # cmk-dev-site (imported by cmk_up's tests) names its level 25 "INFO" too, which
+            # then is what --log-level INFO means
+            logging.getLogger().handlers[0].setLevel(logging.INFO)
+            logging.getLogger("trickkiste").setLevel(logging.INFO)
+            box = app.query_one("#log-box", Collapsible)
+            box.collapsed = True
+            devboard.log().info("just saying")
+            await pilot.pause()
+            folded_after_info = box.collapsed
+            devboard.log().warning("watch out")
+            await pilot.pause()
+            return (
+                folded_after_info,
+                box.collapsed,
+                backgrounds(app, "just saying"),
+                backgrounds(app, "watch out"),
+            )
+
+    folded_after_info, folded_after_warning, info_bg, warning_bg = asyncio.run(scenario())
+    assert (folded_after_info, folded_after_warning) == (True, False)
+    assert info_bg == set()
+    assert warning_bg == {"#3a1f1f"}

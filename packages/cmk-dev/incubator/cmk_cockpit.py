@@ -76,7 +76,7 @@ from .gerrit_utils.client import (
     select_credentials,
 )
 from .jira_utils.client import JiraClient, aselect_token, select_token
-from .tui_widgets import HEADER_CSS, Splitter, StatusBar
+from .tui_widgets import HEADER_CSS, LogAlert, Splitter, StatusBar, with_alerts
 
 if TYPE_CHECKING:
     from textual.timer import Timer
@@ -1388,6 +1388,7 @@ class DevBoard(TuiBaseApp):
 
     async def initialize(self) -> None:
         """UI entry point"""
+        with_alerts()
         self.title = "cmk-devboard"
         self.sub_title = f"{self.cli_args.project_name} @ {self.cli_args.branch}"
         self.changes_table.border_title = self.changes_title()
@@ -1558,6 +1559,11 @@ class DevBoard(TuiBaseApp):
         """Folded: no splitter, the tree gets the room"""
         self.query_one("#log-split", Splitter).display = not event.collapsible.collapsed
         self.persist_log_state()
+
+    @on(LogAlert)
+    def log_alerted(self, _event: LogAlert) -> None:
+        """A warning or an error: the Log unfolds to show it"""
+        self.query_one("#log-box", Collapsible).collapsed = False
 
     @on(Splitter.Dragged, "#log-split")
     def persist_log_state(self) -> None:

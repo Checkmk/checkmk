@@ -87,6 +87,16 @@ class ElementSnapshot:
     """The IDs of all elements of the kinds to hand over by kind name, see ``ElementKind.ids``."""
 
 
+@dataclass(frozen=True)
+class OrphanedElement:
+    """A published element on this site whose owner was deleted without a new owner."""
+
+    owner: UserId
+    kind: str
+    name: str
+    title: str
+
+
 def element_kinds() -> dict[str, ElementKind]:
     return {
         kind.name: kind

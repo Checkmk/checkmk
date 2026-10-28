@@ -14,12 +14,15 @@ from cmk.gui.openapi.framework import (
     EndpointMetadata,
     EndpointPermissions,
     PathParam,
+    QueryParam,
     VersionedEndpoint,
 )
 from cmk.gui.openapi.framework.model.converter import TypedPlainValidator
 from cmk.gui.openapi.restful_objects.constructors import object_href
 from cmk.gui.openapi.shared_endpoint_families.user_config import USER_CONFIG_FAMILY
+from cmk.gui.permissions import all_permissions
 from cmk.gui.userdb import get_user_attributes
+from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.watolib.users import delete_users, user_features_registry
 
 from ._utils import make_pending_changes, RW_PERMISSIONS, username_should_exist
@@ -31,6 +34,15 @@ def delete_user_v1(
         Annotated[UserId, TypedPlainValidator(str, username_should_exist)],
         PathParam(description="An unique username for the user", example="cmkuser"),
     ],
+    new_owner: Annotated[
+        Annotated[UserId, TypedPlainValidator(str, username_should_exist)] | None,
+        QueryParam(
+            description="The user that takes over the elements the deleted user has published, "
+            "such as views, dashboards or maps. Without a new owner, the published elements are "
+            "no longer available.",
+            example="cmkadmin",
+        ),
+    ] = None,
 ) -> None:
     """Delete a user"""
     user.need_permission("wato.edit")
@@ -44,6 +56,8 @@ def delete_user_v1(
         use_git=api_context.config.wato_use_git,
         acting_user=user,
         pprint_value=api_context.config.wato_pprint_config,
+        user_permissions=UserPermissions.from_config(api_context.config, all_permissions()),
+        new_owners={username: new_owner} if new_owner else {},
     )
 
 

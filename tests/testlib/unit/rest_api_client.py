@@ -775,10 +775,12 @@ class UserClient(RestApiClient):
         username: str,
         expect_ok: bool = True,
         etag: IF_MATCH_HEADER_OPTIONS = "star",
+        new_owner: str | None = None,
     ) -> Response:
         return self.request(
             "delete",
             url=f"/objects/{self.domain}/{username}",
+            query_params=None if new_owner is None else {"new_owner": new_owner},
             expect_ok=expect_ok,
             headers=self._set_etag_header(username, etag),
         )

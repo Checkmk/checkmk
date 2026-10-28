@@ -346,7 +346,7 @@ class ModeUsers(WatoMode):
         if self._can_create_and_delete_users and (
             delete_user := request.get_validated_type_input(UserId, "_delete")
         ):
-            deleted_users, users_used_in_notification_rule = delete_users(
+            deleted = delete_users(
                 [delete_user],
                 user_features_registry.features().sites,
                 get_user_attributes(config.wato_user_attrs),
@@ -357,10 +357,12 @@ class ModeUsers(WatoMode):
                 use_git=config.wato_use_git,
                 acting_user=user,
                 pprint_value=config.wato_pprint_config,
+                user_permissions=UserPermissions.from_config(config, all_permissions()),
+                new_owners={},
             )
-            if users_used_in_notification_rule:
-                self._render_related_rule_warning(users_used_in_notification_rule)
-            if deleted_users:
+            if deleted.used_in_notification_rule:
+                self._render_related_rule_warning(deleted.used_in_notification_rule)
+            if deleted.deleted:
                 flash(
                     _("Successfully deleted the following user '%(delete_user)s'")
                     % {"delete_user": delete_user}
@@ -410,6 +412,7 @@ class ModeUsers(WatoMode):
                 ),
                 use_git=config.wato_use_git,
                 pprint_value=config.wato_pprint_config,
+                user_permissions=UserPermissions.from_config(config, all_permissions()),
             )
             return redirect(self.mode_url())
 
@@ -430,6 +433,7 @@ class ModeUsers(WatoMode):
         pending_changes: PendingChanges,
         use_git: bool,
         pprint_value: bool,
+        user_permissions: UserPermissions,
     ) -> None:
         selected_users = []
         users = userdb.load_users()
@@ -442,7 +446,7 @@ class ModeUsers(WatoMode):
                     selected_users.append(user_id)
 
         if selected_users:
-            deleted_users, users_used_in_notification_rule = delete_users(
+            deleted = delete_users(
                 selected_users,
                 user_features_registry.features().sites,
                 user_attributes,
@@ -451,17 +455,19 @@ class ModeUsers(WatoMode):
                 use_git=use_git,
                 acting_user=user,
                 pprint_value=pprint_value,
+                user_permissions=user_permissions,
+                new_owners={},
             )
 
-            if users_used_in_notification_rule:
-                self._render_related_rule_warning(users_used_in_notification_rule)
+            if deleted.used_in_notification_rule:
+                self._render_related_rule_warning(deleted.used_in_notification_rule)
 
-            if deleted_users:
+            if deleted.deleted:
                 flash(
                     _("Successfully deleted the following %(label)s: %(users)s")
                     % {
-                        "label": ungettext("user", "users", len(deleted_users)),
-                        "users": (",").join(deleted_users),
+                        "label": ungettext("user", "users", len(deleted.deleted)),
+                        "users": (",").join(deleted.deleted),
                     }
                 )
 

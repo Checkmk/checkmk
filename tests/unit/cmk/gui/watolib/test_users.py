@@ -12,30 +12,37 @@ from typing import cast
 
 import pytest
 
+from cmk.ccc import store
 from cmk.ccc.site import SiteId
 from cmk.ccc.user import UserId
 from cmk.gui import userdb
 from cmk.gui.config import active_config
-from cmk.gui.exceptions import MKAuthException
+from cmk.gui.exceptions import MKAuthException, MKUserError
 from cmk.gui.ldap_integration.ldap_connector import LDAPUserConnector, LDAPUserSpec
 from cmk.gui.logged_in import LoggedInNobody, LoggedInSuperUser
+from cmk.gui.permissions import all_permissions
 from cmk.gui.session_context import _UserContext, SuperUserContext
 from cmk.gui.type_defs import QuarantineInfo, UserSpec
 from cmk.gui.user_connection_config_types import LDAPUserConnectionConfig, UserConnectionConfig
 from cmk.gui.userdb import get_user_attributes
 from cmk.gui.userdb.userdata import UserDataDiff
+from cmk.gui.utils.roles import UserPermissions
+from cmk.gui.watolib.audit_log import AuditLogStore
 from cmk.gui.watolib.paths import wato_var_dir
 from cmk.gui.watolib.pending_changes import PendingChanges, PendingChangesStore
 from cmk.gui.watolib.site_changes import SiteChanges
+from cmk.gui.watolib.user_element_handover import OrphanedElement
 from cmk.gui.watolib.users import (
     create_user,
     default_sites,
     delete_users,
+    DeletedUsers,
     edit_user,
     make_user_diff_text,
     remove_custom_attribute_from_all_users,
 )
 from cmk.livestatus_client import SiteConfiguration, SiteConfigurations
+from cmk.utils import paths
 from tests.testlib.unit.gui.web_test_app import SetConfig
 
 
@@ -284,12 +291,167 @@ def test_only_affected_sites_require_activation_when_deleting_users(
         use_git=False,
         acting_user=LoggedInSuperUser(),
         pprint_value=False,
+        user_permissions=UserPermissions.from_config(active_config, all_permissions()),
+        new_owners={},
     )
 
     # THEN
     all_users = userdb.load_users()
     assert not any(user_id in all_users for user_id in users_to_delete)
     assert expected_changed_sites == _changed_sites(sites)
+
+
+def _create_user1_and_user2_on_site2_with_published_view() -> None:
+    for user_id, spec in [
+        (USER1_ID, UserSpec({"alias": "user1", "locked": False, "roles": ["admin"]})),
+        (
+            USER2_ID,
+            UserSpec({"alias": "user2", "locked": False, "authorized_sites": [SITE2], "roles": []}),
+        ),
+    ]:
+        create_user(
+            user_id,
+            spec,
+            default_sites,
+            get_user_attributes([]),
+            [],
+            pending_changes=_test_pending_changes(),
+            use_git=False,
+            acting_user=LoggedInSuperUser(),
+            pprint_value=False,
+        )
+    store.save_object_to_file(
+        paths.profile_dir / USER2_ID / "user_views.mk",
+        {"cpu": {"title": "CPU", "public": True, "datasource": "hosts"}},
+    )
+    _reset_site_changes(ALL_SITES)
+
+
+def _delete_user2(new_owner: UserId | None) -> DeletedUsers:
+    return delete_users(
+        [USER2_ID],
+        default_sites,
+        get_user_attributes([]),
+        [],
+        pending_changes=_test_pending_changes(),
+        use_git=False,
+        acting_user=LoggedInSuperUser(),
+        pprint_value=False,
+        user_permissions=UserPermissions.from_config(active_config, all_permissions()),
+        new_owners={USER2_ID: new_owner} if new_owner else {},
+    )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_new_owner_takes_over_published_elements_of_deleted_user(sites: list[SiteId]) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+
+    _delete_user2(new_owner=USER1_ID)
+
+    assert "cpu" in store.load_object_from_file(
+        paths.profile_dir / USER1_ID / "user_views.mk", default={}, debug=True
+    )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_handing_over_elements_to_a_global_user_requires_activation_on_all_sites(
+    sites: list[SiteId],
+) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+
+    _delete_user2(new_owner=USER1_ID)
+
+    assert _changed_sites(sites) == ALL_SITES
+
+
+@pytest.mark.usefixtures("request_context")
+def test_handing_over_elements_requires_activation_only_on_the_sites_of_the_new_owner(
+    sites: list[SiteId],
+) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+    edit_user(
+        USER1_ID,
+        UserSpec(
+            {"alias": "user1", "locked": False, "authorized_sites": [SITE1], "roles": ["admin"]}
+        ),
+        default_sites,
+        get_user_attributes([]),
+        [],
+        pending_changes=_test_pending_changes(),
+        use_git=False,
+        acting_user=LoggedInSuperUser(),
+        pprint_value=False,
+    )
+    _reset_site_changes(ALL_SITES)
+
+    _delete_user2(new_owner=USER1_ID)
+
+    assert _changed_sites(sites) == [SITE1, SITE2]
+
+
+@pytest.mark.usefixtures("request_context")
+def test_deleted_user_cannot_be_its_own_new_owner(sites: list[SiteId]) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+
+    with pytest.raises(MKUserError):
+        _delete_user2(new_owner=USER2_ID)
+
+    assert USER2_ID in userdb.load_users()
+
+
+@pytest.mark.usefixtures("request_context")
+def test_deleting_a_user_keeps_it_when_a_file_of_the_new_owner_cannot_be_read(
+    sites: list[SiteId],
+) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+    (paths.profile_dir / USER1_ID).mkdir(parents=True, exist_ok=True)
+    (paths.profile_dir / USER1_ID / "user_views.mk").write_text("{")
+
+    with pytest.raises(MKUserError):
+        _delete_user2(new_owner=USER1_ID)
+
+    assert USER2_ID in userdb.load_users()
+
+
+def _audit_texts() -> list[str]:
+    return [str(entry.text) for entry in AuditLogStore().read()]
+
+
+@pytest.mark.usefixtures("request_context")
+def test_elements_without_a_new_owner_are_reported(sites: list[SiteId]) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+
+    result = _delete_user2(new_owner=None)
+
+    assert result.orphaned == [
+        OrphanedElement(owner=USER2_ID, kind="views", name="cpu", title="CPU")
+    ]
+
+
+@pytest.mark.usefixtures("request_context")
+def test_handed_over_elements_are_audited(sites: list[SiteId]) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+
+    _delete_user2(new_owner=USER1_ID)
+
+    assert any(
+        text.startswith(
+            f"Handed over published element 'cpu' (views) of user {USER2_ID} to {USER1_ID}"
+        )
+        for text in _audit_texts()
+    )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_elements_without_a_new_owner_are_audited(sites: list[SiteId]) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+
+    _delete_user2(new_owner=None)
+
+    assert any(
+        text.startswith(f"Published element 'cpu' (views) of user {USER2_ID} is no longer")
+        for text in _audit_texts()
+    )
 
 
 CUSTOM_ATTR_NAME = "my_custom_attr"

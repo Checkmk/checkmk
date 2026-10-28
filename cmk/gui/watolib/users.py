@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import cast, Literal, override
@@ -15,6 +15,7 @@ from cmk.ccc.version import Edition, edition
 from cmk.crypto.password import Password, PasswordPolicy
 from cmk.events.notify_types import EventRule
 from cmk.gui import site_config, userdb
+from cmk.gui.customer import customer_api
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.form_specs.generators.age import Age as FSAge
 from cmk.gui.form_specs.unstable.legacy_converter.transform import (
@@ -33,6 +34,7 @@ from cmk.gui.userdb.userdata import (
     UserDB,
     UserNotFoundError,
 )
+from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.utils.security_log_events import UserManagementEvent
 from cmk.gui.valuespec import Age, Alternative, EmailAddress, FixedValue
 from cmk.gui.watolib.audit_log import log_audit
@@ -41,6 +43,16 @@ from cmk.gui.watolib.notifications import NotificationRuleConfigFile
 from cmk.gui.watolib.objref import ObjectRef, ObjectRefType
 from cmk.gui.watolib.pending_changes import Change, ChangeScope, PendingChanges
 from cmk.gui.watolib.simple_config_file import ConfigFileRegistry, WatoSingleConfigFile
+from cmk.gui.watolib.user_element_handover import (
+    element_kinds,
+    hand_over_published_elements,
+    HandedOverElement,
+    NewOwnerCandidates,
+    OrphanedElement,
+    published_elements_of,
+    PublishedElement,
+    UnreadableElementFileError,
+)
 from cmk.gui.watolib.user_scripts import (
     user_script_choices,
     user_script_title,
@@ -78,6 +90,14 @@ def _update_affected_sites(
     return affected_sites | set(user_sites)
 
 
+@dataclass(frozen=True)
+class DeletedUsers:
+    deleted: list[UserId]
+    used_in_notification_rule: dict[UserId, list[EventRule]]
+    handed_over: list[HandedOverElement]
+    orphaned: list[OrphanedElement]
+
+
 def delete_users(
     users_to_delete: Sequence[UserId],
     sites: _UserAssociatedSitesFn,
@@ -88,20 +108,44 @@ def delete_users(
     use_git: bool,
     acting_user: LoggedInUser,
     pprint_value: bool,
-) -> tuple[list[UserId], dict[UserId, list[EventRule]]]:
+    user_permissions: UserPermissions,
+    new_owners: Mapping[UserId, UserId],
+) -> DeletedUsers:
+    """Delete users, handing their published elements over to the new owners.
+
+    Users without an entry in new_owners keep their published elements, which are then no
+    longer available to anybody. Elements are handed over before the users are deleted: if
+    deleting the users fails, the elements stay with the new owners, and a retry finds nothing
+    left to hand over."""
     acting_user.need_permission("wato.users")
     acting_user.need_permission("wato.edit")
+    refuse_own_account(acting_user.id, users_to_delete)
 
-    if user.id in users_to_delete:
-        raise MKUserError(None, _("You cannot delete your own account!"))
+    users = userdb.load_users() if new_owners else {}
+    handed_over = (
+        _hand_over_elements(
+            users_to_delete, new_owners, users, user_permissions, acting_user, use_git
+        )
+        if new_owners
+        else []
+    )
+    orphaned = [
+        OrphanedElement(owner=user_id, kind=item.kind, name=item.name, title=item.title)
+        for user_id in dict.fromkeys(users_to_delete)
+        if user_id not in new_owners
+        for item in published_elements_of(user_id)
+    ]
 
     try:
-        userdb = UserDB(user_attributes, user_connections, pprint_value=pprint_value)
-        deleted = userdb.delete_users(users_to_delete)
+        db = UserDB(user_attributes, user_connections, pprint_value=pprint_value)
+        deleted = db.delete_users(users_to_delete)
     except UserNotFoundError as e:
         raise MKUserError(None, _("Cannot delete unknown user")) from e
 
+    # Handed over elements land in the new owners' profiles, which are synchronized to their sites
     affected_sites: _AffectedSites = set()
+    for new_owner in {item.new_owner for item in handed_over}:
+        affected_sites = _update_affected_sites(affected_sites, sites(users[new_owner]))
     all_rules = NotificationRuleConfigFile().load_for_reading()
     users_used_in_notification_rule: dict[UserId, list[EventRule]] = {}
     for user_id, user_data in deleted.items():
@@ -129,6 +173,16 @@ def delete_users(
             object_ref=make_user_object_ref(user_id),
         )
 
+    for item in orphaned:
+        log_audit(
+            action="edit-user",
+            message=f"Published element {item.name!r} ({item.kind}) of user {item.owner} is no "
+            "longer available because it has no new owner",
+            user_id=acting_user.id,
+            use_git=use_git,
+            object_ref=make_user_object_ref(item.owner),
+        )
+
     if deleted:
         pending_changes.add(
             Change(
@@ -140,7 +194,94 @@ def delete_users(
             if affected_sites == "all"
             else ChangeScope.sites(list(affected_sites)),
         )
-    return list(deleted), users_used_in_notification_rule
+    return DeletedUsers(
+        deleted=list(deleted),
+        used_in_notification_rule=users_used_in_notification_rule,
+        handed_over=handed_over,
+        orphaned=orphaned,
+    )
+
+
+def _hand_over_elements(
+    users_to_delete: Sequence[UserId],
+    new_owners: Mapping[UserId, UserId],
+    users: Mapping[UserId, UserSpec],
+    user_permissions: UserPermissions,
+    acting_user: LoggedInUser,
+    use_git: bool,
+) -> list[HandedOverElement]:
+    # Check all of them first, so that an invalid new owner stops the deletion before anything is
+    # handed over.
+    check_new_owners(
+        users_to_delete,
+        new_owners,
+        users,
+        user_permissions,
+        {user_id: published_elements_of(user_id) for user_id in new_owners},
+    )
+    try:
+        handed_over = hand_over_published_elements(new_owners, user_permissions)
+    except UnreadableElementFileError as e:
+        raise MKUserError(None, str(e)) from e
+    _log_handovers(handed_over, acting_user, use_git)
+    return handed_over
+
+
+def refuse_own_account(acting_user_id: UserId | None, users_to_delete: Collection[UserId]) -> None:
+    if acting_user_id in users_to_delete:
+        raise MKUserError(None, _("You cannot delete your own account!"))
+
+
+def check_new_owners(
+    users_to_delete: Sequence[UserId],
+    new_owners: Mapping[UserId, UserId],
+    users: Mapping[UserId, UserSpec],
+    user_permissions: UserPermissions,
+    published: Mapping[UserId, Sequence[PublishedElement]],
+) -> None:
+    if missing := set(users_to_delete) - users.keys():
+        raise MKUserError(
+            None,
+            _("Cannot delete unknown user: %(users)s") % {"users": ", ".join(sorted(missing))},
+        )
+    if foreign := set(new_owners) - set(users_to_delete):
+        raise MKUserError(
+            None,
+            _("New owners were specified for users that are not being deleted: %(users)s")
+            % {"users": ", ".join(sorted(foreign))},
+        )
+    candidates = NewOwnerCandidates(
+        users=users,
+        users_to_delete=users_to_delete,
+        api=customer_api(),
+        user_permissions=user_permissions,
+        kinds=element_kinds(),
+    )
+    for user_id, new_owner in new_owners.items():
+        if reason := candidates.reject_reason(
+            new_owner,
+            from_user=user_id,
+            kinds={item.kind for item in published.get(user_id, ())},
+        ):
+            raise MKUserError(
+                None,
+                _("%(new_owner)s cannot take over the published elements of %(user)s: %(reason)s.")
+                % {"new_owner": new_owner, "user": user_id, "reason": reason},
+            )
+
+
+def _log_handovers(
+    handed_over: Sequence[HandedOverElement], acting_user: LoggedInUser, use_git: bool
+) -> None:
+    for item in handed_over:
+        log_audit(
+            action="edit-user",
+            message=f"Handed over published element {item.name!r} ({item.kind}) of user "
+            f"{item.owner} to {item.new_owner} as {item.new_name!r}",
+            user_id=acting_user.id,
+            use_git=use_git,
+            object_ref=make_user_object_ref(item.owner),
+        )
 
 
 def _user_used_in_notification_rule(all_rules: list[EventRule], user_id: UserId) -> list[EventRule]:

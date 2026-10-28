@@ -354,6 +354,29 @@ removed again by the revert). The plan says why an installed build does not coun
 (`3.0.0-2026.09.28.pro is not 3.0>=2026.09.29`). Releases (`3.0.0p1`) carry no date
 and never meet a bound; `local_path` and a bound exclude each other.
 
+### Cloud sites: mock auth
+
+A cloud site (`cloud`, before 2.5 `cse`) logs in through OIDC. On a dev box that is
+cmk-dev-site's fake provider, `cmk-dev-site-mock-auth`: a server on port 8089 that
+writes `/etc/cse/*.json` (through sudo) when it starts. It has to run as long as the
+site is used, so cmk-up starts one before it creates any site and stops it in the
+revert once the sites are gone. One serves every site. If something already listens
+on 8089, cmk-up leaves it alone (a `kept` row). `--keep` leaves it running and logs
+its pid; it runs in a process group of its own, so it outlives the terminal too, until
+you stop it (`kill -INT -<pid>`). Its output goes to `cmk-up-mock-auth-<uid>.log` in the temp directory.
+
+The top-level key `mock_auth:` (also `--mock-auth` and the config file key
+`mock_auth`) says when:
+
+| Value | Starts it |
+|---|---|
+| `cloud-sites` (default) | when any site of the run is a cloud site, created or already there |
+| `created-cloud-sites` | only when the run creates a cloud site |
+| `always` | on every run |
+| `never` | never |
+
+`--no-privileged` skips it (a `skipped` row), `--verify-only` does not start it.
+
 ### Defaults
 
 Every `defaults:` key is also a site key. Built-in values: `user: cmkadmin`,
@@ -689,7 +712,8 @@ Ctrl-K in the UI). Order:
 2. Site connections the run created are logged out and deleted.
 3. Files created on existing sites (the shadow `.mk`) are removed, `cmk -O`.
 4. Created sites: `omd -f rm --kill --apache-reload`.
-5. Sites the run had to start: `omd stop`.
+5. Sites the run had to start: `omd stop`. Then the `cmk-dev-site-mock-auth` it
+   started, if any.
 6. A `check-mk-agent` package the run installed: `dpkg -P`.
 7. Installed versions no site uses any more are removed: `dpkg -S` finds the
    package, `rm -rf /omd/versions/<dir>` goes first (the package's postrm

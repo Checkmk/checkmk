@@ -31,6 +31,7 @@ import string
 import subprocess
 import sys
 import tarfile
+import tempfile
 import termios
 import textwrap
 import threading
@@ -66,6 +67,8 @@ from typing import (
 import cmk_dev_site.cmk_dev_install as dev_install  # type: ignore[import-untyped]
 import requests
 import yaml
+from cmk_dev_site.saas.constants import OIDC_PORT  # type: ignore[import-untyped]
+from cmk_dev_site.utils import is_port_in_use  # type: ignore[import-untyped]
 from rich.console import Console, RenderableType
 from rich.markup import escape
 from rich.panel import Panel
@@ -110,6 +113,11 @@ EXIT_VERIFY = 4
 CONFLICT_MODES = ("fail", "overwrite", "skip")
 TRANSPORTS = ("inline", "dump", "custom_check")
 ACTIONS = ("bi_state",)
+# when cmk-dev-site's OIDC mock (cmk-dev-site-mock-auth) runs along: a cloud site logs in
+# through it; "created-cloud-sites" only for the cloud sites this run creates
+MOCK_AUTH_MODES = ("cloud-sites", "created-cloud-sites", "always", "never")
+MOCK_AUTH_DEFAULT = "cloud-sites"
+CLOUD_EDITIONS = frozenset({"cloud", "cse"})  # the ones cmk-dev-site wants the mock for
 EDITIONS = tuple(edition.value for edition in dev_install.Edition)
 # omd's own rule for a site name (omdlib sitename_must_be_valid)
 SITE_NAME = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]{0,15}")
@@ -187,8 +195,14 @@ CONFIG_STRINGS: dict[str, tuple[str, ...]] = {
     "on_conflict": CONFLICT_MODES,
     "dump_root": (),
     "editor": (),  # config file only: what the playbook link in the Status box starts
+    "mock_auth": MOCK_AUTH_MODES,
 }
-NO_BUILTIN = {"on_conflict", "dump_root", "editor"}  # None here means "work it out later"
+NO_BUILTIN = {
+    "on_conflict",
+    "dump_root",
+    "editor",
+    "mock_auth",
+}  # None here means "work it out later"
 # what the config file contributes to a playbook's `defaults:` - a layer below
 # the playbook, not a command-line override (prompt 41)
 CONFIG_DEFAULTS: dict[str, Any] = {}
@@ -1139,6 +1153,56 @@ class Tail:
             self.proc.wait(timeout=3)
 
 
+# cmk-dev-site-mock-auth, its own code in a child of this interpreter (as _INSTALL_CHILD)
+_MOCK_AUTH_CHILD = (
+    "import sys; sys.argv[1:] = []; from cmk_dev_site.saas.oidc_service import run; run()"
+)
+MOCK_AUTH_LOG: Final = Path(tempfile.gettempdir()) / f"cmk-up-mock-auth-{os.getuid()}.log"
+
+
+class MockAuth:
+    """cmk-dev-site's OIDC mock: a server every cloud site logs in through, so it runs for
+    as long as the sites do (`Setup` stops it on revert, --keep leaves it running).
+
+    At its start it writes /etc/cse/*.json through sudo, so it keeps cmk-up's session
+    (sudo's timestamp is per terminal, see `Tail`). Its output goes to MOCK_AUTH_LOG,
+    not to a pipe: one left running with --keep would write into a dead one.
+    """
+
+    START_TIMEOUT = 20.0
+
+    def __init__(self) -> None:
+        """Start it and wait until it listens; SiteError if it ends before."""
+        with MOCK_AUTH_LOG.open("ab") as out:
+            self.proc = subprocess.Popen(
+                [sys.executable, "-u", "-c", _MOCK_AUTH_CHILD],
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                process_group=0,
+            )
+        deadline = time.monotonic() + self.START_TIMEOUT
+        while not is_port_in_use(OIDC_PORT):
+            if self.proc.poll() is not None or time.monotonic() > deadline:
+                self.stop()
+                tail = MOCK_AUTH_LOG.read_text(errors="replace").splitlines()[-5:]
+                raise SiteError(
+                    f"cmk-dev-site-mock-auth did not come up on port {OIDC_PORT}: "
+                    + (" / ".join(tail) or "no output")
+                )
+            time.sleep(0.2)
+
+    def stop(self) -> None:
+        """SIGINT, which uvicorn ends on cleanly; SIGTERM if it does not."""
+        for sig, wait in ((signal.SIGINT, 8), (signal.SIGTERM, 3)):
+            if self.proc.poll() is not None:
+                return
+            with suppress(ProcessLookupError, PermissionError, OSError):
+                os.killpg(self.proc.pid, sig)
+            with suppress(subprocess.TimeoutExpired):
+                self.proc.wait(timeout=wait)
+
+
 WATCHER_ENDED: Final = "cmk-dev-deploy ended"  # the watcher's last line; resets the buttons
 
 
@@ -1710,6 +1774,7 @@ class Playbook:
     phases: list[Phase]
     versions: dict[str, VersionSpec] = field(default_factory=dict)
     explicit: bool = True  # False: a 'sites:' playbook, one implicit phase
+    mock_auth: str | None = None  # top-level `mock_auth:`, one of MOCK_AUTH_MODES
 
 
 def _as_dict(value: object, what: str) -> dict[str, Any]:
@@ -3037,6 +3102,19 @@ def _default_edition(spec: str) -> str:
     return "cee" if base and base[:2] < (2, 5) else "pro"
 
 
+def mock_auth_needed(mode: str, created: Iterable[str], existing: Iterable[str]) -> bool:
+    """Whether the run starts cmk-dev-site's OIDC mock: `mode` is one of MOCK_AUTH_MODES,
+    `created` and `existing` the editions of the sites it creates and of those already there
+
+    >>> [mock_auth_needed(mode, ["pro"], ["cloud"]) for mode in MOCK_AUTH_MODES]
+    [True, False, True, False]
+    >>> [mock_auth_needed(mode, ["cse"], []) for mode in MOCK_AUTH_MODES]
+    [True, True, True, False]
+    """
+    counted = {*created, *(existing if mode == "cloud-sites" else ())}
+    return mode == "always" or (mode != "never" and bool(CLOUD_EDITIONS & counted))
+
+
 def _branch_version() -> str | None:
     """major.minor of the checkout's master branch, from defines.make if we are in one."""
     here = Path(__file__).resolve().parent
@@ -3125,6 +3203,9 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
     """
     raw = merged_playbooks([path, *also])
     versions = _load_versions(raw.get("versions"))
+    mock_auth = raw.get("mock_auth")
+    if mock_auth is not None and mock_auth not in MOCK_AUTH_MODES:
+        raise PlaybookError(f"mock_auth must be one of {', '.join(MOCK_AUTH_MODES)}")
     layers = _layers(raw, overrides, _playbook_base(path))
     if ("sites" in raw) == ("phases" in raw):
         raise PlaybookError(
@@ -3133,7 +3214,7 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
         )
     if "sites" in raw:
         main = Phase("main", "", _load_sites(raw["sites"], layers, "sites"))
-        return Playbook([main], versions, explicit=False)
+        return Playbook([main], versions, explicit=False, mock_auth=mock_auth)
 
     phases_raw = raw.get("phases")
     if not isinstance(phases_raw, list) or not phases_raw:
@@ -3141,7 +3222,7 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
     phases: list[Phase] = []
     for idx, phase_value in enumerate(phases_raw):
         phases.append(_load_phase(idx, phase_value, layers, {phase.name for phase in phases}))
-    return Playbook(phases, versions)
+    return Playbook(phases, versions, mock_auth=mock_auth)
 
 
 def _playbook_base(path: Path) -> Path:
@@ -3358,7 +3439,9 @@ def _read_playbook(path: Path) -> dict[str, Any]:
         raise PlaybookError(f"invalid YAML: {exc}") from exc
     raw = _as_dict(raw, "playbook")
     _reject_unknown(
-        raw, {"defaults", "sites", "phases", "versions", "imports", "include"}, "playbook"
+        raw,
+        {"defaults", "sites", "phases", "versions", "imports", "include", "mock_auth"},
+        "playbook",
     )
     return raw
 
@@ -4161,6 +4244,25 @@ class SetupPlan:
                 return version
         return VersionSpec(name=line, spec=line)
 
+    def edition(self, step: SiteStep) -> str:
+        """The edition `step` runs on, before anything got installed."""
+        version = step.version
+        where = step.exists_on or (self.resolved.get(version.name) if version else None)
+        return (
+            _edition_of(where)
+            if where
+            else (version.edition or _default_edition(version.install_spec()))
+            if version
+            else "?"
+        )
+
+    def needs_mock_auth(self, mode: str) -> bool:
+        return mock_auth_needed(
+            mode,
+            [self.edition(step) for step in self.to_create()],
+            [self.edition(step) for step in self.sites if step.exists_on is not None],
+        )
+
     def to_install(self) -> list[VersionSpec]:
         return [self.versions[n] for n, d in self.resolved.items() if d is None]
 
@@ -4228,6 +4330,7 @@ class Setup:
         self.started_sites: list[str] = []  # existed, but stopped until this run
         self.moved_hosts: list[tuple[SiteSpec, str, str]] = []  # site, host, folder before
         self.outcome_shown = False  # the box went up while the sites were still there
+        self.mock_auth: MockAuth | None = None  # started by this run
         self._sudo_primed = False
 
     def __enter__(self) -> Setup:
@@ -4244,6 +4347,11 @@ class Setup:
         if self.opts.keep:
             if self._journaled():
                 self.log.info("--keep: leaving everything in place")
+            if self.mock_auth is not None:
+                self.log.info(
+                    f"--keep: cmk-dev-site-mock-auth keeps running (pid {self.mock_auth.proc.pid}, "
+                    f"port {OIDC_PORT}, log {MOCK_AUTH_LOG})"
+                )
             return
         if exc_type is KeyboardInterrupt:
             self.log.warning("interrupted - reverting")
@@ -4288,6 +4396,7 @@ class Setup:
             or self.created_files
             or self.created_connections
             or self.started_sites
+            or self.mock_auth is not None
             or (self.opts.restore_moves and self.moved_hosts)
         )
 
@@ -4340,6 +4449,24 @@ class Setup:
                 self.log.info(f"site '{step.name}': {todo}")
 
     # -- stage: versions ----------------------------------------------------
+
+    def start_mock_auth(self) -> None:
+        """cmk-dev-site's OIDC mock for the cloud sites, one for all of them (see MockAuth)."""
+        mode = getattr(self.opts, "mock_auth", None) or MOCK_AUTH_DEFAULT
+        if not self.plan.needs_mock_auth(mode):
+            return
+        ident = f"port {OIDC_PORT}"
+        if not SETTINGS.privileged:
+            self.record("-", "mock auth", ident, "skipped", "needs root (--no-privileged)")
+        elif self.opts.dry_run:
+            self.log.dry(f"cmk-dev-site-mock-auth (mock_auth: {mode})")
+        elif is_port_in_use(OIDC_PORT):
+            self.record("-", "mock auth", ident, "kept", "something answers there already")
+        else:
+            self.prime_sudo()
+            self.log.status("starting cmk-dev-site-mock-auth")
+            self.mock_auth = MockAuth()
+            self.record("-", "mock auth", ident, "started", f"log {MOCK_AUTH_LOG}")
 
     def install_versions(self) -> None:
         for name, where in self.plan.resolved.items():
@@ -4692,6 +4819,7 @@ class Setup:
             self._undo_connections,
             self._undo_files,
             self._undo_sites,
+            *([self._undo_mock_auth] if self.mock_auth is not None else []),
             *([self._undo_agent] if self.installed_agent else []),
             *([self._undo_versions] if self.installed_versions else []),
         ]
@@ -4707,6 +4835,12 @@ class Setup:
             self.log.error(f"revert: {exc} - going on with the rest")
             return exc
         return None
+
+    def _undo_mock_auth(self) -> None:
+        assert self.mock_auth is not None
+        self.mock_auth.stop()
+        self.mock_auth = None
+        self.record("-", "mock auth", f"port {OIDC_PORT}", "stopped")
 
     def _undo_agent(self) -> None:
         self.sudo("dpkg", "-P", "check-mk-agent", what="purge check-mk-agent")
@@ -7796,6 +7930,9 @@ sites:
 # Everything below is reference. Uncomment what you need, delete the rest.
 # include: [common.yaml]                     # merged in like one more playbook on the
 #                                            # command line (relative to this file)
+# mock_auth: cloud-sites                     # cmk-dev-site-mock-auth (a cloud site's login)
+#                                            # runs along: cloud-sites|created-cloud-sites|
+#                                            # always|never
 # ----------------------------------------------------------------- versions
 # versions:
 #   "2.4": {}                                # installed by cmk-dev-install if missing
@@ -10624,6 +10761,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="what to do with objects that already exist (default: from the playbook, else skip)",
     )
     parser.add_argument(
+        "--mock-auth",
+        choices=MOCK_AUTH_MODES,
+        help="when cmk-dev-site-mock-auth (the OIDC login a cloud site needs) runs along: "
+        "for every cloud site of the run, only for those it creates, always or never "
+        f"(default: from the playbook, else {MOCK_AUTH_DEFAULT})",
+    )
+    parser.add_argument(
         "--verify-only",
         action="store_true",
         help="change nothing; replay the playbook's generators and check the site against it",
@@ -10730,7 +10874,11 @@ def planned_items(
     wrong number costs nothing but a different total.
     """
     forecast = _Forecast(verify=bool(opts.verify))
-    forecast.setup(plan, verify=bool(opts.verify or opts.verify_only))
+    forecast.setup(
+        plan,
+        verify=bool(opts.verify or opts.verify_only),
+        mock_auth=getattr(opts, "mock_auth", None) or MOCK_AUTH_DEFAULT,
+    )
     only = set(opts.only_site or [])
     for phase in phases:
         for spec in phase.specs:
@@ -10755,9 +10903,11 @@ class _Forecast:
     def group(self, stage: str, kind: str, expected: int) -> None:
         self.items.append(((stage, kind), expected))
 
-    def setup(self, plan: SetupPlan, *, verify: bool) -> None:
+    def setup(self, plan: SetupPlan, *, verify: bool, mock_auth: str) -> None:
         for name in plan.versions:
             self.box("setup", "version", name)
+        if plan.needs_mock_auth(mock_auth):
+            self.box("setup", "mock auth", f"port {OIDC_PORT}")
         for step in plan.to_create():
             self.box("setup", "site", step.name)
             self.box("setup", "site config", step.name)
@@ -10943,6 +11093,8 @@ def _build_stage(
     building = bool(plan.versions) and bool(
         playbook.versions or plan.to_install() or plan.to_create()
     )  # plan.versions is empty when --no-privileged left every version out
+    if not opts.verify_only:  # before any site is created: cmk-dev-site checks for it too
+        setup.start_mock_auth()
     if building:
         setup.describe()
         if not opts.verify_only:
@@ -11201,6 +11353,8 @@ def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
     playbook = load_playbook(
         opts.playbook, _overrides(opts), also=getattr(opts, "more_playbooks", [])
     )
+    if "mock_auth" not in getattr(opts, "from_cli", set()):  # cli > playbook > config file
+        opts.mock_auth = playbook.mock_auth or getattr(opts, "mock_auth", None)
     phases = _selected_phases(playbook.phases, opts)
     skipped: list[Row] = []
     phases = _trimmed_phases(phases, opts, skipped)

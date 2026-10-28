@@ -1208,3 +1208,109 @@ def test_a_stopped_watcher_starts_no_further_step(tmp_path: Path) -> None:
     lines = _watch(tmp_path, [["sleep", "30"], ["echo", "late"]], stop_after=0.5)
     assert "late" not in lines
     assert lines[-1].startswith(cmk_up.WATCHER_ENDED)
+
+
+def _cloud_plan(tmp_path: Path, extra: str = "") -> cmk_up.SetupPlan:
+    """v300 to be created on a cloud build, the existing ex1 on pro, the existing ex2 on cloud"""
+    path = _playbook(
+        tmp_path / "a.yaml",
+        f"{extra}versions: {{cloud: {{spec: '3.0', edition: cloud}}}}\n"
+        "sites: {v300: {version: cloud}, ex1: {}, ex2: {}}\n",
+    )
+    playbook = cmk_up.load_playbook(path, {})
+    inventory = cmk_up.Inventory(
+        versions=["3.0.0-2026.10.19.pro", "3.0.0-2026.10.19.cloud"],
+        sites={"ex1": "3.0.0-2026.10.19.pro", "ex2": "3.0.0-2026.10.19.cloud"},
+    )
+    return cmk_up.SetupPlan.build(playbook.versions, playbook.phases[0].specs, inventory)
+
+
+def test_mock_auth_runs_for_the_cloud_sites_the_mode_names(tmp_path: Path) -> None:
+    """Created and existing cloud sites count as the mode says."""
+    plan = _cloud_plan(tmp_path)
+    assert [plan.edition(step) for step in plan.sites] == ["cloud", "pro", "cloud"]
+    assert [plan.needs_mock_auth(mode) for mode in cmk_up.MOCK_AUTH_MODES] == [
+        True,
+        True,
+        True,
+        False,
+    ]
+    plan.sites = [step for step in plan.sites if step.name != "v300"]  # nothing created
+    assert [plan.needs_mock_auth(mode) for mode in cmk_up.MOCK_AUTH_MODES] == [
+        True,
+        False,
+        True,
+        False,
+    ]
+
+
+def test_mock_auth_layers_command_line_playbook_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The command line beats the playbook beats the config file."""
+    path = _playbook(tmp_path / "a.yaml", "mock_auth: always\nsites: {v300: {}}\n")
+    config = tmp_path / "cmk-up.toml"
+    config.write_text('mock_auth = "never"\n')
+    monkeypatch.setattr(cmk_up, "_plan", lambda _prepared, _log: None)
+    log = cmk_up.Log(verbose=False)
+
+    def effective(*argv: str, playbook: Path = path) -> str | None:
+        opts = cmk_up.parse_args([str(playbook), "--config", str(config), "--no-alert", *argv])
+        opts.playbook = playbook
+        cmk_up.prepare(opts, log)
+        return cast("str | None", opts.mock_auth)
+
+    assert effective("--mock-auth", "created-cloud-sites") == "created-cloud-sites"
+    assert effective() == "always"
+    assert effective(playbook=_playbook(tmp_path / "b.yaml", "sites: {v300: {}}\n")) == "never"
+    with pytest.raises(cmk_up.PlaybookError, match="mock_auth must be one of"):
+        cmk_up.load_playbook(_playbook(tmp_path / "c.yaml", "mock_auth: yes\nsites: {}\n"), {})
+
+
+def test_mock_auth_starts_once_and_goes_with_the_revert_unless_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One server, ours only if we started it, stopped by the revert, kept by --keep."""
+    setup = object.__new__(cmk_up.Setup)
+    setup.plan, setup.mock_auth = _cloud_plan(tmp_path), None
+    setup.opts = argparse.Namespace(dry_run=False, keep=False, mock_auth=None)
+    rows: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        setup, "record", lambda _s, kind, _i, action, _n="": rows.append((kind, action))
+    )
+    monkeypatch.setattr(setup, "prime_sudo", lambda: None)
+    setup.log, setup.installed_agent = cmk_up.Log(verbose=False), False
+    for journal in ("created_objects", "rule_ids", "created_sites", "installed_versions"):
+        setattr(setup, journal, [])
+    for journal in ("created_files", "created_connections", "started_sites"):
+        setattr(setup, journal, [])
+    monkeypatch.setattr(cmk_up.SETTINGS, "privileged", True)
+    started: list[SimpleNamespace] = []
+
+    def fake_mock_auth() -> SimpleNamespace:
+        started.append(SimpleNamespace(stopped=False, proc=SimpleNamespace(pid=42)))
+        started[-1].stop = lambda: setattr(started[-1], "stopped", True)
+        return started[-1]
+
+    monkeypatch.setattr(cmk_up, "MockAuth", fake_mock_auth)
+    monkeypatch.setattr(cmk_up, "is_port_in_use", lambda _port: True)
+    setup.start_mock_auth()  # something already listens: not ours to start or stop
+    assert (started, setup.mock_auth, rows) == ([], None, [("mock auth", "kept")])
+
+    monkeypatch.setattr(cmk_up, "is_port_in_use", lambda _port: False)
+    setup.start_mock_auth()
+    assert len(started) == 1 and setup._journaled()  # noqa: SLF001
+    setup.opts.keep = True
+    setup.__exit__(None, None, None)
+    assert not started[0].stopped
+    setup.opts.keep = False
+    setup._undo_mock_auth()  # noqa: SLF001
+    assert started[0].stopped and setup.mock_auth is None
+    assert rows[1:] == [("mock auth", "started"), ("mock auth", "stopped")]
+
+    setup.opts.mock_auth = "never"
+    setup.start_mock_auth()
+    monkeypatch.setattr(cmk_up.SETTINGS, "privileged", False)
+    setup.opts.mock_auth = "always"
+    setup.start_mock_auth()
+    assert len(started) == 1 and rows[-1] == ("mock auth", "skipped")

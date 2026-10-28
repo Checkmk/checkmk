@@ -262,6 +262,7 @@ py_library(
         ":registries",
         ":tag_config_file",
         ":timeperiods",
+        ":user_element_kinds",
         ":wire_format",
         "//cmk/automations",
         "//cmk/bi",

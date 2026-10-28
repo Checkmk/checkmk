@@ -73,6 +73,13 @@ def save[TVisual: Visual](
     search_index.request_update(visuals_saved_change_action(what))
 
 
+def files_changed_externally() -> None:
+    """For changes to the files of user visuals that bypass ``save``."""
+    invalidate_all_caches()
+    for what in get_args(VisualTypeName):
+        search_index.request_update(visuals_saved_change_action(what))
+
+
 def visuals_saved_change_action(what: VisualTypeName) -> str:
     return f"save-{what}"
 

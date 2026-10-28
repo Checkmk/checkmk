@@ -85,6 +85,7 @@ from ._site_filters import default_site_filter_heading_info as default_site_filt
 from ._site_filters import SiteFilter as SiteFilter
 from ._store import available as available
 from ._store import available_by_owner as available_by_owner
+from ._store import files_changed_externally
 from ._store import get_permissioned_visual as get_permissioned_visual
 from ._store import invalidate_all_caches as invalidate_all_caches
 from ._store import load as load
@@ -165,7 +166,7 @@ def _user_element_kinds() -> Iterator[ElementKind]:
             type_name=ident,
             permission_section=ident[:-1],
             ids=partial(_published_visual_ids, visual_type()),
-            invalidate_caches=invalidate_all_caches,
+            invalidate_caches=files_changed_externally,
         )
 
 

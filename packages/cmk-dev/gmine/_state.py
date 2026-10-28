@@ -47,9 +47,10 @@ def load_triage() -> dict:
                 "snoozed": dict(d.get("snoozed", {})),
                 "auto": dict(d.get("auto", {})),
                 "hands_off": set(d.get("hands_off", [])),
+                "gated_off": dict(d.get("gated_off", {})),
             }
     except Exception:
-        return {"pinned": set(), "snoozed": {}, "auto": {}, "hands_off": set()}
+        return {"pinned": set(), "snoozed": {}, "auto": {}, "hands_off": set(), "gated_off": {}}
 
 
 def save_triage(triage: dict) -> None:
@@ -62,6 +63,7 @@ def save_triage(triage: dict) -> None:
                     "snoozed": triage["snoozed"],
                     "auto": triage.get("auto", {}),
                     "hands_off": sorted(triage.get("hands_off", ())),
+                    "gated_off": triage.get("gated_off", {}),
                 },
                 f,
             )
@@ -255,6 +257,12 @@ def hands_off() -> set[int]:
     """Changes no automation may touch (`L`): the otter babysitters and gogootter read
     them from triage.json and leave the change, and any chain rebase through it, alone."""
     return TRIAGE.setdefault("hands_off", set())
+
+
+def gated_off() -> dict[str, list[int]]:
+    """{gated change: [changes]} — the children and fork siblings `hands_off_gated`
+    marked although the gated run doesn't carry them; lifted once that change merges."""
+    return TRIAGE.setdefault("gated_off", {})
 
 
 # ── Watches · event log · do-not-notify ──────────────────────────────────────

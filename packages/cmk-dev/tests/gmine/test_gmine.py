@@ -1814,6 +1814,67 @@ def test_gated_submit_paints_the_gating_chip_before_the_refetch(monkeypatch):
     run(body)
 
 
+def test_gated_submit_hands_off_the_whole_open_chain(monkeypatch):
+    # an otter babysitter or gogootter pushing into the chain mid-run would knock the
+    # gated run over: parent and child both go hands off, a merged ancestor does not
+    monkeypatch.setattr(gm, "TRIAGE", {"pinned": set(), "snoozed": {}, "hands_off": {1}})
+    saved = []
+    monkeypatch.setattr(gm, "save_triage", lambda t: saved.append(set(t["hands_off"])))
+
+    async def body(app, pilot):
+        monkeypatch.setattr(gm, "FAKE", False)
+        _fake_gerrit(monkeypatch, post=_as_coro(lambda p, b: None))
+        monkeypatch.setattr(app, "notify", lambda *a, **k: None)
+        monkeypatch.setattr(type(app), "paint_local", lambda self, patched: None)
+        monkeypatch.setattr(type(app), "refresh_changes", lambda self, nums: None)
+        monkeypatch.setattr(type(app), "offer_jira_close", lambda self, nums: None)
+        app._model = {
+            "mine": [
+                {"number": 6, "status": "NEW", "dependsOn": [{"number": 5}]},
+                {
+                    "number": 5,
+                    "status": "NEW",
+                    "dependsOn": [{"number": 4}],
+                    "neededBy": [{"number": 6}],
+                },
+                {"number": 4, "status": "NEW", "dependsOn": [{"number": 3}]},
+                {"number": 3, "status": "MERGED", "neededBy": [{"number": 4}]},
+                {"number": 9, "status": "NEW"},
+            ]
+        }
+        app._expanded = {}
+        app._gated_submit(5)
+        await app.workers.wait_for_complete()
+        assert saved == [{1, 4, 5, 6}]
+        # the run doesn't carry the child: remembered, to lift it once 5 merges
+        assert gm.TRIAGE["gated_off"] == {"5": [6]}
+
+    run(body)
+
+
+def test_direct_submit_leaves_automation_alone(monkeypatch):
+    monkeypatch.setattr(gm, "TRIAGE", {"pinned": set(), "snoozed": {}, "hands_off": set()})
+    saved = []
+    monkeypatch.setattr(gm, "save_triage", lambda t: saved.append(set(t["hands_off"])))
+
+    async def body(app, pilot):
+        monkeypatch.setattr(gm, "FAKE", False)
+        _fake_gerrit(monkeypatch, post=_as_coro(lambda p, b=None: None))
+        monkeypatch.setattr(app, "notify", lambda *a, **k: None)
+        monkeypatch.setattr(type(app), "paint_local", lambda self, patched: None)
+        monkeypatch.setattr(type(app), "refresh_changes", lambda self, nums: None)
+        monkeypatch.setattr(type(app), "offer_jira_close", lambda self, nums: None)
+        app._model = {"mine": [{"number": 5, "status": "NEW"}, {"number": 9, "status": "NEW"}]}
+        app._expanded = {}
+        app._submit(5)
+        app._bulk_submit([9], [])
+        await app.workers.wait_for_complete()
+        assert saved == []
+        assert gm.TRIAGE["hands_off"] == set()
+
+    run(body)
+
+
 def test_run_app_logs_base_exception(tmp_path, monkeypatch):
     # A BaseException that is not an Exception (asyncio.CancelledError is the real
     # one) escapes App.run() past every in-app handler: Python's default hook prints
@@ -6021,6 +6082,29 @@ def test_reconcile_drops_pins_and_hands_off_of_closed_changes():
     run(body)
 
 
+def test_reconcile_lifts_the_marks_a_merged_gated_submit_put_on_its_children():
+    # the gated run doesn't carry the children and fork siblings it marked hands off,
+    # so nothing else would ever free them once it merged
+    async def body(app, pilot):
+        gm.TRIAGE["hands_off"] = {900, 950, 951, 960}
+        gm.TRIAGE["gated_off"] = {"900": [950, 951], "901": [960]}
+        orig_q, orig_fake = gm.gerrit_query, gm.FAKE
+        gm.gerrit_query = _as_coro(
+            lambda q: [{"number": 900, "status": "MERGED"}, {"number": 901, "status": "NEW"}]
+        )
+        gm.FAKE = False
+        try:
+            await app._reconcile_triage({"mine": [{"number": 950}, {"number": 951}]})
+            await pilot.pause()
+        finally:
+            gm.gerrit_query, gm.FAKE = orig_q, orig_fake
+        assert gm.TRIAGE["hands_off"] == {960}
+        assert gm.TRIAGE["gated_off"] == {"901": [960]}
+        gm.TRIAGE["hands_off"], gm.TRIAGE["gated_off"] = set(), {}
+
+    run(body)
+
+
 def test_automation_locks_skip_expired_entries(tmp_path, monkeypatch):
     monkeypatch.setattr(gm, "OTTER_LOCKS", str(tmp_path))
     soon, gone = time.time() + 600, time.time() - 1
@@ -6368,6 +6452,7 @@ def test_triage_roundtrip_keeps_auto_records(tmp_path, monkeypatch):
         "snoozed": {"8": "ps:3"},
         "auto": {"8": "3"},
         "hands_off": set(),
+        "gated_off": {},
     }
     # a triage.json written before this feature has no "auto" key at all
     f.write_text(json.dumps({"pinned": [], "snoozed": {"8": "ps:3"}}))

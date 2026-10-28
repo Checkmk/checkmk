@@ -528,6 +528,13 @@ chip (an ancestor's own stale ` gate✗ ` from an earlier attempt is superseded,
 only: a `├` **fork sibling is not an ancestor**, that run doesn't carry it, so it keeps
 its own state.
 
+Triggering a gated submit (`s`, a selection, or a 🚀 auto-submit) also marks every
+open change of the chain hands off (🚫🤖, see `L` below): the run rebases and tests the
+chain in Gerrit, and an otter babysitter or gogootter pushing into it meanwhile would
+knock the run over. The marks drop once the changes merge; those on changes the run
+doesn't carry (children, `├` fork siblings) drop once the gated change merges. After a
+red run, `L` lifts them. A direct submit marks nothing.
+
 The cascade run also shows in the **CI** column as the `mc` chip (`mc●`/`mc✓`/`mc✗`), and
 pressing `s` on an already-triggered change — or on a member of a chain whose head is
 in flight — just warns rather than firing a second run.

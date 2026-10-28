@@ -227,6 +227,7 @@ from ._state import (
     dnd_active,
     dnd_label,
     gate_waits,
+    gated_off,
     hands_off,
     load_gates,
     log_crash,
@@ -1275,13 +1276,15 @@ class GmineApp(App):
         # loaded, only while there are such keys. An open change merely outside the
         # current query window isn't confirmed terminal, so it is kept. A hands-off
         # mark opts a change out of automation and an abandoned change can be
-        # restored, so only a merge drops it.
+        # restored, so only a merge drops it, along with the marks its gated submit
+        # put on changes the run didn't carry.
         if FAKE or not collected:
             return
         keys = (
             set(TRIAGE["snoozed"])
             | {str(n) for n in TRIAGE["pinned"]}
             | {str(n) for n in hands_off()}
+            | set(gated_off())
         )
         loaded = {str(c["number"]) for chs in collected.values() for c in chs}
         orphans = sorted(keys - loaded)
@@ -1305,10 +1308,11 @@ class GmineApp(App):
         gone = [k for k in dead if TRIAGE["snoozed"].pop(k, None) is not None]
         unpinned = [n for n in list(TRIAGE["pinned"]) if str(n) in dead]
         TRIAGE["pinned"].difference_update(unpinned)
-        off = hands_off()
-        freed = [n for n in list(off) if str(n) in merged]
+        off, gated = hands_off(), gated_off()
+        lifted = {n for k in merged for n in gated.pop(k, ())}
+        freed = [n for n in list(off) if str(n) in merged or n in lifted]
         off.difference_update(freed)
-        if gone or pruned or unpinned or freed:
+        if gone or pruned or unpinned or freed or lifted:
             save_triage(TRIAGE)
             self._tick()  # refresh the header counts promptly
 
@@ -1569,6 +1573,33 @@ class GmineApp(App):
         """Show ' gating ' on these rows the moment the gated-submit comment is in."""
         me, bynum = self._my_username(), self._bynum()
         self.paint_local([with_local_gated_submit(ch, me) for n in nums if (ch := bynum.get(n))])
+
+    def hands_off_gated(self, nums: list) -> None:
+        """Hands off (`L`) every open change of each chain a gated submit now runs on.
+
+        The run rebases and tests the chain in Gerrit, and an otter babysitter or
+        gogootter pushing a patch set or rebasing anywhere in it meanwhile would knock
+        the run over. The whole on-screen chain is marked, not just the ancestors the
+        run carries: the automation rebases chains as a unit. The marks drop on their
+        own once the changes merge; those on changes the run doesn't carry (children,
+        fork siblings) are remembered under the gated change and lifted once it merges.
+        A red run keeps them all until `L` lifts them."""
+        bynum = self._bynum()
+        live = {n: c for n, c in bynum.items() if c.get("status") not in ("MERGED", "ABANDONED")}
+        off, gated = hands_off(), gated_off()
+        added = False
+        for n in nums:
+            new = chain_component(n, live) - off
+            if not new:
+                continue
+            if extra := new - set(self.submit_chain(n)):
+                gated[str(n)] = sorted({*gated.get(str(n), ()), *extra})
+            off.update(new)
+            added = True
+        if not added:
+            return
+        save_triage(TRIAGE)
+        self._reapply_current()
 
     def paint_local_merged(self, nums: list) -> None:
         """Drop these rows out of the open-only views right after a successful submit."""
@@ -3519,6 +3550,7 @@ class GmineApp(App):
         self.notify(" · ".join(done) or "nothing submitted")
         self.paint_local_merged(landed)
         self.paint_local_gated(gated_ok)
+        self.hands_off_gated(gated_ok)
         self._clear_sel()
         # one refresh over every marked row — the same single query whatever its length,
         # and it repaints the ⟳ off the ones that didn't move as well
@@ -3548,6 +3580,7 @@ class GmineApp(App):
                 "auto-merge on green"
             )
             self.paint_local_gated([num])
+            self.hands_off_gated([num])
             self.refresh_changes([num])
             self.offer_jira_close(chain)
         except Exception as e:
@@ -4381,6 +4414,7 @@ class GmineApp(App):
             return
         self.paint_local_merged(direct)
         self.paint_local_gated(gated_ok)
+        self.hands_off_gated(gated_ok)
         if marked:
             self.refresh_changes(marked)
         if landed:

@@ -32,6 +32,7 @@ py_library(
         "//cmk/gui/utils:middle",
         "//cmk/gui/valuespec",
         "//cmk/gui/watolib:groups_io",
+        "//cmk/gui/watolib:user_element_kinds",
         "//cmk/utils:paths",
         "//packages/cmk-ccc:exceptions",
         "//packages/cmk-ccc:plugin-registry",

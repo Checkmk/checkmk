@@ -85,6 +85,11 @@ class VisualType(abc.ABC):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def load_all_visuals(self) -> dict:
+        """Get all visuals of this type without checking the permissions of the logged-in user"""
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def permitted_visuals(self, visuals: dict, user_permissions: UserPermissions) -> dict:
         """Get the permitted visuals of this type"""
         raise NotImplementedError

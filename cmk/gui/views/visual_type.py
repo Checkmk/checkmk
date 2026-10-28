@@ -29,7 +29,7 @@ from cmk.gui.type_defs import (
 )
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.valuespec import Hostname
-from cmk.gui.views.store import get_all_views, get_permitted_views
+from cmk.gui.views.store import get_all_views, get_permitted_views, ViewStore
 from cmk.gui.visuals.type import VisualType
 from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.delta import ImmutableDeltaTree
@@ -98,6 +98,10 @@ class VisualTypeViews(VisualType):
     @override
     def visuals(self) -> AllViewSpecs:
         return get_all_views()
+
+    @override
+    def load_all_visuals(self) -> AllViewSpecs:
+        return ViewStore.load_all_views()
 
     @override
     def permitted_visuals(

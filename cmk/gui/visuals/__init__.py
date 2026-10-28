@@ -3,11 +3,13 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from functools import partial
 
 import cmk.gui.plugins.visuals as api_module  # astrein: disable=module-layers
 import cmk.gui.plugins.visuals.utils as plugin_utils  # astrein: disable=module-layers
 from cmk.ccc import store
+from cmk.ccc.user import UserId
 from cmk.gui import hooks
 from cmk.gui.autocompleters import AutocompleterRegistry
 from cmk.gui.config import Config
@@ -16,6 +18,12 @@ from cmk.gui.openapi.framework import VersionedEndpointRegistry
 from cmk.gui.openapi.restful_objects.endpoint_family import EndpointFamilyRegistry
 from cmk.gui.pages import PageEndpoint, PageRegistry
 from cmk.gui.type_defs import FilterHTTPVariables
+from cmk.gui.watolib.user_element_kinds import (
+    ElementKind,
+    is_published,
+    UserElementKindProvider,
+    UserElementKindProviderRegistry,
+)
 from cmk.utils import paths
 
 from . import _filters, _site_filters, info
@@ -141,6 +149,32 @@ def register(
 
     _register_pre_21_plugin_api()
     load_web_plugins("visuals", globals())
+
+
+def register_user_element_kinds(registry: UserElementKindProviderRegistry) -> None:
+    registry.register(UserElementKindProvider(ident="visuals", kinds=_user_element_kinds))
+
+
+def _user_element_kinds() -> Iterator[ElementKind]:
+    for ident, visual_type in visual_type_registry.items():
+        title = visual_type().plural_title
+        yield ElementKind(
+            name=ident,
+            title=title[:1].upper() + title[1:],
+            category="visual",
+            type_name=ident,
+            permission_section=ident[:-1],
+            ids=partial(_published_visual_ids, visual_type()),
+            invalidate_caches=invalidate_all_caches,
+        )
+
+
+def _published_visual_ids(visual_type: VisualType) -> set[tuple[UserId, str]]:
+    return {
+        (owner, name)
+        for (owner, name), visual in visual_type.load_all_visuals().items()
+        if owner == UserId.builtin() or is_published(visual)
+    }
 
 
 def _register_pre_21_plugin_api() -> None:

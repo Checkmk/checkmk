@@ -778,6 +778,7 @@ py_library(
         "//cmk/gui/watolib:config_infra",
         "//cmk/gui/watolib:groups_io",
         "//cmk/gui/watolib:registries",
+        "//cmk/gui/watolib:user_element_kinds",
         "//cmk/gui/welcome",
         "//cmk/gui_plugins/internal",
         "//cmk/utils",

@@ -31,6 +31,7 @@ from cmk.gui import (
     search_menu,
     user_message,
     valuespec,
+    visuals,
     weblib,
     welcome,
 )
@@ -129,6 +130,7 @@ from cmk.gui.watolib.rulespecs import RulespecGroupRegistry, RulespecRegistry
 from cmk.gui.watolib.sample_config import SampleConfigGeneratorRegistry
 from cmk.gui.watolib.simple_config_file import ConfigFileRegistry
 from cmk.gui.watolib.timeperiods import TimeperiodUsageFinderRegistry
+from cmk.gui.watolib.user_element_kinds import user_element_kind_provider_registry
 from cmk.licensing.registry import register_community_licensing_handler
 from cmk.shared_typing.main_menu import NavItemTopicEntry
 
@@ -203,6 +205,7 @@ def register(
         versioned_endpoint_registry,
         endpoint_family_registry,
         match_item_generator_registry,
+        user_element_kind_provider_registry,
     )
     search_menu.register(main_menu_registry)
     help_menu.register(
@@ -358,6 +361,7 @@ def register(
     valuespec.register(page_registry)
     autocompleters.register(page_registry)
     _register_visuals_autocompleters(autocompleter_registry)
+    visuals.register_user_element_kinds(user_element_kind_provider_registry)
     message.register(page_registry, cron_job_registry)
     cmk.gui.help.register(page_registry)
     main.register(page_registry)

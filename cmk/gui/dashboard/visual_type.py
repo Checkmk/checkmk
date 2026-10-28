@@ -36,6 +36,7 @@ from .dashlet import (
 from .metadata import dashboard_uses_relative_grid
 from .store import (
     add_widget,
+    DashboardStore,
     get_all_dashboards,
     get_permitted_dashboards,
     get_permitted_dashboards_to_edit,
@@ -203,6 +204,10 @@ class VisualTypeDashboards(VisualType):
     @override
     def visuals(self) -> dict[tuple[UserId, DashboardName], DashboardConfig]:
         return get_all_dashboards()
+
+    @override
+    def load_all_visuals(self) -> dict[tuple[UserId, DashboardName], DashboardConfig]:
+        return DashboardStore.load_all()
 
     @override
     def permitted_visuals(

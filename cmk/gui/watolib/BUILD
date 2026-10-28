@@ -141,6 +141,20 @@ py_library(
 )
 
 py_library(
+    name = "user_element_kinds",
+    srcs = ["user_element_kinds.py"],
+    imports = ["../../.."],
+    visibility = [
+        "//cmk:__subpackages__",
+        "//tests:__subpackages__",
+    ],
+    deps = [
+        "//packages/cmk-ccc:plugin-registry",
+        "//packages/cmk-ccc:user",
+    ],
+)
+
+py_library(
     name = "passwords",
     srcs = ["passwords.py"],
     imports = ["../../.."],
@@ -225,6 +239,7 @@ py_library(
             "passwords.py",
             "tag_config_file.py",
             "timeperiods.py",
+            "user_element_kinds.py",
             "wire_format.py",
         ],
     ),

@@ -94,6 +94,40 @@ fn test_help_names_the_password_variable_without_its_value() {
     }
 }
 
+/// Serves one TLS handshake on a free local port and closes the port afterwards.
+fn serve_one_handshake() -> u16 {
+    let key_pair = rcgen::KeyPair::generate().unwrap();
+    let cert = rcgen::CertificateParams::new(vec![String::from("site")])
+        .unwrap()
+        .self_signed(&key_pair)
+        .unwrap();
+    let config = std::sync::Arc::new(
+        rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![cert.der().clone()],
+            rustls::pki_types::PrivateKeyDer::Pkcs8(rustls::pki_types::PrivatePkcs8KeyDer::from(
+                key_pair.serialize_der(),
+            )),
+        )
+        .unwrap(),
+    );
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        drop(listener);
+        let _ = rustls::ServerConnection::new(config)
+            .unwrap()
+            .complete_io(&mut stream);
+    });
+    port
+}
+
 #[test]
 fn test_the_password_variable_replaces_the_prompt() {
     if agent::is_elevation_required() {
@@ -102,20 +136,16 @@ fn test_the_password_variable_replaces_the_prompt() {
     }
 
     let test_dir = common::setup_test_dir("cmk_agent_ctl_test_password_variable-");
-    // Nothing listens on the port, so the registration fails at its first request
-    // to the site. The controller sends it only once it has the password.
-    let closed_port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    // The port serves only the certificate fetch, so the registration fails at its
+    // first request to the site. The controller sends it only once it has the password.
+    let port = serve_one_handshake();
 
     let output = assert_cmd::Command::new(common::controller_command_path())
         .timeout(std::time::Duration::from_secs(60))
         .env("DEBUG_HOME_DIR", test_dir.path())
         .env(PASSWORD_VARIABLE, "secret-from-environment")
         .args(["proxy-register", "--trust-cert", "-i", "site", "-H", "host"])
-        .args(["-U", "user", "-s", &format!("127.0.0.1:{closed_port}")])
+        .args(["-U", "user", "-s", &format!("127.0.0.1:{port}")])
         .output()
         .unwrap();
 

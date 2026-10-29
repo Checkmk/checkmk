@@ -350,7 +350,7 @@ pub trait Registration {
     fn register_existing(
         &self,
         base_url: &reqwest::Url,
-        root_certs: &[&str],
+        trust: &certs::ServerTrust,
         credentials: &types::Credentials,
         uuid: &uuid::Uuid,
         csr: &str,
@@ -360,7 +360,7 @@ pub trait Registration {
     fn register_new(
         &self,
         base_url: &reqwest::Url,
-        root_certs: &[&str],
+        trust: &certs::ServerTrust,
         credentials: &types::Credentials,
         uuid: &uuid::Uuid,
         csr: &str,
@@ -489,16 +489,13 @@ impl RenewCertificate for Api {
         csr: String,
     ) -> Result<RenewCertificateResponse> {
         Ok(Self::deserialize_json_response(
-            certs::client(
-                Some(connection.tls_handshake_credentials()?),
-                self.use_proxy,
-            )?
-            .post(Self::endpoint_url(
-                base_url,
-                &["renew_certificate", &connection.uuid.to_string()],
-            )?)
-            .json(&RenewCertificateBody { csr })
-            .send()?,
+            certs::client(connection.tls_handshake_credentials()?, self.use_proxy)?
+                .post(Self::endpoint_url(
+                    base_url,
+                    &["renew_certificate", &connection.uuid.to_string()],
+                )?)
+                .json(&RenewCertificateBody { csr })
+                .send()?,
             |body| serde_json::from_str::<RenewCertificateResponse>(body),
         )?)
     }
@@ -508,7 +505,7 @@ impl Registration for Api {
     fn register_existing(
         &self,
         base_url: &reqwest::Url,
-        root_certs: &[&str],
+        trust: &certs::ServerTrust,
         credentials: &types::Credentials,
         uuid: &uuid::Uuid,
         csr: &str,
@@ -520,7 +517,7 @@ impl Registration for Api {
         };
         self.call_registration_init_endpoint(
             Self::endpoint_url(base_url, &[endpoint])?,
-            root_certs,
+            trust,
             credentials,
             &RegisterExistingBody {
                 uuid: uuid.to_owned(),
@@ -534,7 +531,7 @@ impl Registration for Api {
     fn register_new(
         &self,
         base_url: &reqwest::Url,
-        root_certs: &[&str],
+        trust: &certs::ServerTrust,
         credentials: &types::Credentials,
         uuid: &uuid::Uuid,
         csr: &str,
@@ -542,7 +539,7 @@ impl Registration for Api {
     ) -> Result<RegisterNewResponse> {
         self.call_registration_init_endpoint(
             Self::endpoint_url(base_url, &["register_new"])?,
-            root_certs,
+            trust,
             credentials,
             &RegisterNewBody {
                 uuid: uuid.to_owned(),
@@ -563,10 +560,10 @@ impl Registration for Api {
         Ok(Self::deserialize_json_response(
             Self::apply_registration_auth(
                 certs::client(
-                    Some(certs::HandshakeCredentials {
+                    certs::HandshakeCredentials {
                         server_root_certs: vec![root_cert],
                         client_identity: None,
-                    }),
+                    },
                     self.use_proxy,
                 )?
                 .post(Self::endpoint_url(
@@ -586,7 +583,7 @@ impl Api {
     fn call_registration_init_endpoint<'a, T>(
         &self,
         url: reqwest::Url,
-        root_certs: &[&str],
+        trust: &certs::ServerTrust,
         credentials: &types::Credentials,
         body: &impl Serialize,
         deserializer: fn(&str) -> serde_json::Result<T>,
@@ -596,14 +593,7 @@ impl Api {
     {
         Ok(Self::deserialize_json_response(
             Self::apply_registration_auth(
-                certs::client(
-                    (!root_certs.is_empty()).then(|| certs::HandshakeCredentials {
-                        server_root_certs: root_certs.to_vec(),
-                        client_identity: None,
-                    }),
-                    self.use_proxy,
-                )?
-                .post(url),
+                certs::registration_client(trust, self.use_proxy)?.post(url),
                 credentials,
             )
             .json(body)
@@ -637,25 +627,22 @@ impl AgentData for Api {
         monitoring_data: &[u8],
     ) -> Result<()> {
         Ok(Api::check_response_204(
-            certs::client(
-                Some(connection.tls_handshake_credentials()?),
-                self.use_proxy,
-            )?
-            .post(Self::endpoint_url(
-                base_url,
-                &["agent_data", &connection.uuid.to_string()],
-            )?)
-            .header("compression", compression_algorithm)
-            .multipart(
-                reqwest::blocking::multipart::Form::new().part(
-                    "monitoring_data",
-                    reqwest::blocking::multipart::Part::bytes(monitoring_data.to_owned())
-                        // Note: We need to set the file name, otherwise the request won't have the
-                        // right format. However, the value itself does not matter.
-                        .file_name("agent_data"),
-                ),
-            )
-            .send()?,
+            certs::client(connection.tls_handshake_credentials()?, self.use_proxy)?
+                .post(Self::endpoint_url(
+                    base_url,
+                    &["agent_data", &connection.uuid.to_string()],
+                )?)
+                .header("compression", compression_algorithm)
+                .multipart(
+                    reqwest::blocking::multipart::Form::new().part(
+                        "monitoring_data",
+                        reqwest::blocking::multipart::Part::bytes(monitoring_data.to_owned())
+                            // Note: We need to set the file name, otherwise the request won't have the
+                            // right format. However, the value itself does not matter.
+                            .file_name("agent_data"),
+                    ),
+                )
+                .send()?,
         )?)
     }
 }
@@ -667,15 +654,12 @@ impl RegistrationStatusV2 for Api {
         connection: &config::TrustedConnection,
     ) -> Result<RegistrationStatusV2Response> {
         Ok(Self::deserialize_json_response(
-            certs::client(
-                Some(connection.tls_handshake_credentials()?),
-                self.use_proxy,
-            )?
-            .get(Self::endpoint_url(
-                base_url,
-                &["registration_status_v2", &connection.uuid.to_string()],
-            )?)
-            .send()?,
+            certs::client(connection.tls_handshake_credentials()?, self.use_proxy)?
+                .get(Self::endpoint_url(
+                    base_url,
+                    &["registration_status_v2", &connection.uuid.to_string()],
+                )?)
+                .send()?,
             |body| serde_json::from_str::<RegistrationStatusV2Response>(body),
         )?)
     }
@@ -689,17 +673,14 @@ impl AgentUpdate for Api {
         body: &UpdateStatusBody<'_>,
     ) -> Result<UpdateStatusResponse, ApiError> {
         Self::deserialize_json_response(
-            certs::client(
-                Some(connection.tls_handshake_credentials()?),
-                self.use_proxy,
-            )?
-            .post(Self::endpoint_url(
-                base_url,
-                &["agent_update", "status", &connection.uuid.to_string()],
-            )?)
-            .timeout(UPDATE_STATUS_TIMEOUT)
-            .json(body)
-            .send()?,
+            certs::client(connection.tls_handshake_credentials()?, self.use_proxy)?
+                .post(Self::endpoint_url(
+                    base_url,
+                    &["agent_update", "status", &connection.uuid.to_string()],
+                )?)
+                .timeout(UPDATE_STATUS_TIMEOUT)
+                .json(body)
+                .send()?,
             |body| serde_json::from_str::<UpdateStatusResponse>(body),
         )
     }
@@ -711,17 +692,14 @@ impl AgentUpdate for Api {
         body: &AgentDownloadBody<'_>,
     ) -> Result<AgentPackageStream, ApiError> {
         Self::response_stream(
-            certs::client(
-                Some(connection.tls_handshake_credentials()?),
-                self.use_proxy,
-            )?
-            .post(Self::endpoint_url(
-                base_url,
-                &["agent_update", "agent", &connection.uuid.to_string()],
-            )?)
-            .timeout(AGENT_DOWNLOAD_TIMEOUT)
-            .json(body)
-            .send()?,
+            certs::client(connection.tls_handshake_credentials()?, self.use_proxy)?
+                .post(Self::endpoint_url(
+                    base_url,
+                    &["agent_update", "agent", &connection.uuid.to_string()],
+                )?)
+                .timeout(AGENT_DOWNLOAD_TIMEOUT)
+                .json(body)
+                .send()?,
         )
     }
 }

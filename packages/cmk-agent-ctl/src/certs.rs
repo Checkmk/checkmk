@@ -112,6 +112,9 @@ enum ServerCertPolicy {
     /// for the trust-on-first-use certificate fetch, which reads the certificate
     /// from the cell once the server has proven to own its key.
     AcceptAny(Arc<OnceLock<CertificateDer<'static>>>),
+    /// Accept only this end-entity certificate, the one from the
+    /// trust-on-first-use fetch.
+    Pinned(CertificateDer<'static>),
     /// Full WebPKI verification against the configured roots, with hostname
     /// checking bypassed, plus rejection of certificates whose CN is a UUID.
     CnIsNoUuidAcceptAnyHostname(Arc<dyn ServerCertVerifier>),
@@ -131,6 +134,13 @@ impl ServerCertChecker {
         Self {
             crypto_provider: crypto_provider.clone(),
             policy: ServerCertPolicy::AcceptAny(seen),
+        }
+    }
+
+    fn pinned(cert: CertificateDer<'static>, crypto_provider: &Arc<CryptoProvider>) -> Self {
+        Self {
+            crypto_provider: crypto_provider.clone(),
+            policy: ServerCertPolicy::Pinned(cert),
         }
     }
 
@@ -168,6 +178,14 @@ impl ServerCertVerifier for ServerCertChecker {
     ) -> Result<ServerCertVerified, RusttlsError> {
         let verifier = match &self.policy {
             ServerCertPolicy::AcceptAny(_) => return Ok(ServerCertVerified::assertion()),
+            ServerCertPolicy::Pinned(cert) if end_entity == cert => {
+                return Ok(ServerCertVerified::assertion())
+            }
+            ServerCertPolicy::Pinned(_) => {
+                return Err(RusttlsError::General(String::from(
+                    "Server certificate differs from the one fetched before",
+                )))
+            }
             ServerCertPolicy::CnIsNoUuidAcceptAnyHostname(verifier) => verifier,
         };
 
@@ -263,20 +281,53 @@ fn tls_config(
 }
 
 pub fn client(
-    handshake_credentials: Option<HandshakeCredentials>,
+    handshake_credentials: HandshakeCredentials,
     use_proxy: bool,
 ) -> AnyhowResult<Client> {
-    let client_builder = if let Some(handshake_credentials) = handshake_credentials {
+    build(
         ClientBuilder::new().use_preconfigured_tls(tls_config(
             handshake_credentials,
             CryptoProvider::get_default().ok_or(anyhow!("No default crypto provider set"))?,
-        )?)
-    } else {
-        ClientBuilder::new()
-            .use_rustls_tls()
-            .danger_accept_invalid_certs(true)
-    };
-    build(client_builder, use_proxy)
+        )?),
+        use_proxy,
+    )
+}
+
+/// How a registration verifies the certificate of the agent receiver.
+#[derive(Debug, PartialEq)]
+pub enum ServerTrust {
+    /// Only this certificate, from the trust-on-first-use fetch.
+    Confirmed(String),
+    /// A certificate that one of these root certificates signed.
+    Roots(Vec<String>),
+}
+
+pub fn registration_client(trust: &ServerTrust, use_proxy: bool) -> AnyhowResult<Client> {
+    match trust {
+        ServerTrust::Roots(root_certs) => client(
+            HandshakeCredentials {
+                server_root_certs: root_certs.iter().map(String::as_str).collect(),
+                client_identity: None,
+            },
+            use_proxy,
+        ),
+        ServerTrust::Confirmed(cert) => {
+            let crypto_provider =
+                CryptoProvider::get_default().ok_or(anyhow!("No default crypto provider set"))?;
+            let tls_config = DangerousClientConfigBuilder {
+                cfg: ClientConfig::builder(),
+            }
+            .with_custom_certificate_verifier(Arc::new(ServerCertChecker::pinned(
+                rustls_certificate(cert)?,
+                crypto_provider,
+            )))
+            .with_no_client_auth();
+            build(
+                ClientBuilder::new().use_preconfigured_tls(tls_config),
+                use_proxy,
+            )
+        }
+    }
 }
 
 fn build(client_builder: ClientBuilder, use_proxy: bool) -> AnyhowResult<Client> {
@@ -504,6 +555,68 @@ mod test_cn_no_uuid {
                 UnixTime::now(),
             )
             .is_err());
+    }
+
+    fn pinned_to_cert_ok() -> ServerCertChecker {
+        ServerCertChecker::pinned(
+            rustls_certificate(constants::TEST_CERT_OK).unwrap(),
+            &Arc::new(default_provider()),
+        )
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_pinned_accepts_the_confirmed_cert() {
+        assert!(pinned_to_cert_ok()
+            .verify_server_cert(
+                &rustls_certificate(constants::TEST_CERT_OK).unwrap(),
+                &[],
+                &ServerName::try_from("whatever").unwrap(),
+                &[],
+                UnixTime::now(),
+            )
+            .is_ok());
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_pinned_rejects_another_cert() {
+        assert!(pinned_to_cert_ok()
+            .verify_server_cert(
+                &rustls_certificate(constants::TEST_CERT_CN_UUID).unwrap(),
+                &[],
+                &ServerName::try_from("whatever").unwrap(),
+                &[],
+                UnixTime::now(),
+            )
+            .is_err());
+    }
+
+    fn registration_error(trust: &ServerTrust, port: u16) -> String {
+        let _ = default_provider().install_default();
+        format!(
+            "{:#}",
+            anyhow::Error::from(
+                registration_client(trust, false)
+                    .unwrap()
+                    .get(format!("https://127.0.0.1:{port}"))
+                    .send()
+                    .unwrap_err()
+            )
+        )
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_confirmed_registration_rejects_another_server_cert() {
+        let (port, _) =
+            serve_https(rcgen::CertificateParams::new(vec![String::from("heute")]).unwrap());
+
+        assert!(registration_error(
+            &ServerTrust::Confirmed(String::from(constants::TEST_CERT_OK)),
+            port
+        )
+        .contains("differs from the one fetched before"));
     }
 
     #[test]

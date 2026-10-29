@@ -153,7 +153,8 @@ pub struct RegistrationConnectionConfig {
     pub username: Option<String>,
     pub password: Option<String>,
     pub one_time_token: Option<String>,
-    /// If empty, the agent receiver's certificate is confirmed interactively or blindly trusted.
+    /// If empty, the registration fetches the certificate of the agent receiver and accepts only
+    /// this certificate.
     pub root_certificates: Vec<String>,
     pub trust_server_cert: bool,
     pub client_config: ClientConfig,

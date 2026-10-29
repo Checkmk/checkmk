@@ -26,7 +26,6 @@ filegroup(
     srcs = glob([
         "*.bat",
         "*.ps1",
-        "*.vbs",
     ]),
     visibility = [
         "//agents/windows/unit_tests_ps1:__pkg__",
@@ -43,6 +42,7 @@ filegroup(
         "//cmk/plugins/hyperv/agents:hyperv_vms_guestinfos.ps1",
         "//cmk/plugins/msexch/agents:msexch_dag.ps1",
         "//cmk/plugins/msexch/agents:msexch_database.ps1",
+        "//cmk/plugins/mssql/agents:mssql.vbs",
         "//cmk/plugins/printer/agents:win_printers.ps1",
         "//cmk/plugins/tcp/agents:netstat_an.bat",
         "//cmk/plugins/windows/agents:ad_replication.bat",

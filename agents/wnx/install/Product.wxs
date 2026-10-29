@@ -333,7 +333,7 @@ just to signal that real build script was not called -->
                 <File Id="filFAAA245C81E32BBF2AC489BF7B676C55" KeyPath="yes" Source="$(var.SignedPluginsFolder)\msexch_database.ps1" DiskId="1"  />
             </Component>
             <Component Id="cmp44A5CA3D1E13BADB6759D3A42DE39C1E" Guid="{6FC09D3B-BC7D-4CD9-9877-42800C61A2CE}">
-                <File Id="filF71A5557521BC78DCADD3FBD0A4664FD" KeyPath="yes" Source="..\..\windows\plugins\mssql.vbs" DiskId="1"  />
+                <File Id="filF71A5557521BC78DCADD3FBD0A4664FD" KeyPath="yes" Source="..\..\..\cmk\plugins\mssql\agents\mssql.vbs" DiskId="1"  />
             </Component>
             <Component Id="cmp3823AD91DED5D234942D302869EA2459" Guid="{9DB98C17-62EA-4F57-91E6-137BDC88F02D}">
                 <File Id="fil53CEAB102B917C0FF7143AA4E2BB5DB6" KeyPath="yes" Source="..\..\..\cmk\plugins\tcp\agents\netstat_an.bat" DiskId="1"  />

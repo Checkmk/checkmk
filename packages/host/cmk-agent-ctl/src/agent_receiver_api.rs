@@ -89,7 +89,7 @@ pub trait Registration {
     fn register_existing(
         &self,
         base_url: &reqwest::Url,
-        root_cert: &Option<&str>,
+        trust: &certs::ServerTrust,
         credentials: &types::Credentials,
         uuid: &uuid::Uuid,
         csr: &str,
@@ -99,7 +99,7 @@ pub trait Registration {
     fn register_new(
         &self,
         base_url: &reqwest::Url,
-        root_cert: &Option<&str>,
+        trust: &certs::ServerTrust,
         credentials: &types::Credentials,
         uuid: &uuid::Uuid,
         csr: &str,
@@ -214,16 +214,13 @@ impl RenewCertificate for Api {
         csr: String,
     ) -> AnyhowResult<RenewCertificateResponse> {
         Self::deserialize_json_response(
-            certs::client(
-                Some(connection.tls_handshake_credentials()?),
-                self.use_proxy,
-            )?
-            .post(Self::endpoint_url(
-                base_url,
-                &["renew_certificate", &connection.uuid.to_string()],
-            )?)
-            .json(&RenewCertificateBody { csr })
-            .send()?,
+            certs::client(connection.tls_handshake_credentials()?, self.use_proxy)?
+                .post(Self::endpoint_url(
+                    base_url,
+                    &["renew_certificate", &connection.uuid.to_string()],
+                )?)
+                .json(&RenewCertificateBody { csr })
+                .send()?,
             |body| serde_json::from_str::<RenewCertificateResponse>(body),
         )
     }
@@ -233,7 +230,7 @@ impl Registration for Api {
     fn register_existing(
         &self,
         base_url: &reqwest::Url,
-        root_cert: &Option<&str>,
+        trust: &certs::ServerTrust,
         credentials: &types::Credentials,
         uuid: &uuid::Uuid,
         csr: &str,
@@ -241,7 +238,7 @@ impl Registration for Api {
     ) -> AnyhowResult<RegisterExistingResponse> {
         self.call_registration_init_endpoint(
             Self::endpoint_url(base_url, &["register_existing"])?,
-            root_cert,
+            trust,
             credentials,
             &RegisterExistingBody {
                 uuid: uuid.to_owned(),
@@ -255,7 +252,7 @@ impl Registration for Api {
     fn register_new(
         &self,
         base_url: &reqwest::Url,
-        root_cert: &Option<&str>,
+        trust: &certs::ServerTrust,
         credentials: &types::Credentials,
         uuid: &uuid::Uuid,
         csr: &str,
@@ -263,7 +260,7 @@ impl Registration for Api {
     ) -> AnyhowResult<RegisterNewResponse> {
         self.call_registration_init_endpoint(
             Self::endpoint_url(base_url, &["register_new"])?,
-            root_cert,
+            trust,
             credentials,
             &RegisterNewBody {
                 uuid: uuid.to_owned(),
@@ -283,10 +280,10 @@ impl Registration for Api {
     ) -> AnyhowResult<RegisterNewOngoingResponse> {
         Self::deserialize_json_response(
             certs::client(
-                Some(certs::HandshakeCredentials {
+                certs::HandshakeCredentials {
                     server_root_cert: root_cert,
                     client_identity: None,
-                }),
+                },
                 self.use_proxy,
             )?
             .post(Self::endpoint_url(
@@ -305,7 +302,7 @@ impl Api {
     fn call_registration_init_endpoint<'a, T>(
         &self,
         url: reqwest::Url,
-        root_cert: &Option<&str>,
+        trust: &certs::ServerTrust,
         credentials: &types::Credentials,
         body: &impl Serialize,
         deserializer: fn(&str) -> serde_json::Result<T>,
@@ -314,18 +311,12 @@ impl Api {
         T: Deserialize<'a>,
     {
         Self::deserialize_json_response(
-            certs::client(
-                root_cert.map(|r| certs::HandshakeCredentials {
-                    server_root_cert: r,
-                    client_identity: None,
-                }),
-                self.use_proxy,
-            )?
-            .post(url)
-            .basic_auth(&credentials.username, Some(&credentials.password))
-            .json(body)
-            .send()
-            .context("Calling registration endpoint failed")?,
+            certs::registration_client(trust, self.use_proxy)?
+                .post(url)
+                .basic_auth(&credentials.username, Some(&credentials.password))
+                .json(body)
+                .send()
+                .context("Calling registration endpoint failed")?,
             deserializer,
         )
     }
@@ -340,25 +331,22 @@ impl AgentData for Api {
         monitoring_data: &[u8],
     ) -> AnyhowResult<()> {
         Api::check_response_204(
-            certs::client(
-                Some(connection.tls_handshake_credentials()?),
-                self.use_proxy,
-            )?
-            .post(Self::endpoint_url(
-                base_url,
-                &["agent_data", &connection.uuid.to_string()],
-            )?)
-            .header("compression", compression_algorithm)
-            .multipart(
-                reqwest::blocking::multipart::Form::new().part(
-                    "monitoring_data",
-                    reqwest::blocking::multipart::Part::bytes(monitoring_data.to_owned())
-                        // Note: We need to set the file name, otherwise the request won't have the
-                        // right format. However, the value itself does not matter.
-                        .file_name("agent_data"),
-                ),
-            )
-            .send()?,
+            certs::client(connection.tls_handshake_credentials()?, self.use_proxy)?
+                .post(Self::endpoint_url(
+                    base_url,
+                    &["agent_data", &connection.uuid.to_string()],
+                )?)
+                .header("compression", compression_algorithm)
+                .multipart(
+                    reqwest::blocking::multipart::Form::new().part(
+                        "monitoring_data",
+                        reqwest::blocking::multipart::Part::bytes(monitoring_data.to_owned())
+                            // Note: We need to set the file name, otherwise the request won't have the
+                            // right format. However, the value itself does not matter.
+                            .file_name("agent_data"),
+                    ),
+                )
+                .send()?,
         )
     }
 }
@@ -370,15 +358,12 @@ impl RegistrationStatusV2 for Api {
         connection: &config::TrustedConnection,
     ) -> AnyhowResult<RegistrationStatusV2Response> {
         Self::deserialize_json_response(
-            certs::client(
-                Some(connection.tls_handshake_credentials()?),
-                self.use_proxy,
-            )?
-            .get(Self::endpoint_url(
-                base_url,
-                &["registration_status_v2", &connection.uuid.to_string()],
-            )?)
-            .send()?,
+            certs::client(connection.tls_handshake_credentials()?, self.use_proxy)?
+                .get(Self::endpoint_url(
+                    base_url,
+                    &["registration_status_v2", &connection.uuid.to_string()],
+                )?)
+                .send()?,
             |body| serde_json::from_str::<RegistrationStatusV2Response>(body),
         )
     }

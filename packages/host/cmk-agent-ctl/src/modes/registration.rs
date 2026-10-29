@@ -10,19 +10,25 @@ use anyhow::{bail, Context, Result as AnyhowResult};
 use log::{error, info};
 
 trait TrustEstablishing {
-    fn prompt_server_certificate(
+    /// Fetches the certificate of the agent receiver and shows it.
+    ///
+    /// # Returns
+    ///
+    /// The PEM-encoded certificate.
+    fn fetch_server_certificate(
         &self,
         server: &str,
         port: &u16,
         use_proxy: bool,
-    ) -> AnyhowResult<()>;
+    ) -> AnyhowResult<String>;
+    fn confirm_server_certificate(&self, server: &str, port: &u16) -> AnyhowResult<()>;
     fn prompt_password(&self, user: &str) -> AnyhowResult<String>;
 }
 
 struct InteractiveTrust {}
 
 impl InteractiveTrust {
-    fn display_cert(server: &str, port: &u16, use_proxy: bool) -> AnyhowResult<()> {
+    fn display_cert(server: &str, port: &u16, use_proxy: bool) -> AnyhowResult<String> {
         let pem_str = certs::fetch_server_cert_pem(server, port, use_proxy)?;
         let pem = certs::parse_pem(&pem_str)?;
         let x509 = pem.parse_x509()?;
@@ -42,19 +48,22 @@ impl InteractiveTrust {
             certs::render_asn1_time(&validity.not_before),
             certs::render_asn1_time(&validity.not_after),
         );
-        Ok(())
+        Ok(pem_str)
     }
 }
 
 impl TrustEstablishing for InteractiveTrust {
-    fn prompt_server_certificate(
+    fn fetch_server_certificate(
         &self,
         server: &str,
         port: &u16,
         use_proxy: bool,
-    ) -> AnyhowResult<()> {
+    ) -> AnyhowResult<String> {
         eprintln!("Attempting to register at {server}, port {port}. Server certificate details:\n",);
-        InteractiveTrust::display_cert(server, port, use_proxy)?;
+        InteractiveTrust::display_cert(server, port, use_proxy)
+    }
+
+    fn confirm_server_certificate(&self, server: &str, port: &u16) -> AnyhowResult<()> {
         eprintln!();
         eprintln!("Do you want to establish this connection? [Y/n]");
         eprint!("> ");
@@ -85,48 +94,51 @@ impl TrustEstablishing for InteractiveTrust {
     }
 }
 
-fn registration_server_cert<'a>(
-    config: &'a config::RegistrationConnectionConfig,
+fn server_trust(
+    config: &config::RegistrationConnectionConfig,
     trust_establisher: &impl TrustEstablishing,
-) -> AnyhowResult<Option<&'a str>> {
+) -> AnyhowResult<certs::ServerTrust> {
     match &config.root_certificate {
         Some(cert) => {
             if config.trust_server_cert {
                 eprintln!(
-                    "Blind trust of server certificate enabled but a root certificate was \
-                     given in the configuration and will be used to verify the server certificate."
+                    "--trust-cert is set, but a root certificate was given in the configuration \
+                     and will be used to verify the server certificate."
                 );
             }
-            Ok(Some(cert))
+            Ok(certs::ServerTrust::Root(cert.clone()))
         }
         None => {
+            let server = &config.site_id.server;
+            let port = &config.receiver_port;
+            let cert = trust_establisher.fetch_server_certificate(
+                server,
+                port,
+                config.client_config.use_proxy,
+            )?;
             if !config.trust_server_cert {
-                trust_establisher.prompt_server_certificate(
-                    &config.site_id.server,
-                    &config.receiver_port,
-                    config.client_config.use_proxy,
-                )?;
+                trust_establisher.confirm_server_certificate(server, port)?;
             }
-            Ok(None)
+            Ok(certs::ServerTrust::Confirmed(cert))
         }
     }
 }
 
-struct RegistrationInput<'a> {
-    root_cert: Option<&'a str>,
+struct RegistrationInput {
+    trust: certs::ServerTrust,
     credentials: types::Credentials,
     uuid: uuid::Uuid,
     private_key: String,
     csr: String,
 }
 
-fn prepare_registration<'a>(
-    config: &'a config::RegistrationConnectionConfig,
+fn prepare_registration(
+    config: &config::RegistrationConnectionConfig,
     trust_establisher: &impl TrustEstablishing,
-) -> AnyhowResult<RegistrationInput<'a>> {
+) -> AnyhowResult<RegistrationInput> {
     let uuid = uuid::Uuid::new_v4();
     let (csr, private_key) = certs::make_csr(&uuid.to_string()).context("Error creating CSR.")?;
-    let root_cert = registration_server_cert(config, trust_establisher)?;
+    let trust = server_trust(config, trust_establisher)?;
     let credentials = types::Credentials {
         username: config.username.clone(),
         password: if let Some(password) = &config.password {
@@ -136,7 +148,7 @@ fn prepare_registration<'a>(
         },
     };
     Ok(RegistrationInput {
-        root_cert,
+        trust,
         credentials,
         uuid,
         private_key,
@@ -184,7 +196,7 @@ impl RegistrationEndpointCall for RegistrationCallExisting<'_> {
             agent_rec_api
                 .register_existing(
                     site_url,
-                    &registration_input.root_cert,
+                    &registration_input.trust,
                     &registration_input.credentials,
                     &registration_input.uuid,
                     &registration_input.csr,
@@ -209,7 +221,7 @@ impl RegistrationEndpointCall for RegistrationCallNew<'_> {
         let reg_new_response = agent_rec_api
             .register_new(
                 site_url,
-                &registration_input.root_cert,
+                &registration_input.trust,
                 &registration_input.credentials,
                 &registration_input.uuid,
                 &registration_input.csr,
@@ -555,6 +567,7 @@ mod tests {
     const SITE: &str = "site";
     const HOST_NAME: &str = "host";
     const USERNAME: &str = "user";
+    const SERVER_CERT: &str = "server_cert";
 
     fn site_id() -> site_spec::SiteID {
         site_spec::SiteID {
@@ -573,7 +586,7 @@ mod tests {
     }
 
     struct MockApi {
-        expect_root_cert: bool,
+        expected_trust: certs::ServerTrust,
         expected_registration_method: Option<RegistrationMethod>,
     }
 
@@ -581,7 +594,7 @@ mod tests {
         fn register_existing(
             &self,
             base_url: &reqwest::Url,
-            root_cert: &Option<&str>,
+            trust: &certs::ServerTrust,
             _credentials: &types::Credentials,
             _uuid: &uuid::Uuid,
             _csr: &str,
@@ -592,7 +605,7 @@ mod tests {
                 RegistrationMethod::Existing
             ));
             assert!(base_url == &expected_url());
-            assert!(root_cert.is_some() == self.expect_root_cert);
+            assert_eq!(trust, &self.expected_trust);
             assert!(host_name == HOST_NAME);
             Ok(agent_receiver_api::RegisterExistingResponse {
                 root_cert: String::from("root_cert"),
@@ -604,7 +617,7 @@ mod tests {
         fn register_new(
             &self,
             base_url: &reqwest::Url,
-            root_cert: &Option<&str>,
+            trust: &certs::ServerTrust,
             _credentials: &types::Credentials,
             _uuid: &uuid::Uuid,
             _csr: &str,
@@ -615,7 +628,7 @@ mod tests {
                 RegistrationMethod::New
             ));
             assert!(base_url == &expected_url());
-            assert!(root_cert.is_some() == self.expect_root_cert);
+            assert_eq!(trust, &self.expected_trust);
             assert!(ag_labels == &agent_labels());
             Ok(agent_receiver_api::RegisterNewResponse {
                 root_cert: String::from("root_cert"),
@@ -644,18 +657,26 @@ mod tests {
     }
 
     struct MockInteractiveTrust {
-        expect_server_cert_prompt: bool,
+        expect_server_cert_fetch: bool,
+        expect_server_cert_question: bool,
         expect_password_prompt: bool,
     }
 
     impl TrustEstablishing for MockInteractiveTrust {
-        fn prompt_server_certificate(
+        fn fetch_server_certificate(
             &self,
             server: &str,
             port: &u16,
             _use_proxy: bool,
-        ) -> AnyhowResult<()> {
-            assert!(self.expect_server_cert_prompt);
+        ) -> AnyhowResult<String> {
+            assert!(self.expect_server_cert_fetch);
+            assert!(server == SERVER);
+            assert!(port == &PORT);
+            Ok(String::from(SERVER_CERT))
+        }
+
+        fn confirm_server_certificate(&self, server: &str, port: &u16) -> AnyhowResult<()> {
+            assert!(self.expect_server_cert_question);
             assert!(server == SERVER);
             assert!(port == &PORT);
             Ok(())
@@ -664,6 +685,30 @@ mod tests {
         fn prompt_password(&self, user: &str) -> AnyhowResult<String> {
             assert!(self.expect_password_prompt);
             assert_eq!(user, USERNAME);
+            Ok(String::from("password"))
+        }
+    }
+
+    /// Fetches `server_cert` and declines it when asked.
+    struct DecliningTrust {
+        server_cert: String,
+    }
+
+    impl TrustEstablishing for DecliningTrust {
+        fn fetch_server_certificate(
+            &self,
+            _server: &str,
+            _port: &u16,
+            _use_proxy: bool,
+        ) -> AnyhowResult<String> {
+            Ok(self.server_cert.clone())
+        }
+
+        fn confirm_server_certificate(&self, _server: &str, _port: &u16) -> AnyhowResult<()> {
+            bail!("declined")
+        }
+
+        fn prompt_password(&self, _user: &str) -> AnyhowResult<String> {
             Ok(String::from("password"))
         }
     }
@@ -698,26 +743,54 @@ mod tests {
 
         #[test]
         fn test_interactive_trust() {
-            assert!(prepare_registration(
-                &registration_connection_config(None, None, false),
-                &MockInteractiveTrust {
-                    expect_server_cert_prompt: true,
-                    expect_password_prompt: true,
-                },
-            )
-            .is_ok());
+            assert_eq!(
+                prepare_registration(
+                    &registration_connection_config(None, None, false),
+                    &MockInteractiveTrust {
+                        expect_server_cert_fetch: true,
+                        expect_server_cert_question: true,
+                        expect_password_prompt: true,
+                    },
+                )
+                .unwrap()
+                .trust,
+                certs::ServerTrust::Confirmed(String::from(SERVER_CERT))
+            );
         }
 
+        /// CMK-38212
         #[test]
-        fn test_blind_trust() {
-            assert!(prepare_registration(
-                &registration_connection_config(None, Some(String::from("password")), true),
-                &MockInteractiveTrust {
-                    expect_server_cert_prompt: false,
-                    expect_password_prompt: false,
-                },
+        fn test_trust_server_cert_skips_only_the_question() {
+            assert_eq!(
+                prepare_registration(
+                    &registration_connection_config(None, Some(String::from("password")), true),
+                    &MockInteractiveTrust {
+                        expect_server_cert_fetch: true,
+                        expect_server_cert_question: false,
+                        expect_password_prompt: false,
+                    },
+                )
+                .unwrap()
+                .trust,
+                certs::ServerTrust::Confirmed(String::from(SERVER_CERT))
+            );
+        }
+
+        /// CMK-38212
+        #[test]
+        fn test_a_declined_server_cert_stops_the_registration() {
+            assert!(format!(
+                "{:#}",
+                prepare_registration(
+                    &registration_connection_config(None, None, false),
+                    &DecliningTrust {
+                        server_cert: String::from(SERVER_CERT),
+                    },
+                )
+                .err()
+                .unwrap()
             )
-            .is_ok());
+            .contains("declined"));
         }
 
         #[test]
@@ -729,7 +802,8 @@ mod tests {
                     false
                 ),
                 &MockInteractiveTrust {
-                    expect_server_cert_prompt: false,
+                    expect_server_cert_fetch: false,
+                    expect_server_cert_question: false,
                     expect_password_prompt: false,
                 },
             )
@@ -737,11 +811,12 @@ mod tests {
         }
 
         #[test]
-        fn test_root_cert_from_config_and_blind_trust() {
+        fn test_root_cert_from_config_and_trust_server_cert() {
             assert!(prepare_registration(
                 &registration_connection_config(Some(String::from("root_certificate")), None, true),
                 &MockInteractiveTrust {
-                    expect_server_cert_prompt: false,
+                    expect_server_cert_fetch: false,
+                    expect_server_cert_question: false,
                     expect_password_prompt: true,
                 },
             )
@@ -761,11 +836,12 @@ mod tests {
                 &registration_connection_config(None, None, false),
                 registry,
                 &MockApi {
-                    expect_root_cert: false,
+                    expected_trust: certs::ServerTrust::Confirmed(String::from(SERVER_CERT)),
                     expected_registration_method: Some(RegistrationMethod::Existing),
                 },
                 &MockInteractiveTrust {
-                    expect_server_cert_prompt: true,
+                    expect_server_cert_fetch: true,
+                    expect_server_cert_question: true,
                     expect_password_prompt: true,
                 },
                 &RegistrationCallExisting {
@@ -790,11 +866,12 @@ mod tests {
                 ),
                 registry,
                 &MockApi {
-                    expect_root_cert: true,
+                    expected_trust: certs::ServerTrust::Root(String::from("root_certificate")),
                     expected_registration_method: Some(RegistrationMethod::New),
                 },
                 &MockInteractiveTrust {
-                    expect_server_cert_prompt: false,
+                    expect_server_cert_fetch: false,
+                    expect_server_cert_question: false,
                     expect_password_prompt: false,
                 },
                 &RegistrationCallNew {
@@ -814,11 +891,12 @@ mod tests {
                     host_name: String::from(HOST_NAME),
                 },
                 &MockApi {
-                    expect_root_cert: false,
+                    expected_trust: certs::ServerTrust::Confirmed(String::from(SERVER_CERT)),
                     expected_registration_method: Some(RegistrationMethod::Existing),
                 },
                 &MockInteractiveTrust {
-                    expect_server_cert_prompt: false,
+                    expect_server_cert_fetch: true,
+                    expect_server_cert_question: false,
                     expect_password_prompt: true,
                 },
             )

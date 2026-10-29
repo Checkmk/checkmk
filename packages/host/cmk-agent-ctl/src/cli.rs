@@ -116,7 +116,7 @@ pub struct RegistrationConnectionOpts {
     #[arg(long, short = 'P')]
     pub password: Option<String>,
 
-    /// Blindly trust the server certificate of the Checkmk site
+    /// Trust the server certificate of the Checkmk site without asking
     // We are consistent with agent updater, which uses "trust-cert"
     #[arg(long = "trust-cert")]
     pub trust_server_cert: bool,

@@ -37,7 +37,6 @@ sh_library(
         "hpux_lunstats",
         "hpux_statgrab",
         "ibm_mq",
-        "jar_signature",
         "lnx_container_host_if.linux",
         "mk_apt",
         "mk_errpt.aix",

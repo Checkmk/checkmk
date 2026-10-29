@@ -203,6 +203,7 @@ sh_library(
         "db2/agents/mk_db2.aix",
         "db2/agents/mk_db2.linux",
         "filehandler/agents/mk_filehandler",
+        "jar_signature/agents/jar_signature",
         "logins/agents/mk_logins",
         "lvm/agents/lvm",
         "mailman_lists/agents/mailman3_lists",

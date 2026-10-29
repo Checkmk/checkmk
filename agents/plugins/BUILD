@@ -6,11 +6,6 @@ exports_files(
     ],
 )
 
-exports_files(
-    ["mk_redis"],
-    visibility = ["//tests/unit-shell/agents:__pkg__"],
-)
-
 filegroup(
     name = "srcs",
     srcs = glob(
@@ -54,7 +49,6 @@ sh_library(
         "mk_omreport",
         "mk_oracle",
         "mk_oracle_crs",
-        "mk_redis",
         "runas",
         "//agents/cfg_examples:agents_cfg_examples_sh",
     ],

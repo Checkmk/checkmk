@@ -36,7 +36,7 @@ CMK_VERSION="3.0.0b1"
 load_config() {
     # source optional configuration file
     if [ -e "$MK_CONFDIR/mk_redis.cfg" ]; then
-        # shellcheck source=../cfg_examples/mk_redis.cfg
+        # shellcheck source=agents/cfg_examples/mk_redis.cfg
         . "$MK_CONFDIR/mk_redis.cfg"
     fi
 }

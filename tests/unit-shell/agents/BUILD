@@ -28,10 +28,6 @@ shunit2_test(
 shunit2_test(
     name = "test_mk_redis",
     src = "plugins/test_mk_redis.sh",
-    env = {
-        "UNIT_SH_AGENTS_DIR": "${UNIT_SH_REPO_PATH}/agents",
-        "UNIT_SH_PLUGINS_DIR": "${UNIT_SH_REPO_PATH}/agents/plugins",
-    },
     deps = [":test_mk_redis_shell_script"],
 )
 
@@ -84,6 +80,6 @@ sh_library(
     srcs = [
         "plugins/test_mk_redis.sh",
         "//agents/cfg_examples:mk_redis.cfg",
-        "//agents/plugins:mk_redis",
+        "//cmk/plugins:redis/agents/mk_redis",
     ],
 )

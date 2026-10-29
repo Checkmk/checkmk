@@ -3,8 +3,8 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-# shellcheck source=agents/plugins/mk_redis
-MK_SOURCE_ONLY=true source "${UNIT_SH_PLUGINS_DIR}/mk_redis"
+# shellcheck source=cmk/plugins/redis/agents/mk_redis
+MK_SOURCE_ONLY=true source "${UNIT_SH_REPO_PATH}/cmk/plugins/redis/agents/mk_redis"
 
 oneTimeSetUp() {
     cat <<EOF >"${SHUNIT_TMPDIR}/mk_redis.cfg"

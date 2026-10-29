@@ -7,6 +7,11 @@ package(default_visibility = [
     "//tests:__subpackages__",
 ])
 
+exports_files(
+    ["redis/agents/mk_redis"],
+    visibility = ["//tests/unit-shell/agents:__pkg__"],
+)
+
 py_library(
     name = "plugins",
     # Agent plug-ins are payload: we ship them to run on the monitored hosts,
@@ -210,6 +215,7 @@ sh_library(
         "oracle/agents/mk-oracle-v2_async_custom_metrics.solaris",
         "oracle/agents/mk-oracle-v2_sync",
         "oracle/agents/mk-oracle-v2_sync.solaris",
+        "redis/agents/mk_redis",
         "sap_hana/agents/mk_sap_hana",
         "scaleio/agents/mk_scaleio",
         "smart/agents/smart",

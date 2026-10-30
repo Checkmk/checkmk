@@ -63,6 +63,7 @@ import %workspace%/bazel/rc/mypy.rc
 import %workspace%/bazel/rc/deballast.rc
 import %workspace%/bazel/rc/test-vm.rc
 import %workspace%/bazel/rc/qemu.rc
+import %workspace%/bazel/rc/qemu-remote.rc
 
 # The remote.bazelrc file contains the secrets for accessing the remote cache and must be added by the corresponding
 # Jenkins job (or a user) in the form of:

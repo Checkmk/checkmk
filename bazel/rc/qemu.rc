@@ -18,6 +18,8 @@
 # None of this is the licence limit: VMs on a developer's machine run under their
 # own MSDN licence, and in CI a cluster quota caps the Windows VMs of all builds
 # together (CMK-41343).
+# With --config=qemu-remote the VMs run on a remote executor instead, where none of
+# this applies (bazel/rc/qemu-remote.rc).
 # --config=qemu includes --config=test-vm, without which the tiers are incompatible.
 # Example: bazel test --config=qemu //agents/wnx:watest-qemu
 ################################################################################

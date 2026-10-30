@@ -1,4 +1,5 @@
-"""The saved, running state of a Windows test VM, created on the build host."""
+"""The saved, running state of a Windows test VM, created where its action runs:
+this host, or a remote executor's worker under --config=qemu-remote."""
 
 load("//agents/wnx/test-vm:image.bzl", "WINDOWS_TEST_VM")
 
@@ -39,12 +40,10 @@ def _windows_vm_state_impl(ctx):
         outputs = [ctx.outputs.disk, ctx.outputs.state],
         mnemonic = "WindowsVmState",
         progress_message = "Booting and saving the Windows test VM %{label}",
+        # Needs /dev/kvm, and the state only fits the CPU it was saved on (the
+        # fingerprint input keeps cache entries apart per CPU). Runs here
+        # unless --config=qemu-remote sends it to the executor.
         resource_set = _vm_resources,
-        execution_requirements = {
-            # Needs /dev/kvm, and the state only fits this host's CPU (the
-            # fingerprint input keeps cache entries apart per CPU).
-            "no-remote-exec": "1",
-        },
     )
     return [DefaultInfo(files = depset([ctx.outputs.disk, ctx.outputs.state]))]
 
@@ -52,7 +51,8 @@ windows_vm_state = rule(
     doc = """Boots a cleanly shut down Windows test image once, waits until it has
 settled and saves the running VM: a disk overlay on top of the image and the
 RAM/device state (qemu_windows/state.py resumes it per test). The result is only
-valid for this image, this QEMU build, this device set and size, and this host CPU.""",
+valid for this image, this QEMU build, this device set and size, and the CPU it was
+saved on (//agents/wnx/test-vm:cpu_fingerprint).""",
     implementation = _windows_vm_state_impl,
     attrs = {
         "disk": attr.output(mandatory = True, doc = "The disk overlay (qcow2)."),

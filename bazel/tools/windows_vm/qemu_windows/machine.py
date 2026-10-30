@@ -11,7 +11,6 @@ and COM1. Callers only choose the disk chain and a few extra devices for the
 install boots, which never get saved.
 """
 
-import getpass
 import os
 import re
 import subprocess
@@ -122,15 +121,17 @@ def overlay(qemu_img: Path, backing: Path, new: Path) -> None:
 def check_kvm() -> None:
     """Fails unless this process can use KVM, which the machine needs."""
     kvm = Path("/dev/kvm")
+    remote = (
+        "On a remote executor (--config=qemu-remote), this worker's pool claims kvm=true wrongly."
+    )
     if not kvm.exists():
         raise VmError(
             "/dev/kvm does not exist: this host (or container) has no KVM.\n"
-            "In CI the pod needs the devices.kubevirt.io/kvm resource."
+            f"In CI the pod needs the devices.kubevirt.io/kvm resource. {remote}"
         )
     if not os.access(kvm, os.R_OK | os.W_OK):
+        # The uid, not a user name: a container's uid may have none.
         raise VmError(
-            f"/dev/kvm is not readable and writable for {getpass.getuser()}.\n"
-            "Add the user to the kvm group (or log in again after adding it). Bazel took"
-            " the host CPU's fingerprint without KVM then: take it anew with"
-            " `bazel fetch --force --repo=@qemu_host_cpu`."
+            f"/dev/kvm is not readable and writable for uid {os.getuid()}.\n"
+            f"Add the user to the kvm group (or log in again after adding it). {remote}"
         )

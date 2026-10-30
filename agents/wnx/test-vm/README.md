@@ -13,10 +13,11 @@ Linux. This directory builds that VM's image and the saved state the tests start
 2. The VM state (`:core-state`, `bazel/rules/xcomp/windows_vm_state.bzl`): a Bazel
    action boots the image once, does the work Windows would otherwise do on first use
    in every test (`guest/warm-up.ps1`), waits until the guest has settled and saves the
-   running VM (a small disk overlay plus the RAM and device state, about 1 GiB). It runs on the
-   build host, because the state only resumes on the same CPU (`-cpu host`): the host's
-   CPU as the pinned QEMU sees it (`@qemu_host_cpu`) is part of its cache key. About 3
-   to 5 minutes, then cached (disk cache, bazel-remote).
+   running VM (a small disk overlay plus the RAM and device state, about 1 GiB). It runs on
+   the host the tests run on, because the state only resumes on the same CPU (`-cpu host`):
+   that CPU as the pinned QEMU sees it (`:cpu_fingerprint`: this host's `@qemu_host_cpu`,
+   or the remote executor's, see "On a remote executor") is part of its cache key. About
+   3 to 5 minutes, then cached (disk cache, bazel-remote).
 3. Each test resumes that state in its own VM on a throwaway disk layer
    (`bazel/tools/windows_vm/qemu_windows/state.py`), in a few seconds, and the
    VM ends with the test.
@@ -57,6 +58,38 @@ VMs run under their own MSDN licence, and in CI a cluster quota caps the Windows
 all builds together (CMK-41343). Never pass `--local_test_jobs` with these tiers: Bazel
 then ignores the resource tags. In CI the tiers need `--config=qemu` (see
 `bazel/rc/qemu.rc`).
+
+## On a remote executor
+
+`--config=qemu-remote` (`bazel/rc/qemu-remote.rc`) runs the VMs on a remote executor
+with KVM instead of on this machine: the tests and the saved state go there, everything
+else still builds here. This machine then needs neither KVM nor a Windows licence. The
+executor's address goes into `user.bazelrc`:
+
+```
+common:qemu-remote --remote_executor=grpcs://...
+```
+
+```
+bazel test --config=qemu-remote //agents/wnx:watest-qemu
+```
+
+- Every test of the invocation runs remotely: use it for the QEMU tiers only.
+- The executor's workers match the platform the VM actions carry
+  (`TEST_VM_EXEC_PROPERTIES` in `image.bzl`). Its `windows-licence` keeps the VMs on
+  workers whose host is licensed for Windows: a worker that only has KVM does not get
+  them. The workers' concurrency (and `--jobs`), not the resource tags above, sets how
+  many VMs run at once.
+- The state is keyed by the workers' CPU: an action takes its fingerprint on a worker,
+  once per output base (`:worker-cpu`). When the workers' CPU changes, the state action
+  and the tests say so; `bazel clean` takes it anew.
+- The image is uploaded to the executor once per version. The state stays there and is
+  never downloaded; the test logs are.
+- No remote cache serves what still builds here (the executor's replaces it), only the
+  disk cache. CI jobs use `--config=qemu-remote-ci` with
+  `--remote_instance_name=ci/<branch>` instead: there the executor works on the branch's
+  regular remote cache, so one invocation has both.
+- `core-vm` runs the VM here, so it is incompatible with `--config=qemu-remote`.
 
 ## Exploring the test VM
 

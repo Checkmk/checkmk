@@ -1,7 +1,13 @@
 """Test tier for payloads that run inside the real-Windows QEMU guest."""
 
 load("@aspect_rules_py//py:defs.bzl", "py_library", "py_test")
-load("//agents/wnx/test-vm:image.bzl", "TEST_VM_DATA", "WINDOWS_TEST_VM", "test_vm_env")
+load(
+    "//agents/wnx/test-vm:image.bzl",
+    "TEST_VM_DATA",
+    "TEST_VM_EXEC_PROPERTIES",
+    "WINDOWS_TEST_VM",
+    "test_vm_env",
+)
 
 # Copies a payload's stage into the guest and runs it there.
 _TIER = "//bazel/tools/windows_vm:tier"
@@ -28,8 +34,10 @@ def _qemu_test_impl(name, visibility, src, args, data, deps, env_inherit, stage,
         # archive it copies into the guest.
         env = test_vm_env() | ({"QEMU_STAGE": "$(rlocationpath %s)" % stage} if stage else {}),
         env_inherit = env_inherit,
+        exec_properties = TEST_VM_EXEC_PROPERTIES,
         tags = [
-            # Needs /dev/kvm and a VM state created on this host.
+            # Needs /dev/kvm and a VM state created for the CPU it runs on
+            # (here, or on the remote executor: bazel/rc/qemu-remote.rc).
             "manual",
             # One VM per test: its vCPUs and RAM, which set how many VMs run
             # at once, and a qemu_vm to cap them by hand

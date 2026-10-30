@@ -40,7 +40,7 @@ import tomllib
 import traceback
 import urllib.parse
 from base64 import b64decode, b64encode
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
@@ -102,6 +102,7 @@ from cwz.tui_widgets import HEADER_CSS, Splitter, StatusBar, tool_version
 if TYPE_CHECKING:
     from types import ModuleType, TracebackType
 
+    from playwright.sync_api import Browser, BrowserContext, Locator, Page, Playwright
     from textual.widgets.tree import TreeNode
 
 EXIT_OK = 0
@@ -118,6 +119,29 @@ ACTIONS = ("bi_state",)
 MOCK_AUTH_MODES = ("cloud-sites", "created-cloud-sites", "always", "never")
 MOCK_AUTH_DEFAULT = "cloud-sites"
 CLOUD_EDITIONS = frozenset({"cloud", "cse"})  # the ones cmk-dev-site wants the mock for
+DEMO_MODES = ("hybrid", "showcase", "full")  # --demo; a bare --demo is the first
+DEMO_CHOICES = (*DEMO_MODES, "off")  # what --demo and the playbook's `demo:` take
+DEMO_KEY_DELAY = 0.04  # seconds per typed character at --demo-speed 1
+DEMO_LINE_MAX = 4.0  # seconds one line takes to type at most: a long payload types faster
+DEMO_PAYLOAD_MAX = 240  # characters of a REST payload shown in its curl line
+DEMO_GUI_MAX = 3  # objects per site and kind the GUI makes (or shows); the rest is REST only
+DEMO_STYLES = {
+    "cmd": "cyan",  # what a human types: omd, cmk, su - <site>
+    "auto": "dark_cyan",  # what tools do for them: cmk-dev-install, cmk-dev-site, apt-get
+    "rest": "yellow",
+    "gui": "italic grey70",
+    "next": "bold magenta",
+}
+# how much faster than a human each kind of line is typed: nobody types a curl or a
+# cmk-dev-site step by hand, so watching it typed slowly is no use
+DEMO_TYPING = {"cmd": 1.0, "gui": 1.0, "auto": 6.0, "rest": 6.0, "next": 3.0}
+DEMO_AUTO = re.compile(r"<program>|\b(cmk-dev-install|cmk-dev-site|apt-get|dpkg)\b")
+PLAYWRIGHT_HINT = (
+    "--demo drives a browser through Playwright, which is not installed here - "
+    "from a checkout: `uv sync --group dev`; with uvx: `uvx --with playwright "
+    '--from "cmk-werk-zeug@latest" cmk-up ...`. It uses the desktop\'s Chrome; '
+    "without one, run `playwright install chromium` once"
+)
 EDITIONS = tuple(edition.value for edition in dev_install.Edition)
 # omd's own rule for a site name (omdlib sitename_must_be_valid)
 SITE_NAME = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]{0,15}")
@@ -220,6 +244,10 @@ class _Settings:
     log_file: Path | None = None  # --log-file: every line, debug included, with the time
     protected: frozenset[str] = frozenset()  # --protect: sites never stopped or removed
     stdin_playbook: str | None = None  # `cmk-up -`: the playbook as it came in on stdin
+    demo: str | None = None  # --demo: one of DEMO_MODES
+    demo_speed: float = 1.0  # --demo-speed: typing and pointer delays are divided by it
+    demo_wait: float = 10.0  # --demo-wait: for an activation or discovery the GUI started
+    demo_browser: bool = False  # --demo without --dry-run: the GUI takes part
 
 
 SETTINGS = _Settings()
@@ -501,8 +529,11 @@ class UI(Protocol):
     def site_down(self, site: str) -> None: ...
     def site_ready(self, site: str) -> None: ...
     def stop_tails(self) -> None: ...
-    def problem(self, title: str, lines: list[str], implications: str) -> None: ...
+    def problem(
+        self, title: str, lines: list[str], implications: str, *, ok: bool = False
+    ) -> None: ...
     def ask(self, title: str, question: str) -> bool: ...
+    def demo(self, text: str, kind: str) -> None: ...
 
 
 class PlainUI(UI):
@@ -606,10 +637,10 @@ class PlainUI(UI):
             self.site_down(site)
 
     @override
-    def problem(self, title: str, lines: list[str], implications: str) -> None:
+    def problem(self, title: str, lines: list[str], implications: str, *, ok: bool = False) -> None:
         self.stop_status()
         body = Text("\n".join([*lines, "", implications]))
-        panel = Panel(body, title=title, border_style="red", title_align="left")
+        panel = Panel(body, title=title, border_style="green" if ok else "red", title_align="left")
         self.console.print(panel, soft_wrap=False)  # soft wrap would crop the box
 
     @override
@@ -620,6 +651,15 @@ class PlainUI(UI):
         flush_input()
         alert(title)
         return input(f"   {title}: {question} [y/N] ").strip().lower() in {"y", "yes"}
+
+    @override
+    def demo(self, text: str, kind: str) -> None:
+        self.stop_status()
+        delay = typing_seconds(text, SETTINGS.demo_speed, kind) / max(len(text), 1)
+        for char in text:
+            self.console.print(Text(char, style=DEMO_STYLES[kind]), end="")
+            time.sleep(delay)
+        self.console.print()
 
 
 class Sudo:
@@ -794,6 +834,7 @@ class Log:
         self._tick_stop = threading.Event()
         self._ticker: threading.Thread | None = None
         self._file = SETTINGS.log_file.open("a", encoding="utf-8") if SETTINGS.log_file else None
+        self.browser = Demo(self)  # --demo's GUI side; does nothing without it
 
     def to_file(self, text: str) -> None:
         """One line into --log-file, with the wall-clock time; a no-op without one."""
@@ -816,6 +857,7 @@ class Log:
     def head(self, msg: str) -> None:
         self.ui.write(Text(""))  # the blank line goes before the stamp, not after it
         self._emit("hdr", "", f"== {msg}")
+        self.demo(f"── {msg}", "next")
 
     def info(self, msg: str) -> None:
         self._emit("", "   ", msg)
@@ -836,8 +878,19 @@ class Log:
         else:
             self._emit("dim", "   . ", msg, debug=True)
 
-    def dry(self, msg: str) -> None:
+    def dry(self, msg: str, *, shown: bool = False) -> None:
+        """What a dry run would do; into --demo's transcript too, unless `shown` there."""
         self._emit("dim", "  ~ ", msg)
+        if not shown:
+            self.demo(f"$ {msg}", command_kind(msg))
+
+    def demo(self, text: str, kind: str) -> None:
+        """One line of --demo's transcript (`kind` a key of DEMO_STYLES), typed out; returns
+        once it is, so the browser waits for the terminal. A no-op without --demo."""
+        if SETTINGS.demo is not None:
+            self.browser.hold()
+            self.to_file(f"demo {text}")
+            self.ui.demo(text, kind)
 
     def proc(self, name: str, line: str, *, stderr: bool = False) -> None:
         """One line of an invoked process' output, stripped of its control codes."""
@@ -923,6 +976,9 @@ class Log:
         """
         shown = " ".join(shlex.quote(a) if len(a) <= SHOWN_ARG_MAX else "<program>" for a in cmd)
         self.debug(f"$ {shown}")
+        self.demo(
+            f"$ {shown}" + (f"  # {what}" if "<program>" in shown else ""), command_kind(shown)
+        )
         self.status(what)
         proc = subprocess.Popen(
             cmd,
@@ -967,9 +1023,10 @@ class Log:
     def site_down(self, site: str) -> None:
         self.ui.site_down(site)
 
-    def problem(self, title: str, lines: list[str], implications: str) -> None:
-        """Something went wrong that a log line would hide: whoever shows the run says so."""
-        self.ui.problem(title, lines, implications)
+    def problem(self, title: str, lines: list[str], implications: str, *, ok: bool = False) -> None:
+        """Something went wrong that a log line would hide (or, `ok`, the run is through):
+        whoever shows the run says so."""
+        self.ui.problem(title, lines, implications, ok=ok)
 
     def ask(self, title: str, question: str) -> bool:
         """A yes/no decision only a human can take; no without one."""
@@ -1201,6 +1258,606 @@ class MockAuth:
                 os.killpg(self.proc.pid, sig)
             with suppress(subprocess.TimeoutExpired):
                 self.proc.wait(timeout=wait)
+
+
+def running_activations(answer: Mapping[str, Any]) -> list[str]:
+    """The ids of the activations still running in a `collections/running` answer: it lists
+    finished ones too (`is_running` false), waiting for an empty list waited forever
+
+    >>> running_activations({"value": [{"id": "a", "extensions": {"is_running": False}},
+    ...                                {"id": "b", "extensions": {"is_running": True}}]})
+    ['b']
+    """
+    return [
+        str(entry.get("id"))
+        for entry in answer.get("value", [])
+        if entry.get("extensions", {}).get("is_running", True)
+    ]
+
+
+def typing_seconds(text: str, speed: float, kind: str = "cmd") -> float:
+    """How long typing `text` (of `kind`, see DEMO_TYPING) takes at --demo-speed `speed`; a
+    long line types faster
+
+    >>> typing_seconds("ls -l", 1.0), typing_seconds("x" * 1000, 2.0)
+    (0.2, 2.0)
+    >>> typing_seconds("x" * 1000, 1.0, "rest")
+    0.667
+    """
+    return round(min(len(text) * DEMO_KEY_DELAY, DEMO_LINE_MAX) / speed / DEMO_TYPING[kind], 3)
+
+
+def command_kind(shown: str) -> str:
+    """'cmd' for a command line a human types (slowly), 'auto' for one a tool runs
+
+    >>> command_kind("sudo -n omd start v250"), command_kind("sudo su - v250 -c 'cmk -R'")
+    ('cmd', 'cmd')
+    >>> command_kind("python3 -u -c <program> v250"), command_kind("cmk-dev-install 2.5 -e pro")
+    ('auto', 'auto')
+    """
+    return "auto" if DEMO_AUTO.search(shown) else "cmd"
+
+
+def curl_line(method: str, url: str, payload: object, user: str) -> str:
+    """The curl a REST write amounts to, the secret left out and a long payload cut
+
+    >>> print(curl_line("POST", "http://localhost/v300/check_mk/api/1.0/x", {"a": 1}, "cmkadmin"))
+    curl -X POST -H 'Authorization: Bearer cmkadmin $SECRET' http://localhost/v300/check_mk/api/1.0/x -d '{"a": 1}'
+    >>> curl_line("DELETE", "u", None, "me").endswith(" u")
+    True
+    """
+    body = json.dumps(payload) if payload is not None else ""
+    body = body if len(body) <= DEMO_PAYLOAD_MAX else body[: DEMO_PAYLOAD_MAX - 1] + "…"
+    return shlex.join(
+        ["curl", "-X", method, "-H", f"Authorization: Bearer {user} $SECRET", url]
+        + (["-d", body] if body else [])
+    )
+
+
+def first_line(exc: BaseException) -> str:
+    r"""What an exception says, in one short line
+
+    >>> first_line(ValueError("bad\nand more")), first_line(KeyError())
+    ('bad', 'KeyError')
+    """
+    return (str(exc).strip().splitlines() or [type(exc).__name__])[0][:160]
+
+
+def gui_fields(ident: str) -> dict[str, str]:
+    """What GUI_PAGES fill in for an object's `ident`, URL-quoted
+
+    >>> gui_fields("/cmk-up/web")["parent"], gui_fields("checkgroup_parameters:fs:h1")["ruleset"]
+    ('cmk-up', 'checkgroup_parameters%3Afs')
+    """
+    quote = urllib.parse.quote
+    return {
+        "ident": quote(ident),
+        "ruleset": quote(ident.rsplit(":", 1)[0]),
+        "parent": quote(ident.rstrip("/").rsplit("/", 1)[0].strip("/")),
+    }
+
+
+class DemoError(CmkUpError):
+    """The GUI cannot take part: REST does the job, the transcript goes on."""
+
+
+_CURSOR_JS = """([x0, y0, x, y, ms]) => {
+  let c = document.getElementById('cmk-up-cursor');
+  if (!c) {
+    c = document.createElement('div');
+    c.id = 'cmk-up-cursor';
+    c.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M2 2 L2 20 L7 15 '
+      + 'L11 23 L14 22 L10 14 L17 14 Z" fill="white" stroke="black" stroke-width="1.5"/></svg>';
+    c.style.cssText = 'all:initial;position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none';
+    c.style.transform = `translate(${x0}px, ${y0}px)`;
+    document.documentElement.appendChild(c);
+    c.getBoundingClientRect();
+  }
+  c.style.transition = `transform ${ms}ms ease-in-out`;
+  c.style.transform = `translate(${x}px, ${y}px)`;
+}"""
+_RIPPLE_JS = """([x, y]) => {
+  const r = document.createElement('div');
+  r.style.cssText = `all:initial;position:fixed;left:${x - 15}px;top:${y - 15}px;width:30px;height:30px;`
+    + 'border-radius:50%;background:rgba(255,200,0,.7);z-index:2147483646;'
+    + 'pointer-events:none;transition:all 500ms ease-out';
+  document.documentElement.appendChild(r);
+  r.getBoundingClientRect();
+  r.style.transform = 'scale(2.5)';
+  r.style.opacity = '0';
+  setTimeout(() => r.remove(), 600);
+}"""
+_CAPTION_JS = """text => {
+  let c = document.getElementById('cmk-up-caption');
+  if (!c) {
+    c = document.createElement('div');
+    c.id = 'cmk-up-caption';
+    c.style.cssText = 'all:initial;position:fixed;top:12px;left:50%;transform:translateX(-50%);'
+      + 'z-index:2147483645;pointer-events:none;padding:8px 22px;border-radius:8px;'
+      + 'background:rgba(20,20,40,.85);color:#ffd84d;font:600 20px sans-serif;'
+      + 'box-shadow:0 4px 18px rgba(0,0,0,.4)';
+    document.documentElement.appendChild(c);
+  }
+  c.textContent = text;
+}"""
+_CARD_JS = """([title, lines]) => {
+  const card = document.createElement('div');
+  card.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;display:flex;'
+    + 'align-items:center;justify-content:center;background:rgba(0,0,0,.45);cursor:pointer';
+  const box = document.createElement('div');
+  box.style.cssText = 'all:initial;display:block;background:#fff;color:#222;padding:28px 40px;border-radius:12px;'
+    + 'border-top:8px solid #15d1a0;font:18px sans-serif;max-width:70%;'
+    + 'box-shadow:0 8px 40px rgba(0,0,0,.5)';
+  const head = document.createElement('div');
+  head.style.cssText = 'display:block;font-size:26px;font-weight:700;margin-bottom:14px';
+  head.textContent = '✓ ' + title;
+  box.appendChild(head);
+  for (const line of lines) {
+    const row = document.createElement('div');
+    row.style.display = 'block';
+    row.textContent = line;
+    box.appendChild(row);
+  }
+  const hint = document.createElement('div');
+  hint.style.cssText = 'display:block;margin-top:16px;font-size:13px;color:#888';
+  hint.textContent = 'click to close';
+  box.appendChild(hint);
+  card.appendChild(box);
+  card.onclick = () => card.remove();
+  document.documentElement.appendChild(card);
+}"""
+# the page's pause button: shows `paused`, returns how often it was clicked since the last look
+_PAUSE_JS = """paused => {
+  let b = document.getElementById('cmk-up-pause');
+  if (!b) {
+    b = document.createElement('button');
+    b.id = 'cmk-up-pause';
+    b.style.cssText = 'all:initial;position:fixed;bottom:16px;right:16px;z-index:2147483646;'
+      + 'padding:6px 16px;border:none;border-radius:6px;cursor:pointer;'
+      + 'font:600 15px sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.4)';
+    b.onclick = e => { e.stopPropagation(); window.cmkUpClicks = (window.cmkUpClicks || 0) + 1 };
+    document.documentElement.appendChild(b);
+  }
+  b.textContent = paused ? '▶ continue' : '⏸ pause';
+  b.style.background = paused ? '#15d1a0' : '#ffd84d';
+  const clicks = window.cmkUpClicks || 0;
+  window.cmkUpClicks = 0;
+  return clicks;
+}"""
+# a notice under the caption that goes away by itself
+_TOAST_JS = """text => {
+  const t = document.createElement('div');
+  t.style.cssText = 'all:initial;position:fixed;top:64px;left:50%;transform:translateX(-50%);'
+    + 'z-index:2147483645;pointer-events:none;padding:8px 22px;border-radius:8px;'
+    + 'background:rgba(160,40,40,.92);color:#fff;font:600 17px sans-serif;'
+    + 'box-shadow:0 4px 18px rgba(0,0,0,.4);transition:opacity 600ms';
+  t.textContent = text;
+  document.documentElement.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0' }, 3500);
+  setTimeout(() => t.remove(), 4200);
+}"""
+_HIGHLIGHT_JS = "e => { e.style.outline = '3px solid #ffc800'; e.style.outlineOffset = '2px' }"
+DEMO_BROWSER_ARGS = ["--start-maximized"]
+DEMO_TIMEOUT = 5  # seconds the GUI may take to show what a step looks for; then REST does it
+SAVE = 'text="Save"'
+CREATE = 'text="Create"'  # a new BI pack's or rule's save button
+
+
+class DemoTab:
+    """One site's page in the --demo browser, logged in, with a pointer to follow."""
+
+    def __init__(self, page: Page, base: str, log: Log) -> None:
+        """`page` is Playwright's, `base` the site's check_mk/ URL."""
+        self.page, self.base, self.log = page, base, log
+        self.x, self.y = 720.0, 450.0  # the pointer, kept here: a new page starts without it
+        self.caption_text = ""  # what comes next, put back on every new page
+
+    def caption(self, text: str) -> None:
+        self.caption_text = text
+        self.page.evaluate(_CAPTION_JS, text)
+
+    def pause(self, seconds: float) -> None:
+        time.sleep(seconds / SETTINGS.demo_speed)
+
+    def goto(self, path: str, narration: str) -> None:
+        self.log.demo(f"▸ {narration}", "gui")
+        self.page.goto(self.base + path)
+        if self.caption_text:
+            self.caption(self.caption_text)
+        self.log.browser.hold()  # puts the pause button on the new page
+
+    def pause_clicks(self, *, paused: bool) -> int:
+        """Show the page's pause button as `paused`; how often it was clicked meanwhile."""
+        return int(self.page.evaluate(_PAUSE_JS, paused))
+
+    def point(self, selector: str) -> Locator:
+        """Glide the pointer onto the first visible `selector`; that element."""
+        self.log.browser.hold()
+        target = self.page.locator(f"{selector} >> visible=true").first
+        target.scroll_into_view_if_needed()
+        if (box := target.bounding_box()) is None:
+            raise DemoError(f"{selector} is not on the page")
+        x, y = box["x"] + min(box["width"] / 2, 40), box["y"] + box["height"] / 2
+        ms = min(900.0, 200 + math.dist((self.x, self.y), (x, y))) / SETTINGS.demo_speed
+        self.page.evaluate(_CURSOR_JS, [self.x, self.y, x, y, ms])
+        time.sleep(ms / 1000)
+        self.x, self.y = x, y
+        return target
+
+    def click(self, selector: str) -> None:
+        target = self.point(selector)
+        self.page.evaluate(_RIPPLE_JS, [self.x, self.y])
+        target.click()
+        self.pause(0.4)
+
+    def type(self, selector: str, text: str) -> None:
+        target = self.point(selector)
+        target.click()
+        target.fill("")
+        target.press_sequentially(text, delay=DEMO_KEY_DELAY * 1000 / SETTINGS.demo_speed)
+
+    def choose(self, selector: str, label_end: str) -> str:
+        """Pick the option of the select `selector` whose label ends in `label_end`
+        (Checkmk's "Title (id)"); its value."""
+        target = self.point(selector)
+        value = target.evaluate(
+            "(e, end) => ([...e.options].find(o => o.text.trim().endsWith(end)) || {}).value",
+            label_end,
+        )
+        if value is None:
+            raise DemoError(f"no '{label_end}' to choose in {selector}")
+        target.select_option(value)
+        self.pause(0.4)
+        return str(value)
+
+    def login(self, user: str, password: str) -> None:
+        self.goto("login.py", f"log in as {user}")
+        self.type("input[name='_username']", user)
+        self.type("input[name='_password']", password)
+        self.click("input[name='_login']")
+        if "login.py" in self.page.url:
+            raise DemoError(f"the GUI refused {user}'s login (an automation user?)")
+
+    def show(self, path: str, what: str, ident: str) -> None:
+        """Open `path` and point at `ident` on it, if it is there."""
+        self.goto(path, f"look: {what} '{ident}'")
+        with suppress(Exception):  # not every page names the object: the page is enough
+            self.page.set_default_timeout(2000)
+            self.point(f"text={json.dumps(ident)}").evaluate(_HIGHLIGHT_JS)
+        self.page.set_default_timeout(DEMO_TIMEOUT * 1000)
+        self.pause(1.5)
+
+
+def wato(mode: str, **params: object) -> str:
+    """A Setup page, relative to the site's check_mk/; a `folder` without its slashes
+
+    >>> wato("newhost", folder="/cmk-up/web/")
+    'wato.py?mode=newhost&folder=cmk-up%2Fweb'
+    """
+    fields = {k: str(v).strip("/") if k == "folder" else v for k, v in params.items()}
+    return "wato.py?" + urllib.parse.urlencode({"mode": mode, **fields})
+
+
+def _gui_group(tab: DemoTab, mode: str, title: str, ident: str, body: Mapping[str, Any]) -> None:
+    tab.goto(wato(f"edit_{mode}"), f"Setup ▸ {title} ▸ Add group '{ident}'")
+    tab.type("input[name='name']", ident)
+    tab.type("input[name='alias']", str(body.get("alias", ident)))
+    tab.click(SAVE)
+
+
+def _gui_user(tab: DemoTab, ident: str, body: Mapping[str, Any]) -> None:
+    tab.goto(wato("edit_user"), f"Setup ▸ Users ▸ Add user '{ident}'")
+    tab.type("input[name='user_id']", ident)
+    tab.type("input[name='alias']", str(body.get("fullname", ident)))
+    tab.click(SAVE)
+
+
+def _gui_host(tab: DemoTab, ident: str, body: Mapping[str, Any]) -> None:
+    tab.goto(wato("newhost", folder=body.get("folder", "/")), f"Setup ▸ Hosts ▸ Add host '{ident}'")
+    tab.type("input[name='host']", ident)
+    tab.click('text="Save & view folder"')
+
+
+def _gui_discovery(tab: DemoTab, ident: str, body: Mapping[str, Any]) -> None:
+    tab.goto(
+        wato("inventory", host=ident, folder=body.get("folder", "/")),
+        f"Setup ▸ Hosts ▸ {ident} ▸ Run service discovery",
+    )
+    tab.click('text="Accept all"')
+    tab.pause(1.0)
+
+
+def _gui_activation(tab: DemoTab, ident: str, _body: Mapping[str, Any]) -> None:
+    tab.goto(wato("changelog"), f"Activate pending changes on '{ident}'")
+    tab.click('text="Activate on selected sites"')
+    tab.pause(1.0)
+
+
+def _gui_rule(tab: DemoTab, ident: str, body: Mapping[str, Any]) -> None:
+    """Description only: the value and the conditions follow through REST (no generic way
+    to fill a ruleset's own form)."""
+    ruleset = str(body["ruleset"])
+    tab.goto(
+        wato("new_rule", varname=ruleset, folder=body.get("folder", "/")),
+        f"Setup ▸ Rules ▸ {ruleset} ▸ Add rule",
+    )
+    tab.type("tr:has(td.legend:has-text('Description')) input[type=text]", ident)
+    tab.click(SAVE)
+
+
+BI_TITLE = "Setup ▸ Business Intelligence"
+# a BI node's action type -> the label of its choice in the forms (cmk/gui/bi/_valuespecs.py)
+BI_NODE_LABELS: Final = {
+    "call_a_rule": "Call a rule",
+    "state_of_host": "State of a host",
+    "state_of_service": "State of a service",
+}
+
+
+def _gui_bi_pack(tab: DemoTab, ident: str, body: Mapping[str, Any]) -> None:
+    tab.goto(wato("bi_edit_pack"), f"{BI_TITLE} ▸ Add BI pack '{ident}'")
+    tab.type("input[name='bi_pack_p_id']", ident)
+    tab.type("input[name='bi_pack_p_title']", str(body.get("title", ident)))
+    tab.click(CREATE)
+
+
+def _gui_call_a_rule(tab: DemoTab, prefix: str, pack: str, action: Mapping[str, Any]) -> None:
+    """A "Call a rule" node below the form field `prefix`: pack, rule, arguments."""
+    chosen = tab.choose(f"select[name='{prefix}_0_sel']", f"({pack})")
+    tab.choose(f"select[name='{prefix}_0_{chosen}']", f"({action['rule_id']})")
+    for idx, argument in enumerate(action.get("params", {}).get("arguments", [])):
+        tab.type(f"input[name='{prefix}_1_{idx}']", str(argument))
+
+
+def _gui_bi_node(tab: DemoTab, pack: str, node: Mapping[str, Any]) -> None:
+    """A BI rule's first node, as the playbook has it; a search node gets its action only
+    (REST puts the search on it)."""
+    action, field = node.get("action", {}), "rule_p_nodes_1"
+    kind = action.get("type")
+    if kind not in BI_NODE_LABELS:
+        raise DemoError(f"no GUI recipe for a '{kind}' node")
+    chosen = tab.choose(f"select[name='{field}_sel']", BI_NODE_LABELS[kind])
+    if kind == "call_a_rule":
+        _gui_call_a_rule(tab, f"{field}_{chosen}", pack, action)
+    for key in ("host_regex", "service_regex"):
+        if key in action:
+            tab.type(f"input[name='{field}_{chosen}_p_{key}']", str(action[key]))
+
+
+def _gui_bi_rule(tab: DemoTab, ident: str, body: Mapping[str, Any]) -> None:
+    """ID, title, parameters and the first node; REST then sets every node and the rest.
+    Checkmk takes no rule without a node, and its default one calls a rule of the default
+    pack that wants an argument."""
+    pack = str(body.get("pack_id", ""))
+    tab.goto(wato("bi_edit_rule", pack=pack), f"{BI_TITLE} ▸ {pack} ▸ Add rule '{ident}'")
+    tab.type("input[name='rule_p_id']", ident)
+    tab.type("input[name='rule_p_title']", str(body.get("properties", {}).get("title", ident)))
+    for idx, param in enumerate(body.get("params", {}).get("arguments", [])):
+        tab.type(f"input[name='rule_p_params_{idx}']", str(param))
+    tab.click('text="Add child node generator"')
+    _gui_bi_node(tab, pack, ([*body.get("nodes", [])] or [{}])[0])
+    tab.click(CREATE)
+
+
+def _gui_bi_aggregation(tab: DemoTab, ident: str, body: Mapping[str, Any]) -> None:
+    """ID, the first group (the form wants one) and the rule the node calls; REST sets the
+    search and the rest."""
+    pack = str(body.get("pack_id", ""))
+    action = body.get("node", {}).get("action", {})
+    if action.get("type") != "call_a_rule":
+        raise DemoError(f"no GUI recipe for an aggregation node '{action.get('type')}'")
+    groups = "tr:has(td.legend:has-text('Aggregation groups'))"
+    tab.goto(
+        wato("bi_edit_aggregation", pack=pack), f"{BI_TITLE} ▸ {pack} ▸ Add aggregation '{ident}'"
+    )
+    tab.type("input[name='aggr_p_id']", ident)
+    tab.click(f'{groups} >> text="Add new element"')
+    tab.type(
+        f"{groups} input[type=text]", ([*body.get("groups", {}).get("names", [])] or [ident])[0]
+    )
+    _gui_call_a_rule(tab, "aggr_p_node_0", pack, action)
+    tab.click(SAVE)  # unlike pack and rule, it says Save for a new one too
+
+
+# kind -> what the GUI does for it (with the playbook's REST body for its fields)
+GUI_RECIPES: Final[dict[str, Callable[[DemoTab, str, Mapping[str, Any]], None]]] = {
+    "contact group": lambda t, i, b: _gui_group(t, "contact_group", "Contact groups", i, b),
+    "host group": lambda t, i, b: _gui_group(t, "host_group", "Host groups", i, b),
+    "user": _gui_user,
+    "host": _gui_host,
+    "discovery": _gui_discovery,
+    "activation": _gui_activation,
+    "rule": _gui_rule,
+    "bi_pack": _gui_bi_pack,
+    "bi_rule": _gui_bi_rule,
+    "bi_aggregation": _gui_bi_aggregation,
+}
+_HYBRID = frozenset(GUI_RECIPES) - {"rule", "bi_rule", "bi_aggregation"}
+DEMO_GUI_KINDS: Final = {"showcase": frozenset(), "hybrid": _HYBRID, "full": frozenset(GUI_RECIPES)}
+# kind -> the page that shows a created object, filled from gui_fields
+GUI_PAGES: Final = {
+    "role": "wato.py?mode=roles",
+    "contact group": "wato.py?mode=contact_groups",
+    "host group": "wato.py?mode=host_groups",
+    "user": "wato.py?mode=users",
+    "folder": "wato.py?mode=folder&folder={parent}",
+    "host": "wato.py?mode=edit_host&host={ident}",
+    "cluster": "wato.py?mode=edit_host&host={ident}",
+    "rule": "wato.py?mode=edit_ruleset&varname={ruleset}",
+    "global setting": "wato.py?mode=edit_configvar&varname={ident}",
+    "bi_pack": "wato.py?mode=bi_packs",
+    "bi_rule": "wato.py?mode=bi_rules&pack={pack}",
+    "bi_aggregation": "wato.py?mode=bi_aggregations&pack={pack}",
+}
+GUI_DONE: Final = "via GUI"  # the row note of an object the GUI made
+
+
+class Demo:
+    """--demo's GUI side of a run: one visible browser, started when a site first needs it,
+    a logged-in tab per site, at most DEMO_GUI_MAX objects per site and kind.
+
+    Worker thread only: Playwright's objects stay on the thread that made them. Playwright
+    is imported here and nowhere else - a dev dependency, --demo its only user.
+    """
+
+    def __init__(self, log: Log) -> None:
+        """Nothing starts before a site asks for it."""
+        self.log = log
+        self._playwright: Playwright | None = None
+        self._context: BrowserContext | None = None
+        self.tabs: dict[str, DemoTab] = {}
+        self.off: set[str] = set()  # sites whose GUI is out of the game (said once)
+        self.turns: Counter[tuple[str, str]] = Counter()
+        self.paused = threading.Event()  # the pause buttons (Demo tab, page) toggle it
+        self._thread: int | None = None  # the one Playwright may be called from
+
+    def toggle(self) -> None:
+        """Pause, or go on; from any thread."""
+        (self.paused.clear if self.paused.is_set() else self.paused.set)()
+
+    def hold(self) -> None:
+        """A checkpoint between two visible steps: waits while the demo is paused."""
+        self._sync()
+        if self.paused.is_set():
+            self.log.status("--demo paused: 'continue' in the Demo tab or on the page")
+        while self.paused.is_set():
+            if self.log.ui.abort_requested():  # Ctrl-Q while paused
+                raise KeyboardInterrupt
+            time.sleep(0.2)
+            self._sync()
+
+    def _sync(self) -> None:
+        """Clicks on the pages' pause buttons toggle; every button shows the state."""
+        if threading.get_ident() != self._thread:
+            return  # a site window's worker, say: Playwright is not theirs
+        for tab in list(self.tabs.values()):
+            with suppress(Exception):
+                if tab.pause_clicks(paused=self.paused.is_set()) % 2:
+                    self.toggle()
+                    tab.pause_clicks(paused=self.paused.is_set())
+
+    def _turn(self, site: str, kind: str) -> bool:
+        """One more of `kind` on `site`, unless DEMO_GUI_MAX had theirs."""
+        self.turns[(site, kind)] += 1
+        return SETTINGS.demo_browser and self.turns[(site, kind)] <= DEMO_GUI_MAX
+
+    def wants(self, site: str, kind: str) -> bool:
+        """Whether the GUI would do the next `kind` on `site`."""
+        return (
+            SETTINGS.demo_browser
+            and kind in DEMO_GUI_KINDS[SETTINGS.demo or "showcase"]
+            and self.turns[(site, kind)] < DEMO_GUI_MAX
+            and site not in self.off
+        )
+
+    def gui(
+        self, spec: SiteSpec, edition: str, kind: str, ident: str, body: Mapping[str, Any]
+    ) -> str | None:
+        """Do it in the GUI: GUI_DONE, the row note why REST does it after all, or None when
+        the GUI is not to do it (then REST does, as without --demo)."""
+        if not self.wants(spec.name, kind) or (tab := self.tab(spec, edition)) is None:
+            return None
+        self._turn(spec.name, kind)
+        try:
+            GUI_RECIPES[kind](tab, ident, body)
+        except Exception as exc:  # noqa: BLE001 - whatever Playwright raises: REST goes on
+            self.log.warning(f"--demo: the GUI did not do {kind} '{ident}' ({first_line(exc)})")
+            with suppress(Exception):
+                tab.page.evaluate(
+                    _TOAST_JS, f"The GUI got stuck - REST takes over: {kind} '{ident}'"
+                )
+                tab.pause(1.5)
+            return f"GUI failed: {first_line(exc)}, done via REST"
+        return GUI_DONE
+
+    def show(
+        self, spec: SiteSpec, edition: str, kind: str, ident: str, page: Mapping[str, str]
+    ) -> None:
+        """Open the page of what REST just made and point at it; `page` adds to gui_fields
+        (a BI object's pack)."""
+        if (
+            kind not in GUI_PAGES
+            or spec.name in self.off
+            or not self._turn(spec.name, f"show {kind}")
+            or (tab := self.tab(spec, edition)) is None
+        ):
+            return
+        with suppress(Exception):  # a look that does not work is no reason to stop
+            fields = gui_fields(ident) | {k: urllib.parse.quote(v) for k, v in page.items()}
+            tab.show(GUI_PAGES[kind].format(**fields), kind, ident)
+
+    def caption(self, spec: SiteSpec, edition: str, text: str) -> None:
+        """What comes next, on top of the site's page (and every page it opens later)."""
+        if (tab := self.tab(spec, edition)) is not None:
+            with suppress(Exception):
+                tab.caption(text)
+                tab.pause(1.2)
+
+    def finished(self, title: str, lines: list[str]) -> None:
+        """A card over every site's page; a click takes it away."""
+        for tab in self.tabs.values():
+            with suppress(Exception):
+                tab.page.evaluate(_CAPTION_JS, "")
+                tab.page.evaluate(_CARD_JS, [title, lines])
+
+    def tab(self, spec: SiteSpec, edition: str) -> DemoTab | None:
+        """The site's logged-in tab; None (said once) when it cannot have one."""
+        if spec.name in self.off or not SETTINGS.demo_browser:
+            return None
+        if spec.name not in self.tabs:
+            try:
+                if edition in CLOUD_EDITIONS:
+                    raise DemoError("a cloud site logs in through its OIDC mock")  # noqa: TRY301
+                tab = DemoTab(self._start().new_page(), site_url(spec) + "check_mk/", self.log)
+                self.tabs[spec.name] = tab  # its pause button works during the login already
+                tab.login(spec.user, spec.secret)
+            except Exception as exc:  # noqa: BLE001 - Playwright's own errors included
+                self.tabs.pop(spec.name, None)
+                self.off.add(spec.name)
+                self.log.warning(
+                    f"--demo: no browser for site '{spec.name}' ({first_line(exc)}) - "
+                    "REST does everything, the Demo tab still shows it"
+                )
+                return None
+            self.tabs[spec.name] = tab
+        return self.tabs[spec.name]
+
+    def _start(self) -> BrowserContext:
+        """The browser context, started on first use: the desktop's Chrome if there is one
+        (nothing to download), else Playwright's own Chromium."""
+        if self._context is None:
+            try:
+                from playwright.sync_api import sync_playwright  # noqa: PLC0415
+            except ImportError as exc:
+                raise DemoError(PLAYWRIGHT_HINT) from exc
+            self._playwright = sync_playwright().start()
+            self._thread = threading.get_ident()
+            try:
+                # the page follows the window: a fixed viewport wider than the window cut
+                # the page and the overlays off at its right edge
+                self._context = self._launch(self._playwright).new_context(no_viewport=True)
+            except Exception:
+                self.close()  # a later site starts from scratch
+                raise
+            self._context.set_default_timeout(DEMO_TIMEOUT * 1000)
+        return self._context
+
+    def _launch(self, playwright: Playwright) -> Browser:
+        chromium = playwright.chromium
+        with suppress(Exception):  # no Chrome on this desktop
+            return chromium.launch(channel="chrome", headless=False, args=DEMO_BROWSER_ARGS)
+        try:
+            return chromium.launch(headless=False, args=DEMO_BROWSER_ARGS)
+        except Exception as exc:
+            raise DemoError(PLAYWRIGHT_HINT) from exc
+
+    def close(self) -> None:
+        """The browser goes with Playwright's driver."""
+        if self._playwright is not None:
+            with suppress(Exception):
+                self._playwright.stop()
+        self._playwright = self._context = None
+        self.tabs.clear()
 
 
 WATCHER_ENDED: Final = "cmk-dev-deploy ended"  # the watcher's last line; resets the buttons
@@ -1775,6 +2432,7 @@ class Playbook:
     versions: dict[str, VersionSpec] = field(default_factory=dict)
     explicit: bool = True  # False: a 'sites:' playbook, one implicit phase
     mock_auth: str | None = None  # top-level `mock_auth:`, one of MOCK_AUTH_MODES
+    demo: str | None = None  # top-level `demo:`, one of DEMO_CHOICES
 
 
 def _as_dict(value: object, what: str) -> dict[str, Any]:
@@ -3196,6 +3854,10 @@ def _load_versions(raw: object) -> dict[str, VersionSpec]:
     return result
 
 
+# top-level playbook keys that take one of a fixed set of values (the command line wins)
+PLAYBOOK_CHOICES: Final = {"mock_auth": MOCK_AUTH_MODES, "demo": DEMO_CHOICES}
+
+
 def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path] = ()) -> Playbook:
     """Read and check a playbook file; `overrides` is the command line's layer.
 
@@ -3203,9 +3865,10 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
     """
     raw = merged_playbooks([path, *also])
     versions = _load_versions(raw.get("versions"))
-    mock_auth = raw.get("mock_auth")
-    if mock_auth is not None and mock_auth not in MOCK_AUTH_MODES:
-        raise PlaybookError(f"mock_auth must be one of {', '.join(MOCK_AUTH_MODES)}")
+    # YAML reads a bare `off` as false
+    chosen = {key: "off" if raw.get(key) is False else raw.get(key) for key in PLAYBOOK_CHOICES}
+    if wrong := [k for k, v in chosen.items() if v is not None and v not in PLAYBOOK_CHOICES[k]]:
+        raise PlaybookError(f"{wrong[0]} must be one of {', '.join(PLAYBOOK_CHOICES[wrong[0]])}")
     layers = _layers(raw, overrides, _playbook_base(path))
     if ("sites" in raw) == ("phases" in raw):
         raise PlaybookError(
@@ -3214,7 +3877,9 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
         )
     if "sites" in raw:
         main = Phase("main", "", _load_sites(raw["sites"], layers, "sites"))
-        return Playbook([main], versions, explicit=False, mock_auth=mock_auth)
+        return Playbook(
+            [main], versions, explicit=False, mock_auth=chosen["mock_auth"], demo=chosen["demo"]
+        )
 
     phases_raw = raw.get("phases")
     if not isinstance(phases_raw, list) or not phases_raw:
@@ -3222,7 +3887,7 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
     phases: list[Phase] = []
     for idx, phase_value in enumerate(phases_raw):
         phases.append(_load_phase(idx, phase_value, layers, {phase.name for phase in phases}))
-    return Playbook(phases, versions, mock_auth=mock_auth)
+    return Playbook(phases, versions, mock_auth=chosen["mock_auth"], demo=chosen["demo"])
 
 
 def _playbook_base(path: Path) -> Path:
@@ -3440,7 +4105,7 @@ def _read_playbook(path: Path) -> dict[str, Any]:
     raw = _as_dict(raw, "playbook")
     _reject_unknown(
         raw,
-        {"defaults", "sites", "phases", "versions", "imports", "include", "mock_auth"},
+        {"defaults", "sites", "phases", "versions", "imports", "include", *PLAYBOOK_CHOICES},
         "playbook",
     )
     return raw
@@ -3804,8 +4469,10 @@ class Api:
         """One request, retried once when a read loses its connection; writes only shown in a dry run."""
         label = label or url
         payload = options.get("payload")
+        if method != "GET":
+            self.log.demo(curl_line(method, url, payload, self.spec.user), "rest")
         if self.dry_run and method != "GET":
-            self.log.dry(f"{method} {label} {json.dumps(payload or {})[:200]}")
+            self.log.dry(f"{method} {label} {json.dumps(payload or {})[:200]}", shown=True)
             return _DryResponse()
         kwargs: dict[str, Any] = {
             "json": payload,
@@ -5156,6 +5823,45 @@ def pause(
     opts.keep = log.pause(stage, then, final=final, keep=opts.keep) or opts.keep
 
 
+def finished_lines(rows: Sequence[Row]) -> list[str]:
+    """What a run did, one line per site, for the dialog at its end
+
+    >>> row = lambda site, action, note="": Row("main", site, "host", "h", action, note)
+    >>> finished_lines([row("v300", "created", GUI_DONE), row("v300", "created"),
+    ...                 row("v300", "skipped"), row("v240", "failed")])
+    ['v300: 2 created (1 via GUI), 1 skipped', 'v240: 1 failed']
+    """
+    sites = list(dict.fromkeys(row.site for row in rows))
+    return [
+        f"{'this machine' if site == '-' else site}: "
+        + ", ".join(
+            f"{count} {action}"
+            + (f" ({gui} via GUI)" if action == "created" and (gui := via_gui[site]) else "")
+            for action, count in Counter(row.action for row in rows if row.site == site).items()
+        )
+        for via_gui in [Counter(row.site for row in rows if row.note == GUI_DONE)]
+        for site in sites
+    ]
+
+
+def announce_finished(setup: Setup, rows: list[Row]) -> None:
+    """The playbook is through and the sites stand: a dialog (and with --demo a card in
+    the browser) says so, before the final pause."""
+    if setup.opts.dry_run or setup.opts.verify_only:
+        return
+    playbook = setup.opts.playbook
+    title = f"playbook '{'stdin' if playbook in (None, STDIN) else playbook.name}' finished"
+    lines = finished_lines(rows)
+    setup.log.browser.finished(title, lines)
+    setup.log.problem(
+        title,
+        lines,
+        "Everything stands as the playbook says: the sites are yours to look at. "
+        + ("--keep leaves it all in place." if setup.opts.keep else "The end reverts it."),
+        ok=True,
+    )
+
+
 PROBLEM_LINES = 12
 STALE_NOTE: Final = "differs from the playbook"  # the note of a skipped, differing object
 
@@ -5286,6 +5992,7 @@ class SiteRunner:
         self.opts = opts
         self.api = Api(spec, log, dry_run=opts.dry_run)
         self.shell = SudoWriter(spec.name, log, dry_run=opts.dry_run)
+        self.demo = log.browser
         self.rows: list[Row] = []
         self.version = "?"
         self.edition = "?"
@@ -5296,7 +6003,8 @@ class SiteRunner:
 
     # -- bookkeeping --------------------------------------------------------
 
-    def record(self, kind: str, ident: str, action: str, note: str = "") -> str:
+    def record(self, kind: str, ident: str, action: str, note: str = "", **page: str) -> str:
+        """One row; `page` says more about where the GUI shows the object (--demo)."""
         row = Row(self.phase.name, self.spec.name, kind, ident, action, note)
         self.rows.append(row)
         self.log.row(row)
@@ -5304,6 +6012,8 @@ class SiteRunner:
             self.setup.note_created(self.spec.name, kind, ident)
         text = f"{kind} '{ident}': {action}" + (f" ({note})" if note else "")
         (self.log.error if action == "failed" else self.log.good)(text)
+        if action in ("created", "updated") and note not in ("bulk", GUI_DONE):
+            self.demo.show(self.spec, self.edition, kind, ident, page)
         return action
 
     # -- generic conflict handling -----------------------------------------
@@ -5330,14 +6040,33 @@ class SiteRunner:
 
         if probe.status_code != HTTPStatus.NOT_FOUND:
             self.api.expect(probe, f"probe {kind} '{ident}'", 200, 404)
+        gui = self.demo.gui(self.spec, self.edition, kind, ident, create_body)
+        if gui == GUI_DONE:
+            if self.api.request("GET", get_path).status_code == HTTPStatus.OK:
+                if update_body is not None:  # the GUI typed the names, REST adds the rest
+                    resp = self.api.request(
+                        "PUT", get_path, payload=update_body, headers={"If-Match": "*"}
+                    )
+                    self.api.expect(resp, f"complete {kind} '{ident}'", 200)
+                return self.record(kind, ident, "created", GUI_DONE)
+            gui = "the GUI made nothing, done via REST"
         resp = self.api.request("POST", otype.create_path, payload=create_body)
         self.api.expect(resp, f"create {kind} '{ident}'", 200)
-        return self.record(kind, ident, "created")
+        return self.record(kind, ident, "created", gui or "")
 
     # -- phases -------------------------------------------------------------
 
     def step(self, what: str) -> None:
         self.log.status(f"site '{self.spec.name}': {what}")
+
+    def announce(self, what: str, count: int | None = None) -> None:
+        """--demo: what comes next, in the transcript and as the browser's caption; a step
+        with a `count` of nothing to do is not worth one."""
+        if count == 0:
+            return
+        what += f" ({count})" if count else ""
+        self.log.demo(f"── next: {what}", "next")
+        self.demo.caption(self.spec, self.edition, f"Next: {what}")
 
     def preflight(self) -> None:
         self.step("probing GET /version")
@@ -5545,21 +6274,20 @@ class SiteRunner:
         total = len(self.spec.real_hosts)
         for idx, host in enumerate(self.spec.real_hosts, 1):
             self.step(f"host '{host.name}' ({idx} of {total})")
-            self.ensure(
-                HOST,
-                host.name,
-                {
-                    "folder": host.folder,
-                    "host_name": host.name,
-                    "attributes": host.attributes,
-                },
-                {"update_attributes": host.attributes},
-            )
+            self._ensure_host(host)
             probe = self.api.request("GET", f"/objects/host_config/{host.name}")
             if probe.status_code == HTTPStatus.OK:
                 current = _folder_path(str(probe.json().get("extensions", {}).get("folder", "")))
                 if current != _folder_path(host.folder):
                     self._move_hosts([host], {host.name: current})
+
+    def _ensure_host(self, host: Host) -> None:
+        self.ensure(
+            HOST,
+            host.name,
+            {"folder": host.folder, "host_name": host.name, "attributes": host.attributes},
+            {"update_attributes": host.attributes},
+        )
 
     def _hosts_in_bulk(self) -> None:
         resp = self.api.request(
@@ -5574,6 +6302,10 @@ class SiteRunner:
         }
         existing = [host for host in self.spec.real_hosts if host.name in known]
         missing = [host for host in self.spec.real_hosts if host.name not in known]
+        if missing and self.demo.wants(self.spec.name, HOST.kind):  # --demo: a few by hand
+            for host in missing[:DEMO_GUI_MAX]:
+                self._ensure_host(host)
+            missing = missing[DEMO_GUI_MAX:]
 
         if existing:
             self._bulk_existing(existing, known)
@@ -5732,27 +6464,39 @@ class SiteRunner:
         self._marker_cache[ruleset] = found
         return found
 
-    def _create_rule(
+    def _create_rule(  # noqa: PLR0913
         self,
         ruleset: str,
         folder: str,
         marker: str,
         conditions: dict[str, Any],
         value_raw: str,
-    ) -> None:
-        resp = self.api.request(
-            "POST",
-            "/domain-types/rule/collections/all",
-            payload={
-                "ruleset": ruleset,
-                "folder": folder,
-                "value_raw": value_raw,
-                "conditions": conditions,
-                "properties": {"disabled": False, "description": marker},
-            },
-        )
-        self.api.expect(resp, f"create {ruleset} rule ({marker})", 200)
-        rule_id = str(resp.json().get("id", ""))
+        *,
+        gui: bool = False,
+    ) -> str:
+        """The rule's row note: `gui` lets --demo type it in (description only, see
+        _gui_rule), REST then sets value and conditions."""
+        body = {
+            "ruleset": ruleset,
+            "folder": folder,
+            "value_raw": value_raw,
+            "conditions": conditions,
+            "properties": {"disabled": False, "description": marker},
+        }
+        note = (self.demo.gui(self.spec, self.edition, "rule", marker, body) if gui else None) or ""
+        if note == GUI_DONE and (rule_id := self._rule_described(ruleset, marker)):
+            resp = self.api.request(
+                "PUT",
+                f"/objects/rule/{rule_id}",
+                payload={k: body[k] for k in ("value_raw", "conditions", "properties")},
+                headers={"If-Match": "*"},
+            )
+            self.api.expect(resp, f"complete {ruleset} rule ({marker})", 200)
+        else:
+            note = "the GUI made nothing, done via REST" if note == GUI_DONE else note
+            resp = self.api.request("POST", "/domain-types/rule/collections/all", payload=body)
+            self.api.expect(resp, f"create {ruleset} rule ({marker})", 200)
+            rule_id = str(resp.json().get("id", ""))
         if self.setup is not None:
             self.setup.note_rule(self.spec.name, rule_id)
         if ruleset == "datasource_programs" and conditions and rule_id:
@@ -5765,6 +6509,13 @@ class SiteRunner:
                 headers={"If-Match": "*"},
             )
             self.api.expect(move, f"move {ruleset} rule ({marker}) to the top", 200)
+        return note
+
+    def _rule_described(self, ruleset: str, marker: str) -> str:
+        """The id of the rule the GUI just saved with `marker` as its description, or ""."""
+        self._rule_cache.pop(ruleset, None)
+        self._marker_cache.pop(ruleset, None)
+        return next(iter(self.rules_by_marker(ruleset).get(marker, [])), "")
 
     def _clear_markers(self, ruleset: str, prefix: str, ident: str) -> str:
         """Apply the conflict mode to every rule carrying this marker prefix."""
@@ -6031,7 +6782,7 @@ class SiteRunner:
             if action == "skipped":
                 self.record("rule", label, "skipped")
                 continue
-            self._create_rule(
+            note = self._create_rule(
                 str(ruleset),
                 str(raw.get("folder", "/")),
                 marker,
@@ -6039,8 +6790,9 @@ class SiteRunner:
                 str(raw["value_raw"])
                 if raw.get("value_raw") is not None
                 else repr(raw.get("value")),
+                gui=True,
             )
-            self.record("rule", label, action)
+            self.record("rule", label, action, note)
 
     def apply_global_settings(self) -> None:
         """Merge into etc/check_mk/conf.d/wato/global.mk.
@@ -6168,6 +6920,19 @@ class SiteRunner:
 
     def activate(self, timeout: int) -> bool:
         self.step("activating changes")
+        by_hand = self._pending() and (
+            self.demo.gui(self.spec, self.edition, "activation", self.spec.name, {}) == GUI_DONE
+        )
+        # REST cannot activate while the GUI's run holds the lock: past --demo-wait, wait it out
+        if (
+            by_hand
+            and self._wait_activations(min(timeout, SETTINGS.demo_wait))
+            and self._wait_activations(timeout)
+        ):
+            raise SiteError(
+                f"site '{self.spec.name}': the activation started in the GUI still runs after "
+                f"{timeout}s"
+            )
         resp = self.api.request(
             "POST",
             "/domain-types/activation_run/actions/activate-changes/invoke",
@@ -6180,8 +6945,10 @@ class SiteRunner:
             allow_redirects=False,
         )
         if resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY:
-            self.log.debug("no pending changes")
-            return False
+            (self.log.good if by_hand else self.log.debug)(
+                "changes activated in the GUI" if by_hand else "no pending changes"
+            )
+            return by_hand
         if not self.opts.foreign_changes and resp.status_code in (401, 403, 409):
             raise SiteError(
                 f"site '{self.spec.name}': activation refused ({resp.status_code}) - other users "
@@ -6193,6 +6960,27 @@ class SiteRunner:
         else:
             self.api.expect(resp, "activate changes", 200, 204)
         self.log.good("changes activated")
+        return True
+
+    def _pending(self) -> bool:
+        """Whether there are changes to activate (the GUI's button needs some)."""
+        if not self.demo.wants(self.spec.name, "activation"):
+            return False
+        resp = self.api.request("GET", "/domain-types/activation_run/collections/pending_changes")
+        return resp.status_code == HTTPStatus.OK and bool(resp.json().get("value"))
+
+    def _wait_activations(self, timeout: float) -> bool:
+        """Until no activation runs (the one the GUI started), `timeout` seconds at most;
+        whether one still runs."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            resp = self.api.request("GET", "/domain-types/activation_run/collections/running")
+            if resp.status_code != HTTPStatus.OK or not running_activations(resp.json()):
+                return False
+            self.step(
+                f"waiting for the activation started in the GUI ({int(deadline - time.time())}s left)"
+            )
+            time.sleep(1)
         return True
 
     def _check_activation(self, location: str) -> None:
@@ -6219,20 +7007,43 @@ class SiteRunner:
             )
 
     def discover(self, host: Host, timeout: int) -> None:
-        resp = self.api.request(
-            "POST",
-            "/domain-types/service_discovery_run/actions/start/invoke",
-            payload={"host_name": host.name, "mode": "tabula_rasa"},
-            allow_redirects=False,
+        gui = self.demo.gui(
+            self.spec, self.edition, "discovery", host.name, {"folder": host.folder}
         )
-        if resp.status_code in (302, 303):
-            self._follow(resp, f"discovery of '{host.name}'", timeout)
-        else:
-            self.api.expect(resp, f"discovery of '{host.name}'", 200)
-        if self.api.dry_run:  # nothing started, so nothing to wait for on the real site
-            self.record("discovery", host.name, "done")
-            return
+        if gui == GUI_DONE and not self.api.dry_run:
+            # one the GUI started: no longer than --demo-wait, as for its activation
+            self._wait_discovery(host, min(timeout, SETTINGS.demo_wait))
+            if self._undecided(host):
+                self._wait_discovery(host, timeout)  # REST cannot start while it runs
+                gui = "the GUI left services undecided, done via REST"
+        if gui != GUI_DONE:
+            resp = self.api.request(
+                "POST",
+                "/domain-types/service_discovery_run/actions/start/invoke",
+                payload={"host_name": host.name, "mode": "tabula_rasa"},
+                allow_redirects=False,
+            )
+            if resp.status_code in (302, 303):
+                self._follow(resp, f"discovery of '{host.name}'", timeout)
+            else:
+                self.api.expect(resp, f"discovery of '{host.name}'", 200)
+            if not self.api.dry_run:  # nothing started, so nothing to wait for on the site
+                self._wait_discovery(host, timeout)
+        self.record("discovery", host.name, "done", gui or "")
 
+    def _undecided(self, host: Host) -> bool:
+        """Whether services of `host` still wait for a decision: the GUI's "Accept all" did
+        not take (clicked while the scan still ran)."""
+        resp = self.api.request("GET", f"/objects/service_discovery/{host.name}")
+        table = (
+            resp.json().get("extensions", {}).get("check_table", {})
+            if resp.status_code == HTTPStatus.OK
+            else {}
+        )
+        return any(entry.get("value") == "undecided" for entry in table.values())
+
+    def _wait_discovery(self, host: Host, timeout: float) -> None:
+        """Until the discovery job of `host` is through, `timeout` seconds at most."""
         deadline = time.time() + timeout
         while time.time() < deadline:
             status = self.api.request("GET", f"/objects/service_discovery_run/{host.name}")
@@ -6246,7 +7057,6 @@ class SiteRunner:
             left = int(deadline - time.time())
             self.step(f"waiting for the discovery of '{host.name}': {state} ({left}s left)")
             time.sleep(2)
-        self.record("discovery", host.name, "done")
 
     def discover_all(self, timeout: int) -> None:
         targets = [
@@ -6326,6 +7136,7 @@ class SiteRunner:
             for ident, raw in entries.items():
                 body = dict(_as_dict(raw, f"bi_config {section} '{ident}'"))
                 path = f"/objects/{domain}/{ident}"
+                pack = {"pack": str(body.get("pack_id", ident))}
                 # BI is the one domain where POST-on-existing and PUT-on-missing
                 # both answer 404, so the probe is mandatory
                 probe = self.api.request("GET", path)
@@ -6341,13 +7152,26 @@ class SiteRunner:
                     merged = _deep_merge(_bi_body(probe.json()), body)
                     resp = self.api.request("PUT", path, payload=merged, headers={"If-Match": "*"})
                     self.api.expect(resp, f"update {domain} '{ident}'", 200)
-                    self.record(domain, ident, "updated", "merged")
+                    self.record(domain, ident, "updated", "merged", **pack)
                 else:
                     if domain != "bi_pack":
                         body.setdefault("id", ident)
-                    resp = self.api.request("POST", path, payload=body)
-                    self.api.expect(resp, f"create {domain} '{ident}'", 200)
-                    self.record(domain, ident, "created")
+                    self.record(
+                        domain, ident, "created", self._create_bi(domain, ident, body), **pack
+                    )
+
+    def _create_bi(self, domain: str, ident: str, body: dict[str, Any]) -> str:
+        """A new BI object, the GUI first with --demo (it types the skeleton, REST puts the
+        whole body on it); the row note."""
+        path = f"/objects/{domain}/{ident}"
+        gui = self.demo.gui(self.spec, self.edition, domain, ident, body)
+        if gui == GUI_DONE and self.api.request("GET", path).status_code == HTTPStatus.OK:
+            resp = self.api.request("PUT", path, payload=body, headers={"If-Match": "*"})
+            self.api.expect(resp, f"complete {domain} '{ident}'", 200)
+            return GUI_DONE
+        resp = self.api.request("POST", path, payload=body)
+        self.api.expect(resp, f"create {domain} '{ident}'", 200)
+        return "the GUI made nothing, done via REST" if gui == GUI_DONE else gui or ""
 
     # -- actions ------------------------------------------------------------
 
@@ -6926,17 +7750,20 @@ class SiteRunner:
             ("staging dump and walk files", len(spec.real_hosts), self.stage_files),
         ):
             self.step(f"{what} ({count})")
+            self.announce(what, count)
             apply()
 
         if not self.opts.activate:
             self.log.warning("--no-activate: skipping activation, discovery and verification")
             return []
 
+        self.announce("activating changes")
         self.activate(self.spec.verify_timeout)
         self.agent_hosts()
 
         if self.opts.discovery:
             self.step("discovering services (REST service discovery)")
+            self.announce("discovering services, then activating them")
             self.discover_all(self.spec.verify_timeout)
             self.activate(self.spec.verify_timeout)
 
@@ -6944,6 +7771,7 @@ class SiteRunner:
 
         if self.spec.bi_config:
             self.step("applying BI packs, rules and aggregations")
+            self.announce("BI packs, rules and aggregations")
             self.apply_bi()
             self.activate(self.spec.verify_timeout)
 
@@ -7940,6 +8768,8 @@ sites:
 # mock_auth: cloud-sites                     # cmk-dev-site-mock-auth (a cloud site's login)
 #                                            # runs along: cloud-sites|created-cloud-sites|
 #                                            # always|never
+# demo: hybrid                               # a watchable run: hybrid|showcase|full|off
+#                                            # (--demo overrides it)
 # ----------------------------------------------------------------- versions
 # versions:
 #   "2.4": {}                                # installed by cmk-dev-install if missing
@@ -8943,6 +9773,11 @@ class TextualUI(UI):
         self.pending.append(("plan", (items,)))
 
     @override
+    def demo(self, text: str, kind: str) -> None:
+        self.pending.append(("demo", (text, kind)))
+        time.sleep(typing_seconds(text, SETTINGS.demo_speed, kind))  # the app types meanwhile
+
+    @override
     def status(self, msg: str, *, live: bool = True) -> None:
         self.status_text = msg  # the app has no live display to get in the way
 
@@ -8998,9 +9833,9 @@ class TextualUI(UI):
         self.pending.append(("site_ready", (site,)))
 
     @override
-    def problem(self, title: str, lines: list[str], implications: str) -> None:
+    def problem(self, title: str, lines: list[str], implications: str, *, ok: bool = False) -> None:
         # a hop, not the queue: the dialog must be up before a pause that follows it
-        self.call(self.app.show_problem, title, lines, implications)
+        self.call(self.app.show_problem, title, lines, implications, ok=ok)
 
     @override
     def site_down(self, site: str) -> None:
@@ -9181,7 +10016,8 @@ class AskScreen(ModalScreen[bool]):
 
 
 class ProblemScreen(ModalScreen[None]):
-    """Something failed: what, and what it means for the run."""
+    """Something failed: what, and what it means for the run - or, `ok`, the playbook is
+    through (green)."""
 
     DEFAULT_CSS = """
     ProblemScreen { align: center middle; }
@@ -9191,6 +10027,8 @@ class ProblemScreen(ModalScreen[None]):
     #problem-title { text-style: bold; color: $error; }
     #problem-lines { height: auto; max-height: 16; margin-bottom: 1; }
     #problem-buttons { height: auto; align-horizontal: center; }
+    #problem-dialog.-ok { border: thick $success; }
+    #problem-dialog.-ok #problem-title { color: $success; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "close", "Close", show=False, tooltip=HELP["problem_ok"]),
@@ -9198,20 +10036,26 @@ class ProblemScreen(ModalScreen[None]):
         Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False, tooltip=HELP["quit_keep"]),
     ]
 
-    def __init__(self, title: str, lines: list[str], implications: str) -> None:
+    def __init__(
+        self, title: str, lines: list[str], implications: str, *, ok: bool = False
+    ) -> None:
         """`lines` say what went wrong, `implications` what that means for the run."""
         super().__init__()
         self.title_text, self.lines, self.implications = title, lines, implications
+        self.ok = ok
 
     def compose(self) -> ComposeResult:
-        with Vertical(id="problem-dialog"):
-            yield Label(Text(f"⚠ {self.title_text}"), id="problem-title")
+        with Vertical(id="problem-dialog", classes="-ok" if self.ok else ""):
+            yield Label(Text(f"{'✓' if self.ok else '⚠'} {self.title_text}"), id="problem-title")
             with VerticalScroll(id="problem-lines"):
                 yield Static(Text("\n".join(self.lines)))
             yield Label(Text(self.implications))
             with Horizontal(id="problem-buttons"):
                 yield Button(
-                    "ok", variant="error", id="problem-ok", tooltip=marked(HELP["problem_ok"])
+                    "ok",
+                    variant="success" if self.ok else "error",
+                    id="problem-ok",
+                    tooltip=marked(HELP["problem_ok"]),
                 )
 
     def on_mount(self) -> None:
@@ -9483,6 +10327,10 @@ class CmkUpApp(App[None]):
         width: 1fr; height: 1; content-align: left middle; color: $text-muted;
     }
     .site-logs { height: 1fr; }
+    #demoview { height: 1fr; }
+    #demo-controls { height: 1; }
+    #demo-controls Button { height: 1; border: none; min-width: 14; margin: 0 1; }
+    #demo-typing { height: auto; }
     .site-logs .site-log { height: 1fr; border: round $accent; }
     .site-logs Collapsible { height: 1fr; padding: 0; border-top: none; }
     .site-logs Collapsible.-collapsed { height: auto; }
@@ -9591,6 +10439,8 @@ class CmkUpApp(App[None]):
         # the big frames' tooltips, shown only over their title row (see on_mouse_move)
         self._cu_title_tips: dict[Widget, Text] = {}
         self._cu_site_buffer: dict[str, list[Text]] = {}  # lines for a pane not yet mounted
+        self._cu_demo_lines: deque[tuple[str, str]] = deque()  # --demo: (text, kind) to type
+        self._cu_typing: tuple[Text, float, float] | None = None  # line, since, seconds
 
     # -- layout -------------------------------------------------------------
 
@@ -9609,6 +10459,12 @@ class CmkUpApp(App[None]):
                 with TabbedContent(id="tabs"):
                     with TabPane("Log", id="log"):
                         yield LockingRichLog(id="logview", highlight=False, markup=False, wrap=True)
+                    if SETTINGS.demo:
+                        with TabPane("Demo", id="demo"):
+                            with Horizontal(id="demo-controls"):
+                                yield Button("⏸ pause", id="demo-pause", classes="demo-pause")
+                            yield LockingRichLog(id="demoview", markup=False, wrap=True)
+                            yield Static("", id="demo-typing")  # the line being typed
                 yield Input(placeholder="filter the log (Esc clears)", id="filter")
             yield Splitter(side, vertical=True)
             with side:
@@ -9648,6 +10504,9 @@ class CmkUpApp(App[None]):
         self._cu_refresh_activity()
         self.set_interval(0.1, self._cu_pump)
         self.set_interval(0.125, self._cu_spin_tick)
+        if SETTINGS.demo:
+            self.query_one("#tabs", TabbedContent).active = "demo"
+            self.set_interval(0.03, self._cu_type_tick)
         self.run_worker(self._cu_run, thread=True, exit_on_error=False, name="cmk-up")
 
     def _cu_tooltips(self) -> None:
@@ -9758,12 +10617,49 @@ class CmkUpApp(App[None]):
             "site_down": self._cu_site_down,
             "site_ready": self._cu_site_ready,
             "tail": self._cu_tail_line,
+            "demo": lambda text, kind: self._cu_demo_lines.append((text, kind)),
         }
         if self.ui.pending:
             with self.batch_update():
                 for kind, args in _drain(self.ui.pending):
                     handlers[kind](*args)
         self._cu_refresh_activity()
+
+    @on(Button.Pressed, "#demo-pause")
+    def _cu_demo_pause(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.run_log.browser.toggle()
+        self._cu_show_demo_pause()
+
+    def _cu_show_demo_pause(self) -> None:
+        """The button says what a press does; a click on the page's button counts too."""
+        paused = self.run_log.browser.paused.is_set()
+        with suppress(NoMatches):
+            button = self.query_one("#demo-pause", Button)
+            label = "▶ continue" if paused else "⏸ pause"
+            if str(button.label) != label:
+                button.label = label
+                button.variant = "success" if paused else "default"
+
+    def _cu_type_tick(self) -> None:
+        """--demo: the line being typed grows; a finished one moves into the Demo log."""
+        self._cu_show_demo_pause()
+        now = time.monotonic()
+        if self._cu_typing is None:
+            if not self._cu_demo_lines:
+                return
+            text, kind = self._cu_demo_lines.popleft()
+            seconds = typing_seconds(text, SETTINGS.demo_speed, kind)
+            self._cu_typing = (Text(text, style=DEMO_STYLES[kind]), now, seconds)
+        line, since, seconds = self._cu_typing
+        typing = self.query_one("#demo-typing", Static)
+        # the next line waits already: finish this one, never fall behind for good
+        if now - since < seconds and not self._cu_demo_lines:
+            typing.update(line[: int(len(line) * (now - since) / seconds)] + Text("▌"))
+            return
+        self.query_one("#demoview", LockingRichLog).write(line)
+        typing.update("")
+        self._cu_typing = None
 
     def _cu_deploying(self) -> list[_SiteWindow]:
         """The site windows whose cmk-dev-deploy deploys right now (not just watching)."""
@@ -10063,10 +10959,14 @@ class CmkUpApp(App[None]):
         if isinstance(self.screen, PauseScreen):  # left by Ctrl-Q/Ctrl-K or by Enter
             self.pop_screen()
 
-    def show_problem(self, title: str, lines: list[str], implications: str) -> None:
+    def show_problem(
+        self, title: str, lines: list[str], implications: str, *, ok: bool = False
+    ) -> None:
         self._cu_pump()
         self._cu_alert(title)
-        self.push_screen(ProblemScreen(title, lines, implications), callback=self._cu_offer_pause)
+        self.push_screen(
+            ProblemScreen(title, lines, implications, ok=ok), callback=self._cu_offer_pause
+        )
 
     def ask_question(self, title: str, question: str) -> None:
         self._cu_pump()
@@ -10790,6 +11690,32 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="run the probes, print every write that would happen, change nothing",
     )
+    parser.add_argument(
+        "--demo",
+        nargs="?",
+        const=DEMO_MODES[0],
+        choices=DEMO_CHOICES,
+        metavar="MODE",
+        help="do it visibly: every command and REST call typed out in a Demo tab, a browser "
+        "showing the GUI - 'hybrid' (default) types groups, users and hosts into it and "
+        "clicks discovery and activation, 'showcase' only shows what REST made, 'full' also "
+        "starts each rule there (needs Playwright); 'off' overrides the playbook's `demo:`",
+    )
+    parser.add_argument(
+        "--demo-speed",
+        type=float,
+        default=1.0,
+        metavar="FACTOR",
+        help="--demo's typing and pointer speed (2: twice as fast)",
+    )
+    parser.add_argument(
+        "--demo-wait",
+        type=float,
+        default=10.0,
+        metavar="SECONDS",
+        help="--demo: how long to wait for an activation or service discovery clicked in the "
+        "GUI before the run goes on (default: 10)",
+    )
     parser.add_argument("--report", type=Path, metavar="FILE", help="write the summary as JSON")
     parser.add_argument(
         "--dump-root",
@@ -10816,7 +11742,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     opts = parser.parse_args(argv)
     # what the command line actually said, before the config file fills the gaps
     opts.from_cli = {
-        name for name in (*BOOL_FLAGS, *CONFIG_STRINGS) if getattr(opts, name, None) is not None
+        name
+        for name in (*BOOL_FLAGS, *CONFIG_STRINGS, "demo")
+        if getattr(opts, name, None) is not None
     }
     apply_config(opts, read_config(opts.config, parser.error))
     return opts
@@ -10868,6 +11796,16 @@ def apply_config(opts: argparse.Namespace, config: dict[str, Any]) -> None:
     SETTINGS.privileged = bool(opts.privileged)
     SETTINGS.log_file = opts.log_file
     SETTINGS.protected = frozenset(opts.protect or ())
+    SETTINGS.demo_speed = max(getattr(opts, "demo_speed", 1.0), 0.05)
+    SETTINGS.demo_wait = max(getattr(opts, "demo_wait", 10.0), 0.0)
+    apply_demo(opts)
+
+
+def apply_demo(opts: argparse.Namespace) -> None:
+    """--demo (or the playbook's `demo:`) into SETTINGS; 'off' and nothing are the same."""
+    demo = getattr(opts, "demo", None)
+    SETTINGS.demo = None if demo in (None, "off") else demo
+    SETTINGS.demo_browser = bool(SETTINGS.demo) and not getattr(opts, "dry_run", False)
 
 
 def planned_items(
@@ -11084,6 +12022,7 @@ def run_stages(
         warn_problems(setup.log, rows, failures, warned)
         if idx == len(phases) - 1:
             print_outcome(setup.opts, setup, None, setup.log)  # while the sites are still up
+            announce_finished(setup, rows)
             then = "finish" if setup.opts.keep else "revert and finish"
             pause(stage, then, setup.opts, setup.log, final=True)
         elif playbook.explicit:
@@ -11377,8 +12316,12 @@ def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
     playbook = load_playbook(
         opts.playbook, _overrides(opts), also=getattr(opts, "more_playbooks", [])
     )
-    if "mock_auth" not in getattr(opts, "from_cli", set()):  # cli > playbook > config file
-        opts.mock_auth = playbook.mock_auth or getattr(opts, "mock_auth", None)
+    for key in PLAYBOOK_CHOICES:  # command line > playbook > config file
+        if key not in getattr(opts, "from_cli", set()):
+            setattr(opts, key, getattr(playbook, key) or getattr(opts, key, None))
+    apply_demo(opts)
+    if SETTINGS.demo_browser and importlib.util.find_spec("playwright") is None:
+        raise PlaybookError(PLAYWRIGHT_HINT)
     phases = _selected_phases(playbook.phases, opts)
     skipped: list[Row] = []
     phases = _trimmed_phases(phases, opts, skipped)
@@ -11545,6 +12488,7 @@ def _run(
         log.stop_status()
         log.ui.stop_tails()
         log.sudo.stop()
+        log.browser.close()
     warn_stopped(log, stopped, exit_code, keep=opts.keep)
     if report:
         print_report(rows, log)

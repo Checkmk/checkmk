@@ -7,9 +7,12 @@
 
 import argparse
 import asyncio
+import importlib.util
 import subprocess
 import sys
+import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -17,7 +20,7 @@ from typing import cast
 import pytest
 from textual.app import App
 from textual.binding import Binding
-from textual.widgets import Label
+from textual.widgets import Button, Label, TabbedContent, TabPane
 
 from cwz import cmk_up
 
@@ -1331,3 +1334,391 @@ def test_purge_takes_every_phase_folder_of_a_site_once(tmp_path: Path) -> None:
         setup.unpurged.pop(spec.name, set()) for phase in phases for spec in phase.specs
     ]  # what SiteRunner.run does per phase and site
     assert runs == [{"/x", "/y"}, set(), {"/cmk-up"}]
+
+
+def test_demo_gui_falls_back_to_rest_and_stops_after_a_few(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The mode decides the kinds, DEMO_GUI_MAX the count; a GUI failure is a row note."""
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo", "hybrid")
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo_browser", True)
+    demo = cmk_up.Demo(cmk_up.Log(verbose=False))
+    done: list[str] = []
+    monkeypatch.setattr(demo, "tab", lambda _spec, _edition: object())
+
+    def recipe(_tab: object, ident: str, _body: object) -> None:
+        if ident == "broken":
+            raise RuntimeError("no Save button\nand a long trace")
+        done.append(ident)
+
+    monkeypatch.setitem(cmk_up.GUI_RECIPES, "host", recipe)
+    spec = cast("cmk_up.SiteSpec", SimpleNamespace(name="v300"))
+    notes = [demo.gui(spec, "pro", "host", ident, {}) for ident in ("a", "broken", "c", "d")]
+    assert notes == [
+        cmk_up.GUI_DONE,
+        "GUI failed: no Save button, done via REST",
+        cmk_up.GUI_DONE,
+        None,  # DEMO_GUI_MAX had theirs: plain REST
+    ]
+    assert done == ["a", "c"]
+    assert demo.gui(spec, "pro", "rule", "r", {}) is None  # rules only with --demo=full
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo_browser", False)  # a dry run
+    assert not demo.wants("v240", "user")
+
+
+def test_demo_gui_creates_rest_completes_and_checks() -> None:
+    """The GUI types the names; REST checks it is there and adds the rest of the body."""
+    runner = object.__new__(cmk_up.SiteRunner)
+    runner.spec = cast("cmk_up.SiteSpec", SimpleNamespace(name="v300", on_conflict="skip"))
+    runner.phase = cast("cmk_up.Phase", SimpleNamespace(name="main"))
+    runner.setup, runner.edition = None, "pro"
+    runner.log, runner.rows = cmk_up.Log(verbose=False), []
+    runner.demo = cast(
+        "cmk_up.Demo",
+        SimpleNamespace(
+            gui=lambda *_a: cmk_up.GUI_DONE, show=lambda *_a: pytest.fail("shown though made")
+        ),
+    )
+    answers = iter([404, 200, 200])  # the probe, the check after the GUI, the PUT
+    calls: list[str] = []
+
+    def request(method: str, path: str, **_options: object) -> SimpleNamespace:
+        calls.append(f"{method} {path}")
+        return SimpleNamespace(status_code=next(answers))
+
+    runner.api = cast("cmk_up.Api", SimpleNamespace(request=request, expect=lambda r, *_a: r))
+    action = runner.ensure(cmk_up.USER, "red", {"username": "red"}, {"fullname": "Red"})
+    assert action == "created" and runner.rows[-1].note == cmk_up.GUI_DONE
+    assert calls == ["GET /objects/user_config/red"] * 2 + ["PUT /objects/user_config/red"]
+
+
+def _opts(path: Path, *more: str) -> argparse.Namespace:
+    opts = cmk_up.parse_args([str(path), *more])
+    opts.playbook = path
+    return opts
+
+
+def test_demo_without_playwright_says_how_to_get_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before any screen comes up, with the install hint - a playbook's `demo:` too."""
+    monkeypatch.setattr(importlib.util, "find_spec", lambda _name: None)
+    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())  # noqa: SLF001
+    path = _playbook(tmp_path / "a.yaml", "demo: showcase\nsites: {v300: {}}\n")
+    with pytest.raises(cmk_up.PlaybookError, match="uv sync --group dev"):
+        cmk_up.prepare(_opts(path), cmk_up.Log(verbose=False))
+
+
+@pytest.mark.parametrize(
+    ("playbook", "cli", "expected"),
+    [
+        ("demo: full\n", [], "full"),
+        ("demo: full\n", ["--demo=off"], None),
+        ("demo: off\n", ["--demo"], "hybrid"),
+        ("", [], None),
+    ],
+)
+def test_demo_comes_from_the_playbook_unless_the_command_line_says(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    playbook: str,
+    cli: list[str],
+    expected: str | None,
+) -> None:
+    """`demo:` in the playbook, --demo above it, 'off' on either side switches it off."""
+    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())  # noqa: SLF001
+    monkeypatch.setattr(cmk_up, "_plan", lambda *_a: None)
+    path = _playbook(tmp_path / "a.yaml", playbook + "sites: {v300: {}}\n")
+    cmk_up.prepare(_opts(path, "--dry-run", *cli), cmk_up.Log(verbose=False))
+    assert cmk_up.SETTINGS.demo == expected
+
+
+def test_a_wrong_demo_in_the_playbook_is_refused(tmp_path: Path) -> None:
+    """The same check as mock_auth's."""
+    path = _playbook(tmp_path / "a.yaml", "demo: loud\nsites: {v300: {}}\n")
+    with pytest.raises(cmk_up.PlaybookError, match="demo must be one of hybrid, showcase"):
+        cmk_up.load_playbook(path, {})
+
+
+def test_demo_tab_types_what_the_run_does(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only with --demo; a queued line is typed, then lands in the Demo log."""
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert", "--demo"])
+    opts.playbook = Path(opts.playbook)
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo", opts.demo)
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo_speed", 20.0)
+
+    async def scenario() -> list[str]:
+        app = cmk_up.CmkUpApp(opts)
+        async with app.run_test(size=(120, 40)) as pilot:
+            app.ui.pending.append(("demo", ("$ omd start v300", "cmd")))
+            for _ in range(10):
+                await pilot.pause(0.05)
+            view = app.query_one("#demoview", cmk_up.LockingRichLog)
+            return [strip.text for strip in view.lines]
+
+    assert asyncio.run(scenario()) == ["$ omd start v300"]
+    assert cmk_up.parse_args(["x.yaml", "--demo=full"]).demo == "full"
+
+
+def test_finished_dialog_is_the_green_problem_dialog() -> None:
+    """The end of a playbook says so in green; Escape closes it like a problem."""
+
+    async def scenario() -> tuple[bool, str, int]:
+        app: App[None] = App()
+        async with app.run_test() as pilot:
+            app.push_screen(
+                cmk_up.ProblemScreen("playbook 'x' finished", ["v300: 1 created"], "", ok=True)
+            )
+            await pilot.pause()
+            dialog = app.screen.query_one("#problem-dialog")
+            title = str(app.screen.query_one("#problem-title", Label).render())
+            green = dialog.has_class("-ok")
+            await pilot.press("escape")
+            await pilot.pause()
+            return green, title, len(app.screen_stack)
+
+    assert asyncio.run(scenario()) == (True, "✓ playbook 'x' finished", 1)
+
+
+def test_demo_pause_holds_the_run_until_continued(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Demo tab's button pauses; the next visible step waits until it is pressed again."""
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert", "--demo"])
+    opts.playbook = Path(opts.playbook)
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo", opts.demo)
+
+    async def scenario() -> tuple[str, bool, str, bool]:
+        app = cmk_up.CmkUpApp(opts)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.click("#demo-pause")
+            await pilot.pause()
+            paused_label = str(app.query_one("#demo-pause", Button).label)
+            held = threading.Thread(target=app.run_log.browser.hold)
+            held.start()
+            await pilot.pause(0.5)
+            waiting = held.is_alive()
+            await pilot.click("#demo-pause")
+            await pilot.pause()
+            held.join(timeout=2)
+            label = str(app.query_one("#demo-pause", Button).label)
+            return paused_label, waiting, label, held.is_alive()
+
+    assert asyncio.run(scenario()) == ("▶ continue", True, "⏸ pause", False)
+
+
+def test_demo_keeps_a_tab_per_site(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As without --demo: each site gets its own tab, in front once the site is ready."""
+
+    class FakeTail:
+        def __init__(self, *_args: object) -> None:
+            pass
+
+        def alive(self) -> bool:
+            return True
+
+        def stop(self) -> None:
+            pass
+
+    monkeypatch.setattr(cmk_up, "Tail", FakeTail)
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert", "--demo"])
+    opts.playbook = Path(opts.playbook)
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo", opts.demo)
+
+    async def scenario() -> tuple[list[str | None], str]:
+        app = cmk_up.CmkUpApp(opts)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            for site in ("v300", "v240"):
+                app._cu_site_up(site, "3.0.0p1.pro", f"http://localhost/{site}/", None, [])  # noqa: SLF001
+            await pilot.pause()
+            app._cu_site_ready("v240")  # noqa: SLF001
+            await pilot.pause()
+            tabs = app.query_one("#tabs", TabbedContent)
+            return [pane.id for pane in tabs.query(TabPane)], tabs.active
+
+    assert asyncio.run(scenario()) == (["log", "demo", "site-v300", "site-v240"], "site-v240")
+
+
+def test_a_discovery_the_gui_started_is_waited_for_demo_wait_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A job that never says finished holds the run --demo-wait, not the verify timeout."""
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo_wait", 0.3)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    runner = object.__new__(cmk_up.SiteRunner)
+    runner.spec = cast("cmk_up.SiteSpec", SimpleNamespace(name="v300"))
+    runner.phase = cast("cmk_up.Phase", SimpleNamespace(name="main"))
+    runner.setup, runner.edition = None, "pro"
+    runner.log, runner.rows = cmk_up.Log(verbose=False), []
+    runner.demo = cast(
+        "cmk_up.Demo", SimpleNamespace(gui=lambda *_a: cmk_up.GUI_DONE, show=lambda *_a: None)
+    )
+    running = SimpleNamespace(status_code=200, json=lambda: {"extensions": {"state": "running"}})
+    runner.api = cast(
+        "cmk_up.Api",
+        SimpleNamespace(request=lambda *_a, **_k: running, dry_run=False),
+    )
+    host = cast("cmk_up.Host", SimpleNamespace(name="h1", folder="/"))
+    started = time.monotonic()
+    runner.discover(host, timeout=60)
+    assert time.monotonic() - started < 5  # noqa: PLR2004
+    assert runner.rows[-1].note == cmk_up.GUI_DONE
+
+
+def _gui_runner(request: Callable[..., object]) -> cmk_up.SiteRunner:
+    runner = object.__new__(cmk_up.SiteRunner)
+    runner.spec = cast("cmk_up.SiteSpec", SimpleNamespace(name="v300", remotes=[]))
+    runner.phase = cast("cmk_up.Phase", SimpleNamespace(name="main"))
+    runner.setup, runner.edition = None, "pro"
+    runner.opts = cast("argparse.Namespace", SimpleNamespace(foreign_changes=False))
+    runner.log, runner.rows = cmk_up.Log(verbose=False), []
+    runner.demo = cast(
+        "cmk_up.Demo", SimpleNamespace(gui=lambda *_a: cmk_up.GUI_DONE, show=lambda *_a: None)
+    )
+    runner.api = cast(
+        "cmk_up.Api", SimpleNamespace(request=request, dry_run=False, expect=lambda *_a: None)
+    )
+    return runner
+
+
+def test_rest_activates_only_after_the_guis_activation_is_through(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A GUI activation outlasting --demo-wait is waited out: a POST meanwhile is refused."""
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo_wait", 0.0)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    calls: list[str] = []
+    polls = iter([True, True, False])
+
+    def request(method: str, path: str, **_kw: object) -> object:
+        calls.append(method)
+        running = path.endswith("/running") and next(polls)
+        value = [{"id": "a", "extensions": {"is_running": True}}] if running else []
+        return SimpleNamespace(
+            status_code=422 if method == "POST" else 200, json=lambda: {"value": value}, headers={}
+        )
+
+    runner = _gui_runner(request)
+    monkeypatch.setattr(runner, "_pending", lambda: True)
+    assert runner.activate(timeout=60)
+    assert calls[-1] == "POST"
+    assert calls.count("GET") == 3  # noqa: PLR2004
+
+
+def test_services_the_gui_left_undecided_are_discovered_via_rest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An "Accept all" clicked too early leaves undecided services: REST discovers them."""
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo_wait", 0.3)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    calls: list[tuple[str, str]] = []
+
+    def request(method: str, path: str, **_kw: object) -> object:
+        calls.append((method, path))
+        table = {"local-x": {"value": "undecided"}}
+        answer = {"extensions": {"state": "finished", "check_table": table}}
+        return SimpleNamespace(status_code=200, json=lambda: answer)
+
+    runner = _gui_runner(request)
+    runner.discover(cast("cmk_up.Host", SimpleNamespace(name="h1", folder="/")), timeout=60)
+    assert ("POST", "/domain-types/service_discovery_run/actions/start/invoke") in calls
+    assert runner.rows[-1].note == "the GUI left services undecided, done via REST"
+
+
+@pytest.mark.parametrize(
+    ("gui_made_it", "calls", "note"),
+    [
+        (True, ["GET", "PUT"], cmk_up.GUI_DONE),
+        (False, ["GET", "POST"], "the GUI made nothing, done via REST"),
+    ],
+)
+def test_a_bi_object_the_gui_starts_rest_completes(
+    gui_made_it: bool,  # noqa: FBT001
+    calls: list[str],
+    note: str,
+) -> None:
+    """The GUI types the skeleton; REST puts the whole body on it, or makes it after all."""
+    runner = object.__new__(cmk_up.SiteRunner)
+    runner.spec = cast("cmk_up.SiteSpec", SimpleNamespace(name="v300"))
+    runner.edition = "pro"
+    runner.demo = cast("cmk_up.Demo", SimpleNamespace(gui=lambda *_a: cmk_up.GUI_DONE))
+    seen: list[str] = []
+
+    def request(method: str, path: str, **_options: object) -> SimpleNamespace:
+        seen.append(method)
+        assert path == "/objects/bi_rule/r1"
+        return SimpleNamespace(status_code=200 if gui_made_it or method != "GET" else 404)
+
+    runner.api = cast("cmk_up.Api", SimpleNamespace(request=request, expect=lambda r, *_a: r))
+    assert runner._create_bi("bi_rule", "r1", {"pack_id": "p"}) == note  # noqa: SLF001
+    assert seen == calls
+
+
+def test_bi_in_the_gui_packs_in_hybrid_the_rest_in_full() -> None:
+    """Packs are a small form; rules and aggregations are skeletons, so only in 'full'."""
+    kinds = cmk_up.DEMO_GUI_KINDS
+    assert "bi_pack" in kinds["hybrid"] and not {"bi_rule", "bi_aggregation"} & kinds["hybrid"]
+    assert {"bi_pack", "bi_rule", "bi_aggregation"} <= kinds["full"]
+    fields = cmk_up.gui_fields("sup_aggr") | {"pack": "sup30224"}
+    assert cmk_up.GUI_PAGES["bi_aggregation"].format(**fields) == (
+        "wato.py?mode=bi_aggregations&pack=sup30224"
+    )
+
+
+class _RecordingTab:
+    """What a GUI recipe did, without a browser: the choose answers the option's index."""
+
+    def __init__(self) -> None:
+        self.done: list[tuple[str, str, str]] = []
+
+    def goto(self, path: str, _narration: str) -> None:
+        self.done.append(("goto", path, ""))
+
+    def type(self, selector: str, text: str) -> None:
+        self.done.append(("type", selector, text))
+
+    def choose(self, selector: str, label_end: str) -> str:
+        self.done.append(("choose", selector, label_end))
+        return "1"
+
+    def click(self, selector: str) -> None:
+        self.done.append(("click", selector, ""))
+
+
+def test_bi_recipes_fill_in_the_node_the_playbook_declares() -> None:
+    """The forms' default node calls a rule that wants an argument: never leave it."""
+    tab = _RecordingTab()
+    rule = {
+        "pack_id": "p",
+        "params": {"arguments": ["SERVICE"]},
+        "properties": {"title": "T"},
+        "nodes": [{"search": {"type": "service_search"},
+                   "action": {"type": "state_of_service", "host_regex": "$HOSTNAME$",
+                              "service_regex": "$SERVICE$"}}],
+    }  # fmt: skip
+    cmk_up.GUI_RECIPES["bi_rule"](cast("cmk_up.DemoTab", tab), "r", rule)
+    assert [step for step in tab.done if step[0] in ("type", "choose")] == [
+        ("type", "input[name='rule_p_id']", "r"),
+        ("type", "input[name='rule_p_title']", "T"),
+        ("type", "input[name='rule_p_params_0']", "SERVICE"),
+        ("choose", "select[name='rule_p_nodes_1_sel']", "State of a service"),
+        ("type", "input[name='rule_p_nodes_1_1_p_host_regex']", "$HOSTNAME$"),
+        ("type", "input[name='rule_p_nodes_1_1_p_service_regex']", "$SERVICE$"),
+    ]
+    tab = _RecordingTab()
+    aggregation = {
+        "pack_id": "p",
+        "groups": {"names": ["G"]},
+        "node": {"action": {"type": "call_a_rule", "rule_id": "r",
+                            "params": {"arguments": ["$2$$"]}}},
+    }  # fmt: skip
+    cmk_up.GUI_RECIPES["bi_aggregation"](cast("cmk_up.DemoTab", tab), "a", aggregation)
+    assert [step for step in tab.done if step[0] == "choose"] == [
+        ("choose", "select[name='aggr_p_node_0_0_sel']", "(p)"),
+        ("choose", "select[name='aggr_p_node_0_0_1']", "(r)"),
+    ]
+    assert ("type", "input[name='aggr_p_node_0_1_0']", "$2$$") in tab.done
+    with pytest.raises(cmk_up.DemoError, match="no GUI recipe"):
+        cmk_up.GUI_RECIPES["bi_aggregation"](
+            cast("cmk_up.DemoTab", _RecordingTab()), "a", {"node": {"action": {"type": "x"}}}
+        )

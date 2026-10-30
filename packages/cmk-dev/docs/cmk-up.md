@@ -377,6 +377,58 @@ The top-level key `mock_auth:` (also `--mock-auth` and the config file key
 
 `--no-privileged` skips it (a `skipped` row), `--verify-only` does not start it.
 
+### Demo mode
+
+`--demo` does the run so people can watch it. Every command cmk-up runs and every REST
+write (as the equivalent `curl`, without the secret) is typed out at human speed in a
+**Demo** tab, which the screen opens on. A Chrome window shows the Checkmk GUI, and a
+pointer moves, types and clicks in it.
+
+- A playbook can ask for it itself with the top-level key `demo:` (`hybrid`,
+  `showcase`, `full` or `off`).
+- `--demo=MODE` overrides the playbook's key, and `--demo=off` switches it off.
+
+| Mode | In the GUI |
+|---|---|
+| `hybrid` (a bare `--demo`) | contact groups, host groups, users, hosts and BI packs are typed in; service discovery ("Accept all") and activation are clicked |
+| `showcase` | nothing: REST does it all, then the browser opens the page of each new object and points at it |
+| `full` | hybrid, plus the playbook's `rules:` and BI rules and aggregations: the GUI starts each with its ID and title (a rule its description, a BI rule its parameters and first node, an aggregation its first group and the rule it calls), then REST sets the rest (there is no generic way to fill these forms) |
+
+- The GUI handles at most three objects of a kind per site. The rest go through REST.
+- REST checks every object the GUI made and fills in the rest of the playbook's body,
+  such as a host's attributes or a user's password. The report, the revert and
+  `--verify` work as usual.
+- If the GUI can't do a step (a field or button it doesn't find within 5 s), REST does
+  it. A red notice on the page says so, and the row says `GUI failed: ...`.
+- Only what a person would type themselves is typed at human speed: `omd`, `cmk`,
+  commands as the site user, and the GUI fields. REST calls (`curl`), cmk-dev-install,
+  cmk-dev-site steps and apt-get go six times faster, headings three times.
+- These always go through REST and are only shown afterwards: folders, roles, global
+  settings and clusters. So is BI where the mode leaves it to REST: its pages show each
+  new pack, rule and aggregation.
+- Two cases get no browser, only the transcript:
+  - a cloud site, which logs in through OIDC;
+  - a user the GUI won't log in, such as an automation user.
+- Before each step, the Demo tab gets a `── next: ...` heading, and the browser shows a
+  caption at the top of the page saying what comes next.
+- When the playbook is through, the browser shows a card with what each site got. A
+  click closes it.
+- **pause**: a button at the top of the Demo tab and one at the bottom right of every
+  page. The run stops before its next visible step: the next typed line, pointer move or
+  page. Either button continues. Ctrl-Q still works while paused.
+- `--demo-speed 2` types and moves twice as fast.
+- `--demo-wait SECONDS` (default 10): how long cmk-up waits for an activation or a
+  service discovery the GUI started before the run goes on. An activation still running
+  then is waited out; services the GUI left undecided are discovered via REST.
+- A dry run shows the transcript only.
+
+The browser comes from Playwright, a dev dependency, loaded only for `--demo`:
+
+- from a checkout: `uv sync --group dev`;
+- with uvx: `uvx --with playwright --from "cmk-werk-zeug@latest" cmk-up ... --demo`.
+
+It drives the desktop's Chrome. Without one, run `playwright install chromium` once.
+
 ### Defaults
 
 Every `defaults:` key is also a site key. Built-in values: `user: cmkadmin`,

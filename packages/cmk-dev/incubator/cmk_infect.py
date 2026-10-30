@@ -649,8 +649,9 @@ def commit_details(commitish: str) -> tuple[str, datetime, str]:
         )[0].split(maxsplit=2)
         return commit_id, datetime.fromisoformat(raw_date), commit_msg
     except subprocess.CalledProcessError:
-        raise RuntimeError(
-            f"Could not get details for commit {commitish}, need to fetch it first?"
+        raise SystemExit(
+            f"Commit {commitish} is not in this checkout: fetch it (e.g. `git fetch origin`)"
+            " and try again"
         ) from None
 
 

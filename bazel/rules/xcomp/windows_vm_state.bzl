@@ -67,7 +67,7 @@ valid for this image, this QEMU build, this device set and size, and this host C
             allow_single_file = True,
         ),
         "_cpu_fingerprint": attr.label(
-            default = Label("@qemu_host_cpu//:fingerprint"),
+            default = Label("//agents/wnx/test-vm:cpu_fingerprint"),
             allow_single_file = True,
         ),
         "_firmware": attr.label(default = Label("@qemu_linux_x86_64//:firmware")),

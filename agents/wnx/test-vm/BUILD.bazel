@@ -24,6 +24,15 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
+# The CPU the saved VM state is created and resumed on, as
+# bazel/rules/xcomp/qemu_host_cpu.bzl fingerprints it: the state action and
+# every test compare it with the CPU they run on.
+alias(
+    name = "cpu_fingerprint",
+    actual = "@qemu_host_cpu//:fingerprint",
+    visibility = ["//visibility:public"],
+)
+
 # The image build without its media, for `bazel lint` and the unit tests:
 # build-core is manual, which `bazel lint ...` skips.
 py_library(
@@ -136,7 +145,7 @@ windows_vm_state(
 _CORE_VM = {
     "--bios": "@qemu_linux_x86_64//:share/qemu/bios-256k.bin",
     "--disk": ":core-state/disk.qcow2",
-    "--fingerprint": "@qemu_host_cpu//:fingerprint",
+    "--fingerprint": ":cpu_fingerprint",
     "--image": "@win2022_core_image//file",
     "--qemu": "@qemu_linux_x86_64//:bin/qemu-system-x86_64",
     "--qemu-img": "@qemu_linux_x86_64//:bin/qemu-img",

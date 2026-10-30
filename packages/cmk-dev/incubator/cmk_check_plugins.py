@@ -1,17 +1,8 @@
 #!/usr/bin/env python3
 
-"""cmk-check-plugins"""
-# ruff: noqa: RUF100 Unused `noqa` directive
-
-# Not yet implemented:
-# - [ ] accept directories rather than discrete files for walks and agent outputs
-# - [ ] performance measurements
-# - [ ] HaSI
-
-# try:
-#     import debugpy  # noqa: T100 Import for `debugpy` found
-# except ImportError:
-#     debugpy = None
+"""cmk-check-plugins - runs the agent-based plugins of a Checkmk checkout (2.4.0, 2.5.0,
+master) against stored SNMP walks and agent outputs: parse, discover, check, inventorize.
+"""
 
 import cProfile
 import inspect
@@ -24,42 +15,55 @@ import tempfile
 import time
 from argparse import ArgumentParser
 from argparse import Namespace as Args
-from collections import defaultdict
-from collections.abc import Iterable, Mapping, MutableMapping, Sequence
-from contextlib import ExitStack, suppress
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
+from contextlib import AbstractContextManager, ExitStack, contextmanager, suppress
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import argcomplete
-import cmk.agent_based.v2
-
-# from cmk.agent_based.v1.value_store import set_value_store_manager
-from cmk.agent_based.v2 import StringTable
-
-# from cmk.checkengine import value_store
-from rich import print as rich_print
 from rich import traceback
 from rich.console import Console
 from rich.status import Status
+from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
 
 try:
     import cmk.utils.paths
-    from cmk.agent_based.internal import evaluate_snmp_detection
-    from cmk.agent_based.v1._value_store_utils import GetRateError
+    from cmk.agent_based.v1.value_store import set_value_store_manager
+    from cmk.agent_based.v2 import IgnoreResultsError
     from cmk.base import config
-    from cmk.ccc.hostaddress import HostAddress, HostName
-    from cmk.checkengine.plugins import AgentBasedPlugins, InventoryPlugin, SNMPSectionPlugin
-    from cmk.checkengine.snmp_backends.stored_walk import StoredWalkSNMPBackend
-    from cmk.checkengine.snmplib import (
-        BackendSNMPTree,
-        SNMPBackendEnum,
-        SNMPHostConfig,
-        SNMPSectionName,
-        SNMPVersion,
-        ensure_str,
-        get_snmp_table,
-    )
 
+    try:  # master
+        from cmk.agent_based.internal import evaluate_snmp_detection
+        from cmk.checkengine.plugin_backend import load_all_plugins
+        from cmk.checkengine.snmp_backends.stored_walk import StoredWalkSNMPBackend
+        from cmk.checkengine.snmplib import (
+            BackendSNMPTree,
+            SNMPBackendEnum,
+            SNMPHostConfig,
+            SNMPVersion,
+            ensure_str,
+            get_snmp_table,
+        )
+    except ModuleNotFoundError:  # 2.5.0, 2.4.0
+        from cmk.fetchers._snmpscan import _evaluate_snmp_detection as evaluate_snmp_detection
+        from cmk.fetchers.snmp_backend import StoredWalkSNMPBackend
+        from cmk.snmplib import (
+            BackendSNMPTree,
+            SNMPBackendEnum,
+            SNMPHostConfig,
+            SNMPVersion,
+            ensure_str,
+            get_snmp_table,
+        )
+
+        load_all_plugins = None
+    try:  # 2.4.0
+        from cmk.base.api.agent_based.register import get_previously_loaded_plugins
+    except ModuleNotFoundError:
+        get_previously_loaded_plugins = None
 
 except ModuleNotFoundError as exc:
     print(
@@ -68,451 +72,503 @@ except ModuleNotFoundError as exc:
     )
     raise SystemExit(1) from None
 
+# Checkmk objects differ between versions, so they're not typed in detail
+Plugin = Any
+Backend = Any
+StringTable = Sequence[Sequence[str]]
+
+RESULTS_FILE = Path("results.json")
+MOCKED_TIME = 1_800_000_000  # fixed, so results of two runs compare
+RATE_INTERVAL = 60
+OPTION = re.compile(r"([^(]*?)\((.*)\)")
+
+BROKEN_WALKS = {
+    # broken syntax
+    "switch-alcatel-6900-X20-AOS-8-4-1-233-R02",
+    "SUP-969-hr_mem-2",
+    # IndexError: list index out of range: return [rowinfo[0]]
+    "usv-rittal-cs121",
+    "usv-piller",
+    "usv-kellser",
+    "usv-generex",
+    "usv-masterguard-4",
+    # redacted IP addresses
+    "wagner-titanus-prosens",
+    "fcswitch-brocade-9",
+    "raritan-px2-dominian",
+    "pdu-raritan-2",
+    "pdu-raritan-1",
+    "firewall-checkpoint-10",
+}
+
+console = Console()
+
 
 def parse_arguments(args: Sequence[str]) -> Args:
     """parse command line arguments and return argument object"""
-
-    parser = ArgumentParser(
-        "cmk-check-plugins",
-        description="Checks check plugins",
+    parser = ArgumentParser("cmk-check-plugins", description=__doc__)
+    parser.add_argument(
+        "--snmp-walks", type=Path, nargs="*", default=[], help="walk files or directories"
     )
-    parser.add_argument("--show-all", "-a", action="store_true")
-    parser.add_argument("--suppress-duration", action="store_true")
-    parser.add_argument("--filter-sections", type=str.lower)
-    parser.add_argument("--raise-error", nargs="?", const="", default=None, type=str.lower)
-    parser.add_argument("--ignore-error", type=str.lower, help="")
-    parser.add_argument("--ignore-walks", type=str, default="")
-    parser.add_argument("--error-file", nargs="?", const="errors.txt", default=None, type=Path)
-    parser.add_argument("--snmp-walks", type=Path, nargs="*", default=[])
-    parser.add_argument("--agent-outputs", type=Path, nargs="*", default=[])
-
-    # apply_common_logging_cli_args(parser)
-
-    argcomplete.autocomplete(parser)  # must precede parse_args; enables shell completion
+    parser.add_argument(
+        "--agent-outputs", type=Path, nargs="*", default=[], help="agent outputs or directories"
+    )
+    parser.add_argument(
+        "--filter-sections", type=str.lower, default="", help="a,b: section name substrings"
+    )
+    parser.add_argument(
+        "--ignore-walks", default="", help="a,b: file names to skip (walks and agent outputs)"
+    )
+    parser.add_argument(
+        "--show-all", "-a", action="store_true", help="also list files a section did not apply to"
+    )
+    parser.add_argument(
+        "--suppress-duration", action="store_true", help="no durations (comparable output)"
+    )
+    parser.add_argument(
+        "--raise-error",
+        nargs="?",
+        const="",
+        type=str.lower,
+        help="abort on errors of these types (a,b), on every error without a value",
+    )
+    parser.add_argument(
+        "--ignore-error", default="", type=str.lower, help="a,b: error types not to report"
+    )
+    parser.add_argument(
+        "--error-file",
+        nargs="?",
+        const=Path("errors.txt"),
+        type=Path,
+        help="write the paths of failed files (default: errors.txt)",
+    )
+    parser.add_argument(
+        "--profile",
+        nargs="?",
+        const=Path("profile_stats.prof"),
+        type=Path,
+        help="write a cProfile dump (default: profile_stats.prof)",
+    )
+    apply_common_logging_cli_args(parser)
+    argcomplete.autocomplete(parser)
     return parser.parse_args(args)
 
 
-def _snmp_host_config_from(walk_file_path: Path, encoding: None | str) -> SNMPHostConfig:
-    return SNMPHostConfig(
-        is_ipv6_primary=False,
-        hostname=HostName(walk_file_path.name),
-        ipaddress=HostAddress("127.0.0.1"),
-        credentials="",
-        port=0,
-        bulkwalk_enabled=True,
-        snmp_version=SNMPVersion.V2C,
-        bulk_walk_size_of=0,
-        timing={},
-        oid_range_limits={},
-        snmpv3_contexts=[],
-        character_encoding=encoding,
-        snmp_backend=SNMPBackendEnum.STORED_WALK,
-        stored_walk_path=walk_file_path.parent,
+def comma_set(value: str) -> frozenset[str]:
+    """
+    >>> sorted(comma_set("a,,b"))
+    ['a', 'b']
+    """
+    return frozenset(filter(None, value.split(",")))
+
+
+@dataclass
+class ErrorPolicy:
+    """Decides what happens to an exception raised for one (plugin, file) pair"""
+
+    raise_types: None | frozenset[str]
+    ignore_types: frozenset[str]
+    failed: set[Path] = field(default_factory=set)
+
+    def handle(self, exc: Exception, path: Path) -> None | str:
+        """Re-raises @exc if wanted, else the line reporting it (None: ignored)"""
+        type_name = type(exc).__name__.lower()
+        if type_name in self.ignore_types:
+            return None
+        self.failed.add(path)
+        if self.raise_types is not None and (not self.raise_types or type_name in self.raise_types):
+            raise exc
+        return f"  - ⚠️  {path.name}: [red bold]{exc!r}[/]"
+
+
+@dataclass
+class ValueStore:
+    """What `set_value_store_manager` needs, one store for one service"""
+
+    active_service_interface: MutableMapping[str, object] = field(default_factory=dict)
+
+    def save(self) -> None:
+        """Nothing to persist"""
+
+
+def frozen_time(timestamp: float) -> AbstractContextManager[object]:
+    """`time.time()` returns @timestamp"""
+    return patch("time.time", return_value=timestamp)
+
+
+def loaded_plugins() -> tuple[Plugin, Sequence[str]]:
+    """All agent-based plugins of the checkout and the errors loading them"""
+    if load_all_plugins is not None:  # master
+        plugins = load_all_plugins(raise_errors=False)
+        return plugins, plugins.errors
+    if get_previously_loaded_plugins is None:  # 2.5.0
+        plugins = config.load_all_pluginX(cmk.utils.paths.checks_dir)  # sic, that's its name
+        return plugins, plugins.errors
+    errors = config.load_all_plugins(  # 2.4.0
+        local_checks_dir=cmk.utils.paths.local_checks_dir,
+        checks_dir=cmk.utils.paths.checks_dir,
+    )
+    return get_previously_loaded_plugins(), errors
+
+
+def selected(plugins: Mapping[Any, Plugin], filters: frozenset[str]) -> Mapping[str, Plugin]:
+    """@plugins whose name contains one of @filters (all without filters)"""
+    return {
+        str(name): plugin
+        for name, plugin in plugins.items()
+        if not filters or any(f in str(name).lower() for f in filters)
+    }
+
+
+def subscribers(plugins: Mapping[Any, Plugin]) -> Mapping[str, Sequence[Plugin]]:
+    """Plugins by the parsed sections they subscribe to"""
+    result = defaultdict(list)
+    for plugin in plugins.values():
+        for section in plugin.sections:
+            result[str(section)].append(plugin)
+    return result
+
+
+def call_with[T](function: Callable[..., T], **available: object) -> T:
+    """Calls @function with those of @available it takes"""
+    parameters = inspect.signature(function).parameters
+    return function(**{key: value for key, value in available.items() if key in parameters})
+
+
+def section_kwargs(plugin: Plugin, name: str, parsed: object) -> Mapping[str, object]:
+    """`section` for a plugin with one section, `section_<name>` for others (missing: None)"""
+    return {
+        "section": parsed,
+        **{f"section_{section}": None for section in plugin.sections},
+        f"section_{name}": parsed,
+    }
+
+
+def input_files(paths: Sequence[Path], ignored: frozenset[str]) -> Sequence[Path]:
+    """@paths with directories expanded (one level), without ignored and LIESMICH files"""
+    return [
+        file
+        for path in paths
+        for file in (sorted(path.iterdir()) if path.is_dir() else [path])
+        if file.is_file() and file.name not in ignored and "LIESMICH" not in file.name
+    ]
+
+
+def decoded(line: bytes) -> str:
+    """UTF-8 with latin-1 as fallback, like Checkmk reads agent data"""
+    with suppress(UnicodeDecodeError):
+        return line.decode()
+    return line.decode("latin-1")
+
+
+def agent_sections(raw: bytes) -> Mapping[str, StringTable]:
+    r"""String tables by section name, read like Checkmk does: piggybacked data is skipped,
+    repeated sections are concatenated
+
+    >>> agent_sections(b"<<<a:sep(59)>>>\nx;y \n<<<<other>>>>\n<<<a>>>\nz\n<<<<>>>>\n<<<a>>>\nu v")
+    {'a': [['x', 'y'], ['u', 'v']]}
+    """
+    sections: defaultdict[str, list[Sequence[str]]] = defaultdict(list)
+    current: None | list[Sequence[str]] = None
+    piggyback, separator, strip = False, None, True
+    for line in map(decoded, raw.splitlines()):
+        marker = line.strip()
+        if marker.startswith("<<<<") and marker.endswith(">>>>"):
+            piggyback, current = marker != "<<<<>>>>", None
+        elif marker.startswith("<<<") and marker.endswith(">>>"):
+            name, *elements = marker[3:-3].split(":")
+            options = dict(m.groups() for e in elements if (m := OPTION.fullmatch(e)))
+            current = None if piggyback or not name else sections[name]
+            separator = chr(int(options["sep"])) if "sep" in options else None
+            strip = "nostrip" not in options
+        elif current is not None and marker:
+            current.append((marker if strip else line).split(separator))
+    return dict(sections)
+
+
+def walk_backend(walk: Path, tmp_dir: Path) -> Backend:
+    """A stored walk backend reading a UTF-8 copy of @walk"""
+    copy = tmp_dir / walk.name
+    copy.write_text("\n".join(map(decoded, walk.read_bytes().splitlines())) + "\n")
+    settings = {
+        "is_ipv6_primary": False,
+        "hostname": walk.name,
+        "ipaddress": "127.0.0.1",
+        "credentials": "",
+        "port": 0,
+        "bulkwalk_enabled": True,
+        "snmp_version": SNMPVersion.V2C,
+        "bulk_walk_size_of": 0,
+        "timing": {},
+        "oid_range_limits": {},
+        "snmpv3_contexts": [],
+        "character_encoding": None,
+        "snmp_backend": SNMPBackendEnum.STORED_WALK,
+        "stored_walk_path": tmp_dir,
+    }
+    return call_with(
+        StoredWalkSNMPBackend,
+        snmp_config=call_with(SNMPHostConfig, **settings),
+        logger=log(),
+        path=copy,
     )
 
 
-def _agent_based_plugins() -> Sequence[AgentBasedPlugins]:
-    plugins = config.load_all_plugins()
-    for error in plugins.errors:
-        console.print(f"ERROR: {error}")
-    if plugins.errors:
-        raise SystemExit(1)
-    return plugins
+def snmp_detected(plugin: Plugin, backend: Backend) -> bool:
+    """Whether @backend's walk matches @plugin's detection"""
+
+    def oid_value(oid: str) -> str | None:
+        value = backend.get(oid, context="")
+        return None if value is None else ensure_str(value, encoding=None)
+
+    return evaluate_snmp_detection(detect_spec=plugin.detect_spec, oid_value_getter=oid_value)
 
 
-def _get_string_table(
-    section_plugin: SNMPSectionPlugin, backend: StoredWalkSNMPBackend
-) -> Sequence[StringTable]:
+def snmp_string_table(plugin: Plugin, backend: Backend) -> Sequence[StringTable]:
+    """What @plugin's trees fetch from @backend"""
     return [
-        get_snmp_table(
-            section_name=SNMPSectionName(section_plugin.name),
+        call_with(
+            get_snmp_table,
+            section_name=plugin.name,
             tree=BackendSNMPTree.from_frontend(base=tree.base, oids=tree.oids),
             walk_cache={},
             backend=backend,
             log=log().debug,
         )
-        for tree in section_plugin.trees
+        for tree in plugin.trees
     ]
 
 
-def _snmp_is_detected(section_plugin: SNMPSectionPlugin, backend: StoredWalkSNMPBackend) -> bool:
-    def oid_value_getter(oid: str) -> str | None:
-        value = backend.get(oid, context="")
-        return (
-            None if value is None else ensure_str(value, encoding=backend.config.character_encoding)
-        )
-
-    return evaluate_snmp_detection(
-        detect_spec=section_plugin.detect_spec,
-        oid_value_getter=oid_value_getter,
-    )
+def described(parsed: object) -> object:
+    """JSON-friendly form of a parsed section"""
+    match parsed:
+        case dict():
+            return {str(key): str(value) for key, value in parsed.items()}
+        case list():
+            return [str(value).replace(", name=''", "") for value in parsed]
+        case _:
+            return repr(parsed)
 
 
-def _temp_file_path(path: Path, tmp_dir: Path) -> Path:
-    for encoding in ("utf-8", "latin-1", "cp437"):
-        try:
-            content = path.read_bytes().decode(encoding)
-            tmp_path = Path(tmp_dir) / path.name
-            tmp_path.write_text(content, encoding="utf-8")
-            return tmp_path  # noqa: TRY300 Consider moving this statement to an `else` block
-        except UnicodeDecodeError:
-            # rich_print(f"could not read '{path.name}' using {encoding=}: {exc}")
-            pass
-    raise RuntimeError(f"could not decode '{path.name}' with any encoding")
+def check_results(plugin: Plugin, sections: Mapping[str, object], item: None | str) -> list[str]:
+    """Results of a check run twice, @RATE_INTERVAL apart, so counters have a rate"""
 
-
-def _load_sections(lines: Iterable[str]) -> Mapping[str, Sequence[Sequence[str]]]:
-    result: Mapping[str, Sequence[Sequence[str]]] = {}
-    current_section_lines: None | Sequence[Sequence[str]] = None
-    separator = None
-    for line in lines:
-        if match := re.match(
-            r"^<<<(.*?)(?::sep\((.*?)\))?(?::encoding\(.*?\))?(?::persist\(.*?\))?(?::cached\(.*?\))?>>>$",
-            line,
-        ):
-            # print(match.groups())
-            section_name, separator_ord = match.groups()
-            separator = separator_ord and chr(int(separator_ord))
-            result[section_name] = []
-            current_section_lines = result[section_name]
-            continue
-        if current_section_lines is None:
-            continue
-        current_section_lines.append(line.split(separator))
-    return result
-
-
-def _get_check_results(check_plugin: int, parsed_section: int, service_item: str) -> Sequence:
-    # print(inspect.signature(check_plugin.check_function).parameters)
-    # print(check_plugin.check_default_parameters)
-    for i in reversed(range(10)):
-        try:
-            return list(
-                check_plugin.check_function(
-                    **{
-                        key: {
-                            "item": service_item,
-                            "params": check_plugin.check_default_parameters,
-                            "section": parsed_section,
-                            # "value_store": {},
-                        }.get(key)
-                        for key in inspect.signature(check_plugin.check_function).parameters
-                    }
+    def run(timestamp: float) -> list[str]:
+        with frozen_time(timestamp):
+            return sorted(
+                map(
+                    str,
+                    call_with(
+                        plugin.check_function,
+                        item=item,
+                        params=plugin.check_default_parameters,
+                        **sections,
+                    ),
                 )
             )
-        except GetRateError as exc:
-            log().debug(f"{i} {exc}")
-            if i == 0:
-                raise
-    return []
 
-
-def _get_discovered_items(check_plugin: int, parsed_section: int) -> Sequence:
-    # print(inspect.signature(check_plugin.discovery_function).parameters)
-    # print(check_plugin.discovery_default_parameters)
-    return list(
-        check_plugin.discovery_function(
-            **{
-                key: {
-                    "params": [check_plugin.discovery_default_parameters],
-                    "section": parsed_section,
-                }.get(key)
-                for key in inspect.signature(check_plugin.discovery_function).parameters
-            }
-        )
-    )
-
-
-def _get_inventory_items(inventory_plugin: InventoryPlugin, parsed_section: int) -> Sequence:
-    return list(
-        inventory_plugin.function(
-            **{
-                key: {
-                    "params": inventory_plugin.defaults,
-                    "section": parsed_section,
-                }.get(key)
-                for key in inspect.signature(inventory_plugin.function).parameters
-            }
-        )
-    )
-
-
-def check(
-    cli_args: Args, status: Status, results: MutableMapping[str, object], tmp_dir: Path
-) -> None:
-    """Traverses SNMP and agent plugins and checks them against provided SNMP walks and agent outputs"""
-    broken_walks = ",".join(  # noqa: FLY002
-        (
-            "switch-alcatel-6900-X20-AOS-8-4-1-233-R02,SUP-969-hr_mem-2",  # broken syntax
-            # IndexError: list index out of range: return [rowinfo[0]]
-            "usv-rittal-cs121,usv-piller,usv-kellser,usv-generex,usv-masterguard-4",
-            # dedacted IP addresses
-            "wagner-titanus-prosens,fcswitch-brocade-9,raritan-px2-dominian,pdu-raritan-2,pdu-raritan-1,firewall-checkpoint-10",
-        )
-    )
-    # ,fcswitch-brocade-9,firewall-checkpoint-10,firewall-pfsense-1
-    mocked_timestamp = time.time() // 1000 * 1000
-
-    # quick and dirty
-    value_store = dict[str, object]()
-
-    def _get_value_store() -> dict[str, object]:
-        return value_store
-
-    cmk.agent_based.v2.get_value_store = _get_value_store
-
-    show_all = cli_args.show_all
-    filter_sections = (cli_args.filter_sections or "").split(",")
-    error_file = (
-        None if cli_args.error_file is None else Path(cli_args.error_file).open("w")  # noqa: SIM115 Use a context manager for opening files
-    )
-    ignored_errors = (
-        list(filter(bool, cli_args.ignore_error.split(","))) if cli_args.ignore_error else None
-    )
-    raise_errors = (
-        list(filter(bool, cli_args.raise_error.split(",")))
-        if cli_args.raise_error is not None
-        else None
-    )
-    ignore_walks = list(filter(bool, f"{broken_walks},{cli_args.ignore_walks}".split(",")))
-    walks = [snmp_walk for snmp_walk in cli_args.snmp_walks if snmp_walk.name not in ignore_walks]
-    agent_output_paths = [
-        agent_output
-        for agent_output in cli_args.agent_outputs
-        if agent_output.name not in ignore_walks
-    ]
-
-    status.update("find plugins to check..")
-    all_plugins = _agent_based_plugins()
-
-    t0 = time.time()
-    status.update("find SNMP section plugins to check..")
-    snmp_section_plugins_to_check = {
-        name: element
-        for name, element in all_plugins.snmp_sections.items()
-        if not filter_sections or any(f in name.lower() for f in filter_sections)
-    }
-    console.print(f"Found {len(snmp_section_plugins_to_check)} SNMP section plugins")
-    for snmp_section_plugin in snmp_section_plugins_to_check.values():
-        if inspect.isgeneratorfunction(snmp_section_plugin.parse_function):
-            # fixme(frans): should be a warning / error
-            console.print(f"[red]{snmp_section_plugin}[/]")
-
-    status.update("find agent section plugins to check..")
-    agent_section_plugins_to_check = {
-        name: element
-        for name, element in all_plugins.agent_sections.items()
-        if not filter_sections or any(f in name.lower() for f in filter_sections)
-    }
-    console.print(f"Found {len(agent_section_plugins_to_check)} agent section plugins")
-    for section_plugin in agent_section_plugins_to_check.values():
-        if inspect.isgeneratorfunction(section_plugin.parse_function):
-            console.print(f"[red]{section_plugin}[/]")
-
-    status.update("find check plugins to check..")
-    check_plugins_to_check = {  # noqa: C416 Unnecessary dict comprehension
-        name: element
-        for name, element in all_plugins.check_plugins.items()
-        # fixme(frans): needs extra argument
-        # if not filter_sections or any(f in name.lower() for f in filter_sections)
-    }
-    console.print(f"Found {len(check_plugins_to_check)} check plugins")
-
-    status.update("find inventory plugins to check..")
-    inventory_plugins_to_check = {
-        name: element
-        for name, element in all_plugins.inventory_plugins.items()
-        if not filter_sections or any(f in name.lower() for f in filter_sections)
-    }
-    console.print(f"Found {len(inventory_plugins_to_check)} inventory plugins")
-
-    status.update(f"pre-parse {len(agent_output_paths)} agent outputs ..")
-    all_agent_sections: Mapping[str, Mapping[str, Sequence[Sequence[str]]]] = {}
-    for path in agent_output_paths:
-        if "LIESMICH" in path.as_posix():
-            continue
+    with set_value_store_manager(ValueStore(), store_changes=False):
+        with suppress(IgnoreResultsError):
+            run(MOCKED_TIME - RATE_INTERVAL)
         try:
-            for section_name, lines in _load_sections(
-                _temp_file_path(path, tmp_dir).open()
-            ).items():
-                files_sections = all_agent_sections.setdefault(section_name, {})
-                files_sections[path] = lines
-        except Exception as exc:
-            raise RuntimeError(f"Could not load {path}: {exc!r}") from exc
-    console.print(
-        f"Found {sum(len(x) for x in all_agent_sections.values())}"
-        f" sections with {len(all_agent_sections)} different section names"
-        f" in {len(agent_output_paths)} agent output files"
-    )
+            return run(MOCKED_TIME)
+        except IgnoreResultsError as exc:
+            return [f"IgnoreResults: {exc}"]
 
-    console.print(f"Now iterate {len(agent_section_plugins_to_check)} agent section plugins ..")
-    for plugin_name, agent_section_plugin in agent_section_plugins_to_check.items():
-        if not (entries := all_agent_sections.get(plugin_name)):
-            continue
 
-        check_plugin = check_plugins_to_check.get(agent_section_plugin.parsed_section_name)
-
-        if not check_plugin:  # fixme(frans): make optional
-            continue
-
-        for filename, string_table in entries.items():
-            task_key = f"{plugin_name}:{Path(filename).name}"
-            status_string = f"plugin=[cyan]{plugin_name}[/]:[yellow]{Path(filename).name}[/]"
-            status.update(f"{status_string} ..")
-            exception = None
-            try:
-                with patch("time.time", return_value=mocked_timestamp):
-                    parsed_section = agent_section_plugin.parse_function(string_table)
-                    status_string = f"{status_string} {type(parsed_section)}"
-                    if not check_plugin:
-                        continue
-
-                    discovered_items = _get_discovered_items(check_plugin, parsed_section)
-                    # results[task_key]["discovery"] = list(map(str, discovered_items))
-                    check_results = {
-                        service.item: _get_check_results(check_plugin, parsed_section, service.item)
-                        for service in discovered_items
-                    }
-
-                    results[task_key]["check_results"] = {
-                        # fixme(frans): sorting should be optional
-                        key: sorted(map(str, value))
-                        for key, value in check_results.items()
-                    }
-                    # out_str += f" check_result={check_result}"
-            except Exception as exc:  # noqa: BLE001 broad exception (we want to catch everything here)
-                exception = exc
-                # raise
-            finally:
-                if exception:
-                    console.print(f"  - ⚠️  {status_string} [red bold]{exception!r}[/]")
-                    # raise  # noqa: PLE0704 Bare `raise` statement is not inside an exception handler
-
-                console.print(f"  -    {status_string}")
-
-    snmp_backends = {}
-    console.print(
-        f"Now validate {len(snmp_section_plugins_to_check)} SNMP section"
-        f" plugins against {len(walks)} walks .."
-    )
-
-    for plugin_name, snmp_section_plugin in snmp_section_plugins_to_check.items():
-        t0 = time.time()
-        console.print(f"plugin [bold]'{plugin_name}'[/]")
-        detect_count = 0
-        no_detect_count = 0
-        error_count = 0
-        for path in walks:
-            task_key = f"{plugin_name}:{path.name}"
-            status.update(f"plugin=[cyan]{plugin_name}[/]:[yellow]{path.name}[/]..")
-            try:
-                with patch("time.time", return_value=mocked_timestamp):
-                    if path not in snmp_backends:
-                        snmp_backends[path] = StoredWalkSNMPBackend(
-                            _snmp_host_config_from(_temp_file_path(path, tmp_dir), encoding=None),
-                            log(),
-                        )
-                    backend = snmp_backends[path]
-                    is_detected = _snmp_is_detected(snmp_section_plugin, backend)
-                    out_str = f"  - {'✅' if is_detected else '❌'} walk={path.name!r:<40}"
-                    # f" ({int(dur * 1_000_000)}µs)"
-                    if True and is_detected:
-                        string_table = _get_string_table(snmp_section_plugin, backend)
-                        results[task_key]["string_table"] = string_table
-
-                        parsed_section = snmp_section_plugin.parse_function(string_table)
-
-                        # assert isinstance(parsed_section, dict), f"{parsed_section.__class__}"
-                        match parsed_section:
-                            case dict():
-                                # fixme(frans): make more fine grained
-                                results[task_key]["section"] = {
-                                    key: str(value) for key, value in parsed_section.items()
-                                }
-                            case list():
-                                # fixme(frans): make more fine grained
-                                results[task_key]["section"] = [
-                                    str(v).replace(", name=''", "") for v in parsed_section
-                                ]
-                            case None:
-                                # fixme(frans): report error
-                                raise RuntimeError(f"{plugin_name=} / {path=} {parsed_section=}")
-                                continue
-                            case _:
-                                results[task_key]["section"] = repr(parsed_section)
-                                # raise RuntimeError(f"{parsed_section.__class__}")
-
-                        if check_plugin := check_plugins_to_check.get(
-                            snmp_section_plugin.parsed_section_name
-                        ):  # fixme(frans): optionally raise?
-                            # print(inspect.signature(check_plugin.discovery_function).parameters)
-                            discovered_items = _get_discovered_items(check_plugin, parsed_section)
-                            results[task_key]["discovery"] = list(map(str, discovered_items))
-                            value_store = dict[str, object]()
-
-                            check_results = {
-                                service.item: _get_check_results(
-                                    check_plugin, parsed_section, service.item
-                                )
-                                for service in discovered_items
-                            }
-                            # out_str += f" check_result={check_result}"
-                            results[task_key]["check_results"] = {
-                                # fixme(frans): sorting should be optional
-                                key: sorted(str(v) for v in value)
-                                for key, value in check_results.items()
-                            }
-
-                        if inventory_plugin := inventory_plugins_to_check.get(
-                            snmp_section_plugin.parsed_section_name
-                        ):  # fixme(frans): optionally raise?
-                            inventory = _get_inventory_items(inventory_plugin, parsed_section)
-                            print(f"XX inv {inventory}")
-
-                        # print(
-                        #     f"XX {snmp_section_plugin.name} {path} {is_detected} {type(parsed_section)=}"
-                        #     f" check={check_plugin and check_plugin.name} inv={inventory_plugin and inventory_plugin.name}"
-                        # )
-
-                        # print(yaml.dump(parsed_section))
-                        # print(yaml.dump([i for a in parsed_section for i in a.inet6]))
-                        # labels = list(host_labels_if_snmp(parsed_section))
-                        # out_str += f" labels={' '.join(map(str, labels)):<50}"
-                        # inventory = list(inventorize_ip_addresses_snmp(parsed_section))
-                        # out_str += f" HaSI: {len(inventory)}"
-
-                    # if True and is_detected:
-                    #    parsed_section = get_parsed_snmp_section(section, backend)
-                    # out_str += f" {parsed_section}"
-
-                    if is_detected or show_all:
-                        console.print(out_str)
-                        # console.print(parsed_section)
-
-                    detect_count += is_detected
-                    no_detect_count += not is_detected
-
-            except Exception as exc:
-                error_count += 1
-                if isinstance(exc, UnicodeDecodeError):
-                    console.print(f"  - ⚠️  walk='{path.name}' [red bold]UnicodeDecodeError[/]")
-                else:
-                    console.print(f"  - ⚠️  walk='{path.name}' Error: [red bold]{exc!r}[/]")
-                    raise
-
-                if not (ignored_errors and type(exc).__name__.lower() in ignored_errors):
-                    if error_file:
-                        error_file.write(f"{path}\n")
-                    if (
-                        raise_errors is not None and type(exc).__name__.lower() in raise_errors
-                    ) or raise_errors == []:
-                        raise
-
-        console.print(
-            f"  detected: {detect_count}, not detected: {no_detect_count}, errors: {error_count}"
-            f", plugin took {int((time.time() - t0) * 1000)}ms"
+def checked(plugin: Plugin, sections: Mapping[str, object]) -> Mapping[str, object]:
+    """Discovered services and their check results"""
+    defaults = plugin.discovery_default_parameters
+    services = list(
+        call_with(
+            plugin.discovery_function,
+            params=[defaults] if plugin.discovery_ruleset_type == "all" else defaults,
+            **sections,
         )
-        # assert detect_count + no_detect_count + error_count == len(walks)
+    )
+    return {
+        "discovery": list(map(str, services)),
+        "results": {
+            service.item or "": check_results(plugin, sections, service.item)
+            for service in services
+        },
+    }
+
+
+def inventorized(plugin: Plugin, sections: Mapping[str, object]) -> list[str]:
+    """Inventory results with default parameters"""
+    # 2.4.0 calls them inventory_function / inventory_default_parameters
+    function = getattr(plugin, "function", getattr(plugin, "inventory_function", None))
+    defaults = getattr(plugin, "defaults", getattr(plugin, "inventory_default_parameters", None))
+    return list(map(str, call_with(function, params=defaults, **sections)))
+
+
+def evaluated(
+    plugin: Plugin,
+    string_table: object,
+    checks: Mapping[str, Sequence[Plugin]],
+    inventories: Mapping[str, Sequence[Plugin]],
+) -> Mapping[str, object]:
+    """Parsed section plus discovery, check and inventory results of every subscriber"""
+    name = str(plugin.parsed_section_name)
+    parsed = plugin.parse_function(string_table)
+    return (
+        {"section": None}
+        if parsed is None
+        else {
+            "section": described(parsed),
+            "checks": {
+                str(check.name): checked(check, section_kwargs(check, name, parsed))
+                for check in checks.get(name, ())
+            },
+            "inventory": {
+                str(inv.name): inventorized(inv, section_kwargs(inv, name, parsed))
+                for inv in inventories.get(name, ())
+            },
+        }
+    )
+
+
+@dataclass
+class Run:
+    """What one run of the tool needs and collects"""
+
+    cli_args: Args
+    policy: ErrorPolicy
+    status: Status
+    tmp_dir: Path
+    results: dict[str, object] = field(default_factory=dict)
+
+    def loaded(
+        self, paths: Sequence[Path], load: Callable[[Path], object]
+    ) -> Mapping[Path, object]:
+        """@load applied to every path, failures reported once per file instead of per plugin"""
+
+        def guarded(path: Path) -> object:
+            try:
+                return load(path)
+            except Exception as exc:  # noqa: BLE001 reported by the policy
+                if line := self.policy.handle(exc, path):
+                    console.print(line)
+                return None
+
+        return {path: data for path in paths if (data := guarded(path)) is not None}
+
+    def apply(
+        self,
+        kind: str,
+        plugins: Mapping[str, Plugin],
+        inputs: Mapping[Path, object],
+        outcome: Callable[[Plugin, object], None | Mapping[str, object]],
+    ) -> None:
+        """Applies every plugin to every input; prints and stores what comes out.
+        @outcome returns None for an input the plugin does not apply to"""
+        console.print(f"Apply {len(plugins)} {kind} plugins to {len(inputs)} files ..")
+        for name, plugin in plugins.items():
+            started = time.time()
+            counts: Counter[str] = Counter()
+            lines = []
+            for path, data in inputs.items():
+                key = f"{name}:{path.name}"
+                self.status.update(f"plugin=[cyan]{name}[/]:[yellow]{path.name}[/] ..")
+                try:
+                    with frozen_time(MOCKED_TIME):
+                        result = outcome(plugin, data)
+                except Exception as exc:  # noqa: BLE001 a plugin may raise anything
+                    if line := self.policy.handle(exc, path):
+                        counts["errors"] += 1
+                        lines.append(line)
+                        self.results[key] = {"error": repr(exc)}
+                    continue
+                counts["not applied" if result is None else "applied"] += 1
+                if result is not None:
+                    self.results[key] = result
+                if result is not None or self.cli_args.show_all:
+                    lines.append(f"  - {'❌' if result is None else '✅'} {path.name}")
+            if counts["applied"] or counts["errors"] or self.cli_args.show_all:
+                duration = (
+                    ""
+                    if self.cli_args.suppress_duration
+                    else f", took {int((time.time() - started) * 1000)}ms"
+                )
+                console.print(f"{kind} plugin [bold]{name!r}[/]", *lines, sep="\n")
+                console.print(
+                    f"  applied: {counts['applied']}, not applied: {counts['not applied']}"
+                    f", errors: {counts['errors']}{duration}"
+                )
+
+
+def warn_generator_parse_functions(plugins: Mapping[str, Plugin]) -> None:
+    """Prints the plugins whose parse function is a generator (it must return)"""
+    for name, plugin in plugins.items():
+        if inspect.isgeneratorfunction(plugin.parse_function):
+            console.print(f"[red]parse function of {name!r} is a generator[/]")
+
+
+def check(run: Run) -> None:
+    """Runs SNMP and agent section plugins against the given walks and agent outputs"""
+    run.status.update("load plugins ..")
+    plugins, errors = loaded_plugins()
+    for error in errors:
+        console.print(f"ERROR: {error}")
+    if errors:
+        raise SystemExit(1)
+
+    filters = comma_set(run.cli_args.filter_sections)
+    ignored = BROKEN_WALKS | comma_set(run.cli_args.ignore_walks)
+    snmp_plugins = selected(plugins.snmp_sections, filters)
+    agent_plugins = selected(plugins.agent_sections, filters)
+    checks = subscribers(plugins.check_plugins)
+    inventories = subscribers(plugins.inventory_plugins)
+    console.print(
+        f"Found {len(snmp_plugins)} SNMP section, {len(agent_plugins)} agent section,"
+        f" {len(plugins.check_plugins)} check and {len(plugins.inventory_plugins)}"
+        " inventory plugins"
+    )
+    warn_generator_parse_functions(snmp_plugins)
+    warn_generator_parse_functions(agent_plugins)
+
+    run.status.update("read agent outputs ..")
+    run.apply(
+        "agent section",
+        agent_plugins,
+        run.loaded(
+            input_files(run.cli_args.agent_outputs, ignored),
+            lambda path: agent_sections(path.read_bytes()),
+        ),
+        lambda plugin, sections: (
+            evaluated(plugin, sections[name], checks, inventories)
+            if (name := str(plugin.name)) in sections
+            else None
+        ),
+    )
+
+    run.status.update("read SNMP walks ..")
+    run.apply(
+        "SNMP section",
+        snmp_plugins,
+        run.loaded(
+            input_files(run.cli_args.snmp_walks, ignored),
+            lambda path: walk_backend(path, run.tmp_dir),
+        ),
+        lambda plugin, backend: (
+            {
+                "string_table": (string_table := snmp_string_table(plugin, backend)),
+                **evaluated(plugin, string_table, checks, inventories),
+            }
+            if snmp_detected(plugin, backend)
+            else None
+        ),
+    )
+
+
+@contextmanager
+def profiled(path: Path) -> Iterator[None]:
+    """Profiles the block, dumps the stats to @path"""
+    with cProfile.Profile() as profiler:
+        yield
+    pstats.Stats(profiler).sort_stats("cumtime").dump_stats(path)
+    console.print(f"uvx snakeviz {path}")
 
 
 def log() -> logging.Logger:
@@ -520,44 +576,36 @@ def log() -> logging.Logger:
     return logging.getLogger("trickkiste.cmk-check-plugins")
 
 
-console = Console()
-
-
 def main(args: None | Sequence[str] = None) -> int:
-    """See main docstring"""
+    """See module docstring"""
     traceback.install()
-    cli_args = parse_arguments(args or sys.argv[1:])
-    # logging.basicConfig(level=logging.DEBUG)
-    # setup_logging(log(), level=cli_args.log_level, show_name=20, show_funcname=30)
-    # logging.getLogger("vcr.matchers").setLevel(logging.WARNING)
-
-    with ExitStack() as context:
-        results = defaultdict(dict)
-        try:
-            status = context.enter_context(console.status("doing"))
-            context.enter_context(suppress(KeyboardInterrupt))
-            tmp_dir = Path(
-                context.enter_context(tempfile.TemporaryDirectory(prefix="cwz-reencoded-"))
+    cli_args = parse_arguments(sys.argv[1:] if args is None else args)
+    setup_logging(log(), level=cli_args.log_level, file_path=cli_args.log_file)
+    policy = ErrorPolicy(
+        raise_types=None if cli_args.raise_error is None else comma_set(cli_args.raise_error),
+        ignore_types=comma_set(cli_args.ignore_error),
+    )
+    results: dict[str, object] = {}
+    try:
+        with ExitStack() as stack:
+            run = Run(
+                cli_args=cli_args,
+                policy=policy,
+                status=stack.enter_context(console.status("start ..")),
+                tmp_dir=Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="cwz-"))),
+                results=results,
             )
-            rich_print(
-                f"Use temporary directory for re-encoded SNMP walks/agent outputs: {tmp_dir}"
-            )
-            profiler = cProfile.Profile()
-            profiler.enable()
-            try:
-                check(cli_args, status, results, tmp_dir)
-            finally:
-                profiler.disable()
-                pstats.Stats(profiler).sort_stats("cumtime").dump_stats("profile_stats.prof")
-                console.print("uvx snakeviz profile_stats.prof")
-
-        finally:
-            results_path = "results.json"
-            status.update(f"store {results_path}..")
-            with Path("results.json").open("w") as results_file:
-                json.dump(results, results_file, sort_keys=True, indent=4)
-
-    return 0
+            if cli_args.profile:
+                stack.enter_context(profiled(cli_args.profile))
+            check(run)
+    except KeyboardInterrupt:
+        console.print("[yellow]interrupted[/]")
+    finally:
+        RESULTS_FILE.write_text(json.dumps(results, sort_keys=True, indent=4))
+        console.print(f"results written to {RESULTS_FILE}")
+        if cli_args.error_file:
+            cli_args.error_file.write_text("".join(f"{path}\n" for path in sorted(policy.failed)))
+    return 1 if policy.failed else 0
 
 
 if __name__ == "__main__":

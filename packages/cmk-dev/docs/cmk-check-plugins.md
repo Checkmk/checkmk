@@ -1,50 +1,63 @@
 # cmk-check-plugins
 
-**Proof of concept.** Runs Checkmk check plugins against recorded SNMP walks and agent outputs
-and dumps what the sections parse, discover and check. Half the flags don't do what they say.
+Runs the agent-based plugins of a Checkmk checkout against stored SNMP walks
+and agent outputs: parse, discover, check, inventorize. Dumps everything to
+`results.json`, so two checkouts (or two commits) can be diffed.
 
 ## What you need
 
-The Python environment of a `check_mk` checkout. The tool imports `cmk.base`, `cmk.checkengine`
-and friends at import time. Outside of that even `--help` dies with `No module named 'cmk'`.
+The Python environment of a `check_mk` checkout: 2.4.0, 2.5.0 or master.
+The tool imports `cmk.base`, `cmk.checkengine` and friends at start. Outside
+of a checkout even `--help` dies with `No module named 'cmk'`.
 
 ## Usage
 
-    cmk-check-plugins --snmp-walks WALK [...] --agent-outputs OUT [...] [options]
+    cmk-check-plugins --snmp-walks ~/zeug_cmk/walks \
+                      --agent-outputs ~/zeug_cmk/agent_output [options]
 
-- `--snmp-walks PATH [...]` - walk files.
-- `--agent-outputs PATH [...]` - agent output files.
-- `--filter-sections a,b` - substring match on SNMP section, agent section and inventory plugin
-  names. Case-insensitive. Does not filter check plugins.
-- `--ignore-walks name,name` - skip files with these names (walks and agent outputs alike).
-- `-a` / `--show-all` - also list the walks a SNMP section did not detect.
-- `--raise-error [type,...]`, `--ignore-error type,...`, `--error-file [PATH]` - error handling,
-  mostly dead, see Gotchas. `--error-file` without a value means `errors.txt`.
-- `--suppress-duration` - no-op.
+| Option                     | Meaning                                                 |
+|----------------------------|---------------------------------------------------------|
+| `--snmp-walks PATH ...`    | walk files or directories (one level)                   |
+| `--agent-outputs PATH ...` | agent output files or directories (one level)           |
+| `--filter-sections a,b`    | only section plugins whose name contains `a` or `b`     |
+| `--ignore-walks a,b`       | skip files with these names (walks and agent outputs)   |
+| `-a`, `--show-all`         | also list files a section plugin did not apply to       |
+| `--suppress-duration`      | no timings in the output                                |
+| `--raise-error [a,b]`      | abort on errors of these types, on all without a value  |
+| `--ignore-error a,b`       | do not report errors of these types                     |
+| `--error-file [PATH]`      | write the paths of failed files (`errors.txt`)          |
+| `--profile [PATH]`         | write a cProfile dump (`profile_stats.prof`)            |
+| `--log-level`, `--log-file`| logging                                                 |
 
-Files are re-encoded to UTF-8 (utf-8, latin-1, cp437) into a temp dir first. Paths containing
-`LIESMICH` are skipped. A built-in list of 14 broken walks is always skipped.
+Error types are exception class names, case-insensitive (`valueerror`).
+Files named `LIESMICH` and a built-in list of broken walks are skipped.
+
+## What it does
+
+- A section plugin applies to an agent output containing its section, or
+  to a walk its SNMP detection matches.
+- Agent outputs are read like Checkmk does: options in any order, `sep(N)`,
+  `nostrip`, piggybacked hosts skipped, repeated sections concatenated,
+  UTF-8 with latin-1 as fallback.
+- For every parsed section: every check plugin and inventory plugin
+  subscribing to it runs (also plugins with several sections), with default
+  parameters.
+- Each check runs twice with its own value store, the clock 60 s apart, so
+  counters stored in the value store yield a rate.
+- `time.time()` is fixed (`MOCKED_TIME`), so two runs compare.
+- An exception for one (plugin, file) pair is reported, counted, stored in
+  `results.json` and the run goes on (unless `--raise-error`).
+- Exit code 1 if any error was reported.
 
 ## Output
 
-Into the current directory:
-
-- `results.json` - per walk: string table, parsed section, discovery, check results. Per agent
-  output: check results only.
-- `profile_stats.prof` - cProfile dump. `uvx snakeviz profile_stats.prof` to look at it.
-- `errors.txt` (or `--error-file PATH`) - walk paths that failed, only if the flag is given.
-
-Timings per plugin are always printed.
+- `results.json` in the current directory, keyed `<section>:<file>`:
+  `section`, per check plugin `discovery` and `results` per item,
+  `inventory`, for walks the `string_table`, or `error`.
 
 ## Gotchas
 
-- In the SNMP loop every exception except `UnicodeDecodeError` is re-raised at once. The
-  `--raise-error`/`--ignore-error`/`--error-file` logic never sees them.
-- In the agent-output loop all exceptions are caught and printed. The flags are not consulted.
-- Discovery results for agent outputs are not stored. Agent sections without a check plugin are
-  skipped.
-- Inventory plugins run for detected SNMP sections and print `XX inv ...`. Debug output.
-- `time.time` is patched to a fixed value and all plugins share one value store. Rate
-  computations retry up to 10 times on `GetRateError`.
-- Exits 1 if loading the plugins reports errors.
-- Not implemented: directories as input, performance measurements.
+- Checks computing rates from timestamps inside the agent data (e.g.
+  `kernel_util`) still answer `IgnoreResults`: there is only one sample.
+- Superseding sections are not resolved; every section plugin runs.
+- No rule configuration: only default discovery and check parameters.

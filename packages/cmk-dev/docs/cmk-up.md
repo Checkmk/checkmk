@@ -171,11 +171,11 @@ playbook, as above.
 4. Create sites (`omd create --no-autostart`), configure them as cmk-dev-site
    does (LIVESTATUS_TCP, MCP, tracing, `omd_config:`), start them, set the
    admin's language to `en`, connect remotes.
-5. Per site: `--purge`, roles, contact groups, host groups, users, user profiles, hosts,
-   host relations, agent-data rules, rules,
+5. Per site: `--purge`, roles, contact groups, host groups, host tag groups,
+   users, user profiles, hosts, host relations, agent-data rules, rules,
    global settings, staged files, activate, agent hosts (install and register
-   the agent, `cmk -n; cmk -vI; cmk -O`), discovery, activate, shadow states,
-   BI, activate, verify, actions.
+   the agent), discovery, activate, shadow states, BI, activate, verify,
+   actions.
 6. The outcome box (URL and credentials), then the final pause.
 7. Revert, unless `--keep`.
 8. What is left on this machine: the entries of `/omd/versions` and `/omd/sites`.
@@ -221,6 +221,7 @@ sites:
 #   folder: /cmk-up
 #   transport: inline                        # inline|dump|custom_check
 #   verify_timeout: 180
+#   agent_discovery: rest                    # rest|cmk-dev-site (cmk -vI, all hosts)
 #   seed: 0                                  # what the generators are seeded with
 #   checkout: ~/git/check_mk               # deploy from here, not the current directory
 #   user_profile:                            # every human user, existing ones too
@@ -237,6 +238,7 @@ sites:
 #     global_settings: {debug_log: true}     # written into the site, needs sudo
 #     contact_groups: {cg_ops: Operations}
 #     host_groups: {hg_web: Web servers}      # members come from a host_groups rule
+#     host_tag_groups: {env: {title: Environment, tags: {prod: Production, test: Test}}}
 #     roles:
 #       viewer: {base: user, alias: Read-only, permissions: {bi.see_all: "yes"}}
 #     users:
@@ -442,8 +444,18 @@ Every `defaults:` key is also a site key. Built-in values: `user: cmkadmin`,
 `secret: cmk`, `url: http://localhost/{site}/check_mk/api/1.0`,
 `on_conflict: skip`, `folder: /cmk-up`, `transport: inline`,
 `verify_timeout: 180`, `seed: 0`, `checkout:` unset (the current directory),
-`user_profile: {interface_options: {show_mode: default_show_more}}`. `verify_timeout` bounds site start,
-activation, discovery and the BI state poll.
+`user_profile: {interface_options: {show_mode: default_show_more}}`,
+`agent_discovery: rest`. `verify_timeout` bounds site start, activation,
+discovery and the BI state poll.
+
+`agent_discovery` says who discovers a host with `register_agent: true`:
+`rest` (default) discovers it over REST like every other host;
+`cmk-dev-site` runs cmk-dev-site's `cmk -n <site>; cmk -vI; cmk -O` instead,
+which discovers every host of the site and takes about 25 s more.
+
+`host_tag_groups: {id: {title, topic, tags: {tag_id: title}}}` creates tag
+groups (topic `Custom` unless given) before the hosts, so hosts can set
+`tag_<id>`. The revert deletes the ones it created.
 
 ### Hosts
 
@@ -760,6 +772,13 @@ version mismatch, `--rm` survivors); 3 apply failed or a conflict under
 apache); `verify_timeout` (180 s) for site start, activation, discovery and
 the BI poll; sudo refreshed every 240 s.
 
+**Verify waits.** It first forces a check of every declared host's services
+(`SCHEDULE_FORCED_HOST_SVC_CHECKS` through `lq`, needs sudo), then waits up to
+`verify_timeout` for results newer than the phase's last activation. A
+service the core does not have at all is given 20 s, host relations 30 s. A
+node's service that a `clustered_services` rule moved is looked up on its
+cluster.
+
 ## Revert, keep, and what is never restored
 
 The revert runs on normal exit, on error and on Ctrl-C, unless `--keep` (or
@@ -767,7 +786,7 @@ Ctrl-K in the UI). Order:
 
 1. Objects created on sites that already existed are deleted: BI
    aggregations, BI rules, BI packs, hosts, folders, users, roles, contact
-   groups; then one activation per site.
+   groups, host groups, host tag groups; then one activation per site.
 2. Site connections the run created are logged out and deleted.
 3. Files created on existing sites (the shadow `.mk`) are removed, `cmk -O`.
 4. Created sites: `omd -f rm --kill --apache-reload`.

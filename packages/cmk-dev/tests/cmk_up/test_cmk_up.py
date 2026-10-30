@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from textual.app import App
@@ -23,6 +23,9 @@ from textual.binding import Binding
 from textual.widgets import Button, Label, TabbedContent, TabPane
 
 from cwz import cmk_up
+
+if TYPE_CHECKING:
+    import requests
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "doc" / "example-playbooks"
 
@@ -1745,3 +1748,181 @@ def test_bi_recipes_fill_in_the_node_the_playbook_declares() -> None:
         cmk_up.GUI_RECIPES["bi_aggregation"](
             cast("cmk_up.DemoTab", _RecordingTab()), "a", {"node": {"action": {"type": "x"}}}
         )
+
+
+def _spec(tmp_path: Path, text: str) -> cmk_up.SiteSpec:
+    (tmp_path / "p.yaml").write_text(text)
+    (spec,) = cmk_up.load_playbook(tmp_path / "p.yaml", {}).phases[0].specs
+    return spec
+
+
+Core = dict[tuple[str, str], dict[str, object]]
+
+
+def _verifier(spec: cmk_up.SiteSpec, answers: list[Core]) -> cmk_up.SiteRunner:
+    """A runner whose core answers `answers`, one per poll, the last one for good."""
+    runner = object.__new__(cmk_up.SiteRunner)
+    runner.spec, runner.rows, runner.activated_at = spec, [], 100
+    runner.log = cmk_up.Log(verbose=False)
+    runner.opts = argparse.Namespace(dry_run=True)
+    runner.phase = cast("cmk_up.Phase", SimpleNamespace(name="main"))
+    runner.setup, runner.edition = None, "pro"
+    runner.demo = cast("cmk_up.Demo", SimpleNamespace(show=lambda *_a, **_k: None))
+    polls = iter(answers)
+    setattr(runner, "services_of", lambda _names: next(polls, answers[-1]))  # noqa: B010
+    return runner
+
+
+def _seen(last_check: int = 200) -> dict[str, object]:
+    return {"state": 0, "output": "", "checked": True, "last_check": last_check}
+
+
+def test_a_clustered_service_is_found_on_its_cluster(monkeypatch: pytest.MonkeyPatch) -> None:
+    """clustered_services moved DB from the nodes to the cluster: no "not discovered"."""
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    spec = cmk_up.load_playbook(EXAMPLES / "14-clusters.yaml", {}).phases[0].specs[0]
+    load = {**_seen(), "output": "stays on the node"}
+    core = {(h, "Load"): load for h in ("db-a", "db-b")} | {("db", "DB"): _seen()}
+    assert _verifier(spec, [core]).verify_services(60) == []
+
+
+def test_verify_does_not_wait_out_the_timeout_for_a_missing_service(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The grace, not verify_timeout: a service the core lacks is not coming."""
+    monkeypatch.setattr(cmk_up, "VERIFY_MISSING_GRACE", 0)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    spec = _spec(tmp_path, "sites: {v300: {hosts: {h1: {services: [{name: A, state: OK}]}}}}")
+    started = time.monotonic()
+    assert _verifier(spec, [{}]).verify_services(3600) == ["service h1/A: not discovered"]
+    assert time.monotonic() - started < 5  # noqa: PLR2004
+
+
+def test_a_result_from_before_the_activation_does_not_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A later phase changed the state: the old, checked result is waited past."""
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    spec = _spec(tmp_path, "sites: {v300: {hosts: {h1: {services: [{name: A, state: CRIT}]}}}}")
+    old, new = {**_seen(50), "state": 0}, {**_seen(150), "state": 2}
+    assert _verifier(spec, [{("h1", "A"): old}, {("h1", "A"): new}]).verify_services(60) == []
+    assert _verifier(spec, [{("h1", "A"): old}]).verify_services(0) == [
+        "service h1/A: not checked again within 0s since the last activation"
+    ]
+
+
+def test_forced_checks_go_to_the_core_that_monitors_the_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A remote's host is rescheduled through the remote's own lq."""
+    spec = _spec(
+        tmp_path,
+        "sites: {v300: {remotes: [v300_r1], hosts: {"
+        "h1: {services: [{name: A, state: OK}]},"
+        "h2: {attributes: {site: v300_r1}, services: [{name: A, state: OK}]}}}}",
+    )
+    runner = _verifier(spec, [{}])
+    runner.opts = argparse.Namespace(dry_run=False)
+    monkeypatch.setattr(cmk_up.SETTINGS, "privileged", True)
+    fed: dict[str, str] = {}
+
+    def run(self: cmk_up.SudoWriter, _command: str, feed: str = "", **_kw: str) -> str:
+        fed[self.site] = feed
+        return ""
+
+    monkeypatch.setattr(cmk_up.SudoWriter, "run", run)
+    runner.force_checks(["h1", "h2"])
+    assert sorted(fed) == ["v300", "v300_r1"]
+    assert "SCHEDULE_FORCED_HOST_SVC_CHECKS;h2;" in fed["v300_r1"]
+    assert "h1" not in fed["v300_r1"]
+
+
+def test_relations_are_read_again_until_the_core_has_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Right after an activation the core may still hold the old config."""
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    spec = _spec(
+        tmp_path,
+        "sites: {v300: {hosts: {os: {}, ilo: {relations: [{host: os, direction: parent}]}}}}",
+    )
+    stored = {
+        "ilo": [{"kind": "management", "direction": "parent", "host": "os"}],
+        "os": [{"kind": "management", "direction": "child", "host": "ilo"}],
+    }
+    answers = iter([{}, stored])
+    runner = _verifier(spec, [{}])
+    setattr(runner, "_relations_held", lambda _hosts: next(answers))  # noqa: B010
+    assert runner.verify_relations() == []
+
+
+def test_a_cloud_site_without_tracing_is_a_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    """cmk-dev-site only warns about it; cmk-up's "Failed to" rule must not raise."""
+    log = cmk_up.Log(verbose=False)
+    line = "tracing not configured: Failed to read the TRACE_RECEIVE_PORT for the central site"
+    monkeypatch.setattr(log, "run", lambda *_a, **_k: line)
+    warned: list[str] = []
+    monkeypatch.setattr(log, "warning", warned.append)
+    assert cmk_up.dev_site_child("configure", [], log, "configuring", dry_run=False) == line
+    assert warned == [f"configuring: {line}"]
+
+
+@pytest.mark.parametrize(("mode", "discovered"), [("rest", ["h1"]), ("cmk-dev-site", [])])
+def test_agent_hosts_are_discovered_over_rest_unless_told(
+    tmp_path: Path, mode: str, discovered: list[str]
+) -> None:
+    """agent_discovery decides who discovers a register_agent host."""
+    spec = _spec(
+        tmp_path,
+        f"defaults: {{agent_discovery: {mode}}}\nsites: {{v300: {{hosts: {{h1: {{register_agent: true}}}}}}}}",
+    )
+    assert [host.name for host in spec.discovered] == discovered
+
+
+def test_a_wrong_agent_discovery_is_refused(tmp_path: Path) -> None:
+    """Only the two values."""
+    with pytest.raises(cmk_up.PlaybookError, match="agent_discovery must be one of"):
+        _spec(tmp_path, "defaults: {agent_discovery: cmk}\nsites: {v300: {}}")
+
+
+def test_host_tag_groups_are_created_and_reverted_after_the_hosts(tmp_path: Path) -> None:
+    """One POST per group; the revert removes it once no host uses it."""
+    spec = _spec(
+        tmp_path,
+        "sites: {v300: {host_tag_groups: {env: {title: Environment, tags: {prod: Prod}}}}}",
+    )
+    runner = _verifier(spec, [{}])
+    runner.demo = cast("cmk_up.Demo", SimpleNamespace(gui=lambda *_a: "", show=lambda *_a: None))
+    calls: list[tuple[str, str, object]] = []
+
+    def request(method: str, path: str, **options: object) -> SimpleNamespace:
+        calls.append((method, path, options.get("payload")))
+        return SimpleNamespace(status_code=404 if method == "GET" else 200)
+
+    runner.api = cast("cmk_up.Api", SimpleNamespace(request=request, expect=lambda r, *_a: r))
+    runner.apply_host_tag_groups()
+    assert calls[-1] == (
+        "POST",
+        "/domain-types/host_tag_group/collections/all",
+        {
+            "id": "env",
+            "title": "Environment",
+            "topic": "Custom",
+            "tags": [{"id": "prod", "title": "Prod"}],
+        },
+    )
+    order = cmk_up.Setup._UNDO_ORDER  # noqa: SLF001
+    assert order.index("host tag group") > order.index("host")
+    with pytest.raises(cmk_up.PlaybookError, match="needs tags"):
+        _spec(tmp_path, "sites: {v300: {host_tag_groups: {env: {title: E}}}}")
+
+
+def test_a_rest_error_names_the_field_first() -> None:
+    """Checkmk's detail lists every entry; the per-field message is the one worth reading."""
+    body = {
+        "title": "Bad Request",
+        "detail": "These fields have problems: " + "x, " * 200,
+        "fields": {"tag_environment": ["unknown tag group"]},
+    }
+    resp = SimpleNamespace(json=lambda: body)
+    assert "unknown tag group" in cmk_up._body(cast("requests.Response", resp))  # noqa: SLF001

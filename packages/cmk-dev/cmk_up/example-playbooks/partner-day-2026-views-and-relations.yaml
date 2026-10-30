@@ -21,13 +21,8 @@
 # nodes of a chassis share the CMDB label cmdb/chassis (the serial number); cmdb/kind says
 # board or server. The host tag tag_environment says where a chassis runs: B is prod, A test,
 # C dev; every host sets it next to tag_criticality, so the two never contradict (an unset
-# group falls back to its first tag). cmk-up cannot create tag groups, so create it on the
-# site first (once):
-#   curl -u cmkadmin:cmk -H 'Content-Type: application/json' -X POST \
-#     http://localhost/v300/check_mk/api/1.0/domain-types/host_tag_group/collections/all \
-#     -d '{"id": "environment", "title": "Environment", "topic": "Custom", "tags": [
-#          {"id": "prod", "title": "Production"}, {"id": "test", "title": "Test"},
-#          {"id": "dev", "title": "Development"}]}'
+# group falls back to its first tag). host_tag_groups below creates the group.
+#
 # Setup > Hosts > Related > Relation detection
 # (wato.py?mode=host_relation_detection): tick "Host labels and custom host attributes"
 # (only host names are ticked at first, and the names pair nothing here), take the
@@ -69,6 +64,11 @@ defaults:
 sites:
 
   v300:
+
+    host_tag_groups:
+      environment:
+        title: Environment
+        tags: {prod: Production, test: Test, dev: Development}
 
     host_groups:
       managed-by-chassis-a-cmc: Managed by chassis-a-cmc

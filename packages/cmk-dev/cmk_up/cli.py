@@ -112,6 +112,7 @@ EXIT_APPLY = 3
 EXIT_VERIFY = 4
 
 CONFLICT_MODES = ("fail", "overwrite", "skip")
+AGENT_DISCOVERY = ("rest", "cmk-dev-site")
 TRANSPORTS = ("inline", "dump", "custom_check")
 ACTIONS = ("bi_state",)
 # when cmk-dev-site's OIDC mock (cmk-dev-site-mock-auth) runs along: a cloud site logs in
@@ -155,6 +156,9 @@ DEFAULTS: dict[str, Any] = {
     "transport": "inline",
     "verify_timeout": 180,
     "seed": 0,
+    # a registered agent's host: discovered over REST like any other, or by cmk-dev-site's
+    # `cmk -n <site>; cmk -vI; cmk -O` (every host of the site, ~25 s)
+    "agent_discovery": "rest",
     "checkout": None,  # the Checkmk checkout to deploy from; None: the current directory
     # profile settings for every human user of a site; "show more" unfolds every menu
     "user_profile": {"interface_options": {"show_mode": "default_show_more"}},
@@ -317,11 +321,16 @@ BULK_THRESHOLD: Final = 10
 BULK_CHUNK: Final = 500
 INLINE_WARN_THRESHOLD: Final = 50
 VERIFY_SAMPLE: Final = 5
+# how long verify waits for a service the core does not have at all
+VERIFY_MISSING_GRACE: Final = 20
+# how long verify waits for host relations to reach the core
+VERIFY_RELATIONS_WAIT: Final = 30
 
 SITE_KEYS = set(DEFAULTS) | {
     "roles",
     "contact_groups",
     "host_groups",
+    "host_tag_groups",
     "users",
     "hosts",
     "bi_config",
@@ -2330,6 +2339,7 @@ class SiteSpec:
     roles: dict[str, Any] = field(default_factory=dict)
     contact_groups: dict[str, Any] = field(default_factory=dict)
     host_groups: dict[str, Any] = field(default_factory=dict)
+    host_tag_groups: dict[str, Any] = field(default_factory=dict)  # id: _tag_group_body's input
     users: dict[str, Any] = field(default_factory=dict)
     hosts: list[Host] = field(default_factory=list)
     bi_config: dict[str, Any] = field(default_factory=dict)
@@ -2337,6 +2347,7 @@ class SiteSpec:
     global_settings: dict[str, Any] = field(default_factory=dict)
     checkout: Path | None = None  # deploy from here instead of the current directory
     user_profile: dict[str, Any] = field(default_factory=dict)  # for every human user
+    agent_discovery: str = "rest"  # AGENT_DISCOVERY
 
     @property
     def needs_sudo(self) -> bool:
@@ -2355,6 +2366,21 @@ class SiteSpec:
     @property
     def clusters(self) -> list[Host]:
         return [h for h in self.hosts if h.nodes]
+
+    @property
+    def discovered(self) -> list[Host]:
+        """The hosts REST service discovery runs on (custom_checks come with the activation)."""
+        return [
+            h
+            for h in self.real_hosts
+            if not h.is_custom
+            and (
+                h.agent_services
+                or h.agent_dump
+                or h.snmp_walk
+                or (h.register_agent and self.agent_discovery == "rest")
+            )
+        ]
 
     @property
     def shadow_hosts(self) -> list[Host]:
@@ -3578,6 +3604,11 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                 f"site '{site_name}': on_conflict must be one of {', '.join(CONFLICT_MODES)}"
             )
 
+        if merged["agent_discovery"] not in AGENT_DISCOVERY:
+            raise PlaybookError(
+                f"site '{site_name}': agent_discovery must be one of {', '.join(AGENT_DISCOVERY)}"
+            )
+
         ctx = EvalContext(seed=merged["seed"], site=site_name, imports=layers.imports)
         hosts = [
             _parse_host(host_name, host_raw, merged, base, ctx)
@@ -3610,6 +3641,7 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                     merged["verify_timeout"], f"site '{site_name}': verify_timeout"
                 ),
                 seed=merged["seed"],
+                agent_discovery=str(merged["agent_discovery"]),
                 version=None if site_raw.get("version") is None else str(site_raw["version"]),
                 omd_config={
                     # YAML reads a bare on/off as a bool; omd wants the words back
@@ -3640,6 +3672,15 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                     "named",
                     "host_groups",
                     ctx,
+                ),
+                host_tag_groups=_tag_groups(
+                    _container(
+                        site_raw.get("host_tag_groups"),
+                        f"{where} site '{site_name}' host_tag_groups",
+                        "named",
+                        "host_tag_groups",
+                        ctx,
+                    )
                 ),
                 users=_container(
                     site_raw.get("users"),
@@ -3682,6 +3723,32 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                 )
             owners[remote] = spec.name
     return specs
+
+
+def _tag_groups(raw: dict[str, Any]) -> dict[str, Any]:
+    """`host_tag_groups:`, checked: each one turns into a REST body."""
+    for ident, entry in raw.items():
+        _tag_group_body(str(ident), entry)
+    return raw
+
+
+def _tag_group_body(ident: str, raw: object) -> dict[str, Any]:
+    """A `host_tag_groups:` entry, `{title, topic, tags: {id: title}}`, as REST creates it.
+
+    >>> _tag_group_body("env", {"title": "Environment", "tags": {"prod": "Production"}})
+    {'id': 'env', 'title': 'Environment', 'topic': 'Custom', 'tags': [{'id': 'prod', 'title': 'Production'}]}
+    """
+    what = f"host tag group '{ident}'"
+    entry = _as_dict(raw, what)
+    _reject_unknown(entry, {"title", "topic", "tags"}, what)
+    if not (tags := _as_dict(entry.get("tags"), f"{what} tags")):
+        raise PlaybookError(f"{what}: needs tags, as {{tag_id: title}}")
+    return {
+        "id": ident,
+        "title": str(entry.get("title", ident)),
+        "topic": str(entry.get("topic", "Custom")),
+        "tags": [{"id": str(tag), "title": str(title)} for tag, title in tags.items()],
+    }
 
 
 def _checkout(raw: object, base: Path, site_name: str) -> Path | None:
@@ -4402,9 +4469,13 @@ _TITLE = re.compile(r"<title>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 
 
 def _body(resp: requests.Response) -> str:
-    """The error worth reading. An error page is a page, not a payload."""
+    """The error worth reading. An error page is a page, not a payload. Checkmk's per-field
+    messages go first: its `detail` only lists the fields, at length."""
     try:
-        return json.dumps(resp.json(), indent=None)[:400]
+        body = resp.json()
+        if isinstance(body, dict) and "fields" in body:
+            body = {"fields": body["fields"], **body}
+        return json.dumps(body, indent=None)[:400]
     except ValueError:  # not JSON: requests raises a ValueError subclass
         text = str(getattr(resp, "text", ""))
         if "<html" in text[:200].lower() or "<!doctype" in text[:200].lower():
@@ -4437,6 +4508,7 @@ RELATION_DOMAIN_BEFORE_RENAME: Final = "host_relation_discovery"
 ROLE = ObjectType("role", "user_role")
 CONTACT_GROUP = ObjectType("contact group", "contact_group_config")
 HOST_GROUP = ObjectType("host group", "host_group_config")
+HOST_TAG_GROUP = ObjectType("host tag group", "host_tag_group")
 USER = ObjectType("user", "user_config")
 HOST = ObjectType("host", "host_config")
 CLUSTER = ObjectType("cluster", "host_config", "clusters")
@@ -4799,6 +4871,7 @@ def _remote_steps(
             roles={},
             contact_groups={},
             host_groups={},
+            host_tag_groups={},
             users={},
             bi_config={},
             rules=[],
@@ -5460,6 +5533,7 @@ class Setup:
         "role",
         "contact group",
         "host group",
+        "host tag group",  # after the hosts that use it
     )
     _UNDO_PATHS: ClassVar[dict[str, str]] = {
         "bi_aggregation": "/objects/bi_aggregation/{}",
@@ -5472,6 +5546,7 @@ class Setup:
         "role": "/objects/user_role/{}",
         "contact group": "/objects/contact_group_config/{}",
         "host group": "/objects/host_group_config/{}",
+        "host tag group": "/objects/host_tag_group/{}?repair=true",
     }
 
     def undo(self) -> None:
@@ -5781,6 +5856,8 @@ site.discover_services()
 # any non-zero exit a failure. 1 WARN and 2 CRIT are the host's state; 3 UNKNOWN
 # (checking itself failed) stays a failure. The discover child prints the code.
 DEVSITE_STATE_EXIT: Final = "Failed to trigger the site checking cycle"
+# what cmk-dev-site itself only warns about: a cloud site has no TRACE_RECEIVE_PORT
+DEVSITE_WARNINGS: Final = ("tracing not configured",)
 DEVSITE_EXIT_CODE: Final = re.compile(r"^cmk-up: exit (\d+): .*\bcmk -n\b", re.MULTILINE)
 
 DEVSITE_STEPS = {
@@ -5801,7 +5878,10 @@ def dev_site_child(step: str, args: list[str], log: Log, what: str, *, dry_run: 
         return ""
     out = log.run([sys.executable, "-u", "-c", snippet, *args], "cmk-dev-site", what)
     # cmk-dev-site reports some failures as a line and still exits 0
-    reported = [line.strip() for line in out.splitlines() if "Failed to" in line]
+    lines = [line.strip() for line in out.splitlines() if "Failed to" in line]
+    for line in [line for line in lines if line.startswith(DEVSITE_WARNINGS)]:
+        log.warning(f"{what}: {line}")
+    reported = [line for line in lines if not line.startswith(DEVSITE_WARNINGS)]
     codes = [int(code) for code in DEVSITE_EXIT_CODE.findall(out)]
     state_only = bool(codes) and all(code in (1, 2) for code in codes)
     for line in [line for line in reported if DEVSITE_STATE_EXIT in line and state_only]:
@@ -6000,6 +6080,7 @@ class SiteRunner:
         self._marker_cache: dict[str, dict[str, list[str]]] = {}
         self._rule_cache: dict[str, list[dict[str, Any]]] = {}
         self._relation_domain = RELATION_DOMAIN
+        self.activated_at = 0  # when this phase's changes last reached the core
 
     # -- bookkeeping --------------------------------------------------------
 
@@ -6120,6 +6201,12 @@ class SiteRunner:
                     headers={"If-Match": "*"},
                 )
                 self.api.expect(resp, f"set permissions on role '{role_id}'", 200)
+
+    def apply_host_tag_groups(self) -> None:
+        for ident, raw in self.spec.host_tag_groups.items():
+            body = _tag_group_body(ident, raw)
+            update = {key: value for key, value in body.items() if key != "id"}
+            self.ensure(HOST_TAG_GROUP, ident, body, {**update, "repair": True})
 
     def apply_contact_groups(self) -> None:
         self._apply_groups(CONTACT_GROUP, self.spec.contact_groups)
@@ -6948,6 +7035,8 @@ class SiteRunner:
             (self.log.good if by_hand else self.log.debug)(
                 "changes activated in the GUI" if by_hand else "no pending changes"
             )
+            if by_hand:
+                self.activated_at = int(time.time())
             return by_hand
         if not self.opts.foreign_changes and resp.status_code in (401, 403, 409):
             raise SiteError(
@@ -6960,6 +7049,7 @@ class SiteRunner:
         else:
             self.api.expect(resp, "activate changes", 200, 204)
         self.log.good("changes activated")
+        self.activated_at = int(time.time())
         return True
 
     def _pending(self) -> bool:
@@ -7059,12 +7149,7 @@ class SiteRunner:
             time.sleep(2)
 
     def discover_all(self, timeout: int) -> None:
-        targets = [
-            host
-            for host in self.spec.real_hosts
-            # custom_checks materialise on activation, not on discovery
-            if not host.is_custom and (host.agent_services or host.agent_dump or host.snmp_walk)
-        ]
+        targets = self.spec.discovered
         if len(targets) < BULK_THRESHOLD:
             for host in targets:
                 self.discover(host, timeout)
@@ -7255,11 +7340,35 @@ class SiteRunner:
     # on_conflict, transport, timeouts - have nothing to check.
 
     def verify_relations(self) -> list[str]:
-        """What the core got: the RELATIONS custom variable of both ends of every claim."""
+        """What the core got: the RELATIONS custom variable of both ends of every claim.
+
+        Polled: right after an activation the core may still answer with the old config.
+        """
         claims = relation_claims(self.spec.hosts)
         if not claims:
             return []
         hosts = sorted({host for claim in claims for host in (claim.board, claim.os)})
+        deadline = time.time() + VERIFY_RELATIONS_WAIT
+        while True:
+            held = self._relations_held(hosts)
+            wrong = [c for c in claims if _relation_held(held, c) != (c.expect == "stored")]
+            if not wrong or time.time() > deadline:
+                break
+            self.step(f"waiting for {len(wrong)} relation(s) to reach the core")
+            time.sleep(5)
+        failures: list[str] = []
+        for claim in wrong:
+            note = (
+                "not in the core"
+                if claim.expect == "stored"
+                else ("stored, although a refusal was expected")
+            )
+            self._fail(f"relation {claim.ident}", note, failures)
+        self._tally("relations", len(claims), len(failures))
+        return failures
+
+    def _relations_held(self, hosts: list[str]) -> dict[str, list[dict[str, Any]]]:
+        """The RELATIONS custom variable of each of `hosts`, as the core has it."""
         resp = self.api.request(
             "POST",
             "/domain-types/host/collections/all",
@@ -7272,20 +7381,12 @@ class SiteRunner:
             },
         )
         self.api.expect(resp, "verify relations", 200)
-        held = {
+        return {
             entry["extensions"]["name"]: json.loads(
                 entry["extensions"].get("custom_variables", {}).get("RELATIONS") or "[]"
             )
             for entry in resp.json().get("value", [])
         }
-        failures: list[str] = []
-        for claim in claims:
-            stored = _relation_held(held, claim)
-            if stored != (claim.expect == "stored"):
-                note = "stored, although a refusal was expected" if stored else "not in the core"
-                self._fail(f"relation {claim.ident}", note, failures)
-        self._tally("relations", len(claims), len(failures))
-        return failures
 
     def _fail(self, what: str, note: str, failures: list[str]) -> None:
         failures.append(f"{what}: {note}")
@@ -7317,6 +7418,7 @@ class SiteRunner:
                             "state",
                             "plugin_output",
                             "has_been_checked",
+                            "last_check",
                             "check_command",
                             "check_type",
                             "cached_at",
@@ -7337,6 +7439,7 @@ class SiteRunner:
                     "output": ext.get("plugin_output") or "",
                     # livestatus answers 0/1, not a bool
                     "checked": bool(ext.get("has_been_checked")),
+                    "last_check": ext.get("last_check") or 0,
                     "command": ext.get("check_command") or "",
                     # 0 active, 1 passive, 2 shadow (CmcService.cc); cached_at 0 = not cached
                     "check_type": ext.get("check_type"),
@@ -7369,31 +7472,108 @@ class SiteRunner:
         wanted = {(host.name, svc.name): svc for host in self.spec.hosts for svc in host.services}
         if not wanted:
             return []
-        found = self._wait_until_checked(wanted, timeout)
-        shadow_names = {host.name for host in self.spec.shadow_hosts}
+        self.force_checks(
+            sorted({host for host, _ in wanted} | {c.name for c in self.spec.clusters})
+        )
+        located = self._wait_until_checked(wanted, timeout)
         failures: list[str] = []
         for (host_name, svc_name), svc in sorted(wanted.items()):
-            problems = self._service_problems(
-                svc, found.get((host_name, svc_name)), timeout, shadow=host_name in shadow_names
-            )
+            info, cluster = located[(host_name, svc_name)]
+            if cluster:  # a clustered_services rule moved it: its state is the cluster's
+                self.log.debug(f"service {host_name}/{svc_name}: on cluster {cluster}")
+                checked = info is not None and info["checked"]
+                late = f"never checked within {timeout}s (on cluster {cluster})"
+                problems = iter(() if checked else (late,))
+            else:
+                problems = self._service_problems(
+                    svc, info, timeout, shadow=self._shadow(host_name)
+                )
             if (problem := next(problems, None)) is not None:
                 self._fail(f"service {host_name}/{svc_name}", problem, failures)
         self._tally("services", len(wanted), len(failures))
         return failures
 
+    def _shadow(self, host_name: str) -> bool:
+        return host_name in {host.name for host in self.spec.shadow_hosts}
+
+    def force_checks(self, host_names: list[str]) -> None:
+        """Every service of these hosts checked now instead of at its next interval, through
+        the core of the site that monitors the host. Best effort: without sudo verify waits."""
+        if self.opts.dry_run or not SETTINGS.privileged:
+            return
+        now = int(time.time())
+        site_of = {
+            host.name: str(host.attributes.get("site") or self.spec.name)
+            for host in self.spec.hosts
+            if host.name in host_names and not host.shadow
+        }
+        for site in sorted(set(site_of.values())):
+            command = "COMMAND [{now}] SCHEDULE_FORCED_HOST_SVC_CHECKS;{host};{now}"
+            script = "".join(
+                f"printf '%s\\n' {shlex.quote(command.format(now=now, host=name))} | lq\n"
+                for name, at in site_of.items()
+                if at == site
+            )
+            try:
+                SudoWriter(site, self.log, dry_run=False).run(
+                    "bash -s", feed=script, what=f"forcing the checks of {len(site_of)} host(s)"
+                )
+            except CmkUpError as exc:
+                self.log.debug(f"forcing checks on '{site}': {exc}")
+
+    def _fresh(self, svc: Service, info: dict[str, Any], *, shadow: bool) -> bool:
+        """Checked since this phase's changes reached the core. Passive and shadow services
+        are never scheduled: for them any result counts."""
+        return info["checked"] and (
+            svc.passive or shadow or info.get("last_check", 0) >= self.activated_at
+        )
+
+    def _located(
+        self,
+        wanted: Mapping[tuple[str, str], Service],
+        found: dict[tuple[str, str], dict[str, Any]],
+    ) -> dict[tuple[str, str], tuple[dict[str, Any] | None, str]]:
+        """Each wanted service as the core has it and the cluster it is on ("": its own host);
+        a clustered_services rule moves a node's service to the clusters the node is in."""
+        return {
+            (host, svc): next(
+                (
+                    (found[(where, svc)], "" if where == host else where)
+                    for where in (host, *(c.name for c in self.spec.clusters if host in c.nodes))
+                    if (where, svc) in found
+                ),
+                (None, ""),
+            )
+            for host, svc in wanted
+        }
+
     def _wait_until_checked(
         self, wanted: Mapping[tuple[str, str], Service], timeout: int
-    ) -> dict[tuple[str, str], dict[str, Any]]:
-        """The services as the core reports them, polled until all were checked or time is up."""
-        host_names = sorted({host for host, _ in wanted})
-        deadline = time.time() + timeout
+    ) -> dict[tuple[str, str], tuple[dict[str, Any] | None, str]]:
+        """The services as the core reports them, polled until all were checked since the last
+        activation or time is up; one the core does not have at all is waited for briefly."""
+        host_names = sorted({host for host, _ in wanted} | {c.name for c in self.spec.clusters})
+        start = time.time()
         while True:
-            found = self.services_of(host_names)
-            pending = [key for key in wanted if not found.get(key, {}).get("checked")]
-            if not pending or time.time() > deadline:
-                return found
-            left = int(deadline - time.time())
-            self.step(f"waiting for {len(pending)} service(s) to be checked ({left}s left)")
+            located = self._located(wanted, self.services_of(host_names))
+            missing = [key for key, (info, _) in located.items() if info is None]
+            stale = [
+                key
+                for key, (info, cluster) in located.items()
+                if info is not None
+                and not (
+                    info["checked"]
+                    if cluster
+                    else self._fresh(wanted[key], info, shadow=self._shadow(key[0]))
+                )
+            ]
+            elapsed = time.time() - start
+            if elapsed > timeout or (not stale and (not missing or elapsed > VERIFY_MISSING_GRACE)):
+                return located
+            self.step(
+                f"waiting for {len(stale) + len(missing)} service(s) to be checked "
+                f"({int(timeout - elapsed)}s left)"
+            )
             time.sleep(5)
 
     def _service_problems(
@@ -7405,6 +7585,8 @@ class SiteRunner:
             return
         if not info["checked"]:
             yield f"never checked within {timeout}s"
+        elif not self._fresh(svc, info, shadow=shadow):
+            yield f"not checked again within {timeout}s since the last activation"
         if shadow and info.get("check_type") != CHECK_TYPE_SHADOW:
             yield f"check_type {info.get('check_type')}, expected 2 (shadow)"
         if svc.passive and info.get("check_type") != CHECK_TYPE_PASSIVE:
@@ -7507,6 +7689,24 @@ class SiteRunner:
 
     def verify_host_groups(self) -> list[str]:
         return self._verify_groups(HOST_GROUP, self.spec.host_groups)
+
+    def verify_host_tag_groups(self) -> list[str]:
+        if not self.spec.host_tag_groups:
+            return []
+        failures: list[str] = []
+        for ident, raw in self.spec.host_tag_groups.items():
+            what = f"host tag group {ident}"
+            resp = self.api.request("GET", HOST_TAG_GROUP.path(ident))
+            if resp.status_code != HTTPStatus.OK:
+                self._fail(what, "not on the site", failures)
+                continue
+            got = {tag.get("id") for tag in resp.json().get("extensions", {}).get("tags", [])}
+            if lacking := [
+                t["id"] for t in _tag_group_body(ident, raw)["tags"] if t["id"] not in got
+            ]:
+                self._fail(what, f"lacks the tag(s) {', '.join(lacking)}", failures)
+        self._tally("host tag groups", len(self.spec.host_tag_groups), len(failures))
+        return failures
 
     def _verify_groups(self, otype: ObjectType, groups: dict[str, Any]) -> list[str]:
         failures: list[str] = []
@@ -7700,6 +7900,7 @@ class SiteRunner:
             *self.verify_services(timeout),
             *self.verify_contact_groups(),
             *self.verify_host_groups(),
+            *self.verify_host_tag_groups(),
             *self.verify_roles(),
             *self.verify_users(),
             *self.verify_user_profiles(),
@@ -7740,6 +7941,7 @@ class SiteRunner:
             ("creating roles", len(spec.roles), self.apply_roles),
             ("creating contact groups", len(spec.contact_groups), self.apply_contact_groups),
             ("creating host groups", len(spec.host_groups), self.apply_host_groups),
+            ("creating host tag groups", len(spec.host_tag_groups), self.apply_host_tag_groups),
             ("creating users", len(spec.users), self.apply_users),
             ("setting user profiles", len(spec.user_profile), self.apply_user_profiles),
             ("creating hosts", len(spec.real_hosts) + len(spec.clusters), self.apply_hosts),
@@ -7791,7 +7993,8 @@ class SiteRunner:
         """cmk-dev-site's agent steps for the default host(s), with its own code.
 
         Install the agent from the site if the box has none, register every
-        agent host, run one check cycle and a discovery (cmk -n; cmk -vI; cmk -O).
+        agent host; with `agent_discovery: cmk-dev-site` also one check cycle and a
+        discovery (cmk -n; cmk -vI; cmk -O).
         """
         hosts = [host for host in self.spec.hosts if host.register_agent]
         if not hosts or self.setup is None:
@@ -7829,6 +8032,8 @@ class SiteRunner:
                 self.record("agent", host.name, "failed", str(exc))
                 continue
             self.record("agent", host.name, "registered")
+        if self.spec.agent_discovery != "cmk-dev-site":
+            return  # discover_all takes them
         self.step("discovering services (cmk -vI)")
         try:
             dev_site_child(
@@ -8793,6 +8998,7 @@ sites:
 #   folder: /cmk-up
 #   transport: inline                        # inline|dump|custom_check
 #   verify_timeout: 180
+#   agent_discovery: rest                    # rest|cmk-dev-site (cmk -vI, all hosts)
 #   seed: 0                                  # what the generators are seeded with
 #   checkout: ~/git/check_mk               # deploy from here, not the current directory
 #   user_profile:                            # every human user, existing ones too
@@ -8809,6 +9015,7 @@ sites:
 #     global_settings: {debug_log: true}     # written into the site, needs sudo
 #     contact_groups: {cg_ops: Operations}
 #     host_groups: {hg_web: Web servers}      # members come from a host_groups rule
+#     host_tag_groups: {env: {title: Environment, tags: {prod: Production, test: Test}}}
 #     roles:
 #       viewer: {base: user, alias: Read-only, permissions: {bi.see_all: "yes"}}
 #     users:
@@ -11883,6 +12090,7 @@ class _Forecast:
             ("role", spec.roles),
             ("contact group", spec.contact_groups),
             ("host group", spec.host_groups),
+            ("host tag group", spec.host_tag_groups),
             ("user", spec.users),
             ("global setting", spec.global_settings),
         ):
@@ -11920,15 +12128,9 @@ class _Forecast:
             self.box(stage, "relation", claim.ident)
 
     def _discovery(self, stage: str, spec: SiteSpec) -> None:
-        hosts = spec.real_hosts
-        if any(host.register_agent for host in hosts):
+        if spec.agent_discovery == "cmk-dev-site" and any(h.register_agent for h in spec.hosts):
             self.box(stage, "discovery", spec.name)  # the cmk -n; cmk -vI pass
-        discovered = [
-            host.name
-            for host in hosts
-            if not host.is_custom and (host.agent_services or host.agent_dump or host.snmp_walk)
-        ]
-        self._boxes_or_group(stage, "discovery", discovered)
+        self._boxes_or_group(stage, "discovery", [host.name for host in spec.discovered])
         for host in spec.clusters:
             self.box(stage, "discovery", host.name)
 
@@ -11941,6 +12143,7 @@ class _Forecast:
                 spec.shadow_hosts,
                 spec.bi_config,
                 spec.global_settings,
+                spec.host_tag_groups,
                 any(host.services for host in spec.hosts),
             )
         )

@@ -25,6 +25,8 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 - Generators: Python expressions inside the playbook, seeded and reproducible (`random_host_names`, `random_address`, `random_state`, `--seed`).
 - Phases: ordered steps in one playbook with a pause between them; `--phase`, `--list-phases`, the `bi_state` action.
 - Distributed monitoring: `remotes:` creates and connects remote sites, hosts are placed with the `site` attribute.
+- Clusters (`nodes:`), host relations (management boards, `relations:`), cloud sites with cmk-dev-site-mock-auth running along (`mock_auth:`).
+- Playbooks combine: several on the command line, `include:` in the file, `disabled: true` to leave a part out, `-` for stdin.
 - Several versions side by side: `versions:` with `nightly-master`, `keep_updated`, `local_path`, editions; a site name like `v240` implies its version.
 - Conflict handling fail / overwrite / skip, per playbook, per site or on the command line; overwrite converges (no duplicate rules).
 - Verification: `--verify` reads every declared aspect back and compares; `--verify-only`; exit code 4.
@@ -49,7 +51,8 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 **Watching the run**
 
 - Full-screen UI: the log beside a checkbox tree of everything the run is about to do, ticked off as it happens and unticked as the revert unrolls, with what a clicked item did at its bottom; keys, a window per site; blue for what was already so.
-- Long steps say what they do: cmk-dev-install's step names appear the moment they start, with what they hide ("Install package... - apt-get install: dpkg unpacks the package, postinst compiles it - minutes"), every command is on record as a debug line, and a version is removed in visible steps.
+- Long steps say what they do: cmk-dev-install's steps appear as they start, with what they hide; every command is on record as a debug line.
+- Demo mode (`--demo`, or `demo:` in the playbook): every command and REST call typed out, the GUI clicked through in a browser with a visible pointer, a pause button; for presentations and recordings.
 - A window per site: web.log, apache access and error log and the core log tailed with the sidebar chatter dropped, under buttons and keys for omd restart, restart apache, cmk -R and omd stop; their output lands in that window. **clear logs** and **save to file** per pane, a draggable split between site log and deploy log.
 - Deploy: in a checkout with the site's BRANCH_VERSION (the current directory, or the site's `checkout:`) a **deploy** button runs `scripts/cmk-dev-deploy.py` for the site: once first, then watching; **watch** and **full** are checkboxes, both ticked by default. **redeploy** drops cmk-dev-deploy's state and deploys everything changed since the site's build. It stops with the site or the app.
 - A **feedback** button in the header's right end: Slack #cmk-up, a Gerrit change, or @Frans directly.
@@ -70,7 +73,6 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 **Engineering**
 
 - One module of the `cmk-werk-zeug` package, run as `cmk-up` or `uvx --from cmk-werk-zeug cmk-up`; imports nothing from the checkout, so it is not branch specific; installed versions only.
-- The same playbook ran unchanged on 2.4.0 cee and 3.0.0 pro.
 - Identity anchors: the `/cmk-up` folder and the `cmk-up:` rule markers are how re-runs find their own objects.
 
 ## Quick start
@@ -191,6 +193,11 @@ sites:
 # Everything below is reference. Uncomment what you need, delete the rest.
 # include: [common.yaml]                     # merged in like one more playbook on the
 #                                            # command line (relative to this file)
+# mock_auth: cloud-sites                     # cmk-dev-site-mock-auth (a cloud site's login)
+#                                            # runs along: cloud-sites|created-cloud-sites|
+#                                            # always|never
+# demo: hybrid                               # a watchable run: hybrid|showcase|full|off
+#                                            # (--demo overrides it)
 # ----------------------------------------------------------------- versions
 # versions:
 #   "2.4": {}                                # installed by cmk-dev-install if missing
@@ -295,8 +302,8 @@ sites:
 #     sites: {v300: {hosts: {h1: {services: [{name: Load, state: CRIT}]}}}}
 ```
 
-Top level: `include`, `imports`, `versions`, `defaults`, and exactly one of `sites` or
-`phases`.
+Top level: `include`, `imports`, `mock_auth`, `demo`, `versions`, `defaults`, and exactly
+one of `sites` or `phases`.
 Keys use underscores. Unknown keys are errors that list the known ones.
 
 ### Versions and sites
@@ -1050,11 +1057,15 @@ that name in the current directory wins. Paths work as before:
 | [`05-reschedule.yaml`](example-playbooks/05-reschedule.yaml) | CMK-38969 / werk 22458: what "reschedule" means, one host per answer | `--keep`, then hover the reschedule icon |
 | [`06-dumps.yaml`](example-playbooks/06-dumps.yaml) | real services from the agent outputs and walks `use-dump` installs | `--keep` (needs sudo) |
 | [`07-bi-phases.yaml`](example-playbooks/07-bi-phases.yaml) | SUP-30030 in two phases: a frozen aggregation keeps its function | `--keep`, `--list-phases` |
-| [`08-everything.yaml`](example-playbooks/08-everything.yaml) | two versions, a remote, generated and real hosts, BI in phases | `--keep --verify`, or `--phase break --only-site v300` |
+| [`08-everything.yaml`](example-playbooks/08-everything.yaml) | every feature once, commented: the reference to copy from | `--keep --verify`, or `--phase break --only-site v300` |
 | [`09-service-kinds.yaml`](example-playbooks/09-service-kinds.yaml) | `transport: custom_check`, `state: P` from perfdata levels, passive with `freshness`, a rule with `conditions`, `verify_timeout` | `--keep --verify` |
 | [`10-imports.yaml`](example-playbooks/10-imports.yaml) | generators from a separate, doctested Python file ([`hostgen.py`](example-playbooks/hostgen.py)) | `--dry-run`, then `python3 -m doctest -v hostgen.py` |
 | [`11-relations.yaml`](example-playbooks/11-relations.yaml) | host relations: board and OS host from either side, one board for several hosts, across sites, a second board, and what Checkmk refuses | `--keep --verify` |
 | [`12-include.yaml`](example-playbooks/12-include.yaml) | `include:` of another example, a host of it `disabled`, one added | `--keep --verify`, or `cmk-up 09-service-kinds 12-include` |
+| [`13-demo.yaml`](example-playbooks/13-demo.yaml) | a setup to watch: `demo:` in the playbook, groups, a user, hosts and BI in the GUI | plain, `--demo=full`, or `--demo=off` |
+| [`14-clusters.yaml`](example-playbooks/14-clusters.yaml) | a cluster of two nodes and a host group, both made of rules | `--keep --verify` |
+| [`15-cloud.yaml`](example-playbooks/15-cloud.yaml) | a cloud site, with cmk-dev-site-mock-auth running along | `--keep` |
+| [`partner-day-2026-views-and-relations.yaml`](example-playbooks/partner-day-2026-views-and-relations.yaml) | a showcase: three chassis, one with a failing board, relations added live | `--keep --purge` |
 
 `repro-SUP-23138.yaml` and `repro-SUP-30030.yaml` in the project root are the
 two support-case reproductions the tool was built for. They are not in this

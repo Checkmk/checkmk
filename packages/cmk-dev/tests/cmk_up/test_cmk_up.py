@@ -1668,6 +1668,26 @@ def test_bi_in_the_gui_packs_in_hybrid_the_rest_in_full() -> None:
     )
 
 
+@pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.yaml")), ids=lambda path: path.name)
+def test_every_example_loads(path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A shipped example that does not load is a broken demo. Dumps named after zeug_cmk's
+    files are stand-ins: CI has no zeug_cmk."""
+
+    def dump(pattern: str, *_a: object) -> Path:
+        (found := tmp_path / pattern).write_text("<<<uptime>>>\n42 7\n")
+        return found
+
+    monkeypatch.setattr(cmk_up, "_discover", dump)
+    assert cmk_up.load_playbook(path, {}).phases
+
+
+def test_the_documented_schema_is_the_one_init_writes() -> None:
+    """doc/cmk-up.md shows --init's reference; they drifted apart once."""
+    doc = (EXAMPLES.parent / "cmk-up.md").read_text()
+    shown = doc.split("## The playbook", 1)[1].split("```yaml\n", 1)[1].split("```", 1)[0]
+    assert shown == cmk_up.INIT_BODY.strip("\n") + "\n"
+
+
 class _RecordingTab:
     """What a GUI recipe did, without a browser: the choose answers the option's index."""
 

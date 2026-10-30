@@ -1,0 +1,61 @@
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
+#
+# hint: to run the development version, change the shebang to
+#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+#
+# a setup to watch: every command typed out, the GUI clicked through in a browser
+#   cmk-up doc/example-playbooks/13-demo.yaml                 # hybrid, as the playbook says
+#   cmk-up doc/example-playbooks/13-demo.yaml --demo=full     # rules and BI in the GUI too
+#   cmk-up doc/example-playbooks/13-demo.yaml --demo=off      # the usual, fast run
+# needs Playwright: `uv sync --group dev` in a checkout, or `uvx --with playwright ...`
+
+demo: hybrid             # showcase: REST only, the browser shows what it made
+
+sites:
+
+  v300:
+
+    contact_groups: {cg_ops: Operations}           # typed into the GUI
+    host_groups: {hg_web: Web servers}
+
+    users:
+      red: {fullname: Red, password: cmk-up-pw-1234, contactgroups: [cg_ops]}
+
+    rules:                                          # --demo=full: started in the GUI
+      - id: web-hosts
+        ruleset: host_groups
+        value: hg_web
+        conditions: {host_name: {match_on: [web-01, web-02], operator: one_of}}
+
+    hosts:                                          # typed in, discovered by a click
+
+      web-01: {services: [{name: HTTP, state: OK, summary: 200 in 12 ms}]}
+      web-02: {services: [{name: HTTP, state: WARN, summary: 200 in 2.4 s}]}
+      db-01: {services: [{name: DB, state: OK, summary: replication in sync}]}
+
+    bi_config:                                      # pack in the GUI; rule and
+      packs:                                        # aggregation with --demo=full
+        demo: {title: Demo, contact_groups: [], public: true}
+      rules:
+        web:
+          pack_id: demo
+          nodes:
+            - search: {type: empty}
+              action: {type: state_of_service, host_regex: "web-.*", service_regex: HTTP}
+          params: {arguments: []}
+          properties: {title: Web, comment: "", docu_url: "", icon: "", state_messages: {}}
+          aggregation_function: {type: worst, count: 1, restrict_state: 2}
+          computation_options: {disabled: false}
+          node_visualization: {type: block, style_config: {}}
+      aggregations:
+        demo_web:
+          pack_id: demo
+          comment: ""
+          groups: {names: [Demo], paths: []}
+          node:
+            search: {type: empty}
+            action: {type: call_a_rule, rule_id: web, params: {arguments: []}}
+          computation_options: {disabled: false, use_hard_states: false,
+                                escalate_downtimes_as_warn: false, freeze_aggregations: false}
+          aggregation_visualization: {ignore_rule_styles: false,
+                                      layout_id: builtin_default, line_style: round}

@@ -1,0 +1,44 @@
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
+#
+# hint: to run the development version, change the shebang to
+#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+#
+# a cluster and its nodes, and host groups - both made of rules
+#   cmk-up doc/example-playbooks/14-clusters.yaml --keep --verify
+# then: Monitor > All hosts > db (the cluster's DB service), Monitor > Host groups
+
+sites:
+
+  v300:
+
+    host_groups: {hg_db: Databases}    # the group; its members come from the rule below
+
+    rules:
+
+      - id: db-group
+        ruleset: host_groups
+        value: hg_db
+        conditions: {host_name: {match_on: [db-a, db-b, db], operator: one_of}}
+
+      - id: db-clustered               # "DB" of the nodes belongs to the cluster
+        ruleset: clustered_services
+        value_raw: "True"
+        conditions:
+          host_name: {match_on: [db-a, db-b], operator: one_of}
+          service_description: {match_on: ["DB"], operator: one_of}
+
+    hosts:
+
+      db-a:                            # created first, discovered first
+        services:
+          - {name: DB, state: OK, summary: primary}
+          - {name: Load, state: OK, summary: stays on the node}
+
+      db-b:
+        services:
+          - {name: DB, state: WARN, summary: standby lags behind}
+          - {name: Load, state: OK, summary: stays on the node}
+
+      db:                              # created and discovered after its nodes,
+        nodes: [db-a, db-b]            # removed before them; only attributes and
+        attributes: {alias: DB cluster}   # folder besides nodes

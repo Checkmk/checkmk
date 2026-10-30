@@ -10445,7 +10445,7 @@ class CmkUpApp(App[None]):
     # -- layout -------------------------------------------------------------
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Header(show_clock=True)
         yield StatusBar("cmk-up")
         yield Horizontal(
             Button(
@@ -11412,11 +11412,14 @@ class CmkUpApp(App[None]):
         self._cu_place_feedback(event.size.width)
 
     def _cu_place_feedback(self, width: int | None = None) -> None:
-        """The feedback button stays in the header's right end (`width`: the new one); the
-        main screen is asked, so a resize behind a dialog counts too."""
+        """The feedback button stays in the header's right end, the clock moves left of it
+        (`width`: the new one); the main screen is asked, so a resize behind a dialog counts
+        too."""
         with suppress(NoMatches):
-            bar = self.screen_stack[0].query_one("#feedback-bar")
+            main = self.screen_stack[0]
+            bar, clock = main.query_one("#feedback-bar"), main.query_one("HeaderClock")
             bar.styles.offset = ((width or self.size.width) - bar.outer_size.width, 0)
+            clock.styles.offset = (-bar.outer_size.width, 0)
 
     def action_open_link(self, url: str) -> None:
         """A click on a link in a dialog: the browser."""

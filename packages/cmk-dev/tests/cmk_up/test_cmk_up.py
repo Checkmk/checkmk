@@ -214,10 +214,10 @@ def _app(monkeypatch: pytest.MonkeyPatch) -> cmk_up.CmkUpApp:
 def test_feedback_button_top_right_opens_the_ways_to_reach_us(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The button sits in the header's right end, also after a resize behind its dialog; the
-    dialog shows the Slack links by their names, and a click on each link opens it."""
+    """The button sits in the header's right end, the clock left of it, also after a resize
+    behind its dialog; the dialog shows the Slack links by their names, a click on each opens it."""
 
-    async def scenario() -> tuple[int, int, list[str], list[str], bool]:
+    async def scenario() -> tuple[int, int, list[str], list[str], bool, bool]:
         app = _app(monkeypatch)
         opened: list[str] = []
         monkeypatch.setattr(app, "open_url", lambda url, **_kw: opened.append(url))
@@ -236,18 +236,21 @@ def test_feedback_button_top_right_opens_the_ways_to_reach_us(
             await pilot.pause()
             await pilot.press("escape")
             await pilot.pause()
+            clock = app.query_one("HeaderClock").region
             return (
                 button.region.y,
                 button.region.right,
                 shown,
                 opened,
                 isinstance(dialog, cmk_up.FeedbackScreen) and app.screen is not dialog,
+                clock.y == 0 and clock.width > 0 and clock.right <= button.region.x,
             )
 
-    y, right, shown, opened, closed = asyncio.run(scenario())
+    y, right, shown, opened, closed, clock_left_of_button = asyncio.run(scenario())
     assert y == 0
     assert 88 <= right <= 90  # noqa: PLR2004
     assert closed
+    assert clock_left_of_button
     assert shown == ["#cmk-up", cmk_up.FEEDBACK_GERRIT, "@Frans"]
     assert opened == [
         cmk_up.FEEDBACK_SLACK_CHANNEL,

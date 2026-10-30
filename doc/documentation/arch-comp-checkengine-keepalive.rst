@@ -15,6 +15,9 @@ As shown in :doc:`arch-comp-omd`, the microcore spawns several helper child proc
 * ``cmk --real-time-checks`` — the real-time checks helper
 
 Both are backed by this module (``cmk/base/nonfree/keepalive/``).
+The parts that do not depend on the base, like the protocol and the resource observers, live in
+``cmk.checkengine.keepalive`` (``non-free/packages/cmk-check-engine-nonfree/``).
+The config loader of the helpers stays here, as it depends on the base config.
 
 The module is an **enterprise-only** component (Checkmk Enterprise License), required only when running with the CMC.
 Nagios-based setups use a different, per-invocation execution model.
@@ -103,5 +106,5 @@ Risks and technical debts
 * The ``KeepaliveConfig`` dataclass carries a full ``ConfigCache`` — the TODO in the source acknowledges this is too coarse.
 * ``g_total_check_output`` is a module-level mutable global, making the result accumulation hard to test and reason about.
 * ``GlobalVariablesObserver`` relies on copying *all* module globals, which is fragile and only runs when verbose logging is enabled.
-* The byte-at-a-time ``_read_line()`` implementation is intentionally non-performant to avoid buffering issues; any protocol change could allow a more efficient approach.
+* The byte-at-a-time ``read_line()`` implementation is intentionally non-performant to avoid buffering issues; any protocol change could allow a more efficient approach.
 

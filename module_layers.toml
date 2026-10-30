@@ -262,6 +262,7 @@ allows = [
   "cmk.base.configlib",
   "cmk.base.nonfree.keepalive",
   "cmk.ccc",
+  "cmk.checkengine.keepalive",
   "cmk.checkengine.plugin_backend",
   "cmk.ruleset_matcher",
   "cmk.utils.password_store",
@@ -829,7 +830,15 @@ excludes = ["cmk.checkengine.keepalive"]
 
 # Lives in non-free/packages/cmk-check-engine-nonfree.
 [components."cmk.checkengine.keepalive"]
-allows = ["@ccc"]
+allows = [
+  "@ccc",
+  "cmk.checkengine.specs",
+  "cmk.checkengine.submitters",
+  "cmk.utils.log",
+  "cmk.utils.paths",
+  "cmk.utils.render",
+  "cmk.utils.servicename",
+]
 
 [components."cmk.checkengine.source_builder"]
 allows = [

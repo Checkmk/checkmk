@@ -26,6 +26,19 @@ WINDOWS_TEST_VM = struct(
     claim_mb = 4700,
 )
 
+# The platform of the actions that run a VM (the saved state and the tests):
+# a remote executor's KVM workers match it (bazel/rc/qemu-remote.rc). Only
+# these actions carry it, so every other action keeps the cache key it has
+# without remote execution.
+# "windows-licence": the VM is Windows, which may only run on a host
+# licensed for that. An executor hands these actions only to workers that
+# registered with it, not to every worker that has KVM.
+TEST_VM_EXEC_PROPERTIES = {
+    "OSFamily": "linux",
+    "kvm": "true",
+    "windows-licence": "true",
+}
+
 # What a test needs to resume the saved VM, by the QEMU_WINDOWS_* variable
 # qemu_windows/state.py's resume_from_env() reads it from.
 TEST_VM_FILES = {

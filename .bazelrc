@@ -182,6 +182,7 @@ common:clippy --@rules_rust//:clippy_flags=-Dwarnings
 import %workspace%/bazel/rc/test-vm.rc
 # --config=qemu, the *-qemu test tiers
 import %workspace%/bazel/rc/qemu.rc
+import %workspace%/bazel/rc/qemu-remote.rc
 
 # Turn off automatic capturing of environmental stuff like PATH - those will be set explicitly
 # (see https://blog.aspect.build/bazelrc-flags)

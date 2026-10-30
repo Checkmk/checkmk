@@ -5,8 +5,16 @@
 load("@aspect_rules_py//py:defs.bzl", "py_binary", "py_library", "py_pytest_main", "py_test")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@cmk_requirements//:requirements.bzl", "requirement")
+load("//bazel/rules:xcomp/qemu_cpu_fingerprint.bzl", "qemu_cpu_fingerprint")
 load("//bazel/rules:xcomp/windows_vm_state.bzl", "windows_vm_state")
-load(":image.bzl", "TEST_VM_DATA", "WINDOWS_TEST_IMAGE", "WINDOWS_TEST_VM", "test_vm_env")
+load(
+    ":image.bzl",
+    "TEST_VM_DATA",
+    "TEST_VM_EXEC_PROPERTIES",
+    "WINDOWS_TEST_IMAGE",
+    "WINDOWS_TEST_VM",
+    "test_vm_env",
+)
 
 # Off by default, which makes the targets that need the VM's media
 # incompatible: whole-repo sweeps then skip them instead of fetching
@@ -24,13 +32,46 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
+# Whether the VMs (the saved state and the tests) run on a remote executor
+# instead of this host. --config=qemu-remote (bazel/rc/qemu-remote.rc) turns
+# it on.
+bool_flag(
+    name = "remote",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "remote_vms",
+    flag_values = {":remote": "True"},
+)
+
 # The CPU the saved VM state is created and resumed on, as
-# bazel/rules/xcomp/qemu_host_cpu.bzl fingerprints it: the state action and
-# every test compare it with the CPU they run on.
+# bazel/rules/xcomp/qemu_host_cpu.bzl fingerprints it: this host's, or the
+# remote executor's workers' (:worker-cpu), which needs no KVM here. The state
+# action and every test compare it with the CPU they run on.
 alias(
     name = "cpu_fingerprint",
-    actual = "@qemu_host_cpu//:fingerprint",
+    actual = select({
+        ":remote_vms": ":worker-cpu",
+        "//conditions:default": "@qemu_host_cpu//:fingerprint",
+    }),
     visibility = ["//visibility:public"],
+)
+
+# The remote executor's workers' CPU fingerprint, taken on a worker once per
+# output base.
+qemu_cpu_fingerprint(
+    name = "worker-cpu",
+    exec_properties = TEST_VM_EXEC_PROPERTIES,
+    # Part of the fingerprint, so of the saved state's cache key: rewording it
+    # rebuilds the state on the executor.
+    refresh = "`bazel clean`, after which the next build takes the workers' fingerprint anew",
+    tags = ["manual"],
+    # Without --config=qemu-remote it would take this host's.
+    target_compatible_with = select({
+        ":remote_vms": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
 )
 
 # The image build without its media, for `bazel lint` and the unit tests:
@@ -127,10 +168,12 @@ py_binary(
 )
 
 # The saved, running test VM that every *-qemu test resumes: created on
-# this host (its CPU is part of the key), cached like any action output.
+# the host the tests run on (its CPU is part of the key), cached like any
+# action output.
 windows_vm_state(
     name = "core-state",
     disk = "core-state/disk.qcow2",
+    exec_properties = TEST_VM_EXEC_PROPERTIES,
     image = "@win2022_core_image//file",
     state = "core-state/state.bin",
     tags = ["manual"],
@@ -202,6 +245,11 @@ py_binary(
     target_compatible_with = select({
         ":disabled": ["@platforms//:incompatible"],
         "//conditions:default": [],
+    }) + select({
+        # The state lives on the remote executor, made for its workers' CPU:
+        # it would be downloaded and fail to resume here.
+        ":remote_vms": ["@platforms//:incompatible"],
+        "//conditions:default": [],
     }),
     deps = [":core_vm"],
 )
@@ -251,9 +299,10 @@ py_test(
     ],
     data = TEST_VM_DATA,
     env = test_vm_env(),
+    exec_properties = TEST_VM_EXEC_PROPERTIES,
     main = "__test__.py",
     tags = [
-        # Needs /dev/kvm and a VM state created on this host.
+        # Needs /dev/kvm and a VM state created for the CPU it runs on.
         "manual",
         # Like qemu_test(): one VM, its vCPUs and RAM (bazel/rc/qemu.rc).
         "resources:qemu_vm:1",

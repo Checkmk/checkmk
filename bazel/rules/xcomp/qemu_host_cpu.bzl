@@ -12,34 +12,22 @@ watches miss: a KVM module parameter or kernel command line that changes the
 features KVM passes on. The fingerprint carries the probe and the properties it
 leaves out, so that both read the CPU the same way.
 
+Under --config=qemu-remote the remote executor's workers run the VMs, and their
+fingerprint, taken on a worker (qemu_cpu_fingerprint.bzl), replaces this one
+(//agents/wnx/test-vm:cpu_fingerprint).
+
 Never fails: `bazel cquery //...` and `query deps(//...)` fetch it on hosts
 without KVM, where it holds "no-kvm: <reason>" and the state action and the tests
 refuse to run (host_cpu.py, which also says when that is out of date).
 """
 
-# Per-boot or per-node values that do not change what the guest sees.
-_VOLATILE = [
-    "apic-id",
-    "core-id",
-    "die-id",
-    "memory",
-    "module-id",
-    "node-id",
-    "socket-id",
-    "thread-id",
-]
-
-_QMP = "\n".join([
-    '{"execute": "qmp_capabilities"}',
-    '{"execute": "query-cpu-model-expansion", "arguments": {"type": "full", "model": {"name": "host"}}}',
-    '{"execute": "quit"}',
-]) + "\n"
+load(":xcomp/qemu_cpu_probe.bzl", "QEMU_CPU_PROBE", "QEMU_CPU_VOLATILE")
 
 def _fingerprint(rctx, qemu):
     if rctx.execute(["sh", "-c", "test -r /dev/kvm && test -w /dev/kvm"]).return_code != 0:
         return "no-kvm: /dev/kvm was missing or not readable and writable for Bazel\n"
     result = rctx.execute(
-        ["sh", "-c", 'printf %s "$1" | "$0" -machine none -accel kvm -display none -nodefaults -qmp stdio', qemu, _QMP],
+        ["sh", "-c", 'printf %s "$1" | "$0" -machine none -accel kvm -display none -nodefaults -qmp stdio', qemu, QEMU_CPU_PROBE],
         timeout = 60,
     )
     if result.return_code != 0:
@@ -52,9 +40,9 @@ def _fingerprint(rctx, qemu):
         if model:
             props = model["props"]
             return json.encode_indent({
-                "probe": _QMP,
-                "props": {k: props[k] for k in sorted(props) if k not in _VOLATILE},
-                "volatile": _VOLATILE,
+                "probe": QEMU_CPU_PROBE,
+                "props": {k: props[k] for k in sorted(props) if k not in QEMU_CPU_VOLATILE},
+                "volatile": QEMU_CPU_VOLATILE,
             }) + "\n"
     return "no-kvm: no CPU model in QEMU's reply\n"
 

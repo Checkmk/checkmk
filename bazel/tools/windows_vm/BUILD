@@ -77,6 +77,23 @@ py_binary(
     ],
 )
 
+# The qemu_cpu_fingerprint() action.
+py_binary(
+    name = "take-cpu-fingerprint",
+    srcs = ["take_cpu_fingerprint.py"],
+    main = "take_cpu_fingerprint.py",
+    visibility = ["//bazel/rules:__pkg__"],
+    deps = [":machine"],
+)
+
+# take-cpu-fingerprint for the unit tests.
+py_library(
+    name = "take_cpu_fingerprint",
+    srcs = ["take_cpu_fingerprint.py"],
+    imports = ["."],
+    deps = [":machine"],
+)
+
 # What a *-qemu test tier's runner uses (qemu_test): copying its stage into
 # the guest, running it there.
 py_library(
@@ -130,6 +147,7 @@ py_test(
         ":machine",
         ":session",
         ":state",
+        ":take_cpu_fingerprint",
         ":tier",
         requirement("pytest"),
     ],

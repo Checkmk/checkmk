@@ -15,17 +15,15 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 import pytest
+import requests
 from textual.app import App
 from textual.binding import Binding
 from textual.widgets import Button, Label, TabbedContent, TabPane
 
 from cwz import cmk_up
-
-if TYPE_CHECKING:
-    import requests
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "doc" / "example-playbooks"
 
@@ -1814,7 +1812,8 @@ def test_a_result_from_before_the_activation_does_not_count(
 def test_forced_checks_go_to_the_core_that_monitors_the_host(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A remote's host is rescheduled through the remote's own lq."""
+    """A remote's host is rescheduled through the remote's own lq, one service at a time
+    (CMC has no SCHEDULE_FORCED_HOST_SVC_CHECKS), Check_MK for the agent-based ones."""
     spec = _spec(
         tmp_path,
         "sites: {v300: {remotes: [v300_r1], hosts: {"
@@ -1831,9 +1830,10 @@ def test_forced_checks_go_to_the_core_that_monitors_the_host(
         return ""
 
     monkeypatch.setattr(cmk_up.SudoWriter, "run", run)
-    runner.force_checks(["h1", "h2"])
+    runner.force_checks([("h1", "A"), ("h2", "A")])
     assert sorted(fed) == ["v300", "v300_r1"]
-    assert "SCHEDULE_FORCED_HOST_SVC_CHECKS;h2;" in fed["v300_r1"]
+    assert "SCHEDULE_FORCED_SVC_CHECK;h2;Check_MK;" in fed["v300_r1"]
+    assert "SCHEDULE_FORCED_SVC_CHECK;h2;A;" in fed["v300_r1"]
     assert "h1" not in fed["v300_r1"]
 
 
@@ -1854,6 +1854,41 @@ def test_relations_are_read_again_until_the_core_has_them(
     runner = _verifier(spec, [{}])
     setattr(runner, "_relations_held", lambda _hosts: next(answers))  # noqa: B010
     assert runner.verify_relations() == []
+
+
+def test_a_poll_without_an_answer_keeps_the_previous_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dropped connection is no answer, not "the core has nothing"."""
+    monkeypatch.setattr(cmk_up, "VERIFY_MISSING_GRACE", 0)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    spec = _spec(
+        tmp_path,
+        "sites: {v300: {hosts: {h1: {services: [{name: A, state: OK}, {name: B, state: OK}]}}}}",
+    )
+    stale = {("h1", "A"): _seen(), ("h1", "B"): _seen(50)}
+    fresh = {("h1", "A"): _seen(), ("h1", "B"): _seen()}
+    answers = cast("list[Core]", [stale, None, fresh])
+    assert _verifier(spec, answers).verify_services(60) == []
+
+
+@pytest.mark.parametrize(("options", "calls"), [({"read": True}, 2), ({}, 1)])
+def test_a_query_post_is_retried_like_a_get(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, options: dict[str, bool], calls: int
+) -> None:
+    """Apache closes idle connections after 5 s; a query may be sent again, a write not."""
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    api = cmk_up.Api(_spec(tmp_path, "sites: {v300: {}}"), cmk_up.Log(), dry_run=False)
+    sent: list[str] = []
+
+    def request(method: str, *_a: object, **_k: object) -> object:
+        sent.append(method)
+        raise requests.ConnectionError("Remote end closed connection without response")
+
+    monkeypatch.setattr(api.session, "request", request)
+    with pytest.raises(cmk_up.SiteError):
+        api.request_url("POST", "http://localhost/v300", **options)  # type: ignore[arg-type]
+    assert len(sent) == calls
 
 
 def test_a_cloud_site_without_tracing_is_a_warning(monkeypatch: pytest.MonkeyPatch) -> None:

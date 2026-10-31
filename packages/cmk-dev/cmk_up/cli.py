@@ -325,6 +325,13 @@ VERIFY_SAMPLE: Final = 5
 VERIFY_MISSING_GRACE: Final = 20
 # how long verify waits for host relations to reach the core
 VERIFY_RELATIONS_WAIT: Final = 30
+# editions on Nagios, which takes no ";TRY" after a forced check
+NAGIOS_EDITIONS: Final = ("cre", "community")
+# seconds between verify polls: below Apache's KeepAliveTimeout (5), or a poll meets a
+# connection Apache has just closed
+VERIFY_POLL: Final = 4
+# the core's custom variable with a host's relations, newest name first
+CORE_RELATIONS: Final = ("CMK_RELATIONS", "RELATIONS")
 
 SITE_KEYS = set(DEFAULTS) | {
     "roles",
@@ -2830,6 +2837,15 @@ def relation_findings(rounds: list[dict[str, list[str]]]) -> list[dict[str, Any]
     ]
 
 
+def core_relations(custom_variables: Mapping[str, str]) -> str:
+    """The host's relations as JSON from the core's custom variables, "" if none.
+
+    >>> core_relations({"CMK_RELATIONS": "[1]"}), core_relations({"RELATIONS": "[2]"})
+    ('[1]', '[2]')
+    """
+    return next((custom_variables[k] for k in CORE_RELATIONS if custom_variables.get(k)), "")
+
+
 def relation_outcome(
     claim: Claim, row: dict[str, Any] | None, *, in_conflict: bool, failed: set[str]
 ) -> tuple[str, str]:
@@ -4452,6 +4468,7 @@ class RequestOptions(TypedDict, total=False):
     params: Mapping[str, str]
     headers: Mapping[str, str]
     allow_redirects: bool
+    read: bool  # a POST that only queries: retried like a GET
 
 
 class _DryResponse(requests.Response):
@@ -4559,7 +4576,7 @@ class Api:
             # activate-changes restarts apache underneath us, so a read can lose
             # its connection through no fault of its own. Reads only: repeating a
             # POST could create the same object twice.
-            if method != "GET":
+            if method != "GET" and not options.get("read"):
                 raise SiteError(f"site '{self.spec.name}': {method} {label} failed: {exc}") from exc
             self.log.debug(f"  retrying after {exc}")
             self.log.status(f"site '{self.spec.name}': retrying {method} {label}")
@@ -7340,7 +7357,7 @@ class SiteRunner:
     # on_conflict, transport, timeouts - have nothing to check.
 
     def verify_relations(self) -> list[str]:
-        """What the core got: the RELATIONS custom variable of both ends of every claim.
+        """What the core got: the relations custom variable of both ends of every claim.
 
         Polled: right after an activation the core may still answer with the old config.
         """
@@ -7355,7 +7372,7 @@ class SiteRunner:
             if not wrong or time.time() > deadline:
                 break
             self.step(f"waiting for {len(wrong)} relation(s) to reach the core")
-            time.sleep(5)
+            time.sleep(VERIFY_POLL)
         failures: list[str] = []
         for claim in wrong:
             note = (
@@ -7368,7 +7385,8 @@ class SiteRunner:
         return failures
 
     def _relations_held(self, hosts: list[str]) -> dict[str, list[dict[str, Any]]]:
-        """The RELATIONS custom variable of each of `hosts`, as the core has it."""
+        """The relations custom variable (CORE_RELATIONS) of each of `hosts`, as the core
+        has it."""
         resp = self.api.request(
             "POST",
             "/domain-types/host/collections/all",
@@ -7379,11 +7397,12 @@ class SiteRunner:
                     "expr": [{"op": "=", "left": "name", "right": name} for name in hosts],
                 },
             },
+            read=True,
         )
         self.api.expect(resp, "verify relations", 200)
         return {
             entry["extensions"]["name"]: json.loads(
-                entry["extensions"].get("custom_variables", {}).get("RELATIONS") or "[]"
+                core_relations(entry["extensions"].get("custom_variables", {})) or "[]"
             )
             for entry in resp.json().get("value", [])
         }
@@ -7397,8 +7416,9 @@ class SiteRunner:
             "verify", f"{kind} {total - failed} of {total}", "ok" if not failed else "failed", note
         )
 
-    def services_of(self, host_names: list[str]) -> dict[tuple[str, str], dict[str, Any]]:
-        """Every service of the given hosts, in as few requests as possible."""
+    def services_of(self, host_names: list[str]) -> dict[tuple[str, str], dict[str, Any]] | None:
+        """Every service of the given hosts, in as few requests as possible; None when the
+        site did not answer."""
         found: dict[tuple[str, str], dict[str, Any]] = {}
         for start in range(0, len(host_names), 200):
             chunk = host_names[start : start + 200]
@@ -7425,13 +7445,14 @@ class SiteRunner:
                             "cache_interval",
                         ],
                     },
+                    read=True,
                 )
             except SiteError as exc:
                 self.log.debug(f"service query: {exc}")
-                return found
+                return None
             if resp.status_code != HTTPStatus.OK:
                 self.log.debug(f"service query: HTTP {resp.status_code}")
-                return found
+                return None
             for entry in resp.json().get("value", []):
                 ext = entry.get("extensions", {})
                 found[(ext.get("host_name"), ext.get("description"))] = {
@@ -7473,7 +7494,8 @@ class SiteRunner:
         if not wanted:
             return []
         self.force_checks(
-            sorted({host for host, _ in wanted} | {c.name for c in self.spec.clusters})
+            [key for key, svc in wanted.items() if not svc.passive]
+            + [(cluster.name, "Check_MK") for cluster in self.spec.clusters]
         )
         located = self._wait_until_checked(wanted, timeout)
         failures: list[str] = []
@@ -7496,27 +7518,36 @@ class SiteRunner:
     def _shadow(self, host_name: str) -> bool:
         return host_name in {host.name for host in self.spec.shadow_hosts}
 
-    def force_checks(self, host_names: list[str]) -> None:
-        """Every service of these hosts checked now instead of at its next interval, through
-        the core of the site that monitors the host. Best effort: without sudo verify waits."""
+    def force_checks(self, services: list[tuple[str, str]]) -> None:
+        """These services, and the Check_MK service that feeds each host's agent-based ones,
+        checked now instead of at their next interval, through the core of the site that
+        monitors the host. Best effort: without sudo verify waits. CMC knows no
+        SCHEDULE_FORCED_HOST_SVC_CHECKS, only one service at a time."""
         if self.opts.dry_run or not SETTINGS.privileged:
             return
         now = int(time.time())
+        try_ = "" if self.edition in NAGIOS_EDITIONS else ";TRY"  # CMC: an unknown item is fine
         site_of = {
             host.name: str(host.attributes.get("site") or self.spec.name)
             for host in self.spec.hosts
-            if host.name in host_names and not host.shadow
+            if not host.shadow
         }
-        for site in sorted(set(site_of.values())):
-            command = "COMMAND [{now}] SCHEDULE_FORCED_HOST_SVC_CHECKS;{host};{now}"
-            script = "".join(
-                f"printf '%s\\n' {shlex.quote(command.format(now=now, host=name))} | lq\n"
-                for name, at in site_of.items()
-                if at == site
-            )
+        forced = sorted(
+            (host, svc)
+            for host, svc in {*services, *((host, "Check_MK") for host, _ in services)}
+            if host in site_of
+        )
+        for site in sorted({site_of[host] for host, _ in forced}):
+            commands = [
+                f"COMMAND [{now}] SCHEDULE_FORCED_SVC_CHECK;{host};{svc};{now}{try_}"
+                for host, svc in forced
+                if site_of[host] == site
+            ]
             try:
                 SudoWriter(site, self.log, dry_run=False).run(
-                    "bash -s", feed=script, what=f"forcing the checks of {len(site_of)} host(s)"
+                    "bash -s",
+                    feed="".join(f"printf '%s\\n' {shlex.quote(cmd)} | lq\n" for cmd in commands),
+                    what=f"forcing {len(commands)} check(s)",
                 )
             except CmkUpError as exc:
                 self.log.debug(f"forcing checks on '{site}': {exc}")
@@ -7551,11 +7582,15 @@ class SiteRunner:
         self, wanted: Mapping[tuple[str, str], Service], timeout: int
     ) -> dict[tuple[str, str], tuple[dict[str, Any] | None, str]]:
         """The services as the core reports them, polled until all were checked since the last
-        activation or time is up; one the core does not have at all is waited for briefly."""
+        activation or time is up; one the core does not have at all is waited for briefly.
+        A poll the site does not answer keeps the previous answer. The hosts of stale services
+        are forced again now and then: a forced check sent while the core reloads is lost."""
         host_names = sorted({host for host, _ in wanted} | {c.name for c in self.spec.clusters})
-        start = time.time()
+        start = forced = time.time()
+        found: dict[tuple[str, str], dict[str, Any]] = {}
         while True:
-            located = self._located(wanted, self.services_of(host_names))
+            found = self.services_of(host_names) or found
+            located = self._located(wanted, found)
             missing = [key for key, (info, _) in located.items() if info is None]
             stale = [
                 key
@@ -7570,11 +7605,23 @@ class SiteRunner:
             elapsed = time.time() - start
             if elapsed > timeout or (not stale and (not missing or elapsed > VERIFY_MISSING_GRACE)):
                 return located
+            waiting = ", ".join(f"{host}/{svc}" for host, svc in [*stale, *missing][:3])
             self.step(
-                f"waiting for {len(stale) + len(missing)} service(s) to be checked "
-                f"({int(timeout - elapsed)}s left)"
+                f"waiting for {len(stale) + len(missing)} service(s) to be checked: {waiting}"
+                f" ({int(timeout - elapsed)}s left)"
             )
-            time.sleep(5)
+            if stale and time.time() - forced > VERIFY_POLL * 3:
+                self.log.debug(f"still waiting for {waiting}, forcing their checks again")
+                self.force_checks(
+                    [
+                        (cluster, "Check_MK") if cluster else key
+                        for key in stale
+                        if not wanted[key].passive
+                        for cluster in [located[key][1]]
+                    ]
+                )
+                forced = time.time()
+            time.sleep(VERIFY_POLL)
 
     def _service_problems(
         self, svc: Service, info: dict[str, Any] | None, timeout: int, *, shadow: bool
@@ -8437,7 +8484,7 @@ class Enroller:
             for e in entries
         }
         faked = self._faked_hosts(folders)
-        services = self.runner.services_of(sorted(faked)) if faked else {}
+        services = (self.runner.services_of(sorted(faked)) if faked else None) or {}
         result: dict[str, Any] = {}
         for entry in entries:
             name, ext = str(entry["id"]), entry.get("extensions", {})
@@ -8619,7 +8666,7 @@ class Enroller:
         related = [
             entry
             for entry in (resp.json().get("value", []) if resp.status_code == HTTPStatus.OK else [])
-            if entry.get("extensions", {}).get("custom_variables", {}).get("RELATIONS")
+            if core_relations(entry.get("extensions", {}).get("custom_variables", {}))
         ]
         if related:
             self.warn(

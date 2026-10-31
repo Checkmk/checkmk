@@ -635,7 +635,8 @@ discovery (Setup > Relation discovery, internal REST API): the hosts get labels
 the board), one scan proposes exactly the declared pairs, and cmk-up accepts those -
 everything else the scan proposes is excluded. Rows: `created`, `kept` (already
 related), `refused` (Checkmk said no, as `expect: refused` declared) or `failed`.
-`--verify` reads the host custom variable `RELATIONS` of both ends.
+`--verify` reads the host custom variable `CMK_RELATIONS` (older versions:
+`RELATIONS`) of both ends.
 
 - Declaring a relation on one end or on both is the same; both ends must agree on
   `expect`.
@@ -773,11 +774,11 @@ apache); `verify_timeout` (180 s) for site start, activation, discovery and
 the BI poll; sudo refreshed every 240 s.
 
 **Verify waits.** It first forces a check of every declared host's services
-(`SCHEDULE_FORCED_HOST_SVC_CHECKS` through `lq`, needs sudo), then waits up to
-`verify_timeout` for results newer than the phase's last activation. A
-service the core does not have at all is given 20 s, host relations 30 s. A
-node's service that a `clustered_services` rule moved is looked up on its
-cluster.
+(`SCHEDULE_FORCED_SVC_CHECK` through `lq`, needs sudo), then waits up to
+`verify_timeout` for results newer than the phase's last activation, forcing
+the hosts still waiting again every 12 s. A service the core does not have at
+all is given 20 s, host relations 30 s. A node's service that a
+`clustered_services` rule moved is looked up on its cluster.
 
 ## Revert, keep, and what is never restored
 

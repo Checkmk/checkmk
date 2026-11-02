@@ -1965,3 +1965,26 @@ def test_a_rest_error_names_the_field_first() -> None:
     }
     resp = SimpleNamespace(json=lambda: body)
     assert "unknown tag group" in cmk_up._body(cast("requests.Response", resp))  # noqa: SLF001
+
+
+def test_an_existing_bi_pack_is_put_back_without_its_id() -> None:
+    """A pack's GET is a domain object: its fields come from `extensions`, the `id` the PUT
+    refuses stays out (SUP-30224-3 run twice with --keep: HTTP 400 'id: Unknown field')."""
+    sent: list[tuple[str, object]] = []
+    pack = {
+        "domainType": "bi_pack",
+        "id": "sup",
+        "title": "Old",
+        "members": {},
+        "extensions": {"title": "Old", "contact_groups": [], "public": False},
+    }
+
+    def request(method: str, _path: str, **kw: object) -> object:
+        sent.append((method, kw.get("payload")))
+        return SimpleNamespace(status_code=200, json=lambda: pack)
+
+    runner = _gui_runner(request)
+    runner.spec.bi_config = {"packs": {"sup": {"title": "New", "public": True}}}
+    runner.spec.on_conflict = "overwrite"
+    runner.apply_bi()
+    assert sent[-1] == ("PUT", {"title": "New", "contact_groups": [], "public": True})

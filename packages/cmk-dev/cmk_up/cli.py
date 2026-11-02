@@ -4750,11 +4750,21 @@ _BI_ENVELOPE = frozenset({"links", "domainType", "title", "members", "extensions
 def _bi_body(payload: dict[str, Any]) -> dict[str, Any]:
     """The PUT-able part of a BI GET response.
 
-    BI endpoints answer flat - no `extensions` envelope - but `customer` comes
+    Rules and aggregations answer flat, a pack as a domain object: its fields are in
+    `extensions`, and its `id` beside them is refused by the PUT. `customer` comes
     back on every aggregation and only exists in the managed edition, so it is
     dropped when null.
+
+    >>> _bi_body({"id": "p", "domainType": "bi_pack", "extensions": {"title": "P"}})
+    {'title': 'P'}
+    >>> _bi_body({"id": "r", "pack_id": "p", "links": [], "customer": None})
+    {'id': 'r', 'pack_id': 'p'}
     """
-    body = {key: value for key, value in payload.items() if key not in _BI_ENVELOPE}
+    body = (
+        dict(payload.get("extensions", {}))
+        if payload.get("domainType") == "bi_pack"
+        else {key: value for key, value in payload.items() if key not in _BI_ENVELOPE}
+    )
     if body.get("customer") is None:
         body.pop("customer", None)
     return body

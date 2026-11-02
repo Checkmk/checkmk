@@ -42,7 +42,7 @@ import urllib.parse
 from base64 import b64decode, b64encode
 from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from pathlib import Path
@@ -215,6 +215,11 @@ BOOL_FLAGS: dict[str, tuple[bool, str]] = {
         "the run waits for you: a pause, the sudo password, the end",
     ),
     "verbose": (False, "log every request"),
+    "complain": (
+        True,
+        "name what Checkmk could offer to make a step easier, safer or faster to automate "
+        "(an extra tab, and italic orange in the log)",
+    ),
 }
 # what a config file may set besides those
 CONFIG_STRINGS: dict[str, tuple[str, ...]] = {
@@ -252,6 +257,7 @@ class _Settings:
     demo_speed: float = 1.0  # --demo-speed: typing and pointer delays are divided by it
     demo_wait: float = 10.0  # --demo-wait: for an activation or discovery the GUI started
     demo_browser: bool = False  # --demo without --dry-run: the GUI takes part
+    complain: bool = False  # --complain: see COMPLAINTS
 
 
 SETTINGS = _Settings()
@@ -550,6 +556,7 @@ class UI(Protocol):
     ) -> None: ...
     def ask(self, title: str, question: str) -> bool: ...
     def demo(self, text: str, kind: str) -> None: ...
+    def complaint(self, text: str, kind: str) -> None: ...
 
 
 class PlainUI(UI):
@@ -677,6 +684,10 @@ class PlainUI(UI):
             time.sleep(delay)
         self.console.print()
 
+    @override
+    def complaint(self, text: str, kind: str) -> None:
+        """The log line is all the console has."""
+
 
 class Sudo:
     """Root for one run.
@@ -695,6 +706,7 @@ class Sudo:
         self.primed = False
         self.askpass = False  # primed through SUDO_ASKPASS: every call may ask the helper
         self.silent = False  # primed from a live timestamp or NOPASSWD: nothing was asked
+        self.waited = 0.0  # seconds in prime(), the prompt included: Log.timed leaves it out
         self._stop = threading.Event()
         self._keeper: threading.Thread | None = None
 
@@ -704,6 +716,13 @@ class Sudo:
         Called before every privileged step: a child that prompts does it over
         whatever is on screen, and the run just looks stuck.
         """
+        started = time.monotonic()
+        try:
+            self._prime(log)
+        finally:
+            self.waited += time.monotonic() - started
+
+    def _prime(self, log: Log) -> None:
         if not SETTINGS.privileged:
             raise CmkUpError("--no-privileged: this step needs root - it should have been skipped")
         if self.primed:
@@ -770,7 +789,7 @@ class Sudo:
             return
         if self.silent:  # nothing was asked at the start: ask the usual way (the TUI dialog)
             self.primed = self.silent = False
-            self.prime(log)
+            self._prime(log)  # inside prime() already: its clock counts the prompt once
             return
         log.stop_status()
         log.warning("sudo wants your password again")
@@ -815,6 +834,159 @@ class Sudo:
         return ["sudo", "-n"] if self.password or self.silent else ["sudo"]
 
 
+# --complain: what Checkmk could offer so that a step needs no workaround, said once per
+# run where cmk-up does that step; checked against Checkmk master (2026-11)
+COMPLAINT_STYLE: Final = "italic orange1"  # in the log; the tab colours them by kind
+COMPLAINT_KINDS: Final = {  # kind -> (legend word, colour in the notes tab)
+    "security": ("security", "red"),
+    "robustness": ("robustness", "orange1"),
+    "performance": ("performance", "green"),
+    "api": ("API", "dodger_blue1"),
+    "ui": ("UI", "cyan"),
+    "dev": ("dev-only", "grey62"),  # tools around Checkmk, not the product
+}
+COMPLAINTS: Final[dict[str, tuple[str, str]]] = {
+    "rule_position": (
+        "api",
+        "Creating a rule takes no position and puts it at the bottom of its "
+        "folder, so a host's datasource program needs a second request to move it above "
+        "folder-wide ones. A `position` on rule creation would make it one atomic step.",
+    ),
+    "site_login": (
+        "robustness",
+        "The site connection login answers 204 but keeps a secret it already "
+        "holds, so a recreated remote stays unreachable until an explicit logout. Replacing the "
+        "secret, or saying that it was kept, would spare the guesswork.",
+    ),
+    "relations": (
+        "api",
+        "Host relations are neither readable nor writable over the public REST API: "
+        "cmk-up drives the internal relation detection with helper labels and reads the result "
+        "from the core's custom variable. A public host attribute would make it one request.",
+    ),
+    "global_settings": (
+        "security",
+        "Global settings have no public REST endpoint (master has an internal "
+        "one), so cmk-up merges global.mk as the site user. A public endpoint would need no root "
+        "and would validate the values.",
+    ),
+    "shadow": (
+        "security",
+        "Shadow objects can only be loaded from a .mk file plus `cmk -O`, and their "
+        "states only set through livestatus as the site user. A REST endpoint would make "
+        "one-way distributed setups scriptable without root.",
+    ),
+    "dumps": (
+        "security",
+        "Agent output or an SNMP walk for a test host can only come from a file inside "
+        "the site, written as the site user. Uploading it over REST would let a test feed a "
+        "host without root.",
+    ),
+    "reschedule": (
+        "security",
+        "No REST endpoint checks a service now, so cmk-up sends livestatus commands "
+        "as the site user - one per service, because the CMC has no "
+        "SCHEDULE_FORCED_HOST_SVC_CHECKS and only notes 'Ignoring non-implemented command' in "
+        "cmc.log. A REST action 'check these now' would make verifying fast without root.",
+    ),
+    "bi_compile": (
+        "api",
+        "aggregation_state answers 503 until the 60 s compile job has run, so the "
+        "only way to wait for fresh BI results is polling. A compile action or a "
+        "wait-for-completion, like activation has, would replace the guessing.",
+    ),
+    "bi_probe": (
+        "api",
+        "A BI object that exists answers a POST with 404, and one that is missing answers a "
+        "PUT with 404 too, so every BI write needs a GET first. 409 for the one and 404 "
+        "for the other, as elsewhere, would make create-or-update one request.",
+    ),
+    "bi_shapes": (
+        "api",
+        "A BI pack answers as a domain object (fields in `extensions`, `id` beside them), "
+        "BI rules and aggregations answer flat, and the pack's PUT refuses the `id` its "
+        "GET returns. One shape whose GET can be PUT back would make updates safe.",
+    ),
+    "gui_selectors": (
+        "ui",
+        "GUI form fields can only be addressed by internal names "
+        "(bi_pack_p_id, rule_p_nodes_1_sel), which follow the code's structure. Stable "
+        "automation ids would keep scripted GUI runs alive across refactorings.",
+    ),
+    "enroll_shipped": (
+        "api",
+        "Rules carry no 'shipped with Checkmk' flag, so an export recognises "
+        "the defaults by comment, description or a list of known ids. A flag would separate a "
+        "user's configuration from the defaults reliably.",
+    ),
+    "omd_rm": (
+        "robustness",
+        "`omd rm` stops the site and only then gives up on a leftover site process "
+        "(without --kill), leaving a stopped site with its user and mounts behind. Checking "
+        "before stopping would leave it as it was.",
+    ),
+    "dev_install": (
+        "dev",
+        "cmk-dev-install captures each command's output and logs it at DEBUG once the "
+        "command has ended, on a logger without a handler: cmk-up adds one and still sees "
+        "nothing while apt-get runs for minutes. Streaming the output would show progress.",
+    ),
+    "devsite_exit": (
+        "dev",
+        "cmk-dev-site reported a failure and still exited 0, so cmk-up has to look for "
+        "'Failed to' in its output. A non-zero exit code would make failures unmissable.",
+    ),
+}
+
+# --complain: how long a step may take, as seconds for the step plus seconds per item,
+# before it is named as slow (a site step only when the whole site setup is) - what Checkmk could manage, not what it does today; the time
+# spent at the sudo prompt does not count, and nothing is timed with --demo (it types)
+DURATIONS: Final[dict[str, tuple[float, float]]] = {
+    "site setup": (15, 0),  # everything before the verification; under it, all is fine
+    "creating roles": (0.5, 0.5),
+    "creating contact groups": (0.5, 0.5),
+    "creating host groups": (0.5, 0.5),
+    "creating host tag groups": (0.5, 0.5),
+    "creating users": (0.5, 0.5),
+    "setting user profiles": (0.5, 0.5),
+    "creating hosts": (5, 0.1),  # a big thing internally, and rare
+    "storing host relations": (5, 1),
+    "writing agent data rules": (0.5, 0.5),
+    "creating rules": (0.5, 0.5),
+    "writing global settings": (2, 0),
+    "staging dump and walk files": (2, 0.2),
+    "activating changes": (10, 0),
+    "discovering services": (5, 1),
+    "applying BI": (5, 0),
+    "verifying": (15, 0),
+    "omd create": (15, 0),
+    "omd start": (15, 0),
+    "omd stop": (10, 0),
+    "omd rm": (15, 0),
+    "installing": (120, 0),  # download and apt-get install
+    "removing": (60, 0),
+}
+
+
+def roughly(seconds: float) -> str:
+    """A time budget the way one would say it.
+
+    >>> roughly(0.5), roughly(2.3), roughly(15), roughly(120)
+    ('under a second', 'a few seconds', 'under 15 seconds', 'a few minutes')
+    """
+    return next(
+        words
+        for limit, words in (
+            (1, "under a second"),
+            (5, "a few seconds"),
+            (15, "under 15 seconds"),
+            (60, "under a minute"),
+            (math.inf, "a few minutes"),
+        )
+        if seconds <= limit
+    )
+
+
 class Log:
     """Everything a human sees goes through `ui`: the console or the Textual app.
 
@@ -831,6 +1003,7 @@ class Log:
         "hdr": "bold",
         "out": "cyan",
         "errout": "magenta",
+        "complain": COMPLAINT_STYLE,
     }
 
     def __init__(
@@ -851,6 +1024,8 @@ class Log:
         self._ticker: threading.Thread | None = None
         self._file = SETTINGS.log_file.open("a", encoding="utf-8") if SETTINGS.log_file else None
         self.browser = Demo(self)  # --demo's GUI side; does nothing without it
+        self.complained: set[str] = set()
+        self._held: list[tuple[str, str]] | None = None  # slow steps, see timed()
 
     def to_file(self, text: str) -> None:
         """One line into --log-file, with the wall-clock time; a no-op without one."""
@@ -907,6 +1082,38 @@ class Log:
             self.browser.hold()
             self.to_file(f"demo {text}")
             self.ui.demo(text, kind)
+
+    def complain(self, key: str, kind: str = "", text: str = "") -> None:
+        """--complain: COMPLAINTS[key] (or `kind` and `text`), once per run, into the log
+        and the notes tab."""
+        if SETTINGS.complain and key not in self.complained:
+            self.complained.add(key)
+            kind, text = (kind, text) if text else COMPLAINTS[key]
+            self._emit("complain", " ✎ ", text)
+            self.ui.complaint(text, kind)
+
+    @contextmanager
+    def timed(self, step: str, label: str, count: int = 1, *, gate: bool = False) -> Iterator[None]:
+        """--complain: says so when what runs inside takes longer than DURATIONS[step]
+        allows for `count` items. A `gate` holds back the notes of the steps inside it and
+        says them only when it is slow itself: a fast site setup has no slow steps."""
+        started, waited = time.monotonic(), self.sudo.waited
+        outer, self._held = self._held, ([] if gate else self._held)
+        try:
+            yield
+        finally:
+            inner, self._held = (self._held or []) if gate else [], outer
+        took = time.monotonic() - started - (self.sudo.waited - waited)
+        base, each = DURATIONS[step]
+        limit = base + each * count
+        if took <= limit or SETTINGS.demo:
+            return
+        note = (f"slow {label}", f"{label} should take {roughly(limit)} but took {took:.1f} s.")
+        if self._held is not None:
+            self._held.append(note)
+            return
+        for key, text in [note, *inner]:
+            self.complain(key, "performance", text)
 
     def proc(self, name: str, line: str, *, stderr: bool = False) -> None:
         """One line of an invoked process' output, stripped of its control codes."""
@@ -1774,6 +1981,7 @@ class Demo:
         if not self.wants(spec.name, kind) or (tab := self.tab(spec, edition)) is None:
             return None
         self._turn(spec.name, kind)
+        self.log.complain("gui_selectors")
         try:
             GUI_RECIPES[kind](tab, ident, body)
         except Exception as exc:  # noqa: BLE001 - whatever Playwright raises: REST goes on
@@ -2466,6 +2674,7 @@ class Playbook:
     explicit: bool = True  # False: a 'sites:' playbook, one implicit phase
     mock_auth: str | None = None  # top-level `mock_auth:`, one of MOCK_AUTH_MODES
     demo: str | None = None  # top-level `demo:`, one of DEMO_CHOICES
+    complain: bool | None = None  # top-level `complain:`, None: not said
 
 
 def _as_dict(value: object, what: str) -> dict[str, Any]:
@@ -3952,6 +4161,7 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
     chosen = {key: "off" if raw.get(key) is False else raw.get(key) for key in PLAYBOOK_CHOICES}
     if wrong := [k for k, v in chosen.items() if v is not None and v not in PLAYBOOK_CHOICES[k]]:
         raise PlaybookError(f"{wrong[0]} must be one of {', '.join(PLAYBOOK_CHOICES[wrong[0]])}")
+    complain = None if raw.get("complain") is None else _flag(raw["complain"], "complain")
     layers = _layers(raw, overrides, _playbook_base(path))
     if ("sites" in raw) == ("phases" in raw):
         raise PlaybookError(
@@ -3961,7 +4171,12 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
     if "sites" in raw:
         main = Phase("main", "", _load_sites(raw["sites"], layers, "sites"))
         return Playbook(
-            [main], versions, explicit=False, mock_auth=chosen["mock_auth"], demo=chosen["demo"]
+            [main],
+            versions,
+            explicit=False,
+            complain=complain,
+            mock_auth=chosen["mock_auth"],
+            demo=chosen["demo"],
         )
 
     phases_raw = raw.get("phases")
@@ -3970,7 +4185,9 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
     phases: list[Phase] = []
     for idx, phase_value in enumerate(phases_raw):
         phases.append(_load_phase(idx, phase_value, layers, {phase.name for phase in phases}))
-    return Playbook(phases, versions, mock_auth=chosen["mock_auth"], demo=chosen["demo"])
+    return Playbook(
+        phases, versions, complain=complain, mock_auth=chosen["mock_auth"], demo=chosen["demo"]
+    )
 
 
 def _playbook_base(path: Path) -> Path:
@@ -4188,7 +4405,16 @@ def _read_playbook(path: Path) -> dict[str, Any]:
     raw = _as_dict(raw, "playbook")
     _reject_unknown(
         raw,
-        {"defaults", "sites", "phases", "versions", "imports", "include", *PLAYBOOK_CHOICES},
+        {
+            "defaults",
+            "sites",
+            "phases",
+            "versions",
+            "imports",
+            "include",
+            "complain",
+            *PLAYBOOK_CHOICES,
+        },
         "playbook",
     )
     return raw
@@ -5176,7 +5402,11 @@ class Setup:
             self.log.dry("sudo " + " ".join(shlex.quote(c) for c in cmd))
             return ""
         self.prime_sudo()
-        return self.log.run([*self.log.sudo.prefix(), *cmd], Path(cmd[0]).name, what)
+        step = " ".join(what.split()[:2])  # omd create, omd start, omd rm, ...
+        if step not in DURATIONS:
+            return self.log.run([*self.log.sudo.prefix(), *cmd], Path(cmd[0]).name, what)
+        with self.log.timed(step, what):
+            return self.log.run([*self.log.sudo.prefix(), *cmd], Path(cmd[0]).name, what)
 
     def prime_sudo(self) -> None:
         self.log.sudo.prime(self.log)
@@ -5272,12 +5502,13 @@ class Setup:
         """cmk-dev-install's output, or None where an installed build stands in for it."""
         argv = self._install_argv(version)
         self.log.info(f"cmk-dev-install {' '.join(argv)}")
+        self.log.complain("dev_install")
+        what = f"installing {version.spec} ({argv[2]})"
         try:
-            return self.log.run(
-                [sys.executable, "-u", "-c", _INSTALL_CHILD, *argv],
-                "cmk-dev-install",
-                f"installing {version.spec} ({argv[2]})",
-            )
+            with self.log.timed("installing", what):
+                return self.log.run(
+                    [sys.executable, "-u", "-c", _INSTALL_CHILD, *argv], "cmk-dev-install", what
+                )
         except CmkUpError:
             if (fallback := self._offline_fallback(version)) is None:
                 raise
@@ -5484,6 +5715,7 @@ class Setup:
                 )
                 existed = probe.status_code == HTTPStatus.OK
             if existed:
+                self.log.complain("site_login")
                 # the REST login keeps a secret it already has (site_management.py: "when
                 # login is not already done"), and a remote created since has a new one
                 Api(central.spec, self.log, dry_run=False).request(
@@ -5644,6 +5876,7 @@ class Setup:
     def _undo_sites(self) -> None:
         for site in reversed(self.created_sites):
             self.log.site_down(site)
+            self.log.complain("omd_rm")
             self.sudo("omd", "-f", "rm", "--kill", "--apache-reload", site, what=f"omd rm {site}")
             self.record("-", "site", site, "removed")
             if drop_in := self.log.sudoers_installed.pop(site, ""):  # its site is gone
@@ -5681,7 +5914,8 @@ class Setup:
                 self.record("-", "version", version_dir, "kept", note)
                 continue
             try:
-                self.remove_version(version_dir)
+                with self.log.timed("removing", f"removing version {version_dir}"):
+                    self.remove_version(version_dir)
             except CmkUpError as exc:
                 # the other versions still deserve their turn
                 self.record("-", "version", version_dir, "failed", str(exc))
@@ -5909,6 +6143,8 @@ def dev_site_child(step: str, args: list[str], log: Log, what: str, *, dry_run: 
     for line in [line for line in lines if line.startswith(DEVSITE_WARNINGS)]:
         log.warning(f"{what}: {line}")
     reported = [line for line in lines if not line.startswith(DEVSITE_WARNINGS)]
+    if reported:
+        log.complain("devsite_exit")
     codes = [int(code) for code in DEVSITE_EXIT_CODE.findall(out)]
     state_only = bool(codes) and all(code in (1, 2) for code in codes)
     for line in [line for line in reported if DEVSITE_STATE_EXIT in line and state_only]:
@@ -6614,6 +6850,7 @@ class SiteRunner:
         if self.setup is not None:
             self.setup.note_rule(self.spec.name, rule_id)
         if ruleset == "datasource_programs" and conditions and rule_id:
+            self.log.complain("rule_position")
             # first match wins: a host's own program goes above any folder-wide one, a
             # dump rule left by another playbook's --keep run included
             move = self.api.request(
@@ -6686,6 +6923,7 @@ class SiteRunner:
         if not claims:
             return
         rounds = relation_rounds(claims)
+        self.log.complain("relations")
         if self.api.dry_run:
             self.log.dry(
                 f"relation scan ({len(rounds)} finding(s)) for {len(claims)} declared relation(s), "
@@ -6917,6 +7155,7 @@ class SiteRunner:
         """
         if not self.spec.global_settings:
             return
+        self.log.complain("global_settings")
         try:
             current = parse_mk(self.shell.read(GLOBAL_MK) or "", GLOBAL_MK)
         except ValueError as exc:
@@ -6948,6 +7187,8 @@ class SiteRunner:
 
     def stage_files(self) -> None:
         for host in self.spec.real_hosts:
+            if host.snmp_walk or host.agent_dump:
+                self.log.complain("dumps")
             if host.snmp_walk:
                 self.shell.add(f"{WALK_DIR}/{host.name}", _dump_bytes(host.snmp_walk))
                 self.record("walk", host.name, "staged")
@@ -6980,6 +7221,7 @@ class SiteRunner:
         if not hosts:
             return
         self.step("shadow objects")
+        self.log.complain("shadow")
         self.shell.run("cmk -O")  # only the core reload picks the new config file up
         now = int(time.time())
         commands = []
@@ -7252,6 +7494,7 @@ class SiteRunner:
                 # BI is the one domain where POST-on-existing and PUT-on-missing
                 # both answer 404, so the probe is mandatory
                 probe = self.api.request("GET", path)
+                self.log.complain("bi_probe")
                 if probe.status_code == HTTPStatus.OK:
                     mode = self.spec.on_conflict
                     if mode == "fail":
@@ -7261,6 +7504,8 @@ class SiteRunner:
                         continue
                     # merge, so a playbook can touch one field of an object the
                     # site ships without restating the whole thing
+                    if domain == "bi_pack":
+                        self.log.complain("bi_shapes")
                     merged = _deep_merge(_bi_body(probe.json()), body)
                     resp = self.api.request("PUT", path, payload=merged, headers={"If-Match": "*"})
                     self.api.expect(resp, f"update {domain} '{ident}'", 200)
@@ -7320,6 +7565,8 @@ class SiteRunner:
                         break
                 elif resp.status_code != HTTPStatus.SERVICE_UNAVAILABLE:
                     self.api.expect(resp, "BI aggregation state", 200, 503)
+                else:
+                    self.log.complain("bi_compile")
             except SiteError as exc:
                 # apache is restarted by activate-changes; a dropped connection
                 # here is a reason to retry, not to fail the run
@@ -7535,6 +7782,7 @@ class SiteRunner:
         SCHEDULE_FORCED_HOST_SVC_CHECKS, only one service at a time."""
         if self.opts.dry_run or not SETTINGS.privileged:
             return
+        self.log.complain("reschedule")
         now = int(time.time())
         try_ = "" if self.edition in NAGIOS_EDITIONS else ";TRY"  # CMC: an unknown item is fine
         site_of = {
@@ -7994,6 +8242,26 @@ class SiteRunner:
             self.step("deleting the playbook's folders (--purge)")
             self.purge(folders)
 
+        label = f"{self.spec.name}: setting the site up"
+        with self.log.timed("site setup", label, gate=True):
+            if not self._build():
+                return []
+
+        failures: list[str] = []
+        if self.opts.verify and not self.opts.dry_run:
+            self.log.head(f"verifying site '{self.spec.name}'")
+            self.step("reading everything back to compare (--verify)")
+            with self.log.timed("verifying", f"{self.spec.name}: verifying"):
+                failures = self.verify(self.spec.verify_timeout)
+
+        # after verification: BI state is only meaningful once the services
+        # underneath it have actually been checked
+        self.step("running the phase's actions")
+        self.run_actions()
+        return failures
+
+    def _build(self) -> bool:
+        """Everything up to the verification; False with --no-activate (nothing to verify)."""
         spec = self.spec
         for what, count, apply in (
             ("creating roles", len(spec.roles), self.apply_roles),
@@ -8011,41 +8279,39 @@ class SiteRunner:
         ):
             self.step(f"{what} ({count})")
             self.announce(what, count)
-            apply()
+            with self.log.timed(what, f"{self.spec.name}: {what} ({count})", count):
+                apply()
 
         if not self.opts.activate:
             self.log.warning("--no-activate: skipping activation, discovery and verification")
-            return []
+            return False
 
         self.announce("activating changes")
-        self.activate(self.spec.verify_timeout)
+        self._timed_activation()
         self.agent_hosts()
 
         if self.opts.discovery:
             self.step("discovering services (REST service discovery)")
             self.announce("discovering services, then activating them")
-            self.discover_all(self.spec.verify_timeout)
-            self.activate(self.spec.verify_timeout)
+            hosts = len(self.spec.real_hosts) + len(self.spec.clusters)
+            label = f"{self.spec.name}: discovering services ({hosts} hosts)"
+            with self.log.timed("discovering services", label, hosts):
+                self.discover_all(self.spec.verify_timeout)
+            self._timed_activation()
 
         self.shadow_states()
 
         if self.spec.bi_config:
             self.step("applying BI packs, rules and aggregations")
             self.announce("BI packs, rules and aggregations")
-            self.apply_bi()
+            with self.log.timed("applying BI", f"{self.spec.name}: applying BI"):
+                self.apply_bi()
+            self._timed_activation()
+        return True
+
+    def _timed_activation(self) -> None:
+        with self.log.timed("activating changes", f"{self.spec.name}: activating changes"):
             self.activate(self.spec.verify_timeout)
-
-        failures: list[str] = []
-        if self.opts.verify and not self.opts.dry_run:
-            self.log.head(f"verifying site '{self.spec.name}'")
-            self.step("reading everything back to compare (--verify)")
-            failures = self.verify(self.spec.verify_timeout)
-
-        # after verification: BI state is only meaningful once the services
-        # underneath it have actually been checked
-        self.step("running the phase's actions")
-        self.run_actions()
-        return failures
 
     def agent_hosts(self) -> None:
         """cmk-dev-site's agent steps for the default host(s), with its own code.
@@ -8543,6 +8809,8 @@ class Enroller:
     def rules(self) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = []
         disabled = 0
+        if not self.everything:
+            self.runner.log.complain("enroll_shipped")
         for ruleset_entry in self._list("/domain-types/ruleset/collections/all"):
             ruleset = str(ruleset_entry.get("extensions", {}).get("name") or ruleset_entry["id"])
             for entry in self.runner.rule_entries(ruleset):
@@ -9033,6 +9301,8 @@ sites:
 #                                            # always|never
 # demo: hybrid                               # a watchable run: hybrid|showcase|full|off
 #                                            # (--demo overrides it)
+# complain: false                            # no notes on what Checkmk could do better
+#                                            # (on by default; --complain overrides it)
 # ----------------------------------------------------------------- versions
 # versions:
 #   "2.4": {}                                # installed by cmk-dev-install if missing
@@ -9978,7 +10248,7 @@ HELP: Final = {
     "runs, the REST requests (`~ POST ...`), what children log at DEBUG.",
     "filter": "Show only log lines containing the text (case-insensitive); Esc clears it.",
     "clear_filter": "Clear and close the log filter.",
-    "show_log": "The Log tab: everything cmk-up and its children said, stamped mm:ss.",
+    "show_log": "The log tab: everything cmk-up and its children said, stamped mm:ss.",
     "next_site": "Bring the next site window to the front (one per site that is up).",
     "edit_playbook": "Open the playbook in your editor, detached from this terminal: "
     "`editor` in ~/.config/cmk-up.toml, else $VISUAL, else $EDITOR, else xdg-open; "
@@ -9996,7 +10266,7 @@ HELP: Final = {
     "pause_later": "Close this dialog; the pause stays and Enter still continues.",
     "ask_yes": "Answer yes.",
     "ask_no": "Answer no.",
-    "problem_ok": "Close this warning; the details stay in the Log tab and the Status tree.",
+    "problem_ok": "Close this warning; the details stay in the log tab and the Status tree.",
 }
 
 
@@ -10041,6 +10311,10 @@ class TextualUI(UI):
     def demo(self, text: str, kind: str) -> None:
         self.pending.append(("demo", (text, kind)))
         time.sleep(typing_seconds(text, SETTINGS.demo_speed, kind))  # the app types meanwhile
+
+    @override
+    def complaint(self, text: str, kind: str) -> None:
+        self.pending.append(("complaint", (text, kind)))
 
     @override
     def status(self, msg: str, *, live: bool = True) -> None:
@@ -10596,6 +10870,8 @@ class CmkUpApp(App[None]):
     #demo-controls { height: 1; }
     #demo-controls Button { height: 1; border: none; min-width: 14; margin: 0 1; }
     #demo-typing { height: auto; }
+    #complainview { height: 1fr; }
+    #complain-legend { height: 1; color: $text-muted; }
     .site-logs .site-log { height: 1fr; border: round $accent; }
     .site-logs Collapsible { height: 1fr; padding: 0; border-top: none; }
     .site-logs Collapsible.-collapsed { height: auto; }
@@ -10722,7 +10998,7 @@ class CmkUpApp(App[None]):
         with Horizontal():
             with Vertical(id="main"):
                 with TabbedContent(id="tabs"):
-                    with TabPane("Log", id="log"):
+                    with TabPane("log", id="log"):
                         yield LockingRichLog(id="logview", highlight=False, markup=False, wrap=True)
                     if SETTINGS.demo:
                         with TabPane("Demo", id="demo"):
@@ -10730,6 +11006,16 @@ class CmkUpApp(App[None]):
                                 yield Button("⏸ pause", id="demo-pause", classes="demo-pause")
                             yield LockingRichLog(id="demoview", markup=False, wrap=True)
                             yield Static("", id="demo-typing")  # the line being typed
+                    if SETTINGS.complain:
+                        with TabPane("notes", id="complaints"):
+                            yield RichLog(id="complainview", markup=False, wrap=True)
+                            yield Static(
+                                Text("  ").join(
+                                    Text(f"■ {word}", style=color)
+                                    for word, color in COMPLAINT_KINDS.values()
+                                ),
+                                id="complain-legend",
+                            )
                 yield Input(placeholder="filter the log (Esc clears)", id="filter")
             yield Splitter(side, vertical=True)
             with side:
@@ -10883,12 +11169,17 @@ class CmkUpApp(App[None]):
             "site_ready": self._cu_site_ready,
             "tail": self._cu_tail_line,
             "demo": lambda text, kind: self._cu_demo_lines.append((text, kind)),
+            "complaint": self._cu_complaint,
         }
         if self.ui.pending:
             with self.batch_update():
                 for kind, args in _drain(self.ui.pending):
                     handlers[kind](*args)
         self._cu_refresh_activity()
+
+    def _cu_complaint(self, text: str, kind: str) -> None:
+        color = COMPLAINT_KINDS[kind][1]
+        self.query_one("#complainview", RichLog).write(Text(f"• {text}\n", style=color))
 
     @on(Button.Pressed, "#demo-pause")
     def _cu_demo_pause(self, event: Button.Pressed) -> None:
@@ -12066,6 +12357,7 @@ def apply_config(opts: argparse.Namespace, config: dict[str, Any]) -> None:
     SETTINGS.protected = frozenset(opts.protect or ())
     SETTINGS.demo_speed = max(getattr(opts, "demo_speed", 1.0), 0.05)
     SETTINGS.demo_wait = max(getattr(opts, "demo_wait", 10.0), 0.0)
+    SETTINGS.complain = bool(opts.complain)
     apply_demo(opts)
 
 
@@ -12583,6 +12875,9 @@ def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
     for key in PLAYBOOK_CHOICES:  # command line > playbook > config file
         if key not in getattr(opts, "from_cli", set()):
             setattr(opts, key, getattr(playbook, key) or getattr(opts, key, None))
+    if "complain" not in getattr(opts, "from_cli", set()) and playbook.complain is not None:
+        opts.complain = playbook.complain
+    SETTINGS.complain = bool(getattr(opts, "complain", True))
     apply_demo(opts)
     if SETTINGS.demo_browser and importlib.util.find_spec("playwright") is None:
         raise PlaybookError(PLAYWRIGHT_HINT)

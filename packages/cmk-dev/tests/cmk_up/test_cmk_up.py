@@ -21,7 +21,7 @@ import pytest
 import requests
 from textual.app import App
 from textual.binding import Binding
-from textual.widgets import Button, Label, TabbedContent, TabPane
+from textual.widgets import Button, Label, RichLog, Static, TabbedContent, TabPane
 
 from cwz import cmk_up
 
@@ -1435,6 +1435,38 @@ def test_demo_comes_from_the_playbook_unless_the_command_line_says(
     assert cmk_up.SETTINGS.demo == expected
 
 
+@pytest.mark.parametrize(
+    ("playbook", "cli", "expected"),
+    [
+        ("", [], True),
+        ("complain: false\n", [], False),
+        ("complain: false\n", ["--complain"], True),
+        ("complain: true\n", ["--no-complain"], False),
+    ],
+)
+def test_complain_is_on_unless_the_playbook_or_command_line_says(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    playbook: str,
+    cli: list[str],
+    *,
+    expected: bool,
+) -> None:
+    """On by default; `complain:` in the playbook, the command line above it."""
+    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())  # noqa: SLF001
+    monkeypatch.setattr(cmk_up, "_plan", lambda *_a: None)
+    path = _playbook(tmp_path / "a.yaml", playbook + "sites: {v300: {}}\n")
+    cmk_up.prepare(_opts(path, "--dry-run", *cli), cmk_up.Log(verbose=False))
+    assert cmk_up.SETTINGS.complain is expected
+
+
+def test_complain_in_a_playbook_is_true_or_false(tmp_path: Path) -> None:
+    """YAML's true or false only, like every yes/no key."""
+    path = _playbook(tmp_path / "a.yaml", "complain: loud\nsites: {v300: {}}\n")
+    with pytest.raises(cmk_up.PlaybookError, match="complain must be true or false"):
+        cmk_up.load_playbook(path, {})
+
+
 def test_a_wrong_demo_in_the_playbook_is_refused(tmp_path: Path) -> None:
     """The same check as mock_auth's."""
     path = _playbook(tmp_path / "a.yaml", "demo: loud\nsites: {v300: {}}\n")
@@ -1461,6 +1493,40 @@ def test_demo_tab_types_what_the_run_does(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert asyncio.run(scenario()) == ["$ omd start v300"]
     assert cmk_up.parse_args(["x.yaml", "--demo=full"]).demo == "full"
+
+
+def test_complaints_once_into_log_and_tab(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only with --complain; each once per run, italic in the log, coloured by kind (not
+    italic) in the notes tab above a legend of the kinds."""
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert", "--complain"])
+    opts.playbook = Path(opts.playbook)
+    monkeypatch.setattr(cmk_up.SETTINGS, "complain", True)
+
+    async def scenario() -> tuple[list[str], list[str], str, str]:
+        app = cmk_up.CmkUpApp(opts)
+        async with app.run_test(size=(120, 40)) as pilot:
+            for _ in range(2):
+                app.run_log.complain("reschedule")
+            await pilot.pause(0.3)
+            app.query_one("#tabs", TabbedContent).active = "complaints"  # a hidden log waits
+            await pilot.pause(0.1)
+            lines = app.query_one("#complainview", RichLog).lines
+            tab = [s.text for s in lines]
+            style = str(next(seg.style for seg in lines[0] if seg.text.strip()))
+            log = [s.text for s in app.query_one("#logview", cmk_up.LockingRichLog).lines]
+            legend = str(app.query_one("#complain-legend", Static).render())
+            return tab, log, style, legend
+
+    tab, log, style, legend = asyncio.run(scenario())
+    assert "red" in style and "italic" not in style  # reschedule needs root: security
+    assert legend == "■ security  ■ robustness  ■ performance  ■ API  ■ UI  ■ dev-only"
+    assert sum("• No REST endpoint" in line for line in tab) == 1
+    assert sum("✎ No REST endpoint" in line for line in log) == 1
+    monkeypatch.setattr(cmk_up.SETTINGS, "complain", False)
+    quiet = cmk_up.Log(ui=cmk_up.PlainUI(color=False))
+    quiet.complain("reschedule")
+    assert not quiet.complained
 
 
 def test_finished_dialog_is_the_green_problem_dialog() -> None:
@@ -1540,7 +1606,10 @@ def test_demo_keeps_a_tab_per_site(monkeypatch: pytest.MonkeyPatch) -> None:
             tabs = app.query_one("#tabs", TabbedContent)
             return [pane.id for pane in tabs.query(TabPane)], tabs.active
 
-    assert asyncio.run(scenario()) == (["log", "demo", "site-v300", "site-v240"], "site-v240")
+    assert asyncio.run(scenario()) == (
+        ["log", "demo", "complaints", "site-v300", "site-v240"],
+        "site-v240",
+    )
 
 
 def test_a_discovery_the_gui_started_is_waited_for_demo_wait_only(
@@ -1967,6 +2036,36 @@ def test_a_rest_error_names_the_field_first() -> None:
     assert "unknown tag group" in cmk_up._body(cast("requests.Response", resp))  # noqa: SLF001
 
 
+def test_slow_steps_are_named_only_in_a_slow_site_setup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A site setup within its budget names no step; a slow one names itself, then its slow
+    steps, each once; the sudo prompt does not count."""
+    monkeypatch.setattr(cmk_up.SETTINGS, "complain", True)
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo", None)
+    notes: list[tuple[str, str]] = []
+    log = cmk_up.Log(ui=cmk_up.PlainUI(color=False))
+    monkeypatch.setattr(log.ui, "complaint", lambda text, kind: notes.append((kind, text)))
+    clock = iter([0, 1, 6, 10, 100, 101, 106, 106, 107, 120, 200, 203])
+    monkeypatch.setattr(time, "monotonic", lambda: float(next(clock)))
+    for second in (False, True):  # 10 s: fine, though the users took 5 s; then 20 s
+        with log.timed("site setup", "v300: setting the site up", gate=True):
+            with log.timed("creating users", "v300: creating users (2)", 2):
+                pass
+            if second:  # 1 s: within its budget
+                with log.timed("creating hosts", "v300: creating hosts (3)", 3):
+                    pass
+    with log.timed("creating users", "v300: creating users (1)", 1):
+        log.sudo.waited += 2.5  # 3 s, 2.5 of them at the password prompt
+    assert notes == [
+        (
+            "performance",
+            "v300: setting the site up should take under 15 seconds but took 20.0 s.",
+        ),
+        ("performance", "v300: creating users (2) should take a few seconds but took 5.0 s."),
+    ]
+
+
 def test_an_existing_bi_pack_is_put_back_without_its_id() -> None:
     """A pack's GET is a domain object: its fields come from `extensions`, the `id` the PUT
     refuses stays out (SUP-30224-3 run twice with --keep: HTTP 400 'id: Unknown field')."""
@@ -2004,3 +2103,20 @@ def test_the_finished_dialog_is_for_demos_only(
     opts = SimpleNamespace(dry_run=False, verify_only=False, keep=False, playbook=Path("a.yaml"))
     cmk_up.announce_finished(cast("cmk_up.Setup", SimpleNamespace(opts=opts, log=log)), [])
     assert said == (["playbook 'a.yaml' finished"] if shown else [])
+
+
+def test_a_second_password_prompt_counts_once_as_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A silent start whose timestamp went stale asks again inside prime(): the time at the
+    prompt goes into Sudo.waited once, or Log.timed would subtract it twice."""
+    monkeypatch.setattr(cmk_up.SETTINGS, "privileged", True)
+    monkeypatch.delenv("SUDO_ASKPASS", raising=False)
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(returncode=1))
+    ticks = iter(range(0, 1000, 10))
+    monkeypatch.setattr(time, "monotonic", lambda: float(next(ticks)))
+    sudo = cmk_up.Sudo()
+    sudo.primed = sudo.silent = True
+    monkeypatch.setattr(sudo, "_validate", lambda _pw: True)
+    monkeypatch.setattr(sudo, "_keep_alive", lambda: None)
+    log = SimpleNamespace(ui=SimpleNamespace(sudo_password=lambda _attempt: "pw"))
+    sudo.prime(cast("cmk_up.Log", log))
+    assert (sudo.password, sudo.waited) == ("pw", 10.0)

@@ -325,7 +325,7 @@ VERIFY_SAMPLE: Final = 5
 VERIFY_MISSING_GRACE: Final = 20
 # how long verify waits for host relations to reach the core
 VERIFY_RELATIONS_WAIT: Final = 30
-# editions on Nagios, which takes no ";TRY" after a forced check
+# editions on Nagios: no ";TRY" after a forced check, cached_at always 0
 NAGIOS_EDITIONS: Final = ("cre", "community")
 # seconds between verify polls: below Apache's KeepAliveTimeout (5), or a poll meets a
 # connection Apache has just closed
@@ -7478,7 +7478,7 @@ class SiteRunner:
         """
         if svc.cached_line:
             return _line_cache_note(info)
-        if self.edition == "cre":
+        if self.edition in NAGIOS_EDITIONS:
             # NebService.h hardcodes cached_at to 0 - Nagios has no slot for it
             self.log.debug(f"service '{svc.name}': raw edition, cached_at is always 0")
             return ""
@@ -7589,7 +7589,8 @@ class SiteRunner:
         start = forced = time.time()
         found: dict[tuple[str, str], dict[str, Any]] = {}
         while True:
-            found = self.services_of(host_names) or found
+            if (answer := self.services_of(host_names)) is not None:
+                found = answer
             located = self._located(wanted, found)
             missing = [key for key, (info, _) in located.items() if info is None]
             stale = [

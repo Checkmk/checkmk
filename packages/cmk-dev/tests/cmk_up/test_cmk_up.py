@@ -1870,6 +1870,10 @@ def test_a_poll_without_an_answer_keeps_the_previous_one(
     fresh = {("h1", "A"): _seen(), ("h1", "B"): _seen()}
     answers = cast("list[Core]", [stale, None, fresh])
     assert _verifier(spec, answers).verify_services(60) == []
+    assert _verifier(spec, [stale, {}]).verify_services(60) == [  # an answer, though empty
+        "service h1/A: not discovered",
+        "service h1/B: not discovered",
+    ]
 
 
 @pytest.mark.parametrize(("options", "calls"), [({"read": True}, 2), ({}, 1)])

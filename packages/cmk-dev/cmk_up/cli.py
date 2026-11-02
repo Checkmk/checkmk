@@ -5952,9 +5952,9 @@ def finished_lines(rows: Sequence[Row]) -> list[str]:
 
 
 def announce_finished(setup: Setup, rows: list[Row]) -> None:
-    """The playbook is through and the sites stand: a dialog (and with --demo a card in
-    the browser) says so, before the final pause."""
-    if setup.opts.dry_run or setup.opts.verify_only:
+    """--demo: the playbook is through and the sites stand - a dialog and a card in the
+    browser say so, before the final pause."""
+    if setup.opts.dry_run or setup.opts.verify_only or not SETTINGS.demo:
         return
     playbook = setup.opts.playbook
     title = f"playbook '{'stdin' if playbook in (None, STDIN) else playbook.name}' finished"

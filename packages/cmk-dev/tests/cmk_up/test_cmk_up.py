@@ -1988,3 +1988,19 @@ def test_an_existing_bi_pack_is_put_back_without_its_id() -> None:
     runner.spec.on_conflict = "overwrite"
     runner.apply_bi()
     assert sent[-1] == ("PUT", {"title": "New", "contact_groups": [], "public": True})
+
+
+@pytest.mark.parametrize(("demo", "shown"), [(None, False), ("hybrid", True)])
+def test_the_finished_dialog_is_for_demos_only(
+    monkeypatch: pytest.MonkeyPatch, demo: str | None, *, shown: bool
+) -> None:
+    """A finished playbook says so in a dialog only when it is being presented."""
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo", demo)
+    said: list[str] = []
+    log = SimpleNamespace(
+        browser=SimpleNamespace(finished=lambda *_a: None),
+        problem=lambda title, *_a, **_k: said.append(title),
+    )
+    opts = SimpleNamespace(dry_run=False, verify_only=False, keep=False, playbook=Path("a.yaml"))
+    cmk_up.announce_finished(cast("cmk_up.Setup", SimpleNamespace(opts=opts, log=log)), [])
+    assert said == (["playbook 'a.yaml' finished"] if shown else [])

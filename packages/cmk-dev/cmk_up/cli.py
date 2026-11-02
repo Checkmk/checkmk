@@ -961,6 +961,30 @@ COMPLAINTS: Final[dict[str, tuple[str, str]]] = {
         "SCHEDULE_FORCED_HOST_SVC_CHECKS and only notes 'Ignoring non-implemented command' in "
         "cmc.log. A REST action 'check these now' would make verifying fast without root.",
     ),
+    "activation_result": (
+        "robustness",
+        "Waiting for an activation ends with 204 'completed' also when a site's sync failed; "
+        "the failure is only in the activation run's status_per_site, one more request away. "
+        "Ending the wait with the outcome would make a failed activation unmissable.",
+    ),
+    "bulk_partial": (
+        "robustness",
+        "A bulk host creation in which some hosts fail answers 400 Bad Request although the "
+        "others were created (ext.succeeded_hosts), which reads like a rollback. A "
+        "multi-status answer would tell callers what really happened.",
+    ),
+    "rule_markers": (
+        "api",
+        "Rules carry no labels or other machine-readable metadata, so cmk-up finds its own "
+        "rules by a marker in their description, which anyone can edit away. Labels or an "
+        "owner field on rules would make tool-made rules safe to find and remove.",
+    ),
+    "role_permissions": (
+        "api",
+        "A role is written as {permission: yes|no|default} but read back as the list of "
+        "its effective permissions, so an explicit 'no' cannot be told from 'not granted by "
+        "the base role'. Answering with what was written would let roles round-trip.",
+    ),
     "bi_compile": (
         "api",
         "aggregation_state answers 503 until the 60 s compile job has run, so the "
@@ -979,6 +1003,14 @@ COMPLAINTS: Final[dict[str, tuple[str, str]]] = {
         "BI rules and aggregations answer flat, and the pack's PUT refuses the `id` its "
         "GET returns. One shape whose GET can be PUT back would make updates safe.",
     ),
+    "gui_discovery": (
+        "ui",
+        "The service discovery page renders 'Accept all' disabled and enables it only once "
+        "its background scan has answered and something is left to accept, while the menu "
+        "bar is swapped in by AJAX. No stable marker says 'scanning', 'nothing to accept' or "
+        "'scan failed', so a script can only wait and time out. Such a marker would let GUI "
+        "automation wait for the right thing.",
+    ),
     "gui_selectors": (
         "ui",
         "GUI form fields can only be addressed by internal names "
@@ -996,6 +1028,13 @@ COMPLAINTS: Final[dict[str, tuple[str, str]]] = {
         "`omd rm` stops the site and only then gives up on a leftover site process "
         "(without --kill), leaving a stopped site with its user and mounts behind. Checking "
         "before stopping would leave it as it was.",
+    ),
+    "cmk_n_exit": (
+        "robustness",
+        "`cmk -n` exits with the state of the host's Check_MK service (1 WARN, 2 CRIT, "
+        "3 UNKNOWN), and a crash exits 3 as well, so a caller cannot tell 'the host has a "
+        "problem' from 'the command failed'. A distinct exit code for failures would make "
+        "it scriptable.",
     ),
     "dev_install": (
         "dev",
@@ -2010,7 +2049,7 @@ class Demo:
         self.tabs: dict[str, DemoTab] = {}
         self.off: set[str] = set()  # sites whose GUI is out of the game (said once)
         self.turns: Counter[tuple[str, str]] = Counter()
-        self.paused = threading.Event()  # the pause buttons (Demo tab, page) toggle it
+        self.paused = threading.Event()  # the pause buttons (demo tab, page) toggle it
         self._thread: int | None = None  # the one Playwright may be called from
 
     def toggle(self) -> None:
@@ -2021,7 +2060,7 @@ class Demo:
         """A checkpoint between two visible steps: waits while the demo is paused."""
         self._sync()
         if self.paused.is_set():
-            self.log.status("--demo paused: 'continue' in the Demo tab or on the page")
+            self.log.status("--demo paused: 'continue' in the demo tab or on the page")
         while self.paused.is_set():
             if self.log.ui.abort_requested():  # Ctrl-Q while paused
                 raise KeyboardInterrupt
@@ -2065,6 +2104,8 @@ class Demo:
             GUI_RECIPES[kind](tab, ident, body)
         except Exception as exc:  # noqa: BLE001 - whatever Playwright raises: REST goes on
             self.log.warning(f"--demo: the GUI did not do {kind} '{ident}' ({first_line(exc)})")
+            if kind == "discovery":
+                self.log.complain("gui_discovery")
             with suppress(Exception):
                 tab.page.evaluate(
                     _TOAST_JS, f"The GUI got stuck - REST takes over: {kind} '{ident}'"
@@ -2119,7 +2160,7 @@ class Demo:
                 self.off.add(spec.name)
                 self.log.warning(
                     f"--demo: no browser for site '{spec.name}' ({first_line(exc)}) - "
-                    "REST does everything, the Demo tab still shows it"
+                    "REST does everything, the demo tab still shows it"
                 )
                 return None
             self.tabs[spec.name] = tab
@@ -6226,6 +6267,8 @@ def dev_site_child(step: str, args: list[str], log: Log, what: str, *, dry_run: 
         log.complain("devsite_exit")
     codes = [int(code) for code in DEVSITE_EXIT_CODE.findall(out)]
     state_only = bool(codes) and all(code in (1, 2) for code in codes)
+    if codes and any(DEVSITE_STATE_EXIT in line for line in reported):
+        log.complain("cmk_n_exit")
     for line in [line for line in reported if DEVSITE_STATE_EXIT in line and state_only]:
         log.warning(
             f"{what}: {line} - `cmk -n` exited {codes[0]}, the host's Check_MK service "
@@ -6815,6 +6858,7 @@ class SiteRunner:
             )
             if resp.status_code == HTTPStatus.OK:
                 continue
+            self.log.complain("bulk_partial")
             # a partial failure answers 400 - the hosts that did work are
             # created regardless, so say so rather than implying a rollback
             failed: Any = []
@@ -6929,6 +6973,7 @@ class SiteRunner:
             self.api.expect(resp, f"complete {ruleset} rule ({marker})", 200)
         else:
             note = "the GUI made nothing, done via REST" if note == GUI_DONE else note
+            self.log.complain("rule_markers")
             resp = self.api.request("POST", "/domain-types/rule/collections/all", payload=body)
             self.api.expect(resp, f"create {ruleset} rule ({marker})", 200)
             rule_id = str(resp.json().get("id", ""))
@@ -7434,6 +7479,7 @@ class SiteRunner:
             found := re.search(r"/objects/activation_run/([^/]+)", location)
         ):
             return
+        self.log.complain("activation_result")
         resp = self.api.request("GET", f"/objects/activation_run/{found[1]}")
         self.api.expect(resp, "activation result", 200)
         sites = resp.json().get("extensions", {}).get("status_per_site", [])
@@ -8135,6 +8181,7 @@ class SiteRunner:
             if ("base" in raw or ext.get("basedon") is not None) and ext.get("basedon") != base:
                 self._fail(what, f"based on {ext.get('basedon')!r}, expected {base!r}", failures)
                 continue
+            self.log.complain("role_permissions")
             # the site answers with the full effective permission list, so a
             # requested "no" shows up as absence rather than a value
             granted = set(ext.get("permissions", []))
@@ -8753,6 +8800,7 @@ class Enroller:
             if not ext.get("builtin"):
                 base = str(ext.get("basedon") or "user")
                 spec["base"] = base
+                self.runner.log.complain("role_permissions")
                 # the site answers with effective permissions, the schema wants
                 # the difference to the base role
                 added = sorted(effective[role_id] - effective.get(base, set()))
@@ -11124,7 +11172,7 @@ class CmkUpApp(App[None]):
                     with TabPane("log", id="log"):
                         yield LockingRichLog(id="logview", highlight=False, markup=False, wrap=True)
                     if SETTINGS.demo:
-                        with TabPane("Demo", id="demo"):
+                        with TabPane("demo", id="demo"):
                             with Horizontal(id="demo-controls"):
                                 yield Button("⏸ pause", id="demo-pause", classes="demo-pause")
                             yield LockingRichLog(id="demoview", markup=False, wrap=True)
@@ -12396,7 +12444,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         const=DEMO_MODES[0],
         choices=DEMO_CHOICES,
         metavar="MODE",
-        help="do it visibly: every command and REST call typed out in a Demo tab, a browser "
+        help="do it visibly: every command and REST call typed out in a demo tab, a browser "
         "showing the GUI - 'hybrid' (default) types groups, users and hosts into it and "
         "clicks discovery and activation, 'showcase' only shows what REST made, 'full' also "
         "starts each rule there (needs Playwright); 'off' overrides the playbook's `demo:`",

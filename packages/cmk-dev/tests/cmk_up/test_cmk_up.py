@@ -8,6 +8,7 @@
 import argparse
 import asyncio
 import importlib.util
+import re
 import shutil
 import subprocess
 import sys
@@ -1553,7 +1554,7 @@ def test_finished_dialog_is_the_green_problem_dialog() -> None:
 
 
 def test_demo_pause_holds_the_run_until_continued(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The Demo tab's button pauses; the next visible step waits until it is pressed again."""
+    """The demo tab's button pauses; the next visible step waits until it is pressed again."""
     monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
     opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert", "--demo"])
     opts.playbook = Path(opts.playbook)
@@ -2123,6 +2124,14 @@ def test_a_second_password_prompt_counts_once_as_waiting(monkeypatch: pytest.Mon
     log = SimpleNamespace(ui=SimpleNamespace(sudo_password=lambda _attempt: "pw"))
     sudo.prime(cast("cmk_up.Log", log))
     assert (sudo.password, sudo.waited) == ("pw", 10.0)
+
+
+def test_every_note_is_said_somewhere_and_every_said_one_exists() -> None:
+    """COMPLAINTS and the complain("...") calls match; every kind has a colour."""
+    source = Path(cmk_up.__file__).read_text(encoding="utf-8")
+    said = set(re.findall(r'complain\("(\w+)"\)', source))
+    assert said == set(cmk_up.COMPLAINTS)
+    assert {kind for kind, _ in cmk_up.COMPLAINTS.values()} <= set(cmk_up.COMPLAINT_KINDS)
 
 
 def test_a_site_tab_shows_the_outcomes_line(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -989,7 +989,8 @@ subtitle shows the code.
 One cmk-dev-deploy per site: while it runs the button says **stop deploy** and the
 checkboxes are frozen. It stops with SIGINT (SIGTERM after eight seconds), when
 the site stops, when the button is pressed again, and when the app leaves; when
-it ends on its own the button says **deploy** again. It is not restarted. Right
+it ends on its own the button says **deploy** again, in red if it exited
+non-zero, until the next press. It is not restarted. Right
 next to the deploy buttons a line says what it does: **deploying**, a red light
 sweeping over it, while it actually deploys (the first, one-off deploy, and every
 `Deploy cycle #n` of the watch), **watching** in dark cyan while it waits for

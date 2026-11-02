@@ -2382,6 +2382,7 @@ class Watcher:
         self._lock = threading.Lock()  # no step may start once stop() has looked
         self._stopped = False
         self.ended = False  # set before WATCHER_ENDED goes out (see _cu_tail_line)
+        self.failed = False  # ended non-zero on its own, not by stop()
         self.proc: subprocess.Popen[bytes] | None = None
         self._thread = threading.Thread(target=self._run, daemon=True, name=f"deploy {site}")
         self._thread.start()
@@ -2413,6 +2414,7 @@ class Watcher:
                     self._sink("deploy", line)
             if (rc := proc.wait()) not in (0, 2):
                 break
+        self.failed = rc != 0 and not self._stopped
         self.ended = True
         self._sink("deploy", f"{WATCHER_ENDED} (rc={rc})")
 
@@ -11958,7 +11960,7 @@ class CmkUpApp(App[None]):
         if source == "deploy" and line.startswith(WATCHER_ENDED) and live_end:
             if window is not None:
                 window.watcher = None
-            self._cu_deploy_label(site, running=False)
+            self._cu_deploy_label(site, running=False, failed=bool(current and current.failed))
             with suppress(NoMatches):
                 self.query_one(f"#deploy-log-{site}", LockingRichLog).border_subtitle = line
         style = {"cmd": "bold", "deploy": "magenta", "error": "red"}.get(source, "cyan")
@@ -12081,6 +12083,7 @@ class CmkUpApp(App[None]):
             return
         window.busy = True
         self._cu_set_buttons(window.site, disabled=True)
+        self._cu_deploy_label(window.site, running=False)  # a failure's red goes with the press
         self._cu_uncover_deploy(window.site)
 
         def work() -> None:
@@ -12152,12 +12155,13 @@ class CmkUpApp(App[None]):
         window.watcher = Watcher(window.checkout, site, self._cu_sink(site), steps)
         self._cu_deploy_label(site, running=True)
 
-    def _cu_deploy_label(self, site: str, *, running: bool) -> None:
-        """One cmk-dev-deploy per site: the button says so while it runs, the modifiers freeze."""
+    def _cu_deploy_label(self, site: str, *, running: bool, failed: bool = False) -> None:
+        """One cmk-dev-deploy per site: the button says so while it runs, the modifiers freeze;
+        red once it `failed`, until the next press."""
         with suppress(NoMatches):
             button = self.query_one(f"#btn-{site}-deploy", Button)
             button.label = "stop deploy" if running else "deploy"
-            button.variant = "warning" if running else "primary"
+            button.variant = "warning" if running else "error" if failed else "primary"
         for name in ("watch", "full"):
             with suppress(NoMatches):
                 self.query_one(f"#chk-{site}-{name}", Checkbox).disabled = running

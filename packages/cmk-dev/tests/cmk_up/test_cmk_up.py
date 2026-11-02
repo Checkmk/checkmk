@@ -1193,7 +1193,7 @@ def test_a_stale_end_line_leaves_the_next_watcher_alone(monkeypatch: pytest.Monk
         app = _app(monkeypatch)
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause()
-            successor = SimpleNamespace(ended=False)
+            successor = SimpleNamespace(ended=False, failed=False)
             window = cmk_up._SiteWindow("v300", "3.0.0p1.pro", [], None, watcher=successor)  # type: ignore[arg-type]  # noqa: SLF001
             app._cu_sites["v300"] = window  # noqa: SLF001
             app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=0)")  # noqa: SLF001
@@ -2297,3 +2297,39 @@ def test_a_stopped_run_asks_nobody_in_a_dry_run_or_without_a_terminal(
     setup = cast("cmk_up.Setup", SimpleNamespace(opts=opts, log=log, _journaled=lambda: True))
     assert not cmk_up.ask_keep(setup, "failed", cmk_up.EXIT_SITE)
     assert (opts.keep, opts.pause) == (False, True)
+
+
+def test_a_failed_deploy_turns_the_button_red_until_the_next_press(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Non-zero on its own is a failure, a stop() is not; the end line passes it on."""
+    sink: list[str] = []
+    failing = cmk_up.Watcher(tmp_path, "v300", lambda _s, line: sink.append(line), [["false"]])
+    failing._thread.join(timeout=20)  # noqa: SLF001
+    stopped = cmk_up.Watcher(
+        tmp_path, "v300", lambda _s, line: sink.append(line), [["sleep", "30"]]
+    )
+    time.sleep(0.5)
+    stopped.stop()
+    stopped._thread.join(timeout=20)  # noqa: SLF001
+    assert (failing.failed, stopped.failed) == (True, False)
+
+    async def scenario() -> list[tuple[bool, bool]]:
+        labels: list[tuple[bool, bool]] = []
+        app = _app(monkeypatch)
+        monkeypatch.setattr(
+            app,
+            "_cu_deploy_label",
+            lambda _site, *, running, failed=False: labels.append((running, failed)),
+        )
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            window = cmk_up._SiteWindow("v300", "3.0.0p1.pro", [], None, watcher=failing)  # noqa: SLF001
+            app._cu_sites["v300"] = window  # noqa: SLF001
+            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=1)")  # noqa: SLF001
+            window.checkout = tmp_path
+            monkeypatch.setattr(app, "run_worker", lambda *_a, **_k: None)
+            app._cu_toggle_deploy(window)  # noqa: SLF001
+        return labels
+
+    assert asyncio.run(scenario()) == [(False, True), (False, False)]

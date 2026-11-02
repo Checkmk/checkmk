@@ -2231,3 +2231,69 @@ def test_the_desktop_clipboard_tool_fits_the_display(
     monkeypatch.setattr(subprocess, "run", run)
     assert cmk_up.desktop_clipboard("x") is (argv is not None)
     assert ran == ([argv] if argv else [])
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_a_stopped_run_asks_before_it_reverts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    keep: bool,  # noqa: FBT001
+) -> None:
+    """keep broken state: no revert, the screen stays; revert and quit: no pause after it."""
+    path = _playbook(tmp_path / "a.yaml", "sites: {v300: {}}\n")
+    opts = _opts(path)
+    log = cmk_up.Log(verbose=False)
+    asked: list[tuple[str, str]] = []
+
+    def ask(_title: str, _question: str, yes: str, no: str) -> bool:
+        asked.append((yes, no))
+        return keep
+
+    monkeypatch.setattr(log, "ask", ask)
+    monkeypatch.setattr(log.ui, "can_ask", lambda: True)
+    reverted: list[bool] = []
+
+    class FakeSetup:
+        def __init__(self, *_args: object) -> None:
+            self.opts, self.log = opts, log
+
+        def __enter__(self) -> "FakeSetup":
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            reverted.append(not opts.keep)
+
+        def _journaled(self) -> bool:
+            return True
+
+    def fail(*_args: object) -> None:
+        raise cmk_up.SiteError("connecting v300_r1 to v300 failed (rc=1)")
+
+    monkeypatch.setattr(cmk_up, "Setup", FakeSetup)
+    monkeypatch.setattr(cmk_up, "run_stages", fail)
+    plan = cast("cmk_up.SetupPlan", SimpleNamespace())
+    inventory = cmk_up.Inventory(versions=[], sites={})
+    prepared = cmk_up.Prepared(cmk_up.load_playbook(path, {}), [], {}, inventory, plan)
+    monkeypatch.setattr(cmk_up, "planned_items", lambda *_a: [])
+    code, _rows = cmk_up._run(opts, log, prepared, [], report=False)  # noqa: SLF001
+    assert code == cmk_up.EXIT_SITE
+    assert asked == [("keep broken state", "revert and quit")]
+    assert reverted == [not keep]
+    assert opts.pause is keep
+
+
+@pytest.mark.parametrize(("dry_run", "tty"), [(True, True), (False, False)])
+def test_a_stopped_run_asks_nobody_in_a_dry_run_or_without_a_terminal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    dry_run: bool,  # noqa: FBT001
+    tty: bool,  # noqa: FBT001
+) -> None:
+    """Nothing stands after a dry run, nobody answers without a terminal: warn_stopped says it."""
+    opts = _opts(_playbook(tmp_path / "a.yaml", "sites: {v300: {}}\n"), *["--dry-run"][:dry_run])
+    log = cmk_up.Log(verbose=False)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: tty)
+    monkeypatch.setattr(log, "ask", lambda *_a, **_k: pytest.fail("asked"))
+    setup = cast("cmk_up.Setup", SimpleNamespace(opts=opts, log=log, _journaled=lambda: True))
+    assert not cmk_up.ask_keep(setup, "failed", cmk_up.EXIT_SITE)
+    assert (opts.keep, opts.pause) == (False, True)

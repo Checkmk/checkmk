@@ -18,7 +18,7 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 **Scenario and playbook**
 
 - One YAML playbook builds a complete Checkmk setup on local OMD sites: versions installed (cmk-dev-install), sites created (cmk-dev-site), hosts, faked services, users, roles, contact groups, host groups, rules, BI, global settings.
-- Everything the run created is taken back at the end, also after a failure or Ctrl-C; `--keep` leaves it standing. Existing sites are never recreated, changed objects never restored.
+- Everything the run created is taken back at the end, also after Ctrl-C; `--keep` leaves it standing. When a step stops the run, a dialog asks first: **keep broken state** (look into it, Ctrl-Q leaves it standing) or **revert and quit**; without a terminal, or with `--no-pause`, it reverts. Existing sites are never recreated, changed objects never restored.
 - Faked services with exact state, summary, perfdata and details; three transports: inline datasource program, dump file, custom_check.
 - Real data by name: `agent_dump:` / `snmp_walk:` resolved like `use-dump` does (a bare name is a glob in zeug_cmk, exactly one match) or by path.
 - The odd service kinds: passive with freshness, cached in header *and* line form, shadow hosts, flapping (`FlappyService`, random or cycle).

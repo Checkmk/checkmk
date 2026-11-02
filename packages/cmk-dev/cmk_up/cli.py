@@ -618,7 +618,10 @@ class UI(Protocol):
     def problem(
         self, title: str, lines: list[str], implications: str, *, ok: bool = False
     ) -> None: ...
-    def ask(self, title: str, question: str) -> bool: ...
+    def ask(self, title: str, question: str, yes: str = "yes", no: str = "no") -> bool: ...
+    def can_ask(self) -> bool:
+        return True
+
     def demo(self, text: str, kind: str) -> None: ...
     def complaint(self, text: str, kind: str) -> None: ...
 
@@ -739,13 +742,18 @@ class PlainUI(UI):
         self.console.print(panel, soft_wrap=False)  # soft wrap would crop the box
 
     @override
-    def ask(self, title: str, question: str) -> bool:
-        if not sys.stdin.isatty():
+    def ask(self, title: str, question: str, yes: str = "yes", no: str = "no") -> bool:
+        if not self.can_ask():
             return False  # nobody there to answer: the cautious way
         self.stop_status()
         flush_input()
         alert(title)
-        return input(f"   {title}: {question} [y/N] ").strip().lower() in {"y", "yes"}
+        keys = "[y/N]" if (yes, no) == ("yes", "no") else f"[y: {yes} / N: {no}]"
+        return input(f"   {title}: {question} {keys} ").strip().lower() in {"y", "yes"}
+
+    @override
+    def can_ask(self) -> bool:
+        return sys.stdin.isatty()
 
     @override
     def demo(self, text: str, kind: str) -> None:
@@ -1369,10 +1377,11 @@ class Log:
         whoever shows the run says so."""
         self.ui.problem(title, lines, implications, ok=ok)
 
-    def ask(self, title: str, question: str) -> bool:
-        """A yes/no decision only a human can take; no without one."""
+    def ask(self, title: str, question: str, yes: str = "yes", no: str = "no") -> bool:
+        """A yes/no decision only a human can take, `yes` and `no` its answers' labels; no
+        without one."""
         self._status_msg = ""
-        return self.ui.ask(title, question)
+        return self.ui.ask(title, question, yes, no)
 
 
 _PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
@@ -6388,6 +6397,30 @@ def warn_stopped(log: Log, message: str, exit_code: int, *, keep: bool) -> None:
     )
 
 
+def ask_keep(setup: Setup, message: str, exit_code: int) -> bool:
+    """Before the revert of a stopped run: keep broken state (`opts.keep`) or revert and quit
+    (no pause after it). False when nobody was asked, so `warn_stopped` says it after."""
+    opts = setup.opts
+    if (
+        not opts.pause
+        or opts.keep
+        or opts.dry_run
+        or not setup.log.ui.can_ask()
+        or not setup._journaled()  # noqa: SLF001
+    ):
+        return False
+    opts.keep = opts.keep or setup.log.ask(  # Ctrl-K in the dialog sets it too
+        "the run stopped",
+        f"{message}\n\nThe steps and phases after this one did not run, the run exits with "
+        f"code {exit_code}. Keep what was created so far, to look into it, or revert it and "
+        "quit?",
+        yes="keep broken state",
+        no="revert and quit",
+    )
+    opts.pause = opts.keep
+    return True
+
+
 # --------------------------------------------------------------------------- runner
 
 
@@ -10515,10 +10548,10 @@ class TextualUI(UI):
         self._password.put(password)
 
     @override
-    def ask(self, title: str, question: str) -> bool:
+    def ask(self, title: str, question: str, yes: str = "yes", no: str = "no") -> bool:
         if self._abort:
             raise KeyboardInterrupt
-        self.call(self.app.ask_question, title, question)
+        self.call(self.app.ask_question, title, question, yes, no)
         return self._answer.get()
 
     def deliver_answer(self, yes: bool) -> None:  # noqa: FBT001 - the dialog's result
@@ -10701,18 +10734,18 @@ class AskScreen(ModalScreen[bool]):
         Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False, tooltip=HELP["quit_keep"]),
     ]
 
-    def __init__(self, title: str, question: str) -> None:
-        """`question` is answered with yes or no."""
+    def __init__(self, title: str, question: str, yes: str = "yes", no: str = "no") -> None:
+        """`question` is answered with yes or no, the buttons saying `yes` and `no`."""
         super().__init__()
-        self.title_text, self.question = title, question
+        self.title_text, self.question, self.yes, self.no = title, question, yes, no
 
     def compose(self) -> ComposeResult:
         with Vertical(id="ask-dialog"):
             yield Label(Text(f"? {self.title_text}"), id="ask-title")
             yield Label(Text(self.question))
             with Horizontal(id="ask-buttons"):
-                yield Button("yes", variant="warning", id="ask-yes")
-                yield Button("no", id="ask-no")
+                yield Button(self.yes, variant="warning", id="ask-yes")
+                yield Button(self.no, id="ask-no")
 
     def on_mount(self) -> None:
         self.query_one("#ask-yes", Button).focus()
@@ -11706,11 +11739,11 @@ class CmkUpApp(App[None]):
             ProblemScreen(title, lines, implications, ok=ok), callback=self._cu_offer_pause
         )
 
-    def ask_question(self, title: str, question: str) -> None:
+    def ask_question(self, title: str, question: str, yes: str = "yes", no: str = "no") -> None:
         self._cu_pump()
         self._cu_wait_begins()
         self._cu_alert(title)
-        self.push_screen(AskScreen(title, question), callback=self._cu_question_answered)
+        self.push_screen(AskScreen(title, question, yes, no), callback=self._cu_question_answered)
 
     def _cu_question_answered(self, yes: bool | None) -> None:  # noqa: FBT001 - the dialog's
         self._cu_wait_ends()
@@ -12221,9 +12254,9 @@ class CmkUpApp(App[None]):
         self.action_next_step()
 
     def _cu_leave(self, *, keep: bool) -> None:
+        self.opts.keep = keep  # before the answer: a stopped run's question reads it
         if isinstance(self.screen, AskScreen):  # the worker waits for the answer
             self.screen.dismiss(result=False)
-        self.opts.keep = keep
         self._cu_leaving = True
         self._cu_render_keys()
         if self._cu_finished:
@@ -13232,7 +13265,7 @@ def _run(
             except CmkUpError as exc:
                 log.error(str(exc))
                 exit_code = exc.exit_code
-                stopped = str(exc)
+                stopped = "" if ask_keep(setup, str(exc), exit_code) else str(exc)
     finally:
         log.stop_status()
         log.ui.stop_tails()

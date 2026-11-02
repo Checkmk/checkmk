@@ -21,7 +21,7 @@ Keys (press ? or F1 in-app for the full, always-current list):
               ctrl+r reload · ctrl+q quit
 Diff view: side-by-side default (b inline) · syntax highlighting · +/- patchsets ·
 P interdiff · comments pane (c new, r reply, m edit draft, t resolve, p publish,
-w withdraw, @mention Tab-completion) · v mark file reviewed · n/N hunk jump.
+w withdraw, @mention Tab-completion) · V mark file reviewed · v vote · n/N hunk jump.
 
 Performance: instant startup from ~/.cache/gmine/state.json; parallel reloads;
 silent 5 min auto-reload diff-patches rows in place; actions refresh only the touched

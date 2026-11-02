@@ -192,8 +192,8 @@ BOOL_FLAGS: dict[str, tuple[bool, str]] = {
     "purge": (False, "delete the folders this playbook's hosts live in before applying"),
     "privileged": (
         True,
-        "do what needs root (installs, site creation, dumps, walks, shadow hosts, global "
-        "settings, agents); --no-privileged skips all of it and reports it as skipped",
+        "do what needs root (installs, site creation, remotes, dumps, walks, shadow hosts, "
+        "global settings, agents); --no-privileged skips all of it and reports it as skipped",
     ),
     "foreign_changes": (
         True,
@@ -257,7 +257,7 @@ class _Settings:
     demo_speed: float = 1.0  # --demo-speed: typing and pointer delays are divided by it
     demo_wait: float = 10.0  # --demo-wait: for an activation or discovery the GUI started
     demo_browser: bool = False  # --demo without --dry-run: the GUI takes part
-    complain: bool = False  # --complain: see COMPLAINTS
+    complain: bool = True  # --complain: see COMPLAINTS
 
 
 SETTINGS = _Settings()

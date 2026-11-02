@@ -63,13 +63,13 @@ options each run and exit.
 | `--gerrit-url`, `--project-name` | Gerrit REST base and project (defaults: `gerrit_url` / `gerrit_project` in the config) |
 | `--branch B` | put `B` first among the Merged·&lt;branch&gt; tabs |
 | `--gerrit-username-var`, `--gerrit-api-token-var` | environment variables holding the Gerrit user and HTTP token |
-| `--store-credentials` | store the credentials in the local keyring |
+| `--store-credentials VALUE` | store the credentials in the local keyring (any non-empty value, e.g. `yes`) |
 | `--configure` | walk through connection, tokens, key preset and desktop (see above) |
 | `--config-sample` | print the documented `gmine.toml` |
 | `--install-desktop` (`--autostart`, `--force`) | write the launcher `.desktop`; also start at login; overwrite existing files |
 | `--window` | open gmine in its own foot window at its last font size (what the launcher runs) |
 | `--install-url-handler` / `--uninstall-url-handler` | make gmine the default browser for Gerrit change links, or undo it |
-| `--open URL` | focus a Gerrit change link in a running gmine (exit 0 if it did, 1 if not) |
+| `--open URL` | focus a Gerrit change link in gmine (starting it if it isn't running), or hand another link to its `[[routes]]` app; exit 0 if it did, 1 if the link is neither (what the URL handler runs) |
 | `--list-apps` | the app ids and WM classes for `[[routes]]` |
 | `--install-app-router` | the Chrome extension that navigates an open app window |
 | `--install-cdp-launcher [PORT]` | the same for a Chrome that blocks extensions (port 9222) |
@@ -103,8 +103,8 @@ a werk, **🎫** it names a Jira ticket, **💥** it has a `Crash-Group-ID:` tra
 a crash report; `X` opens the crash group).
 
 On a small screen, `[ui] hide_columns` leaves columns out of every tab. Any of
-`"number"` (the Gerrit change number; `"id"` works too), `"ps"` (patchset), `"age"`,
-`"repo"` and `"topic"`; unknown names are ignored. For example
+`"number"` (the Gerrit change number; `"id"` works too), `"ps"` (or `"patchset"`), `"age"`,
+`"repo"` (or `"project"`) and `"topic"`; unknown names are ignored. For example
 `hide_columns = ["repo", "topic", "age"]`. The change number is still in the detail pane,
 and `g` still opens the change.
 
@@ -229,10 +229,14 @@ The bottom line is a legend for the marks in the list: `!` attention, chain glyp
 Press **`?`** or **`F1`** in the app for the always-current list. Highlights:
 
 **Navigation** — `↑↓` move · `Ctrl+↑/↓` jump commit chains · `Ctrl+Shift+↑/↓` top/bottom
-· `PgUp/PgDn` ±25 · `Shift+←/→` switch tab · `#` go to a change · `/` filter the list
-· `B` move between a 🍒 and its original (picker when the family is larger).
+· `PgUp/PgDn` ±25 · `Shift+←/→` switch tab · `#` go to a change (searched in Gerrit
+when no tab has it) · `/` filter the list · `B` move between a 🍒 and its original
+(picker when the family is larger) · `b` on the Merged tab picks its branch.
 `Esc` closes the filter, `Ctrl+Shift+C` copies marked text (list, detail pane and diff),
 `Ctrl+Q` quits.
+
+The `Ctrl+F` prompt starts with `default_search`, completes Gerrit query operators
+(`Tab` accepts) and lists the last `search_history` (10) queries; `↓` moves into them.
 
 **In dialogs** — comment editor: `Ctrl+S` / `Ctrl+J` / `Ctrl+Enter` send, `Ctrl+R`
 toggles resolved · commit-message editor (`m`): `Ctrl+S` saves as a new patchset · vote
@@ -307,6 +311,8 @@ confirm; one request per change that has you) · `t` trigger CI
 `R` rebase · `w` WIP toggle · `x` abandon/restore · `m` edit commit message ·
 `M` move the Jira ticket · `c` comment · `C` checkout commands (fetch / checkout /
 cherry-pick / pull lines for the current patchset, to copy) · `!` toggle your attention ·
+`r` respond to the change's patchset-level comments · `p` publish drafts ·
+`Ctrl+F` search Gerrit · `Ctrl+R` reload.
 
 `f` posts a change message that an otter workflow acts on. It first asks which:
 **🦦 @gogootter** (first, so Enter picks it) fixes your own change — open comments, CI
@@ -369,11 +375,11 @@ So the combined entry trades per-job feedback for one request. Prefer it when yo
 a whole set and will read the outcome at the end; start jobs individually when you want
 each result as it lands, or when one job is much slower than the rest.
 
-`D` lists everyone on the change except you and the CI bot, each tagged `— reviewer` or
-`— CC` (`allReviewers` mixes the two, so the tag is the only way to tell), then confirms
-before deleting — which drops that person's votes too. Like `a` it follows the marked
-selection (`Space`) when there is one: the label shows `×N` for how many of the marked
-changes the person is on, and only those N are touched.
+`D` lists everyone on the change except its owner and the CI bot, each tagged
+`— reviewer` or `— CC` (`allReviewers` mixes the two, so the tag is the only way to
+tell), then confirms before deleting — which drops that person's votes too. Like `a`
+it follows the marked selection (`Space`) when there is one: the label shows `×N` for
+how many of the marked changes the person is on, and only those N are touched.
 
 `O` ranks the change's code owners by how many of its files they own and adds the one you
 pick as reviewer or CC. It follows the marked selection too, and scopes the add per
@@ -538,8 +544,9 @@ red run, `L` lifts them. A direct submit marks nothing.
 The cascade run also shows in the **CI** column as the `mc` chip (`mc●`/`mc✓`/`mc✗`), and
 pressing `s` on an already-triggered change — or on a member of a chain whose head is
 in flight — just warns rather than firing a second run.
-`r` respond to the change's patchset-level comments · `p` publish drafts ·
-`Ctrl+F` search Gerrit · `Ctrl+R` reload.
+
+The detail pane is clickable: the commit hash at its top copies it, `↗ Open change in
+Gerrit` and each `CI: <job>` line open in the browser, and a file line opens the diff.
 
 The detail pane lists the change's **code owners** (⊙), each annotated with their role
 in the reviewer/CC set — `(reviewer)` / `(CC)` / `(not added)` — so you can see at a
@@ -566,7 +573,8 @@ cannot tell whether a run is on it, the locks stay; arch-watch's
 review blocks are no run and stay) ·
 `Ctrl+G` automation gates (which commit marks each otter workflow waits for before it
 fixes a commit, e.g. gogootter and the babysitters wait for arch-watch; see below) ·
-`z` snooze (hide until next update, 💤) · `Z` reveal snoozed. A snoozed or pinned
+`z` snooze (hide until the next patchset, for 1 h or 4 h, until tomorrow 09:00 or for a
+week, 💤; `z` on snoozed rows wakes them) · `Z` reveal snoozed. A snoozed or pinned
 change that merges/abandons is dropped from that list automatically on the next reload
 (it can never wake, and the mark no longer means anything), and so is a hands-off change
 that merges (an abandoned one keeps its mark: it can be restored), so the 💤 📌 🚫🤖
@@ -577,9 +585,9 @@ for it (`~/.cache/otter/marks/<producer>.json`: arch-watch marks every revision 
 open master changes once its architecture review, if any, is done). The modal lists
 every producer for each consumer (gogootter, the babysitters); a ticked one makes that
 consumer wait for the producer's mark before it fixes a commit in the producer's scope
-(another branch or project passes). The choice lands in `~/.config/otter/gates.json`,
-which the workflows read on every poll; gmine reads both files locally, no Gerrit
-request.
+(another branch or project passes); `Space` toggles, `s` saves, `Esc` cancels. The
+choice lands in `~/.config/otter/gates.json`, which the workflows read on every poll;
+gmine reads both files locally, no Gerrit request.
 The detail pane shows them per change under **Automation**: each mark of the current
 patch set with its verdict and age (`✓ Architecture review (arch-watch): findings`),
 and `⏳ gogootter: wait for arch-watch` while a gate still holds the patch set back.
@@ -626,8 +634,9 @@ on every reload, so it needs no `auto` record to leave a hand-woken row alone �
 re-runs it until you publish again, and then hiding the row again is what you asked for.
 Set `auto_snooze_comment = false` to turn it off.
 
-**Diff view** — `Tab` cycle files/diff/comments · `Enter` into the diff · `b` split⇄inline
-· `f` full-file⇄diff · `/` find · `n`/`N` next/prev hunk · `+`/`-` patchsets · `P` compare
+**Diff view** — `Esc` back · `Tab` cycle files/diff/comments · `Enter` into the diff
+(on a comment: to its line) · `b` split⇄inline · `f` full-file⇄diff · `/` find (an empty
+line finds the next match) · `n`/`N` next/prev hunk · `+`/`-` patchsets · `P` compare
 patchsets · `Ctrl+R` re-check the patchset · `v` vote on the change (a cast vote or a submit
 closes the diff — the review of that change is over) · `V` mark file reviewed ·
 `g` open file@line in Gerrit · `y` copy menu (same entries as the list view, plus the
@@ -641,7 +650,8 @@ expand/collapse long comments.
 files │ diff │ comments in the diff view, are **drag handles** — grab one with the mouse
 and the pane next to it resizes as you move. The handle highlights on hover so you can
 find it, and the drag is clamped: no pane goes under 8 columns, and none may leave the
-rest of the row less than 20.
+rest of the row less than 20 (stacked: 3 and 5 rows; the detail pane stays within
+10–80 %).
 
 **Double-click a handle** to throw the dragged width away and go back to the `[ui]`
 config value (`detail_width`, `diff_files_width`, `diff_comments_width`).
@@ -716,7 +726,8 @@ documented template). Precedence: **env > config > built-in default**. Covers:
   `mcv_requirement` / `gated_submit_keyword` / `gated_job_match` (default
   `tests-medium-gated`; the medium-chain submit gate, see `s` above),
   `review_bots`, `[reviewer_aliases]` (compass name → Gerrit username/email for [O]
-  when Gerrit names someone differently), `ci_labels`, `vacation_ical_url` / `vacation_ttl` / `vacation_mark` /
+  when Gerrit names someone differently), `[ci_labels]` (job name → CI column chip),
+  `vacation_ical_url` / `vacation_ttl` / `vacation_mark` /
   `vacation_half_mark` / `[vacation_aliases]` (out-of-office marks — see below).
 - **Behaviour** — `autoreload` (seconds, default 300: each reload is a full round of
   Gerrit requests, so keep it modest), `diff_context`, `notifications`, `notify_on`
@@ -732,24 +743,28 @@ documented template). Precedence: **env > config > built-in default**. Covers:
   `drafts_ttl` / `conflict_ttl`, `ssh_timeout` (15 s), `highlight_full_limit` (6000
   lines: longer files are syntax-highlighted only where visible), `backport_autovote`,
   `revote_rework`, `ai_label` / `ai_projects`, `arch_watch_branch`, `[ask_presets]`,
-  `jira_accept_via`, `cdp_port`, and `net_log` / `net_log_max` (see Performance).
+  `jira_accept_via`, `cdp_port`, and `net_log` / `net_log_max` (default 2 MB; see
+  Performance).
 - **Desktop** — `notify_urgency` (`normal`), `notify_timeout` (ms, 0 = no hard
   expire), `notify_icon` (notification and dock icon), `desktop_id` (`gmine.desktop`),
-  `terminal_font`, `window_title`.
+  `terminal_font`, `window_title`, `browser_wmclass` (the browser window the URL
+  handler raises, default `google-chrome`).
 - **Custom `[[tabs]]`** — define your own tabs, replacing the defaults entirely: `id`
   (`merged` and `search` keep their dynamic behaviour), `title`, `query` (any Gerrit
   query), `show_owner` (adds the Submitter column), `lazy` (load when opened), `paged`
   (a "load more" row).
 - **`[[routes]]`** — send matching URLs to a specific app (see URL routing below).
 - **`key_preset`** — a named key set: `default`, `vim` or `gerrit` (see Key presets
-  below). **`[keys]`** — remap any action (the names `?` shows) to another key. A bare
+  below). **`[keys]`** — remap any action (`vote`, `trigger_ci`, …; the names are listed
+  in `gmine --config-sample`) to another key. A bare
   name applies everywhere; a scope prefix targets one screen: `list.`, `diff.`,
   `comment.`, `editmsg.`, `log.`, `vote.` (`comment.submit = "ctrl+enter"`). `[keys]`
   entries override the preset, and a comma list binds several keys (`"j,down"`).
 - **`[ui]` / `[theme]`** — pane widths (`detail_width` %, `diff_files_width` /
   `diff_comments_width` cells — the starting point for the mouse handles, see below),
   where the detail pane sits (`detail_position`, see below), which list columns to
-  leave out (`hide_columns`, see **Tabs**), syntax theme, chip + diff colors.
+  leave out (`hide_columns`, see **Tabs**), `syntax_theme` (Pygments, default
+  `monokai`); `[theme]` chip + diff colors.
 
 Env overrides: `GMINE_CONFIG` (config path), `GMINE_AUTORELOAD`, `GMINE_DIFF_CONTEXT`,
 `GMINE_NOTIFY`, `GMINE_NETLOG=1` (request log), `GMINE_FAKE=1` (offline sample data),
@@ -825,8 +840,9 @@ change that has since merged or been abandoned is dropped rather than left waiti
 
 **Seeing it.** A change with a fired watch you have not looked at yet shows a red `▌`
 in the marker column, and its tab carries `⚑N`; a change with a watch still armed shows
-`⏰` (or `🚀`, yellow while its window is open). The footer counts what you are watching
-(`🚀1 ⏰3`). In `n`, a 🚀 row says what it is waiting for. The dock badge adds fired watches to the
+`⏰` (or `🚀`, yellow while its window is open). The header's subtitle counts what you
+are watching (`🚀1 ⏰3`), next to the 📌, 🚫🤖 and 💤 counts and the do-not-notify state.
+In `n`, a 🚀 row says what it is waiting for. The dock badge adds fired watches to the
 attention count. A 🚀 event clears by itself once its change merges or is abandoned (the
 change has no row left to open); a fired ⏰ stays until you look at it.
 
@@ -834,7 +850,7 @@ change has no row left to open); a fired ⏰ stays until you look at it.
 history of everything that fired, newest first. Both belong here because both are
 markers on rows you may not be looking at: a row only draws its `⏰` when it is *on
 screen*, so a watch on another tab, on a snoozed row or on a change that has since
-closed counts in the footer and shows nowhere else. Opening the list acknowledges the
+closed counts in the header and shows nowhere else. Opening the list acknowledges the
 fired ones — the `▌` markers and `⚑` tab counts clear, which is what keeps them
 meaningful the next time one appears.
 
@@ -923,8 +939,8 @@ one *"while you were quiet"* banner counting what happened, which opens the even
 rather than any single change. **Watches ignore it entirely.**
 
 Snoozing (`z`) now silences a change as well as hiding it: the row is out of the list,
-so its ambient banners are too. The snooze still auto-wakes on the next patchset, and an
-watch on a snoozed change still fires.
+so its ambient banners are too. The snooze still ends at its time or with the next
+patchset, and a watch on a snoozed change still fires.
 
 **None of this costs a Gerrit request.** Every watchable event is read from data the
 reload already carries — CI job states from the change's own comments, WIP/submittable
@@ -976,14 +992,17 @@ These were reverse-engineered the hard way; they matter if notifications/badge m
   avoids the prefix match while still displaying as "gmine".
 - **Click a notification** → raises the gmine window via the *activate-window-by-title*
   extension (matched by `window_title`, default `gmine`).
-- **Dock badge** (unseen-event count) uses the Unity LauncherEntry signal, held by a
+- **Dock badge** — the number of changes on Mine/Review/CC that have you in their
+  attention set (snoozed ones left out), plus those with a fired watch you have not
+  looked at. It uses the Unity LauncherEntry signal, held by a
   **persistent** helper (`python3-gi`) — the Ubuntu dock clears the badge if the emitter
   disconnects, so a throwaway emit doesn't stick. The badge color follows the **icon's
   dominant color**. Only Ubuntu's dock renders these; other docks ignore them.
 - **Zoom** is kept across restarts: the launcher runs `gmine --window`, which starts
   foot with `terminal_font` (default `monospace:size=8`) at the size the last session
-  was zoomed to (Ctrl+Plus / Ctrl+Minus); options after `--window` go to the gmine
-  inside. foot doesn't report its font size, so gmine reads the cell size foot puts
+  was zoomed to (Ctrl+Plus / Ctrl+Minus); the other options given with `--window` go
+  to the gmine inside. Without foot, `--window` refuses. foot doesn't report its font
+  size, so gmine reads the cell size foot puts
   in the pty on every resize and saves the size that means (in foot's 0.5-point
   steps) as `font_size` in `~/.cache/gmine/layout.json`. Only the sizes in
   `terminal_font` change: other fontconfig options and fallback fonts stay (a
@@ -991,11 +1010,14 @@ These were reverse-engineered the hard way; they matter if notifications/badge m
   `terminal_font` resets the zoom. A cell that jumps by more than 20% at once is
   taken as a monitor with another scale, not as a zoom.
   A launcher written before this runs foot directly: `gmine --install-desktop --force`.
-- **Launcher** (`--install-desktop`): the `.desktop` Exec calls the `gmine` command
-  you ran it with (so it survives package upgrades; from a checkout it falls back to
-  `python -m cwz.gmine` on the current interpreter) and `--app-id=gmine-tui` with a matching
-  `StartupWMClass` for correct window grouping. Run it from the installed `gmine`, not
-  from `uvx`, whose environment is a throwaway cache.
+- **Launcher** (`--install-desktop`): with foot the `.desktop` Exec is
+  `gmine --window`, which starts foot with `--app-id=<desktop_id stem>-tui`
+  (`gmine-tui`) and a matching `StartupWMClass` for correct window grouping; without
+  foot it falls back to `gnome-terminal`, where badge and grouping may not attach.
+  `gmine` is the installed command on `$PATH` (so it survives package upgrades; from a
+  checkout it falls back to `python -m cwz.gmine` on the current interpreter). The
+  autostart entry waits 8 s before it starts. Run it from the installed `gmine`, not
+  from `uvx`, whose environment is a throwaway cache (it warns).
 
 ## URL routing (`--install-url-handler` + `[[routes]]`)
 
@@ -1016,7 +1038,9 @@ rm ~/.local/share/gmine/gerrit-open ~/.local/share/applications/gmine-url.deskto
 ```
 
 Without the remembered browser (a wiped cache) it falls back to `google-chrome.desktop`;
-set another one with `xdg-settings set default-web-browser <id>.desktop`.
+set another one with `xdg-settings set default-web-browser <id>.desktop`. The window it
+raises for tier 3 is `browser_wmclass` (default `google-chrome`). Links gmine opens
+itself still follow `[[routes]]`, but never come back into gmine.
 
 A route names its target by Chrome app id, by desktop id, or by raw command:
 
@@ -1030,6 +1054,7 @@ app_id = "mjoklplbddabcmpepnokjaffbmgbkkgg"      # from `gmine --list-apps`
 # capture = true                                 # see "reusing a window" below
 # scope   = "https://example.com/app/"            # the app window's URL prefix (default: the URL's origin)
 # navigate = false                               # don't steer an open window to the URL; launch the app
+# cdp_port = 9222                                # this route's debugging port (default: cdp_port)
 ```
 
 `gmine --list-apps` prints every installed app with the id and WM class to use. The
@@ -1111,7 +1136,11 @@ exit is always recoverable: `cat ~/.cache/gmine/crash.log`. That covers the whol
 `App.run()` past every in-app handler, and catching only `Exception` left exactly the
 case where the traceback scrolls past on exit *and* the crash log stays empty —
 nothing to diagnose once the terminal window is gone. Ordinary quits (Ctrl-C,
-`SystemExit`) are re-raised unlogged, so they can't bury a real crash.
+`SystemExit`) get no traceback, so they can't bury a real crash. Every exit, normal or
+not, leaves one `--- <time> exit: <reason>` line (`ctrl+q`, `SIGHUP (terminal window
+closed)`, `SIGTERM`, …), which tells "gmine crashed" apart from "gmine was closed". A
+failed background worker is logged with the traceback of the exception it wrapped, and
+native faults (a segfault in a C extension) reach the file through `faulthandler`.
 
 A bug while rendering the detail pane is additionally non-fatal: it's logged, shown as
 an error toast, and the session keeps running (the render retries on the next

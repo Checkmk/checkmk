@@ -61,7 +61,8 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 - Plain mode (`--no-tui`, or any redirect): coloured log with mm:ss stamps, child stdout and stderr never hidden, `--logs` tails the sites into the output.
 - Progress you can see: a ticker on every wait, countdowns on polls, a bar for the package download.
 - Errors before the screen: a broken playbook or an impossible plan is printed plainly, no full screen.
-- The outcome box: site URL and credentials, shown while the site is up.
+- The outcome box: per site a link to the login page with the form filled in, for the REST user and every playbook user with a password; shown while the site is up, and at the top of the site's tab.
+- Notes on what Checkmk could do better (`--complain`, on by default): a missing endpoint, a workaround, a step slower than it should be; italic orange in the log and in a `notes` tab.
 
 **Run control**
 
@@ -306,8 +307,8 @@ sites:
 #     sites: {v300: {hosts: {h1: {services: [{name: Load, state: CRIT}]}}}}
 ```
 
-Top level: `include`, `imports`, `mock_auth`, `demo`, `versions`, `defaults`, and exactly
-one of `sites` or `phases`.
+Top level: `include`, `imports`, `mock_auth`, `demo`, `complain`, `versions`, `defaults`,
+and exactly one of `sites` or `phases`.
 Keys use underscores. Unknown keys are errors that list the known ones.
 
 ### Versions and sites
@@ -392,7 +393,7 @@ The top-level key `mock_auth:` (also `--mock-auth` and the config file key
 
 `--demo` does the run so people can watch it. Every command cmk-up runs and every REST
 write (as the equivalent `curl`, without the secret) is typed out at human speed in a
-**Demo** tab, which the screen opens on. A Chrome window shows the Checkmk GUI, and a
+**demo** tab, which the screen opens on. A Chrome window shows the Checkmk GUI, and a
 pointer moves, types and clicks in it.
 
 - A playbook can ask for it itself with the top-level key `demo:` (`hybrid`,
@@ -420,11 +421,12 @@ pointer moves, types and clicks in it.
 - Two cases get no browser, only the transcript:
   - a cloud site, which logs in through OIDC;
   - a user the GUI won't log in, such as an automation user.
-- Before each step, the Demo tab gets a `── next: ...` heading, and the browser shows a
+- Before each step, the demo tab gets a `── next: ...` heading, and the browser shows a
   caption at the top of the page saying what comes next.
-- When the playbook is through, the browser shows a card with what each site got. A
-  click closes it.
-- **pause**: a button at the top of the Demo tab and one at the bottom right of every
+- When the playbook is through, the browser shows a card with what each site got (a
+  click closes it), and the screen a green dialog with the same lines, one per site.
+  Only with `--demo`; without it the run goes straight to the final pause.
+- **pause**: a button at the top of the demo tab and one at the bottom right of every
   page. The run stops before its next visible step: the next typed line, pointer move or
   page. Either button continues. Ctrl-Q still works while paused.
 - `--demo-speed 2` types and moves twice as fast.
@@ -706,6 +708,10 @@ The error under `fail` names the value and the layer that set it.
 | `--phase NAME` | run this phase only; repeatable |
 | `--list-phases` | print `name<TAB>sites<TAB>description` and exit; needs no omd |
 | `--on-conflict {fail,overwrite,skip}` | overrides the playbook |
+| `--mock-auth {cloud-sites,created-cloud-sites,always,never}` | when cmk-dev-site-mock-auth runs along; overrides the playbook's `mock_auth:`, see Cloud sites |
+| `--demo [MODE]` | a watchable run: `hybrid` (a bare `--demo`), `showcase`, `full`; `off` overrides the playbook's `demo:`; needs Playwright, see Demo mode |
+| `--demo-speed FACTOR` | `--demo`'s typing and pointer speed (2: twice as fast) |
+| `--demo-wait SECONDS` | `--demo`: how long to wait for an activation or discovery the GUI started; default 10 |
 | `--seed VALUE` | overrides the playbook's seed |
 | `-n`, `--dry-run` | real probes, every write printed as `~`, nothing changed, no pauses, no verify |
 | `--verify-only` | no install, create or start; replay the generators and compare |
@@ -744,8 +750,9 @@ Switches, each with a `--no-` form (`--keep` / `--no-keep`):
 playbook are always plain. Without a terminal the UI is skipped with a warning.
 
 **Config file.** `~/.config/cmk-up.toml` is a flat table of the fourteen
-switches (as booleans) plus `user`, `secret`, `on_conflict`, `dump_root` and
-`editor` (config file only: the command the playbook link starts, see The UI).
+switches (as booleans) plus `user`, `secret`, `on_conflict`, `dump_root`,
+`mock_auth` and `editor` (config file only: the command the playbook link
+starts, see The UI).
 Unknown keys are errors. A missing default file is ignored; a missing
 `--config FILE` is not.
 
@@ -776,10 +783,13 @@ version mismatch, `--rm` survivors); 3 apply failed or a conflict under
 apache); `verify_timeout` (180 s) for site start, activation, discovery and
 the BI poll; sudo refreshed every 240 s.
 
-**Verify waits.** It first forces a check of every declared host's services
-(`SCHEDULE_FORCED_SVC_CHECK` through `lq`, needs sudo), then waits up to
-`verify_timeout` for results newer than the phase's last activation, forcing
-the hosts still waiting again every 12 s. A service the core does not have at
+**Verify waits.** It first forces a check of every declared service and of
+each host's `Check_MK` service (`SCHEDULE_FORCED_SVC_CHECK` through `lq` as
+the site user, one command per service: the CMC ignores
+`SCHEDULE_FORCED_HOST_SVC_CHECKS`; best effort, skipped with
+`--no-privileged`), then polls every 4 s, up to `verify_timeout`, for results
+newer than the phase's last activation (passive and shadow services: any
+result), forcing the hosts still waiting again every 12 s. A service the core does not have at
 all is given 20 s, host relations 30 s. A node's service that a
 `clustered_services` rule moved is looked up on its cluster.
 
@@ -788,9 +798,9 @@ all is given 20 s, host relations 30 s. A node's service that a
 The revert runs on normal exit, on error and on Ctrl-C, unless `--keep` (or
 Ctrl-K in the UI). Order:
 
-1. Objects created on sites that already existed are deleted: BI
-   aggregations, BI rules, BI packs, hosts, folders, users, roles, contact
-   groups, host groups, host tag groups; then one activation per site.
+1. Objects created on sites that already existed are deleted: rules, BI
+   aggregations, BI rules, BI packs, clusters, hosts, folders, users, roles,
+   contact groups, host groups, host tag groups; then one activation per site.
 2. Site connections the run created are logged out and deleted.
 3. Files created on existing sites (the shadow `.mk`) are removed, `cmk -O`.
 4. Created sites: `omd -f rm --kill --apache-reload`.
@@ -813,9 +823,26 @@ remaining site still uses is kept and says so.
 
 Title: `cmk-up · <playbook>`. Subtitle: keeping everything, or revert on
 shutdown. The bottom line shows how many async tasks run (hover: every one,
-grouped) and the version: the installed package's or `local checkout`. Tabs: **Log** (10,000 lines, stops following once you scroll up) and
-one tab per site once it is up; the table of rows is printed when the app ends
-(and `--report FILE` writes it as JSON). Right column: **Status** and **Keys**.
+grouped) and the version: the installed package's or `local checkout`. Tabs:
+**log** (10,000 lines, stops following once you scroll up), **notes** (with
+`--complain`), **demo** (with `--demo`) and one tab per site once it is up; the
+table of rows is printed when the app ends (and `--report FILE` writes it as
+JSON). Right column: **Status** and **Keys**.
+
+**Notes.** With `--complain` (the default) cmk-up says, once per run each, what
+Checkmk could offer so that a step needs no workaround: a missing REST endpoint,
+a write that needs root, an answer that has to be guessed. Each is a line in
+italic orange in the log (marked `✎`) and a line in the **notes** tab, coloured
+by kind, with a legend below: security (needs root), robustness, performance,
+API, UI, dev-only (tools around Checkmk such as cmk-dev-site, not the product).
+Performance notes come from a time budget per step (seconds per step plus
+seconds per item: creating users, activating changes, discovery, `omd create`,
+installs, ...); a step over its budget is named with what it should take and what
+it took. A site's step notes appear only when the whole site setup (everything
+before verification) took more than 15 s. Time at the sudo prompt does not
+count, and nothing is timed with `--demo` (it types). `--no-complain`, or
+`complain: false` at the top of the playbook (the command line wins), turns it
+off; plain mode has the log lines only.
 
 A **feedback** button at the right end of the header opens a dialog with three
 ways to reach us: the Slack channel #cmk-up, a Gerrit change for cmk-werk-zeug
@@ -825,8 +852,9 @@ ways to reach us: the Slack channel #cmk-up, a Gerrit change for cmk-werk-zeug
 Dialogs: between phases a pause dialog offers **continue** (as Enter) and **not
 yet** (as Esc; the pause stays, Enter still continues). When steps fail, a red
 problem dialog comes up before the next pause: what went wrong and what it means
-for the run; **ok** or Esc closes it, the details stay in the Log tab and the
-Status tree. Ctrl-Q and Ctrl-K work in both.
+for the run; **ok** or Esc closes it, the details stay in the log tab and the
+Status tree. With `--demo` a green dialog says the playbook finished, one line
+per site, before the final pause. Ctrl-Q and Ctrl-K work in all of them.
 
 The Status box starts with the playbook's name as a link: a click (or `e`)
 opens the file in an editor, detached from the TUI - the config key `editor`,
@@ -874,7 +902,7 @@ postinst byte-compiles the whole tree in one process - minutes, not a hang.
 | k | toggle keep at the end |
 | d | toggle debug lines |
 | / | filter the log; Esc clears |
-| l | Log tab |
+| l | log tab |
 | s | next site window |
 | R, A, C, S | the site window in front: omd restart, omd restart apache, cmk -R, omd stop |
 | D | the site window in front: deploy on or off, with the watch/full checkboxes as set |
@@ -882,7 +910,7 @@ postinst byte-compiles the whole tree in one process - minutes, not a hang.
 | h, ? (F1) | help panel: every key of the focused widget and of cmk-up, with the command behind it |
 | Ctrl-P | command palette: search every action, and every site window control by site |
 
-With the Log tab in front, the capitals only say so. With
+With the log tab in front, the capitals only say so. With
 `--no-pause` the app leaves by itself when the run ends.
 
 **Help, where you look for it.** Every button, checkbox, pane, tab and the
@@ -911,9 +939,14 @@ root altogether: what needs it is left out and reported as skipped.
 cmk-dev-site's own sudo calls inherit `SUDO_ASKPASS`; whether they use it
 without `-A` is up to sudo.
 
-**Site windows.** Once a site answers, its tab appears, with the site's URL as
-a link above the buttons; when the site's setup is complete, the tab comes to
-the front. Its log is `sudo tail -n 20 -F`
+**Site windows.** Once a site answers, its tab appears; when the site's setup
+is complete, the tab comes to the front. Its top line is the same as in the
+outcome box: `open v300 in browser: <url> (creds: cmkadmin / cmk, red / ...)
+(right-click to copy)` - the REST user, then every playbook user with a
+password and without `disable_login`. The URL and each login are links to the
+login page with the form filled in (`check_mk/login.py?_username=...&_password=...`;
+the URL takes the first login); a click opens it, a right click copies it (OSC 52
+to the terminal, plus `wl-copy` or `xclip` when there is one). Its log is `sudo tail -n 20 -F`
 over `var/log/web.log`, `var/log/apache/access_log`,
 `var/log/apache/error_log`, `var/log/cmc.log` and `var/log/nagios.log`
 (the missing ones are waited for), each line marked with its source, lines
@@ -953,7 +986,7 @@ and everything since the site build is redeployed, incremental state cleared.
 The watch only starts when that first deploy exits with 0 (deployed) or 2 (deployed,
 a service failed to restart); any other exit ends the sequence and the pane's
 subtitle shows the code.
-One cmk-dev-deploy per site: while it runs the button says **stop** and the
+One cmk-dev-deploy per site: while it runs the button says **stop deploy** and the
 checkboxes are frozen. It stops with SIGINT (SIGTERM after eight seconds), when
 the site stops, when the button is pressed again, and when the app leaves; when
 it ends on its own the button says **deploy** again. It is not restarted. Right
@@ -1160,7 +1193,7 @@ repository.
 
 ## Development
 
-- One file, `cwz/cmk_up.py`, about 11,000 lines (plus the shared `Splitter` in
+- One file, `cwz/cmk_up.py`, about 13,000 lines (plus the shared `Splitter` in
   `cwz/tui_widgets.py`), run with `uv run cmk-up` from
   this checkout. No optional or lazy imports. Line width 100. Checked by
   `ci/run-change-validation.sh` (ruff, mypy, yamllint, tests), like CI does.

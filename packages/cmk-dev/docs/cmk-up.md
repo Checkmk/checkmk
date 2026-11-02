@@ -62,7 +62,7 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 - Progress you can see: a ticker on every wait, countdowns on polls, a bar for the package download.
 - Errors before the screen: a broken playbook or an impossible plan is printed plainly, no full screen.
 - The outcome box: per site a link to the login page with the form filled in, for the REST user and every playbook user with a password; shown while the site is up, and at the top of the site's tab.
-- Notes on what Checkmk could do better (`--complain`, on by default): a missing endpoint, a workaround, a step slower than it should be; italic orange in the log and in a `notes` tab.
+- Findings on what Checkmk could do better (`--complain`, on by default): a missing endpoint, a workaround, a step slower than it should be; italic orange in the log and in a `findings` tab.
 
 **Run control**
 
@@ -199,7 +199,7 @@ sites:
 #                                            # always|never
 # demo: hybrid                               # a watchable run: hybrid|showcase|full|off
 #                                            # (--demo overrides it)
-# complain: false                            # no notes on what Checkmk could do better
+# complain: false                            # no findings on what Checkmk could do better
 #                                            # (on by default; --complain overrides it)
 # ----------------------------------------------------------------- versions
 # versions:
@@ -743,7 +743,7 @@ Switches, each with a `--no-` form (`--keep` / `--no-keep`):
 | `--restore-moves` | off | move pre-existing hosts that `overwrite` put into another folder back at the end |
 | `--alert` | on | terminal bell and desktop notification (`notify-send`) whenever the run waits for you: a pause, the sudo password, the end |
 | `--verbose`, `-v` | off | log every request |
-| `--complain` | on | name what Checkmk could offer to make a step easier, safer or faster to automate (a missing endpoint, a workaround cmk-up needs); once per run each, italic orange in the log and in the notes tab, coloured by kind (a playbook's top-level `complain: false` turns it off, the command line wins): security (needs root), performance (a step slower than it should be, e.g. creating users), robustness, API, UI, dev-only (tools around Checkmk such as cmk-dev-site, not the product) |
+| `--complain` | on | name what Checkmk could offer to make a step easier, safer or faster to automate (a missing endpoint, a workaround cmk-up needs); once per run each, italic orange in the log and in the findings tab, coloured by kind (a playbook's top-level `complain: false` turns it off, the command line wins): security (needs root), performance (a step slower than it should be, e.g. creating users), robustness, API, UI, dev-only (tools around Checkmk such as cmk-dev-site, not the product) |
 
 `--enroll`, `--init` and `--rm` do not go together; `--from-crash` needs
 `--enroll`. `--list-phases`, `--enroll`, `--init` and a `--rm` without a
@@ -824,21 +824,21 @@ remaining site still uses is kept and says so.
 Title: `cmk-up · <playbook>`. Subtitle: keeping everything, or revert on
 shutdown. The bottom line shows how many async tasks run (hover: every one,
 grouped) and the version: the installed package's or `local checkout`. Tabs:
-**log** (10,000 lines, stops following once you scroll up), **notes** (with
-`--complain`), **demo** (with `--demo`) and one tab per site once it is up; the
-table of rows is printed when the app ends (and `--report FILE` writes it as
-JSON). Right column: **Status** and **Keys**.
+**log** (10,000 lines, stops following once you scroll up), **findings**
+(with `--complain`), **demo** (with `--demo`) and one tab per site once it is
+up; the table of rows is printed when the app ends (and `--report FILE` writes
+it as JSON). Right column: **Status** and **Keys**.
 
-**Notes.** With `--complain` (the default) cmk-up says, once per run each, what
+**Findings.** With `--complain` (the default) cmk-up says, once per run each, what
 Checkmk could offer so that a step needs no workaround: a missing REST endpoint,
 a write that needs root, an answer that has to be guessed. Each is a line in
-italic orange in the log (marked `✎`) and a line in the **notes** tab, coloured
+italic orange in the log (marked `✎`) and a line in the **findings** tab, coloured
 by kind, with a legend below: security (needs root), robustness, performance,
 API, UI, dev-only (tools around Checkmk such as cmk-dev-site, not the product).
-Performance notes come from a time budget per step (seconds per step plus
+Performance findings come from a time budget per step (seconds per step plus
 seconds per item: creating users, activating changes, discovery, `omd create`,
 installs, ...); a step over its budget is named with what it should take and what
-it took. A site's step notes appear only when the whole site setup (everything
+it took. A site's step findings appear only when the whole site setup (everything
 before verification) took more than 15 s. Time at the sudo prompt does not
 count, and nothing is timed with `--demo` (it types). `--no-complain`, or
 `complain: false` at the top of the playbook (the command line wins), turns it

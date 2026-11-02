@@ -917,7 +917,7 @@ class Sudo:
 # --complain: what Checkmk could offer so that a step needs no workaround, said once per
 # run where cmk-up does that step; checked against Checkmk master (2026-11)
 COMPLAINT_STYLE: Final = "italic orange1"  # in the log; the tab colours them by kind
-COMPLAINT_KINDS: Final = {  # kind -> (legend word, colour in the notes tab)
+COMPLAINT_KINDS: Final = {  # kind -> (legend word, colour in the findings tab)
     "security": ("security", "red"),
     "robustness": ("robustness", "orange1"),
     "performance": ("performance", "green"),
@@ -1204,7 +1204,7 @@ class Log:
 
     def complain(self, key: str, kind: str = "", text: str = "") -> None:
         """--complain: COMPLAINTS[key] (or `kind` and `text`), once per run, into the log
-        and the notes tab."""
+        and the findings tab."""
         if SETTINGS.complain and key not in self.complained:
             self.complained.add(key)
             kind, text = (kind, text) if text else COMPLAINTS[key]
@@ -1214,7 +1214,7 @@ class Log:
     @contextmanager
     def timed(self, step: str, label: str, count: int = 1, *, gate: bool = False) -> Iterator[None]:
         """--complain: says so when what runs inside takes longer than DURATIONS[step]
-        allows for `count` items. A `gate` holds back the notes of the steps inside it and
+        allows for `count` items. A `gate` holds back the findings of the steps inside it and
         says them only when it is slow itself: a fast site setup has no slow steps."""
         started, waited = time.monotonic(), self.sudo.waited
         outer, self._held = self._held, ([] if gate else self._held)
@@ -9467,7 +9467,7 @@ sites:
 #                                            # always|never
 # demo: hybrid                               # a watchable run: hybrid|showcase|full|off
 #                                            # (--demo overrides it)
-# complain: false                            # no notes on what Checkmk could do better
+# complain: false                            # no findings on what Checkmk could do better
 #                                            # (on by default; --complain overrides it)
 # ----------------------------------------------------------------- versions
 # versions:
@@ -11211,7 +11211,7 @@ class CmkUpApp(App[None]):
                             yield LockingRichLog(id="demoview", markup=False, wrap=True)
                             yield Static("", id="demo-typing")  # the line being typed
                     if SETTINGS.complain:
-                        with TabPane("notes", id="complaints"):
+                        with TabPane("findings", id="complaints"):
                             yield RichLog(id="complainview", markup=False, wrap=True)
                             yield Static(
                                 Text("  ").join(

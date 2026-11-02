@@ -1501,7 +1501,7 @@ def test_demo_tab_types_what_the_run_does(monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_complaints_once_into_log_and_tab(monkeypatch: pytest.MonkeyPatch) -> None:
     """Only with --complain; each once per run, italic in the log, coloured by kind (not
-    italic) in the notes tab above a legend of the kinds."""
+    italic) in the findings tab above a legend of the kinds."""
     monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
     opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert", "--complain"])
     opts.playbook = Path(opts.playbook)

@@ -8,6 +8,7 @@
 import argparse
 import asyncio
 import importlib.util
+import shutil
 import subprocess
 import sys
 import threading
@@ -19,6 +20,8 @@ from typing import cast
 
 import pytest
 import requests
+from rich.style import Style
+from textual import events
 from textual.app import App
 from textual.binding import Binding
 from textual.widgets import Button, Label, RichLog, Static, TabbedContent, TabPane
@@ -2120,3 +2123,102 @@ def test_a_second_password_prompt_counts_once_as_waiting(monkeypatch: pytest.Mon
     log = SimpleNamespace(ui=SimpleNamespace(sudo_password=lambda _attempt: "pw"))
     sudo.prime(cast("cmk_up.Log", log))
     assert (sudo.password, sudo.waited) == ("pw", 10.0)
+
+
+def test_a_site_tab_shows_the_outcomes_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Name, link and login, exactly as the outcome box has them."""
+    monkeypatch.setattr(cmk_up, "Tail", lambda *_a: SimpleNamespace(stop=lambda: None))
+
+    async def scenario() -> str:
+        app = _app(monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            app._cu_site_up(  # noqa: SLF001
+                "v300", "3.0.0p1.pro", "http://localhost/v300/", None, [], (("cmkadmin", "cmk"),)
+            )
+            await pilot.pause()
+            return str(app.query_one(".site-link", Label).render())
+
+    assert asyncio.run(scenario()) == (
+        cmk_up.site_banner("v300", "http://localhost/v300/", [("cmkadmin", "cmk")], hint=True).plain
+    )
+    assert asyncio.run(scenario()).endswith("cmkadmin / cmk) (right-click to copy)")
+    bare = cmk_up.site_banner("v300", "u", [])
+    assert bare.plain == "open v300 in browser: u"
+    assert {Style.parse(str(span.style)).link for span in bare.spans} == {None, "u"}
+
+
+def test_every_user_with_a_password_is_a_link_to_a_filled_login_form(tmp_path: Path) -> None:
+    """The REST user first, then the playbook's users with a password who may log in."""
+    spec = _spec(
+        tmp_path,
+        "sites: {v300: {users: {red: {password: pw-red}, robot: {fullname: Robot},"
+        " gone: {password: pw-gone, disable_login: true}}}}",
+    )
+    banner = cmk_up.site_banner("v300", "http://localhost/v300/", cmk_up.site_logins(spec))
+    assert banner.plain.endswith("(creds: cmkadmin / cmk, red / pw-red)")
+    links = {Style.parse(str(span.style)).link for span in banner.spans}
+    form = "http://localhost/v300/check_mk/login.py?_username="
+    assert links == {  # the URL is the first login's link
+        None,
+        f"{form}cmkadmin&_password=cmk",
+        f"{form}red&_password=pw-red",
+    }
+
+
+def test_a_right_click_on_a_link_copies_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the right button, only on a link."""
+    app = _app(monkeypatch)
+    copied: list[str] = []
+    monkeypatch.setattr(app, "copy_to_clipboard", copied.append)
+    monkeypatch.setattr(app, "notify", lambda *_a, **_k: None)
+
+    def desktop(text: str) -> bool:
+        copied.append(text)
+        return True
+
+    monkeypatch.setattr(cmk_up, "desktop_clipboard", desktop)
+    link = "http://localhost/v300/check_mk/login.py?_username=cmkadmin&_password=cmk"
+    for button, style in ((3, Style(link=link)), (1, Style(link=link)), (3, Style(bold=True))):
+        app.on_mouse_down(
+            events.MouseDown(
+                None, 0, 0, 0, 0, button, shift=False, meta=False, ctrl=False, style=style
+            )
+        )
+    assert copied == [link, link]  # the terminal's clipboard and the desktop's
+
+
+@pytest.mark.parametrize(
+    ("env", "tools", "argv"),
+    [
+        ({"WAYLAND_DISPLAY": "w", "DISPLAY": ":0"}, {"wl-copy", "xclip"}, ["wl-copy"]),
+        (
+            {"WAYLAND_DISPLAY": "w", "DISPLAY": ":0"},
+            {"xclip"},
+            ["xclip", "-selection", "clipboard"],
+        ),
+        ({}, {"wl-copy", "xclip"}, None),
+    ],
+)
+def test_the_desktop_clipboard_tool_fits_the_display(
+    monkeypatch: pytest.MonkeyPatch,
+    env: dict[str, str],
+    tools: set[str],
+    argv: list[str] | None,
+) -> None:
+    """wl-copy on Wayland, xclip on X11 (or XWayland), nothing without a display."""
+    for var in ("WAYLAND_DISPLAY", "DISPLAY"):
+        monkeypatch.delenv(var, raising=False)
+    for var, value in env.items():
+        monkeypatch.setenv(var, value)
+    monkeypatch.setattr(shutil, "which", lambda name: name if name in tools else None)
+    ran: list[list[str]] = []
+
+    def run(cmd: list[str], **kw: object) -> object:
+        ran.append(list(cmd))
+        assert kw["input"] == b"x"
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert cmk_up.desktop_clipboard("x") is (argv is not None)
+    assert ran == ([argv] if argv else [])

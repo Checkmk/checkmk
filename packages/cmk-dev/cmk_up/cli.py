@@ -520,6 +520,64 @@ def site_url(spec: SiteSpec) -> str:
     return spec.url.split("/check_mk/", 1)[0] + "/"
 
 
+Login = tuple[str, str]  # user, secret
+
+
+def site_logins(spec: SiteSpec) -> tuple[Login, ...]:
+    """Who can log into the site's GUI: the REST user, then every user the playbook
+    gives a password and does not lock out (`disable_login`)."""
+    return (
+        (spec.user, spec.secret),
+        *(
+            (name, str(raw["password"]))
+            for name, raw in spec.users.items()
+            if "password" in raw and not raw.get("disable_login")
+        ),
+    )
+
+
+def login_url(url: str, login: Login) -> str:
+    """The login page with the form filled in (logging in through GET would need the
+    global setting `enable_login_via_get`, werk 14261).
+
+    >>> login_url("http://localhost/v300/", ("red", "a&b"))
+    'http://localhost/v300/check_mk/login.py?_username=red&_password=a%26b'
+    """
+    query = urllib.parse.urlencode({"_username": login[0], "_password": login[1]})
+    return f"{url}check_mk/login.py?{query}"
+
+
+def site_banner(
+    name: str, url: str, logins: Sequence[Login], width: int = 0, *, hint: bool = False
+) -> Text:
+    """Where a site's GUI is and how to log in - the same in the outcome and its tab;
+    the URL and each login link to the filled-in login page (the URL for the first
+    login); `width` lines up several sites; `hint`: the UI, where a right click copies.
+
+    >>> site_banner("v300", "http://localhost/v300/", [("cmkadmin", "cmk")], 6).plain
+    'open v300 in browser:   http://localhost/v300/ (creds: cmkadmin / cmk)'
+    """
+    creds = [
+        part
+        for idx, login in enumerate(logins)
+        for link in [f"link {login_url(url, login)}"]
+        for part in (
+            (", " if idx else " (creds: ", "dim"),
+            (login[0], f"dim italic {link}"),
+            (" / ", f"dim {link}"),
+            (login[1], f"dim italic {link}"),
+        )
+    ]
+    return Text.assemble(
+        "open ",
+        (name, "bold"),
+        " in browser: " + " " * (width - len(name)),
+        (url, f"blue underline link {login_url(url, logins[0]) if logins else url}"),
+        *([*creds, (")", "dim")] if creds else []),
+        (" (right-click to copy)" if hint else "", "dim"),
+    )
+
+
 def clean_line(raw: str) -> Text:
     """One line of foreign output as renderable text: colours kept, control codes gone."""
     # the carriage returns go first: fed one, from_ansi silently drops
@@ -545,8 +603,14 @@ class UI(Protocol):
     def pause(self, stage: str, then: str, *, final: bool = False, keep: bool = False) -> bool: ...
     def sudo_password(self, attempt: int) -> str | None: ...
     def abort_requested(self) -> bool: ...
-    def site_up(
-        self, site: str, version: str, url: str, checkout: Path | None, log: Log
+    def site_up(  # noqa: PLR0913
+        self,
+        site: str,
+        version: str,
+        url: str,
+        checkout: Path | None,
+        log: Log,
+        logins: tuple[Login, ...] = (),
     ) -> None: ...
     def site_down(self, site: str) -> None: ...
     def site_ready(self, site: str) -> None: ...
@@ -637,7 +701,15 @@ class PlainUI(UI):
     tail_logs = False  # --logs; the console has no window, so the lines join the output
 
     @override
-    def site_up(self, site: str, version: str, url: str, checkout: Path | None, log: Log) -> None:
+    def site_up(
+        self,
+        site: str,
+        version: str,
+        url: str,
+        checkout: Path | None,
+        log: Log,
+        logins: tuple[Login, ...] = (),
+    ) -> None:
         if not self.tail_logs or site in self._tails:
             return
         log.sudo.prime(log)  # the logs belong to the site user
@@ -1235,9 +1307,16 @@ class Log:
         self._status_msg = ""  # or the ticker paints the last status over the prompt
         return self.ui.pause(stage, then, final=final, keep=keep)
 
-    def site_up(self, site: str, version: str, url: str, checkout: Path | None = None) -> None:
-        """A site answers: whoever shows the run may now show the site."""
-        self.ui.site_up(site, version, url, checkout, self)
+    def site_up(
+        self,
+        site: str,
+        version: str,
+        url: str,
+        checkout: Path | None = None,
+        logins: tuple[Login, ...] = (),
+    ) -> None:
+        """A site answers: whoever shows the run may now show the site (`login`: user / secret)."""
+        self.ui.site_up(site, version, url, checkout, self, logins)
 
     def site_ready(self, site: str) -> None:
         """A site's setup stands: whoever shows the run may bring it to the front."""
@@ -6435,7 +6514,13 @@ class SiteRunner:
             f"site '{self.spec.name}' is {self.version} ({self.edition}) - {site_url(self.spec)}"
         )
         if not self.api.dry_run:  # a window needs sudo for the tail; a dry run asks for none
-            self.log.site_up(self.spec.name, self.version, site_url(self.spec), self.spec.checkout)
+            self.log.site_up(
+                self.spec.name,
+                self.version,
+                site_url(self.spec),
+                self.spec.checkout,
+                site_logins(self.spec),
+            )
 
     def apply_roles(self) -> None:
         for role_id, given in self.spec.roles.items():
@@ -10163,6 +10248,36 @@ LEAF_GLYPH = {
 }
 GROUP_DEPTH, LEAF_DEPTH = 2, 3  # status tree keys: (stage,), (stage, kind), (stage, kind, ident)
 LEAF_CAP = 200
+RIGHT_BUTTON: Final = 3  # Textual's number for it in mouse events
+# the desktop's clipboard, by the variable that says which display server runs
+CLIPBOARD_TOOLS: Final = (
+    ("WAYLAND_DISPLAY", ("wl-copy",)),
+    ("DISPLAY", ("xclip", "-selection", "clipboard")),
+)
+
+
+def desktop_clipboard(text: str) -> bool:
+    """`text` into the desktop's clipboard through wl-copy or xclip; False without either.
+    Both leave a child behind that serves the clipboard, so no pipe may wait for it."""
+    argv = next(
+        (cmd for var, cmd in CLIPBOARD_TOOLS if os.environ.get(var) and shutil.which(cmd[0])),
+        None,
+    )
+    with suppress(OSError, subprocess.TimeoutExpired):
+        return argv is not None and (
+            subprocess.run(
+                argv,
+                input=text.encode(),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+                check=False,
+            ).returncode
+            == 0
+        )
+    return False
+
+
 LOG_LINES = 10_000
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 # one hue, pure red, only the lightness steps down: the light, its afterglow, the rest
@@ -10362,10 +10477,18 @@ class TextualUI(UI):
         self._answer.put(yes)
 
     @override
-    def site_up(self, site: str, version: str, url: str, checkout: Path | None, log: Log) -> None:
+    def site_up(
+        self,
+        site: str,
+        version: str,
+        url: str,
+        checkout: Path | None,
+        log: Log,
+        logins: tuple[Login, ...] = (),
+    ) -> None:
         # priming asks through the dialog, which has to block this thread, not the app's
         log.sudo.prime(log)
-        self.pending.append(("site_up", (site, version, url, checkout, log.sudo.prefix())))
+        self.pending.append(("site_up", (site, version, url, checkout, log.sudo.prefix(), logins)))
 
     @override
     def site_ready(self, site: str) -> None:
@@ -11118,6 +11241,17 @@ class CmkUpApp(App[None]):
             folded = self._cu_keys.toggle_class("-folded").has_class("-folded")
             self._cu_keys.border_title = "▸ Keys" if folded else "▾ Keys"
 
+    def on_mouse_down(self, event: events.MouseDown) -> None:
+        """A right click on a link copies it - a site's links carry the filled-in login."""
+        if event.button == RIGHT_BUTTON and (link := event.style.link):
+            self.copy_to_clipboard(link)  # OSC 52: many terminals ignore it, ssh needs it
+            title = (
+                "copied to the clipboard"
+                if desktop_clipboard(link)
+                else "sent to the terminal's clipboard (OSC 52) - it may ignore it"
+            )
+            self.notify(link, title=title, timeout=4)
+
     def on_mouse_move(self, event: events.MouseMove) -> None:
         for frame, tip in self._cu_title_tips.items():
             region = frame.region
@@ -11554,8 +11688,14 @@ class CmkUpApp(App[None]):
         """Where a site's tail and its commands write: the pump, like everything else."""
         return lambda source, line: self.ui.pending.append(("tail", (site, source, line)))
 
-    def _cu_site_up(
-        self, site: str, version: str, url: str, where: Path | None, prefix: list[str]
+    def _cu_site_up(  # noqa: PLR0913
+        self,
+        site: str,
+        version: str,
+        url: str,
+        where: Path | None,
+        prefix: list[str],
+        logins: tuple[Login, ...] = (),
     ) -> None:
         if (window := self._cu_sites.get(site)) is not None:
             if window.tail is None or not window.tail.alive():  # back after a stop
@@ -11580,8 +11720,9 @@ class CmkUpApp(App[None]):
         # from here, its controls and its own pane
         rows = [
             tipped(
-                Label(Text(url, style=f"link {url}"), classes="site-link"),
-                f"{site}'s GUI - Ctrl-click (or click) opens it in your browser",
+                Label(site_banner(site, url, logins, hint=True), classes="site-link"),
+                f"{site}'s GUI, login form filled in - Ctrl-click (or click) opens it in your "
+                "browser, a right click copies the link",
             ),
             Horizontal(
                 *(
@@ -12530,10 +12671,11 @@ def print_outcome(opts: argparse.Namespace, setup: Setup, exit_code: int | None,
     ]
     gone = [spec.name for spec in specs if spec not in live]
     body = Text()
+    width = max((len(spec.name) for spec in live), default=0)
     for spec in live:
-        body.append(f"{spec.name:<12} ", style="bold")
-        body.append(site_url(spec), style="blue underline")
-        body.append(f"   {spec.user} / {spec.secret}\n", style="dim")
+        hint = isinstance(log.ui, TextualUI)
+        body.append(site_banner(spec.name, site_url(spec), site_logins(spec), width, hint=hint))
+        body.append("\n")
     if gone:
         body.append(f"removed again (no --keep): {', '.join(gone)}\n", style="dim")
     if not body.plain:

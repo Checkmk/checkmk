@@ -1108,8 +1108,9 @@ without `-A` is up to sudo.
 
 **Adding a playbook.** While the run is paused - between phases or at the
 final pause - **+ add** next to the playbook's name (or `a`) opens a dialog: a
-file browser for the playbook (or its path typed in), `on_conflict` and
-verify. **add** applies it right there, like the run's own playbook but without
+file browser for the playbook, starting in the current directory with its
+folders and YAML files (**⬆ ..** or Backspace goes up), or its path typed in,
+`on_conflict` and verify. **add** applies it right there, like the run's own playbook but without
 pauses: versions and sites it needs are installed and created, its phases run,
 then the pause goes on. The session's command line applies to it as well
 (`--seed`, `--skip`, `--no-privileged`, `--only-host`, `--only-site`; not

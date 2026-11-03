@@ -11551,6 +11551,7 @@ HELP: Final = {
     "add_playbook": "Apply one more playbook to this session (only while paused): pick the "
     "file, choose `on_conflict` and verify; what it creates is reverted with the rest.",
     "add_cancel": "Close the dialog without adding a playbook.",
+    "add_up": "Show the folder above (Backspace while the tree has the focus).",
     "changes_later": "Close the dialog; the change is not applied (edit again to be asked again).",
     "edit_playbook": "Open the playbook in your editor, detached from this terminal: "
     "`editor` in ~/.config/cmk-up.toml, else $VISUAL, else $EDITOR, else xdg-open; "
@@ -11951,6 +11952,9 @@ class AddScreen(ModalScreen["ApplyRequest | None"]):
     #add-dialog { width: 90; max-width: 100%; height: 80%; border: thick $accent;
                   background: $surface; padding: 1 2; }
     #add-tree { height: 1fr; }
+    #add-where { height: auto; }
+    #add-where Button { min-width: 6; margin-right: 1; }
+    #add-dir { width: 1fr; height: 3; content-align: left middle; color: $text-muted; }
     #add-options { height: auto; margin-top: 1; }
     #add-options RadioSet { width: auto; margin-right: 2; }
     #add-buttons { height: auto; align-horizontal: center; }
@@ -11958,19 +11962,23 @@ class AddScreen(ModalScreen["ApplyRequest | None"]):
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "cancel", "Cancel", show=False, tooltip=HELP["add_cancel"]),
+        Binding("backspace", "up", "Up", show=False, tooltip=HELP["add_up"]),
         # the app's own do not reach through a modal screen
         Binding("ctrl+q", "app.quit_undo", "Quit + revert", show=False, tooltip=HELP["quit_undo"]),
         Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False, tooltip=HELP["quit_keep"]),
     ]
 
     def __init__(self, start: Path, on_conflict: str) -> None:
-        """Browse from `start`; `on_conflict` is preselected."""
+        """Browse from `start` (a typed path starts there too); `on_conflict` preselected."""
         super().__init__()
         self.start, self.on_conflict = start, on_conflict
 
     def compose(self) -> ComposeResult:
         with Vertical(id="add-dialog"):
             yield Label(Text("+ add a playbook to this session", style="bold"))
+            with Horizontal(id="add-where"):
+                yield Button("⬆ ..", id="add-up", tooltip=HELP["add_up"])
+                yield Label(hint_path(self.start), id="add-dir")
             yield _YamlTree(self.start, id="add-tree")
             yield Input(placeholder="playbook path (or pick one above)", id="add-path")
             with Horizontal(id="add-options"):
@@ -11991,10 +11999,18 @@ class AddScreen(ModalScreen["ApplyRequest | None"]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
-        if event.button.id == "add-ok":
+        if event.button.id == "add-up":
+            self.action_up()
+        elif event.button.id == "add-ok":
             self._cu_add()
         else:
             self.dismiss(None)
+
+    def action_up(self) -> None:
+        """The tree one folder up."""
+        tree = self.query_one("#add-tree", _YamlTree)
+        tree.path = Path(tree.path).parent
+        self.query_one("#add-dir", Label).update(hint_path(Path(tree.path)))
 
     def _cu_add(self) -> None:
         given = self.query_one("#add-path", Input).value.strip()
@@ -13563,10 +13579,8 @@ class CmkUpApp(App[None]):
         if not self._cu_paused or self._cu_finished:
             self.notify("a playbook can be added while the run is paused", severity="warning")
             return
-        first = self.opts.playbook if self.opts.playbook not in (None, STDIN) else None
-        start = first.resolve().parent if first is not None else Path.cwd()
         conflict = self.opts.on_conflict or DEFAULTS["on_conflict"]
-        self.push_screen(AddScreen(start, conflict), callback=self._cu_add_chosen)
+        self.push_screen(AddScreen(Path.cwd(), conflict), callback=self._cu_add_chosen)
 
     def _cu_add_chosen(self, request: ApplyRequest | None) -> None:
         if request is not None and self._cu_paused:

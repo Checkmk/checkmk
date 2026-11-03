@@ -3015,3 +3015,34 @@ def test_a_change_waits_for_the_final_pause_and_goes_when_undone(
     between, undone, final, watched = asyncio.run(scenario())
     assert (between, undone, final) == (False, {}, True)
     assert watched == {path, tmp_path / "b.yaml"}
+
+
+def test_the_add_dialog_browses_from_the_working_directory_and_up(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The tree starts at the working directory, not at the playbook's folder; ⬆ goes up;
+    folders and YAML files only, hidden ones aside."""
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    here = tmp_path / "work"
+    for name in ("sub/a.yaml", "b.yml", "notes.txt", ".hidden/c.yaml"):
+        (here / name).parent.mkdir(parents=True, exist_ok=True)
+        (here / name).write_text("")
+    monkeypatch.chdir(here)
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert"])
+    opts.playbook = Path(opts.playbook)
+
+    async def scenario() -> tuple[Path, list[str], Path]:
+        app = cmk_up.CmkUpApp(opts)
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            app._cu_paused, app._cu_finished = True, False  # noqa: SLF001
+            await pilot.press("a")
+            await pilot.pause()
+            tree = app.screen.query_one("#add-tree", cmk_up._YamlTree)  # noqa: SLF001
+            start = Path(tree.path)
+            shown = sorted(p.name for p in tree.filter_paths(here.iterdir()))
+            await pilot.click("#add-up")
+            await pilot.pause()
+            return start, shown, Path(tree.path)
+
+    assert asyncio.run(scenario()) == (here, ["b.yml", "sub"], tmp_path)

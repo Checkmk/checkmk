@@ -2712,3 +2712,36 @@ def test_the_textual_ui_keeps_its_docstring() -> None:
     """A class attribute above the docstring turns it into a plain string."""
     assert cmk_up.TextualUI.__doc__
     assert cmk_up.TextualUI.watches_deploy
+
+
+def test_a_script_is_callable_from_snippets(tmp_path: Path) -> None:
+    """`script:`'s public names join every snippet, its modules and _names do not."""
+    text = (
+        "script: |\n"
+        "  import math as _m\n"
+        "  import json\n"
+        "  def host(n):\n"
+        "      return f'h{n}'\n"
+        "sites:\n"
+        "  v300:\n"
+        "    hosts: '{host(n): {} for n in range(2)}'\n"
+    )
+    (spec,) = cmk_up.load_playbook(_playbook(tmp_path / "a.yaml", text), {}).phases[0].specs
+    assert [h.name for h in spec.hosts] == ["h0", "h1"]
+
+
+@pytest.mark.parametrize(
+    ("script", "message"),
+    [
+        ("def random_state(): pass\n", "random_state would hide a snippet name or alias"),
+        ("def hg(): pass\n", "hg would hide"),
+        ("x = 1\ny = 1 / 0\n", r"script, line 2: ZeroDivisionError.*\n    y = 1 / 0"),
+    ],
+)
+def test_a_script_is_checked(tmp_path: Path, script: str, message: str) -> None:
+    """No hiding a snippet name or an import alias; a failure names its line."""
+    (tmp_path / "hg.py").write_text("")
+    body = "\n".join(f"  {line}" for line in script.splitlines())
+    text = f"imports: {{hg: ./hg.py}}\nscript: |\n{body}\nsites: {{v300: {{}}}}\n"
+    with pytest.raises(cmk_up.PlaybookError, match=message):
+        cmk_up.load_playbook(_playbook(tmp_path / "a.yaml", text), {})

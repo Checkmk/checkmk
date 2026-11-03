@@ -200,8 +200,9 @@ sites:
 #                                            # runs along: cloud-sites|created-cloud-sites|
 #                                            # always|never
 # demo: hybrid                               # a watchable run: hybrid|showcase|full|off
-# deploy: watch                              # cmk-dev-deploy once a site stands: yes|watch|off
 #                                            # (--demo overrides it)
+# deploy: watch                              # cmk-dev-deploy once a site stands: yes|watch|off
+#                                            # (--deploy overrides it)
 # complain: false                            # no findings on what Checkmk could do better
 #                                            # (on by default; --complain overrides it)
 # ----------------------------------------------------------------- versions
@@ -310,6 +311,8 @@ sites:
 #       # also random_host_name, random_alias, random_address, FlappyService(...)
 #       # a top-level `imports: {hg: ./hostgen.py}` (relative to the playbook, or
 #       # absolute) adds your own module: hg.names(random, 8)
+#       # a top-level `script: |` adds your own Python inline, its functions
+#       # callable by name: def services_for(name): ...
 #
 # ------------------------------------------------------------------- phases
 # phases:                                    # instead of sites:, an ordered list
@@ -332,7 +335,7 @@ sites:
 #       - {pause: now try it yourself}
 ```
 
-Top level: `include`, `imports`, `mock_auth`, `demo`, `deploy`, `complain`, `versions`, `defaults`,
+Top level: `include`, `imports`, `script`, `mock_auth`, `demo`, `deploy`, `complain`, `versions`, `defaults`,
 and exactly one of `sites` or `phases`.
 Keys use underscores. Unknown keys are errors that list the known ones.
 
@@ -706,8 +709,31 @@ keeps it testable on its own, e.g. with doctests seeded by `random.Random(0)`:
 `python3 -m doctest -v hostgen.py`. An alias must be an identifier and may not
 hide a snippet name (`random`, `math`, the builtins above, ...). A failure in
 the file names it and the line. See
-[`10-imports.yaml`](example-playbooks/10-imports.yaml) and
+[`10-advanced-scripting.yaml`](example-playbooks/10-advanced-scripting.yaml) and
 [`hostgen.py`](example-playbooks/hostgen.py).
+
+#### Script
+
+A top-level `script:` is the same without a file: Python source in the
+playbook, run once per load with full Python. Its public names (no leading
+`_`, modules it imports excluded) are callable from every snippet as they
+are, without an alias:
+
+```yaml
+script: |
+  def with_disk(services, used):
+      return [*services, {"name": "Disk /", "state": "P", "perfdata": f"used={used};80;90"}]
+sites:
+  v300:
+    hosts: |
+      {name: {"services": with_disk([], random.randint(50, 99))}
+       for name in random_host_names(3)}
+```
+
+A name that would hide a snippet name, a builtin or an `imports:` alias is
+refused; a failure names the script's line. Two merged playbooks with
+different scripts conflict, as any other value given twice. A file is the
+better home once the code wants tests of its own.
 
 ### Phases
 
@@ -1270,7 +1296,7 @@ that name in the current directory wins. Paths work as before:
 | [`07-bi-phases.yaml`](example-playbooks/07-bi-phases.yaml) | SUP-30030 in two phases: a frozen aggregation keeps its function | `--keep`, `--list-phases` |
 | [`08-everything.yaml`](example-playbooks/08-everything.yaml) | every feature once, commented: the reference to copy from | `--keep --verify`, or `--phase break --only-site v300` |
 | [`09-service-kinds.yaml`](example-playbooks/09-service-kinds.yaml) | `transport: custom_check`, `state: P` from perfdata levels, passive with `freshness`, a rule with `conditions`, `verify_timeout` | `--keep --verify` |
-| [`10-imports.yaml`](example-playbooks/10-imports.yaml) | generators from a separate, doctested Python file ([`hostgen.py`](example-playbooks/hostgen.py)) | `--dry-run`, then `python3 -m doctest -v hostgen.py` |
+| [`10-advanced-scripting.yaml`](example-playbooks/10-advanced-scripting.yaml) | generators from a separate, doctested Python file ([`hostgen.py`](example-playbooks/hostgen.py)) and an inline `script:` | `--dry-run`, then `python3 -m doctest -v hostgen.py` |
 | [`11-relations.yaml`](example-playbooks/11-relations.yaml) | host relations: board and OS host from either side, one board for several hosts, across sites, a second board, and what Checkmk refuses | `--keep --verify` |
 | [`12-include.yaml`](example-playbooks/12-include.yaml) | `include:` of another example, a host of it `disabled`, one added | `--keep --verify`, or `cmk-up 09-service-kinds 12-include` |
 | [`13-demo.yaml`](example-playbooks/13-demo.yaml) | a setup to watch: `demo:` in the playbook, groups, a user, hosts and BI in the GUI | plain, `--demo=full`, or `--demo=off` |

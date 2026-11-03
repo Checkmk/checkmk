@@ -46,6 +46,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from pathlib import Path
+from types import ModuleType
 from typing import (
     IO,
     TYPE_CHECKING,
@@ -100,7 +101,7 @@ from textual.widgets import (
 from cwz.tui_widgets import HEADER_CSS, Splitter, StatusBar, tool_version
 
 if TYPE_CHECKING:
-    from types import ModuleType, TracebackType
+    from types import TracebackType
 
     from playwright.sync_api import Browser, BrowserContext, Locator, Page, Playwright
     from textual.widgets.tree import TreeNode
@@ -4227,7 +4228,8 @@ class EvalContext:
     seed: Any = 0
     site: str = "-"
     counts: dict[str, int] = field(default_factory=dict)
-    imports: dict[str, ModuleType] = field(default_factory=dict)  # the playbook's `imports:`
+    # the playbook's `imports:` aliases and its `script:`'s names
+    imports: dict[str, Any] = field(default_factory=dict)
 
 
 def _unique_host_names(seed: object, count: int) -> list[str]:
@@ -4391,6 +4393,50 @@ def load_imports(raw: object, base: Path) -> dict[str, ModuleType]:
         str(alias): _import_file(str(alias), str(path), base, reserved)
         for alias, path in _as_dict(raw, "imports").items()
     }
+
+
+SCRIPT_FILE: Final = "<script>"  # the filename `script:` is compiled with
+
+
+def load_script(raw: object, aliases: set[str]) -> dict[str, Any]:
+    """`script:` - Python source in the playbook; its public names join every snippet.
+
+    What `imports:` does for a file, without the file and without an alias: run once per
+    load with full builtins. Modules it imports stay its own; a name that would hide a
+    snippet name, a builtin or an import alias is refused.
+    """
+    if raw is None:
+        return {}
+    if not isinstance(raw, str):
+        raise PlaybookError(f"script must be Python source (a string), got {type(raw).__name__}")
+    module = ModuleType("cmk_up_imports.__script__")
+    sys.modules[module.__name__] = module  # dataclasses in it look themselves up here
+    IMPORTED_FILES.add(SCRIPT_FILE)
+    try:
+        exec(compile(raw, SCRIPT_FILE, "exec"), module.__dict__)  # noqa: S102 - the user's code
+    except Exception as exc:
+        lineno = next(
+            (
+                f.lineno
+                for f in reversed(traceback.extract_tb(exc.__traceback__))
+                if f.filename == SCRIPT_FILE
+            ),
+            exc.lineno if isinstance(exc, SyntaxError) else None,
+        )
+        lines = raw.splitlines()
+        offending = f"\n    {lines[lineno - 1].strip()}" if lineno and lineno <= len(lines) else ""
+        detail = "".join(traceback.format_exception_only(type(exc), exc)).strip().splitlines()[-1]
+        where = f", line {lineno}" if lineno else ""
+        raise PlaybookError(f"script{where}: {detail}{offending}") from exc
+    names = {
+        name: value
+        for name, value in vars(module).items()
+        if not name.startswith("_") and not isinstance(value, ModuleType)
+    }
+    reserved = set(_namespace(EvalContext(), "-")) | set(_ALLOWED_BUILTINS) | aliases
+    if hidden := sorted(set(names) & reserved):
+        raise PlaybookError(f"script: {', '.join(hidden)} would hide a snippet name or alias")
+    return names
 
 
 def _import_file(alias: str, given: str, base: Path, reserved: set[str]) -> ModuleType:
@@ -5234,6 +5280,7 @@ def _read_playbook(path: Path) -> dict[str, Any]:
             "phases",
             "versions",
             "imports",
+            "script",
             "include",
             "complain",
             "tour",
@@ -5252,7 +5299,7 @@ class _Layers:
     overrides: dict[str, Any]  # the command line
     base: Path  # the playbook's directory: relative dump paths start here
     origin: str  # which layer set on_conflict, for the error that names it
-    imports: dict[str, ModuleType]  # `imports:`, loaded once per playbook
+    imports: dict[str, Any]  # `imports:` and `script:`, loaded once per playbook
 
 
 def _layers(raw: dict[str, Any], overrides: dict[str, Any], base: Path) -> _Layers:
@@ -5268,7 +5315,9 @@ def _layers(raw: dict[str, Any], overrides: dict[str, Any], base: Path) -> _Laye
         origin = str(CONFIG_PATH)
     else:
         origin = "the built-in default"
-    return _Layers(defaults, overrides, base, origin, load_imports(raw.get("imports"), base))
+    imports = load_imports(raw.get("imports"), base)
+    script = load_script(raw.get("script"), set(imports))
+    return _Layers(defaults, overrides, base, origin, {**imports, **script})
 
 
 def _load_phase(idx: int, value: object, layers: _Layers, taken: set[str]) -> Phase:
@@ -10477,8 +10526,9 @@ sites:
 #                                            # runs along: cloud-sites|created-cloud-sites|
 #                                            # always|never
 # demo: hybrid                               # a watchable run: hybrid|showcase|full|off
-# deploy: watch                              # cmk-dev-deploy once a site stands: yes|watch|off
 #                                            # (--demo overrides it)
+# deploy: watch                              # cmk-dev-deploy once a site stands: yes|watch|off
+#                                            # (--deploy overrides it)
 # complain: false                            # no findings on what Checkmk could do better
 #                                            # (on by default; --complain overrides it)
 # ----------------------------------------------------------------- versions
@@ -10587,6 +10637,8 @@ sites:
 #       # also random_host_name, random_alias, random_address, FlappyService(...)
 #       # a top-level `imports: {hg: ./hostgen.py}` (relative to the playbook, or
 #       # absolute) adds your own module: hg.names(random, 8)
+#       # a top-level `script: |` adds your own Python inline, its functions
+#       # callable by name: def services_for(name): ...
 #
 # ------------------------------------------------------------------- phases
 # phases:                                    # instead of sites:, an ordered list

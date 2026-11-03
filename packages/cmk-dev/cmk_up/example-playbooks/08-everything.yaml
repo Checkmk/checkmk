@@ -10,7 +10,7 @@
 #   cmk-up doc/example-playbooks/08-everything.yaml --demo=full    # watch it happen (Playwright)
 
 imports:
-  hg: ./hostgen.py                       # your own generators, see 10-imports.yaml
+  hg: ./hostgen.py                       # your own generators, see 10-advanced-scripting.yaml
 
 # cmk-dev-site-mock-auth only with a cloud site (none here); the default -
 # or created-cloud-sites, always, never
@@ -114,7 +114,7 @@ phases:
                                    "summary": "generated"}]}
               for name in random_host_names(5)
             },
-            # from 10-imports.yaml's module, fed the snippet's seeded random
+            # from 10-advanced-scripting.yaml's module, fed the snippet's seeded random
             **{
               name: {"services": hg.services(random, 2)}
               for name in hg.names(random, 2, domain="imported.example")

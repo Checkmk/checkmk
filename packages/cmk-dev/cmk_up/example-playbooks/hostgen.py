@@ -1,4 +1,4 @@
-"""Host and service generators for cmk-up playbooks (see 10-imports.yaml).
+"""Host and service generators for cmk-up playbooks (see 10-advanced-scripting.yaml).
 
 A plain module: import it in a playbook with `imports: {hg: ./hostgen.py}`
 and call it from a snippet, passing the snippet's seeded `random` along.

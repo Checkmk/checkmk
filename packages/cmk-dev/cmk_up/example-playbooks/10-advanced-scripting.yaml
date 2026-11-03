@@ -1,0 +1,30 @@
+#!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
+#
+# hint: to run the development version, change the shebang to
+#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+#
+# generators beyond one-line snippets: a separate python file (reusable, and
+# doctested on its own) and a `script:` right in the playbook
+#   cmk-up doc/example-playbooks/10-advanced-scripting.yaml
+#   python3 -m doctest -v doc/example-playbooks/hostgen.py
+
+imports:
+  hg: ./hostgen.py           # relative to this playbook; an absolute path works too
+
+# inline Python: run once per load, its public names callable from every snippet
+script: |
+  def with_disk(services, used):
+      """One more service: a disk that is `used` percent full, its state from levels."""
+      return [*services, {"name": "Disk /", "state": "P", "perfdata": f"used={used};80;90;0;100"}]
+
+defaults:
+  seed: 0
+  folder: /imported
+
+sites:
+
+  v300:
+    # pass the snippet's seeded `random` in: same seed, same hosts
+    hosts: |
+      {name: {"services": with_disk(hg.services(random, 3), random.randint(50, 99))}
+       for name in hg.names(random, 8)}

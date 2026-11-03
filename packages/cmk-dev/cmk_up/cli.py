@@ -7135,7 +7135,8 @@ class SiteRunner:
             self.setup.note_created(self.spec.name, kind, ident)
         text = f"{kind} '{ident}': {action}" + (f" ({note})" if note else "")
         (self.log.error if action == "failed" else self.log.good)(text)
-        if action in ("created", "updated") and note not in ("bulk", GUI_DONE):
+        # what already stood is shown too: a rerun on a kept setup has nothing to type
+        if action in ("created", "updated", "skipped") and note not in ("bulk", GUI_DONE):
             self.demo.show(self.spec, self.edition, kind, ident, page)
         return action
 
@@ -7480,7 +7481,9 @@ class SiteRunner:
                 conflict_hint(self.spec, f"{len(existing)} host(s) ({names}{more})")
             )
         if mode == "skip":
-            self.record("host", f"{len(existing)} existing", "skipped")
+            self.record("host", f"{len(existing)} existing", "skipped", "bulk")
+            for host in existing:  # Demo.show stops after DEMO_GUI_MAX
+                self.demo.show(self.spec, self.edition, "host", host.name, {})
         else:
             self._bulk_hosts(
                 "PUT",
@@ -8295,7 +8298,7 @@ class SiteRunner:
                     if mode == "fail":
                         raise ConflictError(conflict_hint(self.spec, f"{domain} '{ident}'"))
                     if mode == "skip":
-                        self.record(domain, ident, "skipped")
+                        self.record(domain, ident, "skipped", **pack)
                         continue
                     # merge, so a playbook can touch one field of an object the
                     # site ships without restating the whole thing

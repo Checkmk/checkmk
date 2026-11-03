@@ -520,3 +520,28 @@ def test_the_login_decides_a_new_sites_trial_mode_selection(
         with pytest.raises(cmk_up.DemoError, match=r"did not take the decision \(403\)"):
             tab.login("cmkadmin", "cmk")
     assert asked.count(cmk_up._TRIAL_JS) == 1
+
+
+def test_demo_shows_what_already_stood(tmp_path: Path) -> None:
+    """A rerun on a kept setup skips everything: its pages are shown instead of nothing."""
+    runner, _sent = _runner(tmp_path, {})
+    shown: list[str] = []
+    runner.demo = cast(
+        "cmk_up.Demo", SimpleNamespace(show=lambda _s, _e, _kind, ident, _p: shown.append(ident))
+    )
+    for action, ident in (("skipped", "kept"), ("created", "new"), ("failed", "broken")):
+        runner.record("host", ident, action)
+    assert shown == ["kept", "new"]
+
+
+def test_demo_shows_kept_bulk_hosts_by_name(tmp_path: Path) -> None:
+    """Not the summary row "2 existing": no host has that name."""
+    runner, _sent = _runner(tmp_path, {})
+    shown: list[tuple[str, dict[str, str]]] = []
+    runner.demo = cast(
+        "cmk_up.Demo",
+        SimpleNamespace(show=lambda _s, _e, _kind, ident, page: shown.append((ident, page))),
+    )
+    runner._bulk_existing([cmk_up.Host(name, "/cmk-up", "inline") for name in ("a", "b")], {})
+    assert shown == [("a", {}), ("b", {})]
+    assert runner.rows[-1].note == "bulk"

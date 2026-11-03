@@ -430,6 +430,9 @@ pointer moves, types and clicks in it.
 | `full` | hybrid, plus the playbook's `rules:` and BI rules and aggregations: the GUI starts each with its ID and title (a rule its description, a BI rule its parameters and first node, an aggregation its first group and the rule it calls), then REST sets the rest (there is no generic way to fill these forms) |
 
 - The GUI handles at most three objects of a kind per site. The rest go through REST.
+- An object that already exists (`skipped`, e.g. left by a `--keep` run) is shown
+  instead: the browser opens its page and points at it, as `showcase` does, at most
+  three per kind and site. A rerun on a kept setup would show nothing otherwise.
 - REST checks every object the GUI made and fills in the rest of the playbook's body,
   such as a host's attributes or a user's password. The report, the revert and
   `--verify` work as usual.

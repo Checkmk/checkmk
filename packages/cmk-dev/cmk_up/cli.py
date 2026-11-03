@@ -115,6 +115,9 @@ CONFLICT_MODES = ("fail", "overwrite", "skip")
 AGENT_DISCOVERY = ("rest", "cmk-dev-site")
 # development: what cmk-dev-site sets up; vanilla: a site as `omd create` leaves it
 PRESETS: Final = ("development", "vanilla")
+# --deploy / `deploy:`: once a site stands, cmk-dev-deploy runs once (yes), the site window's
+# watcher starts (watch), or nothing happens (no, off)
+DEPLOY_CHOICES: Final = ("yes", "watch", "no", "off")
 TRANSPORTS = ("inline", "dump", "custom_check")
 ACTIONS = ("bi_state",)
 # when cmk-dev-site's OIDC mock (cmk-dev-site-mock-auth) runs along: a cloud site logs in
@@ -232,12 +235,14 @@ CONFIG_STRINGS: dict[str, tuple[str, ...]] = {
     "dump_root": (),
     "editor": (),  # config file only: what the playbook link in the Status box starts
     "mock_auth": MOCK_AUTH_MODES,
+    "deploy": DEPLOY_CHOICES,
 }
 NO_BUILTIN = {
     "on_conflict",
     "dump_root",
     "editor",
     "mock_auth",
+    "deploy",
 }  # None here means "work it out later"
 # what the config file contributes to a playbook's `defaults:` - a layer below
 # the playbook, not a command-line override (prompt 41)
@@ -261,6 +266,7 @@ class _Settings:
     demo_wait: float = 10.0  # --demo-wait: for an activation or discovery the GUI started
     demo_browser: bool = False  # --demo without --dry-run: the GUI takes part
     complain: bool = True  # --complain: see COMPLAINTS
+    deploy: str = "off"  # --deploy: one of DEPLOY_CHOICES
 
 
 SETTINGS = _Settings()
@@ -603,6 +609,7 @@ class UI(Protocol):
 
     keeps_debug: ClassVar[bool]  # debug lines are kept for a later toggle, not dropped
     tail_logs: bool = False  # --logs: site logs into the output (the console only)
+    watches_deploy: ClassVar[bool] = False  # --deploy=watch: a site window runs the watcher
 
     def write(self, text: RenderableType, *, debug: bool = False) -> None: ...
     def status(self, msg: str, *, live: bool = True) -> None: ...
@@ -2770,6 +2777,42 @@ def deploy_ready(site: str) -> bool:
     return probe.returncode == 0 and owned
 
 
+def deploy_setup(log: Log, checkout: Path, site: str, sink: Sink) -> bool:
+    """Be the administrator cmk-dev-deploy asks for: it has no terminal, we have root.
+
+    Its sudo cannot borrow our timestamp, so without its sudoers rule and
+    its directory it gives up. Pressing deploy (or --deploy) is the consent its own
+    [y/N] would have asked for; the script is its own, shown before it runs.
+    """
+    script = deploy_setup_script(checkout, site)
+    sink("deploy", "cmk-dev-deploy needs this once, as root - cmk-up runs it:")
+    for text in script.splitlines():
+        sink("deploy", f"    {text}")
+    log.run(
+        [*log.sudo.prefix(), "bash", "-s"],
+        "deploy",
+        f"{site}: setting up cmk-dev-deploy",
+        feed=script,
+        sink=lambda text, err: sink("error" if err else "deploy", text),
+    )
+    if match := re.search(r"/etc/sudoers\.d/\S+", script):
+        log.sudoers_installed[site] = match.group()
+        log.row(
+            Row(
+                "main",
+                site,
+                "sudoers rule",
+                match.group(),
+                "installed",
+                "for cmk-dev-deploy; removed with the site",
+            )
+        )
+    if not deploy_ready(site):
+        sink("error", "! still not enough for cmk-dev-deploy - see above")
+        return False
+    return True
+
+
 def deploy_setup_script(checkout: Path, site: str) -> str:
     """The shell script cmk-dev-deploy tells an administrator to run - taken, not rewritten."""
     try:
@@ -3270,6 +3313,7 @@ class Playbook:
     explicit: bool = True  # False: a 'sites:' playbook, one implicit phase
     mock_auth: str | None = None  # top-level `mock_auth:`, one of MOCK_AUTH_MODES
     demo: str | None = None  # top-level `demo:`, one of DEMO_CHOICES
+    deploy: str | None = None  # top-level `deploy:`, one of DEPLOY_CHOICES
     complain: bool | None = None  # top-level `complain:`, None: not said
 
 
@@ -4837,7 +4881,11 @@ def _load_versions(raw: object) -> dict[str, VersionSpec]:
 
 
 # top-level playbook keys that take one of a fixed set of values (the command line wins)
-PLAYBOOK_CHOICES: Final = {"mock_auth": MOCK_AUTH_MODES, "demo": DEMO_CHOICES}
+PLAYBOOK_CHOICES: Final = {
+    "mock_auth": MOCK_AUTH_MODES,
+    "demo": DEMO_CHOICES,
+    "deploy": DEPLOY_CHOICES,
+}
 
 
 def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path] = ()) -> Playbook:
@@ -4847,8 +4895,11 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
     """
     raw = merged_playbooks([path, *also])
     versions = _load_versions(raw.get("versions"))
-    # YAML reads a bare `off` as false
-    chosen = {key: "off" if raw.get(key) is False else raw.get(key) for key in PLAYBOOK_CHOICES}
+    # YAML reads a bare `off`/`no` as false and `yes` as true
+    chosen: dict[str, Any] = {
+        key: ("yes" if value else "off") if isinstance(value := raw.get(key), bool) else value
+        for key in PLAYBOOK_CHOICES
+    }
     if wrong := [k for k, v in chosen.items() if v is not None and v not in PLAYBOOK_CHOICES[k]]:
         raise PlaybookError(f"{wrong[0]} must be one of {', '.join(PLAYBOOK_CHOICES[wrong[0]])}")
     complain = None if raw.get("complain") is None else _flag(raw["complain"], "complain")
@@ -4871,8 +4922,7 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
             versions,
             explicit=False,
             complain=complain,
-            mock_auth=chosen["mock_auth"],
-            demo=chosen["demo"],
+            **chosen,
         )
 
     phases_raw = raw.get("phases")
@@ -4883,9 +4933,7 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
     phases: list[Phase] = []
     for idx, phase_value in enumerate(phases_raw):
         phases.append(_load_phase(idx, phase_value, layers, {phase.name for phase in phases}))
-    return Playbook(
-        phases, versions, complain=complain, mock_auth=chosen["mock_auth"], demo=chosen["demo"]
-    )
+    return Playbook(phases, versions, complain=complain, **chosen)
 
 
 def _playbook_base(path: Path) -> Path:
@@ -6052,6 +6100,7 @@ class Setup:
         self.opts = opts
         self.rows = rows
         self.runners: dict[str, SiteRunner] = {}
+        self.deployed: set[str] = set()  # --deploy: sites cmk-dev-deploy ran for
         self.installed_versions: list[str] = []
         # the deb's postinst makes every fresh install the default; put it back on undo
         self.default_before = inventory.default_version()
@@ -10359,6 +10408,7 @@ sites:
 #                                            # runs along: cloud-sites|created-cloud-sites|
 #                                            # always|never
 # demo: hybrid                               # a watchable run: hybrid|showcase|full|off
+# deploy: watch                              # cmk-dev-deploy once a site stands: yes|watch|off
 #                                            # (--demo overrides it)
 # complain: false                            # no findings on what Checkmk could do better
 #                                            # (on by default; --complain overrides it)
@@ -11232,6 +11282,7 @@ DONE_ACTIONS = frozenset(
         "ok",
         "started",
         "set",
+        "deployed",
     }
 )
 # nothing was done because it was already so - satisfied, but not by this run
@@ -11391,6 +11442,7 @@ class TextualUI(UI):
     """
 
     keeps_debug: ClassVar[bool] = True
+    watches_deploy: ClassVar[bool] = True
 
     def __init__(self, app: CmkUpApp) -> None:
         """The half of `app` that the worker thread talks to."""
@@ -11850,6 +11902,7 @@ class _SiteWindow:
     tail: Tail | None = None
     watcher: Watcher | None = None
     busy: bool = False  # one command at a time per site
+    auto_deployed: bool = False  # --deploy=watch pressed deploy already
     # the panes' lines as plain text, for the export buttons
     log_lines: deque[str] = field(default_factory=lambda: deque(maxlen=LOG_LINES))
     deploy_lines: deque[str] = field(default_factory=lambda: deque(maxlen=LOG_LINES))
@@ -12835,9 +12888,14 @@ class CmkUpApp(App[None]):
                 self.query_one(f"#site-log-{site}", LockingRichLog).styles.height = "1fr"
 
     def _cu_site_ready(self, site: str) -> None:
-        """The site stands: its window comes to the front (a dry run has none)."""
+        """The site stands: its window comes to the front (a dry run has none);
+        --deploy=watch presses its deploy, once."""
         with suppress(Exception):
             self.query_one("#tabs", TabbedContent).active = f"site-{site}"
+        window = self._cu_sites.get(site)
+        if SETTINGS.deploy == "watch" and window is not None and not window.auto_deployed:
+            window.auto_deployed = True
+            self._cu_toggle_deploy(window)
 
     def _cu_site_down(self, site: str) -> None:
         if (window := self._cu_sites.get(site)) is None:
@@ -13014,40 +13072,8 @@ class CmkUpApp(App[None]):
         self.run_worker(work, thread=True, exit_on_error=False, name=f"{window.site} deploy")
 
     def _cu_deploy_setup(self, window: _SiteWindow, sink: Sink) -> bool:
-        """Be the administrator cmk-dev-deploy asks for: it has no terminal, we have root.
-
-        Its sudo cannot borrow our timestamp, so without its sudoers rule and
-        its directory it gives up. Pressing deploy is the consent its own
-        [y/N] would have asked for; the script is its own, shown before it runs.
-        """
         assert window.checkout is not None
-        script = deploy_setup_script(window.checkout, window.site)
-        sink("deploy", "cmk-dev-deploy needs this once, as root - cmk-up runs it:")
-        for text in script.splitlines():
-            sink("deploy", f"    {text}")
-        self.run_log.run(
-            [*window.prefix, "bash", "-s"],
-            "deploy",
-            f"{window.site}: setting up cmk-dev-deploy",
-            feed=script,
-            sink=lambda text, err: sink("error" if err else "deploy", text),
-        )
-        if match := re.search(r"/etc/sudoers\.d/\S+", script):
-            self.run_log.sudoers_installed[window.site] = match.group()
-            self.run_log.row(
-                Row(
-                    "main",
-                    window.site,
-                    "sudoers rule",
-                    match.group(),
-                    "installed",
-                    "for cmk-dev-deploy; removed with the site",
-                )
-            )
-        if not deploy_ready(window.site):
-            sink("error", "! still not enough for cmk-dev-deploy - see above")
-            return False
-        return True
+        return deploy_setup(self.run_log, window.checkout, window.site, sink)
 
     def _cu_deploy_go(
         self, site: str, *, ready: bool, full: bool, watch: bool, forget: bool = False
@@ -13420,6 +13446,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="--demo: how long to wait for an activation or service discovery clicked in the "
         "GUI before the run goes on (default: 10)",
     )
+    parser.add_argument(
+        "--deploy",
+        nargs="?",
+        const="yes",
+        choices=DEPLOY_CHOICES,
+        metavar="MODE",
+        help="cmk-dev-deploy from the site's checkout once a site stands: 'yes' deploys once "
+        "(--full) as a step of the run, 'watch' presses the site window's deploy (full, then "
+        "watch; without the full screen: like 'yes'), 'no'/'off' (default) leaves it to the "
+        "button; overrides the playbook's `deploy:`",
+    )
     parser.add_argument("--report", type=Path, metavar="FILE", help="write the summary as JSON")
     parser.add_argument(
         "--dump-root",
@@ -13507,10 +13544,15 @@ def apply_config(opts: argparse.Namespace, config: dict[str, Any]) -> None:
 
 
 def apply_demo(opts: argparse.Namespace) -> None:
-    """--demo (or the playbook's `demo:`) into SETTINGS; 'off' and nothing are the same."""
+    """--demo and --deploy (or the playbook's `demo:`, `deploy:`) into SETTINGS; 'off' and
+    nothing are the same."""
     demo = getattr(opts, "demo", None)
     SETTINGS.demo = None if demo in (None, "off") else demo
     SETTINGS.demo_browser = bool(SETTINGS.demo) and not getattr(opts, "dry_run", False)
+    deploy = getattr(opts, "deploy", None) or "off"
+    # --verify-only and --tour-only build nothing: nothing to deploy either
+    idle = getattr(opts, "verify_only", False) or getattr(opts, "tour_only", False)
+    SETTINGS.deploy = "off" if deploy == "no" or idle else deploy
 
 
 def planned_items(
@@ -13537,6 +13579,7 @@ def planned_items(
         if SETTINGS.demo_browser:
             for idx, (step, site) in enumerate(zip(phase.tour, tour_sites(phase), strict=True), 1):
                 forecast.box(_stage(phase, site), "tour", tour_ident(idx, step))
+    forecast.deploys(phases, only)
     return forecast.items
 
 
@@ -13558,6 +13601,13 @@ class _Forecast:
 
     def group(self, stage: str, kind: str, expected: int) -> None:
         self.items.append(((stage, kind), expected))
+
+    def deploys(self, phases: list[Phase], only: set[str]) -> None:
+        """--deploy=yes: one box in each site's first phase."""
+        first = {s.name: _stage(phase, s.name) for phase in reversed(phases) for s in phase.specs}
+        for site, stage in first.items():
+            if SETTINGS.deploy == "yes" and (not only or site in only):
+                self.box(stage, "deploy", site)
 
     def created(self, plan: SetupPlan) -> None:
         for step in plan.to_create():
@@ -13807,7 +13857,45 @@ def _run_phase(
         finally:
             rows.extend(runner.rows)
         done.append(f"{phase.name}/{spec.name}")
+        _deploy_once(runner, setup)
         setup.log.site_ready(spec.name)
+
+
+def _deploy_once(runner: SiteRunner, setup: Setup) -> None:
+    """--deploy=yes (watch without a site window): cmk-dev-deploy once, after the site's
+    first phase, as the developer from the site's checkout."""
+    site = runner.spec.name
+    if (
+        SETTINGS.deploy == "off"
+        or (SETTINGS.deploy == "watch" and setup.log.ui.watches_deploy)
+        or site in setup.deployed
+    ):
+        return
+    setup.deployed.add(site)
+    checkout, why = deploy_checkout(setup.inventory.sites[site], runner.spec.checkout)
+    if checkout is None:
+        runner.record("deploy", site, "skipped", Text.from_markup(why).plain)
+        return
+    (argv,) = deploy_argvs(checkout, site, full=True, watch=False)
+    if setup.opts.dry_run:
+        setup.log.dry(help_command(argv))
+        runner.record("deploy", site, "deployed", "dry run")
+        return
+
+    def sink(source: str, line: str) -> None:
+        setup.log.proc(f"{site} {source}", line)
+
+    try:
+        setup.prime_sudo()
+        if not (deploy_ready(site) or deploy_setup(setup.log, checkout, site, sink)):
+            raise CmkUpError("cmk-dev-deploy is not set up - see above")  # noqa: TRY301
+        # stdin closed (feed), unbuffered, in the checkout: as the Watcher starts it
+        cmd = ["env", "-C", str(checkout), "PYTHONUNBUFFERED=1", *argv]
+        setup.log.run(cmd, "deploy", f"deploying {site}", feed="")
+    except CmkUpError as exc:
+        runner.record("deploy", site, "failed", str(exc))
+        return
+    runner.record("deploy", site, "deployed", f"from {checkout}")
 
 
 def _not_running(spec: SiteSpec, setup: Setup) -> str | None:

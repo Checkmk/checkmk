@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import NoReturn, cast
 
 import pytest
 import requests
@@ -2417,3 +2417,131 @@ def test_a_failing_vanilla_omd_config_is_a_warning() -> None:
     )
     cmk_up.Setup.configure_vanilla(cast("cmk_up.Setup", setup), cmk_up.SiteStep(spec, None, None))
     assert rows == ["failed"]
+
+
+@pytest.mark.parametrize(
+    ("given", "taken"),
+    [([], "off"), (["--deploy"], "yes"), (["--deploy=no"], "off"), (["--deploy=watch"], "watch")],
+)
+def test_deploy_option(monkeypatch: pytest.MonkeyPatch, given: list[str], taken: str) -> None:
+    """A bare --deploy deploys once, 'no' is 'off'."""
+    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())  # noqa: SLF001
+    cmk_up.apply_config(cmk_up.parse_args(["x.yaml", *given]), {})
+    assert cmk_up.SETTINGS.deploy == taken
+
+
+@pytest.mark.parametrize(
+    ("mode", "window", "ready", "rc", "rows"),
+    [
+        ("off", False, True, 0, []),
+        ("watch", True, True, 0, []),
+        ("yes", False, True, 0, [("deployed", "from /co")]),
+        ("watch", False, True, 0, [("deployed", "from /co")]),
+        ("yes", False, True, 1, [("failed", "deploying v300 failed (rc=1)")]),
+        ("yes", False, False, 0, [("failed", "cmk-dev-deploy is not set up - see above")]),
+    ],
+)
+def test_deploy_once(  # noqa: PLR0913
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+    window: bool,  # noqa: FBT001 - pytest passes parameters positionally
+    ready: bool,  # noqa: FBT001 - pytest passes parameters positionally
+    rc: int,
+    rows: list[tuple[str, str]],
+) -> None:
+    """--deploy=yes runs one cmk-dev-deploy per site; watch leaves it to a site window."""
+    monkeypatch.setattr(cmk_up.SETTINGS, "deploy", mode)
+    monkeypatch.setattr(cmk_up, "deploy_checkout", lambda _v, _w=None: (Path("/co"), ""))
+    monkeypatch.setattr(cmk_up, "deploy_ready", lambda _site: ready)
+    monkeypatch.setattr(cmk_up, "deploy_setup", lambda *_a: False)
+    ran: list[list[str]] = []
+
+    def run(cmd: list[str], _name: str, what: str, **_kw: object) -> str:
+        ran.append(cmd)
+        if rc:
+            raise cmk_up.CmkUpError(f"{what} failed (rc={rc})")
+        return ""
+
+    log = SimpleNamespace(ui=SimpleNamespace(watches_deploy=window), run=run)
+    setup = SimpleNamespace(
+        log=log,
+        deployed=set(),
+        opts=SimpleNamespace(dry_run=False),
+        inventory=SimpleNamespace(sites={"v300": "3.0.0-2026.11.03.pro"}),
+        prime_sudo=lambda: None,
+    )
+    recorded: list[tuple[str, str]] = []
+    runner = SimpleNamespace(
+        spec=SimpleNamespace(name="v300", checkout=None),
+        record=lambda _kind, _site, action, note: recorded.append((action, note)),
+    )
+    for _ in range(2):  # a second phase deploys nothing
+        cmk_up._deploy_once(cast("cmk_up.SiteRunner", runner), cast("cmk_up.Setup", setup))  # noqa: SLF001
+    assert recorded == rows
+    assert ran == (
+        [
+            [
+                "env",
+                "-C",
+                "/co",
+                "PYTHONUNBUFFERED=1",
+                *cmk_up.deploy_argvs(Path("/co"), "v300", full=True, watch=False)[0],
+            ]
+        ]
+        if rows and ready
+        else []
+    )
+
+
+@pytest.mark.parametrize(
+    ("cli", "yaml", "config", "taken"),
+    [
+        ([], "", {}, "off"),
+        ([], "deploy: yes\n", {}, "yes"),  # YAML's yes is true
+        ([], "deploy: no\n", {"deploy": "watch"}, "off"),
+        ([], "", {"deploy": "watch"}, "watch"),
+        (["--deploy=watch"], "deploy: yes\n", {}, "watch"),
+        (["--verify-only"], "deploy: yes\n", {}, "off"),  # nothing built, nothing deployed
+        (["--verify-only", "--deploy=watch"], "", {}, "off"),
+    ],
+)
+def test_deploy_layers(  # noqa: PLR0913
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cli: list[str],
+    yaml: str,
+    config: dict[str, str],
+    taken: str,
+) -> None:
+    """Command line > playbook > config file > off."""
+    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())  # noqa: SLF001
+    path = _playbook(tmp_path / "a.yaml", yaml + "sites: {v300: {}}\n")
+    opts = cmk_up.parse_args([str(path), "--no-alert", "--dry-run", *cli])
+    opts.playbook = path
+    cmk_up.apply_config(opts, config)
+
+    def stop(*_a: object) -> NoReturn:  # the layers are applied: no plan needed
+        raise StopIteration
+
+    monkeypatch.setattr(cmk_up, "_trimmed_phases", stop)
+    with pytest.raises(StopIteration):
+        cmk_up.prepare(opts, cmk_up.Log())
+    assert cmk_up.SETTINGS.deploy == taken
+
+
+def test_deploy_in_the_config_file_is_checked(tmp_path: Path) -> None:
+    """A config file's deploy takes DEPLOY_CHOICES only."""
+    path = tmp_path / "cmk-up.toml"
+    path.write_text('deploy = "maybe"\n')
+
+    def fail(message: str) -> NoReturn:
+        raise SystemExit(message)
+
+    with pytest.raises(SystemExit, match="'deploy' must be one of yes, watch, no, off"):
+        cmk_up.read_config(path, fail)
+
+
+def test_the_textual_ui_keeps_its_docstring() -> None:
+    """A class attribute above the docstring turns it into a plain string."""
+    assert cmk_up.TextualUI.__doc__
+    assert cmk_up.TextualUI.watches_deploy

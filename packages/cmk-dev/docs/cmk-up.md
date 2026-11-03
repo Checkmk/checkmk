@@ -200,6 +200,7 @@ sites:
 #                                            # runs along: cloud-sites|created-cloud-sites|
 #                                            # always|never
 # demo: hybrid                               # a watchable run: hybrid|showcase|full|off
+# deploy: watch                              # cmk-dev-deploy once a site stands: yes|watch|off
 #                                            # (--demo overrides it)
 # complain: false                            # no findings on what Checkmk could do better
 #                                            # (on by default; --complain overrides it)
@@ -331,7 +332,7 @@ sites:
 #       - {pause: now try it yourself}
 ```
 
-Top level: `include`, `imports`, `mock_auth`, `demo`, `complain`, `versions`, `defaults`,
+Top level: `include`, `imports`, `mock_auth`, `demo`, `deploy`, `complain`, `versions`, `defaults`,
 and exactly one of `sites` or `phases`.
 Keys use underscores. Unknown keys are errors that list the known ones.
 
@@ -844,6 +845,7 @@ The error under `fail` names the value and the layer that set it.
 | `--demo [MODE]` | a watchable run: `hybrid` (a bare `--demo`), `showcase`, `full`; `off` overrides the playbook's `demo:`; needs Playwright, see Demo mode |
 | `--demo-speed FACTOR` | `--demo`'s typing and pointer speed (2: twice as fast) |
 | `--demo-wait SECONDS` | `--demo`: how long to wait for an activation or discovery the GUI started; default 10 |
+| `--deploy [MODE]` | cmk-dev-deploy once a site stands: `yes` (a bare `--deploy`) deploys once with `--full` as a step of the run (a `deploy` row), `watch` presses the site window's **deploy** (full, then watch; without the full screen like `yes`), `no`/`off` (default) leaves it to the button; the setup as root happens as on a press; overrides the playbook's `deploy:` and the config file's `deploy`; off with `--verify-only` and `--tour-only` |
 | `--seed VALUE` | overrides the playbook's seed |
 | `-n`, `--dry-run` | real probes, every write printed as `~`, nothing changed, no pauses, no verify |
 | `--verify-only` | no install, create or start; replay the generators and compare |
@@ -884,7 +886,7 @@ playbook are always plain. Without a terminal the UI is skipped with a warning.
 
 **Config file.** `~/.config/cmk-up.toml` is a flat table of the fourteen
 switches (as booleans) plus `user`, `secret`, `on_conflict`, `dump_root`,
-`mock_auth` and `editor` (config file only: the command the playbook link
+`mock_auth`, `deploy` and `editor` (config file only: the command the playbook link
 starts, see The UI).
 Unknown keys are errors. A missing default file is ignored; a missing
 `--config FILE` is not.
@@ -1133,6 +1135,12 @@ sweeping over it, while it actually deploys (the first, one-off deploy, and ever
 `Deploy cycle #n` of the watch), **watching** in dark cyan while it waits for
 changes, a grey **not deploying** otherwise; the Status box's top line adds
 `<site>: deploying…`. Of its output only those two markers are read.
+
+`--deploy=watch` presses **deploy** for you once a site's first phase is
+through; `--deploy=yes` runs a single full deploy as part of the run instead,
+its output in the Log. The playbook's top-level `deploy:` and the config file's
+`deploy` say the same (command line > playbook > config file; YAML's bare
+`yes` and `no` are booleans and taken as `yes` and `off`).
 
 **redeploy** deploys and builds again everything the checkout changes since the
 site build, without recreating the clone. cmk-dev-deploy decides by content and by

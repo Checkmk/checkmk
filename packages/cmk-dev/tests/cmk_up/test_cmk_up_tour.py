@@ -360,7 +360,7 @@ def _runner(tmp_path: Path, answers: dict[str, int]) -> tuple[cmk_up.SiteRunner,
     runner.spec, runner.setup, runner.edition = spec, None, "pro"
     runner.phase = cast("cmk_up.Phase", SimpleNamespace(name="main"))
     runner.log, runner.rows = cmk_up.Log(verbose=False), []
-    runner.opts = argparse.Namespace(dry_run=False)
+    runner.opts = argparse.Namespace(dry_run=False, verify_only=False)
     runner.demo = cast("cmk_up.Demo", SimpleNamespace(show=lambda *_a: None))
     sent: list[str] = []
 
@@ -520,6 +520,62 @@ def test_the_login_decides_a_new_sites_trial_mode_selection(
         with pytest.raises(cmk_up.DemoError, match=r"did not take the decision \(403\)"):
             tab.login("cmkadmin", "cmk")
     assert asked.count(cmk_up._TRIAL_JS) == 1
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("index.py", None, ""),
+        ("trial_mode_selection.py", 0, "decided the trial mode selection"),
+        ("trial_mode_selection.py", 1, "stays undecided"),
+    ],
+)
+def test_every_run_decides_a_new_sites_trial_mode_selection(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, int | None, str],
+) -> None:
+    """Over plain HTTP, --demo or not: the GUI starts at once. A refusal is a warning."""
+    landing, result, said = case
+    runner, _sent = _runner(tmp_path, {})
+    runner.edition = "pro"
+    posted: list[dict[str, str]] = []
+
+    class Session:
+        def __enter__(self) -> "Session":
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            pass
+
+        def post(self, url: str, data: dict[str, str], timeout: int) -> SimpleNamespace:  # noqa: ARG002
+            posted.append(data)
+            return SimpleNamespace(
+                url=f"http://localhost/v300/check_mk/{landing}",
+                text='<meta name="cmk-csrf-token" content="tok-1">',
+                json=lambda: {"result_code": result},
+            )
+
+        def get(self, *_a: object, **_k: object) -> None:
+            pass
+
+    monkeypatch.setattr("requests.Session", Session)
+    runner.decide_trial_gate()
+    assert len(posted) == 1 + (result is not None)
+    if result is not None:
+        assert '"_csrf_token": "tok-1"' in posted[1]["request"]
+    assert said in capsys.readouterr().err
+
+
+def test_verify_only_leaves_the_trial_mode_selection_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--verify-only changes nothing on the site."""
+    runner, _sent = _runner(tmp_path, {})
+    runner.edition, runner.opts.verify_only = "pro", True
+    monkeypatch.setattr("requests.Session", lambda: pytest.fail("logged in"))
+    runner.decide_trial_gate()
 
 
 def test_demo_shows_what_already_stood(tmp_path: Path) -> None:

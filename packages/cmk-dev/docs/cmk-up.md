@@ -445,9 +445,10 @@ pointer moves, types and clicks in it.
   settings and clusters. So is BI where the mode leaves it to REST: its pages show each
   new pack, rule and aggregation.
 - A new 3.0 site sends its admins to the trial mode selection ("Welcome to your new
-  Checkmk site") before any other page. The browser decides it as the page does when
-  offline (the trial goes on unverified; the page asks again after 7 days). It is a
-  decision on the site, and the revert leaves it.
+  Checkmk site") before any other page. Every run but `--verify-only`, `--demo` or
+  not, decides it right after reaching the site, as the page does when offline (the
+  trial goes on unverified; the page asks again after 7 days, and then the browser
+  decides it). It is a decision on the site, and the revert leaves it.
 - Two cases get no browser, only the transcript:
   - a cloud site, which logs in through OIDC;
   - a user the GUI won't log in, such as an automation user.
@@ -936,7 +937,7 @@ Ctrl-K in the UI). Order:
 8. A sudoers rule installed for cmk-dev-deploy is removed when its site is.
 
 Never restored: objects that were only updated or merged, `global.mk` edits,
-`--demo`'s decision of a new site's trial mode selection,
+the decision of a new site's trial mode selection,
 purged folders, staged dump and walk files on existing sites, rules that
 `overwrite` deleted, the default host's agent registration. A version a
 remaining site still uses is kept and says so.

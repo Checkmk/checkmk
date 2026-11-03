@@ -1129,6 +1129,13 @@ What the new version no longer declares stays until the revert; a file it reads
 anew (an added `include:`) is watched from then on. A playbook from stdin is not
 watched, nor one added with **+ add**.
 
+Applying does not stop a running cmk-dev-deploy: the playbook's activations and
+restarts (and a `keep_updated` version's `omd update`) would happen beside it.
+While one runs, the dialog says so and offers **hold cmk-dev-deploy meanwhile**
+(ticked): it stops before the apply and, once the playbook is applied, goes on
+as it was - watching, or one deploy - without `--full` (cmk-dev-deploy goes by
+content, so a plain deploy catches up); not if you started it again meanwhile.
+
 **Site windows.** Once a site answers, its tab appears; when the site's setup
 is complete, the tab comes to the front. Every other site installed on the
 machine gets a tab as well once the sites are built, to watch its logs and use

@@ -3046,3 +3046,102 @@ def test_the_add_dialog_browses_from_the_working_directory_and_up(
             return start, shown, Path(tree.path)
 
     assert asyncio.run(scenario()) == (here, ["b.yml", "sub"], tmp_path)
+
+
+def test_applying_a_change_holds_a_running_deploy_and_resumes_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """While cmk-dev-deploy runs the dialog says it is not stopped by itself; held, it stops
+    for the apply and watches again (no --full) once the worker pauses again."""
+
+    class FakeTail:
+        def __init__(self, *_args: object) -> None:
+            pass
+
+        def alive(self) -> bool:
+            return True
+
+        def stop(self) -> None:
+            pass
+
+    class FakeWatcher:
+        stopped = False
+
+        def alive(self) -> bool:
+            return not self.stopped
+
+        def stop(self) -> None:
+            self.stopped = True
+
+    monkeypatch.setattr(cmk_up, "Tail", FakeTail)
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    monkeypatch.setattr(cmk_up, "deploy_checkout", lambda _version, _where=None: (Path("/co"), ""))
+    path = _playbook(tmp_path / "a.yaml", "sites: {v300: {}}\n")
+    monkeypatch.setattr(cmk_up, "PLAYBOOK_FILES", {path})
+    opts = cmk_up.parse_args([str(path), "--no-alert"])
+    opts.playbook = path
+
+    async def scenario() -> tuple[bool, bool, int, list[tuple[str, bool, bool]]]:
+        app = cmk_up.CmkUpApp(opts)
+        sent: list[cmk_up.ApplyRequest] = []
+        resumed: list[tuple[str, bool, bool]] = []
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            await pilot.pause()
+            watcher = FakeWatcher()
+            app._cu_sites["v300"].watcher = cast("cmk_up.Watcher", watcher)  # noqa: SLF001
+            monkeypatch.setattr(app.ui, "request", sent.append)
+            monkeypatch.setattr(
+                app,
+                "_cu_deploy_go",
+                lambda site, *, full, watch, **_kw: resumed.append((site, full, watch)),
+            )
+            app._cu_paused, app._cu_final_pause, app._cu_finished = True, True, False  # noqa: SLF001
+            path.write_text("sites: {v300: {hosts: {h1: {}}}}\n")
+            app._cu_watch_playbook()  # noqa: SLF001
+            await pilot.pause()
+            warned = bool(app.screen.query("#changes-deploying"))
+            await pilot.click("#changes-apply")
+            await pilot.pause()
+            app.begin_pause("everything is up", final=True)
+            await pilot.pause()
+            return warned, watcher.stopped, len(sent), resumed
+
+    assert asyncio.run(scenario()) == (True, True, 1, [("v300", False, True)])
+
+
+def test_a_held_deploy_goes_on_as_it_was(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Held while watching: watches again; held as one deploy: one deploy; started by hand
+    meanwhile, or its site down: left alone."""
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert"])
+    opts.playbook = Path(opts.playbook)
+    alive = SimpleNamespace(alive=lambda: True, stop=lambda: None)
+    tail = SimpleNamespace(alive=lambda: True, stop=lambda: None)
+
+    async def scenario() -> list[tuple[str, bool]]:
+        app = cmk_up.CmkUpApp(opts)
+        started: list[tuple[str, bool]] = []
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            monkeypatch.setattr(
+                app, "_cu_deploy_go", lambda site, *, watch, **_kw: started.append((site, watch))
+            )
+            app._cu_sites = {  # noqa: SLF001
+                name: cast(
+                    "cmk_up._SiteWindow",  # noqa: SLF001
+                    SimpleNamespace(tail=tail, watcher=watcher, deploy_state=""),
+                )
+                for name, tail, watcher in (
+                    ("watching", tail, None),
+                    ("once", tail, None),
+                    ("by_hand", tail, alive),
+                    ("down", None, None),
+                )
+            }
+            app._cu_held = {"watching": True, "once": False, "by_hand": True, "down": True}  # noqa: SLF001
+            app._cu_resume_held()  # noqa: SLF001
+        return started
+
+    assert asyncio.run(scenario()) == [("once", False), ("watching", True)]

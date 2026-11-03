@@ -11890,8 +11890,9 @@ class _YamlTree(DirectoryTree):
         ]
 
 
-class ChangesScreen(ModalScreen["str | None"]):
-    """The playbook changed on disk: the diff, on_conflict, apply or not now."""
+class ChangesScreen(ModalScreen["tuple[str, bool] | None"]):
+    """The playbook changed on disk: the diff, on_conflict, apply or not now - and, while
+    cmk-dev-deploy runs for a site, whether to hold it during the apply."""
 
     DEFAULT_CSS = """
     ChangesScreen { align: center middle; }
@@ -11899,6 +11900,7 @@ class ChangesScreen(ModalScreen["str | None"]):
                       background: $surface; padding: 1 2; }
     #changes-diff { height: 1fr; }
     #changes-options { height: auto; margin-top: 1; }
+    #changes-deploying { color: $warning; margin-top: 1; }
     #changes-buttons { height: auto; align-horizontal: center; }
     #changes-buttons Button { margin: 0 1; }
     """
@@ -11908,10 +11910,11 @@ class ChangesScreen(ModalScreen["str | None"]):
         Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False, tooltip=HELP["quit_keep"]),
     ]
 
-    def __init__(self, diff: Text) -> None:
-        """`diff`: playbook_diff of what the session applied and what the files say now."""
+    def __init__(self, diff: Text, deploying: Sequence[str] = ()) -> None:
+        """`diff`: playbook_diff of what the session applied and what the files say now;
+        `deploying`: the sites cmk-dev-deploy runs for."""
         super().__init__()
-        self.diff = diff
+        self.diff, self.deploying = diff, list(deploying)
 
     def compose(self) -> ComposeResult:
         with Vertical(id="changes-dialog"):
@@ -11926,10 +11929,14 @@ class ChangesScreen(ModalScreen["str | None"]):
                     style="dim",
                 )
             )
+            if self.deploying:
+                yield Label(Text(deploying_warning(self.deploying)), id="changes-deploying")
             with Horizontal(id="changes-options"):
                 with RadioSet(id="changes-conflict"):
                     for mode in CONFLICT_MODES:
                         yield RadioButton(f"on_conflict: {mode}", value=mode == "overwrite")
+                if self.deploying:
+                    yield Checkbox("hold cmk-dev-deploy meanwhile", value=True, id="changes-hold")
             with Horizontal(id="changes-buttons"):
                 yield Button("apply", variant="warning", id="changes-apply")
                 yield Button("not now", id="changes-no")
@@ -11937,8 +11944,9 @@ class ChangesScreen(ModalScreen["str | None"]):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
         index = self.query_one("#changes-conflict", RadioSet).pressed_index
+        hold = bool(self.deploying) and self.query_one("#changes-hold", Checkbox).value
         apply = event.button.id == "changes-apply"
-        self.dismiss(CONFLICT_MODES[max(index, 0)] if apply else None)
+        self.dismiss((CONFLICT_MODES[max(index, 0)], hold) if apply else None)
 
     def action_later(self) -> None:
         self.dismiss(None)
@@ -12458,6 +12466,9 @@ class CmkUpApp(App[None]):
         self._cu_changed: dict[Path, str] = {}
         # PLAYBOOK_FILES when the run's playbook went to be re-applied: what it reads anew
         self._cu_known: frozenset[Path] | None = None
+
+        # sites whose cmk-dev-deploy waits for an apply, and whether it was watching
+        self._cu_held: dict[str, bool] = {}
         self._cu_spin = 0
         self._cu_ticks = 0  # every spinner tick, for the deploy scanner's sweep
         self._cu_started = time.time()
@@ -13020,6 +13031,8 @@ class CmkUpApp(App[None]):
         self._cu_pause_prompt = prompt
         self._cu_offer_pause()
         self._cu_watch_new()
+
+        self._cu_resume_held()
         self._cu_offer_changes()
 
     def _cu_watch_playbook(self) -> None:
@@ -13054,21 +13067,43 @@ class CmkUpApp(App[None]):
             and not isinstance(self.screen, ChangesScreen)
         ):
             old = {p: self._cu_watched[p] for p in self._cu_changed}
+            deploying = [s for s, w in self._cu_sites.items() if w.watcher and w.watcher.alive()]
             self.push_screen(
-                ChangesScreen(playbook_diff(old, self._cu_changed)),
+                ChangesScreen(playbook_diff(old, self._cu_changed), deploying),
                 callback=self._cu_changes_answered,
             )
 
-    def _cu_changes_answered(self, on_conflict: str | None) -> None:
-        """apply re-runs the run's playbooks; either way this version counts as seen."""
+    def _cu_changes_answered(self, answer: tuple[str, bool] | None) -> None:
+        """apply re-runs the run's playbooks, cmk-dev-deploy held if asked; either way this
+        version counts as seen."""
         self._cu_watched.update(self._cu_changed)
         self._cu_changed = {}
         target = self.opts.playbook
-        if on_conflict is None or target in (None, STDIN) or not self._cu_paused:
+        if answer is None or target in (None, STDIN) or not self._cu_paused:
             return
+        on_conflict, hold = answer
+        for window in self._cu_sites.values():
+            if hold and window.watcher is not None and window.watcher.alive():
+                window.watcher.stop()
+                window.watcher = None
+                self._cu_deploy_label(window.site, running=False)
+                self._cu_held[window.site] = self._cu_checked(window.site, "watch")
         paths = (target, *getattr(self.opts, "more_playbooks", []))
         self._cu_known = frozenset(PLAYBOOK_FILES)
         self.ui.request(ApplyRequest(paths, on_conflict, verify=bool(self.opts.verify), own=True))
+
+    def _cu_resume_held(self) -> None:
+        """The playbook is applied (the worker paused again): held deploys go on as they
+        were - watching or one deploy - unless the site is down or one was started by hand
+        meanwhile."""
+        for site, watch in sorted(self._cu_held.items()):
+            window = self._cu_sites.get(site)
+            if window is None or window.tail is None:
+                continue
+            if window.watcher is not None and window.watcher.alive():
+                continue  # started again by hand meanwhile
+            self._cu_deploy_go(site, ready=True, full=False, watch=watch)
+        self._cu_held.clear()
 
     def _cu_offer_pause(self, _closed: None = None) -> None:
         """The pause dialog, once no warning is in front of it any more."""
@@ -14217,6 +14252,24 @@ def run_stages(
             pause(stage, then, setup.opts, setup.log, final=True)
         elif playbook.explicit:
             pause(stage, "continue", setup.opts, setup.log)
+
+
+def deploying_warning(sites: Sequence[str]) -> str:
+    """What applying a playbook means for a running cmk-dev-deploy.
+
+    >>> print(deploying_warning(["v300"]))
+    ⚠ cmk-dev-deploy runs for v300. Applying does not stop it: the playbook's
+    activations, restarts and a keep_updated `omd update` happen beside it, and a deploy
+    in flight may fail or land in a site that is restarting. Held, it stops now and goes
+    on as it was once the playbook is applied (watching or one deploy, no --full).
+    """
+    return (
+        f"⚠ cmk-dev-deploy runs for {', '.join(sites)}. Applying does not stop it: the "
+        "playbook's\nactivations, restarts and a keep_updated `omd update` happen beside it, "
+        "and a deploy\nin flight may fail or land in a site that is restarting. Held, it "
+        "stops now and goes\non as it was once the playbook is applied (watching or one deploy, "
+        "no --full)."
+    )
 
 
 def file_texts(paths: Iterable[Path]) -> dict[Path, str]:

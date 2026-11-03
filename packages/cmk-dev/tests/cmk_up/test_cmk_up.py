@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -2333,3 +2334,86 @@ def test_a_failed_deploy_turns_the_button_red_until_the_next_press(
         return labels
 
     assert asyncio.run(scenario()) == [(False, True), (False, False)]
+
+
+def test_preset_vanilla_leaves_out_the_developer_extras(tmp_path: Path) -> None:
+    """No default host, no built-in profile; an unknown preset is refused."""
+    path = _playbook(
+        tmp_path / "a.yaml",
+        "sites: {v300: {}, v301: {preset: vanilla}, v302: {preset: vanilla, hosts: {h1: {}}}}\n",
+    )
+    dev, vanilla, given = cmk_up.load_playbook(path, {}).phases[0].specs
+    assert (dev.preset, [h.name for h in dev.hosts]) == ("development", ["v300"])
+    assert dev.user_profile
+    assert (vanilla.preset, vanilla.hosts, vanilla.user_profile) == ("vanilla", [], {})
+    assert [h.name for h in given.hosts] == ["h1"]
+    with pytest.raises(cmk_up.PlaybookError, match="preset must be one of development, vanilla"):
+        cmk_up.load_playbook(_playbook(tmp_path / "b.yaml", "sites: {v300: {preset: x}}\n"), {})
+
+
+@pytest.mark.parametrize("preset", ["development", "vanilla"])
+def test_a_preset_decides_the_setup_steps_of_a_created_site(
+    monkeypatch: pytest.MonkeyPatch, preset: str
+) -> None:
+    """development: cmk-dev-site's configure and the language step, both forecast;
+    vanilla: the playbook's omd config only (LIVESTATUS_TCP on a remote), no language."""
+    calls: list[str] = []
+    monkeypatch.setattr(
+        cmk_up, "dev_site_child", lambda step, *_a, **_k: calls.append(f"cmk-dev-site {step}")
+    )
+    spec = cmk_up.SiteSpec("v300", "", "cmkadmin", "cmk", "", "", "", 1, preset=preset)
+    spec.omd_config = {"CORE": "nagios"}
+    central = cmk_up.SiteStep(spec, None, None)
+    remote = cmk_up.SiteStep(replace(spec, name="v300_r1", omd_config={}), None, None, "v300")
+    rows: list[tuple[str, str, str]] = []
+    setup = SimpleNamespace(
+        opts=SimpleNamespace(dry_run=True),
+        log=SimpleNamespace(warning=lambda _t: None),
+        plan=SimpleNamespace(to_create=lambda: [remote, central]),
+        created_sites=[],
+        sudo=lambda *cmd, **_kw: calls.append(" ".join(cmd)),
+        record=lambda _site, kind, ident, *rest: rows.append((kind, ident, rest[-1])),
+        _version_dir=lambda _step: "3.0.0p1.pro",
+        prime_sudo=lambda: None,
+        connect_remotes=lambda: None,
+    )
+    for name in ("configure_site", "configure_vanilla", "set_language"):
+        setattr(setup, name, getattr(cmk_up.Setup, name).__get__(setup))
+    cmk_up.Setup.create_sites(cast("cmk_up.Setup", setup))
+    configured = [c for c in calls if "config" in c or "language" in c or "configure" in c]
+    boxes = cmk_up._Forecast(verify=False)  # noqa: SLF001
+    boxes.created(cast("cmk_up.SetupPlan", setup.plan))
+    languages = [key for key, _ in boxes.items if key[-1].endswith("language")]
+    if preset == "development":
+        assert configured == [
+            "cmk-dev-site configure",
+            "cmk-dev-site configure",
+            "cmk-dev-site language",
+            "cmk-dev-site language",
+        ]
+        assert [key[-1] for key in languages] == ["v300_r1 language", "v300 language"]
+    else:
+        assert configured == [
+            "omd config v300_r1 set LIVESTATUS_TCP on",
+            "omd config v300 set CORE nagios",
+        ]
+        assert ("site config", "v300", "CORE=nagios") in rows
+        assert languages == []
+
+
+def test_a_failing_vanilla_omd_config_is_a_warning() -> None:
+    """As on the development path: recorded as failed, the run goes on."""
+
+    def sudo(*_cmd: str, what: str) -> None:
+        raise cmk_up.CmkUpError(f"{what} failed (rc=1)")
+
+    rows: list[str] = []
+    spec = cmk_up.SiteSpec("v300", "", "cmkadmin", "cmk", "", "", "", 1, preset="vanilla")
+    spec.omd_config = {"NOPE": "x"}
+    setup = SimpleNamespace(
+        sudo=sudo,
+        log=SimpleNamespace(warning=lambda _t: None),
+        record=lambda _site, _kind, _ident, action, *_a: rows.append(action),
+    )
+    cmk_up.Setup.configure_vanilla(cast("cmk_up.Setup", setup), cmk_up.SiteStep(spec, None, None))
+    assert rows == ["failed"]

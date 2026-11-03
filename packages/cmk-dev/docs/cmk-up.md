@@ -227,6 +227,7 @@ sites:
 #   transport: inline                        # inline|dump|custom_check
 #   verify_timeout: 180
 #   agent_discovery: rest                    # rest|cmk-dev-site (cmk -vI, all hosts)
+#   preset: development                      # development|vanilla (a site as omd creates it)
 #   seed: 0                                  # what the generators are seeded with
 #   checkout: ~/git/check_mk               # deploy from here, not the current directory
 #   user_profile:                            # every human user, existing ones too
@@ -541,8 +542,21 @@ Every `defaults:` key is also a site key. Built-in values: `user: cmkadmin`,
 `on_conflict: skip`, `folder: /cmk-up`, `transport: inline`,
 `verify_timeout: 180`, `seed: 0`, `checkout:` unset (the current directory),
 `user_profile: {interface_options: {show_mode: default_show_more}}`,
-`agent_discovery: rest`. `verify_timeout` bounds site start, activation,
-discovery and the BI state poll.
+`agent_discovery: rest`, `preset: development`. `verify_timeout` bounds site
+start, activation, discovery and the BI state poll.
+
+`preset` says how much a site gets beyond the playbook:
+
+- `development` (default): what cmk-dev-site sets up - LIVESTATUS_TCP, MCP and
+  tracing on a created site, the admin's language `en`, a host named after the
+  site with the machine's agent registered (when `hosts:` is not given), and
+  the built-in `user_profile`.
+- `vanilla`: the site as `omd create` leaves it. None of the above; only the
+  playbook's own `omd_config`, `user_profile` and `hosts` - and on a remote
+  LIVESTATUS_TCP, without which its central cannot reach it.
+
+Both decide a new site's trial mode selection, connect remotes and start the
+mock auth for cloud sites.
 
 `agent_discovery` says who discovers a host with `register_agent: true`:
 `rest` (default) discovers it over REST like every other host;

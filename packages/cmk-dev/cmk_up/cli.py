@@ -113,6 +113,8 @@ EXIT_VERIFY = 4
 
 CONFLICT_MODES = ("fail", "overwrite", "skip")
 AGENT_DISCOVERY = ("rest", "cmk-dev-site")
+# development: what cmk-dev-site sets up; vanilla: a site as `omd create` leaves it
+PRESETS: Final = ("development", "vanilla")
 TRANSPORTS = ("inline", "dump", "custom_check")
 ACTIONS = ("bi_state",)
 # when cmk-dev-site's OIDC mock (cmk-dev-site-mock-auth) runs along: a cloud site logs in
@@ -159,6 +161,7 @@ DEFAULTS: dict[str, Any] = {
     # a registered agent's host: discovered over REST like any other, or by cmk-dev-site's
     # `cmk -n <site>; cmk -vI; cmk -O` (every host of the site, ~25 s)
     "agent_discovery": "rest",
+    "preset": "development",  # PRESETS
     "checkout": None,  # the Checkmk checkout to deploy from; None: the current directory
     # profile settings for every human user of a site; "show more" unfolds every menu
     "user_profile": {"interface_options": {"show_mode": "default_show_more"}},
@@ -3005,6 +3008,7 @@ class SiteSpec:
     checkout: Path | None = None  # deploy from here instead of the current directory
     user_profile: dict[str, Any] = field(default_factory=dict)  # for every human user
     agent_discovery: str = "rest"  # AGENT_DISCOVERY
+    preset: str = "development"  # PRESETS
 
     @property
     def needs_sudo(self) -> bool:
@@ -3841,14 +3845,15 @@ def _host_attributes(
     return attributes
 
 
-def _hosts_raw(site_name: str, site_raw: dict[str, Any]) -> object:
+def _hosts_raw(site_name: str, site_raw: dict[str, Any], preset: str) -> object:
     """A site without 'hosts' gets the one cmk-dev-site adds: itself, on 127.0.0.1.
 
     With remotes, one such host per remote as well - on the central, assigned
     to the remote through the `site` attribute; replication carries it over.
+    A vanilla site gets none.
     """
-    if "hosts" in site_raw:
-        return site_raw["hosts"]
+    if "hosts" in site_raw or preset == "vanilla":
+        return site_raw.get("hosts")
     hosts: dict[str, Any] = {
         site_name: {"attributes": {"ipaddress": "127.0.0.1"}, "register_agent": True}
     }
@@ -4462,13 +4467,14 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
             raise PlaybookError(
                 f"site '{site_name}': agent_discovery must be one of {', '.join(AGENT_DISCOVERY)}"
             )
+        preset = _preset(merged["preset"], site_name)
 
         ctx = EvalContext(seed=merged["seed"], site=site_name, imports=layers.imports)
         hosts = [
             _parse_host(host_name, host_raw, merged, base, ctx)
             for host_name, host_raw in _enabled(
                 _container(
-                    _hosts_raw(site_name, site_raw),
+                    _hosts_raw(site_name, site_raw, preset),
                     f"{where} site '{site_name}' hosts",
                     "named",
                     "hosts",
@@ -4490,12 +4496,13 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                 folder=str(merged["folder"]),
                 transport=str(merged["transport"]),
                 checkout=_checkout(merged["checkout"], base, site_name),
-                user_profile=_user_profile(defaults, site_raw, site_name),
+                user_profile=_user_profile(defaults, site_raw, site_name, preset),
                 verify_timeout=_positive_int(
                     merged["verify_timeout"], f"site '{site_name}': verify_timeout"
                 ),
                 seed=merged["seed"],
                 agent_discovery=str(merged["agent_discovery"]),
+                preset=preset,
                 version=None if site_raw.get("version") is None else str(site_raw["version"]),
                 omd_config={
                     # YAML reads a bare on/off as a bool; omd wants the words back
@@ -4676,12 +4683,24 @@ def _profile(raw: dict[str, Any], what: str) -> dict[str, Any]:
     }
 
 
+def _preset(value: object, site_name: str) -> str:
+    if value not in PRESETS:
+        raise PlaybookError(f"site '{site_name}': preset must be one of {', '.join(PRESETS)}")
+    return str(value)
+
+
 def _user_profile(
-    defaults: dict[str, Any], site_raw: dict[str, Any], site_name: str
+    defaults: dict[str, Any], site_raw: dict[str, Any], site_name: str, preset: str
 ) -> dict[str, Any]:
-    """The built-in `user_profile`, then `defaults:`, then the site's own, merged and checked."""
+    """The built-in `user_profile` (not for vanilla), then `defaults:`, then the site's own."""
     what = f"site '{site_name}' user_profile"
-    layers = [_as_dict(raw.get("user_profile"), what) for raw in (DEFAULTS, defaults, site_raw)]
+    builtin = DEFAULTS["user_profile"]
+    stated = defaults.get("user_profile")  # the built-in object itself unless `defaults:` set it
+    layers = [
+        _as_dict(raw, what)
+        for raw in (builtin, stated, site_raw.get("user_profile"))
+        if preset == "development" or raw is not builtin
+    ]
     for layer in layers:
         _reject_unknown(layer, set(PROFILE_KEYS), what)
     return _profile(functools.reduce(_deep_merge, layers), what)
@@ -6314,7 +6333,8 @@ class Setup:
                 step.exists_on = version_dir
                 self._wait_ready(step.spec)
         for step in pending:
-            self.set_language(step)
+            if step.spec.preset == "development":
+                self.set_language(step)
         self.connect_remotes()
 
     def update_sites(self) -> None:
@@ -6386,6 +6406,9 @@ class Setup:
 
     def configure_site(self, step: SiteStep, version_dir: str) -> None:
         """cmk-dev-site's omd config defaults (LIVESTATUS_TCP, MCP, tracing) plus omd_config."""
+        if step.spec.preset == "vanilla":
+            self.configure_vanilla(step)
+            return
         if not self.opts.dry_run:
             self.prime_sudo()
         configs = json.dumps(sorted(step.spec.omd_config.items()))
@@ -6406,6 +6429,23 @@ class Setup:
             return
         note = "LIVESTATUS_TCP, MCP, tracing" + (f"; {explicit}" if explicit else "")
         self.record("-", "site config", step.name, "configured", note)
+
+    def configure_vanilla(self, step: SiteStep) -> None:
+        """Only the playbook's own omd_config pairs - and on a remote LIVESTATUS_TCP, which
+        its central's connection needs. A failure is a warning, as on the development
+        path."""
+        pairs = {**({"LIVESTATUS_TCP": "on"} if step.central else {}), **step.spec.omd_config}
+        try:
+            for key, value in sorted(pairs.items()):
+                self.sudo(
+                    "omd", "config", step.name, "set", key, value, what=f"omd config {step.name}"
+                )
+        except CmkUpError as exc:
+            self.log.warning(f"site '{step.name}': {exc}")
+            self.record("-", "site config", step.name, "failed", str(exc))
+            return
+        explicit = ", ".join(f"{k}={v}" for k, v in sorted(pairs.items()))
+        self.record("-", "site config", step.name, "configured", explicit or "vanilla")
 
     def set_language(self, step: SiteStep) -> None:
         try:
@@ -10346,6 +10386,7 @@ sites:
 #   transport: inline                        # inline|dump|custom_check
 #   verify_timeout: 180
 #   agent_discovery: rest                    # rest|cmk-dev-site (cmk -vI, all hosts)
+#   preset: development                      # development|vanilla (a site as omd creates it)
 #   seed: 0                                  # what the generators are seeded with
 #   checkout: ~/git/check_mk               # deploy from here, not the current directory
 #   user_profile:                            # every human user, existing ones too
@@ -13518,15 +13559,19 @@ class _Forecast:
     def group(self, stage: str, kind: str, expected: int) -> None:
         self.items.append(((stage, kind), expected))
 
+    def created(self, plan: SetupPlan) -> None:
+        for step in plan.to_create():
+            self.box("setup", "site", step.name)
+            self.box("setup", "site config", step.name)
+            if step.spec.preset == "development":
+                self.box("setup", "site config", f"{step.name} language")
+
     def setup(self, plan: SetupPlan, *, verify: bool, mock_auth: str) -> None:
         for name in plan.versions:
             self.box("setup", "version", name)
         if plan.needs_mock_auth(mock_auth):
             self.box("setup", "mock auth", f"port {OIDC_PORT}")
-        for step in plan.to_create():
-            self.box("setup", "site", step.name)
-            self.box("setup", "site config", step.name)
-            self.box("setup", "site config", f"{step.name} language")
+        self.created(plan)
         for step in plan.to_update():
             self.box("setup", "site update", step.name)
         for step in plan.sites:

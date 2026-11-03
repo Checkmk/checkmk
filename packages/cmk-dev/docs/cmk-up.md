@@ -461,7 +461,8 @@ pointer moves, types and clicks in it.
   Only with `--demo`; without it the run goes straight to the final pause.
 - **pause**: a button at the top of the demo tab and one at the bottom right of every
   page. The run stops before its next visible step: the next typed line, pointer move or
-  page. Either button continues. Ctrl-Q still works while paused.
+  page. Either button continues. Ctrl-Q still works while paused. Once the demo is
+  through (the final pause, the finished card) both buttons are gone.
 - `--demo-speed 2` types and moves twice as fast.
 - `--demo-wait SECONDS` (default 10): how long cmk-up waits for an activation or a
   service discovery the GUI started before the run goes on. An activation still running

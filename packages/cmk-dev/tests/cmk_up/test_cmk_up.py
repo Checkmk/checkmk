@@ -1580,6 +1580,30 @@ def test_demo_pause_holds_the_run_until_continued(monkeypatch: pytest.MonkeyPatc
     assert asyncio.run(scenario()) == ("▶ continue", True, "⏸ pause", False)
 
 
+def test_demo_pause_goes_when_the_demo_is_through(monkeypatch: pytest.MonkeyPatch) -> None:
+    """At the final pause there is nothing left to pause: no button, and no pause held."""
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert", "--demo"])
+    opts.playbook = Path(opts.playbook)
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo", opts.demo)
+
+    async def scenario() -> tuple[bool, bool, bool]:
+        app = cmk_up.CmkUpApp(opts)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.click("#demo-pause")
+            await pilot.pause()
+            shown = app.query_one("#demo-pause", Button).display
+            app.begin_pause("everything is up", final=True)
+            await pilot.pause()
+            return (
+                shown,
+                app.query_one("#demo-pause", Button).display,
+                app.run_log.browser.paused.is_set(),
+            )
+
+    assert asyncio.run(scenario()) == (True, False, False)
+
+
 def test_demo_keeps_a_tab_per_site(monkeypatch: pytest.MonkeyPatch) -> None:
     """As without --demo: each site gets its own tab, in front once the site is ready."""
 

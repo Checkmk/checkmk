@@ -2157,6 +2157,7 @@ class Demo:
         self.off: set[str] = set()  # sites whose GUI is out of the game (said once)
         self.turns: Counter[tuple[str, str]] = Counter()
         self.paused = threading.Event()  # the pause buttons (demo tab, page) toggle it
+        self.over = False  # finished(): nothing left to pause, the page buttons are gone
         self._thread: int | None = None  # the one Playwright may be called from
 
     def toggle(self) -> None:
@@ -2176,7 +2177,7 @@ class Demo:
 
     def _sync(self) -> None:
         """Clicks on the pages' pause buttons toggle; every button shows the state."""
-        if threading.get_ident() != self._thread:
+        if threading.get_ident() != self._thread or self.over:
             return  # a site window's worker, say: Playwright is not theirs
         for tab in list(self.tabs.values()):
             with suppress(Exception):
@@ -2245,10 +2246,13 @@ class Demo:
                 tab.pause(1.2)
 
     def finished(self, title: str, lines: list[str]) -> None:
-        """A card over every site's page; a click takes it away."""
+        """A card over every site's page; a click takes it away. Nothing is left to pause."""
+        self.over = True
+        self.paused.clear()
         for tab in self.tabs.values():
             with suppress(Exception):
                 tab.page.evaluate(_CAPTION_JS, "")
+                tab.page.evaluate("() => document.getElementById('cmk-up-pause')?.remove()")
                 tab.page.evaluate(_CARD_JS, [title, lines])
 
     def tab(self, spec: SiteSpec, edition: str) -> DemoTab | None:
@@ -12670,6 +12674,10 @@ class CmkUpApp(App[None]):
         self._cu_pump()
         self._cu_paused = True
         self._cu_final_pause = final
+        if final:  # the demo is through: nothing left to pause
+            self.run_log.browser.paused.clear()
+            with suppress(NoMatches):
+                self.query_one("#demo-pause", Button).display = False
         self.ui.status_text = prompt
         self._cu_status_box.add_class("paused")
         self._cu_refresh_activity()

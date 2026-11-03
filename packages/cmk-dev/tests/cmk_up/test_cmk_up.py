@@ -26,7 +26,7 @@ from rich.style import Style
 from textual import events
 from textual.app import App
 from textual.binding import Binding
-from textual.widgets import Button, Label, RichLog, Static, TabbedContent, TabPane
+from textual.widgets import Button, Input, Label, RichLog, Static, TabbedContent, TabPane
 
 from cwz import cmk_up
 
@@ -2766,3 +2766,173 @@ def test_unmanaged_sites_get_a_window_without_credentials(monkeypatch: pytest.Mo
     setup.opts.dry_run = True
     cmk_up.show_unmanaged(cast("cmk_up.Setup", setup))
     assert len(shown) == 1
+
+
+def test_a_pause_applies_requests_then_goes_on() -> None:
+    """The worker's pause runs what the app asked for, and only then waits again."""
+    app = SimpleNamespace(call_from_thread=lambda *_a, **_k: None, begin_pause=None, end_pause=None)
+    ui = cmk_up.TextualUI(cast("cmk_up.CmkUpApp", app))
+    applied: list[cmk_up.ApplyRequest] = []
+    ui.on_request = applied.append
+    paused = threading.Thread(target=ui.pause, args=("setup", "finish"), kwargs={"final": True})
+    paused.start()
+    request = cmk_up.ApplyRequest((Path("b.yaml"),), "skip")
+    ui.request(request)
+    for _ in range(50):
+        if applied:
+            break
+        time.sleep(0.02)
+    still_paused = paused.is_alive()
+    ui.resume()
+    paused.join(timeout=2)
+    assert (applied, still_paused, paused.is_alive()) == ([request], True, False)
+
+
+def test_apply_playbooks_runs_without_pauses_and_keeps_the_revert_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The added playbook is built and applied, pauses off; its sites join the plan, and a
+    broken one is a dialog, not the end of the session."""
+    ran: list[str] = []
+    monkeypatch.setattr(
+        cmk_up.Inventory,
+        "discover",
+        staticmethod(lambda: SimpleNamespace(versions={}, sites={"v300": "3.0.0p1.pro"})),
+    )
+    monkeypatch.setattr(
+        cmk_up.SetupPlan,
+        "build",
+        classmethod(
+            lambda _cls, _v, specs, _i: cmk_up.SetupPlan(
+                {}, {}, [cmk_up.SiteStep(s, None, "x") for s in specs]
+            )
+        ),
+    )
+    monkeypatch.setattr(cmk_up, "planned_items", lambda *_a: [])
+    monkeypatch.setattr(
+        cmk_up,
+        "_build_stage",
+        lambda _pb, setup, *_a: ran.append(
+            f"build pause={setup.opts.pause} verify={setup.opts.verify}"
+        ),
+    )
+    monkeypatch.setattr(cmk_up, "_run_phase", lambda phase, *_a: ran.append(f"phase {phase.name}"))
+    monkeypatch.setattr(cmk_up, "run_tour", lambda *_a: None)
+    problems: list[str] = []
+    log = SimpleNamespace(
+        head=lambda _t: None,
+        planned=lambda _i: None,
+        good=lambda _t: None,
+        error=lambda _t: None,
+        warning=lambda _t: None,
+        info=lambda _t: None,
+        status=lambda _t: None,
+        stop_status=lambda: None,
+        problem=lambda title, *_a, **_k: problems.append(title),
+    )
+    old = cmk_up.SetupPlan(
+        {}, {}, [cmk_up.SiteStep(cmk_up.SiteSpec("v250", "", "", "", "", "", "", 1), None, "y")]
+    )
+    opts = cmk_up.parse_args(["x.yaml", "--no-alert"])
+    opts.pause, opts.verify = True, False
+    setup = SimpleNamespace(log=log, opts=opts, plan=old)
+    shown_with: list[object] = []
+    monkeypatch.setattr(cmk_up, "warn_problems", lambda *a: shown_with.append(a[-1]))
+    warned = [1, 0, 0]  # run_stages' count: what it showed already is not shown again
+    good = _playbook(tmp_path / "b.yaml", "sites: {v300: {}}\n")
+    request = cmk_up.ApplyRequest((good,), "overwrite", verify=True)
+    cmk_up.apply_playbooks(request, cast("cmk_up.Setup", setup), [], [], warned)
+    assert shown_with == [warned] and shown_with[0] is warned
+    assert ran == ["build pause=False verify=True", "phase main"]
+    assert (setup.opts.pause, setup.opts.verify) == (True, False)
+    assert [step.name for step in setup.plan.sites] == ["v250", "v300"]
+    broken = _playbook(tmp_path / "c.yaml", "sites: {v300: {nope: 1}}\n")
+    cmk_up.apply_playbooks(
+        cmk_up.ApplyRequest((broken,), "skip"), cast("cmk_up.Setup", setup), [], [], warned
+    )
+    assert problems == ["c.yaml not applied"]
+    assert (setup.opts.pause, [step.name for step in setup.plan.sites]) == (True, ["v250", "v300"])
+
+
+def test_add_opens_its_dialog_only_while_paused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """a (or the Status box's + add) asks for a playbook at a pause, and hands it on."""
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert"])
+    opts.playbook = Path(opts.playbook)
+    extra = _playbook(tmp_path / "b.yaml", "sites: {v300: {}}\n")
+
+    async def scenario() -> tuple[bool, bool, list[cmk_up.ApplyRequest]]:
+        app = cmk_up.CmkUpApp(opts)
+        sent: list[cmk_up.ApplyRequest] = []
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            monkeypatch.setattr(app.ui, "request", sent.append)
+            await pilot.press("a")
+            await pilot.pause()
+            unpaused = isinstance(app.screen, cmk_up.AddScreen)
+            app._cu_paused, app._cu_finished = True, False  # noqa: SLF001
+            await pilot.press("a")
+            await pilot.pause()
+            paused = isinstance(app.screen, cmk_up.AddScreen)
+            app.screen.query_one("#add-path", Input).value = str(extra)
+            await pilot.click("#add-ok")
+            await pilot.pause()
+        return unpaused, paused, sent
+
+    unpaused, paused, sent = asyncio.run(scenario())
+    assert (unpaused, paused) == (False, True)
+    assert sent == [cmk_up.ApplyRequest((extra,), "skip", verify=False)]
+
+
+def test_an_added_playbook_obeys_the_session_s_command_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--no-privileged: a site it would create is skipped, not attempted; --only-site
+    narrows an added playbook too, --phase only the run's own."""
+    monkeypatch.setattr(
+        cmk_up.Inventory,
+        "discover",
+        staticmethod(lambda: cmk_up.Inventory(versions=[], sites={"v300": "3.0.0p1.pro"})),
+    )
+    monkeypatch.setattr(cmk_up, "planned_items", lambda *_a: [])
+    monkeypatch.setattr(cmk_up, "_build_stage", lambda *_a: None)
+    monkeypatch.setattr(cmk_up, "run_tour", lambda *_a: None)
+    monkeypatch.setattr(cmk_up, "warn_problems", lambda *_a: None)
+    ran: list[str] = []
+    monkeypatch.setattr(
+        cmk_up,
+        "_run_phase",
+        lambda phase, *_a: ran.append(f"{phase.name}: " + ",".join(s.name for s in phase.specs)),
+    )
+    rows: list[cmk_up.Row] = []
+    log = SimpleNamespace(
+        head=lambda _t: None,
+        planned=lambda _i: None,
+        good=lambda _t: None,
+        error=lambda _t: None,
+        warning=lambda _t: None,
+        info=lambda _t: None,
+        status=lambda _t: None,
+        stop_status=lambda: None,
+        row=lambda _r: None,
+        problem=lambda *_a, **_k: None,
+    )
+    opts = cmk_up.parse_args(["x.yaml", "--no-alert", "--no-privileged", "--phase", "b"])
+    monkeypatch.setattr(cmk_up.SETTINGS, "privileged", False)
+    setup = SimpleNamespace(log=log, opts=opts, plan=cmk_up.SetupPlan({}, {}, []))
+    text = "phases:\n  - {name: a, sites: {v300: {}, v399: {}}}\n  - {name: b, sites: {v300: {}}}\n"
+    path = _playbook(tmp_path / "p.yaml", text)
+    cmk_up.apply_playbooks(
+        cmk_up.ApplyRequest((path,), "skip"), cast("cmk_up.Setup", setup), rows, [], [0, 0, 0]
+    )
+    cmk_up.apply_playbooks(
+        cmk_up.ApplyRequest((path,), "skip", own=True),
+        cast("cmk_up.Setup", setup),
+        rows,
+        [],
+        [0, 0, 0],
+    )
+    assert ran == ["a: v300,v399", "b: v300", "b: v300"]
+    assert ("site", "v399", "skipped") in [(r.kind, r.ident, r.action) for r in rows]

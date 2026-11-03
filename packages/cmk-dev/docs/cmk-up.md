@@ -1073,6 +1073,7 @@ postinst byte-compiles the whole tree in one process - minutes, not a hang.
 | R, A, C, S | the site window in front: omd restart, omd restart apache, cmk -R, omd stop |
 | D | the site window in front: deploy on or off, with the watch/full checkboxes as set |
 | e | open the playbook in an editor (same as clicking its name in the Status box) |
+| a | add a playbook to the session, while paused (same as **+ add** in the Status box) |
 | h, ? (F1) | help panel: every key of the focused widget and of cmk-up, with the command behind it |
 | Ctrl-P | command palette: search every action, and every site window control by site |
 
@@ -1104,6 +1105,16 @@ instead of letting a child fail on a missing terminal. `--no-privileged` avoids
 root altogether: what needs it is left out and reported as skipped.
 cmk-dev-site's own sudo calls inherit `SUDO_ASKPASS`; whether they use it
 without `-A` is up to sudo.
+
+**Adding a playbook.** While the run is paused - between phases or at the
+final pause - **+ add** next to the playbook's name (or `a`) opens a dialog: a
+file browser for the playbook (or its path typed in), `on_conflict` and
+verify. **add** applies it right there, like the run's own playbook but without
+pauses: versions and sites it needs are installed and created, its phases run,
+then the pause goes on. The session's command line applies to it as well
+(`--seed`, `--skip`, `--no-privileged`, `--only-host`, `--only-site`; not
+`--phase`, whose names are the run's own playbook's). What it creates is
+reverted with the rest; a failure is a dialog, and the session stays as it is.
 
 **Site windows.** Once a site answers, its tab appears; when the site's setup
 is complete, the tab comes to the front. Every other site installed on the

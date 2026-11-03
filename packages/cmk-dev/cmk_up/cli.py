@@ -87,10 +87,13 @@ from textual.widgets import (
     Button,
     Checkbox,
     Collapsible,
+    DirectoryTree,
     Header,
     HelpPanel,
     Input,
     Label,
+    RadioButton,
+    RadioSet,
     RichLog,
     Static,
     TabbedContent,
@@ -612,6 +615,8 @@ class UI(Protocol):
     keeps_debug: ClassVar[bool]  # debug lines are kept for a later toggle, not dropped
     tail_logs: bool = False  # --logs: site logs into the output (the console only)
     has_site_windows: ClassVar[bool] = False  # a tab per site: --deploy=watch, unmanaged sites
+    # what a pause does with an ApplyRequest the app sent (run_stages sets it)
+    on_request: Callable[[ApplyRequest], None] | None = None
 
     def write(self, text: RenderableType, *, debug: bool = False) -> None: ...
     def status(self, msg: str, *, live: bool = True) -> None: ...
@@ -11534,6 +11539,9 @@ HELP: Final = {
     "clear_filter": "Clear and close the log filter.",
     "show_log": "The log tab: everything cmk-up and its children said, stamped mm:ss.",
     "next_site": "Bring the next site window to the front (one per site that is up).",
+    "add_playbook": "Apply one more playbook to this session (only while paused): pick the "
+    "file, choose `on_conflict` and verify; what it creates is reverted with the rest.",
+    "add_cancel": "Close the dialog without adding a playbook.",
     "edit_playbook": "Open the playbook in your editor, detached from this terminal: "
     "`editor` in ~/.config/cmk-up.toml, else $VISUAL, else $EDITOR, else xdg-open; "
     "terminal editors are refused.",
@@ -11572,6 +11580,7 @@ class TextualUI(UI):
         self.pending: deque[tuple[str, tuple[Any, ...]]] = deque()
         self.status_text = "starting"
         self._resume = threading.Event()
+        self.requests: deque[ApplyRequest] = deque()  # the app's, for the worker's next pause
         self._password: queue.Queue[str | None] = queue.Queue()  # None: the user aborted
         self._answer: queue.Queue[bool] = queue.Queue()
         self._abort = False
@@ -11619,10 +11628,22 @@ class TextualUI(UI):
         self._resume.clear()
         self.call(self.app.begin_pause, prompt, final=final)
         self._resume.wait()
+        # a playbook added or changed meanwhile: applied right here, then the pause goes on
+        while not self._abort and self.requests and self.on_request is not None:
+            self._resume.clear()
+            self.call(self.app.end_pause)
+            self.on_request(self.requests.popleft())
+            self.call(self.app.begin_pause, prompt, final=final)
+            self._resume.wait()
         self.call(self.app.end_pause)
         if self._abort:
             raise KeyboardInterrupt
         return False  # the app sets opts.keep itself (Ctrl-K, k)
+
+    def request(self, request: ApplyRequest) -> None:
+        """The app's: apply a playbook at this pause."""
+        self.requests.append(request)
+        self._resume.set()
 
     @override
     def sudo_password(self, attempt: int) -> str | None:
@@ -11845,6 +11866,89 @@ class AskScreen(ModalScreen[bool]):
 
     def action_answer(self, yes: bool) -> None:  # noqa: FBT001 - an action argument
         self.dismiss(yes)
+
+
+class _YamlTree(DirectoryTree):
+    """Directories and playbooks only."""
+
+    def filter_paths(self, paths: Iterable[Path]) -> Iterable[Path]:
+        return [
+            p
+            for p in paths
+            if not p.name.startswith(".") and (p.is_dir() or p.suffix in (".yaml", ".yml"))
+        ]
+
+
+class AddScreen(ModalScreen["ApplyRequest | None"]):
+    """A playbook for the running session: the file, on_conflict, verify; Esc cancels."""
+
+    DEFAULT_CSS = """
+    AddScreen { align: center middle; }
+    #add-dialog { width: 90; max-width: 100%; height: 80%; border: thick $accent;
+                  background: $surface; padding: 1 2; }
+    #add-tree { height: 1fr; }
+    #add-options { height: auto; margin-top: 1; }
+    #add-options RadioSet { width: auto; margin-right: 2; }
+    #add-buttons { height: auto; align-horizontal: center; }
+    #add-buttons Button { margin: 0 1; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "cancel", "Cancel", show=False, tooltip=HELP["add_cancel"]),
+        # the app's own do not reach through a modal screen
+        Binding("ctrl+q", "app.quit_undo", "Quit + revert", show=False, tooltip=HELP["quit_undo"]),
+        Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False, tooltip=HELP["quit_keep"]),
+    ]
+
+    def __init__(self, start: Path, on_conflict: str) -> None:
+        """Browse from `start`; `on_conflict` is preselected."""
+        super().__init__()
+        self.start, self.on_conflict = start, on_conflict
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="add-dialog"):
+            yield Label(Text("+ add a playbook to this session", style="bold"))
+            yield _YamlTree(self.start, id="add-tree")
+            yield Input(placeholder="playbook path (or pick one above)", id="add-path")
+            with Horizontal(id="add-options"):
+                with RadioSet(id="add-conflict"):
+                    for mode in CONFLICT_MODES:
+                        yield RadioButton(f"on_conflict: {mode}", value=mode == self.on_conflict)
+                yield Checkbox("verify", id="add-verify")
+            with Horizontal(id="add-buttons"):
+                yield Button("add", variant="primary", id="add-ok")
+                yield Button("cancel", id="add-no")
+
+    def on_directory_tree_file_selected(self, event: DirectoryTree.FileSelected) -> None:
+        self.query_one("#add-path", Input).value = str(event.path)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        self._cu_add()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        if event.button.id == "add-ok":
+            self._cu_add()
+        else:
+            self.dismiss(None)
+
+    def _cu_add(self) -> None:
+        given = self.query_one("#add-path", Input).value.strip()
+        path = (self.start / Path(given).expanduser()) if given else None
+        if path is None or not path.is_file():
+            self.notify(f"no such playbook: {given or '(none)'}", severity="warning")
+            return
+        index = self.query_one("#add-conflict", RadioSet).pressed_index
+        self.dismiss(
+            ApplyRequest(
+                (path,),
+                CONFLICT_MODES[max(index, 0)],
+                verify=self.query_one("#add-verify", Checkbox).value,
+            )
+        )
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
 
 
 class ProblemScreen(ModalScreen[None]):
@@ -12076,6 +12180,7 @@ class CmkUpCommands(Provider):
             ("show the log", "show_log", app.action_show_log),
             ("next site window", "next_site", app.action_next_site),
             ("edit the playbook", "edit_playbook", app.action_edit_playbook),
+            ("add a playbook", "add_playbook", app.action_add_playbook),
             ("feedback", "feedback", app.action_feedback),
             ("help panel", "toggle_help", app.action_toggle_help),
         ]
@@ -12215,6 +12320,7 @@ class CmkUpApp(App[None]):
         Binding(
             "e", "edit_playbook", "Edit the playbook", show=False, tooltip=HELP["edit_playbook"]
         ),
+        Binding("a", "add_playbook", "Add a playbook", show=False, tooltip=HELP["add_playbook"]),
     ]
     # the Keys box: (key, action) links, then what they do; a click runs the action
     KEYS: ClassVar[tuple[tuple[tuple[tuple[str, str], ...], str], ...]] = (
@@ -12227,6 +12333,7 @@ class CmkUpApp(App[None]):
         ((("l", "show_log"),), "log"),
         ((("s", "next_site"),), "next site window"),
         ((("e", "edit_playbook"),), "edit the playbook"),
+        ((("a", "add_playbook"),), "add a playbook (while paused)"),
         (
             (
                 ("R", "site('restart')"),
@@ -12342,7 +12449,10 @@ class CmkUpApp(App[None]):
         if self.opts.playbook is not None and self.opts.playbook != STDIN:
             link = self.query_one("#playbook", Static)
             name = escape(self.opts.playbook.name)
-            link.update(f"playbook: [@click=app.edit_playbook][underline]{name}[/][/]")
+            link.update(
+                f"playbook: [@click=app.edit_playbook][underline]{name}[/][/]"
+                "  [@click=app.add_playbook][underline]+ add[/][/]"
+            )
         self._cu_keys.border_title = "▾ Keys"
         self._cu_tooltips()
         self._cu_logview.max_lines = LOG_LINES
@@ -13325,6 +13435,20 @@ class CmkUpApp(App[None]):
             return
         self.notify(f"{command[0]}: {self.opts.playbook.name} - changes count on the next run")
 
+    def action_add_playbook(self) -> None:
+        """The Status box's add: a playbook into the session, at a pause only."""
+        if not self._cu_paused or self._cu_finished:
+            self.notify("a playbook can be added while the run is paused", severity="warning")
+            return
+        first = self.opts.playbook if self.opts.playbook not in (None, STDIN) else None
+        start = first.resolve().parent if first is not None else Path.cwd()
+        conflict = self.opts.on_conflict or DEFAULTS["on_conflict"]
+        self.push_screen(AddScreen(start, conflict), callback=self._cu_add_chosen)
+
+    def _cu_add_chosen(self, request: ApplyRequest | None) -> None:
+        if request is not None and self._cu_paused:
+            self.ui.request(request)
+
     def action_next_site(self) -> None:
         ids = [f"site-{site}" for site in self._cu_sites]
         if not ids:
@@ -13934,6 +14058,9 @@ def run_stages(
     """The run inside `setup`: every phase, every site, the pauses between them."""
     warned = [0, 0, 0]
     setup.unpurged = purge_folders(phases)
+    setup.log.ui.on_request = lambda request: apply_playbooks(
+        request, setup, rows, failures, warned
+    )
     _build_stage(playbook, setup, rows, failures, warned)
     show_unmanaged(setup)
     done: list[str] = []
@@ -13953,6 +14080,82 @@ def run_stages(
             pause(stage, then, setup.opts, setup.log, final=True)
         elif playbook.explicit:
             pause(stage, "continue", setup.opts, setup.log)
+
+
+@dataclass(frozen=True)
+class ApplyRequest:
+    """A playbook to apply at a pause of the running session (the Status box's add)."""
+
+    paths: tuple[Path, ...]  # merged like several playbooks on the command line
+    on_conflict: str  # CONFLICT_MODES
+    verify: bool = False
+    own: bool = False  # the run's own playbook again: --phase and --only-site name its parts
+
+
+def merged_plans(old: SetupPlan, new: SetupPlan) -> SetupPlan:
+    """What the revert has to know of after a playbook was added: both plans' versions and
+    sites, the earlier step of a site in both.
+
+    >>> a = SetupPlan({}, {"3.0": "dir-a"}, [SiteStep(SiteSpec("v300", "", "", "", "", "", "", 1),
+    ...                                                None, None)])
+    >>> b = SetupPlan({}, {"2.5": None}, [SiteStep(SiteSpec("v300", "", "", "", "", "", "", 1),
+    ...                                            None, "x"), SiteStep(SiteSpec("v250", "", "",
+    ...                                            "", "", "", "", 1), None, None)])
+    >>> merged = merged_plans(a, b)
+    >>> merged.resolved, [(s.name, s.exists_on) for s in merged.sites]
+    ({'3.0': 'dir-a', '2.5': None}, [('v300', None), ('v250', None)])
+    """
+    known = {step.name for step in old.sites}
+    return SetupPlan(
+        versions={**old.versions, **new.versions},
+        resolved={**old.resolved, **new.resolved},
+        sites=[*old.sites, *(step for step in new.sites if step.name not in known)],
+        unused=old.unused,
+    )
+
+
+def apply_playbooks(
+    request: ApplyRequest, setup: Setup, rows: list[Row], failures: list[str], warned: list[int]
+) -> None:
+    """One more playbook into the running session, at a pause: built and applied like the
+    run's own - the command line's layer, --skip, --no-privileged and --only-host included,
+    --phase only for the run's own playbook - without pauses; the revert takes back what it
+    created as well. A failure is a dialog, the session goes on. `warned`: run_stages', so
+    no problem is shown twice."""
+    log, opts = setup.log, setup.opts
+    name = ", ".join(path.name for path in request.paths)
+    log.head(f"applying {name} ({request.on_conflict})")
+    saved = opts.pause, opts.verify
+    old = setup.plan
+    try:
+        overrides = {**_overrides(opts), "on_conflict": request.on_conflict}
+        playbook = load_playbook(request.paths[0], overrides, also=request.paths[1:])
+        phases = _selected_phases(playbook.phases, opts) if request.own else playbook.phases
+        prepared = _prepared(playbook, phases, opts, log)
+        assert prepared.inventory is not None and prepared.plan is not None  # _prepared's
+        setup.inventory, setup.plan = prepared.inventory, prepared.plan
+        for row in prepared.skipped:
+            rows.append(row)
+            log.row(row)
+        opts.pause, opts.verify = False, request.verify
+        log.planned(planned_items(prepared.phases, setup.plan, opts))
+        _build_stage(playbook, setup, rows, failures, warned)
+        done: list[str] = []
+        for phase in prepared.phases:
+            _run_phase(phase, setup, rows, failures, done)
+            run_tour(phase, setup, rows)
+        log.good(f"{name}: applied")
+    except CmkUpError as exc:
+        log.error(f"{name}: {exc}")
+        log.problem(
+            f"{name} not applied",
+            str(exc).splitlines(),
+            "What it did so far stays and is reverted with the rest; the session goes on.",
+        )
+    finally:
+        opts.pause, opts.verify = saved
+        setup.plan = merged_plans(old, setup.plan)
+    warn_problems(log, rows, failures, warned)
 
 
 def show_unmanaged(setup: Setup) -> None:
@@ -14311,6 +14514,19 @@ def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
     apply_demo(opts)
     if SETTINGS.demo_browser and importlib.util.find_spec("playwright") is None:
         raise PlaybookError(PLAYWRIGHT_HINT)
+    return _prepared(playbook, phases, opts, log, plan=opts.rm is None and not opts.list_phases)
+
+
+def _prepared(
+    playbook: Playbook,
+    phases: list[Phase],
+    opts: argparse.Namespace,
+    log: Log,
+    *,
+    plan: bool = True,
+) -> Prepared:
+    """--skip, --no-privileged, --only-host and --only-site applied to `phases`, and
+    (`plan`) the plan: the run's own playbook and one added to the session alike."""
     skipped: list[Row] = []
     phases = _trimmed_phases(phases, opts, skipped)
     # one spec per site name (the first phase's) decides version and creation
@@ -14320,7 +14536,7 @@ def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
             if not opts.only_site or spec.name in set(opts.only_site):
                 specs.setdefault(spec.name, spec)
     prepared = Prepared(playbook, phases, specs, skipped=skipped)
-    if opts.rm is None and not opts.list_phases:
+    if plan:
         _plan(prepared, log)
     return prepared
 

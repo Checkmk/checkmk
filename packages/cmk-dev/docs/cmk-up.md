@@ -62,6 +62,8 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 - Progress you can see: a ticker on every wait, countdowns on polls, a bar for the package download.
 - Errors before the screen: a broken playbook or an impossible plan is printed plainly, no full screen.
 - The outcome box: per site a link to the login page with the form filled in, for the REST user and every playbook user with a password; shown while the site is up, and at the top of the site's tab.
+- Tours for UI tickets: a `tour:` of GUI steps per phase (open as a user, caption, hover, click, type, keys, scroll, wait, screenshot, pause) runs in the `--demo` browser once the phase stands; `--tour-only` replays it.
+- Runtime state a view needs: acknowledgements, downtimes and comments on hosts and services, service groups and time periods; all reverted.
 - Findings on what Checkmk could do better (`--complain`, on by default): a missing endpoint, a workaround, a step slower than it should be; italic orange in the log and in a `findings` tab.
 
 **Run control**
@@ -242,6 +244,11 @@ sites:
 #     contact_groups: {cg_ops: Operations}
 #     host_groups: {hg_web: Web servers}      # members come from a host_groups rule
 #     host_tag_groups: {env: {title: Environment, tags: {prod: Production, test: Test}}}
+#     service_groups: {sg_web: Web services} # members come from a service_groups rule
+#     time_periods:                          # no active_time_ranges: never active
+#       never: Never
+#       office: {alias: Office, active_time_ranges: [{day: monday,
+#                time_ranges: [{start: "08:00", end: "17:00"}]}]}
 #     roles:
 #       viewer: {base: user, alias: Read-only, permissions: {bi.see_all: "yes"}}
 #     users:
@@ -281,6 +288,11 @@ sites:
 #           Version: 2.4.0
 #       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
 #       h5: {services: [{name: Old, state: WARN, cached: 300}]}
+#       h9:                                  # runtime state, once the core has checked it
+#         acked: true                        # or the acknowledgement's comment
+#         downtime: 60                       # minutes from now; or {duration, comment}
+#         comments: [look here]              # services take all three as well
+#         services: [{name: Backup, state: CRIT, acked: "known, ticket 123"}]
 #       h8: {disabled: true, agent_dump: linux-ps}    # left out
 #       c1: {nodes: [h1, h2]}                # a cluster; services via rule clustered_services
 #       h7: {relations: [{host: h1, direction: parent}]}   # h7 is h1's management board
@@ -305,6 +317,17 @@ sites:
 #   - name: break
 #     actions: [bi_state]                    # reported at the end of the phase
 #     sites: {v300: {hosts: {h1: {services: [{name: Load, state: CRIT}]}}}}
+#     tour:                                  # GUI steps once the phase stands (implies
+#       - {open: view.py?view_name=allhosts, as: red}   # --demo); with sites: top level
+#       - {caption: what the viewer should look at}
+#       - {scroll: table, to: bottom, speed: 0.5}       # to: top|bottom|<row>
+#       - {type: h1, into: search}
+#       - {hover: {row: h1, column: name}, hold: 2}     # also {text: ...}, {role, name}
+#       - {click: {row: h1, column: name}}              # or a CSS selector
+#       - {key: [Alt, k], hold: 3}
+#       - {wait: {text: Run service discovery}}         # at most --demo-wait
+#       - {shot: slide-in.png, of: .slide-in}           # beside the playbook
+#       - {pause: now try it yourself}
 ```
 
 Top level: `include`, `imports`, `mock_auth`, `demo`, `complain`, `versions`, `defaults`,
@@ -442,6 +465,67 @@ The browser comes from Playwright, a dev dependency, loaded only for `--demo`:
 
 It drives the desktop's Chrome. Without one, run `playwright install chromium` once.
 
+### Tours
+
+A UI ticket needs more than the setup: it needs the behaviour shown. A `tour:`
+is an ordered list of GUI steps that runs in the demo browser once its phase is
+applied and activated (after `--verify` and the runtime state). A `sites:`
+playbook takes it at the top level, a `phases:` playbook per phase. A tour
+implies `--demo` (its default mode, so the setup is typed as well);
+`--demo=off` skips the tours and says so.
+
+```yaml
+tour:
+  - {open:    monitor_all_hosts.py, as: operator}       # log in as
+  - {caption: "similar names: only the changing octet is bold"}
+  - {scroll:  table, to: bottom, speed: 0.5}
+  - {type:    edge-10.20.1, into: search}
+  - {hover:   {row: edge-10.20.1.7, column: name}, hold: 2}
+  - {click:   {row: edge-10.20.1.7, column: name}}      # slide-in
+  - {key:     [Alt, k], hold: 3}                        # key hints
+  - {wait:    {text: Run service discovery}}
+  - {shot:    slide-in.png}                             # next to the playbook
+  - {pause:   now try it yourself}                      # as between phases
+```
+
+| Step      | Meaning                                                            |
+| --------- | ------------------------------------------------------------------ |
+| `open`    | a GUI path relative to the site's `check_mk/`; `as:` logs in as    |
+|           | that user (the REST user, or a playbook user with a password);     |
+|           | `site:` switches to another site of the phase                      |
+| `caption` | the banner the demo shows at the top of the page                   |
+| `hover`   | move the pointer there, keep it `hold` seconds (default 1)         |
+| `click`   | hover, then click                                                  |
+| `type`    | type into the field `into:`, at `--demo-speed`                     |
+| `key`     | a key or a combination (`[Alt, k]`), held `hold` seconds           |
+| `scroll`  | scroll a box (`table`) `to: top`, `bottom` or a row; `speed: 0.5`  |
+|           | is half as fast                                                    |
+| `wait`    | until the target shows, at most `--demo-wait`                      |
+| `shot`    | a screenshot of the page, or of `of: <target>`, beside the playbook |
+| `pause`   | wait for Enter, as between phases                                  |
+
+Targets:
+
+- a CSS selector, or `table` (the scroll box of the new monitoring tables, not
+  the sidebar's) and `search` (a search field: it filters on Enter, so a
+  `{key: Enter}` follows the `type`);
+- `{text: ...}` or `{role: ..., name: ...}`: Playwright's locators;
+- `{row: <host or service>, column: <id>}`: the table row whose cell says
+  exactly that, and its cell of that column (`data-column-id` in the new
+  tables). The tables render only the rows near the view, so `hover`, `click`
+  and `scroll ... to: <row>` page down until the row is there.
+
+Each step is a report row (`tour`, `done` or `failed`). A target that does not
+show up within 5 s fails the step: the row says why, a screenshot
+`tour-<phase>-<n>-failed.png` lands beside the playbook, and the next step runs
+anyway. The playbook is checked when it loads: a step key, its options, the
+targets, the sites, and that every `as:` user has a password.
+
+- `--dry-run` prints the steps instead.
+- `--list-phases` lists each phase's steps below it.
+- `--tour-only` replays the tours on the sites as they stand: nothing is
+  installed, created or applied (a stopped site is started).
+
 ### Defaults
 
 Every `defaults:` key is also a site key. Built-in values: `user: cmkadmin`,
@@ -474,6 +558,7 @@ groups (topic `Custom` unless given) before the hosts, so hosts can set
 | `register_agent` | install the machine's agent from the site if missing and register it through cmk-dev-site's `register_host_with_agent`; needs sudo |
 | `shadow` | a CMC shadow host: no REST host, no checks, states pushed |
 | `relations` | host relations, see below: `[{host, direction: parent\|child, kind: management, expect: stored\|refused}]` (`kind` defaults to the only one there is) |
+| `acked`, `downtime`, `comments` | runtime state, see "Acknowledgements, downtimes, comments" below |
 
 `agent_dump` and `snmp_walk` take a bare name (a glob in zeug_cmk), a path
 (anything with a slash), or the content itself: a multi-line string (`|`)
@@ -603,7 +688,7 @@ the file names it and the line. See
 ### Phases
 
 `phases:` is an ordered list instead of `sites:`. Each has `name` (unique),
-`description`, `sites` and `actions`. The `sites:` form is one implicit phase
+`description`, `sites`, `actions` and `tour` (see "Tours"). The `sites:` form is one implicit phase
 called `main`. The first phase decides versions and site creation. A pause
 separates the phases. The only action is `bi_state`: it polls
 `aggregation_state` until `verify_timeout`, waiting for the 60 s BI compile
@@ -688,6 +773,31 @@ restore a changed profile. Built in is `show_mode: default_show_more`: menus sho
 their hidden ("show more") entries. A playbook's `user_profile` merges on top of
 it; `show_mode: default` sets it back.
 
+### Acknowledgements, downtimes, comments
+
+What an operator would have done, for views that show it. A host or a service
+takes:
+
+| Key        | Meaning                                                         |
+| ---------- | --------------------------------------------------------------- |
+| `acked`    | `true`, or the acknowledgement's comment                        |
+| `downtime` | minutes from now on, or `{duration, comment}`                   |
+| `comments` | a comment, or a list of them                                    |
+
+They need the core to know the object, so they are set after activation,
+discovery, BI and (with `--verify`) the verification. Checkmk acknowledges only
+a problem: cmk-up first waits, at most `verify_timeout`, until each host or
+service to acknowledge has been checked. One that turns out OK (or UP) is a
+failed row with Checkmk's answer. `--verify` reads them back through
+livestatus: acknowledged, in a downtime, at least as many comments (an
+acknowledgement brings one of its own).
+
+The site keys `service_groups: {name: alias}` (members come from a
+`service_groups` rule, as with host groups) and `time_periods:` (`name: alias`,
+or `{alias, active_time_ranges, exceptions, exclude}` as the REST API takes
+them; no ranges: never active, for "out of check period") are created with the
+groups, before the rules that name them.
+
 ### Conflicts
 
 `on_conflict` is `skip` (default), `fail` or `overwrite`, set in `defaults:`,
@@ -715,6 +825,7 @@ The error under `fail` names the value and the layer that set it.
 | `--seed VALUE` | overrides the playbook's seed |
 | `-n`, `--dry-run` | real probes, every write printed as `~`, nothing changed, no pauses, no verify |
 | `--verify-only` | no install, create or start; replay the generators and compare |
+| `--tour-only` | no install, create or apply; replay the tours on the sites as they stand |
 | `--report FILE` | the rows (`phase`, `site`, `kind`, `ident`, `action`, `note`) as a JSON list; written before failed rows turn exit 0 into 3, so look at the `action` values rather than the exit code |
 | `--dump-root DIR` | the zeug_cmk checkout for bare dump names |
 | `--config FILE` | read defaults from FILE instead of `~/.config/cmk-up.toml` |
@@ -800,7 +911,10 @@ Ctrl-K in the UI). Order:
 
 1. Objects created on sites that already existed are deleted: rules, BI
    aggregations, BI rules, BI packs, clusters, hosts, folders, users, roles,
-   contact groups, host groups, host tag groups; then one activation per site.
+   contact groups, host groups, service groups, time periods, host tag groups;
+   then one activation per site. Before them, acknowledgements, downtimes and
+   comments on hosts the run did not create (the others go with their host):
+   by host and service, so one set by hand on the same object goes too.
 2. Site connections the run created are logged out and deleted.
 3. Files created on existing sites (the shadow `.mk`) are removed, `cmk -O`.
 4. Created sites: `omd -f rm --kill --apache-reload`.
@@ -1122,6 +1236,7 @@ that name in the current directory wins. Paths work as before:
 | [`13-demo.yaml`](example-playbooks/13-demo.yaml) | a setup to watch: `demo:` in the playbook, groups, a user, hosts and BI in the GUI | plain, `--demo=full`, or `--demo=off` |
 | [`14-clusters.yaml`](example-playbooks/14-clusters.yaml) | a cluster of two nodes and a host group, both made of rules | `--keep --verify` |
 | [`15-cloud.yaml`](example-playbooks/15-cloud.yaml) | a cloud site, with cmk-dev-site-mock-auth running along | `--keep` |
+| [`16-tour.yaml`](example-playbooks/16-tour.yaml) | a UI ticket: acknowledgements, a downtime, comments, a service group, then a tour of All hosts | `--keep`, then `--tour-only` |
 | [`partner-day-2026-views-and-relations.yaml`](example-playbooks/partner-day-2026-views-and-relations.yaml) | a showcase: three chassis, one with a failing board, relations added live | `--keep --purge` |
 
 `repro-SUP-23138.yaml` and `repro-SUP-30030.yaml` in the project root are the

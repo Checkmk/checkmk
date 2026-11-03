@@ -344,6 +344,8 @@ SITE_KEYS = set(DEFAULTS) | {
     "contact_groups",
     "host_groups",
     "host_tag_groups",
+    "service_groups",
+    "time_periods",
     "users",
     "hosts",
     "bi_config",
@@ -354,6 +356,8 @@ SITE_KEYS = set(DEFAULTS) | {
     "remotes",
     "disabled",
 }
+# runtime state of a host or service, set once the core knows it (SiteRunner.apply_marks)
+MARK_KEYS: Final = ("acked", "downtime", "comments")
 HOST_KEYS = {
     "attributes",
     "folder",
@@ -366,6 +370,7 @@ HOST_KEYS = {
     "nodes",
     "relations",
     "disabled",
+    *MARK_KEYS,
 }
 RELATION_KEYS = {"host", "direction", "kind", "expect"}
 RELATION_DIRECTIONS = ("parent", "child")  # parent: this host is the management board
@@ -380,11 +385,12 @@ SERVICE_KEYS = {
     "passive",
     "freshness",
     "cached",
+    *MARK_KEYS,
 }
 FLAP_KEYS = {"interval", "policy", "states"}
 FLAP_POLICIES = ("random", "cycle")
 FLAP_DEFAULT_STATES = ["OK", "WARN", "CRIT"]
-PHASE_KEYS = {"name", "description", "sites", "actions"}
+PHASE_KEYS = {"name", "description", "sites", "actions", "tour"}
 # a user's profile settings, as the REST API names them (user_config)
 PROFILE_OPTIONS: Final = {
     "interface_theme": ("default", "dark", "light"),
@@ -1066,6 +1072,8 @@ DURATIONS: Final[dict[str, tuple[float, float]]] = {
     "creating contact groups": (0.5, 0.5),
     "creating host groups": (0.5, 0.5),
     "creating host tag groups": (0.5, 0.5),
+    "creating service groups": (0.5, 0.5),
+    "creating time periods": (0.5, 0.5),
     "creating users": (0.5, 0.5),
     "setting user profiles": (0.5, 0.5),
     "creating hosts": (5, 0.1),  # a big thing internally, and rare
@@ -1664,6 +1672,23 @@ def curl_line(method: str, url: str, payload: object, user: str) -> str:
     )
 
 
+def iso_utc(seconds: float) -> str:
+    """A point in time as the REST API takes it.
+
+    >>> iso_utc(0)
+    '1970-01-01T00:00:00Z'
+    """
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
+
+
+def answer_text(resp: requests.Response) -> str:
+    """What a refusing REST answer says, in a line."""
+    with suppress(ValueError, AttributeError):
+        body = resp.json()
+        return str(body.get("detail") or body.get("title") or "")
+    return resp.text[:200]
+
+
 def first_line(exc: BaseException) -> str:
     r"""What an exception says, in one short line
 
@@ -1801,6 +1826,7 @@ class DemoTab:
         self.page, self.base, self.log = page, base, log
         self.x, self.y = 720.0, 450.0  # the pointer, kept here: a new page starts without it
         self.caption_text = ""  # what comes next, put back on every new page
+        self.user = ""  # who is logged in
 
     def caption(self, text: str) -> None:
         self.caption_text = text
@@ -1820,10 +1846,14 @@ class DemoTab:
         """Show the page's pause button as `paused`; how often it was clicked meanwhile."""
         return int(self.page.evaluate(_PAUSE_JS, paused))
 
-    def point(self, selector: str) -> Locator:
+    def point(self, selector: str | Locator) -> Locator:
         """Glide the pointer onto the first visible `selector`; that element."""
         self.log.browser.hold()
-        target = self.page.locator(f"{selector} >> visible=true").first
+        target = (
+            self.page.locator(f"{selector} >> visible=true")
+            if isinstance(selector, str)
+            else selector.filter(visible=True)
+        ).first
         target.scroll_into_view_if_needed()
         if (box := target.bounding_box()) is None:
             raise DemoError(f"{selector} is not on the page")
@@ -1834,13 +1864,13 @@ class DemoTab:
         self.x, self.y = x, y
         return target
 
-    def click(self, selector: str) -> None:
+    def click(self, selector: str | Locator) -> None:
         target = self.point(selector)
         self.page.evaluate(_RIPPLE_JS, [self.x, self.y])
         target.click()
         self.pause(0.4)
 
-    def type(self, selector: str, text: str) -> None:
+    def type(self, selector: str | Locator, text: str) -> None:
         target = self.point(selector)
         target.click()
         target.fill("")
@@ -1867,6 +1897,13 @@ class DemoTab:
         self.click("input[name='_login']")
         if "login.py" in self.page.url:
             raise DemoError(f"the GUI refused {user}'s login (an automation user?)")
+        self.user = user
+
+    def login_as(self, user: str, password: str) -> None:
+        """Log in as `user`, unless that is who is logged in already."""
+        if user != self.user:
+            self.goto("logout.py", f"log out {self.user}")
+            self.login(user, password)
 
     def show(self, path: str, what: str, ident: str) -> None:
         """Open `path` and point at `ident` on it, if it is there."""
@@ -2211,6 +2248,212 @@ class Demo:
                 self._playwright.stop()
         self._playwright = self._context = None
         self.tabs.clear()
+
+
+# scrolls the nearest scrollable box around `el` to top, bottom, a page further down or by
+# a number of pixels, at `pxs` pixels a second; its scroll position and height after it
+_SCROLL_JS = """(el, [to, pxs]) => new Promise(done => {
+  let box = el;
+  while (box && box !== document.body && box.scrollHeight <= box.clientHeight + 1) {
+    box = box.parentElement;
+  }
+  if (!box || box === document.body) box = document.scrollingElement;
+  const max = box.scrollHeight - box.clientHeight, start = box.scrollTop;
+  const end = to === 'top' ? 0 : to === 'bottom' ? max
+    : Math.min(max, start + (to === 'page' ? box.clientHeight * 0.8 : to));
+  const ms = Math.max(150, Math.abs(end - start) / pxs * 1000), t0 = performance.now();
+  const step = now => {
+    const k = Math.min(1, (now - t0) / ms);
+    box.scrollTop = start + (end - start) * (k < .5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2);
+    if (k < 1) requestAnimationFrame(step); else done([box.scrollTop, box.clientHeight]);
+  };
+  requestAnimationFrame(step);
+})"""
+TOUR_SCROLL_SPEED: Final = 600  # pixels a second at `speed: 1` and --demo-speed 1
+TOUR_ROW_PAGES: Final = 80  # pages `scroll ... to: <row>` goes down at most
+TOUR_HOLD: Final = 1.0  # seconds a hover or click shows its effect without `hold:`
+
+
+def tour_locator(page: Page, target: object) -> Locator:
+    """What a step's target means on `page`: a TOUR_SHORTHANDS name or a CSS selector, a
+    text, a role (Playwright's locators), or the row of a table whose cell says `row`
+    exactly, and its cell of the column `data-column-id`."""
+    if isinstance(target, str):
+        return page.locator(TOUR_SHORTHANDS.get(target, target))
+    given = cast("dict[str, str]", target)
+    if "text" in given:
+        return page.get_by_text(given["text"])
+    if "role" in given:
+        return page.get_by_role(cast("Any", given["role"]), name=given.get("name"))
+    row = page.locator("tr").filter(has=page.get_by_text(given["row"], exact=True))
+    return row.locator(f"td[data-column-id='{given['column']}']") if "column" in given else row
+
+
+def tour_sites(phase: Phase) -> list[str]:
+    """The site each tour step runs on: the phase's first, until a step names another.
+
+    >>> spec = lambda name: SiteSpec(name, "", "", "", "skip", "/", "inline", 1)
+    >>> phase = Phase("p", "", [spec("a"), spec("b")], tour=[
+    ...     TourStep("caption", "x", {}), TourStep("open", "v", {"site": "b"}),
+    ...     TourStep("caption", "y", {})])
+    >>> tour_sites(phase)
+    ['a', 'b', 'b']
+    """
+    first = phase.specs[0].name if phase.specs else "-"
+    names = (str(step.options.get("site", "")) for step in phase.tour)
+    return list(itertools.accumulate(names, lambda site, new: new or site, initial=first))[1:]
+
+
+def tour_ident(idx: int, step: TourStep) -> str:
+    """A step's report row ident."""
+    return f"{idx}. {tour_line(step)}"
+
+
+class Tour:
+    """A phase's `tour:` in the --demo browser, after the phase stands: a report row per
+    step; a step that fails is a row with a screenshot, and the next one runs anyway."""
+
+    def __init__(self, phase: Phase, setup: Setup, rows: list[Row]) -> None:
+        """The steps of `phase`, their rows into `rows`, screenshots beside the playbook."""
+        self.phase, self.setup, self.rows, self.log = phase, setup, rows, setup.log
+        self.specs = {spec.name: spec for spec in phase.specs}
+        self.shots = _playbook_base(getattr(setup.opts, "playbook", None) or STDIN)
+
+    def run(self) -> None:
+        for idx, (step, site) in enumerate(
+            zip(self.phase.tour, tour_sites(self.phase), strict=True), 1
+        ):
+            self.step(idx, step, site)
+        for spec in self.specs.values():  # `open ... as:` must not outlive the tour
+            if (tab := self.log.browser.tabs.get(spec.name)) is not None:
+                with suppress(Exception):
+                    tab.login_as(spec.user, spec.secret)
+
+    def step(self, idx: int, step: TourStep, site: str) -> None:
+        ident = tour_ident(idx, step)
+        runner = self.setup.runners.get(site)
+        if runner is None:
+            self.record(site, ident, "skipped", "the site is not part of this run")
+            return
+        self.log.head(f"tour {ident}")
+        tab: DemoTab | None = None
+        try:
+            if (tab := self.log.browser.tab(self.specs[site], runner.edition)) is None:
+                raise DemoError("no browser for this site")  # noqa: TRY301
+            note = getattr(self, f"_{step.kind}")(tab, step, self.specs[site])
+        except KeyboardInterrupt:
+            raise
+        except Exception as exc:  # noqa: BLE001 - Playwright's own errors included: a row
+            shot = self._failure_shot(tab, idx)
+            self.record(site, ident, "failed", first_line(exc) + (f" - see {shot}" * bool(shot)))
+            return
+        self.record(site, ident, "done", note or "")
+
+    def record(self, site: str, ident: str, action: str, note: str) -> None:
+        row = Row(self.phase.name, site, "tour", ident, action, note)
+        self.rows.append(row)
+        self.log.row(row)
+        text = f"tour {ident}: {action}" + (f" ({note})" if note else "")
+        (self.log.error if action == "failed" else self.log.good)(text)
+
+    def _failure_shot(self, tab: DemoTab | None, idx: int) -> str:
+        path = self.shots / f"tour-{self.phase.name}-{idx}-failed.png"
+        with suppress(Exception):
+            if tab is not None:
+                tab.page.screenshot(path=str(path))
+                return str(path)
+        return ""
+
+    def _open(self, tab: DemoTab, step: TourStep, spec: SiteSpec) -> None:
+        if (user := step.options.get("as")) is not None:
+            tab.login_as(str(user), tour_password(spec, str(user)) or "")
+        tab.goto(str(step.value).lstrip("/"), f"open {step.value}")
+
+    def _caption(self, tab: DemoTab, step: TourStep, _spec: SiteSpec) -> None:
+        tab.caption(str(step.value))
+        tab.pause(1.5)
+
+    def _hover(self, tab: DemoTab, step: TourStep, _spec: SiteSpec) -> None:
+        tab.point(self._revealed(tab, step.value)).hover()
+        tab.pause(step.options.get("hold", TOUR_HOLD))
+
+    def _click(self, tab: DemoTab, step: TourStep, _spec: SiteSpec) -> None:
+        target = tab.point(self._revealed(tab, step.value))
+        tab.page.evaluate(_RIPPLE_JS, [tab.x, tab.y])
+        target.click()
+        tab.pause(step.options.get("hold", TOUR_HOLD))
+
+    def _type(self, tab: DemoTab, step: TourStep, _spec: SiteSpec) -> None:
+        tab.type(tour_locator(tab.page, step.options["into"]), str(step.value))
+        tab.pause(0.5)
+
+    def _key(self, tab: DemoTab, step: TourStep, _spec: SiteSpec) -> None:
+        keys = [step.value] if isinstance(step.value, str) else [str(key) for key in step.value]
+        self.log.demo(f"▸ press {'+'.join(keys)}", "gui")
+        for key in keys:
+            tab.page.keyboard.down(key)
+        tab.pause(step.options.get("hold", 0.3))
+        for key in reversed(keys):
+            tab.page.keyboard.up(key)
+
+    def _scroll(self, tab: DemoTab, step: TourStep, _spec: SiteSpec) -> None:
+        box = tour_locator(tab.page, step.value).first
+        speed = TOUR_SCROLL_SPEED * step.options.get("speed", 1) * SETTINGS.demo_speed
+        to = step.options.get("to", "bottom")
+        if to in ("top", "bottom"):
+            box.evaluate(_SCROLL_JS, [to, speed])
+            return
+        tab.point(self._revealed(tab, {"row": to} if isinstance(to, str) else to, box, speed))
+
+    def _revealed(
+        self, tab: DemoTab, target: object, box: Locator | None = None, speed: float = 0
+    ) -> Locator:
+        """The target; a table row (`{row}`) first paged down to: the new tables render only
+        the rows near the view."""
+        found = tour_locator(tab.page, target)
+        if not (isinstance(target, dict) and "row" in target):
+            return found
+        box = box or tour_locator(tab.page, "table").first
+        speed = speed or TOUR_SCROLL_SPEED * 4 * SETTINGS.demo_speed
+        last = -1.0
+        for _ in range(TOUR_ROW_PAGES):
+            if found.filter(visible=True).count():
+                return found
+            if (top := float(box.evaluate(_SCROLL_JS, ["page", speed])[0])) == last:
+                break
+            last = top
+        raise DemoError(f"no {target_text(target)} down to the end of the table")
+
+    def _wait(self, tab: DemoTab, step: TourStep, _spec: SiteSpec) -> None:
+        target = tour_locator(tab.page, step.value).first
+        target.wait_for(state="visible", timeout=SETTINGS.demo_wait * 1000)
+
+    def _shot(self, tab: DemoTab, step: TourStep, _spec: SiteSpec) -> str:
+        path = str(self.shots / str(step.value))
+        if "of" in step.options:
+            tour_locator(tab.page, step.options["of"]).first.screenshot(path=path)
+        else:
+            tab.page.screenshot(path=path)
+        return path
+
+    def _pause(self, _tab: DemoTab, step: TourStep, _spec: SiteSpec) -> None:
+        pause(f"tour: {step.value or 'look around'}", "go on", self.setup.opts, self.log)
+
+
+def run_tour(phase: Phase, setup: Setup, rows: list[Row]) -> None:
+    """The phase's tour, once it stands; with --demo=off only a line that says so."""
+    if not phase.tour:
+        return
+    opts, log = setup.opts, setup.log
+    if not SETTINGS.demo:
+        log.warning(f"phase '{phase.name}': {len(phase.tour)} tour step(s) skipped (--demo=off)")
+        return
+    log.head(f"tour of phase '{phase.name}'" if phase.name != "main" else "tour")
+    if opts.dry_run:
+        for idx, step in enumerate(phase.tour, 1):
+            log.dry(f"tour {tour_ident(idx, step)}")
+        return
+    Tour(phase, setup, rows).run()
 
 
 WATCHER_ENDED: Final = "cmk-dev-deploy ended"  # the watcher's last line; resets the buttons
@@ -2595,6 +2838,19 @@ class Flap:
     states: list[str]  # normalised "0".."3", never "P"; repeating a state weights it
 
 
+@dataclass(frozen=True)
+class Marks:
+    """Runtime state of a host or service (MARK_KEYS): what an operator would have done."""
+
+    acked: str = ""  # the acknowledgement's comment; "": none
+    downtime: tuple[int, str] | None = None  # minutes from now on, comment
+    comments: tuple[str, ...] = ()
+
+    def __bool__(self) -> bool:
+        """Whether there is anything to set."""
+        return bool(self.acked or self.downtime or self.comments)
+
+
 @dataclass
 class Service:
     name: str
@@ -2610,6 +2866,7 @@ class Service:
     # real cached local check emits - and the core never learns of it, so the
     # service has no cached_at. The blind spot, on purpose.
     cached_line: bool = False
+    marks: Marks = field(default_factory=Marks)
 
 
 class Relation(NamedTuple):
@@ -2650,6 +2907,7 @@ class Host:
     shadow: bool = False  # a CMC shadow host (shadow_hosts config): no REST host, no checks
     nodes: list[str] = field(default_factory=list)  # a cluster: services come from the nodes
     relations: list[Relation] = field(default_factory=list)
+    marks: Marks = field(default_factory=Marks)
 
     @property
     def is_snmp(self) -> bool:
@@ -2686,6 +2944,8 @@ class SiteSpec:
     contact_groups: dict[str, Any] = field(default_factory=dict)
     host_groups: dict[str, Any] = field(default_factory=dict)
     host_tag_groups: dict[str, Any] = field(default_factory=dict)  # id: _tag_group_body's input
+    service_groups: dict[str, Any] = field(default_factory=dict)
+    time_periods: dict[str, Any] = field(default_factory=dict)  # name: REST body without name
     users: dict[str, Any] = field(default_factory=dict)
     hosts: list[Host] = field(default_factory=list)
     bi_config: dict[str, Any] = field(default_factory=dict)
@@ -2733,6 +2993,155 @@ class SiteSpec:
         return [h for h in self.hosts if h.shadow]
 
 
+class TourStep(NamedTuple):
+    """One `tour:` step: its kind (TOUR_OPTIONS), the value under that key, its options."""
+
+    kind: str
+    value: Any
+    options: dict[str, Any]
+
+
+# step kind -> the options it takes besides its own key
+TOUR_OPTIONS: Final = {
+    "open": {"as", "site"},
+    "caption": set(),
+    "hover": {"hold"},
+    "click": {"hold"},
+    "type": {"into"},
+    "key": {"hold"},
+    "scroll": {"to", "speed"},
+    "wait": set(),
+    "shot": {"of"},
+    "pause": set(),
+}
+TOUR_TARGETS: Final = ({"text"}, {"role", "name"}, {"role"}, {"row", "column"}, {"row"})
+# target names that stand for what the new monitoring tables call them
+TOUR_SHORTHANDS: Final = {
+    "table": ".monitoring-table, table.data",  # not the sidebar's tables
+    "search": "input[type='search'], input[placeholder*='search' i]",
+}
+
+
+def parse_tour(raw: object, where: str) -> list[TourStep]:
+    """A `tour:` list, each step a mapping with one step key (TOUR_OPTIONS) and its options.
+
+    >>> parse_tour([{"open": "view.py", "as": "operator"}, {"key": ["Alt", "k"], "hold": 3}],
+    ...            "tour")  # doctest: +NORMALIZE_WHITESPACE
+    [TourStep(kind='open', value='view.py', options={'as': 'operator'}),
+     TourStep(kind='key', value=['Alt', 'k'], options={'hold': 3})]
+    >>> parse_tour([{"hover": {"row": "h1", "column": "name"}, "hold": 2}], "tour")[0].value
+    {'row': 'h1', 'column': 'name'}
+    >>> parse_tour([{"jump": "x"}], "tour")
+    Traceback (most recent call last):
+    cwz.cmk_up.PlaybookError: tour step 1: one of caption, click, hover, key, open, pause, scroll, shot, type, wait - got jump
+    >>> parse_tour([{"type": "x"}], "tour")
+    Traceback (most recent call last):
+    cwz.cmk_up.PlaybookError: tour step 1 (type): 'into' says where to type
+    """
+    if not isinstance(raw, list):
+        raise PlaybookError(f"{where} must be a list of steps")
+    return [
+        _tour_step(_as_dict(step, f"{where} step {idx}"), f"{where} step {idx}")
+        for idx, step in enumerate(raw, 1)
+    ]
+
+
+def _tour_step(raw: dict[str, Any], what: str) -> TourStep:
+    kinds = [key for key in raw if key in TOUR_OPTIONS]
+    if len(kinds) != 1:
+        raise PlaybookError(
+            f"{what}: one of {', '.join(sorted(TOUR_OPTIONS))} - got {', '.join(raw) or 'nothing'}"
+        )
+    kind = kinds[0]
+    what = f"{what} ({kind})"
+    options = {key: value for key, value in raw.items() if key != kind}
+    _reject_unknown(options, TOUR_OPTIONS[kind], what)
+    value = raw[kind]
+    for key in ("hold", "speed"):
+        if key in options and not (
+            isinstance(options[key], int | float)
+            and not isinstance(options[key], bool)
+            and options[key] > 0
+        ):
+            raise PlaybookError(f"{what}: {key} is a number > 0")
+    texts = {"open": value, "caption": value, "type": value, "shot": value}
+    if kind in texts and not (isinstance(value, str) and value):
+        raise PlaybookError(f"{what}: needs a text")
+    if kind == "type" and "into" not in options:
+        raise PlaybookError(f"{what}: 'into' says where to type")
+    keys = [value] if isinstance(value, str) else value
+    if kind == "key" and not (
+        isinstance(keys, list) and keys and all(isinstance(key, str) and key for key in keys)
+    ):
+        raise PlaybookError(f"{what}: a key name or a list of them, e.g. [Alt, k]")
+    for target in (
+        *([value] if kind in ("hover", "click", "scroll", "wait") else []),
+        *(options[key] for key in ("into", "of") if key in options),
+        *([options["to"]] if kind == "scroll" and "to" in options else []),
+    ):
+        _tour_target(target, what)
+    return TourStep(kind, value, options)
+
+
+def _tour_target(target: object, what: str) -> None:
+    """A CSS selector, `{text}`, `{role, name}` or the table shorthand `{row, column}`."""
+    shapes = " or ".join("{" + ", ".join(sorted(shape)) + "}" for shape in TOUR_TARGETS[::2])
+    if isinstance(target, str) and target:
+        return
+    if not isinstance(target, dict) or set(target) not in TOUR_TARGETS:
+        raise PlaybookError(f"{what}: a target is a CSS selector, {shapes} - got {target!r}")
+    if not all(isinstance(value, str) and value for value in target.values()):
+        raise PlaybookError(f"{what}: the parts of a target are texts - got {target!r}")
+
+
+TOUR_WORDS: Final = {
+    "as": "as {}",
+    "site": "on {}",
+    "into": "into {}",
+    "of": "of {}",
+    "to": "to {}",
+    "hold": "for {} s",
+    "speed": "at speed {}",
+}
+
+
+def tour_line(step: TourStep) -> str:
+    """A step the way the log, a dry run and --list-phases say it.
+
+    >>> tour_line(TourStep("open", "view.py", {"as": "operator"}))
+    'open view.py as operator'
+    >>> tour_line(TourStep("hover", {"row": "h1", "column": "name"}, {"hold": 2}))
+    'hover row h1, column name for 2 s'
+    >>> tour_line(TourStep("type", "edge", {"into": "search"}))
+    "type 'edge' into search"
+    """
+    value, kind = step.value, step.kind
+    shown = (
+        repr(value)
+        if kind in ("type", "caption", "pause") and value
+        else "+".join([value] if isinstance(value, str) else value)
+        if kind == "key"
+        else str(value or "")
+        if kind in ("open", "shot", "pause")
+        else target_text(value)
+    )
+    rest = [TOUR_WORDS[key].format(target_text(option)) for key, option in step.options.items()]
+    return " ".join(word for word in (kind, shown, *rest) if word)
+
+
+def target_text(target: object) -> str:
+    """A target in words: the selector, or its parts.
+
+    >>> target_text({"role": "button", "name": "Save"}), target_text("table")
+    ('role button, name Save', 'table')
+    """
+    return (
+        ", ".join(f"{k} {v}" for k, v in target.items())
+        if isinstance(target, dict)
+        else str(target)
+    )
+
+
 @dataclass
 class Phase:
     """One configuration applied as a unit; phases run in playbook order."""
@@ -2741,6 +3150,7 @@ class Phase:
     description: str
     specs: list[SiteSpec] = field(default_factory=list)
     actions: list[str] = field(default_factory=list)
+    tour: list[TourStep] = field(default_factory=list)  # GUI steps once the phase stands
 
 
 # "3.0>=2026.09.29": a daily build of the branch, from that date on (">": after it)
@@ -2918,6 +3328,42 @@ def _parse_service(raw: object, what: str) -> Service:
         freshness=freshness,
         cached=cached,
         cached_line=cached_line,
+        marks=_parse_marks(raw, what),
+    )
+
+
+MARK_COMMENT: Final = "set by cmk-up"  # the comment of an acknowledgement or downtime without one
+
+
+def _parse_marks(raw: Mapping[str, Any], what: str) -> Marks:
+    """MARK_KEYS of a host or service: `acked: true` or its comment, `downtime: <minutes>`
+    or `{duration, comment}`, `comments:` one or a list.
+
+    >>> _parse_marks({"acked": True, "downtime": 30, "comments": "look"}, "host 'h'")
+    Marks(acked='set by cmk-up', downtime=(30, 'set by cmk-up'), comments=('look',))
+    >>> _parse_marks({"downtime": {"duration": 90, "comment": "patching"}}, "h").downtime
+    (90, 'patching')
+    >>> _parse_marks({"acked": 1}, "host 'h'")
+    Traceback (most recent call last):
+    cwz.cmk_up.PlaybookError: host 'h': acked is true or the acknowledgement's comment
+    """
+    acked, downtime, comments = (raw.get(key) for key in MARK_KEYS)
+    if not isinstance(acked, bool | str | None):
+        raise PlaybookError(f"{what}: acked is true or the acknowledgement's comment")
+    given = _as_dict(downtime, f"{what} downtime") if isinstance(downtime, dict) else {}
+    _reject_unknown(given, {"duration", "comment"}, f"{what} downtime")
+    notes = [comments] if isinstance(comments, str) else comments or []
+    if not isinstance(notes, list) or not all(isinstance(n, str) and n for n in notes):
+        raise PlaybookError(f"{what}: comments is a text or a list of texts")
+    return Marks(
+        acked=acked if isinstance(acked, str) else MARK_COMMENT if acked else "",
+        downtime=None
+        if downtime is None
+        else (
+            _positive_int(given.get("duration", downtime), f"{what}: downtime (minutes)"),
+            str(given.get("comment", MARK_COMMENT)),
+        ),
+        comments=tuple(notes),
     )
 
 
@@ -3021,6 +3467,7 @@ def _parse_host(
         shadow=shadow,
         nodes=nodes,
         relations=_parse_relations(name, raw.get("relations")),
+        marks=_parse_marks(raw, f"host '{name}'"),
     )
 
 
@@ -4038,6 +4485,22 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                         ctx,
                     )
                 ),
+                service_groups=_container(
+                    site_raw.get("service_groups"),
+                    f"{where} site '{site_name}' service_groups",
+                    "named",
+                    "service_groups",
+                    ctx,
+                ),
+                time_periods=_time_periods(
+                    _container(
+                        site_raw.get("time_periods"),
+                        f"{where} site '{site_name}' time_periods",
+                        "named",
+                        "time_periods",
+                        ctx,
+                    )
+                ),
                 users=_container(
                     site_raw.get("users"),
                     f"{where} site '{site_name}' users",
@@ -4086,6 +4549,32 @@ def _tag_groups(raw: dict[str, Any]) -> dict[str, Any]:
     for ident, entry in raw.items():
         _tag_group_body(str(ident), entry)
     return raw
+
+
+TIME_PERIOD_KEYS: Final = frozenset({"alias", "active_time_ranges", "exceptions", "exclude"})
+
+
+def _time_periods(raw: dict[str, Any]) -> dict[str, Any]:
+    """`time_periods:`, checked: `name: alias` or `name: {alias, active_time_ranges, ...}`,
+    the REST API's body without the name; no ranges: a period that is never active.
+
+    >>> _time_periods({"never": "Never"})
+    {'never': {'active_time_ranges': [], 'alias': 'Never'}}
+    >>> _time_periods({"office": {"active_time_ranges": [{"day": "monday"}]}})["office"]
+    {'active_time_ranges': [{'day': 'monday'}], 'alias': 'office'}
+    """
+    bodies = {
+        name: {"alias": given}
+        if isinstance(given, str)
+        else _as_dict(given, f"time period '{name}'")
+        for name, given in raw.items()
+    }
+    for name, body in bodies.items():
+        _reject_unknown(body, set(TIME_PERIOD_KEYS), f"time period '{name}'")
+    return {
+        name: {"active_time_ranges": [], **body, "alias": str(body.get("alias", name))}
+        for name, body in bodies.items()
+    }
 
 
 def _tag_group_body(ident: str, raw: object) -> dict[str, Any]:
@@ -4300,7 +4789,13 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
             "'phases' (an ordered list of them)"
         )
     if "sites" in raw:
-        main = Phase("main", "", _load_sites(raw["sites"], layers, "sites"))
+        main = Phase(
+            "main",
+            "",
+            _load_sites(raw["sites"], layers, "sites"),
+            tour=parse_tour(raw.get("tour") or [], "tour"),
+        )
+        _check_tour(main)
         return Playbook(
             [main],
             versions,
@@ -4311,6 +4806,8 @@ def load_playbook(path: Path, overrides: dict[str, Any], *, also: Sequence[Path]
         )
 
     phases_raw = raw.get("phases")
+    if "tour" in raw:
+        raise PlaybookError("a playbook with phases takes a tour: per phase")
     if not isinstance(phases_raw, list) or not phases_raw:
         raise PlaybookError("'phases' must be a non-empty list")
     phases: list[Phase] = []
@@ -4398,7 +4895,15 @@ def _includes(raw: dict[str, Any], path: Path) -> list[str]:
     return names
 
 
-NAMED_SITE_SECTIONS: Final = ("hosts", "roles", "contact_groups", "host_groups", "users")
+NAMED_SITE_SECTIONS: Final = (
+    "hosts",
+    "roles",
+    "contact_groups",
+    "host_groups",
+    "service_groups",
+    "time_periods",
+    "users",
+)
 NAMED_BI_SECTIONS: Final = ("packs", "rules", "aggregations")
 
 
@@ -4544,6 +5049,7 @@ def _read_playbook(path: Path) -> dict[str, Any]:
             "imports",
             "include",
             "complain",
+            "tour",
             *PLAYBOOK_CHOICES,
         },
         "playbook",
@@ -4591,12 +5097,44 @@ def _load_phase(idx: int, value: object, layers: _Layers, taken: set[str]) -> Ph
             raise PlaybookError(
                 f"{where}: unknown action '{action}' - known actions are {', '.join(ACTIONS)}"
             )
-    return Phase(
+    phase = Phase(
         name=name,
         description=" ".join(str(phase_raw.get("description", "")).split()),
         specs=_load_sites(phase_raw.get("sites"), layers, f"{where} ('{name}')"),
         actions=actions,
+        tour=parse_tour(phase_raw.get("tour") or [], f"{where} ('{name}') tour"),
     )
+    _check_tour(phase)
+    return phase
+
+
+def tour_password(spec: SiteSpec, user: str) -> str | None:
+    """The password a tour logs in with as `user`: the REST user's secret, or the one the
+    playbook gives the user."""
+    given = spec.users.get(user)
+    return (
+        spec.secret
+        if user == spec.user
+        else str(given["password"])
+        if isinstance(given, dict) and given.get("password")
+        else None
+    )
+
+
+def _check_tour(phase: Phase) -> None:
+    """Every site a tour opens is in the phase, every user it logs in as has a password."""
+    specs = {spec.name: spec for spec in phase.specs}
+    site = next(iter(specs), "")
+    for idx, step in enumerate(phase.tour, 1):
+        what = f"phase '{phase.name}' tour step {idx}"
+        site = str(step.options.get("site", site))
+        if site not in specs:
+            raise PlaybookError(f"{what}: no site '{site}' in the phase")
+        user = step.options.get("as")
+        if user is not None and tour_password(specs[site], str(user)) is None:
+            raise PlaybookError(
+                f"{what}: user '{user}' has no password on site '{site}' - give it one under users:"
+            )
 
 
 # --------------------------------------------------------------------------- agent data
@@ -4883,6 +5421,8 @@ ROLE = ObjectType("role", "user_role")
 CONTACT_GROUP = ObjectType("contact group", "contact_group_config")
 HOST_GROUP = ObjectType("host group", "host_group_config")
 HOST_TAG_GROUP = ObjectType("host tag group", "host_tag_group")
+SERVICE_GROUP = ObjectType("service group", "service_group_config")
+TIME_PERIOD = ObjectType("time period", "time_period")
 USER = ObjectType("user", "user_config")
 HOST = ObjectType("host", "host_config")
 CLUSTER = ObjectType("cluster", "host_config", "clusters")
@@ -5456,6 +5996,7 @@ class Setup:
         self.outcome_shown = False  # the box went up while the sites were still there
         self.mock_auth: MockAuth | None = None  # started by this run
         self.unpurged: dict[str, set[str]] = {}  # --purge: site -> folders, see purge_folders
+        self.marks: list[tuple[str, str, dict[str, Any]]] = []  # site, kind, the REST body
         self._sudo_primed = False
 
     def __enter__(self) -> Setup:
@@ -5522,6 +6063,7 @@ class Setup:
             or self.created_connections
             or self.started_sites
             or self.mock_auth is not None
+            or self.marks
             or (self.opts.restore_moves and self.moved_hosts)
         )
 
@@ -5923,6 +6465,8 @@ class Setup:
         "role",
         "contact group",
         "host group",
+        "service group",
+        "time period",  # after the rules that name it
         "host tag group",  # after the hosts that use it
     )
     _UNDO_PATHS: ClassVar[dict[str, str]] = {
@@ -5936,6 +6480,8 @@ class Setup:
         "role": "/objects/user_role/{}",
         "contact group": "/objects/contact_group_config/{}",
         "host group": "/objects/host_group_config/{}",
+        "service group": "/objects/service_group_config/{}",
+        "time period": "/objects/time_period/{}",
         "host tag group": "/objects/host_tag_group/{}?repair=true",
     }
 
@@ -5948,6 +6494,7 @@ class Setup:
         # later ones - connections, sites, versions - from going
         steps = [
             *([self._restore_moves] if self.opts.restore_moves else []),  # before their folders go
+            *([self._undo_marks] if self.marks else []),
             self._undo_objects,
             self._undo_connections,
             self._undo_files,
@@ -6066,6 +6613,44 @@ class Setup:
         ):
             self.sudo("omd", "setversion", self.default_before, what="restore default version")
             self.record("-", "version", self.default_before, "default restored")
+
+    def _undo_marks(self) -> None:
+        """Acknowledgements, downtimes and comments on hosts this run did not create (the
+        others go with their host). By host and service: one set by hand there goes too."""
+        created = {(site, ident) for site, kind, ident in self.created_objects if kind == "host"}
+        undone = [
+            (site, kind, body)
+            for site, kind, body in reversed(self.marks)
+            if site not in self.created_sites and (site, body["host_name"]) not in created
+        ]
+        for site, kind, body in undone:
+            service = (
+                body.get("service_description") or (body.get("service_descriptions") or [""])[0]
+            )
+            ident = "/".join(filter(None, (body["host_name"], service)))
+            if self.opts.dry_run or (runner := self.runners.get(site)) is None:
+                self.log.dry(f"site '{site}': remove the {kind} on {ident}")
+                continue
+            target = "service" if service else "host"
+            payload = (
+                {"acknowledge_type": target, "host_name": body["host_name"]}
+                | ({"service_description": service} if service else {})
+                if kind == "acknowledgement"
+                else {"delete_type": "params", "host_name": body["host_name"]}
+                | ({"service_descriptions": [service]} if service else {})
+            )
+            domain = "acknowledge" if kind == "acknowledgement" else kind
+            resp = runner.api.request(
+                "POST", f"/domain-types/{domain}/actions/delete/invoke", payload=payload
+            )
+            ok = resp.status_code in (HTTPStatus.OK, HTTPStatus.NO_CONTENT, HTTPStatus.NOT_FOUND)
+            self.record(
+                site,
+                kind,
+                ident,
+                "removed" if ok else "failed",
+                "" if ok else (f"HTTP {resp.status_code}: {answer_text(resp)}"),
+            )
 
     def _undo_objects(self) -> None:
         # rules refer to hosts and folders, aggregations to rules, users to
@@ -6639,6 +7224,13 @@ class SiteRunner:
 
     def apply_host_groups(self) -> None:
         self._apply_groups(HOST_GROUP, self.spec.host_groups)
+
+    def apply_service_groups(self) -> None:
+        self._apply_groups(SERVICE_GROUP, self.spec.service_groups)
+
+    def apply_time_periods(self) -> None:
+        for name, body in self.spec.time_periods.items():
+            self.ensure(TIME_PERIOD, name, {"name": name, **body}, body)
 
     def _apply_groups(self, otype: ObjectType, groups: dict[str, Any]) -> None:
         for name, raw in groups.items():
@@ -7763,6 +8355,169 @@ class SiteRunner:
             label = "unknown" if state is None else STATE_NAME.get(state, str(state))
             self.record("bi state", key, label)
 
+    # -- runtime state: acknowledgements, downtimes, comments ----------------
+
+    def marked(self) -> list[tuple[Host, Service | None, Marks]]:
+        """Every host and service with MARK_KEYS, the host first."""
+        return [
+            (host, svc, marks)
+            for host in self.spec.hosts
+            for svc, marks in [(None, host.marks), *((svc, svc.marks) for svc in host.services)]
+            if marks
+        ]
+
+    def apply_marks(self, marked: list[tuple[Host, Service | None, Marks]]) -> None:
+        """What an operator would do: acknowledge (once there is a problem to acknowledge),
+        a downtime from now on, comments. A refusal is a failed row, not the end of the run;
+        what a kept site has already is not set twice."""
+        self.step(f"setting acknowledgements, downtimes and comments ({len(marked)})")
+        if any(marks.acked for _, _, marks in marked):
+            self._wait_for_problems(marked)
+        states = {} if self.opts.dry_run else self.mark_states(marked) or {}
+        now = time.time()
+        for host, svc, marks in marked:
+            kind = "service" if svc else "host"
+            ident = f"{host.name}/{svc.name}" if svc else host.name
+            where = {"host_name": host.name, **({"service_description": svc.name} if svc else {})}
+            got = states.get((host.name, svc.name if svc else ""), {})
+            texts = {str(entry[-1]) for entry in got.get("comments_with_info") or []}
+            if marks.acked:
+                body = {"acknowledge_type": kind, **where, "comment": marks.acked, "notify": False}
+                self._mark(
+                    "acknowledgement",
+                    ident,
+                    f"acknowledge/collections/{kind}",
+                    body,
+                    already=bool(got.get("acknowledged")),
+                )
+            if marks.downtime:
+                minutes, comment = marks.downtime
+                body = {
+                    "downtime_type": kind,
+                    "host_name": host.name,
+                    **({"service_descriptions": [svc.name]} if svc else {}),
+                    "start_time": iso_utc(now),
+                    "end_time": iso_utc(now + 60 * minutes),
+                    "comment": comment,
+                }
+                self._mark(
+                    "downtime",
+                    ident,
+                    f"downtime/collections/{kind}",
+                    body,
+                    already=bool(got.get("scheduled_downtime_depth")),
+                )
+            for text in marks.comments:
+                body = {"comment_type": kind, **where, "comment": text, "persistent": False}
+                self._mark(
+                    "comment", ident, f"comment/collections/{kind}", body, already=text in texts
+                )
+
+    def _mark(
+        self, kind: str, ident: str, path: str, body: dict[str, Any], *, already: bool
+    ) -> None:
+        if already:
+            self.record(kind, ident, "skipped", "already correct")
+            return
+        resp = self.api.request("POST", f"/domain-types/{path}", payload=body)
+        if resp.status_code not in (HTTPStatus.OK, HTTPStatus.NO_CONTENT):
+            self.record(kind, ident, "failed", f"HTTP {resp.status_code}: {answer_text(resp)}")
+            return
+        if self.setup is not None:
+            self.setup.marks.append((self.spec.name, kind, body))
+        self.record(kind, ident, "set")
+
+    def _wait_for_problems(self, marked: list[tuple[Host, Service | None, Marks]]) -> None:
+        """Until every host and service to acknowledge has been checked: Checkmk refuses to
+        acknowledge what has no problem, and a pending one has none yet. One the core does
+        not have at all (an existing host with other agent data, say) only gets
+        VERIFY_MISSING_GRACE."""
+        if self.opts.dry_run:
+            return
+        wanted = [(host.name, svc.name if svc else "") for host, svc, m in marked if m.acked]
+        self.force_checks([key for key in wanted if key[1]])
+        self.demo.caption(self.spec, self.edition, "Waiting for the first check results")
+        start = time.time()
+        while True:
+            states = self.mark_states(marked) or {}
+            missing = [key for key in wanted if key not in states]
+            waiting = [key for key in wanted if not states.get(key, {}).get("has_been_checked")]
+            only_missing = waiting == missing and time.time() - start > VERIFY_MISSING_GRACE
+            if not waiting or only_missing or time.time() - start > self.spec.verify_timeout:
+                if missing:
+                    names = ", ".join("/".join(filter(None, key)) for key in missing)
+                    self.log.warning(f"not in the core, nothing to acknowledge: {names}")
+                return
+            shown = ", ".join("/".join(filter(None, key)) for key in waiting[:3])
+            self.step(f"waiting for {len(waiting)} check result(s) to acknowledge: {shown}")
+            time.sleep(VERIFY_POLL)
+
+    def mark_states(
+        self, marked: list[tuple[Host, Service | None, Marks]]
+    ) -> dict[tuple[str, str], dict[str, Any]] | None:
+        """(host, service or "") -> the core's state, acknowledgement, downtime depth and
+        comments of the marked hosts and their services; None when the site did not answer."""
+        names = sorted({host.name for host, _, _ in marked})
+        columns = ["state", "has_been_checked", "acknowledged", "scheduled_downtime_depth"]
+        rows = {
+            table: self._live_rows(
+                table,
+                {"op": "or", "expr": [{"op": "=", "left": left, "right": n} for n in names]},
+                [*keys, *columns, "comments", "comments_with_info"],
+            )
+            for table, left, keys in (
+                ("host", "name", ["name"]),
+                ("service", "host_name", ["host_name", "description"]),
+            )
+        }
+        hosts, services = rows["host"], rows["service"]
+        return (
+            None
+            if hosts is None or services is None
+            else {(row["name"], ""): row for row in hosts}
+            | {(row["host_name"], row["description"]): row for row in services}
+        )
+
+    def _live_rows(
+        self, table: str, query: dict[str, Any], columns: list[str]
+    ) -> list[dict[str, Any]] | None:
+        try:
+            resp = self.api.request(
+                "POST",
+                f"/domain-types/{table}/collections/all",
+                payload={"query": query, "columns": columns},
+                read=True,
+            )
+        except SiteError as exc:
+            self.log.debug(f"{table} query: {exc}")
+            return None
+        if resp.status_code != HTTPStatus.OK:
+            return None
+        return [entry.get("extensions", {}) for entry in resp.json().get("value", [])]
+
+    def verify_marks(self) -> list[str]:
+        if not (marked := self.marked()):
+            return []
+        states = self.mark_states(marked) or {}
+        failures: list[str] = []
+        for host, svc, marks in marked:
+            what = f"service {host.name}/{svc.name}" if svc else f"host {host.name}"
+            if (got := states.get((host.name, svc.name if svc else ""))) is None:
+                self._fail(what, "not in livestatus", failures)
+                continue
+            comments = len(got.get("comments") or [])  # an acknowledgement brings its own
+            if wrong := [
+                *(["not acknowledged"] * bool(marks.acked and not got.get("acknowledged"))),
+                *(
+                    ["not in a downtime"]
+                    * bool(marks.downtime and not got.get("scheduled_downtime_depth"))
+                ),
+                *([f"{comments} comment(s)"] * (comments < len(marks.comments))),
+            ]:
+                self._fail(what, ", ".join(wrong), failures)
+        self._tally("acknowledgements, downtimes and comments", len(marked), len(failures))
+        return failures
+
     def run_actions(self) -> None:
         for name in self.phase.actions:
             if self.opts.dry_run:
@@ -8373,6 +9128,8 @@ class SiteRunner:
             *self.verify_services(timeout),
             *self.verify_contact_groups(),
             *self.verify_host_groups(),
+            *self._verify_groups(SERVICE_GROUP, self.spec.service_groups),
+            *self._verify_groups(TIME_PERIOD, self.spec.time_periods),
             *self.verify_host_tag_groups(),
             *self.verify_roles(),
             *self.verify_users(),
@@ -8397,7 +9154,9 @@ class SiteRunner:
 
         if self.opts.verify_only:
             self.log.head(f"verifying site '{self.spec.name}'")
-            return self.verify(self.spec.verify_timeout)
+            return [*self.verify(self.spec.verify_timeout), *self.verify_marks()]
+        if self.opts.tour_only:
+            return []
 
         # once per site and run, before its first phase: a later one must not wipe the earlier
         folders = (
@@ -8415,11 +9174,17 @@ class SiteRunner:
                 return []
 
         failures: list[str] = []
-        if self.opts.verify and not self.opts.dry_run:
+        verify = self.opts.verify and not self.opts.dry_run
+        if verify:
             self.log.head(f"verifying site '{self.spec.name}'")
             self.step("reading everything back to compare (--verify)")
             with self.log.timed("verifying", f"{self.spec.name}: verifying"):
                 failures = self.verify(self.spec.verify_timeout)
+        # once the core knows the objects and, with --verify, has checked them
+        if marked := self.marked():
+            self.announce("acknowledgements, downtimes and comments", len(marked))
+            self.apply_marks(marked)
+            failures += self.verify_marks() if verify else []
 
         # after verification: BI state is only meaningful once the services
         # underneath it have actually been checked
@@ -8435,6 +9200,8 @@ class SiteRunner:
             ("creating contact groups", len(spec.contact_groups), self.apply_contact_groups),
             ("creating host groups", len(spec.host_groups), self.apply_host_groups),
             ("creating host tag groups", len(spec.host_tag_groups), self.apply_host_tag_groups),
+            ("creating service groups", len(spec.service_groups), self.apply_service_groups),
+            ("creating time periods", len(spec.time_periods), self.apply_time_periods),
             ("creating users", len(spec.users), self.apply_users),
             ("setting user profiles", len(spec.user_profile), self.apply_user_profiles),
             ("creating hosts", len(spec.real_hosts) + len(spec.clusters), self.apply_hosts),
@@ -9512,6 +10279,11 @@ sites:
 #     contact_groups: {cg_ops: Operations}
 #     host_groups: {hg_web: Web servers}      # members come from a host_groups rule
 #     host_tag_groups: {env: {title: Environment, tags: {prod: Production, test: Test}}}
+#     service_groups: {sg_web: Web services} # members come from a service_groups rule
+#     time_periods:                          # no active_time_ranges: never active
+#       never: Never
+#       office: {alias: Office, active_time_ranges: [{day: monday,
+#                time_ranges: [{start: "08:00", end: "17:00"}]}]}
 #     roles:
 #       viewer: {base: user, alias: Read-only, permissions: {bi.see_all: "yes"}}
 #     users:
@@ -9551,6 +10323,11 @@ sites:
 #           Version: 2.4.0
 #       h4: {shadow: true, services: [{name: Mirror, state: OK}]}   # pushed, not checked
 #       h5: {services: [{name: Old, state: WARN, cached: 300}]}
+#       h9:                                  # runtime state, once the core has checked it
+#         acked: true                        # or the acknowledgement's comment
+#         downtime: 60                       # minutes from now; or {duration, comment}
+#         comments: [look here]              # services take all three as well
+#         services: [{name: Backup, state: CRIT, acked: "known, ticket 123"}]
 #       h8: {disabled: true, agent_dump: linux-ps}    # left out
 #       c1: {nodes: [h1, h2]}                # a cluster; services via rule clustered_services
 #       h7: {relations: [{host: h1, direction: parent}]}   # h7 is h1's management board
@@ -9575,6 +10352,17 @@ sites:
 #   - name: break
 #     actions: [bi_state]                    # reported at the end of the phase
 #     sites: {v300: {hosts: {h1: {services: [{name: Load, state: CRIT}]}}}}
+#     tour:                                  # GUI steps once the phase stands (implies
+#       - {open: view.py?view_name=allhosts, as: red}   # --demo); with sites: top level
+#       - {caption: what the viewer should look at}
+#       - {scroll: table, to: bottom, speed: 0.5}       # to: top|bottom|<row>
+#       - {type: h1, into: search}
+#       - {hover: {row: h1, column: name}, hold: 2}     # also {text: ...}, {role, name}
+#       - {click: {row: h1, column: name}}              # or a CSS selector
+#       - {key: [Alt, k], hold: 3}
+#       - {wait: {text: Run service discovery}}         # at most --demo-wait
+#       - {shot: slide-in.png, of: .slide-in}           # beside the playbook
+#       - {pause: now try it yourself}
 """
 
 
@@ -10318,6 +11106,7 @@ DONE_ACTIONS = frozenset(
         "connected",
         "ok",
         "started",
+        "set",
     }
 )
 # nothing was done because it was already so - satisfied, but not by this run
@@ -12465,6 +13254,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="change nothing; replay the playbook's generators and check the site against it",
     )
     parser.add_argument(
+        "--tour-only",
+        action="store_true",
+        help="change nothing; replay the playbook's tours on the sites as they stand",
+    )
+    parser.add_argument(
         "--seed",
         metavar="VALUE",
         help="override the playbook's seed for Python snippets",
@@ -12613,11 +13407,17 @@ def planned_items(
     only = set(opts.only_site or [])
     for phase in phases:
         for spec in phase.specs:
-            if not only or spec.name in only:
-                forecast.site(
-                    spec.name if phase.name == "main" else f"{phase.name} / {spec.name}", spec
-                )
+            if (not only or spec.name in only) and not getattr(opts, "tour_only", False):
+                forecast.site(_stage(phase, spec.name), spec)
+        if SETTINGS.demo_browser:
+            for idx, (step, site) in enumerate(zip(phase.tour, tour_sites(phase), strict=True), 1):
+                forecast.box(_stage(phase, site), "tour", tour_ident(idx, step))
     return forecast.items
+
+
+def _stage(phase: Phase, site: str) -> str:
+    """The status tree's stage of a site in a phase."""
+    return site if phase.name == "main" else f"{phase.name} / {site}"
 
 
 class _Forecast:
@@ -12800,6 +13600,7 @@ def run_stages(
             headline = f"phase '{phase.name}'"
             setup.log.head(headline + (f" - {phase.description}" if phase.description else ""))
         _run_phase(phase, setup, rows, failures, done)
+        run_tour(phase, setup, rows)
         # implicit 'main' phase: the only wait is the one before shutdown
         stage = f"phase '{phase.name}'" if playbook.explicit else "setup"
         warn_problems(setup.log, rows, failures, warned)
@@ -12843,7 +13644,7 @@ def _build_stage(
         setup.start_mock_auth()
     if building:
         setup.describe()
-        if not opts.verify_only:
+        if not (opts.verify_only or opts.tour_only):
             setup.install_versions()
             setup.create_sites()
             setup.update_sites()
@@ -13089,6 +13890,15 @@ def _selected_phases(phases: list[Phase], opts: argparse.Namespace) -> list[Phas
     return phases
 
 
+def _imply_demo(opts: argparse.Namespace, phases: list[Phase]) -> None:
+    """A tour needs the --demo browser: one without --demo (or `demo:`) gets the default."""
+    toured = any(phase.tour for phase in phases)
+    if getattr(opts, "tour_only", False) and not toured:
+        raise PlaybookError("--tour-only: the playbook has no tour:")
+    if toured and getattr(opts, "demo", None) is None:
+        opts.demo = DEMO_MODES[0]
+
+
 def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
     """Load, filter and plan; raise on anything wrong. Nothing here needs sudo.
 
@@ -13105,10 +13915,11 @@ def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
     if "complain" not in getattr(opts, "from_cli", set()) and playbook.complain is not None:
         opts.complain = playbook.complain
     SETTINGS.complain = bool(getattr(opts, "complain", True))
+    phases = _selected_phases(playbook.phases, opts)
+    _imply_demo(opts, phases)
     apply_demo(opts)
     if SETTINGS.demo_browser and importlib.util.find_spec("playwright") is None:
         raise PlaybookError(PLAYWRIGHT_HINT)
-    phases = _selected_phases(playbook.phases, opts)
     skipped: list[Row] = []
     phases = _trimmed_phases(phases, opts, skipped)
     # one spec per site name (the first phase's) decides version and creation
@@ -13240,6 +14051,8 @@ def _ready(opts: argparse.Namespace, log: Log, prepared: Prepared | None) -> Pre
             for phase in prepared.phases:
                 sites = ", ".join(spec.name for spec in phase.specs)
                 print(f"{phase.name}\t{sites}\t{phase.description}")
+                for idx, step in enumerate(phase.tour, 1):
+                    print(f"\ttour {tour_ident(idx, step)}")
             return EXIT_OK
         if prepared.plan is None:  # --rm went first; the plan waits for what is left
             _plan(prepared, log)

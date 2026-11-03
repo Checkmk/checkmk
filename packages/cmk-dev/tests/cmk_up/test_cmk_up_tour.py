@@ -488,3 +488,35 @@ def test_acknowledging_waits_only_briefly_for_what_the_core_lacks(
     runner._wait_for_problems([(host, None, host.marks), (host, host.services[0], acked)])
     assert len(polls) == 2  # noqa: PLR2004 - the host's first poll was pending
     assert warned == ["not in the core, nothing to acknowledge: db-down-1/Backup"]
+
+
+@pytest.mark.parametrize(("answer", "passed"), [(0, True), (403, False)])
+def test_the_login_decides_a_new_sites_trial_mode_selection(
+    monkeypatch: pytest.MonkeyPatch, answer: int, *, passed: bool
+) -> None:
+    """3.0 dailies send an admin there before any page; every later page would redirect."""
+    monkeypatch.setattr(cmk_up.SETTINGS, "demo_speed", 10_000.0)
+    page = FakePage()
+    asked: list[str] = []
+
+    def evaluate(js: str, _arg: object = None) -> int:
+        asked.append(js)
+        return answer if js == cmk_up._TRIAL_JS else 0
+
+    def gate() -> None:
+        page.url = "trial_mode_selection.py?_origtarget=index.py"
+
+    monkeypatch.setattr(page, "evaluate", evaluate)
+    monkeypatch.setattr(
+        FakeLocator, "click", lambda self: gate() if "_login" in self.desc else None
+    )
+    tab = cmk_up.DemoTab(
+        cast("Any", page), "http://localhost/v300/check_mk/", cmk_up.Log(verbose=False)
+    )
+    if passed:
+        tab.login("cmkadmin", "cmk")
+        assert page.calls[-1] == "goto index.py"  # off the gate at once
+    else:
+        with pytest.raises(cmk_up.DemoError, match=r"did not take the decision \(403\)"):
+            tab.login("cmkadmin", "cmk")
+    assert asked.count(cmk_up._TRIAL_JS) == 1

@@ -1031,6 +1031,12 @@ COMPLAINTS: Final[dict[str, tuple[str, str]]] = {
         "(bi_pack_p_id, rule_p_nodes_1_sel), which follow the code's structure. Stable "
         "automation ids would keep scripted GUI runs alive across refactorings.",
     ),
+    "trial_gate": (
+        "ui",
+        "A new site sends every admin to the trial mode selection before any other page, "
+        "and nothing decides it ahead (no REST endpoint, no site setting). A documented way "
+        "to decide it at site creation would let scripted GUI runs and tests start at once.",
+    ),
     "enroll_shipped": (
         "api",
         "Rules carry no 'shipped with Checkmk' flag, so an export recognises "
@@ -1811,6 +1817,19 @@ _TOAST_JS = """text => {
   setTimeout(() => { t.style.opacity = '0' }, 3500);
   setTimeout(() => t.remove(), 4200);
 }"""
+# the trial mode selection (3.0 dailies), decided as its page does when offline: the trial
+# goes on unverified, and the page asks again after 7 days
+_TRIAL_JS = """async () => {
+  const token = document.head.querySelector('meta[name="cmk-csrf-token"]').content;
+  const request = {selection: 'unverified_trial', unverified_reason: 'offline', _csrf_token: token};
+  const answer = await fetch('ajax_save_trial_mode_selection.py', {
+    method: 'POST',
+    headers: {'Content-type': 'application/x-www-form-urlencoded'},
+    body: 'request=' + encodeURIComponent(JSON.stringify(request)),
+  });
+  return answer.ok ? (await answer.json()).result_code : answer.status;
+}"""
+TRIAL_GATE: Final = "trial_mode_selection.py"
 _HIGHLIGHT_JS = "e => { e.style.outline = '3px solid #ffc800'; e.style.outlineOffset = '2px' }"
 DEMO_BROWSER_ARGS = ["--start-maximized"]
 DEMO_TIMEOUT = 5  # seconds the GUI may take to show what a step looks for; then REST does it
@@ -1838,6 +1857,9 @@ class DemoTab:
     def goto(self, path: str, narration: str) -> None:
         self.log.demo(f"▸ {narration}", "gui")
         self.page.goto(self.base + path)
+        if TRIAL_GATE in self.page.url:  # it asks again after a while
+            self.pass_trial_gate()
+            self.page.goto(self.base + path)
         if self.caption_text:
             self.caption(self.caption_text)
         self.log.browser.hold()  # puts the pause button on the new page
@@ -1898,6 +1920,21 @@ class DemoTab:
         if "login.py" in self.page.url:
             raise DemoError(f"the GUI refused {user}'s login (an automation user?)")
         self.user = user
+        if TRIAL_GATE in self.page.url:
+            self.pass_trial_gate()
+            self.page.goto(self.base + "index.py")  # the gate stays on screen otherwise
+
+    def pass_trial_gate(self) -> None:
+        """A new site shows its admins the trial mode selection before any other page:
+        decided once per site, as the page does when offline."""
+        self.log.complain("trial_gate")
+        self.log.demo("▸ the trial mode selection: go on with the trial, unverified", "gui")
+        if (code := self.page.evaluate(_TRIAL_JS)) != 0:
+            raise DemoError(f"the trial mode selection did not take the decision ({code})")
+        self.log.info(
+            "--demo: decided the site's trial mode selection (unverified trial, as when "
+            "offline); its page asks again in 7 days"
+        )
 
     def login_as(self, user: str, password: str) -> None:
         """Log in as `user`, unless that is who is logged in already."""

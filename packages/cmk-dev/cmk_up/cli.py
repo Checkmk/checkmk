@@ -118,6 +118,7 @@ PRESETS: Final = ("development", "vanilla")
 # --deploy / `deploy:`: once a site stands, cmk-dev-deploy runs once (yes), the site window's
 # watcher starts (watch), or nothing happens (no, off)
 DEPLOY_CHOICES: Final = ("yes", "watch", "no", "off")
+DEPLOY_FLASH: Final = 2.0  # seconds a finished deploy lights up its row and blinks its tab
 TRANSPORTS = ("inline", "dump", "custom_check")
 ACTIONS = ("bi_state",)
 # when cmk-dev-site's OIDC mock (cmk-dev-site-mock-auth) runs along: a cloud site logs in
@@ -2728,6 +2729,11 @@ class Watcher:
 
     def alive(self) -> bool:
         return self._thread.is_alive()
+
+    @property
+    def stopped(self) -> bool:
+        """stop() was called: whatever it ended with, nobody's deploy went through."""
+        return self._stopped
 
     def stop(self) -> None:
         with self._lock:
@@ -12038,6 +12044,8 @@ class CmkUpApp(App[None]):
     .site-buttons Checkbox { height: 1; border: none; padding: 0; margin: 0 1; }
     .site-buttons .deploy { width: 15; }  /* a label change does not resize a button */
     .site-buttons .deploy-state { width: 1fr; height: 1; content-align: left middle; }
+    .site-buttons .deploy-state.-flash { background: $success 60%; }
+    Tab.-flash { background: $success; color: $text; }
     .site-buttons .row-gap { width: 1fr; height: 1; }
     .site-buttons .deploy-hint {
         width: 1fr; height: 1; content-align: left middle; color: $text-muted;
@@ -12418,6 +12426,18 @@ class CmkUpApp(App[None]):
         for window in deploying:
             self._cu_show_deploy_state(window)
         self._cu_refresh_activity()
+
+    def _cu_flash_deploy(self, site: str) -> None:
+        """A deploy is through: the deploy row lights up, the tab blinks, the bell rings."""
+        with suppress(NoMatches):
+            row = self.query_one(f"#deploy-state-{site}", Label)
+            row.add_class("-flash")
+            self.set_timer(DEPLOY_FLASH, lambda: row.remove_class("-flash"))
+        with suppress(Exception):
+            tab = self.query_one("#tabs", TabbedContent).get_tab(f"site-{site}")
+            self.set_interval(DEPLOY_FLASH / 6, lambda: tab.toggle_class("-flash"), repeat=6)
+        if self.opts.alert:
+            self.bell()
 
     def _cu_show_deploy_state(self, window: _SiteWindow) -> None:
         state = window.deploy_state
@@ -12935,8 +12955,17 @@ class CmkUpApp(App[None]):
             and (phase := deploy_phase(line))
             and (phase != "stopped" or live_end)
         ):
-            window.deploy_state = "" if phase == "stopped" else phase
+            was, window.deploy_state = window.deploy_state, "" if phase == "stopped" else phase
             self._cu_show_deploy_state(window)
+            # on its own and with 0: not stopped by a press, a redeploy or the site going down
+            ended_well = (
+                phase == "stopped"
+                and current is not None
+                and not current.failed
+                and not current.stopped
+            )
+            if was.startswith("deploying") and (phase == "watching" or ended_well):
+                self._cu_flash_deploy(site)
         if source == "deploy" and line.startswith(WATCHER_ENDED) and live_end:
             if window is not None:
                 window.watcher = None

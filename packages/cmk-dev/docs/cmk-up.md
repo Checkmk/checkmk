@@ -1136,6 +1136,9 @@ sweeping over it, while it actually deploys (the first, one-off deploy, and ever
 `Deploy cycle #n` of the watch), **watching** in dark cyan while it waits for
 changes, a grey **not deploying** otherwise; the Status box's top line adds
 `<site>: deploying…`. Of its output only those two markers are read.
+When a deploy is through (deploying turns into watching, or the deploy ends
+with 0) the row lights up green, the site's tab blinks for two seconds and the
+terminal bell rings (not with `--no-alert`).
 
 `--deploy=watch` presses **deploy** for you once a site's first phase is
 through; `--deploy=yes` runs a single full deploy as part of the run instead,

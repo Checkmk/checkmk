@@ -169,6 +169,103 @@ def test_the_deploy_row_and_the_activity_say_when_it_deploys(
     assert seen[-1][0] == cmk_up.NOT_DEPLOYING
 
 
+def test_a_finished_deploy_flashes_and_rings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """deploying -> watching, or an end with rc 0: the row lights up, the tab blinks, a bell;
+    a failed end does not."""
+
+    class FakeTail:
+        def __init__(self, *_args: object) -> None:
+            pass
+
+        def alive(self) -> bool:
+            return True
+
+        def stop(self) -> None:
+            pass
+
+    monkeypatch.setattr(cmk_up, "Tail", FakeTail)
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    monkeypatch.setattr(cmk_up, "deploy_checkout", lambda _version, _where=None: (Path("/co"), ""))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml")])
+    opts.playbook = Path(opts.playbook)
+    opts.alert = True
+    monkeypatch.setattr(cmk_up, "alert", lambda *_a, **_k: None)
+
+    async def scenario() -> list[tuple[bool, int]]:
+        app = cmk_up.CmkUpApp(opts)
+        bells: list[None] = []
+        monkeypatch.setattr(app, "bell", lambda: bells.append(None))
+        seen = []
+        async with app.run_test(size=(180, 50)) as pilot:
+            await pilot.pause()
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            await pilot.pause()
+            row = app.query_one("#deploy-state-v300", Label)
+            bells.clear()  # whatever rang before the deploy
+            for line in (
+                "[10:12:03] Deploy cycle #2",
+                "Watching for changes... (Ctrl-C to stop)",
+            ):
+                app._cu_tail_line("v300", "deploy", line)  # noqa: SLF001
+                seen.append((row.has_class("-flash"), len(bells)))
+            await pilot.pause(cmk_up.DEPLOY_FLASH + 0.3)
+            seen.append((row.has_class("-flash"), len(bells)))
+        return seen
+
+    assert asyncio.run(scenario()) == [(False, 0), (True, 1), (False, 1)]
+
+
+@pytest.mark.parametrize(
+    ("watcher", "flashes"),
+    [
+        ({"failed": False, "stopped": False}, True),  # a one-shot deploy, through with 0
+        ({"failed": True, "stopped": False}, False),
+        ({"failed": False, "stopped": True}, False),  # stop deploy / redeploy pressed
+        (None, False),  # the site went down: the watcher was dropped first
+    ],
+)
+def test_only_a_deploy_that_went_through_flashes_at_its_end(
+    monkeypatch: pytest.MonkeyPatch,
+    watcher: dict[str, bool] | None,
+    flashes: bool,  # noqa: FBT001 - pytest passes parameters positionally
+) -> None:
+    """The end of cmk-dev-deploy flashes only when it ended on its own and with 0."""
+
+    class FakeTail:
+        def __init__(self, *_args: object) -> None:
+            pass
+
+        def alive(self) -> bool:
+            return True
+
+        def stop(self) -> None:
+            pass
+
+    monkeypatch.setattr(cmk_up, "Tail", FakeTail)
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    monkeypatch.setattr(cmk_up, "deploy_checkout", lambda _version, _where=None: (Path("/co"), ""))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert"])
+    opts.playbook = Path(opts.playbook)
+
+    async def scenario() -> bool:
+        app = cmk_up.CmkUpApp(opts)
+        async with app.run_test(size=(180, 50)) as pilot:
+            await pilot.pause()
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            await pilot.pause()
+            window = app._cu_sites["v300"]  # noqa: SLF001
+            app._cu_tail_line("v300", "deploy", "$ ~/co/.venv/bin/python3 x.py --site v300 -v")  # noqa: SLF001
+            window.watcher = (
+                None
+                if watcher is None
+                else cast("cmk_up.Watcher", SimpleNamespace(ended=True, **watcher))
+            )
+            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=0)")  # noqa: SLF001
+            return app.query_one("#deploy-state-v300", Label).has_class("-flash")
+
+    assert asyncio.run(scenario()) is flashes
+
+
 def test_site_window_tooltips_and_palette(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every control of a site window has a tooltip; Ctrl-P finds a site command."""
 
@@ -1194,7 +1291,7 @@ def test_a_stale_end_line_leaves_the_next_watcher_alone(monkeypatch: pytest.Monk
         app = _app(monkeypatch)
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause()
-            successor = SimpleNamespace(ended=False, failed=False)
+            successor = SimpleNamespace(ended=False, failed=False, stopped=False)
             window = cmk_up._SiteWindow("v300", "3.0.0p1.pro", [], None, watcher=successor)  # type: ignore[arg-type]  # noqa: SLF001
             app._cu_sites["v300"] = window  # noqa: SLF001
             app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=0)")  # noqa: SLF001

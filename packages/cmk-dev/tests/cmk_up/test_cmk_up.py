@@ -2936,3 +2936,82 @@ def test_an_added_playbook_obeys_the_session_s_command_line(
     )
     assert ran == ["a: v300,v399", "b: v300", "b: v300"]
     assert ("site", "v399", "skipped") in [(r.kind, r.ident, r.action) for r in rows]
+
+
+def test_a_changed_playbook_is_shown_at_a_pause_and_applied(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An edit to a loaded file: its diff in a dialog at the pause; apply re-runs the
+    playbook (overwrite by default), and the new text counts as seen."""
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    path = _playbook(tmp_path / "a.yaml", "sites: {v300: {}}\n")
+    monkeypatch.setattr(cmk_up, "PLAYBOOK_FILES", {path})
+    opts = cmk_up.parse_args([str(path), "--no-alert"])
+    opts.playbook = path
+
+    async def scenario() -> tuple[bool, bool, list[cmk_up.ApplyRequest], dict[Path, str]]:
+        app = cmk_up.CmkUpApp(opts)
+        sent: list[cmk_up.ApplyRequest] = []
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            monkeypatch.setattr(app.ui, "request", sent.append)
+            app._cu_paused, app._cu_finished = False, False  # noqa: SLF001
+            path.write_text("sites: {v300: {hosts: {h1: {}}}}\n")
+            app._cu_watch_playbook()  # noqa: SLF001
+            await pilot.pause()
+            early = isinstance(app.screen, cmk_up.ChangesScreen)
+            app.begin_pause("everything is up", final=True)
+            await pilot.pause()
+            shown = isinstance(app.screen, cmk_up.ChangesScreen)
+            await pilot.click("#changes-apply")
+            await pilot.pause()
+            return early, shown, sent, app._cu_watched  # noqa: SLF001
+
+    early, shown, sent, watched = asyncio.run(scenario())
+    assert (early, shown) == (False, True)
+    assert sent == [cmk_up.ApplyRequest((path,), "overwrite", verify=False, own=True)]
+    assert watched == {path: "sites: {v300: {hosts: {h1: {}}}}\n"}
+
+
+def test_a_change_waits_for_the_final_pause_and_goes_when_undone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Between phases nothing is offered (later phases would undo it); an edit undone before
+    the final pause is no change; a file the re-applied version reads anew is watched."""
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    path = _playbook(tmp_path / "a.yaml", "sites: {v300: {}}\n")
+    monkeypatch.setattr(cmk_up, "PLAYBOOK_FILES", {path})
+    opts = cmk_up.parse_args([str(path), "--no-alert"])
+    opts.playbook = path
+
+    async def scenario() -> tuple[bool, dict[Path, str], bool, set[Path]]:
+        app = cmk_up.CmkUpApp(opts)
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            monkeypatch.setattr(app.ui, "request", lambda _r: None)
+            app._cu_finished = False  # noqa: SLF001
+            path.write_text("sites: {v301: {}}\n")
+            app._cu_watch_playbook()  # noqa: SLF001
+            app.begin_pause("phase 'a' done", final=False)
+            await pilot.pause()
+            between = isinstance(app.screen, cmk_up.ChangesScreen)
+            path.write_text("sites: {v300: {}}\n")
+            app._cu_watch_playbook()  # noqa: SLF001
+            undone = dict(app._cu_changed)  # noqa: SLF001
+            app.end_pause()
+            path.write_text("include: [b.yaml]\nsites: {v300: {}}\n")
+            app._cu_watch_playbook()  # noqa: SLF001
+            app.begin_pause("everything is up", final=True)
+            await pilot.pause()
+            final = isinstance(app.screen, cmk_up.ChangesScreen)
+            await pilot.click("#changes-apply")
+            await pilot.pause()
+            included = _playbook(tmp_path / "b.yaml", "defaults: {seed: 1}\n")
+            cmk_up.PLAYBOOK_FILES.add(included)  # what the apply's load read
+            app.begin_pause("everything is up", final=True)
+            await pilot.pause()
+            return between, undone, final, set(app._cu_watched)  # noqa: SLF001
+
+    between, undone, final, watched = asyncio.run(scenario())
+    assert (between, undone, final) == (False, {}, True)
+    assert watched == {path, tmp_path / "b.yaml"}

@@ -8,6 +8,7 @@ import argparse
 import ast
 import builtins
 import codecs
+import difflib
 import functools
 import grp
 import importlib.metadata
@@ -122,6 +123,7 @@ PRESETS: Final = ("development", "vanilla")
 # --deploy / `deploy:`: once a site stands, cmk-dev-deploy runs once (yes), the site window's
 # watcher starts (watch), or nothing happens (no, off)
 DEPLOY_CHOICES: Final = ("yes", "watch", "no", "off")
+PLAYBOOK_POLL: Final = 2.0  # seconds between looks at the session's playbook files
 DEPLOY_FLASH: Final = 2.0  # seconds a finished deploy lights up its row and blinks its tab
 TRANSPORTS = ("inline", "dump", "custom_check")
 ACTIONS = ("bi_state",)
@@ -4465,6 +4467,7 @@ def _import_file(alias: str, given: str, base: Path, reserved: set[str]) -> Modu
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module  # dataclasses in the file look themselves up here
     IMPORTED_FILES.add(str(path))
+    PLAYBOOK_FILES.add(path)
     try:
         spec.loader.exec_module(module)
     except Exception as exc:
@@ -5265,7 +5268,13 @@ def _short(value: object) -> str:
     return text if len(text) <= SHORT_VALUE else text[: SHORT_VALUE - 3] + "..."
 
 
+# every playbook, include and import file read so far: what the running session watches
+PLAYBOOK_FILES: set[Path] = set()
+
+
 def _read_playbook(path: Path) -> dict[str, Any]:
+    if path != STDIN:
+        PLAYBOOK_FILES.add(path.resolve())
     try:
         raw = yaml.safe_load(
             SETTINGS.stdin_playbook
@@ -11542,6 +11551,7 @@ HELP: Final = {
     "add_playbook": "Apply one more playbook to this session (only while paused): pick the "
     "file, choose `on_conflict` and verify; what it creates is reverted with the rest.",
     "add_cancel": "Close the dialog without adding a playbook.",
+    "changes_later": "Close the dialog; the change is not applied (edit again to be asked again).",
     "edit_playbook": "Open the playbook in your editor, detached from this terminal: "
     "`editor` in ~/.config/cmk-up.toml, else $VISUAL, else $EDITOR, else xdg-open; "
     "terminal editors are refused.",
@@ -11877,6 +11887,60 @@ class _YamlTree(DirectoryTree):
             for p in paths
             if not p.name.startswith(".") and (p.is_dir() or p.suffix in (".yaml", ".yml"))
         ]
+
+
+class ChangesScreen(ModalScreen["str | None"]):
+    """The playbook changed on disk: the diff, on_conflict, apply or not now."""
+
+    DEFAULT_CSS = """
+    ChangesScreen { align: center middle; }
+    #changes-dialog { width: 110; max-width: 100%; height: 80%; border: thick $warning;
+                      background: $surface; padding: 1 2; }
+    #changes-diff { height: 1fr; }
+    #changes-options { height: auto; margin-top: 1; }
+    #changes-buttons { height: auto; align-horizontal: center; }
+    #changes-buttons Button { margin: 0 1; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "later", "Not now", show=False, tooltip=HELP["changes_later"]),
+        Binding("ctrl+q", "app.quit_undo", "Quit + revert", show=False, tooltip=HELP["quit_undo"]),
+        Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False, tooltip=HELP["quit_keep"]),
+    ]
+
+    def __init__(self, diff: Text) -> None:
+        """`diff`: playbook_diff of what the session applied and what the files say now."""
+        super().__init__()
+        self.diff = diff
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="changes-dialog"):
+            yield Label(Text("the playbook changed", style="bold"))
+            log = RichLog(id="changes-diff", markup=False, wrap=False)
+            log.write(self.diff)
+            yield log
+            yield Label(
+                Text(
+                    "apply re-runs the playbook on the sites as they stand; what the new "
+                    "version no longer declares stays until the revert",
+                    style="dim",
+                )
+            )
+            with Horizontal(id="changes-options"):
+                with RadioSet(id="changes-conflict"):
+                    for mode in CONFLICT_MODES:
+                        yield RadioButton(f"on_conflict: {mode}", value=mode == "overwrite")
+            with Horizontal(id="changes-buttons"):
+                yield Button("apply", variant="warning", id="changes-apply")
+                yield Button("not now", id="changes-no")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        index = self.query_one("#changes-conflict", RadioSet).pressed_index
+        apply = event.button.id == "changes-apply"
+        self.dismiss(CONFLICT_MODES[max(index, 0)] if apply else None)
+
+    def action_later(self) -> None:
+        self.dismiss(None)
 
 
 class AddScreen(ModalScreen["ApplyRequest | None"]):
@@ -12373,6 +12437,11 @@ class CmkUpApp(App[None]):
         self._cu_leaving = False  # a quit key was pressed; do not wait again
         self._cu_finished = False
         self._cu_findings = 0  # complaints so far, on the findings tab
+        # the playbook's files as the session applied them, and newer texts not applied yet
+        self._cu_watched = file_texts(sorted(PLAYBOOK_FILES))
+        self._cu_changed: dict[Path, str] = {}
+        # PLAYBOOK_FILES when the run's playbook went to be re-applied: what it reads anew
+        self._cu_known: frozenset[Path] | None = None
         self._cu_spin = 0
         self._cu_ticks = 0  # every spinner tick, for the deploy scanner's sweep
         self._cu_started = time.time()
@@ -12463,6 +12532,8 @@ class CmkUpApp(App[None]):
         self._cu_refresh_activity()
         self.set_interval(0.1, self._cu_pump)
         self.set_interval(0.125, self._cu_spin_tick)
+        if self._cu_watched:
+            self.set_interval(PLAYBOOK_POLL, self._cu_watch_playbook)
         if SETTINGS.demo:
             self.query_one("#tabs", TabbedContent).active = "demo"
             self.set_interval(0.03, self._cu_type_tick)
@@ -12932,6 +13003,56 @@ class CmkUpApp(App[None]):
         self._cu_alert(prompt)
         self._cu_pause_prompt = prompt
         self._cu_offer_pause()
+        self._cu_watch_new()
+        self._cu_offer_changes()
+
+    def _cu_watch_playbook(self) -> None:
+        """A watched file changed: said once per change, offered at the final pause; an
+        edit undone meanwhile is no change any more."""
+        now = file_texts(self._cu_watched)
+        changed = {p: text for p, text in now.items() if text != self._cu_watched[p]}
+        if changed == self._cu_changed:
+            return
+        self._cu_changed = changed
+        if changed:
+            names = ", ".join(path.name for path in changed)
+            self.notify(f"{names} changed - shown at the final pause", timeout=6)
+            self._cu_offer_changes()
+
+    def _cu_watch_new(self) -> None:
+        """Files only the re-applied version read (a new include: or imports:) are watched
+        from now on; one an added playbook read is not."""
+        if self._cu_known is not None:
+            new = sorted(PLAYBOOK_FILES - self._cu_known - set(self._cu_watched))
+            self._cu_watched.update(file_texts(new))
+            self._cu_known = None
+
+    def _cu_offer_changes(self) -> None:
+        """Only at the final pause: between phases the run would go on with the old
+        version's later phases and put back what the new one changed."""
+        if (
+            self._cu_changed
+            and self._cu_paused
+            and self._cu_final_pause
+            and not self._cu_finished
+            and not isinstance(self.screen, ChangesScreen)
+        ):
+            old = {p: self._cu_watched[p] for p in self._cu_changed}
+            self.push_screen(
+                ChangesScreen(playbook_diff(old, self._cu_changed)),
+                callback=self._cu_changes_answered,
+            )
+
+    def _cu_changes_answered(self, on_conflict: str | None) -> None:
+        """apply re-runs the run's playbooks; either way this version counts as seen."""
+        self._cu_watched.update(self._cu_changed)
+        self._cu_changed = {}
+        target = self.opts.playbook
+        if on_conflict is None or target in (None, STDIN) or not self._cu_paused:
+            return
+        paths = (target, *getattr(self.opts, "more_playbooks", []))
+        self._cu_known = frozenset(PLAYBOOK_FILES)
+        self.ui.request(ApplyRequest(paths, on_conflict, verify=bool(self.opts.verify), own=True))
 
     def _cu_offer_pause(self, _closed: None = None) -> None:
         """The pause dialog, once no warning is in front of it any more."""
@@ -13433,7 +13554,9 @@ class CmkUpApp(App[None]):
         except (CmkUpError, OSError) as exc:
             self.notify(str(exc), severity="warning", timeout=8)
             return
-        self.notify(f"{command[0]}: {self.opts.playbook.name} - changes count on the next run")
+        self.notify(
+            f"{command[0]}: {self.opts.playbook.name} - a change is offered at the next pause"
+        )
 
     def action_add_playbook(self) -> None:
         """The Status box's add: a playbook into the session, at a pause only."""
@@ -14080,6 +14203,40 @@ def run_stages(
             pause(stage, then, setup.opts, setup.log, final=True)
         elif playbook.explicit:
             pause(stage, "continue", setup.opts, setup.log)
+
+
+def file_texts(paths: Iterable[Path]) -> dict[Path, str]:
+    """What the files say now; a file that is gone or unreadable says nothing."""
+    texts = {}
+    for path in paths:
+        with suppress(OSError, UnicodeDecodeError):
+            texts[path] = path.read_text(encoding="utf-8")
+    return texts
+
+
+def playbook_diff(old: dict[Path, str], new: dict[Path, str]) -> Text:
+    r"""What changed in the watched files, as a coloured unified diff.
+
+    >>> print(playbook_diff({Path("a.yaml"): "x: 1\n"}, {Path("a.yaml"): "x: 2\n"}).plain)
+    --- a.yaml
+    +++ a.yaml
+    @@ -1 +1 @@
+    -x: 1
+    +x: 2
+    """
+    style = {"+": "green", "-": "red", "@": "cyan"}
+    lines = [
+        line.rstrip("\n")
+        for path in sorted(set(old) | set(new))
+        if old.get(path) != new.get(path)
+        for line in difflib.unified_diff(
+            old.get(path, "").splitlines(keepends=True),
+            new.get(path, "").splitlines(keepends=True),
+            str(path),
+            str(path),
+        )
+    ]
+    return Text("\n").join(Text(line, style=style.get(line[:1], "")) for line in lines)
 
 
 @dataclass(frozen=True)

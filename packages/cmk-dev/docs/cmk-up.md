@@ -1116,6 +1116,18 @@ then the pause goes on. The session's command line applies to it as well
 `--phase`, whose names are the run's own playbook's). What it creates is
 reverted with the rest; a failure is a dialog, and the session stays as it is.
 
+**A changed playbook.** The session watches every file its playbook read (the
+playbook, its `include:`s and `imports:`). When one changes, a notice says so,
+and at the final pause a dialog shows the diff: **apply** re-runs the playbook
+on the sites as they stand, with the session's command line (`--phase`,
+`--only-site`, `--skip`, `--no-privileged`, ...) and `on_conflict: overwrite`
+preselected, so changed rules and hosts converge; **not now** leaves it. Not
+between phases: the run would go on with the old version's later phases and put
+back what the new one changed. An edit undone before the pause is no change.
+What the new version no longer declares stays until the revert; a file it reads
+anew (an added `include:`) is watched from then on. A playbook from stdin is not
+watched, nor one added with **+ add**.
+
 **Site windows.** Once a site answers, its tab appears; when the site's setup
 is complete, the tab comes to the front. Every other site installed on the
 machine gets a tab as well once the sites are built, to watch its logs and use

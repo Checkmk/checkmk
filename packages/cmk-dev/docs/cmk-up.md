@@ -425,7 +425,7 @@ pointer moves, types and clicks in it.
 
 | Mode | In the GUI |
 |---|---|
-| `hybrid` (a bare `--demo`) | contact groups, host groups, users, hosts and BI packs are typed in; service discovery ("Accept all") and activation are clicked |
+| `hybrid` (a bare `--demo`) | contact groups, host groups, service groups, time periods (name and alias; REST sets the ranges), users, hosts and BI packs are typed in; service discovery ("Accept all") and activation are clicked |
 | `showcase` | nothing: REST does it all, then the browser opens the page of each new object and points at it |
 | `full` | hybrid, plus the playbook's `rules:` and BI rules and aggregations: the GUI starts each with its ID and title (a rule its description, a BI rule its parameters and first node, an aggregation its first group and the rule it calls), then REST sets the rest (there is no generic way to fill these forms) |
 

@@ -1969,6 +1969,14 @@ def _gui_group(tab: DemoTab, mode: str, title: str, ident: str, body: Mapping[st
     tab.click(SAVE)
 
 
+def _gui_time_period(tab: DemoTab, ident: str, body: Mapping[str, Any]) -> None:
+    """Name and alias; REST then sets the ranges."""
+    tab.goto(wato("edit_timeperiod"), f"Setup ▸ Time periods ▸ Add time period '{ident}'")
+    tab.type("input[name='timeperiod_p_name']", ident)
+    tab.type("input[name='timeperiod_p_alias']", str(body.get("alias", ident)))
+    tab.click(SAVE)
+
+
 def _gui_user(tab: DemoTab, ident: str, body: Mapping[str, Any]) -> None:
     tab.goto(wato("edit_user"), f"Setup ▸ Users ▸ Add user '{ident}'")
     tab.type("input[name='user_id']", ident)
@@ -2087,6 +2095,8 @@ def _gui_bi_aggregation(tab: DemoTab, ident: str, body: Mapping[str, Any]) -> No
 GUI_RECIPES: Final[dict[str, Callable[[DemoTab, str, Mapping[str, Any]], None]]] = {
     "contact group": lambda t, i, b: _gui_group(t, "contact_group", "Contact groups", i, b),
     "host group": lambda t, i, b: _gui_group(t, "host_group", "Host groups", i, b),
+    "service group": lambda t, i, b: _gui_group(t, "service_group", "Service groups", i, b),
+    "time period": _gui_time_period,
     "user": _gui_user,
     "host": _gui_host,
     "discovery": _gui_discovery,
@@ -2103,6 +2113,8 @@ GUI_PAGES: Final = {
     "role": "wato.py?mode=roles",
     "contact group": "wato.py?mode=contact_groups",
     "host group": "wato.py?mode=host_groups",
+    "service group": "wato.py?mode=service_groups",
+    "time period": "wato.py?mode=timeperiods",
     "user": "wato.py?mode=users",
     "folder": "wato.py?mode=folder&folder={parent}",
     "host": "wato.py?mode=edit_host&host={ident}",

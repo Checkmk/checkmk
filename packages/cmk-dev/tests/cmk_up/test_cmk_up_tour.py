@@ -545,3 +545,26 @@ def test_demo_shows_kept_bulk_hosts_by_name(tmp_path: Path) -> None:
     runner._bulk_existing([cmk_up.Host(name, "/cmk-up", "inline") for name in ("a", "b")], {})
     assert shown == [("a", {}), ("b", {})]
     assert runner.rows[-1].note == "bulk"
+
+
+def test_service_groups_and_time_periods_are_typed_in_with_demo() -> None:
+    """hybrid types them like host groups; REST adds a time period's ranges afterwards."""
+    done: list[str] = []
+    tab = SimpleNamespace(
+        goto=lambda path, _narration: done.append(f"goto {path}"),
+        type=lambda selector, text: done.append(f"type {selector} {text}"),
+        click=lambda selector: done.append(f"click {selector}"),
+    )
+    cmk_up.GUI_RECIPES["time period"](cast("Any", tab), "never", {"alias": "Never"})
+    cmk_up.GUI_RECIPES["service group"](cast("Any", tab), "sg_web", {"alias": "Web"})
+    assert done == [
+        "goto wato.py?mode=edit_timeperiod",
+        "type input[name='timeperiod_p_name'] never",
+        "type input[name='timeperiod_p_alias'] Never",
+        f"click {cmk_up.SAVE}",
+        "goto wato.py?mode=edit_service_group",
+        "type input[name='name'] sg_web",
+        "type input[name='alias'] Web",
+        f"click {cmk_up.SAVE}",
+    ]
+    assert {"service group", "time period"} <= cmk_up.DEMO_GUI_KINDS["hybrid"]

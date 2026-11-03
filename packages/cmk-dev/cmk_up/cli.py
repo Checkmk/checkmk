@@ -11898,6 +11898,7 @@ class ChangesScreen(ModalScreen["tuple[str, bool] | None"]):
     ChangesScreen { align: center middle; }
     #changes-dialog { width: 110; max-width: 100%; height: 80%; border: thick $warning;
                       background: $surface; padding: 1 2; }
+    #changes-summary { height: auto; max-height: 12; margin-bottom: 1; overflow-y: auto; }
     #changes-diff { height: 1fr; }
     #changes-options { height: auto; margin-top: 1; }
     #changes-deploying { color: $warning; margin-top: 1; }
@@ -11910,15 +11911,19 @@ class ChangesScreen(ModalScreen["tuple[str, bool] | None"]):
         Binding("ctrl+k", "app.quit_keep", "Quit, keep", show=False, tooltip=HELP["quit_keep"]),
     ]
 
-    def __init__(self, diff: Text, deploying: Sequence[str] = ()) -> None:
+    def __init__(
+        self, diff: Text, deploying: Sequence[str] = (), summary: Text | None = None
+    ) -> None:
         """`diff`: playbook_diff of what the session applied and what the files say now;
-        `deploying`: the sites cmk-dev-deploy runs for."""
+        `deploying`: the sites cmk-dev-deploy runs for; `summary`: summary_text of it."""
         super().__init__()
-        self.diff, self.deploying = diff, list(deploying)
+        self.diff, self.deploying, self.summary = diff, list(deploying), summary or Text()
 
     def compose(self) -> ComposeResult:
         with Vertical(id="changes-dialog"):
             yield Label(Text("the playbook changed", style="bold"))
+            if self.summary:
+                yield Static(self.summary, id="changes-summary")
             log = RichLog(id="changes-diff", markup=False, wrap=False)
             log.write(self.diff)
             yield log
@@ -13068,8 +13073,18 @@ class CmkUpApp(App[None]):
         ):
             old = {p: self._cu_watched[p] for p in self._cu_changed}
             deploying = [s for s, w in self._cu_sites.items() if w.watcher and w.watcher.alive()]
+            main = self.opts.playbook.resolve() if self.opts.playbook not in (None, STDIN) else None
+            lines = [
+                (where if path == main else f"{path.name}: {where}", mark, what)
+                for path, text in self._cu_changed.items()
+                for where, mark, what in (
+                    change_summary(old[path], text)
+                    if path.suffix in (".yaml", ".yml")
+                    else [("playbook", "✓", f"~{path.name} - imported again")]
+                )
+            ]
             self.push_screen(
-                ChangesScreen(playbook_diff(old, self._cu_changed), deploying),
+                ChangesScreen(playbook_diff(old, self._cu_changed), deploying, summary_text(lines)),
                 callback=self._cu_changes_answered,
             )
 
@@ -14252,6 +14267,185 @@ def run_stages(
             pause(stage, then, setup.opts, setup.log, final=True)
         elif playbook.explicit:
             pause(stage, "continue", setup.opts, setup.log)
+
+
+# what a re-run does with a change on a site that stands (change_summary)
+CREATION_ONLY: Final = ("omd_config", "preset")  # only `omd create` takes them
+STARTUP_ONLY: Final = (*PLAYBOOK_CHOICES, "complain")  # read when cmk-up starts
+NAMED_KEYS: Final = (
+    "hosts",
+    "users",
+    "roles",
+    "contact_groups",
+    "host_groups",
+    "host_tag_groups",
+    "service_groups",
+    "time_periods",
+)
+SUMMARY_STYLES: Final = {"✓": "green", "⚠": "yellow", "✗": "red", "+": "cyan", "-": "dim"}
+
+
+def _mapping(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _phases_of(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """A phases playbook's phases by name (a half-typed one is no phase)."""
+    phases: list[Any] = raw["phases"] if isinstance(raw.get("phases"), list) else []
+    return {
+        str(phase.get("name", idx + 1)): phase
+        for idx, phase in enumerate(phases)
+        if isinstance(phase, dict)
+    }
+
+
+def _sites_of(raw: dict[str, Any]) -> dict[str, object]:
+    """A playbook's sites by name, `phase/site` in a phases playbook; a generator (a
+    string) declares none here, it counts as one change of its own."""
+    return {
+        **{str(name): spec for name, spec in _mapping(raw.get("sites")).items()},
+        **{
+            f"{phase}/{name}": spec
+            for phase, raw_phase in _phases_of(raw).items()
+            for name, spec in _mapping(raw_phase.get("sites")).items()
+        },
+    }
+
+
+def _site_lines(before: dict[str, object], after: dict[str, object]) -> list[tuple[str, str, str]]:
+    """change_summary for the sites: created, dropped, half-typed, and key by key."""
+    gone = [name for name in before if name not in after]
+    new_sites = [name for name in after if name not in before]
+    renamed = (
+        f" (renamed from {gone[0]}? that one stays)" if len(gone) == len(new_sites) == 1 else ""
+    )
+    return [
+        *((name, "+", f"new site - created{renamed}") for name in new_sites),
+        *((name, "-", "site no longer declared - stays until the revert") for name in gone),
+        *(
+            (name, "✗", "not a mapping - the playbook would not load")
+            for name, spec in after.items()
+            if spec is not None and not isinstance(spec, dict)
+        ),
+        *(
+            (name, mark, what)
+            for name, spec in after.items()
+            if name in before and isinstance(spec, dict | None)
+            for old in [_mapping(before[name])]
+            for key in sorted(set(_mapping(spec)) | set(old))
+            if _mapping(spec).get(key) != old.get(key)
+            for mark, what in _key_changes(key, old.get(key), _mapping(spec).get(key))
+        ),
+    ]
+
+
+def _phase_lines(was: dict[str, Any], now: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """change_summary for what a phase declares besides its sites' entries."""
+    before, after = _phases_of(was), _phases_of(now)
+    return [
+        *((f"phase {name}", "+", "new phase - runs") for name in after if name not in before),
+        *(
+            (f"phase {name}", "-", "phase dropped - what it made stays until the revert")
+            for name in before
+            if name not in after
+        ),
+        *(
+            (f"phase {name}", "✓", f"~{key}" + (" (a generator)" if key == "sites" else ""))
+            for name, phase in after.items()
+            if name in before
+            for key in ("description", "actions", "tour", "sites")
+            if (key != "sites" or isinstance(phase.get(key), str))
+            and phase.get(key) != before[name].get(key)
+        ),
+    ]
+
+
+def _named(value: object, key: str) -> dict[str, object] | None:
+    """A container as {name: entry}; None for a generator (a string) or something odd."""
+    if key == "rules" and isinstance(value, list):
+        return {
+            str(r.get("id", idx)) if isinstance(r, dict) else str(idx): r
+            for idx, r in enumerate(value)
+        }
+    return {str(k): v for k, v in value.items()} if isinstance(value, dict) else None
+
+
+def _key_changes(key: str, old: object, new: object) -> list[tuple[str, str]]:
+    """(mark, what) for one changed site key."""
+    kind = key.removesuffix("s") if key in (*NAMED_KEYS, "rules") else key
+    was, now = _named(old or {}, key), _named(new or {}, key)
+    if key in CREATION_ONLY:
+        return [("⚠", f"{key} changed - only taken when a site is created, ignored here")]
+    if key == "version":
+        return [("✗", "version changed - a standing site keeps its own: refused")]
+    if key == "disabled" and new:
+        return [("-", "disabled - what it made stays until the revert")]
+    if key not in (*NAMED_KEYS, "rules") or was is None or now is None:
+        return [("✓", f"~{key}" + (" (a generator)" if isinstance(new, str) else ""))]
+    return [
+        *(("✓", f"+{kind} {name}") for name in now if name not in was),
+        *(("✓", f"~{kind} {name}") for name in now if name in was and now[name] != was[name]),
+        *(
+            ("-", f"{kind} {name} dropped - stays until the revert")
+            for name in was
+            if name not in now
+        ),
+    ]
+
+
+def change_summary(old: str, new: str) -> list[tuple[str, str, str]]:
+    r"""What re-running a changed playbook does to the sites that stand: (where, mark, what),
+    ✓ applied, ⚠ ignored on a standing site, ✗ refused, + created, - left until the revert.
+
+    >>> old = "sites: {v300: {users: {red: {}}, omd_config: {CORE: cmc}}}\n"
+    >>> new = ("sites: {v300: {users: {red: {}, blue: {}}, omd_config: {CORE: nagios}},"
+    ...        " v301: {}}\n")
+    >>> for line in change_summary(old, new): print(*line)
+    v300 ⚠ omd_config changed - only taken when a site is created, ignored here
+    v300 ✓ +user blue
+    v301 + new site - created
+    >>> for line in change_summary("sites: {v300: {}}", "sites: {v310: {}}\ndemo: full"):
+    ...     print(*line)
+    v300 - site no longer declared - stays until the revert
+    v310 + new site - created (renamed from v300? that one stays)
+    playbook ⚠ demo changed - read when cmk-up starts, ignored here
+    """
+    try:
+        was, now = (_as_dict(yaml.safe_load(text), "playbook") for text in (old, new))
+    except (yaml.YAMLError, PlaybookError) as exc:
+        return [("playbook", "✗", f"cannot be read: {str(exc).splitlines()[0]}")]
+    every_site = ("defaults", "versions", "imports", "script", "include")
+    lines = [
+        *_site_lines(_sites_of(was), _sites_of(now)),
+        *_phase_lines(was, now),
+        *(
+            ("playbook", "⚠", f"{key} changed - read when cmk-up starts, ignored here")
+            for key in STARTUP_ONLY
+            if was.get(key) != now.get(key)
+        ),
+        *(
+            ("playbook", "✓", f"~{key} - every site")
+            for key in every_site
+            if was.get(key) != now.get(key)
+        ),
+        *(
+            ("playbook", "✓", f"~{key}" + (" (a generator)" if key == "sites" else ""))
+            for key in sorted(set(was) | set(now))
+            if key not in (*STARTUP_ONLY, *every_site, "phases")
+            and (key != "sites" or isinstance(now.get(key), str))
+            and was.get(key) != now.get(key)
+        ),
+    ]
+    return sorted(lines, key=lambda line: (line[0] == "playbook", line[0]))  # stable per site
+
+
+def summary_text(lines: Sequence[tuple[str, str, str]]) -> Text:
+    """change_summary as the dialog shows it, one line per change, the site in front."""
+    width = max((len(where) for where, _, _ in lines), default=0)
+    return Text("\n").join(
+        Text.assemble((f"{where:<{width}}  ", "bold"), (f"{mark} {what}", SUMMARY_STYLES[mark]))
+        for where, mark, what in lines
+    )
 
 
 def deploying_warning(sites: Sequence[str]) -> str:

@@ -1129,6 +1129,17 @@ What the new version no longer declares stays until the revert; a file it reads
 anew (an added `include:`) is watched from then on. A playbook from stdin is not
 watched, nor one added with **+ add**.
 
+Above the diff the dialog says what a re-run does with each change, site by
+site: `✓` applied (`+user blue`, `~rule lvl`; a changed host or rule converges
+with `overwrite`, `skip` keeps what stands), `⚠` ignored on a standing site
+(`omd_config`, `preset`: only `omd create` takes them; `demo`, `deploy`,
+`mock_auth`, `complain`: read when cmk-up starts), `✗` refused (a standing
+site keeps its version), `+` a new site is created - a renamed site is one, and
+the old one stays - and `-` dropped: it stays until the revert. Phases say so
+too (`+ new phase`, `~actions`, `~tour`). It compares the files as written: a
+generator counts as one change, and an include on its own, its lines headed by
+its file name; a site that is not a mapping yet (half typed) is a `✗`.
+
 Applying does not stop a running cmk-dev-deploy: the playbook's activations and
 restarts (and a `keep_updated` version's `omd update`) would happen beside it.
 While one runs, the dialog says so and offers **hold cmk-dev-deploy meanwhile**

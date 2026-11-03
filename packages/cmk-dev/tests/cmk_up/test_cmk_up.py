@@ -2962,7 +2962,9 @@ def test_a_changed_playbook_is_shown_at_a_pause_and_applied(
             early = isinstance(app.screen, cmk_up.ChangesScreen)
             app.begin_pause("everything is up", final=True)
             await pilot.pause()
-            shown = isinstance(app.screen, cmk_up.ChangesScreen)
+            shown = isinstance(app.screen, cmk_up.ChangesScreen) and "+host h1" in str(
+                app.screen.query_one("#changes-summary", Static).content
+            )
             await pilot.click("#changes-apply")
             await pilot.pause()
             return early, shown, sent, app._cu_watched  # noqa: SLF001
@@ -3145,3 +3147,82 @@ def test_a_held_deploy_goes_on_as_it_was(monkeypatch: pytest.MonkeyPatch) -> Non
         return started
 
     assert asyncio.run(scenario()) == [("once", False), ("watching", True)]
+
+
+def test_the_change_summary_says_what_a_rerun_does() -> None:
+    """Rules by id, hosts by name, a generator as a whole, a version refused, a dropped
+    object left standing; the dialog shows it above the diff."""
+    old = (
+        "sites:\n  v300:\n    version: '3.0'\n    hosts: {h1: {}, h2: {}}\n"
+        "    rules: [{id: a, ruleset: x, value: 1}]\n  v301: {hosts: 'gen(1)'}\n"
+    )
+    new = (
+        "sites:\n  v300:\n    version: '2.4'\n    hosts: {h1: {}, h3: {}}\n"
+        "    rules: [{id: a, ruleset: x, value: 2}, {id: b, ruleset: x, value: 1}]\n"
+        "  v301: {hosts: 'gen(2)'}\n"
+    )
+    assert cmk_up.change_summary(old, new) == [
+        ("v300", "✓", "+host h3"),
+        ("v300", "-", "host h2 dropped - stays until the revert"),
+        ("v300", "✓", "+rule b"),
+        ("v300", "✓", "~rule a"),
+        ("v300", "✗", "version changed - a standing site keeps its own: refused"),
+        ("v301", "✓", "~hosts (a generator)"),
+    ]
+    assert cmk_up.change_summary("sites: {v300: {}}", "sites: [")[0][:2] == ("playbook", "✗")
+    assert "v300  ✓ +host h3" in cmk_up.summary_text(cmk_up.change_summary(old, new)).plain
+
+
+def test_the_change_summary_survives_odd_playbooks_and_misses_nothing() -> None:
+    """A phase's sites as a generator, a half-typed site, a phase's actions and tour, the
+    top-level tour: each says something, and nothing raises."""
+    old = (
+        "phases:\n"
+        "  - {name: a, sites: 'gen(1)'}\n"
+        "  - {name: b, actions: [bi_state], sites: {v300: {}}}\n"
+        "tour: [{shot: x}]\n"
+    )
+    new = (
+        "phases:\n"
+        "  - {name: a, sites: 'gen(2)'}\n"
+        "  - {name: b, actions: [], tour: [{shot: y}], sites: {v300: [half]}}\n"
+        "  - {name: c, sites: {v301: {}}}\n"
+        "tour: [{shot: z}]\n"
+    )
+    assert cmk_up.change_summary(old, new) == [
+        ("b/v300", "✗", "not a mapping - the playbook would not load"),
+        ("c/v301", "+", "new site - created"),
+        ("phase a", "✓", "~sites (a generator)"),
+        ("phase b", "✓", "~actions"),
+        ("phase b", "✓", "~tour"),
+        ("phase c", "+", "new phase - runs"),
+        ("playbook", "✓", "~tour"),
+    ]
+    assert cmk_up.change_summary("sites: 'g(1)'\n", "sites: 'g(2)'\n") == [
+        ("playbook", "✓", "~sites (a generator)")
+    ]
+
+
+def test_the_changes_dialog_names_the_file_a_change_is_in(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A change in an include is not the playbook's: its lines carry the file's name."""
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    path = _playbook(tmp_path / "a.yaml", "include: [b.yaml]\nsites: {v300: {}}\n")
+    included = _playbook(tmp_path / "b.yaml", "defaults: {seed: 1}\n")
+    monkeypatch.setattr(cmk_up, "PLAYBOOK_FILES", {path, included})
+    opts = cmk_up.parse_args([str(path), "--no-alert"])
+    opts.playbook = path
+
+    async def scenario() -> str:
+        app = cmk_up.CmkUpApp(opts)
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            app._cu_finished = False  # noqa: SLF001
+            included.write_text("defaults: {seed: 1}\ndemo: full\n")
+            app._cu_watch_playbook()  # noqa: SLF001
+            app.begin_pause("everything is up", final=True)
+            await pilot.pause()
+            return str(app.screen.query_one("#changes-summary", Static).content)
+
+    assert "b.yaml: playbook  ⚠ demo changed" in asyncio.run(scenario())

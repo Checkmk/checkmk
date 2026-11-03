@@ -266,6 +266,52 @@ def test_only_a_deploy_that_went_through_flashes_at_its_end(
     assert asyncio.run(scenario()) is flashes
 
 
+def test_tabs_count_findings_and_site_log_problems(monkeypatch: pytest.MonkeyPatch) -> None:
+    """findings (n); a site tab counts its log's warnings and errors, bold; clear resets."""
+
+    class FakeTail:
+        def __init__(self, *_args: object) -> None:
+            pass
+
+        def alive(self) -> bool:
+            return True
+
+        def stop(self) -> None:
+            pass
+
+    monkeypatch.setattr(cmk_up, "Tail", FakeTail)
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    monkeypatch.setattr(cmk_up, "deploy_checkout", lambda _version, _where=None: (None, "no"))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert"])
+    opts.playbook = Path(opts.playbook)
+
+    async def scenario() -> list[object]:
+        app = cmk_up.CmkUpApp(opts)
+        async with app.run_test(size=(180, 50)) as pilot:
+            await pilot.pause()
+            tabs = app.query_one("#tabs", TabbedContent)
+            app._cu_complaint("one", next(iter(cmk_up.COMPLAINT_KINDS)))  # noqa: SLF001
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            await pilot.pause()
+            seen: list[object] = [
+                str(tabs.get_tab("complaints").label),
+                str(tabs.get_tab("site-v300").label),
+            ]
+            for source, line in (
+                ("web", "2026-11-03 14:00:00,123 [40] [cmk.web 42] boom"),
+                ("cmc", "2026-11-03 14:00:00 [4] [core 1] slow"),
+                ("deploy", "error: not counted"),
+            ):
+                app._cu_tail_line("v300", source, line)  # noqa: SLF001
+            label = tabs.get_tab("site-v300").label
+            seen += [str(label), "bold" in repr(label.spans)]
+            app._cu_site_action("v300", "clear_log")  # noqa: SLF001
+            seen.append(str(tabs.get_tab("site-v300").label))
+        return seen
+
+    assert asyncio.run(scenario()) == ["findings (1)", "v300", "v300 (1w/1e)", True, "v300"]
+
+
 def test_site_window_tooltips_and_palette(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every control of a site window has a tooltip; Ctrl-P finds a site command."""
 

@@ -973,7 +973,7 @@ it as JSON). Right column: **Status** and **Keys**.
 Checkmk could offer so that a step needs no workaround: a missing REST endpoint,
 a write that needs root, an answer that has to be guessed. Each is a line in
 italic orange in the log (marked `✎`) and a line in the **findings** tab, coloured
-by kind, with a legend below: security (needs root), robustness, performance,
+by kind, with a legend below (the tab says how many: `findings (5)`): security (needs root), robustness, performance,
 API, UI, dev-only (tools around Checkmk such as cmk-dev-site, not the product).
 Performance findings come from a time budget per step (seconds per step plus
 seconds per item: creating users, activating changes, discovery, `omd create`,
@@ -1103,7 +1103,12 @@ dumps a pane's plain text to `cmk-up-<site>-<pane>-<timestamp>.log` in the
 current directory - a fixed name, for debugging. **clear logs** and **clear
 deploy** empty a pane. After
 `omd stop` the tab reads `<site> (down)` and keeps what it logged; a restart
-brings the tail back. The tail shares cmk-up's terminal session on purpose:
+brings the tail back. The tab also counts the warnings and errors its logs
+showed, in bold: `v300 (24w/3e)`. Each log by its own format: web.log's
+numeric levels, 5xx answers in access_log, apache's `[...:error]`/`[...:warn]`,
+cmc.log's syslog levels, nagios.log's `Error:`/`Warning:` (not its alerts).
+**clear logs** resets the count. The tail shares cmk-up's terminal session on
+purpose:
 sudo's ticket is per terminal, and in a session of its own `sudo -n` would only
 say that a password is required.
 

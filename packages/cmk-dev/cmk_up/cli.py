@@ -1531,6 +1531,65 @@ SITE_LOGS = {  # short name -> path inside the site; tail -F waits for the missi
     "cmc": "var/log/cmc.log",
     "nagios": "var/log/nagios.log",
 }
+# a site log line's level, per log in its own format: (errors, warnings)
+LOG_LEVELS: Final = {
+    "web": (re.compile(r"\[(?:40|50)\]"), re.compile(r"\[30\]")),  # Python's numeric levels
+    "access": (re.compile(r'" 5\d\d '), re.compile(r"(?!)")),  # 5xx answers only, 404s abound
+    "error": (
+        re.compile(r"\[[\w]*:?(?:error|crit|alert|emerg)\]", re.IGNORECASE),
+        re.compile(r"\[[\w]*:?warn\]", re.IGNORECASE),
+    ),
+    "cmc": (re.compile(r"^\S+ \S+ \[[0-3]\]"), re.compile(r"^\S+ \S+ \[4\]")),  # syslog levels
+    "nagios": (re.compile(r"\] Error:"), re.compile(r"\] Warning:")),  # not the alerts
+}
+
+
+def log_level(source: str, line: str) -> str | None:
+    """Errors ("e") and warnings ("w") in a line of one of the SITE_LOGS, else None.
+
+    >>> [log_level(s, line) for s, line in (
+    ...     ("web", "2026-11-03 14:00:00,123 [40] [cmk.web 42] boom"),
+    ...     ("web", "2026-11-03 14:00:00,123 [30] [cmk.web 42] hm"),
+    ...     ("web", "2026-11-03 14:00:00,123 [20] [cmk.web 42] an error, told as info"),
+    ...     ("access", '::1 - - [03/Nov/2026] "GET /v300/check_mk/x.py HTTP/1.1" 500 12'),
+    ...     ("access", '::1 - - [03/Nov/2026] "GET /v300/check_mk/error.py HTTP/1.1" 404 9'),
+    ...     ("error", "[Tue Nov 03 14:00:00 2026] [php:error] [pid 1] oops"),
+    ...     ("error", "[Tue Nov 03 14:00:00 2026] [core:warn] [pid 1] hm"),
+    ...     ("cmc", "2026-11-03 14:00:00 [3] [core 1] failed"),
+    ...     ("cmc", "2026-11-03 14:00:00 [4] [core 1] slow"),
+    ...     ("cmc", "2026-11-03 14:00:00 [5] [core 1] error in a notice"),
+    ...     ("nagios", "[1762178400] Error: no such host"),
+    ...     ("nagios", "[1762178400] SERVICE ALERT: h;s;CRITICAL;HARD;1;down"),
+    ...     ("cmd", "error everywhere"))]
+    ['e', 'w', None, 'e', None, 'e', 'w', 'e', 'w', None, 'e', None, None]
+    """
+    errors, warnings = LOG_LEVELS.get(source, (None, None))
+    return (
+        None
+        if errors is None or warnings is None or line.startswith("! ")  # cmk-up's own
+        else "e"
+        if errors.search(line)
+        else "w"
+        if warnings.search(line)
+        else None
+    )
+
+
+def tab_label(site: str, *, up: bool, counts: Counter[str]) -> Text:
+    """A site tab's title: bold with its log's warnings and errors, dim while down.
+
+    >>> [(t.plain, str(t.style)) for t in (
+    ...     tab_label("v300", up=True, counts=Counter()),
+    ...     tab_label("v300", up=True, counts=Counter(w=24, e=3)),
+    ...     tab_label("v300", up=False, counts=Counter(e=1)))]
+    [('v300', ''), ('v300 (24w/3e)', 'bold'), ('v300 (down, 0w/1e)', 'dim bold')]
+    """
+    counted = f"{counts['w']}w/{counts['e']}e" if counts["w"] or counts["e"] else ""
+    notes = ", ".join(note for note in ("" if up else "down", counted) if note)
+    style = " ".join(s for s in ("" if up else "dim", "bold" if counted else "") if s)
+    return Text(f"{site} ({notes})" if notes else site, style=style)
+
+
 SITE_ACTIONS = (  # button id suffix -> label, command as the site user or root
     ("restart", "omd restart"),
     ("apache", "restart apache"),
@@ -11917,6 +11976,7 @@ class _SiteWindow:
     log_lines: deque[str] = field(default_factory=lambda: deque(maxlen=LOG_LINES))
     deploy_lines: deque[str] = field(default_factory=lambda: deque(maxlen=LOG_LINES))
     deploy_state: str = ""  # deploy_phase: "deploying …" / "watching" / "" (stopped)
+    levels: Counter[str] = field(default_factory=Counter)  # log_level of the site log lines
 
 
 def _already(row: Row) -> bool:
@@ -12153,6 +12213,7 @@ class CmkUpApp(App[None]):
         self._cu_pause_prompt = ""
         self._cu_leaving = False  # a quit key was pressed; do not wait again
         self._cu_finished = False
+        self._cu_findings = 0  # complaints so far, on the findings tab
         self._cu_spin = 0
         self._cu_ticks = 0  # every spinner tick, for the deploy scanner's sweep
         self._cu_started = time.time()
@@ -12376,6 +12437,10 @@ class CmkUpApp(App[None]):
     def _cu_complaint(self, text: str, kind: str) -> None:
         color = COMPLAINT_KINDS[kind][1]
         self.query_one("#complainview", RichLog).write(Text(f"• {text}\n", style=color))
+        self._cu_findings += 1
+        with suppress(Exception):
+            tab = self.query_one("#tabs", TabbedContent).get_tab("complaints")
+            tab.label = Text(f"findings ({self._cu_findings})", style="bold")
 
     @on(Button.Pressed, "#demo-pause")
     def _cu_demo_pause(self, event: Button.Pressed) -> None:
@@ -12938,9 +13003,11 @@ class CmkUpApp(App[None]):
         self._cu_pane_title(site, up=False)
 
     def _cu_pane_title(self, site: str, *, up: bool) -> None:
+        window = self._cu_sites.get(site)
+        counts = window.levels if window is not None else Counter[str]()
         with suppress(Exception):
-            self.query_one("#tabs", TabbedContent).get_tab(f"site-{site}").label = (
-                Text(site) if up else Text(f"{site} (down)", style="dim")
+            self.query_one("#tabs", TabbedContent).get_tab(f"site-{site}").label = tab_label(
+                site, up=up, counts=counts
             )
 
     def _cu_tail_line(self, site: str, source: str, line: str) -> None:
@@ -12976,6 +13043,9 @@ class CmkUpApp(App[None]):
         text = self.run_log.stamp() + Text(f"{source}> ", style=style) + clean_line(line)
         if (window := self._cu_sites.get(site)) is not None:
             (window.deploy_lines if source == "deploy" else window.log_lines).append(text.plain)
+            if level := log_level(source, line):
+                window.levels[level] += 1
+                self._cu_pane_title(site, up=window.tail is not None)
         pane = f"#deploy-log-{site}" if source == "deploy" else f"#site-log-{site}"
         if source == "deploy":
             self._cu_uncover_deploy(site)
@@ -13010,6 +13080,9 @@ class CmkUpApp(App[None]):
         if action in ("clear_log", "clear_deploy"):
             deploy = action == "clear_deploy"
             (window.deploy_lines if deploy else window.log_lines).clear()
+            if not deploy:
+                window.levels.clear()
+                self._cu_pane_title(site, up=window.tail is not None)
             with suppress(NoMatches):
                 pane = f"#{'deploy' if deploy else 'site'}-log-{site}"
                 self.query_one(pane, LockingRichLog).clear()

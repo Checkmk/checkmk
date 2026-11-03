@@ -2629,7 +2629,7 @@ def test_deploy_once(  # noqa: PLR0913
             raise cmk_up.CmkUpError(f"{what} failed (rc={rc})")
         return ""
 
-    log = SimpleNamespace(ui=SimpleNamespace(watches_deploy=window), run=run)
+    log = SimpleNamespace(ui=SimpleNamespace(has_site_windows=window), run=run)
     setup = SimpleNamespace(
         log=log,
         deployed=set(),
@@ -2711,7 +2711,7 @@ def test_deploy_in_the_config_file_is_checked(tmp_path: Path) -> None:
 def test_the_textual_ui_keeps_its_docstring() -> None:
     """A class attribute above the docstring turns it into a plain string."""
     assert cmk_up.TextualUI.__doc__
-    assert cmk_up.TextualUI.watches_deploy
+    assert cmk_up.TextualUI.has_site_windows
 
 
 def test_a_script_is_callable_from_snippets(tmp_path: Path) -> None:
@@ -2745,3 +2745,24 @@ def test_a_script_is_checked(tmp_path: Path, script: str, message: str) -> None:
     text = f"imports: {{hg: ./hg.py}}\nscript: |\n{body}\nsites: {{v300: {{}}}}\n"
     with pytest.raises(cmk_up.PlaybookError, match=message):
         cmk_up.load_playbook(_playbook(tmp_path / "a.yaml", text), {})
+
+
+def test_unmanaged_sites_get_a_window_without_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every installed site has a tab; those the playbook does not manage get no logins."""
+    monkeypatch.setattr(cmk_up.SETTINGS, "privileged", True)
+    shown: list[tuple[object, ...]] = []
+    log = SimpleNamespace(
+        ui=SimpleNamespace(has_site_windows=True),
+        site_up=lambda *args, **kw: shown.append((*args, *kw.values())),
+    )
+    setup = SimpleNamespace(
+        log=log,
+        opts=SimpleNamespace(dry_run=False),
+        plan=SimpleNamespace(sites=[SimpleNamespace(name="v300")]),
+        inventory=SimpleNamespace(sites={"v300": "3.0.0p1.pro", "v250": "2.5.0p1.pro"}),
+    )
+    cmk_up.show_unmanaged(cast("cmk_up.Setup", setup))
+    assert shown == [("v250", "2.5.0p1.pro", "http://localhost/v250/")]
+    setup.opts.dry_run = True
+    cmk_up.show_unmanaged(cast("cmk_up.Setup", setup))
+    assert len(shown) == 1

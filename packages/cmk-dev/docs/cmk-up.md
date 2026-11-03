@@ -1106,8 +1106,11 @@ cmk-dev-site's own sudo calls inherit `SUDO_ASKPASS`; whether they use it
 without `-A` is up to sudo.
 
 **Site windows.** Once a site answers, its tab appears; when the site's setup
-is complete, the tab comes to the front. Its top line is the same as in the
-outcome box: `open v300 in browser: <url> (creds: cmkadmin / cmk, red / ...)
+is complete, the tab comes to the front. Every other site installed on the
+machine gets a tab as well once the sites are built, to watch its logs and use
+its buttons and deploy; its top line is the plain URL, since cmk-up knows no
+credentials for it (only in the full screen, not in a dry run or with
+`--no-privileged`). A playbook site's top line is the same as in the outcome box: `open v300 in browser: <url> (creds: cmkadmin / cmk, red / ...)
 (right-click to copy)` - the REST user, then every playbook user with a
 password and without `disable_login`. The URL and each login are links to the
 login page with the form filled in (`check_mk/login.py?_username=...&_password=...`;

@@ -611,7 +611,7 @@ class UI(Protocol):
 
     keeps_debug: ClassVar[bool]  # debug lines are kept for a later toggle, not dropped
     tail_logs: bool = False  # --logs: site logs into the output (the console only)
-    watches_deploy: ClassVar[bool] = False  # --deploy=watch: a site window runs the watcher
+    has_site_windows: ClassVar[bool] = False  # a tab per site: --deploy=watch, unmanaged sites
 
     def write(self, text: RenderableType, *, debug: bool = False) -> None: ...
     def status(self, msg: str, *, live: bool = True) -> None: ...
@@ -11563,7 +11563,7 @@ class TextualUI(UI):
     """
 
     keeps_debug: ClassVar[bool] = True
-    watches_deploy: ClassVar[bool] = True
+    has_site_windows: ClassVar[bool] = True
 
     def __init__(self, app: CmkUpApp) -> None:
         """The half of `app` that the worker thread talks to."""
@@ -13935,6 +13935,7 @@ def run_stages(
     warned = [0, 0, 0]
     setup.unpurged = purge_folders(phases)
     _build_stage(playbook, setup, rows, failures, warned)
+    show_unmanaged(setup)
     done: list[str] = []
     for idx, phase in enumerate(phases):
         if len(phases) > 1 or phase.name != "main":
@@ -13952,6 +13953,17 @@ def run_stages(
             pause(stage, then, setup.opts, setup.log, final=True)
         elif playbook.explicit:
             pause(stage, "continue", setup.opts, setup.log)
+
+
+def show_unmanaged(setup: Setup) -> None:
+    """Every other site on the machine gets a window too, to watch and control: its logs,
+    its buttons, deploy - links without credentials, cmk-up knows none."""
+    if setup.opts.dry_run or not SETTINGS.privileged or not setup.log.ui.has_site_windows:
+        return
+    managed = {step.name for step in setup.plan.sites}
+    for site, version in sorted(setup.inventory.sites.items()):
+        if site not in managed:
+            setup.log.site_up(site, version, f"http://localhost/{site}/")
 
 
 def purge_folders(phases: list[Phase]) -> dict[str, set[str]]:
@@ -14029,7 +14041,7 @@ def _deploy_once(runner: SiteRunner, setup: Setup) -> None:
     site = runner.spec.name
     if (
         SETTINGS.deploy == "off"
-        or (SETTINGS.deploy == "watch" and setup.log.ui.watches_deploy)
+        or (SETTINGS.deploy == "watch" and setup.log.ui.has_site_windows)
         or site in setup.deployed
     ):
         return

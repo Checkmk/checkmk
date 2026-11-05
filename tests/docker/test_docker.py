@@ -391,7 +391,7 @@ def test_update(client: docker.DockerClient) -> None:
             # 5. verify result
             _, output = cmk_new.container.exec_run(["omd", "version"], user="cmk")
             assert isinstance(output, bytes)  # stream/socket/demux not used above
-            output.decode("utf-8").endswith("%s\n" % update_package.omd_version())
+            assert output.decode("utf-8").endswith("%s\n" % update_package.omd_version())
             assert (
                 cmk_new.container.exec_run(
                     ["test", "-f", "pre-update-marker"], user="cmk", workdir="/omd/sites/cmk"

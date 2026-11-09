@@ -268,3 +268,30 @@ class TestDowntimeSpecsForHosts:
         assert cmdtag == "HOST"
         assert specs == ["myhost"]
         assert len(action_rows) == 1
+
+
+class TestDowntimeSpecsForAggregations:
+    """Scheduling host downtime from the BI aggregation views.
+
+    BI rows carry their sites in ``aggr_hosts`` only -- there is no ``site`` column.
+    """
+
+    @pytest.mark.usefixtures("request_context")
+    def test_host_downtime_checks_visibility_on_each_leaf_site(
+        self, with_user_login: UserId, mock_livestatus: MockLiveStatusConnection
+    ) -> None:
+        row = {"aggr_hosts": [("local", "myhost"), ("remote", "otherhost")]}
+        other_aggregation = {"aggr_hosts": [("remote", "otherhost"), ("NO_SITE", "thirdhost")]}
+        mock_livestatus.add_table("hosts", [{"name": "myhost"}], site="local")
+        mock_livestatus.add_table("hosts", [{"name": "otherhost"}], site="remote")
+        mock_livestatus.add_table("hosts", [{"name": "thirdhost"}], site="NO_SITE")
+        mock_livestatus.expect_query(
+            ["GET hosts", "Columns: name", f"AuthUser: {with_user_login}"],
+            sites=["local", "remote", "NO_SITE"],
+        )
+        request.set_var("_down_host", "1")
+
+        with mock_livestatus():
+            CommandScheduleDowntimesForm(NoRecurringDowntimes())._downtime_specs(
+                "SVC", row, [row, other_aggregation], "myhost;CPU"
+            )

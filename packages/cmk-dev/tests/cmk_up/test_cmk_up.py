@@ -3226,3 +3226,47 @@ def test_the_changes_dialog_names_the_file_a_change_is_in(
             return str(app.screen.query_one("#changes-summary", Static).content)
 
     assert "b.yaml: playbook  ⚠ demo changed" in asyncio.run(scenario())
+
+
+def test_a_failed_start_is_tried_once_more_on_an_empty_tmp(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """stunnel's stale socket in a kept tmpfs: stop, umount, start - unless protected; the
+    finding only when the second start worked."""
+    setup = object.__new__(cmk_up.Setup)
+    step = SimpleNamespace(name="v300", exists_on="3.0.0p1.pro", spec=None)
+    setup.plan = cast("cmk_up.SetupPlan", SimpleNamespace(sites=[step]))
+    setup.opts = argparse.Namespace(dry_run=True)
+    setup.log, setup.created_sites, setup.started_sites = cmk_up.Log(verbose=False), [], []
+    monkeypatch.setattr(setup, "_answers", lambda _spec: False)
+    monkeypatch.setattr(setup, "record", lambda *_row: None)
+    complained: list[str] = []
+    monkeypatch.setattr(setup.log, "complain", lambda key, *_a, **_k: complained.append(key))
+    calls: list[str] = []
+    failing = {1}  # which calls fail
+
+    def sudo(*cmd: str, what: str) -> str:
+        calls.append(" ".join(cmd[1:2]))
+        if len(calls) in failing:
+            raise cmk_up.CmkUpError(f"{what} failed (rc=2)")
+        return ""
+
+    monkeypatch.setattr(setup, "sudo", sudo)
+    setup.ensure_running()
+    assert (calls, setup.started_sites) == (["start", "stop", "umount", "start"], ["v300"])
+    assert complained == ["stale_tmp"]
+
+    calls.clear()
+    complained.clear()
+    failing = {1, 4}  # another cause: the second start fails as well, nobody blames stunnel
+    with pytest.raises(cmk_up.CmkUpError, match="rc=2"):
+        setup.ensure_running()
+    assert (calls, complained) == (["start", "stop", "umount", "start"], [])
+
+    calls.clear()
+    failing = {1}
+    setup.started_sites = []
+    monkeypatch.setattr(cmk_up.SETTINGS, "protected", {"v300"})
+    with pytest.raises(cmk_up.CmkUpError, match="rc=2"):
+        setup.ensure_running()
+    assert (calls, setup.started_sites) == (["start"], ["v300"])

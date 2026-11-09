@@ -1062,6 +1062,13 @@ COMPLAINTS: Final[dict[str, tuple[str, str]]] = {
         "the defaults by comment, description or a list of known ids. A flag would separate a "
         "user's configuration from the defaults reliably.",
     ),
+    "stale_tmp": (
+        "robustness",
+        "`omd start` keeps a tmpfs a crash left mounted, and stunnel's init script removes "
+        "its stale pid file but not its socket `tmp/run/live-tls`, so the start fails with "
+        "'Address already in use'. Removing the socket with the pid file would spare the "
+        "stop, umount and second start.",
+    ),
     "omd_rm": (
         "robustness",
         "`omd rm` stops the site and only then gives up on a leftover site process "
@@ -6195,7 +6202,7 @@ class SetupPlan:
         ]
 
 
-LIFECYCLE_VERBS = frozenset({"stop", "rm", "mv", "cp", "update", "setversion", "config"})
+LIFECYCLE_VERBS = frozenset({"stop", "umount", "rm", "mv", "cp", "update", "setversion", "config"})
 
 
 def _refuse_protected(cmd: tuple[str, ...]) -> None:
@@ -6574,8 +6581,13 @@ class Setup:
             if self._answers(step.spec):
                 continue
             self.log.info(f"site '{step.name}' exists but does not answer - starting it")
-            self.sudo("omd", "start", step.name, what=f"omd start {step.name}")
-            self.started_sites.append(step.name)
+            self.started_sites.append(step.name)  # a half-started site is stopped by the revert
+            try:
+                self.sudo("omd", "start", step.name, what=f"omd start {step.name}")
+            except CmkUpError as exc:
+                if step.name in SETTINGS.protected:
+                    raise
+                self.start_afresh(step.name, exc)
             self.record("-", "site", step.name, "started", "was not running")
             if not self.opts.dry_run:
                 self._wait_ready(step.spec)
@@ -6584,6 +6596,15 @@ class Setup:
         with suppress(SiteError):
             return bool(Api(spec, self.log, dry_run=False).request("GET", "/version").ok)
         return False
+
+    def start_afresh(self, site: str, exc: CmkUpError) -> None:
+        """Once more on an empty tmp: `omd start` reuses a tmpfs a crash left mounted, and
+        stunnel's init script removes its stale pid file but not its socket. The finding only
+        once that helped: any other cause fails the second start too."""
+        self.log.warning(f"site '{site}': {exc} - stopping, emptying tmp and starting again")
+        for verb in ("stop", "umount", "start"):
+            self.sudo("omd", verb, site, what=f"omd {verb} {site}")
+        self.log.complain("stale_tmp")
 
     def configure_site(self, step: SiteStep, version_dir: str) -> None:
         """cmk-dev-site's omd config defaults (LIVESTATUS_TCP, MCP, tracing) plus omd_config."""

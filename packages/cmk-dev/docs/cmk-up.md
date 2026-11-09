@@ -45,6 +45,7 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 
 - `--rm sites|all` / `--hauweg`: every site (and version, and the /omd tree) removed with `--kill`, exit codes checked, leftover mounts, fstab lines, users and groups swept, versions refused while anything survives.
 - A stopped existing site is started for the run and stopped again afterwards.
+- If that start fails (stunnel's socket left behind by a crash: "Address already in use"), the site is stopped, its tmp emptied (`omd umount`) and started once more; not with `--protect`.
 - Runs on a bare machine: no `omd` needed before the first install.
 - After every run: what is left under /omd.
 

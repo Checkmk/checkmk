@@ -834,7 +834,10 @@ global_settings:
 ```
 
 The revert gives every variable cmk-up changed its earlier value back, or
-removes it when it was not set (then `cmk -O` for the core file).
+removes it when it was not set (then `cmk -O` for the core file). A rule
+refused with "does not match any of the available choice types" says that
+the value may have to be defined in a global setting first, and which one
+where cmk-up knows (`CHOICE_SETTINGS`).
 
 A user takes `fullname`, `password`, `roles`, `contactgroups` (or `contact_groups`), `email`,
 `disable_login` and the profile settings as the REST API names them:

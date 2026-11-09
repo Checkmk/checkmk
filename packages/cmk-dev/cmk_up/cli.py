@@ -5781,8 +5781,27 @@ class Api:
 
     def expect(self, resp: requests.Response, what: str, *ok: int) -> requests.Response:
         if resp.status_code not in ok:
-            raise CmkUpError(f"{what}: HTTP {resp.status_code} {_body(resp)}")
+            raise CmkUpError(
+                f"{what}: HTTP {resp.status_code} {_body(resp)}{choice_hint(what, resp.text)}"
+            )
         return resp
+
+
+def choice_hint(what: str, body: str) -> str:
+    """A refused drop-down value may have to be defined in a global setting first.
+
+    >>> choice_hint("create service_icons_and_actions rule (x)", "does not match any of the "
+    ...     "available choice types")
+    ' - the value may have to be defined in a global setting first: user_icons_and_actions'
+    >>> choice_hint("create rule", "Bad request")
+    ''
+    """
+    if "does not match any of the available choice" not in body:
+        return ""
+    setting = next((name for ruleset, name in CHOICE_SETTINGS.items() if ruleset in what), "")
+    return " - the value may have to be defined in a global setting first" + (
+        f": {setting}" if setting else ""
+    )
 
 
 # --------------------------------------------------------------------------- sudo
@@ -9854,6 +9873,10 @@ def domain(var):
 print(json.dumps({name: domain(known[name]) if name in known else None for name in sys.argv[1:]}))
 """
 MISSING: Final = object()  # a global setting the file did not have
+CHOICE_SETTINGS: Final = {  # rulesets whose drop-down lists what a global setting defines
+    "host_icons_and_actions": "user_icons_and_actions",
+    "service_icons_and_actions": "user_icons_and_actions",
+}
 # read-only or state-ish host attributes the site adds on its own
 HOST_STATE_ATTRIBUTES = frozenset(
     {

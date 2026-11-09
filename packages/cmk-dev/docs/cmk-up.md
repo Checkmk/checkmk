@@ -54,7 +54,7 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 - Full-screen UI: the log beside a checkbox tree of everything the run is about to do, ticked off as it happens and unticked as the revert unrolls, with what a clicked item did at its bottom; keys, a window per site; blue for what was already so.
 - Long steps say what they do: cmk-dev-install's steps appear as they start, with what they hide; every command is on record as a debug line.
 - Demo mode (`--demo`, or `demo:` in the playbook): every command and REST call typed out, the GUI clicked through in a browser with a visible pointer, a pause button; for presentations and recordings.
-- A window per site: web.log, apache access and error log and the core log tailed with the sidebar chatter dropped, under buttons and keys for omd restart, restart apache, cmk -R and omd stop; their output lands in that window. **clear logs** and **save to file** per pane, a draggable split between site log and deploy log.
+- A window per site: web.log, apache access and error log and the core log tailed with the sidebar chatter dropped, under buttons and keys for omd restart, restart apache, cmk -R and omd stop (omd start while the site is down); their output lands in that window. **clear logs** and **save to file** per pane, a draggable split between site log and deploy log.
 - Deploy: in a checkout with the site's BRANCH_VERSION (the current directory, or the site's `checkout:`) a **deploy** button runs `scripts/cmk-dev-deploy.py` for the site: once first, then watching; **watch** and **full** are checkboxes, both ticked by default. **redeploy** drops cmk-dev-deploy's state and deploys everything changed since the site's build. It stops with the site or the app.
 - A **feedback** button in the header's right end: Slack #cmk-up, a Gerrit change, or @Frans directly.
 - One sudo password, asked once on cmk-up's own screen and kept alive; no child process ever prompts behind the UI.
@@ -1071,7 +1071,7 @@ postinst byte-compiles the whole tree in one process - minutes, not a hang.
 | / | filter the log; Esc clears |
 | l | log tab |
 | s | next site window |
-| R, A, C, S | the site window in front: omd restart, omd restart apache, cmk -R, omd stop |
+| R, A, C, S | the site window in front: omd restart, omd restart apache, cmk -R, omd stop or start |
 | D | the site window in front: deploy on or off, with the watch/full checkboxes as set |
 | e | open the playbook in an editor (same as clicking its name in the Status box) |
 | a | add a playbook to the session, while paused (same as **+ add** in the Status box) |
@@ -1174,8 +1174,10 @@ resize; a click on the Keys box's title folds it. **save to file** (in either ro
 dumps a pane's plain text to `cmk-up-<site>-<pane>-<timestamp>.log` in the
 current directory - a fixed name, for debugging. **clear logs** and **clear
 deploy** empty a pane. After
-`omd stop` the tab reads `<site> (down)` and keeps what it logged; a restart
-brings the tail back. The tab also counts the warnings and errors its logs
+`omd stop` the tab reads `<site> (down)` and keeps what it logged, the
+button reads **omd start**, and deploy refuses until the site runs again; a
+start or restart brings the tail back. A site that was stopped before cmk-up
+came is shown down from the start. The tab also counts the warnings and errors its logs
 showed, in bold: `v300 (24w/3e)`. Each log by its own format: web.log's
 numeric levels, 5xx answers in access_log, apache's `[...:error]`/`[...:warn]`,
 cmc.log's syslog levels, nagios.log's `Error:`/`Warning:` (not its alerts).

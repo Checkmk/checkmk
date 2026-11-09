@@ -2622,6 +2622,7 @@ def site_command(site: str, action: str) -> list[str]:
         "apache": ["omd", "restart", site, "apache"],
         "cmk_r": ["su", "-", site, "-c", "cmk -R"],
         "stop": ["omd", "stop", site],
+        "start": ["omd", "start", site],
     }[action]
 
 
@@ -2685,7 +2686,10 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
 
     Built from the same argv builders that run it, so the help cannot drift.
     """
-    run = {act: help_command([*prefix, *site_command(site, act)]) for act, _ in SITE_ACTIONS}
+    run = {
+        act: help_command([*prefix, *site_command(site, act)])
+        for act in (*(act for act, _ in SITE_ACTIONS), "start")
+    }
     deploy = (
         f"$ cd {tilde(checkout)} && "
         + " && ".join(
@@ -2720,7 +2724,8 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
         f"{run['cmk_r']}\ncmk runs as the site user {site} (su from root); "
         "its output lands in this window.",
         "stop": f"Stop {site}: every process ends, the tab turns '(down)'.\n"
-        f"{run['stop']}\n{as_root}; omd restart brings it back.",
+        f"{run['stop']}\n{as_root}; the button then says omd start.",
+        "start": f"Start {site} again: its tab and log tail come back.\n{run['start']}\n{as_root}.",
         "export_log": "Write the site log pane's lines to a file,\n"
         + export.format(pane="site-logs"),
         "clear_log": "Empty the site log pane and its export buffer; the tail keeps running.",
@@ -6592,11 +6597,6 @@ class Setup:
             if not self.opts.dry_run:
                 self._wait_ready(step.spec)
 
-    def _answers(self, spec: SiteSpec) -> bool:
-        with suppress(SiteError):
-            return bool(Api(spec, self.log, dry_run=False).request("GET", "/version").ok)
-        return False
-
     def start_afresh(self, site: str, exc: CmkUpError) -> None:
         """Once more on an empty tmp: `omd start` reuses a tmpfs a crash left mounted, and
         stunnel's init script removes its stale pid file but not its socket. The finding only
@@ -6605,6 +6605,11 @@ class Setup:
         for verb in ("stop", "umount", "start"):
             self.sudo("omd", verb, site, what=f"omd {verb} {site}")
         self.log.complain("stale_tmp")
+
+    def _answers(self, spec: SiteSpec) -> bool:
+        with suppress(SiteError):
+            return bool(Api(spec, self.log, dry_run=False).request("GET", "/version").ok)
+        return False
 
     def configure_site(self, step: SiteStep, version_dir: str) -> None:
         """cmk-dev-site's omd config defaults (LIVESTATUS_TCP, MCP, tracing) plus omd_config."""
@@ -13379,6 +13384,12 @@ class CmkUpApp(App[None]):
             self.query_one("#tabs", TabbedContent).get_tab(f"site-{site}").label = tab_label(
                 site, up=up, counts=counts
             )
+        with suppress(NoMatches):  # one button: omd stop while up, omd start while down
+            button = self.query_one(f"#btn-{site}-stop", Button)
+            act = "stop" if up else "start"
+            button.label = f"omd {act}"
+            if window is not None:
+                button.tooltip = marked(site_action_help(site, act, window.prefix, window.checkout))
 
     def _cu_tail_line(self, site: str, source: str, line: str) -> None:
         window = self._cu_sites.get(site)
@@ -13471,6 +13482,7 @@ class CmkUpApp(App[None]):
         if window.busy:
             self.notify(f"{site}: still busy", severity="warning")
             return
+        action = "start" if action == "stop" and window.tail is None else action
         tail = site_command(site, action)
         cmd = [*window.prefix, *tail]
         window.busy = True
@@ -13479,6 +13491,7 @@ class CmkUpApp(App[None]):
         sink("cmd", "$ " + " ".join(shlex.quote(part) for part in tail))
 
         def work() -> None:
+            ok = True
             try:
                 self.run_log.sudo.prime(self.run_log)
                 self.run_log.run(
@@ -13489,15 +13502,18 @@ class CmkUpApp(App[None]):
                 )
             except (CmkUpError, KeyboardInterrupt) as exc:
                 sink("error", f"! {exc}")
-            self.ui.call(self._cu_site_done, site, action)
+                ok = False
+            self.ui.call(self._cu_site_done, site, action, ok=ok)
 
         self.run_worker(work, thread=True, exit_on_error=False, name=f"{site} {action}")
 
-    def _cu_site_done(self, site: str, action: str) -> None:
+    def _cu_site_done(self, site: str, action: str, *, ok: bool = True) -> None:
         if (window := self._cu_sites.get(site)) is None:
             return
         window.busy = False
         self._cu_set_buttons(site, disabled=False)
+        if not ok:  # the window stays as it was; the pane shows what failed
+            return
         if action == "stop":
             self._cu_site_down(site)
         elif window.tail is None or not window.tail.alive():  # a restart brought it back
@@ -13529,6 +13545,9 @@ class CmkUpApp(App[None]):
                 return
         if window.checkout is None:
             self.notify(f"{window.site}: not deployable from here", severity="warning")
+            return
+        if window.tail is None:
+            self.notify(f"{window.site} is down - omd start first", severity="warning")
             return
         if window.busy:
             self.notify(f"{window.site}: still busy", severity="warning")
@@ -13562,8 +13581,10 @@ class CmkUpApp(App[None]):
             return
         window.busy = False
         self._cu_set_buttons(site, disabled=False)
+        if window.tail is None:
+            self._cu_sink(site)("error", "! not deployed: the site went down meanwhile")
         if not ready or window.checkout is None or window.tail is None:
-            return  # said why in the pane - or the site went down meanwhile
+            return  # said why in the pane
         steps = [
             *([forget_argv(window.checkout, site)] if forget else []),
             *deploy_argvs(window.checkout, site, full=full and not forget, watch=watch),
@@ -14606,6 +14627,18 @@ def show_unmanaged(setup: Setup) -> None:
     for site, version in sorted(setup.inventory.sites.items()):
         if site not in managed:
             setup.log.site_up(site, version, f"http://localhost/{site}/")
+            if not site_running(site):
+                setup.log.site_down(site)
+
+
+def site_running(site: str) -> bool:
+    """Whether the site's own Apache answers: the system one says 503 for a stopped site."""
+    with suppress(requests.RequestException):
+        url = f"http://localhost/{site}/check_mk/login.py"
+        return requests.get(url, timeout=5, allow_redirects=False).status_code != (
+            HTTPStatus.SERVICE_UNAVAILABLE
+        )
+    return False
 
 
 def purge_folders(phases: list[Phase]) -> dict[str, set[str]]:

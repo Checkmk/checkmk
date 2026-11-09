@@ -2496,6 +2496,7 @@ def test_a_failed_deploy_turns_the_button_red_until_the_next_press(
             app._cu_sites["v300"] = window  # noqa: SLF001
             app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=1)")  # noqa: SLF001
             window.checkout = tmp_path
+            window.tail = cast("cmk_up.Tail", SimpleNamespace(stop=lambda: None))  # the site is up
             monkeypatch.setattr(app, "run_worker", lambda *_a, **_k: None)
             app._cu_toggle_deploy(window)  # noqa: SLF001
         return labels
@@ -2754,18 +2755,26 @@ def test_unmanaged_sites_get_a_window_without_credentials(monkeypatch: pytest.Mo
     log = SimpleNamespace(
         ui=SimpleNamespace(has_site_windows=True),
         site_up=lambda *args, **kw: shown.append((*args, *kw.values())),
+        site_down=lambda site: shown.append(("down", site)),
     )
+    monkeypatch.setattr(cmk_up, "site_running", lambda site: site != "v240")
     setup = SimpleNamespace(
         log=log,
         opts=SimpleNamespace(dry_run=False),
         plan=SimpleNamespace(sites=[SimpleNamespace(name="v300")]),
-        inventory=SimpleNamespace(sites={"v300": "3.0.0p1.pro", "v250": "2.5.0p1.pro"}),
+        inventory=SimpleNamespace(
+            sites={"v300": "3.0.0p1.pro", "v250": "2.5.0p1.pro", "v240": "2.4.0p1.cee"}
+        ),
     )
     cmk_up.show_unmanaged(cast("cmk_up.Setup", setup))
-    assert shown == [("v250", "2.5.0p1.pro", "http://localhost/v250/")]
-    setup.opts.dry_run = True
+    assert shown == [
+        ("v240", "2.4.0p1.cee", "http://localhost/v240/"),
+        ("down", "v240"),  # a stopped one: its tab says so, its button omd start
+        ("v250", "2.5.0p1.pro", "http://localhost/v250/"),
+    ]
+    before, setup.opts.dry_run = list(shown), True
     cmk_up.show_unmanaged(cast("cmk_up.Setup", setup))
-    assert len(shown) == 1
+    assert shown == before
 
 
 def test_a_pause_applies_requests_then_goes_on() -> None:
@@ -3270,3 +3279,60 @@ def test_a_failed_start_is_tried_once_more_on_an_empty_tmp(
     with pytest.raises(cmk_up.CmkUpError, match="rc=2"):
         setup.ensure_running()
     assert (calls, setup.started_sites) == (["start"], ["v300"])
+
+
+def test_a_stopped_site_offers_omd_start_and_refuses_deploy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The stop button turns into omd start while the site is down; deploy says why not."""
+
+    class FakeTail:
+        def __init__(self, *_args: object) -> None:
+            pass
+
+        def alive(self) -> bool:
+            return True
+
+        def stop(self) -> None:
+            pass
+
+    monkeypatch.setattr(cmk_up, "Tail", FakeTail)
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    monkeypatch.setattr(cmk_up, "deploy_checkout", lambda _version, _where=None: (tmp_path, ""))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert"])
+    opts.playbook = Path(opts.playbook)
+
+    async def scenario() -> list[object]:
+        app = cmk_up.CmkUpApp(opts)
+        ran: list[str] = []
+        monkeypatch.setattr(app, "run_worker", lambda _work, **kw: ran.append(kw["name"]))
+        notes: list[str] = []
+        monkeypatch.setattr(app, "notify", lambda text, **_kw: notes.append(text))
+        async with app.run_test(size=(180, 50)) as pilot:
+            await pilot.pause()
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            await pilot.pause()
+            button = app.query_one("#btn-v300-stop", Button)
+            seen: list[object] = [str(button.label)]
+            app._cu_site_down("v300")  # noqa: SLF001
+            seen += [str(button.label), "omd start v300" in str(button.tooltip)]
+            app._cu_site_action("v300", "deploy")  # noqa: SLF001
+            seen.append(notes[-1])
+            app._cu_site_action("v300", "stop")  # noqa: SLF001
+            seen.append(ran[-1])
+            app._cu_site_done("v300", "start", ok=False)  # noqa: SLF001
+            seen += [str(button.label), app._cu_sites["v300"].tail is None]  # noqa: SLF001
+            app._cu_site_done("v300", "start")  # noqa: SLF001
+            seen.append(str(button.label))
+        return seen
+
+    assert asyncio.run(scenario()) == [
+        "omd stop",
+        "omd start",
+        True,
+        "v300 is down - omd start first",
+        "v300 start",
+        "omd start",  # a failed start leaves it down
+        True,
+        "omd stop",
+    ]

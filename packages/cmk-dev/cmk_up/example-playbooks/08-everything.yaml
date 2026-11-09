@@ -70,7 +70,13 @@ phases:
         version: "3.0"
         remotes: [v300_r1]               # created on the central's version, connected
         omd_config: {MCP_TRACE_FORWARD: off}
-        global_settings: {debug_log: true}                 # written into the site (sudo)
+        global_settings:                 # into the global.mk of their domain (sudo)
+          use_dns_cache: false           # core
+          user_icons_and_actions:        # GUI: merged with the site's own icons
+            wiki:
+              value_raw: >-
+                {'icon': 'notes', 'title': 'Wiki page of the host',
+                 'url': ('https://wiki.example.com/$HOSTNAME_URL_ENCODED$', '_blank')}
 
         contact_groups: {cg_ops: Operations}
         host_groups: {hg_web: Web servers}                  # members come from a rule
@@ -95,6 +101,9 @@ phases:
           - id: ops-gets-everything
             ruleset: host_contactgroups
             value: cg_ops
+          - id: wiki-icon                # picks the GUI setting's icon, same phase
+            ruleset: host_icons_and_actions
+            value: wiki
           - id: web-hosts
             ruleset: host_groups
             value: hg_web

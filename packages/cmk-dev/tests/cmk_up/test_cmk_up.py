@@ -8,7 +8,9 @@
 import argparse
 import asyncio
 import importlib.util
+import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -18,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import NoReturn, cast
+from typing import Any, NoReturn, cast
 
 import pytest
 import requests
@@ -1439,6 +1441,7 @@ def test_mock_auth_starts_once_and_goes_with_the_revert_unless_kept(
         setattr(setup, journal, [])
     for journal in ("created_files", "created_connections", "started_sites"):
         setattr(setup, journal, [])
+    setup.settings = {}
     monkeypatch.setattr(cmk_up.SETTINGS, "privileged", True)
     started: list[SimpleNamespace] = []
 
@@ -3336,3 +3339,162 @@ def test_a_stopped_site_offers_omd_start_and_refuses_deploy(
         True,
         "omd stop",
     ]
+
+
+class FakeShell:
+    """A site's files and the domain answer, as SudoWriter would see them."""
+
+    def __init__(self, files: dict[str, str], domains: dict[str, str | None]) -> None:
+        """`files` by site path, `domains` as the site's registry would answer."""
+        self.files, self.domains, self.asked = files, domains, 0
+
+    def read(self, path: str) -> str | None:
+        return self.files.get(path)
+
+    def add(self, path: str, content: bytes, **_kw: object) -> None:
+        self.files[path] = content.decode()
+
+    def flush(self) -> None:
+        pass
+
+    def run(self, command: str, **_kw: object) -> str:
+        self.asked += "python3" in command
+        names = shlex.split(command)[3:] if "python3" in command else []
+        return "noise\n" + json.dumps({name: self.domains.get(name) for name in names})
+
+
+def _settings_runner(
+    settings: dict[str, Any], shell: FakeShell, mode: str = "skip"
+) -> tuple[cmk_up.SiteRunner, list[tuple[str, str, str]], cmk_up.Setup]:
+    runner = object.__new__(cmk_up.SiteRunner)
+    runner.spec = cast(
+        "cmk_up.SiteSpec",
+        SimpleNamespace(
+            name="v300",
+            global_settings=settings,
+            on_conflict=mode,
+            url="http://localhost/v300/check_mk/api/1.0",
+        ),
+    )
+    runner.opts = argparse.Namespace(dry_run=False)
+    runner.shell = cast("cmk_up.SudoWriter", shell)
+    runner.setting_domains, runner.version, runner.log = {}, "3.0.0p1", cmk_up.Log(verbose=False)
+    rows: list[tuple[str, str, str]] = []
+
+    def record(_kind: str, key: str, action: str, note: str = "", **_page: str) -> str:
+        rows.append((key, action, note))
+        return ""
+
+    runner.record = record  # type: ignore[assignment]
+    setup = object.__new__(cmk_up.Setup)
+    setup.created_sites, setup.settings = [], {}
+    runner.setup = setup
+    runner.api = cast(
+        "cmk_up.Api",
+        SimpleNamespace(
+            request_url=lambda *_a: SimpleNamespace(
+                status_code=200, json=lambda: {"origin": "global"}
+            )
+        ),
+    )
+    return runner, rows, setup
+
+
+def test_global_settings_go_to_their_domains_file() -> None:
+    """Core to conf.d, GUI to multisite.d, mappings merged; unknown and other domains refused."""
+    shell = FakeShell(
+        {cmk_up.GUI_GLOBAL_MK: "user_icons_and_actions = {'old': {'icon': 'x'}}\n"},
+        {"debug_log": "check_mk", "user_icons_and_actions": "multisite", "ec_x": "ec"},
+    )
+    icons = {"wiki": {"icon": "notes", "url": ("https://w/$HOSTNAME$", "_blank")}}
+    runner, rows, setup = _settings_runner(
+        {"debug_log": True, "user_icons_and_actions": icons}, shell
+    )
+    runner.apply_global_settings()
+    core = cmk_up.parse_mk(shell.files[cmk_up.GLOBAL_MK], "core")
+    gui = cmk_up.parse_mk(shell.files[cmk_up.GUI_GLOBAL_MK], "gui")
+    assert core == {"debug_log": True}
+    assert gui["user_icons_and_actions"] == {"old": {"icon": "x"}, **icons}
+    assert rows == [
+        ("debug_log", "created", ""),
+        ("user_icons_and_actions", "updated", "added wiki"),
+    ]
+    assert setup.settings == {
+        ("v300", cmk_up.GLOBAL_MK, "debug_log"): cmk_up.MISSING,
+        ("v300", cmk_up.GUI_GLOBAL_MK, "user_icons_and_actions"): {"old": {"icon": "x"}},
+    }
+    assert shell.asked == 1
+    runner.apply_global_settings()  # asked once per runner; now already there
+    assert shell.asked == 1 and rows[-1][1:] == ("skipped", "already correct")
+
+    for settings, message in (
+        ({"nope": 1}, r"knows no global setting nope"),
+        ({"ec_x": 1}, r"core and GUI settings only, not ec_x \(ec\)"),
+    ):
+        runner, _rows, _setup = _settings_runner(settings, shell)
+        with pytest.raises(cmk_up.PlaybookError, match=message):
+            runner.apply_global_settings()
+
+
+def test_the_revert_puts_global_settings_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An earlier value comes back, one that was not set goes; other settings stay."""
+    shell = FakeShell(
+        {cmk_up.GUI_GLOBAL_MK: "a = 2\nb = 3\nkeep = 1\n", cmk_up.GLOBAL_MK: "c = 1\n"}, {}
+    )
+    monkeypatch.setattr(cmk_up, "SudoWriter", lambda *_a, **_k: shell)
+    setup = object.__new__(cmk_up.Setup)
+    setup.opts, setup.log = argparse.Namespace(dry_run=False), cmk_up.Log(verbose=False)
+    rows: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(
+        setup, "record", lambda _s, _k, key, action, note="": rows.append((key, action, note))
+    )
+    setup.settings = {
+        ("v300", cmk_up.GUI_GLOBAL_MK, "a"): 1,
+        ("v300", cmk_up.GUI_GLOBAL_MK, "b"): cmk_up.MISSING,
+        ("v300", cmk_up.GLOBAL_MK, "c"): cmk_up.MISSING,
+    }
+    setup._undo_settings()  # noqa: SLF001
+    assert cmk_up.parse_mk(shell.files[cmk_up.GUI_GLOBAL_MK], "gui") == {"a": 1, "keep": 1}
+    assert cmk_up.parse_mk(shell.files[cmk_up.GLOBAL_MK], "core") == {}
+    assert [action for _key, action, _note in rows] == ["removed"] * 3
+
+
+def test_value_raw_per_setting_and_per_entry(tmp_path: Path) -> None:
+    """Tuples and True through value_raw, for a whole setting or one entry of a mapping."""
+    path = _playbook(
+        tmp_path / "a.yaml",
+        "sites:\n  v300:\n    global_settings:\n"
+        "      wato_hide_varnames: {value_raw: 'False'}\n"
+        "      user_icons_and_actions:\n"
+        "        plain: {icon: backup}\n"
+        "        wiki: {value_raw: \"{'icon': 'notes', 'url': ('u', '_blank')}\"}\n",
+    )
+    spec = cmk_up.load_playbook(path, {}).phases[0].specs[0]
+    assert spec.global_settings == {
+        "wato_hide_varnames": False,
+        "user_icons_and_actions": {
+            "plain": {"icon": "backup"},
+            "wiki": {"icon": "notes", "url": ("u", "_blank")},
+        },
+    }
+
+
+def test_verify_only_asks_for_the_domains_and_checks_core_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """--verify-only never wrote, so it asks the site; GUI settings are not compared."""
+    monkeypatch.setattr(cmk_up.SETTINGS, "privileged", True)
+    shell = FakeShell({}, {"use_dns_cache": "check_mk", "user_icons_and_actions": "multisite"})
+    runner, _rows, _setup = _settings_runner(
+        {"use_dns_cache": False, "user_icons_and_actions": {"wiki": {"icon": "notes"}}}, shell
+    )
+    asked: list[str] = []
+
+    def get(_method: str, url: str, _what: str) -> SimpleNamespace:
+        asked.append(url.rsplit("/", 1)[-1])
+        return SimpleNamespace(status_code=200, json=lambda: {"value": False})
+
+    runner.api = cast("cmk_up.Api", SimpleNamespace(request_url=get))
+    monkeypatch.setattr(runner, "_tally", lambda *_a: None)
+    assert runner.verify_global_settings() == []
+    assert (shell.asked, asked) == (1, ["use_dns_cache"])

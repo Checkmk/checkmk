@@ -175,9 +175,9 @@ playbook, as above.
 4. Create sites (`omd create --no-autostart`), configure them as cmk-dev-site
    does (LIVESTATUS_TCP, MCP, tracing, `omd_config:`), start them, set the
    admin's language to `en`, connect remotes.
-5. Per site: `--purge`, roles, contact groups, host groups, host tag groups,
-   users, user profiles, hosts, host relations, agent-data rules, rules,
-   global settings, staged files, activate, agent hosts (install and register
+5. Per site: `--purge`, global settings, roles, contact groups, host groups,
+   host tag groups, users, user profiles, hosts, host relations, agent-data
+   rules, rules, staged files, activate, agent hosts (install and register
    the agent), discovery, activate, shadow states, BI, activate, verify,
    actions.
 6. The outcome box (URL and credentials), then the final pause.
@@ -244,7 +244,10 @@ sites:
 #     omd_config: {MCP_TRACE_FORWARD: off}
 #     remotes: [v300_r1]                     # created on this version and connected
 #     disabled: false                        # true: the site is left out
-#     global_settings: {debug_log: true}     # written into the site, needs sudo
+#     global_settings:                       # into its config domain's global.mk, needs sudo
+#       use_dns_cache: false                 # core
+#       user_icons_and_actions:              # GUI; a mapping merges entry by entry
+#         wiki: {value_raw: "{'icon': 'notes', 'url': ('https://wiki/$HOSTNAME$', '_blank')}"}
 #     contact_groups: {cg_ops: Operations}
 #     host_groups: {hg_web: Web servers}      # members come from a host_groups rule
 #     host_tag_groups: {env: {title: Environment, tags: {prod: Production, test: Test}}}
@@ -801,9 +804,37 @@ A rule is `{id, ruleset, value | value_raw, folder, conditions}` with exactly
 one of `value` (repr'd) or `value_raw` (verbatim). It is marked
 `cmk-up:rule:<id>`.
 
-`global_settings` is merged into `etc/check_mk/conf.d/wato/global.mk`
-("# Written by cmk-up"), never truncating it; needs sudo; not restored by
-the revert. The GUI's `multisite.d` file is not written.
+`global_settings` is one mapping; cmk-up asks the site (a small program as
+the site user, once per site) which config domain owns each variable and
+merges it into that domain's file: the core's `etc/check_mk/conf.d/wato/
+global.mk` or the GUI's `etc/check_mk/multisite.d/wato/global.mk` ("# Written
+by cmk-up", never truncated; needs sudo). A variable the site does not know,
+or one of another domain (Event Console, liveproxyd, ...), is an error. They
+are written first in a phase, so its rules can pick what a GUI setting
+defines (custom icons for `host_icons_and_actions`); the GUI reads the file
+per request, and on 3.0 the internal REST API is asked whether it sees the
+value. Master's internal endpoint is not used to write: it wants the GUI
+form's JSON, where an icon is a set of HTML form variables.
+
+A mapping on both sides is merged entry by entry: new entries are added, one
+both declare differently goes by `on_conflict` (`skip` keeps the site's,
+`overwrite` the playbook's, `fail` stops). Values are repr'd; YAML has no
+tuples, so `{value_raw: "<Python literal>"}` stands for a whole variable or
+for any entry inside one:
+
+```yaml
+global_settings:
+  use_dns_cache: false                    # core
+  user_icons_and_actions:                 # GUI
+    demo_backup: {icon: backup, title: Backed up nightly}
+    demo_wiki:
+      value_raw: >-
+        {'icon': 'notes', 'title': 'Wiki page of the host',
+         'url': ('https://wiki.example.com/$HOSTNAME_URL_ENCODED$', '_blank')}
+```
+
+The revert gives every variable cmk-up changed its earlier value back, or
+removes it when it was not set (then `cmk -O` for the core file).
 
 A user takes `fullname`, `password`, `roles`, `contactgroups` (or `contact_groups`), `email`,
 `disable_login` and the profile settings as the REST API names them:
@@ -968,7 +999,9 @@ Ctrl-K in the UI). Order:
    comments on hosts the run did not create (the others go with their host):
    by host and service, so one set by hand on the same object goes too.
 2. Site connections the run created are logged out and deleted.
-3. Files created on existing sites (the shadow `.mk`) are removed, `cmk -O`.
+3. Global settings cmk-up changed get their earlier value back (or go), in
+   both `global.mk` files; `cmk -O` after the core's. Then files created on
+   existing sites (the shadow `.mk`) are removed, `cmk -O`.
 4. Created sites: `omd -f rm --kill --apache-reload`.
 5. Sites the run had to start: `omd stop`. Then the `cmk-dev-site-mock-auth` it
    started, if any.
@@ -980,7 +1013,7 @@ Ctrl-K in the UI). Order:
    before the run is restored with `omd setversion`.
 8. A sudoers rule installed for cmk-dev-deploy is removed when its site is.
 
-Never restored: objects that were only updated or merged, `global.mk` edits,
+Never restored: objects that were only updated or merged,
 the decision of a new site's trial mode selection,
 purged folders, staged dump and walk files on existing sites, rules that
 `overwrite` deleted, the default host's agent registration. A version a
@@ -1268,7 +1301,8 @@ show them), service groups, time
 periods, passwords, host tag groups, auxiliary tags, notification rules, site
 connections, two-factor enforcement, non-password authentication, dropped
 user attributes, cluster hosts, walk files, disabled rules (enrolled as
-enabled), tuples in global settings, GUI global settings, unreachable sites.
+enabled), unreachable sites. Global settings come from both `global.mk` files;
+what holds a tuple is written as `value_raw`.
 Replicated connections become `remotes:`. The file is made executable with
 the uvx shebang, loaded back as a self-check, and printed instead with `-n`.
 Reading global settings needs sudo.
@@ -1397,8 +1431,8 @@ repository.
 - `customer` (managed edition) is not handled.
 - BI bodies are passed through unvalidated.
 - `keep_updated` updates an existing site for good: the revert cannot downgrade it.
-- Only `etc/check_mk/conf.d/wato/global.mk` is written, not the GUI's
-  `multisite.d` settings.
+- Global settings of domains other than core and GUI (Event Console,
+  liveproxyd, ...) are refused.
 - Open in `ideas.md`: fix permissions using ACL where possible; Assertions
   (per phase); "fix: --verify"; "fix: auto-discovery". The shebang of written
   playbooks pins `cmk-werk-zeug>=0.4.5` (raise it when the schema grows).

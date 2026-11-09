@@ -971,9 +971,11 @@ COMPLAINTS: Final[dict[str, tuple[str, str]]] = {
     ),
     "global_settings": (
         "security",
-        "Global settings have no public REST endpoint (master has an internal "
-        "one), so cmk-up merges global.mk as the site user. A public endpoint would need no root "
-        "and would validate the values.",
+        "Global settings have no public REST endpoint, so cmk-up merges the config "
+        "domain's global.mk as the site user. Master's internal one takes a value only in the "
+        "GUI form's JSON, where a legacy ValueSpec (the icon of a custom icon) is a set of HTML "
+        "form variables. A public endpoint taking the stored value would need no root and "
+        "would validate it.",
     ),
     "shadow": (
         "security",
@@ -4568,6 +4570,28 @@ def _named_mapping(value: object, what: str) -> dict[str, Any]:
     raise PlaybookError(f"{what} must be a mapping, or a list of mappings each carrying 'name'")
 
 
+def raw_values(value: object, where: str) -> object:
+    """`{value_raw: text}` as the Python literal it spells (tuples, True), at any depth.
+
+    >>> raw_values({"a": {"value_raw": "('x', 1)"}, "b": [1]}, "here")
+    {'a': ('x', 1), 'b': [1]}
+    >>> raw_values({"value_raw": "f()"}, "here")
+    Traceback (most recent call last):
+    ...
+    cwz.cmk_up.PlaybookError: here: value_raw is not a Python literal: f()
+    """
+    match value:
+        case {"value_raw": str(text), **rest} if not rest:
+            try:
+                return ast.literal_eval(text.strip())
+            except (ValueError, SyntaxError) as exc:
+                raise PlaybookError(f"{where}: value_raw is not a Python literal: {text}") from exc
+        case dict():
+            return {key: raw_values(item, f"{where}.{key}") for key, item in value.items()}
+        case _:
+            return value
+
+
 @overload
 def _container(
     raw: object, what: str, kind: Literal["list"], section: str, ctx: EvalContext
@@ -4754,12 +4778,18 @@ def _load_sites(sites_raw: object, layers: _Layers, where: str) -> list[SiteSpec
                     "rules",
                     ctx,
                 ),
-                global_settings=_container(
-                    site_raw.get("global_settings"),
-                    f"{where} site '{site_name}' global_settings",
-                    "mapping",
-                    "global_settings",
-                    ctx,
+                global_settings=cast(
+                    "dict[str, Any]",
+                    raw_values(
+                        _container(
+                            site_raw.get("global_settings"),
+                            f"{where} site '{site_name}' global_settings",
+                            "mapping",
+                            "global_settings",
+                            ctx,
+                        ),
+                        f"{where} site '{site_name}' global_settings",
+                    ),
                 ),
             )
         )
@@ -6253,6 +6283,8 @@ class Setup:
         self.rule_ids: list[tuple[str, str]] = []
         self.installed_agent = False  # check-mk-agent put on the box by this run
         self.created_files: list[tuple[str, str]] = []  # (site, path) on pre-existing sites
+        # (site, file, variable) -> the value before cmk-up's first change, or MISSING
+        self.settings: dict[tuple[str, str, str], object] = {}
         self.created_connections: list[tuple[SiteSpec, str]] = []  # (central, remote)
         self.started_sites: list[str] = []  # existed, but stopped until this run
         self.moved_hosts: list[tuple[SiteSpec, str, str]] = []  # site, host, folder before
@@ -6311,6 +6343,11 @@ class Setup:
         if spec.name not in self.created_sites:
             self.moved_hosts.append((spec, host, folder))
 
+    def note_setting(self, site: str, path: str, key: str, old: object) -> None:
+        """A global setting's value before this run first changed it, for the revert."""
+        if site not in self.created_sites:
+            self.settings.setdefault((site, path, key), old)
+
     def note_file(self, site: str, path: str) -> None:
         if site not in self.created_sites and (site, path) not in self.created_files:
             self.created_files.append((site, path))
@@ -6323,6 +6360,7 @@ class Setup:
             or self.installed_versions
             or self.installed_agent
             or self.created_files
+            or self.settings
             or self.created_connections
             or self.started_sites
             or self.mock_auth is not None
@@ -6795,6 +6833,7 @@ class Setup:
             *([self._undo_marks] if self.marks else []),
             self._undo_objects,
             self._undo_connections,
+            *([self._undo_settings] if self.settings else []),
             self._undo_files,
             self._undo_sites,
             *([self._undo_mock_auth] if self.mock_auth is not None else []),
@@ -6837,6 +6876,29 @@ class Setup:
             )
             action = "removed" if resp.status_code in (200, 204, 404) else "failed"
             self.record("-", "connection", f"{central.name} -> {remote}", action)
+
+    def _undo_settings(self) -> None:
+        """Every global setting cmk-up changed gets its earlier value back, or goes."""
+        files = sorted({(site, path) for site, path, _key in self.settings})
+        for site, path in files:
+            shell = SudoWriter(site, self.log, dry_run=self.opts.dry_run)
+            olds = {k: v for (s, p, k), v in self.settings.items() if (s, p) == (site, path)}
+            try:
+                current = parse_mk(shell.read(path) or "", path)
+                restored = {
+                    key: value for key, value in {**current, **olds}.items() if value is not MISSING
+                }
+                shell.add(path, mk_text(restored).encode("utf-8"))
+                shell.flush()
+                if path == GLOBAL_MK:
+                    shell.run("cmk -O", what=f"reloading the core of site '{site}'")
+            except (CmkUpError, ValueError) as exc:
+                for key in olds:
+                    self.record(site, "global setting", key, "failed", str(exc))
+                continue
+            for key, old in olds.items():
+                note = "it was not set" if old is MISSING else "earlier value back"
+                self.record(site, "global setting", key, "removed", note)
 
     def _undo_files(self) -> None:
         for site, path in reversed(self.created_files):
@@ -7376,6 +7438,7 @@ class SiteRunner:
         self.api = Api(spec, log, dry_run=opts.dry_run)
         self.shell = SudoWriter(spec.name, log, dry_run=opts.dry_run)
         self.demo = log.browser
+        self.setting_domains: dict[str, str | None] = {}  # global setting -> domain
         self.rows: list[Row] = []
         self.version = "?"
         self.edition = "?"
@@ -8234,43 +8297,82 @@ class SiteRunner:
             self.record("rule", label, action, note)
 
     def apply_global_settings(self) -> None:
-        """Merge into etc/check_mk/conf.d/wato/global.mk.
+        """Merge each setting into the global.mk of its config domain (core or GUI).
 
-        There is no REST endpoint for global settings, so the file is edited
-        directly - read, merge, write back. Never truncate it: it holds every
-        global setting the site has, not just ours.
+        There is no REST endpoint taking stored values (see the finding), so the files are
+        edited directly - read, merge, write back, never truncated: they hold every global
+        setting the site has. The site says which domain owns a variable. Written at once:
+        the rules of the same phase may pick from what a GUI setting defines.
         """
         if not self.spec.global_settings:
             return
         self.log.complain("global_settings")
+        routes = self.setting_files()
+        for path in sorted(set(routes.values())):
+            self._merge_settings(path, {k: v for k, v in routes.items() if v == path})
+        self.shell.flush()
+        if GUI_GLOBAL_MK in routes.values():
+            self._check_gui_settings([k for k, v in routes.items() if v == GUI_GLOBAL_MK])
+
+    def setting_files(self) -> dict[str, str]:
+        """Each global setting's file, asked from the site once per run (a dry run asks none).
+
+        An unknown variable or one of a domain without a file here is an error."""
+        names = sorted(self.spec.global_settings)
+        if self.opts.dry_run:
+            return dict.fromkeys(names, DRY_SETTING_FILE)
+        if not self.setting_domains.keys() >= set(names):
+            program = shlex.quote(_SETTING_DOMAINS_PROGRAM)
+            out = self.shell.run(
+                f"python3 -c {program} {shlex.join(names)}",
+                what=f"asking site '{self.spec.name}' for the config domains of its settings",
+            )
+            self.setting_domains.update(json.loads(out.strip().splitlines()[-1]))
+        domains = {name: self.setting_domains.get(name) for name in names}
+        if unknown := sorted(name for name, domain in domains.items() if domain is None):
+            raise PlaybookError(
+                f"site '{self.spec.name}' ({self.version}) knows no global "
+                f"setting {', '.join(unknown)}"
+            )
+        if other := sorted(f"{n} ({d})" for n, d in domains.items() if d not in SETTING_FILES):
+            raise PlaybookError(
+                f"site '{self.spec.name}': cmk-up writes core and GUI settings only, not "
+                f"{', '.join(other)}"
+            )
+        return {name: SETTING_FILES[str(domain)] for name, domain in domains.items()}
+
+    def _merge_settings(self, path: str, routes: dict[str, str]) -> None:
         try:
-            current = parse_mk(self.shell.read(GLOBAL_MK) or "", GLOBAL_MK)
+            current = parse_mk(self.shell.read(path) or "", path)
         except ValueError as exc:
-            raise CmkUpError(f"cannot parse the site's {GLOBAL_MK}: {exc}") from exc
+            raise CmkUpError(f"cannot parse the site's {path}: {exc}") from exc
+        merged = {
+            key: merged_setting(
+                current.get(key, MISSING), self.spec.global_settings[key], self.spec.on_conflict
+            )
+            for key in sorted(routes)
+        }
+        if clash := [key for key, (_v, action, _n) in merged.items() if action == "conflict"]:
+            raise ConflictError(conflict_hint(self.spec, f"global setting {', '.join(clash)}"))
+        changed = {key: value for key, (value, action, _n) in merged.items() if action != "skipped"}
+        for key, (_value, action, note) in merged.items():
+            self.record("global setting", key, action, note)
+            if key in changed and self.setup is not None:
+                self.setup.note_setting(self.spec.name, path, key, current.get(key, MISSING))
+        if changed:
+            self.shell.add(path, mk_text({**current, **changed}).encode("utf-8"))
 
-        merged = dict(current)
-        changed = False
-        for key, value in self.spec.global_settings.items():
-            if key in current:
-                mode = self.spec.on_conflict
-                if mode == "fail":
-                    raise ConflictError(conflict_hint(self.spec, f"global setting '{key}'"))
-                if mode == "skip":
-                    self.record("global setting", key, "skipped")
-                    continue
-                if current[key] == value:
-                    self.record("global setting", key, "skipped", "already correct")
-                    continue
-            merged[key] = value
-            changed = True
-            self.record("global setting", key, "updated" if key in current else "created")
-
-        if not changed:
+    def _check_gui_settings(self, names: list[str]) -> None:
+        """The GUI reads its global.mk per request: the internal API (3.0) must see ours."""
+        if self.opts.dry_run:
             return
-        body = "# Written by cmk-up\n" + "".join(
-            f"{key} = {value!r}\n" for key, value in sorted(merged.items())
-        )
-        self.shell.add(GLOBAL_MK, body.encode("utf-8"))
+        base = self.spec.url.rstrip("/").rsplit("/", 1)[0] + "/internal"
+        for name in names:
+            resp = self.api.request_url("GET", f"{base}/objects/global_setting/{name}", name)
+            if resp.status_code == HTTPStatus.NOT_FOUND:
+                return  # no internal endpoint on this version
+            if resp.status_code != HTTPStatus.OK or resp.json().get("origin") != "global":
+                self.log.warning(f"site '{self.spec.name}': the GUI does not see {name} yet")
 
     def stage_files(self) -> None:
         for host in self.spec.real_hosts:
@@ -9431,7 +9533,17 @@ class SiteRunner:
         # 3.0 on - on older sites there is nothing to read them back with
         base = self.spec.url.rstrip("/").rsplit("/", 1)[0] + "/internal"
         failures: list[str] = []
-        for key, value in self.spec.global_settings.items():
+        # the API answers in the GUI form's shape: core settings only; --verify-only has not
+        # asked the site yet, and without root it cannot
+        if not self.setting_domains and SETTINGS.privileged:
+            with suppress(CmkUpError):
+                self.setting_files()
+        core = {
+            key: value
+            for key, value in self.spec.global_settings.items()
+            if self.setting_domains.get(key) == "check_mk"
+        }
+        for key, value in core.items():
             what = f"global setting {key}"
             resp = self.api.request_url("GET", f"{base}/objects/global_setting/{key}", what)
             if resp.status_code == HTTPStatus.NOT_FOUND:
@@ -9443,7 +9555,7 @@ class SiteRunner:
             got = resp.json().get("value")
             if bad := _subset_mismatch(value, got):
                 self._fail(what, bad, failures)
-        self._tally("global settings", len(self.spec.global_settings), len(failures))
+        self._tally("global settings", len(core), len(failures))
         return failures
 
     def verify(self, timeout: int) -> list[str]:
@@ -9527,6 +9639,7 @@ class SiteRunner:
         """Everything up to the verification; False with --no-activate (nothing to verify)."""
         spec = self.spec
         for what, count, apply in (
+            ("writing global settings", len(spec.global_settings), self.apply_global_settings),
             ("creating roles", len(spec.roles), self.apply_roles),
             ("creating contact groups", len(spec.contact_groups), self.apply_contact_groups),
             ("creating host groups", len(spec.host_groups), self.apply_host_groups),
@@ -9539,7 +9652,6 @@ class SiteRunner:
             ("storing host relations", len(relation_claims(spec.hosts)), self.apply_relations),
             ("writing agent data rules", len(spec.real_hosts), self.apply_source_rules),
             ("creating rules", len(spec.rules), self.apply_rules),
-            ("writing global settings", len(spec.global_settings), self.apply_global_settings),
             ("staging dump and walk files", len(spec.real_hosts), self.stage_files),
         ):
             self.step(f"{what} ({count})")
@@ -9723,6 +9835,25 @@ STOCK_GLOBAL_SETTINGS = frozenset(
     }
 )
 GUI_GLOBAL_MK = "etc/check_mk/multisite.d/wato/global.mk"
+SETTING_FILES: Final = {"check_mk": GLOBAL_MK, "multisite": GUI_GLOBAL_MK}  # domain -> file
+DRY_SETTING_FILE: Final = "<the global.mk of its config domain>"
+# run as the site user: each variable's config domain, None for one the site does not know;
+# register() since 2.5, load_plugins() before; primary_domain() since 2.5, domain() before
+_SETTING_DOMAINS_PROGRAM: Final = r"""
+import json, sys
+from cmk.gui import main_modules
+if hasattr(main_modules, "register"):
+    from cmk.ccc.version import edition
+    from cmk.utils import paths
+    main_modules.register(edition(paths.omd_root), debug=False)
+else:
+    main_modules.load_plugins()
+from cmk.gui.watolib.config_domain_name import config_variable_registry as known
+def domain(var):
+    return (var.primary_domain() if hasattr(var, "primary_domain") else var.domain()).ident()
+print(json.dumps({name: domain(known[name]) if name in known else None for name in sys.argv[1:]}))
+"""
+MISSING: Final = object()  # a global setting the file did not have
 # read-only or state-ish host attributes the site adds on its own
 HOST_STATE_ATTRIBUTES = frozenset(
     {
@@ -10163,22 +10294,12 @@ class Enroller:
         except CmkUpError as exc:
             self.warn(f"global settings not enrolled - {exc}")
             return {}
-        result: dict[str, Any] = {}
-        tuples = 0
-        for key, value in self._parse_mk(core, GLOBAL_MK).items():
-            if key in STOCK_GLOBAL_SETTINGS and not self.everything:
-                continue
-            if _has_tuple(value):
-                tuples += 1
-            result[key] = value
-        if tuples:
-            self.warn(f"{tuples} global setting(s) contain tuples, enrolled as lists")
-        if gui_keys := self._parse_mk(gui, GUI_GLOBAL_MK):
-            self.warn(
-                f"{len(gui_keys)} GUI global setting(s) not enrolled (multisite.d/wato/global.mk "
-                f"is not written by cmk-up): {', '.join(sorted(gui_keys))}"
-            )
-        return result
+        found = {**self._parse_mk(core, GLOBAL_MK), **self._parse_mk(gui, GUI_GLOBAL_MK)}
+        return {
+            key: enrolled_setting(value)
+            for key, value in sorted(found.items())
+            if key not in STOCK_GLOBAL_SETTINGS or self.everything
+        }
 
     def _parse_mk(self, text: str, what: str) -> dict[str, Any]:
         try:
@@ -10609,7 +10730,10 @@ sites:
 #     omd_config: {MCP_TRACE_FORWARD: off}
 #     remotes: [v300_r1]                     # created on this version and connected
 #     disabled: false                        # true: the site is left out
-#     global_settings: {debug_log: true}     # written into the site, needs sudo
+#     global_settings:                       # into its config domain's global.mk, needs sudo
+#       use_dns_cache: false                 # core
+#       user_icons_and_actions:              # GUI; a mapping merges entry by entry
+#         wiki: {value_raw: "{'icon': 'notes', 'url': ('https://wiki/$HOSTNAME$', '_blank')}"}
 #     contact_groups: {cg_ops: Operations}
 #     host_groups: {hg_web: Web servers}      # members come from a host_groups rule
 #     host_tag_groups: {env: {title: Environment, tags: {prod: Production, test: Test}}}
@@ -12202,6 +12326,67 @@ def open_in_editor(command: list[str], path: Path) -> None:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
+    )
+
+
+def merged_setting(old: object, new: object, mode: str) -> tuple[object, str, str]:
+    """A global setting's value after the playbook's, plus the row's action and note.
+
+    A mapping on both sides merges entry by entry (custom icons, log levels); `mode`
+    (on_conflict) decides what both declare differently; action "conflict" for fail.
+
+    >>> merged_setting(MISSING, 1, "skip")
+    (1, 'created', '')
+    >>> merged_setting({"a": 1, "b": 2}, {"b": 3, "c": 4}, "skip")
+    ({'a': 1, 'b': 2, 'c': 4}, 'updated', 'added c; kept b')
+    >>> merged_setting({"a": 1, "b": 2}, {"b": 3}, "overwrite")
+    ({'a': 1, 'b': 3}, 'updated', 'replaced b')
+    >>> merged_setting({"a": 1}, {"a": 1}, "fail")
+    ({'a': 1}, 'skipped', 'already correct')
+    >>> merged_setting({"a": 1, "b": 2}, {"a": 1}, "fail")
+    ({'a': 1, 'b': 2}, 'skipped', 'already correct')
+    >>> merged_setting(True, False, "skip")
+    (True, 'skipped', '')
+    >>> merged_setting(True, False, "fail")[1]
+    'conflict'
+    """
+    if old is MISSING:
+        return new, "created", ""
+    if old == new:
+        return old, "skipped", "already correct"
+    if not (isinstance(old, dict) and isinstance(new, dict)):
+        return {"fail": (old, "conflict", ""), "skip": (old, "skipped", "")}.get(
+            mode, (new, "updated", "")
+        )
+    clash = sorted(key for key in new if key in old and old[key] != new[key])
+    if clash and mode == "fail":
+        return old, "conflict", ", ".join(clash)
+    added = sorted(key for key in new if key not in old)
+    merged = {**old, **{k: v for k, v in new.items() if k in added or mode == "overwrite"}}
+    notes = (
+        f"added {', '.join(added)}" if added else "",
+        f"{'replaced' if mode == 'overwrite' else 'kept'} {', '.join(clash)}" if clash else "",
+    )
+    note = "; ".join(n for n in notes if n) or "already correct"
+    return merged, "skipped" if merged == old else "updated", note
+
+
+def enrolled_setting(value: object) -> object:
+    """A global setting as a playbook writes it: what holds a tuple (YAML has none) as
+    value_raw, as deep inside its mappings as possible.
+
+    >>> enrolled_setting({"wiki": {"url": ("u", "_blank")}, "plain": {"icon": "x"}})
+    {'wiki': {'url': {'value_raw': "('u', '_blank')"}}, 'plain': {'icon': 'x'}}
+    """
+    if isinstance(value, dict):
+        return {key: enrolled_setting(item) for key, item in value.items()}
+    return {"value_raw": repr(value)} if _has_tuple(value) else value
+
+
+def mk_text(settings: dict[str, Any]) -> str:
+    """A global.mk with `settings`, sorted, under cmk-up's header."""
+    return "# Written by cmk-up\n" + "".join(
+        f"{key} = {value!r}\n" for key, value in sorted(settings.items())
     )
 
 

@@ -921,7 +921,6 @@ class TestScheduleDowntimes:
             ),
         ]
 
-    @pytest.mark.xfail(raises=KeyError, strict=True, reason="BI rows have no 'site' column")
     @pytest.mark.usefixtures("request_context")
     def test_an_aggregation_host_downtime_checks_visibility_on_each_leaf_site(
         self, with_user: tuple[UserId, str], mock_livestatus: MockLiveStatusConnection

@@ -2459,7 +2459,8 @@ class Tour:
         """The steps of `phase`, their rows into `rows`, screenshots beside the playbook."""
         self.phase, self.setup, self.rows, self.log = phase, setup, rows, setup.log
         self.specs = {spec.name: spec for spec in phase.specs}
-        self.shots = _playbook_base(getattr(setup.opts, "playbook", None) or STDIN)
+        playbook = getattr(setup.opts, "playbook", None) or STDIN
+        self.shots = Path.cwd() if mirror_url(playbook) else _playbook_base(playbook)
 
     def run(self) -> None:
         for idx, (step, site) in enumerate(
@@ -4036,7 +4037,7 @@ def _resolve(value: object, base: Path, what: str, subdir: str = "") -> Path | b
         return _discover(raw, base, what, subdir)
     path = Path(raw).expanduser()  # ~ is how a dump collection is usually named
     if not path.is_absolute():
-        path = base / path
+        path = local_or_fetched(base / path)
     _readable(path, what)
     if not path.is_file():
         raise PlaybookError(f"{what}: file not found: {path}")
@@ -4094,12 +4095,113 @@ def example_playbooks() -> dict[str, Path]:
     return {}
 
 
+URL_SCHEMES: Final = ("http", "https", "sftp")
+REMOTE_ROOT: Final = (
+    Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "cmk-up" / "remote"
+).resolve()  # resolved like the paths compared against it
+FETCHED: dict[str, Path] = {}  # url -> its copy, fetched once per run
+FETCH_TIMEOUT: Final = 30
+
+
+def is_url(text: str) -> bool:
+    """A playbook argument or include that names a server, not a file.
+
+    >>> is_url("https://host/x.yaml"), is_url("x.yaml"), is_url("/a/b.yaml")
+    (True, False, False)
+    >>> is_url("ftp://host/x.yaml")
+    Traceback (most recent call last):
+    ...
+    cwz.cmk_up.PlaybookError: ftp://host/x.yaml: only http, https, sftp URLs are supported
+    """
+    scheme, sep, _rest = text.partition("://")
+    if not sep or not scheme.isalpha():
+        return False
+    if scheme not in URL_SCHEMES:
+        raise PlaybookError(f"{text}: only {', '.join(URL_SCHEMES)} URLs are supported")
+    return True
+
+
+def mirror_path(url: str, root: Path | None = None) -> Path:
+    """Where a remote file is kept: the URL's layout below REMOTE_ROOT, so the relative paths
+    in a playbook point at their neighbours on the server.
+
+    >>> mirror_path("sftp://me@box:2222/~/a/x.yaml", Path("/m"))
+    PosixPath('/m/sftp/me@box:2222/~/a/x.yaml')
+    >>> mirror_url(mirror_path("https://h/p/x.yaml?raw", Path("/m")), Path("/m"))
+    'https://h/p/x.yaml'
+    """
+    parts = urllib.parse.urlsplit(url)
+    path = urllib.parse.unquote(parts.path).lstrip("/")
+    return (root or REMOTE_ROOT) / parts.scheme / parts.netloc / path
+
+
+def mirror_url(path: Path, root: Path | None = None) -> str | None:
+    """The URL a mirrored file came from; None for a local file.
+
+    >>> mirror_url(Path("/m/https/h/a/../b.yaml"), Path("/m"))
+    'https://h/b.yaml'
+    >>> mirror_url(Path("/home/x.yaml"), Path("/m")) is None
+    True
+    """
+    base = root or REMOTE_ROOT
+    try:
+        scheme, netloc, *rest = Path(os.path.normpath(path)).relative_to(base).parts
+    except ValueError:
+        return None
+    return f"{scheme}://{netloc}/{'/'.join(rest)}"
+
+
+def fetch(url: str) -> Path:
+    """The local copy of `url`, downloaded once per run: http(s) by requests (~/.netrc
+    credentials), sftp by OpenSSH's scp (~/.ssh/config, the agent; it may ask)."""
+    parts = urllib.parse.urlsplit(url)
+    url = parts._replace(path=os.path.normpath(parts.path or "/")).geturl()  # a/../b is b
+    if (done := FETCHED.get(url)) is not None:
+        return done
+    target = mirror_path(url)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme == "sftp":
+        remote = urllib.parse.unquote(parts.path)
+        remote = remote.removeprefix("/~/")  # home-relative
+        host = f"{parts.username}@{parts.hostname}" if parts.username else str(parts.hostname)
+        port = ["-P", str(parts.port)] if parts.port else []
+        done_scp = subprocess.run(
+            ["scp", "-q", *port, f"{host}:{remote}", str(target)],
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        if done_scp.returncode:
+            raise PlaybookError(f"cannot fetch {url}: {done_scp.stderr.strip() or 'scp failed'}")
+    else:
+        try:
+            resp = requests.get(url, timeout=FETCH_TIMEOUT)
+        except requests.RequestException as exc:
+            raise PlaybookError(f"cannot fetch {url}: {exc}") from exc
+        if resp.status_code != HTTPStatus.OK:
+            raise PlaybookError(f"cannot fetch {url}: HTTP {resp.status_code}")
+        target.write_bytes(resp.content)
+    FETCHED[url] = target
+    return target
+
+
+def local_or_fetched(path: Path) -> Path:
+    """`path` itself, or for one in the mirror (a remote playbook's neighbour) its fresh copy."""
+    if path in FETCHED.values():  # maybe under a URL with a query, which the mirror drops
+        return path
+    url = mirror_url(path)
+    return path if url is None else fetch(url)
+
+
 def resolve_playbook(arg: str) -> Path:
     """`cmk-up 01-minimal` - a bare name is a shipped example, unless a file of that name exists.
 
-    A path (a slash, or a .yaml suffix) is taken as it is. A unique prefix of an
-    example's name is enough.
+    A path (a slash, or a .yaml suffix) is taken as it is, a URL is fetched (`fetch`). A
+    unique prefix of an example's name is enough.
     """
+    if is_url(arg):
+        return fetch(arg)
     path = Path(arg)
     if "/" in arg or path.suffix in (".yaml", ".yml"):
         return path
@@ -4470,7 +4572,7 @@ def _import_file(alias: str, given: str, base: Path, reserved: set[str]) -> Modu
         else ""
     ):
         raise PlaybookError(f"{what}: the alias {problem}")
-    path = (base / Path(given).expanduser()).resolve()  # an absolute path replaces base
+    path = local_or_fetched((base / Path(given).expanduser()).resolve())  # absolute: base goes
     _readable(path, what)
     if not path.is_file() or path.suffix != ".py":
         raise PlaybookError(f"{what}: no such Python file: {path}")
@@ -4481,7 +4583,8 @@ def _import_file(alias: str, given: str, base: Path, reserved: set[str]) -> Modu
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module  # dataclasses in the file look themselves up here
     IMPORTED_FILES.add(str(path))
-    PLAYBOOK_FILES.add(path)
+    if mirror_url(path) is None:
+        PLAYBOOK_FILES.add(path)
     try:
         spec.loader.exec_module(module)
     except Exception as exc:
@@ -5161,7 +5264,10 @@ def _with_includes(
             continue
         seen.add(key)
         raw = _read_playbook(path)
-        included = [_playbook_base(path) / Path(name).expanduser() for name in _includes(raw, path)]
+        included = [
+            fetch(name) if is_url(name) else _playbook_base(path) / Path(name).expanduser()
+            for name in _includes(raw, path)
+        ]
         try:
             nested = _with_includes(included, (*chain, key), seen)
         except PlaybookError as exc:
@@ -5238,7 +5344,7 @@ def _named_as_mappings(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def _playbook_label(path: Path) -> str:
-    return "stdin" if path == STDIN else tilde(path)
+    return "stdin" if path == STDIN else mirror_url(path) or tilde(path)
 
 
 def _own_imports(raw: dict[str, Any], path: Path) -> dict[str, Any]:
@@ -5316,7 +5422,9 @@ PLAYBOOK_FILES: set[Path] = set()
 
 def _read_playbook(path: Path) -> dict[str, Any]:
     if path != STDIN:
-        PLAYBOOK_FILES.add(path.resolve())
+        path = local_or_fetched(path)
+        if mirror_url(path) is None:  # a remote file is not watched
+            PLAYBOOK_FILES.add(path.resolve())
     try:
         raw = yaml.safe_load(
             SETTINGS.stdin_playbook
@@ -14003,8 +14111,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "playbook",
         nargs="?",
-        help="path to the YAML playbook, '-' to read it from stdin (a heredoc, a pipe), or "
-        f"the name of a shipped example ({', '.join(example_playbooks()) or 'none found'})",
+        help="path to the YAML playbook, '-' to read it from stdin (a heredoc, a pipe), an "
+        "http(s):// or sftp:// URL (its relative includes, imports and dumps come from the same "
+        "server), or the name of a shipped example "
+        f"({', '.join(example_playbooks()) or 'none found'})",
     )
     parser.add_argument(
         "more_playbooks",
@@ -15183,6 +15293,8 @@ def prepare(opts: argparse.Namespace, log: Log) -> Prepared:
     playbook = load_playbook(
         opts.playbook, _overrides(opts), also=getattr(opts, "more_playbooks", [])
     )
+    for url, copy in FETCHED.items():
+        log.info(f"fetched {url} -> {tilde(copy)}")
     for key in PLAYBOOK_CHOICES:  # command line > playbook > config file
         if key not in getattr(opts, "from_cli", set()):
             setattr(opts, key, getattr(playbook, key) or getattr(opts, key, None))

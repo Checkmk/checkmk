@@ -26,7 +26,7 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 - Phases: ordered steps in one playbook with a pause between them; `--phase`, `--list-phases`, the `bi_state` action.
 - Distributed monitoring: `remotes:` creates and connects remote sites, hosts are placed with the `site` attribute.
 - Clusters (`nodes:`), host relations (management boards, `relations:`), cloud sites with cmk-dev-site-mock-auth running along (`mock_auth:`).
-- Playbooks combine: several on the command line, `include:` in the file, `disabled: true` to leave a part out, `-` for stdin.
+- Playbooks combine: several on the command line, `include:` in the file, `disabled: true` to leave a part out, `-` for stdin, an http(s):// or sftp:// URL.
 - Several versions side by side: `versions:` with `nightly-master`, `keep_updated`, `local_path`, editions; a site name like `v240` implies its version.
 - Conflict handling fail / overwrite / skip, per playbook, per site or on the command line; overwrite converges (no duplicate rules).
 - Verification: `--verify` reads every declared aspect back and compares; `--verify-only`; exit code 4.
@@ -127,6 +127,26 @@ playbook is read, stdin is the terminal again (`/dev/tty`), so the pauses, the s
 question and the full screen work as usual; without a terminal the run is plain, as
 with any redirect. Relative paths in it (`agent_dump: ./x`, `imports:`) start in the
 current directory; the Status box has no editor link.
+
+**From a server:** an `http://`, `https://` or `sftp://` URL instead of a file:
+
+```
+cmk-up https://example.com/cases/SUP-12345.yaml --keep
+cmk-up sftp://me@buildbox/~/cases/SUP-12345.yaml     # ~/: the home on buildbox
+uvx --from "cmk-werk-zeug@latest" cmk-up https://example.com/cases/SUP-12345.yaml
+```
+
+What it refers to relatively - `include:`, `imports:`, `agent_dump:` and
+`snmp_walk:` paths - comes from the same server; an `include:` may name a URL
+of its own. http(s) uses the credentials in `~/.netrc`; sftp runs OpenSSH's
+`scp`, so `~/.ssh/config`, the agent and jump hosts apply, and a host key or
+password question is asked before the full screen comes up. Each file is
+fetched once per run into `~/.cache/cmk-up/remote/<scheme>/<host>/<path>`
+(`$XDG_CACHE_HOME` if set), named in the log, and overwritten by the next run.
+Errors and the UI title name the URL. A remote playbook is not watched for
+changes; tour screenshots go to the current directory. A playbook runs Python
+(`script:`, `imports:`, snippets): run a URL only from a source you would take a
+script from - there is no other check.
 
 **Several playbooks at once:** they are merged into one scenario before anything is
 checked, and the merged one runs:
@@ -894,7 +914,7 @@ The error under `fail` names the value and the layer that set it.
 
 | Option | Does |
 |---|---|
-| `playbook` | the YAML file, or the name of a shipped example (`01-minimal`, a unique prefix like `01` does); `-` reads it from stdin; more playbooks after it are merged into it (see Quick start); optional with `--enroll`, `--init` and `--rm` |
+| `playbook` | the YAML file, an http(s):// or sftp:// URL, or the name of a shipped example (`01-minimal`, a unique prefix like `01` does); `-` reads it from stdin; more playbooks after it are merged into it (see Quick start); optional with `--enroll`, `--init` and `--rm` |
 | `--only-site SITE` | apply this site only; repeatable |
 | `--only-host HOST` | apply this host only, the site's other settings still apply; repeatable |
 | `--skip FEATURE` | leave out one kind of thing: `agent`, `bi`, `contact_groups`, `dumps`, `global_settings`, `host_groups`, `remotes`, `roles`, `rules`, `shadow`, `users`, `walks`; repeatable, each is reported as skipped |
@@ -1163,8 +1183,8 @@ preselected, so changed rules and hosts converge; **not now** leaves it. Not
 between phases: the run would go on with the old version's later phases and put
 back what the new one changed. An edit undone before the pause is no change.
 What the new version no longer declares stays until the revert; a file it reads
-anew (an added `include:`) is watched from then on. A playbook from stdin is not
-watched, nor one added with **+ add**.
+anew (an added `include:`) is watched from then on. A playbook from stdin or a URL
+is not watched, nor one added with **+ add**.
 
 Above the diff the dialog says what a re-run does with each change, site by
 site: `✓` applied (`+user blue`, `~rule lvl`; a changed host or rule converges

@@ -3498,3 +3498,84 @@ def test_verify_only_asks_for_the_domains_and_checks_core_settings(
     monkeypatch.setattr(runner, "_tally", lambda *_a: None)
     assert runner.verify_global_settings() == []
     assert (shell.asked, asked) == (1, ["use_dns_cache"])
+
+
+def _fake_server(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, files: dict[str, str]
+) -> list[str]:
+    """http(s) answered from `files` (url -> text), the mirror in tmp_path; the urls asked."""
+    monkeypatch.setattr(cmk_up, "REMOTE_ROOT", tmp_path / "mirror")
+    monkeypatch.setattr(cmk_up, "FETCHED", {})
+    monkeypatch.setattr(cmk_up, "PLAYBOOK_FILES", set())
+    asked: list[str] = []
+
+    def get(url: str, **_kw: object) -> SimpleNamespace:
+        asked.append(url)
+        text = files.get(url)
+        return SimpleNamespace(
+            status_code=404 if text is None else 200, content=(text or "").encode()
+        )
+
+    monkeypatch.setattr("cwz.cmk_up.requests.get", get)
+    return asked
+
+
+def test_a_playbook_from_a_url_brings_its_relative_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Includes and imports next to a remote playbook come from the same server, once each;
+    nothing remote is watched, and labels name the URL."""
+    base = "https://srv/books"
+    asked = _fake_server(
+        monkeypatch,
+        tmp_path,
+        {
+            f"{base}/main.yaml": "include: [../common/defaults.yaml]\n"
+            "imports: {h: ./h.py}\nsites:\n  v300:\n    hosts: 'h.hosts()'\n",
+            "https://srv/common/defaults.yaml": "defaults: {seed: 7}\n",
+            f"{base}/h.py": "def hosts():\n    return {'web': {}}\n",
+        },
+    )
+    path = cmk_up.resolve_playbook(f"{base}/main.yaml")
+    spec = cmk_up.load_playbook(path, {}).phases[0].specs[0]
+    assert ([host.name for host in spec.hosts], spec.seed) == (["web"], 7)
+    assert sorted(asked) == sorted(
+        [f"{base}/main.yaml", "https://srv/common/defaults.yaml", f"{base}/h.py"]
+    )
+    assert not cmk_up.PLAYBOOK_FILES
+    assert cmk_up._playbook_label(path) == f"{base}/main.yaml"  # noqa: SLF001
+
+    local = _playbook(tmp_path / "local.yaml", f"include: [{base}/../common/defaults.yaml]\n")
+    cmk_up.merged_playbooks([local])  # an include given as a URL
+    with pytest.raises(cmk_up.PlaybookError, match=r"cannot fetch https://srv/nope.yaml: HTTP 404"):
+        cmk_up.resolve_playbook("https://srv/nope.yaml")
+
+
+def test_a_playbook_url_with_a_query_is_fetched_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The query stays on the one GET; reading the copy asks the server nothing more."""
+    url = "https://srv/x.yaml?ref=b"
+    asked = _fake_server(monkeypatch, tmp_path, {url: "sites: {v300: {}}\n"})
+    cmk_up.load_playbook(cmk_up.resolve_playbook(url), {})
+    assert asked == [url]
+
+
+def test_sftp_goes_through_scp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """User, port and a home-relative path as scp wants them; its complaint is the error."""
+    monkeypatch.setattr(cmk_up, "REMOTE_ROOT", tmp_path / "mirror")
+    monkeypatch.setattr(cmk_up, "FETCHED", {})
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **_kw: object) -> SimpleNamespace:
+        calls.append(argv)
+        Path(argv[-1]).write_text("sites: {v300: {}}\n")
+        return SimpleNamespace(returncode=0 if len(calls) == 1 else 1, stderr="Permission denied")
+
+    monkeypatch.setattr("cwz.cmk_up.subprocess.run", run)
+    path = cmk_up.resolve_playbook("sftp://me@box:2222/~/books/x.yaml")
+    assert calls[0][:-1] == ["scp", "-q", "-P", "2222", "me@box:books/x.yaml"]
+    assert path == tmp_path / "mirror/sftp/me@box:2222/~/books/x.yaml"
+    with pytest.raises(cmk_up.PlaybookError, match=r"sftp://box/abs/y\.yaml: Permission denied"):
+        cmk_up.resolve_playbook("sftp://box/abs/y.yaml")
+    assert calls[1][2] == "box:/abs/y.yaml"

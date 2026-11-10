@@ -220,7 +220,8 @@ def test_get_active_service_data_cmk_inv_is_site_side_and_does_not_raise(
     )
 
     # cmk_inv is NOT in the supported set, yet it is a site-side exception:
-    # the gate must not reject it (the relay config writer drops it instead).
+    # the gate must not reject it. The site runs it ad hoc, and with the CMC its
+    # helper service fetches through the relay.
     (service,) = active_check.get_active_service_data("cmk_inv", [{}])
     assert service.plugin_name == "cmk_inv"
 

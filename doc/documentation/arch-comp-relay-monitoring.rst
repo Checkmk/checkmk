@@ -219,7 +219,7 @@ A relay gets its configuration as a task it polls for, never as a push: activati
 
 #. **Activate changes.**
    Core config generation writes the CMC config for every host, relay hosts included.
-   For each service it also records its helper mode, if it has one, and whether the service runs on the site; no service of a relay host does, so the CMC schedules none of them and runs one only when someone forces it.
+   For each service it also records its helper mode, if it has one; the CMC schedules no service of a relay host and runs one only when someone forces it.
    A relay host's active checks get ``check_on_relay`` as their command line, which the CMC uses only when the check is forced.
 #. **Write one directory per relay** under ``var/check_mk/core/helper_config/<serial>/relays/<relay id>/``, with only that relay's hosts:
 

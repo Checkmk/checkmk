@@ -26,7 +26,10 @@ from cmk.base.core.active_config_layout import (
     RELATIVE_PATH_TRUSTED_CAS,
 )
 from cmk.base.errorhandling import create_section_crash_dump, RecordingFetcher
-from cmk.base.inventory import execute_active_check_inventory
+from cmk.base.inventory import (
+    execute_active_check_inventory,
+    execute_active_check_inventory_of_cluster,
+)
 from cmk.ccc.config_path import VersionedConfigPath
 from cmk.ccc.exceptions import MKGeneralException, MKTimeout, OnError
 from cmk.ccc.hostaddress import HostName
@@ -429,9 +432,18 @@ def _inventorize_marked_hosts(request: FetchRequest, *, omd_root: Path, debug: b
                 if host_name not in process_hosts:
                     continue
 
+                if host_name in hosts_config.clusters:
+                    execute_active_check_inventory_of_cluster(
+                        host_name,
+                        omd_root=omd_root,
+                        nodes=hosts_config.clusters[host_name],
+                        parameters=config_cache.inventory_config.hwsw_parameters(host_name),
+                    )
+                    continue
+
                 execute_active_check_inventory(
                     host_name,
-                    hosts_config=hosts_config,
+                    omd_root=omd_root,
                     parser=parser,
                     fetcher=fetcher,
                     summarizer=summarizer(host_name),

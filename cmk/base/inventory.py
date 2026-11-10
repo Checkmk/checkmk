@@ -6,17 +6,16 @@
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 
-import cmk.utils.paths
 from cmk.base.errorhandling import (
     create_section_crash_dump,
     RecordingFetcher,
 )
-from cmk.ccc.hostaddress import HostName, Hosts
+from cmk.ccc.hostaddress import HostName
 from cmk.checkengine import inventory
 from cmk.checkengine.auto_queue import AutoQueue
 from cmk.checkengine.discovery import DiscoverySettings, is_inventorized
 from cmk.checkengine.fetcher_abc import FetcherFunction
-from cmk.checkengine.inventory import HWSWInventoryParameters
+from cmk.checkengine.inventory import CheckInventoryTreeResult, HWSWInventoryParameters
 from cmk.checkengine.parser import (
     ParserFunction,
 )
@@ -33,6 +32,7 @@ from cmk.inventory.host_labels import InventorizedHostLabelsStore
 from cmk.inventory.label_picker import pick_labels
 from cmk.inventory.paths import InventoryPaths
 from cmk.inventory.tree_store import TreeStore
+from cmk.inventory.trees import ImmutableTree
 from cmk.ruleset_matcher.labels import DiscoveredHostLabelsStore
 from cmk.utils.everythingtype import EVERYTHING
 from cmk.utils.log import console
@@ -50,10 +50,57 @@ def _schedule_host_labels_rediscovery(
         yield ActiveCheckResult(state=0, summary="Rediscovery scheduled")
 
 
+def _store_inventory_tree(
+    host_name: HostName,
+    *,
+    omd_root: Path,
+    tree_store: TreeStore,
+    previous_tree: ImmutableTree,
+    result: CheckInventoryTreeResult,
+) -> None:
+    auto_queue = AutoQueue(InventoryPaths(omd_root).auto_dir)
+    if result.no_data_or_files:
+        auto_queue.add(host_name)
+    else:
+        auto_queue.remove(host_name)
+
+    if not (result.processing_failed or result.no_data_or_files):
+        for message in tree_store.save_if_changed(
+            host_name=host_name,
+            previous_tree=previous_tree,
+            tree=result.inventory_tree,
+        ):
+            console.verbose(message)
+
+
+def execute_active_check_inventory_of_cluster(
+    host_name: HostName,
+    *,
+    omd_root: Path,
+    nodes: Sequence[HostName],
+    parameters: HWSWInventoryParameters,
+) -> Sequence[ActiveCheckResult]:
+    tree_store = TreeStore(omd_root)
+    previous_tree = tree_store.load_previous_inventory_tree(host_name=host_name)
+    result = inventory.inventorize_cluster(
+        nodes,
+        parameters=parameters,
+        previous_tree=previous_tree,
+    )
+    _store_inventory_tree(
+        host_name,
+        omd_root=omd_root,
+        tree_store=tree_store,
+        previous_tree=previous_tree,
+        result=result,
+    )
+    return result.check_results
+
+
 def execute_active_check_inventory(
     host_name: HostName,
     *,
-    hosts_config: Hosts,
+    omd_root: Path,
     fetcher: FetcherFunction,
     parser: ParserFunction,
     summarizer: SummarizerFunction,
@@ -69,56 +116,38 @@ def execute_active_check_inventory(
     autodiscovery_dir: Path,
     debug: bool,
 ) -> Sequence[ActiveCheckResult]:
-    tree_store = TreeStore(cmk.utils.paths.omd_root)
+    tree_store = TreeStore(omd_root)
     previous_tree = tree_store.load_previous_inventory_tree(host_name=host_name)
-
-    if host_name in hosts_config.clusters:
-        result = inventory.inventorize_cluster(
-            hosts_config.clusters[host_name],
-            parameters=parameters,
-            previous_tree=previous_tree,
-        )
-    else:
-        recording_fetcher = RecordingFetcher(fetcher)
-        result = inventory.inventorize_host(
-            host_name,
-            omd_root=cmk.utils.paths.omd_root,
-            fetcher=recording_fetcher,
-            parser=parser,
-            summarizer=summarizer,
-            inventory_parameters=inventory_parameters,
-            section_plugins=section_plugins,
-            section_error_handling=lambda section_name, raw_data: create_section_crash_dump(
-                operation="parsing",
-                section_name=section_name,
-                section_content=raw_data,
-                host_name=host_name,
-                get_agent_output=lambda: recording_fetcher.serialized(host_name),
-            ),
-            inventory_plugins=inventory_plugins,
-            run_plugin_names=EVERYTHING,
-            parameters=parameters,
-            raw_intervals_from_config=raw_intervals_from_config,
-            previous_tree=previous_tree,
-            debug=debug,
-        )
-
-    inv_paths = InventoryPaths(cmk.utils.paths.omd_root)
-    if result.no_data_or_files:
-        AutoQueue(inv_paths.auto_dir).add(host_name)
-    else:
-        AutoQueue(inv_paths.auto_dir).remove(host_name)
-
-    if not (result.processing_failed or result.no_data_or_files):
-        for message in tree_store.save_if_changed(
+    recording_fetcher = RecordingFetcher(fetcher)
+    result = inventory.inventorize_host(
+        host_name,
+        omd_root=omd_root,
+        fetcher=recording_fetcher,
+        parser=parser,
+        summarizer=summarizer,
+        inventory_parameters=inventory_parameters,
+        section_plugins=section_plugins,
+        section_error_handling=lambda section_name, raw_data: create_section_crash_dump(
+            operation="parsing",
+            section_name=section_name,
+            section_content=raw_data,
             host_name=host_name,
-            previous_tree=previous_tree,
-            tree=result.inventory_tree,
-        ):
-            console.verbose(message)
-
-    if host_name in hosts_config.clusters:
-        return result.check_results
+            get_agent_output=lambda: recording_fetcher.serialized(host_name),
+        ),
+        inventory_plugins=inventory_plugins,
+        run_plugin_names=EVERYTHING,
+        parameters=parameters,
+        raw_intervals_from_config=raw_intervals_from_config,
+        previous_tree=previous_tree,
+        debug=debug,
+    )
+    _store_inventory_tree(
+        host_name,
+        omd_root=omd_root,
+        tree_store=tree_store,
+        previous_tree=previous_tree,
+        result=result,
+    )
 
     labels_store = InventorizedHostLabelsStore(host_name, inventorized_host_labels_dir)
     if not (result.processing_failed or result.no_data_or_files):

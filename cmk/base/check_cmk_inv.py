@@ -25,7 +25,10 @@ from cmk.base.configlib.fetchers import make_parsed_snmp_fetch_intervals_config
 from cmk.base.configlib.servicename import make_final_service_name_config
 from cmk.base.core.active_config_layout import RELATIVE_PATH_SECRETS, RELATIVE_PATH_TRUSTED_CAS
 from cmk.base.errorhandling import CheckResultErrorHandler, RecordingFetcher
-from cmk.base.inventory import execute_active_check_inventory
+from cmk.base.inventory import (
+    execute_active_check_inventory,
+    execute_active_check_inventory_of_cluster,
+)
 from cmk.ccc.config_path import VersionedConfigPath
 from cmk.ccc.cpu_tracking import CPUTracker
 from cmk.ccc.exceptions import OnError
@@ -295,31 +298,42 @@ def _inventory_as_check(
         check_results: Sequence[ActiveCheckResult] = []
         with error_handler:
             with CPUTracker(logger.debug) as tracker:
-                check_results = execute_active_check_inventory(
-                    hostname,
-                    hosts_config=hosts_config,
-                    fetcher=recording_fetcher,
-                    parser=parser,
-                    summarizer=summarizer,
-                    section_plugins=SectionPluginMapper(
-                        {**plugins.agent_sections, **plugins.snmp_sections}
-                    ),
-                    inventory_plugins=plugins.inventory_plugins,
-                    inventory_parameters=config_cache.inventory_config.plugin_parameters,
-                    parameters=parameters,
-                    raw_intervals_from_config=config_cache.inventory_config.retention_intervals(
-                        hostname
-                    ),
-                    label_picker_configs=config_cache.inventory_config.label_picker_configs(
-                        hostname
-                    ),
-                    rediscovery=DiscoverySettings.from_vs(
-                        config_cache.discovery_check_parameters(hostname).rediscovery.get("mode")
-                    ),
-                    inventorized_host_labels_dir=cmk.utils.paths.inventorized_host_labels_dir,
-                    discovered_host_labels_dir=cmk.utils.paths.discovered_host_labels_dir,
-                    autodiscovery_dir=cmk.utils.paths.autodiscovery_dir,
-                    debug=False,
+                check_results = (
+                    execute_active_check_inventory_of_cluster(
+                        hostname,
+                        omd_root=cmk.utils.paths.omd_root,
+                        nodes=hosts_config.clusters[hostname],
+                        parameters=parameters,
+                    )
+                    if hostname in hosts_config.clusters
+                    else execute_active_check_inventory(
+                        hostname,
+                        omd_root=cmk.utils.paths.omd_root,
+                        fetcher=recording_fetcher,
+                        parser=parser,
+                        summarizer=summarizer,
+                        section_plugins=SectionPluginMapper(
+                            {**plugins.agent_sections, **plugins.snmp_sections}
+                        ),
+                        inventory_plugins=plugins.inventory_plugins,
+                        inventory_parameters=config_cache.inventory_config.plugin_parameters,
+                        parameters=parameters,
+                        raw_intervals_from_config=config_cache.inventory_config.retention_intervals(
+                            hostname
+                        ),
+                        label_picker_configs=config_cache.inventory_config.label_picker_configs(
+                            hostname
+                        ),
+                        rediscovery=DiscoverySettings.from_vs(
+                            config_cache.discovery_check_parameters(hostname).rediscovery.get(
+                                "mode"
+                            )
+                        ),
+                        inventorized_host_labels_dir=cmk.utils.paths.inventorized_host_labels_dir,
+                        discovered_host_labels_dir=cmk.utils.paths.discovered_host_labels_dir,
+                        autodiscovery_dir=cmk.utils.paths.autodiscovery_dir,
+                        debug=False,
+                    )
                 )
             check_results = [
                 *check_results,

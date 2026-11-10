@@ -54,6 +54,7 @@ from .sectionparserutils import get_cache_info, get_section_kwargs
 from .summarize import SummarizerFunction
 
 __all__ = [
+    "CheckInventoryTreeResult",
     "HWSWInventoryParameters",
     "inventorize_cluster",
     "inventorize_host",

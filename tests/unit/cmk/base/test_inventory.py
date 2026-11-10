@@ -15,9 +15,10 @@ import cmk.ccc.resulttype as result
 from cmk.agent_based.v1 import Attributes, TableRow
 from cmk.base.inventory import (
     execute_active_check_inventory,
+    execute_active_check_inventory_of_cluster,
 )
 from cmk.ccc.cpu_tracking import Snapshot
-from cmk.ccc.hostaddress import HostAddress, HostName, Hosts
+from cmk.ccc.hostaddress import HostAddress, HostName
 from cmk.checkengine.auto_queue import AutoQueue
 from cmk.checkengine.discovery import DiscoverySettings
 from cmk.checkengine.fetcher_abc import FetcherFunction, FetchResult
@@ -1578,7 +1579,7 @@ def _execute_active_check_inventory(
 ) -> Sequence[ActiveCheckResult]:
     return execute_active_check_inventory(
         host_name,
-        hosts_config=Hosts(hosts=[host_name], clusters={}, shadow_hosts=[], host_paths={}),
+        omd_root=tmp_path,
         fetcher=_ProductFetcher(raw_data),
         parser=_parse_product,
         summarizer=lambda *args, **kwargs: [],  # noqa: ARG005
@@ -1695,3 +1696,20 @@ def test_execute_active_check_inventory_schedules_rediscovery(tmp_path: Path) ->
     )
 
     assert list(AutoQueue(tmp_path / "autodiscovery")) == [host_name]
+
+
+def test_execute_active_check_inventory_of_cluster_reports_changed_nodes(tmp_path: Path) -> None:
+    cluster = HostName("my-cluster")
+    parameters = HWSWInventoryParameters.from_raw({"sw_changes": 2})
+    execute_active_check_inventory_of_cluster(
+        cluster, omd_root=tmp_path, nodes=[HostName("node-a")], parameters=parameters
+    )
+
+    results = execute_active_check_inventory_of_cluster(
+        cluster,
+        omd_root=tmp_path,
+        nodes=[HostName("node-a"), HostName("node-b")],
+        parameters=parameters,
+    )
+
+    assert ActiveCheckResult(state=2, summary="software changes") in results

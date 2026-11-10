@@ -6502,6 +6502,23 @@ class Setup:
         if self.opts.dry_run:
             self.log.dry("sudo " + " ".join(shlex.quote(c) for c in cmd))
             return ""
+        if Path(cmd[0]).name in ("apt-get", "dpkg"):
+            return self.dpkg_retried(lambda: self._sudo(*cmd, what=what))
+        return self._sudo(*cmd, what=what)
+
+    def dpkg_retried(self, run: Callable[[], str]) -> str:
+        """`run` (an apt-get or dpkg) once no other package manager holds the dpkg lock, and
+        once more if one took it meanwhile: unattended-upgrades starts whenever it likes."""
+        wait_for_dpkg(self.log)
+        try:
+            return run()
+        except CmkUpError:
+            if not wait_for_dpkg(self.log):
+                raise
+            self.log.info("the package manager is free again - trying once more")
+            return run()
+
+    def _sudo(self, *cmd: str, what: str) -> str:
         self.prime_sudo()
         step = " ".join(what.split()[:2])  # omd create, omd start, omd rm, ...
         if step not in DURATIONS:
@@ -6605,11 +6622,15 @@ class Setup:
         self.log.info(f"cmk-dev-install {' '.join(argv)}")
         self.log.complain("dev_install")
         what = f"installing {version.spec} ({argv[2]})"
-        try:
+
+        def install() -> str:
             with self.log.timed("installing", what):
                 return self.log.run(
                     [sys.executable, "-u", "-c", _INSTALL_CHILD, *argv], "cmk-dev-install", what
                 )
+
+        try:
+            return self.dpkg_retried(install)
         except CmkUpError:
             if (fallback := self._offline_fallback(version)) is None:
                 raise
@@ -7197,6 +7218,45 @@ class Setup:
                 what=f"apt-get purge {package}: dpkg drops its file list, runs prerm/postrm",
             )
         self.record("-", "version", version_dir, action, package)
+
+
+DPKG_HOLDERS: Final = frozenset(
+    {"apt", "apt-get", "aptitude", "dpkg", "unattended-upgr", "synaptic"}  # /proc comm names
+)
+DPKG_WAIT: Final = 900  # seconds another package manager may take
+DPKG_POLL: Final = 5
+
+
+def dpkg_busy(proc: Path = Path("/proc")) -> list[str]:
+    """The package managers running now, `pid (name)`: one of them holds the dpkg lock.
+    /proc is readable without root, unlike the lock itself."""
+
+    def comm(pid: Path) -> str:
+        with suppress(OSError):
+            return (pid / "comm").read_text().strip()
+        return ""  # gone meanwhile
+
+    return sorted(
+        f"{pid.name} ({name})"
+        for pid in proc.iterdir()
+        if pid.name.isdigit() and (name := comm(pid)) in DPKG_HOLDERS
+    )
+
+
+def wait_for_dpkg(log: Log) -> bool:
+    """Wait, at most DPKG_WAIT, while another apt or dpkg runs; True when one did."""
+    if not (busy := dpkg_busy()):
+        return False
+    log.warning(f"another package manager runs: {', '.join(busy)} - waiting for it to finish")
+    deadline = time.monotonic() + DPKG_WAIT
+    while (busy := dpkg_busy()) and time.monotonic() < deadline:
+        log.status(f"waiting for {', '.join(busy)} to release the dpkg lock")
+        time.sleep(DPKG_POLL)
+    if busy:
+        raise SiteError(
+            f"the package manager is still busy after {DPKG_WAIT // 60} minutes: {', '.join(busy)}"
+        )
+    return True
 
 
 def owning_package(version_dir: Path) -> str:

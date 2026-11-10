@@ -3579,3 +3579,44 @@ def test_sftp_goes_through_scp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     with pytest.raises(cmk_up.PlaybookError, match=r"sftp://box/abs/y\.yaml: Permission denied"):
         cmk_up.resolve_playbook("sftp://box/abs/y.yaml")
     assert calls[1][2] == "box:/abs/y.yaml"
+
+
+def test_dpkg_busy_reads_proc(tmp_path: Path) -> None:
+    """Package managers by their /proc comm name; other processes and non-pids ignored."""
+    for pid, name in (("12", "apt"), ("7", "unattended-upgr"), ("9", "bash"), ("self", "apt")):
+        (tmp_path / pid).mkdir()
+        (tmp_path / pid / "comm").write_text(f"{name}\n")
+    (tmp_path / "99").mkdir()  # gone before its comm could be read
+    assert cmk_up.dpkg_busy(tmp_path) == ["12 (apt)", "7 (unattended-upgr)"]
+
+
+def test_a_held_dpkg_lock_is_waited_for_and_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Busy before: wait first. Taken meanwhile: wait, try once more. Nobody: fail as is."""
+    setup = object.__new__(cmk_up.Setup)
+    setup.log = cmk_up.Log(verbose=False)
+    monkeypatch.setattr("cwz.cmk_up.time.sleep", lambda _s: None)
+    answers: list[list[str]] = []
+    monkeypatch.setattr(cmk_up, "dpkg_busy", lambda: answers.pop(0) if answers else [])
+    tries: list[int] = []
+
+    def run() -> str:
+        tries.append(1)
+        if len(tries) == 1:
+            answers.extend([["5 (apt)"], ["5 (apt)"], []])  # apt took the lock meanwhile
+            raise cmk_up.CmkUpError("installing failed (rc=1)")
+        return "3.0.0p1.pro"
+
+    answers.extend([["4 (unattended-upgr)"], []])  # busy at the start, then free
+    assert setup.dpkg_retried(run) == "3.0.0p1.pro"
+    assert (len(tries), answers) == (2, [])
+
+    def broken() -> str:
+        raise cmk_up.CmkUpError("broken package (rc=100)")
+
+    with pytest.raises(cmk_up.CmkUpError, match="rc=100"):
+        setup.dpkg_retried(broken)
+
+    monkeypatch.setattr(cmk_up, "DPKG_WAIT", 0)
+    monkeypatch.setattr(cmk_up, "dpkg_busy", lambda: ["5 (apt)"])
+    with pytest.raises(cmk_up.SiteError, match=r"still busy after 0 minutes: 5 \(apt\)"):
+        setup.dpkg_retried(broken)

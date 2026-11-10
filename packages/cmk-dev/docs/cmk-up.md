@@ -47,6 +47,7 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 - A stopped existing site is started for the run and stopped again afterwards.
 - If that start fails (stunnel's socket left behind by a crash: "Address already in use"), the site is stopped, its tmp emptied (`omd umount`) and started once more; not with `--protect`.
 - Runs on a bare machine: no `omd` needed before the first install.
+- Another apt, dpkg or unattended-upgrades holding the dpkg lock is waited for (up to 15 minutes) before installing or removing a package, and once more if it took the lock meanwhile; then the step is tried again.
 - After every run: what is left under /omd.
 
 **Watching the run**

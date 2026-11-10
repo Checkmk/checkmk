@@ -96,7 +96,6 @@ class HWSWInventoryParameters:
     # inventory fails" in the ruleset "Do HW/SW Inventory".
     # These are handled by the "Check_MK" service
     fail_status: int
-    status_data_inventory: bool
     new_labels: int
     vanished_labels: int
     changed_labels: int
@@ -109,7 +108,6 @@ class HWSWInventoryParameters:
             sw_missing=_parse_monitoring_state(raw_parameters.get("sw_missing"), 0),
             nw_changes=_parse_monitoring_state(raw_parameters.get("nw_changes"), 0),
             fail_status=_parse_monitoring_state(raw_parameters.get("fail_status"), 1),
-            status_data_inventory=bool(raw_parameters.get("status_data_inventory", False)),
             new_labels=_parse_monitoring_state(raw_parameters.get("new_labels"), 1),
             vanished_labels=_parse_monitoring_state(raw_parameters.get("vanished_labels"), 0),
             changed_labels=_parse_monitoring_state(raw_parameters.get("changed_labels"), 1),

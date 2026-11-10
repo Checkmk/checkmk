@@ -1270,9 +1270,7 @@ class ConfigCache:
                 self.ruleset_matcher,
                 self.label_manager.labels_of_host,
             ),
-            status_data_inventory=lambda host_name: (
-                self.inventory_config.hwsw_parameters(host_name).status_data_inventory
-            ),
+            status_data_inventory=self.inventory_config.status_data_inventory,
             management_credentials=lambda host_name: self.management_credentials(host_name, "ipmi"),
             program_commandline=lambda host_name, host_ip_family, ip_address, program: (
                 self.translate_fetcher_commandline(

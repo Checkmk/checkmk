@@ -152,7 +152,6 @@ def main(argv: Sequence[str]) -> int:
         sw_missing=args.sw_missing,
         nw_changes=args.nw_changes,
         fail_status=args.inv_fail_status,
-        status_data_inventory=False,
         new_labels=args.new_labels,
         vanished_labels=args.vanished_labels,
         changed_labels=args.changed_labels,

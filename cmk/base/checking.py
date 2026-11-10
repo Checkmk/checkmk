@@ -301,7 +301,7 @@ def run_checking(
                     check_plugins=check_plugins,
                     inventory_plugins=plugins.inventory_plugins,
                     inventory_parameters=inventory_config.plugin_parameters,
-                    params=inventory_config.hwsw_parameters(hostname),
+                    status_data_inventory=inventory_config.status_data_inventory(hostname),
                     services=config_cache.configured_services(
                         hostname,
                         plugins.check_plugins,

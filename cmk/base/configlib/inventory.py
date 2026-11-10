@@ -21,10 +21,12 @@ class InventoryConfig:
     """The host/plugin configuration for the HW/SW inventory."""
 
     hwsw_parameters: Callable[[HostName], HWSWInventoryParameters]
+    status_data_inventory: Callable[[HostName], bool]
     plugin_parameters: Callable[[HostName, InventoryPlugin], Mapping[str, object]]
     retention_intervals: Callable[[HostName], Sequence[RawIntervalFromConfig]]
     label_picker_configs: Callable[[HostName], Sequence[LabelPickerConfig]]
-    # Drop the memoized per-host HW/SW parameters. Must be called whenever the
+    # Drop the memoized per-host values of the "Do HW/SW inventory" rule, which
+    # `hwsw_parameters` and `status_data_inventory` use. Must be called whenever the
     # inputs (e.g. discovered host labels) may have changed without rebuilding
     # the config, mirroring `ConfigCache.invalidate_host_config`.
     invalidate: Callable[[], None]
@@ -38,31 +40,28 @@ def make_inventory_config(
 ) -> InventoryConfig:
     """Create the callbacks that resolve HW/SW inventory configuration per host."""
 
-    def compute_hwsw_parameters(host_name: HostName) -> HWSWInventoryParameters:
-        if host_name in hosts_config.clusters:
-            return HWSWInventoryParameters.from_raw({})
+    def compute_rule_value(host_name: HostName) -> Mapping[str, object]:
+        entries = matcher.get_host_values_all(
+            host_name,
+            loaded_config.active_checks.get("cmk_inv") or (),
+            label_manager.labels_of_host,
+        )
+        return entries[0] if entries and isinstance(entries[0], dict) else {}
 
-        # 'get_host_values' is already cached thus we can
-        # use it after every check cycle.
-        if not (
-            entries := matcher.get_host_values_all(
-                host_name,
-                loaded_config.active_checks.get("cmk_inv") or (),
-                label_manager.labels_of_host,
-            )
-        ):
-            return HWSWInventoryParameters.from_raw({})  # No matching rule -> disable
+    rule_value_cache: dict[HostName, Mapping[str, object]] = {}
 
-        # Convert legacy rules to current dict format (just like the valuespec)
-        # we can only have None or a dict here, but mypy doesn't know that
-        return HWSWInventoryParameters.from_raw(entries[0] if isinstance(entries[0], dict) else {})
-
-    hwsw_cache: dict[HostName, HWSWInventoryParameters] = {}
+    def rule_value(host_name: HostName) -> Mapping[str, object]:
+        with contextlib.suppress(KeyError):
+            return rule_value_cache[host_name]
+        return rule_value_cache.setdefault(host_name, compute_rule_value(host_name))
 
     def hwsw_parameters(host_name: HostName) -> HWSWInventoryParameters:
-        with contextlib.suppress(KeyError):
-            return hwsw_cache[host_name]
-        return hwsw_cache.setdefault(host_name, compute_hwsw_parameters(host_name))
+        return HWSWInventoryParameters.from_raw(rule_value(host_name))
+
+    def status_data_inventory(host_name: HostName) -> bool:
+        return host_name not in hosts_config.clusters and bool(
+            rule_value(host_name).get("status_data_inventory", False)
+        )
 
     def plugin_parameters(host_name: HostName, plugin: InventoryPlugin) -> Mapping[str, object]:
         if plugin.ruleset_name is None:
@@ -100,8 +99,9 @@ def make_inventory_config(
 
     return InventoryConfig(
         hwsw_parameters=hwsw_parameters,
+        status_data_inventory=status_data_inventory,
         plugin_parameters=plugin_parameters,
         retention_intervals=retention_intervals,
         label_picker_configs=label_picker_configs,
-        invalidate=hwsw_cache.clear,
+        invalidate=rule_value_cache.clear,
     )

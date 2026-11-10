@@ -16,10 +16,7 @@ from cmk.ccc.regex import regex
 from cmk.checkengine.checkerplugin import AggregatedResult, CheckerPlugin, ConfiguredService
 from cmk.checkengine.fetcher_abc import FetchResult
 from cmk.checkengine.helper_interface import HostKey
-from cmk.checkengine.inventory import (
-    HWSWInventoryParameters,
-    inventorize_status_data_of_real_host,
-)
+from cmk.checkengine.inventory import inventorize_status_data_of_real_host
 from cmk.checkengine.parser import group_by_host, ParserFunction
 from cmk.checkengine.plugins import (
     CheckPluginName,
@@ -75,7 +72,7 @@ def execute_checkmk_checks(
     check_plugins: Mapping[CheckPluginName, CheckerPlugin],
     inventory_plugins: Mapping[InventoryPluginName, InventoryPlugin],
     inventory_parameters: Callable[[HostName, InventoryPlugin], Mapping[str, object]],
-    params: HWSWInventoryParameters,
+    status_data_inventory: bool,
     services: Sequence[ConfiguredService],
     get_check_period: Callable[[ServiceName, _Labels], TimeperiodName],
     run_plugin_names: Container[CheckPluginName],
@@ -117,7 +114,7 @@ def execute_checkmk_checks(
             omd_root=omd_root,
             inventory_parameters=inventory_parameters,
             inventory_plugins=inventory_plugins,
-            params=params,
+            status_data_inventory=status_data_inventory,
             providers=providers,
             debug=debug,
         )
@@ -136,13 +133,13 @@ def _do_inventory_actions_during_checking_for(
     omd_root: Path,
     inventory_parameters: Callable[[HostName, InventoryPlugin], Mapping[str, object]],
     inventory_plugins: Mapping[InventoryPluginName, InventoryPlugin],
-    params: HWSWInventoryParameters,
+    status_data_inventory: bool,
     providers: Mapping[HostKey, Provider],
     debug: bool,
 ) -> None:
     tree_store = TreeStore(omd_root)
 
-    if not params.status_data_inventory:
+    if not status_data_inventory:
         # includes cluster case
         tree_store.remove_status_data_tree(host_name=host_name)
         return  # nothing to do here

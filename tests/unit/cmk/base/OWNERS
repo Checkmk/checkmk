@@ -1,5 +1,7 @@
 
 
+per-file configlib/test_inventory.py=file:/component_owners/hw_sw_inventory/OWNERS_DEFINITION
+per-file configlib/test_inventory.py=set noparent
 per-file test_core_nagios.py=file:/component_owners/core_config_generator/OWNERS_DEFINITION
 per-file test_core_nagios.py=set noparent
 per-file test_inventory.py=file:/component_owners/hw_sw_inventory/OWNERS_DEFINITION

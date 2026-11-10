@@ -2583,7 +2583,7 @@ def test_config_cache_status_data_inventory(  # type: ignore[misc]
         },
     )
     config_cache = ts.apply(monkeypatch).config_cache
-    assert config_cache.inventory_config.hwsw_parameters(abc_host).status_data_inventory == result
+    assert config_cache.inventory_config.status_data_inventory(abc_host) == result
 
 
 @pytest.mark.parametrize(

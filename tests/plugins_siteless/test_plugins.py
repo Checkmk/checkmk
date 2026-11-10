@@ -25,7 +25,6 @@ from cmk.checkengine import value_store
 from cmk.checkengine.checking import execute_checkmk_checks
 from cmk.checkengine.fetcher_abc import FetchResult
 from cmk.checkengine.helper_interface import FetcherType, SourceInfo, SourceType
-from cmk.checkengine.inventory import HWSWInventoryParameters
 from cmk.checkengine.plugin_backend import load_all_plugins
 from cmk.checkengine.specs.exitspec import ExitSpec
 from cmk.logwatch.config import ParameterLogwatchEc, ParameterLogwatchRules, set_global_state
@@ -198,7 +197,7 @@ def test_checks_executor(agent_data_filename: str, request: pytest.FixtureReques
             check_plugins=check_plugins,
             inventory_plugins={},
             inventory_parameters=lambda host, plugin: plugin.defaults,  # noqa: ARG005
-            params=HWSWInventoryParameters.from_raw({}),
+            status_data_inventory=False,
             services=discovered_services,
             run_plugin_names=EVERYTHING,
             get_check_period=lambda *_a, **_kw: TimeperiodName("24X7"),

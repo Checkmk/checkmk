@@ -22,3 +22,14 @@ def test_inventory_as_check(site: Site, request: pytest.FixtureRequest) -> None:
 
     assert re.match(r"Found \d+ inventory entries", p.stdout)
     assert p.stderr == ""
+
+
+def test_inventory_as_check_reports_the_fetch_time(
+    site: Site, request: pytest.FixtureRequest
+) -> None:
+    create_linux_test_host(request, site, "inv-test-host")
+    site.activate_changes_and_wait_for_core_reload()
+
+    p = site.run(["python3", "-m", cmk.base.check_cmk_inv.__name__, "inv-test-host"])
+
+    assert "cmk_time_ds=" in p.stdout

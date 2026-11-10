@@ -283,13 +283,14 @@ def _inventory_as_check(
             config_cache.summary_config,
             override_non_ok_state=parameters.fail_status,
         )
+        is_cluster = hostname in hosts_config.clusters
         recording_fetcher = RecordingFetcher(fetcher)
         error_handler = CheckResultErrorHandler(
             exit_spec=config_cache.exit_code_spec(hostname),
             host_name=hostname,
             service_name="Check_MK HW/SW Inventory",
             plugin_name="check_mk_active-cmk_inv",
-            is_cluster=hostname in hosts_config.clusters,
+            is_cluster=is_cluster,
             snmp_backend=config_cache.get_snmp_backend(hostname),
             keepalive=False,
             get_agent_output=lambda: recording_fetcher.serialized(hostname),
@@ -297,6 +298,7 @@ def _inventory_as_check(
         )
         check_results: Sequence[ActiveCheckResult] = []
         with error_handler:
+            fetched = () if is_cluster else recording_fetcher(hostname, ip_address=None)
             with CPUTracker(logger.debug) as tracker:
                 check_results = (
                     execute_active_check_inventory_of_cluster(
@@ -305,11 +307,11 @@ def _inventory_as_check(
                         nodes=hosts_config.clusters[hostname],
                         parameters=parameters,
                     )
-                    if hostname in hosts_config.clusters
+                    if is_cluster
                     else execute_active_check_inventory(
                         hostname,
                         omd_root=cmk.utils.paths.omd_root,
-                        fetched=recording_fetcher(hostname, ip_address=None),
+                        fetched=fetched,
                         parser=parser,
                         summarizer=summarizer,
                         section_plugins=SectionPluginMapper(
@@ -339,8 +341,7 @@ def _inventory_as_check(
                 *check_results,
                 make_timing_results(
                     tracker.duration,
-                    # FIXME: This is inconsistent with the other two calls.
-                    (),  # nothing to add here, b/c fetching is triggered further down the call stack.
+                    tuple((f.source, f.duration) for f in fetched),
                     perfdata_with_times=loaded_config.check_mk_perfdata_with_times,
                 ),
             ]

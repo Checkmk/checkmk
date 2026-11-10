@@ -23,7 +23,7 @@ from typing import assert_never
 
 from cmk.agent_based.v1 import Attributes, TableRow
 from cmk.ccc.hostaddress import HostName
-from cmk.checkengine.fetcher_abc import FetcherFunction
+from cmk.checkengine.fetcher_abc import FetchResult
 from cmk.checkengine.helper_interface import HostKey, SourceType
 from cmk.checkengine.plugins import (
     InventoryPlugin,
@@ -127,7 +127,7 @@ def inventorize_host(
     host_name: HostName,
     *,
     omd_root: Path,
-    fetcher: FetcherFunction,
+    fetched: Iterable[FetchResult],
     parser: ParserFunction,
     summarizer: SummarizerFunction,
     inventory_parameters: Callable[[HostName, InventoryPlugin], Mapping[str, object]],
@@ -140,7 +140,6 @@ def inventorize_host(
     section_error_handling: Callable[[SectionName, Sequence[object]], str],
     debug: bool,
 ) -> CheckInventoryTreeResult:
-    fetched = fetcher(host_name, ip_address=None)
     host_sections = parser(fetched)
     host_sections_by_host = group_by_host(
         ((HostKey(s.hostname, s.source_type), r.ok) for s, r in host_sections if r.is_ok()),

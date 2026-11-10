@@ -6,15 +6,12 @@
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 
-from cmk.base.errorhandling import (
-    create_section_crash_dump,
-    RecordingFetcher,
-)
+from cmk.base.errorhandling import create_section_crash_dump, serialize_fetched
 from cmk.ccc.hostaddress import HostName
 from cmk.checkengine import inventory
 from cmk.checkengine.auto_queue import AutoQueue
 from cmk.checkengine.discovery import DiscoverySettings, is_inventorized
-from cmk.checkengine.fetcher_abc import FetcherFunction
+from cmk.checkengine.fetcher_abc import FetchResult
 from cmk.checkengine.inventory import CheckInventoryTreeResult, HWSWInventoryParameters
 from cmk.checkengine.parser import (
     ParserFunction,
@@ -101,7 +98,7 @@ def execute_active_check_inventory(
     host_name: HostName,
     *,
     omd_root: Path,
-    fetcher: FetcherFunction,
+    fetched: Sequence[FetchResult],
     parser: ParserFunction,
     summarizer: SummarizerFunction,
     section_plugins: Mapping[SectionName, SectionPlugin],
@@ -118,11 +115,10 @@ def execute_active_check_inventory(
 ) -> Sequence[ActiveCheckResult]:
     tree_store = TreeStore(omd_root)
     previous_tree = tree_store.load_previous_inventory_tree(host_name=host_name)
-    recording_fetcher = RecordingFetcher(fetcher)
     result = inventory.inventorize_host(
         host_name,
         omd_root=omd_root,
-        fetcher=recording_fetcher,
+        fetched=fetched,
         parser=parser,
         summarizer=summarizer,
         inventory_parameters=inventory_parameters,
@@ -132,7 +128,7 @@ def execute_active_check_inventory(
             section_name=section_name,
             section_content=raw_data,
             host_name=host_name,
-            get_agent_output=lambda: recording_fetcher.serialized(host_name),
+            get_agent_output=lambda: serialize_fetched((f.source, f.raw_data) for f in fetched),
         ),
         inventory_plugins=inventory_plugins,
         run_plugin_names=EVERYTHING,

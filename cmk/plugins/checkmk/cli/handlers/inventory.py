@@ -240,7 +240,7 @@ def _inventorize(request: InventoryRequest, *, omd_root: Path, debug: bool) -> N
                     check_results = inventory.inventorize_host(
                         hostname,
                         omd_root=cmk.utils.paths.omd_root,
-                        fetcher=recording_fetcher,
+                        fetched=recording_fetcher(hostname, ip_address=None),
                         parser=parser,
                         summarizer=summarizer,
                         inventory_parameters=config_cache.inventory_config.plugin_parameters,
@@ -444,8 +444,8 @@ def _inventorize_marked_hosts(request: FetchRequest, *, omd_root: Path, debug: b
                 execute_active_check_inventory(
                     host_name,
                     omd_root=omd_root,
+                    fetched=fetcher(host_name, ip_address=None),
                     parser=parser,
-                    fetcher=fetcher,
                     summarizer=summarizer(host_name),
                     section_plugins=section_plugins,
                     inventory_plugins=plugins.inventory_plugins,

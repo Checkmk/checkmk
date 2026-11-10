@@ -309,7 +309,7 @@ def _inventory_as_check(
                     else execute_active_check_inventory(
                         hostname,
                         omd_root=cmk.utils.paths.omd_root,
-                        fetcher=recording_fetcher,
+                        fetched=recording_fetcher(hostname, ip_address=None),
                         parser=parser,
                         summarizer=summarizer,
                         section_plugins=SectionPluginMapper(

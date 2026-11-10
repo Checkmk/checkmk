@@ -7,7 +7,7 @@
 
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Literal, override
+from typing import Literal
 
 import pytest
 
@@ -18,10 +18,10 @@ from cmk.base.inventory import (
     execute_active_check_inventory_of_cluster,
 )
 from cmk.ccc.cpu_tracking import Snapshot
-from cmk.ccc.hostaddress import HostAddress, HostName
+from cmk.ccc.hostaddress import HostName
 from cmk.checkengine.auto_queue import AutoQueue
 from cmk.checkengine.discovery import DiscoverySettings
-from cmk.checkengine.fetcher_abc import FetcherFunction, FetchResult
+from cmk.checkengine.fetcher_abc import FetchResult
 from cmk.checkengine.helper_interface import AgentRawData, FetcherType, SourceInfo, SourceType
 from cmk.checkengine.inventory import (
     _check_fetched_data_or_trees,
@@ -1258,26 +1258,6 @@ def test_updater_merge_tables_outdated(
     ],
 )
 def test_inventorize_host(failed_state: int | None, expected: int) -> None:
-    class TestFetcher(FetcherFunction):
-        @override
-        def __call__(
-            self, host_name: HostName, *, ip_address: HostAddress | None
-        ) -> Sequence[FetchResult]:
-            return [
-                FetchResult(
-                    SourceInfo(hostname, None, "ident", FetcherType.TCP, SourceType.HOST),
-                    result.Error(Exception()),
-                    Snapshot.null(),
-                    None,
-                ),
-                FetchResult(
-                    SourceInfo(hostname, None, "ident", FetcherType.TCP, SourceType.HOST),
-                    result.OK(AgentRawData(b"<<<data>>>")),
-                    Snapshot.null(),
-                    None,
-                ),
-            ]
-
     def parser(
         fetched: Iterable[FetchResult],
     ) -> Sequence[tuple[SourceInfo, result.Result[HostSections, Exception]]]:
@@ -1305,7 +1285,20 @@ def test_inventorize_host(failed_state: int | None, expected: int) -> None:
     check_results = inventorize_host(
         hostname,
         omd_root=Path(""),
-        fetcher=TestFetcher(),
+        fetched=[
+            FetchResult(
+                SourceInfo(hostname, None, "ident", FetcherType.TCP, SourceType.HOST),
+                result.Error(Exception()),
+                Snapshot.null(),
+                None,
+            ),
+            FetchResult(
+                SourceInfo(hostname, None, "ident", FetcherType.TCP, SourceType.HOST),
+                result.OK(AgentRawData(b"<<<data>>>")),
+                Snapshot.null(),
+                None,
+            ),
+        ],
         parser=parser,
         summarizer=lambda *args, **kwargs: [],  # noqa: ARG005
         inventory_parameters=lambda *args, **kw: {},  # noqa: ARG005
@@ -1333,19 +1326,11 @@ def test_inventorize_host(failed_state: int | None, expected: int) -> None:
 
 
 def test_inventorize_host_with_no_data_nor_files() -> None:
-    class TestFetcher(FetcherFunction):
-        @override
-        def __call__(
-            self, host_name: HostName, *, ip_address: HostAddress | None
-        ) -> Sequence[FetchResult]:
-            return []
-
     hostname = HostName("my-host")
     check_results = inventorize_host(
         hostname,
         omd_root=Path(""),
-        # no data!
-        fetcher=TestFetcher(),
+        fetched=[],
         parser=lambda *args, **kwargs: [],  # noqa: ARG005
         summarizer=lambda *args, **kwargs: [],  # noqa: ARG005
         inventory_parameters=lambda *args, **kw: {},  # noqa: ARG005
@@ -1511,24 +1496,6 @@ def test_add_rows_with_different_key_columns() -> None:
         assert row in rows
 
 
-class _ProductFetcher(FetcherFunction):
-    def __init__(self, raw_data: result.Result[AgentRawData, Exception]) -> None:
-        self._raw_data = raw_data
-
-    @override
-    def __call__(
-        self, host_name: HostName, *, ip_address: HostAddress | None
-    ) -> Sequence[FetchResult]:
-        return [
-            FetchResult(
-                SourceInfo(host_name, None, "ident", FetcherType.TCP, SourceType.HOST),
-                self._raw_data,
-                Snapshot.null(),
-                None,
-            )
-        ]
-
-
 def _parse_product(
     fetched: Iterable[FetchResult],
 ) -> Sequence[tuple[SourceInfo, result.Result[HostSections, Exception]]]:
@@ -1580,7 +1547,14 @@ def _execute_active_check_inventory(
     return execute_active_check_inventory(
         host_name,
         omd_root=tmp_path,
-        fetcher=_ProductFetcher(raw_data),
+        fetched=[
+            FetchResult(
+                SourceInfo(host_name, None, "ident", FetcherType.TCP, SourceType.HOST),
+                raw_data,
+                Snapshot.null(),
+                None,
+            )
+        ],
         parser=_parse_product,
         summarizer=lambda *args, **kwargs: [],  # noqa: ARG005
         section_plugins={

@@ -3581,13 +3581,25 @@ def test_sftp_goes_through_scp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     assert calls[1][2] == "box:/abs/y.yaml"
 
 
-def test_dpkg_busy_reads_proc(tmp_path: Path) -> None:
-    """Package managers by their /proc comm name; other processes and non-pids ignored."""
-    for pid, name in (("12", "apt"), ("7", "unattended-upgr"), ("9", "bash"), ("self", "apt")):
+def test_dpkg_busy_reads_the_lock_holders(tmp_path: Path) -> None:
+    """Who holds a dpkg lock per /proc/locks, by inode (btrfs: the device differs); a waiter,
+    another file or a name alone is not."""
+    lock, other = tmp_path / "lock-frontend", tmp_path / "other"
+    lock.touch()
+    other.touch()
+    inode, elsewhere = lock.stat().st_ino, other.stat().st_ino
+    (tmp_path / "locks").write_text(
+        f"1: POSIX  ADVISORY  WRITE 42 00:2f:{inode} 0 EOF\n"
+        f"1: -> POSIX  ADVISORY  WRITE 43 00:2f:{inode} 0 EOF\n"
+        f"2: FLOCK  ADVISORY  WRITE 44 00:2f:{elsewhere} 0 EOF\n"
+    )
+    for pid, name in (("42", "apt"), ("44", "unattended-upgr")):
         (tmp_path / pid).mkdir()
         (tmp_path / pid / "comm").write_text(f"{name}\n")
-    (tmp_path / "99").mkdir()  # gone before its comm could be read
-    assert cmk_up.dpkg_busy(tmp_path) == ["12 (apt)", "7 (unattended-upgr)"]
+    assert cmk_up.dpkg_busy(tmp_path / "locks", [lock, tmp_path / "missing"], tmp_path) == [
+        "42 (apt)"
+    ]
+    assert cmk_up.dpkg_busy(tmp_path / "nope", [lock], tmp_path) == []
 
 
 def test_a_held_dpkg_lock_is_waited_for_and_retried(monkeypatch: pytest.MonkeyPatch) -> None:

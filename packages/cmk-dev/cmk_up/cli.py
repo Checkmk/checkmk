@@ -7220,27 +7220,37 @@ class Setup:
         self.record("-", "version", version_dir, action, package)
 
 
-DPKG_HOLDERS: Final = frozenset(
-    {"apt", "apt-get", "aptitude", "dpkg", "unattended-upgr", "synaptic"}  # /proc comm names
-)
+DPKG_LOCKS: Final = (Path("/var/lib/dpkg/lock-frontend"), Path("/var/lib/dpkg/lock"))
 DPKG_WAIT: Final = 900  # seconds another package manager may take
 DPKG_POLL: Final = 5
 
 
-def dpkg_busy(proc: Path = Path("/proc")) -> list[str]:
-    """The package managers running now, `pid (name)`: one of them holds the dpkg lock.
-    /proc is readable without root, unlike the lock itself."""
+def dpkg_busy(
+    locks: Path = Path("/proc/locks"),
+    files: Sequence[Path] = DPKG_LOCKS,
+    proc: Path = Path("/proc"),
+) -> list[str]:
+    """Who holds a dpkg lock now, `pid (name)`. /proc/locks is readable without root, unlike
+    the lock files; a process name alone is no proof (unattended-upgrades idles all day as
+    `unattended-upgr`). A blocked waiter (`->`) holds nothing. Matched by inode alone: on
+    btrfs stat() gives the subvolume's anonymous device, /proc/locks the superblock's.
+    """
+    with suppress(OSError):
+        inodes = {str(path.stat().st_ino) for path in files if path.exists()}
+        holders = {
+            fields[4]
+            for line in locks.read_text().splitlines()
+            if (fields := line.split())[1:2] != ["->"]
+            and {key.rpartition(":")[2] for key in fields[5:6]} & inodes
+        }
 
-    def comm(pid: Path) -> str:
-        with suppress(OSError):
-            return (pid / "comm").read_text().strip()
-        return ""  # gone meanwhile
+        def name(pid: str) -> str:
+            with suppress(OSError):
+                return (proc / pid / "comm").read_text().strip()
+            return "?"
 
-    return sorted(
-        f"{pid.name} ({name})"
-        for pid in proc.iterdir()
-        if pid.name.isdigit() and (name := comm(pid)) in DPKG_HOLDERS
-    )
+        return sorted(f"{pid} ({name(pid)})" for pid in holders)
+    return []
 
 
 def wait_for_dpkg(log: Log) -> bool:

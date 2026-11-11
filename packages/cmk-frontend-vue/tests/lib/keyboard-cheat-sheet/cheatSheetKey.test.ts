@@ -9,6 +9,7 @@ import {
   isAnyCheatSheetVisible,
   isCheatSheetPinned,
   isCheatSheetVisible,
+  showCheatSheet,
   subscribeAnyCheatSheetVisible,
   subscribeCheatSheetVisible,
   toggleCheatSheetPin
@@ -22,6 +23,7 @@ afterEach(() => {
   releaseAlt()
   pressEscape()
   localStorage.clear()
+  showCheatSheet(false)
 })
 
 function pressAltK(): void {
@@ -213,5 +215,19 @@ test('a nested frame hands Alt+K to its parent instead of announcing it to the t
     [{ source: HELD_MESSAGE, held: false }, window.location.origin]
   ])
   expect(seen).toEqual([])
+  unsubscribe()
+})
+
+test('showing the sheet keeps it up until it is hidden again, without a pin', () => {
+  const seen: boolean[] = []
+  const unsubscribe = subscribeAnyCheatSheetVisible((visible) => seen.push(visible))
+
+  showCheatSheet(true)
+  expect(isCheatSheetVisible()).toBe(true)
+  expect(isCheatSheetPinned()).toBe(false)
+  showCheatSheet(false)
+  expect(isCheatSheetVisible()).toBe(false)
+
+  expect(seen).toEqual([true, false])
   unsubscribe()
 })

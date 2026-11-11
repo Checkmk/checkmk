@@ -32,6 +32,7 @@ let heldBelow = false
 /** What this frame last told its parent, if it is nested. */
 let heldReported = false
 let pinned = readPinned()
+let shown = false
 let visible = pinned
 
 function readPinned(): boolean {
@@ -80,7 +81,7 @@ function publish(): void {
   if (isNestedFrame()) {
     reportHeld(held)
   }
-  const next = held || pinned
+  const next = held || pinned || shown
   if (next === visible) {
     return
   }
@@ -189,6 +190,15 @@ export function isCheatSheetPinned(): boolean {
 
 export function toggleCheatSheetPin(): void {
   setPinned(!pinned)
+}
+
+export function showCheatSheet(next: boolean): void {
+  startTracking()
+  if (next === shown) {
+    return
+  }
+  shown = next
+  publish()
 }
 
 /** Last announced by any frame, this one included; the top window only. */

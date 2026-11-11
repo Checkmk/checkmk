@@ -108,6 +108,7 @@
         "toggle": { "$ref": "#/$defs/nav_item_topic_entry_toggle" },
         "chip": { "$ref": "#/$defs/nav_item_topic_entry_chip" },
         "mode": { "$ref": "#/$defs/topic_item_mode" },
+        "reveals_keyboard_help": { "type": "boolean" },
         "main_menu_search_terms": {
           "type": "array",
           "items": { "type": "string" }

@@ -24,3 +24,13 @@ def test_unack_incomp_werks_button_links_to_filtered_werks() -> None:
     assert header is not None
     assert header.trigger_button is not None
     assert header.trigger_button.target_url == "change_log.py?show_unack=1"
+
+
+@pytest.mark.usefixtures("request_context")
+def test_keyboard_shortcuts_entry_reveals_keyboard_help_without_navigating() -> None:
+    entry = next(
+        entry for entry in help_menu.default_learning_entries() if entry.id == "keyboard_shortcuts"
+    )
+
+    assert entry.reveals_keyboard_help is True
+    assert entry.url is None

@@ -122,6 +122,13 @@ def default_learning_entries() -> list[NavItemTopicEntry]:
             sort_index=60,
             icon=DefaultIcon(id=IconNames.sparkle),
         ),
+        NavItemTopicEntry(
+            id="keyboard_shortcuts",
+            title=_("Keyboard shortcuts"),
+            reveals_keyboard_help=True,
+            sort_index=80,
+            icon=DefaultIcon(id=IconNames.help),
+        ),
     ]
     if all(user.may(perm) for perm in WELCOME_PERMISSIONS):
         return [

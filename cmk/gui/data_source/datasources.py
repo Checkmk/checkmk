@@ -7,6 +7,7 @@
 from collections.abc import Sequence
 from typing import override
 
+from cmk.checkengine.helper_interface import HelperMode
 from cmk.gui.i18n import _
 from cmk.gui.openapi.framework import VersionedEndpointRegistry
 from cmk.gui.openapi.restful_objects.endpoint_family import EndpointFamilyRegistry
@@ -586,7 +587,7 @@ class ServiceDiscoveryRowTable(RowTable):
             QuerySpecification(
                 table="services",
                 columns=columns,
-                headers=headers + "Filter: check_command = check-mk-inventory\n",
+                headers=headers + f"Filter: check_command = {HelperMode.DISCOVERY.check_command}\n",
             )
         )
 

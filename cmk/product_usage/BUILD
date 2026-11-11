@@ -34,6 +34,7 @@ py_library(
         "//packages/cmk-ccc:site",
         "//packages/cmk-ccc:version",
         "//packages/cmk-ccc:version-info",
+        "//packages/cmk-check-engine:helper-interface",
         "//packages/cmk-flags",
         "//packages/cmk-livestatus-client",
         requirement("requests"),

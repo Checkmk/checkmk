@@ -7,6 +7,7 @@
 import re
 from collections import defaultdict
 
+from cmk.checkengine.helper_interface import HelperMode
 from cmk.livestatus_client import LocalConnection
 from cmk.livestatus_client.queries import Query
 from cmk.livestatus_client.tables import Services
@@ -68,7 +69,7 @@ def _get_services(connection: LocalConnection) -> Checks:
 
 def _get_disabled_services(connection: LocalConnection) -> Checks:
     query = Query([Services.long_plugin_output]).filter(
-        Services.check_command.equals("check-mk-inventory")
+        Services.check_command.equals(HelperMode.DISCOVERY.check_command)
     )
 
     rows = connection.query(query)

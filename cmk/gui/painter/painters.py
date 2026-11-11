@@ -16,6 +16,7 @@ from typing import Literal, override
 
 import cmk.ccc.version as cmk_version
 import cmk.utils.paths
+from cmk.checkengine.helper_interface import HelperMode
 from cmk.discover_plugins import discover_families, PluginGroup
 from cmk.graphing.v1 import metrics as metrics_v1
 from cmk.graphing_engine import metric_attributes, MetricName
@@ -1467,9 +1468,9 @@ def _render_check_manpage(
     if not command.startswith(("check_mk-", "check-mk", "check_mk_active-cmk_inv")):
         return "", ""
 
-    if command == "check-mk":
+    if command == HelperMode.CHECKING.check_command:
         checktype = "check-mk"
-    elif command == "check-mk-inventory":
+    elif command == HelperMode.DISCOVERY.check_command:
         checktype = "check-mk-inventory"
     elif "check_mk_active-cmk_inv" in command:
         checktype = "check_cmk_inv"

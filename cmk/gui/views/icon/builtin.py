@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from typing import Literal
 
 import cmk.utils.render
+from cmk.checkengine.helper_interface import HelperMode
 from cmk.graphing_engine import split_predict_prefix
 from cmk.gui.display_options import display_options
 from cmk.gui.hooks import request_memoize
@@ -308,13 +309,10 @@ def _render_manpage_icon(
         elif command.startswith("check_mk_active-"):
             check_name = command[16:].split("!")[0]
             check_type = "check_" + check_name
-        elif command in ["check-mk", "check-mk-inventory"]:
-            if command == "check-mk":
-                check_type = "check-mk"
-            elif command == "check-mk-inventory":
-                check_type = "check-mk-inventory"
-            else:
-                return None
+        elif command == HelperMode.CHECKING.check_command:
+            check_type = "check-mk"
+        elif command == HelperMode.DISCOVERY.check_command:
+            check_type = "check-mk-inventory"
         else:
             return None
         urlvars = [("mode", "check_manpage"), ("check_type", check_type)]

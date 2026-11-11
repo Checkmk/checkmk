@@ -16,6 +16,7 @@ from typing import override
 import cmk.gui.view_utils
 from cmk.automations.results import AnalyseServiceResult, ServiceInfo
 from cmk.ccc.hostaddress import HostName
+from cmk.checkengine.helper_interface import HelperMode
 from cmk.gui import forms
 from cmk.gui.breadcrumb import Breadcrumb
 from cmk.gui.config import Config
@@ -431,7 +432,7 @@ class ModeObjectParameters(WatoMode):
         rulespec = rulespec_registry[
             (
                 "periodic_discovery"
-                if checktype == "check-mk-inventory"
+                if checktype == HelperMode.DISCOVERY.check_command
                 else RuleGroup.ActiveChecks(checktype)
             )
         ]

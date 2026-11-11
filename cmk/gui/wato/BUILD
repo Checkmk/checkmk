@@ -144,6 +144,7 @@ py_library(
         "//packages/cmk-ccc:store",
         "//packages/cmk-ccc:user",
         "//packages/cmk-ccc:version",
+        "//packages/cmk-check-engine:helper-interface",
         "//packages/cmk-crypto",
         "//packages/cmk-diagnostics:engine",
         "//packages/cmk-events",

@@ -59,6 +59,7 @@ py_library(
         "//cmk/gui/valuespec",
         "//cmk/utils",
         "//packages/cmk-ccc:version",
+        "//packages/cmk-check-engine:helper-interface",
         "//packages/cmk-livestatus-client",
         "//packages/cmk-plugin-apis:discover_plugins",
         "//packages/cmk-web/cmk/web/utils",

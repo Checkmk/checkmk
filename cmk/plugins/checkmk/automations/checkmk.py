@@ -153,7 +153,7 @@ from cmk.checkengine.fetchers.program import ProgramFetcher
 from cmk.checkengine.fetchers.snmp import NoSelectedSNMPSections, SNMPFetcherConfig
 from cmk.checkengine.fetchers.tcp import TCPFetcher, TLSConfig
 from cmk.checkengine.filecache import FileCacheOptions, MaxAge, NoCache
-from cmk.checkengine.helper_interface import AgentRawData, FetcherType, SourceType
+from cmk.checkengine.helper_interface import AgentRawData, FetcherType, HelperMode, SourceType
 from cmk.checkengine.parser import make_parser, NO_SELECTION, parse_raw_data, SectionStore
 from cmk.checkengine.plugin_backend import (
     get_check_plugin,
@@ -2044,7 +2044,7 @@ class AutomationAnalyseServices:
         yield _FoundService(
             service_info={
                 "origin": "active",
-                "checktype": "check-mk-inventory",
+                "checktype": HelperMode.DISCOVERY.check_command,
                 "parameters": asdict(config_cache.discovery_check_parameters(host_name)),
             },
             discovered_labels={},

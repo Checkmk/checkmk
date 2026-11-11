@@ -21,6 +21,7 @@ py_library(
         "//cmk/gui/visuals",
         "//cmk/utils",
         "//packages/cmk-ccc:plugin-registry",
+        "//packages/cmk-check-engine:helper-interface",
         "//packages/cmk-livestatus-client",
     ],
 )

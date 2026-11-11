@@ -28,7 +28,16 @@ from rich.style import Style
 from textual import events
 from textual.app import App
 from textual.binding import Binding
-from textual.widgets import Button, Input, Label, RichLog, Static, TabbedContent, TabPane
+from textual.widgets import (
+    Button,
+    Collapsible,
+    Input,
+    Label,
+    RichLog,
+    Static,
+    TabbedContent,
+    TabPane,
+)
 
 from cwz import cmk_up
 
@@ -2326,6 +2335,46 @@ def test_a_site_tab_shows_the_outcomes_line(monkeypatch: pytest.MonkeyPatch) -> 
     bare = cmk_up.site_banner("v300", "u", [])
     assert bare.plain == "open v300 in browser: u"
     assert {Style.parse(str(span.style)).link for span in bare.spans} == {None, "u"}
+
+
+def test_the_deploy_log_keeps_its_height_and_the_site_log_takes_the_rest(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A smaller terminal shrinks the site log only; a drag sizes the deploy box."""
+    tall, short = 50, 35
+    monkeypatch.setattr(cmk_up, "Tail", lambda *_a: SimpleNamespace(stop=lambda: None))
+
+    async def scenario() -> list[tuple[int, int]]:
+        app = _app(monkeypatch)
+        async with app.run_test(size=(120, tall)) as pilot:
+            monkeypatch.setattr(cmk_up, "deploy_checkout", lambda *_a: (tmp_path, ""))
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, [])  # noqa: SLF001
+            await pilot.pause()
+            app._cu_uncover_deploy("v300")  # noqa: SLF001
+            app.query_one("#tabs", TabbedContent).active = "site-v300"
+            await pilot.pause()
+            box = app.query_one("#deploy-box-v300", Collapsible)
+            site_log = app.query_one("#site-log-v300", cmk_up.LockingRichLog)
+            heights = [(box.size.height, site_log.size.height)]
+            await pilot.resize_terminal(120, short)
+            await pilot.pause()
+            heights.append((box.size.height, site_log.size.height))
+            await pilot.mouse_down("#split-v300")
+            await pilot.hover("#split-v300", offset=(0, -4))
+            await pilot.mouse_up("#split-v300")
+            await pilot.pause()
+            heights.append((box.size.height, site_log.size.height))
+            box.collapsed = True
+            await pilot.pause()
+            heights.append((box.size.height, site_log.size.height))
+            return heights
+
+    (box, log), (box2, log2), (box3, log3), (box4, log4) = asyncio.run(scenario())
+    assert box == box2
+    assert log - log2 == tall - short
+    assert box3 - box2 == log2 - log3 > 0
+    assert box4 == 1
+    assert log4 > log2
 
 
 def test_every_user_with_a_password_is_a_link_to_a_filled_login_form(tmp_path: Path) -> None:

@@ -12780,7 +12780,7 @@ class CmkUpApp(App[None]):
     #complainview { height: 1fr; }
     #complain-legend { height: 1; color: $text-muted; }
     .site-logs .site-log { height: 1fr; border: round $accent; }
-    .site-logs Collapsible { height: 1fr; padding: 0; border-top: none; }
+    .site-logs Collapsible { height: 16; padding: 0; border-top: none; }
     .site-logs Collapsible.-collapsed { height: auto; }
     .site-logs Collapsible > Contents { height: 1fr; padding: 0; }
     """
@@ -13661,10 +13661,13 @@ class CmkUpApp(App[None]):
                 "cmk-dev-deploy's output, stdout and stderr, run with -v; the subtitle shows "
                 "the command line while it runs.",
             )
-            split = Splitter(site_log, before=True, widget_id=f"split-{site}")
+            # folded until the first deploy (_cu_uncover_deploy)
+            box = Collapsible(
+                deploy_log, title="cmk-dev-deploy log", collapsed=True, id=f"deploy-box-{site}"
+            )
+            split = Splitter(box, widget_id=f"split-{site}")
             split.display = False  # shown while the deploy log is unfolded
             rows += [
-                split,
                 Horizontal(
                     Button(
                         "deploy",
@@ -13692,10 +13695,8 @@ class CmkUpApp(App[None]):
                     ),
                     classes="site-buttons",
                 ),
-                # folded until the first deploy (_cu_uncover_deploy)
-                Collapsible(
-                    deploy_log, title="cmk-dev-deploy log", collapsed=True, id=f"deploy-box-{site}"
-                ),
+                split,
+                box,
             ]
         pane = TabPane(site, Vertical(*rows, classes="site-logs"), id=f"site-{site}")
         tabs = self.query_one("#tabs", TabbedContent)
@@ -13734,12 +13735,13 @@ class CmkUpApp(App[None]):
 
     @on(Collapsible.Toggled)
     def _cu_deploy_folded(self, event: Collapsible.Toggled) -> None:
-        """Folded: the site log gets the whole height back, and the splitter goes."""
+        """The deploy box keeps its height (CSS or dragged), the site log takes the rest;
+        folded, it drops a dragged height, and the splitter goes."""
         site = (event.collapsible.id or "").removeprefix("deploy-box-")
         with suppress(NoMatches):
             self.query_one(f"#split-{site}", Splitter).display = not event.collapsible.collapsed
             if event.collapsible.collapsed:
-                self.query_one(f"#site-log-{site}", LockingRichLog).styles.height = "1fr"
+                event.collapsible.styles.clear_rule("height")
 
     def _cu_site_ready(self, site: str) -> None:
         """The site stands: its window comes to the front (a dry run has none);

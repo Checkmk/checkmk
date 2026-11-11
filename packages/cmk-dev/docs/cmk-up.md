@@ -1225,9 +1225,11 @@ apart from the rest because they run a command on the site.
 One command at a time per site; its output lands in that window. When deploy is
 possible the window is split top to bottom: site logs above, cmk-dev-deploy
 below, each under its own row of buttons. The deploy log stays folded until the
-first deploy; click its title to fold or unfold it. The bar above the deploy
-buttons and the one left of the right column can be dragged with the mouse to
-resize; a click on the Keys box's title folds it. **save to file** (in either row)
+first deploy; click its title to fold or unfold it. It keeps its height (16
+rows) when the terminal is resized; the site log takes what is left. The bar
+between the deploy buttons and the deploy log and the one left of the right
+column can be dragged with the mouse to resize; a click on the Keys box's
+title folds it. **save to file** (in either row)
 dumps a pane's plain text to `cmk-up-<site>-<pane>-<timestamp>.log` in the
 current directory - a fixed name, for debugging. **clear logs** and **clear
 deploy** empty a pane. After

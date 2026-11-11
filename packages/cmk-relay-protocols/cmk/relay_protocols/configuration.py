@@ -49,9 +49,26 @@ class Schedule(BaseModel):
 
 class Service(BaseModel):
     name: Annotated[str, Field(description="name of the service in checkmk")]
-    command: Annotated[str, Field(description="command for execute, can have routing prefix @cmk")]
+    command: Annotated[
+        str,
+        Field(
+            description=(
+                "command line of an active check; for a fetcher service, the @cmk command line"
+                " of the CMC, from which relays and configs from before helper_mode take the mode"
+            )
+        ),
+    ]
     schedule: Annotated[Schedule, Field(description="Service scheduling configuration")]
     service_kind: ServiceKind = ServiceKind.FETCHER
+    helper_mode: Annotated[
+        str | None,
+        Field(
+            description=(
+                "helper mode in which a fetcher service is fetched: the value of a"
+                " cmk.checkengine.helper_interface.HelperMode"
+            )
+        ),
+    ] = None
 
 
 class Host(BaseModel):

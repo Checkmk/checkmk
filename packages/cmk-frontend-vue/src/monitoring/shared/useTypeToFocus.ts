@@ -20,8 +20,6 @@
 import { getKeyboardHelp } from 'cmk-ui-library/lib/keyboardHelp'
 import { type Ref, onBeforeUnmount, onMounted, readonly, ref } from 'vue'
 
-import { isCheatSheetKey } from '@/lib/keyboard-cheat-sheet/cheatSheetKey'
-
 import { INTERACTIVE_SELECTOR } from './interactiveSelector'
 import { isTextEntry } from './isTextEntry'
 
@@ -256,7 +254,7 @@ export function useTypeToFocus(scope: Readonly<Ref<HTMLElement | null>>): TypeTo
       return
     }
     if (event.ctrlKey || event.altKey || event.metaKey) {
-      if (isPageShortcut(event) && !isCheatSheetKey(event)) {
+      if (isPageShortcut(event)) {
         claim(event)
       }
       return

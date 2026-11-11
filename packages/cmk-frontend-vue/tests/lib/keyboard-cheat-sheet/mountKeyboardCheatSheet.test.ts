@@ -17,7 +17,7 @@ afterEach(() => {
   document.getElementById(ROOT_ID)?.remove()
 })
 
-async function loadAndShowSheet(): Promise<void> {
+async function loadWithShownSheet(): Promise<void> {
   await import('@/lib/keyboard-cheat-sheet/keyboardCheatSheet')
   const { showCheatSheet } = await import('@/lib/keyboard-cheat-sheet/cheatSheetKey')
   showCheatSheet(true)
@@ -25,8 +25,8 @@ async function loadAndShowSheet(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-test('mounts the sheet on a regular page once it is asked for', async () => {
-  await loadAndShowSheet()
+test('mounts the shown sheet on a regular page', async () => {
+  await loadWithShownSheet()
 
   expect(document.querySelectorAll(`#${ROOT_ID}`)).toHaveLength(1)
 })
@@ -34,7 +34,7 @@ test('mounts the sheet on a regular page once it is asked for', async () => {
 test('does not mount the sheet inside a dashboard widget page', async () => {
   document.body.classList.add('dashlet')
 
-  await loadAndShowSheet()
+  await loadWithShownSheet()
 
   expect(document.getElementById(ROOT_ID)).toBeNull()
 })
@@ -42,7 +42,7 @@ test('does not mount the sheet inside a dashboard widget page', async () => {
 test('does not mount the sheet in a frame nested below the content frame', async () => {
   vi.spyOn(window, 'parent', 'get').mockReturnValue({} as Window)
 
-  await loadAndShowSheet()
+  await loadWithShownSheet()
 
   expect(document.getElementById(ROOT_ID)).toBeNull()
 })
@@ -52,12 +52,12 @@ test('mounts the sheet in the content frame right below the top window', async (
   vi.spyOn(window, 'top', 'get').mockReturnValue(top)
   vi.spyOn(window, 'parent', 'get').mockReturnValue(top)
 
-  await loadAndShowSheet()
+  await loadWithShownSheet()
 
   expect(document.querySelectorAll(`#${ROOT_ID}`)).toHaveLength(1)
 })
 
-test('does not mount the sheet before it is asked for', async () => {
+test('does not mount the sheet before it is shown', async () => {
   await import('@/lib/keyboard-cheat-sheet/keyboardCheatSheet')
   await vi.dynamicImportSettled()
 

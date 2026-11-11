@@ -44,7 +44,6 @@ const { _t } = usei18n()
 
 export class MainMenuService extends ServiceBase {
   public currentItem: Ref<NavItem | null> = ref<NavItem | null>(null)
-  /** Shown together with the keyboard cheat sheet, of this frame or the content frame. */
   public showKeyHints: Ref<boolean> = ref<boolean>(isAnyCheatSheetVisible())
   protected showAllTopic = ref<{ id: string; topic: NavItemTopic } | null>(null)
   protected showMoreActive: { [key: string]: Ref<boolean> } = {}

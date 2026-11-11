@@ -3,56 +3,31 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-/**
- * Alt+K shows the keyboard cheat sheet (CMK-38372) while Alt stays down. Tracked from page
- * load so the sheet can be fetched lazily.
- * Every change is also announced to the top window, where the main menu's key hints follow
- * the sheet of whichever frame has the keyboard.
- * Only the top window and the content frame show a sheet. A frame nested deeper, like a legacy
- * view widget of a dashboard, hands the Alt+K it sees to its parent frame instead.
- */
 import { type Ref, onBeforeUnmount, ref } from 'vue'
 
 type Subscriber = (state: boolean) => void
 
 const VISIBLE_EVENT = 'cmk-keyboard-cheat-sheet-visible'
-const HELD_MESSAGE = 'cmk-keyboard-cheat-sheet-held'
 
 const visibleSubscribers = new Set<Subscriber>()
-let tracking = false
-let altDown = false
-/** K presses during the current Alt hold. */
-let presses = 0
-/** Alt+K is held down in a frame nested below this one. */
-let heldBelow = false
-/** What this frame last told its parent, if it is nested. */
-let heldReported = false
-let shown = false
 let visible = false
 
-/**
- * The top window and the content frame show the sheet. Frames nested deeper are parts of that
- * page; the widget pages are also nested when they sit right below the top window, as in a
- * dashboard shown without the main frame.
- */
 export function isNestedFrame(): boolean {
   return window.parent !== window.top || !!document.body?.classList.contains('dashlet')
 }
 
-function reportHeld(held: boolean): void {
-  if (held === heldReported) {
+function announce(): void {
+  if (isNestedFrame()) {
     return
   }
-  heldReported = held
-  window.parent.postMessage({ source: HELD_MESSAGE, held }, window.location.origin)
+  try {
+    window.top?.dispatchEvent(new CustomEvent<boolean>(VISIBLE_EVENT, { detail: visible }))
+  } catch {
+    return
+  }
 }
 
-function publish(): void {
-  const held = (altDown && presses > 0) || heldBelow
-  if (isNestedFrame()) {
-    reportHeld(held)
-  }
-  const next = held || shown
+export function showCheatSheet(next: boolean): void {
   if (next === visible) {
     return
   }
@@ -63,94 +38,10 @@ function publish(): void {
   announce()
 }
 
-function announce(): void {
-  // The frame that shows the sheet announces it.
-  if (isNestedFrame()) {
-    return
-  }
-  try {
-    window.top?.dispatchEvent(new CustomEvent<boolean>(VISIBLE_EVENT, { detail: visible }))
-  } catch {
-    // A top window of another origin has no key hints to follow.
-  }
-}
-
-export function isCheatSheetKey(event: KeyboardEvent): boolean {
-  return event.altKey && event.key.toLowerCase() === 'k'
-}
-
-function onKeyDown(event: KeyboardEvent): void {
-  if (!event.altKey) {
-    return
-  }
-  altDown = true
-  if (!isCheatSheetKey(event) || event.repeat) {
-    return
-  }
-  presses += 1
-  publish()
-}
-
-function onKeyUp(event: KeyboardEvent): void {
-  // Another key of the combination let go while Alt is still down.
-  if (event.altKey) {
-    return
-  }
-  altDown = false
-  presses = 0
-  publish()
-}
-
-/** Alt+K of a frame nested below this one. */
-function onMessage(event: MessageEvent): void {
-  const data: unknown = event.data
-  if (
-    event.origin !== window.location.origin ||
-    event.source === window ||
-    typeof data !== 'object' ||
-    data === null ||
-    (data as { source?: unknown }).source !== HELD_MESSAGE
-  ) {
-    return
-  }
-  heldBelow = (data as { held?: unknown }).held === true
-  publish()
-}
-
-/** No keyup arrives once the focus is gone. */
-function onBlur(): void {
-  altDown = false
-  presses = 0
-  publish()
-}
-
-function startTracking(): void {
-  if (tracking) {
-    return
-  }
-  tracking = true
-  window.addEventListener('keydown', onKeyDown)
-  window.addEventListener('keyup', onKeyUp)
-  window.addEventListener('blur', onBlur)
-  window.addEventListener('message', onMessage)
-  // A navigating frame sends no keyup either.
-  window.addEventListener('pagehide', onBlur)
-}
-
 export function isCheatSheetVisible(): boolean {
   return visible
 }
 
-export function showCheatSheet(next: boolean): void {
-  startTracking()
-  if (next === shown) {
-    return
-  }
-  shown = next
-  publish()
-}
-
-/** Last announced by any frame, this one included; the top window only. */
 let anyVisible = visible
 
 export function isAnyCheatSheetVisible(): boolean {
@@ -158,7 +49,6 @@ export function isAnyCheatSheetVisible(): boolean {
 }
 
 export function subscribeAnyCheatSheetVisible(subscriber: Subscriber): () => void {
-  startTracking()
   const listener = (event: Event): void => {
     anyVisible = (event as CustomEvent<boolean>).detail
     subscriber(anyVisible)
@@ -170,26 +60,20 @@ export function subscribeAnyCheatSheetVisible(subscriber: Subscriber): () => voi
 }
 
 export function subscribeCheatSheetVisible(subscriber: Subscriber): () => void {
-  startTracking()
   visibleSubscribers.add(subscriber)
   return () => {
     visibleSubscribers.delete(subscriber)
   }
 }
 
-function useSubscribed(subscribers: Set<Subscriber>, current: boolean): Ref<boolean> {
-  const state = ref(current)
+export function useCheatSheetVisible(): Ref<boolean> {
+  const state = ref(visible)
   const subscriber: Subscriber = (next) => {
     state.value = next
   }
-  startTracking()
-  subscribers.add(subscriber)
+  visibleSubscribers.add(subscriber)
   onBeforeUnmount(() => {
-    subscribers.delete(subscriber)
+    visibleSubscribers.delete(subscriber)
   })
   return state
-}
-
-export function useCheatSheetVisible(): Ref<boolean> {
-  return useSubscribed(visibleSubscribers, visible)
 }

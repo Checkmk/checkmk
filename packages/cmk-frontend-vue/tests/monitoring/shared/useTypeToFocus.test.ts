@@ -315,18 +315,6 @@ test('the page shortcuts are off while searching; the browser keys are not', asy
   unregister()
 })
 
-test('the cheat sheet key still works while searching', async () => {
-  const unregister = registerKeyboardHelp([
-    { kind: 'shortcut', scope: t('Keyboard'), combo: ['Alt', 'k'], description: t('Cheat sheet') }
-  ])
-  render(fixture)
-
-  await userEvent.keyboard('cpu')
-
-  expect(claimed({ key: 'k', altKey: true })).toBe(false)
-  unregister()
-})
-
 test('modifier combinations do not start a search', async () => {
   render(fixture)
 

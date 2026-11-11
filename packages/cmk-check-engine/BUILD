@@ -74,6 +74,7 @@ py_library(
         "cmk/checkengine/helper_interface/__init__.py",
         "cmk/checkengine/helper_interface/_agentdatatype.py",
         "cmk/checkengine/helper_interface/_crashreporting.py",
+        "cmk/checkengine/helper_interface/_helper_mode.py",
         "cmk/checkengine/helper_interface/_json_serialization.py",
         "cmk/checkengine/helper_interface/_serialization.py",
         "cmk/checkengine/helper_interface/_source_info.py",
@@ -343,6 +344,15 @@ py_cmk_test(
     deps = [
         "snmp-backends",
         "snmplib",
+    ],
+)
+
+py_cmk_test(
+    name = "helper-interface-tests",
+    size = "small",
+    srcs = glob(["tests/cmk/checkengine/helper_interface/*.py"]),
+    deps = [
+        "helper-interface",
     ],
 )
 

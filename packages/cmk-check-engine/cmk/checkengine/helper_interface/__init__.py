@@ -5,6 +5,7 @@
 
 from ._agentdatatype import AgentRawData as AgentRawData
 from ._crashreporting import create_fetcher_crash_dump as create_fetcher_crash_dump
+from ._helper_mode import HelperMode as HelperMode
 from ._json_serialization import JsonEnvelope as JsonEnvelope
 from ._json_serialization import JsonSerializable as JsonSerializable
 from ._serialization import Deserializer as Deserializer

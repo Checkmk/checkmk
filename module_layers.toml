@@ -2084,6 +2084,7 @@ allows = [
   "@crypto",
   "@relay_protocols",
   "cmk.check_helper_protocol",
+  "cmk.checkengine.helper_interface",
   "cmk.crash",
   "cmk.relay",
 ]

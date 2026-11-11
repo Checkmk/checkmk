@@ -3,18 +3,18 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import { fireEvent, render, screen } from '@testing-library/vue'
+import { render, screen } from '@testing-library/vue'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 import {
   type KeyboardHelpEntry,
   highlightCombo,
-  highlightedCombo,
   registerKeyboardHelp
 } from 'cmk-ui-library/lib/keyboardHelp'
 import { afterEach, expect, test } from 'vitest'
 import { nextTick } from 'vue'
 
 import KeyboardCheatSheet from '@/lib/keyboard-cheat-sheet/KeyboardCheatSheet.vue'
+import { showCheatSheet } from '@/lib/keyboard-cheat-sheet/cheatSheetKey'
 
 function t(value: string): TranslatedString {
   return value as TranslatedString
@@ -37,19 +37,8 @@ afterEach(() => {
   unregister?.()
   unregister = null
   highlightCombo(null)
-  releaseAlt()
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-  localStorage.clear()
+  showCheatSheet(false)
 })
-
-function pressAltK(): void {
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', altKey: true }))
-  window.dispatchEvent(new KeyboardEvent('keyup', { key: 'k', altKey: true }))
-}
-
-function releaseAlt(): void {
-  window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt', altKey: false }))
-}
 
 function sheet(): HTMLElement {
   return document.querySelector('.lib-keyboard-cheat-sheet') as HTMLElement
@@ -61,7 +50,7 @@ async function show(
 ): Promise<void> {
   unregister = registerKeyboardHelp(entries)
   render(KeyboardCheatSheet, { props: { kinds } })
-  pressAltK()
+  showCheatSheet(true)
   await nextTick()
 }
 
@@ -170,52 +159,6 @@ test('the main menu heads the first column, whatever its size', async () => {
   expect(columns[0]?.querySelector('section')).toHaveTextContent('Main menu')
 })
 
-test('goes away when Alt is released after a single Alt+K', async () => {
-  await show([ENTRY])
-  releaseAlt()
-  await nextTick()
-
-  expect(sheet()).not.toHaveClass(VISIBLE)
-})
-
-test('Alt+K+K pins it, Esc lets it go', async () => {
-  await show([ENTRY])
-  pressAltK()
-  releaseAlt()
-  await nextTick()
-  expect(sheet()).toHaveClass(VISIBLE)
-
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-  await nextTick()
-  expect(sheet()).not.toHaveClass(VISIBLE)
-})
-
-test('one more Alt+K lets a pinned sheet go', async () => {
-  await show([ENTRY])
-  pressAltK()
-  releaseAlt()
-  await nextTick()
-  expect(sheet()).toHaveClass(VISIBLE)
-
-  pressAltK()
-  releaseAlt()
-  await nextTick()
-  expect(sheet()).not.toHaveClass(VISIBLE)
-})
-
-test('the pin keeps the sheet up once Alt is released, and lets it go again', async () => {
-  await show([ENTRY])
-
-  await fireEvent.click(screen.getByRole('button', { name: 'Pin the cheat sheet' }))
-  releaseAlt()
-  await nextTick()
-  expect(sheet()).toHaveClass(VISIBLE)
-
-  await fireEvent.click(screen.getByRole('button', { name: 'Unpin the cheat sheet' }))
-  await nextTick()
-  expect(sheet()).not.toHaveClass(VISIBLE)
-})
-
 function row(description: string): HTMLElement {
   return screen.getByText(description).closest('.lib-keyboard-cheat-sheet__row') as HTMLElement
 }
@@ -229,19 +172,16 @@ test('a key hint under the pointer highlights its row', async () => {
   expect(row('Open search')).toHaveClass('lib-keyboard-cheat-sheet__row--highlighted')
 })
 
-test('pinned, a row under the pointer highlights its key hint; held, it does not', async () => {
+test('goes away once it is no longer asked for', async () => {
+  await show([ENTRY])
+  showCheatSheet(false)
+  await nextTick()
+
+  expect(sheet()).not.toHaveClass(VISIBLE)
+})
+
+test('offers no pin', async () => {
   await show([ENTRY])
 
-  await fireEvent.mouseEnter(row('Open search'))
-  expect(highlightedCombo.value).toBeNull()
-
-  pressAltK()
-  releaseAlt()
-  await nextTick()
-  expect(sheet()).toHaveClass('lib-keyboard-cheat-sheet--pinned')
-
-  await fireEvent.mouseEnter(row('Open search'))
-  expect(highlightedCombo.value).toBe('Ctrl+K')
-  await fireEvent.mouseLeave(row('Open search'))
-  expect(highlightedCombo.value).toBeNull()
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
 })

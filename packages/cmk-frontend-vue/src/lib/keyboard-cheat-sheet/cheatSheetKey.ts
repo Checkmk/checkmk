@@ -4,25 +4,21 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 /**
- * Alt+K shows the keyboard cheat sheet (CMK-38372) while Alt stays down, a second K pins
- * it, and Esc, one more Alt+K or the pin lets it go. Tracked from page load so the sheet
- * can be fetched lazily; the pin is kept in localStorage so it survives page changes.
+ * Alt+K shows the keyboard cheat sheet (CMK-38372) while Alt stays down. Tracked from page
+ * load so the sheet can be fetched lazily.
  * Every change is also announced to the top window, where the main menu's key hints follow
  * the sheet of whichever frame has the keyboard.
  * Only the top window and the content frame show a sheet. A frame nested deeper, like a legacy
  * view widget of a dashboard, hands the Alt+K it sees to its parent frame instead.
  */
-import { storageHandler } from 'cmk-ui-library/lib/utils'
 import { type Ref, onBeforeUnmount, ref } from 'vue'
 
 type Subscriber = (state: boolean) => void
 
-const PINNED_STORAGE_KEY = 'keyboard-cheat-sheet-pinned'
 const VISIBLE_EVENT = 'cmk-keyboard-cheat-sheet-visible'
 const HELD_MESSAGE = 'cmk-keyboard-cheat-sheet-held'
 
 const visibleSubscribers = new Set<Subscriber>()
-const pinSubscribers = new Set<Subscriber>()
 let tracking = false
 let altDown = false
 /** K presses during the current Alt hold. */
@@ -31,33 +27,8 @@ let presses = 0
 let heldBelow = false
 /** What this frame last told its parent, if it is nested. */
 let heldReported = false
-let pinned = readPinned()
 let shown = false
-let visible = pinned
-
-function readPinned(): boolean {
-  try {
-    return storageHandler.get(localStorage, PINNED_STORAGE_KEY, false) === true
-  } catch {
-    return false
-  }
-}
-
-function setPinned(next: boolean): void {
-  if (next === pinned) {
-    return
-  }
-  pinned = next
-  try {
-    storageHandler.set(localStorage, PINNED_STORAGE_KEY, next)
-  } catch {
-    // Private window or full storage: the pin still holds for this page.
-  }
-  for (const subscriber of pinSubscribers) {
-    subscriber(pinned)
-  }
-  publish()
-}
+let visible = false
 
 /**
  * The top window and the content frame show the sheet. Frames nested deeper are parts of that
@@ -81,7 +52,7 @@ function publish(): void {
   if (isNestedFrame()) {
     reportHeld(held)
   }
-  const next = held || pinned || shown
+  const next = held || shown
   if (next === visible) {
     return
   }
@@ -109,10 +80,6 @@ export function isCheatSheetKey(event: KeyboardEvent): boolean {
 }
 
 function onKeyDown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') {
-    setPinned(false)
-    return
-  }
   if (!event.altKey) {
     return
   }
@@ -121,8 +88,6 @@ function onKeyDown(event: KeyboardEvent): void {
     return
   }
   presses += 1
-  // One Alt+K lets a pinned sheet go, a second K pins it (again).
-  setPinned(presses > 1)
   publish()
 }
 
@@ -134,13 +99,6 @@ function onKeyUp(event: KeyboardEvent): void {
   altDown = false
   presses = 0
   publish()
-}
-
-/** The pin of another frame or tab. */
-function onStorage(event: StorageEvent): void {
-  if (event.key === PINNED_STORAGE_KEY) {
-    setPinned(readPinned())
-  }
 }
 
 /** Alt+K of a frame nested below this one. */
@@ -174,7 +132,6 @@ function startTracking(): void {
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
   window.addEventListener('blur', onBlur)
-  window.addEventListener('storage', onStorage)
   window.addEventListener('message', onMessage)
   // A navigating frame sends no keyup either.
   window.addEventListener('pagehide', onBlur)
@@ -182,14 +139,6 @@ function startTracking(): void {
 
 export function isCheatSheetVisible(): boolean {
   return visible
-}
-
-export function isCheatSheetPinned(): boolean {
-  return pinned
-}
-
-export function toggleCheatSheetPin(): void {
-  setPinned(!pinned)
 }
 
 export function showCheatSheet(next: boolean): void {
@@ -243,8 +192,4 @@ function useSubscribed(subscribers: Set<Subscriber>, current: boolean): Ref<bool
 
 export function useCheatSheetVisible(): Ref<boolean> {
   return useSubscribed(visibleSubscribers, visible)
-}
-
-export function useCheatSheetPinned(): Ref<boolean> {
-  return useSubscribed(pinSubscribers, pinned)
 }

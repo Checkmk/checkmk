@@ -3,12 +3,6 @@ Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 conditions defined in the file COPYING, which is part of this source code package.
 -->
-<!--
-Keyboard cheat sheet (CMK-38372): what the keyboard does on the current page, shown while
-Alt+K is held or while pinned (see cheatSheetKey.ts), together with the key hints on the
-page. Pinned, a row under the pointer highlights its key hint and vice versa. Only the pin
-takes input; the list is hidden from assistive technology, which has the controls' own labels.
--->
 <script setup lang="ts">
 import CmkKeyboardKey from 'cmk-ui-library/components/CmkKeyboardKey.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
@@ -17,13 +11,12 @@ import {
   type KeyboardHelpKind,
   comboLabels,
   getKeyboardHelp,
-  highlightCombo,
   highlightedCombo,
   subscribeKeyboardHelp
 } from 'cmk-ui-library/lib/keyboardHelp'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { toggleCheatSheetPin, useCheatSheetPinned, useCheatSheetVisible } from './cheatSheetKey'
+import { useCheatSheetVisible } from './cheatSheetKey'
 
 const props = defineProps<{
   kinds: readonly KeyboardHelpKind[]
@@ -93,7 +86,6 @@ function groupLines(group: Group): number {
 const firstScope = _t('Main menu')
 
 const visible = useCheatSheetVisible()
-const pinned = useCheatSheetPinned()
 const entries = ref<KeyboardHelpEntry[]>([])
 
 function refresh(): void {
@@ -189,12 +181,6 @@ function isHighlighted(row: Row): boolean {
   )
 }
 
-function onRowEnter(row: Row): void {
-  if (pinned.value) {
-    highlightCombo(row.combos[0] ?? null)
-  }
-}
-
 let unsubscribe: (() => void) | null = null
 
 watch(visible, (shown) => {
@@ -217,33 +203,13 @@ onBeforeUnmount(() => {
   <div
     class="lib-keyboard-cheat-sheet"
     :class="{
-      'lib-keyboard-cheat-sheet--visible': visible,
-      'lib-keyboard-cheat-sheet--pinned': pinned
+      'lib-keyboard-cheat-sheet--visible': visible
     }"
   >
     <div class="lib-keyboard-cheat-sheet__header">
-      <button
-        type="button"
-        class="lib-keyboard-cheat-sheet__pin"
-        :class="{ 'lib-keyboard-cheat-sheet__pin--pinned': pinned }"
-        :aria-pressed="pinned"
-        :aria-label="pinned ? _t('Unpin the cheat sheet') : _t('Pin the cheat sheet')"
-        :title="pinned ? _t('Unpin the cheat sheet') : _t('Pin the cheat sheet')"
-        @click="toggleCheatSheetPin()"
-      >
-        <svg class="lib-keyboard-cheat-sheet__pin-icon" viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="8" cy="5" r="3.4" />
-          <path d="M7.3 8.3h1.4L8 14.5z" />
-        </svg>
-      </button>
       <span class="lib-keyboard-cheat-sheet__title">{{
         _t('Keyboard navigation cheat sheet')
       }}</span>
-      <span class="lib-keyboard-cheat-sheet__usage">
-        {{
-          _t('Hold Alt+K to show with the key hints, press K twice to pin, Esc or Alt+K to hide')
-        }}
-      </span>
     </div>
     <div class="lib-keyboard-cheat-sheet__body" aria-hidden="true">
       <div
@@ -262,8 +228,6 @@ onBeforeUnmount(() => {
               'lib-keyboard-cheat-sheet__row--undocumented': row.description === undefined,
               'lib-keyboard-cheat-sheet__row--highlighted': isHighlighted(row)
             }"
-            @mouseenter="onRowEnter(row)"
-            @mouseleave="highlightCombo(null)"
           >
             <span class="lib-keyboard-cheat-sheet__modifiers">
               <span
@@ -408,49 +372,6 @@ onBeforeUnmount(() => {
   font-weight: var(--font-weight-bold);
 }
 
-/* In the sheet's corner, off the header: as far from the top as from the right. */
-.lib-keyboard-cheat-sheet__pin {
-  position: absolute;
-  top: var(--dimension-4);
-  right: var(--dimension-4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(2 * var(--cheat-sheet-line));
-  height: calc(2 * var(--cheat-sheet-line));
-  padding: 0;
-  color: var(--cheat-sheet-ink-soft);
-  pointer-events: auto;
-  cursor: pointer;
-  background: none;
-  border: 0;
-}
-
-.lib-keyboard-cheat-sheet__pin:hover,
-.lib-keyboard-cheat-sheet__pin--pinned {
-  color: var(--cheat-sheet-ink);
-}
-
-.lib-keyboard-cheat-sheet__pin-icon {
-  width: 26px;
-  height: 26px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.4px;
-  transform: rotate(-35deg);
-}
-
-.lib-keyboard-cheat-sheet__pin--pinned .lib-keyboard-cheat-sheet__pin-icon {
-  fill: currentcolor;
-  stroke: none;
-  transform: none;
-}
-
-.lib-keyboard-cheat-sheet__usage {
-  font-style: italic;
-  color: var(--cheat-sheet-ink-soft);
-}
-
 /* Columns as wide as their content; spare width goes evenly to the edges and gaps. */
 .lib-keyboard-cheat-sheet__body {
   display: flex;
@@ -529,10 +450,6 @@ onBeforeUnmount(() => {
 .lib-keyboard-cheat-sheet__row--highlighted > * {
   background: var(--cheat-sheet-highlight);
   border-radius: var(--border-radius);
-}
-
-.lib-keyboard-cheat-sheet--pinned .lib-keyboard-cheat-sheet__row > * {
-  pointer-events: auto;
 }
 
 .lib-keyboard-cheat-sheet__row--widget {

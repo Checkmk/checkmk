@@ -465,6 +465,16 @@ proto_library_as(
 )
 
 proto_library_as(
+    name = "helper_mode_proto",
+    as_proto = "cmc_proto/helper_mode.proto",
+    proto = select({
+        "@//:gpl+nonfree_repo": "//non-free/packages/cmc-protocols/protocols:cmc_config/helper_mode.proto",
+        "@//:gpl_repo": ":empty_proto",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+proto_library_as(
     name = "config_proto",
     as_proto = "cmc_proto/config.proto",
     proto = select({
@@ -474,6 +484,7 @@ proto_library_as(
     visibility = ["//visibility:public"],
     deps = [
         ":cycletime_proto",
+        ":helper_mode_proto",
         "@protobuf//:duration_proto",
         "@protobuf//:timestamp_proto",
     ],

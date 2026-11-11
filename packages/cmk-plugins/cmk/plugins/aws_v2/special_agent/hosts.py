@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from .config import (
     CloudFrontHostAssignment,
     HostNaming,
+    LOGGER,
     NamingConvention,
     NonEC2PiggybackTemplate,
     TagNaming,
@@ -220,11 +221,27 @@ def ec2_instance_hosts[T: Mapping[str, object]](
     """Pair the EC2 instances of the API with their hosts.
 
     The agent does not monitor an instance without a host name, so it is left out.
+    Different instances that get the same host name are left out, too. The input can hold
+    the same instance more than once, and the agent monitors it once. The instances are
+    those of one region of one account: instances in other regions or accounts can still get
+    the same host name.
     """
+    instances_by_host: dict[TargetHost, dict[str, T]] = {}
     for instance in instances:
-        host = _ec2_instance_host(EC2Instance.from_api(instance, region), naming.ec2)
+        ec2_instance = EC2Instance.from_api(instance, region)
+        host = _ec2_instance_host(ec2_instance, naming.ec2)
         if host is not None:
-            yield host, instance
+            instances_by_host.setdefault(host, {})[ec2_instance.instance_id] = instance
+    for host, instances_by_id in instances_by_host.items():
+        if len(instances_by_id) > 1:
+            LOGGER.warning(
+                "EC2 instances %(instance_ids)s in region %(region)s get the same host name "
+                "%(host)s. None of them is monitored.",
+                {"instance_ids": ", ".join(instances_by_id), "region": region, "host": host},
+            )
+            continue
+        [instance] = instances_by_id.values()
+        yield host, instance
 
 
 def account_host(account_id: str | None) -> TargetHost:

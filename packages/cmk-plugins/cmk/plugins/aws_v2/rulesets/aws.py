@@ -829,8 +829,10 @@ def configuration_piggyback_naming() -> Mapping[str, DictElement]:
                                 "the tag, or if the tag value is empty, longer than 240 "
                                 "characters or starts with <tt>-</tt> or <tt>.</tt>."
                                 "<br><br><b>Note:</b> Tag values do not have to be unique. "
-                                "If two EC2 instances get the same host name, only one of "
-                                "them is monitored."
+                                "If two or more EC2 instances in the same region and "
+                                "account get the same host name, none of them is monitored. "
+                                "Instances in different regions or accounts with the same "
+                                "host name share one host."
                             ),
                             prefill=DefaultValue("Name"),
                             custom_validate=(validators.LengthInRange(min_value=1, max_value=128),),

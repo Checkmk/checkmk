@@ -3,7 +3,8 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Mapping
+import logging
+from collections.abc import Mapping, Sequence
 
 import pytest
 
@@ -158,6 +159,61 @@ def test_ec2_instance_host_is_named_after_the_tag_value(tag_value: str, expected
 )
 def test_ec2_instance_without_a_usable_tag_has_no_host(instance: Mapping[str, object]) -> None:
     assert not list(ec2_instance_hosts([instance], "eu-central-1", NAME_TAG_NAMING))
+
+
+def _named_instance(instance_id: str, name: str) -> Mapping[str, object]:
+    return {"InstanceId": instance_id, "Tags": [{"Key": "Name", "Value": name}]}
+
+
+@pytest.mark.parametrize(
+    ("instances", "expected"),
+    [
+        pytest.param(
+            [_named_instance("i-1", "web01"), _named_instance("i-2", "web01")],
+            [],
+            id="same tag value -> no host",
+        ),
+        pytest.param(
+            [_named_instance("i-1", "web/01"), _named_instance("i-2", "web 01")],
+            [],
+            id="same name after conversion -> no host",
+        ),
+        pytest.param(
+            [
+                _named_instance("i-1", "web01"),
+                _named_instance("i-2", "web01"),
+                _named_instance("i-3", "db01"),
+            ],
+            [("db01", _named_instance("i-3", "db01"))],
+            id="unique name next to a collision -> host",
+        ),
+        pytest.param(
+            [_named_instance("i-1", "web01"), _named_instance("i-1", "web01")],
+            [("web01", _named_instance("i-1", "web01"))],
+            id="same instance listed twice -> one host",
+        ),
+    ],
+)
+def test_only_ec2_instances_with_a_unique_host_name_get_a_host(
+    instances: Sequence[Mapping[str, object]], expected: Sequence[tuple[str, Mapping[str, object]]]
+) -> None:
+    assert list(ec2_instance_hosts(instances, "eu-central-1", NAME_TAG_NAMING)) == expected
+
+
+def test_ec2_instances_with_the_same_host_name_are_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING)
+    instances = [_named_instance("i-1", "web01"), _named_instance("i-2", "web01")]
+
+    list(ec2_instance_hosts(instances, "eu-central-1", NAME_TAG_NAMING))
+
+    assert caplog.messages == [
+        (
+            "EC2 instances i-1, i-2 in region eu-central-1 get the same host name web01. "
+            "None of them is monitored."
+        )
+    ]
 
 
 @pytest.mark.parametrize(

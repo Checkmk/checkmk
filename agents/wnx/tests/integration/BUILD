@@ -13,6 +13,7 @@ py_library(
         "test_check_mk_cmd_line.py",
         "test_check_mk_run.py",
         "test_python_module.py",
+        "test_python_plugins.py",
         "utils.py",
     ],
     visibility = ["//visibility:public"],
@@ -29,7 +30,10 @@ filegroup(
     name = "cmk_update_agent",
     testonly = True,
     srcs = select({
-        "@//:gpl+nonfree_repo": ["//non-free/packages/cmk-update-agent:cmk_update_agent.py"],
+        "@//:gpl+nonfree_repo": [
+            "//agents/wnx/tests/integration/nonfree:srcs",
+            "//non-free/packages/cmk-update-agent:cmk_update_agent.py",
+        ],
         "@//:gpl_repo": [],
     }),
 )
@@ -40,7 +44,14 @@ pkg_files(
     srcs = glob(
         ["*.py"],
         exclude = ["integration_qemu.py"],
-    ) + [":cmk_update_agent"],
+    ) + [
+        ":cmk_update_agent",
+        # What test_python_plugins runs on the cab's interpreter, and its pin.
+        "//:package_versions.bzl",
+        "//agents/plugins:srcs",
+        "//cmk/plugins/jolokia/agents:files",
+        "//cmk/plugins/postgres/agents:files",
+    ],
     prefix = "repo",
     strip_prefix = strip_prefix.from_root(),
 )

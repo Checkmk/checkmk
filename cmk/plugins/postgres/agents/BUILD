@@ -13,5 +13,8 @@ filegroup(
         ["*"],
         exclude = ["BUILD"],
     ),
-    visibility = ["//cmk/plugins:__pkg__"],
+    visibility = [
+        "//agents/wnx/tests/integration:__pkg__",
+        "//cmk/plugins:__pkg__",
+    ],
 )

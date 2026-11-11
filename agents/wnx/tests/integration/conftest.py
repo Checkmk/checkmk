@@ -16,6 +16,9 @@ from .utils import (
     check_os,
     get_path_from_env,
     INTEGRATION_PORT,
+    patch_venv_config,
+    postinstall_module,
+    unpack_modules,
     YamlDict,
 )
 
@@ -71,3 +74,12 @@ def main_exe_fixture(root_dir: Path) -> Path:
 @pytest.fixture(name="default_yaml_config", scope="session")
 def default_yaml_config_fixture() -> YamlDict:
     return yaml.safe_load(_DEFAULT_CONFIG.format(INTEGRATION_PORT))
+
+
+@pytest.fixture(name="cab_python", scope="module")
+def cab_python_fixture(root_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    module_dir = tmp_path_factory.mktemp("python-3")
+    assert unpack_modules(root_dir, module_dir=module_dir) == 0
+    assert postinstall_module(module_dir) == 0
+    patch_venv_config(module_dir)
+    return module_dir / ".venv" / "Scripts" / "python.exe"

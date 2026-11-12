@@ -79,7 +79,18 @@ from .gerrit_utils.client import (
     select_credentials,
 )
 from .jira_utils.client import JiraClient, aselect_token, select_token
-from .tui_widgets import HEADER_CSS, LogAlert, Splitter, StatusBar, with_alerts
+from .tui_widgets import (
+    FEEDBACK_CSS,
+    HEADER_CSS,
+    FeedbackScreen,
+    LogAlert,
+    Splitter,
+    StatusBar,
+    feedback_bar,
+    feedback_ways,
+    place_feedback,
+    with_alerts,
+)
 
 if TYPE_CHECKING:
     from textual.timer import Timer
@@ -1612,6 +1623,7 @@ class DevBoard(TuiBaseApp):
 
     CSS = (
         HEADER_CSS
+        + FEEDBACK_CSS
         + """
       Tree > .tree--guides {
         color: $success-darken-3;
@@ -1862,6 +1874,20 @@ class DevBoard(TuiBaseApp):
         log().info("force ticket update")
         self.force_ticket_update.set()
 
+    def on_resize(self, event: events.Resize) -> None:
+        """The feedback button follows the header's right end (once it knows its width)"""
+        self.call_after_refresh(place_feedback, self, event.size.width)
+
+    def action_feedback(self) -> None:
+        """The feedback button: the ways to reach us"""
+        self.push_screen(
+            FeedbackScreen("cmk-devboard", feedback_ways("cmk-devboard", "cwz/cmk_devboard.py"))
+        )
+
+    def action_open_link(self, url: str) -> None:
+        """A click on a link in a dialog: the browser"""
+        self.open_url(url)
+
     def action_export_ticket(self, key: None | str = None) -> None:
         """Exports ticket @key, or the highlighted one, to the current directory"""
         table = self.tickets_table
@@ -1903,6 +1929,7 @@ class DevBoard(TuiBaseApp):
     def compose(self) -> ComposeResult:
         """Set up the UI"""
         yield Header()
+        yield feedback_bar()
         yield Collapsible(
             self.filter_tree_widget,
             title="Jira ticket filters (Enter or click toggles one)",

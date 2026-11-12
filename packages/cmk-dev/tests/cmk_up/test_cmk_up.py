@@ -39,7 +39,7 @@ from textual.widgets import (
     TabPane,
 )
 
-from cwz import cmk_up
+from cwz import cmk_up, tui_widgets
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "doc" / "example-playbooks"
 
@@ -402,7 +402,7 @@ def test_feedback_button_top_right_opens_the_ways_to_reach_us(
                 button.region.right,
                 shown,
                 opened,
-                isinstance(dialog, cmk_up.FeedbackScreen) and app.screen is not dialog,
+                isinstance(dialog, tui_widgets.FeedbackScreen) and app.screen is not dialog,
                 clock.y == 0 and clock.width > 0 and clock.right <= button.region.x,
             )
 
@@ -411,11 +411,11 @@ def test_feedback_button_top_right_opens_the_ways_to_reach_us(
     assert 88 <= right <= 90  # noqa: PLR2004
     assert closed
     assert clock_left_of_button
-    assert shown == ["#cmk-up", cmk_up.FEEDBACK_GERRIT, "@Frans"]
+    assert shown == ["#cmk-up", tui_widgets.FEEDBACK_GERRIT, "@Frans"]
     assert opened == [
         cmk_up.FEEDBACK_SLACK_CHANNEL,
-        cmk_up.FEEDBACK_GERRIT,
-        cmk_up.FEEDBACK_SLACK_FRANS,
+        tui_widgets.FEEDBACK_GERRIT,
+        tui_widgets.FEEDBACK_SLACK_FRANS,
     ]
 
 

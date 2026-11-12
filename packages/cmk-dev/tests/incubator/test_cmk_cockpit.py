@@ -20,11 +20,11 @@ from rich.text import Text
 from textual.coordinate import Coordinate
 from textual.css.scalar import Scalar
 from textual.pilot import Pilot
-from textual.widgets import Collapsible, Header, RichLog, Tooltip
+from textual.widgets import Collapsible, Header, Label, RichLog, Tooltip
 from textual.widgets.data_table import ColumnKey
 
 from cwz import cmk_devboard as devboard
-from cwz.tui_widgets import with_alerts
+from cwz.tui_widgets import FEEDBACK_GERRIT, FeedbackScreen, with_alerts
 
 ME = 1000
 
@@ -673,6 +673,29 @@ def test_a_click_on_the_title_does_not_expand_it(
             return app.query_one(Header).size.height
 
     assert asyncio.run(height()) == 1
+
+
+def test_the_feedback_button_sits_top_right_and_offers_gerrit_and_frans(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Like cmk-up's, without the Slack channel"""
+
+    async def scenario() -> tuple[int, int, list[str]]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            button = app.query_one("#feedback")
+            await pilot.click("#feedback")
+            await pilot.pause()
+            assert isinstance(app.screen, FeedbackScreen)
+            links = [
+                str(way.render()).splitlines()[-1] for way in list(app.screen.query(Label))[1:]
+            ]
+            return button.region.y, button.region.right, links
+
+    y, right, links = asyncio.run(scenario())
+    assert (y, right) == (0, 119)  # its margin-right: 1
+    assert links == [FEEDBACK_GERRIT, "@Frans"]
 
 
 def test_the_splitter_between_tickets_and_changes_sizes_them_and_persists(

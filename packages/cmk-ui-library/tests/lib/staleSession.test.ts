@@ -8,7 +8,7 @@ import { CmkApiError } from 'cmk-ui-library/lib/error'
 import { StaleSession, StaleSessionError } from 'cmk-ui-library/lib/staleSession'
 import { untypedHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
 import { HttpResponse } from 'msw'
-import { beforeEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
 
 const SITE = 'http://localhost:3000/mysite/check_mk'
 
@@ -28,11 +28,17 @@ useMswServer(
   untypedHttp.get(`${SITE}/ajax_fine.py`, () => HttpResponse.json({ result_code: 0, result: 'ok' }))
 )
 
-let warn: ReturnType<typeof vi.spyOn>
+let reported: ReturnType<typeof vi.fn<() => void>>
+let stopListening: () => void
 
 beforeEach(() => {
-  delete (window as unknown as Record<string, unknown>)[StaleSession.REPORTED_KEY]
-  warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  StaleSession.reset()
+  reported = vi.fn<() => void>()
+  stopListening = StaleSession.onExpired(reported)
+})
+
+afterEach(() => {
+  stopListening()
 })
 
 test('a request redirected to the login page fails as a stale session', async () => {
@@ -61,14 +67,14 @@ test('a page denying access with 401 is not taken for a stale session', async ()
   const response = await cmkFetch(`${SITE}/denied.py`, {})
 
   expect(response.status).toBe(401)
-  expect(warn).not.toHaveBeenCalled()
+  expect(reported).not.toHaveBeenCalled()
 })
 
 test('a redirect to another page than the login is not taken for a stale session', async () => {
   const response = await cmkFetch(`${SITE}/moved.py`, {})
 
   expect(response.status).toBe(200)
-  expect(warn).not.toHaveBeenCalled()
+  expect(reported).not.toHaveBeenCalled()
 })
 
 test('concurrent requests that hit a stale session report it once', async () => {
@@ -78,12 +84,49 @@ test('concurrent requests that hit a stale session report it once', async () => 
     cmkFetch(`${SITE}/api/internal/version`, {})
   ])
 
-  expect(warn).toHaveBeenCalledTimes(1)
+  expect(reported).toHaveBeenCalledTimes(1)
 })
 
 test('a request with a valid session reports nothing', async () => {
   const response = await cmkFetch(`${SITE}/ajax_fine.py`, {})
 
   expect(await response.json()).toEqual({ result_code: 0, result: 'ok' })
+  expect(reported).not.toHaveBeenCalled()
+})
+
+test('a stale session is reported again once reset after logging in again', async () => {
+  await cmkFetch(`${SITE}/ajax_poll.py`, {}).catch(() => {})
+  StaleSession.reset()
+  await cmkFetch(`${SITE}/ajax_poll.py`, {}).catch(() => {})
+
+  expect(reported).toHaveBeenCalledTimes(2)
+})
+
+test('a listener registered after an expiry was reported is called right away', async () => {
+  await cmkFetch(`${SITE}/ajax_poll.py`, {}).catch(() => {})
+  const lateListener = vi.fn<() => void>()
+
+  const stopLateListener = StaleSession.onExpired(lateListener)
+  stopLateListener()
+
+  expect(lateListener).toHaveBeenCalledTimes(1)
+})
+
+test('an expiry nothing listens for still shows in the console', async () => {
+  stopListening()
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+  await cmkFetch(`${SITE}/ajax_poll.py`, {}).catch(() => {})
+
+  expect(warn).toHaveBeenCalledWith('Checkmk: your session has expired. Please log in again.')
+  warn.mockRestore()
+})
+
+test('an expiry a listener handles stays out of the console', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+  await cmkFetch(`${SITE}/ajax_poll.py`, {}).catch(() => {})
+
   expect(warn).not.toHaveBeenCalled()
+  warn.mockRestore()
 })

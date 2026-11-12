@@ -42,13 +42,37 @@ export class StaleSession {
     }
   }
 
+  static readonly EXPIRED_EVENT = 'cmk:session-expired'
+
   static report(): void {
     const scope = StaleSession.scope()
     if (scope[StaleSession.REPORTED_KEY]) {
       return
     }
     scope[StaleSession.REPORTED_KEY] = true
-    console.warn('Checkmk: your session has expired. Please log in again.')
+    const handled = !scope.dispatchEvent(
+      new CustomEvent(StaleSession.EXPIRED_EVENT, { cancelable: true })
+    )
+    if (!handled) {
+      console.warn('Checkmk: your session has expired. Please log in again.')
+    }
+  }
+
+  static reset(): void {
+    delete StaleSession.scope()[StaleSession.REPORTED_KEY]
+  }
+
+  static onExpired(listener: () => void): () => void {
+    const scope = StaleSession.scope()
+    const handler = (event: Event): void => {
+      event.preventDefault()
+      listener()
+    }
+    scope.addEventListener(StaleSession.EXPIRED_EVENT, handler)
+    if (scope[StaleSession.REPORTED_KEY]) {
+      listener()
+    }
+    return () => scope.removeEventListener(StaleSession.EXPIRED_EVENT, handler)
   }
 
   private static scope(): ReportScope {

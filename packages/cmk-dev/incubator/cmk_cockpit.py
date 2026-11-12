@@ -2,7 +2,7 @@
 
 """Dev dashboard TUI showing open Gerrit reviews and Jira tickets
 
-Tickets are selected by a checkable filter tree kept in `~/.config/cmk-devboard.yaml`
+Tickets are selected by a checkable filter tree kept in `~/.config/cmk-cockpit.yaml`
 (see `DEFAULT_FILTER` and `node_jql`)
 """
 
@@ -99,7 +99,8 @@ if TYPE_CHECKING:
 
 JIRA_URL = "https://jira.lan.tribe29.com"
 LOG_MAX_LINES = 2_000  # the log panel's lines; every line is a rendered Rich object
-CONFIG_FILE = Path("~/.config/cmk-devboard.yaml").expanduser()
+CONFIG_FILE = Path("~/.config/cmk-cockpit.yaml").expanduser()
+OLD_CONFIG_FILE = Path("~/.config/cmk-devboard.yaml").expanduser()  # until it was renamed
 NODE_KEYS = ("jql", "enabled", "common-queries", "children")
 NO_FILTER = -1  # ticket count meaning: no filter enabled, nothing asked (0 is a real result)
 TEXT_FIELD_TYPE = "com.atlassian.jira.plugin.system.customfieldtypes:textarea"
@@ -175,7 +176,7 @@ class FilterError(ValueError):
 
 def log() -> logging.Logger:
     """Returns the logger instance to use here"""
-    return logging.getLogger("trickkiste.devboard")
+    return logging.getLogger("trickkiste.cockpit")
 
 
 def show_notification(summary: str, message: str, url: str) -> None:
@@ -189,7 +190,7 @@ def show_notification(summary: str, message: str, url: str) -> None:
                 # --wait prints the action clicked; GNOME has no hyperlinks in the body
                 '[ "$(notify-send "$@")" = default ] && xdg-open "$0"',
                 url,
-                "--app-name=cmk-devboard",
+                "--app-name=cmk-cockpit",
                 "--action=default=open",
                 "--wait",
                 summary,
@@ -1856,7 +1857,7 @@ class ConfirmDialog(ModalScreen[bool]):
         self.dismiss(yes)
 
 
-class DevBoard(TuiBaseApp):
+class Cockpit(TuiBaseApp):
     """Dev dashboard TUI"""
 
     CSS = (
@@ -1910,7 +1911,7 @@ class DevBoard(TuiBaseApp):
         Binding("down", "finding(1)", "Next finding", show=False, priority=True),
         Binding("up", "finding(-1)", "Previous finding", show=False, priority=True),
     ]
-    # CONFIG_FILE = "cmk-devboard.toml"
+    # CONFIG_FILE = "cmk-cockpit.toml"
 
     def __init__(self, cli_args: Args, filter_tree: FilterNode) -> None:
         """Takes the parsed command line (see `parse_arguments`) and the ticket filter tree"""
@@ -1974,7 +1975,7 @@ class DevBoard(TuiBaseApp):
     async def initialize(self) -> None:
         """UI entry point"""
         with_alerts()
-        self.title = "cmk-devboard"
+        self.title = "cmk-cockpit"
         self.sub_title = f"{self.cli_args.project_name} @ {self.cli_args.branch}"
         self.changes_table.border_title = self.changes_title()
         self.tickets_table.border_title = self.tickets_title()
@@ -2202,7 +2203,7 @@ class DevBoard(TuiBaseApp):
     def action_feedback(self) -> None:
         """The feedback button: the ways to reach us"""
         self.push_screen(
-            FeedbackScreen("cmk-devboard", feedback_ways("cmk-devboard", "cwz/cmk_devboard.py"))
+            FeedbackScreen("cmk-cockpit", feedback_ways("cmk-cockpit", "cwz/cmk_cockpit.py"))
         )
 
     def action_open_link(self, url: str) -> None:
@@ -2277,7 +2278,7 @@ class DevBoard(TuiBaseApp):
         splitter.display = not collapsed
         yield splitter
         yield Collapsible(self._richlog, title="Log", collapsed=collapsed, id="log-box")
-        yield StatusBar("cmk-devboard")
+        yield StatusBar("cmk-cockpit")
 
     @on(Collapsible.Toggled, "#log-box")
     def log_folded(self, event: Collapsible.Toggled) -> None:
@@ -2589,18 +2590,26 @@ async def demo(cli_args: Args, filter_tree: FilterNode) -> None:
             )
 
 
+def move_old_config() -> None:
+    """Moves the config file cmk-devboard kept to where cmk-cockpit keeps it, if only the
+    old one is there"""
+    if OLD_CONFIG_FILE.exists() and not CONFIG_FILE.exists():
+        OLD_CONFIG_FILE.rename(CONFIG_FILE)
+
+
 def main(args: None | Sequence[str] = None) -> int:
     """Entry point - runs the TUI, or the non-interactive ticket dump with `--demo`"""
+    move_old_config()
     cli_args = parse_arguments(args)
     try:
         filter_tree = load_filter(cli_args.filter_file)
     except FilterError as exc:
-        print(f"cmk-devboard: {exc}", file=sys.stderr)
+        print(f"cmk-cockpit: {exc}", file=sys.stderr)
         return 1
     if cli_args.demo:
         asyncio.run(demo(cli_args, filter_tree))
     else:
-        DevBoard(cli_args, filter_tree).execute()
+        Cockpit(cli_args, filter_tree).execute()
 
     return 0
 

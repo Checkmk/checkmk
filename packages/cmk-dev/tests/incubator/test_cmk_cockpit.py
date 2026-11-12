@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""cmk-devboard's Gerrit changes view: tags, news and notifications against a fake Gerrit"""
+"""cmk-cockpit's Gerrit changes view: tags, news and notifications against a fake Gerrit"""
 
 import asyncio
 import logging
@@ -23,7 +23,7 @@ from textual.pilot import Pilot
 from textual.widgets import Collapsible, Header, Label, RichLog, Tooltip
 from textual.widgets.data_table import ColumnKey
 
-from cwz import cmk_devboard as devboard
+from cwz import cmk_cockpit as cockpit
 from cwz.tui_widgets import FEEDBACK_GERRIT, FeedbackScreen, with_alerts
 
 ME = 1000
@@ -84,7 +84,7 @@ class FakeGerrit:
     async def fetch_changes(
         self, query: str, options: tuple[str, ...] = ()
     ) -> AsyncIterator[SimpleNamespace]:
-        assert (query, options) == (devboard.REVIEW_QUERY, devboard.REVIEW_OPTIONS)
+        assert (query, options) == (cockpit.REVIEW_QUERY, cockpit.REVIEW_OPTIONS)
         for change in self.changes:
             yield change
 
@@ -98,7 +98,7 @@ class FakeGerrit:
         return number not in self.conflicts
 
 
-async def _settled(pilot: Pilot[None], app: devboard.DevBoard, *, blinks: bool = True) -> None:
+async def _settled(pilot: Pilot[None], app: cockpit.Cockpit, *, blinks: bool = True) -> None:
     """Waits (2 s at most) until the changes are marked for the ticket under the cursor and,
     with @blinks, no table blinks or scrolls back any more: load stretches all of it"""
     tables = (app.tickets_table, app.changes_table)
@@ -119,16 +119,16 @@ async def _settled(pilot: Pilot[None], app: devboard.DevBoard, *, blinks: bool =
             return
 
 
-def _app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> devboard.DevBoard:
-    """A devboard on a config file of its own, without its workers"""
-    monkeypatch.setattr(devboard.DevBoard, "initialize", lambda _self: asyncio.sleep(0))
-    config = tmp_path / "cmk-devboard.yaml"
-    return devboard.DevBoard(
-        devboard.parse_arguments(["--filter-file", str(config)]), devboard.load_filter(config)
+def _app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> cockpit.Cockpit:
+    """A cockpit on a config file of its own, without its workers"""
+    monkeypatch.setattr(cockpit.Cockpit, "initialize", lambda _self: asyncio.sleep(0))
+    config = tmp_path / "cmk-cockpit.yaml"
+    return cockpit.Cockpit(
+        cockpit.parse_arguments(["--filter-file", str(config)]), cockpit.load_filter(config)
     )
 
 
-def _cells(table: devboard.SortableTable, row: int) -> dict[str, str]:
+def _cells(table: cockpit.SortableTable, row: int) -> dict[str, str]:
     return {
         column.key: str(cell)
         for column, cell in zip(table.spec, table.get_row_at(row), strict=True)
@@ -142,8 +142,8 @@ def test_news_are_notified_marked_and_dismissed(
     stay on the row until it is selected, and the other columns always say what the change is"""
     notified: list[tuple[str, str, str]] = []
     early: list[tuple[str, str, str]] = []
-    monkeypatch.setattr(devboard, "show_notification", lambda *args: notified.append(args))
-    monkeypatch.setattr(devboard, "NEWS_QUIET", 0.2)
+    monkeypatch.setattr(cockpit, "show_notification", lambda *args: notified.append(args))
+    monkeypatch.setattr(cockpit, "NEWS_QUIET", 0.2)
 
     async def scenario() -> list[dict[str, str]]:
         app = _app(tmp_path, monkeypatch)
@@ -222,7 +222,7 @@ def test_jira_on_top_submittable_green_and_tickets_linked_to_changes(
             }
             reviewers = str(app.review_rows["1"]["reviewers"][1])
             app.tickets_table.set_rows(
-                {key: {"key": devboard.cell(key, key)} for key in ("CMK-1", "CMK-2")}
+                {key: {"key": cockpit.cell(key, key)} for key in ("CMK-1", "CMK-2")}
             )
             await pilot.pause()
             seen: dict[str, object] = {
@@ -230,7 +230,7 @@ def test_jira_on_top_submittable_green_and_tickets_linked_to_changes(
                 "reviewers": reviewers,
                 "urgency": {key: row["urgency"][0] for key, row in app.review_rows.items()},
                 "updated aligned": cast("Text", app.review_rows["1"]["updated"][1]).justify,
-                "order": [table.id for table in app.query(devboard.SortableTable)],
+                "order": [table.id for table in app.query(cockpit.SortableTable)],
                 "styles": {
                     key: (
                         str(row["change"][1].style).split(" link")[0],
@@ -291,7 +291,7 @@ def test_jira_on_top_submittable_green_and_tickets_linked_to_changes(
         "news": 11,
         "subject": 73,
         "updated": 5,
-        "urgency": devboard.URGENCY_WIDTH,
+        "urgency": cockpit.URGENCY_WIDTH,
     }
     assert seen["reviewers"] == "Reviewer"  # no Jenkins
     assert seen["urgency"] == {"1": 20, "2": 20, "3": 0, "4": 20}
@@ -305,7 +305,7 @@ def test_jira_on_top_submittable_green_and_tickets_linked_to_changes(
     }
     assert seen["tickets"] == {"1": "CMK-1", "2": "CMK-2", "3": "SUP-9", "4": ""}
     assert seen["tips"] == (
-        next(c.tip for c in devboard.GERRIT_COLUMNS if c.key == "state"),
+        next(c.tip for c in cockpit.GERRIT_COLUMNS if c.key == "state"),
         True,
         "",
         "cmk-up: x\n\nJIRA-Ref: CMK-1",
@@ -482,7 +482,7 @@ def test_a_click_on_a_summary_asks_to_export_the_ticket(
     """The summary column is the export button: a left click does nothing, a right click
     asks, a 'no' exports nothing"""
     exported: list[str] = []
-    monkeypatch.setattr(devboard.DevBoard, "export_ticket", lambda _self, key: exported.append(key))
+    monkeypatch.setattr(cockpit.Cockpit, "export_ticket", lambda _self, key: exported.append(key))
 
     async def scenario() -> tuple[str, str, str]:
         app = _app(tmp_path, monkeypatch)
@@ -491,8 +491,8 @@ def test_a_click_on_a_summary_asks_to_export_the_ticket(
             table.set_rows(
                 {
                     "CMK-1": {
-                        "key": devboard.cell(1, "CMK-1"),
-                        "summary": devboard.cell("x", "Fix it"),
+                        "key": cockpit.cell(1, "CMK-1"),
+                        "summary": cockpit.cell("x", "Fix it"),
                     }
                 }
             )
@@ -520,11 +520,11 @@ def test_a_click_sorts_a_ctrl_click_chains_and_the_chain_persists(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A click on a header sorts by that column alone, Ctrl+click adds a tie-breaker; the
-    chain lands in the config file and the next devboard starts with it"""
+    chain lands in the config file and the next cockpit starts with it"""
     rows = {
         key: {
-            "status": devboard.cell(status, status),
-            "urgency": devboard.cell(urgency, str(urgency)),
+            "status": cockpit.cell(status, status),
+            "urgency": cockpit.cell(urgency, str(urgency)),
         }
         for key, status, urgency in (
             ("CMK-1", "Open", 10),
@@ -562,7 +562,7 @@ def test_a_click_sorts_a_ctrl_click_chains_and_the_chain_persists(
                 str(table.coordinate_to_cell_key(Coordinate(i, 0)).row_key.value) for i in range(4)
             ]
             headers = [str(table.columns[ColumnKey(key)].label) for key in ("status", "urgency")]
-        return order, headers, (tmp_path / "cmk-devboard.yaml").read_text()
+        return order, headers, (tmp_path / "cmk-cockpit.yaml").read_text()
 
     order, headers, config = asyncio.run(scenario())
     assert order == ["CMK-2", "CMK-4", "CMK-3", "CMK-1"]
@@ -575,7 +575,7 @@ def test_a_click_sorts_a_ctrl_click_chains_and_the_chain_persists(
 def test_the_log_panel_keeps_its_height_and_fold(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A drag of the splitter and a fold of the Log land in the config file; the next devboard
+    """A drag of the splitter and a fold of the Log land in the config file; the next cockpit
     starts with both"""
 
     async def drag_and_fold() -> tuple[str, object]:
@@ -590,7 +590,7 @@ def test_the_log_panel_keeps_its_height_and_fold(
             dragged = app.query_one("#app_log").styles.height
             app.query_one("#log-box", Collapsible).collapsed = True
             await pilot.pause()
-        return (tmp_path / "cmk-devboard.yaml").read_text(), dragged
+        return (tmp_path / "cmk-cockpit.yaml").read_text(), dragged
 
     async def restarted() -> tuple[bool, object, bool]:
         app = _app(tmp_path, monkeypatch)
@@ -632,9 +632,9 @@ def test_capped_columns_get_what_the_subject_does_not_need(
 
     wide, narrow = asyncio.run(widths(220)), asyncio.run(widths(130))
     reviewers = len(", ".join(["Reviewer N."] * 4))
-    cap = next(c.max_width or 0 for c in devboard.GERRIT_COLUMNS if c.key == "reviewers")
+    cap = next(c.max_width or 0 for c in cockpit.GERRIT_COLUMNS if c.key == "reviewers")
     assert wide["reviewers"] == reviewers > cap == narrow["reviewers"]
-    assert narrow["subject"] == devboard.FLEX_MIN
+    assert narrow["subject"] == cockpit.FLEX_MIN
 
 
 def test_marking_rows_out_of_view_scrolls_to_the_first(
@@ -647,7 +647,7 @@ def test_marking_rows_out_of_view_scrolls_to_the_first(
         app = _app(tmp_path, monkeypatch)
         async with app.run_test(size=(120, 40)) as pilot:
             table = app.changes_table
-            table.set_rows({f"{n:02}": {"change": devboard.cell(n, str(n))} for n in range(60)})
+            table.set_rows({f"{n:02}": {"change": cockpit.cell(n, str(n))} for n in range(60)})
             await pilot.pause()
             seen: list[bool | float] = []
             for marked in (["01"], ["50", "55"], ["52"]):
@@ -680,8 +680,8 @@ def test_the_last_comment_takes_what_the_summary_leaves(
             app.tickets_table.set_rows(
                 {
                     "CMK-1": {
-                        "summary": devboard.cell(summary, summary),
-                        "comment": devboard.comment_cell(
+                        "summary": cockpit.cell(summary, summary),
+                        "comment": cockpit.comment_cell(
                             "CMK-1",
                             {
                                 "author": "Some One",
@@ -700,7 +700,7 @@ def test_the_last_comment_takes_what_the_summary_leaves(
     (summary_wide, comment_wide), narrow = asyncio.run(widths(250)), asyncio.run(widths(120))
     assert summary_wide == len(summary)
     assert comment_wide > summary_wide
-    assert devboard.FLEX_MIN <= narrow[0] < len(summary)
+    assert cockpit.FLEX_MIN <= narrow[0] < len(summary)
     assert narrow[1] == 20  # noqa: PLR2004 - its min_width
 
 
@@ -716,13 +716,13 @@ def test_marked_rows_blink_then_keep_the_cursors_background(
             seen: list[object] = []
             tables = (app.tickets_table, app.changes_table)
             for table in tables:
-                table.set_rows({row: {table.spec[0].key: devboard.cell(1, "1")} for row in "ab"})
+                table.set_rows({row: {table.spec[0].key: cockpit.cell(1, "1")} for row in "ab"})
             # the tickets' cursor lands on a row and marks its changes (none): before ours
             await _settled(pilot, app)
             for table in tables:
                 table.mark(["b"])
 
-                def background(table: devboard.SortableTable = table) -> object:
+                def background(table: cockpit.SortableTable = table) -> object:
                     shown = table.get_row_at(table.get_row_index("b"))[0]
                     assert isinstance(shown, Text)
                     return {Style.parse(str(span.style)).bgcolor for span in shown.spans}
@@ -757,12 +757,12 @@ def test_a_change_selected_by_hand_ends_the_marks_and_blinks_nothing(
                 _change(number=3, message="no ticket"),
             ]
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
-            tickets = {key: {"key": devboard.cell(key, key)} for key in ("CMK-1", "CMK-2")}
+            tickets = {key: {"key": cockpit.cell(key, key)} for key in ("CMK-1", "CMK-2")}
             app.tickets_table.set_rows(tickets)
             await _settled(pilot, app)  # the first cursor's blink is through
             seen: list[tuple[bool, frozenset[str]]] = []
 
-            async def after(event: None | devboard.SortableTable.CellClicked) -> None:
+            async def after(event: None | cockpit.SortableTable.CellClicked) -> None:
                 if event:
                     app.changes_table.post_message(event)
                 await _settled(pilot, app, blinks=False)
@@ -809,9 +809,9 @@ def test_repos_states_and_reviewers_get_a_colour_of_their_own(
             }
 
     assert asyncio.run(scenario()) == {
-        "repo": devboard.hue("cmk-werk-zeug/main"),
-        "state": devboard.hue("new"),
-        "reviewers": [devboard.hue("Reviewer")],  # Jenkins is hidden
+        "repo": cockpit.hue("cmk-werk-zeug/main"),
+        "state": cockpit.hue("new"),
+        "reviewers": [cockpit.hue("Reviewer")],  # Jenkins is hidden
     }
 
 
@@ -909,7 +909,7 @@ def test_slash_searches_both_tables_and_esc_ends_it_keeping_the_focus(
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
             app.tickets_table.set_rows(
                 {
-                    key: {"key": devboard.cell(key, key), "summary": devboard.cell(s, s)}
+                    key: {"key": cockpit.cell(key, key), "summary": cockpit.cell(s, s)}
                     for key, s in (("CMK-1", "Fix one"), ("CMK-2", "Fix two"))
                 }
             )
@@ -959,10 +959,10 @@ def test_up_and_down_step_through_the_findings_of_both_tables(
         app = _app(tmp_path, monkeypatch)
         async with app.run_test(size=(200, 40)) as pilot:
             app.tickets_table.set_rows(
-                {key: {"key": devboard.cell(key, key)} for key in ("CMK-1", "CMK-2", "SUP-3")}
+                {key: {"key": cockpit.cell(key, key)} for key in ("CMK-1", "CMK-2", "SUP-3")}
             )
             app.changes_table.set_rows(
-                {key: {"change": devboard.cell(int(key), key)} for key in ("1", "2", "3")}
+                {key: {"change": cockpit.cell(int(key), key)} for key in ("1", "2", "3")}
             )
             app.changes_table.focus()
             await pilot.pause()
@@ -1029,8 +1029,8 @@ def test_news_say_what_is_new_since_the_last_click_and_are_notified_bundled(
     """A CI that failed and passed again is just 'CI passed', comments add up, the newest
     patch set counts; news on several changes within the quiet time are one notification"""
     notified: list[tuple[str, str, str]] = []
-    monkeypatch.setattr(devboard, "show_notification", lambda *args: notified.append(args))
-    monkeypatch.setattr(devboard, "NEWS_QUIET", 0.3)
+    monkeypatch.setattr(cockpit, "show_notification", lambda *args: notified.append(args))
+    monkeypatch.setattr(cockpit, "NEWS_QUIET", 0.3)
 
     async def scenario() -> str:
         app = _app(tmp_path, monkeypatch)
@@ -1072,7 +1072,7 @@ def test_a_warning_unfolds_the_log_and_stands_out(
     """Info lines stay plain and the Log folded; a warning gets a red-ish background and
     unfolds the Log"""
 
-    def backgrounds(app: devboard.DevBoard, text: str) -> set[str]:
+    def backgrounds(app: cockpit.Cockpit, text: str) -> set[str]:
         log_widget = app.query_one("#app_log", RichLog)
         strip = next(line for line in log_widget.lines if text in line.text)
         return {seg.style.bgcolor.name for seg in strip if seg.style and seg.style.bgcolor}
@@ -1088,10 +1088,10 @@ def test_a_warning_unfolds_the_log_and_stands_out(
             logging.getLogger("trickkiste").setLevel(logging.INFO)
             box = app.query_one("#log-box", Collapsible)
             box.collapsed = True
-            devboard.log().info("just saying")
+            cockpit.log().info("just saying")
             await pilot.pause()
             folded_after_info = box.collapsed
-            devboard.log().warning("watch out")
+            cockpit.log().warning("watch out")
             await pilot.pause()
             return (
                 folded_after_info,
@@ -1104,3 +1104,17 @@ def test_a_warning_unfolds_the_log_and_stands_out(
     assert (folded_after_info, folded_after_warning) == (True, False)
     assert info_bg == set()
     assert warning_bg == {"#3a1f1f"}
+
+
+def test_the_config_file_of_cmk_devboard_moves_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """cmk-devboard's config file becomes cmk-cockpit's, unless that one exists already"""
+    old, new = tmp_path / "cmk-devboard.yaml", tmp_path / "cmk-cockpit.yaml"
+    monkeypatch.setattr(cockpit, "OLD_CONFIG_FILE", old)
+    monkeypatch.setattr(cockpit, "CONFIG_FILE", new)
+    old.write_text("filters")
+    cockpit.move_old_config()
+    old.write_text("again")
+    cockpit.move_old_config()
+    assert (old.read_text(), new.read_text()) == ("again", "filters")

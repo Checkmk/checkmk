@@ -193,7 +193,7 @@ export function register(): Promise<WebAuthnMessage> {
       })
   })
 }
-export function login(): Promise<WebAuthnMessage> {
+export function login(redirectTo: string | null = 'index.py'): Promise<WebAuthnMessage> {
   return new Promise((resolve, reject) => {
     fetch('user_webauthn_login_begin.py', {
       method: 'POST'
@@ -237,7 +237,9 @@ export function login(): Promise<WebAuthnMessage> {
             lines: [_t('You have been authenticated successfully.')],
             type: 'success'
           })
-          window.location.href = 'index.py'
+          if (redirectTo !== null) {
+            window.location.href = redirectTo
+          }
         } else {
           reject({
             title: _t('Login failed'),

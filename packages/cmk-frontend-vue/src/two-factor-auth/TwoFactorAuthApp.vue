@@ -18,6 +18,7 @@ import TwoFactorAuthLinks from './components/TwoFactorAuthLinks.vue'
 import TwoFactorEnabledMethods from './components/TwoFactorEnabledMethods.vue'
 import type { AuthMode } from './twoFactorAuth'
 import { AuthFailureError, completeWebAuthnLogin, verifyCode } from './twoFactorAuthService'
+import { useTwoFactorAuthMode } from './useTwoFactorAuthMode'
 import type { WebAuthnMessage } from './webauthn'
 
 const { _t } = usei18n()
@@ -40,7 +41,11 @@ const props = withDefaults(defineProps<Props>(), {
   })
 })
 
-const currentMode = ref<AuthMode>('backup_codes')
+const {
+  mode: currentMode,
+  initialMode,
+  invalidCodeFailure
+} = useTwoFactorAuthMode(props.availableMethods)
 const originTarget = ref('index.py')
 const otpCode = ref('')
 const backupCode = ref('')
@@ -50,20 +55,7 @@ const message = ref<Message | null>(null)
 const otpInputRef = ref<InstanceType<typeof OtpInput> | null>(null)
 const backupCodeInputRef = ref<InstanceType<typeof TwoFactorAuthBackupInput> | null>(null)
 
-const activeMethods = Object.entries(props.availableMethods)
-  .filter(([_, enabled]) => enabled)
-  .map(([method]) => method) as AuthMode[]
-
-const shouldShowMultipleOptions = computed(() => activeMethods.length > 1)
-
 const messageVariant = computed(() => (message.value?.type as 'success' | 'error') || 'error')
-
-function initialMode(): AuthMode {
-  if (shouldShowMultipleOptions.value) {
-    return 'multipleEnabled'
-  }
-  return activeMethods[0] || 'backup_codes'
-}
 
 function isComplete(): boolean {
   if (currentMode.value === 'totp_credentials') {
@@ -95,7 +87,7 @@ onMounted(async () => {
   if (urlMode && ['totp_credentials', 'backup_codes', 'webauthn_credentials'].includes(urlMode)) {
     currentMode.value = urlMode as AuthMode
   } else {
-    currentMode.value = initialMode()
+    currentMode.value = initialMode
   }
 
   await focusInput()
@@ -181,27 +173,11 @@ function buildMessage(error: unknown): Message {
       type: 'error'
     }
   }
-  switch (currentMode.value) {
-    case 'totp_credentials':
-      return {
-        title: _t('Incorrect or expired authenticator code'),
-        lines: [_t('Use the latest generated code.')],
-        type: 'error'
-      }
-    case 'backup_codes':
-      return {
-        title: _t('Invalid backup code'),
-        lines: [
-          _t('Try a different backup code or contact your Checkmk admin to restore your account.')
-        ],
-        type: 'error'
-      }
-    default:
-      return {
-        title: _t('Authentication failed'),
-        lines: [_t('Please try again.')],
-        type: 'error'
-      }
+  const failure = invalidCodeFailure()
+  return {
+    title: failure.heading,
+    lines: [failure.text],
+    type: 'error'
   }
 }
 

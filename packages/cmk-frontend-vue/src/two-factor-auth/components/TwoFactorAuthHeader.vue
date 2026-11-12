@@ -5,35 +5,18 @@ conditions defined in the file COPYING, which is part of this source code packag
 -->
 <script setup lang="ts">
 import CmkHeading from 'cmk-ui-library/components/typography/CmkHeading.vue'
-import CmkParagraph from 'cmk-ui-library/components/typography/CmkParagraph.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import iconUrl from 'cmk-ui-library/themes/facelift/images/checkmk_logo.svg'
-import { computed } from 'vue'
 
 import type { AuthMode } from '../twoFactorAuth'
+import TwoFactorAuthInstruction from './TwoFactorAuthInstruction.vue'
 
-const props = defineProps<{
+defineProps<{
   currentMode: AuthMode
 }>()
 
 const { _t } = usei18n()
 const icon = iconUrl
-
-const descriptionText = computed(() => {
-  switch (props.currentMode) {
-    case 'multipleEnabled':
-      return _t(
-        'You have multiple methods enabled. Please select the security method you want to use to log in.'
-      )
-    case 'totp_credentials':
-      return _t('Enter the six-digit code from your authenticator app to log in.')
-    case 'backup_codes':
-      return _t('Use one of your backup codes to sign in.')
-    case 'webauthn_credentials':
-    default:
-      return _t("Please follow your browser's instructions for authentication.")
-  }
-})
 </script>
 
 <template>
@@ -43,9 +26,7 @@ const descriptionText = computed(() => {
     </a>
     <CmkHeading type="h1">{{ _t('Two-factor authentication') }}</CmkHeading>
     <div class="two-factor-auth-header__description">
-      <CmkParagraph>
-        {{ descriptionText }}
-      </CmkParagraph>
+      <TwoFactorAuthInstruction :current-mode="currentMode" />
     </div>
   </div>
 </template>

@@ -26,13 +26,14 @@ export class AuthFailureError extends Error {
 export async function verifyCode(
   code: string,
   mode: 'totp_credentials' | 'backup_codes',
-  originTarget: string = 'index.py'
+  originTarget: string = 'index.py',
+  pageUrl: string = getCurrentPageUrl()
 ): Promise<VerifyCodeResponse> {
   const params = new URLSearchParams()
   params.append(mode === 'totp_credentials' ? '_totp_code' : '_backup_code', code)
   params.append('_origtarget', originTarget)
 
-  const response = await fetch(getCurrentPageUrl(), {
+  const response = await fetch(pageUrl, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -59,6 +60,8 @@ export function registerWebAuthn(): Promise<WebAuthnMessage> {
   return register()
 }
 
-export function completeWebAuthnLogin(): Promise<WebAuthnMessage> {
-  return login()
+export function completeWebAuthnLogin(
+  redirectTo: string | null = 'index.py'
+): Promise<WebAuthnMessage> {
+  return login(redirectTo)
 }

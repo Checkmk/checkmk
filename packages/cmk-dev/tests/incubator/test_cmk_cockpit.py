@@ -52,12 +52,19 @@ def _change(**changes: object) -> SimpleNamespace:
             "attention_set": {},
             "work_in_progress": False,
             "submit_records": [record],
-            "current_revision": "abc",
+            "current_revision": (revision := changes.pop("revision", "abc")),
             "revisions": {
-                "abc": SimpleNamespace(commit=SimpleNamespace(message=changes.pop("message", "")))
+                revision: SimpleNamespace(
+                    commit=SimpleNamespace(
+                        message=changes.pop("message", ""),
+                        parents=[{"commit": changes.pop("parent", "0")}],
+                    )
+                )
             },
             "updated": datetime.now(UTC),
             "submittable": False,
+            "labels": None,
+            "submit_requirements": None,
             **changes,
         }
     )
@@ -67,8 +74,9 @@ class FakeGerrit:
     url = "https://review.example.com"
 
     def __init__(self) -> None:
-        """No changes until a test sets them"""
+        """No changes until a test sets them, none of them in conflict"""
         self.changes: list[SimpleNamespace] = []
+        self.conflicts: set[int] = set()
 
     async def current_account(self) -> SimpleNamespace:
         return SimpleNamespace(account_id=ME)
@@ -85,6 +93,9 @@ class FakeGerrit:
 
     async def change_reviewers(self, _change: object) -> list[SimpleNamespace]:
         return [SimpleNamespace(name="Reviewer"), SimpleNamespace(name="Jenkins")]
+
+    async def mergeable(self, number: int) -> bool:
+        return number not in self.conflicts
 
 
 async def _settled(pilot: Pilot[None], app: devboard.DevBoard, *, blinks: bool = True) -> None:
@@ -278,7 +289,7 @@ def test_jira_on_top_submittable_green_and_tickets_linked_to_changes(
         "repo": 20,
         "reviewers": len("reviewers"),
         "news": 11,
-        "subject": 79,
+        "subject": 73,
         "updated": 5,
         "urgency": devboard.URGENCY_WIDTH,
     }
@@ -294,7 +305,7 @@ def test_jira_on_top_submittable_green_and_tickets_linked_to_changes(
     }
     assert seen["tickets"] == {"1": "CMK-1", "2": "CMK-2", "3": "SUP-9", "4": ""}
     assert seen["tips"] == (
-        "new, WIP, merged or abandoned",
+        next(c.tip for c in devboard.GERRIT_COLUMNS if c.key == "state"),
         True,
         "",
         "cmk-up: x\n\nJIRA-Ref: CMK-1",
@@ -307,6 +318,152 @@ def test_jira_on_top_submittable_green_and_tickets_linked_to_changes(
     }
     assert seen["change 1"] == ("CMK-1", {"CMK-1"}, set())  # selected by hand: no marks
     assert notes == ["SUP-9: not among the tickets shown"]
+
+
+def test_a_change_that_cannot_be_submitted_shows_what_is_missing_in_red(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CR, CV, CO, MC, 💬 and the state from Gerrit's submit requirements and votes; a
+    missing Medium-Chain-Verified is as good as submittable, since a submit starts it; a -1
+    and unresolved comments raise the urgency"""
+
+    def requirements(**status: str) -> list[dict[str, str]]:
+        names = {"cr": "Code-Review", "cv": "Verified", "co": "Code-Owners"}
+        return [
+            {"name": names.get(key, "Medium-Chain-Verified"), "status": value}
+            for key, value in status.items()
+        ]
+
+    async def scenario() -> dict[str, dict[str, tuple[str, str]]]:
+        app = _app(tmp_path, monkeypatch)
+        gerrit = FakeGerrit()
+        async with app.run_test(size=(200, 40)):
+            gerrit.changes = [
+                _change(  # nothing but the medium chain missing
+                    number=1,
+                    review="OK",
+                    ci="OK",
+                    labels={"Code-Review": {"approved": {}}},
+                    submit_requirements=requirements(
+                        cr="SATISFIED", cv="SATISFIED", co="SATISFIED", mcv="UNSATISFIED"
+                    ),
+                ),
+                _change(  # a -1, CV and code owners missing, comments open
+                    number=2,
+                    unresolved_comment_count=2,
+                    labels={"Code-Review": {"disliked": {}}},
+                    submit_requirements=requirements(
+                        cr="UNSATISFIED", cv="UNSATISFIED", co="UNSATISFIED"
+                    ),
+                ),
+                _change(number=3, submittable=True, review="OK", ci="OK"),
+                _change(number=4),  # not submittable, Gerrit says nothing
+                _change(  # a merge conflict, else only the medium chain missing (164682)
+                    number=6,
+                    review="OK",
+                    ci="OK",
+                    labels={"Code-Review": {"approved": {}}},
+                    submit_requirements=requirements(
+                        cr="SATISFIED", cv="SATISFIED", co="SATISFIED", mcv="UNSATISFIED"
+                    ),
+                ),
+            ]
+            gerrit.conflicts = {6}
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            return {
+                key: {
+                    column: (str(row[column][1]), str(cast("Text", row[column][1]).style))
+                    for column in (
+                        "change",
+                        "review",
+                        "ci",
+                        "owners",
+                        "conflict",
+                        "unresolved",
+                        "state",
+                        "urgency",
+                    )
+                }
+                for key, row in app.review_rows.items()
+            }
+
+    rows = asyncio.run(scenario())
+
+    def shown(key: str) -> dict[str, str]:
+        return {column: text for column, (text, _) in rows[key].items()}
+
+    assert shown("1") == {
+        "review": "+2",
+        "ci": "✓",
+        "owners": "✓",
+        "conflict": "",
+        "unresolved": "",
+        "state": "new",
+        "urgency": "20",
+        "change": "1",
+    }
+    assert shown("2") == {
+        "review": "-1",
+        "ci": "--",
+        "owners": "--",
+        "conflict": "",
+        "unresolved": "2",
+        "state": "new",
+        "urgency": "70",
+        "change": "2",
+    }
+    assert (shown("6")["conflict"], rows["6"]["conflict"][1], shown("6")["urgency"]) == (
+        "!",
+        "bold red",
+        "40",  # yours: open 20, the conflict 20
+    )
+    assert not rows["6"]["state"][1].startswith("red")  # MC shows it
+    assert all(style == "red" for _, style in (rows["2"][c] for c in ("ci", "owners")))  # no link
+    assert rows["2"]["review"][1].startswith("bold red link")  # the -1 has something to see
+    assert [rows[key]["change"][1].startswith("bold green") for key in "1234"] == [
+        True,
+        False,
+        True,
+        False,
+    ]
+    assert [rows[key]["state"][1].startswith("red") for key in "1234"] == [
+        False,
+        False,
+        False,
+        True,  # Gerrit says nothing: a parent change?
+    ]
+
+
+def test_a_change_is_green_only_with_its_parents_ready_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A submit takes the parents along: a submittable change on top of one that is not
+    stays uncoloured, its state red; one on a parent out of sight (merged) is green"""
+
+    async def scenario() -> dict[str, tuple[str, ...]]:
+        app = _app(tmp_path, monkeypatch)
+        gerrit = FakeGerrit()
+        async with app.run_test(size=(200, 40)):
+            gerrit.changes = [
+                _change(number=1, revision="a1", parent="merged", submittable=True),
+                _change(number=2, revision="a2", parent="a1", submittable=True),
+                _change(number=3, revision="a3", parent="a2"),
+                _change(number=4, revision="a4", parent="a3", submittable=True),
+            ]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            return {
+                key: tuple(str(cast("Text", row[c][1]).style) for c in ("change", "state"))
+                for key, row in app.review_rows.items()
+            }
+
+    styles = asyncio.run(scenario())
+    assert [styles[key][0].startswith("bold green") for key in "1234"] == [
+        True,
+        True,
+        False,
+        False,  # submittable itself, but 3 is not
+    ]
+    assert styles["4"][1] == "red"
 
 
 def test_a_click_on_a_summary_asks_to_export_the_ticket(
@@ -634,7 +791,9 @@ def test_cells_link_into_gerrit_and_a_ctrl_click_keeps_the_news(
         async with app.run_test(size=(200, 40)) as pilot:
             gerrit.changes = [_change()]
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
-            gerrit.changes = [_change(total_comment_count=2, unresolved_comment_count=1)]
+            gerrit.changes = [
+                _change(total_comment_count=2, unresolved_comment_count=1, ci="REJECT")
+            ]
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
             row = app.review_rows["161212"]
             links = {
@@ -657,7 +816,7 @@ def test_cells_link_into_gerrit_and_a_ctrl_click_keeps_the_news(
         "repo": None,  # nothing there worth a click
         "owner": None,
     }
-    assert news == [1, 0]  # Ctrl+click: still there; a plain click: dismissed
+    assert news == [2, 0]  # Ctrl+click: still there (comments, CI); a plain click: dismissed
 
 
 def test_a_click_on_the_title_does_not_expand_it(

@@ -201,7 +201,17 @@ def show_notification(summary: str, message: str, url: str) -> None:
 
 # the changes the Reviews tree watches: yours and those waiting for you, open or touched today
 REVIEW_QUERY = "(owner:self OR attention:self) (status:open OR -age:1d)"
-REVIEW_OPTIONS = ("CURRENT_REVISION", "CURRENT_COMMIT", "SUBMITTABLE")  # commit: ticket keys
+REVIEW_OPTIONS = (  # the commit message names tickets; votes and requirements say what's missing
+    "CURRENT_REVISION",
+    "CURRENT_COMMIT",
+    "SUBMITTABLE",
+    "LABELS",
+    "SUBMIT_REQUIREMENTS",
+)
+# a Code-Review label's votes as o=LABELS names them, the weightiest first
+VOTES = (("rejected", "-2"), ("disliked", "-1"), ("approved", "+2"), ("recommended", "+1"))
+SHOWN = {"Code-Review", "Verified", "Code-Owners"}  # submit requirements with a column
+SUBMIT_TRIGGERS = {"Medium-Chain-Verified"}  # a submit starts it: as good as satisfied
 # only the projects we use: UTF-8, SHA-256 or CVE-2024-1 are no tickets
 TICKET_KEY = re.compile(rf"\b(?:{'|'.join(PROJECT_STYLE)})-\d+\b")
 FLASH_TICK, FLASHES = 0.1, 5  # marked rows blink 0.5 s: off, on, off, on, off, then on
@@ -229,8 +239,10 @@ class ChangeState(NamedTuple):
     attention: bool  # you are in its attention set
     wip: bool
     mine: bool = True  # you own it
-    submittable: bool = False  # Gerrit would submit it now (submit records alone may be OK
-    # while a submit requirement like Medium-Chain-Verified is not)
+    submittable: bool = False  # Gerrit would submit it now, or only `SUBMIT_TRIGGERS` lack
+    vote: str = ""  # the weightiest Code-Review vote: -2, -1, +2, +1
+    requirements: tuple[tuple[str, str], ...] = ()  # (name, SATISFIED|UNSATISFIED|...)
+    conflict: bool = False  # it does not merge into its branch
 
 
 def change_state(change: GerritChange, me: int) -> ChangeState:
@@ -240,6 +252,10 @@ def change_state(change: GerritChange, me: int) -> ChangeState:
         for record in change.submit_records
         for label in record.labels or []
     }
+    requirements = tuple(
+        (str(r.get("name")), str(r.get("status"))) for r in change.submit_requirements or []
+    )
+    unsatisfied = {name for name, status in requirements if status == "UNSATISFIED"}
     return ChangeState(
         change.status,
         change.current_revision_number,
@@ -250,33 +266,91 @@ def change_state(change: GerritChange, me: int) -> ChangeState:
         str(me) in (change.attention_set or {}),
         bool(change.work_in_progress),
         change.owner.account_id == me,
-        change.status == "NEW" and bool(change.submittable),
+        change.status == "NEW"
+        and not change.work_in_progress
+        and (bool(change.submittable) or (bool(unsatisfied) and unsatisfied <= SUBMIT_TRIGGERS)),
+        next(
+            (
+                vote
+                for key, vote in VOTES
+                if key in ((change.labels or {}).get("Code-Review") or {})
+            ),
+            REVIEW_NEWS.get(labels.get("Code-Review", ""), ""),
+        ),
+        requirements,
     )
+
+
+def unresolved(count: int) -> str:
+    """@count unresolved comments, in words
+
+    >>> unresolved(1), unresolved(2)
+    ('1 unresolved comment', '2 unresolved comments')
+    """
+    return f"{count} unresolved comment{'s' * (count > 1)}"
+
+
+def missing(state: ChangeState) -> list[str]:
+    """What keeps an open change from being submitted, as far as Gerrit says: unsatisfied
+    requirements (with a vote against) but `SUBMIT_TRIGGERS`, a merge conflict, unresolved
+    comments, WIP
+
+    >>> base = ChangeState("NEW", 1, 2, 0, "NEED", "NEED", False, False)
+    >>> missing(base._replace(unresolved=2, vote="-1", requirements=(("Code-Review",
+    ...     "UNSATISFIED"), ("Verified", "SATISFIED"), ("Medium-Chain-Verified", "UNSATISFIED"))))
+    ['Code-Review (-1)', '2 unresolved comments']
+    >>> missing(base._replace(conflict=True))
+    ['a merge conflict']
+    >>> missing(base), missing(base._replace(status="MERGED", wip=True))
+    (['something Gerrit does not say (a parent change?)'], [])
+    """
+    if state.status != "NEW" or state.submittable:
+        return []
+    found = [
+        *(["work in progress"] if state.wip else []),
+        *(
+            f"{name} ({state.vote})" if name == "Code-Review" and state.vote else name
+            for name, status in state.requirements
+            if status == "UNSATISFIED" and name not in SUBMIT_TRIGGERS
+        ),
+        *(["a merge conflict"] if state.conflict else []),
+        *([unresolved(state.unresolved)] if state.unresolved else []),
+    ]
+    return found or ["something Gerrit does not say (a parent change?)"]
 
 
 def change_urgency(state: ChangeState) -> tuple[int, str]:
     """How urgently @state wants you, 0..100 like a ticket's `urgency`, and why: someone
-    waits for your review, comments on yours, its CI failed, open, closed
+    waits for your review 90; yours: open 20, plus what you have to react on (a vote against
+    +30, CI failed +20, unresolved comments +20), at most 89; closed 0
 
     >>> base = ChangeState("NEW", 1, 2, 0, "NEED", "NEED", False, False)
     >>> change_urgency(base._replace(mine=False, attention=True))
     (90, 'waits for your review')
     >>> change_urgency(base._replace(unresolved=2, ci="REJECT")), change_urgency(base)
-    ((70, '2 unresolved comments'), (20, 'open'))
-    >>> change_urgency(base._replace(ci="REJECT")), change_urgency(base._replace(status="MERGED"))
-    ((50, 'CI failed'), (0, 'merged'))
+    ((60, 'CI failed, 2 unresolved comments'), (20, 'open'))
+    >>> change_urgency(base._replace(vote="-2", ci="REJECT", unresolved=1))
+    (89, 'Code-Review -2, CI failed, 1 unresolved comment')
+    >>> change_urgency(base._replace(status="MERGED"))
+    (0, 'merged')
     """
-    return next(
-        (score, why)
-        for happened, score, why in (
-            (state.status != "NEW", 0, state.status.lower()),
-            (not state.mine and state.attention, 90, "waits for your review"),
-            (state.mine and state.unresolved > 0, 70, f"{state.unresolved} unresolved comments"),
-            (state.ci == "REJECT", 50, "CI failed"),
-            (True, 20, "open"),
+    if state.status != "NEW":
+        return 0, state.status.lower()
+    if not state.mine and state.attention:
+        return 90, "waits for your review"
+    reacts = [
+        (points, why)
+        for happened, points, why in (
+            (state.vote in {"-1", "-2"}, 30, f"Code-Review {state.vote}"),
+            (state.ci == "REJECT", 20, "CI failed"),
+            (state.mine and state.unresolved > 0, 20, unresolved(state.unresolved)),
+            (state.mine and state.conflict, 20, "a merge conflict"),
         )
         if happened
-    )
+    ]
+    return min(89, 20 + sum(points for points, _ in reacts)), ", ".join(
+        why for _, why in reacts
+    ) or "open"
 
 
 def ticket_keys(text: str) -> frozenset[str]:
@@ -292,6 +366,31 @@ def commit_message(change: GerritChange) -> str:
     """@change's current commit message (its subject when Gerrit sent none)"""
     revision = (change.revisions or {}).get(change.current_revision or "")
     return revision.commit.message if revision and revision.commit else change.subject
+
+
+def parent_commit(change: GerritChange) -> str:
+    """The sha of @change's current revision's (first) parent, "" when Gerrit sent none"""
+    revision = (change.revisions or {}).get(change.current_revision or "")
+    parents = revision.commit.parents if revision and revision.commit else ()
+    return str(parents[0].get("commit", "")) if parents else ""
+
+
+def ready_chains(changes: Mapping[str, tuple[bool, str]]) -> set[str]:
+    """The keys of @changes (key: (submittable, parent key)) that are submittable with every
+    parent among @changes: a parent not among them is merged or out of sight
+
+    >>> sorted(ready_chains({"1": (True, ""), "2": (True, "1"), "3": (False, "2"),
+    ...     "4": (True, "3"), "5": (True, "9")}))
+    ['1', '2', '5']
+    """
+
+    def ready(key: str, seen: frozenset[str]) -> bool:
+        submittable, parent = changes[key]
+        return submittable and (
+            parent not in changes or parent in seen or ready(parent, seen | {key})
+        )
+
+    return {key for key in changes if ready(key, frozenset())}
 
 
 def titled(message: str) -> Text:
@@ -1095,11 +1194,42 @@ GERRIT_COLUMNS = (
     Column("subject", "subject", flex=True),
     Column("repo", "repo", width=20, tip="Project and target branch"),
     Column("attention", "⚑", descending_first=True, width=2, tip="You are in its attention set"),
-    Column("state", "state", width=7, tip="new, WIP, merged or abandoned"),
     Column(
-        "review", "CR", descending_first=True, width=3, tip="Code-Review: +2 approved, -2 vetoed"
+        "state",
+        "state",
+        width=7,
+        tip="new, WIP, merged or abandoned; red when something no other column shows keeps"
+        " it from being submitted (WIP, AI-Review, a parent change?), hover for what",
     ),
-    Column("ci", "CI", descending_first=True, width=3, tip="Verified: ✓ passed, ✗ failed"),
+    Column(
+        "review",
+        "CR",
+        descending_first=True,
+        width=2,
+        tip="Code-Review: the weightiest vote (+2, +1, -1, -2), a red -- when none is enough",
+    ),
+    Column(
+        "ci",
+        "CV",
+        descending_first=True,
+        width=2,
+        tip="Change validation (Verified): ✓ passed, ✗ failed (it blocks), a red -- when missing",
+    ),
+    Column(
+        "owners",
+        "CO",
+        descending_first=True,
+        width=2,
+        tip="Code owners: ✓ approved, a red -- when an approval is missing; empty where no code"
+        " owners apply",
+    ),
+    Column(
+        "conflict",
+        "MC",
+        descending_first=True,
+        width=2,
+        tip="Merge conflict: a bold red ! when the change does not merge into its branch",
+    ),
     Column("unresolved", "💬", descending_first=True, width=2, tip="Unresolved comments"),
     Column("owner", "owner", width=10, tip="Who owns the change"),
     Column("reviewers", "reviewers", max_width=25),
@@ -1245,6 +1375,15 @@ def change_row(  # noqa: PLR0913 - one row needs them all
     updated_days = (now - change.updated.astimezone(UTC)).total_seconds() / 86400
     status = "WIP" if state.wip and state.status == "NEW" else state.status.lower()
     owner, reviewers = names
+    needs = dict(state.requirements)
+    blocking = missing(state)
+    unshown = [  # what no other column shows in red: WIP, AI-Review, a parent change?
+        why
+        for why in blocking
+        if why.partition(" (")[0] not in SHOWN
+        and "unresolved comment" not in why
+        and why != "a merge conflict"
+    ]
     comments, checks = f"link {url}?tab=comments", f"link {url}?tab=checks"
     return {
         "urgency": urgency_cell(*change_urgency(state)),
@@ -1275,25 +1414,44 @@ def change_row(  # noqa: PLR0913 - one row needs them all
         ),
         "state": cell(
             status,
-            Text(status, style={"merged": "bold magenta", "abandoned": "grey50"}.get(status, "")),
+            Text(
+                status,
+                style="red"
+                if unshown
+                else {"merged": "bold magenta", "abandoned": "grey50"}.get(status, ""),
+            ),
+            "missing: " + ", ".join(blocking) if blocking else "",
         ),
         "review": cell(
             REVIEW_RANK.get(state.review, 0),
             Text(
-                {"OK": "+2", "REJECT": "-2"}.get(state.review, ""),
-                style=f"{'green' if state.review == 'OK' else 'bold red'} link {url}",
+                state.vote or ("--" if needs.get("Code-Review") == "UNSATISFIED" else ""),
+                style={"+2": "green", "-2": "bold red", "-1": "bold red"}.get(state.vote, "red")
+                + (f" link {url}" if state.vote else ""),  # a missing vote: nothing to see
             ),
         ),
         "ci": cell(
             CI_RANK.get(state.ci, 0),
             Text(
-                {"OK": "✓", "REJECT": "✗"}.get(state.ci, ""),
-                style=f"{'green' if state.ci == 'OK' else 'bold red'} {checks}",
+                {"OK": "✓", "REJECT": "✗"}.get(
+                    state.ci, "--" if needs.get("Verified") == "UNSATISFIED" else ""
+                ),
+                style={"OK": f"green {checks}", "REJECT": f"bold red {checks}"}.get(
+                    state.ci, "red"
+                ),
             ),
         ),
+        "owners": cell(
+            needs.get("Code-Owners", ""),
+            Text(
+                {"SATISFIED": "✓", "UNSATISFIED": "--"}.get(needs.get("Code-Owners", ""), ""),
+                style=f"green link {url}" if needs.get("Code-Owners") == "SATISFIED" else "red",
+            ),
+        ),
+        "conflict": cell(state.conflict, Text("!" if state.conflict else "", style="bold red")),
         "unresolved": cell(
             state.unresolved,
-            Text(str(state.unresolved) if state.unresolved else "", style=f"yellow {comments}"),
+            Text(str(state.unresolved) if state.unresolved else "", style=f"bold red {comments}"),
         ),
         "owner": cell(
             owner,
@@ -2171,6 +2329,18 @@ class DevBoard(TuiBaseApp):
         log().info("component placeholders: %s", str(self.component_lists))
         self.force_ticket_update.set()
 
+    @staticmethod
+    async def conflicts(gerrit_session: GerritClient, change: GerritChange) -> bool:
+        """Open @change does not merge into its branch (a request of its own: Gerrit's query
+        answers leave `mergeable` out); False when Gerrit can't say"""
+        if change.status != "NEW":
+            return False
+        try:
+            return not await gerrit_session.mergeable(change.number)
+        except ClientResponseError as exc:
+            log().warning("mergeable %s: %s", change.number, exc)
+            return False
+
     async def update_review_tree(self, gerrit_session: GerritClient) -> None:
         """One review tree update: your changes and those waiting for you (`REVIEW_QUERY`),
         tagged with what they are, marked and notified with what happened since the last look
@@ -2213,40 +2383,66 @@ class DevBoard(TuiBaseApp):
         rows: dict[str, dict[str, Cell]] = {}
         now = datetime.now(UTC)
         tickets: dict[str, frozenset[str]] = {}
+        # change, owner, reviewers, merge conflict
+        fetched: list[tuple[GerritChange, str, str, bool]] = []
         async for change in gerrit_session.fetch_changes(REVIEW_QUERY, REVIEW_OPTIONS):
             log().debug("%s", change)
             try:
                 # TODO(frans): we might get this
                 # ClientResponseError: 401, message='Unauthorized',
                 # url='https://review.lan.tribe29.com/a/changes/?q=reviewer:self+-owner:self+status:open&start=0'
-
                 owner = await gerrit_session.get_account(change.owner)
                 reviewers = await gerrit_session.change_reviewers(change)
-                key = str(change.number)
-                url = f"{gerrit_session.url}/c/{change.project}/+/{change.number}"
-                state = change_state(change, self.gerrit_me)
-                before = self.review_states.get(key)
-                # a change new since the first look: all it does is news, wanting you too
-                self.review_baseline.setdefault(
-                    key, state if first_look else state._replace(attention=False)
-                )
-                if not first_look and change_news(before, state):
-                    self.spool_news(key, before, state, change.subject, url)
-                self.review_states[key] = state
-                tickets[key] = change_tickets(change)
-                rows[key] = change_row(
-                    change,
-                    state,
-                    change_news(self.review_baseline[key], state),
+                fetched.append(
                     (
+                        change,
                         owner.name,
                         ", ".join(r.name for r in reviewers if r.name not in HIDDEN_REVIEWERS),
-                    ),
-                    url,
-                    now,
+                        await self.conflicts(gerrit_session, change),
+                    )
                 )
             except ClientResponseError as exc:
                 log().error("%s", exc)
+        me = self.gerrit_me
+        states = {
+            # a conflict outranks "only Medium-Chain-Verified missing": no submit then
+            str(change.number): (state := change_state(change, me))._replace(
+                conflict=conflict, submittable=state.submittable and not conflict
+            )
+            for change, _, _, conflict in fetched
+        }
+        change_of = {change.current_revision: str(change.number) for change, *_ in fetched}
+        # green only with every parent ready too: a submit takes them along
+        ready = ready_chains(
+            {
+                str(change.number): (
+                    states[str(change.number)].submittable,
+                    change_of.get(parent_commit(change), ""),
+                )
+                for change, *_ in fetched
+            }
+        )
+        for change, owner_name, reviewer_names, _ in fetched:
+            key = str(change.number)
+            url = f"{gerrit_session.url}/c/{change.project}/+/{change.number}"
+            state = states[key]._replace(submittable=key in ready)
+            before = self.review_states.get(key)
+            # a change new since the first look: all it does is news, wanting you too
+            self.review_baseline.setdefault(
+                key, state if first_look else state._replace(attention=False)
+            )
+            if not first_look and change_news(before, state):
+                self.spool_news(key, before, state, change.subject, url)
+            self.review_states[key] = state
+            tickets[key] = change_tickets(change)
+            rows[key] = change_row(
+                change,
+                state,
+                change_news(self.review_baseline[key], state),
+                (owner_name, reviewer_names),
+                url,
+                now,
+            )
         self.reviews_seen = True  # only after a complete look: a failed one sets no baseline
 
         self.review_rows = rows

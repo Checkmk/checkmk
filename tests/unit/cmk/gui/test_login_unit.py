@@ -32,6 +32,7 @@ from cmk.gui.oauth.token.token_store import get_token_store
 from cmk.gui.scopes import DEFAULT_SCOPE, ScopeId
 from cmk.gui.session import session
 from cmk.gui.type_defs import (
+    SessionState,
     SessionStateMachine,
     TwoFactorCredentials,
     UserSpec,
@@ -51,7 +52,7 @@ from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.wsgi.app import application_and_request_context
 from tests.testlib.unit.fake_site import LoggedSecurityEvent
 from tests.testlib.unit.gui.users import create_and_destroy_user
-from tests.testlib.unit.gui.web_test_app import WebTestAppForCMK
+from tests.testlib.unit.gui.web_test_app import SetConfig, WebTestAppForCMK
 
 
 # copied from testlib.
@@ -143,6 +144,112 @@ def test_login_two_factor_has_precedence_over_password_change(wsgi_app: WebTestA
         resp = wsgi_app.login(user_tuple[0], user_tuple[1])
         assert resp.status_code == HTTPStatus.FOUND
         assert resp.location.startswith("user_login_two_factor.py")
+
+
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_login_with_a_wrong_password_stays_on_the_login_page(
+    wsgi_app: WebTestAppForCMK, with_user: tuple[UserId, str]
+) -> None:
+    resp = wsgi_app.post(
+        "/NO_SITE/check_mk/login.py",
+        params={"_login": 1, "_username": with_user[0], "_password": "wrong"},
+        status=HTTPStatus.OK,
+    )
+
+    assert "Incorrect username or password. Please try again." in resp.text
+
+
+_USERS: dict[str, UserSpec] = {
+    "plain": {},
+    "with_second_factor": {
+        "two_factor_credentials": {
+            "webauthn_credentials": {
+                "foo": {
+                    "credential_id": "Yaddayadda!",
+                    "registered_at": 0,
+                    "alias": "Yaddayadda!",
+                    "credential_data": b"",
+                }
+            },
+            "backup_codes": [],
+            "totp_credentials": {},
+        },
+    },
+    "with_password_change": {"enforce_pw_change": True},
+}
+
+
+@pytest.mark.parametrize(
+    "user, require_two_factor, session_state, next_page",
+    [
+        pytest.param("plain", False, "logged_in", "/NO_SITE/check_mk/", id="logged-in"),
+        pytest.param(
+            "with_second_factor",
+            False,
+            "second_factor_auth_needed",
+            "user_login_two_factor.py",
+            id="second-factor",
+        ),
+        pytest.param(
+            "plain",
+            True,
+            "second_factor_setup_needed",
+            "user_two_factor_enforce.py",
+            id="2fa-setup",
+        ),
+        pytest.param(
+            "with_password_change",
+            False,
+            "password_change_needed",
+            "user_change_pw.py",
+            id="password-change",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_login_redirects_to_the_page_of_the_session_state_it_stores(
+    wsgi_app: WebTestAppForCMK,
+    set_config: SetConfig,
+    user: str,
+    require_two_factor: bool,
+    session_state: SessionState,
+    next_page: str,
+) -> None:
+    with (
+        set_config(require_two_factor_all_users=require_two_factor),
+        create_and_destroy_user(custom_attrs=_USERS[user], config=active_config) as user_tuple,
+    ):
+        resp = wsgi_app.login(user_tuple[0], user_tuple[1])
+        stored_states = [info.session_state for info in load_session_infos(user_tuple[0]).values()]
+
+    assert (resp.location.partition("?")[0], stored_states) == (next_page, [session_state])
+
+
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_login_with_two_factor_enforced_marks_the_session_as_requiring_it(
+    wsgi_app: WebTestAppForCMK, set_config: SetConfig
+) -> None:
+    with (
+        set_config(require_two_factor_all_users=True),
+        create_and_destroy_user(config=active_config) as user_tuple,
+    ):
+        wsgi_app.login(user_tuple[0], user_tuple[1])
+        sessions = load_session_infos(user_tuple[0]).values()
+
+    assert [info.two_factor_required for info in sessions] == [True]
+
+
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_login_with_a_wrong_password_stores_no_session(
+    wsgi_app: WebTestAppForCMK, with_user: tuple[UserId, str]
+) -> None:
+    wsgi_app.post(
+        "/NO_SITE/check_mk/login.py",
+        params={"_login": 1, "_username": with_user[0], "_password": "wrong"},
+        status=HTTPStatus.OK,
+    )
+
+    assert load_session_infos(with_user[0]) == {}
 
 
 @pytest.mark.usefixtures("mock_livestatus", "patch_theme")

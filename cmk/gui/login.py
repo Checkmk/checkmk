@@ -7,6 +7,7 @@
 import contextlib
 import http.client
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import datetime
 from typing import override
 from urllib.parse import unquote
@@ -38,6 +39,7 @@ from cmk.gui.saml2_login import show_saml2_login
 from cmk.gui.session import session
 from cmk.gui.session_context import UserContext
 from cmk.gui.theme.current_theme import theme
+from cmk.gui.type_defs import SessionState
 from cmk.gui.userdb import (
     CredentialFailure,
     get_saml_connections_for_current_site,
@@ -119,8 +121,8 @@ LOGIN_BUTTON_ID = "_login"
 class LoginPage(Page):
     def __init__(self) -> None:
         super().__init__()
-        self._username_varname = "_username"
-        self._password_varname = "_password"
+        self._username_varname = LoginAttempt.USERNAME_VARNAME
+        self._password_varname = LoginAttempt.PASSWORD_VARNAME
 
     @override
     def page(self, ctx: PageContext) -> None:
@@ -142,143 +144,13 @@ class LoginPage(Page):
         self._show_login_page(ctx.request, ctx.config)
 
     def _do_login(self, request: Request, config: Config) -> None:
-        """handle the login form"""
         if not request.var(LOGIN_BUTTON_ID):
             return
-
-        username: UserId | None = None
-        failure: CredentialFailure | None = None
-        try:
-            if not config.user_login and not is_site_login():
-                raise MKUserError(None, _("Login is not allowed on this site."))
-
-            # Login via the GET method is allowed only after manually
-            # enabling the property "Enable login via GET" in the
-            # Global Settings. Please refer to the Werk 14261 for
-            # more details.
-            if request.request_method != "POST" and not config.enable_login_via_get:
-                raise MKUserError(None, _("Method not allowed"))
-
-            username_var = request.get_str_input(self._username_varname, "")
-            if not username_var:
-                raise MKUserError(
-                    self._username_varname, _("No username entered. Please enter a username.")
-                )
-
-            password_var = request.get_str_input(self._password_varname, "")
-            if not password_var:
-                raise MKUserError(
-                    self._password_varname, _("No password entered. Please enter a password.")
-                )
-
-            try:
-                # astrein: disable=request-input
-                username = UserId(username_var.rstrip())
-                password = Password(password_var)
-            except ValueError:
-                # If type validation fails the credentials cannot be valid. Show the generic error.
-                raise MKUserError(None, self._default_login_error_msg)
-
-            default_origtarget = url_prefix() + "check_mk/"
-            origtarget = request.get_url_input("_origtarget", default_origtarget)
-
-            # Disallow redirections to:
-            #  - logout.py: Happens after login
-            #  - side.py: Happens when invalid login is detected during sidebar refresh
-            if "logout.py" in origtarget or "side.py" in origtarget:
-                origtarget = default_origtarget
-
-            result = userdb.check_credentials(
-                username,
-                password,
-                (user_attributes := get_user_attributes(config.wato_user_attrs)),
-                config.user_connections,
-                (now := datetime.now()),
-                config.default_user_profile,
-                time_based_lock_out_enabled=config.time_based_lock_out_enabled,
-                pprint_value=config.wato_pprint_config,
-                debug=config.debug,
-            )
-
-            if isinstance(result, CredentialFailure):
-                failure = result
-                if userdb.on_failed_login(
-                    username,
-                    user_attributes,
-                    config.user_connections,
-                    now=now,
-                    lock_on_logon_failures=config.lock_on_logon_failures,
-                    time_based_lock_out_enabled=config.time_based_lock_out_enabled,
-                    log_logon_failures=config.log_logon_failures,
-                    pprint_value=config.wato_pprint_config,
-                ):
-                    raise MKUserError(self._password_varname, _("User is timed out"))
-                raise MKUserError(self._password_varname, self._default_login_error_msg)
-
-            # use the username provided by the successful login function, this function
-            # might have transformed the username provided by the user. e.g. switched
-            # from mixed case to lower case.
-            username = result
-
-            if roles.is_automation_user(username):
-                raise MKUserError(None, _("Automation user rejected"))
-
-            # The login succeeded! Now:
-            # a) Set the auth cookie
-            # b) Unset the login vars in further processing
-            # c) Redirect to really requested page
-            session_state = session.login(
-                username,
-                UserPermissions.from_config(config, all_permissions()),
-                request.is_secure,
-            )
-
-            # This must happen before the enforced password change is
-            # checked in order to have the redirects correct...
-            if session_state == "second_factor_auth_needed":
-                raise HTTPRedirect(
-                    "user_login_two_factor.py?_origtarget=%s" % urlencode(makeuri(request, []))
-                )
-
-            # Having this before password updating to prevent redirect access issues
-            if session_state == "second_factor_setup_needed":
-                session.session_info.two_factor_required = True
-                raise HTTPRedirect(
-                    "user_two_factor_enforce.py?_origtarget=%s" % urlencode(makeuri(request, []))
-                )
-
-            log_security_event(
-                AuthenticationSuccessEvent(
-                    auth_method="login_form", username=username, remote_ip=request.remote_ip
-                )
-            )
-
-            # userdb.need_to_change_pw returns either None or the reason description why the
-            # password needs to be changed
-            if session_state == "password_change_needed":
-                raise HTTPRedirect(f"user_change_pw.py?_origtarget={urlencode(origtarget)}")
-
-            # If user pasted e.g. a view to a link in mobile mode, redirect
-            # to the correct page
-            if is_mobile(request, response) and "start_url" in origtarget:
-                url = unquote(origtarget.split("start_url=")[1])
-                if not is_allowed_url(url):
-                    url = default_origtarget
+        match LoginAttempt(request, config).run():
+            case LoginRejected(error=error):
+                user_errors.add(error)
+            case LoginRedirect(url=url):
                 raise HTTPRedirect(url)
-
-            raise HTTPRedirect(origtarget)
-
-        except MKUserError as e:
-            log_security_event(
-                AuthenticationFailureEvent(
-                    user_error=e.message,
-                    auth_method="login_form",
-                    username=username,
-                    remote_ip=request.remote_ip,
-                    extra_details={"reason": failure.value} if failure else None,
-                )
-            )
-            user_errors.add(e)
 
     def _show_login_page(self, request: Request, config: Config) -> None:
         html.render_headfoot = False
@@ -418,9 +290,173 @@ class LoginPage(Page):
 
         html.footer()
 
-    @property
-    def _default_login_error_msg(self) -> str:
+
+@dataclass(frozen=True)
+class LoginRedirect:
+    status: SessionState
+    url: str
+
+
+@dataclass(frozen=True)
+class LoginRejected:
+    error: MKUserError
+
+
+type LoginOutcome = LoginRedirect | LoginRejected
+
+
+class LoginAttempt:
+    USERNAME_VARNAME = "_username"
+    PASSWORD_VARNAME = "_password"
+
+    def __init__(self, request: Request, config: Config) -> None:
+        self._request = request
+        self._config = config
+        self._username: UserId | None = None
+        self._failure: CredentialFailure | None = None
+
+    def run(self) -> LoginOutcome:
+        try:
+            return self._login()
+        except MKUserError as e:
+            log_security_event(
+                AuthenticationFailureEvent(
+                    user_error=e.message,
+                    auth_method="login_form",
+                    username=self._username,
+                    remote_ip=self._request.remote_ip,
+                    extra_details={"reason": self._failure.value} if self._failure else None,
+                )
+            )
+            return LoginRejected(e)
+
+    @staticmethod
+    def default_error_message() -> str:
         return _("Incorrect username or password. Please try again.")
+
+    def _login(self) -> LoginOutcome:
+        request = self._request
+        config = self._config
+        if not config.user_login and not is_site_login():
+            raise MKUserError(None, _("Login is not allowed on this site."))
+
+        # Login via the GET method is allowed only after manually
+        # enabling the property "Enable login via GET" in the
+        # Global Settings. Please refer to the Werk 14261 for
+        # more details.
+        if request.request_method != "POST" and not config.enable_login_via_get:
+            raise MKUserError(None, _("Method not allowed"))
+
+        username_var = request.get_str_input(self.USERNAME_VARNAME, "")
+        if not username_var:
+            raise MKUserError(
+                self.USERNAME_VARNAME, _("No username entered. Please enter a username.")
+            )
+
+        password_var = request.get_str_input(self.PASSWORD_VARNAME, "")
+        if not password_var:
+            raise MKUserError(
+                self.PASSWORD_VARNAME, _("No password entered. Please enter a password.")
+            )
+
+        try:
+            # astrein: disable=request-input
+            username = UserId(username_var.rstrip())
+            password = Password(password_var)
+        except ValueError:
+            # If type validation fails the credentials cannot be valid. Show the generic error.
+            raise MKUserError(None, self.default_error_message())
+        self._username = username
+
+        default_origtarget = url_prefix() + "check_mk/"
+        origtarget = request.get_url_input("_origtarget", default_origtarget)
+
+        # Disallow redirections to:
+        #  - logout.py: Happens after login
+        #  - side.py: Happens when invalid login is detected during sidebar refresh
+        if "logout.py" in origtarget or "side.py" in origtarget:
+            origtarget = default_origtarget
+
+        result = userdb.check_credentials(
+            username,
+            password,
+            (user_attributes := get_user_attributes(config.wato_user_attrs)),
+            config.user_connections,
+            (now := datetime.now()),
+            config.default_user_profile,
+            time_based_lock_out_enabled=config.time_based_lock_out_enabled,
+            pprint_value=config.wato_pprint_config,
+            debug=config.debug,
+        )
+
+        if isinstance(result, CredentialFailure):
+            self._failure = result
+            if userdb.on_failed_login(
+                username,
+                user_attributes,
+                config.user_connections,
+                now=now,
+                lock_on_logon_failures=config.lock_on_logon_failures,
+                time_based_lock_out_enabled=config.time_based_lock_out_enabled,
+                log_logon_failures=config.log_logon_failures,
+                pprint_value=config.wato_pprint_config,
+            ):
+                raise MKUserError(self.PASSWORD_VARNAME, _("User is timed out"))
+            raise MKUserError(self.PASSWORD_VARNAME, self.default_error_message())
+
+        # use the username provided by the successful login function, this function
+        # might have transformed the username provided by the user. e.g. switched
+        # from mixed case to lower case.
+        username = result
+        self._username = username
+
+        if roles.is_automation_user(username):
+            raise MKUserError(None, _("Automation user rejected"))
+
+        session_state = session.login(
+            username,
+            UserPermissions.from_config(config, all_permissions()),
+            request.is_secure,
+        )
+
+        # This must happen before the enforced password change is
+        # checked in order to have the redirects correct...
+        if session_state == "second_factor_auth_needed":
+            return LoginRedirect(
+                "second_factor_auth_needed",
+                "user_login_two_factor.py?_origtarget=%s" % urlencode(makeuri(request, [])),
+            )
+
+        # Having this before password updating to prevent redirect access issues
+        if session_state == "second_factor_setup_needed":
+            session.session_info.two_factor_required = True
+            return LoginRedirect(
+                "second_factor_setup_needed",
+                "user_two_factor_enforce.py?_origtarget=%s" % urlencode(makeuri(request, [])),
+            )
+
+        log_security_event(
+            AuthenticationSuccessEvent(
+                auth_method="login_form", username=username, remote_ip=request.remote_ip
+            )
+        )
+
+        # userdb.need_to_change_pw returns either None or the reason description why the
+        # password needs to be changed
+        if session_state == "password_change_needed":
+            return LoginRedirect(
+                "password_change_needed", f"user_change_pw.py?_origtarget={urlencode(origtarget)}"
+            )
+
+        # If user pasted e.g. a view to a link in mobile mode, redirect
+        # to the correct page
+        if is_mobile(request, response) and "start_url" in origtarget:
+            url = unquote(origtarget.split("start_url=")[1])
+            if not is_allowed_url(url):
+                url = default_origtarget
+            return LoginRedirect("logged_in", url)
+
+        return LoginRedirect("logged_in", origtarget)
 
 
 def _show_remaining_trial_time(remaining_trial_time: RemainingTrialTime) -> None:

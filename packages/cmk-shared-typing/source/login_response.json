@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LoginResponse",
+  "type": "object",
+  "properties": {
+    "status": {
+      "title": "LoginStatus",
+      "enum": [
+        "logged_in",
+        "second_factor_auth_needed",
+        "second_factor_setup_needed",
+        "password_change_needed",
+        "rejected"
+      ]
+    },
+    "message": {
+      "type": "string"
+    },
+    "redirect_url": {
+      "type": "string"
+    },
+    "two_factor": {
+      "$ref": "two_factor_auth.json#"
+    }
+  },
+  "required": ["status"]
+}

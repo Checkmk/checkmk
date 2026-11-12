@@ -252,6 +252,72 @@ def test_login_with_a_wrong_password_stores_no_session(
     assert load_session_infos(with_user[0]) == {}
 
 
+def _json_login(wsgi_app: WebTestAppForCMK, username: str, password: str) -> dict[str, object]:
+    resp = wsgi_app.post(
+        "/NO_SITE/check_mk/login.py",
+        params={"_login": 1, "_username": username, "_password": password, "_response": "json"},
+        status=HTTPStatus.OK,
+    )
+    assert resp.content_type == "application/json"
+    result: dict[str, object] = resp.json
+    return result
+
+
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_json_login_tells_the_reason_of_a_rejection(
+    wsgi_app: WebTestAppForCMK, with_user: tuple[UserId, str]
+) -> None:
+    assert _json_login(wsgi_app, with_user[0], "wrong") == {
+        "status": "rejected",
+        "message": "Incorrect username or password. Please try again.",
+    }
+
+
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_json_login_logs_in(wsgi_app: WebTestAppForCMK, with_user: tuple[UserId, str]) -> None:
+    assert _json_login(wsgi_app, with_user[0], with_user[1])["status"] == "logged_in"
+
+
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_json_login_names_the_second_factors_of_the_user_logging_in(
+    wsgi_app: WebTestAppForCMK,
+) -> None:
+    custom_attrs: UserSpec = {
+        "two_factor_credentials": {
+            "webauthn_credentials": {},
+            "backup_codes": [],
+            "totp_credentials": {
+                "totp": {
+                    "credential_id": "totp",
+                    "secret": b"secret",
+                    "version": 1,
+                    "registered_at": 0,
+                    "alias": "phone",
+                }
+            },
+        },
+    }
+    with create_and_destroy_user(custom_attrs=custom_attrs, config=active_config) as user_tuple:
+        result = _json_login(wsgi_app, user_tuple[0], user_tuple[1])
+
+    assert (result["status"], result["two_factor"]) == (
+        "second_factor_auth_needed",
+        {"totp_credentials": True, "webauthn_credentials": False, "backup_codes": False},
+    )
+
+
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_json_login_hands_a_demanded_password_change_over_to_its_page(
+    wsgi_app: WebTestAppForCMK,
+) -> None:
+    custom_attrs: UserSpec = {"enforce_pw_change": True}
+    with create_and_destroy_user(custom_attrs=custom_attrs, config=active_config) as user_tuple:
+        result = _json_login(wsgi_app, user_tuple[0], user_tuple[1])
+
+    assert result["status"] == "password_change_needed"
+    assert str(result["redirect_url"]).startswith("user_change_pw.py")
+
+
 @pytest.mark.usefixtures("mock_livestatus", "patch_theme")
 def test_login_with_cookies(wsgi_app: WebTestAppForCMK, with_user: tuple[UserId, str]) -> None:
     # We will be redirected to the login page

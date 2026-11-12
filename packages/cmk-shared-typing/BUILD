@@ -40,6 +40,7 @@ SOURCES_COMMON = [
     "global_settings.json",
     "global_time_picker.json",
     "loading_transition.json",
+    "login_response.json",
     "main_menu.json",
     "maps.json",
     "mode_create_otel_conf.json",

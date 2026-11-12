@@ -6,8 +6,9 @@
 
 import contextlib
 import http.client
+import json
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import override
 from urllib.parse import unquote
@@ -44,6 +45,7 @@ from cmk.gui.userdb import (
     CredentialFailure,
     get_saml_connections_for_current_site,
     get_user_attributes,
+    load_two_factor_credentials,
 )
 from cmk.gui.userdb.session import auth_cookie_name
 from cmk.gui.utils import roles
@@ -54,6 +56,11 @@ from cmk.gui.utils.transaction_manager import transactions
 from cmk.gui.utils.user_errors import user_errors
 from cmk.licensing.handler import LicenseStateError, RemainingTrialTime
 from cmk.licensing.registry import get_remaining_trial_time_rounded
+from cmk.shared_typing.login_response import (
+    LoginResponse,
+    TwoFactorAuth,
+)
+from cmk.shared_typing.login_response import LoginStatus as LoginResponseStatus
 from cmk.utils.security_event import log_security_event
 from cmk.web.utils.html import HTML
 from cmk.web.utils.urls import is_allowed_url, makeuri, requested_file_name, urlencode
@@ -116,6 +123,7 @@ def del_auth_cookie(request: Request) -> None:
 # - It calls userdb.create_non_existing_user() but we don't
 
 LOGIN_BUTTON_ID = "_login"
+RESPONSE_FORMAT_VARNAME = "_response"
 
 
 class LoginPage(Page):
@@ -133,6 +141,10 @@ class LoginPage(Page):
             ctx.config.user_localizations,
         )
 
+        if ctx.request.var(RESPONSE_FORMAT_VARNAME) == "json" and ctx.request.var(LOGIN_BUTTON_ID):
+            self._answer_in_json(ctx.request, ctx.config)
+            return
+
         self._do_login(ctx.request, ctx.config)
 
         if ctx.request.has_var("_plain_error"):
@@ -142,6 +154,15 @@ class LoginPage(Page):
 
     def _render(self, ctx: PageContext) -> None:
         self._show_login_page(ctx.request, ctx.config)
+
+    def _answer_in_json(self, request: Request, config: Config) -> None:
+        response.set_content_type("application/json")
+        login_response = LoginAttempt(request, config).run().to_response()
+        response.set_data(
+            json.dumps(
+                {key: value for key, value in asdict(login_response).items() if value is not None}
+            )
+        )
 
     def _do_login(self, request: Request, config: Config) -> None:
         if not request.var(LOGIN_BUTTON_ID):
@@ -295,11 +316,35 @@ class LoginPage(Page):
 class LoginRedirect:
     status: SessionState
     url: str
+    user_id: UserId | None = None
+
+    def to_response(self) -> LoginResponse:
+        return LoginResponse(
+            status=LoginResponseStatus(self.status),
+            redirect_url=self.url,
+            two_factor=self._two_factor_methods(),
+        )
+
+    def _two_factor_methods(self) -> TwoFactorAuth | None:
+        if self.status != "second_factor_auth_needed" or self.user_id is None:
+            return None
+        credentials = load_two_factor_credentials(self.user_id)
+        return TwoFactorAuth(
+            totp_credentials=bool(credentials["totp_credentials"]),
+            webauthn_credentials=bool(credentials["webauthn_credentials"]),
+            backup_codes=bool(credentials["backup_codes"]),
+        )
 
 
 @dataclass(frozen=True)
 class LoginRejected:
     error: MKUserError
+
+    def to_response(self) -> LoginResponse:
+        return LoginResponse(
+            status=LoginResponseStatus("rejected"),
+            message=str(self.error.message),
+        )
 
 
 type LoginOutcome = LoginRedirect | LoginRejected
@@ -425,6 +470,7 @@ class LoginAttempt:
             return LoginRedirect(
                 "second_factor_auth_needed",
                 "user_login_two_factor.py?_origtarget=%s" % urlencode(makeuri(request, [])),
+                user_id=username,
             )
 
         # Having this before password updating to prevent redirect access issues

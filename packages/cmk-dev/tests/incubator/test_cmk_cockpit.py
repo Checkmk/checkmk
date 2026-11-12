@@ -325,7 +325,8 @@ def test_a_change_that_cannot_be_submitted_shows_what_is_missing_in_red(
 ) -> None:
     """CR, CV, CO, MC, 💬 and the state from Gerrit's submit requirements and votes; a
     missing Medium-Chain-Verified is as good as submittable, since a submit starts it; a -1
-    and unresolved comments raise the urgency"""
+    and unresolved comments raise the urgency; someone else's change waiting for me is
+    tinted red"""
 
     def requirements(**status: str) -> list[dict[str, str]]:
         names = {"cr": "Code-Review", "cv": "Verified", "co": "Code-Owners"}
@@ -367,9 +368,15 @@ def test_a_change_that_cannot_be_submitted_shows_what_is_missing_in_red(
                         cr="SATISFIED", cv="SATISFIED", co="SATISFIED", mcv="UNSATISFIED"
                     ),
                 ),
+                _change(  # someone else's, waiting for me
+                    number=5,
+                    owner=SimpleNamespace(account_id=ME + 1),
+                    attention_set={str(ME): {}},
+                ),
             ]
             gerrit.conflicts = {6}
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            tinted.update(app.changes_table.tinted)
             return {
                 key: {
                     column: (str(row[column][1]), str(cast("Text", row[column][1]).style))
@@ -387,7 +394,10 @@ def test_a_change_that_cannot_be_submitted_shows_what_is_missing_in_red(
                 for key, row in app.review_rows.items()
             }
 
+    tinted: set[str] = set()
     rows = asyncio.run(scenario())
+    assert tinted == {"5"}
+    assert rows["5"]["urgency"][0] == "90"
 
     def shown(key: str) -> dict[str, str]:
         return {column: text for column, (text, _) in rows[key].items()}

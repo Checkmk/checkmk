@@ -225,6 +225,7 @@ FLEX_MIN = 20  # the flexible column never gets less
 HIDDEN_REVIEWERS = {"Jenkins"}  # bots everybody has
 RIGHT_BUTTON = 3
 SELECTING_KEYS = frozenset({"up", "down", "pageup", "pagedown", "home", "end", "enter"})
+WAITING_BACKGROUND = "#5f2626"  # a change of someone else waiting for you
 
 
 class ChangeState(NamedTuple):
@@ -319,6 +320,11 @@ def missing(state: ChangeState) -> list[str]:
     return found or ["something Gerrit does not say (a parent change?)"]
 
 
+def waits_for_me(state: ChangeState) -> bool:
+    """@state is someone else's open change with you in its attention set"""
+    return state.status == "NEW" and not state.mine and state.attention
+
+
 def change_urgency(state: ChangeState) -> tuple[int, str]:
     """How urgently @state wants you, 0..100 like a ticket's `urgency`, and why: someone
     waits for your review 90; yours: open 20, plus what you have to react on (a vote against
@@ -336,7 +342,7 @@ def change_urgency(state: ChangeState) -> tuple[int, str]:
     """
     if state.status != "NEW":
         return 0, state.status.lower()
-    if not state.mine and state.attention:
+    if waits_for_me(state):
         return 90, "waits for your review"
     reacts = [
         (points, why)
@@ -925,6 +931,7 @@ class SortableTable(DataTable[RenderableType]):
         self.search_text = ""  # only rows matching it are shown
         self.rows_data: dict[str, Mapping[str, Cell]] = {}
         self.marked: frozenset[str] = frozenset()  # rows linked to the other table's cursor
+        self.tinted: frozenset[str] = frozenset()  # rows on `WAITING_BACKGROUND`
         self._ctrl = False
         self._tip_cell: None | tuple[int, int] = None  # the cell the tooltip is for
         self._flashes = 0  # flash ticks left; odd: the marks are off
@@ -1093,16 +1100,22 @@ class SortableTable(DataTable[RenderableType]):
                 key=column.key,
                 width=widths[column.key],
             )
+        tint = Style(bgcolor=WAITING_BACKGROUND)
         for key in self.shown_keys:
             cells = self.rows_data[key]
             self.add_row(
                 *(
                     marked(
                         self._shown(cells.get(c.key, EMPTY_CELL)[1], widths[c.key]),
-                        mark,
+                        Style.combine(
+                            [
+                                tint if key in self.tinted else Style(),
+                                *([mark] * (key in self.marked)),
+                            ]
+                        ),
                         widths[c.key],
                     )
-                    if key in self.marked
+                    if key in self.marked | self.tinted
                     else self._shown(cells.get(c.key, EMPTY_CELL)[1], widths[c.key])
                     for c in self.spec
                 ),
@@ -2447,6 +2460,9 @@ class DevBoard(TuiBaseApp):
 
         self.review_rows = rows
         self.change_tickets = tickets
+        self.changes_table.tinted = frozenset(
+            key for key, state in self.review_states.items() if waits_for_me(state)
+        )
         self.changes_table.set_rows(rows)
         self.retitle()
 

@@ -155,6 +155,9 @@ class LoginPage(Page):
     def _render(self, ctx: PageContext) -> None:
         self._show_login_page(ctx.request, ctx.config)
 
+    def offers_password_login(self) -> bool:
+        return True
+
     def _answer_in_json(self, request: Request, config: Config) -> None:
         response.set_content_type("application/json")
         login_response = LoginAttempt(request, config).run().to_response()

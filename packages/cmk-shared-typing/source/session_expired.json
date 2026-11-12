@@ -11,9 +11,12 @@
       "items": {
         "$ref": "#/$defs/saml_connection"
       }
+    },
+    "password_login": {
+      "type": "boolean"
     }
   },
-  "required": ["username", "saml_connections"],
+  "required": ["username", "saml_connections", "password_login"],
   "$defs": {
     "saml_connection": {
       "type": "object",

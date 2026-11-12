@@ -24,8 +24,9 @@ const props = withDefaults(
     username?: string | undefined
     saml?: SamlRelogin | undefined
     secondFactor?: SecondFactorVerification | undefined
+    passwordLogin?: boolean
   }>(),
-  { username: undefined, saml: undefined, secondFactor: undefined }
+  { username: undefined, saml: undefined, secondFactor: undefined, passwordLogin: true }
 )
 
 const emit = defineEmits<{
@@ -96,6 +97,7 @@ const introText = computed(() =>
         :username="username"
         :saml="saml"
         :second-factor="secondFactor"
+        :password-login="passwordLogin"
         @logged-in="onLoggedIn"
         @open-login-page="emit('openLoginPage')"
       >

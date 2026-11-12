@@ -17,7 +17,7 @@ import traceback
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from enum import Enum
-from typing import Any, override
+from typing import Any, override, Protocol, runtime_checkable
 
 import cmk.gui.plugins.sidebar as legacy_plugin_api  # astrein: disable=module-layers
 import cmk.gui.plugins.sidebar.utils as legacy_plugin_utils  # astrein: disable=module-layers
@@ -38,7 +38,14 @@ from cmk.gui.main_menu import MainMenuRegistry
 from cmk.gui.main_navigation import MainNavigation
 from cmk.gui.openapi.framework.registry import VersionedEndpointRegistry
 from cmk.gui.openapi.restful_objects.endpoint_family import EndpointFamilyRegistry
-from cmk.gui.pages import AjaxPage, PageContext, PageEndpoint, PageRegistry, PageResult
+from cmk.gui.pages import (
+    AjaxPage,
+    page_registry,
+    PageContext,
+    PageEndpoint,
+    PageRegistry,
+    PageResult,
+)
 from cmk.gui.permissions import PermissionSectionRegistry
 from cmk.gui.product_usage_analytics.popup import render_product_usage_analytics_popup
 from cmk.gui.theme.current_theme import theme
@@ -689,9 +696,22 @@ class SidebarRenderer:
                         SamlConnection(id=connection["id"], name=connection["name"])
                         for connection in get_saml_connections_for_current_site().values()
                     ],
+                    password_login=self._login_page_offers_password_login(),
                 )
             ),
         )
+
+    @staticmethod
+    def _login_page_offers_password_login() -> bool:
+        endpoint = page_registry.get("login")
+        if endpoint is None or not isinstance(endpoint.handler, _PasswordLoginOffer):
+            return True
+        return endpoint.handler.offers_password_login()
+
+
+@runtime_checkable
+class _PasswordLoginOffer(Protocol):
+    def offers_password_login(self) -> bool: ...
 
 
 def _get_icon_path() -> str | None:

@@ -49,6 +49,7 @@ function reload(): void {
     :relogin="(name, password) => session.login(name, password)"
     :saml="saml"
     :second-factor="session"
+    :password-login="password_login"
     @close="close"
     @reload="reload"
     @open-login-page="session.openLoginPage()"

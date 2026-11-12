@@ -29,11 +29,13 @@ const props = withDefaults(
     username?: string | undefined
     saml?: SamlRelogin | undefined
     secondFactor?: SecondFactorVerification | undefined
+    passwordLogin?: boolean
   }>(),
   {
     username: undefined,
     saml: undefined,
-    secondFactor: undefined
+    secondFactor: undefined,
+    passwordLogin: true
   }
 )
 
@@ -248,46 +250,58 @@ async function loginWithSaml(connection: SamlConnection): Promise<void> {
         >
           {{ _t('Login with %{connection}', { connection: connection.name }) }}
         </CmkButton>
-        <div class="login-form__separator">
+        <div v-if="passwordLogin" class="login-form__separator">
           <span>{{ _t('or') }}</span>
         </div>
       </template>
 
-      <div class="login-form__fields">
-        <CmkLabel :for="usernameId">{{ _t('Username:') }}</CmkLabel>
-        <CmkInput
-          :id="usernameId"
-          v-model="username"
-          autocomplete="username"
-          name="_username"
-          :disabled="busy"
-          :described-by="error ? errorId : undefined"
-          :class="{ 'login-form__input--rejected': credentialsRejected }"
-        />
-        <CmkLabel :for="passwordId">{{ _t('Password:') }}</CmkLabel>
-        <CmkInput
-          :id="passwordId"
-          ref="passwordInput"
-          v-model="password"
-          type="password"
-          autocomplete="current-password"
-          name="_password"
-          :disabled="busy"
-          :described-by="error ? errorId : undefined"
-          :class="{ 'login-form__input--rejected': credentialsRejected }"
-        />
-      </div>
-
       <CmkButton
+        v-if="!passwordLogin"
         class="login-form__button"
-        type="submit"
+        type="button"
         :variant="samlConnections.length > 0 ? 'optional' : 'success'"
-        :disabled="!canSubmit"
-        :running="busy && runningSaml === null"
-        @click="submit"
+        @click="emit('openLoginPage')"
       >
-        {{ busy && runningSaml === null ? _t('Logging in...') : _t('Login') }}
+        {{ _t('Log in again') }}
       </CmkButton>
+
+      <template v-if="passwordLogin">
+        <div class="login-form__fields">
+          <CmkLabel :for="usernameId">{{ _t('Username:') }}</CmkLabel>
+          <CmkInput
+            :id="usernameId"
+            v-model="username"
+            autocomplete="username"
+            name="_username"
+            :disabled="busy"
+            :described-by="error ? errorId : undefined"
+            :class="{ 'login-form__input--rejected': credentialsRejected }"
+          />
+          <CmkLabel :for="passwordId">{{ _t('Password:') }}</CmkLabel>
+          <CmkInput
+            :id="passwordId"
+            ref="passwordInput"
+            v-model="password"
+            type="password"
+            autocomplete="current-password"
+            name="_password"
+            :disabled="busy"
+            :described-by="error ? errorId : undefined"
+            :class="{ 'login-form__input--rejected': credentialsRejected }"
+          />
+        </div>
+
+        <CmkButton
+          class="login-form__button"
+          type="submit"
+          :variant="samlConnections.length > 0 ? 'optional' : 'success'"
+          :disabled="!canSubmit"
+          :running="busy && runningSaml === null"
+          @click="submit"
+        >
+          {{ busy && runningSaml === null ? _t('Logging in...') : _t('Login') }}
+        </CmkButton>
+      </template>
     </template>
   </form>
 </template>

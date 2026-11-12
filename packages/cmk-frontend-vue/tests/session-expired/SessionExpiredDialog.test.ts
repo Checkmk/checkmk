@@ -25,6 +25,7 @@ function renderDialog(
   extra: {
     saml?: SamlRelogin
     secondFactor?: SecondFactorVerification
+    passwordLogin?: boolean
   } = {}
 ) {
   return render(SessionExpiredDialog, {
@@ -210,6 +211,15 @@ test('sends the user to the login page for a second factor it cannot ask for', a
   await logIn('cmk')
   await userEvent.click(await screen.findByRole('button', { name: 'Go to login page' }))
 
+  expect(emitted('openLoginPage')).toHaveLength(1)
+})
+
+test('sends to the login page of a site without a password login', async () => {
+  const { emitted } = renderDialog(answering({ status: 'success' }), { passwordLogin: false })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Log in again' }))
+
+  expect(screen.queryByLabelText('Password:')).not.toBeInTheDocument()
   expect(emitted('openLoginPage')).toHaveLength(1)
 })
 

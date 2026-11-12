@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zlib
 from argparse import Namespace as Args
 from collections.abc import (
     Iterable,
@@ -1371,6 +1372,19 @@ def cut_tip(text: str, short: str) -> str:
     return "" if short.casefold() == text.casefold() else text
 
 
+# muted colours telling values apart (repos, states, people), never shouting
+HUES = ("#9fb4cc", "#a9c4a0", "#cbb58e", "#b9a5cc", "#90c2c0", "#cca3ac", "#b3bdcc", "#c2c99c")
+
+
+def hue(value: str) -> str:
+    """One of `HUES` for @value, the same in every run
+
+    >>> hue("cmk-werk-zeug/main") == hue("cmk-werk-zeug/main") in HUES
+    True
+    """
+    return HUES[zlib.crc32(value.encode()) % len(HUES)]
+
+
 def shortened(text: str, short: str, style: str = "") -> Cell:
     """A cell showing @short, the full @text on hover where @short cuts it"""
     return cell(text, Text(short, style=style), cut_tip(text, short))
@@ -1418,8 +1432,8 @@ def change_row(  # noqa: PLR0913 - one row needs them all
         ),
         "ticket": cell(" ".join(keys := sorted(change_tickets(change))), ticket_links(keys)),
         "repo": cell(
-            f"{change.project}/{change.branch}",
-            Text(f"{change.project}/{change.branch}"),
+            repo := f"{change.project}/{change.branch}",
+            Text(repo, style=hue(repo)),
         ),
         "attention": cell(
             state.attention,
@@ -1431,7 +1445,7 @@ def change_row(  # noqa: PLR0913 - one row needs them all
                 status,
                 style="red"
                 if unshown
-                else {"merged": "bold magenta", "abandoned": "grey50"}.get(status, ""),
+                else {"merged": "bold magenta", "abandoned": "grey50"}.get(status, hue(status)),
             ),
             "missing: " + ", ".join(blocking) if blocking else "",
         ),
@@ -1479,9 +1493,13 @@ def change_row(  # noqa: PLR0913 - one row needs them all
             ),
             titled(commit_message(change)),
         ),
-        "reviewers": shortened(
+        "reviewers": cell(
             reviewers,
-            ", ".join(map(short_name, reviewers.split(", "))) if reviewers else "",
+            shown := Text(", ").join(
+                Text(short_name(name), style=hue(name))
+                for name in (reviewers.split(", ") if reviewers else ())
+            ),
+            cut_tip(reviewers, shown.plain),
         ),
         "updated": cell(change.updated, Text(age(updated_days), style="grey62", justify="right")),
     }

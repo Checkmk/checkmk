@@ -790,6 +790,31 @@ def test_a_change_selected_by_hand_ends_the_marks_and_blinks_nothing(
     ]
 
 
+def test_repos_states_and_reviewers_get_a_colour_of_their_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each repo, state and reviewer is coloured by its value, one of the muted `HUES`"""
+
+    async def scenario() -> dict[str, object]:
+        app = _app(tmp_path, monkeypatch)
+        gerrit = FakeGerrit()
+        async with app.run_test(size=(200, 40)):
+            gerrit.changes = [_change(submittable=True)]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            row = app.review_rows["161212"]
+            return {
+                "repo": str(cast("Text", row["repo"][1]).style),
+                "state": str(cast("Text", row["state"][1]).style),
+                "reviewers": [str(span.style) for span in cast("Text", row["reviewers"][1]).spans],
+            }
+
+    assert asyncio.run(scenario()) == {
+        "repo": devboard.hue("cmk-werk-zeug/main"),
+        "state": devboard.hue("new"),
+        "reviewers": [devboard.hue("Reviewer")],  # Jenkins is hidden
+    }
+
+
 def test_cells_link_into_gerrit_and_a_ctrl_click_keeps_the_news(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

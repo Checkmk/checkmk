@@ -24,7 +24,7 @@ from textual.widgets import Collapsible, Header, Label, RichLog, Tooltip
 from textual.widgets.data_table import ColumnKey
 
 from cwz import cmk_cockpit as cockpit
-from cwz.tui_widgets import FEEDBACK_GERRIT, FeedbackScreen, with_alerts
+from cwz.tui_widgets import FEEDBACK_GERRIT, FeedbackScreen, Splitter, with_alerts
 
 ME = 1000
 
@@ -1031,6 +1031,33 @@ def test_up_and_down_step_through_the_findings_of_both_tables(
         ("changes", 0, "changes"),  # from the tickets' table on, focus along
         ("changes", 0, "filter-tree"),
     ]
+
+
+def test_splitters_are_drawn_as_a_double_frame_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bar between the tables is ═ along its width, dark grey on the common background;
+    a vertical one (cmk-up's) is ║ along its height"""
+
+    async def scenario() -> tuple[str, str, str, str]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            bar = app.query_one("#tables-split", Splitter)
+            column = Splitter(bar, vertical=True)
+            await app.screen.mount(column)
+            await pilot.pause()
+            return (
+                str(bar.render()),
+                str(column.render()),
+                str(bar.styles.color),
+                str(bar.styles.background == app.screen.styles.background),
+            )
+
+    bar, column, colour, background = asyncio.run(scenario())
+    assert bar == "═" * 120  # the full width
+    assert set(column) == {"║", "\n"}
+    assert (colour, background) == ("Color(90, 90, 90)", "True")  # on the common background
 
 
 def test_the_splitter_between_tickets_and_changes_sizes_them_and_persists(

@@ -24,7 +24,14 @@ from cwz.jira_utils.client import (
     store_token,
 )
 
-NEW_FIELDS = ("assignee_name", "updated", "priority", "components", "last_commenter_name")
+NEW_FIELDS = (
+    "assignee_name",
+    "updated",
+    "priority",
+    "components",
+    "last_commenter_name",
+    "last_comment",
+)
 TRANSITIONS = [
     {"id": "11", "name": "Start", "to": {"name": "In Progress"}, "fields": {}},
     {"id": "41", "name": "Close", "to": {"name": "Closed"}, "fields": {"resolution": {}}},
@@ -67,7 +74,12 @@ class FakeJira(BaseHTTPRequestHandler):
                     "comment": {
                         "comments": [
                             {"author": {"name": "frans.fuerst"}},
-                            {"author": {"name": "someone.else"}},
+                            {
+                                "author": {"name": "someone.else", "displayName": "Some One"},
+                                "body": "first\nsecond",
+                                "created": "2026-09-26T10:00:00.000+0000",
+                                "id": "42",
+                            },
                         ]
                     },
                 },
@@ -156,6 +168,12 @@ def test_issues_come_page_by_page(jira_url: str) -> None:
         "priority": "Major",
         "components": ["BI", "Agent Bakery"],
         "last_commenter_name": "someone.else",
+        "last_comment": {
+            "author": "Some One",
+            "body": "first\nsecond",
+            "created": "2026-09-26T10:00:00.000+0000",
+            "id": "42",
+        },
     }
     searches = [path for method, path, _ in FakeJira.calls if "/search" in path]
     assert [("startAt=0" in p, "startAt=1" in p) for p in searches] == [

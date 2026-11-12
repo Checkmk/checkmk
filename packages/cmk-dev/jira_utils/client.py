@@ -167,6 +167,18 @@ class JiraClient:
                 ),
                 None,
             ),
+            "last_comment": next(
+                (
+                    {
+                        "author": (comment.get("author") or {}).get("displayName") or "?",
+                        "body": str(comment.get("body") or ""),
+                        "created": str(comment.get("created") or ""),
+                        "id": str(comment.get("id") or ""),
+                    }
+                    for comment in reversed((fields.get("comment") or {}).get("comments") or [])
+                ),
+                None,
+            ),
             "status": fields["status"]["name"],
             "issuetype": fields["issuetype"]["name"],
             "sprints": [sprint(raw) for raw in fields.get("customfield_10104") or []],

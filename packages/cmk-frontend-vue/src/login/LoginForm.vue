@@ -30,12 +30,20 @@ const props = withDefaults(
     saml?: SamlRelogin | undefined
     secondFactor?: SecondFactorVerification | undefined
     passwordLogin?: boolean
+    usernameInputId?: string | undefined
+    passwordInputId?: string | undefined
+    submitButtonId?: string | undefined
+    serverError?: string | undefined
   }>(),
   {
     username: undefined,
     saml: undefined,
     secondFactor: undefined,
-    passwordLogin: true
+    passwordLogin: true,
+    usernameInputId: undefined,
+    passwordInputId: undefined,
+    submitButtonId: undefined,
+    serverError: undefined
   }
 )
 
@@ -48,9 +56,12 @@ const busy = defineModel<boolean>('busy', { default: false })
 
 const { _t } = usei18n()
 
-const usernameId = useId()
-const passwordId = useId()
+const generatedUsernameId = useId()
+const generatedPasswordId = useId()
 const errorId = useId()
+
+const usernameId = computed(() => props.usernameInputId ?? generatedUsernameId)
+const passwordId = computed(() => props.passwordInputId ?? generatedPasswordId)
 
 const username = ref(props.username ?? '')
 const password = ref('')
@@ -103,6 +114,9 @@ const error = computed<{ heading: TranslatedString; text: TranslatedString } | n
         message: samlFailure.value.message
       })
     }
+  }
+  if (outcome.value === null && props.serverError !== undefined) {
+    return { heading: _t('Login failed'), text: untranslated(props.serverError) }
   }
   switch (outcome.value?.status) {
     case 'invalid_credentials':
@@ -292,6 +306,7 @@ async function loginWithSaml(connection: SamlConnection): Promise<void> {
         </div>
 
         <CmkButton
+          :id="submitButtonId"
           class="login-form__button"
           type="submit"
           :variant="samlConnections.length > 0 ? 'optional' : 'success'"

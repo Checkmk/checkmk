@@ -31,6 +31,9 @@ class APIError(Exception):
 
 logger = logging.getLogger()
 
+LOGIN_PAGE_MARKER = "<cmk-login-page"
+LEGACY_LOGIN_PAGE_PATTERNS = ("_username", "_password", "_login")
+
 
 class CMKWebSession:
     def __init__(self, site) -> None:  # type: ignore[no-untyped-def]
@@ -204,19 +207,14 @@ class CMKWebSession:
     ) -> None:
         r = self.get("", allow_redirect_to_login=True)
 
-        login_page_patterns = ("_username", "_password", "_login")
         main_page_patterns = ("sidebar", "dashboard.py")
-        logged_in = all(_ in r.text for _ in main_page_patterns) and not any(
-            _ in r.text for _ in login_page_patterns
-        )
+        logged_in = all(_ in r.text for _ in main_page_patterns) and not self._is_login_page(r.text)
 
         if logged_in:
             raise RuntimeError("Logged in unexpectedly!")
 
-        login_page = r.text
-        for pattern in login_page_patterns:
-            if pattern not in login_page:
-                raise AssertionError(f"{pattern} not found in login page - page broken?")
+        if not self._is_login_page(r.text):
+            raise AssertionError(f"{LOGIN_PAGE_MARKER} not found in login page - page broken?")
 
         r = self.post(
             "login.py",
@@ -238,9 +236,13 @@ class CMKWebSession:
             if pattern not in main_page:
                 raise AssertionError(f"{pattern} not found in main page - page broken?")
 
+    @staticmethod
+    def _is_login_page(text: str) -> bool:
+        return LOGIN_PAGE_MARKER in text or all(_ in text for _ in LEGACY_LOGIN_PAGE_PATTERNS)
+
     def logout(self) -> None:
         r = self.get("logout.py", allow_redirect_to_login=True)
-        if 'action="login.py"' not in r.text:
+        if not self._is_login_page(r.text):
             raise AssertionError("Logout did not land on the login page")
 
     def is_logged_in(self) -> bool:

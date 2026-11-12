@@ -24,7 +24,7 @@ from cmk.gui.breadcrumb import Breadcrumb
 from cmk.gui.config import Config, get_page_heading
 from cmk.gui.exceptions import FinalizeRequest, HTTPRedirect, MKAuthException, MKUserError
 from cmk.gui.header import make_header
-from cmk.gui.htmllib.generator import HTMLWriter, TSFunctionCall
+from cmk.gui.htmllib.generator import HTMLWriter
 from cmk.gui.htmllib.html import html
 from cmk.gui.http import Request, response
 from cmk.gui.i18n import _, localize, ungettext
@@ -36,7 +36,6 @@ from cmk.gui.logged_in import (
 )
 from cmk.gui.pages import Page, PageContext, PageEndpoint, PageRegistry
 from cmk.gui.permissions import all_permissions
-from cmk.gui.saml2_login import show_saml2_login
 from cmk.gui.session import session
 from cmk.gui.session_context import UserContext
 from cmk.gui.theme.current_theme import theme
@@ -56,6 +55,8 @@ from cmk.gui.utils.transaction_manager import transactions
 from cmk.gui.utils.user_errors import user_errors
 from cmk.licensing.handler import LicenseStateError, RemainingTrialTime
 from cmk.licensing.registry import get_remaining_trial_time_rounded
+from cmk.shared_typing.login_page import LoginPage as LoginPageConfig
+from cmk.shared_typing.login_page import SamlConnection as LoginPageSamlConnection
 from cmk.shared_typing.login_response import (
     LoginResponse,
     TwoFactorAuth,
@@ -158,14 +159,20 @@ class LoginPage(Page):
     def offers_password_login(self) -> bool:
         return True
 
+    @staticmethod
+    def _set_fields_of(contract: LoginResponse | LoginPageConfig) -> dict[str, object]:
+        return {key: value for key, value in asdict(contract).items() if value is not None}
+
+    @staticmethod
+    def _error_to_show(request: Request) -> str | None:
+        if saml2_user_error := request.get_str_input("_saml2_user_error"):
+            return f"{saml2_user_error} {_('Please contact your administrator.')}"
+        return next(iter(user_errors.values()), None)
+
     def _answer_in_json(self, request: Request, config: Config) -> None:
         response.set_content_type("application/json")
         login_response = LoginAttempt(request, config).run().to_response()
-        response.set_data(
-            json.dumps(
-                {key: value for key, value in asdict(login_response).items() if value is not None}
-            )
-        )
+        response.set_data(json.dumps(self._set_fields_of(login_response)))
 
     def _do_login(self, request: Request, config: Config) -> None:
         if not request.var(LOGIN_BUTTON_ID):
@@ -223,65 +230,19 @@ class LoginPage(Page):
         with contextlib.suppress(LicenseStateError):
             _show_remaining_trial_time(get_remaining_trial_time_rounded(cmk.utils.paths.omd_root))
 
-        with html.form_context(
-            "login",
-            method="POST",
-            add_transid=False,
-            action="login.py",
-            ts_function=TSFunctionCall(
-                function_name="shimmer_button_on_submit", arguments={"button_id": LOGIN_BUTTON_ID}
+        html.vue_component(
+            "cmk-login-page",
+            data=self._set_fields_of(
+                LoginPageConfig(
+                    origtarget=origtarget,
+                    saml_connections=[
+                        LoginPageSamlConnection(id=connection["id"], name=connection["name"])
+                        for connection in get_saml_connections_for_current_site().values()
+                    ],
+                    error=self._error_to_show(request),
+                )
             ),
-        ):
-            html.hidden_field(LOGIN_BUTTON_ID, "1")
-            html.hidden_field("_origtarget", origtarget)
-
-            saml2_user_error: str | None = None
-            if saml_connections := list(get_saml_connections_for_current_site().values()):
-                saml2_user_error = show_saml2_login(saml_connections, saml2_user_error, origtarget)
-
-            html.open_table()
-            html.open_tr()
-            html.td(
-                html.render_label(
-                    "%s:" % _("Username"),
-                    id_="label_user",
-                    class_=["legend"],
-                    for_=self._username_varname,
-                ),
-                class_="login_label",
-            )
-            html.open_td(class_="login_input")
-            html.text_input(
-                varname=self._username_varname, id_="input_user", autocomplete="username"
-            )
-            html.close_td()
-            html.close_tr()
-            html.open_tr()
-            html.td(
-                html.render_label(
-                    "%s:" % _("Password"),
-                    id_="label_pass",
-                    class_=["legend"],
-                    for_=self._password_varname,
-                ),
-                class_="login_label",
-            )
-            html.open_td(class_="login_input")
-            html.password_input(
-                self._password_varname, id_="input_pass", size=None, autocomplete="current-password"
-            )
-            html.close_td()
-            html.close_tr()
-            html.close_table()
-
-            html.open_div(id_="button_text")
-            html.button(LOGIN_BUTTON_ID, _("Login"), cssclass=None if saml_connections else "hot")
-            html.close_div()
-
-            if user_errors and not saml2_user_error:
-                html.open_div(id_="login_error")
-                html.show_user_errors()
-                html.close_div()
+        )
 
         html.close_div()
 
@@ -308,7 +269,6 @@ class LoginPage(Page):
 
         html.close_div()
 
-        html.set_focus_by_id("input_user")
         html.hidden_fields()
         html.close_div()
 

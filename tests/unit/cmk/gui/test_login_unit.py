@@ -8,10 +8,13 @@
 # mypy: disable-error-code="comparison-overlap"
 
 
+import json
+import re
 import time
 from ast import literal_eval
 from collections.abc import Callable, Generator, Iterator
 from datetime import datetime, timedelta, UTC
+from html import unescape
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from typing import Literal
@@ -250,6 +253,22 @@ def test_login_with_a_wrong_password_stores_no_session(
     )
 
     assert load_session_infos(with_user[0]) == {}
+
+
+def _login_page_data(page_html: str) -> dict[str, object]:
+    match = re.search(r'<cmk-login-page data="([^"]*)"', page_html)
+    assert match is not None
+    data: dict[str, object] = json.loads(unescape(match.group(1)))
+    return data
+
+
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_login_page_without_an_error_hands_no_error_to_the_form(
+    wsgi_app: WebTestAppForCMK,
+) -> None:
+    resp = wsgi_app.get("/NO_SITE/check_mk/login.py", status=HTTPStatus.OK)
+
+    assert "error" not in _login_page_data(resp.text)
 
 
 def _json_login(wsgi_app: WebTestAppForCMK, username: str, password: str) -> dict[str, object]:

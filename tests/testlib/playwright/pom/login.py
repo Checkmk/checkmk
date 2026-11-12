@@ -71,13 +71,24 @@ class LoginPage(CmkPage):
     def login_button(self) -> Locator:
         return self.page.locator("#_login")
 
+    @property
+    def login_alert(self) -> Locator:
+        return self.page.get_by_role("alert")
+
     def login(self, credentials: CmkCredentials) -> None:
         """Login to Checkmk GUI."""
         logger.info("Login using provided credentials")
         self.username_input.fill(credentials.username)
         self.password_input.fill(credentials.password)
         self.login_button.click()
+        expect(
+            self.page.locator("[role=alert], body:not(:has(#input_pass))").first
+        ).to_be_attached()
         self.page.wait_for_load_state("load")
+
+    @override
+    def check_error(self, message: str | re.Pattern[str]) -> None:
+        expect(self.login_alert, "Invalid text in the login alert.").to_contain_text(message)
 
     @override
     def go(

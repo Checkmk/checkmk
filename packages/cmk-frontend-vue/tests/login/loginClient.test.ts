@@ -107,3 +107,52 @@ test('opens the login page to come back to the current page', () => {
 
   expect(assign).toHaveBeenCalledWith('login.py?_origtarget=dashboard.py%3Fname%3Dmain')
 })
+
+test('posts the target it was made for', async () => {
+  server.use(loginAnswering({ status: 'logged_in', redirect_url: 'view.py?view_name=allhosts' }))
+
+  await new LoginClient(window.location, 'view.py?view_name=allhosts').login('cmkadmin', 'cmk')
+
+  expect(loginBody?.get('_origtarget')).toBe('view.py?view_name=allhosts')
+})
+
+test.each([
+  { answer: { status: 'logged_in', redirect_url: 'view.py' }, next: 'view.py' },
+  {
+    answer: {
+      status: 'second_factor_auth_needed',
+      two_factor: TWO_FACTOR,
+      redirect_url: 'user_login_two_factor.py'
+    },
+    next: 'user_login_two_factor.py'
+  },
+  {
+    answer: { status: 'password_change_needed', redirect_url: 'user_change_pw.py' },
+    next: 'user_change_pw.py'
+  }
+])('continues to the page the server names after $answer.status', async ({ answer, next }) => {
+  server.use(loginAnswering(answer))
+  const assign = vi.fn<(url: string) => void>()
+  const location = { href: `${SITE}/login.py`, search: '', assign }
+
+  void new LoginClient(location as unknown as Location, 'index.py').loginAndContinue(
+    'cmkadmin',
+    'cmk'
+  )
+
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(next))
+})
+
+test('stays for another try after a rejection', async () => {
+  server.use(loginAnswering({ status: 'rejected', message: 'User is locked' }))
+  const assign = vi.fn<(url: string) => void>()
+  const location = { href: `${SITE}/login.py`, search: '', assign }
+
+  const outcome = await new LoginClient(location as unknown as Location).loginAndContinue(
+    'cmkadmin',
+    'cmk'
+  )
+
+  expect(outcome).toEqual({ status: 'invalid_credentials', message: 'User is locked' })
+  expect(assign).not.toHaveBeenCalled()
+})

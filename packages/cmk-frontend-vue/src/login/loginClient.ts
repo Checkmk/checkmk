@@ -23,14 +23,19 @@ const LOGIN_PAGE = 'login.py'
 const TWO_FACTOR_PAGE = 'user_login_two_factor.py'
 
 export class LoginClient implements SecondFactorVerification {
-  constructor(private readonly location: Location = window.location) {}
+  private nextPage: string | null = null
+
+  constructor(
+    private readonly location: Location = window.location,
+    private readonly target: string | null = null
+  ) {}
 
   async login(username: string, password: string): Promise<ReloginOutcome> {
     const body = new URLSearchParams({
       _login: '1',
       _username: username,
       _password: password,
-      _origtarget: 'index.py',
+      _origtarget: this.target ?? 'index.py',
       _response: 'json'
     })
     let answer: LoginResponse
@@ -48,7 +53,21 @@ export class LoginClient implements SecondFactorVerification {
     } catch {
       return { status: 'failed' }
     }
+    this.nextPage = answer.redirect_url ?? null
     return LoginClient.outcomeOf(answer)
+  }
+
+  async loginAndContinue(username: string, password: string): Promise<ReloginOutcome> {
+    const outcome = await this.login(username, password)
+    if (outcome.status === 'invalid_credentials' || outcome.status === 'failed') {
+      return outcome
+    }
+    this.continue()
+    return new Promise<ReloginOutcome>(() => {})
+  }
+
+  continue(): void {
+    this.location.assign(this.nextPage ?? this.target ?? 'index.py')
   }
 
   private static outcomeOf(answer: LoginResponse): ReloginOutcome {
@@ -73,7 +92,7 @@ export class LoginClient implements SecondFactorVerification {
 
   async verifyCode(method: SecondFactorCodeMethod, code: string): Promise<SecondFactorOutcome> {
     try {
-      await verifyCode(code, method, 'index.py', TWO_FACTOR_PAGE)
+      await verifyCode(code, method, this.target ?? 'index.py', TWO_FACTOR_PAGE)
       return { status: 'success' }
     } catch (error) {
       if (error instanceof AuthFailureError && error.reason === 'invalid_code') {
@@ -98,7 +117,7 @@ export class LoginClient implements SecondFactorVerification {
   }
 
   loginWithSaml(connection: SamlConnection): Promise<SamlReloginOutcome> {
-    const relayState = `${connection.id},${this.currentPage()}`
+    const relayState = `${connection.id},${this.target ?? this.currentPage()}`
     this.location.assign(`saml_sso.py?${new URLSearchParams({ RelayState: relayState })}`)
     return new Promise<SamlReloginOutcome>(() => {})
   }

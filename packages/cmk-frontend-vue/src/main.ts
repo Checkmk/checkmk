@@ -15,6 +15,7 @@ import { FormApp } from '@/form'
 import { initializeComponentRegistry } from '@/form/private/FormEditDispatcher/dispatch'
 
 import { registerDataBackendFormComponents } from '@/data-backend/registerFormComponents'
+import LoginPageApp from '@/login/LoginPageApp.vue'
 import MapsApp from '@/maps/MapsApp.vue'
 import ModeHostRelationDetectionApp from '@/mode-host-relation-detection/ModeHostRelationDetectionApp.vue'
 import ModeHostApp from '@/mode-host/ModeHostApp.vue'
@@ -101,6 +102,7 @@ defineCmkComponent('cmk-dialog', DialogApp)
 defineCmkComponent('cmk-dynamic-icon', DynamicIconApp, { pure: true })
 defineCmkComponent('cmk-icon', IconApp, { pure: true })
 defineCmkComponent('cmk-static-icon', IconApp, { pure: true })
+defineCmkComponent('cmk-login-page', LoginPageApp)
 defineCmkComponent('cmk-two-factor-authentication', TwoFactorAuthApp)
 defineCmkComponent('cmk-webauthn-register-button', WebAuthnRegisterButtonApp)
 defineCmkComponent('cmk-product-usage-analytics', ProductUsageAnalyticsApp)

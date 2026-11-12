@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LoginPage",
+  "type": "object",
+  "properties": {
+    "origtarget": {
+      "type": "string"
+    },
+    "saml_connections": {
+      "type": "array",
+      "items": {
+        "$ref": "session_expired.json#/$defs/saml_connection"
+      }
+    },
+    "error": {
+      "type": "string"
+    }
+  },
+  "required": ["origtarget", "saml_connections"]
+}

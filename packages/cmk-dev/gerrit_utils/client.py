@@ -119,16 +119,31 @@ class GerritSubmitRecord(GerritBase):
     requirements: None | list[Mapping[str, str]] = None
 
 
+class GerritRevisionCommit(GerritBase):
+    """A revision's commit as o=CURRENT_COMMIT adds it (no sha, no tree: unlike GerritCommit)"""
+
+    message: str
+    parents: Sequence[Mapping[str, Any]] = ()  # {commit: <sha>, subject: ...}
+
+
 class GerritRevision(GerritBase):
     number: int = Field(..., alias="_number")
     ref: str
     description: None | str = None
     conflicts: None | Mapping[str, bool | str] = None
-    kind: Literal["REWORK", "TRIVIAL_REBASE", "TRIVIAL_REBASE_WITH_MESSAGE_UPDATE"]
+    kind: Literal[
+        "REWORK",
+        "TRIVIAL_REBASE",
+        "TRIVIAL_REBASE_WITH_MESSAGE_UPDATE",
+        "MERGE_FIRST_PARENT_UPDATE",
+        "NO_CODE_CHANGE",
+        "NO_CHANGE",
+    ]
     created: datetime
     uploader: GerritUser
     fetch: Mapping[str, Mapping[str, str]]
     branch: str
+    commit: None | GerritRevisionCommit = None
 
 
 class GerritChange(GerritBase):
@@ -171,6 +186,9 @@ class GerritChange(GerritBase):
     cherry_pick_of_patch_set: None | int = None
     cherry_pick_of_change: None | int = None
     is_private: None | bool = None
+    submittable: None | bool = None  # with o=SUBMITTABLE
+    labels: None | Mapping[str, Mapping[str, Any]] = None  # with o=LABELS
+    submit_requirements: None | list[Mapping[str, Any]] = None  # with o=SUBMIT_REQUIREMENTS
 
 
 def gerrit_time(v: object) -> datetime:
@@ -413,7 +431,10 @@ class GerritClient:
             )
         ]
 
-    async def fetch_changes(self, query: Mapping[str, str] | str) -> AsyncIterable[GerritChange]:
+    async def fetch_changes(
+        self, query: Mapping[str, str] | str, options: Sequence[str] = ()
+    ) -> AsyncIterable[GerritChange]:
+        """The changes matching @query, with Gerrit's @options (o=CURRENT_COMMIT, ...)"""
         start_index = 0
         while True:
             if not (
@@ -423,12 +444,16 @@ class GerritClient:
                         "list[Mapping[str, str]]",
                         await self.get(
                             "a/changes/",
-                            params={
-                                "q": query
-                                if isinstance(query, str)
-                                else " ".join(f"{key}:{value}" for key, value in query.items()),
-                                "start": f"{start_index}",
-                            },
+                            params=[
+                                (
+                                    "q",
+                                    query
+                                    if isinstance(query, str)
+                                    else " ".join(f"{k}:{v}" for k, v in query.items()),
+                                ),
+                                ("start", start_index),
+                                *(("o", option) for option in options),
+                            ],
                         ),
                     )
                 ]

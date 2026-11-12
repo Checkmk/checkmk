@@ -160,7 +160,10 @@ def test_news_are_notified_marked_and_dismissed(
             ]
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
             early.extend(notified)
-            await pilot.pause(0.4)
+            for _ in range(40):  # load stretches the quiet moment: wait for it, 4 s at most
+                await pilot.pause(0.1)
+                if notified:
+                    break
             rows.append(_cells(app.changes_table, 0))
             table = app.changes_table
             await pilot.pause()  # the column widths are known once it is drawn
@@ -177,6 +180,7 @@ def test_news_are_notified_marked_and_dismissed(
             rows.append(_cells(app.changes_table, 0))
         assert tips == ["None"]  # a symbol is no cut value: no tooltip
         assert early == []
+        assert len(notified) == 1  # once
         return rows
 
     first, after, dismissed = asyncio.run(scenario())
@@ -1121,7 +1125,7 @@ def test_news_say_what_is_new_since_the_last_click_and_are_notified_bundled(
     patch set counts; news on several changes within the quiet time are one notification"""
     notified: list[tuple[str, str, str]] = []
     monkeypatch.setattr(cockpit, "show_notification", lambda *args: notified.append(args))
-    monkeypatch.setattr(cockpit, "NEWS_QUIET", 0.3)
+    monkeypatch.setattr(cockpit, "NEWS_QUIET", 1.0)  # room for a loaded machine
 
     async def scenario() -> str:
         app = _app(tmp_path, monkeypatch)
@@ -1140,7 +1144,10 @@ def test_news_say_what_is_new_since_the_last_click_and_are_notified_bundled(
                 await app.update_review_tree(gerrit)  # type: ignore[arg-type]
                 await pilot.pause(0.1)  # shorter than the quiet time: no notification yet
             assert notified == []
-            await pilot.pause(0.5)
+            for _ in range(40):  # the quiet time is over some time after the last news
+                await pilot.pause(0.1)
+                if notified:
+                    break
             table = app.changes_table
             news = [column.key for column in table.spec].index("news")
             return str(table.tip_at(table.get_row_index("161212"), news))

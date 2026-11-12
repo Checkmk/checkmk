@@ -955,8 +955,9 @@ class SortableTable(DataTable[RenderableType]):
         self._redraw()
 
     def set_rows(self, rows: Mapping[str, Mapping[str, Cell]]) -> None:
-        """Shows @rows, sorted, the cursor kept on its row"""
+        """Shows @rows, sorted, the cursor kept on its row (and ends the startup spinner)"""
         self.rows_data = dict(rows)
+        self.loading = False
         self._redraw()
 
     @property
@@ -1990,6 +1991,8 @@ class Cockpit(TuiBaseApp):
         self.tickets_table.border_title = self.tickets_title()
         self.add_filter_nodes(self.filter_tree_widget.root, self.filter_tree, "filter")
         self.filter_tree_widget.root.expand()
+        for table in (self.tickets_table, self.changes_table):
+            table.loading = True  # a spinner until the first data
 
         self.maintain_review_tree()
         self.maintain_ticket_tree()
@@ -2350,6 +2353,17 @@ class Cockpit(TuiBaseApp):
         )
         self.retitle()
 
+    def no_data_yet(self, table: SortableTable, what: str, exc: object, *, final: bool) -> None:
+        """While @table has had no data yet: a notification why (@what failed with @exc); with
+        @final no more tries come, so the spinner goes"""
+        if table.loading:
+            self.notify(
+                f"{exc}" + ("" if final else " - trying again"),
+                title=f"{what}: no data yet",
+                severity="error" if final else "warning",
+            )
+            table.loading = not final
+
     async def jira_me(self, jira_session: JiraClient) -> Mapping[str, Any]:
         """The Jira user of @jira_session, fetched once per session"""
         if self.jira_myself is None:
@@ -2538,6 +2552,7 @@ class Cockpit(TuiBaseApp):
             )
         except CredentialsError as exc:
             log().error("%s", exc)
+            self.no_data_yet(self.changes_table, "Gerrit", exc, final=True)
             return
 
         log().info("authenticate on %s using username=%s", gerrit_url, username)
@@ -2548,8 +2563,9 @@ class Cockpit(TuiBaseApp):
                         await self.ensure_component_lists(gerrit_client)
                         try:
                             await self.update_review_tree(gerrit_client)
-                        except ClientResponseError:
+                        except ClientResponseError as exc:
                             log().exception("gerrit update failed")
+                            self.no_data_yet(self.changes_table, "Gerrit", exc, final=False)
                             await asyncio.sleep(5)
                             continue
 
@@ -2559,6 +2575,7 @@ class Cockpit(TuiBaseApp):
 
             except (TimeoutError, ClientConnectorError) as exc:
                 log().error("%s - retry in a couple of seconds..", exc)
+                self.no_data_yet(self.changes_table, "Gerrit", exc, final=False)
                 await asyncio.sleep(20)
 
     @work()  # exit_on_error=True)
@@ -2573,8 +2590,9 @@ class Cockpit(TuiBaseApp):
                     while True:
                         try:
                             await self.update_ticket_tree(jira_session)
-                        except (ClientError, TimeoutError):
+                        except (ClientError, TimeoutError) as exc:
                             log().exception("jira update failed")
+                            self.no_data_yet(self.tickets_table, "Jira", exc, final=False)
                             await asyncio.sleep(5)
                             continue
 
@@ -2584,9 +2602,11 @@ class Cockpit(TuiBaseApp):
 
             except CredentialsError as exc:
                 log().error("%s", exc)
+                self.no_data_yet(self.tickets_table, "Jira", exc, final=True)
                 return
             except TimeoutError as exc:
                 log().error("%s - retry in a couple of seconds..", exc)
+                self.no_data_yet(self.tickets_table, "Jira", exc, final=False)
                 await asyncio.sleep(20)
 
 

@@ -508,6 +508,37 @@ def test_a_tint_covers_the_whole_row_and_keeps_the_zebra(
     assert len(odd) == 1 and odd != {red}  # lighter: the zebra stays
 
 
+def test_a_spinner_until_the_first_data_and_why_it_takes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """At startup both tables spin; a failure meanwhile is notified (the spinner stays while
+    tries go on, a final one ends it); the first rows end it, later failures are quiet"""
+
+    async def scenario() -> tuple[list[tuple[str, str]], list[bool]]:
+        app = _app(tmp_path, monkeypatch)
+        notes: list[tuple[str, str]] = []
+        monkeypatch.setattr(
+            app, "notify", lambda message, **kw: notes.append((kw["title"], message))
+        )
+        async with app.run_test(size=(120, 40)) as pilot:
+            tickets, changes = app.tickets_table, app.changes_table
+            tickets.loading = changes.loading = True  # what initialize does
+            app.no_data_yet(changes, "Gerrit", "timeout", final=False)
+            spinning = [changes.loading]
+            changes.set_rows({})
+            app.no_data_yet(changes, "Gerrit", "timeout", final=False)  # quiet now
+            app.no_data_yet(tickets, "Jira", "no token", final=True)
+            await pilot.pause()
+            return notes, [*spinning, changes.loading, tickets.loading]
+
+    notes, spinning = asyncio.run(scenario())
+    assert notes == [
+        ("Gerrit: no data yet", "timeout - trying again"),
+        ("Jira: no data yet", "no token"),
+    ]
+    assert spinning == [True, False, False]
+
+
 def test_a_click_on_a_summary_asks_to_export_the_ticket(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

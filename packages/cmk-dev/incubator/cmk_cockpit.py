@@ -59,6 +59,7 @@ from rich.text import Text
 from textual import events, on, work
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
+from textual.color import Color as TextualColor
 from textual.containers import Horizontal, Vertical
 from textual.coordinate import Coordinate
 from textual.message import Message
@@ -227,7 +228,11 @@ FLEX_MIN = 20  # the flexible column never gets less
 HIDDEN_REVIEWERS = {"Jenkins"}  # bots everybody has
 RIGHT_BUTTON = 3
 SELECTING_KEYS = frozenset({"up", "down", "pageup", "pagedown", "home", "end", "enter"})
-WAITING_BACKGROUND = "#5f2626"  # a change of someone else waiting for you
+# row backgrounds of changes, the first that applies: something of its own keeps it out (CV,
+# a vote against, a merge conflict, unresolved comments; not a parent's), someone waits for
+# you, ok to submit (with every parent)
+FAILED_BACKGROUND, WAITING_BACKGROUND, READY_BACKGROUND = "#432a2c", "#5c3d14", "#1f4a2a"
+ZEBRA_LIGHTEN = 0.04  # a tinted odd row is that much lighter: the stripes stay
 
 
 class ChangeState(NamedTuple):
@@ -383,22 +388,28 @@ def parent_commit(change: GerritChange) -> str:
     return str(parents[0].get("commit", "")) if parents else ""
 
 
-def ready_chains(changes: Mapping[str, tuple[bool, str]]) -> set[str]:
-    """The keys of @changes (key: (submittable, parent key)) that are submittable with every
-    parent among @changes: a parent not among them is merged or out of sight
+def lineage(key: str, parents: Mapping[str, str]) -> list[str]:
+    """@key and its parents among @parents (key: its parent's key, "" for none), nearest
+    first: a parent not among them is merged or out of sight
 
-    >>> sorted(ready_chains({"1": (True, ""), "2": (True, "1"), "3": (False, "2"),
-    ...     "4": (True, "3"), "5": (True, "9")}))
-    ['1', '2', '5']
+    >>> lineage("3", {"1": "", "2": "1", "3": "2"}), lineage("4", {"4": "9"})
+    (['3', '2', '1'], ['4'])
     """
+    rest = {k: v for k, v in parents.items() if k != key}  # no cycle runs forever
+    return [key, *(lineage(parents[key], rest) if parents.get(key) in rest else [])]
 
-    def ready(key: str, seen: frozenset[str]) -> bool:
-        submittable, parent = changes[key]
-        return submittable and (
-            parent not in changes or parent in seen or ready(parent, seen | {key})
-        )
 
-    return {key for key in changes if ready(key, frozenset())}
+def failed(state: ChangeState) -> bool:
+    """@state is open and something of its own keeps it out: a failed CV, a vote against it,
+    a merge conflict, unresolved comments
+
+    >>> base = ChangeState("NEW", 1, 2, 0, "NEED", "NEED", False, False)
+    >>> [failed(base._replace(**f)) for f in ({}, {"conflict": True}, {"unresolved": 1})]
+    [False, True, True]
+    """
+    return state.status == "NEW" and (
+        state.ci == "REJECT" or state.vote in {"-1", "-2"} or state.conflict or state.unresolved > 0
+    )
 
 
 def titled(message: str) -> Text:
@@ -933,7 +944,7 @@ class SortableTable(DataTable[RenderableType]):
         self.search_text = ""  # only rows matching it are shown
         self.rows_data: dict[str, Mapping[str, Cell]] = {}
         self.marked: frozenset[str] = frozenset()  # rows linked to the other table's cursor
-        self.tinted: frozenset[str] = frozenset()  # rows on `WAITING_BACKGROUND`
+        self.tints: Mapping[str, str] = {}  # row key -> background colour
         self._ctrl = False
         self._tip_cell: None | tuple[int, int] = None  # the cell the tooltip is for
         self._flashes = 0  # flash ticks left; odd: the marks are off
@@ -1088,7 +1099,7 @@ class SortableTable(DataTable[RenderableType]):
             if self.row_count
             else None
         )
-        widths, mark = self._widths(), self._mark_style()
+        widths = self._widths()
         # clear() scrolls to the top: back to where it was, to a row a mark wants on top, or
         # where an earlier redraw not scrolled back yet wanted to go
         scrolled = self.scroll_y if self._scroll_wanted is None else self._scroll_wanted
@@ -1102,25 +1113,10 @@ class SortableTable(DataTable[RenderableType]):
                 key=column.key,
                 width=widths[column.key],
             )
-        tint = Style(bgcolor=WAITING_BACKGROUND)
         for key in self.shown_keys:
             cells = self.rows_data[key]
             self.add_row(
-                *(
-                    marked(
-                        self._shown(cells.get(c.key, EMPTY_CELL)[1], widths[c.key]),
-                        Style.combine(
-                            [
-                                tint if key in self.tinted else Style(),
-                                *([mark] * (key in self.marked)),
-                            ]
-                        ),
-                        widths[c.key],
-                    )
-                    if key in self.marked | self.tinted
-                    else self._shown(cells.get(c.key, EMPTY_CELL)[1], widths[c.key])
-                    for c in self.spec
-                ),
+                *(self._shown(cells.get(c.key, EMPTY_CELL)[1], widths[c.key]) for c in self.spec),
                 key=key,
             )
         if current in (shown := self.shown_keys):
@@ -1129,6 +1125,21 @@ class SortableTable(DataTable[RenderableType]):
 
     def on_resize(self, _event: events.Resize) -> None:
         self._redraw()  # the flexible column follows the width
+
+    def _get_row_style(self, row_index: int, base_style: Style) -> Style:
+        """The zebra stripes, a mark (blinking) or the row's tint - across the whole row, cell
+        padding too; a tint is lighter on odd rows, like the stripes"""
+        style = super()._get_row_style(row_index, base_style)
+        rows = self.ordered_rows
+        key = str(rows[row_index].key.value) if 0 <= row_index < len(rows) else ""
+        if key in self.marked and (mark := self._mark_style()).bgcolor:
+            return style + mark
+        if not (tint := self.tints.get(key)):
+            return style
+        colour = TextualColor.parse(tint)
+        return style + Style(
+            bgcolor=(colour.lighten(ZEBRA_LIGHTEN) if row_index % 2 else colour).rich_color
+        )
 
     def tip_at(self, row: int, column: int) -> str | Text:
         """The tooltip of the cell at @row / @column: its own, else the full text of one cut"""
@@ -1202,7 +1213,14 @@ GERRIT_COLUMNS = (
         tip="Urgency: someone waits for your review 90, comments on yours 70, CI failed 50,"
         " open 20, closed 0",
     ),
-    Column("change", "change", width=6),
+    Column(
+        "change",
+        "change",
+        width=6,
+        tip="The row's background: red-ish when its CV failed, a vote is against it, it has a"
+        " merge conflict or unresolved comments; orange-ish when someone waits for you;"
+        " green-ish when it is ok to submit (its parents too)",
+    ),
     Column(
         "ticket", "ticket id", width=TICKET_WIDTH, tip="The Jira tickets the commit message names"
     ),
@@ -1335,15 +1353,6 @@ def matches(cells: Mapping[str, Cell], query: str, columns: Sequence[str]) -> bo
     return all(word in haystack for word in query.lower().split())
 
 
-def marked(shown: RenderableType, style: Style, width: int) -> Text:
-    """@shown in @style, the background of a row linked to the other table's cursor, padded to
-    @width so it covers the whole cell"""
-    text = shown.copy() if isinstance(shown, Text) else Text(str(shown))
-    text.truncate(width, overflow="ellipsis", pad=True)
-    text.stylize(style)
-    return text
-
-
 def ticket_links(keys: Sequence[str]) -> Text:
     """@keys, each a link to its Jira ticket, coloured by project like the tickets table's
     (but not bold)"""
@@ -1428,7 +1437,7 @@ def change_row(  # noqa: PLR0913 - one row needs them all
             change.number,
             Text(
                 str(change.number),
-                style=f"bold {'green' if state.submittable else 'deep_sky_blue3'} link {url}",
+                style=f"bold deep_sky_blue3 link {url}",
             ),
         ),
         "ticket": cell(" ".join(keys := sorted(change_tickets(change))), ticket_links(keys)),
@@ -1490,7 +1499,7 @@ def change_row(  # noqa: PLR0913 - one row needs them all
             change.subject,
             Text(
                 change.subject,
-                style=f"{'bold italic green' if state.submittable else 'italic'} link {url}",
+                style=f"italic link {url}",
             ),
             titled(commit_message(change)),
         ),
@@ -2444,16 +2453,15 @@ class Cockpit(TuiBaseApp):
             for change, _, _, conflict in fetched
         }
         change_of = {change.current_revision: str(change.number) for change, *_ in fetched}
-        # green only with every parent ready too: a submit takes them along
-        ready = ready_chains(
-            {
-                str(change.number): (
-                    states[str(change.number)].submittable,
-                    change_of.get(parent_commit(change), ""),
-                )
-                for change, *_ in fetched
-            }
-        )
+        chains = {
+            key: lineage(key, parents)
+            for parents in [
+                {str(c.number): change_of.get(parent_commit(c), "") for c, *_ in fetched}
+            ]
+            for key in states
+        }
+        # ok to submit only with every parent too: a submit takes them along
+        ready = {key for key, chain in chains.items() if all(states[k].submittable for k in chain)}
         for change, owner_name, reviewer_names, _ in fetched:
             key = str(change.number)
             url = f"{gerrit_session.url}/c/{change.project}/+/{change.number}"
@@ -2479,9 +2487,24 @@ class Cockpit(TuiBaseApp):
 
         self.review_rows = rows
         self.change_tickets = tickets
-        self.changes_table.tinted = frozenset(
-            key for key, state in self.review_states.items() if waits_for_me(state)
-        )
+        self.changes_table.tints = {
+            key: tint
+            for key, chain in chains.items()
+            if (
+                tint := next(
+                    (
+                        colour
+                        for applies, colour in (
+                            (failed(states[key]), FAILED_BACKGROUND),
+                            (waits_for_me(states[key]), WAITING_BACKGROUND),
+                            (key in ready, READY_BACKGROUND),
+                        )
+                        if applies
+                    ),
+                    "",
+                )
+            )
+        }
         self.changes_table.set_rows(rows)
         self.retitle()
 

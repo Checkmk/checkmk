@@ -129,8 +129,9 @@ def _app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> cockpit.Cockpit:
 
 
 def _cells(table: cockpit.SortableTable, row: int) -> dict[str, str]:
+    """The texts of @row, without the padding a background adds"""
     return {
-        column.key: str(cell)
+        column.key: str(cell).rstrip()
         for column, cell in zip(table.spec, table.get_row_at(row), strict=True)
     }
 
@@ -231,6 +232,7 @@ def test_jira_on_top_submittable_green_and_tickets_linked_to_changes(
                 "urgency": {key: row["urgency"][0] for key, row in app.review_rows.items()},
                 "updated aligned": cast("Text", app.review_rows["1"]["updated"][1]).justify,
                 "order": [table.id for table in app.query(cockpit.SortableTable)],
+                "tints": dict(app.changes_table.tints),
                 "styles": {
                     key: (
                         str(row["change"][1].style).split(" link")[0],
@@ -297,17 +299,20 @@ def test_jira_on_top_submittable_green_and_tickets_linked_to_changes(
     assert seen["urgency"] == {"1": 20, "2": 20, "3": 0, "4": 20}
     assert seen["updated aligned"] == "right"
 
-    assert seen["styles"] == {
-        "1": ("bold green", "bold italic green"),
-        "2": ("bold deep_sky_blue3", "italic"),
-        "3": ("bold deep_sky_blue3", "italic"),
-        "4": ("bold deep_sky_blue3", "italic"),
-    }
+    assert (seen["tints"], seen["styles"]) == (
+        {"1": cockpit.READY_BACKGROUND},
+        {
+            "1": ("bold deep_sky_blue3", "italic"),  # ok to submit: its background says so
+            "2": ("bold deep_sky_blue3", "italic"),
+            "3": ("bold deep_sky_blue3", "italic"),
+            "4": ("bold deep_sky_blue3", "italic"),
+        },
+    )
     assert seen["tickets"] == {"1": "CMK-1", "2": "CMK-2", "3": "SUP-9", "4": ""}
     assert seen["tips"] == (
         next(c.tip for c in cockpit.GERRIT_COLUMNS if c.key == "state"),
         True,
-        "",
+        next(c.tip for c in cockpit.GERRIT_COLUMNS if c.key == "change"),  # the backgrounds
         "cmk-up: x\n\nJIRA-Ref: CMK-1",
         [(0, 9, "bold")],  # the title
         Scalar.parse("84"),
@@ -325,8 +330,8 @@ def test_a_change_that_cannot_be_submitted_shows_what_is_missing_in_red(
 ) -> None:
     """CR, CV, CO, MC, 💬 and the state from Gerrit's submit requirements and votes; a
     missing Medium-Chain-Verified is as good as submittable, since a submit starts it; a -1
-    and unresolved comments raise the urgency; someone else's change waiting for me is
-    tinted red"""
+    and unresolved comments raise the urgency; the row's background says ok to submit,
+    something failed or someone waits for me"""
 
     def requirements(**status: str) -> list[dict[str, str]]:
         names = {"cr": "Code-Review", "cv": "Verified", "co": "Code-Owners"}
@@ -376,7 +381,7 @@ def test_a_change_that_cannot_be_submitted_shows_what_is_missing_in_red(
             ]
             gerrit.conflicts = {6}
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
-            tinted.update(app.changes_table.tinted)
+            tints.update(app.changes_table.tints)
             return {
                 key: {
                     column: (str(row[column][1]), str(cast("Text", row[column][1]).style))
@@ -394,9 +399,15 @@ def test_a_change_that_cannot_be_submitted_shows_what_is_missing_in_red(
                 for key, row in app.review_rows.items()
             }
 
-    tinted: set[str] = set()
+    tints: dict[str, str] = {}
     rows = asyncio.run(scenario())
-    assert tinted == {"5"}
+    assert tints == {
+        "1": cockpit.READY_BACKGROUND,  # only the medium chain missing: a submit starts it
+        "2": cockpit.FAILED_BACKGROUND,  # the -1
+        "3": cockpit.READY_BACKGROUND,
+        "5": cockpit.WAITING_BACKGROUND,
+        "6": cockpit.FAILED_BACKGROUND,  # the merge conflict
+    }
     assert rows["5"]["urgency"][0] == "90"
 
     def shown(key: str) -> dict[str, str]:
@@ -430,12 +441,6 @@ def test_a_change_that_cannot_be_submitted_shows_what_is_missing_in_red(
     assert not rows["6"]["state"][1].startswith("red")  # MC shows it
     assert all(style == "red" for _, style in (rows["2"][c] for c in ("ci", "owners")))  # no link
     assert rows["2"]["review"][1].startswith("bold red link")  # the -1 has something to see
-    assert [rows[key]["change"][1].startswith("bold green") for key in "1234"] == [
-        True,
-        False,
-        True,
-        False,
-    ]
     assert [rows[key]["state"][1].startswith("red") for key in "1234"] == [
         False,
         False,
@@ -448,9 +453,10 @@ def test_a_change_is_green_only_with_its_parents_ready_too(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A submit takes the parents along: a submittable change on top of one that is not
-    stays uncoloured, its state red; one on a parent out of sight (merged) is green"""
+    stays without a background, its state red; one on a parent out of sight (merged) gets the
+    green-ish one; red-ish is for a change's own failure only, not for a parent's"""
 
-    async def scenario() -> dict[str, tuple[str, ...]]:
+    async def scenario() -> tuple[dict[str, tuple[str, ...]], dict[str, str]]:
         app = _app(tmp_path, monkeypatch)
         gerrit = FakeGerrit()
         async with app.run_test(size=(200, 40)):
@@ -459,21 +465,47 @@ def test_a_change_is_green_only_with_its_parents_ready_too(
                 _change(number=2, revision="a2", parent="a1", submittable=True),
                 _change(number=3, revision="a3", parent="a2"),
                 _change(number=4, revision="a4", parent="a3", submittable=True),
+                _change(number=5, revision="b1", parent="merged", ci="REJECT"),
+                _change(number=6, revision="b2", parent="b1", submittable=True),
             ]
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
             return {
                 key: tuple(str(cast("Text", row[c][1]).style) for c in ("change", "state"))
                 for key, row in app.review_rows.items()
-            }
+            }, dict(app.changes_table.tints)
 
-    styles = asyncio.run(scenario())
-    assert [styles[key][0].startswith("bold green") for key in "1234"] == [
-        True,
-        True,
-        False,
-        False,  # submittable itself, but 3 is not
-    ]
+    styles, tints = asyncio.run(scenario())
+    assert tints == {
+        "1": cockpit.READY_BACKGROUND,
+        "2": cockpit.READY_BACKGROUND,  # 4 is submittable itself, but 3 is not
+        "5": cockpit.FAILED_BACKGROUND,  # 6 on top of it: not ready, but nothing of its own
+    }
     assert styles["4"][1] == "red"
+
+
+def test_a_tint_covers_the_whole_row_and_keeps_the_zebra(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row's background runs through the cell padding between the columns; on odd rows
+    it is a bit lighter, like the zebra stripes"""
+
+    async def scenario() -> tuple[set[object], set[object]]:
+        app = _app(tmp_path, monkeypatch)
+        gerrit = FakeGerrit()
+        async with app.run_test(size=(160, 40)) as pilot:
+            gerrit.changes = [_change(number=n, revision=f"r{n}", ci="REJECT") for n in (1, 2, 3)]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            await pilot.pause()
+            table = app.changes_table
+            return tuple(  # type: ignore[return-value]
+                {s.style.bgcolor for s in table.render_line(table.header_height + row) if s.style}
+                for row in (2, 1)  # row 0 has the cursor
+            )
+
+    even, odd = asyncio.run(scenario())
+    red = Color.parse(cockpit.FAILED_BACKGROUND)
+    assert even == {red}  # one colour from the left to the right end: padding included
+    assert len(odd) == 1 and odd != {red}  # lighter: the zebra stays
 
 
 def test_a_click_on_a_summary_asks_to_export_the_ticket(
@@ -707,8 +739,8 @@ def test_the_last_comment_takes_what_the_summary_leaves(
 def test_marked_rows_blink_then_keep_the_cursors_background(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Both tables mark alike: the focused cursor's background, after half a second of
-    blinking"""
+    """Both tables mark alike: the focused cursor's background across the whole row (the
+    padding between the columns too), after half a second of blinking"""
 
     async def backgrounds() -> list[object]:
         app = _app(tmp_path, monkeypatch)
@@ -723,9 +755,9 @@ def test_marked_rows_blink_then_keep_the_cursors_background(
                 table.mark(["b"])
 
                 def background(table: cockpit.SortableTable = table) -> object:
-                    shown = table.get_row_at(table.get_row_index("b"))[0]
-                    assert isinstance(shown, Text)
-                    return {Style.parse(str(span.style)).bgcolor for span in shown.spans}
+                    """The colours across row b, cell padding included"""
+                    line = table.render_line(table.header_height + table.get_row_index("b"))
+                    return {s.style.bgcolor for s in line if s.style}
 
                 seen.append(background())  # off at first
                 await _settled(pilot, app)
@@ -736,8 +768,9 @@ def test_marked_rows_blink_then_keep_the_cursors_background(
     jira_off, jira_on, jira_cursor, gerrit_off, gerrit_on, gerrit_cursor = asyncio.run(
         backgrounds()
     )
-    assert jira_off == gerrit_off == set()  # no background
-    assert jira_on == gerrit_on == {jira_cursor} == {gerrit_cursor}
+    assert jira_cursor not in cast("set[object]", jira_off)  # the zebra's colour
+    assert gerrit_cursor not in cast("set[object]", gerrit_off)
+    assert jira_on == gerrit_on == {jira_cursor} == {gerrit_cursor}  # one colour: not chopped
 
 
 def test_a_change_selected_by_hand_ends_the_marks_and_blinks_nothing(

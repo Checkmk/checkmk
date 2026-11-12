@@ -28,11 +28,13 @@ Tickets are selected by a checkable filter tree kept in `~/.config/cmk-devboard.
 import argparse
 import asyncio
 import logging
+import re
 import shutil
 import subprocess
 import sys
 from argparse import Namespace as Args
 from collections.abc import (
+    Iterable,
     Mapping,
     MutableMapping,
     Sequence,
@@ -51,6 +53,7 @@ import yaml
 from aiohttp import ClientConnectorError, ClientError, ClientResponseError
 from rich.console import Console, RenderableType
 from rich.markup import escape
+from rich.style import Style
 from rich.text import Text
 from textual import events, on, work
 from textual.app import ComposeResult
@@ -139,7 +142,8 @@ PRIORITY_STYLE: Mapping[str, str] = {
     "Lowest": "grey50",
 }
 # ticket keys coloured by their Jira project (CMK-…, SUP-…)
-PROJECT_STYLE: Mapping[str, str] = {"CMK": "bold deep_sky_blue1", "SUP": "bold orange1"}
+# not bold: many terminals brighten bold colours, and both tables must show the same
+PROJECT_STYLE: Mapping[str, str] = {"CMK": "deep_sky_blue1", "SUP": "orange1"}
 # statuses in which the ticket waits for someone outside: a third of the urgency points
 WAITING_STATUSES = frozenset({"waiting for customer"})
 TYPE_STYLE: Mapping[str, str] = {
@@ -185,10 +189,20 @@ def show_notification(summary: str, message: str, url: str) -> None:
 
 # the changes the Reviews tree watches: yours and those waiting for you, open or touched today
 REVIEW_QUERY = "(owner:self OR attention:self) (status:open OR -age:1d)"
+REVIEW_OPTIONS = ("CURRENT_REVISION", "CURRENT_COMMIT", "SUBMITTABLE")  # commit: ticket keys
+# only the projects we use: UTF-8, SHA-256 or CVE-2024-1 are no tickets
+TICKET_KEY = re.compile(rf"\b(?:{'|'.join(PROJECT_STYLE)})-\d+\b")
+FLASH_TICK, FLASHES = 0.1, 5  # marked rows blink 0.5 s: off, on, off, on, off, then on
 CI_NEWS = {"OK": "CI passed", "REJECT": "CI failed"}  # Verified submit record status
 REVIEW_NEWS = {"OK": "+2", "REJECT": "-2"}  # Code-Review submit record status
 NEWS_QUIET = 30.0  # seconds without news before the collected ones are notified, bundled
-NEWS_WIDTH = 24
+URGENCY_WIDTH = 4  # the same in both tables; sorted, the header reads "ur▼1"
+TICKET_WIDTH = 9  # CMK-12345, "ticket id"
+COMMENT_COLOUR = "#f5f5dc"  # beige
+FLEX_MIN = 20  # the flexible column never gets less
+HIDDEN_REVIEWERS = {"Jenkins"}  # bots everybody has
+RIGHT_BUTTON = 3
+SELECTING_KEYS = frozenset({"up", "down", "pageup", "pagedown", "home", "end", "enter"})
 
 
 class ChangeState(NamedTuple):
@@ -202,6 +216,9 @@ class ChangeState(NamedTuple):
     ci: str  # Verified submit record status
     attention: bool  # you are in its attention set
     wip: bool
+    mine: bool = True  # you own it
+    submittable: bool = False  # Gerrit would submit it now (submit records alone may be OK
+    # while a submit requirement like Medium-Chain-Verified is not)
 
 
 def change_state(change: GerritChange, me: int) -> ChangeState:
@@ -220,7 +237,60 @@ def change_state(change: GerritChange, me: int) -> ChangeState:
         labels.get("Verified", ""),
         str(me) in (change.attention_set or {}),
         bool(change.work_in_progress),
+        change.owner.account_id == me,
+        change.status == "NEW" and bool(change.submittable),
     )
+
+
+def change_urgency(state: ChangeState) -> tuple[int, str]:
+    """How urgently @state wants you, 0..100 like a ticket's `urgency`, and why: someone
+    waits for your review, comments on yours, its CI failed, open, closed
+
+    >>> base = ChangeState("NEW", 1, 2, 0, "NEED", "NEED", False, False)
+    >>> change_urgency(base._replace(mine=False, attention=True))
+    (90, 'waits for your review')
+    >>> change_urgency(base._replace(unresolved=2, ci="REJECT")), change_urgency(base)
+    ((70, '2 unresolved comments'), (20, 'open'))
+    >>> change_urgency(base._replace(ci="REJECT")), change_urgency(base._replace(status="MERGED"))
+    ((50, 'CI failed'), (0, 'merged'))
+    """
+    return next(
+        (score, why)
+        for happened, score, why in (
+            (state.status != "NEW", 0, state.status.lower()),
+            (not state.mine and state.attention, 90, "waits for your review"),
+            (state.mine and state.unresolved > 0, 70, f"{state.unresolved} unresolved comments"),
+            (state.ci == "REJECT", 50, "CI failed"),
+            (True, 20, "open"),
+        )
+        if happened
+    )
+
+
+def ticket_keys(text: str) -> frozenset[str]:
+    r"""The Jira keys a commit message names
+
+    >>> sorted(ticket_keys("CMK-12: fix\n\nJIRA-Ref: SUP-4, see werk 1-2, cmk-3, UTF-8, CVE-2024-1"))
+    ['CMK-12', 'SUP-4']
+    """
+    return frozenset(TICKET_KEY.findall(text))
+
+
+def commit_message(change: GerritChange) -> str:
+    """@change's current commit message (its subject when Gerrit sent none)"""
+    revision = (change.revisions or {}).get(change.current_revision or "")
+    return revision.commit.message if revision and revision.commit else change.subject
+
+
+def titled(message: str) -> Text:
+    """A commit @message with its first line bold"""
+    title, _, body = message.strip().partition("\n")
+    return Text.assemble((title, "bold"), "\n" + body if body else "")
+
+
+def change_tickets(change: GerritChange) -> frozenset[str]:
+    """The Jira keys of @change's current commit message"""
+    return ticket_keys(commit_message(change))
 
 
 def change_news(old: None | ChangeState, new: ChangeState) -> list[str]:
@@ -234,6 +304,8 @@ def change_news(old: None | ChangeState, new: ChangeState) -> list[str]:
     ['needs you', 'CI failed', 'PS2', '3 new comments']
     >>> change_news(base, base._replace(status="MERGED", review="OK", ci="OK"))
     ['merged', 'CI passed', '+2']
+    >>> change_news(base, base._replace(review="OK", submittable=True))
+    ['submittable', '+2']
     """
     if old is None:
         return ["needs you"] if new.attention else []
@@ -243,6 +315,7 @@ def change_news(old: None | ChangeState, new: ChangeState) -> list[str]:
         for happened, text in (
             (new.attention and not old.attention, "needs you"),
             (new.status != old.status, new.status.lower()),
+            (new.submittable and not old.submittable, "submittable"),
             (new.ci != old.ci and new.ci in CI_NEWS, CI_NEWS.get(new.ci, "")),
             (
                 new.review != old.review and new.review in REVIEW_NEWS,
@@ -564,12 +637,24 @@ def filter_errors(node: object, path: str) -> Sequence[str]:
 # A sort chain (multi-column sort): (column key, descending) pairs, the first the primary
 # key, each next one breaking the ties of those before it
 SortChain = list[tuple[str, bool]]
-Cell = tuple[Any, RenderableType, str]  # (what it sorts by, what it shows, its tooltip)
+Cell = tuple[Any, RenderableType, str | Text]  # (what it sorts by, what it shows, its tooltip)
 
 
-def cell(value: Any, shown: RenderableType, tip: str = "") -> Cell:  # noqa: ANN401 - any value
+def cell(value: Any, shown: RenderableType, tip: str | Text = "") -> Cell:  # noqa: ANN401 - any value
     """One table cell: sorted by @value, showing @shown, @tip on hover ("": none)"""
     return value, shown, tip
+
+
+def urgency_cell(score: int, tip: str) -> Cell:
+    """An urgency, red from 66, yellow from 33, green below"""
+    return cell(
+        score,
+        Text(
+            str(score),
+            style="bold red" if score >= 66 else "yellow" if score >= 33 else "green",  # noqa: PLR2004
+        ),
+        tip,
+    )
 
 
 def chained(chain: SortChain, column: str, *, add: bool, descending_first: bool) -> SortChain:
@@ -675,6 +760,12 @@ class Column(NamedTuple):
     descending_first: bool = False  # what a first click sorts by: the biggest (newest) first
     flex: bool = False  # gets the width the others leave, cut to it (the full text on hover)
     width: None | int = None  # fixed, cut to it (the full text on hover)
+    max_width: None | int = None  # as wide as its widest cell up to this, cut to it - unless
+    # the flexible column has room to spare
+    min_width: int = 0
+    takes_rest: bool = False  # flexible, but only gets what all others leave
+    right: bool = False  # the header right-aligned
+    tip: str = ""  # the header's tooltip
 
 
 class SortableTable(DataTable[RenderableType]):
@@ -693,10 +784,14 @@ class SortableTable(DataTable[RenderableType]):
     class CellClicked(Message):
         """A click on a cell (DataTable itself only reports a click on the cursor's cell)"""
 
-        def __init__(self, table: "SortableTable", row: str, column: str) -> None:
-            """@row and @column are the clicked cell's keys"""
+        def __init__(
+            self, table: "SortableTable", row: str, column: str, button: int, *, ctrl: bool
+        ) -> None:
+            """@row and @column are the clicked cell's keys, @button 1 left, 3 right; @ctrl:
+            held, the terminal opens a link under the pointer"""
             super().__init__()
-            self.table, self.row, self.column = table, row, column
+            self.table, self.row, self.column, self.button = table, row, column, button
+            self.ctrl = ctrl
 
         @property
         def control(self) -> "SortableTable":
@@ -709,7 +804,12 @@ class SortableTable(DataTable[RenderableType]):
         self.spec = list(columns)
         self.chain = chain
         self.rows_data: dict[str, Mapping[str, Cell]] = {}
+        self.marked: frozenset[str] = frozenset()  # rows linked to the other table's cursor
         self._ctrl = False
+        self._tip_cell: None | tuple[int, int] = None  # the cell the tooltip is for
+        self._flashes = 0  # flash ticks left; odd: the marks are off
+        self._flash_timer: None | Timer = None
+        self._scroll_wanted: None | float = None  # where the next scroll back goes
 
     def on_mount(self) -> None:
         self._redraw()
@@ -719,50 +819,122 @@ class SortableTable(DataTable[RenderableType]):
         self.rows_data = dict(rows)
         self._redraw()
 
+    def mark(self, keys: Iterable[str]) -> None:
+        """Rows @keys get the cursor's background (the others lose it), blinking for a moment;
+        the first of them is scrolled into view if it is not"""
+        self.marked = frozenset(keys)
+        self._flashes = FLASHES if self.marked else 0
+        if self._flash_timer:
+            self._flash_timer.stop()
+        self._flash_timer = (
+            # no repeat=: a late timer skips ticks and counts them, ending on an "off" one
+            self.set_interval(FLASH_TICK, self._flash) if self._flashes else None
+        )
+        visible = self.scrollable_content_region.height - self.header_height
+        if (
+            rows := sorted(self.get_row_index(key) for key in self.marked if key in self.rows_data)
+        ) and (not self.scroll_y <= rows[0] < self.scroll_y + visible):
+            self._scroll_wanted = rows[0]  # to the top, by the redraw (which would undo it)
+        self._redraw()
+
+    def _scroll_back(self, y: float) -> None:
+        if self._require_update_dimensions:  # the height comes on idle; before, y is clamped
+            self.set_timer(0.01, lambda: self._scroll_back(y))
+            return
+        self.scroll_to(y=y, animate=False, immediate=True)
+        self._scroll_wanted = None
+
+    def _flash(self) -> None:
+        self._flashes = max(0, self._flashes - 1)
+        if not self._flashes and self._flash_timer:
+            self._flash_timer.stop()
+        self._redraw()
+
+    def _mark_style(self) -> Style:
+        """The focused cursor's background, whichever table has the focus - off on every other
+        flash tick"""
+        return (
+            Style()
+            if self._flashes % 2
+            else Style(bgcolor=self.app.get_css_variables()["block-cursor-background"])
+        )
+
     def _header(self, column: Column) -> Text:
+        """@column's label and sort mark; a fixed width cuts the label, never the mark"""
         rank = next((i for i, (key, _) in enumerate(self.chain) if key == column.key), None)
         mark = (
             ""
             if rank is None
-            else f" {'▼' if self.chain[rank][1] else '▲'}{rank + 1 if len(self.chain) > 1 else ''}"
+            else f"{'▼' if self.chain[rank][1] else '▲'}{rank + 1 if len(self.chain) > 1 else ''}"
         )
-        return Text(column.label + mark, style="bold" if mark else "")
+        full = f"{column.label} {mark}" if mark else column.label
+        return Text(
+            column.label[: max(0, column.width - len(mark))] + mark
+            if column.width and len(full) > column.width
+            else full,
+            style="bold" if mark else "",
+            justify="right" if column.right else "default",
+        )
 
-    def _flex_width(self) -> int:
-        """What the other columns leave for the flexible one (each cell is padded by 2)"""
-        fixed = sum(
-            (
-                column.width
-                or max(
-                    [
-                        self._header(column).cell_len,
-                        *(
-                            self._width_of(cells.get(column.key, EMPTY_CELL)[1])
-                            for cells in self.rows_data.values()
-                        ),
-                    ]
-                )
-            )
-            + 2
-            for column in self.spec
-            if not column.flex
+    def _natural(self, column: Column) -> int:
+        """The width @column needs: its widest cell or header, at least its min_width"""
+        return max(
+            [
+                column.min_width,
+                self._header(column).cell_len,
+                *(
+                    self._width_of(cells.get(column.key, EMPTY_CELL)[1])
+                    for cells in self.rows_data.values()
+                ),
+            ]
         )
+
+    def _widths(self) -> dict[str, int]:
+        """Each column's width: fixed ones as given, capped ones up to their max_width, the
+        flexible one the rest (at least FLEX_MIN); what the flexible one does not need goes to
+        the capped ones that were cut, in their order, then to a `takes_rest` one"""
+        natural = {column.key: self._natural(column) for column in self.spec}
+        # never narrower than the header, sort mark included (a fixed one is cut to fit)
+        capped = {
+            c.key: max(
+                self._header(c).cell_len,
+                c.width or min(c.max_width or sys.maxsize, natural[c.key]),
+            )
+            for c in self.spec
+            if not c.flex
+        }
         # the vertical scrollbar comes with more rows than fit (below the header); while the
         # table is being refilled it is not there yet, so it is predicted, not looked up
         scrollbar = (
             self.styles.scrollbar_size_vertical if len(self.rows_data) > self.size.height - 1 else 0
         )
-        return max(12, self.size.width - scrollbar - fixed - 2)  # - its own padding
+        room = self.size.width - scrollbar - 2 * len(self.spec)  # each cell is padded by 2
+        main = [c for c in self.spec if c.flex and not c.takes_rest]
+        rest = [c for c in self.spec if c.flex and c.takes_rest]
+        rest_min = sum(c.min_width for c in rest)
+        flex_need = sum(natural[c.key] for c in main) + rest_min
+        spare = max(0, room - sum(capped.values()) - flex_need)
+        grown = dict(capped)
+        for column in self.spec:
+            if column.max_width and not column.width and not column.flex:
+                more = min(spare, natural[column.key] - capped[column.key])
+                grown[column.key], spare = capped[column.key] + more, spare - more
+        left = room - sum(grown.values())
+        flex = max(
+            FLEX_MIN, min(sum(natural[c.key] for c in main), left - rest_min) if rest else left
+        )
+        widths = {**grown, **{c.key: flex for c in main}}
+        return {**widths, **{c.key: max(c.min_width, left - flex) for c in rest}}
 
     @staticmethod
     def _width_of(shown: RenderableType) -> int:
         return shown.cell_len if isinstance(shown, Text) else len(str(shown))
 
-    def _shown(self, column: Column, shown: RenderableType, width: int) -> RenderableType:
-        if not column.flex and not column.width:
+    def _shown(self, shown: RenderableType, width: int) -> RenderableType:
+        if self._width_of(shown) <= width:
             return shown
         text = shown.copy() if isinstance(shown, Text) else Text(str(shown))
-        text.truncate(column.width or width, overflow="ellipsis")
+        text.truncate(width, overflow="ellipsis")
         return text
 
     def _redraw(self) -> None:
@@ -771,24 +943,46 @@ class SortableTable(DataTable[RenderableType]):
             if self.row_count
             else None
         )
-        width = self._flex_width()
+        widths, mark = self._widths(), self._mark_style()
+        # clear() scrolls to the top: back to where it was, to a row a mark wants on top, or
+        # where an earlier redraw not scrolled back yet wanted to go
+        scrolled = self.scroll_y if self._scroll_wanted is None else self._scroll_wanted
+        self._scroll_wanted = scrolled
         self.clear(columns=True)
+        # every width explicit: DataTable measures auto widths only when idle, and rows
+        # drawn before that stayed cached at their header's width
         for column in self.spec:
-            self.add_column(self._header(column), key=column.key, width=column.width)
+            self.add_column(
+                self._header(column),
+                key=column.key,
+                width=widths[column.key],
+            )
         for key in sorted_keys(self.rows_data, self.chain):
             cells = self.rows_data[key]
             self.add_row(
-                *(self._shown(c, cells.get(c.key, EMPTY_CELL)[1], width) for c in self.spec),
+                *(
+                    marked(
+                        self._shown(cells.get(c.key, EMPTY_CELL)[1], widths[c.key]),
+                        mark,
+                        widths[c.key],
+                    )
+                    if key in self.marked
+                    else self._shown(cells.get(c.key, EMPTY_CELL)[1], widths[c.key])
+                    for c in self.spec
+                ),
                 key=key,
             )
         if current in self.rows_data:
-            self.move_cursor(row=self.get_row_index(current))
+            self.move_cursor(row=self.get_row_index(current), scroll=False)
+        self.call_after_refresh(self._scroll_back, scrolled)
 
     def on_resize(self, _event: events.Resize) -> None:
         self._redraw()  # the flexible column follows the width
 
-    def tip_at(self, row: int, column: int) -> str:
+    def tip_at(self, row: int, column: int) -> str | Text:
         """The tooltip of the cell at @row / @column: its own, else the full text of one cut"""
+        if row == -1 and 0 <= column < len(self.spec):  # the header
+            return self.spec[column].tip
         if not 0 <= row < self.row_count or not 0 <= column < len(self.spec):
             return ""
         spec = self.spec[column]
@@ -796,25 +990,47 @@ class SortableTable(DataTable[RenderableType]):
             str(self.coordinate_to_cell_key(Coordinate(row, 0)).row_key.value)
         ].get(spec.key, EMPTY_CELL)
         full = shown.plain if isinstance(shown, Text) else str(shown)
-        cut = (spec.flex or spec.width) and self._width_of(shown) > (
-            spec.width or self._flex_width()
-        )
+        cut = self._width_of(shown) > self._widths()[spec.key]
         return tip or (full if cut else "")
 
     def on_mouse_move(self, event: events.MouseMove) -> None:
         meta = event.style.meta
         row, column = meta.get("row"), meta.get("column")
-        tip = self.tip_at(row, column) if isinstance(row, int) and isinstance(column, int) else ""
-        self.tooltip = tip or None
+        if not (isinstance(row, int) and isinstance(column, int)):
+            self._tip_cell, self.tooltip = None, None
+        elif self._tip_cell != (row, column):  # setting it again moves it to the pointer
+            self._tip_cell, tip = (row, column), self.tip_at(row, column)
+            # no markup: commit messages have brackets
+            self.tooltip = (tip if isinstance(tip, Text) else Text(tip)) if tip else None
+
+    def unmark(self) -> None:
+        """The marks go: a row selected by hand"""
+        if self.marked:
+            self.mark(())
 
     def on_click(self, event: events.Click) -> None:
         row, column = event.style.meta.get("row"), event.style.meta.get("column")
         if isinstance(row, int) and isinstance(column, int) and 0 <= row < self.row_count:
+            self.unmark()
             key = self.coordinate_to_cell_key(Coordinate(row, 0)).row_key.value
-            self.post_message(self.CellClicked(self, str(key), self.spec[column].key))
+            self.post_message(
+                self.CellClicked(
+                    self, str(key), self.spec[column].key, event.button, ctrl=event.ctrl
+                )
+            )
 
     def on_mouse_down(self, event: events.MouseDown) -> None:
         self._ctrl = event.ctrl  # the header click that follows chains or not
+
+    def on_key(self, event: events.Key) -> None:
+        self._ctrl = False  # Enter selects without a click
+        if event.key in SELECTING_KEYS:
+            self.unmark()
+
+    @property
+    def ctrl_clicked(self) -> bool:
+        """The last selection came from a Ctrl+click (which opens a link)"""
+        return self._ctrl
 
     def on_data_table_header_selected(self, event: DataTable.HeaderSelected) -> None:
         event.stop()
@@ -827,59 +1043,112 @@ class SortableTable(DataTable[RenderableType]):
 
 
 GERRIT_COLUMNS = (
-    Column("news", "news", descending_first=True, width=NEWS_WIDTH),
-    Column("change", "change"),
-    Column("repo", "repo"),
-    Column("attention", "⚑", descending_first=True),
-    Column("state", "state"),
-    Column("review", "CR", descending_first=True),
-    Column("ci", "CI", descending_first=True),
-    Column("unresolved", "💬", descending_first=True),
-    Column("owner", "owner"),
+    Column(
+        "urgency",
+        "urg",
+        descending_first=True,
+        width=URGENCY_WIDTH,
+        tip="Urgency: someone waits for your review 90, comments on yours 70, CI failed 50,"
+        " open 20, closed 0",
+    ),
+    Column("change", "change", width=6),
+    Column(
+        "ticket", "ticket id", width=TICKET_WIDTH, tip="The Jira tickets the commit message names"
+    ),
     Column("subject", "subject", flex=True),
-    Column("reviewers", "reviewers"),
-    Column("updated", "upd", descending_first=True),
+    Column("repo", "repo", width=20, tip="Project and target branch"),
+    Column("attention", "⚑", descending_first=True, width=2, tip="You are in its attention set"),
+    Column("state", "state", width=7, tip="new, WIP, merged or abandoned"),
+    Column(
+        "review", "CR", descending_first=True, width=3, tip="Code-Review: +2 approved, -2 vetoed"
+    ),
+    Column("ci", "CI", descending_first=True, width=3, tip="Verified: ✓ passed, ✗ failed"),
+    Column("unresolved", "💬", descending_first=True, width=2, tip="Unresolved comments"),
+    Column("owner", "owner", width=10, tip="Who owns the change"),
+    Column("reviewers", "reviewers", max_width=25),
+    Column(
+        "updated",
+        "upd",
+        descending_first=True,
+        width=5,
+        right=True,
+        tip="Time since its last update",
+    ),
+    Column(
+        "news",
+        "news",
+        descending_first=True,
+        max_width=20,
+        min_width=11,
+        tip="What happened since you last selected or clicked it",
+    ),
 )
-GERRIT_SORT: SortChain = [("news", True), ("updated", True)]
+GERRIT_SORT: SortChain = [("urgency", True), ("news", True), ("updated", True)]
 JIRA_COLUMNS = (
-    Column("why", "why"),
-    Column("urgency", "urg", descending_first=True),
-    Column("key", "key"),
-    Column("type", "type"),
-    Column("priority", "prio", descending_first=True),
-    Column("summary", "summary (click to export)", flex=True),
-    Column("components", "component"),
-    Column("assignee", "who"),
-    Column("created", "new", descending_first=True),
+    Column(
+        "urgency",
+        "urg",
+        descending_first=True,
+        width=URGENCY_WIDTH,
+        tip="Urgency 0..98: a band by assignee (yours 66, unassigned 33, someone else's 0)"
+        " plus up to 32 for priority, type, age, time untouched and someone else commenting"
+        " last; a third of that while it waits for the customer. A value's tooltip has its"
+        " sum.",
+    ),
+    Column("key", "ticket id", width=TICKET_WIDTH),
+    Column("type", "type", width=8),
+    Column("priority", "prio", descending_first=True, width=8),
+    Column("status", "status", max_width=12),
+    Column(
+        "why",
+        "why",
+        tip="The enabled ticket filters that list it, one letter each (the filter's first),"
+        " · where one does not. A value's tooltip names them.",
+    ),
+    Column(
+        "summary",
+        "summary (right click to export)",
+        flex=True,
+        tip="Export (right click, or 'x' for the ticket under the cursor, after a yes): the"
+        " ticket's text as content.md plus its attachments into ./<ticket id>/ in the current"
+        " directory",
+    ),
+    Column(
+        "components",
+        "component",
+        max_width=16,
+        tip="The ticket's Jira components (field Component/s), not the code-ownership"
+        " components the filters match against",
+    ),
+    Column("assignee", "assignee", max_width=14),
+    Column("created", "created", descending_first=True),
     Column("updated", "upd", descending_first=True),
-    Column("status", "status"),
+    Column("comment", "last comment", flex=True, min_width=20, takes_rest=True),
 )
 JIRA_SORT: SortChain = [("urgency", True)]
 REVIEW_RANK = {"OK": 2, "REJECT": -2}  # Code-Review submit record status -> sort value
 CI_RANK = {"OK": 1, "REJECT": -1}  # Verified submit record status -> sort value
-TYPE_SHORT = {"Bug": "bug", "Task": "task", "Story": "story", "Sub-task": "sub", "Epic": "epic"}
-PRIORITY_SHORT = {
-    "Blocker": "block",
-    "Highest": "high!",
-    "Critical": "crit",
-    "High": "high",
-    "Major": "major",
-    "Medium": "med",
-    "Minor": "minor",
-    "Low": "low",
-    "Trivial": "triv",
-    "Lowest": "low-",
-}
-STATUS_WIDTH = 12
-NAME_WIDTH = 14
 
 
-def clipped(text: str, width: int) -> str:
-    """@text cut to @width characters, the cut marked
-    >>> clipped("a long summary", 6), clipped("short", 6)
-    ('a lon…', 'short')
-    """
-    return text if len(text) <= width else text[: width - 1] + "…"
+def marked(shown: RenderableType, style: Style, width: int) -> Text:
+    """@shown in @style, the background of a row linked to the other table's cursor, padded to
+    @width so it covers the whole cell"""
+    text = shown.copy() if isinstance(shown, Text) else Text(str(shown))
+    text.truncate(width, overflow="ellipsis", pad=True)
+    text.stylize(style)
+    return text
+
+
+def ticket_links(keys: Sequence[str]) -> Text:
+    """@keys, each a link to its Jira ticket, coloured by project like the tickets table's
+    (but not bold)"""
+    return Text(" ").join(
+        Text(
+            key,
+            style=f"{PROJECT_STYLE.get(key.split('-')[0], '')} link {JIRA_URL}/browse/{key}",
+        )
+        for key in keys
+    )
 
 
 def short_name(name: str) -> str:
@@ -916,12 +1185,30 @@ def change_row(  # noqa: PLR0913 - one row needs them all
     updated_days = (now - change.updated.astimezone(UTC)).total_seconds() / 86400
     status = "WIP" if state.wip and state.status == "NEW" else state.status.lower()
     owner, reviewers = names
+    comments, checks = f"link {url}?tab=comments", f"link {url}?tab=checks"
     return {
+        "urgency": urgency_cell(*change_urgency(state)),
         "news": cell(
-            len(news), Text(", ".join(news), style="bold black on yellow" if news else "")
+            len(news),
+            Text(
+                ", ".join(news),
+                style=f"bold black on yellow {comments if 'comment' in str(news) else f'link {url}'}"
+                if news
+                else "",
+            ),
         ),
-        "change": cell(change.number, Text(str(change.number), style=f"deep_sky_blue3 link {url}")),
-        "repo": cell(f"{change.project}/{change.branch}", f"{change.project}/{change.branch}"),
+        "change": cell(
+            change.number,
+            Text(
+                str(change.number),
+                style=f"bold {'green' if state.submittable else 'deep_sky_blue3'} link {url}",
+            ),
+        ),
+        "ticket": cell(" ".join(keys := sorted(change_tickets(change))), ticket_links(keys)),
+        "repo": cell(
+            f"{change.project}/{change.branch}",
+            Text(f"{change.project}/{change.branch}"),
+        ),
         "attention": cell(
             state.attention,
             Text("⚑" if state.attention else "", style="bold yellow"),
@@ -934,27 +1221,38 @@ def change_row(  # noqa: PLR0913 - one row needs them all
             REVIEW_RANK.get(state.review, 0),
             Text(
                 {"OK": "+2", "REJECT": "-2"}.get(state.review, ""),
-                style="green" if state.review == "OK" else "bold red",
+                style=f"{'green' if state.review == 'OK' else 'bold red'} link {url}",
             ),
         ),
         "ci": cell(
             CI_RANK.get(state.ci, 0),
             Text(
                 {"OK": "✓", "REJECT": "✗"}.get(state.ci, ""),
-                style="green" if state.ci == "OK" else "bold red",
+                style=f"{'green' if state.ci == 'OK' else 'bold red'} {checks}",
             ),
         ),
         "unresolved": cell(
             state.unresolved,
-            Text(str(state.unresolved) if state.unresolved else "", style="yellow"),
+            Text(str(state.unresolved) if state.unresolved else "", style=f"yellow {comments}"),
         ),
-        "owner": shortened(owner, short_name(owner)),
-        "subject": cell(change.subject, Text(change.subject, style="bold")),
+        "owner": cell(
+            owner,
+            Text(short_name(owner)),
+            cut_tip(owner, short_name(owner)),
+        ),
+        "subject": cell(
+            change.subject,
+            Text(
+                change.subject,
+                style=f"{'bold italic green' if state.submittable else 'italic'} link {url}",
+            ),
+            titled(commit_message(change)),
+        ),
         "reviewers": shortened(
             reviewers,
-            clipped(", ".join(map(short_name, reviewers.split(", "))) if reviewers else "", 24),
+            ", ".join(map(short_name, reviewers.split(", "))) if reviewers else "",
         ),
-        "updated": cell(change.updated, Text(age(updated_days), style="grey62")),
+        "updated": cell(change.updated, Text(age(updated_days), style="grey62", justify="right")),
     }
 
 
@@ -970,52 +1268,70 @@ def ticket_row(
     assignee = "unassigned" if issue.get("assignee_name") is None else str(issue["assignee"])
     components = ", ".join(cast("Sequence[str]", issue.get("components") or []))
     created, updated = days_since(issue["created"], now), days_since(issue["updated"], now)
-    short_priority = PRIORITY_SHORT.get(priority, clipped(priority, 5))
     return {
         "why": cell(
             reasons[0],
             Text.from_markup(reason_markup(reasons[0])),
             reasons_explained(*reasons),
         ),
-        "urgency": cell(
-            index,
-            Text(
-                str(index),
-                style="bold red" if index >= 66 else "yellow" if index >= 33 else "green",  # noqa: PLR2004
-            ),
-            urgency_explained(issue, me, now),
-        ),
+        "urgency": urgency_cell(index, urgency_explained(issue, me, now)),
         "key": cell(
             (project, int(number) if number.isdigit() else 0),
-            Text(key, style=f"{PROJECT_STYLE.get(project, 'bold')} link {JIRA_URL}/browse/{key}"),
+            Text(key, style=f"{PROJECT_STYLE.get(project, '')} link {JIRA_URL}/browse/{key}"),
         ),
-        "type": shortened(
-            issuetype,
-            TYPE_SHORT.get(issuetype, clipped(issuetype, 5).lower()),
-            TYPE_STYLE.get(issuetype, "white"),
-        ),
+        "type": cell(issuetype, Text(issuetype, style=TYPE_STYLE.get(issuetype, "white"))),
         "priority": cell(
             PRIORITY_WEIGHT.get(priority, 12),
-            Text(short_priority, style=PRIORITY_STYLE.get(priority, "white")),
-            cut_tip(priority, short_priority),
+            Text(priority, style=PRIORITY_STYLE.get(priority, "white")),
         ),
-        "summary": cell(str(issue["summary"]), str(issue["summary"])),
-        "components": shortened(components, clipped(components, 16), "steel_blue1"),
+        "summary": cell(str(issue["summary"]), Text(str(issue["summary"]), style="italic")),
+        "components": cell(components, Text(components, style="steel_blue1")),
         "assignee": shortened(
             assignee,
-            "-"
-            if issue.get("assignee_name") is None
-            else clipped(short_name(assignee), NAME_WIDTH),
+            "-" if issue.get("assignee_name") is None else short_name(assignee),
             "bold"
             if issue.get("assignee_name") == me
             else "dim"
             if issue.get("assignee_name") is None
             else "cyan",
         ),
-        "created": cell(-created, Text(age(created), style="grey62"), str(issue["created"])[:16]),
-        "updated": cell(-updated, Text(age(updated), style="grey62"), str(issue["updated"])[:16]),
-        "status": shortened(status, clipped(status, STATUS_WIDTH), "magenta"),
+        "created": cell(
+            -created,
+            Text(age(created), style="grey62", justify="right"),
+            str(issue["created"])[:16],
+        ),
+        "updated": cell(
+            -updated,
+            Text(age(updated), style="grey62", justify="right"),
+            str(issue["updated"])[:16],
+        ),
+        "status": cell(status, Text(status, style="magenta")),
+        "comment": comment_cell(key, cast("None | Mapping[str, str]", issue.get("last_comment"))),
     }
+
+
+def comment_cell(key: str, comment: None | Mapping[str, str]) -> Cell:
+    r"""`Name: text` in one line, a link to that comment of ticket @key, sorted by its time;
+    the full text on hover
+
+    >>> sort, shown, tip = comment_cell("CMK-1", {"author": "Frans Fürst", "body": "a\r\nb",
+    ...                                           "created": "2026-11-12", "id": "7"})
+    >>> sort, str(shown), str(tip), shown.style
+    ('2026-11-12', 'Frans F.: a b', 'Frans Fürst\na\nb', '#f5f5dc link https://jira.lan.tribe29.com/browse/CMK-1?focusedCommentId=7#comment-7')
+    """
+    if comment is None:
+        return cell("", "")
+    body = comment["body"].replace("\r\n", "\n").strip()
+    return cell(
+        comment["created"],
+        Text.assemble(
+            f"{short_name(comment['author'])}: ",
+            (" ".join(body.split()), "italic"),
+            style=f"{COMMENT_COLOUR} link {JIRA_URL}/browse/{key}?focusedCommentId={comment['id']}"
+            f"#comment-{comment['id']}",
+        ),
+        Text.assemble((comment["author"], "bold"), "\n", body),
+    )
 
 
 def load_filter(path: Path) -> FilterNode:
@@ -1317,6 +1633,14 @@ class DevBoard(TuiBaseApp):
           height: auto;
           max-height: 12;
       }
+      /* 80 wide plus frame and padding; at most half the screen high, so it fits above or
+         below the pointer: a tooltip under the pointer is taken away at once */
+      Tooltip {
+          max-width: 84;
+          max-height: 45vh;
+          border: round $accent;
+          padding: 0 1;
+      }
       #app_log {
           height: 8;
       }
@@ -1378,6 +1702,8 @@ class DevBoard(TuiBaseApp):
         self.news_timer: None | Timer = None
         self.gerrit_url = ""
         self.review_rows: dict[str, dict[str, Cell]] = {}  # the changes table's rows
+        self.change_tickets: dict[str, frozenset[str]] = {}  # change -> the Jira keys it names
+        self.ticket_under_cursor = ""  # whose changes are marked
         self.reviews_seen = False  # the first look sets the baseline: no news yet
         # chime.notify_exceptions()
         # chime.theme(cli_args.chime_theme)
@@ -1420,7 +1746,7 @@ class DevBoard(TuiBaseApp):
         return (
             "[bold spring_green1]Jira tickets[/]"
             + {None: "", NO_FILTER: " (no filter enabled)"}.get(count, f" ({count})")
-            + " [white]'t' updates, 'x' or a click on a summary exports the ticket[/]"
+            + " [white]'t' updates, 'x' or a right click on a summary exports the ticket[/]"
         )
 
     def add_filter_nodes(self, parent: TreeNode[str], node: FilterNode, path: str) -> None:
@@ -1452,13 +1778,53 @@ class DevBoard(TuiBaseApp):
 
     @on(DataTable.RowSelected, "#changes")
     def change_selected(self, event: DataTable.RowSelected) -> None:
-        """Enter on a change: it has been seen"""
-        self.change_seen(str(event.row_key.value))
+        """Enter on a change: it has been seen (not with Ctrl: that opens a link), its ticket
+        comes into view"""
+        if not self.changes_table.ctrl_clicked:
+            self.change_seen(str(event.row_key.value))
+        self.show_tickets_of(str(event.row_key.value))
 
     @on(SortableTable.CellClicked, "#changes")
     def change_clicked(self, event: SortableTable.CellClicked) -> None:
-        """A click on a change: it has been seen"""
-        self.change_seen(event.row)
+        """A click on a change: it has been seen (not with Ctrl: that opens a link), its ticket
+        comes into view"""
+        if not event.ctrl:
+            self.change_seen(event.row)
+        self.show_tickets_of(event.row)
+
+    def show_tickets_of(self, change: str) -> None:
+        """Marks the tickets @change names and moves the ticket cursor onto the first shown;
+        the changes stay unmarked: one was selected by hand"""
+        keys = self.change_tickets.get(change, frozenset())
+        self.changes_table.unmark()
+        self.tickets_table.mark(keys)
+        if shown := sorted(keys & self.tickets_table.rows_data.keys()):
+            self.ticket_under_cursor = shown[0]  # the cursor landing there marks nothing
+            self.tickets_table.move_cursor(row=self.tickets_table.get_row_index(shown[0]))
+        elif keys:
+            self.notify(f"{', '.join(sorted(keys))}: not among the tickets shown")
+
+    @on(DataTable.RowHighlighted, "#tickets")
+    def ticket_highlighted(self, _event: DataTable.RowHighlighted) -> None:
+        """The cursor on a ticket marks the changes naming it - where it ends: a redraw (an
+        update, a blink) reports the cursor again, passing the first row on its way"""
+        self.call_after_refresh(self.cursor_ticket_marks)
+
+    def cursor_ticket_marks(self) -> None:
+        """The changes of the ticket under the cursor get marked, if it is another one"""
+        table = self.tickets_table
+        if table.row_count:
+            self.mark_changes_of(
+                str(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value)
+            )
+
+    def mark_changes_of(self, ticket: str) -> None:
+        """The changes naming @ticket get marked, unless they are already"""
+        if ticket != self.ticket_under_cursor:
+            self.ticket_under_cursor = ticket
+            self.changes_table.mark(
+                change for change, keys in self.change_tickets.items() if ticket in keys
+            )
 
     def change_seen(self, key: str) -> None:
         """Change @key has been seen: its news go"""
@@ -1470,8 +1836,8 @@ class DevBoard(TuiBaseApp):
 
     @on(SortableTable.CellClicked, "#tickets")
     def ticket_clicked(self, event: SortableTable.CellClicked) -> None:
-        """A click on a ticket's summary exports it"""
-        if event.column == "summary":
+        """A right click on a ticket's summary exports it"""
+        if event.column == "summary" and event.button == RIGHT_BUTTON:
             self.action_export_ticket(event.row)
 
     @on(SortableTable.SortChanged)
@@ -1537,14 +1903,18 @@ class DevBoard(TuiBaseApp):
     def compose(self) -> ComposeResult:
         """Set up the UI"""
         yield Header()
-        yield self.changes_table
         yield Collapsible(
             self.filter_tree_widget,
             title="Jira ticket filters (Enter or click toggles one)",
             collapsed=True,
             id="filter-box",
         )
+        height = load_section(self.cli_args.filter_file, "tickets").get("height")
+        if isinstance(height, int) and height >= Splitter.MIN:
+            self.tickets_table.styles.height = height  # the changes take the rest
         yield self.tickets_table
+        yield Splitter(self.tickets_table, before=True, widget_id="tables-split")
+        yield self.changes_table
         collapsed = self.log_state.get("collapsed") is True
         if isinstance(height := self.log_state.get("height"), int) and height >= Splitter.MIN:
             self._richlog.styles.height = height
@@ -1577,6 +1947,12 @@ class DevBoard(TuiBaseApp):
                 **({"height": int(height.value)} if height and height.is_cells else {}),
             },
         )
+
+    @on(Splitter.Dragged, "#tables-split")
+    def persist_tickets_height(self) -> None:
+        """The tickets table's dragged height into the config file's `tickets:` section"""
+        if (height := self.tickets_table.styles.height) and height.is_cells:
+            save_section(self.cli_args.filter_file, "tickets", {"height": int(height.value)})
 
     async def prompt_credentials(
         self,
@@ -1669,7 +2045,8 @@ class DevBoard(TuiBaseApp):
         self.gerrit_url = gerrit_session.url
         rows: dict[str, dict[str, Cell]] = {}
         now = datetime.now(UTC)
-        async for change in gerrit_session.fetch_changes(REVIEW_QUERY):
+        tickets: dict[str, frozenset[str]] = {}
+        async for change in gerrit_session.fetch_changes(REVIEW_QUERY, REVIEW_OPTIONS):
             log().debug("%s", change)
             try:
                 # TODO(frans): we might get this
@@ -1689,11 +2066,15 @@ class DevBoard(TuiBaseApp):
                 if not first_look and change_news(before, state):
                     self.spool_news(key, before, state, change.subject, url)
                 self.review_states[key] = state
+                tickets[key] = change_tickets(change)
                 rows[key] = change_row(
                     change,
                     state,
                     change_news(self.review_baseline[key], state),
-                    (owner.name, ", ".join(r.name for r in reviewers)),
+                    (
+                        owner.name,
+                        ", ".join(r.name for r in reviewers if r.name not in HIDDEN_REVIEWERS),
+                    ),
                     url,
                     now,
                 )
@@ -1702,6 +2083,7 @@ class DevBoard(TuiBaseApp):
         self.reviews_seen = True  # only after a complete look: a failed one sets no baseline
 
         self.review_rows = rows
+        self.change_tickets = tickets
         self.changes_table.border_title = self.changes_title(len(rows))
         self.changes_table.set_rows(rows)
 

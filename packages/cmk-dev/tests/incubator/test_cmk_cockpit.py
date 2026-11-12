@@ -11,10 +11,16 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
+from rich.color import Color
+from rich.style import Style
+from rich.text import Text
 from textual.coordinate import Coordinate
-from textual.widgets import Collapsible, RichLog
+from textual.css.scalar import Scalar
+from textual.pilot import Pilot
+from textual.widgets import Collapsible, RichLog, Tooltip
 from textual.widgets.data_table import ColumnKey
 
 from cwz import cmk_devboard as devboard
@@ -29,7 +35,7 @@ def _change(**changes: object) -> SimpleNamespace:
         labels=[
             SimpleNamespace(label="Code-Review", status=changes.pop("review", "NEED")),
             SimpleNamespace(label="Verified", status=changes.pop("ci", "NEED")),
-        ]
+        ],
     )
     return SimpleNamespace(
         **{
@@ -38,7 +44,7 @@ def _change(**changes: object) -> SimpleNamespace:
             "project": "cmk-werk-zeug",
             "branch": "main",
             "subject": "cmk-up: a [bracket] in the subject",
-            "owner": SimpleNamespace(),
+            "owner": SimpleNamespace(account_id=ME),
             "status": "NEW",
             "current_revision_number": 1,
             "total_comment_count": 0,
@@ -46,7 +52,12 @@ def _change(**changes: object) -> SimpleNamespace:
             "attention_set": {},
             "work_in_progress": False,
             "submit_records": [record],
+            "current_revision": "abc",
+            "revisions": {
+                "abc": SimpleNamespace(commit=SimpleNamespace(message=changes.pop("message", "")))
+            },
             "updated": datetime.now(UTC),
+            "submittable": False,
             **changes,
         }
     )
@@ -62,8 +73,10 @@ class FakeGerrit:
     async def current_account(self) -> SimpleNamespace:
         return SimpleNamespace(account_id=ME)
 
-    async def fetch_changes(self, query: str) -> AsyncIterator[SimpleNamespace]:
-        assert query == devboard.REVIEW_QUERY
+    async def fetch_changes(
+        self, query: str, options: tuple[str, ...] = ()
+    ) -> AsyncIterator[SimpleNamespace]:
+        assert (query, options) == (devboard.REVIEW_QUERY, devboard.REVIEW_OPTIONS)
         for change in self.changes:
             yield change
 
@@ -71,7 +84,28 @@ class FakeGerrit:
         return SimpleNamespace(name="Owner")
 
     async def change_reviewers(self, _change: object) -> list[SimpleNamespace]:
-        return [SimpleNamespace(name="Reviewer")]
+        return [SimpleNamespace(name="Reviewer"), SimpleNamespace(name="Jenkins")]
+
+
+async def _settled(pilot: Pilot[None], app: devboard.DevBoard, *, blinks: bool = True) -> None:
+    """Waits (2 s at most) until the changes are marked for the ticket under the cursor and,
+    with @blinks, no table blinks or scrolls back any more: load stretches all of it"""
+    tables = (app.tickets_table, app.changes_table)
+
+    def calm() -> bool:
+        cursor = app.tickets_table.cursor_coordinate
+        return (
+            not app.tickets_table.row_count
+            or app.tickets_table.coordinate_to_cell_key(cursor).row_key.value
+            == app.ticket_under_cursor
+        ) and (
+            not blinks or all(not t._flashes and t._scroll_wanted is None for t in tables)  # noqa: SLF001
+        )
+
+    for _ in range(40):
+        await pilot.pause(0.05)
+        if calm():
+            return
 
 
 def _app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> devboard.DevBoard:
@@ -135,7 +169,7 @@ def test_news_are_notified_marked_and_dismissed(
 
     first, after, dismissed = asyncio.run(scenario())
     assert (first["news"], first["ci"]) == ("", "")
-    assert after["news"] == "needs you, CI failed, 2…"  # cut to the column
+    assert after["news"] == "needs you, CI failed, 2 new comments"  # the subject has room
     assert (after["ci"], after["attention"], after["subject"]) == (
         "✗",
         "⚑",
@@ -151,14 +185,139 @@ def test_news_are_notified_marked_and_dismissed(
     ]
 
 
+def test_jira_on_top_submittable_green_and_tickets_linked_to_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tickets above changes; a submittable change is green; the ticket cursor marks the
+    changes naming it, a change brings its ticket under the cursor or says it is not shown"""
+    notes: list[str] = []
+
+    async def scenario() -> dict[str, object]:
+        app = _app(tmp_path, monkeypatch)
+        monkeypatch.setattr(app, "notify", lambda text, **_kw: notes.append(text))
+        gerrit = FakeGerrit()
+        async with app.run_test(size=(200, 40), tooltips=True) as pilot:
+            gerrit.changes = [
+                _change(number=1, submittable=True, message="cmk-up: x\n\nJIRA-Ref: CMK-1"),
+                _change(number=2, message="CMK-2: y"),
+                _change(number=3, status="MERGED", submittable=True, message="SUP-9 z"),
+                _change(number=4),
+            ]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            # set at once, not when idle: rows drawn before kept their header's width
+            width = {
+                key: app.changes_table.columns[ColumnKey(key)].width
+                for key in ("repo", "reviewers", "news", "subject", "updated", "urgency")
+            }
+            reviewers = str(app.review_rows["1"]["reviewers"][1])
+            app.tickets_table.set_rows(
+                {key: {"key": devboard.cell(key, key)} for key in ("CMK-1", "CMK-2")}
+            )
+            await pilot.pause()
+            seen: dict[str, object] = {
+                "widths": width,
+                "reviewers": reviewers,
+                "urgency": {key: row["urgency"][0] for key, row in app.review_rows.items()},
+                "updated aligned": cast("Text", app.review_rows["1"]["updated"][1]).justify,
+                "order": [table.id for table in app.query(devboard.SortableTable)],
+                "styles": {
+                    key: (
+                        str(row["change"][1].style).split(" link")[0],
+                        str(row["subject"][1].style).split(" link")[0],
+                    )
+                    for key, row in app.review_rows.items()
+                    if isinstance(row["change"][1], Text) and isinstance(row["subject"][1], Text)
+                },
+            }
+            seen["tickets"] = {key: str(row["ticket"][1]) for key, row in app.review_rows.items()}
+            ticket = app.review_rows["1"]["ticket"][1]
+            assert isinstance(ticket, Text)
+            seen["link"] = {
+                (style.link, style.bold, style.color and style.color.name)
+                for style in (Style.parse(str(span.style)) for span in ticket.spans)
+            }
+            table = app.changes_table
+            index = [column.key for column in table.spec].index
+            state_x = sum(
+                table.columns[key].get_render_width(table)
+                for key in list(table.columns)[: index("state")]
+            )
+            await pilot.hover(table, offset=(state_x + 2, 1))  # the header row, below the border
+            await pilot.pause()
+            header_tip = table.tooltip
+            await pilot.hover(table, offset=(state_x + 3, 1))  # the same cell
+            subject = table.tip_at(table.get_row_index("1"), index("subject"))
+            assert isinstance(subject, Text)
+            seen["tips"] = (
+                str(table.tooltip),
+                table.tooltip is header_tip,  # not set again: that moved it to the pointer
+                table.tip_at(-1, index("change")),
+                str(subject),
+                [(span.start, span.end, str(span.style)) for span in subject.spans],
+                app.screen.query_one(Tooltip).styles.max_width,
+            )
+            app.tickets_table.move_cursor(row=app.tickets_table.get_row_index("CMK-2"))
+            await pilot.pause()
+            seen["cmk-2 marks"] = app.changes_table.marked
+            app.show_tickets_of("1")
+            await pilot.pause()
+            row = app.tickets_table.coordinate_to_cell_key(app.tickets_table.cursor_coordinate)
+            seen["change 1"] = (
+                row.row_key.value,
+                app.tickets_table.marked,
+                app.changes_table.marked,
+            )
+            app.show_tickets_of("3")
+            app.show_tickets_of("4")
+        return seen
+
+    seen = asyncio.run(scenario())
+    assert seen["order"] == ["tickets", "changes"]
+    # fixed (a sort mark cuts the label: "upd▼3"); news at least 11; the subject the rest
+    assert seen["widths"] == {
+        "repo": 20,
+        "reviewers": len("reviewers"),
+        "news": 11,
+        "subject": 79,
+        "updated": 5,
+        "urgency": devboard.URGENCY_WIDTH,
+    }
+    assert seen["reviewers"] == "Reviewer"  # no Jenkins
+    assert seen["urgency"] == {"1": 20, "2": 20, "3": 0, "4": 20}
+    assert seen["updated aligned"] == "right"
+
+    assert seen["styles"] == {
+        "1": ("bold green", "bold italic green"),
+        "2": ("bold deep_sky_blue3", "italic"),
+        "3": ("bold deep_sky_blue3", "italic"),
+        "4": ("bold deep_sky_blue3", "italic"),
+    }
+    assert seen["tickets"] == {"1": "CMK-1", "2": "CMK-2", "3": "SUP-9", "4": ""}
+    assert seen["tips"] == (
+        "new, WIP, merged or abandoned",
+        True,
+        "",
+        "cmk-up: x\n\nJIRA-Ref: CMK-1",
+        [(0, 9, "bold")],  # the title
+        Scalar.parse("84"),
+    )
+    assert seen["cmk-2 marks"] == {"2"}
+    assert seen["link"] == {  # the Jira table's colour, not bold: bold looks brighter
+        ("https://jira.lan.tribe29.com/browse/CMK-1", None, "deep_sky_blue1")
+    }
+    assert seen["change 1"] == ("CMK-1", {"CMK-1"}, set())  # selected by hand: no marks
+    assert notes == ["SUP-9: not among the tickets shown"]
+
+
 def test_a_click_on_a_summary_asks_to_export_the_ticket(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The summary column is the export button: a click asks, a 'no' exports nothing"""
+    """The summary column is the export button: a left click does nothing, a right click
+    asks, a 'no' exports nothing"""
     exported: list[str] = []
     monkeypatch.setattr(devboard.DevBoard, "export_ticket", lambda _self, key: exported.append(key))
 
-    async def scenario() -> tuple[str, str]:
+    async def scenario() -> tuple[str, str, str]:
         app = _app(tmp_path, monkeypatch)
         async with app.run_test(size=(160, 40)) as pilot:
             table = app.tickets_table
@@ -177,13 +336,16 @@ def test_a_click_on_a_summary_asks_to_export_the_ticket(
             )
             await pilot.click(table, offset=(summary_x + 2, 2))
             await pilot.pause()
+            left = type(app.screen).__name__
+            await pilot.click(table, offset=(summary_x + 2, 2), button=3)
+            await pilot.pause()
             asked = type(app.screen).__name__
             await pilot.press("n")
             await pilot.pause()
             header = str(table.columns[ColumnKey("summary")].label)
-        return asked, header
+        return left, asked, header
 
-    assert asyncio.run(scenario()) == ("ConfirmDialog", "summary (click to export)")
+    assert asyncio.run(scenario()) == ("Screen", "ConfirmDialog", "summary (right click to export)")
     assert exported == []
 
 
@@ -237,7 +399,7 @@ def test_a_click_sorts_a_ctrl_click_chains_and_the_chain_persists(
 
     order, headers, config = asyncio.run(scenario())
     assert order == ["CMK-2", "CMK-4", "CMK-3", "CMK-1"]
-    assert headers == ["status ▲1", "urg ▼2"]
+    assert headers == ["status ▲1", "ur▼2"]  # a fixed width cuts the label, never the mark
     assert "- status:asc\n" in config
     assert "- urgency:desc\n" in config
     assert _app(tmp_path, monkeypatch).tickets_table.chain == [("status", False), ("urgency", True)]
@@ -281,6 +443,246 @@ def test_the_log_panel_keeps_its_height_and_fold(
     assert height == dragged
 
 
+def test_capped_columns_get_what_the_subject_does_not_need(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reviewers and news stop at their max only while the subject would be cut"""
+    names = [SimpleNamespace(name=f"Reviewer Number{n}") for n in range(4)]
+    monkeypatch.setattr(FakeGerrit, "change_reviewers", lambda *_a: asyncio.sleep(0, names))
+
+    async def widths(width: int) -> dict[str, int]:
+        app = _app(tmp_path, monkeypatch)
+        gerrit = FakeGerrit()
+        gerrit.changes = [_change(subject="short", attention_set={str(ME): {}}, ci="REJECT")]
+        async with app.run_test(size=(width, 40)) as pilot:
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            await pilot.pause()
+            table = app.changes_table
+            return {
+                key: table.columns[ColumnKey(key)].width for key in ("reviewers", "news", "subject")
+            }
+
+    wide, narrow = asyncio.run(widths(220)), asyncio.run(widths(130))
+    reviewers = len(", ".join(["Reviewer N."] * 4))
+    cap = next(c.max_width or 0 for c in devboard.GERRIT_COLUMNS if c.key == "reviewers")
+    assert wide["reviewers"] == reviewers > cap == narrow["reviewers"]
+    assert narrow["subject"] == devboard.FLEX_MIN
+
+
+def test_marking_rows_out_of_view_scrolls_to_the_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first marked row comes into view; one in view moves nothing; an update (a
+    redraw, which clears the table) keeps the position"""
+
+    async def scroll() -> list[bool | float]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            table = app.changes_table
+            table.set_rows({f"{n:02}": {"change": devboard.cell(n, str(n))} for n in range(60)})
+            await pilot.pause()
+            seen: list[bool | float] = []
+            for marked in (["01"], ["50", "55"], ["52"]):
+                table.mark(marked)
+                await _settled(pilot, app)  # the blink redraws too, each scrolls back
+                seen.append(table.scroll_y)
+            visible = table.scrollable_content_region.height - table.header_height
+            seen.append(table.scroll_y <= table.get_row_index("50") < table.scroll_y + visible)
+            table.set_rows(dict(table.rows_data))
+            await pilot.pause()
+            seen.append(table.scroll_y)
+        return seen
+
+    in_view, jumped, still, fifty_shown, updated = asyncio.run(scroll())
+    assert in_view == 0
+    assert jumped > 0
+    assert fifty_shown
+    assert still == jumped == updated
+
+
+def test_the_last_comment_takes_what_the_summary_leaves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The summary gets what it needs first, the comment the rest, at least 20"""
+    summary = "A summary of forty characters, exactly."
+
+    async def widths(width: int) -> tuple[int, int]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(width, 40)) as pilot:
+            app.tickets_table.set_rows(
+                {
+                    "CMK-1": {
+                        "summary": devboard.cell(summary, summary),
+                        "comment": devboard.comment_cell(
+                            "CMK-1",
+                            {
+                                "author": "Some One",
+                                "body": "x " * 200,
+                                "created": "2026",
+                                "id": "1",
+                            },
+                        ),
+                    }
+                }
+            )
+            await pilot.pause()
+            columns = app.tickets_table.columns
+            return columns[ColumnKey("summary")].width, columns[ColumnKey("comment")].width
+
+    (summary_wide, comment_wide), narrow = asyncio.run(widths(250)), asyncio.run(widths(120))
+    assert summary_wide == len(summary)
+    assert comment_wide > summary_wide
+    assert devboard.FLEX_MIN <= narrow[0] < len(summary)
+    assert narrow[1] == 20  # noqa: PLR2004 - its min_width
+
+
+def test_marked_rows_blink_then_keep_the_cursors_background(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both tables mark alike: the focused cursor's background, after half a second of
+    blinking"""
+
+    async def backgrounds() -> list[object]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(160, 40)) as pilot:
+            seen: list[object] = []
+            tables = (app.tickets_table, app.changes_table)
+            for table in tables:
+                table.set_rows({row: {table.spec[0].key: devboard.cell(1, "1")} for row in "ab"})
+            # the tickets' cursor lands on a row and marks its changes (none): before ours
+            await _settled(pilot, app)
+            for table in tables:
+                table.mark(["b"])
+
+                def background(table: devboard.SortableTable = table) -> object:
+                    shown = table.get_row_at(table.get_row_index("b"))[0]
+                    assert isinstance(shown, Text)
+                    return {Style.parse(str(span.style)).bgcolor for span in shown.spans}
+
+                seen.append(background())  # off at first
+                await _settled(pilot, app)
+                seen.append(background())
+                seen.append(Color.parse(app.get_css_variables()["block-cursor-background"]))
+        return seen
+
+    jira_off, jira_on, jira_cursor, gerrit_off, gerrit_on, gerrit_cursor = asyncio.run(
+        backgrounds()
+    )
+    assert jira_off == gerrit_off == set()  # no background
+    assert jira_on == gerrit_on == {jira_cursor} == {gerrit_cursor}
+
+
+def test_a_change_selected_by_hand_ends_the_marks_and_blinks_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A click on a change moves the ticket cursor to its ticket, the changes' marks go and
+    none come; a change without a ticket and a redraw of the tickets mark nothing; moving the
+    ticket cursor marks and blinks its changes; a cursor key in the changes ends that"""
+
+    async def scenario() -> list[tuple[bool, frozenset[str]]]:
+        app = _app(tmp_path, monkeypatch)
+        gerrit = FakeGerrit()
+        async with app.run_test(size=(200, 40)) as pilot:
+            gerrit.changes = [
+                _change(number=1, message="CMK-1: x"),
+                _change(number=2, message="CMK-2: y"),
+                _change(number=3, message="no ticket"),
+            ]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            tickets = {key: {"key": devboard.cell(key, key)} for key in ("CMK-1", "CMK-2")}
+            app.tickets_table.set_rows(tickets)
+            await _settled(pilot, app)  # the first cursor's blink is through
+            seen: list[tuple[bool, frozenset[str]]] = []
+
+            async def after(event: None | devboard.SortableTable.CellClicked) -> None:
+                if event:
+                    app.changes_table.post_message(event)
+                await _settled(pilot, app, blinks=False)
+                blinking = bool(app.changes_table._flashes)  # noqa: SLF001
+                seen.append((blinking, app.changes_table.marked))
+
+            table = app.changes_table
+            await after(table.CellClicked(table, "2", "subject", 1, ctrl=False))
+            await after(table.CellClicked(table, "3", "subject", 1, ctrl=False))
+            app.tickets_table.set_rows(dict(tickets))
+            await after(None)
+            app.tickets_table.move_cursor(row=0)
+            await after(None)
+            table.focus()
+            await pilot.press("down")
+            await after(None)
+        return seen
+
+    assert asyncio.run(scenario()) == [
+        (False, frozenset()),
+        (False, frozenset()),
+        (False, frozenset()),
+        (True, frozenset({"1"})),
+        (False, frozenset()),
+    ]
+
+
+def test_cells_link_into_gerrit_and_a_ctrl_click_keeps_the_news(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """News on comments, 💬 and CI open their tab; Ctrl+click opens the link, so the news stay"""
+
+    async def scenario() -> tuple[dict[str, str | None], list[object]]:
+        app = _app(tmp_path, monkeypatch)
+        gerrit = FakeGerrit()
+        async with app.run_test(size=(200, 40)) as pilot:
+            gerrit.changes = [_change()]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            gerrit.changes = [_change(total_comment_count=2, unresolved_comment_count=1)]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            row = app.review_rows["161212"]
+            links = {
+                key: Style.parse(str(cast("Text", row[key][1]).style)).link
+                for key in ("news", "unresolved", "ci", "repo", "owner")
+            }
+            table, news = app.changes_table, []
+            for ctrl in (True, False):
+                table.post_message(table.CellClicked(table, "161212", "subject", 1, ctrl=ctrl))
+                await pilot.pause()
+                news.append(app.review_rows["161212"]["news"][0])
+        return links, news
+
+    links, news = asyncio.run(scenario())
+    change = "https://review.example.com/c/cmk-werk-zeug/+/161212"
+    assert links == {
+        "news": f"{change}?tab=comments",
+        "unresolved": f"{change}?tab=comments",
+        "ci": f"{change}?tab=checks",
+        "repo": None,  # nothing there worth a click
+        "owner": None,
+    }
+    assert news == [1, 0]  # Ctrl+click: still there; a plain click: dismissed
+
+
+def test_the_splitter_between_tickets_and_changes_sizes_them_and_persists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dragging the bar up shrinks the tickets, the changes take the rest; a restart keeps it"""
+
+    async def heights(*, drag: bool) -> tuple[int, int]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            split = app.query_one("#tables-split")
+            if drag:
+                await pilot.mouse_down(split)
+                await pilot.hover(split, offset=(0, -4))
+                await pilot.mouse_up(split, offset=(0, -4))
+                await pilot.pause()
+            return app.tickets_table.size.height, app.changes_table.size.height
+
+    before = asyncio.run(heights(drag=True))
+    after = asyncio.run(heights(drag=False))
+    assert before == after
+    assert before[0] < before[1]
+
+
 def test_news_say_what_is_new_since_the_last_click_and_are_notified_bundled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -293,7 +695,7 @@ def test_news_say_what_is_new_since_the_last_click_and_are_notified_bundled(
     async def scenario() -> str:
         app = _app(tmp_path, monkeypatch)
         gerrit = FakeGerrit()
-        async with app.run_test(size=(200, 40)) as pilot:
+        async with app.run_test(size=(130, 40)) as pilot:
             looks = [
                 [_change(), _change(number=2)],
                 [_change(ci="REJECT", total_comment_count=1), _change(number=2)],
@@ -308,10 +710,12 @@ def test_news_say_what_is_new_since_the_last_click_and_are_notified_bundled(
                 await pilot.pause(0.1)  # shorter than the quiet time: no notification yet
             assert notified == []
             await pilot.pause(0.5)
-            return app.changes_table.tip_at(app.changes_table.get_row_index("161212"), 0)
+            table = app.changes_table
+            news = [column.key for column in table.spec].index("news")
+            return str(table.tip_at(table.get_row_index("161212"), news))
 
     tip = asyncio.run(scenario())
-    assert tip == "CI passed, PS3, 3 new comments"  # longer than the column: on hover
+    assert tip == "CI passed, PS3, 3 new comments"  # cut on a narrow screen: on hover
     assert notified == [
         (
             "Gerrit: news on 2 changes",

@@ -20,7 +20,7 @@ from rich.text import Text
 from textual.coordinate import Coordinate
 from textual.css.scalar import Scalar
 from textual.pilot import Pilot
-from textual.widgets import Collapsible, RichLog, Tooltip
+from textual.widgets import Collapsible, Header, RichLog, Tooltip
 from textual.widgets.data_table import ColumnKey
 
 from cwz import cmk_devboard as devboard
@@ -658,6 +658,21 @@ def test_cells_link_into_gerrit_and_a_ctrl_click_keeps_the_news(
         "owner": None,
     }
     assert news == [1, 0]  # Ctrl+click: still there; a plain click: dismissed
+
+
+def test_a_click_on_the_title_does_not_expand_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Textual's Header grows to three lines on a click; HEADER_CSS keeps it at one"""
+
+    async def height() -> int:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.click(Header, offset=(20, 0))  # not on the icon: the palette
+            await pilot.pause()
+            return app.query_one(Header).size.height
+
+    assert asyncio.run(height()) == 1
 
 
 def test_the_splitter_between_tickets_and_changes_sizes_them_and_persists(

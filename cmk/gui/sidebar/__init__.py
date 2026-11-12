@@ -43,11 +43,12 @@ from cmk.gui.permissions import PermissionSectionRegistry
 from cmk.gui.product_usage_analytics.popup import render_product_usage_analytics_popup
 from cmk.gui.theme.current_theme import theme
 from cmk.gui.user_sites import get_configured_site_choices
-from cmk.gui.userdb import load_custom_attr
+from cmk.gui.userdb import get_saml_connections_for_current_site, load_custom_attr
 from cmk.gui.utils.output_funnel import output_funnel
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.utils.session import session
 from cmk.shared_typing.main_menu import NavItemTopic
+from cmk.shared_typing.session_expired import SamlConnection, SessionExpired
 from cmk.shared_typing.sidebar import SidebarConfig, SidebarSnapinComponent
 from cmk.shared_typing.sidebar import SidebarSnapin as SidebarSnapinConfig
 from cmk.web.utils.csrf_token import check_csrf_token
@@ -560,6 +561,7 @@ class SidebarRenderer:
     ) -> None:
         if not user.may("general.see_sidebar"):
             html.div("", id_="check_mk_navigation")
+            self._show_session_expired()
             return
 
         user_config = UserSidebarConfig(user, sidebar_config, user_permissions)
@@ -569,6 +571,7 @@ class SidebarRenderer:
             class_="min" if user.get_attribute("nav_hide_icons_title") else None,
         )
         self._show_main_menu(start_url, user_permissions)
+        self._show_session_expired()
         render_product_usage_analytics_popup(
             active_config=config, user=user, request=request, response=response
         )
@@ -670,6 +673,22 @@ class SidebarRenderer:
             data=asdict(
                 MainMenuConfigCreator(user_permissions=user_permissions, request=request).create(
                     start_url=user.start_url or start_url, home_icon_path=_get_icon_path()
+                )
+            ),
+        )
+
+    def _show_session_expired(self) -> None:
+        if user.id is None:
+            return
+        html.vue_component(
+            "cmk-session-expired",
+            data=asdict(
+                SessionExpired(
+                    username=str(user.id),
+                    saml_connections=[
+                        SamlConnection(id=connection["id"], name=connection["name"])
+                        for connection in get_saml_connections_for_current_site().values()
+                    ],
                 )
             ),
         )

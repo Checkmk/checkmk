@@ -3,6 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import type { SamlConnection } from 'cmk-shared-typing/typescript/session_expired'
 import type { TwoFactorAuth } from 'cmk-shared-typing/typescript/two_factor_auth'
 
 export type ReloginOutcome =
@@ -15,10 +16,7 @@ export type ReloginOutcome =
 
 export type ReloginAttempt = (username: string, password: string) => Promise<ReloginOutcome>
 
-export interface SamlConnection {
-  id: string
-  name: string
-}
+export type { SamlConnection }
 
 export type SamlReloginOutcome = { status: 'success' } | { status: 'failed'; message: string }
 

@@ -65,6 +65,7 @@ SOURCES_COMMON = [
     "welcome.json",
     "agent_slideout.json",
     "product_usage_analytics.json",
+    "session_expired.json",
     "robotmk_explorer.json",
     "trial_mode_selection_props.json",
     "trial_mode_selection_request.json",

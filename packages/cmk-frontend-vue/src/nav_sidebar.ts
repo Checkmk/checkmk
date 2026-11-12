@@ -18,6 +18,7 @@ import LoadingTransition from './loading-transition/LoadingTransition.vue'
 import MainMenuApp from './main-menu/MainMenuApp.vue'
 import navSidebarElements from './navSidebarElements'
 import navSidebarSnapins from './navSidebarSnapins'
+import SessionExpiredApp from './session-expired/SessionExpiredApp.vue'
 import SidebarApp from './sidebar/SidebarApp.vue'
 import { snapinComponentRegistry } from './sidebar/lib/snapin-components'
 
@@ -28,6 +29,7 @@ snapinComponentRegistry.register(navSidebarSnapins)
 
 defineCmkComponent('cmk-main-menu', MainMenuApp)
 defineCmkComponent('cmk-sidebar', SidebarApp)
+defineCmkComponent('cmk-session-expired', SessionExpiredApp)
 defineCmkComponent('cmk-loading-transition', LoadingTransition, { appprops: { fullPage: true } })
 
 defineCmkElements(navSidebarElements)

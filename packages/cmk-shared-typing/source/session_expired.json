@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SessionExpired",
+  "type": "object",
+  "properties": {
+    "username": {
+      "type": "string"
+    },
+    "saml_connections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/saml_connection"
+      }
+    }
+  },
+  "required": ["username", "saml_connections"],
+  "$defs": {
+    "saml_connection": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "name"]
+    }
+  }
+}

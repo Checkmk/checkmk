@@ -1303,3 +1303,27 @@ def test_page_with_navigation_is_titled_after_the_configured_page_heading(
 def test_pages_embed_no_snapin_content_while_redis_is_disabled(load_config: Config) -> None:
     with disable_redis():
         assert SnapinCache.for_page_of_logged_in_user(load_config) is None
+
+
+@pytest.mark.usefixtures("patch_theme", "with_user_login")
+def test_page_without_sidebar_permission_still_offers_the_session_dialog(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    with monkeypatch.context() as m, output_funnel.plugged():
+        m.setattr(user, "may", lambda permission: permission != "general.see_sidebar")
+        SidebarRenderer().show(
+            config=load_config,
+            user_permissions=USER_PERMISSIONS,
+            content=None,
+            sidebar_config=[],
+            screenshot_mode=False,
+            sidebar_notify_interval=None,
+            start_url="dashboard.py",
+            show_scrollbar=False,
+            sidebar_update_interval=30.0,
+            kiosk=False,
+        )
+        rendered = output_funnel.drain()
+
+    assert "<cmk-sidebar" not in rendered
+    assert "<cmk-session-expired" in rendered

@@ -3129,6 +3129,7 @@ def test_applying_a_change_holds_a_running_deploy_and_resumes_it(
 
     class FakeWatcher:
         stopped = False
+        ended = False  # a deploy line arriving meanwhile asks (`_cu_tail_line`)
 
         def alive(self) -> bool:
             return not self.stopped

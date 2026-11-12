@@ -698,6 +698,114 @@ def test_the_feedback_button_sits_top_right_and_offers_gerrit_and_frans(
     assert links == [FEEDBACK_GERRIT, "@Frans"]
 
 
+def test_slash_searches_both_tables_and_esc_ends_it_keeping_the_focus(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """'/' brings the field, focused; typing filters tickets and changes (by linked ticket
+    ids too); a click keeps the search; Esc shows everything again, focus stays put"""
+
+    async def scenario() -> dict[str, object]:
+        app = _app(tmp_path, monkeypatch)
+        gerrit = FakeGerrit()
+        async with app.run_test(size=(200, 40)) as pilot:
+            gerrit.changes = [
+                _change(number=1, message="CMK-1: x", subject="the first"),
+                _change(number=2, message="CMK-2: y", subject="the second"),
+            ]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            app.tickets_table.set_rows(
+                {
+                    key: {"key": devboard.cell(key, key), "summary": devboard.cell(s, s)}
+                    for key, s in (("CMK-1", "Fix one"), ("CMK-2", "Fix two"))
+                }
+            )
+            app.ticket_count = 2
+            app.changes_table.focus()
+            await pilot.pause()
+            await pilot.press("slash")
+            seen: dict[str, object] = {"focused": app.focused and app.focused.id}
+            await pilot.press(*"cmk-2")
+            await pilot.pause()
+            seen["filtered"] = (app.tickets_table.shown_keys, app.changes_table.shown_keys)
+            seen["title"] = "1 of 2" in str(app.changes_table.border_title)
+            app.tickets_table.focus()
+            await pilot.click(app.tickets_table, offset=(5, 2))
+            await pilot.pause()
+            seen["still"] = app.query_one("#search").display
+            await pilot.press("escape")
+            await pilot.pause()
+            seen["after"] = (
+                app.query_one("#search").display,
+                app.tickets_table.shown_keys,
+                len(app.changes_table.shown_keys),
+                app.focused and app.focused.id,
+            )
+            await pilot.press("slash", "escape")  # from the field: back where it was
+            await pilot.pause()
+            seen["back"] = app.focused and app.focused.id
+        return seen
+
+    seen = asyncio.run(scenario())
+    assert seen["focused"] == "search"
+    assert seen["filtered"] == (["CMK-2"], ["2"])
+    assert seen["title"]
+    assert seen["still"]
+    assert seen["after"] == (False, ["CMK-1", "CMK-2"], 2, "tickets")
+    assert seen["back"] == "tickets"
+
+
+def test_up_and_down_step_through_the_findings_of_both_tables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """While searching, Down goes from the tickets' last finding on to the changes' first,
+    Up back; from the field the focus stays there, in a table it goes along; without a
+    search, and in the filter tree, the arrows stay the widget's own"""
+
+    async def scenario() -> list[tuple[str, int, str]]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(200, 40)) as pilot:
+            app.tickets_table.set_rows(
+                {key: {"key": devboard.cell(key, key)} for key in ("CMK-1", "CMK-2", "SUP-3")}
+            )
+            app.changes_table.set_rows(
+                {key: {"change": devboard.cell(int(key), key)} for key in ("1", "2", "3")}
+            )
+            app.changes_table.focus()
+            await pilot.pause()
+            seen: list[tuple[str, int, str]] = []
+
+            def where() -> None:
+                table = app.finding_table or app.changes_table
+                seen.append((str(table.id), table.cursor_row, str(app.focused and app.focused.id)))
+
+            await pilot.press("down")  # no search: the table's own cursor
+            where()
+            await pilot.press("slash", *"2")
+            for key in ("down", "down", "down", "up"):
+                await pilot.press(key)
+                await pilot.pause()
+                where()
+            app.tickets_table.focus()
+            await pilot.press("down")
+            await pilot.pause()
+            where()
+            app.filter_tree_widget.focus()  # the tree keeps its arrows
+            await pilot.press("down")
+            await pilot.pause()
+            where()
+        return seen
+
+    assert asyncio.run(scenario()) == [
+        ("changes", 1, "changes"),
+        ("tickets", 0, "search"),  # CMK-2, the only ticket found
+        ("changes", 0, "search"),  # change 2
+        ("tickets", 0, "search"),  # round again
+        ("changes", 0, "search"),
+        ("changes", 0, "changes"),  # from the tickets' table on, focus along
+        ("changes", 0, "filter-tree"),
+    ]
+
+
 def test_the_splitter_between_tickets_and_changes_sizes_them_and_persists(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

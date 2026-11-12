@@ -62,7 +62,7 @@ from textual.containers import Horizontal, Vertical
 from textual.coordinate import Coordinate
 from textual.message import Message
 from textual.screen import ModalScreen
-from textual.widgets import Button, Collapsible, DataTable, Header, Label, Tree
+from textual.widgets import Button, Collapsible, DataTable, Header, Input, Label, Tree
 from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args
@@ -94,6 +94,7 @@ from .tui_widgets import (
 
 if TYPE_CHECKING:
     from textual.timer import Timer
+    from textual.widget import Widget
 
 JIRA_URL = "https://jira.lan.tribe29.com"
 LOG_MAX_LINES = 2_000  # the log panel's lines; every line is a rendered Rich object
@@ -809,11 +810,20 @@ class SortableTable(DataTable[RenderableType]):
             """For @on(..., selector)"""
             return self.table
 
-    def __init__(self, columns: Sequence[Column], chain: SortChain, *, table_id: str) -> None:
-        """@columns in order, sorted by @chain"""
+    def __init__(
+        self,
+        columns: Sequence[Column],
+        chain: SortChain,
+        *,
+        table_id: str,
+        search_columns: Sequence[str] = (),
+    ) -> None:
+        """@columns in order, sorted by @chain; a search looks into @search_columns"""
         super().__init__(id=table_id, cursor_type="row", zebra_stripes=True)
         self.spec = list(columns)
         self.chain = chain
+        self.search_columns = search_columns
+        self.search_text = ""  # only rows matching it are shown
         self.rows_data: dict[str, Mapping[str, Cell]] = {}
         self.marked: frozenset[str] = frozenset()  # rows linked to the other table's cursor
         self._ctrl = False
@@ -830,6 +840,20 @@ class SortableTable(DataTable[RenderableType]):
         self.rows_data = dict(rows)
         self._redraw()
 
+    @property
+    def shown_keys(self) -> list[str]:
+        """The keys of the rows shown: the ones matching the query, sorted"""
+        return [
+            key
+            for key in sorted_keys(self.rows_data, self.chain)
+            if matches(self.rows_data[key], self.search_text, self.search_columns)
+        ]
+
+    def search(self, query: str) -> None:
+        """Shows only the rows matching @query (all for an empty one)"""
+        self.search_text = query
+        self._redraw()
+
     def mark(self, keys: Iterable[str]) -> None:
         """Rows @keys get the cursor's background (the others lose it), blinking for a moment;
         the first of them is scrolled into view if it is not"""
@@ -842,9 +866,9 @@ class SortableTable(DataTable[RenderableType]):
             self.set_interval(FLASH_TICK, self._flash) if self._flashes else None
         )
         visible = self.scrollable_content_region.height - self.header_height
-        if (
-            rows := sorted(self.get_row_index(key) for key in self.marked if key in self.rows_data)
-        ) and (not self.scroll_y <= rows[0] < self.scroll_y + visible):
+        if (rows := sorted(i for i, key in enumerate(self.shown_keys) if key in self.marked)) and (
+            not self.scroll_y <= rows[0] < self.scroll_y + visible
+        ):
             self._scroll_wanted = rows[0]  # to the top, by the redraw (which would undo it)
         self._redraw()
 
@@ -917,7 +941,9 @@ class SortableTable(DataTable[RenderableType]):
         # the vertical scrollbar comes with more rows than fit (below the header); while the
         # table is being refilled it is not there yet, so it is predicted, not looked up
         scrollbar = (
-            self.styles.scrollbar_size_vertical if len(self.rows_data) > self.size.height - 1 else 0
+            self.styles.scrollbar_size_vertical
+            if len(self.shown_keys) > self.size.height - 1
+            else 0
         )
         room = self.size.width - scrollbar - 2 * len(self.spec)  # each cell is padded by 2
         main = [c for c in self.spec if c.flex and not c.takes_rest]
@@ -968,7 +994,7 @@ class SortableTable(DataTable[RenderableType]):
                 key=column.key,
                 width=widths[column.key],
             )
-        for key in sorted_keys(self.rows_data, self.chain):
+        for key in self.shown_keys:
             cells = self.rows_data[key]
             self.add_row(
                 *(
@@ -983,8 +1009,8 @@ class SortableTable(DataTable[RenderableType]):
                 ),
                 key=key,
             )
-        if current in self.rows_data:
-            self.move_cursor(row=self.get_row_index(current), scroll=False)
+        if current in (shown := self.shown_keys):
+            self.move_cursor(row=shown.index(current), scroll=False)
         self.call_after_refresh(self._scroll_back, scrolled)
 
     def on_resize(self, _event: events.Resize) -> None:
@@ -1139,6 +1165,29 @@ JIRA_COLUMNS = (
 JIRA_SORT: SortChain = [("urgency", True)]
 REVIEW_RANK = {"OK": 2, "REJECT": -2}  # Code-Review submit record status -> sort value
 CI_RANK = {"OK": 1, "REJECT": -1}  # Verified submit record status -> sort value
+
+
+def plain(shown: RenderableType | str) -> str:
+    """@shown without styles"""
+    return shown.plain if isinstance(shown, Text) else str(shown)
+
+
+def matches(cells: Mapping[str, Cell], query: str, columns: Sequence[str]) -> bool:
+    """Whether every word of @query is in @columns of a row (sort value, text or tooltip),
+    ignoring case
+
+    >>> cells = {"key": cell(("CMK", 1), "CMK-1"), "summary": cell("s", Text("Fix it"), "more")}
+    >>> [matches(cells, query, ["key", "summary"]) for query in ("", "cmk-1 FIX", "more", "no")]
+    [True, True, True, False]
+    >>> matches(cells, "fix", ["key"])
+    False
+    """
+    haystack = " ".join(
+        f"{value} {plain(shown)} {plain(tip)}"
+        for column in columns
+        for value, shown, tip in (cells.get(column, EMPTY_CELL),)
+    ).lower()
+    return all(word in haystack for word in query.lower().split())
 
 
 def marked(shown: RenderableType, style: Style, width: int) -> Text:
@@ -1667,6 +1716,10 @@ class DevBoard(TuiBaseApp):
         Binding("r", "update_reviews", "Update Reviews"),
         Binding("t", "update_tickets", "Update Tickets"),
         Binding("x", "export_ticket", "Export Ticket"),
+        Binding("slash", "search", "Search"),
+        Binding("escape", "end_search", "End search", show=False),
+        Binding("down", "finding(1)", "Next finding", show=False, priority=True),
+        Binding("up", "finding(-1)", "Previous finding", show=False, priority=True),
     ]
     # CONFIG_FILE = "cmk-devboard.toml"
 
@@ -1691,11 +1744,13 @@ class DevBoard(TuiBaseApp):
             GERRIT_COLUMNS,
             sort_chain_from(sorting.get("gerrit"), [c.key for c in GERRIT_COLUMNS], GERRIT_SORT),
             table_id="changes",
+            search_columns=("change", "ticket", "subject", "owner", "reviewers"),
         )
         self.tickets_table = SortableTable(
             JIRA_COLUMNS,
             sort_chain_from(sorting.get("jira"), [c.key for c in JIRA_COLUMNS], JIRA_SORT),
             table_id="tickets",
+            search_columns=("key", "summary", "components", "assignee", "comment"),
         )
         self.filter_tree_widget: Tree[str] = Tree("filters", id="filter-tree")
         self.filter_tree_widget.show_root = False
@@ -1715,6 +1770,9 @@ class DevBoard(TuiBaseApp):
         self.gerrit_url = ""
         self.review_rows: dict[str, dict[str, Cell]] = {}  # the changes table's rows
         self.change_tickets: dict[str, frozenset[str]] = {}  # change -> the Jira keys it names
+        self.ticket_count = 0  # NO_FILTER when no filter is enabled
+        self.before_search: None | Widget = None  # focused when the search came up
+        self.finding_table: None | SortableTable = None  # whose cursor Up/Down last moved
         self.ticket_under_cursor = ""  # whose changes are marked
         self.reviews_seen = False  # the first look sets the baseline: no news yet
         # chime.notify_exceptions()
@@ -1743,7 +1801,7 @@ class DevBoard(TuiBaseApp):
     #        json.dump(self.config, config_file, indent=4, sort_keys=True)
 
     @staticmethod
-    def changes_title(count: None | int = None) -> str:
+    def changes_title(count: None | int | str = None) -> str:
         """The changes table's title"""
         return (
             "[bold spring_green1]Gerrit changes[/]"
@@ -1753,11 +1811,17 @@ class DevBoard(TuiBaseApp):
         )
 
     @staticmethod
-    def tickets_title(count: None | int = None) -> str:
+    def tickets_title(count: None | int | str = None) -> str:
         """The tickets table's title"""
         return (
             "[bold spring_green1]Jira tickets[/]"
-            + {None: "", NO_FILTER: " (no filter enabled)"}.get(count, f" ({count})")
+            + (
+                ""
+                if count is None
+                else " (no filter enabled)"
+                if count == NO_FILTER
+                else f" ({count})"
+            )
             + " [white]'t' updates, 'x' or a right click on a summary exports the ticket[/]"
         )
 
@@ -1810,7 +1874,7 @@ class DevBoard(TuiBaseApp):
         keys = self.change_tickets.get(change, frozenset())
         self.changes_table.unmark()
         self.tickets_table.mark(keys)
-        if shown := sorted(keys & self.tickets_table.rows_data.keys()):
+        if shown := sorted(keys & set(self.tickets_table.shown_keys)):
             self.ticket_under_cursor = shown[0]  # the cursor landing there marks nothing
             self.tickets_table.move_cursor(row=self.tickets_table.get_row_index(shown[0]))
         elif keys:
@@ -1874,6 +1938,74 @@ class DevBoard(TuiBaseApp):
         log().info("force ticket update")
         self.force_ticket_update.set()
 
+    def retitle(self) -> None:
+        """Both tables' titles with their counts, "k of n" while a search hides rows"""
+
+        def counted(table: SortableTable, count: int) -> int | str:
+            return (
+                f"{len(table.shown_keys)} of {count}" if table.search_text and count >= 0 else count
+            )
+
+        self.tickets_table.border_title = self.tickets_title(
+            counted(self.tickets_table, self.ticket_count)
+        )
+        self.changes_table.border_title = self.changes_title(
+            counted(self.changes_table, len(self.changes_table.rows_data))
+        )
+
+    def action_search(self) -> None:
+        """'/': the search field shows up, focused; the widget focused before is kept"""
+        search = self.query_one("#search", Input)
+        if not search.display:
+            self.before_search = self.focused
+            search.display = True
+        search.focus()
+
+    @on(Input.Changed, "#search")
+    def searched(self, event: Input.Changed) -> None:
+        """Every keystroke filters both tables"""
+        for table in (self.tickets_table, self.changes_table):
+            table.search(event.value)
+        self.retitle()
+
+    def check_action(self, action: str, _parameters: tuple[object, ...]) -> bool | None:
+        """Up/Down step through the findings only while searching, and only from the field
+        or a table: the filter tree and dialogs keep their arrows"""
+        search = self.query_one("#search", Input)
+        return action != "finding" or (
+            search.display and self.focused in (search, self.tickets_table, self.changes_table)
+        )
+
+    def action_finding(self, step: int) -> None:
+        """Up/Down while searching: the next or previous row shown, from the tickets' last
+        on to the changes' first and back; the focus stays on the field, or goes along from
+        table to table"""
+        tables = (self.tickets_table, self.changes_table)
+        table = self.focused if self.focused in tables else self.finding_table
+        found = [(t, row) for t in tables for row in range(len(t.shown_keys))]
+        if not found:
+            return
+        position = (table, table.cursor_row) if isinstance(table, SortableTable) else None
+        here = found.index(position) if position in found else (-1 if step > 0 else len(found))
+        to, row = found[(here + step) % len(found)]
+        to.move_cursor(row=row)
+        self.finding_table = to
+        if self.focused in tables:
+            to.focus()
+
+    def action_end_search(self) -> None:
+        """Esc: the search goes, every row is back; the focus stays where it is (back where it
+        was before '/' if it was on the field)"""
+        search = self.query_one("#search", Input)
+        if not search.display:
+            return
+        on_field = self.focused is search
+        search.value = ""  # Input.Changed clears the tables' queries
+        search.display = False
+        self.finding_table = None
+        if on_field and self.before_search is not None and self.before_search.is_attached:
+            self.before_search.focus()
+
     def on_resize(self, event: events.Resize) -> None:
         """The feedback button follows the header's right end (once it knows its width)"""
         self.call_after_refresh(place_feedback, self, event.size.width)
@@ -1930,6 +2062,13 @@ class DevBoard(TuiBaseApp):
         """Set up the UI"""
         yield Header()
         yield feedback_bar()
+        search = Input(
+            placeholder="search ticket ids, summaries, components, people, comments, changes,"
+            " subjects - Esc ends it",
+            id="search",
+        )
+        search.display = False
+        yield search
         yield Collapsible(
             self.filter_tree_widget,
             title="Jira ticket filters (Enter or click toggles one)",
@@ -1996,7 +2135,7 @@ class DevBoard(TuiBaseApp):
         jql = node_jql(self.filter_tree, self.component_lists or {})
         log().info("ticket query: %s", jql)
         issues = await jira_session.fetch_issues(jql) if jql else []
-        self.tickets_table.border_title = self.tickets_title(len(issues) if jql else NO_FILTER)
+        self.ticket_count = len(issues) if jql else NO_FILTER
         me = str((await self.jira_me(jira_session)).get("name"))
         names, reasons = await fetch_reasons(
             jira_session, self.filter_tree, self.component_lists or {}
@@ -2010,6 +2149,7 @@ class DevBoard(TuiBaseApp):
                 for i in issues
             }
         )
+        self.retitle()
 
     async def jira_me(self, jira_session: JiraClient) -> Mapping[str, Any]:
         """The Jira user of @jira_session, fetched once per session"""
@@ -2111,8 +2251,8 @@ class DevBoard(TuiBaseApp):
 
         self.review_rows = rows
         self.change_tickets = tickets
-        self.changes_table.border_title = self.changes_title(len(rows))
         self.changes_table.set_rows(rows)
+        self.retitle()
 
     def spool_news(
         self, key: str, before: None | ChangeState, state: ChangeState, subject: str, url: str

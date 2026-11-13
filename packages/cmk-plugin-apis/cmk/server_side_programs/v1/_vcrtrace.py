@@ -29,6 +29,7 @@ def vcrtrace(
     filter_query_parameters: Sequence[tuple[str, str | None]] = (),
     filter_headers: Sequence[tuple[str, str | None]] = (),
     filter_post_data_parameters: Sequence[tuple[str, str | None]] = (),
+    filter_response_body: Callable[[bytes], bytes] = lambda b: b,
 ) -> type[argparse.Action]:
     """Returns the class of an argparse.Action to enter a vcr context
 
@@ -48,6 +49,10 @@ def vcrtrace(
 
     The destination attribute will be set to `True` if the option was specified, the
     provided default otherwise.
+
+    Use `filter_response_body` to remove secrets from the recorded response bodies, for
+    example tokens or temporary credentials that a server sends back. Compressed response
+    bodies are decoded before they are filtered and recorded.
     """
 
     class VcrTraceAction[T](argparse.Action):
@@ -114,9 +119,25 @@ def vcrtrace(
                 request.body = filter_body(request.body)  # type: ignore[misc]
                 return request
 
+            def before_record_response(response: dict[str, object]) -> dict[str, object]:
+                if not (
+                    isinstance(body := response.get("body"), dict)
+                    and isinstance(content := body.get("string"), bytes)
+                ):
+                    return response
+                body["string"] = filtered = filter_response_body(content)
+                # Keep the recorded headers consistent with the filtered body.
+                if isinstance(headers := response.get("headers"), dict):
+                    for name in headers:
+                        if name.lower() == "content-length":
+                            headers[name] = [str(len(filtered))]
+                return response
+
             setattr(namespace, self.dest, True)
             use_cassette = vcr.VCR(  # type: ignore[no-untyped-call,attr-defined]
                 before_record_request=before_record_request,
+                before_record_response=before_record_response,
+                decode_compressed_response=True,
                 filter_query_parameters=filter_query_parameters,
                 filter_headers=filter_headers,
                 filter_post_data_parameters=filter_post_data_parameters,

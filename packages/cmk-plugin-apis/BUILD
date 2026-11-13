@@ -444,6 +444,7 @@ py_cmk_test(
     srcs = glob(["tests/cmk/server_side_programs/**/*.py"]),
     deps = [
         ":server_side_programs",
+        requirement("pyyaml"),
         requirement("requests"),
         requirement("urllib3"),
     ],

@@ -1896,9 +1896,6 @@ class _SyncSteps:
     def execute_cmk_update_config(self) -> None:
         self.executed.append("cmk_update_config")
 
-    def migrate_extension_rulesets(self, package_names: Sequence[str]) -> None:
-        self.executed.append(f"migrate_extension_rulesets {' '.join(package_names)}")
-
 
 def _update_local_site_after_sync(
     steps: _SyncSteps, *, central_version: str, local_files_changed: bool = False
@@ -1910,7 +1907,6 @@ def _update_local_site_after_sync(
         update_mkps=steps.update_mkps,
         execute_changed_local_files_actions=steps.execute_changed_local_files_actions,
         execute_cmk_update_config=steps.execute_cmk_update_config,
-        migrate_extension_rulesets=steps.migrate_extension_rulesets,
     )
 
 
@@ -1922,39 +1918,22 @@ def test_sync_from_central_site_of_same_version_does_not_update_the_local_site()
     assert not steps.executed
 
 
-def test_sync_from_central_site_of_other_major_version_runs_cmk_update_config_after_mkp_update() -> (
-    None
-):
-    steps = _SyncSteps()
-
-    _update_local_site_after_sync(steps, central_version="2.5.0p30")
-
-    assert steps.executed == ["update_mkps", "cmk_update_config"]
-
-
 @pytest.mark.parametrize(
     "central_version",
     [
         pytest.param("2.6.0p1", id="patch release"),
+        pytest.param("2.5.0p30", id="major release"),
         pytest.param("2.6.0-2026.11.12", id="daily build"),
     ],
 )
-def test_sync_from_central_site_of_same_major_version_only_updates_mkps(
+def test_sync_from_central_site_of_other_version_runs_cmk_update_config_after_mkp_update(
     central_version: str,
 ) -> None:
-    steps = _SyncSteps()
+    steps = _SyncSteps(installed_mkps=["cool_package"])
 
     _update_local_site_after_sync(steps, central_version=central_version)
 
-    assert steps.executed == ["update_mkps"]
-
-
-def test_mkps_installed_without_cmk_update_config_get_their_rulesets_migrated() -> None:
-    steps = _SyncSteps(installed_mkps=["cool_package", "fine_package"])
-
-    _update_local_site_after_sync(steps, central_version="2.6.0p1")
-
-    assert steps.executed[-1] == "migrate_extension_rulesets cool_package fine_package"
+    assert steps.executed == ["update_mkps", "changed_local_files_actions", "cmk_update_config"]
 
 
 def test_changed_mkps_trigger_the_changed_local_files_actions() -> None:

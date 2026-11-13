@@ -50,8 +50,11 @@ from .credentials import (
     HubCredentials,
     NamedProfile,
     Organization,
+    redact_credentials,
     role_session_name,
     SpokeAccounts,
+    VCR_FILTER_HEADERS,
+    VCR_FILTER_POST_DATA_PARAMETERS,
 )
 from .job_pool import JobPool
 from .runner import AWSSectionsGeneric, AWSSectionsUSEast
@@ -261,7 +264,11 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--vcrtrace",
-        action=vcrtrace(filter_post_data_parameters=[("client_secret", "****")]),
+        action=vcrtrace(
+            filter_headers=VCR_FILTER_HEADERS,
+            filter_post_data_parameters=VCR_FILTER_POST_DATA_PARAMETERS,
+            filter_response_body=redact_credentials,
+        ),
     )
     parser.add_argument(
         "--no-cache",

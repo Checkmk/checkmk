@@ -27,9 +27,11 @@ show their services as vanished.
 
 import functools
 import json
+import re
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Final
 
 import boto3
 import botocore
@@ -43,6 +45,37 @@ from .config import AGENT, AwsAccessError, describe_credential_failure
 
 # boto3 sessions are not thread-safe, their clients are. Create every client under this lock.
 CLIENT_LOCK = threading.Lock()
+
+# The secrets that the requests of the agent carry, masked in the VCR trace.
+VCR_FILTER_HEADERS: Final = (
+    ("authorization", "****"),  # SigV4 signature and access key ID
+    ("x-amz-security-token", "****"),
+    ("x-amz-sso_bearer_token", "****"),
+    ("x-aws-ec2-metadata-token", "****"),
+)
+VCR_FILTER_POST_DATA_PARAMETERS: Final = (
+    ("WebIdentityToken", "****"),  # STS AssumeRoleWithWebIdentity
+    ("clientSecret", "****"),  # SSO OIDC CreateToken, when botocore refreshes an SSO token
+    ("refreshToken", "****"),
+)
+
+# The secrets in the responses: JSON from the instance metadata service (and the container
+# credential endpoints), lowerCamelCase JSON from SSO and SSO OIDC, XML from STS.
+_JSON_CREDENTIAL = re.compile(
+    rb'("(?:AccessKeyId|SecretAccessKey|SessionToken|Token'
+    rb"|accessKeyId|secretAccessKey|sessionToken|accessToken|refreshToken|idToken)"
+    rb'"\s*:\s*")[^"]*(")'
+)
+_XML_CREDENTIAL = re.compile(rb"(<(AccessKeyId|SecretAccessKey|SessionToken)>)[^<]*(</\2>)")
+
+
+def redact_credentials(body: bytes) -> bytes:
+    """Mask the credentials and tokens in an AWS response body, for the VCR trace.
+
+    The structure stays valid, so the agent can still replay the trace.
+    """
+    body = _JSON_CREDENTIAL.sub(rb"\1****\2", body)
+    return _XML_CREDENTIAL.sub(rb"\1****\3", body)
 
 
 @dataclass(frozen=True)

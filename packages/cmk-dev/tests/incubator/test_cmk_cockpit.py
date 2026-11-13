@@ -7,13 +7,14 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
+from aiohttp import ClientConnectorError, ServerDisconnectedError
 from rich.color import Color
 from rich.style import Style
 from rich.text import Text
@@ -1242,3 +1243,80 @@ def test_the_config_file_of_cmk_devboard_moves_once(
     old.write_text("again")
     cockpit.move_old_config()
     assert (old.read_text(), new.read_text()) == ("again", "filters")
+
+
+class _Session:
+    """A client session that connects to nothing"""
+
+    def __init__(self, *_args: object) -> None:
+        pass
+
+    async def __aenter__(self) -> "_Session":
+        return self
+
+    async def __aexit__(self, *_args: object) -> None:
+        pass
+
+
+def test_no_connection_is_a_warning_line_and_another_try(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Jira refusing the connection and Gerrit breaking an answer off: each a warning line
+    without a traceback, then the next try - neither worker ends"""
+    looks = {"Jira": 0, "Gerrit": 0}
+
+    def failing_once(what: str, error: Exception) -> Callable[..., Awaitable[None]]:
+        async def update(*_args: object) -> None:
+            looks[what] += 1
+            if looks[what] == 1:
+                raise error
+
+        return update
+
+    async def scenario() -> None:
+        app = _app(tmp_path, monkeypatch)
+        monkeypatch.setattr(cockpit, "RETRY_SECONDS", 0)
+        monkeypatch.setattr(cockpit, "JiraClient", _Session)
+        monkeypatch.setattr(cockpit, "GerritClient", _Session)
+        monkeypatch.setattr(cockpit, "aselect_token", lambda *_a: asyncio.sleep(0, "token"))
+        monkeypatch.setattr(
+            cockpit, "aselect_credentials", lambda *_a: asyncio.sleep(0, ("url", "me", "pw"))
+        )
+        monkeypatch.setattr(
+            app,
+            "update_ticket_tree",
+            failing_once(
+                "Jira",
+                ClientConnectorError(
+                    SimpleNamespace(host="jira", port=443, ssl="default"),  # type: ignore[arg-type]
+                    OSError(111, "Connect call failed"),
+                ),
+            ),
+        )
+        monkeypatch.setattr(
+            app, "update_review_tree", failing_once("Gerrit", ServerDisconnectedError())
+        )
+        monkeypatch.setattr(app, "ensure_component_lists", lambda *_a: asyncio.sleep(0))
+        monkeypatch.setattr(app, "wait_for_next_update", lambda *_a: asyncio.sleep(10))
+        async with app.run_test(size=(120, 40)) as pilot:
+            app.maintain_ticket_tree()
+            app.maintain_review_tree()
+            for _ in range(20):
+                await pilot.pause(0.05)
+                if all(looks.values()) and min(looks.values()) > 1:
+                    break
+
+    records: list[logging.LogRecord] = []
+    handler = logging.Handler(logging.WARNING)
+    handler.emit = records.append  # type: ignore[assignment,method-assign]
+    logging.getLogger("trickkiste.cockpit").addHandler(handler)
+    try:
+        asyncio.run(scenario())
+    finally:
+        logging.getLogger("trickkiste.cockpit").removeHandler(handler)
+    assert looks == {"Jira": 2, "Gerrit": 2}  # tried again
+    assert sorted((r.getMessage().split(":")[0], bool(r.exc_info)) for r in records) == [
+        ("Gerrit", False),  # no traceback
+        ("Jira", False),
+    ]
+    assert all(r.getMessage().endswith("- trying again in 0 s") for r in records)

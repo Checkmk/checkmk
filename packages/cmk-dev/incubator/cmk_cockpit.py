@@ -51,7 +51,7 @@ from urllib.parse import quote
 
 import argcomplete
 import yaml
-from aiohttp import ClientConnectorError, ClientError, ClientResponseError
+from aiohttp import ClientError, ClientResponseError
 from rich.console import Console, RenderableType
 from rich.markup import escape
 from rich.style import Style
@@ -227,6 +227,8 @@ COMMENT_COLOUR = "#f5f5dc"  # beige
 FLEX_MIN = 20  # the flexible column never gets less
 HIDDEN_REVIEWERS = {"Jenkins"}  # bots everybody has
 RIGHT_BUTTON = 3
+NETWORK_ERRORS = (ClientError, TimeoutError, OSError)  # no connection, no answer, a broken one
+RETRY_SECONDS = 20  # after a failed look
 SELECTING_KEYS = frozenset({"up", "down", "pageup", "pagedown", "home", "end", "enter"})
 # row backgrounds of changes, the first that applies: something of its own keeps it out (CV,
 # a vote against, a merge conflict, unresolved comments; not a parent's), someone waits for
@@ -400,6 +402,15 @@ def lineage(key: str, parents: Mapping[str, str]) -> list[str]:
     """
     rest = {k: v for k, v in parents.items() if k != key}  # no cycle runs forever
     return [key, *(lineage(parents[key], rest) if parents.get(key) in rest else [])]
+
+
+def trouble(exc: BaseException) -> str:
+    r"""@exc in one line; its type when it says nothing (a TimeoutError does)
+
+    >>> trouble(TimeoutError()), trouble(OSError("Connect call failed\n('10.200.0.7', 443)"))
+    ('TimeoutError', "Connect call failed ('10.200.0.7', 443)")
+    """
+    return " ".join(str(exc).split()) or type(exc).__name__
 
 
 def failed(state: ChangeState) -> bool:
@@ -2372,6 +2383,13 @@ class Cockpit(TuiBaseApp):
             )
             table.loading = not final
 
+    async def retry_later(self, table: SortableTable, what: str, exc: BaseException) -> None:
+        """A look at @what failed with @exc: one warning line (no traceback: no connection is
+        no bug), the startup notification, then a pause before the next try"""
+        log().warning("%s: %s - trying again in %d s", what, trouble(exc), RETRY_SECONDS)
+        self.no_data_yet(table, what, trouble(exc), final=False)
+        await asyncio.sleep(RETRY_SECONDS)
+
     async def jira_me(self, jira_session: JiraClient) -> Mapping[str, Any]:
         """The Jira user of @jira_session, fetched once per session"""
         if self.jira_myself is None:
@@ -2571,20 +2589,16 @@ class Cockpit(TuiBaseApp):
                         await self.ensure_component_lists(gerrit_client)
                         try:
                             await self.update_review_tree(gerrit_client)
-                        except ClientResponseError as exc:
-                            log().exception("gerrit update failed")
-                            self.no_data_yet(self.changes_table, "Gerrit", exc, final=False)
-                            await asyncio.sleep(5)
+                        except NETWORK_ERRORS as exc:
+                            await self.retry_later(self.changes_table, "Gerrit", exc)
                             continue
 
                         await self.wait_for_next_update(
                             self.force_review_update, self.cli_args.review_update_interval
                         )
 
-            except (TimeoutError, ClientConnectorError) as exc:
-                log().error("%s - retry in a couple of seconds..", exc)
-                self.no_data_yet(self.changes_table, "Gerrit", exc, final=False)
-                await asyncio.sleep(20)
+            except NETWORK_ERRORS as exc:
+                await self.retry_later(self.changes_table, "Gerrit", exc)
 
     @work()  # exit_on_error=True)
     async def maintain_ticket_tree(self) -> None:
@@ -2598,10 +2612,8 @@ class Cockpit(TuiBaseApp):
                     while True:
                         try:
                             await self.update_ticket_tree(jira_session)
-                        except (ClientError, TimeoutError) as exc:
-                            log().exception("jira update failed")
-                            self.no_data_yet(self.tickets_table, "Jira", exc, final=False)
-                            await asyncio.sleep(5)
+                        except NETWORK_ERRORS as exc:
+                            await self.retry_later(self.tickets_table, "Jira", exc)
                             continue
 
                         await self.wait_for_next_update(
@@ -2612,10 +2624,8 @@ class Cockpit(TuiBaseApp):
                 log().error("%s", exc)
                 self.no_data_yet(self.tickets_table, "Jira", exc, final=True)
                 return
-            except TimeoutError as exc:
-                log().error("%s - retry in a couple of seconds..", exc)
-                self.no_data_yet(self.tickets_table, "Jira", exc, final=False)
-                await asyncio.sleep(20)
+            except NETWORK_ERRORS as exc:
+                await self.retry_later(self.tickets_table, "Jira", exc)
 
 
 async def demo(cli_args: Args, filter_tree: FilterNode) -> None:

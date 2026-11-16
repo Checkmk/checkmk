@@ -346,7 +346,7 @@ def _otel_resource_types() -> Mapping[str, DictElement]:
     return {
         "otel_resource_types": DictElement(
             parameter_form=MultipleChoice(
-                title=Title("Resource types monitored via OpenTelemetry metrics"),
+                title=Title("Enable OpenTelemetry metrics for Azure hosts"),
                 elements=[
                     MultipleChoiceElement(
                         name=_azure_service_name_to_valid_formspec(resource_type),
@@ -355,9 +355,24 @@ def _otel_resource_types() -> Mapping[str, DictElement]:
                     for resource_type in _OTEL_RESOURCE_TYPES
                 ],
                 help_text=Help(
-                    "Select the Azure resource types for which your OpenTelemetry collector "
-                    "delivers metrics. Checkmk cannot detect them, so select the same resource "
-                    "types as in the collector configuration."
+                    "Monitors Azure resources of the selected types via OpenTelemetry metrics. "
+                    "Select the same types as configured in the Azure Monitor receiver of your "
+                    "OpenTelemetry collector, because Checkmk cannot detect them."
+                    "<p>The metrics are assigned to the hosts by the rule 'OpenTelemetry data "
+                    "routing via identity labels' and the host attribute 'OpenTelemetry data'. "
+                    "The Azure Quick Setup creates both when you save and keeps them in sync "
+                    "when you edit the configuration. With the special agent rule, create them "
+                    "manually.</p>"
+                    "<p>Required additional configuration that must be done manually:</p>"
+                    "<ul>"
+                    "<li>In the global settings, enable the OpenTelemetry Collector and "
+                    "configure the data backend.</li>"
+                    "<li>Add an OpenTelemetry Collector configuration with an OTLP receiver.</li>"
+                    "<li>Run an OpenTelemetry collector that sends the Azure metrics to this "
+                    "site with the resource attribute cmk.otel.metric_group = azure.</li>"
+                    "</ul>"
+                    "<p><b>Important:</b> Without a configured data backend, service discovery "
+                    "fails on all hosts with the host attribute 'OpenTelemetry data'.</p>"
                 ),
             ),
         ),

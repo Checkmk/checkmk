@@ -18,6 +18,7 @@ from html import unescape
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from typing import Literal
+from urllib.parse import parse_qs, urlsplit
 
 import flask
 import pytest
@@ -271,12 +272,18 @@ def test_login_page_without_an_error_hands_no_error_to_the_form(
     assert "error" not in _login_page_data(resp.text)
 
 
-def _json_login(wsgi_app: WebTestAppForCMK, username: str, password: str) -> dict[str, object]:
-    resp = wsgi_app.post(
-        "/NO_SITE/check_mk/login.py",
-        params={"_login": 1, "_username": username, "_password": password, "_response": "json"},
-        status=HTTPStatus.OK,
-    )
+def _json_login(
+    wsgi_app: WebTestAppForCMK, username: str, password: str, origtarget: str | None = None
+) -> dict[str, object]:
+    params: dict[str, str | int] = {
+        "_login": 1,
+        "_username": username,
+        "_password": password,
+        "_response": "json",
+    }
+    if origtarget is not None:
+        params["_origtarget"] = origtarget
+    resp = wsgi_app.post("/NO_SITE/check_mk/login.py", params=params, status=HTTPStatus.OK)
     assert resp.content_type == "application/json"
     result: dict[str, object] = resp.json
     return result
@@ -295,6 +302,28 @@ def test_json_login_tells_the_reason_of_a_rejection(
 @pytest.mark.usefixtures("request_context", "patch_theme")
 def test_json_login_logs_in(wsgi_app: WebTestAppForCMK, with_user: tuple[UserId, str]) -> None:
     assert _json_login(wsgi_app, with_user[0], with_user[1])["status"] == "logged_in"
+
+
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_json_login_continues_to_the_page_the_user_wanted(
+    wsgi_app: WebTestAppForCMK, with_user: tuple[UserId, str]
+) -> None:
+    result = _json_login(wsgi_app, with_user[0], with_user[1], origtarget="bookmark_lists.py")
+
+    assert result["redirect_url"] == "bookmark_lists.py"
+
+
+@pytest.mark.usefixtures("mock_livestatus", "patch_theme")
+def test_a_page_opened_without_session_leads_to_the_login_for_that_page(
+    wsgi_app: WebTestAppForCMK,
+) -> None:
+    response = wsgi_app.get("/NO_SITE/check_mk/bookmark_lists.py")
+
+    login_url = urlsplit(response.location)
+    assert (login_url.path, parse_qs(login_url.query)["_origtarget"]) == (
+        "/NO_SITE/check_mk/login.py",
+        ["index.py?start_url=bookmark_lists.py"],
+    )
 
 
 @pytest.mark.usefixtures("request_context", "patch_theme")

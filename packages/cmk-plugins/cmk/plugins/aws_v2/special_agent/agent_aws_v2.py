@@ -29,6 +29,7 @@ from cmk.plugins.aws_v2.constants import AWS_REGIONS
 from cmk.server_side_programs.v1 import configure_logging, report_agent_crashes, vcrtrace
 
 from .agent_info import AgentInfoRow, write_agent_info
+from .api_calls import API_CALLS
 from .config import (
     AGENT,
     AwsAccessError,
@@ -897,7 +898,9 @@ def agent_aws_main(args: argparse.Namespace) -> int:
         accounts = [
             _start_account(pool, credentials, account_id, settings) for account_id in account_ids
         ]
-    return _write_output(accounts, _listing_error_rows(credentials))
+    exit_code = _write_output(accounts, _listing_error_rows(credentials))
+    LOGGER.debug("%(api_calls)s", {"api_calls": API_CALLS.summary()})
+    return exit_code
 
 
 def _monitored_account_ids(credentials: AwsCredentials) -> Sequence[str]:

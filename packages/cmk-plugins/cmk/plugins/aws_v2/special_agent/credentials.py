@@ -37,6 +37,7 @@ import botocore.session
 
 from cmk.server_side_programs.v1 import Storage
 
+from .api_calls import API_CALLS
 from .config import AGENT, AwsAccessError, describe_credential_failure
 
 # boto3 sessions are not thread-safe, their clients are. Create every client under this lock.
@@ -134,7 +135,7 @@ def _new_session(
             profile_name=profile_name,
         )
         loader.search_paths[:] = dict.fromkeys(loader.search_paths)
-    return session
+    return API_CALLS.watch(session)
 
 
 def _login_session(

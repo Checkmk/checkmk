@@ -3,8 +3,8 @@
 # defines/dev-images/populate-build-context.sh temp-build-context
 #
 # docker build \
-# --build-arg IMAGE_BASE='int-registry.lan.checkmk.net/ci-build-images/ubuntu-22.04:master-latest' \
-# --build-arg DISTRO='ubuntu-22.04' \
+# --build-arg IMAGE_BASE='int-registry.lan.checkmk.net/ci-build-images/ubuntu-24.04:master-latest' \
+# --build-arg DISTRO='ubuntu-24.04' \
 # --tag testing-ubuntu-checkmk-master \
 # -f buildscripts/infrastructure/build-nodes/testing/Dockerfile \
 # temp-build-context
@@ -41,12 +41,11 @@ ENV \
     NEXUS_USERNAME=" " \
     NEXUS_PASSWORD=" "
 
-# above image is ubuntu-22.04:master-latest
+# above image is ubuntu-24.04:master-latest
 # docker inspect -f "{{ .Size }}" testing-ubuntu-checkmk-master:latest
 # bash is required to be used in Jenkins with image.inside()
 # curl is required to download artifacts
-# cmake is required to install iwyu
-# git is required to use tests and install iwyu
+# git is required to use tests and install lz4
 # gpg is required to use installation scripts
 # libaio1t64 (libaio.so.1t64) is required by mk-oracle component testing
 # lsb-release is required to use installation scripts
@@ -55,6 +54,7 @@ ENV \
 # sudo is required to install packer
 # unzip is required to install aws-cli
 # wget is required to download artifacts
+# NOTE: cmake can very *probably* be removed below! If not, that's a bug somewhere else...
 RUN apt-get update && \
     apt-get install -y \
         bash \

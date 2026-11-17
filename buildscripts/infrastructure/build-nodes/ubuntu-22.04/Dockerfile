@@ -99,7 +99,7 @@ RUN rm /etc/cron.daily/apt-compat
 
 # Install our standard tool chain for building in seperate container
 # - gnu-toolchain is needed for compiling all the C++ stuff
-# - cmake is needed for e.g. building re2
+# - cmake is needed for pip's source builds of e.g. ninja and pybind11
 # - openssl is needed by Python 3.7+
 # - python is needed by our build / test chain
 FROM base AS builder

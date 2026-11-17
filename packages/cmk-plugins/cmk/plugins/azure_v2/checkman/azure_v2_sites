@@ -1,4 +1,4 @@
-title: Microsoft Azure Webserver: State
+title: Microsoft Azure App Service: Web App State
 agents: azure
 catalog: cloud/azure
 license: GPLv2

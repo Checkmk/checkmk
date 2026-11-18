@@ -30,6 +30,13 @@ from cwz.tui_widgets import FEEDBACK_GERRIT, FeedbackScreen, Splitter, with_aler
 ME = 1000
 
 
+def _theirs(count: int) -> list[SimpleNamespace]:
+    """@count messages with comments someone else wrote on a change"""
+    return [
+        SimpleNamespace(author=SimpleNamespace(account_id=ME + 1), message="(1 comment)")
+    ] * count
+
+
 def _change(**changes: object) -> SimpleNamespace:
     """A Gerrit change as `fetch_changes` yields it, as far as the view reads it"""
     record = SimpleNamespace(
@@ -66,6 +73,7 @@ def _change(**changes: object) -> SimpleNamespace:
             "submittable": False,
             "labels": None,
             "submit_requirements": None,
+            "messages": None,
             **changes,
         }
     )
@@ -157,7 +165,12 @@ def test_news_are_notified_marked_and_dismissed(
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
             rows.append(_cells(app.changes_table, 0))
             gerrit.changes = [
-                _change(total_comment_count=2, ci="REJECT", attention_set={str(ME): {}})
+                _change(
+                    total_comment_count=2,
+                    messages=_theirs(1),
+                    ci="REJECT",
+                    attention_set={str(ME): {}},
+                )
             ]
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
             early.extend(notified)
@@ -964,7 +977,12 @@ def test_cells_link_into_gerrit_and_a_ctrl_click_keeps_the_news(
             gerrit.changes = [_change()]
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
             gerrit.changes = [
-                _change(total_comment_count=2, unresolved_comment_count=1, ci="REJECT")
+                _change(
+                    total_comment_count=2,
+                    unresolved_comment_count=1,
+                    messages=_theirs(1),
+                    ci="REJECT",
+                )
             ]
             await app.update_review_tree(gerrit)  # type: ignore[arg-type]
             row = app.review_rows["161212"]
@@ -1187,6 +1205,32 @@ def test_the_splitter_between_tickets_and_changes_sizes_them_and_persists(
     assert before[0] < before[1]
 
 
+def test_your_own_comments_are_no_news(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Comments you wrote yourself neither notify nor show in the news column, not even
+    with a CI message beside them"""
+    notified: list[object] = []
+    monkeypatch.setattr(cockpit, "show_notification", lambda *args: notified.append(args))
+    monkeypatch.setattr(cockpit, "NEWS_QUIET", 0.1)
+    mine = [
+        SimpleNamespace(author=SimpleNamespace(account_id=ME), message="(2 comments)"),
+        SimpleNamespace(author=SimpleNamespace(account_id=ME + 1), message="Build Started"),
+    ]
+
+    async def scenario() -> str:
+        app = _app(tmp_path, monkeypatch)
+        gerrit = FakeGerrit()
+        async with app.run_test(size=(200, 40)) as pilot:
+            gerrit.changes = [_change()]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            gerrit.changes = [_change(total_comment_count=2, messages=mine)]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            await pilot.pause(0.5)
+            return _cells(app.changes_table, 0)["news"]
+
+    assert asyncio.run(scenario()) == ""
+    assert notified == []
+
+
 def test_news_say_what_is_new_since_the_last_click_and_are_notified_bundled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1202,9 +1246,17 @@ def test_news_say_what_is_new_since_the_last_click_and_are_notified_bundled(
         async with app.run_test(size=(130, 40)) as pilot:
             looks = [
                 [_change(), _change(number=2)],
-                [_change(ci="REJECT", total_comment_count=1), _change(number=2)],
                 [
-                    _change(ci="OK", total_comment_count=3, current_revision_number=3),
+                    _change(ci="REJECT", total_comment_count=1, messages=_theirs(1)),
+                    _change(number=2),
+                ],
+                [
+                    _change(
+                        ci="OK",
+                        total_comment_count=3,
+                        current_revision_number=3,
+                        messages=_theirs(2),
+                    ),
                     _change(number=2, status="MERGED"),
                 ],
             ]

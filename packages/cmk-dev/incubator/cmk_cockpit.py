@@ -211,6 +211,7 @@ REVIEW_OPTIONS = (  # the commit message names tickets; votes and requirements s
     "SUBMITTABLE",
     "LABELS",
     "SUBMIT_REQUIREMENTS",
+    "MESSAGES",  # who wrote: your own comments are no news
 )
 # a Code-Review label's votes as o=LABELS names them, the weightiest first
 VOTES = (("rejected", "-2"), ("disliked", "-1"), ("approved", "+2"), ("recommended", "+1"))
@@ -218,6 +219,8 @@ SHOWN = {"Code-Review", "Verified", "Code-Owners"}  # submit requirements with a
 SUBMIT_TRIGGERS = {"Medium-Chain-Verified"}  # a submit starts it: as good as satisfied
 # only the projects we use: UTF-8, SHA-256 or CVE-2024-1 are no tickets
 TICKET_KEY = re.compile(rf"\b(?:{'|'.join(PROJECT_STYLE)})-\d+\b")
+# what Gerrit writes into a message that posts comments: "(1 comment)", "(3 comments)"
+COMMENTED = re.compile(r"\(\d+ comments?\)")
 FLASH_TICK, FLASHES = 0.1, 5  # marked rows blink 0.5 s: off, on, off, on, off, then on
 CI_NEWS = {"OK": "CI passed", "REJECT": "CI failed"}  # Verified submit record status
 REVIEW_NEWS = {"OK": "+2", "REJECT": "-2"}  # Code-Review submit record status
@@ -258,6 +261,7 @@ class ChangeState(NamedTuple):
     vote: str = ""  # the weightiest Code-Review vote: -2, -1, +2, +1
     requirements: tuple[tuple[str, str], ...] = ()  # (name, SATISFIED|UNSATISFIED|...)
     conflict: bool = False  # it does not merge into its branch
+    others: int = 0  # someone else's messages with comments: comments are news only then
 
 
 def change_state(change: GerritChange, me: int) -> ChangeState:
@@ -293,6 +297,11 @@ def change_state(change: GerritChange, me: int) -> ChangeState:
             REVIEW_NEWS.get(labels.get("Code-Review", ""), ""),
         ),
         requirements,
+        others=sum(
+            1
+            for m in change.messages or ()
+            if m.author and m.author.account_id != me and COMMENTED.search(m.message)
+        ),
     )
 
 
@@ -446,12 +455,15 @@ def change_news(old: None | ChangeState, new: ChangeState) -> list[str]:
     >>> base = ChangeState("NEW", 1, 2, 0, "NEED", "NEED", False, False)
     >>> change_news(None, base), change_news(None, base._replace(attention=True))
     ([], ['needs you'])
-    >>> change_news(base, base._replace(patchset=2, comments=5, ci="REJECT", attention=True))
+    >>> change_news(base, base._replace(patchset=2, comments=5, others=1, ci="REJECT",
+    ...                                     attention=True))
     ['needs you', 'CI failed', 'PS2', '3 new comments']
     >>> change_news(base, base._replace(status="MERGED", review="OK", ci="OK"))
     ['merged', 'CI passed', '+2']
     >>> change_news(base, base._replace(review="OK", submittable=True))
     ['submittable', '+2']
+    >>> change_news(base, base._replace(comments=3, others=0))  # only yours
+    []
     """
     if old is None:
         return ["needs you"] if new.attention else []
@@ -468,7 +480,10 @@ def change_news(old: None | ChangeState, new: ChangeState) -> list[str]:
                 REVIEW_NEWS.get(new.review, ""),
             ),
             (new.patchset > old.patchset, f"PS{new.patchset}"),
-            (added > 0, f"{added} new comment{'s' if added > 1 else ''}"),
+            (
+                added > 0 and new.others > old.others,
+                f"{added} new comment{'s' if added > 1 else ''}",
+            ),
         )
         if happened
     ]

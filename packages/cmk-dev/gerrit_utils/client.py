@@ -146,6 +146,14 @@ class GerritRevision(GerritBase):
     commit: None | GerritRevisionCommit = None
 
 
+class GerritChangeMessage(GerritBase):
+    """One message on a change (o=MESSAGES): a vote, comments posted, a new patch set"""
+
+    author: None | GerritUser = None  # none for Gerrit's own
+    date: datetime
+    message: str
+
+
 class GerritChange(GerritBase):
     number: int = Field(..., alias="_number")
     change_id: str
@@ -189,6 +197,7 @@ class GerritChange(GerritBase):
     submittable: None | bool = None  # with o=SUBMITTABLE
     labels: None | Mapping[str, Mapping[str, Any]] = None  # with o=LABELS
     submit_requirements: None | list[Mapping[str, Any]] = None  # with o=SUBMIT_REQUIREMENTS
+    messages: None | list[GerritChangeMessage] = None  # with o=MESSAGES
 
 
 def gerrit_time(v: object) -> datetime:

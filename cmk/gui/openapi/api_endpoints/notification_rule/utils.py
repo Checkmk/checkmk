@@ -9,10 +9,12 @@ from http import HTTPStatus
 from cmk.ccc.site import omd_site
 from cmk.events.notify_types import EventRule, NotificationRuleID
 from cmk.gui.i18n import _
+from cmk.gui.logged_in import LoggedInUser
 from cmk.gui.openapi.framework import ApiContext
 from cmk.gui.openapi.utils import ProblemException
 from cmk.gui.user_sites import activation_sites
 from cmk.gui.watolib.audit_log import make_audit_log_change_hook
+from cmk.gui.watolib.notifications import need_notification_write_permissions
 from cmk.gui.watolib.pending_changes import (
     index_update_change_hook,
     PendingChanges,
@@ -20,14 +22,32 @@ from cmk.gui.watolib.pending_changes import (
 )
 from cmk.web.utils import permission_verification as permissions
 
-RO_PERMISSIONS = permissions.Perm("general.edit_notifications")
-RW_PERMISSIONS = permissions.AllPerm(
+RO_PERMISSIONS = permissions.AllPerm(
     [
-        permissions.Perm("wato.edit"),
-        permissions.Perm("wato.see_all_folders"),
-        RO_PERMISSIONS,
+        permissions.Perm("wato.use"),
+        permissions.AnyPerm(
+            [
+                permissions.Perm("wato.notifications"),
+                permissions.Perm("wato.seeall"),
+            ]
+        ),
+        permissions.PrefixPerm("notification_plugin"),
     ]
 )
+RW_PERMISSIONS = permissions.AllPerm(
+    [
+        permissions.Perm("wato.use"),
+        permissions.Perm("wato.edit"),
+        permissions.Perm("wato.notifications"),
+        permissions.Perm("wato.see_all_folders"),
+        permissions.PrefixPerm("notification_plugin"),
+    ]
+)
+
+
+def need_rule_write_permissions(user: LoggedInUser) -> None:
+    need_notification_write_permissions(user)
+    user.need_permission("wato.see_all_folders")
 
 
 def index_of_notification_rule(rules: Sequence[EventRule], rule_id: NotificationRuleID) -> int:

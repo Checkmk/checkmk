@@ -49,6 +49,7 @@ from cmk.events.notify_types import (
 from cmk.gui import userdb
 from cmk.gui.config import Config
 from cmk.gui.i18n import _
+from cmk.gui.logged_in import LoggedInUser
 from cmk.gui.rest_api_types.notifications_rule_types import (
     APIConditions,
     APIContactSelection,
@@ -208,6 +209,33 @@ def load_user_notification_rules() -> Mapping[UserId, list[EventRule]]:
         if user_rules:
             rules[user_id] = user_rules
     return rules
+
+
+def need_notification_read_permissions(user: LoggedInUser) -> None:
+    """The permissions of the Setup pages to view the notification configuration"""
+    user.need_permission("wato.use")
+    if not user.may("wato.seeall"):
+        user.need_permission("wato.notifications")
+
+
+def need_notification_write_permissions(user: LoggedInUser) -> None:
+    """The permissions of the Setup pages to modify the notification configuration"""
+    user.need_permission("wato.use")
+    user.need_permission("wato.edit")
+    user.need_permission("wato.notifications")
+
+
+def may_use_notification_plugin(user: LoggedInUser, plugin_name: str) -> bool:
+    # A plug-in that no longer exists has no permission to check, so it is allowed, like in
+    # the Setup pages.
+    permission_name = f"notification_plugin.{plugin_name}"
+    return not user.permission_exists(permission_name) or user.may(permission_name)
+
+
+def need_notification_plugin_permission(user: LoggedInUser, plugin_name: str) -> None:
+    permission_name = f"notification_plugin.{plugin_name}"
+    if user.permission_exists(permission_name):
+        user.need_permission(permission_name)
 
 
 @dataclass

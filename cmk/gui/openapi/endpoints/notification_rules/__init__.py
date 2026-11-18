@@ -32,6 +32,7 @@ from cmk.gui.http import Response
 from cmk.gui.i18n import _
 from cmk.gui.logged_in import user
 from cmk.gui.openapi.api_endpoints.notification_rule.utils import (
+    need_rule_write_permissions,
     RO_PERMISSIONS,
     RW_PERMISSIONS,
 )
@@ -50,6 +51,9 @@ from cmk.gui.user_sites import activation_sites
 from cmk.gui.watolib.audit_log import make_audit_log_change_hook
 from cmk.gui.watolib.notifications import (
     BulkNotAllowedException,
+    may_use_notification_plugin,
+    need_notification_plugin_permission,
+    need_notification_read_permissions,
     NotificationRule,
     NotificationRuleConfigFile,
 )
@@ -81,7 +85,7 @@ RULE_ID = {
 )
 def show_rule(params: Mapping[str, Any]) -> Response:
     """Show a notification rule"""
-    user.need_permission("general.edit_notifications")
+    need_notification_read_permissions(user)
 
     notification_rules: list[EventRule] = NotificationRuleConfigFile().load_for_reading()
     for index, rule in enumerate(notification_rules):
@@ -109,9 +113,10 @@ def show_rules(params: Mapping[str, Any]) -> Response:  # noqa: ARG001
     """Show all notification rules
 
     The rules are returned in the order in which they are evaluated. Each rule exposes its
-    current position in the chain as the `rule_index` extension.
+    current position in the chain as the `rule_index` extension. The plug-in parameters of a rule
+    are only included if you have the permission for its notification method.
     """
-    user.need_permission("general.edit_notifications")
+    need_notification_read_permissions(user)
     return serve_json(
         constructors.collection_object(
             domain_type="notification_rule",
@@ -139,12 +144,13 @@ def post_rule(params: Mapping[str, Any]) -> Response:
     The new rule is appended to the end of the rule chain. Use the move endpoint to change its
     position afterwards.
     """
-    user.need_permission("wato.edit")
-    user.need_permission("wato.see_all_folders")
-    user.need_permission("general.edit_notifications")
+    need_rule_write_permissions(user)
 
     notification_rules: list[EventRule] = NotificationRuleConfigFile().load_for_modification()
     rule_from_request = NotificationRule.from_api_request(params["body"]["rule_config"])
+    need_notification_plugin_permission(
+        user, rule_from_request.notification_method.notify_plugin.plugin_name
+    )
 
     try:
         new_rule = rule_from_request.to_mk_file_format(
@@ -190,15 +196,17 @@ def put_rule(params: Mapping[str, Any]) -> Response:
 
     The position of the rule within the rule chain is not changed. Use the move endpoint for that.
     """
-    user.need_permission("wato.edit")
-    user.need_permission("wato.see_all_folders")
-    user.need_permission("general.edit_notifications")
+    need_rule_write_permissions(user)
 
     notification_rules: list[EventRule] = NotificationRuleConfigFile().load_for_modification()
     rule_id = NotificationRuleID(params["rule_id"])
     for n, rule in enumerate(notification_rules):
         if rule["rule_id"] == rule_id:
+            need_notification_plugin_permission(user, rule["notify_plugin"][0])
             rule_from_request = NotificationRule.from_api_request(params["body"]["rule_config"])
+            need_notification_plugin_permission(
+                user, rule_from_request.notification_method.notify_plugin.plugin_name
+            )
             rule_from_request.rule_id = rule_id
 
             try:
@@ -246,15 +254,14 @@ def put_rule(params: Mapping[str, Any]) -> Response:
 )
 def delete_rule(params: Mapping[str, Any]) -> Response:
     """Delete a notification rule"""
-    user.need_permission("wato.edit")
-    user.need_permission("wato.see_all_folders")
-    user.need_permission("general.edit_notifications")
+    need_rule_write_permissions(user)
 
     config_file = NotificationRuleConfigFile()
     notification_rules: list[EventRule] = []
     rule_number: str | None = None
     for n, rule in enumerate(config_file.load_for_modification()):
         if rule["rule_id"] == NotificationRuleID(params["rule_id"]):
+            need_notification_plugin_permission(user, rule["notify_plugin"][0])
             rule_number = str(n)
         else:
             notification_rules.append(rule)
@@ -274,12 +281,31 @@ def delete_rule(params: Mapping[str, Any]) -> Response:
     return Response(status=HTTPStatus.NO_CONTENT)
 
 
+def _api_rule_config(rule: NotificationRule) -> Mapping[str, object]:
+    rule_config = rule.api_response()
+    plugin_name = rule.notification_method.notify_plugin.plugin_name
+    if may_use_notification_plugin(user, plugin_name):
+        return rule_config
+
+    notification_method = rule_config["notification_method"]
+    return {
+        **rule_config,
+        "notification_method": {
+            **notification_method,
+            "notify_plugin": {
+                "option": notification_method["notify_plugin"]["option"],
+                "plugin_params": {"plugin_name": plugin_name},
+            },
+        },
+    }
+
+
 def _serialize_notification_rule(rule: NotificationRule, rule_index: int) -> DomainObject:
     return domain_object(
         domain_type="notification_rule",
         identifier=str(rule.rule_id),
         title=rule.rule_properties.description,
-        extensions={"rule_config": rule.api_response(), "rule_index": rule_index},
+        extensions={"rule_config": _api_rule_config(rule), "rule_index": rule_index},
         editable=True,
         deletable=True,
     )

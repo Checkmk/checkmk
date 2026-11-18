@@ -24,7 +24,11 @@ from cmk.gui.form_specs import (
     VisitorOptions,
 )
 from cmk.gui.logged_in import LoggedInUser
-from cmk.gui.watolib.notifications import NotificationParameterConfigFile
+from cmk.gui.watolib.notifications import (
+    need_notification_read_permissions,
+    need_notification_write_permissions,
+    NotificationParameterConfigFile,
+)
 from cmk.gui.watolib.sample_config import new_notification_parameter_id
 
 from ._registry import NotificationParameterRegistry
@@ -73,6 +77,7 @@ def save_notification_parameter(
     Raises:
         FormSpecValidationError: if the data does not match the form spec
     """
+    need_notification_write_permissions(user)
     user.need_permission(f"notification_plugin.{parameter_method}")
 
     form_spec = registry.form_spec(parameter_method)
@@ -101,6 +106,7 @@ def get_list_of_notification_parameter(
     parameter_method: NotificationParameterMethod,
     user: LoggedInUser,
 ) -> Sequence[NotificationParameterDescription]:
+    need_notification_read_permissions(user)
     user.need_permission(f"notification_plugin.{parameter_method}")
 
     notification_parameter = NotificationParameterConfigFile().load_for_reading()
@@ -125,6 +131,7 @@ def get_notification_parameter(
     Raises:
         KeyError: if notification parameter with parameter_id doesn't exist.
     """
+    need_notification_read_permissions(user)
     notification_parameter = NotificationParameterConfigFile().load_for_reading()
     method, item = next(
         (

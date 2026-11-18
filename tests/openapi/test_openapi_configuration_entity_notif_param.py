@@ -6,6 +6,7 @@
 # mypy: disable-error-code="type-arg"
 
 from collections.abc import Generator
+from copy import deepcopy
 from http import HTTPStatus
 from unittest import mock
 
@@ -13,10 +14,12 @@ import pytest
 
 import cmk.gui.watolib.configuration_entity.configuration_entity
 from cmk.ccc.user import UserId
+from cmk.gui.config import Config
 from cmk.gui.form_specs import RawFrontendData
 from cmk.gui.form_specs.unstable import not_empty
 from cmk.gui.logged_in import user
 from cmk.gui.permissions import declare_permission, permission_registry
+from cmk.gui.role_types import BuiltInUserRole, CustomUserRole
 from cmk.gui.valuespec import Dictionary as ValueSpecDictionary
 from cmk.gui.watolib.notification_parameter import (
     get_notification_parameter,
@@ -24,6 +27,7 @@ from cmk.gui.watolib.notification_parameter import (
     NotificationParameterRegistry,
     save_notification_parameter,
 )
+from cmk.gui.watolib.notifications import NotificationParameterConfigFile
 from cmk.rulesets.internal.form_specs import DictionaryExtended
 from cmk.rulesets.v1 import Title
 from cmk.rulesets.v1.form_specs import (
@@ -33,6 +37,7 @@ from cmk.rulesets.v1.form_specs import (
 )
 from cmk.shared_typing.configuration_entity import ConfigEntityType
 from tests.testlib.common.utils import reset_registries
+from tests.testlib.unit.gui.web_test_app import SetConfig
 from tests.testlib.unit.rest_api_client import ClientRegistry
 
 
@@ -374,6 +379,134 @@ def test_get_notif_param_without_permissions(
     # THEN
     resp.assert_status_code(HTTPStatus.FORBIDDEN)
     assert resp.json["title"] == "Forbidden"
+
+
+def _user_role_with_dummy_params_permission(
+    config: Config,
+) -> dict[str, BuiltInUserRole | CustomUserRole]:
+    roles = deepcopy(config.roles)
+    roles["user"]["permissions"] = {
+        **roles["user"].get("permissions", {}),
+        "notification_plugin.dummy_params": True,
+    }
+    return roles
+
+
+def test_create_notif_param_needs_the_notification_setup_permissions(
+    clients: ClientRegistry,
+    with_user: tuple[UserId, str],
+    load_config: Config,
+    set_config: SetConfig,
+) -> None:
+    clients.ConfigurationEntity.set_credentials(*with_user)
+
+    with set_config(roles=_user_role_with_dummy_params_permission(load_config)):
+        resp = clients.ConfigurationEntity.create_configuration_entity(
+            {
+                "entity_type": ConfigEntityType.notification_parameter.value,
+                "entity_type_specifier": "dummy_params",
+                "data": {
+                    "general": {"description": "foo", "comment": "bar", "docu_url": "baz"},
+                    "parameter_properties": {"method_parameters": {"test_param": "bar"}},
+                },
+            },
+            expect_ok=False,
+        )
+
+    resp.assert_status_code(HTTPStatus.FORBIDDEN)
+
+
+@pytest.mark.usefixtures("with_admin_login")
+def test_update_notif_param_needs_the_notification_setup_permissions(
+    clients: ClientRegistry,
+    registry: NotificationParameterRegistry,
+    with_user: tuple[UserId, str],
+    load_config: Config,
+    set_config: SetConfig,
+) -> None:
+    entity = save_notification_parameter(
+        registry,
+        "dummy_params",
+        RawFrontendData(
+            {
+                "general": {"description": "foo", "comment": "bar", "docu_url": "baz"},
+                "parameter_properties": {"method_parameters": {"test_param": "initial_value"}},
+            }
+        ),
+        user=user,
+        object_id=None,
+        pprint_value=False,
+    )
+    clients.ConfigurationEntity.set_credentials(*with_user)
+
+    with set_config(roles=_user_role_with_dummy_params_permission(load_config)):
+        resp = clients.ConfigurationEntity.update_configuration_entity(
+            {
+                "entity_type": ConfigEntityType.notification_parameter.value,
+                "entity_type_specifier": "dummy_params",
+                "entity_id": entity.ident,
+                "data": {
+                    "general": {"description": "foo", "comment": "bar", "docu_url": "baz"},
+                    "parameter_properties": {"method_parameters": {"test_param": "changed"}},
+                },
+            },
+            expect_ok=False,
+        )
+
+    resp.assert_status_code(HTTPStatus.FORBIDDEN)
+    stored = NotificationParameterConfigFile().load_for_reading()["dummy_params"][entity.ident]
+    assert stored["parameter_properties"]["test_param"] == "initial_value"  # type: ignore[typeddict-item]
+
+
+def test_list_notif_params_needs_the_notification_setup_permissions(
+    clients: ClientRegistry,
+    with_user: tuple[UserId, str],
+    load_config: Config,
+    set_config: SetConfig,
+) -> None:
+    clients.ConfigurationEntity.set_credentials(*with_user)
+
+    with set_config(roles=_user_role_with_dummy_params_permission(load_config)):
+        resp = clients.ConfigurationEntity.list_configuration_entities(
+            entity_type=ConfigEntityType.notification_parameter,
+            entity_type_specifier="dummy_params",
+            expect_ok=False,
+        )
+
+    resp.assert_status_code(HTTPStatus.FORBIDDEN)
+
+
+@pytest.mark.usefixtures("with_admin_login")
+def test_get_notif_param_needs_the_notification_setup_permissions(
+    clients: ClientRegistry,
+    registry: NotificationParameterRegistry,
+    with_user: tuple[UserId, str],
+    load_config: Config,
+    set_config: SetConfig,
+) -> None:
+    entity = save_notification_parameter(
+        registry,
+        "dummy_params",
+        RawFrontendData(
+            {
+                "general": {"description": "foo", "comment": "bar", "docu_url": "baz"},
+                "parameter_properties": {"method_parameters": {"test_param": "some_value"}},
+            }
+        ),
+        user=user,
+        object_id=None,
+        pprint_value=False,
+    )
+    clients.ConfigurationEntity.set_credentials(*with_user)
+
+    with set_config(roles=_user_role_with_dummy_params_permission(load_config)):
+        resp = clients.ConfigurationEntity.get_configuration_entity(
+            entity_type=ConfigEntityType.notification_parameter,
+            entity_id=entity.ident,
+            expect_ok=False,
+        )
+
+    resp.assert_status_code(HTTPStatus.FORBIDDEN)
 
 
 def test_get_notif_param_throws_404(clients: ClientRegistry) -> None:

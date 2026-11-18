@@ -24,13 +24,21 @@ from cmk.gui.openapi.framework.model.response import ApiResponse
 from cmk.gui.openapi.restful_objects.constructors import object_action_href
 from cmk.gui.openapi.shared_endpoint_families.notification_rules import NOTIFICATION_RULES_FAMILY
 from cmk.gui.openapi.utils import RestAPIRequestDataValidationException
-from cmk.gui.watolib.notifications import NotificationRuleConfigFile
+from cmk.gui.watolib.notifications import (
+    need_notification_plugin_permission,
+    NotificationRuleConfigFile,
+)
 
 from .models.request_models import (
     MoveNotificationRuleToListPositionModel,
     MoveNotificationRuleToSpecificRuleModel,
 )
-from .utils import index_of_notification_rule, make_pending_changes, RW_PERMISSIONS
+from .utils import (
+    index_of_notification_rule,
+    make_pending_changes,
+    need_rule_write_permissions,
+    RW_PERMISSIONS,
+)
 
 
 def move_notification_rule_v1(
@@ -52,14 +60,13 @@ def move_notification_rule_v1(
     Notification rules are evaluated from top to bottom, so their position decides which rule
     matches first. Read the rule again to see its new `rule_index`.
     """
-    user.need_permission("wato.edit")
-    user.need_permission("wato.see_all_folders")
-    user.need_permission("general.edit_notifications")
+    need_rule_write_permissions(user)
 
     config_file = NotificationRuleConfigFile()
     rules = config_file.load_for_modification()
     source_index = index_of_notification_rule(rules, NotificationRuleID(rule_id))
     rule = rules.pop(source_index)
+    need_notification_plugin_permission(user, rule["notify_plugin"][0])
 
     target_index: int
     match body:

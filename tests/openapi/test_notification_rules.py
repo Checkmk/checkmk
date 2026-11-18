@@ -15,6 +15,7 @@ from unittest.mock import ANY
 import pytest
 
 from cmk.ccc import version
+from cmk.ccc.user import UserId
 from cmk.events.notify_types import (
     CaseStateStr,
     CustomPluginName,
@@ -25,6 +26,7 @@ from cmk.events.notify_types import (
     RoutingKeyType,
     StructuredExplicitProxy,
 )
+from cmk.gui.config import Config
 from cmk.gui.openapi.api_endpoints.site_management.models.config_example import (
     default_config_example as _default_config,
 )
@@ -85,6 +87,7 @@ from cmk.gui.rest_api_types.notifications_rule_types import (
     TagGroupOneOfOrNoneOf,
     TagGroupOperator,
 )
+from cmk.gui.role_types import BuiltInUserRole, CustomUserRole
 from cmk.gui.valuespec import Checkbox, Dictionary, Integer, ListOfStrings, TextInput
 from cmk.gui.watolib.notification_parameter import (
     notification_parameter_registry,
@@ -97,6 +100,8 @@ from cmk.gui.watolib.notifications import (
 from cmk.gui.watolib.user_scripts import load_notification_scripts
 from cmk.ruleset_matcher.tags import TagID
 from cmk.utils import paths
+from tests.testlib.unit.gui.openapi_monitoring import roles_without_permission
+from tests.testlib.unit.gui.web_test_app import SetConfig
 from tests.testlib.unit.rest_api_client import ClientRegistry
 
 
@@ -258,6 +263,106 @@ def test_create_rule_delete_rule(clients: ClientRegistry) -> None:
         rule_id=r1.json["id"],
         expect_ok=False,
     ).assert_status_code(HTTPStatus.NOT_FOUND)
+
+
+def _roles_with_permissions(
+    config: Config,
+    role: str,
+    permissions: Mapping[str, bool],
+) -> dict[str, BuiltInUserRole | CustomUserRole]:
+    roles = deepcopy(config.roles)
+    roles[role]["permissions"] = {**roles[role].get("permissions", {}), **permissions}
+    return roles
+
+
+def test_user_role_may_not_read_notification_rules(
+    clients: ClientRegistry,
+    with_user: tuple[UserId, str],
+) -> None:
+    rule_id = clients.RuleNotification.create(notification_rule_request_example()).json["id"]
+    clients.RuleNotification.set_credentials(*with_user)
+
+    clients.RuleNotification.get_all(expect_ok=False).assert_status_code(HTTPStatus.FORBIDDEN)
+    clients.RuleNotification.get(rule_id, expect_ok=False).assert_status_code(HTTPStatus.FORBIDDEN)
+
+
+def test_user_role_may_not_create_notification_rules(
+    clients: ClientRegistry,
+    with_user: tuple[UserId, str],
+) -> None:
+    clients.RuleNotification.set_credentials(*with_user)
+
+    clients.RuleNotification.create(
+        notification_rule_request_example(), expect_ok=False
+    ).assert_status_code(HTTPStatus.FORBIDDEN)
+
+
+def test_read_access_to_all_setup_modules_may_read_but_not_modify_notification_rules(
+    clients: ClientRegistry,
+    with_user: tuple[UserId, str],
+    load_config: Config,
+    set_config: SetConfig,
+) -> None:
+    config = notification_rule_request_example()
+    rule_id = clients.RuleNotification.create(config).json["id"]
+    clients.RuleNotification.set_credentials(*with_user)
+    roles = _roles_with_permissions(load_config, "user", {"wato.use": True, "wato.seeall": True})
+
+    with set_config(roles=roles):
+        assert clients.RuleNotification.get(rule_id).json["extensions"]["rule_config"] == config
+        clients.RuleNotification.delete(rule_id, expect_ok=False).assert_status_code(
+            HTTPStatus.FORBIDDEN
+        )
+
+
+def test_notification_rule_actions_need_the_permission_for_the_notification_method(
+    clients: ClientRegistry,
+    with_admin: tuple[UserId, str],
+    load_config: Config,
+    set_config: SetConfig,
+) -> None:
+    config = notification_rule_request_example()
+    rule_id = clients.RuleNotification.create(config).json["id"]
+    clients.RuleNotification.set_credentials(*with_admin)
+    roles = roles_without_permission(load_config, "admin", "notification_plugin.mail")
+
+    with set_config(roles=roles):
+        clients.RuleNotification.create(
+            config,
+            expect_ok=False,
+        ).assert_status_code(HTTPStatus.FORBIDDEN)
+        clients.RuleNotification.edit(
+            rule_id,
+            config,
+            expect_ok=False,
+        ).assert_status_code(HTTPStatus.FORBIDDEN)
+        clients.RuleNotification.move(
+            rule_id,
+            position="top_of_list",
+            expect_ok=False,
+        ).assert_status_code(HTTPStatus.FORBIDDEN)
+        clients.RuleNotification.delete(
+            rule_id,
+            expect_ok=False,
+        ).assert_status_code(HTTPStatus.FORBIDDEN)
+
+
+def test_notification_rule_hides_the_parameters_of_a_forbidden_notification_method(
+    clients: ClientRegistry,
+    with_admin: tuple[UserId, str],
+    load_config: Config,
+    set_config: SetConfig,
+) -> None:
+    rule_id = clients.RuleNotification.create(notification_rule_request_example()).json["id"]
+    clients.RuleNotification.set_credentials(*with_admin)
+    roles = roles_without_permission(load_config, "admin", "notification_plugin.mail")
+
+    with set_config(roles=roles):
+        rule_config = clients.RuleNotification.get(rule_id).json["extensions"]["rule_config"]
+
+    assert rule_config["notification_method"]["notify_plugin"]["plugin_params"] == {
+        "plugin_name": "mail"
+    }
 
 
 def _group_entry(name: str, alias: str) -> dict[str, str]:

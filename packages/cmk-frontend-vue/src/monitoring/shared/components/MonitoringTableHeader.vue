@@ -28,6 +28,7 @@ import {
   TABLE_BORDER_SPACING_PX
 } from './MonitoringTableContext'
 import FilterDropdown from './filter/FilterDropdown.vue'
+import FilterDropdownTrigger from './filter/FilterDropdownTrigger.vue'
 import type { ColumnFilterValue, SortDirection } from './filter/types'
 import { headerFitWidth, sortButtonFitWidth } from './headerFit'
 
@@ -451,30 +452,13 @@ function reservesFilterSpace(header: Header<T, unknown>): boolean {
             @open-change="onFilterOpenChange(header.column.id, $event)"
           >
             <template #trigger="{ toggle, isOpen, isActive, panelId }">
-              <button
-                type="button"
-                class="monitoring-table-header__filter-button"
-                :class="{
-                  'monitoring-table-header__filter-button--open': isOpen
-                }"
-                :title="filterButtonLabel(header.column, isActive)"
-                :aria-label="filterButtonLabel(header.column, isActive)"
-                :aria-expanded="isOpen"
-                :aria-controls="panelId"
-                @click="toggle"
-              >
-                <CmkMultitoneIcon
-                  name="more-actions"
-                  primary-color="font"
-                  aria-hidden="true"
-                  size="small"
-                />
-                <span
-                  v-if="isActive"
-                  class="monitoring-table-header__filter-dot"
-                  aria-hidden="true"
-                ></span>
-              </button>
+              <FilterDropdownTrigger
+                :label="filterButtonLabel(header.column, isActive)"
+                :is-open="isOpen"
+                :is-active="isActive"
+                :panel-id="panelId"
+                @toggle="toggle"
+              />
             </template>
           </FilterDropdown>
         </div>
@@ -603,53 +587,6 @@ function reservesFilterSpace(header: Header<T, unknown>): boolean {
 .monitoring-table-header__label-group--standalone {
   flex: 1 1 auto;
   padding-left: var(--dimension-4);
-}
-
-.monitoring-table-header__filter-button {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  height: 100%;
-  padding: var(--dimension-2);
-  background: transparent;
-  border: none;
-  margin: 0;
-  color: inherit;
-  cursor: pointer;
-  border-radius: 0;
-  width: var(--dimension-8);
-  justify-content: center;
-
-  &:focus-visible {
-    outline: 1px solid var(--success);
-    outline-offset: 2px;
-  }
-
-  &:disabled {
-    color: inherit;
-    cursor: default;
-    background: transparent;
-    filter: none;
-  }
-
-  &:not(:disabled):hover {
-    background-color: var(--ux-theme-3);
-  }
-}
-
-.monitoring-table-header__filter-button--open {
-  background-color: var(--ux-theme-3);
-}
-
-.monitoring-table-header__filter-dot {
-  position: absolute;
-  top: var(--dimension-3);
-  right: var(--dimension-3);
-  width: var(--dimension-3);
-  height: var(--dimension-3);
-  border-radius: 50%;
-  background: var(--success);
 }
 
 .monitoring-table-header__sort-icon {

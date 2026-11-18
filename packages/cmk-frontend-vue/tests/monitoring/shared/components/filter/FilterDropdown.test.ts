@@ -427,7 +427,7 @@ function layOut({ clip, anchor, trigger }: Layout): void {
     stubBox(document.querySelector('.clip')!, clip)
   }
   stubBox(document.querySelector('.anchor')!, anchor)
-  stubBox(document.querySelector('.monitoring-filter-dropdown')!, trigger)
+  stubBox(document.querySelector('.monitoring-filter-popover')!, trigger)
 }
 
 async function openPanel(): Promise<HTMLElement> {
@@ -487,14 +487,14 @@ function headerAt(top: number, bottom: number, clip: Box): Layout {
 test('a panel taller than the room below its trigger is capped to that room', async () => {
   const panel = await openLaidOut(headerAt(80, 100, inColumn(50, 400)), 600)
 
-  expect(panel).not.toHaveClass('monitoring-filter-dropdown__panel--up')
+  expect(panel).not.toHaveClass('monitoring-filter-popover__panel--up')
   expect(panel.style.maxHeight).toBe('292px')
 })
 
 test('a panel flipped up is capped to the room above its trigger', async () => {
   const panel = await openLaidOut(headerAt(500, 520, inColumn(0, 700)), 600)
 
-  expect(panel).toHaveClass('monitoring-filter-dropdown__panel--up')
+  expect(panel).toHaveClass('monitoring-filter-popover__panel--up')
   expect(panel.style.maxHeight).toBe('492px')
 })
 
@@ -514,7 +514,7 @@ test('reopening the panel fits it from its natural height again', async () => {
   layOut(headerAt(408, 428, inColumn(0, 736)))
   const panel = await openPanel()
 
-  expect(panel).toHaveClass('monitoring-filter-dropdown__panel--up')
+  expect(panel).toHaveClass('monitoring-filter-popover__panel--up')
   expect(panel.style.maxHeight).toBe('400px')
 })
 
@@ -531,7 +531,7 @@ test('resizing the window fits the open panel to its new room', async () => {
 
 /** Give the panel's scroll area `height` of room, as its cap leaves it, and fit the panel again. */
 async function leaveScrollRoom(height: number): Promise<HTMLElement> {
-  const scrollArea = document.querySelector<HTMLElement>('.monitoring-filter-dropdown__scroll')!
+  const scrollArea = document.querySelector<HTMLElement>('.monitoring-filter-popover__scroll')!
   Object.defineProperty(scrollArea, 'clientHeight', { configurable: true, value: height })
   window.dispatchEvent(new Event('resize'))
   await nextTick()
@@ -544,7 +544,7 @@ test('filter content taller than the capped panel scrolls', async () => {
 
   const scrollArea = await leaveScrollRoom(250)
 
-  expect(scrollArea).toHaveClass('monitoring-filter-dropdown__scroll--overflowing')
+  expect(scrollArea).toHaveClass('monitoring-filter-popover__scroll--overflowing')
 })
 
 test('filter content that fits the panel does not scroll', async () => {
@@ -552,7 +552,7 @@ test('filter content that fits the panel does not scroll', async () => {
 
   const scrollArea = await leaveScrollRoom(250)
 
-  expect(scrollArea).not.toHaveClass('monitoring-filter-dropdown__scroll--overflowing')
+  expect(scrollArea).not.toHaveClass('monitoring-filter-popover__scroll--overflowing')
 })
 
 test('the arrow keys walk the suggestions one at a time', async () => {

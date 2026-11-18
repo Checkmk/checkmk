@@ -15,14 +15,14 @@ export const a11yData = [
       'Each filterable column header exposes a filter button after its label, reachable in the natural tab order with an accessible name of the form "Filter <column>". The button reports aria-haspopup / aria-expanded.'
   },
   {
-    keys: ['↑', '↓', 'Home', 'End'],
+    keys: ['↑', '↓'],
     description:
-      'While the dropdown is open, arrow keys move the active option (Home/End jump to first/last). The active option is tracked by the parent FilterDropdown and exposed via aria-activedescendant; the option rows only render the highlight. Exception: a numeric, date-time-range or duration filter leaves its arrow keys to the input itself, since those step the value natively.'
+      'While the dropdown is open, arrow keys move the focus between the focusable rows: the search field, each option and the buttons. FilterPopover owns this navigation for every filter type. Exception: a numeric, date-time-range or duration filter leaves its arrow keys to the input itself, since those step the value natively.'
   },
   {
     keys: ['Enter', 'Space'],
     description:
-      'Toggle the active option (or "Select all"). Space types normally while the search field is focused, so it is only treated as a toggle outside the input.'
+      'Toggle the focused option (or "Select all"). Space types normally while the search field is focused, so it is only treated as a toggle outside the input.'
   },
   {
     keys: ['Esc'],
@@ -456,17 +456,17 @@ const sortedRows = computed<HostEntry[]>(() => {
           The State column declares a <code>checkbox-list-with-flags</code> filter via
           <code>meta.filter</code>: the state options plus the orthogonal flapping/stale flags,
           which are AND-combined with the list's own condition. The header button opens the
-          FilterDropdown, which owns the popover and all keyboard handling; the checkbox list only
-          renders the active row. Selected values persist in the table's column-filter state, so
-          they survive closing the dropdown and drive the (server-side) query. Future filter types —
-          numeric range, IP range — plug in as additional dropdown contents without changing this
-          wiring. The Indicator column declares a <code>boolean-group</code> filter: one tri-state
-          group per boolean field, whose non-"Any" groups are AND-combined into the node. The Labels
-          column shows the same <code>string-input</code> type with a <code>suggest</code> callback,
-          which swaps its plain text field for a CmkChipAutocomplete: several picks become an
-          <code>or</code> of one <code>contains</code> each. It targets the host name here because
-          the API carries no label condition yet; the column filter itself needs no change once it
-          does.
+          FilterDropdown. It mounts the registered filter content in a FilterPopover, which owns the
+          popover and all keyboard handling; the checkbox list only renders its rows. Selected
+          values persist in the table's column-filter state, so they survive closing the dropdown
+          and drive the (server-side) query. Future filter types — numeric range, IP range — plug in
+          as additional dropdown contents without changing this wiring. The Indicator column
+          declares a <code>boolean-group</code> filter: one tri-state group per boolean field, whose
+          non-"Any" groups are AND-combined into the node. The Labels column shows the same
+          <code>string-input</code> type with a <code>suggest</code> callback, which swaps its plain
+          text field for a CmkChipAutocomplete: several picks become an <code>or</code> of one
+          <code>contains</code> each. It targets the host name here because the API carries no label
+          condition yet; the column filter itself needs no change once it does.
         </p>
       </div>
 

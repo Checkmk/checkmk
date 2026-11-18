@@ -11,7 +11,7 @@ import { isTextEntry } from './isTextEntry'
 const MENU_TRIGGER_SELECTOR = [
   '[aria-haspopup]:not([aria-haspopup="false"])',
   '[role="combobox"]',
-  '.monitoring-filter-dropdown [aria-expanded]'
+  '.monitoring-filter-popover [aria-expanded]'
 ].join(', ')
 const MENU_OWNER_SELECTOR = 'tr, th, [role="row"], [role="columnheader"]'
 

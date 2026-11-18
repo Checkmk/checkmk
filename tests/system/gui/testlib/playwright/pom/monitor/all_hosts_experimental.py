@@ -215,7 +215,7 @@ class AllHostsExperimental(CmkPage):
     @property
     def column_picker_panel(self) -> Locator:
         """The open column-picker panel."""
-        return self.main_area.locator(".monitoring-filter-dropdown__panel")
+        return self.main_area.locator(".monitoring-filter-popover__panel")
 
     def column_toggle(self, label: str) -> Locator:
         """A column's show/hide toggle inside the open picker (`aria-pressed`)."""
@@ -236,15 +236,13 @@ class AllHostsExperimental(CmkPage):
 
     def open_filter(self, column_name: str) -> Locator:
         """Open ``column_name``'s filter dropdown and return its panel."""
-        self.column_header(column_name).locator(
-            "button.monitoring-table-header__filter-button"
-        ).click()
+        self.column_header(column_name).get_by_role("button", name=re.compile(r"^Filter ")).click()
         return self.filter_panel
 
     @property
     def filter_panel(self) -> Locator:
         """The open filter dropdown panel."""
-        return self.main_area.locator(".monitoring-filter-dropdown__panel")
+        return self.main_area.locator(".monitoring-filter-popover__panel")
 
     def filter_option(self, value: str) -> Locator:
         """A checkbox option inside the open filter panel, by its label."""

@@ -282,15 +282,13 @@ class HostServicesExperimental(CmkPage):
 
     def open_filter(self, column_name: str) -> Locator:
         """Open ``column_name``'s filter dropdown and return its panel."""
-        self.column_header(column_name).locator(
-            "button.monitoring-table-header__filter-button"
-        ).click()
+        self.column_header(column_name).get_by_role("button", name=re.compile(r"^Filter ")).click()
         return self.filter_panel
 
     @property
     def filter_panel(self) -> Locator:
         """The open filter dropdown panel."""
-        return self.main_area.locator(".monitoring-filter-dropdown__panel")
+        return self.main_area.locator(".monitoring-filter-popover__panel")
 
     def filter_option(self, value: str) -> Locator:
         """A checkbox option inside the open filter panel, by its label."""
@@ -302,7 +300,7 @@ class HostServicesExperimental(CmkPage):
 
     def clear_open_filter(self) -> None:
         """Reset the filter draft; it still needs `apply_filter` to be committed."""
-        self.filter_panel.locator(".monitoring-filter-dropdown__clear").click()
+        self.filter_panel.locator(".monitoring-filter-popover__clear").click()
 
     # --- slide-in -------------------------------------------------------
 

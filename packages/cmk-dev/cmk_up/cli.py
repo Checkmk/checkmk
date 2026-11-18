@@ -10049,12 +10049,13 @@ DRY_SETTING_FILE: Final = "<the global.mk of its config domain>"
 # run as the site user: each variable's config domain, None for one the site does not know;
 # register() since 2.5, load_plugins() before; primary_domain() since 2.5, domain() before
 _SETTING_DOMAINS_PROGRAM: Final = r"""
-import json, sys
+import inspect, json, sys
 from cmk.gui import main_modules
 if hasattr(main_modules, "register"):
     from cmk.ccc.version import edition
     from cmk.utils import paths
-    main_modules.register(edition(paths.omd_root), debug=False)
+    debug = {"debug": False} if "debug" in inspect.signature(main_modules.register).parameters else {}
+    main_modules.register(edition(paths.omd_root), **debug)  # 2.5 has no debug
 else:
     main_modules.load_plugins()
 from cmk.gui.watolib.config_domain_name import config_variable_registry as known

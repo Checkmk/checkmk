@@ -109,6 +109,7 @@ from cwz.tui_widgets import (
     FeedbackWay,
     Splitter,
     StatusBar,
+    desktop_clipboard,
     feedback_bar,
     feedback_ways,
     place_feedback,
@@ -11794,35 +11795,6 @@ LEAF_GLYPH = {
 GROUP_DEPTH, LEAF_DEPTH = 2, 3  # status tree keys: (stage,), (stage, kind), (stage, kind, ident)
 LEAF_CAP = 200
 RIGHT_BUTTON: Final = 3  # Textual's number for it in mouse events
-# the desktop's clipboard, by the variable that says which display server runs
-CLIPBOARD_TOOLS: Final = (
-    ("WAYLAND_DISPLAY", ("wl-copy",)),
-    ("DISPLAY", ("xclip", "-selection", "clipboard")),
-)
-
-
-def desktop_clipboard(text: str) -> bool:
-    """`text` into the desktop's clipboard through wl-copy or xclip; False without either.
-    Both leave a child behind that serves the clipboard, so no pipe may wait for it."""
-    argv = next(
-        (cmd for var, cmd in CLIPBOARD_TOOLS if os.environ.get(var) and shutil.which(cmd[0])),
-        None,
-    )
-    with suppress(OSError, subprocess.TimeoutExpired):
-        return argv is not None and (
-            subprocess.run(
-                argv,
-                input=text.encode(),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=2,
-                check=False,
-            ).returncode
-            == 0
-        )
-    return False
-
-
 LOG_LINES = 10_000
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 # one hue, pure red, only the lightness steps down: the light, its afterglow, the rest

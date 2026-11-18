@@ -2449,7 +2449,7 @@ def test_the_desktop_clipboard_tool_fits_the_display(
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(subprocess, "run", run)
-    assert cmk_up.desktop_clipboard("x") is (argv is not None)
+    assert tui_widgets.desktop_clipboard("x") is (argv is not None)
     assert ran == ([argv] if argv else [])
 
 

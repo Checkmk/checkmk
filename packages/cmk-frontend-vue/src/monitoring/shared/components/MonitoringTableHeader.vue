@@ -29,6 +29,7 @@ import {
 } from './MonitoringTableContext'
 import FilterDropdown from './filter/FilterDropdown.vue'
 import FilterDropdownTrigger from './filter/FilterDropdownTrigger.vue'
+import { ariaSortFor } from './filter/ariaSort'
 import type { ColumnFilterValue, SortDirection } from './filter/types'
 import { headerFitWidth, sortButtonFitWidth } from './headerFit'
 
@@ -266,16 +267,6 @@ function isLastPinned(columnId: string): boolean {
 
 function isFirstPinnedRight(columnId: string): boolean {
   return columns?.value.get(columnId)?.isFirstPinnedRight ?? false
-}
-
-function ariaSortFor(direction: SortDirection): 'ascending' | 'descending' | 'none' {
-  if (direction === 'asc') {
-    return 'ascending'
-  }
-  if (direction === 'desc') {
-    return 'descending'
-  }
-  return 'none'
 }
 
 function columnStyle(columnDef: ColumnDef<T>): CSSProperties {

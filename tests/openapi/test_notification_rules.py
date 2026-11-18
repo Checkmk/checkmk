@@ -1311,7 +1311,7 @@ plugin_test_data: list[PluginType] = [
     },
     {
         "plugin_name": "pushover",
-        "api_key": "azGDORePK8gMaC0QOYAMyEEuzJnyUi",
+        "api_key": {"option": "explicit", "key": "azGDORePK8gMaC0QOYAMyEEuzJnyUi"},
         "user_group_key": "azGDORePK8gMaC0QOYAMyEEuzJnyUi",
         "url_prefix_for_links_to_checkmk": {
             "state": "enabled",
@@ -1660,7 +1660,7 @@ plugin_test_data: list[PluginType] = [
     },
     {
         "plugin_name": "pushover",
-        "api_key": "azGDORePK8gMaC0QOYAMyEEuzJnyUi",
+        "api_key": {"option": "explicit", "key": "azGDORePK8gMaC0QOYAMyEEuzJnyUi"},
         "user_group_key": "azGDORePK8gMaC0QOYAMyEEuzJnyUi",
         "url_prefix_for_links_to_checkmk": {
             "state": "enabled",
@@ -1944,6 +1944,74 @@ def test_webhook_url_stored_before_it_became_a_password_is_read(
     )
 
 
+_PUSHOVER_KEY = "azGDORePK8gMaC0QOYAMyEEuzJnyUi"
+
+
+def _create_pushover_rule(clients: ClientRegistry, api_key: dict[str, str]) -> str:
+    config = notification_rule_request_example()
+    config["notification_method"]["notify_plugin"] = {
+        "option": PluginOptions.WITH_PARAMS,
+        "plugin_params": cast(
+            PluginType,
+            {"plugin_name": "pushover", "api_key": api_key, "user_group_key": _PUSHOVER_KEY},
+        ),
+    }
+    del config["notification_method"]["notification_bulking"]
+    return str(clients.RuleNotification.create(rule_config=config).json["id"])
+
+
+def _pushover_api_key(clients: ClientRegistry, rule_id: str) -> object:
+    rule_config = clients.RuleNotification.get(rule_id).json["extensions"]["rule_config"]
+    return rule_config["notification_method"]["notify_plugin"]["plugin_params"]["api_key"]
+
+
+@pytest.mark.parametrize(
+    "api_key, stored, returned",
+    [
+        pytest.param(
+            {"option": "explicit", "key": _PUSHOVER_KEY},
+            ("explicit_password", _PUSHOVER_KEY),
+            {"option": "explicit", "key": "******"},
+            id="explicit",
+        ),
+        pytest.param(
+            {"option": "store", "store_id": "some_store_id"},
+            ("stored_password", "some_store_id"),
+            {"option": "store", "store_id": "some_store_id"},
+            id="password store",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("mock_password_file_regeneration")
+def test_pushover_api_key_is_stored_as_password_and_read_back(
+    clients: ClientRegistry,
+    api_key: dict[str, str],
+    stored: tuple[str, str],
+    returned: dict[str, str],
+) -> None:
+    setup_site_data(clients)
+    rule_id = _create_pushover_rule(clients, api_key)
+
+    (parameter,) = NotificationParameterConfigFile().load_for_reading()["pushover"].values()
+    match parameter["parameter_properties"]["api_key"]:  # type: ignore[typeddict-item]
+        case ("cmk_postprocessed", password_type, (password_id, password)):
+            assert (password_type, password or password_id) == stored
+        case other:
+            pytest.fail(f"API key is not stored as password: {other!r}")
+    assert _pushover_api_key(clients, rule_id) == returned
+
+
+def test_pushover_api_key_stored_as_text_is_read(clients: ClientRegistry) -> None:
+    rule_id = _create_pushover_rule(clients, {"option": "explicit", "key": "b" * 30})
+    parameter_file = NotificationParameterConfigFile()
+    parameters = parameter_file.load_for_modification()
+    for parameter in parameters["pushover"].values():
+        parameter["parameter_properties"]["api_key"] = _PUSHOVER_KEY  # type: ignore[typeddict-unknown-key]
+    parameter_file.save(parameters, pprint_value=False)
+
+    assert _pushover_api_key(clients, rule_id) == {"option": "explicit", "key": "******"}
+
+
 @pytest.mark.usefixtures("mock_password_file_regeneration")
 def test_http_proxy_url_is_converted_to_manual_proxy(clients: ClientRegistry) -> None:
     http_proxy = {
@@ -2033,7 +2101,7 @@ def test_pushover_key_regex(
 ) -> None:
     push_over_plugin: API_PushOverData = {
         "plugin_name": "pushover",
-        "api_key": invalid_key,
+        "api_key": {"option": "explicit", "key": invalid_key},
         "user_group_key": invalid_key,
         "url_prefix_for_links_to_checkmk": {
             "state": "enabled",
@@ -2064,7 +2132,7 @@ def test_pushover_key_regex(
     assert r.json["fields"]["rule_config"]["notification_method"]["notify_plugin"][
         "plugin_params"
     ] == {
-        "api_key": [f"'{invalid_key}' does not match pattern '^[a-zA-Z0-9]{{30,40}}$'."],
+        "api_key": {"key": [f"'{invalid_key}' does not match pattern '^[a-zA-Z0-9]{{30,40}}$'."]},
         "user_group_key": [f"'{invalid_key}' does not match pattern '^[a-zA-Z0-9]{{30,40}}$'."],
     }
 
@@ -3907,7 +3975,7 @@ def test_explicit_email_addresses_allowed_in_non_cloud_editions(
         PushOverPluginCreate().load(
             {
                 "plugin_name": "pushover",
-                "api_key": "azGDORePK8gMaC0QOYAMyEEuzJnyUi",
+                "api_key": {"option": "explicit", "key": "azGDORePK8gMaC0QOYAMyEEuzJnyUi"},
                 "user_group_key": "azGDORePK8gMaC0QOYAMyEEuzJnyUi",
             }
         ),

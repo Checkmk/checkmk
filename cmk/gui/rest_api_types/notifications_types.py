@@ -1270,11 +1270,22 @@ class PagerDutyPlugin:
         )
 
 
+def _pushover_api_key_as_password(api_key: str | CheckmkPassword) -> CheckmkPassword:
+    """The API key in the format of the password it has been since it was configured as text"""
+    if isinstance(api_key, str):
+        return (
+            "cmk_postprocessed",
+            "explicit_password",
+            (password_store.ad_hoc_password_id(), api_key),
+        )
+    return api_key
+
+
 @dataclass
 class PushOverPlugin:
     plugin_name: ClassVar[PushoverPluginName] = "pushover"
     option: PluginOptions = PluginOptions.CANCEL
-    api_key: str | None = None
+    api_key: APICheckmkPassword_FromKey = field(default_factory=APICheckmkPassword_FromKey)
     user_group_key: str | None = None
     url_prefix_for_links_to_checkmk: CheckboxURLPrefix = field(default_factory=CheckboxURLPrefix)
     http_proxy: CheckboxHttpProxy = field(default_factory=CheckboxHttpProxy)
@@ -1288,7 +1299,9 @@ class PushOverPlugin:
 
         return cls(
             option=PluginOptions.WITH_PARAMS,
-            api_key=pluginparams["api_key"],
+            api_key=APICheckmkPassword_FromKey.from_mk_file_format(
+                _pushover_api_key_as_password(pluginparams["api_key"])
+            ),
             user_group_key=pluginparams["recipient_key"],
             url_prefix_for_links_to_checkmk=CheckboxURLPrefix.from_mk_file_format(
                 pluginparams.get("url_prefix")
@@ -1313,7 +1326,7 @@ class PushOverPlugin:
 
         return cls(
             option=PluginOptions.WITH_PARAMS,
-            api_key=params["api_key"],
+            api_key=APICheckmkPassword_FromKey.from_api_request(params["api_key"]),
             user_group_key=params["user_group_key"],
             url_prefix_for_links_to_checkmk=CheckboxURLPrefix.from_api_request(
                 params["url_prefix_for_links_to_checkmk"]
@@ -1328,7 +1341,7 @@ class PushOverPlugin:
         if self.option == "create_notification_with_the_following_parameters":
             plugin_params.update(
                 {
-                    "api_key": "" if self.api_key is None else self.api_key,
+                    "api_key": self.api_key.api_response(),
                     "user_group_key": "" if self.user_group_key is None else self.user_group_key,
                     "url_prefix_for_links_to_checkmk": self.url_prefix_for_links_to_checkmk.api_response(),
                     "http_proxy": self.http_proxy.api_response(),
@@ -1342,7 +1355,7 @@ class PushOverPlugin:
         if self.option == "cancel_previous_notifications":
             return (self.__class__.plugin_name, None)
         r = {
-            "api_key": self.api_key,
+            "api_key": self.api_key.to_mk_file_format(),
             "priority": self.priority.to_mk_file_format(),
             "proxy_url": self.http_proxy.to_mk_file_format(),
             "recipient_key": self.user_group_key,

@@ -13,6 +13,7 @@ import responses
 from requests.exceptions import ProxyError
 
 from cmk.notification_plugins.pushover import main
+from cmk.testlib.notification_plugins import explicit_password
 
 API_URL: Final = "https://api.pushover.net/1/messages.json"
 
@@ -66,6 +67,19 @@ def test_sends_notification_with_credentials_and_timestamp(
         "timestamp": ["1700000000"],
         "html": ["1"],
     }
+
+
+@responses.activate
+def test_sends_api_key_configured_as_password(
+    notify_context: Callable[[Mapping[str, str]], None],
+) -> None:
+    responses.post(API_URL, json={"status": 1})
+    context = {k: v for k, v in HOST_CONTEXT.items() if k != "PARAMETER_API_KEY"}
+    notify_context({**context, **explicit_password("PARAMETER_API_KEY", "app-token")})
+
+    assert main() == 0
+
+    assert _sent_params()["token"] == ["app-token"]
 
 
 @pytest.mark.parametrize(

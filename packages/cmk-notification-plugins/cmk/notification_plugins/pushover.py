@@ -27,10 +27,17 @@ def main() -> int:
     subject = get_subject(context)
     text = get_text(context)
 
-    api_key = context["PARAMETER_API_KEY"]
+    api_key = get_api_key(context)
     recipient_key = context["PARAMETER_RECIPIENT_KEY"]
 
     return send_push_notification(api_key, recipient_key, subject, text, context)
+
+
+def get_api_key(context: dict[str, str]) -> str:
+    if "PARAMETER_API_KEY" in context:
+        # Configured before the API key became a password: the key as text
+        return context["PARAMETER_API_KEY"]
+    return utils.get_password_from_env_or_context(key="PARAMETER_API_KEY", context=context)
 
 
 def get_subject(context: dict[str, str]) -> str:

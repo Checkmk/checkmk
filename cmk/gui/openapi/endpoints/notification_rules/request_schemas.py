@@ -2013,6 +2013,26 @@ class SoundsOneOfSchema(CheckboxOneOfSchema):
     }
 
 
+class PushOverAPIKey(ExplicitOrStoreOptions):
+    key = _StringOrMaskedSecret(
+        required=True,
+        example="azGDORePK8gMaC0QOYAMyEEuzJnyUi",
+        pattern="^[a-zA-Z0-9]{30,40}$",
+        description="`******`, the masked value returned by the endpoints, keeps the saved value.",
+    )
+
+
+class PushOverPasswordStoreID(ExplicitOrStoreOptions):
+    store_id = PASSWORD_STORE_ID_SHOULD_EXIST
+
+
+class PushOverKeyOrStoreSelector(OptionOneOfSchema):
+    type_schemas = {  # type: ignore[mutable-override]
+        "explicit": PushOverAPIKey,
+        "store": PushOverPasswordStoreID,
+    }
+
+
 class PushOverPluginCreate(BaseSchema):
     plugin_name = fields.Constant(
         "pushover",
@@ -2020,11 +2040,10 @@ class PushOverPluginCreate(BaseSchema):
         description="The Pushover plug-in.",
         example="pushover",
     )
-    api_key = _StringOrMaskedSecret(
+    api_key = fields.Nested(
+        PushOverKeyOrStoreSelector,
         required=True,
-        example="azGDORePK8gMaC0QOYAMyEEuzJnyUi",
-        description="You need to provide a valid API key to be able to send push notifications using Pushover. Register and login to Pushover, thn create your Check_MK installation as application and obtain your API key. `******`, the masked value returned by the endpoints, keeps the saved value.",
-        pattern="^[a-zA-Z0-9]{30,40}$",
+        description="You need to provide a valid API key to be able to send push notifications using Pushover. Register and login to Pushover, then create your Checkmk installation as application and obtain your API key. The key can also be taken from the password store.",
     )
     user_group_key = fields.String(
         required=True,

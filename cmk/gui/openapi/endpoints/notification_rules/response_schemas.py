@@ -917,10 +917,18 @@ class Sounds(CheckboxOutput):
     )
 
 
-class PushOverPluginResponse(PluginName):
-    api_key = fields.String(
+class PushOverAPIKeyResponse(ExplicitOrStoreOptions):
+    store_id = PASSWORD_STORE_ID_SHOULD_EXIST
+    key = fields.String(
         example="azGDORePK8gMaC0QOYAMyEEuzJnyUi",
-        description="You need to provide a valid API key to be able to send push notifications using Pushover. Register and login to Pushover, thn create your Check_MK installation as application and obtain your API key. Returned as `******`.",
+        description="An explicitly entered value is returned as `******`.",
+    )
+
+
+class PushOverPluginResponse(PluginName):
+    api_key = fields.Nested(
+        PushOverAPIKeyResponse,
+        description="The API key of the Pushover application, entered explicitly or taken from the password store.",
     )
     user_group_key = fields.String(
         example="azGDORePK8gMaC0QOYAMyEEuzJnyUi",

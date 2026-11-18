@@ -603,7 +603,7 @@ PushOverPriorityType = tuple[PushOverPriorityStringType, None] | PushOverEmergen
 
 
 class PushoverPluginModel(TypedDict):
-    api_key: str
+    api_key: str | CheckmkPassword
     recipient_key: str
     url_prefix: URLPrefix
     proxy_url: NotRequired[ProxyUrl]

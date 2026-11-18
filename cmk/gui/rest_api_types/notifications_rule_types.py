@@ -3053,7 +3053,7 @@ class API_PagerDutyData(TypedDict, total=False):
 
 class API_PushOverData(TypedDict, total=False):
     plugin_name: Required[PushoverPluginName]
-    api_key: str
+    api_key: APIKey
     user_group_key: str
     url_prefix_for_links_to_checkmk: CheckboxURLPrefixAPIValueType
     http_proxy: HttpProxyAPIValueType

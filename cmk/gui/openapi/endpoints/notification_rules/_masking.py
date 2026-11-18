@@ -22,7 +22,6 @@ _EXPLICIT_SECRET_FIELDS: Final = frozenset({"url", "key", "password", "secret", 
 
 # Secrets that are plain strings in the plug-in parameters
 _TEXT_SECRETS: Final[Mapping[str, frozenset[str]]] = {
-    "pushover": frozenset({"api_key"}),
     "spectrum": frozenset({"snmp_community"}),
 }
 

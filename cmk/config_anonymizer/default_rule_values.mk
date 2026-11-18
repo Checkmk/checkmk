@@ -8532,7 +8532,7 @@ notification_parameters = locals().setdefault('notification_parameters', {})
 notification_parameters.setdefault('pushover', [])
 
 notification_parameters['pushover'] = [
-{'id': '51c20382-108d-433a-897d-e85bd01a1b5c', 'value': {'api_key': 'abcdefghijklmnopqrstuvwxyz1234', 'recipient_key': 'abcdefghijklmnopqrstuvwxyz5678'}, 'condition': {}, 'options': {'disabled': False}},
+{'id': '51c20382-108d-433a-897d-e85bd01a1b5c', 'value': {'api_key': ('cmk_postprocessed', 'explicit_password', ('uuid339b35fc-df87-44c7-b765-83666df30363', 'abcdefghijklmnopqrstuvwxyz1234')), 'recipient_key': 'abcdefghijklmnopqrstuvwxyz5678'}, 'condition': {}, 'options': {'disabled': False}},
 ] + notification_parameters['pushover']
 
 

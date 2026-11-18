@@ -9,6 +9,9 @@ export { default as CmkFilterSelection } from './CmkFilterSelection.vue'
 export { default as CmkAddFilterMessage } from './private/CmkAddFilterMessage.vue'
 export { default as CmkRemoveFilterButton } from './private/CmkRemoveFilterButton.vue'
 export { default as CmkFilterInputComponent } from './private/input/CmkFilterInputComponent.vue'
+export { default as CmkLabelQueryBuilder } from './private/input/LabelGroups/LabelQueryBuilder.vue'
+export type { QueryItem } from './private/input/LabelGroups/types.ts'
+export { convertToFilterStructure } from './private/input/LabelGroups/utils.ts'
 
 export { type Filters, useFilters } from './useFilters.ts'
 export {

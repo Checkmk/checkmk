@@ -43,6 +43,7 @@ def test_available_update_actions() -> None:
         "migrate_emailchecks_graph_api_tokens",
         "migrate_legacy_maps",
         "migrate_nagvis_maps",
+        "migrate_notification_parameters",
         "migrate_notification_proxy_credentials",
         "migrate_server_side_program_storage",
         "migrate_site_changes_schema",

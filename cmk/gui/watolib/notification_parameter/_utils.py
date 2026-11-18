@@ -5,6 +5,7 @@
 
 # mypy: disable-error-code="type-arg"
 
+import copy
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
@@ -100,6 +101,20 @@ def save_notification_parameter(
     return NotificationParameterDescription(
         ident=parameter_id, description=item["general"]["description"]
     )
+
+
+def migrated_notification_parameter(
+    registry: NotificationParameterRegistry,
+    parameter_method: NotificationParameterMethod,
+    parameter: object,
+) -> object:
+    """Return the parameter migrated by the form spec of its method"""
+    visitor = get_visitor(
+        registry.form_spec(parameter_method),
+        VisitorOptions(migrate_values=True, mask_values=False),
+    )
+    # The form spec of the registry changes the value it is given
+    return visitor.to_disk(RawDiskData(copy.deepcopy(parameter)))
 
 
 def get_list_of_notification_parameter(

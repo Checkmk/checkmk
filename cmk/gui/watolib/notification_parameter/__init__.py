@@ -20,5 +20,8 @@ from ._utils import (
     get_notification_parameter as get_notification_parameter,
 )
 from ._utils import (
+    migrated_notification_parameter as migrated_notification_parameter,
+)
+from ._utils import (
     save_notification_parameter as save_notification_parameter,
 )

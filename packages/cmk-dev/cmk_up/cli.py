@@ -1604,18 +1604,26 @@ def log_level(source: str, line: str) -> str | None:
     )
 
 
-def tab_label(site: str, *, up: bool, counts: Counter[str]) -> Text:
-    """A site tab's title: bold with its log's warnings and errors, dim while down.
+TAB_COLOURS: Final = {"up": "bright_blue", "down": "#f5f5dc", "failed": "red"}  # beige
+
+
+def tab_label(site: str, *, state: str, counts: Counter[str]) -> Text:
+    """A site tab's title in its state's colour (`TAB_COLOURS`: up, down, failed to start),
+    bold with its log's warnings and errors.
 
     >>> [(t.plain, str(t.style)) for t in (
-    ...     tab_label("v300", up=True, counts=Counter()),
-    ...     tab_label("v300", up=True, counts=Counter(w=24, e=3)),
-    ...     tab_label("v300", up=False, counts=Counter(e=1)))]
-    [('v300', ''), ('v300 (24w/3e)', 'bold'), ('v300 (down, 0w/1e)', 'dim bold')]
+    ...     tab_label("v300", state="up", counts=Counter()),
+    ...     tab_label("v300", state="up", counts=Counter(w=24, e=3)),
+    ...     tab_label("v300", state="down", counts=Counter(e=1)),
+    ...     tab_label("v300", state="failed", counts=Counter()))]
+    ... # doctest: +NORMALIZE_WHITESPACE
+    [('v300', 'bright_blue'), ('v300 (24w/3e)', 'bright_blue bold'),
+     ('v300 (down, 0w/1e)', '#f5f5dc bold'), ('v300 (start failed)', 'red')]
     """
     counted = f"{counts['w']}w/{counts['e']}e" if counts["w"] or counts["e"] else ""
-    notes = ", ".join(note for note in ("" if up else "down", counted) if note)
-    style = " ".join(s for s in ("" if up else "dim", "bold" if counted else "") if s)
+    said = {"up": "", "down": "down", "failed": "start failed"}[state]
+    notes = ", ".join(note for note in (said, counted) if note)
+    style = f"{TAB_COLOURS[state]}{' bold' if counted else ''}"
     return Text(f"{site} ({notes})" if notes else site, style=style)
 
 
@@ -12574,6 +12582,7 @@ class _SiteWindow:
     tail: Tail | None = None
     watcher: Watcher | None = None
     busy: bool = False  # one command at a time per site
+    failed: bool = False  # the last start or restart failed: a red tab
     auto_deployed: bool = False  # --deploy=watch pressed deploy already
     # the panes' lines as plain text, for the export buttons
     log_lines: deque[str] = field(default_factory=lambda: deque(maxlen=LOG_LINES))
@@ -13535,6 +13544,7 @@ class CmkUpApp(App[None]):
         if (window := self._cu_sites.get(site)) is not None:
             if window.tail is None or not window.tail.alive():  # back after a stop
                 window.tail = Tail(site, window.prefix, self._cu_sink(site))
+                window.failed = False
                 self._cu_pane_title(site, up=True)
             return
         checkout, no_deploy = deploy_checkout(version, where)
@@ -13647,6 +13657,7 @@ class CmkUpApp(App[None]):
             site, version, list(prefix), checkout, Tail(site, prefix, self._cu_sink(site))
         )
         self._cu_sink(site)("log", f"tailing {', '.join(SITE_LOGS)} - clutter dropped")
+        self.call_after_refresh(self._cu_pane_title, site, up=True)
 
     @staticmethod
     def _cu_log_pane(widget_id: str, title: str) -> LockingRichLog:
@@ -13701,7 +13712,9 @@ class CmkUpApp(App[None]):
         counts = window.levels if window is not None else Counter[str]()
         with suppress(Exception):
             self.query_one("#tabs", TabbedContent).get_tab(f"site-{site}").label = tab_label(
-                site, up=up, counts=counts
+                site,
+                state="failed" if window and window.failed else "up" if up else "down",
+                counts=counts,
             )
         with suppress(NoMatches):  # one button: omd stop while up, omd start while down
             button = self.query_one(f"#btn-{site}-stop", Button)
@@ -13831,6 +13844,9 @@ class CmkUpApp(App[None]):
             return
         window.busy = False
         self._cu_set_buttons(site, disabled=False)
+        if action in ("start", "restart", "stop"):
+            window.failed = action != "stop" and not ok
+            self._cu_pane_title(site, up=window.tail is not None)
         if not ok:  # the window stays as it was; the pane shows what failed
             return
         if action == "stop":

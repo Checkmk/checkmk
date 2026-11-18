@@ -318,9 +318,35 @@ def test_tabs_count_findings_and_site_log_problems(monkeypatch: pytest.MonkeyPat
             seen += [str(label), "bold" in repr(label.spans)]
             app._cu_site_action("v300", "clear_log")  # noqa: SLF001
             seen.append(str(tabs.get_tab("site-v300").label))
+            colour = {"bright_blue": "blue", "#f5f5dc": "beige", "red": "red"}
+            for action, ok in (
+                ("restart", True),
+                ("stop", True),
+                ("start", False),
+                ("start", True),
+                ("restart", False),
+                ("stop", True),
+            ):
+                app._cu_site_done("v300", action, ok=ok)  # noqa: SLF001
+                label = tabs.get_tab("site-v300").label
+                seen.append(
+                    (str(label), next(n for c, n in colour.items() if c in repr(label.spans)))
+                )
         return seen
 
-    assert asyncio.run(scenario()) == ["findings (1)", "v300", "v300 (1w/1e)", True, "v300"]
+    assert asyncio.run(scenario()) == [
+        "findings (1)",
+        "v300",
+        "v300 (1w/1e)",
+        True,
+        "v300",
+        ("v300", "blue"),
+        ("v300 (down)", "beige"),
+        ("v300 (start failed)", "red"),
+        ("v300", "blue"),
+        ("v300 (start failed)", "red"),
+        ("v300 (down)", "beige"),
+    ]
 
 
 def test_site_window_tooltips_and_palette(monkeypatch: pytest.MonkeyPatch) -> None:

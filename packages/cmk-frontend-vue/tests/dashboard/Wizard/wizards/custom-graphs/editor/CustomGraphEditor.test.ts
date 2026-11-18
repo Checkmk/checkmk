@@ -4,8 +4,10 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
+import type { components } from 'cmk-shared-typing/typescript/openapi_internal'
 import { useProvideFilterDefinitions } from 'cmk-ui-library/components/filter'
-import client from 'cmk-ui-library/lib/rest-api-client/client'
+import { restApiHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
+import { HttpResponse } from 'msw'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { Suspense, defineComponent, h, ref } from 'vue'
 
@@ -14,13 +16,11 @@ import type { CustomGraphOptions } from '@/graphing/designer/api'
 import type { ApiDataSourceInput } from '@/graphing/designer/types'
 import type { RequestedTimeRange } from '@/graphing/types'
 
-import { filterDefinitions } from '../../../../../graphing/designer/fixtures'
+import { useAnsweredRequestsAfterEach, useRequestRecords } from '@tests/dashboard/apiHandlers'
 
-vi.mock('@/graphing/api/burgerMenu', () => ({ loadMenu: vi.fn().mockResolvedValue([]) }))
-vi.mock('@/graphing/api/graphPin', () => ({
-  loadGraphPin: () => Promise.resolve(null),
-  saveGraphPin: () => Promise.resolve()
-}))
+import { filterDefinitions } from '../../../../../graphing/designer/fixtures'
+import { customGraphDataHandler, designerConfigHandler } from '../customGraphHandlers'
+
 vi.mock('@/graphing/components/TimeSeriesGraph', () => ({
   default: { inheritAttrs: false, template: '<div data-testid="time-series-graph" />' }
 }))
@@ -47,48 +47,14 @@ const RRD_SOURCE = {
   consolidation: 'avg'
 } as ApiDataSourceInput
 
-const DESIGNER_CONFIG = {
-  palette: ['#28a2f3', '#ff8400'],
-  warning_color: '#ffd000',
-  critical_color: '#ff3232',
-  telemetry_metrics_available: false,
-  create_services_available: false,
-  telemetry_metrics_default_title: '$METRIC_NAME$',
-  title_macros: []
-}
+const previews = useRequestRecords<components['schemas']['FetchCustomGraphData']>()
 
-function fetchDataResponse(): unknown {
-  return {
-    data: {
-      time_range: { start: 0, end: 3600, step: 60 },
-      metrics: [],
-      group_titles: [],
-      horizontal_lines: [],
-      warnings: [],
-      errors: []
-    },
-    error: undefined,
-    response: new Response(null, { status: 200 })
-  }
-}
-
-function fetchDataBodies(postSpy: ReturnType<typeof vi.spyOn>): Record<string, unknown>[] {
-  return postSpy.mock.calls
-    .filter(([path]: unknown[]) => path === '/domain-types/custom_graph/actions/fetch_data/invoke')
-    .map(([, options]: unknown[]) => (options as { body: Record<string, unknown> }).body)
-}
-
-let postSpy: ReturnType<typeof vi.spyOn>
+const server = useMswServer(designerConfigHandler(), customGraphDataHandler(previews))
+useAnsweredRequestsAfterEach(server)
 
 beforeEach(() => {
   // Vue logs an "experimental feature" notice whenever <Suspense> renders, which fails the test.
   vi.spyOn(console, 'info').mockImplementation(() => {})
-  vi.spyOn(client, 'GET').mockResolvedValue({
-    data: DESIGNER_CONFIG,
-    error: undefined,
-    response: new Response(null, { status: 200 })
-  } as never)
-  postSpy = vi.spyOn(client, 'POST').mockResolvedValue(fetchDataResponse() as never)
 })
 
 function renderEditor(dataSources: ApiDataSourceInput[] = [RRD_SOURCE]) {
@@ -128,23 +94,19 @@ describe('CustomGraphEditor', () => {
   test('previews the time range it is given', async () => {
     renderEditor()
 
-    await waitFor(() => expect(fetchDataBodies(postSpy)).not.toHaveLength(0))
-    expect(fetchDataBodies(postSpy)[0]!['requested_time_range']).toMatchObject(LAST_FOUR_HOURS)
+    await waitFor(() => expect(previews).not.toHaveLength(0))
+    expect(previews[0]!.requested_time_range).toMatchObject(LAST_FOUR_HOURS)
   })
 
   test('previews the definition again once an added source is complete', async () => {
     renderEditor()
-    await waitFor(() => expect(fetchDataBodies(postSpy)).toHaveLength(1))
+    await waitFor(() => expect(previews).toHaveLength(1))
 
     await fireEvent.click(await screen.findByRole('combobox', { name: 'Add source' }))
     await fireEvent.click(await screen.findByRole('option', { name: 'Constant line' }))
     await fireEvent.update(await screen.findByRole('spinbutton', { name: /^Constant at/ }), '5')
 
-    await waitFor(() =>
-      expect(
-        (fetchDataBodies(postSpy).at(-1)!['content'] as { data_sources: unknown[] }).data_sources
-      ).toHaveLength(2)
-    )
+    await waitFor(() => expect(previews.at(-1)!.content.data_sources).toHaveLength(2))
   })
 
   test('submits the definition with its graph options', async () => {
@@ -201,11 +163,22 @@ describe('CustomGraphEditor', () => {
   })
 
   test('shows why it cannot load instead of the designer', async () => {
-    vi.spyOn(client, 'GET').mockRejectedValue(new Error('Designer config unavailable'))
+    server.use(
+      restApiHttp.get('/domain-types/custom_graph/actions/designer_config/invoke', ({ response }) =>
+        response.untyped(
+          HttpResponse.json(
+            { title: 'Designer config unavailable', status: 500, detail: 'The site is down.' },
+            { status: 500 }
+          )
+        )
+      )
+    )
 
     renderEditor()
 
-    expect(await screen.findByText('Designer config unavailable')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Designer config unavailable: The site is down.')
+    ).toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Metrics selection' })).not.toBeInTheDocument()
   })
 })

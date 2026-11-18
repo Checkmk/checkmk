@@ -6,7 +6,7 @@
 import { fireEvent, render, screen } from '@testing-library/vue'
 import { Response as SuggestionsResponse } from 'cmk-ui-library/components/CmkSuggestions'
 import { fetchSuggestions } from 'cmk-ui-library/components/FormAutocompleter/autocompleter'
-import client from 'cmk-ui-library/lib/rest-api-client/client'
+import { useMswServer } from 'cmk-ui-library/vitest.msw'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
@@ -17,12 +17,18 @@ import { useProvideMissingRuntimeFiltersAction } from '@/dashboard/composables/u
 import type { DashboardConstants } from '@/dashboard/types/dashboard'
 import type { WidgetSpec } from '@/dashboard/types/widget'
 
+import {
+  graphTimeRangesHandler,
+  widgetAttributesHandler,
+  widgetTitlesHandler
+} from '@tests/dashboard/apiHandlers'
 import { makeContentProps } from '@tests/dashboard/contentProps'
+
+import { customGraphCatalogHandler, customGraphDiscoveryHandler } from './customGraphHandlers'
 
 vi.mock('cmk-ui-library/components/FormAutocompleter/autocompleter', () => ({
   fetchSuggestions: vi.fn()
 }))
-vi.mock('@/graphing/api/burgerMenu', () => ({ loadMenu: vi.fn().mockResolvedValue([]) }))
 vi.mock('@/graphing/components/TimeSeriesGraph', () => ({
   default: { inheritAttrs: false, template: '<div data-testid="time-series-graph" />' }
 }))
@@ -32,9 +38,13 @@ const CONSTANTS = {
   widgets: { custom_graph: { filter_context: { restricted_to_single: [] } } }
 } as unknown as DashboardConstants
 
-const WIDGET_ATTRIBUTES_PATH = '/domain-types/dashboard/actions/compute-widget-attributes/invoke'
-const WIDGET_TITLES_PATH = '/domain-types/dashboard/actions/compute-widget-titles/invoke'
-const METADATA_PATH = '/domain-types/custom_graph_metadata/collections/all'
+useMswServer(
+  customGraphCatalogHandler([{ id: 'my_graph', title: 'My graph' }]),
+  graphTimeRangesHandler([{ title: 'Last 4 hours', seconds: 4 * 3600 }]),
+  customGraphDiscoveryHandler([]),
+  widgetTitlesHandler('My graph'),
+  widgetAttributesHandler()
+)
 
 const LINKED_WIDGET = {
   content: {
@@ -50,31 +60,11 @@ const LINKED_WIDGET = {
   }
 } as unknown as WidgetSpec
 
-function ok(data: unknown): never {
-  return { data, error: undefined, response: new Response(null, { status: 200 }) } as never
-}
-
 beforeEach(() => {
   // Suspense announces that it is experimental.
   vi.spyOn(console, 'info').mockImplementation(() => {})
   vi.mocked(fetchSuggestions).mockResolvedValue(
     new SuggestionsResponse([{ name: 'my_graph', title: 'My graph' }])
-  )
-  vi.spyOn(client, 'GET').mockImplementation(async (path: unknown) =>
-    ok(
-      path === METADATA_PATH
-        ? { value: [{ id: 'my_graph', title: 'My graph', extensions: { owner: 'admin' } }] }
-        : { value: [{ title: 'Last 4 hours', extensions: { total_seconds: 4 * 3600 } }] }
-    )
-  )
-  vi.spyOn(client, 'POST').mockImplementation(async (path: unknown) =>
-    ok(
-      path === WIDGET_ATTRIBUTES_PATH
-        ? { value: { filter_context: { uses_infos: [] } } }
-        : path === WIDGET_TITLES_PATH
-          ? { extensions: { titles: {} } }
-          : { graphs: [] }
-    )
   )
 })
 

@@ -5,7 +5,7 @@
  */
 import userEvent from '@testing-library/user-event'
 import { render, screen } from '@testing-library/vue'
-import { restApiHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
+import { useMswServer } from 'cmk-ui-library/vitest.msw'
 import { describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 
@@ -15,11 +15,9 @@ import {
   useTimeRangeSource
 } from '@/dashboard/components/TimeRange/useTimeRangeSource'
 
-useMswServer(
-  restApiHttp.get('/domain-types/graph_timerange/collections/all', ({ response }) =>
-    response(200).json({ domainType: 'graph_timerange', id: 'all', links: [], value: [] })
-  )
-)
+import { graphTimeRangesHandler } from '@tests/dashboard/apiHandlers'
+
+useMswServer(graphTimeRangesHandler([]))
 
 function renderSource(current: TimeRangeSourceModel | null) {
   const source = useTimeRangeSource(current)

@@ -5,8 +5,9 @@
  */
 import userEvent from '@testing-library/user-event'
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
+import type { components } from 'cmk-shared-typing/typescript/openapi_internal'
 import { useProvideFilterDefinitions } from 'cmk-ui-library/components/filter'
-import client from 'cmk-ui-library/lib/rest-api-client/client'
+import { useMswServer } from 'cmk-ui-library/vitest.msw'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
@@ -17,15 +18,25 @@ import { useProvideMissingRuntimeFiltersAction } from '@/dashboard/composables/u
 import type { DashboardConstants } from '@/dashboard/types/dashboard'
 import type { WidgetSpec } from '@/dashboard/types/widget'
 
+import {
+  graphTimeRangesHandler,
+  useAnsweredRequestsAfterEach,
+  useRequestLog,
+  useRequestRecords,
+  widgetAttributesHandler,
+  widgetTitlesHandler
+} from '@tests/dashboard/apiHandlers'
 import { makeContentProps } from '@tests/dashboard/contentProps'
 
 import { filterDefinitions } from '../../../../graphing/designer/fixtures'
+import {
+  customGraphCatalogHandler,
+  customGraphCreationHandler,
+  customGraphDataHandler,
+  customGraphDiscoveryHandler,
+  designerConfigHandler
+} from './customGraphHandlers'
 
-vi.mock('@/graphing/api/burgerMenu', () => ({ loadMenu: vi.fn().mockResolvedValue([]) }))
-vi.mock('@/graphing/api/graphPin', () => ({
-  loadGraphPin: () => Promise.resolve(null),
-  saveGraphPin: () => Promise.resolve()
-}))
 vi.mock('@/graphing/components/TimeSeriesGraph', () => ({
   default: { inheritAttrs: false, template: '<div data-testid="time-series-graph" />' }
 }))
@@ -37,23 +48,6 @@ const CONSTANTS = {
     custom_graph: { filter_context: { restricted_to_single: [] } }
   }
 } as unknown as DashboardConstants
-
-const DESIGNER_CONFIG_PATH = '/domain-types/custom_graph/actions/designer_config/invoke'
-const FETCH_DATA_PATH = '/domain-types/custom_graph/actions/fetch_data/invoke'
-const DISCOVER_PATH = '/domain-types/graph/actions/discover_custom_graphs/invoke'
-const WIDGET_ATTRIBUTES_PATH = '/domain-types/dashboard/actions/compute-widget-attributes/invoke'
-const WIDGET_TITLES_PATH = '/domain-types/dashboard/actions/compute-widget-titles/invoke'
-const CREATE_PATH = '/domain-types/custom_graph/collections/all'
-
-const DESIGNER_CONFIG = {
-  palette: ['#28a2f3', '#ff8400'],
-  warning_color: '#ffd000',
-  critical_color: '#ff3232',
-  telemetry_metrics_available: false,
-  create_services_available: false,
-  telemetry_metrics_default_title: '$METRIC_NAME$',
-  title_macros: []
-}
 
 const RRD_SOURCE = {
   type: 'rrd_metric',
@@ -90,56 +84,29 @@ const STORED_WIDGET = {
   }
 } as unknown as WidgetSpec
 
-function ok(data: unknown): never {
-  return { data, error: undefined, response: new Response(null, { status: 200 }) } as never
-}
+const previews = useRequestRecords<components['schemas']['FetchCustomGraphData']>()
+const discovered = useRequestRecords<components['schemas']['InlineCustomGraph']['definition']>()
+const created = useRequestRecords<components['schemas']['CreateCustomGraph']>()
 
-function requestedPaths(spy: ReturnType<typeof vi.spyOn>): string[] {
-  return spy.mock.calls.map(([path]: unknown[]) => String(path))
-}
-
-let getSpy: ReturnType<typeof vi.spyOn>
-let postSpy: ReturnType<typeof vi.spyOn>
+const server = useMswServer(
+  designerConfigHandler(),
+  graphTimeRangesHandler([
+    { title: 'Last 4 hours', seconds: 4 * 3600 },
+    { title: 'Last 8 hours', seconds: 8 * 3600 }
+  ]),
+  customGraphCatalogHandler([]),
+  customGraphDataHandler(previews),
+  customGraphDiscoveryHandler(discovered),
+  customGraphCreationHandler(created),
+  widgetTitlesHandler('Computed title'),
+  widgetAttributesHandler()
+)
+const requests = useRequestLog(server)
+useAnsweredRequestsAfterEach(server)
 
 beforeEach(() => {
   // Suspense announces that it is experimental.
   vi.spyOn(console, 'info').mockImplementation(() => {})
-  getSpy = vi.spyOn(client, 'GET').mockImplementation(async (path: unknown) =>
-    ok(
-      path === DESIGNER_CONFIG_PATH
-        ? DESIGNER_CONFIG
-        : {
-            value: [
-              { title: 'Last 4 hours', extensions: { total_seconds: 4 * 3600 } },
-              { title: 'Last 8 hours', extensions: { total_seconds: 8 * 3600 } }
-            ]
-          }
-    )
-  )
-  postSpy = vi.spyOn(client, 'POST').mockImplementation(async (path: unknown) =>
-    path === CREATE_PATH
-      ? ({
-          data: { id: 'custom_graph_1' },
-          error: undefined,
-          response: new Response(null, { status: 200, headers: { ETag: '"1"' } })
-        } as never)
-      : ok(
-          path === WIDGET_ATTRIBUTES_PATH
-            ? { value: { filter_context: { uses_infos: [] } } }
-            : path === WIDGET_TITLES_PATH
-              ? { extensions: { titles: {} } }
-              : path === DISCOVER_PATH
-                ? { graphs: [] }
-                : {
-                    time_range: { start: 0, end: 3600, step: 60 },
-                    metrics: [],
-                    group_titles: [],
-                    horizontal_lines: [],
-                    warnings: [],
-                    errors: []
-                  }
-        )
-  )
 })
 
 function renderWizard(editWidgetSpec: WidgetSpec | null = null, mayEditCustomGraph = false) {
@@ -173,19 +140,6 @@ function renderWizard(editWidgetSpec: WidgetSpec | null = null, mayEditCustomGra
   return { onAddWidget }
 }
 
-type DiscoverBody = {
-  definition: {
-    data_sources: { id: string }[]
-    graph_options: { omit_zero_metrics: boolean }
-  }
-}
-
-function postBodies<T>(path: string): T[] {
-  return postSpy.mock.calls
-    .filter(([requested]: unknown[]) => requested === path)
-    .map(([, options]: unknown[]) => (options as { body: T }).body)
-}
-
 async function gotoWidgetSettings(): Promise<void> {
   await screen.findByRole('tab', { name: 'Metrics selection' })
   await fireEvent.click(screen.getByRole('button', { name: 'Next step: Widget settings' }))
@@ -202,19 +156,16 @@ describe('CreateCustomGraphWizard', () => {
   test('opens a stored embedded graph for editing in the data selection', async () => {
     renderWizard(STORED_WIDGET)
 
-    await waitFor(() => expect(postBodies(FETCH_DATA_PATH)).not.toHaveLength(0))
-    const body = postBodies<{ content: { data_sources: { id: string }[] } }>(FETCH_DATA_PATH)[0]!
-    expect(body.content.data_sources).toEqual([expect.objectContaining({ id: 'A' })])
+    await waitFor(() => expect(previews).not.toHaveLength(0))
+    expect(previews[0]!.content.data_sources).toEqual([expect.objectContaining({ id: 'A' })])
     expect(screen.getByRole('tab', { name: 'Metrics selection' })).toBeInTheDocument()
   })
 
   test('previews the data selection over the widget time range', async () => {
     renderWizard(STORED_WIDGET)
 
-    await waitFor(() => expect(postBodies(FETCH_DATA_PATH)).not.toHaveLength(0))
-    const { start, end } = postBodies<{
-      requested_time_range: { start: number; end: number }
-    }>(FETCH_DATA_PATH)[0]!.requested_time_range
+    await waitFor(() => expect(previews).not.toHaveLength(0))
+    const { start, end } = previews[0]!.requested_time_range
     expect(end - start).toBe(8 * 3600)
   })
 
@@ -222,22 +173,17 @@ describe('CreateCustomGraphWizard', () => {
     renderWizard(STORED_WIDGET)
     await gotoWidgetSettings()
 
-    await waitFor(() => expect(postBodies(DISCOVER_PATH)).not.toHaveLength(0))
-    expect(postBodies<DiscoverBody>(DISCOVER_PATH)[0]!.definition.data_sources).toEqual([
-      expect.objectContaining({ id: 'A' })
-    ])
+    await waitFor(() => expect(discovered).not.toHaveLength(0))
+    expect(discovered[0]!.data_sources).toEqual([expect.objectContaining({ id: 'A' })])
   })
 
   test('keeps the selected graph when going back to the data selection', async () => {
     renderWizard(STORED_WIDGET)
     await gotoWidgetSettings()
-    postSpy.mockClear()
 
     await fireEvent.click(screen.getByRole('button', { name: 'Previous step' }))
 
-    await waitFor(() => expect(postBodies(FETCH_DATA_PATH)).not.toHaveLength(0))
-    const body = postBodies<{ content: { data_sources: { id: string }[] } }>(FETCH_DATA_PATH)[0]!
-    expect(body.content.data_sources).toEqual([expect.objectContaining({ id: 'A' })])
+    expect(await screen.findByDisplayValue(RRD_SOURCE.title)).toBeInTheDocument()
   })
 
   test('saves the widget as an embedded custom graph', async () => {
@@ -269,7 +215,7 @@ describe('CreateCustomGraphWizard', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Save to catalog & save widget' }))
 
     await waitFor(() => expect(onAddWidget).toHaveBeenCalled())
-    expect(postBodies<{ content: { data_sources: { id: string }[] } }>(CREATE_PATH)).toEqual([
+    expect(created).toEqual([
       expect.objectContaining({
         name: 'custom_graph_1',
         title: 'CPU',
@@ -303,7 +249,7 @@ describe('CreateCustomGraphWizard', () => {
     renderWizard(STORED_WIDGET)
     await gotoWidgetSettings()
 
-    const requested = [...requestedPaths(getSpy), ...requestedPaths(postSpy)]
+    const requested = requests.map((request) => request.path)
     expect(requested.filter((path) => path.includes('/objects/custom_graph'))).toEqual([])
     expect(requested.filter((path) => path.includes('custom_graph_metadata'))).toEqual([])
   })

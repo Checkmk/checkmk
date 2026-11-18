@@ -5,7 +5,8 @@
  */
 import userEvent from '@testing-library/user-event'
 import { render, screen, waitFor } from '@testing-library/vue'
-import client from 'cmk-ui-library/lib/rest-api-client/client'
+import type { components } from 'cmk-shared-typing/typescript/openapi_internal'
+import { restApiHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
 import { describe, expect, test, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 
@@ -14,7 +15,9 @@ import type { EmbeddedGraphDefinition } from '@/dashboard/components/Wizard/wiza
 import { useProvideCustomGraphPermissions } from '@/dashboard/composables/useProvideCustomGraphPermissions'
 import type { CustomGraphPublishPermissions } from '@/dashboard/types/page'
 
-const CREATE_PATH = '/domain-types/custom_graph/collections/all'
+import { useRequestLog, useRequestRecords } from '@tests/dashboard/apiHandlers'
+
+import { customGraphCatalogHandler, customGraphCreationHandler } from '../../customGraphHandlers'
 
 const ALL_PUBLISHING: CustomGraphPublishPermissions = {
   allUsers: true,
@@ -39,27 +42,17 @@ const DEFINITION = {
   }
 } as unknown as EmbeddedGraphDefinition
 
-function ok(data: unknown): never {
-  return { data, error: undefined, response: new Response(null, { status: 200 }) } as never
+const created = useRequestRecords<components['schemas']['CreateCustomGraph']>()
+
+const server = useMswServer(customGraphCreationHandler(created), customGraphCatalogHandler([]))
+const requests = useRequestLog(server)
+
+function catalogWith(...names: string[]): void {
+  server.use(customGraphCatalogHandler(names.map((id) => ({ id, title: id }))))
 }
 
-function catalogWith(...names: string[]) {
-  vi.spyOn(client, 'GET').mockResolvedValue(
-    ok({ value: names.map((id) => ({ id, title: id, extensions: { owner: 'admin' } })) })
-  )
-}
-
-function createdOk() {
-  return vi.spyOn(client, 'POST').mockResolvedValueOnce({
-    data: { id: 'custom_graph_1' },
-    error: undefined,
-    response: new Response(null, { status: 200, headers: { ETag: '"1"' } })
-  } as never)
-}
-
-function createdVisibility(postSpy: ReturnType<typeof createdOk>): unknown {
-  return (postSpy.mock.calls[0]![1] as { body: { metadata: { public: unknown } } }).body.metadata
-    .public
+function postedPaths(): string[] {
+  return requests.filter(({ method }) => method === 'POST').map(({ path }) => path)
 }
 
 async function fillTitle(): Promise<void> {
@@ -136,12 +129,6 @@ describe('SaveToCatalogPopup', () => {
   })
 
   test('saves the graph privately under the entered title and ID', async () => {
-    catalogWith()
-    const postSpy = vi.spyOn(client, 'POST').mockResolvedValueOnce({
-      data: { id: 'custom_graph_1' },
-      error: undefined,
-      response: new Response(null, { status: 200, headers: { ETag: '"1"' } })
-    } as never)
     const { onSaved } = renderPopup()
     await idInput()
 
@@ -149,9 +136,8 @@ describe('SaveToCatalogPopup', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save to catalog & place widget' }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith('custom_graph_1'))
-    expect(postSpy).toHaveBeenCalledWith(CREATE_PATH, {
-      params: { header: { 'Content-Type': 'application/json' } },
-      body: {
+    expect(created).toEqual([
+      {
         name: 'custom_graph_1',
         title: 'My graph',
         metadata: {
@@ -164,12 +150,10 @@ describe('SaveToCatalogPopup', () => {
         },
         content: DEFINITION
       }
-    })
+    ])
   })
 
   test('publishes the graph to all users', async () => {
-    catalogWith()
-    const postSpy = createdOk()
     const { onSaved } = renderPopup()
     await idInput()
     await fillTitle()
@@ -178,12 +162,10 @@ describe('SaveToCatalogPopup', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save to catalog & place widget' }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith('custom_graph_1'))
-    expect(createdVisibility(postSpy)).toEqual({ type: 'all_users' })
+    expect(created.map((graph) => graph.metadata.public)).toEqual([{ type: 'all_users' }])
   })
 
   test('publishes the graph to the selected contact groups', async () => {
-    catalogWith()
-    const postSpy = createdOk()
     const { onSaved } = renderPopup()
     await idInput()
     await fillTitle()
@@ -194,15 +176,12 @@ describe('SaveToCatalogPopup', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save to catalog & place widget' }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith('custom_graph_1'))
-    expect(createdVisibility(postSpy)).toEqual({
-      type: 'contact_groups',
-      contact_groups: ['admins']
-    })
+    expect(created.map((graph) => graph.metadata.public)).toEqual([
+      { type: 'contact_groups', contact_groups: ['admins'] }
+    ])
   })
 
   test('does not publish to contact groups without one selected', async () => {
-    catalogWith()
-    const postSpy = vi.spyOn(client, 'POST')
     renderPopup()
     await idInput()
     await fillTitle()
@@ -211,11 +190,10 @@ describe('SaveToCatalogPopup', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save to catalog & place widget' }))
 
     expect(await screen.findByText('Select at least one contact group.')).toBeVisible()
-    expect(postSpy).not.toHaveBeenCalled()
+    expect(postedPaths()).toEqual([])
   })
 
   test('tells when there are no contact groups to publish to', async () => {
-    catalogWith()
     renderPopup(undefined, ALL_PUBLISHING, [])
     await idInput()
 
@@ -225,8 +203,6 @@ describe('SaveToCatalogPopup', () => {
   })
 
   test('publishes the graph to the selected sites', async () => {
-    catalogWith()
-    const postSpy = createdOk()
     const { onSaved } = renderPopup()
     await idInput()
     await fillTitle()
@@ -237,11 +213,12 @@ describe('SaveToCatalogPopup', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save to catalog & place widget' }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith('custom_graph_1'))
-    expect(createdVisibility(postSpy)).toEqual({ type: 'sites', sites: ['site1'] })
+    expect(created.map((graph) => graph.metadata.public)).toEqual([
+      { type: 'sites', sites: ['site1'] }
+    ])
   })
 
   test('offers only the targets the user may publish to', async () => {
-    catalogWith()
     renderPopup(
       undefined,
       { allUsers: false, contactGroups: false, sites: true },
@@ -261,7 +238,6 @@ describe('SaveToCatalogPopup', () => {
   })
 
   test('lists the contact groups when they are the only target to publish to', async () => {
-    catalogWith()
     renderPopup(undefined, { allUsers: false, contactGroups: true, sites: false })
     await idInput()
 
@@ -273,7 +249,6 @@ describe('SaveToCatalogPopup', () => {
   })
 
   test('offers no visibility without a permission to publish', async () => {
-    catalogWith()
     renderPopup(undefined, NO_PUBLISHING)
     await idInput()
 
@@ -281,12 +256,11 @@ describe('SaveToCatalogPopup', () => {
   })
 
   test('flags an ID the user already has when saving', async () => {
-    catalogWith()
-    vi.spyOn(client, 'POST').mockResolvedValueOnce({
-      data: undefined,
-      error: { title: 'Custom graph already exists', detail: 'Taken.' },
-      response: new Response('', { status: 409, statusText: 'Conflict' })
-    } as never)
+    server.use(
+      restApiHttp.post('/domain-types/custom_graph/collections/all', ({ response }) =>
+        response(409).json({ title: 'Custom graph already exists', status: 409, detail: 'Taken.' })
+      )
+    )
     const { onSaved } = renderPopup()
     await idInput()
 
@@ -298,19 +272,16 @@ describe('SaveToCatalogPopup', () => {
   })
 
   test('does not save without a title', async () => {
-    catalogWith()
-    const postSpy = vi.spyOn(client, 'POST')
     renderPopup()
     await idInput()
 
     await userEvent.click(screen.getByRole('button', { name: 'Save to catalog & place widget' }))
 
     expect(await screen.findByText('Enter a title.')).toBeVisible()
-    expect(postSpy).not.toHaveBeenCalled()
+    expect(postedPaths()).toEqual([])
   })
 
   test('flags an ID that does not start with a letter or an underscore', async () => {
-    catalogWith()
     renderPopup()
     const input = await idInput()
 

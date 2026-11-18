@@ -4,8 +4,9 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
-import client from 'cmk-ui-library/lib/rest-api-client/client'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import type { components } from 'cmk-shared-typing/typescript/openapi_internal'
+import { useMswServer } from 'cmk-ui-library/vitest.msw'
+import { describe, expect, test } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
 import { useEmbeddedCustomGraph } from '@/dashboard/components/Wizard/wizards/custom-graphs/create/composables/useEmbeddedCustomGraph'
@@ -15,16 +16,21 @@ import { useProvideMissingRuntimeFiltersAction } from '@/dashboard/composables/u
 import type { DashboardConstants } from '@/dashboard/types/dashboard'
 import type { WidgetSpec } from '@/dashboard/types/widget'
 
+import {
+  graphTimeRangesHandler,
+  useAnsweredRequestsAfterEach,
+  useRequestRecords,
+  widgetAttributesHandler,
+  widgetTitlesHandler
+} from '@tests/dashboard/apiHandlers'
 import { makeContentProps } from '@tests/dashboard/contentProps'
+
+import { customGraphDiscoveryHandler } from '../../customGraphHandlers'
 
 const CONSTANTS = {
   responsive_grid_breakpoints: {},
   widgets: { embedded_custom_graph: { filter_context: { restricted_to_single: [] } } }
 } as unknown as DashboardConstants
-
-const DISCOVER_PATH = '/domain-types/graph/actions/discover_custom_graphs/invoke'
-const WIDGET_ATTRIBUTES_PATH = '/domain-types/dashboard/actions/compute-widget-attributes/invoke'
-const WIDGET_TITLES_PATH = '/domain-types/dashboard/actions/compute-widget-titles/invoke'
 
 const RRD_SOURCE = {
   type: 'rrd_metric',
@@ -61,41 +67,15 @@ const STORED_WIDGET = {
   }
 } as unknown as WidgetSpec
 
-type DiscoverBody = {
-  definition: {
-    data_sources: { id: string }[]
-    graph_options: { omit_zero_metrics: boolean }
-  }
-}
+const discovered = useRequestRecords<components['schemas']['InlineCustomGraph']['definition']>()
 
-function ok(data: unknown): never {
-  return { data, error: undefined, response: new Response(null, { status: 200 }) } as never
-}
-
-let postSpy: ReturnType<typeof vi.spyOn>
-
-beforeEach(() => {
-  vi.spyOn(client, 'GET').mockImplementation(async () =>
-    ok({ value: [{ title: 'Last 4 hours', extensions: { total_seconds: 4 * 3600 } }] })
-  )
-  postSpy = vi
-    .spyOn(client, 'POST')
-    .mockImplementation(async (path: unknown) =>
-      ok(
-        path === WIDGET_ATTRIBUTES_PATH
-          ? { value: { filter_context: { uses_infos: [] } } }
-          : path === WIDGET_TITLES_PATH
-            ? { extensions: { titles: {} } }
-            : { graphs: [] }
-      )
-    )
-})
-
-function discoverBodies(): DiscoverBody[] {
-  return postSpy.mock.calls
-    .filter(([path]: unknown[]) => path === DISCOVER_PATH)
-    .map(([, options]: unknown[]) => (options as { body: DiscoverBody }).body)
-}
+const server = useMswServer(
+  graphTimeRangesHandler([{ title: 'Last 4 hours', seconds: 4 * 3600 }]),
+  widgetTitlesHandler('My graph'),
+  widgetAttributesHandler(),
+  customGraphDiscoveryHandler(discovered)
+)
+useAnsweredRequestsAfterEach(server)
 
 function renderWidget(spec: WidgetSpec | null = STORED_WIDGET) {
   const consumer = defineComponent({
@@ -147,10 +127,8 @@ describe('EmbeddedCustomGraphWidget', () => {
   test('previews the widget with its graph', async () => {
     renderWidget()
 
-    await waitFor(() => expect(discoverBodies()).not.toHaveLength(0))
-    expect(discoverBodies()[0]!.definition.data_sources).toEqual([
-      expect.objectContaining({ id: 'A' })
-    ])
+    await waitFor(() => expect(discovered).not.toHaveLength(0))
+    expect(discovered[0]!.data_sources).toEqual([expect.objectContaining({ id: 'A' })])
   })
 
   test('previews a changed graph option', async () => {
@@ -159,9 +137,8 @@ describe('EmbeddedCustomGraphWidget', () => {
 
     await fireEvent.click(panel.getByRole('checkbox', { name: 'Show zero values' }))
 
-    await waitFor(
-      () => expect(discoverBodies().at(-1)?.definition.graph_options.omit_zero_metrics).toBe(true),
-      { timeout: 2000 }
-    )
+    await waitFor(() => expect(discovered.at(-1)?.graph_options.omit_zero_metrics).toBe(true), {
+      timeout: 2000
+    })
   })
 })

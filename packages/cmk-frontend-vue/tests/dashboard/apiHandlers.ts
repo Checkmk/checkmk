@@ -146,6 +146,44 @@ export function discoveredGraph(
   return { name, title, internal, add_to_specification: null, add_type: null, y_axis: null }
 }
 
+/** Serves the time ranges that graphs offer, each one given by its title and length. */
+export function graphTimeRangesHandler(ranges: { title: string; seconds: number }[]) {
+  return restApiHttp.get('/domain-types/graph_timerange/collections/all', ({ response }) =>
+    response(200).json({
+      domainType: 'graph_timerange',
+      id: 'all',
+      links: [],
+      value: ranges.map(({ title, seconds }, index) => ({
+        domainType: 'graph_timerange',
+        id: String(index),
+        title,
+        links: [],
+        extensions: { total_seconds: seconds, sort_index: index }
+      }))
+    })
+  )
+}
+
+interface LoggedRequest {
+  method: string
+  path: string
+  query: URLSearchParams
+}
+
+/** Logs the method, API path and query of every request, and clears the log before each test. */
+export function useRequestLog(server: ReturnType<typeof useMswServer>): LoggedRequest[] {
+  const log = useRequestRecords<LoggedRequest>()
+  server.events.on('request:start', ({ request }) => {
+    const url = new URL(request.url)
+    log.push({
+      method: request.method,
+      path: url.pathname.replace(/^.*\/api\/internal/, ''),
+      query: url.searchParams
+    })
+  })
+  return log
+}
+
 /** Waits after each test until every request that the test started has an answer. */
 export function useAnsweredRequestsAfterEach(server: ReturnType<typeof useMswServer>): void {
   const unanswered = new Map<string, string>()

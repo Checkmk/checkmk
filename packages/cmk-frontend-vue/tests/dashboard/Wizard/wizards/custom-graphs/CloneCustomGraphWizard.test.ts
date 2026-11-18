@@ -5,8 +5,10 @@
  */
 import userEvent from '@testing-library/user-event'
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
+import type { components } from 'cmk-shared-typing/typescript/openapi_internal'
 import { useProvideFilterDefinitions } from 'cmk-ui-library/components/filter'
-import client from 'cmk-ui-library/lib/rest-api-client/client'
+import { restApiHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
+import { HttpResponse } from 'msw'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
@@ -17,16 +19,26 @@ import { useProvideMissingRuntimeFiltersAction } from '@/dashboard/composables/u
 import type { DashboardConstants } from '@/dashboard/types/dashboard'
 import type { WidgetSpec } from '@/dashboard/types/widget'
 
+import {
+  graphTimeRangesHandler,
+  useAnsweredRequestsAfterEach,
+  useRequestLog,
+  useRequestRecords,
+  widgetAttributesHandler,
+  widgetTitlesHandler
+} from '@tests/dashboard/apiHandlers'
 import { makeContentProps } from '@tests/dashboard/contentProps'
 import { flushPromises } from '@tests/dashboard/utils'
 
 import { filterDefinitions } from '../../../../graphing/designer/fixtures'
+import {
+  customGraphCatalogHandler,
+  customGraphDataHandler,
+  customGraphDiscoveryHandler,
+  customGraphObject,
+  designerConfigHandler
+} from './customGraphHandlers'
 
-vi.mock('@/graphing/api/burgerMenu', () => ({ loadMenu: vi.fn().mockResolvedValue([]) }))
-vi.mock('@/graphing/api/graphPin', () => ({
-  loadGraphPin: () => Promise.resolve(null),
-  saveGraphPin: () => Promise.resolve()
-}))
 vi.mock('@/graphing/components/TimeSeriesGraph', () => ({
   default: { inheritAttrs: false, template: '<div data-testid="time-series-graph" />' }
 }))
@@ -36,25 +48,9 @@ const CONSTANTS = {
   widgets: { embedded_custom_graph: { filter_context: { restricted_to_single: [] } } }
 } as unknown as DashboardConstants
 
-const DESIGNER_CONFIG_PATH = '/domain-types/custom_graph/actions/designer_config/invoke'
-const METADATA_PATH = '/domain-types/custom_graph_metadata/collections/all'
-const CUSTOM_GRAPH_PATH = '/objects/custom_graph/{name}'
-const FETCH_DATA_PATH = '/domain-types/custom_graph/actions/fetch_data/invoke'
-const DISCOVER_PATH = '/domain-types/graph/actions/discover_custom_graphs/invoke'
-const WIDGET_ATTRIBUTES_PATH = '/domain-types/dashboard/actions/compute-widget-attributes/invoke'
-const WIDGET_TITLES_PATH = '/domain-types/dashboard/actions/compute-widget-titles/invoke'
+type Schemas = components['schemas']
 
-const DESIGNER_CONFIG = {
-  palette: ['#28a2f3', '#ff8400'],
-  warning_color: '#ffd000',
-  critical_color: '#ff3232',
-  telemetry_metrics_available: false,
-  create_services_available: false,
-  telemetry_metrics_default_title: '$METRIC_NAME$',
-  title_macros: []
-}
-
-function constantSource(id: string, title: string) {
+function constantSource(id: string, title: string): Schemas['CustomGraphConstantDataSource'] {
   return {
     type: 'constant',
     id,
@@ -67,82 +63,59 @@ function constantSource(id: string, title: string) {
   }
 }
 
-const CATALOG_GRAPHS: Record<string, { title: string; data_sources: unknown[] }> = {
+const CATALOG_GRAPHS: Record<
+  string,
+  { title: string; data_sources: Schemas['CustomGraphDefinition']['data_sources'] }
+> = {
   cpu: { title: 'CPU', data_sources: [constantSource('A', 'Upper'), constantSource('B', 'Lower')] },
   memory: { title: 'Memory', data_sources: [constantSource('M', 'Used')] }
 }
 
-const GRAPH_OPTIONS = {
+const GRAPH_OPTIONS: Schemas['CustomGraphOptions'] = {
   unit: { type: 'first_entry_with_unit' },
   explicit_vertical_range: { type: 'auto' },
   omit_zero_metrics: true
 }
 
-function ok(data: unknown, headers: Record<string, string> = {}): never {
-  return { data, error: undefined, response: new Response(null, { status: 200, headers }) } as never
-}
+const previews = useRequestRecords<Schemas['FetchCustomGraphData']>()
 
-function catalogGraph(name: string) {
-  const graph = CATALOG_GRAPHS[name]!
-  return ok(
-    {
-      domainType: 'custom_graph',
-      id: name,
-      title: graph.title,
-      extensions: {
-        content: { data_sources: graph.data_sources, graph_options: GRAPH_OPTIONS }
-      }
-    },
-    { ETag: '"1"' }
-  )
-}
+const server = useMswServer(
+  designerConfigHandler(),
+  customGraphCatalogHandler(
+    Object.entries(CATALOG_GRAPHS).map(([id, graph]) => ({ id, title: graph.title }))
+  ),
+  restApiHttp.get('/objects/custom_graph/{name}', ({ params, response }) => {
+    const graph = CATALOG_GRAPHS[params.name]
+    return graph === undefined
+      ? undefined
+      : response(200).json(
+          customGraphObject(params.name, graph.title, {
+            data_sources: graph.data_sources,
+            graph_options: GRAPH_OPTIONS
+          }),
+          { headers: { ETag: '"1"' } }
+        )
+  }),
+  graphTimeRangesHandler([{ title: 'Last 4 hours', seconds: 4 * 3600 }]),
+  customGraphDataHandler(previews),
+  customGraphDiscoveryHandler([]),
+  widgetTitlesHandler('Computed title'),
+  widgetAttributesHandler()
+)
+const requests = useRequestLog(server)
+useAnsweredRequestsAfterEach(server)
 
-let getSpy: ReturnType<typeof vi.spyOn>
-let postSpy: ReturnType<typeof vi.spyOn>
-let putSpy: ReturnType<typeof vi.spyOn>
+const answeredCatalogGraphs = useRequestRecords<string>()
+server.events.on('response:mocked', ({ request }) => {
+  const path = new URL(request.url).pathname
+  if (path.includes('/objects/custom_graph/')) {
+    answeredCatalogGraphs.push(decodeURIComponent(path.split('/').at(-1)!))
+  }
+})
 
 beforeEach(() => {
   // Suspense announces that it is experimental.
   vi.spyOn(console, 'info').mockImplementation(() => {})
-  getSpy = vi.spyOn(client, 'GET').mockImplementation(async (path: unknown, options: unknown) => {
-    if (path === DESIGNER_CONFIG_PATH) {
-      return ok(DESIGNER_CONFIG)
-    }
-    if (path === METADATA_PATH) {
-      return ok({
-        value: Object.entries(CATALOG_GRAPHS).map(([name, graph]) => ({
-          id: name,
-          title: graph.title,
-          extensions: { owner: 'admin' }
-        }))
-      })
-    }
-    if (path === CUSTOM_GRAPH_PATH) {
-      return catalogGraph((options as { params: { path: { name: string } } }).params.path.name)
-    }
-    return ok({
-      value: [{ title: 'Last 4 hours', extensions: { total_seconds: 4 * 3600 } }]
-    })
-  })
-  postSpy = vi.spyOn(client, 'POST').mockImplementation(async (path: unknown) =>
-    ok(
-      path === WIDGET_ATTRIBUTES_PATH
-        ? { value: { filter_context: { uses_infos: [] } } }
-        : path === WIDGET_TITLES_PATH
-          ? { extensions: { titles: {} } }
-          : path === DISCOVER_PATH
-            ? { graphs: [] }
-            : {
-                time_range: { start: 0, end: 3600, step: 60 },
-                metrics: [],
-                group_titles: [],
-                horizontal_lines: [],
-                warnings: [],
-                errors: []
-              }
-    )
-  )
-  putSpy = vi.spyOn(client, 'PUT')
 })
 
 const LINKED_WIDGET = {
@@ -196,20 +169,13 @@ function renderWizard(
 }
 
 function catalogRequests(): string[] {
-  return getSpy.mock.calls
-    .filter(([path]: unknown[]) => path === CUSTOM_GRAPH_PATH)
-    .map(([, options]: unknown[]) => (options as { params: { path: { name: string } } }).params)
-    .map((params: { path: { name: string } }) => params.path.name)
+  return requests
+    .filter(({ method, path }) => method === 'GET' && path.startsWith('/objects/custom_graph/'))
+    .map(({ path }) => decodeURIComponent(path.split('/').at(-1)!))
 }
 
 function previewedSourceIds(): string[][] {
-  return postSpy.mock.calls
-    .filter(([path]: unknown[]) => path === FETCH_DATA_PATH)
-    .map(([, options]: unknown[]) =>
-      (
-        options as { body: { content: { data_sources: { id: string }[] } } }
-      ).body.content.data_sources.map((source) => source.id)
-    )
+  return previews.map((preview) => preview.content.data_sources.map((source) => source.id))
 }
 
 async function pickGraph(title: string): Promise<void> {
@@ -229,28 +195,29 @@ async function gotoWidgetSettings(): Promise<void> {
 
 /** Holds back each catalog graph until it is released by name. */
 function holdCatalogGraphs(): (name: string) => void {
-  const respond = getSpy.getMockImplementation()!
   const releases = new Map<string, () => void>()
-  getSpy.mockImplementation(async (path: unknown, options: unknown) => {
-    if (path === CUSTOM_GRAPH_PATH) {
-      const name = (options as { params: { path: { name: string } } }).params.path.name
-      await new Promise<void>((resolve) => releases.set(name, resolve))
-    }
-    return respond(path, options)
-  })
+  server.use(
+    restApiHttp.get('/objects/custom_graph/{name}', async ({ params }) => {
+      await new Promise<void>((resolve) => releases.set(params.name, resolve))
+      return undefined
+    })
+  )
   return (name) => releases.get(name)!()
 }
 
-function failNextCatalogGraph(message: string): void {
-  const respond = getSpy.getMockImplementation()!
+const LOAD_FAILURE = { title: 'Server unavailable', detail: 'Try again later.' }
+
+function failNextCatalogGraph(): void {
   let failed = false
-  getSpy.mockImplementation(async (path: unknown, options: unknown) => {
-    if (path === CUSTOM_GRAPH_PATH && !failed) {
+  server.use(
+    restApiHttp.get('/objects/custom_graph/{name}', ({ response }) => {
+      if (failed) {
+        return undefined
+      }
       failed = true
-      throw new Error(message)
-    }
-    return respond(path, options)
-  })
+      return response.untyped(HttpResponse.json({ ...LOAD_FAILURE, status: 503 }, { status: 503 }))
+    })
+  )
 }
 
 describe('CloneCustomGraphWizard', () => {
@@ -269,9 +236,11 @@ describe('CloneCustomGraphWizard', () => {
     await pickGraph('CPU')
 
     await waitFor(() =>
-      expect(getSpy).toHaveBeenCalledWith(CUSTOM_GRAPH_PATH, {
-        params: { path: { name: 'cpu' }, query: { owner: 'admin' } }
-      })
+      expect(
+        requests
+          .filter(({ path }) => path === '/objects/custom_graph/cpu')
+          .map(({ query }) => query.get('owner'))
+      ).toEqual(['admin'])
     )
   })
 
@@ -367,6 +336,7 @@ describe('CloneCustomGraphWizard', () => {
     await waitFor(() => expect(catalogRequests()).toEqual(['cpu', 'memory']))
 
     release('cpu')
+    await waitFor(() => expect(answeredCatalogGraphs).toContain('cpu'))
     await flushPromises()
 
     expect(screen.queryAllByLabelText('Title')).toHaveLength(0)
@@ -376,14 +346,16 @@ describe('CloneCustomGraphWizard', () => {
 
   test('lets a graph that failed to load be picked again', async () => {
     renderWizard()
-    failNextCatalogGraph('Server unavailable')
+    failNextCatalogGraph()
     await pickGraph('CPU')
-    await screen.findByText('Server unavailable')
+    await screen.findByText(`${LOAD_FAILURE.title}: ${LOAD_FAILURE.detail}`)
 
     await pickGraph('CPU')
 
     expect(await screen.findAllByLabelText('Title')).toHaveLength(2)
-    expect(screen.queryByText('Server unavailable')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(`${LOAD_FAILURE.title}: ${LOAD_FAILURE.detail}`)
+    ).not.toBeInTheDocument()
   })
 
   test('titles the widget after the cloned graph', async () => {
@@ -442,8 +414,8 @@ describe('CloneCustomGraphWizard', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Add & place widget' }))
 
     await waitFor(() => expect(onAddWidget).toHaveBeenCalled())
-    expect(putSpy).not.toHaveBeenCalled()
-    const posted: string[] = postSpy.mock.calls.map(([path]: unknown[]) => String(path))
+    expect(requests.filter(({ method }) => method === 'PUT')).toEqual([])
+    const posted = requests.filter(({ method }) => method === 'POST').map(({ path }) => path)
     expect(
       posted.filter((path) => path.startsWith('/domain-types/custom_graph/collections'))
     ).toEqual([])

@@ -1093,3 +1093,51 @@ def test_render_cmk_graphs_raises_when_requested(
 
     with pytest.raises(expected_error):
         utils.render_cmk_graphs(_GRAPH_CONTEXT, raise_exception=True)
+
+
+def test_webhook_url_configured_as_password_is_read_from_context() -> None:
+    context = explicit_password("PARAMETER_WEBHOOK_URL", "https://hooks.example.com/abc")
+
+    assert utils.get_webhook_url(context) == "https://hooks.example.com/abc"
+
+
+@pytest.mark.usefixtures("site_root")
+def test_webhook_url_stored_as_password_is_read_from_password_store() -> None:
+    cmk.utils.password_store.save(
+        {"my_webhook": "https://hooks.example.com/abc"},
+        cmk.utils.password_store.pending_secrets_path_site(),
+    )
+    context = {
+        "PARAMETER_WEBHOOK_URL_1": "cmk_postprocessed",
+        "PARAMETER_WEBHOOK_URL_2": "stored_password",
+        "PARAMETER_WEBHOOK_URL_3": "my_webhook\t",
+        "PARAMETER_WEBHOOK_URL_3_1": "my_webhook",
+        "PARAMETER_WEBHOOK_URL_3_2": "",
+    }
+
+    assert utils.get_webhook_url(context) == "https://hooks.example.com/abc"
+
+
+def test_legacy_explicit_webhook_url_is_read_from_context() -> None:
+    context = {
+        "PARAMETER_WEBHOOK_URL": "webhook_url\thttps://hooks.example.com/abc",
+        "PARAMETER_WEBHOOK_URL_1": "webhook_url",
+        "PARAMETER_WEBHOOK_URL_2": "https://hooks.example.com/abc",
+    }
+
+    assert utils.get_webhook_url(context) == "https://hooks.example.com/abc"
+
+
+@pytest.mark.usefixtures("site_root")
+def test_legacy_stored_webhook_url_is_read_from_password_store() -> None:
+    cmk.utils.password_store.save(
+        {"my_webhook": "https://hooks.example.com/abc"},
+        cmk.utils.password_store.pending_secrets_path_site(),
+    )
+    context = {
+        "PARAMETER_WEBHOOK_URL": "store\tmy_webhook",
+        "PARAMETER_WEBHOOK_URL_1": "store",
+        "PARAMETER_WEBHOOK_URL_2": "my_webhook",
+    }
+
+    assert utils.get_webhook_url(context) == "https://hooks.example.com/abc"

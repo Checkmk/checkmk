@@ -295,10 +295,6 @@ SortOrder = Literal[
     "oldest_first",
     "newest_first",
 ]
-WebHookUrl = tuple[
-    Literal["webhook_url", "store"],
-    str,
-]
 IlertAPIKey = tuple[
     Literal["ilert_api_key", "store"],
     str,
@@ -453,7 +449,7 @@ StructuredExplicitProxy = tuple[
 ]
 ProxyUrl = EnvironmentProxy | WithoutProxy | StoredProxy | ExplicitProxy | StructuredExplicitProxy
 
-WebhookURL = tuple[Literal["webhook_url", "store"], str]
+WebhookURL = tuple[Literal["webhook_url", "store"], str] | CheckmkPassword
 
 
 class CiscoPluginModel(TypedDict, total=False):

@@ -84,7 +84,7 @@ from cmk.events.notify_types import (
     TokenAuthCredentials,
     URLPrefix,
     UseSiteIDType,
-    WebHookUrl,
+    WebhookURL,
 )
 from cmk.gui.watolib.tag_config_file import load_all_tag_config_read_only
 from cmk.ruleset_matcher.matcher import (
@@ -2618,13 +2618,24 @@ class WebhookURLOption:
     url: str = ""
 
     @classmethod
-    def from_mk_file_format(cls, data: WebHookUrl | None) -> WebhookURLOption:
-        if data is None:
-            return cls()
-
-        if "webhook_url" in data:
-            return cls(option="explicit", url=data[1])
-        return cls(option="store", store_id=data[1])
+    def from_mk_file_format(cls, data: WebhookURL | None) -> WebhookURLOption:
+        match data:
+            case None:
+                return cls()
+            case ("webhook_url", str() as url) | (
+                "cmk_postprocessed",
+                "explicit_password",
+                (_, str() as url),
+            ):
+                return cls(option="explicit", url=url)
+            case ("store", str() as store_id) | (
+                "cmk_postprocessed",
+                "stored_password",
+                (str() as store_id, _),
+            ):
+                return cls(option="store", store_id=store_id)
+            case _:
+                raise TypeError("Invalid webhook URL")
 
     @classmethod
     def from_api_request(cls, incoming: API_WebhookURL) -> WebhookURLOption:
@@ -2643,13 +2654,17 @@ class WebhookURLOption:
         r["store_id"] = self.store_id
         return r
 
-    def to_mk_file_format(self) -> WebHookUrl | None:
+    def to_mk_file_format(self) -> CheckmkPassword | None:
         if self.option is None:
             return None
 
         if self.option == "explicit":
-            return "webhook_url", self.url
-        return "store", self.store_id
+            return (
+                "cmk_postprocessed",
+                "explicit_password",
+                (password_store.ad_hoc_password_id(), self.url),
+            )
+        return "cmk_postprocessed", "stored_password", (self.store_id, "")
 
 
 # ----------------------------------------------------------------

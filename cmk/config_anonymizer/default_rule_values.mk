@@ -8460,7 +8460,7 @@ notification_parameters = locals().setdefault('notification_parameters', {})
 notification_parameters.setdefault('cisco_webex_teams', [])
 
 notification_parameters['cisco_webex_teams'] = [
-{'id': 'd48f73ba-35b1-4ee9-8274-ed2f60b8d3ef', 'value': {'webhook_url': ('webhook_url', 'https://hooks.example.com/services/example/webhook')}, 'condition': {}, 'options': {'disabled': False}},
+{'id': 'd48f73ba-35b1-4ee9-8274-ed2f60b8d3ef', 'value': {'webhook_url': ('cmk_postprocessed', 'explicit_password', ('uuid0a9bd3b2-7ba9-455f-8fd0-ba030b5416e5', 'https://hooks.example.com/services/example/webhook'))}, 'condition': {}, 'options': {'disabled': False}},
 ] + notification_parameters['cisco_webex_teams']
 
 
@@ -8505,7 +8505,7 @@ notification_parameters = locals().setdefault('notification_parameters', {})
 notification_parameters.setdefault('msteams', [])
 
 notification_parameters['msteams'] = [
-{'id': '16e65f9f-2461-40aa-a854-196082863aba', 'value': {'webhook_url': ('webhook_url', 'https://hooks.example.com/services/example/webhook')}, 'condition': {}, 'options': {'disabled': False}},
+{'id': '16e65f9f-2461-40aa-a854-196082863aba', 'value': {'webhook_url': ('cmk_postprocessed', 'explicit_password', ('uuida150255d-37b5-4ca1-aaa9-075f5c2c7184', 'https://hooks.example.com/services/example/webhook'))}, 'condition': {}, 'options': {'disabled': False}},
 ] + notification_parameters['msteams']
 
 
@@ -8559,7 +8559,7 @@ notification_parameters = locals().setdefault('notification_parameters', {})
 notification_parameters.setdefault('slack', [])
 
 notification_parameters['slack'] = [
-{'id': '5e10325b-462a-44a5-9b8a-cd55a66af0c6', 'value': {'webhook_url': ('webhook_url', 'https://hooks.slack.com/services/example/webhook/url')}, 'condition': {}, 'options': {'disabled': False}},
+{'id': '5e10325b-462a-44a5-9b8a-cd55a66af0c6', 'value': {'webhook_url': ('cmk_postprocessed', 'explicit_password', ('uuiddd4b7cf6-fb44-4e4d-abfc-b9c30d3628ec', 'https://hooks.slack.com/services/example/webhook/url'))}, 'condition': {}, 'options': {'disabled': False}},
 ] + notification_parameters['slack']
 
 
@@ -8586,7 +8586,7 @@ notification_parameters = locals().setdefault('notification_parameters', {})
 notification_parameters.setdefault('victorops', [])
 
 notification_parameters['victorops'] = [
-{'id': '37182f9b-fef2-4a48-ad7c-39046c7e3346', 'value': {'webhook_url': ('webhook_url', 'https://alert.victorops.com/integrations/example/webhook')}, 'condition': {}, 'options': {'disabled': False}},
+{'id': '37182f9b-fef2-4a48-ad7c-39046c7e3346', 'value': {'webhook_url': ('cmk_postprocessed', 'explicit_password', ('uuid63510f9c-a92c-46ce-ae30-0464221c525b', 'https://alert.victorops.com/integrations/example/webhook'))}, 'condition': {}, 'options': {'disabled': False}},
 ] + notification_parameters['victorops']
 
 

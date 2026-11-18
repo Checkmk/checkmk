@@ -6,9 +6,11 @@
 # mypy: disable-error-code="explicit-any"
 
 import socket
+from collections.abc import Callable
 from typing import Any
 
 from cmk.ccc.site import url_prefix
+from cmk.events.notify_types import CheckmkPassword
 from cmk.gui.i18n import _
 from cmk.rulesets.internal.form_specs import DictGroupExtended, DictionaryGroupLayout
 from cmk.rulesets.v1 import Help, Title
@@ -19,9 +21,43 @@ from cmk.rulesets.v1.form_specs import (
     DictElement,
     FieldSize,
     FixedValue,
+    migrate_to_password,
     String,
 )
 from cmk.rulesets.v1.form_specs.validators import Url, UrlProtocol
+from cmk.utils import password_store
+
+
+def migrate_webhook_url_to_password(value: object) -> CheckmkPassword:
+    """Migrate a webhook URL entered explicitly or taken from the password store
+
+    The URL contains the credentials for the webhook, so it is a password.
+    """
+    match value:
+        case ("webhook_url", str(url)):
+            return (
+                "cmk_postprocessed",
+                "explicit_password",
+                (password_store.ad_hoc_password_id(), url),
+            )
+        case _:
+            return migrate_to_password(value)
+
+
+def validate_password_text(validator: Callable[[str], object]) -> Callable[[object], object]:
+    """Apply a validator of strings to the text of an explicit password
+
+    The validators of a password are called with its text (PasswordVisitor._validate) and again
+    with its stored value (stage 3 of FormSpecVisitor.validate). Only the text is a string, so
+    the validator is not applied to the stored value.
+    """
+
+    def _validate(value: object) -> object:
+        if isinstance(value, str):
+            return validator(value)
+        return None
+
+    return _validate
 
 
 def notification_macro_help() -> str:

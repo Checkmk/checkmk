@@ -4,26 +4,24 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-from cmk.gui.watolib.password_store import passwordstore_choices_without_user
 from cmk.rulesets.internal.form_specs import (
     InternalProxy,
     migrate_to_internal_proxy,
-    SingleChoiceElementExtended,
-    SingleChoiceExtended,
 )
 from cmk.rulesets.v1 import Help, Label, Message, Title
 from cmk.rulesets.v1.form_specs import (
-    CascadingSingleChoice,
-    CascadingSingleChoiceElement,
-    DefaultValue,
     DictElement,
     Dictionary,
     FixedValue,
-    String,
+    Password,
     validators,
 )
 
-from ._helpers import get_url_prefix_setting
+from ._helpers import (
+    get_url_prefix_setting,
+    migrate_webhook_url_to_password,
+    validate_password_text,
+)
 
 
 def form_spec() -> Dictionary:
@@ -32,9 +30,8 @@ def form_spec() -> Dictionary:
         elements={
             "webhook_url": DictElement(
                 required=True,
-                parameter_form=CascadingSingleChoice(
+                parameter_form=Password(
                     title=Title("Webhook URL"),
-                    prefill=DefaultValue("webhook_url"),
                     help_text=Help(
                         "Webhook URL. Set up Slack Webhook "
                         '<a href="https://my.slack.com/services/new/incoming-webhook/" target="_blank">here</a>.'
@@ -42,36 +39,14 @@ def form_spec() -> Dictionary:
                         '<a href="https://docs.mattermost.com/developer/webhooks-incoming.html" target="_blank">here</a>.'
                         "<br />This URL can also be collected from the password store of Checkmk."
                     ),
-                    elements=[
-                        CascadingSingleChoiceElement(
-                            title=Title("Explicit"),
-                            name="webhook_url",
-                            parameter_form=String(
-                                custom_validate=[
-                                    validators.LengthInRange(
-                                        min_value=1,
-                                        error_msg=Message("Please enter a valid Webhook URL"),
-                                    ),
-                                    validators.Url(protocols=[validators.UrlProtocol.HTTPS]),
-                                ]
-                            ),
+                    migrate=migrate_webhook_url_to_password,
+                    custom_validate=[
+                        validators.LengthInRange(
+                            min_value=1,
+                            error_msg=Message("Please enter a valid Webhook URL"),
                         ),
-                        CascadingSingleChoiceElement(
-                            title=Title("From password store"),
-                            name="store",
-                            parameter_form=SingleChoiceExtended(
-                                no_elements_text=Message(
-                                    "There are no passwords defined for this selection yet."
-                                ),
-                                elements=[
-                                    SingleChoiceElementExtended(
-                                        title=Title("%(title)s") % {"title": title},
-                                        name=ident,
-                                    )
-                                    for ident, title in passwordstore_choices_without_user()
-                                    if ident is not None
-                                ],
-                            ),
+                        validate_password_text(
+                            validators.Url(protocols=[validators.UrlProtocol.HTTPS])
                         ),
                     ],
                 ),

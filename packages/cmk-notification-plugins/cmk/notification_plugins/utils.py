@@ -335,6 +335,13 @@ def get_password_from_env_or_context(key: str, context: dict[str, str] | None = 
     return retrieve_from_passwordstore(password_parameter_list)
 
 
+def get_webhook_url(context: PluginNotificationContext) -> str:
+    if "PARAMETER_WEBHOOK_URL" in context:
+        # Configured before the webhook URL became a password: ("webhook_url" | "store", value)
+        return retrieve_from_passwordstore(context["PARAMETER_WEBHOOK_URL"])
+    return get_password_from_env_or_context(key="PARAMETER_WEBHOOK_URL", context=context)
+
+
 def post_request(
     message_constructor: Callable[[dict[str, str]], Mapping[str, JsonPayload]],
     url: str | None = None,
@@ -343,7 +350,7 @@ def post_request(
     context = collect_context()
 
     if not url:
-        url = retrieve_from_passwordstore(context["PARAMETER_WEBHOOK_URL"])
+        url = get_webhook_url(context)
 
     serialized_proxy_config = context.get("PARAMETER_PROXY_URL")
 

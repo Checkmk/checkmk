@@ -1889,6 +1889,61 @@ def test_structured_proxy_stored_by_the_setup_survives_get_and_put(clients: Clie
         )
 
 
+def _create_slack_rule(clients: ClientRegistry) -> str:
+    config = notification_rule_request_example()
+    config["notification_method"]["notify_plugin"] = {
+        "option": PluginOptions.WITH_PARAMS,
+        "plugin_params": _slack_with_proxy({"state": "disabled"}),
+    }
+    del config["notification_method"]["notification_bulking"]
+    return str(clients.RuleNotification.create(rule_config=config).json["id"])
+
+
+def test_webhook_url_is_stored_as_password(clients: ClientRegistry) -> None:
+    _create_slack_rule(clients)
+
+    (stored,) = NotificationParameterConfigFile().load_for_reading()["slack"].values()
+    match stored["parameter_properties"]["webhook_url"]:  # type: ignore[typeddict-item]
+        case ("cmk_postprocessed", "explicit_password", (_, url)):
+            assert url == "https://hooks.slack.com/services/sorry/not/real"
+        case other:
+            pytest.fail(f"Webhook URL is not stored as password: {other!r}")
+
+
+@pytest.mark.parametrize(
+    "legacy_webhook_url, expected",
+    [
+        pytest.param(
+            ("webhook_url", "https://hooks.slack.com/services/legacy"),
+            {"option": "explicit", "url": "******"},
+            id="explicit",
+        ),
+        pytest.param(
+            ("store", "some_store_id"),
+            {"option": "store", "store_id": "some_store_id"},
+            id="password store",
+        ),
+    ],
+)
+def test_webhook_url_stored_before_it_became_a_password_is_read(
+    clients: ClientRegistry,
+    legacy_webhook_url: tuple[str, str],
+    expected: dict[str, str],
+) -> None:
+    rule_id = _create_slack_rule(clients)
+    parameter_file = NotificationParameterConfigFile()
+    parameters = parameter_file.load_for_modification()
+    for parameter in parameters["slack"].values():
+        parameter["parameter_properties"]["webhook_url"] = legacy_webhook_url  # type: ignore[typeddict-unknown-key, arg-type]
+    parameter_file.save(parameters, pprint_value=False)
+
+    rule_config = clients.RuleNotification.get(rule_id).json["extensions"]["rule_config"]
+
+    assert rule_config["notification_method"]["notify_plugin"]["plugin_params"]["webhook_url"] == (
+        expected
+    )
+
+
 @pytest.mark.usefixtures("mock_password_file_regeneration")
 def test_http_proxy_url_is_converted_to_manual_proxy(clients: ClientRegistry) -> None:
     http_proxy = {

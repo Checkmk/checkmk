@@ -17,12 +17,12 @@ from urllib3.util import parse_url
 from cmk.ccc.jsontype import JsonPayload
 from cmk.events.notify_types import PluginNotificationContext
 from cmk.notification_plugins.utils import (
+    get_webhook_url,
     host_url_from_context,
     post_request,
     pretty_notification_type,
     pretty_state,
     process_by_status_code,
-    retrieve_from_passwordstore,
     service_url_from_context,
 )
 
@@ -165,7 +165,7 @@ def _is_slack(url: str) -> bool:
 
 def _message(context: PluginNotificationContext) -> dict[str, JsonPayload]:
     common = _get_common_content(context)
-    url = retrieve_from_passwordstore(context["PARAMETER_WEBHOOK_URL"])
+    url = get_webhook_url(context)
     if _is_slack(url):
         return _slack_msg(context, common)
 

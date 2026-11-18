@@ -296,7 +296,7 @@ def test_jira_on_top_submittable_green_and_tickets_linked_to_changes(
         "repo": 20,
         "reviewers": len("reviewers"),
         "news": 11,
-        "subject": 73,
+        "subject": 64,
         "updated": 5,
         "urgency": cockpit.URGENCY_WIDTH,
     }
@@ -608,6 +608,48 @@ def test_a_click_on_a_summary_asks_to_export_the_ticket(
 
     assert asyncio.run(scenario()) == ("Screen", "ConfirmDialog", "summary (right click to export)")
     assert exported == []
+
+
+def test_the_commit_column_shows_the_short_sha_and_a_right_click_copies_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The latest patch set's sha, 4 characters and "..."; a click on the header sorts nothing;
+    a right click copies the whole sha into both clipboards and leaves the change's news alone"""
+    sha = "0ead504ef97c04e7ce06c0a2c97e8d0cf6ec93610"
+    copied: list[str] = []
+
+    def desktop(text: str) -> bool:
+        copied.append(text)
+        return True
+
+    monkeypatch.setattr(cockpit, "desktop_clipboard", desktop)
+    seen: list[str] = []
+    monkeypatch.setattr(cockpit.Cockpit, "change_seen", lambda _self, key: seen.append(key))
+
+    async def scenario() -> tuple[str, list[tuple[str, bool]]]:
+        app = _app(tmp_path, monkeypatch)
+        monkeypatch.setattr(app, "copy_to_clipboard", copied.append)
+        async with app.run_test(size=(200, 40)) as pilot:
+            gerrit = FakeGerrit()
+            gerrit.changes = [_change(revision=sha)]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            table = app.changes_table
+            await pilot.pause()
+            commit_x = sum(
+                table.columns[key].get_render_width(table)
+                for key in list(table.columns)[: [c.key for c in table.spec].index("commit")]
+            )
+            await pilot.click(table, offset=(commit_x + 2, 2), button=3)
+            await pilot.click(table, offset=(commit_x + 2, 1))
+            await pilot.pause()
+            return _cells(table, 0)["commit"], table.chain
+
+    assert asyncio.run(scenario()) == (
+        "0ead...",
+        [("urgency", True), ("news", True), ("updated", True)],
+    )
+    assert copied == [sha, sha]  # the terminal's clipboard and the desktop's
+    assert seen == []
 
 
 def test_a_click_sorts_a_ctrl_click_chains_and_the_chain_persists(

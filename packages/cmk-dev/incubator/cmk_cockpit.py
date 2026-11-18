@@ -88,6 +88,7 @@ from .tui_widgets import (
     LogAlert,
     Splitter,
     StatusBar,
+    desktop_clipboard,
     feedback_bar,
     feedback_ways,
     place_feedback,
@@ -227,6 +228,7 @@ COMMENT_COLOUR = "#f5f5dc"  # beige
 FLEX_MIN = 20  # the flexible column never gets less
 HIDDEN_REVIEWERS = {"Jenkins"}  # bots everybody has
 RIGHT_BUTTON = 3
+SHORT_SHA = 4  # shown, then "..."; a right click copies all of it
 NETWORK_ERRORS = (ClientError, TimeoutError, OSError)  # no connection, no answer, a broken one
 RETRY_SECONDS = 20  # after a failed look
 SELECTING_KEYS = frozenset({"up", "down", "pageup", "pagedown", "home", "end", "enter"})
@@ -910,6 +912,7 @@ class Column(NamedTuple):
     takes_rest: bool = False  # flexible, but only gets what all others leave
     right: bool = False  # the header right-aligned
     tip: str = ""  # the header's tooltip
+    sortable: bool = True  # a click on the header sorts by it
 
 
 class SortableTable(DataTable[RenderableType]):
@@ -1216,6 +1219,8 @@ class SortableTable(DataTable[RenderableType]):
     def on_data_table_header_selected(self, event: DataTable.HeaderSelected) -> None:
         event.stop()
         column = next(c for c in self.spec if c.key == event.column_key.value)
+        if not column.sortable:
+            return
         self.chain = chained(
             self.chain, column.key, add=self._ctrl, descending_first=column.descending_first
         )
@@ -1240,6 +1245,13 @@ GERRIT_COLUMNS = (
         " merge conflict or unresolved comments; yellow-ish, in bold yellow, when someone waits for"
         " you;"
         " green-ish when it is ok to submit (its parents too)",
+    ),
+    Column(
+        "commit",
+        "commit",
+        width=SHORT_SHA + 3,
+        sortable=False,
+        tip="The latest patch set's commit; a right click copies all of it",
     ),
     Column(
         "ticket", "ticket id", width=TICKET_WIDTH, tip="The Jira tickets the commit message names"
@@ -1459,6 +1471,11 @@ def change_row(  # noqa: PLR0913 - one row needs them all
                 str(change.number),
                 style=f"bold deep_sky_blue3 link {url}",
             ),
+        ),
+        "commit": cell(
+            sha := change.current_revision or "",
+            Text(f"{sha[:SHORT_SHA]}..." if sha else "", style="dim"),
+            sha,
         ),
         "ticket": cell(" ".join(keys := sorted(change_tickets(change))), ticket_links(keys)),
         "repo": cell(
@@ -1961,9 +1978,11 @@ class Cockpit(TuiBaseApp):
         self.log_state = load_section(cli_args.filter_file, "log")
         self.changes_table = SortableTable(
             GERRIT_COLUMNS,
-            sort_chain_from(sorting.get("gerrit"), [c.key for c in GERRIT_COLUMNS], GERRIT_SORT),
+            sort_chain_from(
+                sorting.get("gerrit"), [c.key for c in GERRIT_COLUMNS if c.sortable], GERRIT_SORT
+            ),
             table_id="changes",
-            search_columns=("change", "ticket", "subject", "owner", "reviewers"),
+            search_columns=("change", "commit", "ticket", "subject", "owner", "reviewers"),
         )
         self.tickets_table = SortableTable(
             JIRA_COLUMNS,
@@ -2084,10 +2103,24 @@ class Cockpit(TuiBaseApp):
     @on(SortableTable.CellClicked, "#changes")
     def change_clicked(self, event: SortableTable.CellClicked) -> None:
         """A click on a change: it has been seen (not with Ctrl: that opens a link), its ticket
-        comes into view"""
+        comes into view; a right click on its commit copies that"""
+        if event.column == "commit" and event.button == RIGHT_BUTTON:
+            self.copy_commit(event.row)
+            return
         if not event.ctrl:
             self.change_seen(event.row)
         self.show_tickets_of(event.row)
+
+    def copy_commit(self, change: str) -> None:
+        """The commit of @change into the terminal's clipboard (OSC 52) and the desktop's"""
+        sha = str(self.review_rows[change]["commit"][0])
+        self.copy_to_clipboard(sha)
+        title = (
+            "copied to the clipboard"
+            if desktop_clipboard(sha)
+            else "sent to the terminal's clipboard (OSC 52) - it may ignore it"
+        )
+        self.notify(sha, title=title, timeout=4)
 
     def show_tickets_of(self, change: str) -> None:
         """Marks the tickets @change names and moves the ticket cursor onto the first shown;

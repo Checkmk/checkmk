@@ -391,10 +391,11 @@ def test_a_change_that_cannot_be_submitted_shows_what_is_missing_in_red(
                         cr="SATISFIED", cv="SATISFIED", co="SATISFIED", mcv="UNSATISFIED"
                     ),
                 ),
-                _change(  # someone else's, waiting for me
+                _change(  # someone else's, waiting for me, a bot's comment open: yellow wins
                     number=5,
                     owner=SimpleNamespace(account_id=ME + 1),
                     attention_set={str(ME): {}},
+                    unresolved_comment_count=1,
                 ),
             ]
             gerrit.conflicts = {6}
@@ -423,7 +424,7 @@ def test_a_change_that_cannot_be_submitted_shows_what_is_missing_in_red(
         "1": cockpit.READY_BACKGROUND,  # only the medium chain missing: a submit starts it
         "2": cockpit.FAILED_BACKGROUND,  # the -1
         "3": cockpit.READY_BACKGROUND,
-        "5": cockpit.WAITING_BACKGROUND,
+        "5": cockpit.WAITING_BACKGROUND,  # despite its unresolved comment
         "6": cockpit.FAILED_BACKGROUND,  # the merge conflict
     }
     assert rows["5"]["urgency"][0] == "90"

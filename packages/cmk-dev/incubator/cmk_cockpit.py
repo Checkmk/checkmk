@@ -235,9 +235,9 @@ SHORT_SHA = 4  # shown, then "..."; a right click copies all of it
 NETWORK_ERRORS = (ClientError, TimeoutError, OSError)  # no connection, no answer, a broken one
 RETRY_SECONDS = 20  # after a failed look
 SELECTING_KEYS = frozenset({"up", "down", "pageup", "pagedown", "home", "end", "enter"})
-# row backgrounds of changes, the first that applies: something of its own keeps it out (CV,
-# a vote against, a merge conflict, unresolved comments; not a parent's), someone waits for
-# you, ok to submit (with every parent)
+# row backgrounds of changes, the first that applies: someone waits for you, something of its
+# own keeps it out (CV, a vote against, a merge conflict, unresolved comments; not a
+# parent's), ok to submit (with every parent)
 FAILED_BACKGROUND, WAITING_BACKGROUND, READY_BACKGROUND = "#432a2c", "#584a14", "#1f4a2a"
 # rows that want you: a bold yellow font too (breathing cost ~20 % of a core: DataTable then
 # re-renders every visible line on every step)
@@ -1256,10 +1256,10 @@ GERRIT_COLUMNS = (
         "change",
         "change",
         width=6,
-        tip="The row's background: red-ish when its CV failed, a vote is against it, it has a"
-        " merge conflict or unresolved comments; yellow-ish, in bold yellow, when someone waits for"
-        " you;"
-        " green-ish when it is ok to submit (its parents too)",
+        tip="The row's background: yellow-ish, in bold yellow, when someone waits for you"
+        " (whatever else is wrong with it); else red-ish when its CV failed, a vote is against"
+        " it, it has a merge conflict or unresolved comments; green-ish when it is ok to submit"
+        " (its parents too)",
     ),
     Column(
         "commit",
@@ -2583,8 +2583,8 @@ class Cockpit(TuiBaseApp):
                     (
                         colour
                         for applies, colour in (
-                            (failed(states[key]), FAILED_BACKGROUND),
                             (waits_for_me(states[key]), WAITING_BACKGROUND),
+                            (failed(states[key]), FAILED_BACKGROUND),
                             (key in ready, READY_BACKGROUND),
                         )
                         if applies

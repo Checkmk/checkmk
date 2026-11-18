@@ -659,7 +659,8 @@ reports `cached_at` as 0.
 state per window from seed, name and window; `cycle` goes round robin.
 `states` defaults to `[OK, WARN, CRIT]`; repeating a state weights it; `P` is
 not allowed. The site's check interval is untouched, so a 60 s fetch can make
-a 60 s flap look constant. A flapping service without a summary gets
+a 60 s flap look constant (a rule `extra_service_conf:check_interval`, in
+minutes, changes it: see `08-everything`). A flapping service without a summary gets
 `flapping (<policy>, every <n>s)`. The same thing as an expression:
 `FlappyService(name, interval, policy="random", states=None, summary="", perfdata="-", details="")`.
 

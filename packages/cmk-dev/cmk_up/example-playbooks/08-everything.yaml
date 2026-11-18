@@ -108,6 +108,9 @@ phases:
             ruleset: host_groups
             value: hg_web
             conditions: {host_name: {match_on: [web-01], operator: one_of}}   # "~web-": a regex
+          - id: every-5-min             # the check interval, in minutes
+            ruleset: extra_service_conf:check_interval
+            value: 5.0
           - id: db-on-the-cluster        # the cluster's nodes hand "DB" to the cluster
             ruleset: clustered_services
             value_raw: "True"

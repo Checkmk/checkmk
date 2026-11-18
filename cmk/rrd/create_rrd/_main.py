@@ -4,22 +4,10 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-import signal
-from types import FrameType
-from typing import NoReturn
-
-from cmk.ccc.exceptions import MKTerminate
-
 from .. import RRDConfig, RRDCreator, RRDInterface, RRDPaths
 
 
-# register SIGINT handler for consistent CTRL+C handling
-def _handle_keepalive_interrupt(signum: int, frame: FrameType | None) -> NoReturn:  # noqa: ARG001
-    raise MKTerminate
-
-
 def create_rrd(rrd_interface: RRDInterface, rrd_paths: RRDPaths) -> None:
-    signal.signal(signal.SIGINT, _handle_keepalive_interrupt)
     RRDCreator(rrd_interface, rrd_paths, input_fd=0, output_fd=1).create_rrds_keepalive(
         lambda hostname: RRDConfig(hostname, rrd_paths.omd_root)
     )

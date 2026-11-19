@@ -7,7 +7,7 @@
 
 import re
 from collections.abc import Mapping
-from typing import Any, cast, get_args
+from typing import Any, cast, get_args, override
 
 from marshmallow import post_load, pre_load, ValidationError
 from marshmallow_oneofschema.one_of_schema import OneOfSchema
@@ -50,6 +50,7 @@ from cmk.gui.fields import (
 from cmk.gui.fields.utils import BaseSchema
 from cmk.gui.form_specs import get_visitor, RawDiskData, VisitorOptions
 from cmk.gui.form_specs.unstable import LegacyValueSpec
+from cmk.gui.openapi.endpoints.notification_rules._masking import MASKED_PASSWORD
 from cmk.gui.openapi.endpoints.notification_rules.common import (
     EVENT_CONSOLE_ALERTS_DESCRIPTION,
     EVENT_CONSOLE_MATCH_TYPE_DESCRIPTION,
@@ -1305,14 +1306,46 @@ DISABLE_SSL_CERT_VERIFICATION = fields.Nested(
 )
 
 
+class _AcceptsMaskedSecret(fields.Field):
+    """A secret field that also accepts the masked secret the endpoints return
+
+    A rule sent back unchanged contains the masked secret, which keeps the saved secret.
+    """
+
+    @override
+    def deserialize(
+        self,
+        value: object,
+        attr: str | None = None,
+        data: Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        if value == MASKED_PASSWORD:
+            return value
+        return super().deserialize(value, attr, data, **kwargs)
+
+
+class _URLOrMaskedSecret(_AcceptsMaskedSecret, fields.URL):
+    pass
+
+
+class _StringOrMaskedSecret(_AcceptsMaskedSecret, fields.String):
+    pass
+
+
+class _SplunkURLOrMaskedSecret(_AcceptsMaskedSecret, SplunkURLField):
+    pass
+
+
 class CiscoPasswordStore(ExplicitOrStoreOptions):
     store_id = PASSWORD_STORE_ID_SHOULD_EXIST
 
 
 class CiscoExplicitWebhookUrl(ExplicitOrStoreOptions):
-    url = fields.URL(
+    url = _URLOrMaskedSecret(
         required=True,
         example="http://example_webhook_url.com",
+        description="`******`, the masked value returned by the endpoints, keeps the saved value.",
     )
 
 
@@ -1987,10 +2020,10 @@ class PushOverPluginCreate(BaseSchema):
         description="The Pushover plug-in.",
         example="pushover",
     )
-    api_key = fields.String(
+    api_key = _StringOrMaskedSecret(
         required=True,
         example="azGDORePK8gMaC0QOYAMyEEuzJnyUi",
-        description="You need to provide a valid API key to be able to send push notifications using Pushover. Register and login to Pushover, thn create your Check_MK installation as application and obtain your API key",
+        description="You need to provide a valid API key to be able to send push notifications using Pushover. Register and login to Pushover, thn create your Check_MK installation as application and obtain your API key. `******`, the masked value returned by the endpoints, keeps the saved value.",
         pattern="^[a-zA-Z0-9]{30,40}$",
     )
     user_group_key = fields.String(
@@ -2317,12 +2350,12 @@ def _validate_slack_uses_https(url: object) -> bool:
 
 
 class SlackWebhookURL(ExplicitOrStoreOptions):
-    url = fields.URL(
+    url = _URLOrMaskedSecret(
         required=True,
         example="https://example_webhook_url.com",
         schemes={"http", "https"},
         validate=_validate_slack_uses_https,
-        description="Configure your Slack or Mattermost Webhook URL here. Slack Webhooks must use HTTPS",
+        description="Configure your Slack or Mattermost Webhook URL here. Slack Webhooks must use HTTPS. `******`, the masked value returned by the endpoints, keeps the saved value.",
     )
 
 
@@ -2457,7 +2490,10 @@ class SplunkStoreID(ExplicitOrStoreOptions):
 
 
 class SplunkURLExplicit(ExplicitOrStoreOptions):
-    url = SplunkURLField(required=True)
+    url = _SplunkURLOrMaskedSecret(
+        required=True,
+        description="`******`, the masked value returned by the endpoints, keeps the saved value.",
+    )
 
 
 class SplunkRESTEndpointSelector(OptionOneOfSchema):
@@ -2489,9 +2525,10 @@ class MSTeamsURLResponse(ExplicitOrStoreOptions):
 
 
 class MSTeamsExplicitWebhookUrl(ExplicitOrStoreOptions):
-    url = fields.URL(
+    url = _URLOrMaskedSecret(
         required=True,
         example="http://example_webhook_url.com",
+        description="`******`, the masked value returned by the endpoints, keeps the saved value.",
     )
 
 

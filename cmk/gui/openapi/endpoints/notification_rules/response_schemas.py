@@ -488,7 +488,9 @@ class ExplicitOrStoreOptions(BaseSchema):
 
 class SMTPPassword(ExplicitOrStoreOptions):
     store_id = PasswordStoreIDField()
-    password = fields.String(example="password")
+    password = fields.String(
+        example="password", description="An explicitly entered value is returned as `******`."
+    )
 
 
 class Authentication(BaseSchema):
@@ -566,7 +568,10 @@ class HTMLEmailParamsResponse(MailCommonParams):
 
 class WebhookURLResponse(ExplicitOrStoreOptions):
     store_id = PasswordStoreIDField()
-    url = fields.URL(example="http://example_webhook_url.com")
+    url = fields.String(
+        example="http://example_webhook_url.com",
+        description="An explicitly entered value is returned as `******`.",
+    )
 
 
 DISABLE_SSL_CERT_VERIFICATION = fields.Nested(
@@ -582,7 +587,9 @@ URL_PREFIX_FOR_LINKS_TO_CHECKMK_RESPONSE = fields.Nested(
 
 class HttpProxyPassword(ExplicitOrStoreOptions):
     store_id = PasswordStoreIDField()
-    password = fields.String(example="password")
+    password = fields.String(
+        example="password", description="An explicitly entered value is returned as `******`."
+    )
 
 
 class HttpProxyAuth(BaseSchema):
@@ -596,7 +603,7 @@ class HttpProxy(BaseSchema):
         example="no_proxy",
     )
     url = fields.String(
-        example="http://example_proxy",
+        example="http://example_proxy", description="A password in the URL is returned as `******`."
     )
     global_proxy_id = GlobalHTTPProxyField(
         presence="should_exist",
@@ -640,7 +647,9 @@ PASSWORD_STORE_ID_SHOULD_EXIST = PasswordStoreIDField()
 
 class IlertKeyResponse(ExplicitOrStoreOptions):
     store_id = PASSWORD_STORE_ID_SHOULD_EXIST
-    key = fields.String(example="example_key")
+    key = fields.String(
+        example="example_key", description="An explicitly entered value is returned as `******`."
+    )
 
 
 class IlertPluginResponse(PluginName):
@@ -677,11 +686,11 @@ class AuthResponse(BaseSchema):
         example="user_1",
     )
     password = fields.String(
-        description="The password for the connection",
+        description="The password for the connection. An explicitly entered value is returned as `******`.",
         example="password",
     )
     token = fields.String(
-        description="The token for the connection",
+        description="The token for the connection. An explicitly entered value is returned as `******`.",
         example="token",
     )
     store_id = PASSWORD_STORE_ID_SHOULD_EXIST
@@ -768,7 +777,9 @@ class MSTeamsPluginResponse(PluginName):
 
 class OpsGeniePasswordResponse(ExplicitOrStoreOptions):
     store_id = PASSWORD_STORE_ID_SHOULD_EXIST
-    key = fields.String(example="example key")
+    key = fields.String(
+        example="example key", description="An explicitly entered value is returned as `******`."
+    )
 
 
 class CheckboxOpsGeniePriorityValue(CheckboxOutput):
@@ -845,7 +856,10 @@ class JsmOperationsPluginResponse(PluginName):
 
 
 class PagerDutyIntegrationKeyResponse(ExplicitOrStoreOptions):
-    key = fields.String(example="some_key_example")
+    key = fields.String(
+        example="some_key_example",
+        description="An explicitly entered value is returned as `******`.",
+    )
     store_id = PASSWORD_STORE_ID_SHOULD_EXIST
 
 
@@ -906,8 +920,7 @@ class Sounds(CheckboxOutput):
 class PushOverPluginResponse(PluginName):
     api_key = fields.String(
         example="azGDORePK8gMaC0QOYAMyEEuzJnyUi",
-        description="You need to provide a valid API key to be able to send push notifications using Pushover. Register and login to Pushover, thn create your Check_MK installation as application and obtain your API key",
-        pattern="^[a-zA-Z0-9]{30,40}$",
+        description="You need to provide a valid API key to be able to send push notifications using Pushover. Register and login to Pushover, thn create your Check_MK installation as application and obtain your API key. Returned as `******`.",
     )
     user_group_key = fields.String(
         example="azGDORePK8gMaC0QOYAMyEEuzJnyUi",
@@ -995,7 +1008,10 @@ class ServiceNowPluginResponse(PluginName):
 
 class SignL4TeamSecretResponse(ExplicitOrStoreOptions):
     store_id = PASSWORD_STORE_ID_SHOULD_EXIST
-    secret = fields.String(example="http://example_webhook_url.com")
+    secret = fields.String(
+        example="http://example_webhook_url.com",
+        description="An explicitly entered value is returned as `******`.",
+    )
 
 
 class Signl4PluginResponse(PluginName):
@@ -1014,7 +1030,10 @@ class Signl4PluginResponse(PluginName):
 
 class SlackWebhookURLResponse(ExplicitOrStoreOptions):
     store_id = PASSWORD_STORE_ID_SHOULD_EXIST
-    url = fields.String(example="http://example_webhook_url.com")
+    url = fields.String(
+        example="http://example_webhook_url.com",
+        description="An explicitly entered value is returned as `******`.",
+    )
 
 
 class SlackPluginResponse(PluginName):
@@ -1029,7 +1048,10 @@ class SlackPluginResponse(PluginName):
 
 class SMSAPIPAsswordResponse(ExplicitOrStoreOptions):
     store_id = PASSWORD_STORE_ID_SHOULD_EXIST
-    password = fields.String(example="http://example_webhook_url.com")
+    password = fields.String(
+        example="http://example_webhook_url.com",
+        description="An explicitly entered value is returned as `******`.",
+    )
 
 
 class SMSAPIPluginResponse(PluginName):
@@ -1077,7 +1099,7 @@ class SpectrumPluginResponse(PluginName):
     )
     snmp_community = fields.String(
         example="",
-        description="SNMP community for the SNMP trap. The password entered here is stored in plain text within the monitoring site. This usually needed because the monitoring process needs to have access to the unencrypted password because it needs to submit it to authenticate with remote systems",
+        description="SNMP community for the SNMP trap. The password entered here is stored in plain text within the monitoring site. This usually needed because the monitoring process needs to have access to the unencrypted password because it needs to submit it to authenticate with remote systems. Returned as `******`.",
     )
     base_oid = fields.String(
         example="1.3.6.1.4.1.1234",
@@ -1092,6 +1114,7 @@ class SplunkRESTEndpointResponse(ExplicitOrStoreOptions):
     store_id = PASSWORD_STORE_ID_SHOULD_EXIST
     url = fields.String(
         example="https://alert.victorops.com/integrations/example",
+        description="An explicitly entered value is returned as `******`.",
     )
 
 

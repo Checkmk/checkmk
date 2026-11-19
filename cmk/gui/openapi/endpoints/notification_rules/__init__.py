@@ -21,7 +21,7 @@ all notification rules configured.
 
 from collections.abc import Mapping
 from http import HTTPStatus
-from typing import Any
+from typing import Any, cast
 
 from cmk import fields
 from cmk.ccc.site import omd_site, SiteId
@@ -36,6 +36,13 @@ from cmk.gui.openapi.api_endpoints.notification_rule.utils import (
     RO_PERMISSIONS,
     RW_PERMISSIONS,
 )
+from cmk.gui.openapi.endpoints.notification_rules._masking import (
+    contains_masked_secret,
+    mask_secrets,
+    MASKED_PASSWORD,
+    MaskedSecretWithoutSavedValue,
+    restore_masked_secrets,
+)
 from cmk.gui.openapi.endpoints.notification_rules.request_schemas import NotificationRuleRequest
 from cmk.gui.openapi.endpoints.notification_rules.response_schemas import (
     NotificationRuleResponse,
@@ -47,6 +54,7 @@ from cmk.gui.openapi.restful_objects.registry import EndpointRegistry
 from cmk.gui.openapi.restful_objects.type_defs import DomainObject
 from cmk.gui.openapi.shared_endpoint_families.notification_rules import NOTIFICATION_RULES_FAMILY
 from cmk.gui.openapi.utils import ProblemException, serve_json
+from cmk.gui.rest_api_types.notifications_rule_types import APINotificationRule
 from cmk.gui.user_sites import activation_sites
 from cmk.gui.watolib.audit_log import make_audit_log_change_hook
 from cmk.gui.watolib.notifications import (
@@ -84,7 +92,10 @@ RULE_ID = {
     family_name=NOTIFICATION_RULES_FAMILY.name,
 )
 def show_rule(params: Mapping[str, Any]) -> Response:
-    """Show a notification rule"""
+    """Show a notification rule
+
+    Secrets are returned as `******`.
+    """
     need_notification_read_permissions(user)
 
     notification_rules: list[EventRule] = NotificationRuleConfigFile().load_for_reading()
@@ -114,7 +125,8 @@ def show_rules(params: Mapping[str, Any]) -> Response:  # noqa: ARG001
 
     The rules are returned in the order in which they are evaluated. Each rule exposes its
     current position in the chain as the `rule_index` extension. The plug-in parameters of a rule
-    are only included if you have the permission for its notification method.
+    are only included if you have the permission for its notification method. Secrets are
+    returned as `******`.
     """
     need_notification_read_permissions(user)
     return serve_json(
@@ -142,12 +154,14 @@ def post_rule(params: Mapping[str, Any]) -> Response:
     """Create a notification rule
 
     The new rule is appended to the end of the rule chain. Use the move endpoint to change its
-    position afterwards.
+    position afterwards. A secret must not be `******`, the masked value the endpoints return.
     """
     need_rule_write_permissions(user)
 
     notification_rules: list[EventRule] = NotificationRuleConfigFile().load_for_modification()
-    rule_from_request = NotificationRule.from_api_request(params["body"]["rule_config"])
+    rule_from_request = NotificationRule.from_api_request(
+        _with_restored_secrets(params["body"]["rule_config"], rule_from_file=None)
+    )
     need_notification_plugin_permission(
         user, rule_from_request.notification_method.notify_plugin.plugin_name
     )
@@ -195,6 +209,9 @@ def put_rule(params: Mapping[str, Any]) -> Response:
     """Update a notification rule
 
     The position of the rule within the rule chain is not changed. Use the move endpoint for that.
+    A secret sent as `******`, the masked value the endpoints return, keeps the saved secret if
+    the parameters of the notification method are unchanged. To change them, send the actual
+    secrets.
     """
     need_rule_write_permissions(user)
 
@@ -203,7 +220,9 @@ def put_rule(params: Mapping[str, Any]) -> Response:
     for n, rule in enumerate(notification_rules):
         if rule["rule_id"] == rule_id:
             need_notification_plugin_permission(user, rule["notify_plugin"][0])
-            rule_from_request = NotificationRule.from_api_request(params["body"]["rule_config"])
+            rule_from_request = NotificationRule.from_api_request(
+                _with_restored_secrets(params["body"]["rule_config"], rule_from_file=rule)
+            )
             need_notification_plugin_permission(
                 user, rule_from_request.notification_method.notify_plugin.plugin_name
             )
@@ -281,23 +300,88 @@ def delete_rule(params: Mapping[str, Any]) -> Response:
     return Response(status=HTTPStatus.NO_CONTENT)
 
 
-def _api_rule_config(rule: NotificationRule) -> Mapping[str, object]:
-    rule_config = rule.api_response()
-    plugin_name = rule.notification_method.notify_plugin.plugin_name
-    if may_use_notification_plugin(user, plugin_name):
-        return rule_config
-
+def _with_plugin_params(
+    rule_config: APINotificationRule,
+    plugin_params: Mapping[str, object],
+) -> dict[str, object]:
+    """The rule with its plug-in parameters replaced by the given ones"""
     notification_method = rule_config["notification_method"]
     return {
         **rule_config,
         "notification_method": {
             **notification_method,
             "notify_plugin": {
-                "option": notification_method["notify_plugin"]["option"],
-                "plugin_params": {"plugin_name": plugin_name},
+                **notification_method["notify_plugin"],
+                "plugin_params": plugin_params,
             },
         },
     }
+
+
+def _api_rule_config(rule: NotificationRule) -> Mapping[str, object]:
+    rule_config = rule.api_response()
+    plugin_name = rule.notification_method.notify_plugin.plugin_name
+    return _with_plugin_params(
+        rule_config,
+        mask_secrets(rule_config["notification_method"]["notify_plugin"]["plugin_params"])
+        if may_use_notification_plugin(user, plugin_name)
+        else {"plugin_name": plugin_name},
+    )
+
+
+def _with_restored_secrets(
+    rule_config_from_request: APINotificationRule,
+    rule_from_file: EventRule | None,
+) -> APINotificationRule:
+    """The rule of a request with the masked secrets replaced by the saved ones
+
+    `rule_from_file` is the rule that is edited, None for a new rule. A masked secret only keeps
+    the saved secret if the plug-in parameters are sent back unchanged, so the saved secret is
+    never sent to a destination it was not entered for.
+
+    Raises:
+        ProblemException: if there is no saved secret for a masked secret, or if the plug-in
+            parameters with a masked secret are changed
+    """
+    plugin_params_from_request = rule_config_from_request["notification_method"]["notify_plugin"][
+        "plugin_params"
+    ]
+    saved_plugin_params = (
+        None
+        if rule_from_file is None
+        else NotificationRule.from_mk_file_format(rule_from_file).api_response()[
+            "notification_method"
+        ]["notify_plugin"]["plugin_params"]
+    )
+    if (
+        saved_plugin_params is not None
+        and contains_masked_secret(plugin_params_from_request)
+        and plugin_params_from_request != mask_secrets(saved_plugin_params)
+    ):
+        raise ProblemException(
+            status=HTTPStatus.BAD_REQUEST,
+            title=_("Masked secret"),
+            detail=_(
+                '"%(masked)s" only keeps the saved secret if the parameters of the notification '
+                "method are unchanged. Send the actual secrets to change them."
+            )
+            % {"masked": MASKED_PASSWORD},
+        )
+    try:
+        plugin_params = restore_masked_secrets(plugin_params_from_request, saved_plugin_params)
+    except MaskedSecretWithoutSavedValue:
+        raise ProblemException(
+            status=HTTPStatus.BAD_REQUEST,
+            title=_("Masked secret"),
+            detail=_(
+                '"%(masked)s" means "keep the saved secret", but there is no saved secret to keep '
+                "here. Send the actual secret."
+            )
+            % {"masked": MASKED_PASSWORD},
+        )
+    # Only each "******" was replaced by the saved secret at the same position, so the rule
+    # is still the validated rule of the request
+    return cast(APINotificationRule, _with_plugin_params(rule_config_from_request, plugin_params))
 
 
 def _serialize_notification_rule(rule: NotificationRule, rule_index: int) -> DomainObject:

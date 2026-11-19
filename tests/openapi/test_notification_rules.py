@@ -23,6 +23,7 @@ from cmk.events.notify_types import (
     ExplicitProxySpec,
     IncidentStateStr,
     PluginOptions,
+    ProxyUrl,
     RoutingKeyType,
     StructuredExplicitProxy,
 )
@@ -91,6 +92,7 @@ from cmk.gui.role_types import BuiltInUserRole, CustomUserRole
 from cmk.gui.valuespec import Checkbox, Dictionary, Integer, ListOfStrings, TextInput
 from cmk.gui.watolib.notification_parameter import (
     notification_parameter_registry,
+    NotificationParameter,
     register_notification_parameters,
 )
 from cmk.gui.watolib.notifications import (
@@ -99,6 +101,7 @@ from cmk.gui.watolib.notifications import (
 )
 from cmk.gui.watolib.user_scripts import load_notification_scripts
 from cmk.ruleset_matcher.tags import TagID
+from cmk.rulesets.v1 import form_specs
 from cmk.utils import paths
 from tests.testlib.unit.gui.openapi_monitoring import roles_without_permission
 from tests.testlib.unit.gui.web_test_app import SetConfig
@@ -1731,7 +1734,8 @@ def test_update_notification_method(
         rule_id=r1.json["id"],
         rule_config=config,
     )
-    assert r2.json["extensions"]["rule_config"] == config
+    notify_plugin = r2.json["extensions"]["rule_config"]["notification_method"]["notify_plugin"]
+    assert notify_plugin["plugin_params"]["plugin_name"] == plugin_data["plugin_name"]
 
 
 def _slack_with_proxy(http_proxy: dict[str, Any]) -> PluginType:
@@ -1772,9 +1776,10 @@ def _edit_rule_with_plugin(clients: ClientRegistry, plugin: PluginType) -> dict[
 
 
 @pytest.mark.parametrize(
-    "manual_proxy",
+    "manual_proxy, returned_proxy",
     [
         pytest.param(
+            {"option": "manual", "scheme": "http", "proxy_server_name": "proxy.lan", "port": 3128},
             {"option": "manual", "scheme": "http", "proxy_server_name": "proxy.lan", "port": 3128},
             id="without authentication",
         ),
@@ -1786,9 +1791,26 @@ def _edit_rule_with_plugin(clients: ClientRegistry, plugin: PluginType) -> dict[
                 "port": 1080,
                 "auth": {"user": "user", "password": {"option": "explicit", "password": "s3crit"}},
             },
+            {
+                "option": "manual",
+                "scheme": "socks5",
+                "proxy_server_name": "proxy.lan",
+                "port": 1080,
+                "auth": {"user": "user", "password": {"option": "explicit", "password": "******"}},
+            },
             id="explicit password",
         ),
         pytest.param(
+            {
+                "option": "manual",
+                "scheme": "https",
+                "proxy_server_name": "proxy.lan",
+                "port": 3128,
+                "auth": {
+                    "user": "user",
+                    "password": {"option": "store", "store_id": "some_store_id"},
+                },
+            },
             {
                 "option": "manual",
                 "scheme": "https",
@@ -1804,11 +1826,14 @@ def _edit_rule_with_plugin(clients: ClientRegistry, plugin: PluginType) -> dict[
     ],
 )
 @pytest.mark.usefixtures("mock_password_file_regeneration")
-def test_manual_http_proxy_round_trip(  # type: ignore[misc]
-    clients: ClientRegistry, manual_proxy: dict[str, Any]
+def test_manual_http_proxy_round_trip(
+    clients: ClientRegistry,
+    manual_proxy: Mapping[str, object],
+    returned_proxy: Mapping[str, object],
 ) -> None:
-    http_proxy = {"state": "enabled", "value": manual_proxy}
-    assert _edit_rule_with_plugin(clients, _slack_with_proxy(http_proxy)) == http_proxy
+    assert _edit_rule_with_plugin(
+        clients, _slack_with_proxy({"state": "enabled", "value": manual_proxy})
+    ) == {"state": "enabled", "value": returned_proxy}
 
 
 @pytest.mark.usefixtures("mock_password_file_regeneration")
@@ -1877,7 +1902,7 @@ def test_http_proxy_url_is_converted_to_manual_proxy(clients: ClientRegistry) ->
             "scheme": "http",
             "proxy_server_name": "proxy.lan",
             "port": 3128,
-            "auth": {"user": "user", "password": {"option": "explicit", "password": "s3crit"}},
+            "auth": {"user": "user", "password": {"option": "explicit", "password": "******"}},
         },
     }
 
@@ -1923,8 +1948,9 @@ def test_http_proxy_url_without_structured_form_is_rejected(clients: ClientRegis
     ],
 )
 @pytest.mark.usefixtures("mock_password_file_regeneration")
-def test_invalid_manual_http_proxy_400(  # type: ignore[misc]
-    clients: ClientRegistry, manual_proxy: dict[str, Any]
+def test_invalid_manual_http_proxy_400(
+    clients: ClientRegistry,
+    manual_proxy: Mapping[str, object],
 ) -> None:
     setup_site_data(clients)
     config = notification_rule_request_example()
@@ -2116,7 +2142,8 @@ def test_service_now_management_incident_types_200(
         "plugin_params": service_now,
     }
     r1 = clients.RuleNotification.create(rule_config=config)
-    assert r1.json["extensions"]["rule_config"] == config
+    notify_plugin = r1.json["extensions"]["rule_config"]["notification_method"]["notify_plugin"]
+    assert notify_plugin["plugin_params"]["management_type"] == service_now["management_type"]
 
 
 service_now_case: MgmtTypeCaseAPI = {
@@ -2178,7 +2205,8 @@ def test_service_now_management_case_types_200(
         "plugin_params": service_now,
     }
     r1 = clients.RuleNotification.create(rule_config=config)
-    assert r1.json["extensions"]["rule_config"] == config
+    notify_plugin = r1.json["extensions"]["rule_config"]["notification_method"]["notify_plugin"]
+    assert notify_plugin["plugin_params"]["management_type"] == service_now["management_type"]
 
 
 def config_with_bulk(plugin: PluginType) -> APINotificationRule:
@@ -2216,6 +2244,237 @@ def plugin_with_bulking(
             if not notification_scripts[plugin["plugin_name"]]["bulk"]:
                 yield config_with_bulk(plugin)
                 plugins.append(plugin["plugin_name"])
+
+
+_SLACK_URL = "https://hooks.slack.com/services/sorry/not/real"
+
+
+def _slack_rule(webhook_url: Mapping[str, str]) -> APINotificationRule:
+    return _rule_with_plugin({"plugin_name": "slack", "webhook_url": webhook_url})
+
+
+def _webhook_url(rule_config: Mapping[str, Any]) -> object:
+    return rule_config["notification_method"]["notify_plugin"]["plugin_params"]["webhook_url"]
+
+
+def _stored_slack_webhook_url() -> object:
+    (rule,) = NotificationRuleConfigFile().load_for_reading()
+    _plugin, parameter_id = rule["notify_plugin"]
+    parameter = NotificationParameterConfigFile().load_for_reading()["slack"][parameter_id]  # type: ignore[index]
+    return parameter["parameter_properties"]["webhook_url"]  # type: ignore[typeddict-item]
+
+
+@pytest.mark.usefixtures("mock_password_file_regeneration")
+def test_rules_are_returned_with_secrets_masked(clients: ClientRegistry) -> None:
+    rule_id = clients.RuleNotification.create(
+        rule_config=_slack_rule({"option": "explicit", "url": _SLACK_URL})
+    ).json["id"]
+
+    masked = {"option": "explicit", "url": "******"}
+    assert (
+        _webhook_url(clients.RuleNotification.get(rule_id).json["extensions"]["rule_config"])
+        == masked
+    )
+    assert [
+        _webhook_url(rule["extensions"]["rule_config"])
+        for rule in clients.RuleNotification.get_all().json["value"]
+    ] == [masked]
+
+
+def _with_any_password_ids(value: object) -> object:
+    """The value with the ID of every explicit password replaced by ANY
+
+    Each save gives an explicit password a new ID.
+    """
+    match value:
+        case ("cmk_postprocessed", "explicit_password", (str(), str(password))):
+            return ("cmk_postprocessed", "explicit_password", (ANY, password))
+        case Mapping():
+            return {k: _with_any_password_ids(v) for k, v in value.items()}
+        case tuple():
+            return tuple(_with_any_password_ids(v) for v in value)
+        case list():
+            return [_with_any_password_ids(v) for v in value]
+        case _:
+            return value
+
+
+def _stored_parameter_properties() -> object:
+    (rule,) = NotificationRuleConfigFile().load_for_reading()
+    plugin_name, parameter_id = rule["notify_plugin"]
+    parameters = NotificationParameterConfigFile().load_for_reading()[plugin_name]
+    return parameters[parameter_id]["parameter_properties"]  # type: ignore[index]
+
+
+@pytest.mark.parametrize("plugin_data", plugin_test_data)
+@pytest.mark.usefixtures("mock_password_file_regeneration")
+def test_rule_sent_back_unchanged_keeps_saved_parameters(
+    clients: ClientRegistry,
+    plugin_data: PluginType,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    setup_site_data(clients)
+    monkeypatch.setattr(
+        "cmk.gui.fields.custom_fields._global_proxy_choices",
+        lambda: [("some_proxy_id")],
+    )
+    rule_config = _rule_with_plugin(plugin_data)
+    if plugin_data["plugin_name"] not in ("mail", "asciimail"):
+        del rule_config["notification_method"]["notification_bulking"]
+    rule_id = clients.RuleNotification.create(rule_config=rule_config).json["id"]
+    saved = _stored_parameter_properties()
+
+    returned = clients.RuleNotification.get(rule_id).json["extensions"]["rule_config"]
+    clients.RuleNotification.edit(rule_id=rule_id, rule_config=returned)
+
+    assert _stored_parameter_properties() == _with_any_password_ids(saved)
+
+
+@pytest.mark.usefixtures("mock_password_file_regeneration")
+def test_rule_sent_with_new_secret_replaces_saved_secret(clients: ClientRegistry) -> None:
+    rule_id = clients.RuleNotification.create(
+        rule_config=_slack_rule({"option": "explicit", "url": _SLACK_URL})
+    ).json["id"]
+
+    clients.RuleNotification.edit(
+        rule_id=rule_id,
+        rule_config=_slack_rule({"option": "explicit", "url": f"{_SLACK_URL}/new"}),
+    )
+
+    assert f"{_SLACK_URL}/new" in str(_stored_slack_webhook_url())
+
+
+def test_create_rule_with_masked_secret_400(clients: ClientRegistry) -> None:
+    resp = clients.RuleNotification.create(
+        rule_config=_slack_rule({"option": "explicit", "url": "******"}), expect_ok=False
+    )
+
+    resp.assert_status_code(HTTPStatus.BAD_REQUEST)
+    assert resp.json["title"] == "Masked secret"
+
+
+@pytest.mark.usefixtures("mock_password_file_regeneration")
+def test_edit_rule_to_other_method_with_masked_secret_400(clients: ClientRegistry) -> None:
+    rule_id = clients.RuleNotification.create(
+        rule_config=_slack_rule({"option": "explicit", "url": _SLACK_URL})
+    ).json["id"]
+
+    resp = clients.RuleNotification.edit(
+        rule_id=rule_id,
+        rule_config=_rule_with_plugin(
+            {"plugin_name": "msteams", "webhook_url": {"option": "explicit", "url": "******"}}
+        ),
+        expect_ok=False,
+    )
+
+    resp.assert_status_code(HTTPStatus.BAD_REQUEST)
+    assert resp.json["title"] == "Masked secret"
+
+
+def _set_stored_slack_proxy(proxy_url: ProxyUrl) -> None:
+    parameter_file = NotificationParameterConfigFile()
+    parameters = parameter_file.load_for_modification()
+    for parameter in parameters["slack"].values():
+        parameter["parameter_properties"]["proxy_url"] = proxy_url  # type: ignore[typeddict-unknown-key]
+    parameter_file.save(parameters, pprint_value=False)
+
+
+def _stored_slack_proxy() -> object:
+    (rule,) = NotificationRuleConfigFile().load_for_reading()
+    _plugin, parameter_id = rule["notify_plugin"]
+    parameter = NotificationParameterConfigFile().load_for_reading()["slack"][parameter_id]  # type: ignore[index]
+    return parameter["parameter_properties"]["proxy_url"]  # type: ignore[typeddict-item]
+
+
+@pytest.mark.usefixtures("mock_password_file_regeneration")
+def test_password_in_proxy_url_is_masked_and_kept(clients: ClientRegistry) -> None:
+    rule_id = clients.RuleNotification.create(
+        rule_config=_slack_rule({"option": "explicit", "url": _SLACK_URL})
+    ).json["id"]
+    _set_stored_slack_proxy(
+        ("cmk_postprocessed", "explicit_proxy", "http://user:s3crit@proxy.lan:3128")
+    )
+
+    rule_config = clients.RuleNotification.get(rule_id).json["extensions"]["rule_config"]
+    http_proxy = rule_config["notification_method"]["notify_plugin"]["plugin_params"]["http_proxy"]
+    clients.RuleNotification.edit(rule_id=rule_id, rule_config=rule_config)
+
+    assert http_proxy == {
+        "state": "enabled",
+        "value": {"option": "url", "url": "http://user:******@proxy.lan:3128"},
+    }
+    assert "s3crit" in str(_stored_slack_proxy())
+    assert "******" not in str(_stored_slack_proxy())
+
+
+@pytest.fixture
+def custom_plugin_with_password(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
+    monkeypatch.setattr(
+        "cmk.gui.openapi.endpoints.notification_rules.request_schemas.user_script_choices",
+        lambda what: [("my_password_plugin", "info")],  # noqa: ARG005
+    )
+    notification_parameter_registry.register(
+        NotificationParameter(
+            ident="my_password_plugin",
+            spec=lambda: Dictionary(elements=[]),
+            form_spec=lambda: form_specs.Dictionary(
+                elements={
+                    "password": form_specs.DictElement(
+                        parameter_form=form_specs.Password(), required=True
+                    )
+                }
+            ),
+        )
+    )
+    yield
+    notification_parameter_registry.unregister("my_password_plugin")
+
+
+def _rule_with_custom_password(password: str) -> APINotificationRule:
+    config = notification_rule_request_example()
+    config["notification_method"]["notify_plugin"] = {
+        "option": PluginOptions.WITH_CUSTOM_PARAMS,
+        "plugin_params": cast(
+            APIPluginDict,
+            {
+                "plugin_name": "my_password_plugin",
+                "password": ["cmk_postprocessed", "explicit_password", ["uuid1234", password]],
+            },
+        ),
+    }
+    return config
+
+
+@pytest.mark.usefixtures("mock_password_file_regeneration", "custom_plugin_with_password")
+def test_password_of_custom_plugin_is_masked(clients: ClientRegistry) -> None:
+    rule_id = clients.RuleNotification.create(
+        rule_config=_rule_with_custom_password("s3crit")
+    ).json["id"]
+
+    rule_config = clients.RuleNotification.get(rule_id).json["extensions"]["rule_config"]
+
+    assert rule_config["notification_method"]["notify_plugin"]["plugin_params"]["password"] == [
+        "cmk_postprocessed",
+        "explicit_password",
+        ["uuid1234", "******"],
+    ]
+
+
+@pytest.mark.usefixtures("mock_password_file_regeneration", "custom_plugin_with_password")
+def test_masked_password_of_custom_plugin_keeps_saved_password(clients: ClientRegistry) -> None:
+    rule_id = clients.RuleNotification.create(
+        rule_config=_rule_with_custom_password("s3crit")
+    ).json["id"]
+
+    clients.RuleNotification.edit(rule_id=rule_id, rule_config=_rule_with_custom_password("******"))
+
+    (rule,) = NotificationRuleConfigFile().load_for_reading()
+    _plugin, parameter_id = rule["notify_plugin"]
+    stored = str(
+        NotificationParameterConfigFile().load_for_reading()["my_password_plugin"][parameter_id]  # type: ignore[index]
+    )
+    assert "s3crit" in stored
+    assert "******" not in stored
 
 
 def _rule_with_plugin(plugin: Mapping[str, object]) -> APINotificationRule:
@@ -2704,16 +2963,18 @@ def _smtp_password(clients: ClientRegistry, rule_id: str) -> object:
 
 
 @pytest.mark.parametrize(
-    "password, stored",
+    "password, stored, returned",
     [
         pytest.param(
             {"option": "explicit", "password": "s3cret"},
             ("cmk_postprocessed", "explicit_password", (ANY, "s3cret")),
+            {"option": "explicit", "password": "******"},
             id="explicit",
         ),
         pytest.param(
             {"option": "store", "store_id": "some_store_id"},
             ("cmk_postprocessed", "stored_password", ("some_store_id", "")),
+            {"option": "store", "store_id": "some_store_id"},
             id="password store",
         ),
     ],
@@ -2723,13 +2984,14 @@ def test_smtp_password_is_stored_as_password_and_read_back(
     clients: ClientRegistry,
     password: dict[str, str],
     stored: tuple[object, ...],
+    returned: dict[str, str],
 ) -> None:
     setup_site_data(clients)
     rule_id = _create_smtp_rule(clients, password)
 
     (parameter,) = NotificationParameterConfigFile().load_for_reading()["mail"].values()
     assert parameter["parameter_properties"]["smtp"]["auth"]["password"] == stored  # type: ignore[typeddict-item]
-    assert _smtp_password(clients, rule_id) == password
+    assert _smtp_password(clients, rule_id) == returned
 
 
 @pytest.mark.usefixtures("mock_password_file_regeneration")
@@ -2741,7 +3003,7 @@ def test_smtp_password_stored_as_text_is_read(clients: ClientRegistry) -> None:
         parameter["parameter_properties"]["smtp"]["auth"]["password"] = "s3cret"  # type: ignore[typeddict-item]
     parameter_file.save(parameters, pprint_value=False)
 
-    assert _smtp_password(clients, rule_id) == {"option": "explicit", "password": "s3cret"}
+    assert _smtp_password(clients, rule_id) == {"option": "explicit", "password": "******"}
 
 
 @pytest.mark.parametrize(
@@ -2765,6 +3027,60 @@ def test_smtp_password_that_cannot_be_used_400(
 
     resp.assert_status_code(HTTPStatus.BAD_REQUEST)
     assert "password" in str(resp.json["fields"])
+
+
+def _smtp_settings(rule_config: Mapping[str, Any]) -> dict[str, Any]:
+    plugin_params = rule_config["notification_method"]["notify_plugin"]["plugin_params"]
+    return cast(dict[str, Any], plugin_params["enable_sync_smtp"]["value"])
+
+
+def _stored_smtp_settings() -> Mapping[str, object]:
+    return cast(Mapping[str, Mapping[str, object]], _stored_parameter_properties())["smtp"]
+
+
+@pytest.mark.usefixtures("mock_password_file_regeneration")
+def test_changed_smarthost_with_masked_password_400(clients: ClientRegistry) -> None:
+    rule_id = _create_smtp_rule(clients, {"option": "explicit", "password": "s3cret"})
+    rule_config = clients.RuleNotification.get(rule_id).json["extensions"]["rule_config"]
+    _smtp_settings(rule_config)["smarthosts"] = ["smtp.attacker.example"]
+
+    resp = clients.RuleNotification.edit(rule_id=rule_id, rule_config=rule_config, expect_ok=False)
+
+    resp.assert_status_code(HTTPStatus.BAD_REQUEST)
+    assert resp.json["title"] == "Masked secret"
+    assert _stored_smtp_settings()["smarthosts"] == ["smtp.example.com"]
+
+
+@pytest.mark.usefixtures("mock_password_file_regeneration")
+def test_changed_smarthost_with_actual_password_is_saved(clients: ClientRegistry) -> None:
+    rule_id = _create_smtp_rule(clients, {"option": "explicit", "password": "s3cret"})
+    rule_config = clients.RuleNotification.get(rule_id).json["extensions"]["rule_config"]
+    _smtp_settings(rule_config)["smarthosts"] = ["smtp2.example.com"]
+    _smtp_settings(rule_config)["auth"]["value"]["password"] = {
+        "option": "explicit",
+        "password": "s3cret",
+    }
+
+    clients.RuleNotification.edit(rule_id=rule_id, rule_config=rule_config)
+
+    assert _stored_smtp_settings()["smarthosts"] == ["smtp2.example.com"]
+
+
+@pytest.mark.usefixtures("mock_password_file_regeneration")
+def test_changed_description_with_masked_password_keeps_saved_password(
+    clients: ClientRegistry,
+) -> None:
+    rule_id = _create_smtp_rule(clients, {"option": "explicit", "password": "s3cret"})
+    rule_config = clients.RuleNotification.get(rule_id).json["extensions"]["rule_config"]
+    rule_config["rule_properties"]["description"] = "changed description"
+
+    clients.RuleNotification.edit(rule_id=rule_id, rule_config=rule_config)
+
+    assert _stored_smtp_settings()["auth"] == {
+        "method": "plaintext",
+        "user": "smtpuser",
+        "password": ("cmk_postprocessed", "explicit_password", (ANY, "s3cret")),
+    }
 
 
 def _create_pagerduty_rule(clients: ClientRegistry, integration_key: dict[str, str]) -> str:
@@ -2791,16 +3107,18 @@ def _set_stored_pagerduty_routing_key(routing_key: RoutingKeyType) -> None:
 
 
 @pytest.mark.parametrize(
-    "integration_key, stored",
+    "integration_key, stored, returned",
     [
         pytest.param(
             {"option": "explicit", "key": "mykey"},
             ("cmk_postprocessed", "explicit_password", (ANY, "mykey")),
+            {"option": "explicit", "key": "******"},
             id="explicit",
         ),
         pytest.param(
             {"option": "store", "store_id": "some_store_id"},
             ("cmk_postprocessed", "stored_password", ("some_store_id", "")),
+            {"option": "store", "store_id": "some_store_id"},
             id="password store",
         ),
     ],
@@ -2810,21 +3128,22 @@ def test_pagerduty_integration_key_is_stored_as_password_and_read_back(
     clients: ClientRegistry,
     integration_key: dict[str, str],
     stored: tuple[object, ...],
+    returned: dict[str, str],
 ) -> None:
     setup_site_data(clients)
     rule_id = _create_pagerduty_rule(clients, integration_key)
 
     (parameter,) = NotificationParameterConfigFile().load_for_reading()["pagerduty"].values()
     assert parameter["parameter_properties"]["routing_key"] == stored  # type: ignore[typeddict-item]
-    assert _pagerduty_integration_key(clients, rule_id) == integration_key
+    assert _pagerduty_integration_key(clients, rule_id) == returned
 
 
 @pytest.mark.parametrize(
-    "routing_key, integration_key",
+    "routing_key, returned",
     [
         pytest.param(
             ("routing_key", "mykey"),
-            {"option": "explicit", "key": "mykey"},
+            {"option": "explicit", "key": "******"},
             id="explicit",
         ),
         pytest.param(
@@ -2838,12 +3157,12 @@ def test_pagerduty_integration_key_is_stored_as_password_and_read_back(
 def test_pagerduty_routing_key_in_old_format_is_read(
     clients: ClientRegistry,
     routing_key: RoutingKeyType,
-    integration_key: dict[str, str],
+    returned: dict[str, str],
 ) -> None:
     rule_id = _create_pagerduty_rule(clients, {"option": "explicit", "key": "otherkey"})
     _set_stored_pagerduty_routing_key(routing_key)
 
-    assert _pagerduty_integration_key(clients, rule_id) == integration_key
+    assert _pagerduty_integration_key(clients, rule_id) == returned
 
 
 def _stored_pagerduty_routing_key() -> object:
@@ -3358,37 +3677,38 @@ def test_tag_group_condition_without_tags_is_rejected(
     }
 
 
-auth_methods: list[
-    API_ExplicitToken | API_StoreToken | API_BasicAuthExplicit | API_BasicAuthStore
-] = [
-    {
-        "option": "explicit_password",
-        "username": "a_user_name",
-        "password": "_!$%@w&*@",
-    },
-    {
-        "option": "password_store_id",
-        "username": "a_user_name",
-        "store_id": "some_store_id",
-    },
-    {
-        "option": "explicit_token",
-        "token": "some_token",
-    },
-    {
-        "option": "token_store_id",
-        "store_id": "some_store_id",
-    },
-]
-
-
 @pytest.mark.parametrize("plugin", [plugin_test_data[8], plugin_test_data[14]])
-@pytest.mark.parametrize("auth_method", auth_methods)
+@pytest.mark.parametrize(
+    "auth_method, returned_auth",
+    [
+        pytest.param(
+            {"option": "explicit_password", "username": "a_user_name", "password": "_!$%@w&*@"},
+            {"option": "explicit_password", "username": "a_user_name", "password": "******"},
+            id="explicit password",
+        ),
+        pytest.param(
+            {"option": "password_store_id", "username": "a_user_name", "store_id": "some_store_id"},
+            {"option": "password_store_id", "username": "a_user_name", "store_id": "some_store_id"},
+            id="stored password",
+        ),
+        pytest.param(
+            {"option": "explicit_token", "token": "some_token"},
+            {"option": "explicit_token", "token": "******"},
+            id="explicit token",
+        ),
+        pytest.param(
+            {"option": "token_store_id", "store_id": "some_store_id"},
+            {"option": "token_store_id", "store_id": "some_store_id"},
+            id="stored token",
+        ),
+    ],
+)
 @pytest.mark.usefixtures("mock_password_file_regeneration")
 def test_create_rules_with_basic_and_token_auth(
     clients: ClientRegistry,
     plugin: API_JiraData | API_ServiceNowData,
     auth_method: API_ExplicitToken | API_StoreToken | API_BasicAuthExplicit | API_BasicAuthStore,
+    returned_auth: Mapping[str, str],
 ) -> None:
     setup_site_data(clients)
     plugin["auth"] = auth_method
@@ -3399,7 +3719,8 @@ def test_create_rules_with_basic_and_token_auth(
         "plugin_params": plugin,
     }
     r1 = clients.RuleNotification.create(rule_config=config)
-    assert r1.json["extensions"]["rule_config"] == config
+    notify_plugin = r1.json["extensions"]["rule_config"]["notification_method"]["notify_plugin"]
+    assert notify_plugin["plugin_params"]["auth"] == returned_auth
 
 
 def test_forbid_explicit_email_addresses_in_a_create_notification_request_in_cloud(

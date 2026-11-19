@@ -9,9 +9,9 @@ import { defineComponent, h } from 'vue'
 
 import PopupDialog from '@/dashboard/components/PopupDialog.vue'
 
-// reka-ui DialogPortal renders outside the jsdom document body hierarchy,
-// so we stub all Dialog* primitives to render their children inline.
-vi.mock('reka-ui', () => ({
+// The bare DialogContent has no DialogTitle; reka-ui warns about that
+// and the warning fails the test.
+const DIALOG_STUBS = {
   DialogRoot: defineComponent({
     name: 'DialogRoot',
     props: { open: Boolean },
@@ -38,10 +38,13 @@ vi.mock('reka-ui', () => ({
       return () => h('div', { 'data-testid': 'dialog-content', ...attrs }, slots.default?.())
     }
   })
-}))
+}
 
 function renderPopupDialog(props: Record<string, unknown> = {}) {
-  return render(PopupDialog, { props: { open: true, message: 'Test message', ...props } })
+  return render(PopupDialog, {
+    props: { open: true, message: 'Test message', ...props },
+    global: { stubs: DIALOG_STUBS }
+  })
 }
 
 describe('PopupDialog', () => {
@@ -107,7 +110,7 @@ describe('PopupDialog', () => {
           </PopupDialog>
         `
       })
-      render(wrapper)
+      render(wrapper, { global: { stubs: DIALOG_STUBS } })
       expect(screen.getByTestId('pre-slot')).toBeInTheDocument()
     })
 
@@ -120,7 +123,7 @@ describe('PopupDialog', () => {
           </PopupDialog>
         `
       })
-      render(wrapper)
+      render(wrapper, { global: { stubs: DIALOG_STUBS } })
       expect(screen.getByTestId('post-slot')).toBeInTheDocument()
     })
   })

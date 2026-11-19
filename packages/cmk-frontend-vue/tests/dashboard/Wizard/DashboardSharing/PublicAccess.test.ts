@@ -5,7 +5,7 @@
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { restApiHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { type PropType, defineComponent, h } from 'vue'
 
 import type { PopupDialogProps } from '@/dashboard/components/PopupDialog.vue'
@@ -47,13 +47,6 @@ const publicAccessSettingsStub = { template: '<div data-testid="public-access-se
 
 const tokens = useDashboardTokenRequests()
 const server = useMswServer(...dashboardTokenHandlers(tokens))
-
-// Also mock urlHandler.getSharedDashboardLink to return a predictable URL.
-vi.mock('@/dashboard/utils', () => ({
-  urlHandler: {
-    getSharedDashboardLink: (tokenId: string) => `https://example.com/shared?token=${tokenId}`
-  }
-}))
 
 const makeToken = (overrides: Partial<DashboardTokenModel> = {}): DashboardTokenModel => ({
   token_id: 'tok-abc',
@@ -117,7 +110,9 @@ describe('PublicAccess', () => {
 
     it('shows the shared link in the code block', () => {
       renderPublicAccess({ publicToken: token })
-      expect(screen.getByText('https://example.com/shared?token=tok-abc')).toBeInTheDocument()
+      expect(
+        screen.getByText(`${window.location.origin}/shared_dashboard.py?cmk-token=0%3Atok-abc`)
+      ).toBeInTheDocument()
     })
 
     it('shows "Disable access" button when token is active', () => {

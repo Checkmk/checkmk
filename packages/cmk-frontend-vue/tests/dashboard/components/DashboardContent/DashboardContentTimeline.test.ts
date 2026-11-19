@@ -3,7 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import type * as intl from '@internationalized/date'
+import { resetLocalTimeZone, setLocalTimeZone } from '@internationalized/date'
 import { render, screen, waitFor } from '@testing-library/vue'
 import type { components } from 'cmk-shared-typing/typescript/openapi_internal'
 import { restApiHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
@@ -11,7 +11,7 @@ import {
   resizeObserverReporting,
   useFakeResizeObserver
 } from 'cmk-ui-library/vitest.resize-observer'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import DashboardContentTimeline from '@/dashboard/components/DashboardContent/DashboardContentTimeline.vue'
 import type { TimelineContent } from '@/dashboard/types/widget'
@@ -33,11 +33,6 @@ const timeSeriesGraphStub = {
 }
 
 const STUBS = { TimeSeriesGraph: timeSeriesGraphStub }
-
-vi.mock('@internationalized/date', async (importOriginal) => {
-  const actual = await importOriginal<typeof intl>()
-  return { ...actual, getLocalTimeZone: () => 'UTC' }
-})
 
 const HOUR = 3600
 
@@ -101,6 +96,14 @@ const server = useMswServer(
 )
 
 useFakeResizeObserver(resizeObserverReporting(800, 200))
+
+beforeEach(() => {
+  setLocalTimeZone('UTC')
+})
+
+afterEach(() => {
+  resetLocalTimeZone()
+})
 
 function renderTimeline(content: TimelineContent) {
   return render(DashboardContentTimeline, {

@@ -4,19 +4,13 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { fireEvent, render, screen } from '@testing-library/vue'
-// eslint-disable-next-line no-restricted-imports -- TODO: migrate to @testing-library/vue, see https://checkmk-int.atlassian.net/wiki/x/no9lD
-import { flushPromises } from '@vue/test-utils'
 import { useMswServer } from 'cmk-ui-library/vitest.msw'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 
 import GeneralProperties from '@/dashboard/components/Wizard/components/DashboardSettings/GeneralProperties.vue'
 
 import { dashboardMetadata, dashboardMetadataListHandler } from '@tests/dashboard/apiHandlers'
-
-vi.mock('cmk-ui-library/lib/useDebounce', () => ({
-  useDebounceFn: (fn: (...args: unknown[]) => unknown) => fn
-}))
 
 const server = useMswServer(dashboardMetadataListHandler([], { allOwners: true }))
 
@@ -227,15 +221,19 @@ describe('GeneralProperties', () => {
   })
 
   describe('Unique ID auto-generation', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    })
+
     it('generates unique ID from name when createUniqueId is true', async () => {
       renderWithModels({}, { createUniqueId: true, name: 'New Dashboard', uniqueId: '' })
+      await vi.runAllTimersAsync()
       expect(await findAutoIdCheckbox('new_dashboard')).toBeInTheDocument()
     })
 
     it('does not auto-generate unique ID when createUniqueId is false', async () => {
       renderWithModels({}, { createUniqueId: false, name: 'New Dashboard', uniqueId: 'my_id' })
-      await flushPromises()
-      await nextTick()
+      await vi.runAllTimersAsync()
       expect(screen.getByRole('textbox', { name: 'Add unique ID' })).toHaveValue('my_id')
     })
 
@@ -246,6 +244,8 @@ describe('GeneralProperties', () => {
         { originalDashboardId: 'my_dashboard' },
         { createUniqueId: true, name: 'My Dashboard', uniqueId: '' }
       )
+
+      await vi.runAllTimersAsync()
 
       expect(await findAutoIdCheckbox('my_dashboard')).toBeInTheDocument()
     })
@@ -258,6 +258,8 @@ describe('GeneralProperties', () => {
         { createUniqueId: true, name: 'My Dashboard', uniqueId: '' }
       )
 
+      await vi.runAllTimersAsync()
+
       expect(await findAutoIdCheckbox('my_dashboard_1')).toBeInTheDocument()
     })
 
@@ -265,6 +267,8 @@ describe('GeneralProperties', () => {
       serveDashboardsOfAdmin('my_dashboard')
 
       renderWithModels({}, { createUniqueId: true, name: 'My Dashboard', uniqueId: '' })
+
+      await vi.runAllTimersAsync()
 
       expect(await findAutoIdCheckbox('my_dashboard_1')).toBeInTheDocument()
     })

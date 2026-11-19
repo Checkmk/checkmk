@@ -158,12 +158,22 @@ def curve_to_api_metric(
 
 def diagnostics_to_warnings(diagnostics: FetchDiagnostics) -> list[str]:
     return [
-        _(
-            "The query for '%(metric)s' matched more than %(max)d time series, so the result "
-            "is truncated. Please narrow down the query."
-        )
-        % {"metric": limit.metric_name, "max": limit.max_series}
-        for limit in diagnostics.limits_reached
+        *(
+            _(
+                "The query for '%(metric)s' matched more than %(max)d time series, so the result "
+                "is truncated. Please narrow down the query."
+            )
+            % {"metric": limit.metric_name, "max": limit.max_series}
+            for limit in diagnostics.limits_reached
+        ),
+        *(
+            _(
+                "The query for '%(metric)s' returned no data from the sites %(sites)s. They may "
+                "hold no matching data or be unreachable."
+            )
+            % {"metric": metric_name, "sites": ", ".join(sorted(sites))}
+            for metric_name, sites in sorted(diagnostics.sites_without_data.items())
+        ),
     ]
 
 

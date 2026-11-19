@@ -16,6 +16,7 @@ import pytest
 from livestatus import MKLivestatusSocketError
 
 import cmk.utils.paths
+from cmk.ccc.site import SiteId
 from cmk.graphing_engine import (
     AutoPrecision,
     ConsolidationFunction,
@@ -115,6 +116,36 @@ def test_evaluated_to_response_surfaces_fetch_diagnostics() -> None:
     assert response.errors == ["telemetry metrics unavailable"]
     assert len(response.warnings) == 1
     assert "cpu" in response.warnings[0]
+
+
+def test_evaluated_to_response_names_the_sites_without_data_of_each_query() -> None:
+    response = evaluated_to_response(
+        EvaluatedGraph(
+            name="g",
+            title="t",
+            time_range=TimeRange(start=0, end=30, step=10),
+            vertical_range=None,
+            stacks=[],
+            lines=[],
+        ),
+        diagnostics=FetchDiagnostics(
+            sites_without_data={
+                "mem": frozenset({SiteId("remote1")}),
+                "cpu": frozenset({SiteId("remote2"), SiteId("remote1")}),
+            }
+        ),
+        temperature_unit=TemperatureUnit.CELSIUS,
+    )
+    assert response.warnings == [
+        (
+            "The query for 'cpu' returned no data from the sites remote1, remote2. They may hold"
+            " no matching data or be unreachable."
+        ),
+        (
+            "The query for 'mem' returned no data from the sites remote1. They may hold no"
+            " matching data or be unreachable."
+        ),
+    ]
 
 
 def test_evaluated_to_response_has_no_diagnostics_by_default() -> None:

@@ -103,6 +103,8 @@ def evaluate_built_graphs(
         evaluated_graphs.extend(evaluated.graphs)
         diagnostics.limits_reached.extend(evaluated.diagnostics.limits_reached)
         diagnostics.errors.extend(evaluated.diagnostics.errors)
+        for metric_name, sites in evaluated.diagnostics.sites_without_data.items():
+            diagnostics.add_sites_without_data(metric_name, sites)
     return EvaluatedGraphs(graphs=evaluated_graphs, diagnostics=diagnostics)
 
 

@@ -258,6 +258,12 @@ class FetchDiagnostics:
     # them empty. Mutable so the fetch can accumulate into it while resolving the data.
     limits_reached: list[QueryLimitReached] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    sites_without_data: dict[str, frozenset[SiteId]] = field(default_factory=dict)
+
+    def add_sites_without_data(self, metric_name: str, sites: frozenset[SiteId]) -> None:
+        self.sites_without_data[metric_name] = (
+            self.sites_without_data.get(metric_name, frozenset()) | sites
+        )
 
 
 def rrd_fetch_data(

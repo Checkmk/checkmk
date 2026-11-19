@@ -299,6 +299,11 @@ class QueryDataLimit:
 class QueryDataValue:
     time_series: Sequence[QueryDataTimeSeries]
     limit: QueryDataLimit
+    sites_without_data: frozenset[SiteId]
+
+    @property
+    def reported_sites_without_data(self) -> frozenset[SiteId]:
+        return frozenset() if self.time_series else self.sites_without_data
 
 
 type QueryData = Mapping[QueryDataKey, QueryDataValue]

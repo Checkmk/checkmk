@@ -9,6 +9,7 @@ from typing import Self
 
 import pytest
 
+from cmk.ccc.site import SiteId
 from cmk.graphing_engine import (
     ConsolidationFunction,
     EvaluatedGraph,
@@ -55,6 +56,7 @@ class _RecordingEvaluate:
         self.diagnostics.limits_reached.append(
             QueryLimitReached(metric_name=graph.name, max_series=1)
         )
+        self.diagnostics.sites_without_data["cpu"] = frozenset({SiteId(graph.name)})
         return EvaluatedGraphs(
             graphs=[
                 EvaluatedGraph(
@@ -116,6 +118,13 @@ def test_the_diagnostics_of_every_graph_are_collected() -> None:
     evaluated = evaluate_built_graphs([_graph("a"), _graph("b")], _OPTIONS)
 
     assert [limit.metric_name for limit in evaluated.diagnostics.limits_reached] == ["a", "b"]
+
+
+@pytest.mark.usefixtures("dispatched_kind")
+def test_the_sites_without_data_of_every_graph_are_merged_per_metric() -> None:
+    evaluated = evaluate_built_graphs([_graph("a"), _graph("b")], _OPTIONS)
+
+    assert evaluated.diagnostics.sites_without_data == {"cpu": {SiteId("a"), SiteId("b")}}
 
 
 @pytest.mark.usefixtures("dispatched_kind")

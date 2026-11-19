@@ -45,6 +45,7 @@ from cmk.rulesets.v1 import Help, Label, Title
 from cmk.rulesets.v1.form_specs import BooleanChoice, DefaultValue, FormSpec
 from cmk.rulesets.v1.form_specs import String as StringFormSpec
 from cmk.snmplib import SNMPCredentials  # astrein: disable=cmk-module-layer-violation
+from cmk.utils.global_ident_type import GlobalIdent
 from cmk.utils.labels import Labels
 from cmk.utils.tags import TagGroup, TagGroupID, TagID
 
@@ -349,6 +350,14 @@ class ABCHostAttribute(abc.ABC):
 
     def help(self) -> str | HTML | None:
         """Return an optional help text"""
+        return None
+
+    def read_only_warning(self, value: object, locked_by: GlobalIdent | None) -> HTML | None:
+        """Warning shown next to a value that cannot be edited on the page
+
+        Editable values are expected to warn through their input.
+        locked_by: owner of the value if the attribute is locked
+        """
         return None
 
     def default_value(self) -> Any:

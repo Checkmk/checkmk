@@ -136,13 +136,14 @@ def space() -> None:
     html.tr(HTMLWriter.render_td("", colspan=2, style="height:15px;"))
 
 
-def warning_message(message: str) -> None:
-    html.tr(
-        HTMLWriter.render_td(
-            html.render_div(html.render_div(message, class_="content"), class_="warning_container"),
-            colspan=2,
-        )
+def render_warning(message: str | HTML) -> HTML:
+    return HTMLWriter.render_div(
+        HTMLWriter.render_div(message, class_="content"), class_="warning_container"
     )
+
+
+def warning_message(message: str) -> None:
+    html.tr(HTMLWriter.render_td(render_warning(message), colspan=2))
 
 
 def section(

@@ -35,6 +35,7 @@ from cmk.gui.watolib.hosts_and_folders import (
     Host,
     SearchFolder,
 )
+from cmk.utils.global_ident_type import GlobalIdent
 from cmk.utils.rulesets.definition import RuleGroup
 from cmk.utils.tags import TagID
 
@@ -306,6 +307,14 @@ def configure_attributes(
                 html.close_div()
 
                 html.open_div(id_="attr_visible_%s" % attrname, class_=["inherited"])
+                # Only next to an own value, which is painted as values[0] below.
+                if (
+                    active
+                    and len(values) == 1
+                    and (read_only_warning := _read_only_warning(attr, attrname, values[0], hosts))
+                ):
+                    # Inside the value DIV, so it hides together with the value.
+                    html.write_html(forms.render_warning(read_only_warning))
 
             else:
                 # Now comes the input fields and the inherited / default values
@@ -406,6 +415,29 @@ def configure_attributes(
         "cmk.wato.prepare_edit_dialog(%s);"
         "cmk.wato.fix_visibility();" % json.dumps(dialog_properties)
     )
+
+
+def _read_only_warning(
+    attr: ABCHostAttribute,
+    attrname: str,
+    value: object,
+    objects: Mapping[str, Host | Folder | None],
+) -> HTML | None:
+    """Warns if any edited object would, as each may be locked by a different owner"""
+    # Once per owner, as the hook may load the owner's configuration.
+    owners: list[GlobalIdent | None] = []
+    for obj in objects.values():
+        locked_by = (
+            obj.locked_by()
+            if isinstance(obj, Host) and attrname in obj.attributes.get("locked_attributes", [])
+            else None
+        )
+        if locked_by not in owners:
+            owners.append(locked_by)
+    for owner in owners:
+        if warning := attr.read_only_warning(value, owner):
+            return warning
+    return None
 
 
 def _determine_attribute_settings(

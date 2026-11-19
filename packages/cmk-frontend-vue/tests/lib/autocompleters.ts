@@ -14,12 +14,14 @@ export interface AutocompleteRequest {
 }
 
 /** Answers the REST autocompleters with the `[id, value]` choices `suggest` returns for the request. */
-export function restAutocompleter(suggest: (request: AutocompleteRequest) => Choices) {
+export function restAutocompleter(
+  suggest: (request: AutocompleteRequest) => Choices | Promise<Choices>
+) {
   return restApiHttp.post(
     '/objects/autocomplete/{autocomplete_id}',
     async ({ params, request, response }) => {
       const { value = '', parameters = {} } = await request.json()
-      const choices = suggest({ ident: params.autocomplete_id, value, parameters })
+      const choices = await suggest({ ident: params.autocomplete_id, value, parameters })
       return response(200).json({ choices: choices.map(([id, value]) => ({ id, value })) })
     }
   )

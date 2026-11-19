@@ -4,8 +4,6 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { fireEvent, render, screen } from '@testing-library/vue'
-import { Response as SuggestionsResponse } from 'cmk-ui-library/components/CmkSuggestions'
-import { fetchSuggestions } from 'cmk-ui-library/components/FormAutocompleter/autocompleter'
 import { useMswServer } from 'cmk-ui-library/vitest.msw'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
@@ -23,12 +21,9 @@ import {
   widgetTitlesHandler
 } from '@tests/dashboard/apiHandlers'
 import { makeContentProps } from '@tests/dashboard/contentProps'
+import { restAutocompleter } from '@tests/lib/autocompleters'
 
 import { customGraphCatalogHandler, customGraphDiscoveryHandler } from './customGraphHandlers'
-
-vi.mock('cmk-ui-library/components/FormAutocompleter/autocompleter', () => ({
-  fetchSuggestions: vi.fn()
-}))
 
 const CONSTANTS = {
   responsive_grid_breakpoints: {},
@@ -40,7 +35,8 @@ useMswServer(
   graphTimeRangesHandler([{ title: 'Last 4 hours', seconds: 4 * 3600 }]),
   customGraphDiscoveryHandler([]),
   widgetTitlesHandler('My graph'),
-  widgetAttributesHandler()
+  widgetAttributesHandler(),
+  restAutocompleter(() => [['my_graph', 'My graph']])
 )
 
 const LINKED_WIDGET = {
@@ -60,9 +56,6 @@ const LINKED_WIDGET = {
 beforeEach(() => {
   // Suspense announces that it is experimental.
   vi.spyOn(console, 'info').mockImplementation(() => {})
-  vi.mocked(fetchSuggestions).mockResolvedValue(
-    new SuggestionsResponse([{ name: 'my_graph', title: 'My graph' }])
-  )
 })
 
 function renderWizard(editWidgetSpec: WidgetSpec | null, mayEditCustomGraph: boolean) {

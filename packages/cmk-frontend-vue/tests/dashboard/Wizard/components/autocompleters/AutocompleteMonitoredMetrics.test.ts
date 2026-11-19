@@ -5,25 +5,19 @@
  */
 import userEvent from '@testing-library/user-event'
 import { render, screen } from '@testing-library/vue'
-import { Response } from 'cmk-ui-library/components/CmkSuggestions'
-import { fetchSuggestions } from 'cmk-ui-library/components/FormAutocompleter/autocompleter'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useMswServer } from 'cmk-ui-library/vitest.msw'
+import { describe, expect, it } from 'vitest'
 
 import AutocompleteMonitoredMetrics from '@/dashboard/components/Wizard/components/autocompleters/AutocompleteMonitoredMetrics.vue'
 import { useMetric } from '@/dashboard/components/Wizard/wizards/metrics/stage1/MetricSelector/useMetric'
 
-vi.mock('cmk-ui-library/components/FormAutocompleter/autocompleter', () => ({
-  fetchSuggestions: vi.fn()
-}))
+import { restAutocompleter } from '@tests/lib/autocompleters'
 
-const CHOICES = [{ name: 'util', title: 'CPU utilization' }]
-
-/** Serve the dropdown its options, then leave every later lookup unresolved. */
-const freezeLookupAfterFirstCall = (): void => {
-  vi.mocked(fetchSuggestions)
-    .mockResolvedValueOnce(new Response(CHOICES))
-    .mockReturnValue(new Promise(() => {}))
-}
+useMswServer(
+  restAutocompleter(({ value }) =>
+    value === '' ? [['util', 'CPU utilization']] : new Promise<never>(() => {})
+  )
+)
 
 const selectTheMetric = async (handler: ReturnType<typeof useMetric>): Promise<void> => {
   render(AutocompleteMonitoredMetrics, {
@@ -41,12 +35,7 @@ const selectTheMetric = async (handler: ReturnType<typeof useMetric>): Promise<v
 }
 
 describe('AutocompleteMonitoredMetrics', () => {
-  beforeEach(() => {
-    vi.mocked(fetchSuggestions).mockReset()
-  })
-
   it('validates the selected metric before its label lookup resolves', async () => {
-    freezeLookupAfterFirstCall()
     const handler = useMetric()
 
     await selectTheMetric(handler)
@@ -55,7 +44,6 @@ describe('AutocompleteMonitoredMetrics', () => {
   })
 
   it('shows no validation error for a metric whose label lookup is still pending', async () => {
-    freezeLookupAfterFirstCall()
     const handler = useMetric()
 
     await selectTheMetric(handler)

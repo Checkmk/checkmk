@@ -64,6 +64,7 @@ from tests.testlib.system.notifications import (
     NotificationTarget,
 )
 from tests.testlib.system.pytest_helpers.calls import exit_pytest_on_exceptions
+from tests.testlib.system.pytest_helpers.options import ARG_SITE_ID
 from tests.testlib.system.site import (
     ADMIN_USER,
     get_site_factory,
@@ -145,14 +146,19 @@ def fixture_remote_site_wato_disabled(
 
 
 @pytest.fixture(name="remote_site_unconnected", scope="module")
-def fixture_remote_site_unconnected(site_factory: SiteFactory) -> Iterator[Site]:
+def fixture_remote_site_unconnected(
+    site_factory: SiteFactory, pytestconfig: pytest.Config
+) -> Iterator[Site]:
     """Return a remote site that is *not* connected to the central site.
 
     The site connection is meant to be established by the test itself.
     On teardown the distributed-setup files pushed by
     the central site are removed so the remote's local setup is unlocked again.
+    Not supported with --site-id: raises NotImplementedError.
     """
     try:
+        if pytestconfig.getoption(ARG_SITE_ID):
+            raise NotImplementedError(f"{ARG_SITE_ID!r}: distributed setup is not supported!")
         with site_factory.get_test_site_ctx(name="remote2") as remote_site:
             try:
                 yield remote_site

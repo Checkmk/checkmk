@@ -33,9 +33,15 @@ from tests.testlib.common.version import (
     TypeCMKEdition,
 )
 from tests.testlib.system.agent_dumps import get_dump_names, inject_dumps
+from tests.testlib.system.pytest_helpers.options import ARG_SITE_ID
 from tests.testlib.system.site import Site
 
 logger = logging.getLogger(__name__)
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    if session.config.getoption(ARG_SITE_ID):
+        raise pytest.UsageError(f"{ARG_SITE_ID}: update test-runs are not supported!")
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

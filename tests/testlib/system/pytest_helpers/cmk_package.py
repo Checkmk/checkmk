@@ -35,10 +35,12 @@ from tests.testlib.system.pytest_helpers.options import (
     ARG_EDITION_CMK,
     ARG_NO_CLEANUP,
     ARG_REUSE,
+    ARG_SITE_ID,
     ARG_VERSION_CMK,
     ENV_VAR_CLEANUP,
     ENV_VAR_EDITION,
     ENV_VAR_REUSE,
+    ENV_VAR_SITE_ID,
     ENV_VAR_VERSION,
 )
 from tests.testlib.system.site import Site
@@ -99,8 +101,10 @@ def pytest_addoption(parser: pytest.Parser, pluginmanager: pytest.PytestPluginMa
         action="store_true",
         default=os.getenv(ENV_VAR_REUSE, "0") == "1",
         help=(
-            "Reuse an existing site to perform the tests. If not set, value of environment "
-            "variable 'REUSE' is used, if available. If neither is set, reuse is disabled."
+            "Reuse an existing site to perform the tests; the site is created if it does not "
+            "exist. If not set, value of environment variable 'REUSE' is used, if available. "
+            "If neither is set, reuse is disabled. "
+            "Reused sites are not deleted by the framework, not even with CLEANUP=1."
         ),
     )
     parser.addoption(
@@ -112,20 +116,46 @@ def pytest_addoption(parser: pytest.Parser, pluginmanager: pytest.PytestPluginMa
             "variable 'CLEANUP' is used, if available. If neither is set, cleanup is enabled."
         ),
     )
+    parser.addoption(
+        ARG_SITE_ID,
+        action="store",
+        default=os.getenv(ENV_VAR_SITE_ID),
+        type=str,
+        metavar="SITENAME",
+        help=(
+            "Reuse an existing site with this exact name as the test site. "
+            "The site must already exist and be initialized with test-admin credentials "
+            "(as configured by 'cmk-dev-site'). Stopped sites are started. "
+            "Some changes are made to the site configuration. "
+            "Such sites are not deleted by the framework, not even with CLEANUP=1. "
+            "Distributed setups and the Cloud edition are not supported. "
+            "Mutually exclusive with --reuse. "
+            f"If not set, value of environment variable {ENV_VAR_SITE_ID!r} is used, if available."
+        ),
+    )
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Export the options to the environment, record it in the report, register the markers"""
+    """Export the options to the environment, record it in the report, register the markers
 
+    Raises:
+        pytest.UsageError: --site-id and --reuse (or SITE_ID and REUSE=1) are both set.
+    """
+
+    site_id = config.getoption(ARG_SITE_ID)
     reuse = config.getoption(ARG_REUSE)
     no_cleanup = config.getoption(ARG_NO_CLEANUP)
     edition = config.getoption(ARG_EDITION_CMK)
     version = config.getoption(ARG_VERSION_CMK)
+    if site_id and reuse:
+        raise pytest.UsageError(f"{ARG_SITE_ID} and {ARG_REUSE} are mutually exclusive")
 
     if no_cleanup:
         os.environ[ENV_VAR_CLEANUP] = "0"
     if reuse:
         os.environ[ENV_VAR_REUSE] = "1"
+    if site_id:
+        os.environ[ENV_VAR_SITE_ID] = site_id
     os.environ[ENV_VAR_EDITION] = edition
     os.environ[ENV_VAR_VERSION] = version
 
@@ -142,6 +172,8 @@ def pytest_configure(config: pytest.Config) -> None:
         env_vars[ENV_VAR_REUSE] = "1"
     if no_cleanup:
         env_vars[ENV_VAR_CLEANUP] = "0"
+    if site_id:
+        env_vars[ENV_VAR_SITE_ID] = site_id
 
     env_lines = [f"{key}={os.getenv(key, val)}" for key, val in env_vars.items() if val]
 

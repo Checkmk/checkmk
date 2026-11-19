@@ -21,10 +21,12 @@ from tests.testlib.system.pytest_helpers.options import (
     ARG_EDITION_CMK,
     ARG_NO_CLEANUP,
     ARG_REUSE,
+    ARG_SITE_ID,
     ARG_VERSION_CMK,
     ENV_VAR_CLEANUP,
     ENV_VAR_EDITION,
     ENV_VAR_REUSE,
+    ENV_VAR_SITE_ID,
     ENV_VAR_VERSION,
 )
 
@@ -37,7 +39,14 @@ _PLUGIN = "tests.testlib.system.pytest_helpers.cmk_package"
 def fixture_environ() -> Iterator[MutableMapping[str, str]]:
     """The process environment without the plugin's variables, restored after the test."""
     with patch.dict(os.environ):
-        for name in (ENV_VAR_EDITION, ENV_VAR_VERSION, ENV_VAR_REUSE, ENV_VAR_CLEANUP, "DISTRO"):
+        for name in (
+            ENV_VAR_EDITION,
+            ENV_VAR_VERSION,
+            ENV_VAR_REUSE,
+            ENV_VAR_CLEANUP,
+            ENV_VAR_SITE_ID,
+            "DISTRO",
+        ):
             os.environ.pop(name, None)
         yield os.environ
 
@@ -129,6 +138,26 @@ def test_cmk_version_option_defaults_to_version_env_var(
 
 
 @pytest.mark.parametrize(
+    "env, expected",
+    [
+        pytest.param({ENV_VAR_SITE_ID: "mysite"}, "mysite", id="SITE_ID=mysite"),
+        pytest.param({}, None, id="unset"),
+    ],
+)
+def test_site_id_option_defaults_to_site_id_env_var(
+    pytester: pytest.Pytester,
+    environ: MutableMapping[str, str],
+    env: dict[str, str],
+    expected: str | None,
+) -> None:
+    environ.update(env)
+
+    config = pytester.parseconfigure("-p", _PLUGIN)
+
+    assert config.getoption(ARG_SITE_ID) == expected
+
+
+@pytest.mark.parametrize(
     "option, env_var, expected",
     [
         pytest.param(ARG_REUSE, ENV_VAR_REUSE, "1", id="reuse"),
@@ -158,10 +187,41 @@ def test_command_line_option_overrides_env_var(
     assert environ[env_var] == expected
 
 
+def test_site_id_option_overrides_site_id_env_var(
+    pytester: pytest.Pytester, environ: MutableMapping[str, str]
+) -> None:
+    environ[ENV_VAR_SITE_ID] = "othersite"
+
+    pytester.parseconfigure("-p", _PLUGIN, f"{ARG_SITE_ID}=mysite")
+
+    assert environ[ENV_VAR_SITE_ID] == "mysite"
+
+
+@pytest.mark.parametrize(
+    "env, options",
+    [
+        pytest.param({}, [f"{ARG_SITE_ID}=mysite", ARG_REUSE], id="options"),
+        pytest.param({ENV_VAR_SITE_ID: "mysite"}, [ARG_REUSE], id="SITE_ID-and-reuse"),
+        pytest.param({ENV_VAR_REUSE: "1"}, [f"{ARG_SITE_ID}=mysite"], id="site-id-and-REUSE"),
+        pytest.param({ENV_VAR_SITE_ID: "mysite", ENV_VAR_REUSE: "1"}, [], id="SITE_ID-and-REUSE"),
+    ],
+)
+def test_site_id_together_with_reuse_is_a_usage_error(
+    pytester: pytest.Pytester,
+    environ: MutableMapping[str, str],
+    env: dict[str, str],
+    options: list[str],
+) -> None:
+    environ.update(env)
+
+    with pytest.raises(pytest.UsageError, match="mutually exclusive"):
+        pytester.parseconfigure("-p", _PLUGIN, *options)
+
+
 def test_reuse_option_leaves_cleanup_env_var_unset(
     pytester: pytest.Pytester, environ: MutableMapping[str, str]
 ) -> None:
-    """The site factory keeps a reused site only while CLEANUP is unset."""
+    """--reuse exports only REUSE; CLEANUP is left to --no-cleanup and the environment."""
 
     pytester.parseconfigure("-p", _PLUGIN, ARG_REUSE)
 
@@ -180,6 +240,7 @@ def test_reuse_option_leaves_cleanup_env_var_unset(
         pytest.param([f"{ARG_EDITION_CMK}=community"], "EDITION=community", id="edition"),
         pytest.param([], "VERSION=daily", id="version-default"),
         pytest.param([f"{ARG_VERSION_CMK}=2.5.0p1"], "VERSION=2.5.0p1", id="version"),
+        pytest.param([f"{ARG_SITE_ID}=mysite"], "SITE_ID=mysite", id="site-id"),
     ],
 )
 def test_report_lists_values_in_effect(

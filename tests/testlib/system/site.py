@@ -37,7 +37,7 @@ from enum import StrEnum
 from http import HTTPStatus
 from pathlib import Path
 from pprint import pformat
-from typing import Any, Final, Literal, overload
+from typing import Any, ClassVar, Final, Literal, overload
 
 import pytest
 import pytest_check
@@ -82,9 +82,12 @@ from tests.testlib.system.openapi_session import (
     UnexpectedResponse,
 )
 from tests.testlib.system.pytest_helpers.options import (
+    ARG_REUSE,
+    ARG_SITE_ID,
     ENV_VAR_CLEANUP,
     ENV_VAR_EDITION,
     ENV_VAR_REUSE,
+    ENV_VAR_SITE_ID,
     ENV_VAR_VERSION,
 )
 from tests.testlib.system.web_session import CMKWebSession
@@ -1970,7 +1973,7 @@ class Site:
         self._automation_secret = Password.random(24)
         if self.openapi.users.get(username):
             logger.info(
-                "Reusing existing test-user: '%(username)s' (REUSE=1); resetting password.",
+                "Reusing existing test-user: '%(username)s'; resetting password.",
                 {"username": username},
             )
             self.run(
@@ -2585,6 +2588,8 @@ class SiteFactory:
     copying, restoring, and removing sites - including multi-site environments.
     """
 
+    _site_id_obj: ClassVar[Site | None] = None
+
     def __init__(
         self,
         package: CMKPackageInfo,
@@ -2615,8 +2620,8 @@ class SiteFactory:
     def edition(self) -> TypeCMKEdition:
         return self._package.edition
 
-    def get_site(self, name: str, create: bool = True) -> Site:
-        site = self._site_obj(name)
+    def get_site(self, name: str, create: bool = True, *, use_name_only: bool = False) -> Site:
+        site = self._site_obj(name, use_name_only)
         if create:
             site.create()
         return site
@@ -2663,9 +2668,10 @@ class SiteFactory:
         name: str,
         start: bool = True,
         init_livestatus: bool = True,
+        *,
+        use_name_only: bool = False,
     ) -> Site:
-        site = self._site_obj(name)
-
+        site = self._site_obj(name, use_name_only)
         if site.exists() and init_livestatus:
             site.gather_livestatus_port(from_config=True)
 
@@ -3210,32 +3216,70 @@ class SiteFactory:
         global_settings_updates: Iterable[GlobalSettingsUpdate] = (),
         lifecycle_wrapper: Callable[[Site], AbstractContextManager[object]] | None = None,
     ) -> Iterator[Site]:
-        """Return a fully set-up test site (for use in site fixtures)."""
-        reuse_site = os.environ.get(ENV_VAR_REUSE, "0") == "1"
-        # by default, the site will be cleaned up if REUSE=1 is not set
-        # you can also explicitly set CLEANUP=[0|1] though (for debug purposes)
-        cleanup_site = (
-            not reuse_site
-            if os.environ.get(ENV_VAR_CLEANUP) is None
-            else os.environ.get(ENV_VAR_CLEANUP) == "1"
-        )
-        site = self.get_existing_site(name, start=reuse_site)
+        """Return a fully set-up test site (for use in site fixtures).
+
+        With SITE_ID (--site-id) set, the existing site of that name is used instead of `name`:
+        it is started if stopped, prepared for tests and not deleted afterwards. Any further
+        site request gets the same site and logs a warning.
+
+        Raises:
+            NotImplementedError: SITE_ID is set for the Cloud edition, which it does not support.
+            RuntimeError: SITE_ID names a site that does not exist.
+        """
+        name_ = (site_id_override := os.environ.get(ENV_VAR_SITE_ID)) or name
+        if site_id_override and self.edition.is_cloud_edition():
+            raise NotImplementedError(
+                f"{ARG_SITE_ID} / {ENV_VAR_SITE_ID} does not support the Cloud edition"
+            )
+        reuse_site = bool(site_id_override) or os.environ.get(ENV_VAR_REUSE, "0") == "1"
+        no_cleanup = os.environ.get(ENV_VAR_CLEANUP) == "0"
+        # A site will not be deleted when either SITE_ID is set, REUSE=1 or CLEANUP=0
+        delete_site = not (reuse_site or no_cleanup)
+
+        if site_id_override and (site_id_obj := SiteFactory._site_id_obj) is not None:
+            logger.warning(
+                "%(arg_site_id)s: creation of test-specific site %(name)r overridden! "
+                "Using %(site_id)r instead.",
+                {"arg_site_id": ARG_SITE_ID, "name": name, "site_id": site_id_obj.id},
+            )
+            try:
+                yield site_id_obj
+            finally:
+                self._teardown_test_site(
+                    site_id_obj,
+                    save_results=save_results,
+                    report_crashes=report_crashes,
+                    delete_site=auto_cleanup and delete_site,
+                )
+            return
+
+        site = self.get_existing_site(name_, use_name_only=bool(site_id_override), start=reuse_site)
         if site.exists():
             if reuse_site:
-                logger.info('Reusing existing site "%(site_id)s" (REUSE=1)', {"site_id": site.id})
+                log_msg = ARG_SITE_ID if site_id_override else ARG_REUSE
+                logger.info(
+                    'Using pre-existing site "%(site_id)s" (%(reason)s)',
+                    {"site_id": site.id, "reason": log_msg},
+                )
                 if site.version != self.version:
                     # issue a warning if the version and/or edition differ
                     # we will still continue, as the tester/user might have a good reason for this
                     logger.warning(
-                        "REUSE was set, but versions and/or editions differ. May cause issues."
+                        "%s was set, but versions and/or editions differ. May cause issues.",
+                        log_msg,
                     )
-                    logger.warning("  existing : version=%(version)s).", {"version": site.version})
-                    logger.warning("  requested: version=%(version)s).", {"version": self.version})
+                    logger.warning("  existing : version=%(version)s.", {"version": site.version})
+                    logger.warning("  requested: version=%(version)s.", {"version": self.version})
             else:
-                logger.info('Dropping existing site "%(site_id)s" (REUSE=0)', {"site_id": site.id})
+                logger.info(
+                    'Dropping existing site "%(site_id)s" (%(env_var)s=0)',
+                    {"site_id": site.id, "env_var": ENV_VAR_REUSE},
+                )
                 site.rm()
+        elif site_id_override:
+            raise RuntimeError(f"{ARG_SITE_ID}: no OMD site named {site_id_override!r} exists.")
         if not site.exists():
-            site = self.get_site(name)
+            site = self.get_site(name_, use_name_only=bool(site_id_override))
 
         try:
             for global_settings_update in global_settings_updates:
@@ -3254,6 +3298,8 @@ class SiteFactory:
                     tracing_config=tracing_config,
                     auto_restart_httpd=auto_restart_httpd,
                 )
+                if site_id_override:
+                    SiteFactory._site_id_obj = site
                 logger.info(
                     'Site "%(site_id)s" is ready!%(description)s',
                     {
@@ -3263,14 +3309,29 @@ class SiteFactory:
                 )
                 yield site
         finally:
-            if save_results:
-                site.save_results()
-            if report_crashes:
-                site.report_crashes(ignore_bakery_crashes=self._ignore_bakery_crashes)
-            if auto_cleanup and cleanup_site:
-                logger.info('Dropping site "%(site_id)s" (CLEANUP=1)', {"site_id": site.id})
-                site.stop()
-                site.rm()
+            self._teardown_test_site(
+                site,
+                save_results=save_results,
+                report_crashes=report_crashes,
+                delete_site=auto_cleanup and delete_site,
+            )
+
+    def _teardown_test_site(
+        self, site: Site, *, save_results: bool, report_crashes: bool, delete_site: bool
+    ) -> None:
+        if save_results:
+            site.save_results()
+        if report_crashes:
+            site.report_crashes(ignore_bakery_crashes=self._ignore_bakery_crashes)
+        if delete_site:
+            logger.info(
+                'Dropping site "%(site_id)s" (set %(env_var)s=0 to keep it)',
+                {"site_id": site.id, "env_var": ENV_VAR_CLEANUP},
+            )
+            site.stop()
+            site.rm()
+        else:
+            logger.info('Keeping site "%(site_id)s"', {"site_id": site.id})
 
     @contextmanager
     def connected_remote_site(
@@ -3300,7 +3361,16 @@ class SiteFactory:
 
         Yields:
             Site object for the connected remote site.
+
+        Raises:
+            NotImplementedError: A SITE_ID (--site-id) site is in use; distributed setups are
+                not supported with it.
         """
+        if SiteFactory._site_id_obj is not None:
+            raise NotImplementedError(
+                f"{ARG_SITE_ID} / {ENV_VAR_SITE_ID} does not support distributed setups"
+            )
+
         with (
             self.get_test_site_ctx(
                 site_name,
@@ -3335,18 +3405,17 @@ class SiteFactory:
         self._index += 1
         return new_ident
 
-    def _site_obj(self, name: str) -> Site:
-        if f"{self._base_ident}{name}" in self._sites:
-            return self._sites[f"{self._base_ident}{name}"]
+    def _site_obj(self, name: str, use_name_only: bool = False) -> Site:
+        _complete_name = name if use_name_only else f"{self._base_ident}{name}"
+        if _complete_name in self._sites:
+            return self._sites[_complete_name]
         # For convenience, allow to retrieve site by name or full ident
         if name in self._sites:
             return self._sites[name]
 
-        site_id = f"{self._base_ident}{name}"
-
         return Site(
             package=self._package,
-            site_id=site_id,
+            site_id=_complete_name,
             reuse=False,
             enforce_english_gui=self._enforce_english_gui,
         )

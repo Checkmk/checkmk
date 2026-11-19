@@ -25,6 +25,7 @@ __all__ = [
     "ApacheHookState",
     "ApacheHookStatus",
     "ApacheSettings",
+    "apache_hook_is_outdated",
     "apache_hook_status",
     "apache_settings",
     "register_with_system_apache",
@@ -44,6 +45,11 @@ _HOOK_HEADER = (
     "# This file is managed by 'omd' and will automatically be overwritten. "
     "Better do not edit manually\n"
 )
+
+# Increase it with every change to the hook that needs root to run 'omd update-apache-config', so
+# 'omd update' asks before updating. 2.5 numbers its hook the same way: a 2.5 hook of version 7
+# proxies the same.
+_HOOK_VERSION_LINE = "# version: 7\n"
 
 # Records the settings the hook was written with, so 'omd_site_user check-apache-config' can tell
 # when the site's settings changed without root rewriting it
@@ -294,7 +300,11 @@ def _hook_settings(settings: ApacheSettings) -> dict[str, str]:
 
 
 def _render_apache_hook(site_name: str, settings: ApacheSettings) -> str:
-    header = f"{_HOOK_SETTINGS_PREFIX}{json.dumps(_hook_settings(settings))}\n" + _HOOK_HEADER
+    header = (
+        _HOOK_VERSION_LINE
+        + f"{_HOOK_SETTINGS_PREFIX}{json.dumps(_hook_settings(settings))}\n"
+        + _HOOK_HEADER
+    )
     if not settings.proxies_site:
         return header
     return header + _render_proxy_config(
@@ -425,6 +435,20 @@ def create_apache_hook(apache_config: Path, site_name: str, settings: ApacheSett
     with open(apache_config, "w") as f:
         f.write(_render_apache_hook(site_name, settings))
     os.chmod(apache_config, 0o644)  # Ensure the site user can read the files created by root
+
+
+def apache_hook_is_outdated(apache_config: Path) -> bool:
+    """Whether this version writes a hook that root has to install with 'omd update-apache-config'"""
+    try:
+        hook = apache_config.read_text()
+    except OSError:
+        # A site disabled with 'omd disable' has no hook on purpose, and 'omd update-apache-config'
+        # would enable it again. An unreadable hook tells nothing.
+        return False
+    # Root wrote it by hand, and 'omd update-apache-config' would overwrite it
+    if _HOOK_HEADER not in hook:
+        return False
+    return not hook.startswith(_HOOK_VERSION_LINE)
 
 
 class ApacheHookState(enum.StrEnum):

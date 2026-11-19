@@ -3128,6 +3128,7 @@ class SiteFactory:
             "update",
             "--confirm-version",
             "--confirm-edition",
+            "--confirm-requires-root",
             f"--conflict={conflict_mode}",
         ]
 

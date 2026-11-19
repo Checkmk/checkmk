@@ -69,7 +69,7 @@ from omdlib.dialog import (
     user_confirms,
 )
 from omdlib.finalize import CommandType, finalize_site_as_user, FinalizeOutcome
-from omdlib.global_options import GlobalOptions
+from omdlib.global_options import GlobalOptions, parse_global_opts
 from omdlib.init_scripts import all_stopped, call_init_scripts, check_status, daemon_states
 from omdlib.options import (
     Arguments,
@@ -101,6 +101,7 @@ from omdlib.skel_permissions import (
     skel_permissions_file_path,
 )
 from omdlib.system_apache import (
+    apache_hook_is_outdated,
     apache_hook_status,
     apache_settings,
     delete_apache_hook,
@@ -125,7 +126,7 @@ from omdlib.update import (
     ManageUpdate,
     PreFlight,
 )
-from omdlib.update_check import check_update_possible, prepare_conflict_resolution
+from omdlib.update_check import check_update_possible, OptionName, prepare_conflict_resolution
 from omdlib.user_processes import (
     descriptions_of_processes,
     kill_site_user_processes,
@@ -3441,6 +3442,14 @@ def main() -> None:
             ensure_version_exists(version)
             _escape_to_site_context(version, sys.argv[1:])
         case Run(site_name, global_opts, command, options, args):
+            if (
+                command.command == "update"
+                and isinstance(user, Root)
+                and site_name is not None
+                and version_from_site_dir(Path(SitePaths.from_site_name(site_name).home))
+                != omdlib.__version__
+            ):
+                sys.exit(_update_as_root(site_name, sys.argv[1:]))
             # Commands which affect a site and can be called as root *or* as
             # site user should always run with site user privileges. That way
             # we are sure that new files and processes are created under the
@@ -3462,6 +3471,37 @@ def main() -> None:
             main_su(object(), target_site, object(), object(), object())
         case RmCommand(target_sites, global_opts, command_options):
             main_rm(VersionInfo(), target_sites, global_opts, object(), command_options)
+
+
+def _update_as_root(site_name: str, args: list[str]) -> int:
+    """Update as the site user, then install the system Apache hook, which only root can do"""
+    global_opts, command_args = parse_global_opts(list(args))
+    global_args = args[: len(args) - len(command_args)]
+    # The hook is installed below, and --force cannot be combined with the option
+    confirm = [] if global_opts.force else [f"--{OptionName.confirm_requires_root}"]
+    returncode = run_as_site_user(
+        site_name,
+        [
+            f"/omd/versions/{omdlib.__version__}/bin/omd",
+            *global_args,
+            command_args[0],
+            *confirm,
+            *command_args[1:],
+        ],
+        capture_output=False,
+    ).returncode
+    if apache_hook_needs_install(SitePaths.from_site_name(site_name)):
+        main_update_apache_config(VersionInfo(), site_name, global_opts, object(), object())
+    return returncode
+
+
+def apache_hook_needs_install(site_paths: SitePaths) -> bool:
+    """Whether root has to install the hook after updating the site as the site user"""
+    # Not the exit code: an update that fails after the configuration was verified is not rolled
+    # back and leaves the site on this version
+    return version_from_site_dir(Path(site_paths.home)) == omdlib.__version__ and (
+        apache_hook_is_outdated(site_paths.apache_conf)
+    )
 
 
 def _escape_to_site_context(version: str, args: Sequence[str]) -> NoReturn:

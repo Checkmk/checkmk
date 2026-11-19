@@ -5,10 +5,13 @@
 
 
 import os
+from pathlib import Path
 
 import pytest
 
+import omdlib
 import omdlib.main
+from omdlib.site_paths import SitePaths
 from omdlib.type_defs import Skeleton
 
 
@@ -316,3 +319,28 @@ def test_permission_action_all_changed_streamline_standard_directories(relpath: 
         )
         == "default"
     )
+
+
+def _site_with_outdated_hook(tmp_path: Path, version: str) -> SitePaths:
+    site_paths = SitePaths.from_site_name("unit", omd_path=tmp_path)
+    Path(site_paths.home).mkdir(parents=True)
+    Path(site_paths.home, "version").symlink_to(f"../../versions/{version}")
+    site_paths.apache_conf.parent.mkdir(parents=True)
+    site_paths.apache_conf.write_text(
+        "# version: 6\n# This file is managed by 'omd' and will automatically be overwritten. "
+        "Better do not edit manually\n"
+    )
+    return site_paths
+
+
+def test_failed_update_on_the_new_version_needs_the_hook(tmp_path: Path) -> None:
+    # An update that fails after the configuration was verified is not rolled back
+    site_paths = _site_with_outdated_hook(tmp_path, omdlib.__version__)
+
+    assert omdlib.main.apache_hook_needs_install(site_paths)
+
+
+def test_site_left_on_the_old_version_keeps_its_hook(tmp_path: Path) -> None:
+    site_paths = _site_with_outdated_hook(tmp_path, "2.5.0p23.pro")
+
+    assert not omdlib.main.apache_hook_needs_install(site_paths)

@@ -1252,6 +1252,7 @@ COMPONENTS: Mapping[Component, ImportCheckerProtocol] = {
         *PACKAGE_PLUGIN_APIS,
         "cmk.fields",
         "cmk.gui",
+        "cmk.utils.global_ident_type",
     ),
     Component("omdlib"): _allow(
         *PACKAGE_CCC,

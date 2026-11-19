@@ -812,8 +812,14 @@ class MetricsAssociationEnabledModel:
     attribute_filters: MetricsAssociationAttributeFiltersModel = api_field(
         description="Attribute filters. All filters must match (logical AND)."
     )
+    # TODO: DEPRECATED(18766) - remove in 3.0
     host_name_resource_attribute_key: str = api_field(
-        description="The resource attribute used to compute the host name.",
+        description=(
+            "Selects the data whose value of this resource attribute equals the host name. "
+            "Deprecated: Checkmk 3.0 removes this field, and the update disables OpenTelemetry "
+            "data where it is used. See Werk #18766."
+        ),
+        deprecated=True,
     )
 
 

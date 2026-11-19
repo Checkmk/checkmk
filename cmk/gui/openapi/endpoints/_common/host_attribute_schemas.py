@@ -153,10 +153,16 @@ class MetricsAssociationConfig(BaseSchema):
         required=True,
         description="List of filters to apply",
     )
+    # TODO: DEPRECATED(18766) - remove in 3.0
     host_name_resource_attribute_key = fields.String(
         required=True,
         example="service.name",
-        description="The resource attribute key to use for the host name",
+        description=(
+            "Selects the data whose value of this resource attribute equals the host name. "
+            "Deprecated: Checkmk 3.0 removes this field, and the update disables OpenTelemetry "
+            "data where it is used. See Werk #18766."
+        ),
+        deprecated=True,
     )
 
 

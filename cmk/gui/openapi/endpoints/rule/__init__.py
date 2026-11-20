@@ -55,6 +55,7 @@ from cmk.gui.watolib.rulesets import (
     visible_ruleset,
     visible_rulesets,
 )
+from cmk.gui.watolib.utils import may_edit_ruleset
 
 
 class FieldValidationException(Exception):
@@ -66,6 +67,8 @@ PERMISSIONS = permissions.AllPerm(
     [
         permissions.Perm("wato.rulesets"),
         permissions.Optional(permissions.Perm("wato.all_folders")),
+        permissions.Optional(permissions.Perm("wato.add_or_modify_executables")),
+        permissions.Optional(permissions.OkayToIgnorePerm("wato.agent_deploy_custom_files")),
     ]
 )
 
@@ -119,6 +122,8 @@ def move_rule_to(param: Mapping[str, Any]) -> http.Response:
     position = body["position"]
 
     source_entry = _get_rule_by_id(rule_id)
+    _need_may_edit_ruleset(source_entry.ruleset)
+    source_entry.folder.permissions.need_permission("write")
     if is_locked_by_quick_setup(source_entry.rule.locked_by):
         return problem(
             status=400,
@@ -197,6 +202,7 @@ def create_rule(param):
 
     rulesets = FolderRulesets.load_folder_rulesets(folder)
     ruleset = _retrieve_from_rulesets(rulesets, ruleset_name)
+    _need_may_edit_ruleset(ruleset)
 
     try:
         _validate_value(ruleset, value)
@@ -234,6 +240,7 @@ def list_rules(param):
     ruleset_name = param["ruleset_name"]
 
     ruleset = _retrieve_from_rulesets(all_rulesets, ruleset_name)
+    _need_may_edit_ruleset(ruleset)
 
     result = [
         _serialize_rule(
@@ -271,6 +278,7 @@ def show_rule(param):
     """Show a rule"""
     user.need_permission("wato.rulesets")
     rule_entry = _get_rule_by_id(param["rule_id"])
+    _need_may_edit_ruleset(rule_entry.ruleset)
     return serve_json(_serialize_rule(rule_entry))
 
 
@@ -326,8 +334,10 @@ def delete_rule(param):
     all_rulesets = AllRulesets.load_all_rulesets()
 
     for ruleset in visible_rulesets(all_rulesets.get_rulesets()).values():
-        for _folder, _index, rule in ruleset.get_rules():
+        for folder, _index, rule in ruleset.get_rules():
             if rule.id == rule_id:
+                folder.permissions.need_permission("write")
+                _need_may_edit_ruleset(ruleset)
                 if is_locked_by_quick_setup(rule.locked_by):
                     return problem(
                         status=400,
@@ -362,6 +372,7 @@ def edit_rule(param):
     body = param["body"]
     value = body["value_raw"]
     rule_entry = _get_rule_by_id(param["rule_id"])
+    _need_may_edit_ruleset(rule_entry.ruleset)
 
     folder: Folder = rule_entry.folder
     folder.permissions.need_permission("write")
@@ -520,6 +531,13 @@ def _retrieve_from_rulesets(rulesets: RulesetCollection, ruleset_name: str) -> R
         raise ruleset_exception
 
     return ruleset
+
+
+def _need_may_edit_ruleset(ruleset: Ruleset) -> None:
+    if not may_edit_ruleset(ruleset.name):
+        raise exceptions.MKAuthException(
+            f"You are not permitted to access the rules of the ruleset {ruleset.name!r}."
+        )
 
 
 def _serialize_rule(rule_entry: RuleEntry) -> DomainObject:

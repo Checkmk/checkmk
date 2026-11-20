@@ -7,10 +7,11 @@ import { render, screen } from '@testing-library/vue'
 import { untypedHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
 import { HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, provide } from 'vue'
 
 import DashboardContentNtop from '@/dashboard/components/DashboardContent/DashboardContentNtop.vue'
 import { useProvideIsPublicDashboard } from '@/dashboard/composables/useIsPublicDashboard'
+import { urlParamsKey } from '@/dashboard/types/injectionKeys'
 
 import { useRequestRecords } from '@tests/dashboard/apiHandlers'
 import { makeContentProps } from '@tests/dashboard/contentProps'
@@ -41,6 +42,7 @@ function renderInPublicDashboard() {
   const wrapper = defineComponent({
     setup() {
       useProvideIsPublicDashboard()
+      provide(urlParamsKey, {})
       return () => h(DashboardContentNtop, baseProps as never)
     }
   })

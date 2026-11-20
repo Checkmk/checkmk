@@ -30,28 +30,17 @@ vi.mock('cmk-ui-library/components/CmkSlideIn', () => ({
   })
 }))
 
-// Stub child wizards so this test focuses on the wrapper behaviour only.
-vi.mock('@/dashboard/components/Wizard/wizards/dashboard-sharing/InternalAccess.vue', () => ({
-  default: defineComponent({
-    name: 'InternalAccess',
-    props: { dashboardUrl: { type: String, required: true } },
-    template: '<div data-testid="internal-access" :data-url="dashboardUrl" />'
-  })
-}))
+const internalAccessStub = defineComponent({
+  props: { dashboardUrl: { type: String, required: true } },
+  template: '<div data-testid="internal-access" :data-url="dashboardUrl" />'
+})
 
-vi.mock('@/dashboard/components/Wizard/wizards/dashboard-sharing/PublicAccess.vue', () => ({
-  default: defineComponent({
-    name: 'PublicAccess',
-    props: {
-      dashboardKey: { type: Object, required: true },
-      publicToken: { type: Object, default: null },
-      dashboardFeatures: { type: String, required: true },
-      hasRuntimeFilters: { type: Boolean, required: true }
-    },
-    emits: ['reviewFilters', 'refreshDashboardSettings'],
-    template: '<div data-testid="public-access" />'
-  })
-}))
+const publicAccessStub = { template: '<div data-testid="public-access" />' }
+
+const STUBS = {
+  InternalAccess: internalAccessStub,
+  PublicAccess: publicAccessStub
+}
 
 const defaultProps = {
   dashboardKey: { name: 'my-dash', owner: 'admin' },
@@ -61,50 +50,57 @@ const defaultProps = {
   mayLinkShare: true
 }
 
+function renderWizard(
+  overrides: { mayLinkShare?: boolean; publicToken?: DashboardTokenModel } = {}
+) {
+  return render(DashboardSharingWizard, {
+    global: { stubs: STUBS },
+    props: { ...defaultProps, ...overrides }
+  })
+}
+
 describe('DashboardSharingWizard', () => {
   describe('Rendering', () => {
     it('renders the "Configure sharing" heading', () => {
-      render(DashboardSharingWizard, { props: defaultProps })
+      renderWizard()
       expect(screen.getByText('Configure sharing')).toBeInTheDocument()
     })
 
     it('renders a "Close" button', () => {
-      render(DashboardSharingWizard, { props: defaultProps })
+      renderWizard()
       expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
     })
 
     it('renders the InternalAccess section', () => {
-      render(DashboardSharingWizard, { props: defaultProps })
+      renderWizard()
       expect(screen.getByTestId('internal-access')).toBeInTheDocument()
     })
 
     it('renders the PublicAccess section when the user may link-share', () => {
-      render(DashboardSharingWizard, { props: defaultProps })
+      renderWizard()
       expect(screen.getByTestId('public-access')).toBeInTheDocument()
     })
 
     it('hides the PublicAccess section without permission and without a link', () => {
-      render(DashboardSharingWizard, { props: { ...defaultProps, mayLinkShare: false } })
+      renderWizard({ mayLinkShare: false })
       expect(screen.queryByTestId('public-access')).not.toBeInTheDocument()
     })
 
     it('still shows the PublicAccess section without permission if a link exists', () => {
-      render(DashboardSharingWizard, {
-        props: { ...defaultProps, mayLinkShare: false, publicToken: exampleToken }
-      })
+      renderWizard({ mayLinkShare: false, publicToken: exampleToken })
       expect(screen.getByTestId('public-access')).toBeInTheDocument()
     })
   })
 
   describe('dashboardUrl prop', () => {
     it('passes a non-empty URL string to InternalAccess', () => {
-      render(DashboardSharingWizard, { props: defaultProps })
+      renderWizard()
       const el = screen.getByTestId('internal-access')
       expect(el.dataset['url']).toBeTruthy()
     })
 
     it('uses window.location.href as the URL', () => {
-      render(DashboardSharingWizard, { props: defaultProps })
+      renderWizard()
       const el = screen.getByTestId('internal-access')
       // jsdom sets window.location.href; window.parent.location.href falls back to it.
       expect(el.dataset['url']).toContain('localhost')
@@ -113,13 +109,13 @@ describe('DashboardSharingWizard', () => {
 
   describe('Emits', () => {
     it('emits "close" when the Close button is clicked', async () => {
-      const { emitted } = render(DashboardSharingWizard, { props: defaultProps })
+      const { emitted } = renderWizard()
       await fireEvent.click(screen.getByRole('button', { name: 'Close' }))
       expect(emitted()['close']).toHaveLength(1)
     })
 
     it('emits "close" when the X CloseButton icon is clicked', async () => {
-      const { emitted } = render(DashboardSharingWizard, { props: defaultProps })
+      const { emitted } = renderWizard()
       const closeIconButton = screen.getByTestId('icon-x-close-button')
       await fireEvent.click(closeIconButton)
       expect(emitted()['close']).toHaveLength(1)

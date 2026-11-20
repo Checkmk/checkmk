@@ -7,7 +7,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import type { components } from 'cmk-shared-typing/typescript/openapi_internal'
 import { restApiHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
 import { HttpResponse } from 'msw'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
 import DashboardContentTimeSeriesGraph from '@/dashboard/components/DashboardContent/DashboardContentTimeSeriesGraph.vue'
@@ -35,49 +35,49 @@ import { flushPromises } from '@tests/dashboard/utils'
 
 // The figure owns its own data fetch; stubbing it keeps these tests on the discovery step and on
 // which fetch function the widget hands it.
-vi.mock('@/graphing/components/GraphFigure/GraphFigure.vue', () => ({
-  default: {
-    props: [
-      'source',
-      'timerange',
-      'combinationMode',
-      'legend',
-      'showTimestamp',
-      'showPin',
-      'showTimeAxis',
-      'showValueAxis',
-      'showMargin',
-      'minValueAxisWidth',
-      'showBurgerMenu',
-      'addTo',
-      'requestedTimeRange'
-    ],
-    emits: ['commitTimeRange'],
-    data: () => ({ headerActionsShown: false }),
-    template: `<div
-      data-testid="graph-figure"
-      :data-header-actions-shown="headerActionsShown"
-      :data-show-pin="showPin"
-      :data-legend="legend"
-      :data-source-type="source.type"
-      :data-show-time-axis="showTimeAxis"
-      :data-show-value-axis="showValueAxis"
-      :data-show-margin="showMargin"
-      :data-min-value-axis-width="minValueAxisWidth"
-      :data-show-burger-menu="showBurgerMenu"
-      :data-requested-time-range="JSON.stringify(requestedTimeRange)"
-      :data-timerange="JSON.stringify(timerange)"
-    >{{ source.type === 'definition' ? source.internal : source.key }}<button
-      data-testid="emit-commit-time-range"
-      @click="$emit('commitTimeRange', { start: 1767225600, end: 1767229200 })"
-    /><slot
-      name="header-actions"
-      :metrics="[]"
-      :time-range="{ start: 1000, end: 2000 }"
-      :set-shown="(shown) => (headerActionsShown = shown)"
-    /></div>`
-  }
-}))
+const graphFigureStub = {
+  props: [
+    'source',
+    'timerange',
+    'combinationMode',
+    'legend',
+    'showTimestamp',
+    'showPin',
+    'showTimeAxis',
+    'showValueAxis',
+    'showMargin',
+    'minValueAxisWidth',
+    'showBurgerMenu',
+    'addTo',
+    'requestedTimeRange'
+  ],
+  emits: ['commitTimeRange'],
+  data: () => ({ headerActionsShown: false }),
+  template: `<div
+    data-testid="graph-figure"
+    :data-header-actions-shown="headerActionsShown"
+    :data-show-pin="showPin"
+    :data-legend="legend"
+    :data-source-type="source.type"
+    :data-show-time-axis="showTimeAxis"
+    :data-show-value-axis="showValueAxis"
+    :data-show-margin="showMargin"
+    :data-min-value-axis-width="minValueAxisWidth"
+    :data-show-burger-menu="showBurgerMenu"
+    :data-requested-time-range="JSON.stringify(requestedTimeRange)"
+    :data-timerange="JSON.stringify(timerange)"
+  >{{ source.type === 'definition' ? source.internal : source.key }}<button
+    data-testid="emit-commit-time-range"
+    @click="$emit('commitTimeRange', { start: 1767225600, end: 1767229200 })"
+  /><slot
+    name="header-actions"
+    :metrics="[]"
+    :time-range="{ start: 1000, end: 2000 }"
+    :set-shown="(shown) => (headerActionsShown = shown)"
+  /></div>`
+}
+
+const STUBS = { GraphFigure: graphFigureStub }
 
 const SCATTERPLOT_CONTENT: AverageScatterplotContent = {
   type: 'average_scatterplot',
@@ -135,7 +135,8 @@ const server = useMswServer(
 
 function renderWidget(props: Record<string, unknown> = {}) {
   return render(DashboardContentTimeSeriesGraph, {
-    props: { ...baseProps, ...props } as never
+    props: { ...baseProps, ...props } as never,
+    global: { stubs: STUBS }
   })
 }
 
@@ -388,7 +389,7 @@ function renderInSharedDashboard(
       return () => h(DashboardContentTimeSeriesGraph, { ...baseProps, ...props } as never)
     }
   })
-  return render(wrapper)
+  return render(wrapper, { global: { stubs: STUBS } })
 }
 
 // A shell an interactive dashboard would offer the burger menu for.
@@ -827,7 +828,7 @@ describe('the contextual link of a graph widget', () => {
           } as never)
       }
     })
-    render(wrapper)
+    render(wrapper, { global: { stubs: STUBS } })
 
     expect(await screen.findByRole('button', { name: 'Service' })).toBeDisabled()
     expect(screen.queryByRole('link', { name: 'Service' })).not.toBeInTheDocument()

@@ -29,9 +29,6 @@ import { customGraphCatalogHandler, customGraphDiscoveryHandler } from './custom
 vi.mock('cmk-ui-library/components/FormAutocompleter/autocompleter', () => ({
   fetchSuggestions: vi.fn()
 }))
-vi.mock('@/graphing/components/TimeSeriesGraph', () => ({
-  default: { inheritAttrs: false, template: '<div data-testid="time-series-graph" />' }
-}))
 
 const CONSTANTS = {
   responsive_grid_breakpoints: {},
@@ -94,7 +91,7 @@ function renderWizard(editWidgetSpec: WidgetSpec | null, mayEditCustomGraph: boo
         )
     }
   })
-  render(provider)
+  render(provider, { global: { stubs: { TimeSeriesGraph: true } } })
   return { onCloneGraph }
 }
 

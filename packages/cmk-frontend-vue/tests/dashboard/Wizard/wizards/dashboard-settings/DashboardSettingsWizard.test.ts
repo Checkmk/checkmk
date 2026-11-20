@@ -6,7 +6,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { useMswServer } from 'cmk-ui-library/vitest.msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
 
 import DashboardSettingsWizard from '@/dashboard/components/Wizard/wizards/dashboard-settings/DashboardSettingsWizard.vue'
 import type { DashboardGeneralSettings } from '@/dashboard/types/dashboard'
@@ -16,18 +15,6 @@ import { dashboardMetadata, dashboardMetadataListHandler } from '@tests/dashboar
 import { flushPromises, wrapInSuspense } from '../../../utils.ts'
 
 const server = useMswServer(dashboardMetadataListHandler([], { allOwners: true }))
-
-vi.mock('@/dashboard/components/Wizard/components/IconSelector/IconSelector.vue', () => ({
-  default: defineComponent({
-    name: 'IconSelector',
-    props: {
-      selectedIcon: { type: String as () => string | null, default: null },
-      selectEmblems: { type: Boolean, default: false }
-    },
-    emits: ['update:selectedIcon'],
-    template: '<div data-testid="icon-selector" />'
-  })
-}))
 
 function makeGeneralSettings(
   overrides: Partial<DashboardGeneralSettings> = {}
@@ -77,7 +64,9 @@ async function renderWizard(
   } = {}
 ) {
   const mergedProps = { ...defaultProps, ...props, ...callbacks }
-  render(wrapInSuspense(DashboardSettingsWizard, { props: mergedProps }))
+  render(wrapInSuspense(DashboardSettingsWizard, { props: mergedProps }), {
+    global: { stubs: { IconSelector: true } }
+  })
   await flushPromises()
 }
 

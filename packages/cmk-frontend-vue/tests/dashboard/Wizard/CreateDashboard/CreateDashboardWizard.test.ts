@@ -12,56 +12,34 @@ import { DashboardLayout } from '@/dashboard/types/dashboard'
 
 import { flushPromises, wrapInSuspense } from '../../utils.ts'
 
-vi.mock(
-  '@/dashboard/components/Wizard/components/DashboardSettings/VisibilityProperties.vue',
-  () => ({
-    default: { template: '<div data-testid="visibility-properties-stub" />' }
-  })
-)
+const visibilityPropertiesStub = { template: '<div data-testid="visibility-properties-stub" />' }
 
-vi.mock('@/dashboard/components/Wizard/components/DashboardSettings/GeneralProperties.vue', () => ({
-  default: { template: '<div data-testid="general-properties-stub" />' }
-}))
+const generalPropertiesStub = { template: '<div data-testid="general-properties-stub" />' }
 
-vi.mock(
-  '@/dashboard/components/Wizard/wizards/create-dashboard/components/DashboardTypeSelector.vue',
-  () => ({
-    default: {
-      name: 'DashboardTypeSelector',
-      props: { dashboardType: { type: String, required: true } },
-      emits: ['update:dashboardType'],
-      template: `<div data-testid="dashboard-type-selector-stub">
-        <button data-testid="type-unrestricted" @click="$emit('update:dashboardType', 'UNRESTRICTED')">unrestricted</button>
-        <button data-testid="type-specific-host" @click="$emit('update:dashboardType', 'SPECIFIC_HOST')">specific_host</button>
-        <button data-testid="type-custom" @click="$emit('update:dashboardType', 'CUSTOM')">custom</button>
-      </div>`
-    }
-  })
-)
+const dashboardTypeSelectorStub = {
+  props: { dashboardType: { type: String, required: true } },
+  emits: ['update:dashboardType'],
+  template: `<div data-testid="dashboard-type-selector-stub">
+    <button data-testid="type-unrestricted" @click="$emit('update:dashboardType', 'UNRESTRICTED')">unrestricted</button>
+    <button data-testid="type-specific-host" @click="$emit('update:dashboardType', 'SPECIFIC_HOST')">specific_host</button>
+    <button data-testid="type-custom" @click="$emit('update:dashboardType', 'CUSTOM')">custom</button>
+  </div>`
+}
 
-vi.mock('@/dashboard/components/Wizard/components/DashboardSettings/DashboardScope.vue', () => ({
-  default: {
-    name: 'DashboardScope',
-    props: {
-      selectedIds: { type: Array as PropType<string[]>, default: () => [] },
-      selectionErrors: { type: Array as PropType<string[]>, default: () => [] }
-    },
-    emits: ['update:selectedIds'],
-    template: `<div data-testid="dashboard-scope">
-        <button data-testid="add-scope" @click="$emit('update:selectedIds', ['some_scope'])">add scope</button>
-      </div>`
-  }
-}))
+const dashboardScopeStub = {
+  props: {
+    selectedIds: { type: Array as PropType<string[]>, default: () => [] },
+    selectionErrors: { type: Array as PropType<string[]>, default: () => [] }
+  },
+  emits: ['update:selectedIds'],
+  template: `<div data-testid="dashboard-scope">
+      <button data-testid="add-scope" @click="$emit('update:selectedIds', ['some_scope'])">add scope</button>
+    </div>`
+}
 
-vi.mock(
-  '@/dashboard/components/Wizard/components/DashboardSettings/DashboardLayoutSelector.vue',
-  () => ({
-    default: {
-      name: 'DashboardLayoutSelector',
-      template: '<div data-testid="dashboard-layout-selector-stub" />'
-    }
-  })
-)
+const dashboardLayoutSelectorStub = {
+  template: '<div data-testid="dashboard-layout-selector-stub" />'
+}
 
 const mockValidateGeneralSettings = vi.hoisted(() => vi.fn().mockResolvedValue(true))
 const mockBuildSettings = vi.hoisted(() =>
@@ -110,7 +88,17 @@ async function renderWizard(
 ) {
   const mergedProps = { ...defaultProps, ...props, ...callbacks }
 
-  render(wrapInSuspense(CreateDashboardWizard, { props: mergedProps }))
+  render(wrapInSuspense(CreateDashboardWizard, { props: mergedProps }), {
+    global: {
+      stubs: {
+        VisibilityProperties: visibilityPropertiesStub,
+        GeneralProperties: generalPropertiesStub,
+        DashboardTypeSelector: dashboardTypeSelectorStub,
+        DashboardScope: dashboardScopeStub,
+        DashboardLayoutSelector: dashboardLayoutSelectorStub
+      }
+    }
+  })
   await flushPromises()
 }
 

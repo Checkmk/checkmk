@@ -5,7 +5,7 @@
  */
 import { render, screen } from '@testing-library/vue'
 import { restApiHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
 import DashboardPreviewContent from '@/dashboard/components/DashboardPreviewContent.vue'
@@ -16,9 +16,7 @@ import { discoveredGraph } from '@tests/dashboard/apiHandlers'
 import { makeContentProps } from '@tests/dashboard/contentProps'
 
 // The figure owns its own data fetch; the preview only decides how the widget around it scrolls.
-vi.mock('@/graphing/components/GraphFigure/GraphFigure.vue', () => ({
-  default: { template: '<div data-testid="graph-figure" />' }
-}))
+const graphFigureStub = { template: '<div data-testid="graph-figure" />' }
 
 useMswServer(
   restApiHttp.post(
@@ -38,7 +36,7 @@ function renderPreview(props: object) {
       return () => h(DashboardPreviewContent, props as never)
     }
   })
-  return render(wrapper)
+  return render(wrapper, { global: { stubs: { GraphFigure: graphFigureStub } } })
 }
 
 describe('DashboardPreviewContent', () => {

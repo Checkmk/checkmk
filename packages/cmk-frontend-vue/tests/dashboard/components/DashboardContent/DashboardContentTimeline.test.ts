@@ -19,20 +19,20 @@ import type { TimelineContent } from '@/dashboard/types/widget'
 import { useRequestRecords } from '@tests/dashboard/apiHandlers'
 import { makeContentProps } from '@tests/dashboard/contentProps'
 
-vi.mock('@/graphing/components/TimeSeriesGraph', () => ({
-  default: {
-    inheritAttrs: false,
-    props: ['metrics', 'data_time_range', 'binUnit', 'minTimeRange'],
-    template: `<div data-testid="time-series-graph">
-      <span data-testid="data-step">{{ data_time_range.step }}</span>
-      <span data-testid="bin-unit">{{ binUnit }}</span>
-      <span data-testid="min-time-range">{{ minTimeRange }}</span>
-      <span data-testid="shape">{{ metrics[0]?.render.shape }}</span>
-      <span data-testid="title">{{ metrics[0]?.metadata.title }}</span>
-      <span data-testid="counts">{{ metrics[0]?.data_points.join(',') }}</span>
-    </div>`
-  }
-}))
+const timeSeriesGraphStub = {
+  inheritAttrs: false,
+  props: ['metrics', 'data_time_range', 'binUnit', 'minTimeRange'],
+  template: `<div data-testid="time-series-graph">
+    <span data-testid="data-step">{{ data_time_range.step }}</span>
+    <span data-testid="bin-unit">{{ binUnit }}</span>
+    <span data-testid="min-time-range">{{ minTimeRange }}</span>
+    <span data-testid="shape">{{ metrics[0]?.render.shape }}</span>
+    <span data-testid="title">{{ metrics[0]?.metadata.title }}</span>
+    <span data-testid="counts">{{ metrics[0]?.data_points.join(',') }}</span>
+  </div>`
+}
+
+const STUBS = { TimeSeriesGraph: timeSeriesGraphStub }
 
 vi.mock('@internationalized/date', async (importOriginal) => {
   const actual = await importOriginal<typeof intl>()
@@ -102,9 +102,16 @@ const server = useMswServer(
 
 useFakeResizeObserver(resizeObserverReporting(800, 200))
 
+function renderTimeline(content: TimelineContent) {
+  return render(DashboardContentTimeline, {
+    props: makeContentProps(content),
+    global: { stubs: STUBS }
+  })
+}
+
 describe('DashboardContentTimeline', () => {
   it('requests whole local hours on the hour grid', async () => {
-    render(DashboardContentTimeline, { props: makeContentProps(HOURLY) })
+    renderTimeline(HOURLY)
 
     await waitFor(() => expect(requests).toHaveLength(1))
     const [request] = requests
@@ -125,7 +132,7 @@ describe('DashboardContentTimeline', () => {
       })
     )
 
-    const view = render(DashboardContentTimeline, { props: makeContentProps(HOURLY) })
+    const view = renderTimeline(HOURLY)
     await waitFor(() => expect(signals).toHaveLength(1))
     view.unmount()
 
@@ -133,7 +140,7 @@ describe('DashboardContentTimeline', () => {
   })
 
   it('draws the counts as one bar series binned by the configured unit', async () => {
-    render(DashboardContentTimeline, { props: makeContentProps(HOURLY) })
+    renderTimeline(HOURLY)
 
     expect(await screen.findByTestId('shape')).toHaveTextContent('bar')
     expect(screen.getByTestId('bin-unit')).toHaveTextContent('hour')
@@ -150,13 +157,13 @@ describe('DashboardContentTimeline', () => {
       )
     )
 
-    render(DashboardContentTimeline, { props: makeContentProps(HOURLY) })
+    renderTimeline(HOURLY)
 
     expect(await screen.findByTestId('data-step')).toHaveTextContent(String(HOUR / 2))
   })
 
   it('zooms no deeper than one bin', async () => {
-    render(DashboardContentTimeline, { props: makeContentProps(HOURLY) })
+    renderTimeline(HOURLY)
 
     expect(await screen.findByTestId('min-time-range')).toHaveTextContent(String(HOUR))
   })
@@ -172,7 +179,7 @@ describe('DashboardContentTimeline', () => {
       )
     )
 
-    render(DashboardContentTimeline, { props: makeContentProps(HOURLY) })
+    renderTimeline(HOURLY)
 
     expect(await screen.findByText('No data available')).toBeInTheDocument()
   })
@@ -184,7 +191,7 @@ describe('DashboardContentTimeline', () => {
       )
     )
 
-    render(DashboardContentTimeline, { props: makeContentProps(HOURLY) })
+    renderTimeline(HOURLY)
 
     expect(await screen.findByText('Graph data could not be loaded.')).toBeInTheDocument()
   })
@@ -195,7 +202,7 @@ describe('DashboardContentTimeline', () => {
       render_mode: { type: 'bar_chart', time_range: 'dashboard', time_resolution: 'hour' }
     }
 
-    render(DashboardContentTimeline, { props: makeContentProps(followsDashboard) })
+    renderTimeline(followsDashboard)
 
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(requests[0]!.time_range).toEqual({

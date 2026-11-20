@@ -37,10 +37,6 @@ import {
   designerConfigHandler
 } from './customGraphHandlers'
 
-vi.mock('@/graphing/components/TimeSeriesGraph', () => ({
-  default: { inheritAttrs: false, template: '<div data-testid="time-series-graph" />' }
-}))
-
 const CONSTANTS = {
   responsive_grid_breakpoints: {},
   widgets: {
@@ -136,7 +132,7 @@ function renderWizard(editWidgetSpec: WidgetSpec | null = null, mayEditCustomGra
         )
     }
   })
-  render(provider)
+  render(provider, { global: { stubs: { TimeSeriesGraph: true } } })
   return { onAddWidget }
 }
 

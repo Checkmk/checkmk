@@ -5,6 +5,7 @@
  */
 import { fireEvent, render, screen } from '@testing-library/vue'
 import { describe, expect, test, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 
 import WizardSelector from '@/dashboard/components/WizardSelector/WizardSelector.vue'
 import { DashboardFeatures } from '@/dashboard/types/dashboard'
@@ -24,39 +25,26 @@ vi.mock('cmk-ui-library/components/CmkSlideIn', async () => {
   }
 })
 
-vi.mock('@/dashboard/components/Wizard/wizards/custom-graphs/CustomGraphsWizard.vue', async () => {
-  const { defineComponent, h } = await import('vue')
-  return {
-    default: defineComponent({
-      emits: ['cloneGraph'],
-      setup:
-        (_props, { emit }) =>
-        () =>
-          h('button', { onClick: () => emit('cloneGraph', 'my_graph') }, 'Clone & edit graph')
-    })
-  }
+const customGraphsWizardStub = defineComponent({
+  emits: ['cloneGraph'],
+  setup:
+    (_props, { emit }) =>
+    () =>
+      h('button', { onClick: () => emit('cloneGraph', 'my_graph') }, 'Clone & edit graph')
 })
 
-vi.mock(
-  '@/dashboard/components/Wizard/wizards/custom-graphs/CloneCustomGraphWizard.vue',
-  async () => {
-    const { defineComponent, h } = await import('vue')
-    return {
-      default: defineComponent({
-        props: { linkedGraph: { type: String, default: null } },
-        emits: ['addWidget'],
-        setup:
-          (props, { emit }) =>
-          () =>
-            h(
-              'button',
-              { onClick: () => emit('addWidget', { type: 'embedded_custom_graph' }, {}, {}) },
-              `Save copy of ${props.linkedGraph}`
-            )
-      })
-    }
-  }
-)
+const cloneCustomGraphWizardStub = defineComponent({
+  props: { linkedGraph: { type: String, default: null } },
+  emits: ['addWidget'],
+  setup:
+    (props, { emit }) =>
+    () =>
+      h(
+        'button',
+        { onClick: () => emit('addWidget', { type: 'embedded_custom_graph' }, {}, {}) },
+        `Save copy of ${props.linkedGraph}`
+      )
+})
 
 const LINKED_WIDGET = {
   content: { type: 'custom_graph', custom_graph: 'my_graph' }
@@ -76,6 +64,12 @@ function renderSelector() {
       editWidgetId: 'widget-1',
       dashboardFeatures: DashboardFeatures.UNRESTRICTED,
       'onEdit-widget': onEditWidget
+    },
+    global: {
+      stubs: {
+        CustomGraphsWizard: customGraphsWizardStub,
+        CloneCustomGraphWizard: cloneCustomGraphWizardStub
+      }
     }
   })
   return { onEditWidget }

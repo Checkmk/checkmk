@@ -4,35 +4,33 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { fireEvent, render, screen } from '@testing-library/vue'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { defineComponent } from 'vue'
 
 import DashboardScope from '@/dashboard/components/Wizard/components/DashboardSettings/DashboardScope.vue'
 
-vi.mock('@/dashboard/components/selectors/SelectorSingleInfo.vue', () => ({
-  default: defineComponent({
-    name: 'SelectorSingleInfo',
-    props: {
-      selectedIds: { type: Array as () => string[], default: () => [] },
-      hasErrors: { type: Boolean, default: false }
-    },
-    emits: ['update:selectedIds'],
-    template: `
-      <div data-testid="selector-single-info" :data-has-errors="hasErrors">
-        <button
-          data-testid="trigger-update"
-          @click="$emit('update:selectedIds', ['host1', 'host2'])"
-        >trigger</button>
-      </div>
-    `
-  })
-}))
+const selectorSingleInfoStub = defineComponent({
+  props: {
+    selectedIds: { type: Array as () => string[], default: () => [] },
+    hasErrors: { type: Boolean, default: false }
+  },
+  emits: ['update:selectedIds'],
+  template: `
+    <div data-testid="selector-single-info" :data-has-errors="hasErrors">
+      <button
+        data-testid="trigger-update"
+        @click="$emit('update:selectedIds', ['host1', 'host2'])"
+      >trigger</button>
+    </div>
+  `
+})
 
 const renderComponent = (
   props: { selectionErrors?: string[] } = {},
   selectedIds: string[] = []
 ) => {
   return render(DashboardScope, {
+    global: { stubs: { SelectorSingleInfo: selectorSingleInfoStub } },
     props: {
       ...props,
       selectedIds
@@ -101,9 +99,7 @@ describe('DashboardScope', () => {
 
   describe('v-model:selectedIds', () => {
     it('emits update:selectedIds when SelectorSingleInfo updates', async () => {
-      const { emitted } = render(DashboardScope, {
-        props: { selectedIds: [] }
-      })
+      const { emitted } = renderComponent()
 
       await fireEvent.click(screen.getByTestId('trigger-update'))
 

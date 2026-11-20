@@ -29,17 +29,7 @@ function serveDashboardsOfAdmin(...names: string[]): void {
   )
 }
 
-vi.mock('@/dashboard/components/Wizard/components/IconSelector/IconSelector.vue', () => ({
-  default: defineComponent({
-    name: 'IconSelector',
-    props: {
-      selectedIcon: { type: String as () => string | null, default: null },
-      selectEmblems: { type: Boolean, default: false }
-    },
-    emits: ['update:selectedIcon'],
-    template: '<div data-testid="icon-selector" />'
-  })
-}))
+const STUBS = { IconSelector: { template: '<div data-testid="icon-selector" />' } }
 
 const DEFAULT_PROPS = {
   nameValidationErrors: [] as string[],
@@ -72,7 +62,8 @@ const renderComponent = (
         : {}),
       dashboardIcon: modelValues.dashboardIcon ?? null,
       dashboardEmblem: modelValues.dashboardEmblem ?? null
-    }
+    },
+    global: { stubs: STUBS }
   })
 }
 
@@ -96,7 +87,8 @@ function renderWithModels(
           uniqueId: uniqueId.value,
           'onUpdate:uniqueId': (value: string) => (uniqueId.value = value)
         })
-    })
+    }),
+    { global: { stubs: STUBS } }
   )
 }
 

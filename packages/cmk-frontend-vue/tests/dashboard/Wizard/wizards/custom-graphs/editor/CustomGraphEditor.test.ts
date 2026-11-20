@@ -21,10 +21,6 @@ import { useAnsweredRequestsAfterEach, useRequestRecords } from '@tests/dashboar
 import { filterDefinitions } from '../../../../../graphing/designer/fixtures'
 import { customGraphDataHandler, designerConfigHandler } from '../customGraphHandlers'
 
-vi.mock('@/graphing/components/TimeSeriesGraph', () => ({
-  default: { inheritAttrs: false, template: '<div data-testid="time-series-graph" />' }
-}))
-
 const GRAPH_OPTIONS: CustomGraphOptions = {
   unit: { type: 'first_entry_with_unit' },
   explicit_vertical_range: { type: 'auto' },
@@ -79,7 +75,7 @@ function renderEditor(dataSources: ApiDataSourceInput[] = [RRD_SOURCE]) {
         )
     }
   })
-  render(harness)
+  render(harness, { global: { stubs: { TimeSeriesGraph: true } } })
   return { editor }
 }
 

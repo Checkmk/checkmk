@@ -4,83 +4,46 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
-// eslint-disable-next-line no-restricted-imports -- TODO: migrate to @testing-library/vue, see https://checkmk-int.atlassian.net/wiki/x/no9lD
-import { flushPromises } from '@vue/test-utils'
 import { restApiHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
 import { describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { type PropType, defineComponent, h } from 'vue'
 
+import type { PopupDialogProps } from '@/dashboard/components/PopupDialog.vue'
 import PublicAccess from '@/dashboard/components/Wizard/wizards/dashboard-sharing/PublicAccess.vue'
 import type { DashboardTokenModel } from '@/dashboard/components/Wizard/wizards/dashboard-sharing/api'
 import { DashboardFeatures } from '@/dashboard/types/dashboard'
 
+import { flushPromises } from '@tests/dashboard/utils'
+
 import { dashboardTokenHandlers, useDashboardTokenRequests } from './dashboardTokenHandlers'
 
-// PopupDialog uses Radix-Vue DialogPortal which does not work in jsdom.
-// Replace it with a simple inline version that exposes buttons to the DOM.
-vi.mock('@/dashboard/components/PopupDialog.vue', () => ({
-  default: defineComponent({
-    props: {
-      open: { type: Boolean, default: false },
-      title: String,
-      message: [String, Array],
-      buttons: Array,
-      variant: String,
-      dismissal_button: Object
+// The bare PopupDialog has no DialogTitle; reka-ui warns about that and the warning fails the test.
+const popupDialogStub = defineComponent({
+  props: {
+    open: { type: Boolean, required: true },
+    buttons: {
+      type: Array as PropType<NonNullable<PopupDialogProps['buttons']>>,
+      default: () => []
     },
-    emits: ['close'],
-    setup(props, { emit }) {
-      type Btn = { variant?: string; onclick?: () => void; title: string; testId?: string }
-      type DismissalBtn = { title: string }
-      return () => {
-        if (!props.open) {
-          return null
-        }
-        return h('div', { role: 'dialog', 'data-testid': 'popup-dialog' }, [
-          props.title ? h('p', { 'data-testid': 'dialog-title' }, props.title as string) : null,
-          ...((props.buttons as Btn[] | undefined) ?? []).map((btn: Btn) =>
-            h(
-              'button',
-              {
-                class: `cmk-button cmk-button--variant-${btn.variant ?? 'optional'}`,
-                'data-testid': btn.testId,
-                onClick: btn.onclick
-              },
-              btn.title
-            )
-          ),
-          props.dismissal_button
-            ? h(
-                'button',
-                { onClick: () => emit('close') },
-                (props.dismissal_button as DismissalBtn).title
-              )
-            : null
-        ])
-      }
-    }
-  })
-}))
+    dismissal_button: Object as PropType<PopupDialogProps['dismissal_button']>
+  },
+  emits: ['close'],
+  setup(props, { emit }) {
+    return () =>
+      props.open
+        ? h('div', { role: 'dialog' }, [
+            ...props.buttons.map((button) =>
+              h('button', { 'data-testid': button.testId, onClick: button.onclick }, button.title)
+            ),
+            props.dismissal_button
+              ? h('button', { onClick: () => emit('close') }, props.dismissal_button.title)
+              : null
+          ])
+        : null
+  }
+})
 
-// Stub sub-components that are not under test here.
-vi.mock('@/dashboard/components/Wizard/wizards/dashboard-sharing/PublicAccessSettings.vue', () => ({
-  default: defineComponent({
-    name: 'PublicAccessSettings',
-    template: '<div data-testid="public-access-settings" />'
-  })
-}))
-
-vi.mock(
-  '@/dashboard/components/Wizard/wizards/dashboard-sharing/RuntimeFiltersWarning.vue',
-  () => ({
-    default: defineComponent({
-      name: 'RuntimeFiltersWarning',
-      emits: ['reviewFilters'],
-      template:
-        '<div data-testid="runtime-filters-warning"><button @click="$emit(\'reviewFilters\')">Review filters</button></div>'
-    })
-  })
-)
+const publicAccessSettingsStub = { template: '<div data-testid="public-access-settings" />' }
 
 const tokens = useDashboardTokenRequests()
 const server = useMswServer(...dashboardTokenHandlers(tokens))
@@ -117,6 +80,12 @@ const renderPublicAccess = (
       dashboardFeatures: DashboardFeatures.UNRESTRICTED,
       hasRuntimeFilters: false,
       ...props
+    },
+    global: {
+      stubs: {
+        PopupDialog: popupDialogStub,
+        PublicAccessSettings: publicAccessSettingsStub
+      }
     }
   })
 
@@ -193,7 +162,7 @@ describe('PublicAccess', () => {
       await fireEvent.click(screen.getByRole('button', { name: 'Generate public link' }))
       await flushPromises()
 
-      expect(screen.getByTestId('runtime-filters-warning')).toBeInTheDocument()
+      expect(screen.getByText("Public link can't be generated")).toBeInTheDocument()
       expect(tokens.created).toEqual([])
     })
 
@@ -212,7 +181,7 @@ describe('PublicAccess', () => {
 
       await fireEvent.click(screen.getByRole('button', { name: 'Enable access' }))
 
-      expect(screen.getByTestId('runtime-filters-warning')).toBeInTheDocument()
+      expect(screen.getByText("Public link can't be generated")).toBeInTheDocument()
     })
   })
 
@@ -233,14 +202,13 @@ describe('PublicAccess', () => {
 
       await fireEvent.click(screen.getByRole('link', { name: 'Delete' }))
 
-      expect(screen.getByTestId('popup-dialog')).toBeInTheDocument()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
     })
 
     it('deletes the token and refreshes the dashboard settings after the confirmation', async () => {
       const { emitted } = renderPublicAccess({ publicToken: makeToken() })
 
       await fireEvent.click(screen.getByRole('link', { name: 'Delete' }))
-      // Click the confirm button inside the mocked dialog
       await fireEvent.click(screen.getByRole('button', { name: 'Delete public link?' }))
 
       await waitFor(() => expect(emitted()['refreshDashboardSettings']).toHaveLength(1))
@@ -264,7 +232,7 @@ describe('PublicAccess', () => {
 
       await fireEvent.click(screen.getByRole('button', { name: 'Disable access' }))
 
-      expect(screen.getByTestId('popup-dialog')).toBeInTheDocument()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
     })
 
     it('disables the token and refreshes the dashboard settings after the confirmation', async () => {
@@ -283,7 +251,7 @@ describe('PublicAccess', () => {
 
       await fireEvent.click(screen.getByRole('button', { name: 'Enable access' }))
 
-      expect(screen.getByTestId('popup-dialog')).toBeInTheDocument()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
     })
 
     it('enables the token and refreshes the dashboard settings after the confirmation', async () => {

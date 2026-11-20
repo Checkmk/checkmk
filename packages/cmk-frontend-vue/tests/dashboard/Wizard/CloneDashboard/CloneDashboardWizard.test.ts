@@ -13,16 +13,9 @@ import { DashboardLayout, DashboardOwnerType } from '@/dashboard/types/dashboard
 
 import { flushPromises, wrapInSuspense } from '../../utils.ts'
 
-vi.mock(
-  '@/dashboard/components/Wizard/components/DashboardSettings/VisibilityProperties.vue',
-  () => ({
-    default: { template: '<div data-testid="visibility-properties-stub" />' }
-  })
-)
+const visibilityPropertiesStub = { template: '<div data-testid="visibility-properties-stub" />' }
 
-vi.mock('@/dashboard/components/Wizard/components/DashboardSettings/GeneralProperties.vue', () => ({
-  default: { template: '<div data-testid="general-properties-stub" />' }
-}))
+const generalPropertiesStub = { template: '<div data-testid="general-properties-stub" />' }
 
 const mockValidateGeneralSettings = vi.hoisted(() => vi.fn().mockResolvedValue(true))
 const mockBuildSettings = vi.hoisted(() =>
@@ -90,7 +83,14 @@ async function renderWizard(
     ...props,
     ...callbacks
   }
-  render(wrapInSuspense(CloneDashboardWizard, { props: mergedProps }))
+  render(wrapInSuspense(CloneDashboardWizard, { props: mergedProps }), {
+    global: {
+      stubs: {
+        VisibilityProperties: visibilityPropertiesStub,
+        GeneralProperties: generalPropertiesStub
+      }
+    }
+  })
   await flushPromises()
 }
 

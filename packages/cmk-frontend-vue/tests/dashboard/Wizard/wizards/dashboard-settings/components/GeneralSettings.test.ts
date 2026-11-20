@@ -4,18 +4,11 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { render, screen } from '@testing-library/vue'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import GeneralSettings from '@/dashboard/components/Wizard/wizards/dashboard-settings/components/GeneralSettings.vue'
 
-// Stub GeneralProperties to avoid its async/complex internals
-// They have their own dedicated tests, so mocking should be okay.
-vi.mock('@/dashboard/components/Wizard/components/DashboardSettings/GeneralProperties.vue', () => ({
-  default: {
-    name: 'GeneralProperties',
-    template: '<div data-testid="general-properties-stub" />'
-  }
-}))
+const generalPropertiesStub = { template: '<div data-testid="general-properties-stub" />' }
 
 const defaultProps = {
   name: 'My Dashboard',
@@ -33,7 +26,10 @@ const defaultProps = {
 }
 
 function renderGeneralSettings(overrides: Record<string, unknown> = {}) {
-  return render(GeneralSettings, { props: { ...defaultProps, ...overrides } })
+  return render(GeneralSettings, {
+    props: { ...defaultProps, ...overrides },
+    global: { stubs: { GeneralProperties: generalPropertiesStub } }
+  })
 }
 
 describe('GeneralSettings', () => {

@@ -117,6 +117,10 @@ def build_package_artifacts(
             yield hash_file(package_name), internal_only
 
 
+# The BOM of the Windows agent's python-3.cab, the same for all editions.
+WINDOWS_AGENT_PYTHON_PSEUDO_EDITION = "windows-agent-python"
+
+
 def meta_file_name(edition: str, version: str, extension: MetaFileExtension) -> str:
     return f"check-mk-{edition}-{version}-bill-of-materials.{extension}"
 
@@ -139,6 +143,12 @@ def build_meta_artifacts(
         yield hash_file(bom_file_name), internal_only
         yield csv_file_name, internal_only
         yield hash_file(csv_file_name), internal_only
+
+    bom_file_name = meta_file_name(
+        WINDOWS_AGENT_PYTHON_PSEUDO_EDITION, version.version_without_rc, "json"
+    )
+    yield bom_file_name, False
+    yield hash_file(bom_file_name), False
 
 
 def build_meta_file_latest_mapping(
@@ -163,6 +173,17 @@ def build_docker_meta_file_latest_mapping(args: Args, loaded_yaml: dict) -> dict
         )
         for edition in loaded_yaml["editions"]
         if edition not in loaded_yaml.get("internal_editions", [])
+    }
+
+
+def build_windows_agent_python_latest_mapping(args: Args) -> dict[str, str]:
+    base_version = Version.from_str(args.version).base
+    return {
+        meta_file_name(
+            WINDOWS_AGENT_PYTHON_PSEUDO_EDITION,
+            f"{'' if args.version_agnostic else f'{base_version}-'}latest",
+            "json",
+        ): meta_file_name(WINDOWS_AGENT_PYTHON_PSEUDO_EDITION, args.version, "json")
     }
 
 
@@ -351,6 +372,7 @@ def dump_meta_artifacts_mapping(args: Args, loaded_yaml: dict) -> None:
                 **build_meta_file_latest_mapping(args, loaded_yaml, "json"),
                 **build_meta_file_latest_mapping(args, loaded_yaml, "csv"),
                 **build_docker_meta_file_latest_mapping(args, loaded_yaml),
+                **build_windows_agent_python_latest_mapping(args),
             }
         )
     )

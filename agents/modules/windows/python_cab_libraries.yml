@@ -1,0 +1,57 @@
+---
+# The native libraries CPython is built with, for the BOM of python-3.cab. The
+# agent BOM build (buildscripts/scripts/utils/) passes this file to the
+# dependencyscanner's windows_cab scan, which checks every entry against the
+# built CAB and fails for a DLL nothing declares.
+#
+# CPython is built from source on the Windows build node, the versions are those
+# of PCbuild/get_externals.bat (and Modules/ for the vendored ones) of its
+# release: update them when bumping the Python version.
+libraries:
+  bzip2:
+    cpe: cpe:2.3:a:bzip:bzip2:%s:*:*:*:*:*:*:*
+    evidence: [DLLs/_bz2.pyd]
+    license: bzip2-1.0.6
+    version: 1.0.8
+  expat:
+    cpe: cpe:2.3:a:libexpat_project:libexpat:%s:*:*:*:*:*:*:*
+    evidence: [DLLs/pyexpat.pyd]
+    license: MIT
+    version: 2.9.0
+  hacl-star:
+    cpe: cpe:2.3:a:hacl-star:hacl-star:%s:*:*:*:*:*:*:*
+    evidence: ["python3[0-9]*.dll"]
+    license: Apache-2.0 OR MIT
+    version: bb3d0dc8d9d15a5cd51094d5b69e70aa09005ff0
+  # BLAKE2, vendored in CPython's source tree up to 3.13
+  libb2:
+    cpe: cpe:2.3:a:blake2:libb2:%s:*:*:*:*:*:*:*
+    evidence: ["python3[0-9]*.dll"]
+    license: CC0-1.0
+    version: 0.98.1
+  libffi:
+    cpe: cpe:2.3:a:libffi_project:libffi:%s:*:*:*:*:*:*:*
+    evidence: [DLLs/libffi-*.dll]
+    license: MIT
+    version: 3.4.4
+  mpdecimal:
+    cpe: cpe:2.3:a:bytereef:mpdecimal:%s:*:*:*:*:*:*:*
+    evidence: [DLLs/_decimal.pyd]
+    license: BSD-2-Clause
+    version: 4.0.0
+  openssl:
+    cpe: cpe:2.3:a:openssl:openssl:%s:*:*:*:*:*:*:*
+    evidence: [DLLs/libcrypto-*.dll, DLLs/libssl-*.dll]
+    license: Apache-2.0
+    version: 3.5.10
+  # liblzma was public domain before 5.6.0
+  xz:
+    cpe: cpe:2.3:a:tukaani:xz:%s:*:*:*:*:*:*:*
+    evidence: [DLLs/_lzma.pyd]
+    license: LicenseRef-public-domain
+    version: 5.2.5
+  zlib:
+    cpe: cpe:2.3:a:zlib:zlib:%s:*:*:*:*:*:*:*
+    evidence: ["python3[0-9]*.dll"]
+    license: Zlib
+    version: 1.3.1

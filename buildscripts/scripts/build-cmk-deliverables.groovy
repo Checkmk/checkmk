@@ -233,6 +233,18 @@ def main() {
                 cp omd/bill-of-materials.json check-mk-${params.EDITION}-${cmk_version}-bill-of-materials.json
                 cp omd/bill-of-materials.csv check-mk-${params.EDITION}-${cmk_version}-bill-of-materials.csv
             """);
+            // The BOMs of what the agents bring to monitored hosts come from managed
+            // only, see build-cmk-source_tgz.groovy: all of them are published, so
+            // that only the agent BOM build lists them. Faked artifacts come without
+            // them.
+            if (params.EDITION == "managed" && !params.FAKE_ARTIFACTS) {
+                sh("""
+                    for bom in omd/*-bill-of-materials.json; do
+                        name="\${bom#omd/}"
+                        mv "\${bom}" "check-mk-\${name%-bill-of-materials.json}-${cmk_version}-bill-of-materials.json"
+                    done
+                """);
+            }
         }
 
         /// File.eachFileRecurse works on Jenkins master node only, so we have to build it

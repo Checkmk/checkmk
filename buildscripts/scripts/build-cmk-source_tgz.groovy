@@ -17,6 +17,7 @@ def main() {
 
     def versioning = load("${checkout_dir}/buildscripts/scripts/utils/versioning.groovy");
     def package_helper = load("${checkout_dir}/buildscripts/scripts/utils/package_helper.groovy");
+    def windows_agent_python_bom = load("${checkout_dir}/buildscripts/scripts/utils/windows_agent_python_bom.groovy");
 
     def edition = EDITION;
     def version = VERSION;
@@ -26,6 +27,15 @@ def main() {
     def branch_base_folder = package_helper.branch_base_folder(false);
     def cmk_version_rc_aware = versioning.get_cmk_version(safe_branch_name, branch_version, version);
     def cmk_version = versioning.strip_rc_number_from_version(cmk_version_rc_aware);
+    // What the agents bring to monitored hosts, and so its BOMs, is the same for all
+    // editions and distros: it is read here, once per deliverables run, from the agent
+    // binaries provided below. Only one edition publishes the BOMs: managed, the one
+    // the security team collects the site's BOMs from. Faked artifacts have none.
+    def create_agent_boms = !params.FAKE_ARTIFACTS && edition == "managed";
+    // All of them, named <pseudo edition>-bill-of-materials.json: build-cmk-deliverables
+    // publishes whatever BOM is archived here, assert_build_artifacts.py checks that
+    // the expected ones are published.
+    def agent_bom_paths = "omd/*-bill-of-materials.json";
 
     print(
         """
@@ -144,6 +154,21 @@ def main() {
                     );
                 }
             }
+        }
+    }
+
+    // Only after `make dist`, which packs the checkout and so would pack the BOMs.
+    smart_stage(
+        name: "Create agent BOMs",
+        condition: create_agent_boms,
+        raiseOnError: true,
+    ) {
+        windows_agent_python_bom.create(checkout_dir: checkout_dir, cmk_version: cmk_version);
+        dir("${checkout_dir}") {
+            archiveArtifacts(
+                artifacts: agent_bom_paths,
+                fingerprint: true,
+            );
         }
     }
 }

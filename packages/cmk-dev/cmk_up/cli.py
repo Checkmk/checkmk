@@ -12895,13 +12895,13 @@ class CmkUpCommands(Provider):
                 for site, window in app.site_windows().items()
                 for act, label in (
                     *SITE_ACTIONS,
-                    ("clear_log", "clear logs"),
+                    ("clear_log", "clear site log"),
                     ("export_log", "save logs to file"),
                     *(
                         (
                             ("deploy", "deploy / stop"),
                             ("redeploy", "redeploy everything changed"),
-                            ("clear_deploy", "clear deploy"),
+                            ("clear_deploy", "clear deploy log"),
                             ("export_deploy", "save deploy to file"),
                             ("rebase", "rebase checkout onto site"),
                         )
@@ -12954,6 +12954,8 @@ class CmkUpApp(App[None]):
     .site-buttons { height: 1; }
     .site-buttons Button { height: 1; border: none; margin: 0 1; min-width: 12; }
     .site-buttons Checkbox { height: 1; border: none; padding: 0; margin: 0 1; }
+    .site-buttons .pane-tool { background: $panel; color: $text-muted; text-style: none; }
+    .site-buttons .pane-tool:hover { background: $primary; color: $text; }
     .site-buttons .deploy { width: 15; }  /* a label change does not resize a button */
     .site-buttons .deploy-state { width: 1fr; height: 1; content-align: left middle; }
     .site-buttons .deploy-state.-flash { background: $success 60%; }
@@ -13833,8 +13835,18 @@ class CmkUpApp(App[None]):
                 )
                 if no_deploy
                 else Label("", classes="row-gap"),
-                Button("clear logs", id=f"btn-{site}-clear_log", tooltip=tip("clear_log")),
-                Button("save to file", id=f"btn-{site}-export_log", tooltip=tip("export_log")),
+                Button(
+                    "clear log",
+                    id=f"btn-{site}-clear_log",
+                    classes="pane-tool",
+                    tooltip=tip("clear_log"),
+                ),
+                Button(
+                    "save to file",
+                    id=f"btn-{site}-export_log",
+                    classes="pane-tool",
+                    tooltip=tip("export_log"),
+                ),
                 classes="site-buttons",
             ),
             site_log,
@@ -13875,11 +13887,15 @@ class CmkUpApp(App[None]):
                         classes="deploy-state",
                     ),
                     Button(
-                        "clear deploy", id=f"btn-{site}-clear_deploy", tooltip=tip("clear_deploy")
+                        "clear log",
+                        id=f"btn-{site}-clear_deploy",
+                        classes="pane-tool",
+                        tooltip=tip("clear_deploy"),
                     ),
                     Button(
                         "save to file",
                         id=f"btn-{site}-export_deploy",
+                        classes="pane-tool",
                         tooltip=tip("export_deploy"),
                     ),
                     classes="site-buttons",

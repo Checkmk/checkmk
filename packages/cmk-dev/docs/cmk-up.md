@@ -55,7 +55,7 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 - Full-screen UI: the log beside a checkbox tree of everything the run is about to do, ticked off as it happens and unticked as the revert unrolls, with what a clicked item did at its bottom; keys, a window per site; blue for what was already so.
 - Long steps say what they do: cmk-dev-install's steps appear as they start, with what they hide; every command is on record as a debug line.
 - Demo mode (`--demo`, or `demo:` in the playbook): every command and REST call typed out, the GUI clicked through in a browser with a visible pointer, a pause button; for presentations and recordings.
-- A window per site: web.log, apache access and error log and the core log tailed with the sidebar chatter dropped, under buttons and keys for omd restart, restart apache, cmk -R and omd stop (omd start while the site is down); their output lands in that window. **clear logs** and **save to file** per pane, a draggable split between site log and deploy log.
+- A window per site: web.log, apache access and error log and the core log tailed with the sidebar chatter dropped, under buttons and keys for omd restart, restart apache, cmk -R and omd stop (omd start while the site is down); their output lands in that window. **clear log** and **save to file** per pane (dimmed), a draggable split between site log and deploy log.
 - Deploy: in a checkout with the site's BRANCH_VERSION (the current directory, or the site's `checkout:`) a **deploy** button runs `scripts/cmk-dev-deploy.py` for the site: once first, then watching; **watch** and **full** are checkboxes, both ticked by default. **redeploy** drops cmk-dev-deploy's state and deploys everything changed since the site's build. It stops with the site or the app.
 - A **feedback** button in the header's right end: Slack #cmk-up, a Gerrit change, or @Frans directly.
 - One sudo password, asked once on cmk-up's own screen and kept alive; no child process ever prompts behind the UI.
@@ -1232,8 +1232,8 @@ between the deploy buttons and the deploy log and the one left of the right
 column can be dragged with the mouse to resize; a click on the Keys box's
 title folds it. **save to file** (in either row)
 dumps a pane's plain text to `cmk-up-<site>-<pane>-<timestamp>.log` in the
-current directory - a fixed name, for debugging. **clear logs** and **clear
-deploy** empty a pane. After
+current directory - a fixed name, for debugging. **clear log** (in either row)
+empties its pane. After
 `omd stop` the tab reads `<site> (down)` and keeps what it logged, the
 button reads **omd start**, and deploy refuses until the site runs again; a
 start or restart brings the tail back. A site that was stopped before cmk-up
@@ -1241,7 +1241,7 @@ came is shown down from the start. The tab also counts the warnings and errors i
 showed, in bold: `v300 (24w/3e)`. Each log by its own format: web.log's
 numeric levels, 5xx answers in access_log, apache's `[...:error]`/`[...:warn]`,
 cmc.log's syslog levels, nagios.log's `Error:`/`Warning:` (not its alerts).
-**clear logs** resets the count. The tail shares cmk-up's terminal session on
+The site log's **clear log** resets the count. The tail shares cmk-up's terminal session on
 purpose:
 sudo's ticket is per terminal, and in a session of its own `sudo -n` would only
 say that a password is required.

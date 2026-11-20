@@ -399,6 +399,7 @@ def test_dump_meta_artifacts_mapping_maps_branch_latest_names_to_version(
         "check-mk-pro-2.4.0-latest-bill-of-materials.csv": "check-mk-pro-2.4.0p1-bill-of-materials.csv",
         "check-mk-pro-docker-2.4.0-latest-bill-of-materials.json": "check-mk-pro-docker-2.4.0p1-bill-of-materials.json",
         "check-mk-relay-2.4.0-latest-bill-of-materials.json": "check-mk-relay-2.4.0p1-bill-of-materials.json",
+        "check-mk-windows-agent-python-2.4.0-latest-bill-of-materials.json": "check-mk-windows-agent-python-2.4.0p1-bill-of-materials.json",
     }
 
 
@@ -423,6 +424,7 @@ def test_dump_meta_artifacts_mapping_version_agnostic_uses_plain_latest(
         "check-mk-pro-latest-bill-of-materials.csv",
         "check-mk-pro-docker-latest-bill-of-materials.json",
         "check-mk-relay-latest-bill-of-materials.json",
+        "check-mk-windows-agent-python-latest-bill-of-materials.json",
     }
 
 

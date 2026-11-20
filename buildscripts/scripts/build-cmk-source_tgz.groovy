@@ -29,6 +29,14 @@ void main() {
     def fake_artifacts = params.FAKE_ARTIFACTS;
     def force_build = params.DISABLE_JENKINS_CACHE == true;
     def version = params.VERSION;
+    // The BOMs of what the agents bring to monitored hosts, published as pseudo
+    // editions: Bazel target -> name, see assert_build_artifacts.py. They are the
+    // same for all distros, so they are built here and not with each distro package.
+    def agent_boms = [
+        "//agents/modules/windows:python_cab_bill_of_materials": "windows-agent-python",
+    ];
+    // Kept out of the checkout, which `make dist` packs.
+    def agent_boms_dir = "${WORKSPACE}/agent_boms";
 
     def stages = [:];
 
@@ -104,7 +112,10 @@ void main() {
                 ]) {
                     withNexusCredentials {
                         withHarborCredentials {
-                            def agent_targets = "//agents:check-mk-agent-rpm_signed //agents:check-mk-agent-deb";
+                            def agent_targets = (
+                                "//agents:check-mk-agent-rpm_signed //agents:check-mk-agent-deb " +
+                                agent_boms.keySet().join(" ")
+                            );
                             def update_agent_docker_config_flag = "";
                             if (edition != "community") {
                                 agent_targets += " //non-free/packages/cmk-update-agent:cmk-update-agent_bin";
@@ -137,7 +148,14 @@ void main() {
                                     install -m 755 bazel-bin/non-free/packages/cmk-update-agent/cmk-update-agent-built \
                                         non-free/packages/cmk-update-agent/cmk-update-agent
                                 fi
+                                rm -rf "${agent_boms_dir}"
+                                mkdir -p "${agent_boms_dir}"
                             """);
+                            agent_boms.each { target, bom_name ->
+                                // //some/package:x -> bazel-bin/some/package/x.json
+                                def bom_path = target.replace("//", "bazel-bin/").replace(":", "/") + ".json";
+                                sh("cp ${bom_path} ${agent_boms_dir}/${bom_name}-bill-of-materials.json");
+                            }
                         }
                     }
                 }
@@ -176,6 +194,18 @@ void main() {
                         artifacts: source_package_name,
                         fingerprint: true,
                     );
+                }
+            }
+            if (!fake_artifacts) {
+                dir("${agent_boms_dir}") {
+                    show_duration("archiveArtifacts") {
+                        archiveArtifacts(
+                            artifacts: agent_boms.values().collect { bom_name ->
+                                "${bom_name}-bill-of-materials.json"
+                            }.join(", "),
+                            fingerprint: true,
+                        );
+                    }
                 }
             }
         }

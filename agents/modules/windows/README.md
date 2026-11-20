@@ -133,6 +133,10 @@ wheels' PEP 770 SBOMs, e.g. the Rust crates of cryptography and the OpenSSL it
 links into `_rust.pyd`. Both BOMs take the list over. `:cab_contents_test`
 fails when a wheel links an OpenSSL its SBOM does not name.
 
+`:python_cab_bill_of_materials` is published next to the site's BOM as
+`check-mk-windows-agent-python-<version>-bill-of-materials.json`, where the
+security team's collector picks it up for Dependency-Track.
+
 ## Bumping the Python version
 
 `PYTHON_VERSION_WINDOWS` tracks the CAB's Python independently of the site

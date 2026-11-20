@@ -6,7 +6,7 @@
 import userEvent from '@testing-library/user-event'
 import { render, screen, waitFor } from '@testing-library/vue'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
 import AddWidgetDialog from '@/dashboard/components/WidgetWorkflow/StarterDialog/AddWidgetDialog.vue'
@@ -16,23 +16,13 @@ import {
 } from '@/dashboard/components/WidgetWorkflow/WidgetWorkflowTypes'
 import { DashboardFeatures } from '@/dashboard/types/dashboard'
 
-function slideInWithoutRekaDialog() {
-  return defineComponent({
-    name: 'CmkSlideIn',
-    props: {
-      open: { type: Boolean, required: true },
-      ariaLabel: { type: String, default: undefined }
-    },
-    setup(props, { slots }) {
-      return () =>
-        props.open
-          ? h('div', { role: 'dialog', 'aria-label': props.ariaLabel }, slots.default?.())
-          : null
-    }
-  })
+// The bare CmkSlideIn has no DialogTitle; reka-ui warns about that and the warning fails the test.
+const STUBS = {
+  CmkSlideIn: {
+    props: { open: { type: Boolean, required: true }, ariaLabel: String },
+    template: '<div v-if="open" role="dialog" :aria-label="ariaLabel"><slot /></div>'
+  }
 }
-
-vi.mock('cmk-ui-library/components/CmkSlideIn', () => ({ default: slideInWithoutRekaDialog() }))
 
 const catalogWithOneGroup: WorkflowCatalog = {
   single_workflow: {
@@ -85,7 +75,7 @@ function renderAddWidgetDialog({
     }
   })
   const user = userEvent.setup()
-  render(wrapper)
+  render(wrapper, { global: { stubs: STUBS } })
   return { user }
 }
 

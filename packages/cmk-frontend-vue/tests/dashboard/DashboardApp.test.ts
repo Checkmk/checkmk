@@ -5,12 +5,20 @@
  */
 import { fromDate } from '@internationalized/date'
 import userEvent from '@testing-library/user-event'
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
+import {
+  configure,
+  fireEvent,
+  getConfig,
+  render,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/vue'
 import { restApiHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
 import { FakeResizeObserver, deliverSize } from 'cmk-ui-library/vitest.resize-observer'
 import { HttpResponse } from 'msw'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, toRaw } from 'vue'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toRaw } from 'vue'
 
 import DashboardApp from '@/dashboard/DashboardApp.vue'
 import {
@@ -39,27 +47,26 @@ import { durationSeconds, endsNow } from '@/graphing/GlobalTimePicker/private/ti
 
 import { dashboardMetadataHandlers, mainMenuTopicsHandler } from '@tests/dashboard/apiHandlers'
 
-// reka's dialog warns about the missing DialogTitle of the bare slide-in, which fails the test.
-vi.mock('cmk-ui-library/components/CmkSlideIn', () => ({
-  default: defineComponent({
-    name: 'CmkSlideIn',
-    props: {
-      open: { type: Boolean, required: true },
-      ariaLabel: { type: String, default: undefined }
-    },
-    setup(props, { slots }) {
-      return () =>
-        props.open
-          ? h('div', { role: 'dialog', 'aria-label': props.ariaLabel }, slots.default?.())
-          : null
-    }
-  })
-}))
+// The bare CmkSlideIn has no DialogTitle; reka-ui warns about that and the warning fails the test.
+const STUBS = {
+  CmkSlideIn: {
+    props: { open: { type: Boolean, required: true } },
+    template: '<div v-if="open"><slot /></div>'
+  }
+}
 
 // Each test renders the whole app: the first render alone takes half a second here, and CI can be
 // several times slower while other workers run alongside.
 vi.setConfig({ testTimeout: 20_000 })
-configure({ asyncUtilTimeout: 5_000 })
+beforeAll(() => {
+  const { asyncUtilTimeout } = getConfig()
+  configure({ asyncUtilTimeout: 5_000 })
+  return () => configure({ asyncUtilTimeout })
+})
+
+afterEach(() => {
+  resetGlobalTimeState()
+})
 
 const OWNER = 'harry'
 const SOURCE_ID = 'anchored_source'
@@ -324,6 +331,10 @@ const pageProperties: DashboardPageProperties = {
   drill_up: null
 }
 
+function renderDashboardApp(props: DashboardPageProperties = pageProperties) {
+  return render(DashboardApp, { props, global: { stubs: STUBS } })
+}
+
 const refusal = { title: 'Bad Request', status: 400, detail: REFUSAL }
 
 function emptyCollection<DomainType extends string>(domainType: DomainType) {
@@ -432,7 +443,7 @@ function endRowOf(placement: ResponsiveGridWidgetLayout): number {
 
 async function migrateTheDashboard(): Promise<void> {
   const user = userEvent.setup()
-  render(DashboardApp, { props: pageProperties })
+  renderDashboardApp()
   await screen.findByText(SOURCE_TEXT)
 
   await user.click(screen.getByRole('button', { name: 'Settings' }))
@@ -547,7 +558,7 @@ async function renderHostsTable(props: DashboardPageProperties): Promise<void> {
   FakeResizeObserver.instances = []
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
-  render(DashboardApp, { props })
+  renderDashboardApp(props)
   await waitFor(() => {
     deliverSize(800, 400)
     expect(screen.getByText('heute')).toBeInTheDocument()
@@ -603,7 +614,7 @@ describe('DashboardApp', () => {
   it('passes the dashboard filters to an embedded page that includes them', async () => {
     showEmbeddedPageWithDashboardFilters({ host: { host: 'heute' } })
 
-    render(DashboardApp, { props: pageProperties })
+    renderDashboardApp()
 
     const frame = await screen.findByTitle(EMBEDDED_PAGE_TITLE)
     const source = new URL(frame.getAttribute('src')!, location.href)
@@ -611,7 +622,7 @@ describe('DashboardApp', () => {
   })
 
   it('names each widget by its title', async () => {
-    render(DashboardApp, { props: pageProperties })
+    renderDashboardApp()
 
     const widget = await screen.findByRole('group', { name: 'Bottom' })
     expect(widget).toHaveTextContent(SOURCE_TEXT)
@@ -619,7 +630,6 @@ describe('DashboardApp', () => {
 })
 
 describe('DashboardApp on a switch to another dashboard', () => {
-  const pageUrl = window.location.href
   const OTHER_ID = 'other_dashboard'
   const OTHER_TITLE = 'Other dashboard'
   const otherMetadata: DashboardMetadata = {
@@ -627,11 +637,6 @@ describe('DashboardApp on a switch to another dashboard', () => {
     name: OTHER_ID,
     display: { ...metadata.display, title: OTHER_TITLE }
   }
-
-  afterEach(() => {
-    resetGlobalTimeState()
-    window.history.replaceState({}, '', pageUrl)
-  })
 
   function serveTheOtherDashboard(): void {
     server.use(...dashboardMetadataHandlers([metadata, otherMetadata]))
@@ -690,7 +695,7 @@ describe('DashboardApp on a switch to another dashboard', () => {
     const fetchedWindows = serveAlertOverviewsOnBoth()
     FakeResizeObserver.instances = []
     vi.stubGlobal('ResizeObserver', FakeResizeObserver)
-    render(DashboardApp, { props: pageProperties })
+    renderDashboardApp()
     await screen.findByPlaceholderText(SOURCE_TITLE)
     const [start, end] = [Date.parse('2026-01-01T00:00:00Z'), Date.parse('2026-01-01T01:00:00Z')]
     useGlobalTimeRange().setActiveTimeRange(
@@ -719,7 +724,7 @@ describe('DashboardApp on a switch to another dashboard', () => {
 
   it('starts the other dashboard the way a link to it starts', async () => {
     serveTheOtherDashboard()
-    render(DashboardApp, { props: pageProperties })
+    renderDashboardApp()
     await screen.findByText(SOURCE_TEXT)
     const { activeTimeRange, setActiveTimeRange } = useGlobalTimeRange()
     const { refreshIntervalSeconds, refreshPaused, pauseRefresh, setRefreshIntervalSeconds } =

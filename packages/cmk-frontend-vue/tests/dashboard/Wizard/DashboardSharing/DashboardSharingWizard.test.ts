@@ -4,8 +4,8 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { fireEvent, render, screen } from '@testing-library/vue'
-import { describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, markRaw } from 'vue'
+import { describe, expect, it } from 'vitest'
+import { defineComponent, markRaw } from 'vue'
 
 import DashboardSharingWizard from '@/dashboard/components/Wizard/wizards/dashboard-sharing/DashboardSharingWizard.vue'
 import type { DashboardTokenModel } from '@/dashboard/components/Wizard/wizards/dashboard-sharing/api'
@@ -20,16 +20,6 @@ const exampleToken: DashboardTokenModel = markRaw({
   comment: ''
 })
 
-// CmkSlideIn uses Radix-Vue DialogPortal which doesn't work in jsdom.
-vi.mock('cmk-ui-library/components/CmkSlideIn', () => ({
-  default: defineComponent({
-    name: 'CmkSlideIn',
-    setup(_, { slots }) {
-      return () => h('div', { 'data-testid': 'slide-in' }, slots.default?.())
-    }
-  })
-}))
-
 const internalAccessStub = defineComponent({
   props: { dashboardUrl: { type: String, required: true } },
   template: '<div data-testid="internal-access" :data-url="dashboardUrl" />'
@@ -38,6 +28,9 @@ const internalAccessStub = defineComponent({
 const publicAccessStub = { template: '<div data-testid="public-access" />' }
 
 const STUBS = {
+  // The bare CmkSlideIn has no DialogTitle; reka-ui warns about that
+  // and the warning fails the test.
+  CmkSlideIn: { template: '<div><slot /></div>' },
   InternalAccess: internalAccessStub,
   PublicAccess: publicAccessStub
 }

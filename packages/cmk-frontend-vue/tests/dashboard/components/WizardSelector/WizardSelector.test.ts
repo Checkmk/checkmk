@@ -13,18 +13,6 @@ import type { WidgetSpec } from '@/dashboard/types/widget'
 
 import { makeContentProps } from '@tests/dashboard/contentProps'
 
-vi.mock('cmk-ui-library/components/CmkSlideIn', async () => {
-  const { defineComponent, h } = await import('vue')
-  return {
-    default: defineComponent({
-      setup:
-        (_props, { slots }) =>
-        () =>
-          h('div', slots.default?.())
-    })
-  }
-})
-
 const customGraphsWizardStub = defineComponent({
   emits: ['cloneGraph'],
   setup:
@@ -67,6 +55,9 @@ function renderSelector() {
     },
     global: {
       stubs: {
+        // The bare CmkSlideIn has no DialogTitle; reka-ui warns about that
+        // and the warning fails the test.
+        CmkSlideIn: { template: '<div><slot /></div>' },
         CustomGraphsWizard: customGraphsWizardStub,
         CloneCustomGraphWizard: cloneCustomGraphWizardStub
       }

@@ -8,7 +8,8 @@
 
 import typing
 import urllib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from http import HTTPStatus
 from typing import Any
 
 import pytest
@@ -26,6 +27,7 @@ from tests.testlib.unit.rest_api_client import (
     ClientRegistry,
     Response,
     RestApiClient,
+    RuleClient,
     RuleConditions,
     RuleProperties,
 )
@@ -1031,3 +1033,146 @@ def test_move_rule_to_specific_rule_without_rule_id_is_rejected(
     resp = clients.Rule.move(rule_id, {"position": position}, expect_ok=False)
 
     assert resp.status_code == 400
+
+
+@pytest.fixture(name="folder_writable_by_user_role")
+def fixture_folder_writable_by_user_role(clients: ClientRegistry) -> str:
+    clients.ContactGroup.create(name="all", alias="all_alias")
+    folder_id: str = clients.Folder.create(
+        folder_name="writable_for_all",
+        title="Writable for all",
+        parent="/",
+        attributes={"contactgroups": {"groups": ["all"]}},
+    ).json["id"]
+    return folder_id
+
+
+def test_creating_executable_rule_is_forbidden_without_executables_permission(
+    clients: ClientRegistry,
+    folder_writable_by_user_role: str,
+    with_automation_user: tuple[str, str],
+    with_automation_user_not_admin: tuple[str, str],
+) -> None:
+    clients.Rule.set_credentials(*with_automation_user_not_admin)
+
+    resp = clients.Rule.create(
+        "datasource_programs",
+        folder=folder_writable_by_user_role,
+        value_raw="'echo executed'",
+        expect_ok=False,
+    )
+
+    resp.assert_status_code(HTTPStatus.FORBIDDEN)
+    clients.Rule.set_credentials(*with_automation_user)
+    assert clients.Rule.list("datasource_programs").json["value"] == []
+
+
+@pytest.fixture(name="admin_executable_rule_in_writable_folder")
+def fixture_admin_executable_rule_in_writable_folder(
+    clients: ClientRegistry, folder_writable_by_user_role: str
+) -> str:
+    rule_id: str = clients.Rule.create(
+        "datasource_programs", folder=folder_writable_by_user_role, value_raw="'echo executed'"
+    ).json["id"]
+    return rule_id
+
+
+def _delete_rule(rule_client: RuleClient, rule_id: str, _writable_folder: str) -> Response:
+    return rule_client.request(
+        "delete",
+        url=f"/objects/rule/{rule_id}",
+        headers={"Accept": "application/json"},
+        expect_ok=False,
+    )
+
+
+def _move_rule_to_writable_folder(
+    rule_client: RuleClient, rule_id: str, writable_folder: str
+) -> Response:
+    return rule_client.move(
+        rule_id, {"position": "top_of_folder", "folder": writable_folder}, expect_ok=False
+    )
+
+
+@pytest.mark.parametrize(
+    "access_rule",
+    [
+        pytest.param(
+            lambda rule_client, rule_id, _writable_folder: rule_client.edit(
+                rule_id, value_raw="'echo edited'", expect_ok=False
+            ),
+            id="edit",
+        ),
+        pytest.param(_delete_rule, id="delete"),
+        pytest.param(_move_rule_to_writable_folder, id="move"),
+        pytest.param(
+            lambda rule_client, rule_id, _writable_folder: rule_client.get(
+                rule_id, expect_ok=False
+            ),
+            id="show",
+        ),
+        pytest.param(
+            lambda rule_client, _rule_id, _writable_folder: rule_client.list(
+                "datasource_programs", expect_ok=False
+            ),
+            id="list",
+        ),
+    ],
+)
+def test_accessing_admin_executable_rule_is_forbidden_without_executables_permission(
+    clients: ClientRegistry,
+    folder_writable_by_user_role: str,
+    admin_executable_rule_in_writable_folder: str,
+    with_automation_user_not_admin: tuple[str, str],
+    access_rule: Callable[[RuleClient, str, str], Response],
+) -> None:
+    clients.Rule.set_credentials(*with_automation_user_not_admin)
+
+    resp = access_rule(
+        clients.Rule, admin_executable_rule_in_writable_folder, folder_writable_by_user_role
+    )
+
+    resp.assert_status_code(HTTPStatus.FORBIDDEN)
+
+
+@pytest.mark.parametrize(
+    "change_rule",
+    [
+        pytest.param(_delete_rule, id="delete"),
+        pytest.param(_move_rule_to_writable_folder, id="move"),
+    ],
+)
+def test_changing_rule_is_forbidden_without_write_permission_on_its_folder(
+    clients: ClientRegistry,
+    folder_writable_by_user_role: str,
+    with_automation_user_not_admin: tuple[str, str],
+    change_rule: Callable[[RuleClient, str, str], Response],
+) -> None:
+    rule_id = clients.Rule.create(DEFAULT_RULESET, folder="/", value_raw=DEFAULT_VALUE_RAW).json[
+        "id"
+    ]
+    clients.Rule.set_credentials(*with_automation_user_not_admin)
+
+    resp = change_rule(clients.Rule, rule_id, folder_writable_by_user_role)
+
+    resp.assert_status_code(HTTPStatus.FORBIDDEN)
+
+
+def test_user_role_lists_and_deletes_ordinary_rule_in_writable_folder(
+    clients: ClientRegistry,
+    folder_writable_by_user_role: str,
+    with_automation_user_not_admin: tuple[str, str],
+) -> None:
+    clients.Rule.set_credentials(*with_automation_user_not_admin)
+    rule_id = clients.Rule.create(
+        DEFAULT_RULESET, folder=folder_writable_by_user_role, value_raw=DEFAULT_VALUE_RAW
+    ).json["id"]
+
+    list_resp = clients.Rule.list(DEFAULT_RULESET, expect_ok=False)
+
+    list_resp.assert_status_code(HTTPStatus.OK)
+    assert rule_id in [entry["id"] for entry in list_resp.json["value"]]
+
+    delete_resp = clients.Rule.delete(rule_id, expect_ok=False)
+
+    delete_resp.assert_status_code(HTTPStatus.NO_CONTENT)

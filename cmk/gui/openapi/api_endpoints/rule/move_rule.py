@@ -30,6 +30,7 @@ from ._family import RULE_FAMILY
 from ._utils import (
     get_rule_by_id,
     make_pending_changes,
+    need_may_edit_ruleset,
     RW_PERMISSIONS,
     serialize_rule,
     validate_rule_move,
@@ -54,6 +55,8 @@ def move_rule_v1(
 
     tree = folder_tree_of_request(api_context)
     source_entry = get_rule_by_id(tree, rule_id)
+    need_may_edit_ruleset(source_entry.ruleset)
+    source_entry.folder.permissions.need_permission("write", user)
 
     if is_locked_by_config_bundle(source_entry.rule.locked_by):
         raise ProblemException(

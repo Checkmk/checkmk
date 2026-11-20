@@ -22,7 +22,13 @@ from cmk.gui.openapi.restful_objects.constructors import collection_href
 from cmk.gui.watolib.rulesets import AllRulesets
 
 from ._family import RULE_FAMILY
-from ._utils import PERMISSIONS, retrieve_from_rulesets, RuleEntry, serialize_rule
+from ._utils import (
+    need_may_edit_ruleset,
+    PERMISSIONS,
+    retrieve_from_rulesets,
+    RuleEntry,
+    serialize_rule,
+)
 from .models.response_models import RuleCollectionModel, RULESET_NAME_DESCRIPTION
 
 
@@ -37,6 +43,7 @@ def list_rules_v1(
     user.need_permission("wato.rulesets")
     all_rulesets = AllRulesets.load_all_rulesets(folder_tree_of_request(api_context))
     ruleset = retrieve_from_rulesets(all_rulesets, ruleset_name)
+    need_may_edit_ruleset(ruleset)
 
     rules = [
         serialize_rule(

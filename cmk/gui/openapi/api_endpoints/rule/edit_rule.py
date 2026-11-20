@@ -32,6 +32,7 @@ from ._utils import (
     create_rule_object,
     get_rule_by_id,
     make_pending_changes,
+    need_may_edit_ruleset,
     rule_etag,
     RW_PERMISSIONS,
     serialize_rule,
@@ -56,6 +57,7 @@ def edit_rule_v1(
     user.need_permission("wato.rulesets")
 
     rule_entry = get_rule_by_id(folder_tree_of_request(api_context), rule_id)
+    need_may_edit_ruleset(rule_entry.ruleset)
 
     folder = rule_entry.folder
     folder.permissions.need_permission("write", user)

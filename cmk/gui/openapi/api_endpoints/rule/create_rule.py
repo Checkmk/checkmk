@@ -28,6 +28,7 @@ from ._utils import (
     create_rule_object,
     get_rule_by_id,
     make_pending_changes,
+    need_may_edit_ruleset,
     retrieve_from_rulesets,
     rule_etag,
     RW_PERMISSIONS,
@@ -48,6 +49,7 @@ def create_rule_v1(api_context: ApiContext, body: CreateRuleModel) -> ApiRespons
 
     rulesets = FolderRulesets.load_folder_rulesets(folder)
     ruleset = retrieve_from_rulesets(rulesets, body.ruleset)
+    need_may_edit_ruleset(ruleset)
 
     validate_value(ruleset, body.value_raw)
     # The value is stored as sent, apart from the IDs of explicit passwords

@@ -25,7 +25,7 @@ from cmk.gui.watolib.configuration_bundle_store import is_locked_by_config_bundl
 from cmk.gui.watolib.rulesets import AllRulesets, visible_rulesets
 
 from ._family import RULE_FAMILY
-from ._utils import make_pending_changes, RW_PERMISSIONS
+from ._utils import make_pending_changes, need_may_edit_ruleset, RW_PERMISSIONS
 
 
 def delete_rule_v1(
@@ -43,8 +43,10 @@ def delete_rule_v1(
 
     all_rulesets = AllRulesets.load_all_rulesets(folder_tree_of_request(api_context))
     for ruleset in visible_rulesets(all_rulesets.get_rulesets()).values():
-        for _folder, _index, rule in ruleset.get_rules():
+        for folder, _index, rule in ruleset.get_rules():
             if rule.id == rule_id:
+                folder.permissions.need_permission("write", user)
+                need_may_edit_ruleset(ruleset)
                 if is_locked_by_config_bundle(rule.locked_by):
                     raise ProblemException(
                         status=HTTPStatus.BAD_REQUEST,

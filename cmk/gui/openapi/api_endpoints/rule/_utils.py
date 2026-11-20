@@ -32,6 +32,7 @@ from cmk.gui.watolib.pending_changes import (
 )
 from cmk.gui.watolib.rulesets import (
     AllRulesets,
+    may_edit_ruleset,
     Rule,
     RuleConditions,
     RuleOptions,
@@ -67,6 +68,8 @@ PERMISSIONS = permissions.AllPerm(
     [
         permissions.Perm("wato.rulesets"),
         permissions.Optional(permissions.Perm("wato.all_folders")),
+        permissions.Optional(permissions.Perm("wato.add_or_modify_executables")),
+        permissions.Optional(permissions.OkayToIgnorePerm("wato.agent_deploy_custom_files")),
     ]
 )
 
@@ -212,6 +215,13 @@ def retrieve_from_rulesets(rulesets: RulesetCollection, ruleset_name: str) -> Ru
         raise ruleset_exception
 
     return ruleset
+
+
+def need_may_edit_ruleset(ruleset: Ruleset) -> None:
+    if not may_edit_ruleset(ruleset.name):
+        raise exceptions.MKAuthException(
+            f"You are not permitted to access the rules of the ruleset {ruleset.name!r}."
+        )
 
 
 # .

@@ -23,7 +23,7 @@ from cmk.gui.openapi.framework.model.response import ApiResponse
 from cmk.gui.openapi.restful_objects.constructors import object_href
 
 from ._family import RULE_FAMILY
-from ._utils import get_rule_by_id, PERMISSIONS, rule_etag, serialize_rule
+from ._utils import get_rule_by_id, need_may_edit_ruleset, PERMISSIONS, rule_etag, serialize_rule
 from .models.response_models import RuleObjectModel
 
 
@@ -39,6 +39,7 @@ def show_rule_v1(
     """Show a rule"""
     user.need_permission("wato.rulesets")
     rule_entry = get_rule_by_id(folder_tree_of_request(api_context), rule_id)
+    need_may_edit_ruleset(rule_entry.ruleset)
     return ApiResponse(
         body=serialize_rule(rule_entry, api_context),
         status_code=HTTPStatus.OK,

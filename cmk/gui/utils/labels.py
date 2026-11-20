@@ -223,12 +223,8 @@ def _get_labels_from_livestatus(
     else:
         raise ValueError("Unsupported livestatus query")
 
-    try:
-        sites.live().set_auth_domain("labels")
-        with sites.only_sites(list(user.authorized_sites().keys())):
-            label_rows = sites.live().query(query)
-    finally:
-        sites.live().set_auth_domain("read")
+    with sites.only_sites(list(user.authorized_sites().keys())):
+        label_rows = sites.live().query(query)
 
     if label_type == LabelType.ALL:
         return {(str(label[0]), str(label[1])) for label in label_rows}

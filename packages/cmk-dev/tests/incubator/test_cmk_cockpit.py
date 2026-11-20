@@ -506,6 +506,32 @@ def test_a_change_is_green_only_with_its_parents_ready_too(
     assert styles["4"][1] == "red"
 
 
+def test_a_relation_chain_shares_one_colour(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The change numbers of a chain share a hue, a lone change stays blue"""
+
+    async def scenario() -> dict[str, str]:
+        app = _app(tmp_path, monkeypatch)
+        gerrit = FakeGerrit()
+        async with app.run_test(size=(200, 40)):
+            gerrit.changes = [
+                _change(number=1, revision="a1", parent="merged"),
+                _change(number=2, revision="a2", parent="a1"),
+                _change(number=3, revision="a3", parent="a1"),
+                _change(number=4, revision="b1", parent="merged"),
+            ]
+            await app.update_review_tree(gerrit)  # type: ignore[arg-type]
+            return {
+                key: str(cast("Text", row["change"][1]).style).split(" link")[0]
+                for key, row in app.review_rows.items()
+            }
+
+    styles = asyncio.run(scenario())
+    assert styles["1"] == styles["2"] == styles["3"] == f"bold {cockpit.hue('1')}"
+    assert styles["4"] == "bold deep_sky_blue3"
+
+
 def test_a_tint_covers_the_whole_row_and_keeps_the_zebra(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

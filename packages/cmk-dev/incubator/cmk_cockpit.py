@@ -34,6 +34,7 @@ import subprocess
 import sys
 import zlib
 from argparse import Namespace as Args
+from collections import Counter
 from collections.abc import (
     Iterable,
     Mapping,
@@ -1275,7 +1276,8 @@ GERRIT_COLUMNS = (
         tip="The row's background: yellow-ish, in bold yellow, when someone waits for you"
         " (whatever else is wrong with it); else red-ish when its CV failed, a vote is against"
         " it, it has a merge conflict or unresolved comments; green-ish when it is ok to submit"
-        " (its parents too)",
+        " (its parents too). The number shares a colour with the rest of its relation chain,"
+        " blue when it stands alone",
     ),
     Column(
         "commit",
@@ -1470,8 +1472,11 @@ def change_row(  # noqa: PLR0913 - one row needs them all
     names: tuple[str, str],
     url: str,
     now: datetime,
+    *,
+    colour: str = "",
 ) -> dict[str, Cell]:
-    """The cells of one Gerrit change: @names are its owner's and its reviewers'"""
+    """The cells of one Gerrit change: @names are its owner's and its reviewers', @colour
+    its relation chain's"""
     updated_days = (now - change.updated.astimezone(UTC)).total_seconds() / 86400
     status = "WIP" if state.wip and state.status == "NEW" else state.status.lower()
     owner, reviewers = names
@@ -1500,7 +1505,7 @@ def change_row(  # noqa: PLR0913 - one row needs them all
             change.number,
             Text(
                 str(change.number),
-                style=f"bold deep_sky_blue3 link {url}",
+                style=f"bold {colour or 'deep_sky_blue3'} link {url}",
             ),
         ),
         "commit": cell(
@@ -2566,6 +2571,8 @@ class Cockpit(TuiBaseApp):
         }
         # ok to submit only with every parent too: a submit takes them along
         ready = {key for key, chain in chains.items() if all(states[k].submittable for k in chain)}
+        bottoms = Counter(chain[-1] for chain in chains.values())
+        colours = {key: hue(chain[-1]) for key, chain in chains.items() if bottoms[chain[-1]] > 1}
         for change, owner_name, reviewer_names, _ in fetched:
             key = str(change.number)
             url = f"{gerrit_session.url}/c/{change.project}/+/{change.number}"
@@ -2586,6 +2593,7 @@ class Cockpit(TuiBaseApp):
                 (owner_name, reviewer_names),
                 url,
                 now,
+                colour=colours.get(key, ""),
             )
         self.reviews_seen = True  # only after a complete look: a failed one sets no baseline
 

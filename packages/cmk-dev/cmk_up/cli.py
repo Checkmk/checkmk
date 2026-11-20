@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import asyncio
 import builtins
 import codecs
 import difflib
@@ -2734,6 +2735,7 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
         else ""
     )
     as_root = "runs as root through the sudo cmk-up primed; its output lands in this window"
+    rebase = rebase_argvs("$BASE", "$(git merge-base HEAD @{upstream})")
     export = (
         f"into {tilde(Path.cwd())}/cmk-up-{site}-{{pane}}-<YYYYmmdd-HHMMSS>.log "
         f"(up to {LOG_LINES} lines)"
@@ -2772,6 +2774,12 @@ def site_action_help(site: str, action: str, prefix: list[str], checkout: Path |
         "its own record of what it deployed, never by mtime, so touching files does "
         "nothing - this drops the record (stops a running deploy first).\n"
         f"{redeploy}\n(the watcher as ticked).",
+        "rebase": f"Rebase this checkout onto the commit {site}'s build was made from, in a "
+        "dialog that shows git's output and asks before it changes anything:\n"
+        f"$ cd {tilde(checkout or '.')} && BASE=$(cat {OMD_VERSIONS}/<version>/{REBASE_COMMIT})\n"
+        + "\n".join(help_command(rebase[step]) for step in ("fetch", "show", "rebase"))
+        + "\nRefused while cmk-dev-deploy runs. Checked first: no rebase or merge going on, "
+        "not there already, a dry run for conflicts (git merge-tree). As you.",
     }[action]
 
 
@@ -2875,6 +2883,57 @@ _DEPLOY_FORGET_PROGRAM = (
 def forget_argv(checkout: Path, site: str) -> list[str]:
     """Drop cmk-dev-deploy's deploy state of `site`: its next deploy starts at the site build."""
     return [str(checkout / ".venv" / "bin" / "python3"), "-c", _DEPLOY_FORGET_PROGRAM, site]
+
+
+REBASE_COMMIT: Final = "share/doc/COMMIT"  # in a version's dir: the commit it was built from
+REBASE_SHOW: Final = (
+    "Rebasing onto: %C(yellow)%h%C(reset) %C(cyan)%cd%C(reset) %C(green)%an%C(reset) — %s"
+)
+# what git leaves while a rebase, merge or cherry-pick waits for someone
+REBASE_STOPPED: Final = ("rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD")
+
+
+def rebase_argvs(base: str, merge_base: str) -> dict[str, list[str]]:
+    """The git commands that rebase a checkout onto `base`, the commit a site was built from;
+    `merge_base` is where the checkout's own commits start.
+
+    >>> rebase_argvs("B", "M")["rebase"], rebase_argvs("B", "M")["stopped"][:4]
+    (['git', 'rebase', '--onto', 'B', 'M'], ['git', 'rev-parse', '--git-path', 'rebase-merge'])
+    """
+    return {
+        "fetch": ["git", "fetch", "origin", base],
+        "show": [
+            "git",
+            "show",
+            "-s",
+            "--color=always",
+            "--date=format:%Y-%m-%d %H:%M:%S",
+            base,
+            f"--format={REBASE_SHOW}",
+        ],
+        "stopped": [
+            "git",
+            "rev-parse",
+            *itertools.chain.from_iterable(("--git-path", name) for name in REBASE_STOPPED),
+        ],
+        "merge_base": ["git", "merge-base", "HEAD", "@{upstream}"],
+        # past `merge_base` after an earlier rebase: the build rebased onto then
+        "on_base": ["git", "merge-base", "HEAD", base],
+        # both true: the checkout's own commits sit on base already
+        "contains": ["git", "merge-base", "--is-ancestor", base, "HEAD"],
+        "behind": ["git", "merge-base", "--is-ancestor", merge_base, base],
+        "dry_run": [
+            "git",
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            f"--merge-base={merge_base}",
+            base,
+            "HEAD",
+        ],
+        "rebase": ["git", "rebase", "--onto", base, merge_base],
+        "abort": ["git", "rebase", "--abort"],
+    }
 
 
 def deploy_ready(site: str) -> bool:
@@ -11920,6 +11979,8 @@ HELP: Final = {
     "ask_yes": "Answer yes.",
     "ask_no": "Answer no.",
     "problem_ok": "Close this warning; the details stay in the log tab and the Status tree.",
+    "rebase_escape": "Abort before the rebase, keep a stopped one as it is, or close at the end;"
+    " nothing while git runs.",
 }
 
 
@@ -12448,6 +12509,189 @@ class ProblemScreen(ModalScreen[None]):
         self.dismiss(None)
 
 
+class RebaseScreen(ModalScreen[str]):
+    """The site window's rebase: git's output (stderr red) and the buttons each step asks
+    with; dismissed with what came of it."""
+
+    DEFAULT_CSS = """
+    RebaseScreen { align: center middle; }
+    #rebase-dialog { width: 110; max-width: 100%; height: auto; max-height: 90%;
+                     border: thick $warning; background: $surface; padding: 1 2; }
+    #rebase-title { text-style: bold; color: $warning; margin-bottom: 1; }
+    #rebase-log { height: 16; }
+    #rebase-busy { height: 1; margin-bottom: 1; color: $warning; }
+    #rebase-buttons { height: auto; align-horizontal: center; }
+    #rebase-buttons Button { margin: 0 1; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "escape", "Close", show=False, tooltip=HELP["rebase_escape"]),
+    ]
+
+    def __init__(self, site: str, checkout: Path, commit_file: Path) -> None:
+        """Rebase `checkout` onto the commit named in `commit_file`."""
+        super().__init__()
+        self.site, self.checkout, self.commit_file = site, checkout, commit_file
+        self._answer: asyncio.Future[str] | None = None
+        self._escape = ""
+        self._git_now = ""  # the git command that runs now, for the spinner
+        self._tick = 0
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="rebase-dialog"):
+            yield Label(
+                Text(f"rebase {tilde(self.checkout)} onto {self.site}'s build"), id="rebase-title"
+            )
+            yield RichLog(id="rebase-log", wrap=True, markup=False, highlight=False)
+            yield Label(id="rebase-busy")
+            yield Horizontal(id="rebase-buttons")
+
+    def on_mount(self) -> None:
+        self.set_interval(0.1, self._spin)
+        self.run_worker(self._run(), exclusive=True)
+
+    def _spin(self) -> None:
+        self._tick += 1
+        self.query_one("#rebase-busy", Label).update(
+            f"{SPINNER[self._tick % len(SPINNER)]} {self._git_now} …" if self._git_now else ""
+        )
+
+    async def _run(self) -> None:
+        self.dismiss(await self._steps())
+
+    def _say(self, text: str, style: str = "") -> None:
+        self.query_one("#rebase-log", RichLog).write(Text(text, style=style))
+
+    async def _git(self, argv: list[str], *, echo: bool = True) -> tuple[int, str]:
+        """Run `argv` in the checkout, its output into the log; its exit code and stdout."""
+        log = self.query_one("#rebase-log", RichLog)
+        if echo:
+            self._say(help_command(argv), "dim")
+        self._git_now = " ".join(argv[:2])
+        self._spin()
+        proc = await asyncio.create_subprocess_exec(
+            *argv,
+            cwd=self.checkout,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env={**os.environ, "GIT_EDITOR": "true", "GIT_TERMINAL_PROMPT": "0"},
+            start_new_session=True,  # nothing may prompt on the terminal Textual owns
+        )
+        out: list[str] = []
+
+        async def pump(stream: asyncio.StreamReader | None, *, err: bool) -> None:
+            while stream and (raw := await stream.readline()):
+                line = raw.decode(errors="replace").rstrip("\n")
+                if not err:
+                    out.append(line)
+                if echo:
+                    log.write(
+                        Text(clean_line(line).plain, style="red") if err else clean_line(line)
+                    )
+
+        await asyncio.gather(pump(proc.stdout, err=False), pump(proc.stderr, err=True))
+        rc = await proc.wait()
+        self._git_now = ""
+        self._spin()  # gone before the next buttons come
+        return rc, "\n".join(out)
+
+    async def _ask(self, *choices: tuple[str, str], escape: str) -> str:
+        """Buttons (key, label), the first focused; the key of the one pressed (Esc: `escape`)."""
+        row = self.query_one("#rebase-buttons", Horizontal)
+        await row.remove_children()
+        await row.mount_all(Button(label, id=f"rebase-{key}") for key, label in choices)
+        row.children[0].focus()
+        self._answer, self._escape = asyncio.get_running_loop().create_future(), escape
+        answer = await self._answer
+        self._answer = None
+        await row.remove_children()
+        return answer
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        if self._answer is not None and not self._answer.done():
+            self._answer.set_result((event.button.id or "").removeprefix("rebase-"))
+
+    def action_escape(self) -> None:  # nothing while git runs
+        if self._answer is not None and not self._answer.done():
+            self._answer.set_result(self._escape)
+
+    async def _end(self, said: str, *, ok: bool = False) -> str:
+        self._say(f"{'✓' if ok else '✗'} {said}", "green" if ok else "red")
+        await self._ask(("ok", "ok"), escape="ok")
+        return said
+
+    async def _stopped(self) -> list[str]:
+        """What a rebase, merge or cherry-pick that waits for someone left in the checkout."""
+        _, paths = await self._git(rebase_argvs("", "")["stopped"], echo=False)
+        return [p for p in paths.splitlines() if (self.checkout / p).exists()]
+
+    async def _steps(self) -> str:
+        """The rebase from reading the site's commit to the last button; what came of it."""
+        try:
+            return await self._rebase(*await self._ready())
+        except _RebaseEnd as ended:
+            return await self._end(ended.said, ok=ended.ok)
+
+    async def _ready(self) -> tuple[str, str, list[str]]:
+        """The site's commit, where the checkout's own commits start, the conflicts a rebase
+        would meet; `_RebaseEnd` when there is nothing to rebase or it cannot be done now."""
+        try:
+            base = self.commit_file.read_text().strip()
+        except OSError as exc:
+            raise _RebaseEnd(f"no commit for {self.site}'s build: {exc}") from exc
+        argv = rebase_argvs(base, "")
+        for step in ("fetch", "show"):
+            if (await self._git(argv[step]))[0]:
+                raise _RebaseEnd(f"git {step} failed")
+        if stopped := await self._stopped():
+            raise _RebaseEnd(f"something waits to be finished first: {', '.join(stopped)}")
+        rc, upstream = await self._git(argv["merge_base"], echo=False)
+        if rc:
+            raise _RebaseEnd("the checkout's branch has no upstream to start from")
+        rc, on_base = await self._git(argv["on_base"], echo=False)
+        later = not rc and not (await self._git(rebase_argvs(on_base, upstream)["behind"]))[0]
+        merge_base = (on_base if later else upstream).strip()
+        argv = rebase_argvs(base, merge_base)
+        if not any([(await self._git(argv[s], echo=False))[0] for s in ("contains", "behind")]):
+            raise _RebaseEnd(f"already there: the checkout starts at {base[:11]}", ok=True)
+        rc, tree = await self._git(argv["dry_run"], echo=False)
+        if rc > 1:
+            raise _RebaseEnd("the dry run (git merge-tree) failed")
+        return base, merge_base, list(itertools.takewhile(bool, tree.splitlines()[1:]))
+
+    async def _rebase(self, base: str, merge_base: str, conflicts: list[str]) -> str:
+        """Asks, rebases, and on a conflict asks again: abort it or leave it stopped."""
+        argv = rebase_argvs(base, merge_base)
+        self._say(
+            f"conflicts expected in: {', '.join(conflicts)}"
+            if conflicts
+            else "no conflict expected",
+            "yellow" if conflicts else "green",
+        )
+        choices = (("abort", "abort"), ("go", "go ahead"))  # the first one is focused
+        if await self._ask(*(choices if conflicts else choices[::-1]), escape="abort") != "go":
+            return "not rebased"
+        if not (await self._git(argv["rebase"]))[0]:
+            raise _RebaseEnd(f"rebased onto {base[:11]}", ok=True)
+        if not await self._stopped():
+            raise _RebaseEnd("git rebase failed, nothing changed")
+        kept = ("abort_rebase", "abort rebase"), ("keep", "keep it, I'll handle it")
+        if await self._ask(*kept, escape="keep") == "keep":
+            return f"stopped on a conflict, left for you in {tilde(self.checkout)}"
+        if (await self._git(argv["abort"]))[0]:
+            raise _RebaseEnd("git rebase --abort failed")
+        raise _RebaseEnd("rebase aborted, the checkout is as it was")
+
+
+class _RebaseEnd(Exception):  # noqa: N818 - an outcome, not an error
+    """Ends `RebaseScreen`'s steps: what to say, and whether that is a success."""
+
+    def __init__(self, said: str, *, ok: bool = False) -> None:
+        super().__init__(said)
+        self.said, self.ok = said, ok
+
+
 TERMINAL_EDITORS = frozenset(
     {"vi", "vim", "nvim", "nano", "micro", "hx", "helix", "emacs", "joe", "mcedit"}
 )
@@ -12659,6 +12903,7 @@ class CmkUpCommands(Provider):
                             ("redeploy", "redeploy everything changed"),
                             ("clear_deploy", "clear deploy"),
                             ("export_deploy", "save deploy to file"),
+                            ("rebase", "rebase checkout onto site"),
                         )
                         if window.checkout
                         else ()
@@ -13620,6 +13865,9 @@ class CmkUpApp(App[None]):
                     Checkbox("watch", value=True, id=f"chk-{site}-watch", tooltip=tip("watch")),
                     Checkbox("full", value=True, id=f"chk-{site}-full", tooltip=tip("full")),
                     Button("redeploy", id=f"btn-{site}-redeploy", tooltip=tip("redeploy")),
+                    Button(
+                        "rebase checkout onto site", id=f"btn-{site}-rebase", tooltip=tip("rebase")
+                    ),
                     # takes the room in between, its text right next to the deploy buttons
                     Label(
                         Text(NOT_DEPLOYING, style="grey50"),
@@ -13774,7 +14022,7 @@ class CmkUpApp(App[None]):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if (bid := event.button.id) and bid.startswith("btn-"):
             _, site, action = bid.split("-", 2)  # a site name has no dash in it
-            self._cu_site_action(site, action)
+            self.site_action(site, action)
 
     def site_windows(self) -> dict[str, _SiteWindow]:
         """The open site windows, for the command palette."""
@@ -13782,7 +14030,10 @@ class CmkUpApp(App[None]):
 
     def site_action(self, site: str, action: str) -> None:
         """One site window control, as its button would run it."""
-        self._cu_site_action(site, action)
+        if action == "rebase":
+            self._cu_rebase(site)
+        else:
+            self._cu_site_action(site, action)
 
     def _cu_site_action(self, site: str, action: str) -> None:
         if (window := self._cu_sites.get(site)) is None:
@@ -13839,6 +14090,21 @@ class CmkUpApp(App[None]):
 
         self.run_worker(work, thread=True, exit_on_error=False, name=f"{site} {action}")
 
+    def _cu_rebase(self, site: str) -> None:
+        """The rebase dialog, unless cmk-dev-deploy runs: it would deploy a half-rebased tree."""
+        if (window := self._cu_sites.get(site)) is None or window.checkout is None:
+            return
+        if window.watcher is not None and window.watcher.alive():
+            self.notify(f"{window.site}: stop deploy first", severity="warning")
+            return
+        sink = self._cu_sink(window.site)
+        self.push_screen(
+            RebaseScreen(
+                window.site, window.checkout, OMD_VERSIONS / window.version / REBASE_COMMIT
+            ),
+            lambda said: sink("cmd", f"rebase: {said}"),
+        )
+
     def _cu_site_done(self, site: str, action: str, *, ok: bool = True) -> None:
         if (window := self._cu_sites.get(site)) is None:
             return
@@ -13858,7 +14124,8 @@ class CmkUpApp(App[None]):
     def _cu_set_buttons(self, site: str, *, disabled: bool) -> None:
         for button in self.query(f"#site-{site} Button").results(Button):
             if not any(
-                part in (button.id or "") for part in ("-deploy", "-redeploy", "-export", "-clear")
+                part in (button.id or "")
+                for part in ("-deploy", "-redeploy", "-export", "-clear", "-rebase")
             ):
                 # the watcher toggles on its own; exports and clears never wait
                 button.disabled = disabled

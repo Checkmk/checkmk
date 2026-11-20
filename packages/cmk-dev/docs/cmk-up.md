@@ -1293,6 +1293,25 @@ cmk-dev-deploy, drops that record through the tool's own `delete_state()` (run w
 the checkout's venv), deploys once and starts the watcher again if **watch** is
 ticked.
 
+**rebase checkout onto site** (right of **redeploy**) rebases the
+checkout onto the commit the site's build was made from
+(`/omd/versions/<version>/share/doc/COMMIT`), in a dialog that shows git's output,
+stderr in red, and a spinner with the git command that runs:
+
+```
+git fetch origin "$BASE"
+git show -s --date=format:'%Y-%m-%d %H:%M:%S' "$BASE" --format="Rebasing onto: ..."
+git rebase --onto "$BASE" "$(git merge-base HEAD @{upstream})"
+```
+
+Before it asks (**abort** / **go ahead**) it checks that no rebase, merge or
+cherry-pick waits to be finished, says "already there" when the checkout's own
+commits sit on that commit, and predicts conflicts with `git merge-tree` (a
+prediction: go ahead stays possible). A rebase that stops on a conflict offers
+**abort rebase** or **keep it, I'll handle it**. No `-i`: a todo list needs an
+editor, and the TUI owns the terminal. Refused while cmk-dev-deploy runs, which
+would deploy a half-rebased tree. Uncommitted changes are git's to refuse.
+
 Whether a cycle put the Vue bundle into the site is a question for the site, not
 for the log: `find /omd/sites/<site>/share/check_mk/web/htdocs -newermt '<cycle
 time>'`. Nothing there means the bazel step installed nothing, whatever its

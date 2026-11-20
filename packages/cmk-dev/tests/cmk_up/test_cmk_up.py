@@ -3708,3 +3708,161 @@ def test_a_held_dpkg_lock_is_waited_for_and_retried(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(cmk_up, "dpkg_busy", lambda: ["5 (apt)"])
     with pytest.raises(cmk_up.SiteError, match=r"still busy after 0 minutes: 5 \(apt\)"):
         setup.dpkg_retried(broken)
+
+
+def _git(where: Path, *args: str) -> str:
+    return subprocess.run(  # noqa: S603
+        ["git", *args],  # noqa: S607
+        cwd=where,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _repos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, clash: bool) -> tuple[Path, str]:
+    """A checkout one commit of its own ahead of origin/master, origin one further (the
+    site's build, its commit in OMD_VERSIONS); `clash`: both change the same line."""
+    for var, value in (
+        ("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig")),
+        ("GIT_CONFIG_NOSYSTEM", "1"),
+        ("GIT_AUTHOR_NAME", "a"),
+        ("GIT_AUTHOR_EMAIL", "a@b"),
+        ("GIT_COMMITTER_NAME", "a"),
+        ("GIT_COMMITTER_EMAIL", "a@b"),
+    ):
+        monkeypatch.setenv(var, value)
+    origin, checkout = tmp_path / "origin", tmp_path / "checkout"
+
+    def commit(where: Path, name: str, text: str) -> None:
+        (where / name).write_text(text)
+        _git(where, "add", name)
+        _git(where, "commit", "-qm", f"{name}: {text}")
+
+    origin.mkdir()
+    _git(origin, "init", "-qb", "master")
+    commit(origin, "a", "1\n")
+    _git(tmp_path, "clone", "-q", str(origin), str(checkout))
+    commit(origin, "a" if clash else "b", "site\n")
+    commit(checkout, "a", "mine\n")
+    (tmp_path / "versions" / "3.0.0p1.pro" / "share" / "doc").mkdir(parents=True)
+    (tmp_path / "versions" / "3.0.0p1.pro" / cmk_up.REBASE_COMMIT).write_text(
+        _git(origin, "rev-parse", "HEAD") + "\n"
+    )
+    monkeypatch.setattr(cmk_up, "OMD_VERSIONS", tmp_path / "versions")
+    return checkout, _git(origin, "rev-parse", "HEAD")
+
+
+def _rebase(
+    monkeypatch: pytest.MonkeyPatch,
+    checkout: Path,
+    presses: list[str],
+    watcher: object = None,
+    busy: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Press rebase in v300's window, then `presses` as each button shows up; the site log's
+    lines and the notifications; `busy` gets what the spinner line said meanwhile."""
+    said: list[str] = []
+    notified: list[str] = []
+
+    async def scenario() -> None:
+        app = _app(monkeypatch)
+        monkeypatch.setattr(app, "_cu_sink", lambda _site: lambda _kind, line: said.append(line))
+        monkeypatch.setattr(app, "notify", lambda text, **_k: notified.append(text))
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            app._cu_sites["v300"] = cmk_up._SiteWindow(  # noqa: SLF001
+                "v300", "3.0.0p1.pro", [], checkout, watcher=cast("cmk_up.Watcher", watcher)
+            )
+            app.site_action("v300", "rebase")
+            for key in presses:
+                for _ in range(400):
+                    await pilot.pause(0.05)
+                    if busy is not None:
+                        busy.append(str(app.screen.query_one("#rebase-busy", Label).content))
+                    if found := app.screen.query(f"#rebase-{key}"):
+                        found.first(Button).press()  # a click looks the button up anew: racy
+                        break
+            await pilot.pause(0.2)
+
+    asyncio.run(scenario())
+    return said, notified
+
+
+def test_rebase_onto_the_sites_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """go ahead puts the checkout's own commit onto the site's; a second press is there."""
+    checkout, base = _repos(tmp_path, monkeypatch, clash=False)
+    assert _rebase(monkeypatch, checkout, ["go", "ok"]) == (
+        [f"rebase: rebased onto {base[:11]}"],
+        [],
+    )
+    parent = _git(checkout, "log", "-2", "--format=%H %s").splitlines()
+    assert parent == [parent[0], f"{base} b: site"]
+    assert parent[0].endswith("a: mine")
+    assert _rebase(monkeypatch, checkout, ["ok"])[0] == [
+        f"rebase: already there: the checkout starts at {base[:11]}"
+    ]
+
+
+def test_a_second_rebase_replays_only_the_checkouts_own_commits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The upstream fork point is stale after the first rebase (fetching a sha moves no
+    origin branch); starting there would replay the first build's commits onto the next."""
+    checkout, _ = _repos(tmp_path, monkeypatch, clash=False)
+    _rebase(monkeypatch, checkout, ["go", "ok"])
+    origin = tmp_path / "origin"
+    (origin / "b").write_text("later\n")
+    _git(origin, "commit", "-qam", "b: later")
+    later = _git(origin, "rev-parse", "HEAD")
+    (tmp_path / "versions" / "3.0.0p1.pro" / cmk_up.REBASE_COMMIT).write_text(later + "\n")
+    assert _rebase(monkeypatch, checkout, ["go", "ok"])[0] == [f"rebase: rebased onto {later[:11]}"]
+    assert _git(checkout, "log", "-3", "--format=%s").splitlines() == [
+        "a: mine",
+        "b: later",
+        "b: site",
+    ]
+
+
+def test_a_rebase_with_a_conflict_is_predicted_and_can_be_aborted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The dry run warns (abort focused), the rebase stops, abort rebase puts it back; keep
+    leaves it stopped, and then the next try refuses."""
+    checkout, _ = _repos(tmp_path, monkeypatch, clash=True)
+    head = (checkout / ".git" / "refs" / "heads" / "master").read_text()
+    said, _ = _rebase(monkeypatch, checkout, ["go", "abort_rebase", "ok"])
+    assert said == ["rebase: rebase aborted, the checkout is as it was"]
+    assert (checkout / ".git" / "refs" / "heads" / "master").read_text() == head
+    assert not (checkout / ".git" / "rebase-merge").exists()
+    said, _ = _rebase(monkeypatch, checkout, ["go", "keep"])
+    assert said == [f"rebase: stopped on a conflict, left for you in {cmk_up.tilde(checkout)}"]
+    said, _ = _rebase(monkeypatch, checkout, ["ok"])
+    assert said == ["rebase: something waits to be finished first: .git/rebase-merge"]
+
+
+def test_no_rebase_while_cmk_dev_deploy_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It would deploy a half-rebased tree."""
+    watcher = SimpleNamespace(alive=lambda: True, stop=lambda: None)
+    assert _rebase(monkeypatch, tmp_path, [], watcher) == ([], ["v300: stop deploy first"])
+
+
+def test_the_rebase_tooltip_shows_its_commands(tmp_path: Path) -> None:
+    """Built from rebase_argvs, like every other site window help."""
+    text = cmk_up.site_action_help("v300", "rebase", [], tmp_path)
+    assert "git fetch origin '$BASE'" in text
+    assert f"/{cmk_up.REBASE_COMMIT})" in text
+    assert "git rebase --onto '$BASE' '$(git merge-base HEAD @{upstream})'" in text
+
+
+def test_a_spinner_says_which_git_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A slow fetch: the spinner line names it while it runs, and is empty once it is through."""
+    checkout, _ = _repos(tmp_path, monkeypatch, clash=False)
+    argvs = cmk_up.rebase_argvs
+    monkeypatch.setattr(cmk_up, "rebase_argvs", lambda *a: {**argvs(*a), "fetch": ["sleep", "1"]})
+    busy: list[str] = []
+    _rebase(monkeypatch, checkout, ["ok"], busy=busy)  # git show finds nothing unfetched
+    assert any(line[:1] in cmk_up.SPINNER and line.endswith(" sleep 1 …") for line in busy)
+    assert busy[-1] == ""

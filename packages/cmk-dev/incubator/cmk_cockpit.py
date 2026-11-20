@@ -254,7 +254,7 @@ class ChangeState(NamedTuple):
     unresolved: int
     review: str  # Code-Review submit record status: OK, REJECT, NEED, ...
     ci: str  # Verified submit record status
-    attention: bool  # you are in its attention set
+    attention: bool  # you are in its attention set, and it is not private
     wip: bool
     mine: bool = True  # you own it
     submittable: bool = False  # Gerrit would submit it now, or only `SUBMIT_TRIGGERS` lack
@@ -262,6 +262,7 @@ class ChangeState(NamedTuple):
     requirements: tuple[tuple[str, str], ...] = ()  # (name, SATISFIED|UNSATISFIED|...)
     conflict: bool = False  # it does not merge into its branch
     others: int = 0  # someone else's messages with comments: comments are news only then
+    private: bool = False
 
 
 def change_state(change: GerritChange, me: int) -> ChangeState:
@@ -282,7 +283,7 @@ def change_state(change: GerritChange, me: int) -> ChangeState:
         change.unresolved_comment_count,
         labels.get("Code-Review", ""),
         labels.get("Verified", ""),
-        str(me) in (change.attention_set or {}),
+        str(me) in (change.attention_set or {}) and not change.is_private,
         bool(change.work_in_progress),
         change.owner.account_id == me,
         change.status == "NEW"
@@ -302,6 +303,7 @@ def change_state(change: GerritChange, me: int) -> ChangeState:
             for m in change.messages or ()
             if m.author and m.author.account_id != me and COMMENTED.search(m.message)
         ),
+        private=bool(change.is_private),
     )
 
 
@@ -351,7 +353,7 @@ def waits_for_me(state: ChangeState) -> bool:
 def change_urgency(state: ChangeState) -> tuple[int, str]:
     """How urgently @state wants you, 0..100 like a ticket's `urgency`, and why: someone
     waits for your review 90; yours: open 20, plus what you have to react on (a vote against
-    +30, CI failed +20, unresolved comments +20), at most 89; closed 0
+    +30, CI failed +20, unresolved comments +20), at most 89; private 5; closed 0
 
     >>> base = ChangeState("NEW", 1, 2, 0, "NEED", "NEED", False, False)
     >>> change_urgency(base._replace(mine=False, attention=True))
@@ -362,9 +364,13 @@ def change_urgency(state: ChangeState) -> tuple[int, str]:
     (89, 'Code-Review -2, CI failed, 1 unresolved comment')
     >>> change_urgency(base._replace(status="MERGED"))
     (0, 'merged')
+    >>> change_urgency(base._replace(private=True, mine=False, attention=True, ci="REJECT"))
+    (5, 'private')
     """
     if state.status != "NEW":
         return 0, state.status.lower()
+    if state.private:
+        return 5, "private"
     if waits_for_me(state):
         return 90, "waits for your review"
     reacts = [
@@ -425,15 +431,24 @@ def trouble(exc: BaseException) -> str:
 
 
 def failed(state: ChangeState) -> bool:
-    """@state is open and something of its own keeps it out: a failed CV, a vote against it,
-    a merge conflict, unresolved comments
+    """@state is open, not private, and something of its own keeps it out: a failed CV, a vote
+    against it, a merge conflict, unresolved comments
 
     >>> base = ChangeState("NEW", 1, 2, 0, "NEED", "NEED", False, False)
     >>> [failed(base._replace(**f)) for f in ({}, {"conflict": True}, {"unresolved": 1})]
     [False, True, True]
+    >>> failed(base._replace(conflict=True, private=True))
+    False
     """
-    return state.status == "NEW" and (
-        state.ci == "REJECT" or state.vote in {"-1", "-2"} or state.conflict or state.unresolved > 0
+    return (
+        state.status == "NEW"
+        and not state.private
+        and (
+            state.ci == "REJECT"
+            or state.vote in {"-1", "-2"}
+            or state.conflict
+            or state.unresolved > 0
+        )
     )
 
 
@@ -1249,8 +1264,9 @@ GERRIT_COLUMNS = (
         "urg",
         descending_first=True,
         width=URGENCY_WIDTH,
-        tip="Urgency: someone waits for your review 90, comments on yours 70, CI failed 50,"
-        " open 20, closed 0",
+        tip="Urgency: someone waits for your review 90; yours open 20, plus a vote against 30,"
+        " CI failed, unresolved comments or a merge conflict 20 each, at most 89; private 5,"
+        " closed 0",
     ),
     Column(
         "change",

@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from aiohttp import ClientConnectorError, ServerDisconnectedError
@@ -26,6 +26,9 @@ from textual.widgets.data_table import ColumnKey
 
 from cwz import cmk_cockpit as cockpit
 from cwz.tui_widgets import FEEDBACK_GERRIT, FeedbackScreen, Splitter, with_alerts
+
+if TYPE_CHECKING:
+    from cwz.gerrit_utils.client import GerritChange
 
 ME = 1000
 
@@ -59,6 +62,7 @@ def _change(**changes: object) -> SimpleNamespace:
             "unresolved_comment_count": 0,
             "attention_set": {},
             "work_in_progress": False,
+            "is_private": None,
             "submit_records": [record],
             "current_revision": (revision := changes.pop("revision", "abc")),
             "revisions": {
@@ -1415,3 +1419,19 @@ def test_no_connection_is_a_warning_line_and_another_try(
         ("Jira", False),
     ]
     assert all(r.getMessage().endswith("- trying again in 0 s") for r in records)
+
+
+def test_a_private_change_is_low_priority() -> None:
+    """Private beats even a review someone waits for, wants nothing from you, is never red"""
+    state = cockpit.change_state(
+        cast(
+            "GerritChange",
+            _change(is_private=True, attention_set={str(ME + 1): {}}, ci="REJECT"),
+        ),
+        ME + 1,
+    )
+    assert cockpit.change_urgency(state) == (5, "private")
+    assert not state.attention
+    assert not cockpit.waits_for_me(state)
+    assert cockpit.change_news(None, state) == []
+    assert not cockpit.failed(state)

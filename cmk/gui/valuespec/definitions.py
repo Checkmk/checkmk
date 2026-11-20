@@ -7908,18 +7908,14 @@ class Labels(ValueSpec[LabelsModel]):
         object_type: Literal["host", "service"] | None = None,
     ) -> Sequence[tuple[str, str]]:
         def _query_livestatus(query: str) -> LivestatusResponse:
-            try:
-                sites.live().set_auth_domain("labels")
-                with sites.only_sites(
-                    list(
-                        user.authorized_sites(
-                            unfiltered_sites=site_config.enabled_sites(active_config.sites)
-                        ).keys()
-                    )
-                ):
-                    return sites.live().query(query)
-            finally:
-                sites.live().set_auth_domain("read")
+            with sites.only_sites(
+                list(
+                    user.authorized_sites(
+                        unfiltered_sites=site_config.enabled_sites(active_config.sites)
+                    ).keys()
+                )
+            ):
+                return sites.live().query(query)
 
         label_type = LabelType(object_type) if object_type else LabelType.ALL
 

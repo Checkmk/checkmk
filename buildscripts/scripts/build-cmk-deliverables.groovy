@@ -205,6 +205,29 @@ void main() {
                     cp bill-of-materials.json check-mk-${params.EDITION}-${cmk_version}-bill-of-materials.json
                     cp bill-of-materials.csv check-mk-${params.EDITION}-${cmk_version}-bill-of-materials.csv
                 """);
+                // What the agents bring to monitored hosts is the same in all editions
+                // that have it, but each BOM gets its own serial and timestamp. Only
+                // one edition uploads them, so that a published file and its hash
+                // file always match. ultimatemt is the edition the security team
+                // collects the site's BOMs from. build-cmk-source_tgz builds them
+                // (its agent_boms are the only list of them) except for fake
+                // artifacts, and assert_build_artifacts.py checks that all of them
+                // are published.
+                if (params.EDITION == "ultimatemt" && !params.FAKE_ARTIFACTS) {
+                    sh("""
+                        for bom in *-bill-of-materials.json; do
+                            case "\${bom}" in check-mk-*) continue ;; esac
+                            mv "\${bom}" "check-mk-\${bom%-bill-of-materials.json}-${cmk_version}-bill-of-materials.json"
+                        done
+                    """);
+                } else {
+                    sh("""
+                        for bom in *-bill-of-materials.json; do
+                            case "\${bom}" in check-mk-*) continue ;; esac
+                            rm -f "\${bom}"
+                        done
+                    """);
+                }
             }
 
             /// File.eachFileRecurse works on Jenkins master node only, so we have to build it

@@ -111,8 +111,9 @@ class LicenseInfo:
         )
 
     def to_json(self) -> JSONDict:
-        # heuristic to determine between expression and id
-        if " " in str(self.id_):
+        # heuristic to determine between expression and id. A LicenseRef is no
+        # SPDX license id: CycloneDX only allows it in an expression.
+        if " " in str(self.id_) or str(self.id_).startswith("LicenseRef-"):
             return {"expression": self.id_}
 
         if self.text is None:

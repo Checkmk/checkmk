@@ -38,6 +38,10 @@ NEXUS_DOCKER_API = "https://artifacts.lan.tribe29.com:4000/v2"
 RELAY_IMAGE_NAME = "checkmk/check-mk-relay"
 EXIT_CODE_RELAY_MISSING = 2
 RELAY_PSEUDO_EDITION = "relay"
+# The BOM of the Windows agent's python-3.cab, the same for all editions.
+WINDOWS_AGENT_PYTHON_PSEUDO_EDITION = "windows-agent-python"
+# Pseudo editions that only come with a JSON BOM.
+BOM_ONLY_PSEUDO_EDITIONS = (RELAY_PSEUDO_EDITION, WINDOWS_AGENT_PYTHON_PSEUDO_EDITION)
 
 UseCase = Literal["release", "daily", "weekly"]
 MetaFileExtension = Literal["json", "csv"]
@@ -219,9 +223,10 @@ def build_meta_artifacts(
         yield csv_file_name, internal_only
         yield hash_file(csv_file_name), internal_only
 
-    relay_bom_file_name = meta_file_name(RELAY_PSEUDO_EDITION, version.version_without_rc, "json")
-    yield relay_bom_file_name, False
-    yield hash_file(relay_bom_file_name), False
+    for pseudo_edition in BOM_ONLY_PSEUDO_EDITIONS:
+        bom_file_name = meta_file_name(pseudo_edition, version.version_without_rc, "json")
+        yield bom_file_name, False
+        yield hash_file(bom_file_name), False
 
 
 def latest_version_alias(args: Args) -> str:
@@ -252,11 +257,12 @@ def build_docker_meta_file_latest_mapping(args: Args, loaded_yaml: dict) -> dict
     }
 
 
-def build_relay_meta_file_latest_mapping(args: Args) -> dict[str, str]:
+def build_bom_only_meta_file_latest_mapping(args: Args) -> dict[str, str]:
     return {
-        meta_file_name(RELAY_PSEUDO_EDITION, latest_version_alias(args), "json"): meta_file_name(
-            RELAY_PSEUDO_EDITION, args.version, "json"
+        meta_file_name(pseudo_edition, latest_version_alias(args), "json"): meta_file_name(
+            pseudo_edition, args.version, "json"
         )
+        for pseudo_edition in BOM_ONLY_PSEUDO_EDITIONS
     }
 
 
@@ -573,7 +579,7 @@ def dump_meta_artifacts_mapping(args: Args, loaded_yaml: dict) -> None:
                 **build_meta_file_latest_mapping(args, loaded_yaml, "json"),
                 **build_meta_file_latest_mapping(args, loaded_yaml, "csv"),
                 **build_docker_meta_file_latest_mapping(args, loaded_yaml),
-                **build_relay_meta_file_latest_mapping(args),
+                **build_bom_only_meta_file_latest_mapping(args),
             }
         )
     )

@@ -401,6 +401,9 @@ def test_dump_meta_artifacts_mapping_maps_branch_latest_names_to_version(
         "check-mk-relay-2.4.0-latest-bill-of-materials.json": "check-mk-relay-2.4.0p1-bill-of-materials.json",
         "check-mk-windows-agent-python-2.4.0-latest-bill-of-materials.json": "check-mk-windows-agent-python-2.4.0p1-bill-of-materials.json",
         "check-mk-agent-updater-2.4.0-latest-bill-of-materials.json": "check-mk-agent-updater-2.4.0p1-bill-of-materials.json",
+        "check-mk-agent-controller-2.4.0-latest-bill-of-materials.json": "check-mk-agent-controller-2.4.0p1-bill-of-materials.json",
+        "check-mk-mk-sql-2.4.0-latest-bill-of-materials.json": "check-mk-mk-sql-2.4.0p1-bill-of-materials.json",
+        "check-mk-mk-oracle-2.4.0-latest-bill-of-materials.json": "check-mk-mk-oracle-2.4.0p1-bill-of-materials.json",
     }
 
 
@@ -427,6 +430,9 @@ def test_dump_meta_artifacts_mapping_version_agnostic_uses_plain_latest(
         "check-mk-relay-latest-bill-of-materials.json",
         "check-mk-windows-agent-python-latest-bill-of-materials.json",
         "check-mk-agent-updater-latest-bill-of-materials.json",
+        "check-mk-agent-controller-latest-bill-of-materials.json",
+        "check-mk-mk-sql-latest-bill-of-materials.json",
+        "check-mk-mk-oracle-latest-bill-of-materials.json",
     }
 
 

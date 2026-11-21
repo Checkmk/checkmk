@@ -62,7 +62,7 @@ def test_consumer_behind_pass_through_rule_is_reported() -> None:
 def test_exempt_rule_reading_only_providers_is_not_reported() -> None:
     rules = [
         _rule("//a:stamped", stamp=1, tags=TAGGED),
-        _rule("//a:sbom", "sbom", inputs=frozenset({"//a:stamped"})),
+        _rule("//a:sbom_config", "_sbom_config", inputs=frozenset({"//a:stamped"})),
     ]
 
     assert not find_problems(rules)

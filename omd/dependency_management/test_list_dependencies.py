@@ -78,3 +78,24 @@ def test_components_embedded_in_the_python_cab_are_read(tmp_path: Path) -> None:
             files=frozenset({Path("pip/_vendor/vendor.txt")}),
         ),
     ]
+
+
+def test_crates_linked_into_rust_binaries_are_cargo_components(tmp_path: Path) -> None:
+    manifest = tmp_path / "agent_controller.rust_crates.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "binaries": ["//packages/cmk-agent-ctl:cmk-agent-ctl-musl"],
+                "crates": [{"name": "clap", "version": "4.5.45"}],
+            }
+        )
+    )
+
+    assert read_manifests([manifest]) == [
+        Component(
+            type_="library",
+            purl=PUrl(type_="cargo", name="clap", version="4.5.45"),
+            files=frozenset({manifest}),
+            labels=frozenset({"//packages/cmk-agent-ctl:cmk-agent-ctl-musl"}),
+        )
+    ]

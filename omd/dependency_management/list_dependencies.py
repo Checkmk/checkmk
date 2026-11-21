@@ -295,6 +295,20 @@ def read_cargo_lock(path: Path) -> list[Component]:
     ]
 
 
+def read_rust_crates(path: Path) -> list[Component]:
+    """Read the crates a rust_crate_list() found linked into its binaries"""
+    crate_list = json.loads(path.read_text())
+    return [
+        Component(
+            type_="library",
+            purl=PUrl(type_="cargo", name=crate["name"], version=crate["version"]),
+            files=frozenset({path}),
+            labels=frozenset(crate_list["binaries"]),
+        )
+        for crate in crate_list["crates"]
+    ]
+
+
 def read_manifests(paths: list[Path]) -> list[Component]:
     components = []
     for path in paths:
@@ -315,6 +329,8 @@ def read_manifests(paths: list[Path]) -> list[Component]:
                 components.extend(read_custom_manifest(path))
             case Path(name="python_cab_embedded.json"):
                 components.extend(read_python_cab_embedded(path))
+            case Path(name=name) if name.endswith(".rust_crates.json"):
+                components.extend(read_rust_crates(path))
             case _:
                 raise NotImplementedError(f"Cannot handle manifest {path}")
     return components

@@ -9,6 +9,7 @@ load("//bazel/rules:xcomp/rust.bzl", "rust_binary", "rust_test")
 load("//bazel/rules:xcomp/rust_wine_test.bzl", "rust_wine_test")
 load("//bazel/testing:static_crt.bzl", "static_crt_test")
 load("//doc/documentation:defs.bzl", "package_docs")
+load("//omd/dependency_management:dependency_management.bzl", "rust_binaries_bill_of_materials")
 
 package_docs(
     name = "docs",
@@ -369,4 +370,18 @@ filegroup(
     srcs = ["run.ps1"],
     tags = ["lint-with-psscriptanalyzer"],
     visibility = ["//visibility:public"],
+)
+
+# Published as check-mk-agent-controller-<version>-bill-of-materials.json, see
+# buildscripts/scripts/assert_build_artifacts.py. The Windows binary the MSI and
+# the bakery ship is built on a Windows node, from the same Cargo.lock: the
+# -windows target stands in for it.
+rust_binaries_bill_of_materials(
+    name = "agent_controller",
+    binaries = [
+        ":cmk-agent-ctl-musl",
+        ":cmk-agent-ctl-musl-aarch64",
+        ":cmk-agent-ctl-windows",
+    ],
+    root_name = "Checkmk agent controller",
 )

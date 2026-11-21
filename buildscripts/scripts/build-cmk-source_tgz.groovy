@@ -34,6 +34,9 @@ void main() {
     // same for all distros, so they are built here and not with each distro package.
     def agent_boms = [
         "//agents/modules/windows:python_cab_bill_of_materials": "windows-agent-python",
+        "//packages/cmk-agent-ctl:agent_controller_bill_of_materials": "agent-controller",
+        "//packages/mk-sql:mk_sql_bill_of_materials": "mk-sql",
+        "//packages/mk-oracle:mk_oracle_bill_of_materials": "mk-oracle",
     ] + (edition != "community" ? [
         // The agent updater is not part of the community edition.
         "//non-free/packages/cmk-update-agent:agent_updater_bill_of_materials": "agent-updater",

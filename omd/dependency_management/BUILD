@@ -15,10 +15,13 @@ py_binary(
     imports = ["."],
     main = "list_dependencies.py",
     visibility = [
-        # The Windows agent's python-3.cab and the agent updater build their own BOMs.
+        # The agents' binaries build their own BOMs next to them.
         "//agents/modules/windows:__pkg__",
         "//non-free/packages/cmk-update-agent:__pkg__",
         "//omd:__subpackages__",
+        "//packages/cmk-agent-ctl:__pkg__",
+        "//packages/mk-oracle:__pkg__",
+        "//packages/mk-sql:__pkg__",
     ],
     deps = [
         requirement("pydantic"),
@@ -40,10 +43,13 @@ py_binary(
     imports = ["."],
     main = "create_bom.py",
     visibility = [
-        # The Windows agent's python-3.cab and the agent updater build their own BOMs.
+        # The agents' binaries build their own BOMs next to them.
         "//agents/modules/windows:__pkg__",
         "//non-free/packages/cmk-update-agent:__pkg__",
         "//omd:__subpackages__",
+        "//packages/cmk-agent-ctl:__pkg__",
+        "//packages/mk-oracle:__pkg__",
+        "//packages/mk-sql:__pkg__",
     ],
     deps = [
         requirement("pydantic"),

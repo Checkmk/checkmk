@@ -42,7 +42,9 @@ PASS_THROUGH = frozenset(
 # Rules that only read providers of their inputs, never the output files.
 EXEMPT = frozenset(
     {
-        "sbom",  # walks the dependency graph with an aspect
+        # dependency_list() of omd/dependency_management/dependency_management.bzl:
+        # walks the dependency graph with an aspect
+        "_sbom_config",
     }
 )
 

@@ -9,6 +9,7 @@ load("//bazel/rules:xcomp/qemu_test.bzl", "qemu_test")
 load("//bazel/rules:xcomp/rust.bzl", "rust_binary", "rust_test")
 load("//bazel/rules:xcomp/rust_wine_test.bzl", "rust_wine_test")
 load("//bazel/testing:static_crt.bzl", "static_crt_test")
+load("//omd/dependency_management:dependency_management.bzl", "rust_binaries_bill_of_materials")
 
 file_from_flag(
     name = "version.rs",
@@ -409,4 +410,19 @@ qemu_test(
     ],
     external = True,
     stage = ":qemu_tests_stage",
+)
+
+# Published as check-mk-mk-oracle-<version>-bill-of-materials.json, see
+# buildscripts/scripts/assert_build_artifacts.py. The Windows binary the MSI and
+# the bakery ship is built on a Windows node, from the same Cargo.lock: the
+# -windows target stands in for it.
+# mk-oracle's prebuilt AIX and Solaris binaries have no build here, so the BOM
+# does not cover them.
+rust_binaries_bill_of_materials(
+    name = "mk_oracle",
+    binaries = [
+        ":mk-oracle",
+        ":mk-oracle-windows",
+    ],
+    root_name = "Checkmk mk-oracle",
 )

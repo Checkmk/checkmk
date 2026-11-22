@@ -24,12 +24,13 @@ from cmk.rulesets.v1.form_specs import (
     Dictionary,
     FieldSize,
     FixedValue,
-    Integer,
     List,
     MatchingScope,
     MultipleChoice,
     MultipleChoiceElement,
     Password,
+    Proxy,
+    ProxySchema,
     RegularExpression,
     SingleChoice,
     SingleChoiceElement,
@@ -658,43 +659,31 @@ def configuration_authentication() -> Mapping[str, DictElement]:
             parameter_form=Dictionary(
                 title=Title("Proxy server details"),
                 elements={
-                    "proxy_host": DictElement(
-                        parameter_form=String(
-                            title=Title("Proxy host"),
-                            custom_validate=(validators.LengthInRange(min_value=1),),
+                    "proxy": DictElement(
+                        parameter_form=Proxy(
+                            title=Title("Proxy"),
+                            allowed_schemas=frozenset({ProxySchema.HTTP, ProxySchema.HTTPS}),
                         ),
                         required=True,
                     ),
-                    "proxy_port": DictElement(
-                        parameter_form=Integer(
-                            title=Title("Port"),
-                            custom_validate=(validators.NetworkPort(),),
-                        ),
-                    ),
-                    "proxy_user": DictElement(
-                        parameter_form=String(
-                            title=Title("Username"),
-                            custom_validate=(validators.LengthInRange(min_value=1),),
-                        ),
-                    ),
-                    "proxy_password": DictElement(
-                        parameter_form=Password(title=Title("Password")),
-                    ),
                     "proxy_credential_process": DictElement(
                         parameter_form=BooleanChoice(
-                            title=Title("Proxy for credential_process"),
                             label=Label("Pass the proxy to the credential_process"),
                             help_text=Help(
-                                "Without this, only the calls of the agent itself go through "
-                                "the proxy. With this, the agent also sets "
-                                "<tt>HTTPS_PROXY</tt> for a <tt>credential_process</tt> of the "
-                                "AWS config profile. Whether the command uses it is up to the "
+                                "Without this, only the calls of the agent itself follow the "
+                                "proxy setting. With this, the agent also passes it to a "
+                                "<tt>credential_process</tt> of the AWS config profile: for an "
+                                "explicit proxy it sets <tt>HTTPS_PROXY</tt>, for no proxy it "
+                                "sets <tt>NO_PROXY</tt> to <tt>*</tt>, and with the proxy from "
+                                "the environment the command already gets that environment. "
+                                "Whether the command uses these variables is up to the "
                                 "command: <tt>aws_signing_helper</tt> of IAM Roles Anywhere "
-                                "needs <tt>--with-proxy</tt>. The variable contains the "
+                                "needs <tt>--with-proxy</tt>. <tt>HTTPS_PROXY</tt> contains the "
                                 "username and password of the proxy, so the command can read "
                                 "them."
                             ),
                         ),
+                        required=True,
                     ),
                 },
             ),

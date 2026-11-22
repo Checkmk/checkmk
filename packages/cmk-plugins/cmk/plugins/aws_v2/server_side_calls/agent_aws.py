@@ -8,7 +8,15 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from cmk.server_side_calls.v1 import HostConfig, Secret, SpecialAgentCommand, SpecialAgentConfig
+from cmk.server_side_calls.v1 import (
+    EnvProxy,
+    HostConfig,
+    NoProxy,
+    Secret,
+    SpecialAgentCommand,
+    SpecialAgentConfig,
+    URLProxy,
+)
 
 
 class AccessKey(BaseModel):
@@ -58,10 +66,7 @@ class NamedProfile(BaseModel):
 
 
 class ProxyDetails(BaseModel):
-    proxy_host: str
-    proxy_port: int | None = None
-    proxy_user: str | None = None
-    proxy_password: Secret | None = None
+    proxy: URLProxy | NoProxy | EnvProxy | None = None
     proxy_credential_process: bool = False
 
 
@@ -158,12 +163,17 @@ def _account_args(login: AccessKeyLogin | DefaultCredentials | NamedProfile | No
     return args
 
 
-def _proxy_args(details: ProxyDetails) -> list[str | Secret]:
-    args: list[str | Secret] = ["--proxy-host", details.proxy_host]
-    if details.proxy_port:
-        args += ["--proxy-port", str(details.proxy_port)]
-    if details.proxy_user and details.proxy_password:
-        args += ["--proxy-user", details.proxy_user, "--proxysecret-id", details.proxy_password]
+def _proxy_args(details: ProxyDetails) -> list[str]:
+    args = []
+    match details.proxy:
+        case URLProxy(url=url):
+            args += ["--proxy", url]
+        case EnvProxy():
+            args += ["--proxy", "FROM_ENVIRONMENT"]
+        case NoProxy():
+            args += ["--proxy", "NO_PROXY"]
+        case None:
+            pass
     if details.proxy_credential_process:
         args.append("--proxy-credential-process")
     return args

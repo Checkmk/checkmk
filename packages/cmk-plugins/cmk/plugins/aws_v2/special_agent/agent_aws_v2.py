@@ -65,8 +65,6 @@ PARALLEL_JOBS = 8
 
 ACCESS_KEY_SECRET_OPTION = "secret"
 
-PROXY_SECRET_OPTION = "proxysecret"
-
 
 #   ---result distributor---------------------------------------------------
 
@@ -286,14 +284,13 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         help="Log in with this profile of the AWS config files instead of the default"
         " credential chain.",
     )
-    parser.add_argument("--proxy-host", help="The address of the proxy server")
-    parser.add_argument("--proxy-port", help="The port of the proxy server")
-    parser.add_argument("--proxy-user", help="The username for authentication of the proxy server")
-    parser_add_secret_option(
-        parser,
-        long=f"--{PROXY_SECRET_OPTION}",
-        required=False,
-        help="The password for authentication of the proxy server.",
+    parser.add_argument(
+        "--proxy",
+        type=str,
+        default="FROM_ENVIRONMENT",
+        help="The proxy server to use to connect to the AWS API and, if "
+        "--proxy-credential-process is given, the configured credential_process in the AWS config "
+        "profile. If not set, the environment settings will be used.",
     )
     parser.add_argument(
         "--proxy-credential-process",
@@ -573,21 +570,6 @@ def _sanitize_aws_services_params(
     return global_services, regional_services
 
 
-def _proxy_address(
-    server_address: str,
-    port: str | None = None,
-    username: str | None = None,
-    password: str | None = None,
-) -> str:
-    address = server_address
-    authentication = ""
-    if port:
-        address += f":{port}"
-    if username and password:
-        authentication = f"{username}:{password}@"
-    return f"{authentication}{address}"
-
-
 def _client_config(args: argparse.Namespace) -> botocore.config.Config:
     # The parallel jobs can hit the API rate limits of an account. Unlike the default
     # "legacy" mode, "standard" retries every throttling error AWS knows, waits a random
@@ -596,27 +578,28 @@ def _client_config(args: argparse.Namespace) -> botocore.config.Config:
 
 
 def _proxies(args: argparse.Namespace) -> dict[str, str] | None:
-    if not args.proxy_host:
-        return None
-    return {
-        "https": _proxy_address(
-            args.proxy_host,
-            args.proxy_port,
-            args.proxy_user,
-            (
-                resolve_secret_option(args, PROXY_SECRET_OPTION).reveal()
-                if args.proxysecret is not None or args.proxysecret_id is not None
-                else None
-            ),
-        )
-    }
+    match args.proxy:
+        case "FROM_ENVIRONMENT":
+            return None
+        case "NO_PROXY":
+            return {}
+        case url:
+            return {"https": url}
 
 
 def _pass_proxy_to_credential_process(args: argparse.Namespace) -> None:
     # botocore starts the credential_process with the environment of the agent and offers
     # no other way to pass anything to it.
-    if args.proxy_credential_process and (proxies := _proxies(args)):
-        os.environ["HTTPS_PROXY"] = f"http://{proxies['https']}"
+    if args.proxy_credential_process:
+        match args.proxy:
+            case "FROM_ENVIRONMENT":
+                return
+            case "NO_PROXY":
+                # Best effort: Don't let the credential_process use the proxy from env
+                os.environ["NO_PROXY"] = "*"
+                os.environ["no_proxy"] = "*"
+            case url:
+                os.environ["HTTPS_PROXY"] = url
 
 
 def configure_aws(args: argparse.Namespace) -> AWSConfig:

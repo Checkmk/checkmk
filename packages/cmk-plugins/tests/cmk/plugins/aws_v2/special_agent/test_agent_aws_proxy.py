@@ -3,6 +3,8 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import pytest
+
 import cmk.plugins.aws_v2.special_agent.agent_aws_v2 as agent
 from cmk.plugins.aws_v2.special_agent.agent_aws_v2 import parse_arguments
 
@@ -13,35 +15,36 @@ BASE_ARGS = [
     "ip_region_instance",
 ]
 
-PROXY_ARGS = [
-    *BASE_ARGS,
-    "--proxy-host",
-    "proxy.example.com",
-    "--proxy-port",
-    "3128",
-    "--proxy-user",
-    "alice",
-]
 
-
-def test_proxy_without_secret_has_no_credentials() -> None:
-    config = agent._client_config(parse_arguments(PROXY_ARGS))  # noqa: SLF001
-
-    assert config.proxies == {"https": "proxy.example.com:3128"}
-
-
-def test_proxy_secret_becomes_part_of_the_address() -> None:
+def test_explicit_proxy_is_used() -> None:
     config = agent._client_config(  # noqa: SLF001
-        parse_arguments([*PROXY_ARGS, "--proxysecret", "s3cret"])
+        parse_arguments([*BASE_ARGS, "--proxy", "http://alice:s3cret@proxy.example.com:3128"])
     )
 
-    assert config.proxies == {"https": "alice:s3cret@proxy.example.com:3128"}
+    assert config.proxies == {"https": "http://alice:s3cret@proxy.example.com:3128"}
 
 
-def test_no_proxy_without_a_proxy_host() -> None:
-    config = agent._client_config(parse_arguments(BASE_ARGS))  # noqa: SLF001
+@pytest.mark.parametrize(
+    "proxy_args",
+    [
+        pytest.param([], id="not given"),
+        pytest.param(["--proxy", "FROM_ENVIRONMENT"], id="from environment"),
+    ],
+)
+def test_proxy_comes_from_the_environment(proxy_args: list[str]) -> None:
+    # botocore uses the proxy of the environment if it gets no proxies.
+    config = agent._client_config(parse_arguments([*BASE_ARGS, *proxy_args]))  # noqa: SLF001
 
     assert config.proxies is None
+
+
+def test_no_proxy_ignores_the_environment() -> None:
+    # Unlike None, an empty mapping makes botocore ignore the proxy of the environment.
+    config = agent._client_config(  # noqa: SLF001
+        parse_arguments([*BASE_ARGS, "--proxy", "NO_PROXY"])
+    )
+
+    assert config.proxies == {}
 
 
 def test_throttled_calls_are_retried_in_standard_mode() -> None:

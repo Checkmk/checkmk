@@ -9,7 +9,7 @@ import pytest
 
 from cmk.plugins.aws_v2.server_side_calls.agent_aws import special_agent_aws_v2
 from cmk.plugins.aws_v2.special_agent.agent_aws_v2 import parse_arguments
-from cmk.server_side_calls.v1 import HostConfig, Secret
+from cmk.server_side_calls.v1 import EnvProxy, HostConfig, NoProxy, Secret, URLProxy
 
 _MINIMAL_PARAMS: Mapping[str, object] = {
     "auth": ("none", None),
@@ -51,37 +51,35 @@ def test_named_profile_is_passed() -> None:
     assert arguments == ["--profile", "checkmk", *_HOST_ARGS]
 
 
-def test_proxy_password_is_passed_as_secret() -> None:
-    arguments = _arguments(
-        proxy_details={
-            "proxy_host": "proxy.example.com",
-            "proxy_port": 3128,
-            "proxy_user": "my_user",
-            "proxy_password": Secret(1),
-        }
-    )
+@pytest.mark.parametrize(
+    ("proxy", "expected"),
+    [
+        pytest.param(
+            URLProxy(url="http://proxy.example.com:3128"),
+            "http://proxy.example.com:3128",
+            id="url",
+        ),
+        pytest.param(EnvProxy(), "FROM_ENVIRONMENT", id="environment"),
+        pytest.param(NoProxy(), "NO_PROXY", id="no proxy"),
+    ],
+)
+def test_proxy_is_passed(proxy: URLProxy | EnvProxy | NoProxy, expected: str) -> None:
+    arguments = _arguments(proxy_details={"proxy": proxy})
 
-    assert arguments == [
-        "--proxy-host",
-        "proxy.example.com",
-        "--proxy-port",
-        "3128",
-        "--proxy-user",
-        "my_user",
-        "--proxysecret-id",
-        Secret(1),
-        *_HOST_ARGS,
-    ]
+    assert arguments == ["--proxy", expected, *_HOST_ARGS]
 
 
 def test_proxy_for_credential_process_is_requested() -> None:
     arguments = _arguments(
-        proxy_details={"proxy_host": "proxy.example.com", "proxy_credential_process": True}
+        proxy_details={
+            "proxy": URLProxy(url="http://proxy.example.com:3128"),
+            "proxy_credential_process": True,
+        }
     )
 
     assert arguments == [
-        "--proxy-host",
-        "proxy.example.com",
+        "--proxy",
+        "http://proxy.example.com:3128",
         "--proxy-credential-process",
         *_HOST_ARGS,
     ]

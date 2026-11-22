@@ -155,20 +155,21 @@ def test_connection_test_reports_a_missing_named_profile(
     assert "checkmk" in capsys.readouterr().err
 
 
-PROXY_ARGS = ["--proxy-host", "proxy.example.com", "--proxy-port", "3128"]
+PROXY_ARGS = ["--proxy", "http://proxy.example.com:3128"]
 
 
-def _proxy_seen_by_credential_process(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str]
+def _variable_seen_by_credential_process(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], variable: str
 ) -> str:
-    """Run the connection test with a credential_process that records its HTTPS_PROXY."""
-    seen = tmp_path / "https_proxy"
+    """Run the connection test with a credential_process that records an environment variable."""
+    seen = tmp_path / "seen"
     process = tmp_path / "credential_process.sh"
-    process.write_text(f'#!/bin/sh\nprintf %s "$HTTPS_PROXY" > {seen}\nexit 1\n')
+    process.write_text(f'#!/bin/sh\nprintf %s "${variable}" > {seen}\nexit 1\n')
     process.chmod(process.stat().st_mode | stat.S_IEXEC)
     _use_aws_config(tmp_path, monkeypatch, f"[default]\ncredential_process = {process}\n")
-    # The agent sets it in its own environment. This restores it after the test.
-    monkeypatch.setenv("HTTPS_PROXY", "")
+    # The agent sets these in its own environment. This restores them after the test.
+    for name in ("HTTPS_PROXY", "NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(name, "")
 
     agent_aws_main(parse_arguments([*KEYLESS_ARGS, *args, "--connection-test"]))
 
@@ -179,8 +180,11 @@ def test_credential_process_gets_the_proxy_if_asked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert (
-        _proxy_seen_by_credential_process(
-            tmp_path, monkeypatch, [*PROXY_ARGS, "--proxy-credential-process"]
+        _variable_seen_by_credential_process(
+            tmp_path,
+            monkeypatch,
+            [*PROXY_ARGS, "--proxy-credential-process"],
+            "HTTPS_PROXY",
         )
         == "http://proxy.example.com:3128"
     )
@@ -189,7 +193,17 @@ def test_credential_process_gets_the_proxy_if_asked(
 def test_credential_process_gets_no_proxy_by_default(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert _proxy_seen_by_credential_process(tmp_path, monkeypatch, PROXY_ARGS) == ""
+    assert (
+        _variable_seen_by_credential_process(tmp_path, monkeypatch, PROXY_ARGS, "HTTPS_PROXY") == ""
+    )
+
+
+def test_credential_process_bypasses_the_environment_proxy_without_a_proxy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    args = ["--proxy", "NO_PROXY", "--proxy-credential-process"]
+
+    assert _variable_seen_by_credential_process(tmp_path, monkeypatch, args, "NO_PROXY") == "*"
 
 
 def _agent_info_status(output: str) -> object:

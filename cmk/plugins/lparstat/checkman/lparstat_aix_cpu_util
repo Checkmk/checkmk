@@ -1,4 +1,4 @@
-title: AIX lparstat: CPU Utilization
+title: AIX: CPU Utilization
 agents: aix
 catalog: os/kernel
 license: GPLv2

@@ -1,4 +1,4 @@
-title: Blue Coat Packet Shaper: Fan Status
+title: Blue Coat PacketShaper: Fans
 agents: snmp
 catalog: hw/network/bluecoat
 license: GPLv2

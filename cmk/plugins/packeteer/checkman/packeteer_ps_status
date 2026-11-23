@@ -1,4 +1,4 @@
-title: Blue Coat Packet Shaper: Power Supply Status
+title: Blue Coat PacketShaper: Power Supplies
 agents: snmp
 catalog: hw/network/bluecoat
 license: GPLv2

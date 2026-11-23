@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import assert_never, Literal, override
 
+from cmk.ccc.site import SiteId
 from cmk.graphing_engine import TimeSeries
 from cmk.shared_typing import consolidation as wire
 
@@ -280,6 +281,9 @@ class QueryDataKey:
 class QueryDataTimeSeries:
     time_series: TimeSeries
     id: str
+    sites: frozenset[SiteId]
+    """The sites the series was read from: one for a read series, the sites of its members
+    for a group."""
     attributes: Mapping[AttributeGroup, Mapping[str, str]]
     unit: str
     """The unit the backend stores for the series, empty if it has none."""

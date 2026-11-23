@@ -43,8 +43,10 @@ PERMISSIONS = permissions.AllPerm(
     [
         permissions.Perm("background_jobs.manage_jobs"),
         permissions.Optional(permissions.Perm("background_jobs.delete_jobs")),
+        permissions.Optional(permissions.Perm("background_jobs.delete_foreign_jobs")),
         permissions.Optional(permissions.Perm("background_jobs.stop_jobs")),
         permissions.Optional(permissions.Perm("background_jobs.stop_foreign_jobs")),
+        permissions.Optional(permissions.Perm("background_jobs.see_foreign_jobs")),
     ]
 )
 
@@ -95,7 +97,7 @@ def show_background_job_v1(
         background_job = BackgroundJob(job_id)
         snapshot = background_job.get_status_snapshot()
 
-    if not snapshot.exists:
+    if not snapshot.exists or not _is_visible(snapshot):
         raise ProblemException(
             status=HTTPStatus.NOT_FOUND,
             title="The requested background job does not exist",
@@ -126,6 +128,12 @@ def show_background_job_v1(
             editable=False,
         ),
     )
+
+
+def _is_visible(snapshot: BackgroundStatusSnapshot) -> bool:
+    if user.may("background_jobs.see_foreign_jobs"):
+        return True
+    return user.id == snapshot.status.user
 
 
 ENDPOINT_SHOW_BACKGROUND_JOB = VersionedEndpoint(

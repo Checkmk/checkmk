@@ -1,4 +1,4 @@
-title: Age and Size of Files (mk_filestats)
+title: Files: Age and Size via mk_filestats
 agents: windows, linux, freebsd, macosx, solaris, aix
 catalog: os/files
 license: GPLv2

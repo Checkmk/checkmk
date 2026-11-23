@@ -10,14 +10,14 @@
 
 import copy
 import json
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from typing import Any, overload, override, TypedDict
 
 import cmk.ccc.version as cmk_version
 from cmk.bi.actions import BICallARuleAction
 from cmk.bi.aggregation import BIAggregation, BIAggregationSchema
 from cmk.bi.aggregation_functions import BIAggregationFunctionSchema
-from cmk.bi.compiler import BICompiler
+from cmk.bi.lib import SitesCallback
 from cmk.bi.packs import BIAggregationPack
 from cmk.bi.rule import BIRule, BIRuleSchema
 from cmk.bi.type_defs import AggrConfigDict, BIPackConfig
@@ -122,6 +122,7 @@ from cmk.web.utils.urls import (
 
 from ._cron import reset_compile_bi_aggregations_scheduling
 from ._packs import get_cached_bi_packs
+from ._preview import aggregation_preview, rule_preview
 from ._valuespecs import (
     bi_config_aggregation_function_registry,
     FolderChoices,
@@ -140,8 +141,14 @@ def register(
     main_module_registry: MainModuleRegistry,
     mode_registry: ModeRegistry,
 ) -> None:
-    page_registry.register(PageEndpoint("ajax_bi_rule_preview", AjaxBIRulePreview()))
-    page_registry.register(PageEndpoint("ajax_bi_aggregation_preview", AjaxBIAggregationPreview()))
+    page_registry.register(
+        PageEndpoint("ajax_bi_rule_preview", AjaxBIRulePreview(create_default_sites_callback))
+    )
+    page_registry.register(
+        PageEndpoint(
+            "ajax_bi_aggregation_preview", AjaxBIAggregationPreview(create_default_sites_callback)
+        )
+    )
 
     main_module_topic_registry.register(MainModuleTopicBI)
     main_module_registry.register(MainModuleBI)
@@ -1664,55 +1671,37 @@ class BIAggregationForm(Dictionary):
 
 
 class AjaxBIRulePreview(AjaxPage):
+    def __init__(self, sites_callback: Callable[[], SitesCallback]) -> None:
+        super().__init__()
+        self._sites_callback = sites_callback
+
     @override
     def page(self, ctx: PageContext) -> PageResult:
-        compiler = BICompiler(get_bi_config_path(), create_default_sites_callback())
-        compiler.prepare_for_compilation(compiler.compute_current_configstatus()["online_sites"])
-
-        # Create preview rule
         tree = make_folder_tree(ctx.config)
         vs = ModeBIEditRule.valuespec(lambda: tree.folder_choices(user), rule_id=None)
         varprefix = ctx.request.get_str_input_mandatory("varprefix")
-        preview_config = vs.from_html_vars(varprefix)
-        preview_bi_rule = BIRule(preview_config)
-
-        mapped_example_arguments = {}
+        preview_bi_rule = BIRule(vs.from_html_vars(varprefix))
         example_arguments = json.loads(ctx.request.get_str_input_mandatory("example_arguments"))
-        for idx, name in enumerate(preview_bi_rule.params.arguments):
-            if idx >= len(example_arguments):
-                break
-            mapped_example_arguments["$%s$" % name] = example_arguments[idx]
-
-        response = []
-        for node in preview_bi_rule.nodes:
-            try:
-                # TODO: start in thread, check timeout
-                # Provide performance statistics/advice for bad regex and setups
-                search_results = node.search.execute(mapped_example_arguments, compiler.bi_searcher)
-                modified_search_results = []
-                for search_result in search_results:
-                    entry = mapped_example_arguments.copy()
-                    entry.update(search_result)
-                    modified_search_results.append(entry)
-                response.append(_finalize_preview_response(modified_search_results))
-            except MKGeneralException as e:
-                response.append([{_("Error"): str(e)}])
 
         return {
             "title": _("Available macros and search result(s)"),
-            "data": response,
+            "data": rule_preview(
+                preview_bi_rule,
+                example_arguments,
+                self._sites_callback(),
+                get_bi_config_path(),
+            ),
             "params": preview_bi_rule.params.arguments,
         }
 
 
 class AjaxBIAggregationPreview(AjaxPage):
+    def __init__(self, sites_callback: Callable[[], SitesCallback]) -> None:
+        super().__init__()
+        self._sites_callback = sites_callback
+
     @override
     def page(self, ctx: PageContext) -> PageResult:
-        # Prepare compiler
-        compiler = BICompiler(get_bi_config_path(), create_default_sites_callback())
-        compiler.prepare_for_compilation(compiler.compute_current_configstatus()["online_sites"])
-
-        # Create preview aggr
         varprefix = ctx.request.get_str_input_mandatory("varprefix")
         tree = make_folder_tree(ctx.config)
         vs = BIModeEditAggregation.get_vs_aggregation(
@@ -1730,27 +1719,12 @@ class AjaxBIAggregationPreview(AjaxPage):
             )
         )
 
-        response = []
-        try:
-            # TODO: start in thread, check timeout
-            # Provide performance statistics/advice for bad regex and setups
-            search_results = preview_bi_aggr.node.search.execute({}, compiler.bi_searcher)
-            response.append(_finalize_preview_response(search_results))
-        except MKGeneralException as e:
-            response.append([{_("Error"): str(e)}])
-
         return {
             "title": _("Available macros and search result(s)"),
-            "data": response,
+            "data": aggregation_preview(
+                preview_bi_aggr, self._sites_callback(), get_bi_config_path()
+            ),
         }
-
-
-def _finalize_preview_response(response: list[dict]) -> list[dict]:
-    if len(response) == 0:
-        return [{_("No matches"): ""}]
-    if len(response) == 1 and response[0] == {}:
-        return [{_("One match without arguments"): ""}]
-    return response
 
 
 class NodeVisualizationLayoutStyle(ValueSpec[dict[str, Any]]):

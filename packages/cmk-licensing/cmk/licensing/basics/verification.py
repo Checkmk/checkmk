@@ -4,22 +4,21 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-import base64
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import auto, Enum
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import cast, Literal, TypedDict
 from uuid import UUID
+
+import pydantic
 
 from cmk.ccc import store
 from cmk.crypto import MKCryptoException
 from cmk.crypto.certificate import Certificate, CertificatePEM
+from cmk.licensing.basics import models
 from cmk.licensing.basics.paths import get_verification_response_file_path
-from cmk.licensing.basics.protocol_version import (
-    parse_verification_response_version,
-)
 
 
 class InvalidVerificationResponse(ValueError):
@@ -126,18 +125,32 @@ def load_plain_verification_response(omd_root: Path) -> PlainVerificationRespons
 
 def parse_plain_verification_response(raw: object) -> PlainVerificationResponse:
     try:
-        protocol_version = parse_verification_response_version(raw)
-    except TypeError as e:
-        raise ValueError("Failed to parse verification response version: %s" % e) from e
-    match protocol_version:
-        case "1.0" | "1.1" | "1.2" | "1.3" | "1.4" | "1.5":
-            raise ValueError(protocol_version)
-        case "2.0" | "2.1":
-            return parse_verification_response_v2_0(raw)
-        case "3.0" | "3.1":
-            return parse_verification_response_v3_0(raw)
-        case "3.2":
-            return parse_verification_response_v3_2(raw)
+        parsed = models.VerificationResponseMessageAdapter.validate_json(json.dumps(raw))
+    except pydantic.ValidationError as e:
+        raise ValueError(f"Failed to parse verification response: {e}") from e
+    return PlainVerificationResponse(
+        request_id=parsed.request_id,
+        response_id=parsed.response_id,
+        created_at=parsed.created_at,
+        signature=parsed.signature,
+        certificate=_load_certificate_pem(parsed.certificate),
+        status=VerificationStatus[parsed.payload.status],
+        message=parsed.payload.message,
+        group_and_managed_services_use=parsed.payload.group_and_managed_services_use,
+        reseller_name=parsed.payload.reseller_name,
+        checkmk_edition=CheckmkEdition[parsed.payload.checkmk_edition],
+        checkmk_max_version=parsed.payload.checkmk_max_version,
+        subscription_start_ts=parsed.payload.subscription_start_ts,
+        subscription_expiration_ts=parsed.payload.subscription_expiration_ts,
+        grace_period_after_expiration=parsed.payload.grace_period_after_expiration,
+        subscription_recurrence_unit=parsed.payload.subscription_recurrence_unit,
+        subscription_auto_renewal=parsed.payload.subscription_auto_renewal,
+        operational_state=OperationalState[parsed.payload.operational_state],
+        service_limit=parsed.payload.service_limit,
+        active_metric_series_limit=parsed.payload.active_metric_series_limit,
+        unbound_license=parsed.payload.unbound_license,
+        additional_features=parse_additional_features(parsed.payload.additional_features),
+    )
 
 
 def _load_certificate_pem(pem: str) -> Certificate:
@@ -147,152 +160,43 @@ def _load_certificate_pem(pem: str) -> Certificate:
         raise ValueError("Failed to load certificate: %s" % e) from e
 
 
-def parse_verification_response_v2_0(raw: object) -> PlainVerificationResponse:
-    if not isinstance(raw, dict):
-        raise ValueError(
-            "Parse verification response for protocol versions 2.0/2.1: Wrong report type: %r"
-            % type(raw)
-        )
-    if not isinstance(payload := raw.get("payload"), dict):
-        raise ValueError("wrong payload type: %r" % type(payload))
-    try:
-        return PlainVerificationResponse(
-            request_id=UUID(raw["request_id"]),
-            response_id=UUID(raw["response_id"]),
-            created_at=int(raw["created_at"]),
-            signature=base64.b64decode(str(raw["signature"]).encode("utf-8")),
-            certificate=_load_certificate_pem(raw["certificate"]),
-            status=VerificationStatus[payload["status"]],
-            message=str(payload["message"]),
-            group_and_managed_services_use=bool(payload["group_and_managed_services_use"]),
-            reseller_name=str(payload["reseller_name"]),
-            checkmk_edition=CheckmkEdition[payload["checkmk_edition"]],
-            checkmk_max_version=str(payload["checkmk_max_version"]),
-            subscription_start_ts=int(payload["subscription_start_ts"]),
-            subscription_expiration_ts=int(payload["subscription_expiration_ts"]),
-            grace_period_after_expiration=2592000,  # seconds in 30 days
-            subscription_recurrence_unit="yearly",
-            subscription_auto_renewal=bool(payload["subscription_auto_renewal"]),
-            operational_state=OperationalState[payload["operational_state"]],
-            service_limit=payload["limits"]["services"],
-            active_metric_series_limit=payload["limits"]["services"],
-            unbound_license=bool(payload["unbound_license"]),
-            additional_features=[
-                (
-                    AdditionalFeature(name="ntop", enabled=True)
-                    if "ntop" in payload["additional_features"]
-                    else AdditionalFeature(name="ntop", enabled=False)
-                ),
-                (
-                    AdditionalFeature(name="virt1_appliance", enabled=True)
-                    if "virt1_appliance" in payload["additional_features"]
-                    else AdditionalFeature(name="virt1_appliance", enabled=False)
-                ),
-            ],
-        )
-    except (TypeError, KeyError) as e:
-        raise ValueError("Failed to parse verification response: %s" % e) from e
-
-
-def parse_verification_response_v3_0(raw: object) -> PlainVerificationResponse:
-    if not isinstance(raw, dict):
-        raise ValueError(
-            "Parse verification response for protocol versions 3.0/3.1: Wrong report type: %r"
-            % type(raw)
-        )
-    if not isinstance(payload := raw.get("payload"), dict):
-        raise ValueError("wrong payload type: %r" % type(payload))
-    try:
-        return PlainVerificationResponse(
-            request_id=UUID(raw["request_id"]),
-            response_id=UUID(raw["response_id"]),
-            created_at=int(raw["created_at"]),
-            signature=base64.b64decode(str(raw["signature"]).encode("utf-8")),
-            certificate=_load_certificate_pem(raw["certificate"]),
-            status=VerificationStatus[payload["status"]],
-            message=str(payload["message"]),
-            group_and_managed_services_use=bool(payload["group_and_managed_services_use"]),
-            reseller_name=str(payload["reseller_name"]),
-            checkmk_edition=CheckmkEdition[payload["checkmk_edition"]],
-            checkmk_max_version=str(payload["checkmk_max_version"]),
-            subscription_start_ts=int(payload["subscription_start_ts"]),
-            subscription_expiration_ts=int(payload["subscription_expiration_ts"]),
-            grace_period_after_expiration=2592000,  # seconds in 30 days
-            subscription_recurrence_unit="yearly",
-            subscription_auto_renewal=bool(payload["subscription_auto_renewal"]),
-            operational_state=OperationalState[payload["operational_state"]],
-            service_limit=payload["service_limit"],
-            active_metric_series_limit=payload["service_limit"],
-            unbound_license=bool(payload["unbound_license"]),
-            additional_features=parse_additional_features(payload["additional_features"]),
-        )
-    except (TypeError, KeyError) as e:
-        raise ValueError("Failed to parse verification response: %s" % e) from e
-
-
-def parse_verification_response_v3_2(raw: object) -> PlainVerificationResponse:
-    if not isinstance(raw, dict):
-        raise ValueError(
-            "Parse verification response for protocol version 3.2: Wrong report type: %r"
-            % type(raw)
-        )
-    if not isinstance(payload := raw.get("payload"), dict):
-        raise ValueError("wrong payload type: %r" % type(payload))
-
-    try:
-        return PlainVerificationResponse(
-            request_id=UUID(raw["request_id"]),
-            response_id=UUID(raw["response_id"]),
-            created_at=int(raw["created_at"]),
-            signature=base64.b64decode(str(raw["signature"]).encode("utf-8")),
-            certificate=_load_certificate_pem(raw["certificate"]),
-            status=VerificationStatus[payload["status"]],
-            message=str(payload["message"]),
-            group_and_managed_services_use=bool(payload["group_and_managed_services_use"]),
-            reseller_name=str(payload["reseller_name"]),
-            checkmk_edition=CheckmkEdition[payload["checkmk_edition"]],
-            checkmk_max_version=str(payload["checkmk_max_version"]),
-            subscription_start_ts=int(payload["subscription_start_ts"]),
-            subscription_expiration_ts=int(payload["subscription_expiration_ts"]),
-            grace_period_after_expiration=int(payload["grace_period_after_expiration"]),
-            subscription_recurrence_unit=str(payload["subscription_recurrence_unit"]),
-            subscription_auto_renewal=bool(payload["subscription_auto_renewal"]),
-            operational_state=OperationalState[payload["operational_state"]],
-            service_limit=payload["service_limit"],
-            active_metric_series_limit=payload["active_metric_series_limit"],
-            unbound_license=bool(payload["unbound_license"]),
-            additional_features=parse_additional_features(payload["additional_features"]),
-        )
-    except (TypeError, KeyError) as e:
-        raise ValueError("Failed to parse verification response: %s" % e) from e
-
-
 def parse_additional_features(
-    raw_additional_features: object,
+    raw_additional_features: Sequence[models.LegacyAdditionalFeatureUnion]
+    | Sequence[models.LegacyAdditionalFeatureName20],
 ) -> Sequence[AdditionalFeature | AdditionalLimitFeature]:
     """
-    >>> parse_additional_features([{"name": "ntop", "enabled": True}, {"name": "virt1_appliance", "enabled": False}, {"name": "synthetic_monitoring", "enabled": True, "limit": 1000}])
+    >>> parse_additional_features([models.LegacyAdditionalFeature.model_validate({"name": "ntop", "enabled": True}), models.LegacyAdditionalFeature.model_validate({"name": "virt1_appliance", "enabled": False}), models.LegacyAdditionalFeature_SyntheticMonitoring.model_validate({"name": "synthetic_monitoring", "enabled": True, "limit": 1000})])
     [AdditionalFeature(name='ntop', enabled=True), AdditionalFeature(name='virt1_appliance', enabled=False), AdditionalLimitFeature(name='synthetic_monitoring', enabled=True, limit=1000)]
-    >>> parse_additional_features([{"name": "ntop", "enabled": False}, {"name": "virt1_appliance", "enabled": True}, {"name": "synthetic_monitoring", "enabled": False, "limit": 0}])
+    >>> parse_additional_features([models.LegacyAdditionalFeature.model_validate({"name": "ntop", "enabled": False}), models.LegacyAdditionalFeature.model_validate({"name": "virt1_appliance", "enabled": True}), models.LegacyAdditionalFeature_SyntheticMonitoring.model_validate({"name": "synthetic_monitoring", "enabled": False, "limit": 0})])
     [AdditionalFeature(name='ntop', enabled=False), AdditionalFeature(name='virt1_appliance', enabled=True), AdditionalLimitFeature(name='synthetic_monitoring', enabled=False, limit=0)]
+    >>> parse_additional_features([])
+    []
+    >>> parse_additional_features(["ntop"])
+    [AdditionalFeature(name='ntop', enabled=True)]
     """
-    if not isinstance(raw_additional_features, list):
-        raise TypeError("wrong additional features type: %r" % type(raw_additional_features))
+    if not raw_additional_features:
+        return []
+    if isinstance(raw_additional_features[0], str):
+        return [
+            AdditionalFeature(name=feature, enabled=True)
+            for feature in cast(
+                Sequence[models.LegacyAdditionalFeatureName20], raw_additional_features
+            )
+        ]
+    # Since lists are homogenous, we have at this point a list of LegacyAdditionalFeature models.
+    # However, mypy does not understand that, hence the cast is needed.
     features_by_name: dict[str, AdditionalFeature | AdditionalLimitFeature] = {}
-    for raw_feature in raw_additional_features:
-        if not isinstance(raw_feature, dict):
-            raise TypeError("wrong additional features content type: %r" % type(raw_feature))
-        if not isinstance(name := raw_feature.get("name"), str):
-            raise TypeError(name)
-        if not isinstance(enabled := raw_feature.get("enabled"), bool):
-            raise TypeError(enabled)
-        match name:
+    for raw_feature in cast(
+        Sequence[models.LegacyAdditionalFeatureUnion],
+        raw_additional_features,
+    ):
+        match raw_feature.name:
             case "ntop" | "virt1_appliance":
-                features_by_name[name] = AdditionalFeature(name, enabled)
+                features_by_name[raw_feature.name] = AdditionalFeature(
+                    raw_feature.name, raw_feature.enabled
+                )
             case "synthetic_monitoring":
-                if not isinstance(limit := raw_feature.get("limit"), int):
-                    raise TypeError(limit)
-                features_by_name[name] = AdditionalLimitFeature(name, enabled, limit)
-            case _:
-                raise TypeError("wrong additional feature: %r" % raw_feature)
+                features_by_name[raw_feature.name] = AdditionalLimitFeature(
+                    raw_feature.name, raw_feature.enabled, raw_feature.limit
+                )
     return list(features_by_name.values())

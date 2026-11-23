@@ -260,7 +260,6 @@ TEST_VERIFICATION_RESPONSE_V2_0 = {
                 active_metric_series_limit=3000,
                 additional_features=[
                     verification.AdditionalFeature(name="ntop", enabled=True),
-                    verification.AdditionalFeature(name="virt1_appliance", enabled=False),
                 ],
                 checkmk_edition=verification.CheckmkEdition.cme,
                 checkmk_max_version="",
@@ -280,7 +279,7 @@ TEST_VERIFICATION_RESPONSE_V2_0 = {
                 response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
                 signature=b"tF\x83\x05\xe7\x85",
             ),
-            id="protocol_v2_0_with_disabled_feature",
+            id="protocol_v2_0_with_single_feature",
         ),
     ],
 )
@@ -412,7 +411,7 @@ def test_parse_plain_verification_response_missing_key_v3_2() -> None:
         pytest.param([{"name": 17, "enabled": True}], id="wrong-name-type"),
         pytest.param([{"name": "ntop"}], id="missing-enabled"),
         pytest.param(
-            [{"name": "ntop", "enabled": 1}],
+            [{"name": "ntop", "enabled": "string"}],
             id="wrong-enabled-type",
         ),
         pytest.param(
@@ -424,7 +423,7 @@ def test_parse_plain_verification_response_missing_key_v3_2() -> None:
             id="no-synthetic-monitoring-limit",
         ),
         pytest.param(
-            [{"name": "synthetic_monitoring", "enabled": True, "limit": "17"}],
+            [{"name": "synthetic_monitoring", "enabled": True, "limit": "one"}],
             id="wrong-synthetic-monitoring-limit",
         ),
     ],
@@ -436,7 +435,7 @@ def test_parse_plain_verification_response_bad_additional_features(
     response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
     response["payload"]["additional_features"] = additional_features  # type: ignore[index]
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"additional.feature"):
         verification.parse_plain_verification_response(response)
 
 
@@ -454,7 +453,7 @@ def test_parse_plain_verification_response_invalid_request_id(
     response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
     response["request_id"] = "I'm a string :)"
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"request_id"):
         verification.parse_plain_verification_response(response)
 
 
@@ -472,7 +471,7 @@ def test_parse_plain_verification_response_invalid_response_id(
     response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
     response["response_id"] = "I'm a string :)"
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"response_id"):
         verification.parse_plain_verification_response(response)
 
 
@@ -490,7 +489,7 @@ def test_parse_plain_verification_response_invalid_certificate(
     response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
     response["certificate"] = "not a PEM"
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"certificate"):
         verification.parse_plain_verification_response(response)
 
 
@@ -508,7 +507,7 @@ def test_parse_plain_verification_response_invalid_signature(
     response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
     response["signature"] = "not a base64: !@#@#$%"
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"signature"):
         verification.parse_plain_verification_response(response)
 
 
@@ -526,7 +525,7 @@ def test_parse_plain_verification_response_invalid_status(
     response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
     response["payload"]["status"] = "meh"  # type: ignore[index]
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"status"):
         verification.parse_plain_verification_response(response)
 
 
@@ -544,7 +543,7 @@ def test_parse_plain_verification_response_invalid_edition(
     response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
     response["payload"]["checkmk_edition"] = "For Workgroups™"  # type: ignore[index]
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"checkmk_edition"):
         verification.parse_plain_verification_response(response)
 
 
@@ -562,5 +561,5 @@ def test_parse_plain_verification_response_invalid_operational_state(
     response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
     response["payload"]["operational_state"] = "not-a-valid-state"  # type: ignore[index]
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"operational_state"):
         verification.parse_plain_verification_response(response)

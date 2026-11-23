@@ -1,4 +1,5 @@
 load("@aspect_rules_py//py:defs.bzl", "py_library")
+load("@cmk_requirements//:requirements.bzl", "requirement")
 
 py_library(
     name = "basics",
@@ -21,6 +22,7 @@ py_library(
     deps = [
         # NOTE: since this is used in sitecustomize.py, keep the deps to a minimum.
         # Enforced by //omd/packages/Python:sitecustomize_deps_test.
+        requirement("pydantic"),
         "//packages/cmk-ccc:store",
         "//packages/cmk-ccc:version",
         "//packages/cmk-crypto",

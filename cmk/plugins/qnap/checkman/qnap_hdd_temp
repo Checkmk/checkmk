@@ -1,4 +1,4 @@
-title: QNAP NAS: Temperature
+title: QNAP: Disk Temperature
 agents: snmp
 catalog: hw/storagehw/qnap
 license: GPLv2

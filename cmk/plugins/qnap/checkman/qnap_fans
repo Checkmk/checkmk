@@ -1,4 +1,4 @@
-title: QNAP NAS: Fan Status
+title: QNAP: Fans
 agents: snmp
 catalog: hw/storagehw/qnap
 license: GPLv2

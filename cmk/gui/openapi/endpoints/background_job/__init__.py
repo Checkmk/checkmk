@@ -71,8 +71,10 @@ class FieldSiteId:
         [
             permissions.Perm("background_jobs.manage_jobs"),
             permissions.Optional(permissions.Perm("background_jobs.delete_jobs")),
+            permissions.Optional(permissions.Perm("background_jobs.delete_foreign_jobs")),
             permissions.Optional(permissions.Perm("background_jobs.stop_jobs")),
             permissions.Optional(permissions.Perm("background_jobs.stop_foreign_jobs")),
+            permissions.Optional(permissions.Perm("background_jobs.see_foreign_jobs")),
         ]
     ),
     response_schema=BackgroundJobSnapshotObject,
@@ -104,7 +106,7 @@ def show_background_job_snapshot(params: Mapping[str, Any]) -> Response:
         background_job = BackgroundJob(job_id)
         snapshot = background_job.get_status_snapshot()
 
-    if not snapshot.exists:
+    if not snapshot.exists or not _is_visible(snapshot):
         return problem(
             status=404,
             title="The requested background job does not exist",
@@ -127,6 +129,12 @@ def show_background_job_snapshot(params: Mapping[str, Any]) -> Response:
             editable=False,
         )
     )
+
+
+def _is_visible(snapshot: BackgroundStatusSnapshot) -> bool:
+    if user.may("background_jobs.see_foreign_jobs"):
+        return True
+    return user.id == snapshot.status.user
 
 
 def register(endpoint_registry: EndpointRegistry, *, ignore_duplicates: bool) -> None:

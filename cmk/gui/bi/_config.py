@@ -1670,6 +1670,12 @@ class BIAggregationForm(Dictionary):
         )
 
 
+def _check_preview_access(ctx: PageContext) -> None:
+    user.need_permission("wato.use")
+    user.need_permission("wato.bi_rules")
+    check_csrf_token(ctx.session, ctx.request, i18n=_)
+
+
 class AjaxBIRulePreview(AjaxPage):
     def __init__(self, sites_callback: Callable[[], SitesCallback]) -> None:
         super().__init__()
@@ -1677,6 +1683,7 @@ class AjaxBIRulePreview(AjaxPage):
 
     @override
     def page(self, ctx: PageContext) -> PageResult:
+        _check_preview_access(ctx)
         tree = make_folder_tree(ctx.config)
         vs = ModeBIEditRule.valuespec(lambda: tree.folder_choices(user), rule_id=None)
         varprefix = ctx.request.get_str_input_mandatory("varprefix")
@@ -1690,6 +1697,7 @@ class AjaxBIRulePreview(AjaxPage):
                 example_arguments,
                 self._sites_callback(),
                 get_bi_config_path(),
+                see_all=user.may("bi.see_all"),
             ),
             "params": preview_bi_rule.params.arguments,
         }
@@ -1702,6 +1710,7 @@ class AjaxBIAggregationPreview(AjaxPage):
 
     @override
     def page(self, ctx: PageContext) -> PageResult:
+        _check_preview_access(ctx)
         varprefix = ctx.request.get_str_input_mandatory("varprefix")
         tree = make_folder_tree(ctx.config)
         vs = BIModeEditAggregation.get_vs_aggregation(
@@ -1722,7 +1731,10 @@ class AjaxBIAggregationPreview(AjaxPage):
         return {
             "title": _("Available macros and search result(s)"),
             "data": aggregation_preview(
-                preview_bi_aggr, self._sites_callback(), get_bi_config_path()
+                preview_bi_aggr,
+                self._sites_callback(),
+                get_bi_config_path(),
+                see_all=user.may("bi.see_all"),
             ),
         }
 

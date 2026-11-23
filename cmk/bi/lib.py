@@ -115,8 +115,8 @@ class BIHostData(NamedTuple):
     labels: MapGroup2Value
     folder: str
     services: dict[str, BIServiceData]
-    children: tuple[HostName]
-    parents: tuple[HostName]
+    children: tuple[HostName, ...]
+    parents: tuple[HostName, ...]
     alias: str
     name: HostName
 

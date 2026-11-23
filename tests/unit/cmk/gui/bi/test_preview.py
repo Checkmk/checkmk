@@ -41,11 +41,6 @@ from cmk.livestatus_client import LivestatusResponse, LivestatusRow, Query
 _SITE = SiteId("heute")
 _RULE_ID = "preview_rule"
 _MAIN_FOLDER = ("", "Main")
-_XFAIL_DISCLOSURE = pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="BI preview searches objects the user is not a contact for",
-)
 
 
 @dataclass(frozen=True)
@@ -334,7 +329,6 @@ def test_aggregation_preview_reports_search_errors(tmp_path: Path) -> None:
     assert [list(row) for row in preview[0]] == [["Error"]]
 
 
-@_XFAIL_DISCLOSURE
 @pytest.mark.usefixtures("rule_registry", "allow_redis", "request_context")
 def test_rule_preview_lists_only_hosts_the_user_is_a_contact_for(tmp_path: Path) -> None:
     monitoring = _FakeMonitoring(
@@ -348,7 +342,6 @@ def test_rule_preview_lists_only_hosts_the_user_is_a_contact_for(tmp_path: Path)
     assert {row["$HOSTNAME$"] for row in preview[0]} == {"visible"}
 
 
-@_XFAIL_DISCLOSURE
 @pytest.mark.usefixtures("rule_registry", "allow_redis", "request_context")
 def test_rule_preview_lists_only_services_the_user_may_see(tmp_path: Path) -> None:
     monitoring = _FakeMonitoring(
@@ -368,7 +361,6 @@ def test_rule_preview_lists_only_services_the_user_may_see(tmp_path: Path) -> No
     assert {row["$2$"] for row in preview[0]} == {"Visible service"}
 
 
-@_XFAIL_DISCLOSURE
 @pytest.mark.usefixtures("rule_registry", "allow_redis", "request_context")
 def test_rule_preview_lists_no_services_of_hosts_the_user_may_not_see(tmp_path: Path) -> None:
     monitoring = _FakeMonitoring(
@@ -385,7 +377,6 @@ def test_rule_preview_lists_no_services_of_hosts_the_user_may_not_see(tmp_path: 
     assert {row["$2$"] for row in preview[0]} == {"Visible service"}
 
 
-@_XFAIL_DISCLOSURE
 @pytest.mark.usefixtures("rule_registry", "allow_redis", "request_context")
 def test_rule_preview_lists_only_children_the_user_is_a_contact_for(tmp_path: Path) -> None:
     monitoring = _FakeMonitoring(
@@ -403,7 +394,6 @@ def test_rule_preview_lists_only_children_the_user_is_a_contact_for(tmp_path: Pa
     assert {row["$HOSTNAME$"] for row in preview[0]} == {"visible child"}
 
 
-@_XFAIL_DISCLOSURE
 @pytest.mark.usefixtures("rule_registry", "allow_redis", "request_context")
 def test_rule_preview_lists_only_parents_the_user_is_a_contact_for(tmp_path: Path) -> None:
     monitoring = _FakeMonitoring(
@@ -421,7 +411,6 @@ def test_rule_preview_lists_only_parents_the_user_is_a_contact_for(tmp_path: Pat
     assert {row["$2$"] for row in preview[0]} == {"visible parent"}
 
 
-@_XFAIL_DISCLOSURE
 @pytest.mark.usefixtures("allow_redis", "request_context")
 def test_aggregation_preview_lists_only_hosts_the_user_is_a_contact_for(tmp_path: Path) -> None:
     monitoring = _FakeMonitoring(
@@ -452,9 +441,6 @@ def test_preview_page_lists_search_results_for_user_with_bi_permissions(
     assert {row["$HOSTNAME$"] for row in result["data"][0]} == {"visible"}
 
 
-@pytest.mark.xfail(
-    strict=True, raises=pytest.fail.Exception, reason="BI preview pages check no permission"
-)
 @pytest.mark.parametrize("page_type, submit_form", _PREVIEW_PAGES)
 @pytest.mark.usefixtures("rule_registry", "allow_redis", "patch_theme", "user_without_permissions")
 def test_preview_page_rejects_user_without_bi_permissions(
@@ -470,9 +456,6 @@ def test_preview_page_rejects_user_without_bi_permissions(
         page_type(monitoring.sites_callback).page(ctx)
 
 
-@pytest.mark.xfail(
-    strict=True, raises=pytest.fail.Exception, reason="BI preview pages check no CSRF token"
-)
 @pytest.mark.parametrize("page_type, submit_form", _PREVIEW_PAGES)
 @pytest.mark.usefixtures("rule_registry", "allow_redis", "patch_theme", "with_user_login")
 def test_preview_page_rejects_request_without_csrf_token(
@@ -487,7 +470,6 @@ def test_preview_page_rejects_request_without_csrf_token(
         page_type(monitoring.sites_callback).page(ctx)
 
 
-@_XFAIL_DISCLOSURE
 @pytest.mark.parametrize("page_type, submit_form", _PREVIEW_PAGES)
 @pytest.mark.usefixtures("rule_registry", "allow_redis", "patch_theme", "with_user_login")
 def test_preview_page_lists_only_hosts_the_user_is_a_contact_for(

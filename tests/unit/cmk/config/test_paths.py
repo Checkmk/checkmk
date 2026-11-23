@@ -5,7 +5,7 @@
 
 from pathlib import Path
 
-from cmk.config.paths import BaseConfigurationMKFiles, key_config_paths
+from cmk.config.paths import BaseConfigurationMKFile, BaseConfigurationMKFiles, key_config_paths
 
 
 def test_base_configuration_mk_files_from_omd_root() -> None:
@@ -34,11 +34,11 @@ def test_iterating_yields_the_files_in_read_order_with_their_conf_d_path(tmp_pat
     conf_d = tmp_path / "etc/check_mk/conf.d"
 
     assert list(BaseConfigurationMKFiles.from_omd_root(tmp_path).iterate_for_loading()) == [
-        (tmp_path / "etc/check_mk/main.mk", None),
-        (conf_d / "b.mk", Path("b.mk")),
-        (conf_d / "c.mk", Path("c.mk")),
-        (conf_d / "a/x.mk", Path("a/x.mk")),
-        (tmp_path / "etc/check_mk/local.mk", None),
+        BaseConfigurationMKFile(path=tmp_path / "etc/check_mk/main.mk", relative_to_conf_d=None),
+        BaseConfigurationMKFile(path=conf_d / "b.mk", relative_to_conf_d=Path("b.mk")),
+        BaseConfigurationMKFile(path=conf_d / "c.mk", relative_to_conf_d=Path("c.mk")),
+        BaseConfigurationMKFile(path=conf_d / "a/x.mk", relative_to_conf_d=Path("a/x.mk")),
+        BaseConfigurationMKFile(path=tmp_path / "etc/check_mk/local.mk", relative_to_conf_d=None),
     ]
 
 
@@ -48,8 +48,8 @@ def test_iterating_without_conf_d_skips_its_files(tmp_path: Path) -> None:
     files = BaseConfigurationMKFiles.from_omd_root(tmp_path, include_conf_d=False)
 
     assert list(files.iterate_for_loading()) == [
-        (tmp_path / "etc/check_mk/main.mk", None),
-        (tmp_path / "etc/check_mk/final.mk", None),
+        BaseConfigurationMKFile(path=tmp_path / "etc/check_mk/main.mk", relative_to_conf_d=None),
+        BaseConfigurationMKFile(path=tmp_path / "etc/check_mk/final.mk", relative_to_conf_d=None),
     ]
 
 

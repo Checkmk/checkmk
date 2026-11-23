@@ -15,6 +15,15 @@ _LOCAL_MK_RELATIVE = "etc/check_mk/local.mk"
 
 
 @dataclass(frozen=True, kw_only=True)
+class BaseConfigurationMKFile:
+    """A .mk file of the base configuration"""
+
+    path: Path
+    relative_to_conf_d: Path | None
+    """The path relative to `conf.d`, None for the files outside of it"""
+
+
+@dataclass(frozen=True, kw_only=True)
 class BaseConfigurationMKFiles:
     """The .mk files of the base configuration
 
@@ -46,17 +55,17 @@ class BaseConfigurationMKFiles:
     # This is deliberately not `__iter__`: the files are yielded in the order
     # in which they must be executed (later files override earlier ones).
     # The explicit name keeps this significance visible at the call sites.
-    def iterate_for_loading(self) -> Iterator[tuple[Path, Path | None]]:
-        """Yield each file and, for those below `conf_d`, its path relative to it"""
-        yield self.main_mk, None
+    def iterate_for_loading(self) -> Iterator[BaseConfigurationMKFile]:
+        """Yield the files in the order they are read"""
+        yield BaseConfigurationMKFile(path=self.main_mk, relative_to_conf_d=None)
         if self.include_conf_d:
             yield from (
-                (p, p.relative_to(self.conf_d))
+                BaseConfigurationMKFile(path=p, relative_to_conf_d=p.relative_to(self.conf_d))
                 for p in sorted(self.conf_d.rglob("*.mk"), key=key_config_paths)
             )
         for path in (self.final_mk, self.local_mk):
             if path.exists():  # TODO: just yield. EAFP.
-                yield path, None
+                yield BaseConfigurationMKFile(path=path, relative_to_conf_d=None)
 
 
 def key_config_paths(path: Path) -> tuple[tuple[str, ...], int, tuple[str, ...]]:

@@ -66,7 +66,7 @@ from cmk.config import (
     load_raw_config,
     load_raw_config_files,
 )
-from cmk.config.paths import BaseConfigurationMKFiles
+from cmk.config.paths import BaseConfigurationMKFile, BaseConfigurationMKFiles
 from cmk.discover_plugins import family_libexec_dir, PluginLocation
 from cmk.gui.watolib.sample_config import USE_NEW_DESCRIPTIONS_FOR_SETTING
 from cmk.password_store.v1 import Secret
@@ -2828,7 +2828,11 @@ def test_load_raw_config_executes_only_the_given_files(wato_folder: Path) -> Non
     (wato_folder / "other.mk").write_text("define_servicegroups.update({'b': 'B'})\n")
 
     raw_config = load_raw_config_files(
-        config_files=[(wato_folder / "groups.mk", Path("wato/groups.mk"))],
+        config_files=[
+            BaseConfigurationMKFile(
+                path=wato_folder / "groups.mk", relative_to_conf_d=Path("wato/groups.mk")
+            )
+        ],
         context_factory=get_legacy_default_base_config,
     )
 
@@ -2841,7 +2845,8 @@ def test_load_raw_config_raises_on_an_unreadable_config_file(main_mk: Path) -> N
 
     with pytest.raises(ConfigFileLoadError) as excinfo:
         load_raw_config_files(
-            config_files=[(main_mk, None)], context_factory=get_legacy_default_base_config
+            config_files=[BaseConfigurationMKFile(path=main_mk, relative_to_conf_d=None)],
+            context_factory=get_legacy_default_base_config,
         )
 
     assert excinfo.value.path == main_mk
@@ -2890,7 +2895,10 @@ def test_load_raw_config_into_an_empty_context_fails_on_legacy_config_files(main
     main_mk.write_text("define_hostgroups.update({'linux': 'Linux'})\n")
 
     with pytest.raises(ConfigFileLoadError) as excinfo:
-        load_raw_config_files(config_files=[(main_mk, None)], context_factory=dict)
+        load_raw_config_files(
+            config_files=[BaseConfigurationMKFile(path=main_mk, relative_to_conf_d=None)],
+            context_factory=dict,
+        )
 
     assert isinstance(excinfo.value.__cause__, NameError)
 

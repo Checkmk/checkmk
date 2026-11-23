@@ -169,9 +169,9 @@ def event_keepalive(
 def config_timestamp(omd_root: Path) -> float:
     mtime = 0.0
     mkfiles = BaseConfigurationMKFiles.from_omd_root(omd_root)
-    for path, _relative_path in mkfiles.iterate_for_loading():
+    for mk_file in mkfiles.iterate_for_loading():
         with contextlib.suppress(FileNotFoundError):
-            mtime = max(mtime, path.stat().st_mtime)
+            mtime = max(mtime, mk_file.path.stat().st_mtime)
 
     return mtime
 

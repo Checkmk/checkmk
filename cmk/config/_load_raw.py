@@ -15,7 +15,7 @@ from .host_storage import (
     get_host_storage_loaders,
     StorageFormat,
 )
-from .paths import BaseConfigurationMKFiles
+from .paths import BaseConfigurationMKFile, BaseConfigurationMKFiles
 
 
 def strip_tag(tagged_hostname: str) -> HostName:
@@ -136,13 +136,12 @@ def load_raw_default_config(
 
 def load_raw_config_files(
     *,
-    config_files: Iterable[tuple[Path, Path | None]],
+    config_files: Iterable[BaseConfigurationMKFile],
     context_factory: Callable[[], dict[str, object]],
 ) -> Mapping[str, object]:
     """Execute the config files into a namespace
 
-    `config_files` are the files to execute, each with its path relative
-    to conf.d (None for the files outside of it), as
+    `config_files` are the files to execute, in the order
     BaseConfigurationMKFiles.iterate_for_loading yields them.
 
     The namespace starts out with what is returned by `context_factory`.
@@ -171,7 +170,8 @@ def load_raw_config_files(
     target_context |= helper_vars
 
     host_storage_loaders = get_host_storage_loaders(StorageFormat.PICKLE)
-    for path, relative_path in config_files:
+    for mk_file in config_files:
+        path, relative_path = mk_file.path, mk_file.relative_to_conf_d
         try:
             # Make the config path available as a global variable to be used
             # within the configuration file. The FOLDER_PATH is only used by

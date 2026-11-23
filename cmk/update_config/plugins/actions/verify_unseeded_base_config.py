@@ -52,20 +52,16 @@ def check_config_files() -> UnseededConfigFindings:
     variables = get_legacy_default_base_config().keys()
     unloadable: list[tuple[Path, BaseException]] = []
     relying_on_defaults: list[tuple[Path, Sequence[str]]] = []
-    for path, relative_path in BaseConfigurationMKFiles.from_omd_root(
-        paths.omd_root
-    ).iterate_for_loading():
+    for mk_file in BaseConfigurationMKFiles.from_omd_root(paths.omd_root).iterate_for_loading():
         try:
-            unseeded = load_raw_config_files(
-                config_files=[(path, relative_path)], context_factory=dict
-            )
+            unseeded = load_raw_config_files(config_files=[mk_file], context_factory=dict)
         except ConfigFileLoadError as e:
             unloadable.append((e.path, e.__cause__ or e))
             continue
 
         try:
             seeded = load_raw_config_files(
-                config_files=[(path, relative_path)],
+                config_files=[mk_file],
                 context_factory=get_legacy_default_base_config,
             )
         except ConfigFileLoadError:
@@ -74,7 +70,7 @@ def check_config_files() -> UnseededConfigFindings:
         if differing := sorted(
             name for name in unseeded.keys() & variables if unseeded[name] != seeded[name]
         ):
-            relying_on_defaults.append((path, differing))
+            relying_on_defaults.append((mk_file.path, differing))
     return UnseededConfigFindings(unloadable=unloadable, relying_on_defaults=relying_on_defaults)
 
 

@@ -94,8 +94,8 @@ class CheckServiceDescriptionsPluginNames(PreUpdateAction):
     ) -> None:
         if config_file_paths is None:
             config_file_paths = [
-                p
-                for p, _relative in BaseConfigurationMKFiles.from_omd_root(
+                f.path
+                for f in BaseConfigurationMKFiles.from_omd_root(
                     paths.omd_root
                 ).iterate_for_loading()
             ]

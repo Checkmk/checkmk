@@ -178,7 +178,9 @@ def _inventory_as_check(
     hostname: HostName,
     plugins: AgentBasedPlugins,
 ) -> ServiceState:
-    loading_result = config.load(validate_hosts=True, debug=False)
+    loading_result = config.load(
+        validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=False
+    )
     loaded_config = loading_result.loaded_config
     ruleset_matcher = loading_result.config_cache.ruleset_matcher
     label_manager = loading_result.config_cache.label_manager

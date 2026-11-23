@@ -60,7 +60,7 @@ def resolve_proxy_config(proxy_setting: ProxySetting) -> ProxyConfig:
     # disabled and not-due runs cheap and free of cmk.base imports.
     from cmk.base.config import load
 
-    base_config = load(validate_hosts=True, debug=False)
+    base_config = load(validate_hosts=True, omd_root=paths.omd_root, debug=False)
 
     return get_proxy_config(
         proxy_setting=proxy_setting,

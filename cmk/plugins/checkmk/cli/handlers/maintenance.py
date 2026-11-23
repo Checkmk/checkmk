@@ -39,7 +39,9 @@ class _UpdateDNSCache(Protocol):
 
 
 def _update_dns_cache(fake_dns: HostAddress | None, *, debug: bool) -> None:
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(
+        validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=debug
+    )
     config_cache = loading_result.config_cache
     hosts_config = loading_result.hosts_config
     ip_lookup_config = config_cache.ip_lookup_config(fake_dns=fake_dns)
@@ -75,7 +77,7 @@ class _CleanupPiggyback(Protocol):
 
 
 def _cleanup_piggyback(omd_root: Path, *, debug: bool) -> None:
-    loaded_config = config.load(validate_hosts=True, debug=debug).loaded_config
+    loaded_config = config.load(validate_hosts=True, omd_root=omd_root, debug=debug).loaded_config
     piggyback_backend.cleanup_piggyback_files(
         now=time.time(),
         max_cache_file_age=loaded_config.piggyback_max_cachefile_age,
@@ -105,7 +107,9 @@ class _Flush(Protocol):
 
 def _flush(hosts: Sequence[HostAddress], *, debug: bool) -> None:
     plugins = load_checks(debug=debug)
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(
+        validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=debug
+    )
     loaded_config = loading_result.loaded_config
     ruleset_matcher = loading_result.config_cache.ruleset_matcher
     hosts_config = loading_result.hosts_config

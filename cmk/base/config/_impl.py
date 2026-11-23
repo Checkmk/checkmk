@@ -619,9 +619,9 @@ class LoadingResult:
     config_cache: ConfigCache
 
 
-def load(validate_hosts: bool, *, debug: bool) -> LoadingResult:
+def load(validate_hosts: bool, *, omd_root: Path, debug: bool) -> LoadingResult:
     try:
-        raw_config = load_raw_config(omd_root=cmk.utils.paths.omd_root)
+        raw_config = load_raw_config(omd_root=omd_root)
     except ConfigFileLoadError as e:
         if debug:
             raise

@@ -85,7 +85,7 @@ def _dump_agent(
     file_cache_options = make_file_cache_options(request.file_cache)
 
     plugins = load_checks(debug=debug)
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(validate_hosts=True, omd_root=omd_root, debug=debug)
     loaded_config = loading_result.loaded_config
     ruleset_matcher = loading_result.config_cache.ruleset_matcher
     label_manager = loading_result.config_cache.label_manager
@@ -300,7 +300,9 @@ class _DumpHosts(Protocol):
 def _dump_hosts(request: DumpHostsRequest, *, debug: bool) -> None:
     logger = logging.getLogger("cmk.base.modes")  # this might go nowhere.
     plugins = load_checks(debug=debug)
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(
+        validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=debug
+    )
     loaded_config = loading_result.loaded_config
     ruleset_matcher = loading_result.config_cache.ruleset_matcher
     label_manager = loading_result.config_cache.label_manager

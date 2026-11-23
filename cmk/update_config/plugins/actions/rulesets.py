@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from logging import Logger
 from typing import override
 
+import cmk.utils.paths
 from cmk.base import config as base_config
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.site import omd_site
@@ -33,7 +34,9 @@ from cmk.update_config.registry import update_action_registry
 class UpdateRulesets(UpdateAction):
     @override
     def __call__(self, logger: Logger, *, debug: bool) -> None:
-        loading_result = base_config.load(validate_hosts=True, debug=debug)
+        loading_result = base_config.load(
+            validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=debug
+        )
         pending_changes = PendingChanges(
             activation_sites=all_activation_sites(active_config.sites),
             local_site=omd_site(),

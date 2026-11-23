@@ -47,7 +47,7 @@ def _dump_nagios_config(request: CoreConfigRequest, *, omd_root: Path, debug: bo
     app = make_app(omd_root)
 
     plugins = load_checks(debug=debug)
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(validate_hosts=True, omd_root=omd_root, debug=debug)
     loaded_config = loading_result.loaded_config
     ruleset_matcher = loading_result.config_cache.ruleset_matcher
     label_manager = loading_result.config_cache.label_manager
@@ -153,7 +153,7 @@ class _Update(Protocol):
 def _update(fake_dns: HostAddress | None, *, omd_root: Path, debug: bool) -> bool:
     app = make_app(omd_root)
     plugins = load_checks(debug=debug)
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(validate_hosts=True, omd_root=omd_root, debug=debug)
     loaded_config = loading_result.loaded_config
     ruleset_matcher = loading_result.config_cache.ruleset_matcher
     label_manager = loading_result.config_cache.label_manager
@@ -256,7 +256,7 @@ class _Activation:
     def activate(self, request: CoreConfigRequest, *, omd_root: Path, debug: bool) -> None:
         app = make_app(omd_root)
         plugins = load_checks(debug=debug)
-        loading_result = config.load(validate_hosts=True, debug=debug)
+        loading_result = config.load(validate_hosts=True, omd_root=omd_root, debug=debug)
         loaded_config = loading_result.loaded_config
         ruleset_matcher = loading_result.config_cache.ruleset_matcher
         label_manager = loading_result.config_cache.label_manager

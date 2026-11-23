@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 
-import cmk.utils.paths
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.hostaddress import HostAddress
 from cmk.cli.internal import Context as CLIContext
@@ -81,10 +80,10 @@ def test_the_sites_piggyback_files_are_cleaned_up() -> None:
 
 
 def _write_main_mk(
-    max_cache_file_age: int, rules: Sequence[RuleSpec[Mapping[str, object]]]
+    omd_root: Path, max_cache_file_age: int, rules: Sequence[RuleSpec[Mapping[str, object]]]
 ) -> None:
     """The command loads the configuration itself, so it has to find it on disk."""
-    main_mk = BaseConfigurationMKFiles.from_omd_root(cmk.utils.paths.omd_root).main_mk
+    main_mk = BaseConfigurationMKFiles.from_omd_root(omd_root).main_mk
     main_mk.parent.mkdir(parents=True, exist_ok=True)
     main_mk.write_text(
         f"piggyback_max_cachefile_age = {max_cache_file_age!r}\n"
@@ -119,7 +118,7 @@ def test_cleanup_piggyback_removes_files_beyond_configured_max_age(
     max_cache_file_age: int,
     rules: Sequence[RuleSpec[Mapping[str, object]]],
 ) -> None:
-    _write_main_mk(max_cache_file_age, rules)
+    _write_main_mk(tmp_path, max_cache_file_age, rules)
     _store_aged(tmp_path, "aged-out", age=_LONG_MAX_AGE + 600)
     _store_aged(tmp_path, "still-valid", age=_LONG_MAX_AGE - 600)
     logger = logging.getLogger(__name__)

@@ -99,7 +99,7 @@ def _notify(
     debug: bool,
 ) -> int | None:
     with store.lock_checkmk_configuration(cmk.utils.paths.configuration_lockfile):
-        loading_result = config.load(validate_hosts=False, debug=debug)
+        loading_result = config.load(validate_hosts=False, omd_root=omd_root, debug=debug)
 
     return do_notify(
         list(args),

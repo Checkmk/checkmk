@@ -2858,7 +2858,7 @@ def test_load_exits_with_code_1_on_an_unreadable_config_file(main_mk: Path) -> N
     main_mk.write_text("raise ValueError('broken')\n")
 
     with pytest.raises(SystemExit) as excinfo:
-        config.load(validate_hosts=False, debug=False)
+        config.load(validate_hosts=False, omd_root=cmk.utils.paths.omd_root, debug=False)
 
     assert excinfo.value.code == 1
 
@@ -2867,7 +2867,7 @@ def test_load_raises_an_unreadable_config_file_when_debugging(main_mk: Path) -> 
     main_mk.write_text("raise ValueError('broken')\n")
 
     with pytest.raises(ConfigFileLoadError):
-        config.load(validate_hosts=False, debug=True)
+        config.load(validate_hosts=False, omd_root=cmk.utils.paths.omd_root, debug=True)
 
 
 def test_load_raw_config_into_an_empty_context(wato_folder: Path) -> None:
@@ -2971,7 +2971,9 @@ cmc_host_rrd_config = [
     _add_host_in_folder(wato_lvl2_folder, "lvl2-host")
     _add_rule_in_folder(wato_lvl2_folder, "LVL2")
 
-    yield config.load(validate_hosts=True, debug=True).loaded_config
+    yield config.load(
+        validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=True
+    ).loaded_config
 
     # Cleanup after the test. Would be better to use a dedicated test directory
     mk_file_paths.main_mk.unlink()
@@ -3062,7 +3064,9 @@ def test_explicit_setting_loading() -> None:
         for foldername, setting, values in settings:
             _add_explicit_setting_in_folder(wato_main_folder / foldername, setting, values)
 
-        loading_result = config.load(validate_hosts=True, debug=True)
+        loading_result = config.load(
+            validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=True
+        )
         explicit_host_conf = loading_result.loaded_config.explicit_host_conf
         assert explicit_host_conf["parents"][HostName("hostA")] == "setting1"
         assert explicit_host_conf["parents"][HostName("hostB")] == "setting2"

@@ -9,6 +9,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+import cmk.utils.paths
 from cmk.base import config
 from cmk.base.config import ConfigCache
 from cmk.ccc import tty
@@ -83,7 +84,9 @@ class _ListHosts(Protocol):
 
 
 def _list_hosts(request: ListHostsRequest, *, debug: bool) -> Sequence[HostName]:
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(
+        validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=debug
+    )
     config_cache = loading_result.config_cache
     core_objects_config = config.CoreObjectsConfig(
         loading_result.loaded_config,
@@ -145,7 +148,9 @@ class _ListHostsWithTags(Protocol):
 
 
 def _list_hosts_with_tags(tags: Sequence[TagID], *, debug: bool) -> Sequence[HostName]:
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(
+        validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=debug
+    )
     return _list_all_hosts_with_tags(
         tags,
         loading_result.config_cache,

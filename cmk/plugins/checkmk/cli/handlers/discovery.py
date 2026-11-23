@@ -100,7 +100,7 @@ def _check_discovery(
     latest_config_path = VersionedConfigPath.make_latest_path(cmk.utils.paths.omd_root)
 
     plugins = load_checks(debug=debug)
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(validate_hosts=True, omd_root=omd_root, debug=debug)
     loaded_config = loading_result.loaded_config
     config_cache = loading_result.config_cache
     ruleset_matcher = config_cache.ruleset_matcher
@@ -341,7 +341,7 @@ class _Discover(Protocol):
 def _discover(request: DiscoverRequest, *, omd_root: Path, debug: bool) -> bool:
     app = make_app(omd_root)
     plugins = load_checks(debug=debug)
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(validate_hosts=True, omd_root=omd_root, debug=debug)
     loaded_config = loading_result.loaded_config
     hosts_config = loading_result.hosts_config
     host_tags = loading_result.host_tags

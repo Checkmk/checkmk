@@ -176,7 +176,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 debug=False
             )
 
-            loaded_config_result = load(validate_hosts=False, debug=False)
+            loaded_config_result = load(validate_hosts=False, omd_root=paths.omd_root, debug=False)
 
             interface = AnonInterface(args.target_dirname, rule_defaults, logger)
             plugins = load_plugins(logger, raise_errors=args.debug)

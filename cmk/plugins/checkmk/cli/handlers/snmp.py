@@ -207,7 +207,9 @@ def _walk_hosts(request: WalkRequest, *, debug: bool) -> None:
     if request.extra_oids:
         walk_options["extraoids"] = list(request.extra_oids)
 
-    config_cache = config.load(validate_hosts=True, debug=debug).config_cache
+    config_cache = config.load(
+        validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=debug
+    ).config_cache
     ip_lookup_config = config_cache.ip_lookup_config(fake_dns=request.fake_dns)
     ip_address_of = ip_lookup.make_lookup_ip_address(ip_lookup_config)
 
@@ -253,7 +255,9 @@ class _GetOIDValues(Protocol):
 
 
 def _get_oid_values(oid: OID, request: GetRequest, *, debug: bool) -> Iterator[_OIDValue]:
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(
+        validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=debug
+    )
     config_cache = loading_result.config_cache
     hosts_config = loading_result.hosts_config
 

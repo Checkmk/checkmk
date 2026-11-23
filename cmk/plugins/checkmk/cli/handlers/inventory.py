@@ -73,7 +73,7 @@ def _inventorize(request: InventoryRequest, *, omd_root: Path, debug: bool) -> N
     file_cache_options = make_file_cache_options(request.fetch.file_cache)
 
     plugins = load_checks(debug=debug)
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(validate_hosts=True, omd_root=omd_root, debug=debug)
     loaded_config = loading_result.loaded_config
     host_tags = loading_result.host_tags
     ruleset_matcher = loading_result.config_cache.ruleset_matcher
@@ -296,7 +296,7 @@ def _inventorize_marked_hosts(request: FetchRequest, *, omd_root: Path, debug: b
     latest_config_path = VersionedConfigPath.make_latest_path(cmk.utils.paths.omd_root)
 
     plugins = load_checks(debug=debug)
-    loading_result = config.load(validate_hosts=True, debug=debug)
+    loading_result = config.load(validate_hosts=True, omd_root=omd_root, debug=debug)
     loaded_config = loading_result.loaded_config
     hosts_config = loading_result.hosts_config
     host_tags = loading_result.host_tags

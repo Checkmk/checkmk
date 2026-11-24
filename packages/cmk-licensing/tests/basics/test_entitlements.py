@@ -8,13 +8,13 @@ import logging
 import pytest
 from pydantic import ValidationError
 
-from cmk.licensing.basics.protocol_version import AllowedVerificationResponseVersions
-from cmk.licensing.entitlements import (
+from cmk.licensing.basics.entitlements import (
     entitlements_from_old_response,
     LicenseEdition,
     LicenseEntitlements,
     LicenseOperationalState,
 )
+from cmk.licensing.basics.protocol_version import AllowedVerificationResponseVersions
 
 # A complete, valid 5.0 entitlements object, as the license service sends it
 _RAW_5_0 = {

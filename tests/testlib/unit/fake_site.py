@@ -30,7 +30,7 @@ import cmk.utils.caching
 import cmk.utils.paths
 from cmk.ccc.site import omd_site, SiteId
 from cmk.crash import make_crash_report_base_path
-from cmk.licensing.helper import get_licensing_logger
+from cmk.licensing.basics.logger import get_licensing_logger
 from cmk.schema_manager import discover_db_migrations, ensure_schema
 from cmk.schema_manager.backend.sqlite import Sqlite
 from cmk.utils import redis

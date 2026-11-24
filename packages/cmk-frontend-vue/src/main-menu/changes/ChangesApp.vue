@@ -410,18 +410,17 @@ onMounted(async () => {
     <div class="cmk-div-mainmenu-container">
       <div class="cmk-div-buttons-container">
         <CmkButton
-          variant="secondary"
+          variant="primary"
           class="cmk-button-submit"
           :disabled="activateChangesButtonDisabled"
           :title="activateChangesButtonTooltip"
           @click="() => activateAllChanges()"
         >
-          <CmkIcon variant="inline" name="save" />
+          <CmkIcon variant="inline" name="check" size="small" />
           {{ _t('Activate pending changes') }}
         </CmkButton>
         <CmkButton
-          variant="secondary"
-          class="cmk-button-secondary"
+          variant="optional"
           :href="props.activate_changes_url"
           @click="() => openActivateChangesPage()"
         >

@@ -3073,6 +3073,7 @@ def deploy_checkout(site_version: str, where: Path | None = None) -> tuple[Path 
         if not site_version.startswith(branch + ".")
         else f"the checkout {hint_path(root)} has no "
         + " and no ".join(hint_path(rel) for rel in missing)
+        + (f" - run [{HINT_TOOL}]make .venv[/] in it" if ".venv/bin/python3" in missing else "")
         if missing
         else ""
     )

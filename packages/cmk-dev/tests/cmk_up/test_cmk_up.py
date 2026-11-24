@@ -1064,6 +1064,19 @@ def test_deploy_checkout_looks_where_it_is_told(tmp_path: Path) -> None:
     assert str(tmp_path.name) in why and "checkout:" in why
 
 
+def test_deploy_checkout_without_venv_says_make_venv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A checkout without its venv is refused with the command that makes one."""
+    monkeypatch.setattr(cmk_up, "git_toplevel", lambda _here: tmp_path)
+    (tmp_path / "defines.make").write_text("BRANCH_VERSION     := 3.0.0\n")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/cmk-dev-deploy.py").write_text("")
+    root, why = cmk_up.deploy_checkout("3.0.0p1.pro", tmp_path)
+    assert root is None
+    assert ".venv/bin/python3" in why and "make .venv" in why
+
+
 def test_enrolled_profile_keeps_what_differs_from_a_fresh_site() -> None:
     """Stock values and keys or values the schema refuses are left out; the rest loads."""
     ext = {

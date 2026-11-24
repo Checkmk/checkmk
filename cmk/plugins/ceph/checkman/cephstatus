@@ -1,4 +1,4 @@
-title: Ceph Storage: Status
+title: Ceph: Status via mk_ceph
 agents: linux
 catalog: os/storage
 license: GPLv2

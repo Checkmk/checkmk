@@ -1,4 +1,4 @@
-title: Ceph Storage: OSD - BlueFS Write-Ahead Log
+title: Ceph: OSD BlueFS Write-Ahead Log
 agents: linux
 catalog: os/storage
 license: GPLv2

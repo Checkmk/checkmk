@@ -1,4 +1,4 @@
-title: Generic PSE Device: Power over Ethernet
+title: Power over Ethernet: PSE Power Consumption
 agents: snmp
 catalog: hw/power/generic
 license: GPLv2

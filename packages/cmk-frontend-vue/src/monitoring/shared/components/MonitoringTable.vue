@@ -15,11 +15,11 @@ import {
 } from '@tanstack/vue-table'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import CmkAlert from 'cmk-ui-library/components/CmkAlert.vue'
+import { BREAKPOINTS } from 'cmk-ui-library/lib/breakpoints'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { useResizeObserver } from 'cmk-ui-library/lib/useResizeObserver'
 import { type ComponentPublicInstance, computed, inject, nextTick, provide, ref, watch } from 'vue'
 
-import { BREAKPOINTS } from '@/assets/breakpoints'
 import TableSkeleton from '@/loading-transition/TableSkeleton.vue'
 import type { FetchState } from '@/monitoring/shared/services/MonitoringService'
 

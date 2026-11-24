@@ -14,7 +14,7 @@ conditions defined in the file COPYING, which is part of this source code packag
 </template>
 
 <style scoped lang="scss">
-@use '@/assets/breakpoints' as bp;
+@use 'cmk-ui-library/styles/breakpoints' as bp;
 
 .widget {
   container-type: inline-size;

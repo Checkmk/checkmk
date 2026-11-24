@@ -17,6 +17,8 @@ vue_library(
         "components/**/*.vue",
         "lib/**/*.ts",
         "lib/**/*.vue",
+        "styles/**/*.css",
+        "styles/**/*.scss",
     ]) + [
         "package.json",
         "tsconfig.json",

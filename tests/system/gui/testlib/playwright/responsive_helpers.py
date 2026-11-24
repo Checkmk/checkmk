@@ -6,8 +6,8 @@
 
 KEEP IN SYNC WITH:
   - cmk/gui/dashboard/api/model/constants.py (RESPONSIVE_GRID_BREAKPOINTS)
-  - packages/cmk-frontend-vue/src/assets/breakpoints.scss
-  - packages/cmk-frontend-vue/src/assets/breakpoints.css
+  - packages/cmk-ui-library/styles/breakpoints.scss
+  - packages/cmk-ui-library/styles/breakpoints.css
 """
 
 from dataclasses import dataclass

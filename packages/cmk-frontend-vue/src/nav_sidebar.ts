@@ -10,8 +10,8 @@
 // without waiting for the heavy content apps (dashboard, forms, ...) to download
 // and execute.
 import initCmkUi from 'cmk-ui-library/lib/initCmkUi'
+import 'cmk-ui-library/styles/variables.css'
 
-import '@/assets/variables.css'
 import { translationLoader } from '@/translationLoader'
 
 import LoadingTransition from './loading-transition/LoadingTransition.vue'

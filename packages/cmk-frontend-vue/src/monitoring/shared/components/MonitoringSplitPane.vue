@@ -354,7 +354,7 @@ function onRightPaneCollapse(collapsed: boolean): void {
 </template>
 
 <style scoped lang="scss">
-@use '@/assets/breakpoints' as bp;
+@use 'cmk-ui-library/styles/breakpoints' as bp;
 @use './monitoringLayout' as layout;
 
 .monitoring-split-pane {

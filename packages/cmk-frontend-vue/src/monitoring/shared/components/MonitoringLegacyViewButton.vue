@@ -31,7 +31,7 @@ function navigate(): void {
 </template>
 
 <style scoped lang="scss">
-@use '@/assets/breakpoints' as bp;
+@use 'cmk-ui-library/styles/breakpoints' as bp;
 
 .monitoring-legacy-view-button {
   position: relative;

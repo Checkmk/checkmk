@@ -7,13 +7,13 @@ import profilingElements from 'cmk-profiling/frontend/elements'
 import DynamicIconApp from 'cmk-ui-library/components/CmkIcon/CmkDynamicIcon/DynamicIconApp.vue'
 import IconApp from 'cmk-ui-library/components/CmkIcon/IconApp.vue'
 import initCmkUi from 'cmk-ui-library/lib/initCmkUi'
+import 'cmk-ui-library/styles/variables.css'
 
 import '@/lib/keyboard-cheat-sheet/keyboardCheatSheet'
 
 import { FormApp } from '@/form'
 import { initializeComponentRegistry } from '@/form/private/FormEditDispatcher/dispatch'
 
-import '@/assets/variables.css'
 import { registerDataBackendFormComponents } from '@/data-backend/registerFormComponents'
 import MapsApp from '@/maps/MapsApp.vue'
 import ModeHostRelationDetectionApp from '@/mode-host-relation-detection/ModeHostRelationDetectionApp.vue'

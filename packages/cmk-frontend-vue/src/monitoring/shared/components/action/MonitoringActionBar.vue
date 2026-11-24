@@ -127,7 +127,7 @@ function select(action: CellAction): void {
 </template>
 
 <style scoped lang="scss">
-@use '@/assets/breakpoints' as bp;
+@use 'cmk-ui-library/styles/breakpoints' as bp;
 
 .monitoring-action-bar {
   box-sizing: border-box;

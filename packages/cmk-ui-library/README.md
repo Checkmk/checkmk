@@ -1,13 +1,18 @@
 # cmk-ui-library
 
-Shared Vue UI library for base components (`components/`) and framework utilities (`lib/`).
+Shared Vue UI library for base components (`components/`), framework utilities (`lib/`) and the design tokens as CSS custom properties, plus the SCSS breakpoint mixins (`styles/`).
 
 Consumers import via the package name:
 
 ```ts
-import CmkButton from 'cmk-ui-library/components/CmkButton.vue'
+import CmkButton from 'cmk-ui-library/components/CmkButton'
 import usei18n from 'cmk-ui-library/lib/i18n'
+import 'cmk-ui-library/styles/variables.css'
 ```
+
+A standalone app imports `styles/variables.css` once in its entry point and
+sets `data-theme` (`facelift` or `modern-dark`) on `<body>`, because the
+theme-dependent tokens are scoped to that attribute.
 
 ## Development
 

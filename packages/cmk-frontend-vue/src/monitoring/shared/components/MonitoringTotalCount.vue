@@ -38,7 +38,7 @@ const shortLabel = computed(() =>
 </template>
 
 <style scoped lang="scss">
-@use '@/assets/breakpoints' as bp;
+@use 'cmk-ui-library/styles/breakpoints' as bp;
 
 .monitoring-total-count {
   margin: 0;

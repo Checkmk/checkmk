@@ -3,12 +3,11 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import 'cmk-ui-library/styles/variables.css'
 import { createApp } from 'vue'
 import 'vue-router'
 
 import { initializeComponentRegistry } from '@/form/private/FormEditDispatcher/dispatch'
-
-import '@/assets/variables.css'
 
 import UclApp from './_ucl/UclApp.vue'
 import './_ucl/assets/main.css'

@@ -26,7 +26,7 @@ defineProps<{ url: string }>()
 </template>
 
 <style scoped lang="scss">
-@use '@/assets/breakpoints' as bp;
+@use 'cmk-ui-library/styles/breakpoints' as bp;
 
 .monitoring-survey-link {
   position: relative;

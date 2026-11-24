@@ -16,6 +16,7 @@ npm.npm_translate_lock(
         "//:package.json",
         "//:pnpm-workspace.yaml",
         "//bazel/tools:package.json",
+        "//non-free/packages/cmk-support-service-webapp:package.json",
         "//packages/cmk-frontend:package.json",
         "//packages/cmk-frontend-vue:package.json",
         "//packages/cmk-profiling:package.json",

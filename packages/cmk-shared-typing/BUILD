@@ -199,7 +199,10 @@ js_library(
         ":maps_openapi_ts_file",
         ":openapi_internal_ts_file",
     ],
-    visibility = ["//packages:__subpackages__"],
+    visibility = [
+        "//non-free/packages/cmk-support-service-webapp:__pkg__",
+        "//packages:__subpackages__",
+    ],
 )
 
 ts_project(

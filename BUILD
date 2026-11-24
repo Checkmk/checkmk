@@ -574,7 +574,10 @@ js_library(
         "//packages/cmk-frontend-vue:eslintrc",
         "//packages/cmk-profiling:eslintrc",
         "//packages/cmk-ui-library:eslintrc",
-    ],
+    ] + select({
+        "@//:gpl+nonfree_repo": ["//non-free/packages/cmk-support-service-webapp:eslintrc"],
+        "@//:gpl_repo": [],
+    }),
 )
 
 alias(

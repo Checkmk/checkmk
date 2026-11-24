@@ -8,7 +8,14 @@ import { pathToFileURL } from 'node:url'
 import tseslint from 'typescript-eslint'
 
 async function loadOptionalPackageConfigs() {
-  const packagesDir = path.resolve('packages')
+  const loadedConfigs = []
+  for (const packagesDir of [path.resolve('packages'), path.resolve('non-free/packages')]) {
+    loadedConfigs.push(...(await loadPackageConfigs(packagesDir)))
+  }
+  return loadedConfigs
+}
+
+async function loadPackageConfigs(packagesDir) {
   if (!fs.existsSync(packagesDir)) {
     return []
   }

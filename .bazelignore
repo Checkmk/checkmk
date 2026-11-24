@@ -5,6 +5,7 @@ bazel/thirdparty/modules
 node_modules
 .ide/vscode/node_modules
 bazel/tools/node_modules
+non-free/packages/cmk-support-service-webapp/node_modules
 packages/cmk-frontend/node_modules
 packages/cmk-frontend-vue/node_modules
 packages/cmk-profiling/node_modules

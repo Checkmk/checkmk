@@ -148,6 +148,22 @@ importers:
         specifier: 8.58.1
         version: 8.58.1(eslint@9.39.4(jiti@2.6.1))(typescript@6.0.3)
 
+  non-free/packages/cmk-support-service-webapp:
+    dependencies:
+      cmk-ui-library:
+        specifier: workspace:*
+        version: link:../../../packages/cmk-ui-library
+      vue:
+        specifier: 3.5.32
+        version: 3.5.32(typescript@6.0.3)
+    devDependencies:
+      '@vitejs/plugin-vue':
+        specifier: ^6.0.6
+        version: 6.0.6(vite@7.3.2(@types/node@25.6.0)(jiti@2.6.1)(sass-embedded@1.99.0)(sass@1.99.0)(terser@5.46.1)(yaml@2.8.3))(vue@3.5.32(typescript@6.0.3))
+      vite:
+        specifier: ^7.3.2
+        version: 7.3.2(@types/node@25.6.0)(jiti@2.6.1)(sass-embedded@1.99.0)(sass@1.99.0)(terser@5.46.1)(yaml@2.8.3)
+
   packages/cmk-frontend:
     dependencies:
       '@yaireo/tagify':

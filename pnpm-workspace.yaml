@@ -1,6 +1,7 @@
 packages:
     - '.ide/vscode'
     - 'bazel/tools'
+    - 'non-free/packages/cmk-support-service-webapp'
     - 'packages/cmk-frontend'
     - 'packages/cmk-frontend-vue'
     - 'packages/cmk-profiling'

@@ -1461,3 +1461,25 @@ def test_a_private_change_is_low_priority() -> None:
     assert not cockpit.waits_for_me(state)
     assert cockpit.change_news(None, state) == []
     assert not cockpit.failed(state)
+
+
+def test_a_search_finds_tickets_by_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """'in progress' finds the ticket in progress, not the one in the inbox"""
+
+    async def scenario() -> list[str]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(200, 40)) as pilot:
+            app.tickets_table.set_rows(
+                {
+                    key: {"key": cockpit.cell(key, key), "status": cockpit.cell(st, st)}
+                    for key, st in (("CMK-1", "In Progress"), ("CMK-2", "Inbox"))
+                }
+            )
+            app.ticket_count = 2
+            app.tickets_table.focus()
+            await pilot.pause()
+            await pilot.press("slash", *"in progress")
+            await pilot.pause()
+            return list(app.tickets_table.shown_keys)
+
+    assert asyncio.run(scenario()) == ["CMK-1"]

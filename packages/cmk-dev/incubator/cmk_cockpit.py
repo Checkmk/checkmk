@@ -2024,7 +2024,7 @@ class Cockpit(TuiBaseApp):
             JIRA_COLUMNS,
             sort_chain_from(sorting.get("jira"), [c.key for c in JIRA_COLUMNS], JIRA_SORT),
             table_id="tickets",
-            search_columns=("key", "summary", "components", "assignee", "comment"),
+            search_columns=("key", "summary", "status", "components", "assignee", "comment"),
         )
         self.filter_tree_widget: Tree[str] = Tree("filters", id="filter-tree")
         self.filter_tree_widget.show_root = False
@@ -2353,7 +2353,7 @@ class Cockpit(TuiBaseApp):
         yield Header()
         yield feedback_bar()
         search = Input(
-            placeholder="search ticket ids, summaries, components, people, comments, changes,"
+            placeholder="search ticket ids, summaries, statuses, components, people, comments, changes,"
             " subjects - Esc ends it",
             id="search",
         )

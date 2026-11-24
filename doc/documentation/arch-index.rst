@@ -25,7 +25,6 @@ Cross cutting concerns
    :maxdepth: 1
 
    arch-migrations.rst
-   arch-licensing-feature-filter.rst
 
 Components
 ==========

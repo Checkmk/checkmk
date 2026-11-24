@@ -19,7 +19,7 @@ if omd_root:
     sys.path.insert(0, omd_root + "/local/lib/python3")
 
     # Block the import of modules that are not licensed for the current edition.
-    # See doc/documentation/arch-comp-licensing-feature-filter.rst for the rationale.
+    # See packages/cmk-licensing/docs/arch-licensing-feature-filter.rst for the rationale.
     from cmk.ccc.import_filter import files_for_disabled_features, install
     from cmk.ccc.version import edition
     from cmk.licensing.basics.options import get_license_options

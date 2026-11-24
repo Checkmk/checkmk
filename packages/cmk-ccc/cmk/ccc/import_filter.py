@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """License-based import filter installed by ``omd/packages/Python/sitecustomize.py``.
 
-See ``doc/documentation/arch-comp-licensing-feature-filter.rst`` for the rationale
+See ``packages/cmk-licensing/docs/arch-licensing-feature-filter.rst`` for the rationale
 and the wheel tagging convention (``cmk.license_options.<option>`` entry-point groups).
 """
 

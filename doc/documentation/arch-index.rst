@@ -48,7 +48,6 @@ Components
    arch-comp-rrdcached.rst
    arch-comp-nagvis.rst
    arch-comp-crontab.rst
-   arch-comp-agent-receiver.rst
    arch-comp-autoregistration.rst
    arch-comp-otel-monitoring-dcd.rst
    arch-comp-otel-monitoring-custom-query.rst

@@ -33,6 +33,7 @@ doc_srcs(
         # Pages that live in the package they describe
         "//cmk/automations:docs",
         "//omd/packages/omd:docs",
+        "//packages/cmk-agent-receiver:docs",
         "//packages/cmk-backup:docs",
         "//packages/cmk-check-engine:docs",
         "//packages/cmk-licensing:docs",

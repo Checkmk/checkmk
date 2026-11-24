@@ -1,4 +1,4 @@
-title: Docker: Node Info
+title: Docker: Node Daemon Status
 agents: linux
 catalog: containerization/docker
 license: GPLv2

@@ -1,4 +1,4 @@
-title: Docker: Node Info
+title: Docker: Node Container Count
 agents: linux
 catalog: containerization/docker
 license: GPLv2

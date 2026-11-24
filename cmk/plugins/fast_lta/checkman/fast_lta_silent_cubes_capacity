@@ -1,4 +1,4 @@
-title: FAST LTA Storage Systems: Total Capacity over all Silent Cubes
+title: FAST LTA: Silent Cubes Capacity
 agents: snmp
 catalog: hw/storagehw/fastlta
 license: GPLv2

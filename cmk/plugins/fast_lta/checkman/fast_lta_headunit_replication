@@ -1,4 +1,4 @@
-title: FAST LTA Storage Systems: Replication Status and Mode
+title: FAST LTA: Replication
 agents: snmp
 catalog: hw/storagehw/fastlta
 license: GPLv2

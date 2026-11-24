@@ -1,4 +1,4 @@
-title: Hepta: Time Synchronization
+title: Hepta: Time Synchronization State
 agents: snmp
 catalog: hw/time/hopf
 license: GPLv2

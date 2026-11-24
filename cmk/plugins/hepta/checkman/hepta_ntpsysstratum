@@ -1,4 +1,4 @@
-title: Hepta Stratum: Time Sync
+title: Hepta: NTP Stratum
 agents: snmp
 catalog: hw/time/hopf
 license: GPLv2

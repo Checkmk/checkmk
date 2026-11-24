@@ -108,6 +108,7 @@ def test_all_translation_functions() -> None:
         "Help",
         "Label",
         "Message",
+        "BakeWarning",
     ]
 
     for func_name in translation_functions:

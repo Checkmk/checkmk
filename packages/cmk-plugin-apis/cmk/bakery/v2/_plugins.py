@@ -23,6 +23,7 @@ from ._artifact_types import (
     Plugin,
     SystemBinary,
 )
+from ._warning import BakeWarning
 
 _VALID_CHARACTERS: Final = string.ascii_letters + "_" + string.digits
 
@@ -98,6 +99,8 @@ class BakeryPlugin[ConfigType]:
             It will be passed the plugins configuration as parsed by the `parameter_parser` and must create artifacts of types
             :class:`WindowsConfigEntry`, :class:`WindowsGlobalConfigEntry`, :class:`WindowsSystemConfigEntry`, :class:`WindowsConfigItems`, or :class:`WindowsPluginConfig`.
 
+    Each of the three functions can also yield a :class:`BakeWarning`.
+
     """
 
     name: str
@@ -106,9 +109,9 @@ class BakeryPlugin[ConfigType]:
     #       just to disable the plugin by default is cumbersome. Consider mk_oracle.py for an example.
     default_parameters: Mapping[str, object] | None
     files_function: Callable[
-        [ConfigType], Iterable[Plugin | PluginConfig | SystemBinary | SystemConfig]
+        [ConfigType], Iterable[Plugin | PluginConfig | SystemBinary | SystemConfig | BakeWarning]
     ] = _nothing
-    scriptlets_function: Callable[[ConfigType], Iterable[Scriptlet]] = _nothing
+    scriptlets_function: Callable[[ConfigType], Iterable[Scriptlet | BakeWarning]] = _nothing
     windows_config_function: Callable[
         [ConfigType],
         Iterable[
@@ -116,6 +119,7 @@ class BakeryPlugin[ConfigType]:
             | WindowsGlobalConfigEntry
             | WindowsSystemConfigEntry
             | WindowsConfigItems
+            | BakeWarning
         ],
     ] = _nothing
 

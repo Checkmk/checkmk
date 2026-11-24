@@ -7,10 +7,33 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import override
 
-from cmk.bakery.v1 import OS, PluginConfig, SystemConfig
+from cmk.bakery.v1 import (
+    OS,
+    PluginConfig,
+    Scriptlet,
+    SystemConfig,
+    WindowsConfigEntry,
+    WindowsConfigItems,
+    WindowsGlobalConfigEntry,
+    WindowsSystemConfigEntry,
+)
 
-type FileGenerator = Iterator[Plugin | SystemBinary | PluginConfig | SystemConfig]
+from ._warning import BakeWarning
+
+type FileGenerator = Iterator[Plugin | SystemBinary | PluginConfig | SystemConfig | BakeWarning]
 """Return type for the 'files_function' generator function."""
+
+type ScriptletGenerator = Iterator[Scriptlet | BakeWarning]
+"""Return type for the 'scriptlets_function' generator function."""
+
+type WindowsConfigGenerator = Iterator[
+    WindowsConfigEntry
+    | WindowsConfigItems
+    | WindowsGlobalConfigEntry
+    | WindowsSystemConfigEntry
+    | BakeWarning
+]
+"""Return type for the 'windows_config_function' generator function."""
 
 
 class Plugin:

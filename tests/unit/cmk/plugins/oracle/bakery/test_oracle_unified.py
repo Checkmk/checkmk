@@ -9,7 +9,15 @@ from typing import Literal
 
 import pytest
 
-from cmk.bakery.v2 import OS, Plugin, PluginConfig, Secret, SystemBinary, SystemConfig
+from cmk.bakery.v2 import (
+    BakeWarning,
+    OS,
+    Plugin,
+    PluginConfig,
+    Secret,
+    SystemBinary,
+    SystemConfig,
+)
 from cmk.plugins.oracle.bakery.mk_oracle_unified import (
     BakedAuthConf,
     BakedAuthUserPasswordData,
@@ -611,8 +619,12 @@ expected_yaml_lines_wallet_auth = [
 
 def _process(config: BakedConfig) -> Sequence[Plugin | PluginConfig | SystemBinary | SystemConfig]:
     return sorted(
-        bakery_plugin_oracle.files_function(
-            bakery_plugin_oracle.parameter_parser(config.model_dump())
+        (
+            artifact
+            for artifact in bakery_plugin_oracle.files_function(
+                bakery_plugin_oracle.parameter_parser(config.model_dump())
+            )
+            if not isinstance(artifact, BakeWarning)
         ),
         key=lambda x: str(x.base_os),
     )

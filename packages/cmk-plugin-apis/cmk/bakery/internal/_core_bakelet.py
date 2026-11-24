@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Never, Protocol
 
 from cmk.bakery.v2 import (
+    BakeWarning,
     Plugin,
     PluginConfig,
     Scriptlet,
@@ -39,13 +40,14 @@ class CoreFilesFunction(Protocol):
         | BinaryFile
         | CustomFile
         | HashDependency
+        | BakeWarning
     ]: ...
 
 
 class CoreScriptletsFunction(Protocol):
     def __call__(
         self, *, agconf: AgentConfig, conf: Any, aghash: AgentHash
-    ) -> Iterator[Scriptlet | ScriptletHandle]: ...
+    ) -> Iterator[Scriptlet | ScriptletHandle | BakeWarning]: ...
 
 
 class CoreYamlConfigFunction(Protocol):
@@ -59,6 +61,7 @@ class CoreYamlConfigFunction(Protocol):
         | YamlEntry
         | YamlItems
         | YamlPluginSettings
+        | BakeWarning
     ]: ...
 
 

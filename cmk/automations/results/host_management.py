@@ -152,6 +152,10 @@ class BakeryChangedTargetsResult(AutomationResult):
     errors: Mapping[tuple[str | None, str], Sequence[str]]
     # The targets of each missing password, by its ID.
     missing_secrets: Mapping[str, Sequence[str]]
+    # The targets of each warning. Warnings are carried as their .serialize() form (see
+    # PluginWarning in cmk.bakery.shared.type_defs): the name of the bakery plug-in and
+    # its message. The targets are baked nevertheless.
+    warnings: Mapping[tuple[str, str], Sequence[str]]
 
     @staticmethod
     @override

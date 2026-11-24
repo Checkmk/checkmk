@@ -14,8 +14,8 @@ from cmk.astrein.framework import ASTVisitorChecker
 # Inlined from cmk.web.utils.escaping to avoid external dependencies
 _ALLOWED_TAGS = r"h1|h2|b|tt|i|u|hr|br(?: /)?|nobr(?: /)?|pre|sup|p|li|ul|ol"
 
-#: The gettext family plus the ``cmk.rulesets.v1`` formspec classes, matched by bare
-#: name (as the other localization checks are).
+#: The gettext family, the ``cmk.rulesets.v1`` formspec classes and the messages of
+#: bakery plug-ins, matched by bare name (as the other localization checks are).
 TRANSLATION_FUNCTIONS = frozenset(
     {
         "_",
@@ -36,6 +36,7 @@ TRANSLATION_FUNCTIONS = frozenset(
         "Help",
         "Label",
         "Message",
+        "BakeWarning",
     }
 )
 

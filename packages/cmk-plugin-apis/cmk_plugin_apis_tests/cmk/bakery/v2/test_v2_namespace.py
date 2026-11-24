@@ -19,6 +19,7 @@ from cmk.bakery import v2
 def test_v1_namespace() -> None:
     assert {v for v in vars(v2) if not v.startswith("_")} == {
         "BakeryPlugin",
+        "BakeWarning",
         "DebStep",
         "entry_point_prefixes",
         "FileGenerator",

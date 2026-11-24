@@ -6,7 +6,7 @@ Introduction and goals
 =======================
 
 Checkmk's site GUI hosts its own OAuth 2.1 authorization server, letting other site components hand a caller a token scoped to that caller's own Checkmk permissions, rather than a shared credential.
-Today the only OAuth-consuming feature is the MCP server; see :doc:`arch-comp-mcp` for how a caller reaches this server in the first place.
+Today the only OAuth-consuming feature is the MCP server.
 
 Requirements overview
 ----------------------
@@ -48,7 +48,7 @@ Five endpoints, all gated behind the same ``enabled`` predicate (404 while off):
 * ``/authorize`` (``GET``, ``POST``) -- `RFC 6749 <https://www.rfc-editor.org/rfc/rfc6749>`_ section 3.1 authorization endpoint; requires an active Checkmk GUI session.
 * ``POST /register`` -- `RFC 7591 <https://www.rfc-editor.org/rfc/rfc7591>`_ dynamic client registration, unauthenticated.
 * ``POST /token`` -- `RFC 6749 <https://www.rfc-editor.org/rfc/rfc6749>`_ section 3.2 token endpoint, unauthenticated.
-* ``POST /introspect`` -- `RFC 7662 <https://www.rfc-editor.org/rfc/rfc7662>`_ introspection endpoint, unauthenticated and not advertised in the metadata document, since it is reachable only over the loopback trust boundary (this is the endpoint :doc:`arch-comp-mcp` calls).
+* ``POST /introspect`` -- `RFC 7662 <https://www.rfc-editor.org/rfc/rfc7662>`_ introspection endpoint, unauthenticated and not advertised in the metadata document, since it is reachable only over the loopback trust boundary (this is the endpoint the MCP server calls).
 
 The "Registered clients" Setup page for reviewing or deleting a client's registration is always available, independent of ``enabled``.
 
@@ -116,5 +116,4 @@ Risks and technical debts
 See Also
 ========
 
-* :doc:`arch-comp-mcp`: this authorization server's only current consumer.
 * ``cmk/gui/oauth/pages/``: page-level docstrings carry the RFC-by-RFC implementation notes this doc summarizes.

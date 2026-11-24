@@ -30,6 +30,7 @@ from fake_connection import FakeConnection
 from fake_links import FakeLinkGui
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from router_client import RouterClientFactory
 from starlette.types import Message
 
 from cmk.fastapi.gui_session import GuiLoopback
@@ -1316,3 +1317,38 @@ def test_each_tick_of_the_stream_of_a_flow_map_pushes_its_topology(app: FastAPI)
         "topology_update",
         "topology_update",
     ]
+
+
+@pytest.mark.parametrize(
+    "bad_host",
+    [
+        pytest.param("h\rStats: state = 0", id="cr"),
+        pytest.param("h\nGET services", id="lf"),
+        pytest.param("h evil", id="space"),
+        pytest.param("h\x00", id="nul"),
+    ],
+)
+def test_folder_host_services_rejects_injection_in_host(
+    router_client: RouterClientFactory, bad_host: str
+) -> None:
+    client = router_client(
+        states.router, "/api/v1", overrides={deps.rate_limited_map_read: Principal(name="alice")}
+    )
+
+    resp = client.get("/api/v1/maps/b1/folder-host-services", params={"host": bad_host})
+
+    assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+@pytest.mark.usefixtures("_live_connection")
+def test_folder_host_services_lists_the_services_of_an_ipv6_host(
+    router_client: RouterClientFactory,
+) -> None:
+    map_service.register_map("alice", MapConfig(name="b1", view=FolderTreeView()))
+    client = router_client(
+        states.router, "/api/v1", overrides={deps.rate_limited_map_read: Principal(name="alice")}
+    )
+
+    resp = client.get("/api/v1/maps/b1/folder-host-services", params={"host": "2001:db8::1"})
+
+    assert resp.status_code == HTTPStatus.OK

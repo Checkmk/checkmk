@@ -300,3 +300,68 @@ def test_object_details_unknown_connection_returns_null(
 
     assert resp.status_code == HTTPStatus.OK
     assert resp.json() is None
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        pytest.param({"type": "host", "host": "h\rOutputFormat: json"}, id="cr-in-host"),
+        pytest.param({"type": "host", "host": "h\nGET services"}, id="lf-in-host"),
+        pytest.param({"type": "host", "host": "h evil"}, id="space-in-host"),
+        pytest.param(
+            {"type": "service", "host": "h", "service": "svc\rCOMMAND [0] x"}, id="cr-in-service"
+        ),
+        pytest.param({"type": "service", "host": "h", "service": "svc\x00"}, id="nul-in-service"),
+        pytest.param(
+            {"type": "service", "host": "h", "service": "svc\u2028x"},
+            id="line-separator-in-service",
+        ),
+    ],
+)
+def test_object_details_rejects_injection_in_host_or_service(
+    router_client: RouterClientFactory, params: dict[str, str]
+) -> None:
+    state_service.register_connection("c1", FakeConnection())
+    client = router_client(
+        connections.router, "/api/v1/connections", overrides={deps.rate_limited_read: _ADMIN}
+    )
+
+    resp = client.get("/api/v1/connections/c1/object-details", params=params)
+
+    assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        pytest.param({"host": "h\rOutputFormat: json"}, id="cr-in-host"),
+        pytest.param({"host": "h", "service": "svc\nGET hosts"}, id="lf-in-service"),
+    ],
+)
+def test_metric_history_rejects_injection_in_host_or_service(
+    router_client: RouterClientFactory, params: dict[str, str]
+) -> None:
+    state_service.register_connection("c1", FakeConnection())
+    client = router_client(
+        connections.router, "/api/v1/connections", overrides={deps.rate_limited_read: _ADMIN}
+    )
+
+    resp = client.get("/api/v1/connections/c1/metric-history", params=params)
+
+    assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+@pytest.mark.parametrize("host", ["web-01", "2001:db8::1", "::1"])
+def test_object_details_accepts_ipv6_and_plain_host_names(
+    router_client: RouterClientFactory, host: str
+) -> None:
+    client = router_client(
+        connections.router, "/api/v1/connections", overrides={deps.rate_limited_read: _ADMIN}
+    )
+
+    resp = client.get(
+        "/api/v1/connections/absent/object-details", params={"type": "host", "host": host}
+    )
+
+    assert resp.status_code == HTTPStatus.OK
+    assert resp.json() is None

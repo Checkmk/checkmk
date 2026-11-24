@@ -303,6 +303,13 @@ class ConnectionBase(ABC):
         """
         return ObjectState(object_id="", type="dyngroup", state="NOT_SUPPORTED")
 
+    async def get_hosts_bundle_state(
+        self, hostnames: list[str], *, only_hard: bool = False, with_services: bool = False
+    ) -> ObjectState:
+        """Return the aggregated host state of a geo bundle's members and, on
+        request, their service counts."""
+        return ObjectState(object_id="", type="dyngroup", state="NOT_SUPPORTED")
+
     @abstractmethod
     async def get_group_members(self, group_type: str, group_name: str) -> list[str]:
         """Return member names for a radar filter (hostgroup/servicegroup/all_hosts/all_services)."""

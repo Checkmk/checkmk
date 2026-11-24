@@ -1122,6 +1122,24 @@ class LivestatusConnection(ConnectionBase):
                 state=_worst_counted(pending, counts, SERVICE_STATE_MAP),
                 services_summary=_counted_services(counted),
             )
+        return await self._hosts_rollup(
+            lql_filter, only_hard=only_hard, with_services=with_services
+        )
+
+    @override
+    async def get_hosts_bundle_state(
+        self, hostnames: list[str], *, only_hard: bool = False, with_services: bool = False
+    ) -> ObjectState:
+        if not hostnames:
+            return ObjectState(object_id="", type="dyngroup", state="PENDING")
+        return await self._hosts_rollup(
+            one_of("name", hostnames), only_hard=only_hard, with_services=with_services
+        )
+
+    async def _hosts_rollup(
+        self, lql_filter: str, *, only_hard: bool, with_services: bool
+    ) -> ObjectState:
+        state_col = "last_hard_state" if only_hard else "state"
         service_sums = ""
         if with_services:
             service_sums = "".join(

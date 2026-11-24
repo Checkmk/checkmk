@@ -134,6 +134,7 @@ def mock_connection() -> MagicMock:
     connection.get_dyngroup_state = AsyncMock(
         return_value=None,
     )
+    connection.get_hosts_bundle_state = AsyncMock(return_value=None)
 
     connection.get_hosts_with_geo = AsyncMock(return_value=[])
     connection.get_filter_members = AsyncMock(return_value={})

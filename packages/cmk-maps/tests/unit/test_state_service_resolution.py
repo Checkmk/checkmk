@@ -722,6 +722,18 @@ def test_geo_map_auto_source_skips_persisted_duplicates(
     assert "auto:srv1" not in ids
 
 
+def _up_for_exactly(members: list[str]) -> AsyncMock:
+    async def _state(hostnames: list[str], **_kwargs: bool) -> ObjectState:
+        return ObjectState(
+            object_id="",
+            type="dyngroup",
+            state="UP" if hostnames == members else "DOWN",
+            services_summary=ServicesSummary(),
+        )
+
+    return AsyncMock(side_effect=_state)
+
+
 def test_static_bundle_suppresses_markers_and_folds_services(
     mock_connection: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -737,7 +749,7 @@ def test_static_bundle_suppresses_markers_and_folds_services(
     mock_connection.get_hosts_states = AsyncMock(
         return_value={"srv3": ObjectState(object_id="srv3", type="host", state="UP")}
     )
-    mock_connection.get_dyngroup_state = AsyncMock(
+    mock_connection.get_hosts_bundle_state = AsyncMock(
         return_value=ObjectState(
             object_id="",
             type="dyngroup",
@@ -772,7 +784,7 @@ def test_static_bundle_suppresses_markers_and_folds_services(
     assert "auto:srv1" not in by_id
     assert "auto:srv2" not in by_id
     assert "auto:srv3" in by_id
-    mock_connection.get_dyngroup_state.assert_awaited_once()
+    mock_connection.get_hosts_bundle_state.assert_awaited_once()
 
 
 def test_a_dyngroup_whose_query_is_refused_shows_stale_without_a_log(
@@ -812,11 +824,7 @@ def test_location_bundle_matches_hosts_at_coordinate(
     mock_connection.get_hosts_states = AsyncMock(
         return_value={"srv3": ObjectState(object_id="srv3", type="host", state="UP")}
     )
-    mock_connection.get_dyngroup_state = AsyncMock(
-        return_value=ObjectState(
-            object_id="", type="dyngroup", state="UP", services_summary=ServicesSummary()
-        )
-    )
+    mock_connection.get_hosts_bundle_state = _up_for_exactly(["srv1", "srv2"])
     monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
 
     cfg = MapConfig(
@@ -836,13 +844,11 @@ def test_location_bundle_matches_hosts_at_coordinate(
         ],
     )
     result = asyncio.run(get_map_states(cfg, map_owner=""))
-    by_id = {s.object_id for s in result.states}
-    assert "loc1" in by_id
+    by_id = {s.object_id: s for s in result.states}
+    assert by_id["loc1"].state == "UP"
     assert "auto:srv1" not in by_id
     assert "auto:srv2" not in by_id
     assert "auto:srv3" in by_id
-    called_filter = mock_connection.get_dyngroup_state.await_args.args[1]
-    assert called_filter == "Filter: name ~ ^(?:srv1|srv2)$\n"
 
 
 def test_location_bundle_without_auto_source_uses_baseline(
@@ -851,11 +857,7 @@ def test_location_bundle_without_auto_source_uses_baseline(
     """A location bundle on a map without auto_source still resolves its
     selected members, so it isn't stuck PENDING when no host matches the coord."""
     mock_connection.get_hosts_with_geo = AsyncMock(return_value=[])
-    mock_connection.get_dyngroup_state = AsyncMock(
-        return_value=ObjectState(
-            object_id="", type="dyngroup", state="UP", services_summary=ServicesSummary()
-        )
-    )
+    mock_connection.get_hosts_bundle_state = _up_for_exactly(["srv1", "srv2"])
     monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
 
     cfg = MapConfig(
@@ -877,10 +879,41 @@ def test_location_bundle_without_auto_source_uses_baseline(
         ],
     )
     result = asyncio.run(get_map_states(cfg, map_owner=""))
-    assert "loc1" in {s.object_id for s in result.states}
-    mock_connection.get_dyngroup_state.assert_awaited_once()
-    called_filter = mock_connection.get_dyngroup_state.await_args.args[1]
-    assert called_filter == "Filter: name ~ ^(?:srv1|srv2)$\n"
+    assert [(s.object_id, s.state) for s in result.states] == [("loc1", "UP")]
+
+
+@pytest.mark.parametrize(
+    "members", [pytest.param(["srv1", "srv2"], id="members"), pytest.param([], id="no-members")]
+)
+def test_static_bundle_follows_its_members_not_its_filter(
+    mock_connection: MagicMock, monkeypatch: pytest.MonkeyPatch, members: list[str]
+) -> None:
+    mock_connection.get_hosts_bundle_state = _up_for_exactly(members)
+    mock_connection.get_dyngroup_state = AsyncMock(
+        return_value=ObjectState(object_id="", type="dyngroup", state="DOWN")
+    )
+    monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
+    cfg = MapConfig(
+        name="geo",
+        connection_id="mock",
+        view=GeoView(),
+        objects=[
+            MapElement(
+                id="bundle1",
+                type="dyngroup",
+                object_types="host",
+                object_filter="Filter: name = srv9\n",
+                bundle_kind="static",
+                bundle_hosts=members,
+                lat=1.0,
+                lng=2.0,
+            )
+        ],
+    )
+
+    result = asyncio.run(get_map_states(cfg, map_owner=""))
+
+    assert [(s.object_id, s.state) for s in result.states] == [("bundle1", "UP")]
 
 
 # ---------------------------------------------------------------------------

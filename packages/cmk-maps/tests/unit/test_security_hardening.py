@@ -33,7 +33,6 @@ from cmk.maps.backend.schemas.map import (
     MapElement,
     MapElementUpdate,
 )
-from cmk.maps.backend.services.state_service import _names_filter
 from cmk.maps.shared.validators import (
     coerce_asset_ref,
     coerce_url_target,
@@ -434,28 +433,58 @@ def test_map_element_rejects_a_service_pattern_on_a_host(element: dict[str, obje
         MapElement.model_validate(element)
 
 
-# The runtime location-bundle filter (``_names_filter``) is built from live
-# geo-host names and — unlike a persisted object_filter — skips the schema-layer
-# normalize_object_filter. get_dyngroup_state later un-escapes ``\n`` → a real
-# newline, so a name carrying a literal backslash-n (or a real newline) must be
-# dropped here or it smuggles in extra Livestatus header lines.
+def test_bundle_hosts_are_escaped_in_the_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = _automation_connection()
+    queries: list[str] = []
+
+    async def _query(query: str) -> list[list[object]]:
+        queries.append(query)
+        return []
+
+    monkeypatch.setattr(conn, "_query", _query)
+
+    asyncio.run(conn.get_hosts_bundle_state(["h1", "h2\nColumns: name"]))
+
+    lines = queries[0].split("\n")
+    assert r"Filter: name ~ ^(?:h1|h2Columns:\ name)$" in lines
+    assert not any(line.startswith("Columns:") for line in lines)
 
 
-def test_names_filter_drops_injection_candidates() -> None:
-    out = _names_filter(
-        [
-            "good-host",
-            "evil\\nStats: state = 0",  # literal backslash-n → un-escaped downstream
-            "line\nbreak",  # real newline
-        ]
-    )
-    assert out == "Filter: name = good-host\n"
-    assert "Stats:" not in out
-    assert "\\n" not in out
+def _bundle_payload(
+    model: type[MapElement | MapElementUpdate], hosts: list[str]
+) -> dict[str, object]:
+    # MapElement requires id/type; MapElementUpdate is an all-optional patch model.
+    base: dict[str, object] = {"bundle_hosts": hosts}
+    if model is MapElement:
+        base |= {"id": "o1", "type": "host"}
+    return base
 
 
-def test_names_filter_matches_multiple_safe_names() -> None:
-    assert _names_filter(["h1", "h2"]) == "Filter: name ~ ^(?:h1|h2)$\n"
+@pytest.mark.parametrize("model", [MapElement, MapElementUpdate])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param("host\rStats: state = 0", id="cr"),
+        pytest.param("host\nFilter: x", id="lf"),
+        pytest.param("host evil", id="space"),
+        pytest.param("host\x00", id="nul"),
+        pytest.param("host\\nFilter: x", id="backslash-n"),
+        pytest.param("-host", id="leading-dash"),
+        pytest.param("", id="empty"),
+    ],
+)
+def test_bundle_hosts_reject_non_hostname_entries(
+    model: type[MapElement | MapElementUpdate], bad: str
+) -> None:
+    with pytest.raises(ValidationError):
+        model.model_validate(_bundle_payload(model, [bad]))
+
+
+@pytest.mark.parametrize("model", [MapElement, MapElementUpdate])
+def test_bundle_hosts_accept_plain_host_names(model: type[MapElement | MapElementUpdate]) -> None:
+    hosts = ["web-01", "db_02.example.com", "2001:db8::1", "::1"]
+    obj = model.model_validate(_bundle_payload(model, hosts))
+    assert obj.bundle_hosts == hosts
 
 
 # --- AuthUser header escaping (the one query value that reaches a header) ---

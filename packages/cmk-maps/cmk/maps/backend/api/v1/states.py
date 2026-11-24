@@ -31,7 +31,7 @@ from cmk.maps.backend.api.v1.deps import (
     resolve_monitoring_scope,
     SessionCookieDep,
 )
-from cmk.maps.backend.api.v1.types import MapName
+from cmk.maps.backend.api.v1.types import HostNameParam, MapName
 from cmk.maps.backend.connections.base import MonitoringScope, ServiceMatchRow, ServiceRow
 from cmk.maps.backend.core.auth import GuiAuth, Principal
 from cmk.maps.backend.core.config import settings
@@ -742,7 +742,7 @@ async def get_map_topology(
 @router.get("/maps/{name}/folder-host-services", response_model=list[FolderHostService])
 async def get_folder_host_services(
     name: MapName,
-    host: str = Query(..., description="Host name to fetch services for"),
+    host: Annotated[HostNameParam, Query(description="Host name to fetch services for")],
     current_user: Principal = Depends(rate_limited_map_read),
 ) -> list[FolderHostService]:
     """Lazily fetch a single host's services for a foldertree map.

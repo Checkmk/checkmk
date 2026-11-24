@@ -1001,20 +1001,24 @@ NagVis import
 
 Livestatus queries
   In the daemon, values from requests and map configs are passed through
-  ``lqencode`` and, for searches, ``re.escape``; host names for geo map
-  bundles are dropped if they contain a newline or backslash. The GUI builds
-  its queries with Checkmk's query expression builder. Dynamic groups and grids
-  accept only ``Filter:``, ``And:``, ``Or:`` and ``Negate:`` lines without
-  control characters (tab is allowed), at most 64 KiB, nesting at most six
-  levels where the operator changes. Saving a map through the REST API also
-  checks each filter the map did not have before: each combining line must find
-  the lines it combines, and each ``Filter:`` line's column and operator must
-  exist in the table it queries. A filter the map already had is not checked
-  again, so a map saved by another Checkmk version still loads and saves. A
-  query every federation site refuses fails, and the sites stay connected. A
-  query Livestatus refused, on a single site too, is sent again for the same
-  user after 30 seconds at the earliest; the daemon logs Livestatus' reason once
-  per query and user, and the object it serves shows stale.
+  ``lqencode`` and, for searches, ``re.escape``. Host and service names in
+  request parameters, and the members of geo map bundles, are checked at the
+  API and map-schema boundaries: host names must be valid Checkmk host names,
+  service names may carry no control character or line separator. A geo map
+  bundle takes its state from its members, which reach the connection as a
+  list, never as a filter string. The GUI builds its queries with Checkmk's
+  query expression builder. Dynamic groups and grids accept only ``Filter:``,
+  ``And:``, ``Or:`` and ``Negate:`` lines without control characters (tab is
+  allowed), at most 64 KiB, nesting at most six levels where the operator
+  changes. Saving a map through the REST API also checks each filter the map
+  did not have before: each combining line must find the lines it combines,
+  and each ``Filter:`` line's column and operator must exist in the table it
+  queries. A filter the map already had is not checked again, so a map saved
+  by another Checkmk version still loads and saves. A query every federation
+  site refuses fails, and the sites stay connected. A query Livestatus
+  refused, on a single site too, is sent again for the same user after 30
+  seconds at the earliest; the daemon logs Livestatus' reason once per query
+  and user, and the object it serves shows stale.
 
 Stored data and secrets
 -----------------------

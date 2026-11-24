@@ -18,6 +18,7 @@ from cmk.maps.backend.api.v1.deps import (
     require_connection_read,
     resolve_monitoring_scope,
 )
+from cmk.maps.backend.api.v1.types import HostNameParam, ServiceNameParam
 from cmk.maps.backend.connections.base import (
     ConnectionBase,
     ServiceRow,
@@ -199,8 +200,8 @@ class MetricHistoryResponse(BaseModel):
 @router.get("/{connection_id}/metric-history", response_model=MetricHistoryResponse)
 async def get_metric_history(
     connection_id: str,
-    host: str = Query(...),
-    service: str | None = Query(None),
+    host: HostNameParam,
+    service: ServiceNameParam = None,
     minutes: int = Query(60, ge=1, le=10080),
     user: Principal = Depends(rate_limited_read),
 ) -> MetricHistoryResponse:
@@ -228,9 +229,9 @@ async def get_metric_history(
 @router.get("/{connection_id}/object-details", response_model=ObjectDetails | None)
 async def get_object_details(
     connection_id: str,
+    host: HostNameParam,
     obj_type: str = Query(..., alias="type", pattern="^(host|service)$"),
-    host: str = Query(...),
-    service: str | None = Query(None),
+    service: ServiceNameParam = None,
     user: Principal = Depends(rate_limited_read),
 ) -> ObjectDetails | None:
     """Return on-demand drawer/properties details for a host or service.

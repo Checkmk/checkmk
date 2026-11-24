@@ -57,7 +57,6 @@ from cmk.maps.backend.schemas.topology import (
 from cmk.maps.backend.services import map_service
 from cmk.maps.backend.services.map_service import LinkSource
 from cmk.maps.backend.services.settings_service import get_daemon_runtime
-from cmk.maps.shared.filters import one_of
 from cmk.maps.shared.map_links import LINKED_MAPS_MAX
 from cmk.maps.shared.map_payload import (
     AUTO_OBJECT_ID_PREFIX,
@@ -285,16 +284,6 @@ async def _execute_map_states(
     )
 
 
-def _names_filter(names: list[str]) -> str:
-    # Drop names carrying a newline OR a backslash: this runtime-built filter
-    # skips the schema-layer normalize_object_filter, and get_dyngroup_state
-    # later un-escapes ``\n`` → a real newline. A literal backslash-n in a name
-    # would therefore smuggle in extra Livestatus header lines (Stats:/Filter:).
-    # Real host names contain neither character.
-    safe = [n for n in names if "\n" not in n and "\\" not in n]
-    return one_of("name", safe) if safe else ""
-
-
 async def inflate_auto_objects(cfg: MapConfig, connection: ConnectionBase) -> list[MapElement]:
     """Resolve a geo map's automap hosts and geo "bundles".
 
@@ -342,14 +331,7 @@ async def inflate_auto_objects(cfg: MapConfig, connection: ConnectionBase) -> li
             ]
             members = sorted(set(at_coord) | set(o.bundle_hosts or []))
             existing_host_names.update(members)
-            inflated.append(
-                o.model_copy(
-                    update={
-                        "bundle_hosts": members,
-                        "object_filter": _names_filter(members) if members else o.object_filter,
-                    }
-                )
-            )
+            inflated.append(o.model_copy(update={"bundle_hosts": members}))
         else:
             inflated.append(o)
 
@@ -1315,6 +1297,14 @@ async def _get_object_state(connection: ConnectionBase, obj: MapElement) -> Obje
             state = await connection.get_servicegroup_states(
                 obj.group_name, only_hard=obj.only_hard_states, exclude=_state_exclusion(obj)
             )
+        elif obj.type == "dyngroup" and obj.bundle_kind is not None:
+            state = await connection.get_hosts_bundle_state(
+                obj.bundle_hosts or [],
+                only_hard=obj.only_hard_states,
+                with_services=obj.recognize_services,
+            )
+            if obj.recognize_services:
+                state.state = _combined_state_from_summary(state.state, state.services_summary)
         elif obj.type == "dyngroup" and obj.object_filter:
             state = await _dyngroup_state(
                 connection,

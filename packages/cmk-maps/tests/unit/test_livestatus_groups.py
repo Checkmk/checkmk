@@ -105,6 +105,17 @@ def test_a_dyngroup_that_matches_nothing_is_pending(monkeypatch: pytest.MonkeyPa
     assert state == ObjectState(object_id="", type="dyngroup", state="PENDING")
 
 
+def test_a_bundle_without_hosts_counts_no_host_of_the_site(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn, queries = _connection(monkeypatch, [[0, 5, 0, 0]])
+
+    state = asyncio.run(conn.get_hosts_bundle_state([]))
+
+    assert state == ObjectState(object_id="", type="dyngroup", state="PENDING")
+    assert queries == []
+
+
 def test_dyngroup_leaves_out_the_services_unless_asked(monkeypatch: pytest.MonkeyPatch) -> None:
     conn, queries = _connection(monkeypatch, [[0, 1, 0, 0]])
 

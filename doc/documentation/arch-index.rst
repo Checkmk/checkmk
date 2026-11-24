@@ -57,7 +57,6 @@ Components
 
    arch-comp-agent-abstract.rst
    arch-comp-agent-linux.rst
-   arch-comp-agent-controller.rst
    arch-comp-agent-updater.rst
    arch-comp-agent-bakery.rst
    arch-comp-relay.rst

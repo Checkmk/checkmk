@@ -8,6 +8,14 @@ load("//bazel/rules:xcomp/qemu_test.bzl", "qemu_test")
 load("//bazel/rules:xcomp/rust.bzl", "rust_binary", "rust_test")
 load("//bazel/rules:xcomp/rust_wine_test.bzl", "rust_wine_test")
 load("//bazel/testing:static_crt.bzl", "static_crt_test")
+load("//doc/documentation:defs.bzl", "package_docs")
+
+package_docs(
+    name = "docs",
+    srcs = ["docs/arch-comp-agent-controller.puml"],
+    index = "docs/arch-comp-agent-controller.rst",
+    visibility = ["//doc/documentation:__pkg__"],
+)
 
 file_from_flag(
     name = "version.rs",

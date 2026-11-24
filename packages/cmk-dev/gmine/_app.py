@@ -25,6 +25,7 @@ from textual.binding import Binding
 from textual.containers import Container, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Footer, Header, Input, Static, TabbedContent, TabPane, Tabs
+from trickkiste.tui_widgets import copy_text
 
 from cwz.credentials_dialog import CredentialsDialog
 
@@ -363,26 +364,9 @@ class GmineApp(App):
     )
 
     def to_clipboard(self, text: str) -> str:
-        """Put text on the system clipboard. Prefer a real clipboard tool (reliable on
-        Wayland/X11); fall back to the terminal's OSC-52 (needs terminal support)."""
-        import shutil
-
-        for tool in (
-            ["wl-copy"],
-            ["xclip", "-selection", "clipboard"],
-            ["xsel", "--input", "--clipboard"],
-        ):
-            if shutil.which(tool[0]):
-                try:
-                    subprocess.run(tool, input=text.encode(), timeout=5, check=False)
-                    return tool[0]
-                except Exception:
-                    pass
-        try:
-            self.copy_to_clipboard(text)  # OSC 52
-            return "terminal"
-        except Exception:
-            return ""
+        """Put text on the terminal's clipboard (OSC 52) and the desktop's (wl-copy, xclip,
+        xsel): which one took it for sure."""
+        return "clipboard" if copy_text(self, text, notify=False) else "terminal"
 
     def action_copy_selection(self) -> None:
         # copy the current mouse-marked text (diff, commit message, any selectable

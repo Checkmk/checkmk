@@ -38,6 +38,8 @@ from textual.widgets import (
     TabbedContent,
     TabPane,
 )
+from trickkiste import tui_widgets as trickkiste_widgets
+from trickkiste.base_tui_app import LockingRichLog
 
 from cwz import cmk_up, tui_widgets
 
@@ -1674,7 +1676,7 @@ def test_demo_tab_types_what_the_run_does(monkeypatch: pytest.MonkeyPatch) -> No
             app.ui.pending.append(("demo", ("$ omd start v300", "cmd")))
             for _ in range(10):
                 await pilot.pause(0.05)
-            view = app.query_one("#demoview", cmk_up.LockingRichLog)
+            view = app.query_one("#demoview", LockingRichLog)
             return [strip.text for strip in view.lines]
 
     assert asyncio.run(scenario()) == ["$ omd start v300"]
@@ -1700,7 +1702,7 @@ def test_complaints_once_into_log_and_tab(monkeypatch: pytest.MonkeyPatch) -> No
             lines = app.query_one("#complainview", RichLog).lines
             tab = [s.text for s in lines]
             style = str(next(seg.style for seg in lines[0] if seg.text.strip()))
-            log = [s.text for s in app.query_one("#logview", cmk_up.LockingRichLog).lines]
+            log = [s.text for s in app.query_one("#logview", LockingRichLog).lines]
             legend = str(app.query_one("#complain-legend", Static).render())
             return tab, log, style, legend
 
@@ -2380,7 +2382,7 @@ def test_the_deploy_log_keeps_its_height_and_the_site_log_takes_the_rest(
             app.query_one("#tabs", TabbedContent).active = "site-v300"
             await pilot.pause()
             box = app.query_one("#deploy-box-v300", Collapsible)
-            site_log = app.query_one("#site-log-v300", cmk_up.LockingRichLog)
+            site_log = app.query_one("#site-log-v300", LockingRichLog)
             heights = [(box.size.height, site_log.size.height)]
             await pilot.resize_terminal(120, short)
             await pilot.pause()
@@ -2432,10 +2434,10 @@ def test_a_right_click_on_a_link_copies_it(monkeypatch: pytest.MonkeyPatch) -> N
         copied.append(text)
         return True
 
-    monkeypatch.setattr(cmk_up, "desktop_clipboard", desktop)
+    monkeypatch.setattr(trickkiste_widgets, "desktop_clipboard", desktop)
     link = "http://localhost/v300/check_mk/login.py?_username=cmkadmin&_password=cmk"
     for button, style in ((3, Style(link=link)), (1, Style(link=link)), (3, Style(bold=True))):
-        app.on_mouse_down(
+        app._frame_mouse_down(  # noqa: SLF001
             events.MouseDown(
                 None, 0, 0, 0, 0, button, shift=False, meta=False, ctrl=False, style=style
             )
@@ -2475,7 +2477,7 @@ def test_the_desktop_clipboard_tool_fits_the_display(
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(subprocess, "run", run)
-    assert tui_widgets.desktop_clipboard("x") is (argv is not None)
+    assert trickkiste_widgets.desktop_clipboard("x") is (argv is not None)
     assert ran == ([argv] if argv else [])
 
 
@@ -3864,5 +3866,7 @@ def test_a_spinner_says_which_git_runs(tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setattr(cmk_up, "rebase_argvs", lambda *a: {**argvs(*a), "fetch": ["sleep", "1"]})
     busy: list[str] = []
     _rebase(monkeypatch, checkout, ["ok"], busy=busy)  # git show finds nothing unfetched
-    assert any(line[:1] in cmk_up.SPINNER and line.endswith(" sleep 1 …") for line in busy)
+    assert any(
+        line[:1] in trickkiste_widgets.SPINNER and line.endswith(" sleep 1 …") for line in busy
+    )
     assert busy[-1] == ""

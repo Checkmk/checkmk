@@ -1503,8 +1503,8 @@ repository.
 
 ## Development
 
-- One file, `cwz/cmk_up.py`, about 13,000 lines (plus the shared `Splitter` in
-  `cwz/tui_widgets.py`), run with `uv run cmk-up` from
+- One file, `cwz/cmk_up.py`, about 13,000 lines (plus the shared frame in
+  `cwz/tui_widgets.py` and widgets from `trickkiste.tui_widgets`), run with `uv run cmk-up` from
   this checkout. No optional or lazy imports. Line width 100. Checked by
   `ci/run-change-validation.sh` (ruff, mypy, yamllint, tests), like CI does.
 - Conventions: never rename the identity anchors; playbook keys use

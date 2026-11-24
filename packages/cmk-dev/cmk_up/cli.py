@@ -83,14 +83,12 @@ from textual.command import DiscoveryHit, Hit, Hits, Provider
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen
-from textual.scrollbar import ScrollTo
 from textual.widget import Widget
 from textual.widgets import (
     Button,
     Checkbox,
     Collapsible,
     DirectoryTree,
-    Header,
     HelpPanel,
     Input,
     Label,
@@ -102,18 +100,23 @@ from textual.widgets import (
     TabPane,
     Tree,
 )
+from trickkiste.base_tui_app import LockingRichLog
+from trickkiste.tui_widgets import (
+    SPINNER,
+    ConfirmScreen,
+    Splitter,
+    clean_line,
+    collapsible_log,
+    scanner,
+)
 
 from cwz.tui_widgets import (
     FEEDBACK_CSS,
     HEADER_CSS,
-    FeedbackScreen,
     FeedbackWay,
-    Splitter,
-    StatusBar,
-    desktop_clipboard,
-    feedback_bar,
+    FramedApp,
     feedback_ways,
-    place_feedback,
+    tool_frame,
     tool_version,
 )
 
@@ -511,13 +514,6 @@ class VerifyError(CmkUpError):
 # --------------------------------------------------------------------------- logging
 
 
-# What a child process writes is not text: it carries colours, progress
-# returns, erase and cursor sequences. The console lets the terminal act on
-# them; a full-screen UI must not, or its own frame is what gets erased.
-_OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")  # window title and friends
-_C0 = re.compile(r"[\x00-\x08\x0b\x0c\x0e\x0f\x7f]")  # keeps \t, \n and ESC
-
-
 def flush_input() -> None:
     """Drop whatever was typed while we were busy.
 
@@ -611,17 +607,6 @@ def site_banner(
         *([*creds, (")", "dim")] if creds else []),
         (" (right-click to copy)" if hint else "", "dim"),
     )
-
-
-def clean_line(raw: str) -> Text:
-    """One line of foreign output as renderable text: colours kept, control codes gone."""
-    # the carriage returns go first: fed one, from_ansi silently drops
-    # everything before it, which is how progress output loses its line
-    text = _C0.sub("", _OSC.sub("", raw).replace("\r", ""))
-    parsed = Text.from_ansi(text)
-    # from_ansi drops the sequences it knows; a stray ESC would still reach the
-    # terminal, so such a line loses its styling rather than the frame
-    return Text(parsed.plain.replace("\x1b", "")) if "\x1b" in parsed.plain else parsed
 
 
 class UI(Protocol):
@@ -11862,33 +11847,7 @@ LEAF_GLYPH = {
 }
 GROUP_DEPTH, LEAF_DEPTH = 2, 3  # status tree keys: (stage,), (stage, kind), (stage, kind, ident)
 LEAF_CAP = 200
-RIGHT_BUTTON: Final = 3  # Textual's number for it in mouse events
 LOG_LINES = 10_000
-SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-# one hue, pure red, only the lightness steps down: the light, its afterglow, the rest
-SCANNER_TAIL = ("bold #d70000", "#af0000", "#870000")
-SCANNER_DARK = "#5f0000"  # the letters the light is not on
-
-
-def scanner(tick: int, label: str) -> Text:
-    """@label with a K.I.T.T. light sweeping over it, left and right, its trail fading.
-
-    >>> [[s.style for s in scanner(tick, "abcd").spans] for tick in (0, 2, 4)]
-    [['bold #d70000', '#5f0000', '#5f0000', '#5f0000'], ['#870000', '#af0000', 'bold #d70000', '#5f0000'], ['#5f0000', '#5f0000', 'bold #d70000', '#af0000']]
-    """
-    width = len(label)
-    period = max(1, 2 * (width - 1))
-
-    def light_at(t: int) -> int:  # 0 .. width-1 .. 0
-        return (width - 1) - abs(t % period - (width - 1))
-
-    # the newest position wins where the trail doubles back on itself
-    lit = {light_at(tick - age): age for age in reversed(range(min(tick + 1, len(SCANNER_TAIL))))}
-    text = Text()
-    for cell, char in enumerate(label):
-        age = lit.get(cell)
-        text.append(char, SCANNER_TAIL[age] if age is not None else SCANNER_DARK)
-    return text
 
 
 class StatusTree(Tree[Any]):
@@ -11899,18 +11858,6 @@ class StatusTree(Tree[Any]):
 
     def on_resize(self) -> None:
         self.call_after_refresh(cast("CmkUpApp", self.app)._cu_realign)  # noqa: SLF001
-
-
-class LockingRichLog(RichLog):
-    """A log pane that stops following the tail once you scroll up.
-
-    Taken from trickkiste's base_tui_app.py - the one comfort a log pane
-    cannot do without.
-    """
-
-    @on(ScrollTo)
-    def _follow_the_end_only(self, _event: object) -> None:
-        self.auto_scroll = self.is_vertical_scroll_end
 
 
 def _drain[T](queue_: deque[T]) -> Iterator[T]:
@@ -12246,17 +12193,11 @@ class PauseScreen(ModalScreen[bool]):
         self.dismiss(result=False)
 
 
-class AskScreen(ModalScreen[bool]):
+class AskScreen(ConfirmScreen):
     """A yes/no decision the run waits for: y / Enter on yes, n / Esc."""
 
     DEFAULT_CSS = """
-    AskScreen { align: center middle; }
-    #ask-dialog { width: 80; max-width: 100%; height: auto; border: thick $warning;
-                  background: $surface; padding: 1 2; }
-    #ask-dialog Label { margin-bottom: 1; width: 1fr; }
-    #ask-title { text-style: bold; color: $warning; }
-    #ask-buttons { height: auto; align-horizontal: center; }
-    #ask-buttons Button { margin: 0 1; }
+    AskScreen > Vertical { width: 80; max-width: 100%; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("y", "answer(True)", "Yes", show=False, tooltip=HELP["ask_yes"]),
@@ -12268,26 +12209,7 @@ class AskScreen(ModalScreen[bool]):
 
     def __init__(self, title: str, question: str, yes: str = "yes", no: str = "no") -> None:
         """`question` is answered with yes or no, the buttons saying `yes` and `no`."""
-        super().__init__()
-        self.title_text, self.question, self.yes, self.no = title, question, yes, no
-
-    def compose(self) -> ComposeResult:
-        with Vertical(id="ask-dialog"):
-            yield Label(Text(f"? {self.title_text}"), id="ask-title")
-            yield Label(Text(self.question))
-            with Horizontal(id="ask-buttons"):
-                yield Button(self.yes, variant="warning", id="ask-yes")
-                yield Button(self.no, id="ask-no")
-
-    def on_mount(self) -> None:
-        self.query_one("#ask-yes", Button).focus()
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        event.stop()
-        self.dismiss(event.button.id == "ask-yes")
-
-    def action_answer(self, yes: bool) -> None:  # noqa: FBT001 - an action argument
-        self.dismiss(yes)
+        super().__init__(question, title=f"? {title}", yes=yes, no=no, variant="warning")
 
 
 class _YamlTree(DirectoryTree):
@@ -12929,7 +12851,9 @@ def tipped[W: Widget](widget: W, tip: str) -> W:
     return widget
 
 
-class CmkUpApp(App[None]):
+class CmkUpApp(FramedApp):
+    TOOL = "cmk-up"
+    FEEDBACK_WAYS = FEEDBACK_WAYS
     COMMANDS: ClassVar[set[type[Provider] | Callable[[], type[Provider]]]] = App.COMMANDS | {
         CmkUpCommands
     }
@@ -13096,9 +13020,7 @@ class CmkUpApp(App[None]):
     # -- layout -------------------------------------------------------------
 
     def compose(self) -> ComposeResult:
-        yield Header(show_clock=True)
-        yield StatusBar("cmk-up")
-        yield feedback_bar(marked(HELP["feedback"]))
+        yield from tool_frame("cmk-up", marked(HELP["feedback"]))
         side = Vertical(id="side")
         with Horizontal():
             with Vertical(id="main"):
@@ -13132,7 +13054,6 @@ class CmkUpApp(App[None]):
                 yield Static("", id="keys")
 
     def on_mount(self) -> None:
-        self.call_after_refresh(self._cu_place_feedback)  # needs the button's width
         target = self.opts.enroll or self.opts.playbook
         more = len(getattr(self.opts, "more_playbooks", []))
         name = ("stdin" if target == STDIN else target.name if target else "") + (
@@ -13174,11 +13095,6 @@ class CmkUpApp(App[None]):
         """What every generic part of the screen is, and where its content comes from."""
         tabs = self.query_one("#tabs", TabbedContent)
         tips: list[tuple[Any, str]] = [
-            (
-                self.query_one(Header),
-                "cmk-up's version and the playbook; below: keeping everything or revert "
-                "on shutdown, debug on or off. h or ?: help, Ctrl-P: every command.",
-            ),
             (
                 tabs.get_tab("log"),
                 HELP["show_log"] + " Key l. Scrolling up stops following; scroll to the end "
@@ -13227,17 +13143,6 @@ class CmkUpApp(App[None]):
         if event.screen_y == region.y and region.contains(event.screen_x, region.y):
             folded = self._cu_keys.toggle_class("-folded").has_class("-folded")
             self._cu_keys.border_title = "▸ Keys" if folded else "▾ Keys"
-
-    def on_mouse_down(self, event: events.MouseDown) -> None:
-        """A right click on a link copies it - a site's links carry the filled-in login."""
-        if event.button == RIGHT_BUTTON and (link := event.style.link):
-            self.copy_to_clipboard(link)  # OSC 52: many terminals ignore it, ssh needs it
-            title = (
-                "copied to the clipboard"
-                if desktop_clipboard(link)
-                else "sent to the terminal's clipboard (OSC 52) - it may ignore it"
-            )
-            self.notify(link, title=title, timeout=4)
 
     def on_mouse_move(self, event: events.MouseMove) -> None:
         for frame, tip in self._cu_title_tips.items():
@@ -13859,12 +13764,16 @@ class CmkUpApp(App[None]):
                 "cmk-dev-deploy's output, stdout and stderr, run with -v; the subtitle shows "
                 "the command line while it runs.",
             )
-            # folded until the first deploy (_cu_uncover_deploy)
-            box = Collapsible(
-                deploy_log, title="cmk-dev-deploy log", collapsed=True, id=f"deploy-box-{site}"
+            # folded until the first deploy (_cu_uncover_deploy); folded, it drops a dragged
+            # height, so the site log takes the room
+            split, box = collapsible_log(
+                deploy_log,
+                title="cmk-dev-deploy log",
+                collapsed=True,
+                box_id=f"deploy-box-{site}",
+                split_id=f"split-{site}",
+                size_box=True,
             )
-            split = Splitter(box, widget_id=f"split-{site}")
-            split.display = False  # shown while the deploy log is unfolded
             rows += [
                 Horizontal(
                     Button(
@@ -13938,16 +13847,6 @@ class CmkUpApp(App[None]):
             if not box.has_class("-uncovered"):
                 box.add_class("-uncovered")
                 box.collapsed = False
-
-    @on(Collapsible.Toggled)
-    def _cu_deploy_folded(self, event: Collapsible.Toggled) -> None:
-        """The deploy box keeps its height (CSS or dragged), the site log takes the rest;
-        folded, it drops a dragged height, and the splitter goes."""
-        site = (event.collapsible.id or "").removeprefix("deploy-box-")
-        with suppress(NoMatches):
-            self.query_one(f"#split-{site}", Splitter).display = not event.collapsible.collapsed
-            if event.collapsible.collapsed:
-                event.collapsible.styles.clear_rule("height")
 
     def _cu_site_ready(self, site: str) -> None:
         """The site stands: its window comes to the front (a dry run has none);
@@ -14249,20 +14148,6 @@ class CmkUpApp(App[None]):
             return
         self._cu_site_action(active[len("site-") :], action)
 
-    def on_resize(self, event: events.Resize) -> None:
-        self._cu_place_feedback(event.size.width)
-
-    def _cu_place_feedback(self, width: int | None = None) -> None:
-        place_feedback(self, width)
-
-    def action_open_link(self, url: str) -> None:
-        """A click on a link in a dialog: the browser."""
-        self.open_url(url)
-
-    def action_feedback(self) -> None:
-        """The feedback button: the ways to reach us."""
-        self.push_screen(FeedbackScreen("cmk-up", FEEDBACK_WAYS))
-
     def action_edit_playbook(self) -> None:
         """The link in the Status box: the playbook in an editor, detached from the TUI."""
         if self.opts.playbook is None or self.opts.playbook == STDIN:
@@ -14308,7 +14193,7 @@ class CmkUpApp(App[None]):
         elif isinstance(self.screen, PauseScreen):
             self.screen.dismiss(result=True)
         elif isinstance(self.screen, AskScreen):  # the button in focus answers
-            self.screen.dismiss(self.focused is not None and self.focused.id == "ask-yes")
+            self.screen.dismiss(self.focused is not None and self.focused.id == "yes")
         elif self.focused is not None and self.focused.id == "filter":
             self.action_clear_filter()
         elif self._cu_paused and not self._cu_final_pause:

@@ -61,14 +61,20 @@ from textual import events, on, work
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.color import Color as TextualColor
-from textual.containers import Horizontal, Vertical
 from textual.coordinate import Coordinate
 from textual.message import Message
-from textual.screen import ModalScreen
-from textual.widgets import Button, Collapsible, DataTable, Header, Input, Label, Tree
+from textual.widgets import Collapsible, DataTable, Input, Tree
 from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args
+from trickkiste.tui_widgets import (
+    ConfirmScreen,
+    LogAlert,
+    Splitter,
+    collapsible_log,
+    copy_text,
+    with_alerts,
+)
 
 from .code_ownership import CodeOwnership, Component
 from .credentials import CredentialPrompt, CredentialsError, aresolve_credentials
@@ -85,15 +91,10 @@ from .jira_utils.client import JiraClient, aselect_token, select_token
 from .tui_widgets import (
     FEEDBACK_CSS,
     HEADER_CSS,
-    FeedbackScreen,
-    LogAlert,
-    Splitter,
-    StatusBar,
-    desktop_clipboard,
-    feedback_bar,
+    RIGHT_BUTTON,
+    FramedApp,
     feedback_ways,
-    place_feedback,
-    with_alerts,
+    tool_frame,
 )
 
 if TYPE_CHECKING:
@@ -231,7 +232,6 @@ TICKET_WIDTH = 9  # CMK-12345, "ticket id"
 COMMENT_COLOUR = "#f5f5dc"  # beige
 FLEX_MIN = 20  # the flexible column never gets less
 HIDDEN_REVIEWERS = {"Jenkins"}  # bots everybody has
-RIGHT_BUTTON = 3
 SHORT_SHA = 4  # shown, then "..."; a right click copies all of it
 NETWORK_ERRORS = (ClientError, TimeoutError, OSError)  # no connection, no answer, a broken one
 RETRY_SECONDS = 20  # after a failed look
@@ -1902,45 +1902,11 @@ def parse_arguments(args: None | Sequence[str]) -> Args:
     return parser.parse_args(args)
 
 
-class ConfirmDialog(ModalScreen[bool]):
-    """A yes/no question: `y` / Enter on yes confirms, `n` / Esc cancels"""
-
-    DEFAULT_CSS = """
-    ConfirmDialog { align: center middle; }
-    #confirm { width: auto; max-width: 90%; height: auto; padding: 1 2;
-               border: thick $primary; background: $surface; }
-    #confirm-buttons { height: auto; align-horizontal: right; margin-top: 1; }
-    #confirm-buttons Button { margin-left: 2; }
-    """
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("y", "answer(True)", "Yes"),
-        Binding("n,escape", "answer(False)", "No"),
-    ]
-
-    def __init__(self, question: str) -> None:
-        """Asks @question"""
-        super().__init__()
-        self.question = question
-
-    def compose(self) -> ComposeResult:
-        with Vertical(id="confirm"):
-            yield Label(self.question)
-            with Horizontal(id="confirm-buttons"):
-                yield Button("yes", variant="primary", id="yes")
-                yield Button("no", id="no")
-
-    def on_mount(self) -> None:
-        self.query_one("#yes", Button).focus()
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        self.dismiss(event.button.id == "yes")
-
-    def action_answer(self, yes: bool) -> None:  # noqa: FBT001 - an action argument
-        self.dismiss(yes)
-
-
-class Cockpit(TuiBaseApp):
+class Cockpit(FramedApp, TuiBaseApp):
     """Dev dashboard TUI"""
+
+    TOOL = "cmk-cockpit"
+    FEEDBACK_WAYS = feedback_ways("cmk-cockpit", "cwz/cmk_cockpit.py")
 
     CSS = (
         HEADER_CSS
@@ -2059,8 +2025,7 @@ class Cockpit(TuiBaseApp):
     async def initialize(self) -> None:
         """UI entry point"""
         with_alerts()
-        self.title = "cmk-cockpit"
-        self.sub_title = f"{self.cli_args.project_name} @ {self.cli_args.branch}"
+        self.title = f"cmk-cockpit · {self.cli_args.project_name}@{self.cli_args.branch}"
         self.changes_table.border_title = self.changes_title()
         self.tickets_table.border_title = self.tickets_title()
         self.add_filter_nodes(self.filter_tree_widget.root, self.filter_tree, "filter")
@@ -2149,14 +2114,7 @@ class Cockpit(TuiBaseApp):
 
     def copy_commit(self, change: str) -> None:
         """The commit of @change into the terminal's clipboard (OSC 52) and the desktop's"""
-        sha = str(self.review_rows[change]["commit"][0])
-        self.copy_to_clipboard(sha)
-        title = (
-            "copied to the clipboard"
-            if desktop_clipboard(sha)
-            else "sent to the terminal's clipboard (OSC 52) - it may ignore it"
-        )
-        self.notify(sha, title=title, timeout=4)
+        copy_text(self, str(self.review_rows[change]["commit"][0]))
 
     def show_tickets_of(self, change: str) -> None:
         """Marks the tickets @change names and moves the ticket cursor onto the first shown;
@@ -2296,20 +2254,6 @@ class Cockpit(TuiBaseApp):
         if on_field and self.before_search is not None and self.before_search.is_attached:
             self.before_search.focus()
 
-    def on_resize(self, event: events.Resize) -> None:
-        """The feedback button follows the header's right end (once it knows its width)"""
-        self.call_after_refresh(place_feedback, self, event.size.width)
-
-    def action_feedback(self) -> None:
-        """The feedback button: the ways to reach us"""
-        self.push_screen(
-            FeedbackScreen("cmk-cockpit", feedback_ways("cmk-cockpit", "cwz/cmk_cockpit.py"))
-        )
-
-    def action_open_link(self, url: str) -> None:
-        """A click on a link in a dialog: the browser"""
-        self.open_url(url)
-
     def action_export_ticket(self, key: None | str = None) -> None:
         """Exports ticket @key, or the highlighted one, to the current directory"""
         table = self.tickets_table
@@ -2324,7 +2268,7 @@ class Cockpit(TuiBaseApp):
                 if ok:
                     self.export_ticket(ticket)
 
-            self.push_screen(ConfirmDialog(f"Export {ticket} to {Path.cwd() / ticket}?"), confirmed)
+            self.push_screen(ConfirmScreen(f"Export {ticket} to {Path.cwd() / ticket}?"), confirmed)
 
     @work()
     async def export_ticket(self, key: str) -> None:
@@ -2350,8 +2294,7 @@ class Cockpit(TuiBaseApp):
 
     def compose(self) -> ComposeResult:
         """Set up the UI"""
-        yield Header()
-        yield feedback_bar()
+        yield from tool_frame("cmk-cockpit")
         search = Input(
             placeholder="search ticket ids, summaries, statuses, components, people, comments, changes,"
             " subjects - Esc ends it",
@@ -2374,16 +2317,13 @@ class Cockpit(TuiBaseApp):
         collapsed = self.log_state.get("collapsed") is True
         if isinstance(height := self.log_state.get("height"), int) and height >= Splitter.MIN:
             self._richlog.styles.height = height
-        splitter = Splitter(self._richlog, widget_id="log-split")
-        splitter.display = not collapsed
-        yield splitter
-        yield Collapsible(self._richlog, title="Log", collapsed=collapsed, id="log-box")
-        yield StatusBar("cmk-cockpit")
+        yield from collapsible_log(
+            self._richlog, title="Log", collapsed=collapsed, box_id="log-box", split_id="log-split"
+        )
 
     @on(Collapsible.Toggled, "#log-box")
-    def log_folded(self, event: Collapsible.Toggled) -> None:
-        """Folded: no splitter, the tree gets the room"""
-        self.query_one("#log-split", Splitter).display = not event.collapsible.collapsed
+    def log_folded(self) -> None:
+        """Folded or not, it is kept"""
         self.persist_log_state()
 
     @on(LogAlert)

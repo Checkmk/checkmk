@@ -35,6 +35,7 @@ from textual.widgets import (
     Static,
     TextArea,
 )
+from trickkiste import tui_widgets as trickkiste_widgets
 
 from cwz.gerrit_utils.client import gerrit_time
 
@@ -1872,34 +1873,12 @@ class LoadingScreen(InGmine, ModalScreen):
             self.gmine._search_modal = None
 
 
-class ConfirmScreen(ModalScreen):
-    """Yes/No confirmation; returns True/False."""
-
-    CSS = """
-    ConfirmScreen { align: center middle; }
-    #cbox { width: 72; height: auto; border: thick $warning; background: $surface; padding: 1 2; }
-    #cbox Horizontal { height: auto; align: center middle; margin-top: 1; }
-    #cbox Button { margin: 0 1; }
-    """
-    BINDINGS = [Binding("escape", "dismiss", "Cancel"), Binding("y", "yes", "Yes")]
+class ConfirmScreen(trickkiste_widgets.ConfirmScreen):
+    """trickkiste's yes/no question, Yes in red (y / Enter on Yes, n / Esc)."""
 
     def __init__(self, prompt: str) -> None:
-        super().__init__()
+        super().__init__(prompt, yes="Yes", no="No", variant="error")
         self.prompt = prompt
-
-    def compose(self) -> ComposeResult:
-        with Vertical(id="cbox"):
-            yield Label(self.prompt)
-            with Horizontal():
-                yield Button("Yes", id="yes", variant="error")
-                yield Button("No", id="no")
-
-    @on(Button.Pressed)
-    def pressed(self, event: Button.Pressed) -> None:
-        self.dismiss(event.button.id == "yes")
-
-    def action_yes(self) -> None:
-        self.dismiss(True)
 
 
 class ChoiceScreen(ModalScreen):

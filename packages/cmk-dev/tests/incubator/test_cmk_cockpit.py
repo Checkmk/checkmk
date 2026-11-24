@@ -23,9 +23,11 @@ from textual.css.scalar import Scalar
 from textual.pilot import Pilot
 from textual.widgets import Collapsible, Header, Label, RichLog, Tooltip
 from textual.widgets.data_table import ColumnKey
+from trickkiste import tui_widgets as trickkiste_widgets
+from trickkiste.tui_widgets import Splitter, with_alerts
 
 from cwz import cmk_cockpit as cockpit
-from cwz.tui_widgets import FEEDBACK_GERRIT, FeedbackScreen, Splitter, with_alerts
+from cwz.tui_widgets import FEEDBACK_GERRIT, FeedbackScreen
 
 if TYPE_CHECKING:
     from cwz.gerrit_utils.client import GerritChange
@@ -650,7 +652,7 @@ def test_a_click_on_a_summary_asks_to_export_the_ticket(
             header = str(table.columns[ColumnKey("summary")].label)
         return left, asked, header
 
-    assert asyncio.run(scenario()) == ("Screen", "ConfirmDialog", "summary (right click to export)")
+    assert asyncio.run(scenario()) == ("Screen", "ConfirmScreen", "summary (right click to export)")
     assert exported == []
 
 
@@ -666,7 +668,7 @@ def test_the_commit_column_shows_the_short_sha_and_a_right_click_copies_it(
         copied.append(text)
         return True
 
-    monkeypatch.setattr(cockpit, "desktop_clipboard", desktop)
+    monkeypatch.setattr(trickkiste_widgets, "desktop_clipboard", desktop)
     seen: list[str] = []
     monkeypatch.setattr(cockpit.Cockpit, "change_seen", lambda _self, key: seen.append(key))
 
@@ -1058,13 +1060,15 @@ def test_a_click_on_the_title_does_not_expand_it(
 def test_the_feedback_button_sits_top_right_and_offers_gerrit_and_frans(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Like cmk-up's, without the Slack channel"""
+    """Like cmk-up's, without the Slack channel; the clock sits left of it, as in cmk-up"""
 
     async def scenario() -> tuple[int, int, list[str]]:
         app = _app(tmp_path, monkeypatch)
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause()
             button = app.query_one("#feedback")
+            clock = app.query_one("HeaderClock")
+            assert clock.region.y == 0 and clock.region.right <= button.region.x
             await pilot.click("#feedback")
             await pilot.pause()
             assert isinstance(app.screen, FeedbackScreen)

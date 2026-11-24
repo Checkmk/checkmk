@@ -139,7 +139,7 @@ def site_settings(
 
 
 def render_settings_page(config: Config, data: GlobalSettingsApp) -> None:
-    MainNavigation.render(config, data.title)
+    MainNavigation.render(config)
     html.begin_page_content(enable_scrollbar=True)
     for message in get_flashed_messages_with_categories():
         html.show_message_by_msg_type(msg=message.msg, msg_type=message.msg_type, flashed=True)

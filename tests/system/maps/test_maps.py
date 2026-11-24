@@ -338,7 +338,7 @@ def test_maps_administration_menu_reaches_the_settings_form(
     maps_home_page.administration_entry("Maps settings").click()
 
     maps_home_page.page.wait_for_url(re.compile(r"/maps_settings\.py([?&].*)?$"), wait_until="load")
-    expect(maps_home_page.page).to_have_title("Maps settings")
+    maps_home_page.main_area.check_page_title("Maps settings")
 
 
 def test_maps_permissions_view_only_user(

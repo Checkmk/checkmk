@@ -206,7 +206,7 @@ def _edit_annotation(breadcrumb: Breadcrumb, *, debug: bool) -> bool:
     if service:
         title += "/" + service
 
-    MainNavigation.render(active_config, title)
+    MainNavigation.render(active_config)
 
     breadcrumb = _edit_annotation_breadcrumb(breadcrumb, title)
     top_heading(

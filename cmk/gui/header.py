@@ -49,7 +49,7 @@ def make_header(
     # opt out of both the body and the navigation chrome.
     if show_body_start:
         if show_main_navigation:
-            MainNavigation.render(active_config, title)
+            MainNavigation.render(active_config)
         else:
             writer.body_start(
                 title,

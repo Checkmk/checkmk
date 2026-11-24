@@ -391,11 +391,12 @@ test('a stale graph load does not overwrite a newer selection', async () => {
   await fireEvent.click(await screen.findByRole('combobox', { name: 'Select custom graph' }))
   await fireEvent.click(await screen.findByRole('option', { name: 'Other graph' }))
   expect(await screen.findByRole('button', { name: 'Edit custom graph' })).toBeInTheDocument()
-  await waitFor(() => expect(document.title).toBe('Other graph'))
+  expect(await screen.findAllByTitle('Other graph')).not.toHaveLength(0)
 
   resolveFirst(okResponse(graphObject()))
   await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(document.title).toBe('Other graph')
+  expect(screen.getAllByTitle('Other graph')).not.toHaveLength(0)
+  expect(screen.queryByTitle('My graph')).not.toBeInTheDocument()
 })
 
 test('a second save click while a save is in flight is ignored', async () => {

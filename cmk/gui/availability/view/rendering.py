@@ -321,7 +321,7 @@ def show_availability_page(
     # opens <body>, the nav + sidebar, and the #content_area wrapper that
     # ``html.body_end`` later closes.
     if display_options.enabled(display_options.H):
-        MainNavigation.render(active_config, title)
+        MainNavigation.render(active_config)
 
     if display_options.enabled(display_options.T):
         top_heading(
@@ -935,7 +935,7 @@ def show_bi_availability(
 
     if html.output_format != "csv_export":
         # Emit main navigation + sidebar (matches the regular view renderer).
-        MainNavigation.render(active_config, title)
+        MainNavigation.render(active_config)
 
         assert breadcrumb[-1].url is not None
         breadcrumb.append(

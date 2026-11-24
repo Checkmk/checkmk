@@ -117,7 +117,7 @@ def page_dashboard_app(ctx: PageContext) -> None:
             },
         }
 
-    MainNavigation.render(ctx.config, title)
+    MainNavigation.render(ctx.config)
     html.begin_page_content(enable_scrollbar=True)
 
     _may_show_license_messages(ctx.request)

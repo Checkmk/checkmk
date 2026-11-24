@@ -332,11 +332,6 @@ const dashboardVisualTitle = useDashboardVisualTitle(
 useProvideDrillDownSource(dashboardVisualTitle)
 useProvideDashboardEditing(isDashboardEditingMode)
 
-watch(dashboardVisualTitle, (newTitle) => {
-  // We only set the title for the current document.
-  document.title = newTitle
-})
-
 const showAddWidgetDialog = (groupKey: string | null = null) => {
   addWidgetDialogGroupKey.value = groupKey
   openAddWidgetDialog.value = true

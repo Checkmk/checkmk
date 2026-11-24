@@ -218,10 +218,7 @@ class GUIViewRenderer(ABCViewRenderer):
         # html_head, opens <body>, the nav + sidebar, and the #content_area
         # wrapper that ``html.footer`` later closes via ``body_end``.
         if display_options.enabled(display_options.H):
-            MainNavigation.render(
-                active_config,
-                view_title(view_spec, self.view.context, request_cache=self.view.request_cache),
-            )
+            MainNavigation.render(active_config)
 
         if display_options.enabled(display_options.T):
             breadcrumb = view_breadcrumb(self.view)

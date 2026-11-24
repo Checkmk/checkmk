@@ -56,7 +56,7 @@ class MainNavigation:
     kiosk: bool
 
     @staticmethod
-    def render(config: Config, title: str | None) -> None:
+    def render(config: Config) -> None:
         """Emit ``html_head``, ``<body>``, the main nav, sidebar, and open
         ``#content_area``.
 
@@ -85,7 +85,7 @@ class MainNavigation:
                 "cmk.gui.main_modules (or call its `register()` for an "
                 "edition) before make_header(main_navigation=...)."
             ) from None
-        renderer(title, MainNavigation.from_config(config=config))
+        renderer(MainNavigation.from_config(config=config))
 
     @staticmethod
     def from_config(config: Config) -> MainNavigation:
@@ -108,7 +108,7 @@ class MainNavigation:
         )
 
 
-MainNavigationRenderer = Callable[[str | None, MainNavigation], None]
+MainNavigationRenderer = Callable[[MainNavigation], None]
 
 # The single key every renderer is stored under: this registry holds exactly
 # one entry (see MainNavigationRendererRegistry), so the name is fixed rather

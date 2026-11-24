@@ -19,9 +19,9 @@ from enum import Enum
 from typing import Any, override
 
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.ccc.site import SiteId
+from cmk.ccc.site import omd_site, SiteId
 from cmk.gui import hooks, pagetypes, sites
-from cmk.gui.config import Config
+from cmk.gui.config import Config, get_page_heading
 from cmk.gui.dashboard import DashletRegistry
 from cmk.gui.dashboard.type_defs import SnapinDashletConfig as SnapinDashletConfig
 from cmk.gui.exceptions import MKUserError
@@ -446,7 +446,6 @@ class SidebarRenderer:
         *,
         config: Config,
         user_permissions: UserPermissions,
-        title: str | None,
         content: HTML | None,
         sidebar_config: Sequence[tuple[str, str]],
         screenshot_mode: bool,
@@ -457,7 +456,6 @@ class SidebarRenderer:
         kiosk: bool,
     ) -> None:
         self.render_main_navigation_with_open_content_area(
-            title=title,
             nav=MainNavigation(
                 config=config,
                 user_permissions=user_permissions,
@@ -477,7 +475,6 @@ class SidebarRenderer:
     def render_main_navigation_with_open_content_area(
         self,
         *,
-        title: str | None,
         nav: MainNavigation,
     ) -> None:
         """Render html_head, body open, and the main navigation + sidebar.
@@ -486,9 +483,12 @@ class SidebarRenderer:
         into. The caller renders content and then calls
         :meth:`render_main_navigation_close`, which closes ``#content_area``
         and the document.
+
+        The document title is always the configured page heading (global
+        setting "Page title"), not the title of the individual page.
         """
         html.html_head(
-            title or _("Checkmk sidebar"),
+            get_page_heading(nav.config, omd_site()),
             lang=user.language,
             inject_js_profiling_code=nav.config.inject_js_profiling_code,
             load_frontend_vue=nav.config.load_frontend_vue,
@@ -665,7 +665,6 @@ def page_side(ctx: PageContext) -> None:
     SidebarRenderer().show(
         config=ctx.config,
         user_permissions=ctx.user_permissions,
-        title=None,
         content=None,
         sidebar_config=ctx.config.sidebar,
         screenshot_mode=ctx.config.screenshotmode,

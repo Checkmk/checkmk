@@ -38,8 +38,8 @@ from cmk.licensing.basics.options import get_license_options, LicenseOptions
 from cmk.utils import paths
 
 
-def _render_main_navigation(title: str | None, nav: MainNavigation) -> None:
-    SidebarRenderer().render_main_navigation_with_open_content_area(title=title, nav=nav)
+def _render_main_navigation(nav: MainNavigation) -> None:
+    SidebarRenderer().render_main_navigation_with_open_content_area(nav=nav)
 
 
 main_navigation_renderer_registry.register(_render_main_navigation)

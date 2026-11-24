@@ -70,7 +70,10 @@ class SettingsOverview(CmkPage):
     @override
     def validate_page(self) -> None:
         logger.info("Validate that current page is '%s' page", self.page_title)
-        expect(self.page, message="Unexpected page title").to_have_title(self.page_title)
+        expect(
+            self.main_area.locator().get_by_role("heading", name=self.page_title),
+            message="Unexpected page title",
+        ).to_be_visible()
         expect(self._searchbox, message="The settings search box is not shown").to_be_visible()
 
     @override

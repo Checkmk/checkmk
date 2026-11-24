@@ -99,12 +99,6 @@ const activeBreadcrumb = computed<BreadcrumbItem[]>(() =>
     : [...props.initial_breadcrumb, { title: selectedGraph.value.title, link: null }]
 )
 
-watch(selectedGraph, (selected) => {
-  if (selected !== null) {
-    document.title = selected.title
-  }
-})
-
 const saveFailure = ref<SaveFailure | null>(null)
 const isSaving = ref(false)
 const issuesAlert = ref<HTMLElement | null>(null)

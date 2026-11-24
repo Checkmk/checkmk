@@ -16,7 +16,7 @@ from typing import Any, override
 import pytest
 
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.ccc.site import SiteId
+from cmk.ccc.site import omd_site, SiteId
 from cmk.gui import sidebar, sites
 from cmk.gui.config import Config
 from cmk.gui.exceptions import MKUserError
@@ -546,7 +546,7 @@ def test_renderer_writes_the_content_between_navigation_and_close(
         m.setattr(
             SidebarRenderer,
             "render_main_navigation_with_open_content_area",
-            lambda self, title, nav: calls.append("open"),  # noqa: ARG005
+            lambda self, nav: calls.append("open"),  # noqa: ARG005
         )
         m.setattr(
             SidebarRenderer,
@@ -557,7 +557,6 @@ def test_renderer_writes_the_content_between_navigation_and_close(
             SidebarRenderer().show(
                 config=load_config,
                 user_permissions=USER_PERMISSIONS,
-                title=None,
                 content=html.render_div("body"),
                 sidebar_config=load_config.sidebar,
                 screenshot_mode=False,
@@ -578,14 +577,13 @@ def test_renderer_without_content(monkeypatch: pytest.MonkeyPatch, load_config: 
         m.setattr(
             SidebarRenderer,
             "render_main_navigation_with_open_content_area",
-            lambda self, title, nav: None,  # noqa: ARG005
+            lambda self, nav: None,  # noqa: ARG005
         )
         m.setattr(SidebarRenderer, "render_main_navigation_close", lambda self: None)  # noqa: ARG005
         with output_funnel.plugged():
             SidebarRenderer().show(
                 config=load_config,
                 user_permissions=USER_PERMISSIONS,
-                title=None,
                 content=None,
                 sidebar_config=load_config.sidebar,
                 screenshot_mode=False,
@@ -659,3 +657,29 @@ def test_page_side_uses_the_configured_sidebar(
     assert seen["kiosk"] is False
     assert seen["content"] is None
     assert seen["screenshot_mode"] is True
+
+
+@pytest.mark.usefixtures("patch_theme")
+def test_page_with_navigation_is_titled_after_the_configured_page_heading(
+    load_config: Config,
+) -> None:
+    """The browser tab shows the global setting "Page title", not the page's own title."""
+    config = dataclasses.replace(load_config, page_heading="Monitoring %s")
+    site_alias = config.sites[omd_site()]["alias"]
+
+    with output_funnel.plugged():
+        SidebarRenderer().show(
+            config=config,
+            user_permissions=USER_PERMISSIONS,
+            content=None,
+            sidebar_config=[],
+            screenshot_mode=False,
+            sidebar_notify_interval=None,
+            start_url="dashboard.py",
+            show_scrollbar=False,
+            sidebar_update_interval=30.0,
+            kiosk=True,
+        )
+        rendered = output_funnel.drain()
+
+    assert f"<title>Monitoring {site_alias}</title>" in rendered

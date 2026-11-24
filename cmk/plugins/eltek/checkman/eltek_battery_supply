@@ -1,10 +1,10 @@
-title: USV Eltek Valere: Battery Current and Voltage
+title: Eltek: Battery Current and Voltage
 agents: snmp
 catalog: hw/power/eltek
 license: GPLv2
 distribution: check_mk
 description:
- This check monitors the battery voltage and current of a Eltek Valere USV.
+ This check monitors the battery voltage and current of a Eltek USV.
  Default levels are set to 52, 48 V and 50, 75 A. These levels are
  configurable.
 

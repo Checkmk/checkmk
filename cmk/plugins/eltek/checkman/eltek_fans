@@ -1,10 +1,10 @@
-title: USV Eltek Valere: Fans
+title: Eltek: Fans
 agents: snmp
 catalog: hw/power/eltek
 license: GPLv2
 distribution: check_mk
 description:
- This check monitors the fan speed in percent of a Eltek Valere USV.
+ This check monitors the fan speed in percent of a Eltek USV.
  Default levels are set to 99, 100 percent. Upper and lower levels
  are configurable.
 

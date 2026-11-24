@@ -59,6 +59,7 @@ from .api_endpoints import user_config as api_user_config
 from .api_endpoints.graph_timerange import registration as api_graph_timerange
 from .api_endpoints.password import registration as api_password
 from .api_endpoints.rule import registration as api_rule
+from .api_endpoints.rule_schema import registration as api_rule_schema
 from .api_endpoints.user_role import registration as api_user_role
 from .framework.registry import VersionedEndpointRegistry
 from .restful_objects.endpoint_family import EndpointFamilyRegistry
@@ -134,6 +135,10 @@ def register(
         endpoint_family_registry=endpoint_family_registry,
     )
     api_rule.register(
+        versioned_endpoint_registry=versioned_endpoint_registry,
+        endpoint_family_registry=endpoint_family_registry,
+    )
+    api_rule_schema.register(
         versioned_endpoint_registry=versioned_endpoint_registry,
         endpoint_family_registry=endpoint_family_registry,
     )

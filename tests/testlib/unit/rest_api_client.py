@@ -5938,6 +5938,46 @@ class ServiceAvailabilityClient(RestApiClient):
         )
 
 
+class RuleSchemaClient(RestApiClient):
+    domain: DomainType = "rule_schema"
+    default_version = APIVersion.UNSTABLE
+
+    def list(
+        self,
+        *,
+        kind: list[str] | None = None,
+        include_deprecated: bool | None = None,
+        expect_ok: bool = True,
+    ) -> Response:
+        return self.request(
+            "get",
+            url=f"/domain-types/{self.domain}/collections/all",
+            query_params=_only_set_keys({"kind": kind, "include_deprecated": include_deprecated}),
+            expect_ok=expect_ok,
+        )
+
+    def get(self, ruleset_name: str, expect_ok: bool = True) -> Response:
+        return self.request(
+            "get", url=f"/objects/{self.domain}/{ruleset_name}", expect_ok=expect_ok
+        )
+
+    def convert(self, ruleset_name: str, value: object, expect_ok: bool = True) -> Response:
+        return self.request(
+            "post",
+            url=f"/objects/{self.domain}/{ruleset_name}/actions/convert/invoke",
+            body={"value": value},
+            expect_ok=expect_ok,
+        )
+
+    def validate(self, ruleset_name: str, value_raw: str, expect_ok: bool = True) -> Response:
+        return self.request(
+            "post",
+            url=f"/objects/{self.domain}/{ruleset_name}/actions/validate/invoke",
+            body={"value_raw": value_raw},
+            expect_ok=expect_ok,
+        )
+
+
 class HostRelationDetectionClient(RestApiClient):
     default_version = APIVersion.INTERNAL
 
@@ -6321,6 +6361,7 @@ class ClientRegistry:
     ServiceAvailability: ServiceAvailabilityClient
     DisabledEndpointStub: DisabledEndpointStubClient
     HostRelationDetection: HostRelationDetectionClient
+    RuleSchema: RuleSchemaClient
     MonitorHosts: MonitorHostsClient
     CustomService: CustomServiceClient
     Alert: AlertClient
@@ -6401,6 +6442,7 @@ def get_client_registry(request_handler: RequestHandler, url_prefix: str) -> Cli
         ServiceAvailability=ServiceAvailabilityClient(request_handler, url_prefix),
         DisabledEndpointStub=DisabledEndpointStubClient(request_handler, url_prefix),
         HostRelationDetection=HostRelationDetectionClient(request_handler, url_prefix),
+        RuleSchema=RuleSchemaClient(request_handler, url_prefix),
         MonitorHosts=MonitorHostsClient(request_handler, url_prefix),
         CustomService=CustomServiceClient(request_handler, url_prefix),
         Alert=AlertClient(request_handler, url_prefix),

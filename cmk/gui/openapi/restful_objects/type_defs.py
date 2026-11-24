@@ -112,6 +112,7 @@ DomainType = Literal[
     "relay_registration_token",
     "rule",
     "rule_form_spec",
+    "rule_schema",
     "ruleset",
     "saml_connection",
     "service",
@@ -148,6 +149,8 @@ DomainType = Literal[
 
 CmkEndpointName = Literal[
     "cmk/run",
+    "cmk/convert",
+    "cmk/validate",
     "cmk/run_setup",
     "cmk/activate",
     "cmk/acknowledge",

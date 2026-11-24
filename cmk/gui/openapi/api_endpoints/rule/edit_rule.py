@@ -66,7 +66,7 @@ def edit_rule_v1(
     rulesets = rule_entry.all_rulesets
     current_rule = rule_entry.rule
 
-    validate_value(ruleset, body.value_raw)
+    validate_value(ruleset.rulespec, body.value_raw)
     # The value is stored as sent, apart from the IDs of explicit passwords
     value = trusted_explicit_password_ids(body.value_raw)
 

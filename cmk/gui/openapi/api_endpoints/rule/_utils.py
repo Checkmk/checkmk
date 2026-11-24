@@ -44,7 +44,7 @@ from cmk.gui.watolib.rulesets import (
     visible_ruleset,
     visible_rulesets,
 )
-from cmk.gui.watolib.rulespecs import FormSpecNotImplementedError
+from cmk.gui.watolib.rulespecs import FormSpecNotImplementedError, Rulespec
 from cmk.ruleset_matcher.conditions import (
     allow_host_label_conditions,
     allow_service_id_conditions,
@@ -101,7 +101,7 @@ class RuleEntry:
 #   .--validation / lookup-------------------------------------------------.
 
 
-def validate_value(ruleset: Ruleset, value: RuleValue) -> None:
+def validate_value(rulespec: Rulespec, value: RuleValue) -> None:
     """Validate a rule value via the form spec, falling back to the legacy valuespec.
 
     The value is persisted verbatim, so it must already be in the current format. A value
@@ -119,7 +119,7 @@ def validate_value(ruleset: Ruleset, value: RuleValue) -> None:
     # FormSpec validation
     try:
         if problems := get_visitor(
-            ruleset.rulespec.form_spec, VisitorOptions(migrate_values=False, mask_values=False)
+            rulespec.form_spec, VisitorOptions(migrate_values=False, mask_values=False)
         ).validate(RawDiskData(value)):
             raise ProblemException(
                 status=HTTPStatus.BAD_REQUEST,
@@ -132,7 +132,7 @@ def validate_value(ruleset: Ruleset, value: RuleValue) -> None:
 
     # Legacy valuespec validation
     try:
-        valuespec = ruleset.rulespec.valuespec
+        valuespec = rulespec.valuespec
         valuespec.validate_datatype(value, "")
         valuespec.validate_value(value, "")
     except exceptions.MKUserError as exc:

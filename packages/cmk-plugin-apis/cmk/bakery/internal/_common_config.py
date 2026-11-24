@@ -263,7 +263,7 @@ class DeploymentModeProvider:
                 user="cmk-agent", creation_options=UserCreationStrategy.AUTO
             ),
         )
-        if _is_classic_file_deployment(agconf):
+        if is_classic_file_deployment(agconf):
             self._legacy_agent_user = agconf.get("agent_user", {}).get("user")
             return
 
@@ -309,7 +309,7 @@ class DeploymentModeProvider:
         return self.deployment_config.user_deployment.gid
 
 
-def _is_classic_file_deployment(agconf: AgentConfig) -> bool:
+def is_classic_file_deployment(agconf: AgentConfig) -> bool:
     """Whether the host spreads the agent files over the file system, as before Checkmk 3.0.
 
     Only the deprecated rule "Use classic file deployment" keeps a host on that layout.
@@ -324,7 +324,7 @@ def _is_classic_file_deployment(agconf: AgentConfig) -> bool:
 
 
 def _parse_directory_config(agconf: AgentConfig) -> DirectoryConfig:
-    if _is_classic_file_deployment(agconf):
+    if is_classic_file_deployment(agconf):
         return AgentPathsConfig.model_validate(agconf["agent_paths"])
 
     if (customize_agent_package := agconf.get("customize_agent_package")) is None:

@@ -1,10 +1,10 @@
-title: Mailman: Mailinglist Statistics
+title: Mailman: Mailing List Statistics
 agents: linux
 catalog: app/mailman
 license: GPLv2
 distribution: check_mk
 description:
-  This check gathers statistics of Mailinglists hosted with Mailman.
+  This check gathers statistics of Mailing Lists hosted with Mailman.
   Currently the check monitors only the number of subscribed members
   but might be extended by other statistic information.
 
@@ -12,7 +12,7 @@ description:
   agent plug-in on your the host running mailman.
 
 item:
- Name of the mailinglist
+ Name of the mailing list
 
 discovery:
- One service is created for each mailinglist.
+ One service is created for each mailing list.

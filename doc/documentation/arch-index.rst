@@ -57,7 +57,6 @@ Components
 
    arch-comp-agent-abstract.rst
    arch-comp-agent-linux.rst
-   arch-comp-agent-bakery.rst
    arch-comp-relay.rst
    arch-comp-relay-monitoring.rst
    arch-comp-grafana-connector.rst

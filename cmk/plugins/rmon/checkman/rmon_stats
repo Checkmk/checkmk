@@ -1,4 +1,4 @@
-title: Traffic Analysis of Network Interfaces Using RMON
+title: Network Interfaces: RMON Statistics
 agents: snmp
 catalog: hw/network/generic
 license: GPLv2

@@ -1,4 +1,4 @@
-title: Symantec Brightmail Scanners: Mail Queues
+title: Symantec Brightmail: Mail Queues
 agents: snmp
 catalog: app/symantec
 license: GPLv2

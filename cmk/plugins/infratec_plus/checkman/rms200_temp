@@ -1,4 +1,4 @@
-title: RMS200 Unit: Temperatures
+title: Infratec RMS200: Temperatures
 agents: snmp
 catalog: hw/environment/infratec_plus
 license: GPLv2

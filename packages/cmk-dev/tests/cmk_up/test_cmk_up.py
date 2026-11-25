@@ -28,6 +28,7 @@ from rich.style import Style
 from textual import events
 from textual.app import App
 from textual.binding import Binding
+from textual.containers import Vertical
 from textual.widgets import (
     Button,
     Collapsible,
@@ -88,6 +89,22 @@ def test_password_dialog_quits_on_ctrl_c_only(key: str, expected: list[str | Non
         return answers
 
     assert asyncio.run(scenario()) == expected
+
+
+def test_a_long_question_wraps_inside_the_dialog() -> None:
+    """The keep/revert and offline questions run over 80 columns: none may be cut off."""
+    question = "a long question " * 20
+
+    async def scenario() -> tuple[int, int, int]:
+        app: App[None] = App()
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(cmk_up.AskScreen("title", question))
+            await pilot.pause()
+            label = app.screen.query(Label).last()
+            return label.size.width, label.size.height, app.screen.query_one(Vertical).size.width
+
+    width, height, dialog = asyncio.run(scenario())
+    assert width <= dialog and height > 1
 
 
 def test_every_key_says_what_it_runs() -> None:

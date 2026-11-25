@@ -12199,6 +12199,7 @@ class AskScreen(ConfirmScreen):
 
     DEFAULT_CSS = """
     AskScreen > Vertical { width: 80; max-width: 100%; }
+    AskScreen Label { width: 1fr; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("y", "answer(True)", "Yes", show=False, tooltip=HELP["ask_yes"]),

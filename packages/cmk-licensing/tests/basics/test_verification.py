@@ -102,6 +102,34 @@ TEST_VERIFICATION_RESPONSE_V3_0 = {
     "signature": "dEaDBeeF",
 }
 
+TEST_VERIFICATION_RESPONSE_V3_1 = {
+    "VERSION": "3.1",
+    "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
+    "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
+    "created_at": 111368280,
+    "signature": "",
+    "certificate": STATIC_TEST_CERT_PEM,
+    "payload": {
+        "status": "successful",
+        "message": "",
+        "checkmk_edition": "cee",
+        "checkmk_max_version": "",
+        "group_and_managed_services_use": False,
+        "reseller_name": "",
+        "subscription_start_ts": 0,
+        "subscription_expiration_ts": 100000,
+        "subscription_auto_renewal": False,
+        "operational_state": "active",
+        "service_limit": 100,
+        "unbound_license": False,
+        "additional_features": [
+            {"name": "ntop", "enabled": True},
+            {"name": "virt1_appliance", "enabled": True},
+            {"name": "synthetic_monitoring", "enabled": False, "limit": 30},
+        ],
+    },
+}
+
 TEST_VERIFICATION_RESPONSE_V2_0 = {
     "VERSION": "2.0",
     "certificate": STATIC_TEST_CERT_PEM,
@@ -164,6 +192,39 @@ TEST_VERIFICATION_RESPONSE_V2_0 = {
                 signature=b"tF\x83\x05\xe7\x85",
             ),
             id="protocol_v3_2",
+        ),
+        pytest.param(
+            TEST_VERIFICATION_RESPONSE_V3_1,
+            verification.PlainVerificationResponse(
+                certificate=STATIC_TEST_CERT,
+                request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
+                response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
+                created_at=111368280,
+                signature=b"",
+                status=verification.VerificationStatus.successful,
+                message="",
+                group_and_managed_services_use=False,
+                reseller_name="",
+                checkmk_edition=verification.CheckmkEdition.cee,
+                checkmk_max_version="",
+                subscription_start_ts=0,
+                subscription_expiration_ts=100000,
+                grace_period_after_expiration=2592000,
+                subscription_recurrence_unit="yearly",
+                subscription_auto_renewal=False,
+                operational_state=verification.OperationalState.active,
+                service_limit=100,
+                active_metric_series_limit=100,
+                unbound_license=False,
+                additional_features=[
+                    verification.AdditionalFeature(name="ntop", enabled=True),
+                    verification.AdditionalFeature(name="virt1_appliance", enabled=True),
+                    verification.AdditionalLimitFeature(
+                        name="synthetic_monitoring", enabled=False, limit=30
+                    ),
+                ],
+            ),
+            id="protocol_v3_1",
         ),
         pytest.param(
             TEST_VERIFICATION_RESPONSE_V3_0,
@@ -563,3 +624,61 @@ def test_parse_plain_verification_response_invalid_operational_state(
 
     with pytest.raises(ValueError, match=r"operational_state"):
         verification.parse_plain_verification_response(response)
+
+
+@pytest.mark.parametrize(["licensed_edition"], [["cee"], ["cce"], ["cme"], ["cse"]])
+@pytest.mark.parametrize(["status"], [["successful"], ["failed"]])
+@pytest.mark.parametrize(
+    ["operational_state"],
+    [["active"], ["confirmed_renewal"], ["suspended"], ["in_termination"]],
+)
+def test_parse_plain_verification_response_various_params(
+    licensed_edition: str,
+    status: str,
+    operational_state: str,
+) -> None:
+    response = copy.deepcopy(TEST_VERIFICATION_RESPONSE_V3_2)
+    response["payload"]["checkmk_edition"] = licensed_edition  # type: ignore[index]
+    response["payload"]["status"] = status  # type: ignore[index]
+    response["payload"]["operational_state"] = operational_state  # type: ignore[index]
+    expected_verification_response = verification.PlainVerificationResponse(
+        certificate=STATIC_TEST_CERT,
+        created_at=1795093935,
+        active_metric_series_limit=6969,
+        additional_features=[
+            verification.AdditionalFeature(name="ntop", enabled=False),
+            verification.AdditionalFeature(name="virt1_appliance", enabled=False),
+            verification.AdditionalLimitFeature(
+                name="synthetic_monitoring", enabled=False, limit=0
+            ),
+        ],
+        checkmk_edition=verification.CheckmkEdition[licensed_edition],
+        checkmk_max_version="",
+        grace_period_after_expiration=0,
+        group_and_managed_services_use=False,
+        message="Thank you for uploading your license usage report.",
+        operational_state=verification.OperationalState[operational_state],
+        reseller_name="",
+        service_limit=3000,
+        status=verification.VerificationStatus[status],
+        subscription_auto_renewal=True,
+        subscription_expiration_ts=1785196800,
+        subscription_recurrence_unit="millenially",
+        subscription_start_ts=1753660800,
+        unbound_license=False,
+        request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
+        response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
+        signature=b"tF\x83\x05\xe7\x85",
+    )
+
+    actual_verification_response = verification.parse_plain_verification_response(response)
+
+    # Check certificate separately because it does not support equality.
+    assert (
+        actual_verification_response.certificate.dump_pem().str
+        == expected_verification_response.certificate.dump_pem().str
+    )
+    response_without_certificate = dataclasses.replace(
+        actual_verification_response, certificate=expected_verification_response.certificate
+    )
+    assert response_without_certificate == expected_verification_response

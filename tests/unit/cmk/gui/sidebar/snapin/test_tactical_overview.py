@@ -243,7 +243,7 @@ def _show_rows(
             lambda self, what, context, threshold: stats[what],  # noqa: ARG005
         )
         with output_funnel.plugged():
-            TacticalOverviewSnapin()._show_rows(1.5, mkeventd_enabled)  # noqa: SLF001
+            TacticalOverviewSnapin()._show_rows(1.5, mkeventd_enabled, "new")  # noqa: SLF001
             return output_funnel.drain()
 
 
@@ -275,7 +275,7 @@ def test_show_rows_renders_a_column_per_table(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_total_url_links_an_unfiltered_hosts_row_to_the_new_all_hosts_page() -> None:
-    url = total_url("hosts", {}, [], [("view_name", "allhosts")])
+    url = total_url("hosts", {}, [], [("view_name", "allhosts")], default_views="new")
 
     assert url == "monitor_all_hosts.py"
 
@@ -285,7 +285,11 @@ def test_total_url_keeps_the_classic_view_for_a_filtered_hosts_row() -> None:
     classic view, because the new All hosts page does not understand the filter context."""
     context = {"host": {"host": "heute"}}
     url = total_url(
-        "hosts", context, get_context_url_variables(context), [("view_name", "allhosts")]
+        "hosts",
+        context,
+        get_context_url_variables(context),
+        [("view_name", "allhosts")],
+        default_views="new",
     )
 
     assert url == "view.py?host=heute&view_name=allhosts"
@@ -297,14 +301,18 @@ def test_total_url_treats_an_empty_filter_value_as_unfiltered() -> None:
     filter at all."""
     context = {"host": {"host": ""}}
     url = total_url(
-        "hosts", context, get_context_url_variables(context), [("view_name", "allhosts")]
+        "hosts",
+        context,
+        get_context_url_variables(context),
+        [("view_name", "allhosts")],
+        default_views="new",
     )
 
     assert url == "monitor_all_hosts.py"
 
 
 def test_total_url_links_an_unfiltered_services_row_to_the_new_all_services_page() -> None:
-    url = total_url("services", {}, [], [("view_name", "allservices")])
+    url = total_url("services", {}, [], [("view_name", "allservices")], default_views="new")
 
     assert url == "monitor_all_services.py"
 
@@ -312,14 +320,33 @@ def test_total_url_links_an_unfiltered_services_row_to_the_new_all_services_page
 def test_total_url_keeps_the_classic_view_for_a_filtered_services_row() -> None:
     context = {"host": {"host": "heute"}}
     url = total_url(
-        "services", context, get_context_url_variables(context), [("view_name", "allservices")]
+        "services",
+        context,
+        get_context_url_variables(context),
+        [("view_name", "allservices")],
+        default_views="new",
     )
 
     assert url == "view.py?host=heute&view_name=allservices"
 
 
+@pytest.mark.parametrize(
+    ("what", "view_name"),
+    [
+        pytest.param("hosts", "allhosts", id="hosts"),
+        pytest.param("services", "allservices", id="services"),
+    ],
+)
+def test_total_url_with_classic_views_links_an_unfiltered_row_to_the_classic_view(
+    what: str, view_name: str
+) -> None:
+    url = total_url(what, {}, [], [("view_name", view_name)], default_views="classic")
+
+    assert url == f"view.py?view_name={view_name}"
+
+
 def test_total_url_keeps_the_classic_view_for_event_rows() -> None:
-    url = total_url("events", {}, [], [("view_name", "ec_events")])
+    url = total_url("events", {}, [], [("view_name", "ec_events")], default_views="new")
 
     assert url == "view.py?view_name=ec_events"
 

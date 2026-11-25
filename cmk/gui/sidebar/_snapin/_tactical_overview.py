@@ -13,6 +13,7 @@ import cmk.livestatus_client as livestatus
 from cmk.ccc.site import SiteId
 from cmk.gui import notifications, sites, visuals
 from cmk.gui.config import active_config, Config
+from cmk.gui.general_config import MonitoringViews
 from cmk.gui.htmllib.generator import HTMLWriter
 from cmk.gui.htmllib.html import html
 from cmk.gui.http import request
@@ -67,14 +68,17 @@ def total_url(
     context: VisualContext,
     context_vars: Sequence[tuple[str, str]],
     total_view_vars: Sequence[tuple[str, str]],
+    *,
+    default_views: MonitoringViews,
 ) -> str:
     """The URL behind a row's "total" count.
 
-    A "hosts" or "services" row without an active filter links to the new Vue "All hosts" or
-    "All services" page. Every other row - a filtered one included, since those pages do not
-    understand the legacy filter context - keeps linking to the classic view.
+    With the new views as default, a "hosts" or "services" row without an active filter links to
+    the new Vue "All hosts" or "All services" page. Every other row - a filtered one included,
+    since those pages do not understand the legacy filter context - keeps linking to the classic
+    view.
     """
-    page = _UNFILTERED_TOTAL_PAGES.get(what)
+    page = _UNFILTERED_TOTAL_PAGES.get(what) if default_views == "new" else None
     if page is not None and not any(
         value for filter_vars in context.values() for value in filter_vars.values()
     ):
@@ -216,11 +220,18 @@ class TacticalOverviewSnapin(CustomizableSidebarSnapin):
 
     @override
     def show(self, config: Config) -> None:
-        self._show_rows(config.staleness_threshold, config.mkeventd_enabled)
+        self._show_rows(
+            config.staleness_threshold, config.mkeventd_enabled, config.default_monitoring_views
+        )
         self._show_failed_notifications()
         self._show_site_status()
 
-    def _show_rows(self, staleness_threshold: float, mkeventd_enabled: bool) -> None:
+    def _show_rows(
+        self,
+        staleness_threshold: float,
+        mkeventd_enabled: bool,
+        default_views: MonitoringViews,
+    ) -> None:
         rows = self._get_rows(staleness_threshold)
 
         if bool([r for r in rows if r.stats is None]):
@@ -266,7 +277,9 @@ class TacticalOverviewSnapin(CustomizableSidebarSnapin):
             td_class = "col4" if has_stale_objects else "col3"
 
             html.open_tr()
-            url = total_url(row.what, row.context, context_vars, row.views.total)
+            url = total_url(
+                row.what, row.context, context_vars, row.views.total, default_views=default_views
+            )
             html.open_td(class_=["total", td_class])
             html.a("%s" % amount, href=url, title=f"{amount:,}")
             html.close_td()

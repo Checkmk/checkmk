@@ -1951,6 +1951,7 @@ CASES: Mapping[str, list[Case] | EditionDependentDefault] = {
     ],
     "default_dynamic_visual_permission": choice_cases("no", "maybe"),
     "default_language": choice_cases("en", "klingon"),
+    "default_monitoring_views": choice_cases("classic", "bogus"),
     "default_temperature_unit": choice_cases("fahrenheit", "kelvin"),
     "default_user_profile": [
         CasePass("configured", {"roles": ["admin"], "contactgroups": [], "force_authuser": False}),

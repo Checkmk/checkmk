@@ -52,6 +52,9 @@ def make_default_user_profile() -> UserSpec:
 
 ActivateChangesCommentMode = Literal["enforce", "optional", "disabled"]
 
+MonitoringViews = Literal["new", "classic"]
+"""Which monitoring views the entry points into monitoring open, see ``default_monitoring_views``."""
+
 
 @dataclass
 class GeneralConfig:
@@ -270,6 +273,9 @@ class GeneralConfig:
 
     # Show mode to use
     show_mode: str = "default_show_less"
+
+    # Which monitoring views (new or classic) the entry points into monitoring open
+    default_monitoring_views: MonitoringViews = "new"
 
     # URL for start page (welcome page)
     start_url: str = "dashboard.py"

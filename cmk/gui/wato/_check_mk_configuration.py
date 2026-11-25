@@ -175,6 +175,7 @@ def register(
     config_variable_registry.register(ConfigVariableUITheme)
     config_variable_registry.register(ConfigVariableDefaultLanguage)
     config_variable_registry.register(ConfigVariableShowMoreMode)
+    config_variable_registry.register(ConfigVariableDefaultMonitoringViews)
     config_variable_registry.register(ConfigVariableBulkDiscoveryDefaultSettings)
     config_variable_registry.register(ConfigVariableLogLevels(edition))
     config_variable_registry.register(ConfigVariableSlowViewsDurationThreshold)
@@ -427,6 +428,26 @@ ConfigVariableShowMoreMode = ConfigVariable(
         ),
         elements=_fs_single_choice_elements(show_mode_choices()),
         prefill=fs.DefaultValue("default_show_less"),
+    ),
+)
+
+ConfigVariableDefaultMonitoringViews = ConfigVariable(
+    group=ConfigVariableGroupUserInterface,
+    primary_domain=ConfigDomainGUI,
+    ident="default_monitoring_views",
+    form_spec=lambda context: SingleChoiceExtended(  # noqa: ARG005
+        title=Title("Default monitoring views"),
+        help_text=Help(
+            "Choose whether the classic or the new monitoring views introduced in Checkmk 3.0 "
+            "are used by default on this site. For views that are already available in a new "
+            "version, the setting determines which variant is opened from the Monitor menu, the "
+            "Views snap-in, the tactical overview, the host breadcrumb and the global search."
+        ),
+        elements=[
+            SingleChoiceElementExtended(name="new", title=Title("Views")),
+            SingleChoiceElementExtended(name="classic", title=Title("Classic views")),
+        ],
+        prefill=fs.DefaultValue("new"),
     ),
 )
 

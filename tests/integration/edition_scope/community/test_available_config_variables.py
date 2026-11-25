@@ -103,6 +103,7 @@ def test_registered_configvars() -> None:
         "session_mgmt",
         "show_livestatus_errors",
         "show_mode",
+        "default_monitoring_views",
         "sidebar_notify_interval",
         "sidebar_update_interval",
         "simulation_mode",

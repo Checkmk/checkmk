@@ -47,6 +47,7 @@ def test_default_config_from_plugins() -> None:
         "custom_style_sheet",
         "ui_theme",
         "show_mode",
+        "default_monitoring_views",
         "start_url",
         "page_heading",
         "login_screen",

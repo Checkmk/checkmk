@@ -162,6 +162,8 @@ winperf:
     # Format:
     # - id:name
     # where id is OS counter and name is part of CHECK_MK Header
+    # if name is $DISABLE, then the counter with this id is not monitored,
+    # unless a config file read later names the counter again
     counters:
         - 234: phydisk
         - 510: if

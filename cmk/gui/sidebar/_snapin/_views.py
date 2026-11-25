@@ -9,7 +9,7 @@ from typing import override
 
 from cmk.ccc.user import UserId
 from cmk.gui import pagetypes
-from cmk.gui.config import Config
+from cmk.gui.config import active_config, Config
 from cmk.gui.dashboard import get_permitted_dashboards
 from cmk.gui.http import response
 from cmk.gui.i18n import _, _l
@@ -145,9 +145,16 @@ def view_menu_items(user_permissions: UserPermissions) -> list[VisualMenuItem]:
     if user.may("general.parent_child_topology"):
         network_topology_visual_spec = ParentChildTopologyPage.visual_spec()
         pages_to_show.append((network_topology_visual_spec["name"], network_topology_visual_spec))
-    if user.may("view.allhosts"):
+
+    # TODO: The sidebar should not know the All hosts page, its permission or the default
+    # monitoring views setting. Goal: the page replaces the allhosts view through the main
+    # menu page registry, which cannot replace views yet.
+    views = get_permitted_views()
+    if active_config.default_monitoring_views == "new" and user.may("view.allhosts"):
         all_hosts_visual_spec = monitor_all_hosts_visual_spec()
         pages_to_show.append((all_hosts_visual_spec["name"], all_hosts_visual_spec))
+        views = {name: view for name, view in views.items() if name != "allhosts"}
+
     # Pages a feature plugin registered, rather than hardcoded above: this module is
     # edition-independent and must not import the non-free plugins themselves.
     for main_menu_page in main_menu_page_registry.values():
@@ -155,7 +162,7 @@ def view_menu_items(user_permissions: UserPermissions) -> list[VisualMenuItem]:
             pages_to_show.append((main_menu_page.ident, main_menu_page.visual_spec()))
 
     visuals_to_show: list[VisualMenuItem] = [
-        VisualMenuItem("views", VisualItem(k, v)) for k, v in get_permitted_views().items()
+        VisualMenuItem("views", VisualItem(k, v)) for k, v in views.items()
     ]
     visuals_to_show += [
         VisualMenuItem("dashboards", VisualItem(k, v))

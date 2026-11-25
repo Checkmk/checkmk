@@ -9,28 +9,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from cmk.gui.utils.output_funnel import output_funnel
-from cmk.gui.views.builtin_views import builtin_views
-from cmk.gui.wato._snapins import FolderEntry, render_tree_folder, SidebarSnapinWATOFoldertree
-
-
-def test_folder_tree_offers_hidden_default_target_view() -> None:
-    target_views = dict(
-        SidebarSnapinWATOFoldertree.target_views(
-            {"allhosts": builtin_views["allhosts"]}, "allhosts"
-        )
-    )
-
-    assert target_views["allhosts"]["hidden"] is False
-
-
-def test_folder_tree_keeps_other_hidden_views_hidden() -> None:
-    target_views = dict(
-        SidebarSnapinWATOFoldertree.target_views(
-            {"allhosts": builtin_views["allhosts"]}, "searchhost"
-        )
-    )
-
-    assert target_views["allhosts"]["hidden"] is True
+from cmk.gui.wato._snapins import FolderEntry, render_tree_folder
 
 
 def _folder(path: str, title: str, subfolders: list[FolderEntry] | None = None) -> FolderEntry:

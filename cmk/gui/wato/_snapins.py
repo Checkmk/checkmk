@@ -3,7 +3,6 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Mapping
 from typing import override, TypedDict
 
 from cmk.gui import site_config, sites
@@ -32,7 +31,7 @@ from cmk.gui.sidebar import (
     VisualItem,
     VisualMenuItem,
 )
-from cmk.gui.type_defs import RoleName, ViewSpec
+from cmk.gui.type_defs import RoleName
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.views.store import get_permitted_views
 from cmk.gui.watolib.activate_changes import ActivateChanges
@@ -341,15 +340,6 @@ class SidebarSnapinWATOFoldertree(SidebarSnapin):
             "interaction with any other snap-in."
         )
 
-    @staticmethod
-    def target_views(
-        permitted_views: Mapping[str, ViewSpec], default_target_name: str
-    ) -> list[tuple[str, ViewSpec]]:
-        return [
-            (name, ViewSpec({**view, "hidden": False}) if name == default_target_name else view)
-            for name, view in permitted_views.items()
-        ]
-
     @override
     def show(self, config: Config) -> None:
         user_permissions = UserPermissions.from_config(config, all_permissions())
@@ -364,9 +354,8 @@ class SidebarSnapinWATOFoldertree(SidebarSnapin):
         #
         # Render link target selection
         #
-        # Apply some view specific filters
         dflt_target_name: str = "allhosts"
-        views_to_show = self.target_views(get_permitted_views(), dflt_target_name)
+        views_to_show = list(get_permitted_views().items())
         dflt_topic_name = next(
             (view["topic"] for name, view in views_to_show if name == dflt_target_name), ""
         )

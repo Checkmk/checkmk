@@ -15,6 +15,7 @@ import pytest
 
 from cmk.ccc.user import UserId
 from cmk.gui.config import Config
+from cmk.gui.general_config import MonitoringViews
 from cmk.gui.http import request, response
 from cmk.gui.logged_in import user
 from cmk.gui.pages import PageContext
@@ -31,6 +32,8 @@ from cmk.gui.utils.output_funnel import output_funnel
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.utils.session import session
 from cmk.gui.utils.transaction_manager import transactions
+from cmk.gui.views.builtin_views import builtin_views
+from tests.testlib.unit.gui.web_test_app import SetConfig
 
 USER_PERMISSIONS = UserPermissions({}, {}, {}, [])
 
@@ -96,7 +99,7 @@ def test_view_menu_items_collects_views_and_dashboards(
     with monkeypatch.context() as m:
         m.setattr(
             "cmk.gui.sidebar._snapin._views.get_permitted_views",
-            lambda: {"allhosts": _visual("allhosts", "All hosts")},
+            lambda: {"hostproblems": _visual("hostproblems", "Host problems")},
         )
         m.setattr(
             "cmk.gui.sidebar._snapin._views.get_permitted_dashboards",
@@ -104,8 +107,8 @@ def test_view_menu_items_collects_views_and_dashboards(
         )
         items = view_menu_items(USER_PERMISSIONS)
 
-    by_type = {item.type: item for item in items if item.item.name in ("allhosts", "main")}
-    assert by_type["views"].item.name == "allhosts"
+    by_type = {item.type: item for item in items if item.item.name in ("hostproblems", "main")}
+    assert by_type["views"].item.name == "hostproblems"
     assert by_type["dashboards"].item.name == "main"
 
 
@@ -138,12 +141,39 @@ def test_default_view_menu_topics_are_built_from_the_menu_items(
     with monkeypatch.context() as m:
         m.setattr(
             "cmk.gui.sidebar._snapin._views.get_permitted_views",
-            lambda: {"allhosts": _visual("allhosts", "All hosts")},
+            lambda: {"hostproblems": _visual("hostproblems", "Host problems")},
         )
         m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
         topics = default_view_menu_topics(USER_PERMISSIONS)
 
-    assert "allhosts" in {entry.id for topic in topics for entry in topic.entries}
+    assert "hostproblems" in {entry.id for topic in topics for entry in topic.entries}
+
+
+@pytest.mark.parametrize(
+    ("default_views", "shown", "not_shown"),
+    [
+        pytest.param("new", "monitor_all_hosts", "allhosts", id="new"),
+        pytest.param("classic", "allhosts", "monitor_all_hosts", id="classic"),
+    ],
+)
+def test_view_menu_offers_all_hosts_of_the_default_monitoring_views(
+    monkeypatch: pytest.MonkeyPatch,
+    set_config: SetConfig,
+    default_views: MonitoringViews,
+    shown: str,
+    not_shown: str,
+) -> None:
+    with monkeypatch.context() as m, set_config(default_monitoring_views=default_views):
+        m.setattr(
+            "cmk.gui.sidebar._snapin._views.get_permitted_views",
+            lambda: {"allhosts": builtin_views["allhosts"]},
+        )
+        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
+        topics = default_view_menu_topics(USER_PERMISSIONS)
+
+    entry_ids = {entry.id for topic in topics for entry in topic.entries}
+    assert shown in entry_ids
+    assert not_shown not in entry_ids
 
 
 @pytest.mark.usefixtures("patch_theme")

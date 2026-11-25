@@ -10,6 +10,7 @@
 
 import abc
 from collections.abc import Collection, Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import asdict
 from typing import cast, Final, Literal, overload, override
 from urllib.parse import unquote
@@ -137,6 +138,7 @@ from cmk.shared_typing.mode_host import (
 from cmk.utils.agent_registration import HostAgentConnectionMode, UUIDStore
 from cmk.utils.paths import omd_root, uuid_lookup_dir
 from cmk.web.utils.confirm_links import make_confirm_delete_link
+from cmk.web.utils.csrf_token import check_csrf_token
 from cmk.web.utils.flashed_messages import flash
 from cmk.web.utils.icons import IconNames, StaticIcon
 from cmk.web.utils.permission_verification import PermissionName
@@ -509,6 +511,7 @@ class ABCHostMode(WatoMode, abc.ABC):
                         if self._mode == "edit"
                         else False
                     ),
+                    may_diag_host=user.may("wato.diag_host"),
                 )
             ),
         )
@@ -1221,6 +1224,20 @@ class ModeCreateCluster(CreateHostMode):
             raise MKGeneralException(_("Can not clone a regular host as cluster host"))
 
 
+def _need_diag_host_permission(ctx: PageContext) -> None:
+    check_csrf_token(ctx.session, ctx.request, i18n=_)
+    if not user.may("wato.diag_host"):
+        raise MKAuthException(_("You are not permitted to perform this action."))
+
+
+def _need_read_permission_if_host_exists(config: Config, host_name: object) -> None:
+    with suppress(ValueError):
+        if isinstance(host_name, str) and (
+            host := make_folder_tree(config).host(HostName(host_name))
+        ):
+            host.permissions.need_permission("read", user)
+
+
 class _SiteAjaxPage(AjaxPage):
     @staticmethod
     def _unknown_site_error(ctx: PageContext, site_id: SiteId) -> str | None:
@@ -1238,6 +1255,7 @@ class _SiteAjaxPage(AjaxPage):
 class PageAjaxPingHost(_SiteAjaxPage):
     @override
     def page(self, ctx: PageContext) -> PageResult:
+        _need_diag_host_permission(ctx)
         site_id = request.get_validated_type_input(SiteId, "site_id", deflt=omd_site())
         if (error := self._unknown_site_error(ctx, site_id)) is not None:
             return {"status_code": 99, "message": error}
@@ -1280,7 +1298,9 @@ class PageAjaxPingHost(_SiteAjaxPage):
 class PageAjaxDiagCmkAgent(_SiteAjaxPage):
     @override
     def page(self, ctx: PageContext) -> PageResult:
+        _need_diag_host_permission(ctx)
         api_request = ctx.request.get_request()
+        _need_read_permission_if_host_exists(ctx.config, api_request.get("host_name"))
         site_id = self._requested_site(api_request)
         if (error := self._unknown_site_error(ctx, site_id)) is not None:
             return {"status_code": 99, "output": error}
@@ -1305,7 +1325,9 @@ class PageAjaxDiagCmkAgent(_SiteAjaxPage):
 class PageAjaxDiagSnmp(_SiteAjaxPage):
     @override
     def page(self, ctx: PageContext) -> PageResult:
+        _need_diag_host_permission(ctx)
         api_request = ctx.request.get_request()
+        _need_read_permission_if_host_exists(ctx.config, api_request.get("host_name"))
         site_id = self._requested_site(api_request)
         if (error := self._unknown_site_error(ctx, site_id)) is not None:
             return {"status_code": 99, "output": error}
@@ -1376,6 +1398,8 @@ class PageAjaxDiagSnmp(_SiteAjaxPage):
 class PageAjaxAgentReceiverPort(_SiteAjaxPage):
     @override
     def page(self, ctx: PageContext) -> PageResult:
+        check_csrf_token(ctx.session, ctx.request, i18n=_)
+        user.need_permission("wato.use")
         site_id = SiteId(ctx.request.get_str_input_mandatory("site_id"))
         if self._unknown_site_error(ctx, site_id) is not None:
             return {"port": get_agent_receiver_port(omd_root), "is_default": True}

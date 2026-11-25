@@ -15,8 +15,9 @@ from cmk.gui.utils.transaction_manager import transactions
 from cmk.gui.wato.pages.hosts import PageAjaxPingHost
 
 
-@pytest.mark.usefixtures("request_context")
+@pytest.mark.usefixtures("with_admin_login")
 def test_ping_via_an_unknown_site_reports_an_error() -> None:
+    request.set_var("_csrf_token", session.session_info.csrf_token)
     request.set_var("site_id", "gone")
     request.set_var("ip_or_dns_name", "localhost")
     config = Config()

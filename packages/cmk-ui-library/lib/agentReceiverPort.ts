@@ -11,10 +11,13 @@ export interface AgentReceiverPortResult {
   isDefault: boolean
 }
 
-export async function fetchAgentReceiverPort(siteId: string): Promise<AgentReceiverPortResult> {
+export async function fetchAgentReceiverPort(
+  siteId: string,
+  csrfToken: string
+): Promise<AgentReceiverPortResult> {
   try {
     const res = await fetch(
-      `wato_ajax_agent_receiver_port.py?site_id=${encodeURIComponent(siteId)}`
+      `wato_ajax_agent_receiver_port.py?site_id=${encodeURIComponent(siteId)}&_csrf_token=${encodeURIComponent(csrfToken)}`
     )
     if (res.ok) {
       const data = await res.json()

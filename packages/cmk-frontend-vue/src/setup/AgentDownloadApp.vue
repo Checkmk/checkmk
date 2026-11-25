@@ -13,6 +13,8 @@ import {
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { onMounted, ref } from 'vue'
 
+import { getCsrfToken } from '@/lib/csrf'
+
 import AgentDownloadDialog from '@/setup/AgentDownloadDialog.vue'
 
 const { _t } = usei18n()
@@ -75,7 +77,7 @@ const agentReceiverPort = ref(DEFAULT_AGENT_RECEIVER_PORT)
 const agentReceiverPortIsDefault = ref(false)
 
 onMounted(async () => {
-  const result = await fetchAgentReceiverPort(props.site)
+  const result = await fetchAgentReceiverPort(props.site, getCsrfToken())
   agentReceiverPort.value = result.port
   agentReceiverPortIsDefault.value = result.isDefault
 })

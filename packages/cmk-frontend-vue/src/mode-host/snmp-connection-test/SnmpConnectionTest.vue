@@ -17,6 +17,8 @@ import usei18n from 'cmk-ui-library/lib/i18n'
 import useId from 'cmk-ui-library/lib/useId'
 import { computed, onMounted, ref } from 'vue'
 
+import { getCsrfToken } from '@/lib/csrf'
+
 import { resolveSiteId } from '@/mode-host/lib/site'
 
 defineOptions({
@@ -234,7 +236,8 @@ async function startTest(): Promise<void> {
       port: String(snmpPort.value),
       timeout: String(snmpTimeout.value),
       retries: String(snmpRetries.value),
-      site_id: siteId.value
+      site_id: siteId.value,
+      _csrf_token: getCsrfToken()
     })
 
     // Append all SNMP credential form fields

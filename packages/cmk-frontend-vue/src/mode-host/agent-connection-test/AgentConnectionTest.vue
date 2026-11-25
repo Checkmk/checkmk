@@ -28,6 +28,8 @@ import useId from 'cmk-ui-library/lib/useId'
 import type { Ref } from 'vue'
 import { computed, onMounted, ref, watch } from 'vue'
 
+import { getCsrfToken } from '@/lib/csrf'
+
 import AgentSlideOutContent from '@/mode-host/agent-connection-test/components/AgentSlideOutContent.vue'
 import { resolveSiteId } from '@/mode-host/lib/site'
 
@@ -68,6 +70,7 @@ interface Props {
   agentSlideout: AgentSlideout
   setupError: boolean
   isRegistered: boolean
+  mayDiagHost: boolean
 }
 
 const props = defineProps<Props>()
@@ -160,7 +163,7 @@ async function fetchAgentReceiverPort(forSiteId: string) {
   agentReceiverPortFetched.value = false
   agentReceiverPortIsDefault.value = false
   try {
-    const result = await fetchAgentReceiverPortApi(forSiteId)
+    const result = await fetchAgentReceiverPortApi(forSiteId, getCsrfToken())
     agentReceiverPort.value = result.port
     agentReceiverPortIsDefault.value = result.isDefault
   } finally {
@@ -381,7 +384,8 @@ async function callAjax(url: string, { method }: AjaxOptions): Promise<void> {
       address_family: props.ipAddressFamilySelectElement.value ?? 'ip-v4-only',
       agent_port: String(agentPort.value),
       timeout: '5',
-      site_id: siteId.value
+      site_id: siteId.value,
+      _csrf_token: getCsrfToken()
     })
 
     const postData = postDataRaw.toString()
@@ -545,7 +549,7 @@ const showSettings = ref(false)
       {{ _t('Install & register agent') }}
     </CmkButton>
 
-    <template v-else-if="!isPushMode">
+    <template v-else-if="!isPushMode && mayDiagHost">
       <span v-if="!isLoading && !isSuccess && !isError" class="test-controls">
         <CmkButton
           type="button"

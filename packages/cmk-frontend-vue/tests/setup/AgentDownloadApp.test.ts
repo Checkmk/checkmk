@@ -62,9 +62,14 @@ function renderApp(output: string, isPushMode = false) {
 describe('AgentDownloadApp', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    const csrfToken = document.createElement('meta')
+    csrfToken.setAttribute('name', 'cmk-csrf-token')
+    csrfToken.setAttribute('content', 'token')
+    document.head.append(csrfToken)
   })
 
   afterEach(() => {
+    document.head.querySelector('meta[name="cmk-csrf-token"]')?.remove()
     cleanup()
     localStorage.clear()
     sessionStorage.clear()
@@ -94,5 +99,13 @@ describe('AgentDownloadApp', () => {
       await screen.findByText('Agent communication failed during service discovery')
     ).toBeInTheDocument()
     expect(screen.queryByText('Agent not registered for this host')).not.toBeInTheDocument()
+  })
+
+  test('sends the CSRF token when it asks for the agent receiver port', async () => {
+    renderApp(notRegisteredForHostOutput)
+
+    await vi.waitFor(() =>
+      expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('_csrf_token=token'))
+    )
   })
 })

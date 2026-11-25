@@ -13,6 +13,8 @@ import { untranslated } from 'cmk-ui-library/lib/i18n'
 import usePersistentRef from 'cmk-ui-library/lib/usePersistentRef'
 import { type Ref, computed, onMounted, ref } from 'vue'
 
+import { getCsrfToken } from '@/lib/csrf'
+
 const props = defineProps<{
   i18n: I18NPingHost
   formElement: HTMLFormElement
@@ -319,7 +321,8 @@ async function callAJAX(
       params: {
         site_id: siteId ? encodeURIComponent(siteId) : undefined,
         ip_or_dns_name: currentInput,
-        cmd: cmd
+        cmd: cmd,
+        _csrf_token: getCsrfToken()
       }
     })
     .then((response) => {

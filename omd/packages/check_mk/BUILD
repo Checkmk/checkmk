@@ -65,6 +65,17 @@ pkg_files(
 )
 
 pkg_files(
+    name = "post_update",
+    srcs = [
+        "scripts/00_certs",
+    ],
+    attributes = pkg_attributes(
+        mode = "0755",
+    ),
+    prefix = "lib/omd/scripts/post-update/",
+)
+
+pkg_files(
     name = "post_restore",
     srcs = [
         "scripts/00_certs",
@@ -194,6 +205,7 @@ pkg_tar(
         ":post_create",
         ":post_mv",
         ":post_restore",
+        ":post_update",
         ":skel",
         ":skel_755",
     ],

@@ -1,6 +1,7 @@
 #!/bin/bash
 # A copied, moved or restored site carries the certificates of its origin, all but the site and
-# the data backend certificates, which are issued for the new site name.
+# the data backend certificates, which are issued for the new site name. An updated site keeps
+# its certificates and only gains the ones its old version did not create.
 set -e
 cmk-cert init --if-missing site-ca
 cmk-cert init --if-missing site

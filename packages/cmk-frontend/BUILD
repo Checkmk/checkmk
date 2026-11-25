@@ -103,7 +103,6 @@ SRCS = glob(
     "//packages/cmk-frontend/src/images:nuvola-icons",
     "//packages/cmk-frontend/src/jquery",
     "//packages/cmk-frontend/src/openapi/swagger-ui-5.20.6:swagger-ui",
-    "//packages/cmk-frontend/src/themes/facelift/fonts/inter",
 ]
 
 BUILD_DEPS = [

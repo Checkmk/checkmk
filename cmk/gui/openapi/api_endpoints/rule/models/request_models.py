@@ -54,7 +54,7 @@ def _parse_python_string(value: str) -> object:
     except SyntaxError as exc:
         msg = str(exc).replace(" (<unknown>, line 1)", "")
         raise ValueError(f"Syntax Error: {msg} in {value!r}") from exc
-    except ValueError as exc:
+    except (ValueError, TypeError, MemoryError, RecursionError) as exc:
         raise ValueError(f"Not a Python data structure: {value!r}") from exc
 
 

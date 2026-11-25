@@ -120,10 +120,13 @@ const showConnection = useShowConnection()
   background-color: var(--even-tr-bg-color);
 }
 
-/* Same hover as the monitoring views' rows: the zebra already owns the greys,
-   so the row under the pointer has to leave them. */
+/* Same hover as the monitoring views' rows: a layer on top of the zebra and
+   the selection, which both stay visible underneath. */
 .maps-map-list-table-row:hover {
-  background-color: var(--background-row-hover-highlight);
+  background-image: linear-gradient(
+    var(--background-hover-layer-neutral),
+    var(--background-hover-layer-neutral)
+  );
 }
 
 .maps-map-list-table-row--selected,

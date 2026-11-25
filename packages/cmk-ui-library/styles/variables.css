@@ -191,6 +191,12 @@
     --background-scrim: color-mix(in srgb, var(--color-daylight-grey-50) 50%, transparent);
     --background-muted: var(--ux-theme-4);
     --background-row-hover-highlight: var(--color-dark-blue-10);
+    --hover-layer-neutral-strength: 5%;
+    --background-hover-layer-neutral: color-mix(
+      in srgb,
+      var(--font-color) var(--hover-layer-neutral-strength),
+      transparent
+    );
 
     /* Text */
     --font-color: var(--color-conference-grey-100);
@@ -282,7 +288,11 @@
     --default-dialog-bg-color: var(--ux-theme-3);
     --form-element-required-color: var(--color-corporate-green-90);
     --input-hover-bg-color: var(--ux-theme-4);
-    --global-settings-row-hover-bg-color: var(--background-row-hover-highlight);
+    --global-settings-row-hover-bg-color: color-mix(
+      in srgb,
+      var(--font-color) var(--hover-layer-neutral-strength),
+      var(--ux-theme-3)
+    );
     --global-settings-topic-subline-color: var(--font-color-strong);
     --global-settings-variable-color: var(--color-mid-grey-100);
     --code-background-color: var(--color-daylight-grey-50);
@@ -382,6 +392,12 @@
     --background-scrim: color-mix(in srgb, var(--color-midnight-grey-90) 50%, transparent);
     --background-muted: var(--ux-theme-3);
     --background-row-hover-highlight: var(--color-dark-blue-90);
+    --hover-layer-neutral-strength: 4%;
+    --background-hover-layer-neutral: color-mix(
+      in srgb,
+      var(--font-color) var(--hover-layer-neutral-strength),
+      transparent
+    );
 
     /* Text */
     --font-color: var(--color-white-100);
@@ -473,7 +489,11 @@
     --default-dialog-bg-color: var(--ux-theme-5);
     --form-element-required-color: var(--success);
     --input-hover-bg-color: var(--ux-theme-4);
-    --global-settings-row-hover-bg-color: var(--background-row-hover-highlight);
+    --global-settings-row-hover-bg-color: color-mix(
+      in srgb,
+      var(--font-color) var(--hover-layer-neutral-strength),
+      var(--ux-theme-3)
+    );
     --global-settings-topic-subline-color: var(--font-color-strong);
     --global-settings-variable-color: var(--font-color);
     --code-background-color: var(--ux-theme-0);

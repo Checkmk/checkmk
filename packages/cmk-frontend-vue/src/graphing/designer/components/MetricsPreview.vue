@@ -135,7 +135,10 @@ function attributesId(name: string): string {
 
 /* Direct cells only: the nested attribute table keeps its own row hover. */
 .graphing-metrics-preview__line--hovered > td {
-  background-color: var(--background-row-hover-highlight);
+  background-image: linear-gradient(
+    var(--background-hover-layer-neutral),
+    var(--background-hover-layer-neutral)
+  );
 }
 
 .graphing-metrics-preview__swatch-cell {

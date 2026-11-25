@@ -48,7 +48,10 @@ function onClick(event: MouseEvent): void {
 <style scoped>
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown */
 .monitoring-table-row--hoverable:hover :deep(td) {
-  background-color: var(--background-row-hover-highlight);
+  background-image: linear-gradient(
+    var(--background-hover-layer-neutral),
+    var(--background-hover-layer-neutral)
+  );
 }
 
 .monitoring-table-row--clickable {

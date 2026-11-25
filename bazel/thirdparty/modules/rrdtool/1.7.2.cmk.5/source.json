@@ -12,8 +12,8 @@
   },
   "patch_strip": 1,
   "overlay": {
-    "BUILD.bazel": "sha256-SjPIbRXwVFkNWmGbu5zoBdXYTU25HWcYV1rHxrR6FvI=",
-    "MODULE.bazel": "sha256-84oQJ4joRGXSOz45yOY0cHqL4BmazS4y5v5QxUvO89w=",
+    "BUILD.bazel": "sha256-ti2lAg0PS8RhKA8z8RbGXMPAQv7qN4vb18+BADYTioE=",
+    "MODULE.bazel": "sha256-/b6qg+tdpg/vEMcdnGVa2OAwAXUKTuvtpefK6PQFJt4=",
     "perl_bindings.bzl": "sha256-pEmTzHItOyvQ3Ne0xGFUnwGTIzDFSFRRhsJQxlOBkd4="
   }
 }

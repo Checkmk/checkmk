@@ -10,7 +10,6 @@ common: &common
     - "almalinux-9"
     - "almalinux-10"
     - "sles-15sp7"
-    - "sles-16.0"
     - "sles-16.1"
 
 # A reduced set of distros for the daily builds
@@ -22,7 +21,6 @@ daily_reduced: &daily_reduced
     - "ubuntu-22.04"
     - "ubuntu-24.04"
     - "ubuntu-26.04"
-    - "sles-16.0"
     - "sles-16.1"
 
 daily_saas: &daily_saas
@@ -65,9 +63,8 @@ editions:
             - "debian-13"
             - "ubuntu-24.04"
             - "ubuntu-26.04"
-            - "sles-16.0"
         weekly: [*common, *cma_distros]
-        testbuild: ["ubuntu-24.04", "sles-16.0", "cma-4"]
+        testbuild: ["ubuntu-24.04", "sles-16.1", "cma-4"]
     ultimate:
         release: [*common, *cma_distros]
         daily: *daily_reduced
@@ -80,7 +77,6 @@ editions:
             - "debian-13"
             - "ubuntu-24.04"
             - "ubuntu-26.04"
-            - "sles-16.0"
         weekly: [*common, *cma_distros]
         testbuild: []
     ultimatemt:
@@ -99,7 +95,6 @@ editions:
             - "almalinux-9"
             - "almalinux-10"
             - "sles-15sp7"
-            - "sles-16.0"
         weekly: [*common, *cma_distros]
         testbuild: []
     community:
@@ -114,7 +109,6 @@ editions:
             - "debian-13"
             - "ubuntu-24.04"
             - "ubuntu-26.04"
-            - "sles-16.0"
         weekly: *common
         testbuild: []
     cloud:

@@ -3,9 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-import ast
 import json
-import subprocess
 from pathlib import Path
 from typing import override
 
@@ -66,52 +64,17 @@ class SidebarSnapinCMAWebconf(SidebarSnapin):
 
     def _load_nav_modules(self) -> list[dict[str, str]]:
         """Since CMA 1.5.6 the navigation items are stored in a JSON file"""
-        if nav_modules_path().exists():
-            return self._load_nav_modules_from_json()
-        return self._load_nav_modules_from_old_firmware()
+        nav_modules_dir = nav_modules_path()
+        if not nav_modules_dir.exists():
+            raise RuntimeError(
+                _("Your appliance firmware is too old: %(path)s does not exist")
+                % {"path": nav_modules_path()}
+            )
 
-    def _load_nav_modules_from_json(self) -> list[dict[str, str]]:
         modules = []
-        for file_path in sorted(nav_modules_path().glob("*.json")):
+        for file_path in sorted(nav_modules_dir.glob("*.json")):
             modules += json.loads(file_path.read_text())
         return modules
-
-    def _load_nav_modules_from_old_firmware(self) -> list[dict[str, str]]:
-        """Keep this for compatibility with older Appliance versions
-
-        The cma_nav-Module was a Python 2.7 module that is globally deployed by the CMA firmware.
-        With the Python 3 migration of the appliance (with version 1.5.6) we have changed that to a
-        declarative file (see nav_modules_path()).
-
-        This can be replaced with an simple incompatibility warning message with Checkmk 2.3.
-        """
-        # The cma_nav-Module is a Python 2.7 module that is already installed by the CMA OS.  For
-        # the future we should change this to some structured file format, but for the moment we
-        # have to deal with existing firmwares. Use some py27 wrapper to produce the needed output.
-        completed_process = subprocess.run(
-            ["/usr/bin/python2.7"],
-            capture_output=True,
-            encoding="utf-8",
-            shell=False,
-            close_fds=True,
-            input=(
-                "import imp\n"
-                'cma_nav = imp.load_source("cma_nav", "/usr/lib/python2.7/cma_nav.py")\n'
-                "print(cma_nav.modules())"
-            ),
-            check=False,
-        )
-
-        if completed_process.stderr:
-            html.show_error(
-                _("Failed to render navigation: %(stderr)s") % {"stderr": completed_process.stderr}
-            )
-            return []
-
-        return [
-            {"page": e[0], "icon": e[1], "title": e[2], "help": e[3]}
-            for e in ast.literal_eval(completed_process.stdout)
-        ]
 
     # Our version of iconlink -> the images are located elsewhere
     def _iconlink(self, text: str, url: str, icon: str) -> None:

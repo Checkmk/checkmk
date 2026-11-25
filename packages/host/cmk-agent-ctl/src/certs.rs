@@ -241,8 +241,8 @@ impl ServerCertVerifier for AcceptAnyCertChecker {
     }
 }
 
-/// Accepts only this end-entity certificate, the one from the trust-on-first-use
-/// fetch.
+/// Accepts only this end-entity certificate within its validity period, the one
+/// from the trust-on-first-use fetch.
 #[derive(Debug)]
 struct RegistrationCertChecker {
     crypto_provider: Arc<CryptoProvider>,
@@ -256,13 +256,14 @@ impl ServerCertVerifier for RegistrationCertChecker {
         _intermediates: &[CertificateDer],
         _server_name: &ServerName,
         _ocsp_response: &[u8],
-        _now: UnixTime,
+        now: UnixTime,
     ) -> Result<ServerCertVerified, RusttlsError> {
         if end_entity != &self.pinned {
             return Err(RusttlsError::General(String::from(
                 "Server certificate differs from the one fetched before",
             )));
         }
+        check_validity_period(end_entity, now).map_err(RusttlsError::InvalidCertificate)?;
         Ok(ServerCertVerified::assertion())
     }
 
@@ -298,6 +299,51 @@ impl ServerCertVerifier for RegistrationCertChecker {
         self.crypto_provider
             .signature_verification_algorithms
             .supported_schemes()
+    }
+}
+
+fn check_validity_period(cert: &CertificateDer, now: UnixTime) -> Result<(), CertificateError> {
+    let (_rem, cert) = x509_parser::certificate::X509Certificate::from_der(cert.as_ref())
+        .map_err(|_e| CertificateError::BadEncoding)?;
+    let unix_time = |time: &x509_parser::time::ASN1Time| {
+        UnixTime::since_unix_epoch(std::time::Duration::from_secs(
+            u64::try_from(time.timestamp()).unwrap_or(0),
+        ))
+    };
+    let not_before = unix_time(&cert.validity().not_before);
+    let not_after = unix_time(&cert.validity().not_after);
+    if now < not_before {
+        return Err(CertificateError::NotValidYetContext {
+            time: now,
+            not_before,
+        });
+    }
+    if now > not_after {
+        return Err(CertificateError::ExpiredContext {
+            time: now,
+            not_after,
+        });
+    }
+    Ok(())
+}
+
+pub fn check_valid_now(cert_pem: &str) -> AnyhowResult<()> {
+    let pem = parse_pem(cert_pem)?;
+    let validity = pem.parse_x509()?.validity().clone();
+    match check_validity_period(
+        &CertificateDer::from(pem.contents.as_slice()),
+        UnixTime::now(),
+    ) {
+        Ok(()) => Ok(()),
+        Err(CertificateError::NotValidYetContext { .. }) => Err(anyhow!(
+            "The certificate is not valid before {}. Check the system clock of this host.",
+            render_asn1_time(&validity.not_before)
+        )),
+        Err(CertificateError::ExpiredContext { .. }) => Err(anyhow!(
+            "The certificate expired on {}.",
+            render_asn1_time(&validity.not_after)
+        )),
+        Err(error) => Err(anyhow!("{error}")),
     }
 }
 
@@ -722,5 +768,62 @@ mod test_cn_no_uuid {
             UnixTime::now(),
         )
         .is_ok());
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_confirmed_registration_rejects_expired_server_cert() {
+        let (cert_pem, key_pem) = self_signed_cert(946_684_800, 978_307_200);
+        let port = serve_https((cert_pem.clone(), key_pem));
+
+        assert!(registration_error(&ServerTrust::Confirmed(cert_pem), port)
+            .contains("certificate expired"));
+    }
+
+    /// TEST_CERT_OK is valid from 2022 to 3020.
+    fn verify_cert_ok_at(
+        checker: &RegistrationCertChecker,
+        secs_since_epoch: u64,
+    ) -> Result<ServerCertVerified, RusttlsError> {
+        checker.verify_server_cert(
+            &rustls_certificate(constants::TEST_CERT_OK).unwrap(),
+            &[],
+            &ServerName::try_from("whatever").unwrap(),
+            &[],
+            UnixTime::since_unix_epoch(std::time::Duration::from_secs(secs_since_epoch)),
+        )
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_pinned_rejects_the_confirmed_cert_before_its_validity_period() {
+        assert!(matches!(
+            verify_cert_ok_at(&pinned_to_cert_ok(), 0),
+            Err(RusttlsError::InvalidCertificate(
+                CertificateError::NotValidYetContext { .. }
+            ))
+        ));
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_pinned_rejects_the_confirmed_cert_after_its_validity_period() {
+        assert!(matches!(
+            verify_cert_ok_at(&pinned_to_cert_ok(), 40_000_000_000),
+            Err(RusttlsError::InvalidCertificate(
+                CertificateError::ExpiredContext { .. }
+            ))
+        ));
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_check_valid_now_names_the_clock_for_a_cert_not_valid_yet() {
+        assert!(
+            check_valid_now(&self_signed_cert(32_503_680_000, 32_535_216_000).0)
+                .unwrap_err()
+                .to_string()
+                .contains("Check the system clock of this host")
+        );
     }
 }

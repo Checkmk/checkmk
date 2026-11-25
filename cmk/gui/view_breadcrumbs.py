@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from cmk.ccc.hostaddress import HostName
 from cmk.gui import pagetypes, visuals
 from cmk.gui.breadcrumb import Breadcrumb, BreadcrumbItem, make_topic_breadcrumb
+from cmk.gui.config import active_config
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.http import request
 from cmk.gui.i18n import _, _u
@@ -184,9 +185,16 @@ def make_host_breadcrumb(host_name: HostName, user_permissions: UserPermissions)
     )
 
     # 1. level: list of all hosts
+    title = _u(str(allhosts_view_spec["title"]))
     breadcrumb.append(
         BreadcrumbItem(
-            title=_u(str(allhosts_view_spec["title"])),
+            title=title,
+            url=makeuri_contextless(request, [("view_name", "allhosts")], filename="view.py"),
+            id=None,
+        )
+        if active_config.default_monitoring_views == "classic"
+        else BreadcrumbItem(
+            title=title,
             url=makeuri_contextless(request, [], filename="monitor_all_hosts.py"),
             id="monitor_all_hosts",
         )

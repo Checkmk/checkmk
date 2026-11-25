@@ -30,6 +30,7 @@ from trickkiste.tui_widgets import copy_text
 from cwz.credentials_dialog import CredentialsDialog
 
 from . import _netlog as request_log
+from . import _workspaces as ws
 from ._absences import absence_mark
 from ._changes import (
     ARCH_WATCH_ASK,
@@ -181,6 +182,7 @@ from ._render import (
 from ._screens import (
     CI_JOBS,
     SUBMITTED,
+    WS_STATES,
     CheckoutScreen,
     ChoiceScreen,
     CISelectScreen,
@@ -201,6 +203,7 @@ from ._screens import (
     ReviewerSuggester,
     SearchPromptScreen,
     VoteScreen,
+    WorkspacesScreen,
     ci_trigger_body,
     vote_desc,
     with_local_gated_submit,
@@ -277,6 +280,7 @@ NAV_KEYS = {
     "ctrl+shift+up",
     "ctrl+shift+down",
 }  # list-navigation keys
+WS_UNCONFIGURED = "no workspaces configured: add [[workspaces]] (gmine --config-sample)"
 NAV_QUIET = 1.2  # s of nav stillness before a deferred reload rebuilds the list
 
 
@@ -334,6 +338,8 @@ class GmineApp(App):
             Binding("y", "copy_menu", "Copy…"),
             Binding("c", "comment", "Comment"),
             Binding("C", "checkout", "Checkout cmds", show=False),
+            Binding("e", "send_to_workspace", "Send to a workspace (Claude)", show=False),
+            Binding("ctrl+e", "workspaces", "Workspaces", show=False),
             Binding("exclamation_mark", "toggle_attention", "Attention±"),
             Binding("ctrl+a", "clear_my_attention", "Attention off tab-wide"),
             Binding("A", "reviewer_attention", "Rev attention"),
@@ -526,6 +532,10 @@ class GmineApp(App):
             self.set_interval(AUTORELOAD, self._auto_reload)
         if request_log.NET_LOG_ON:  # one stats line a minute -> the log doubles as a time series
             self.set_interval(60.0, self._log_net_stats)
+        self._ws_dirty = False  # a workspace changed behind a modal: repaint once it is gone
+        if ws.WORKSPACES:
+            self._ws_poll()
+            self.set_interval(ws.POLL, self._ws_poll)
         self.call_after_refresh(lambda: self.active_table().focus())
 
     def _update_badge(self) -> None:
@@ -634,6 +644,8 @@ class GmineApp(App):
         if self._alerts_dirty and not isinstance(self.screen, ModalScreen):
             self._alerts_dirty = False
             self._reapply_current()  # paint the ▌ / ⚑ a watch just earned
+        if getattr(self, "_ws_dirty", False) and not isinstance(self.screen, ModalScreen):
+            self._ws_repaint()
         # an otter run started, ended or its lock expired: repaint the 🤖 now, not at
         # the next reload
         if (locks := automation_locks()) != self._locks_shown and not isinstance(
@@ -694,6 +706,11 @@ class GmineApp(App):
             bits.append(f"⏰{len(WATCHES) - n_auto}")
         if dnd_label():
             bits.append(dnd_label())
+        states = [state for state, _ in ws.LIVE.values()]
+        if n_you := sum(s in ws.NEEDS_YOU for s in states):
+            bits.append(f"🔔{n_you}")
+        if n_busy := states.count("busy"):
+            bits.append(f"🔧{n_busy}")
         flt = self.query("#filter").results(Input)
         if (box_ := next(flt, None)) and box_.has_class("on") and box_.value:
             bits.append(f"/{box_.value}")
@@ -718,6 +735,8 @@ class GmineApp(App):
             return
         if n == "log":  # the catch-up rollup: show what you missed
             self.action_event_log()
+        elif n.startswith("ws:"):  # a workspace finished or asks something
+            self.action_workspaces()
         elif n.isdigit():
             self._goto_change(n)
 
@@ -2405,10 +2424,18 @@ class GmineApp(App):
             else {}
         )
         running = automation_locks().get(ch.get("number", 0), [])
+        workspace = ws.working_on().get(ch.get("number", 0))
         t = Text()
-        if not marks and not waits and not running and not asks:
+        if not marks and not waits and not running and not asks and not workspace:
             return t
         t.append("\nAutomation:\n", style="bold")
+        if workspace:
+            name, state = workspace
+            job = ws.ASSIGNED.get(name, {})
+            message = ws.LIVE.get(name, ("", ""))[1]
+            glyph, words, style = WS_STATES.get(state, ("?", state, ""))
+            t.append(f"  {glyph} workspace {name}: {job.get('task', '')} · {words}", style=style)
+            t.append(f"  {ell(message, 80)}\n" if message else "\n", style="dim")
         for _name, label, mark in marks:
             if not isinstance(mark, dict):  # written by other tools: skip what is no mark
                 continue
@@ -2573,6 +2600,166 @@ class GmineApp(App):
             self.notify("no download commands available")
             return
         self.push_screen(CheckoutScreen(num, subject, cmds))
+
+    # -- workspaces: local clones running a Claude Code session (see _workspaces) --
+    def action_send_to_workspace(self) -> None:
+        """Hand the change to a workspace of its branch (a backpick: of the target
+        branch) with a task; Claude Code works on it there in a tmux window."""
+        if not ws.WORKSPACES:
+            self.notify(WS_UNCONFIGURED)
+            return
+        ch = self.active_table().current_change()
+        if not ch:
+            return
+        n = ch["number"]
+        pool = list(self._bynum().values())
+        tasks = ws.tasks_for(ch, self._ex_of(n), self._my_username(), pool)
+        if not tasks:
+            self.notify(f"no workspace takes {ch.get('branch')} changes ([[workspaces]])")
+            return
+        self.push_screen(
+            PickScreen(f"#{n}: what should the workspace do?", [(ws.TASKS[t], t) for t in tasks]),
+            lambda task: self._ws_task_chosen(ch, task) if task else None,
+        )
+
+    def _ws_task_chosen(self, ch: dict, task: str) -> None:
+        if task != "backpick":
+            self._ws_send(ch, task, [None])
+            return
+        targets = ws.backpick_targets(ch, list(self._bynum().values()))
+        if len(targets) == 1:
+            self._ws_send(ch, task, targets)
+            return
+        options = [(f"all: {', '.join(targets)}", targets)] + [(b, [b]) for b in targets]
+        self.push_screen(
+            PickScreen(f"#{ch['number']}: backpick to…", options),
+            lambda chosen: self._ws_send(ch, task, chosen) if chosen else None,
+        )
+
+    @work
+    async def _ws_send(self, ch: dict, task: str, targets: list[str | None]) -> None:
+        """Dispatch @ch once per target branch (None: its own), each to a free workspace
+        of that branch; with several free ones and one target, ask which."""
+        await ws.poll()
+        for target in targets:
+            branch = target or ch.get("branch") or ""
+            free = [
+                w
+                for w in ws.WORKSPACES
+                if w.branch == branch
+                and w.name not in ws.PENDING
+                and ws.LIVE.get(w.name, ("free", ""))[0] == "free"
+            ]
+            if not free:
+                self.notify(f"no free {branch} workspace (ctrl+e lists them)", severity="warning")
+                continue
+            chosen = free[0]
+            if len(free) > 1 and len(targets) == 1:
+                chosen = await self.push_screen_wait(
+                    PickScreen(
+                        f"Which {branch} workspace?", [(f"{w.name}  {w.path}", w) for w in free]
+                    )
+                )
+                if not chosen:
+                    return
+            self.notify(f"{chosen.name}: checking out #{ch['number']}…")
+            err = await ws.dispatch(
+                chosen,
+                ch,
+                task,
+                me=self._my_username(),
+                pool=list(self._bynum().values()),
+                target=target,
+            )
+            if err:
+                self.notify(err, severity="error")
+                continue
+            self.notify(f"{chosen.name}: Claude works on #{ch['number']} — ctrl+e to look")
+        self._ws_repaint()
+
+    def _ws_rows(self) -> list[dict]:
+        return [
+            {
+                "name": w.name,
+                "branch": w.branch,
+                "path": w.path,
+                "state": ws.LIVE.get(w.name, ("free", ""))[0],
+                "message": ws.LIVE.get(w.name, ("free", ""))[1],
+                "job": ws.ASSIGNED.get(w.name),
+            }
+            for w in ws.WORKSPACES
+        ]
+
+    def action_workspaces(self) -> None:
+        if not ws.WORKSPACES:
+            self.notify(WS_UNCONFIGURED)
+            return
+        self.push_screen(WorkspacesScreen(self._ws_rows()), self._ws_chosen)
+
+    def _ws_chosen(self, choice: tuple[str, str] | None) -> None:
+        if not choice:
+            return
+        action, name = choice
+        job = ws.ASSIGNED.get(name)
+        if action == "attach":
+            self._ws_attach(name)
+        elif action == "open" and job:
+            self._goto_change(str(job["num"]))
+        elif action == "release" and job:
+            self.push_screen(
+                ConfirmScreen(
+                    f"Release {name}? Its Claude session on #{job['num']} "
+                    f"({job.get('task')}) ends; the clone keeps what it did."
+                ),
+                lambda ok: self._ws_release(name) if ok else None,
+            )
+
+    @work
+    async def _ws_release(self, name: str) -> None:
+        await ws.release(name)
+        self.notify(f"{name} is free")
+        self._ws_repaint()
+
+    @work
+    async def _ws_attach(self, name: str) -> None:
+        if name not in (await ws.windows() or set()):
+            self.notify(f"{name} runs no session")
+            return
+        await ws.select_window(name)
+        if not await ws.show_terminal():
+            self.to_clipboard(f"tmux attach -t {ws.SESSION}")
+            self.notify("no foot to open it in: the attach command is on the clipboard")
+
+    @work(exclusive=True, group="ws-poll")
+    async def _ws_poll(self) -> None:
+        """Look at the sessions; repaint what changed, and tell when one starts to wait
+        for you or is through."""
+        before = dict(ws.LIVE)
+        states = await ws.poll()
+        if states == before:
+            return
+        for name, (state, message) in states.items():
+            was = before.get(name, ("", ""))[0]
+            if was and was != state and state in ws.NEEDS_YOU:
+                job = ws.ASSIGNED.get(name, {})
+                words = WS_STATES.get(state, ("", state, ""))[1]
+                desktop_notify(
+                    f"workspace {name}: {words}",
+                    f"#{job.get('num')} {job.get('task', '')}: {message or job.get('subject', '')}",
+                    urgency="critical" if state == "waiting" else "normal",
+                    num=f"ws:{name}",
+                )
+        self._ws_repaint()
+
+    def _ws_repaint(self) -> None:
+        if isinstance(self.screen, WorkspacesScreen):
+            self.screen.show(self._ws_rows())
+        if isinstance(self.screen, ModalScreen):
+            self._ws_dirty = True  # _tick repaints once the modal is gone
+            return
+        self._ws_dirty = False
+        self._reapply_current()
+        self._render_detail()
 
     def action_copy_menu(self) -> None:
         ch = self.active_table().current_change()

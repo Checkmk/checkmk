@@ -44,6 +44,7 @@ from cwz.gmine import (  # noqa: E402
     _configure as configure_module,
     _state as state,
     _widgets as widgets,
+    _workspaces as workspaces_mod,
 )
 
 
@@ -58,7 +59,7 @@ class _Gmine:
     __slots__ = ()
 
     MODULES = (config, netlog, sample, absences, net, changes, state, desktop, jira, diff,
-               render, widgets, screens, app, configure_module, cli)  # fmt: skip
+               render, widgets, workspaces_mod, screens, app, configure_module, cli)  # fmt: skip
 
     def __getattr__(self, name):
         if name.startswith("__"):  # __dict__ would be the package's
@@ -103,8 +104,14 @@ for _name in (
     "OTTER_GATES",
     "OTTER_LOCKS",
     "OTTER_MARKS",
+    "WORKSPACE_FILE",
+    "WORKSPACE_STATE_DIR",
+    "WORKSPACE_SETTINGS",
 ):
     setattr(gm, _name, os.path.join(_TMP, os.path.basename(getattr(gm, _name))))
+# loaded from the real cache at import, like the watches below
+gm.ASSIGNED.clear()
+gm.LIVE.clear()
 gm.TRIAGE = {"pinned": set(), "snoozed": {}}
 # The Gerrit connection is fixed too: main() finds it from the origin remote of
 # $CMK_REPO (~/git/checkmk), which exists on a developer box but not in CI — the tests
@@ -11530,3 +11537,513 @@ def test_a_targeted_refresh_reprobes_the_werk_of_a_new_patchset(monkeypatch):
         assert app._unres["mine"][7]["werk_outdated"] is None
 
     run(body)
+
+
+# --------------------------------------------------------------------------- workspaces
+def _ws_changes():
+    return {c["number"]: c for c in gm.FAKE_CHANGES}
+
+
+@pytest.fixture
+def ws_env(monkeypatch, tmp_path):
+    """Three clones (master, 2.5.0, 2.4.0) in tmp_path, nothing assigned; ws._run answers
+    git and tmux from `fake` (see _FakeRun) instead of running them."""
+    found = []
+    for name, branch in (("m1", "master"), ("b25", "2.5.0"), ("b24", "2.4.0")):
+        (tmp_path / name / ".git").mkdir(parents=True)
+        found.append(gm.Workspace(name, str(tmp_path / name), branch))
+    monkeypatch.setattr(gm, "WORKSPACES", found)
+    monkeypatch.setattr(gm, "WORKSPACE_FILE", str(tmp_path / "workspaces.json"))
+    monkeypatch.setattr(gm, "WORKSPACE_STATE_DIR", str(tmp_path / "ws"))
+    monkeypatch.setattr(gm, "WORKSPACE_SETTINGS", str(tmp_path / "settings.json"))
+    fake = _FakeRun()
+    monkeypatch.setattr(workspaces_mod, "_run", fake)
+    gm.ASSIGNED.clear()
+    gm.LIVE.clear()
+    yield fake
+    gm.ASSIGNED.clear()
+    gm.LIVE.clear()
+
+
+class _FakeRun:
+    """git and tmux as ws._run sees them: `windows` is what tmux runs (None: no tmux),
+    `status` what git status says; every call is kept in `calls`."""
+
+    def __init__(self):
+        self.calls = []
+        self.windows = set()
+        self.status = ""
+        self.ahead = ""  # git rev-list --count's answer: commits a local branch has
+        self.changed = (0, "")  # git diff --name-only: the paths a change touches
+        self.shown = {}  # git show's answers by <rev>:<path>; else no such path
+        self.fetch_gate = None  # an asyncio.Event a git fetch waits for
+        self.on_list = None  # called while tmux list-windows runs
+        self.list_rc = None  # tmux list-windows' exit code instead of the usual
+
+    async def __call__(self, *argv, seconds=30):
+        self.calls.append(argv)
+        if argv[:2] == ("git", "-C") and argv[3] == "fetch" and self.fetch_gate:
+            await self.fetch_gate.wait()
+        if argv[:2] == ("tmux", "list-windows"):
+            if self.on_list:
+                self.on_list()
+            if self.list_rc is not None:
+                return self.list_rc, "timed out"
+            if self.windows is None:
+                return 127, "no tmux"
+            return (0, "\n".join(sorted(self.windows))) if self.windows else (1, "no server")
+        if argv[:2] == ("tmux", "new-session"):
+            self.windows.add(argv[argv.index("-n") + 1])
+        if argv[0] == "git" and "--absolute-git-dir" in argv:
+            return 0, os.path.join(argv[2], ".git") + "\n"
+        if argv[0] == "git" and "status" in argv:
+            return 0, self.status
+        if argv[0] == "git" and "rev-parse" in argv:
+            return 0, "abc123\n"
+        if argv[0] == "git" and "diff" in argv:
+            return self.changed
+        if argv[0] == "git" and "show" in argv:
+            return self.shown.get(argv[-1], (128, "fatal: no such path"))
+        if argv[0] == "git" and "rev-list" in argv:
+            return (0, self.ahead) if self.ahead else (128, "unknown revision")
+        return 0, ""
+
+    def git(self, verb):
+        return [c[3:] for c in self.calls if c[0] == "git" and c[3] == verb]
+
+
+def test_workspaces_config_needs_name_path_and_branch(capsys):
+    found = gm.parse_workspaces(
+        [
+            {"name": "m1", "path": "~/git/check_mk", "branch": "master"},
+            {"name": "m.2", "path": "/x", "branch": "master"},  # a tmux pane target
+            {"name": "1", "path": "/x", "branch": "master"},  # a tmux window index
+            {"name": "b25", "path": "/y"},
+            {"name": "m1", "path": "/z", "branch": "2.5.0"},
+        ]
+    )
+    assert found == [gm.Workspace("m1", os.path.expanduser("~/git/check_mk"), "master")]
+    err = capsys.readouterr().err
+    assert "m.2" in err and "'1'" in err and "b25" in err and "second workspace named m1" in err
+
+
+def test_a_workspace_task_starts_with_what_the_change_asks_for(ws_env):
+    chs = _ws_changes()
+    pool = list(chs.values())
+    mine = chs[141418]
+    me = "benjamin.knapp"
+    assert gm.tasks_for(mine, {}, me, pool)[0] == "comments"
+    assert gm.tasks_for(mine, {"conflict": True}, me, pool)[0] == "rebase"
+    # someone else's change: only a review (the others push to it), plus a backpick
+    assert gm.tasks_for(mine, {}, "someone.else", pool) == ["review", "backpick"]
+
+
+def test_no_workspace_of_the_branch_means_no_task(ws_env, monkeypatch):
+    monkeypatch.setattr(gm, "WORKSPACES", [w for w in gm.WORKSPACES if w.branch != "master"])
+    ch = _ws_changes()[141418]
+    assert gm.tasks_for(ch, {}, "benjamin.knapp", [ch]) == ["backpick"]
+    monkeypatch.setattr(gm, "WORKSPACES", [])
+    assert gm.tasks_for(ch, {}, "benjamin.knapp", [ch]) == []
+
+
+def test_backpick_skips_branches_already_picked_and_picks_from_the_nearest(ws_env):
+    chs = _ws_changes()
+    pool = list(chs.values())
+    original = chs[138557]  # 141902 is its 2.5.0 pick (same Change-Id)
+    assert gm.backpick_targets(original, pool) == ["2.4.0"]
+    assert gm.pick_source(original, "2.4.0", pool)["number"] == 141902
+    assert gm.backpick_targets(chs[141418], pool) == ["2.5.0", "2.4.0"]
+    assert gm.pick_source(chs[141418], "2.4.0", pool)["number"] == 141418
+
+
+def test_backpick_branch_keeps_the_topic_slug_else_ticket_else_number():
+    ch = {"number": 7, "subject": "fix CMK-123 thing", "topic": "sandbox/me/master/CMK-9"}
+    assert gm.pick_branch(ch, "2.5.0", "me") == "sandbox/me/2.5.0/CMK-9"
+    del ch["topic"]
+    assert gm.pick_branch(ch, "2.5.0", "me") == "sandbox/me/2.5.0/CMK-123"
+    assert gm.pick_branch({"number": 7, "subject": "x"}, "2.4.0", None) == "sandbox/gmine/2.4.0/7"
+
+
+def test_workspace_prompt_override_falls_back_on_a_bad_placeholder(monkeypatch):
+    fields = {"url": "U", "num": 1, "ps": 2, "branch": "master", "subject": "S", "jobs": "j"}
+    monkeypatch.setattr(gm, "WORKSPACE_PROMPTS", {"review": "Look at {url}"})
+    assert gm.prompt("review", fields).startswith("Look at U")
+    assert "never vote" in gm.prompt("review", fields)
+    monkeypatch.setattr(gm, "WORKSPACE_PROMPTS", {"review": "Look at {nope}"})
+    assert gm.prompt("review", fields).startswith(gm.PROMPTS["review"].format(**fields))
+
+
+def test_dispatch_checks_out_the_patchset_and_starts_claude(ws_env):
+    fake = ws_env
+    ch = _ws_changes()[141418]
+    m1 = gm.WORKSPACES[0]
+    err = asyncio.run(workspaces_mod.dispatch(m1, ch, "review", me="test.user"))
+    assert err is None
+    assert fake.git("fetch") == [("fetch", "origin", "refs/changes/18/141418/5")]
+    assert fake.git("checkout") == [("checkout", "--detach", "FETCH_HEAD")]
+    new = next(c for c in fake.calls if c[:2] == ("tmux", "new-session"))
+    command = new[-1]
+    assert "-c" in new and new[new.index("-c") + 1] == m1.path
+    # someone else's change that leaves the agent config alone: the clone's settings count
+    assert fake.git("diff") == [
+        ("diff", "-z", "--no-renames", "--name-only", "origin/master...FETCH_HEAD")
+    ]
+    assert command.startswith("env GMINE_WS=m1 claude --settings ")
+    assert "Review it for correctness" in command
+    assert "Follow your own instructions (CLAUDE.md" in command
+    assert gm.ASSIGNED["m1"]["num"] == 141418
+    assert json.load(open(gm.WORKSPACE_FILE))["m1"]["task"] == "review"
+    settings = json.load(open(gm.WORKSPACE_SETTINGS))
+    assert set(settings["hooks"]) == {"UserPromptSubmit", "Notification", "Stop", "PostToolUse"}
+    assert "Bash(*%submit*)" in settings["permissions"]["deny"]
+    # the second change on the busy workspace is refused
+    err = asyncio.run(workspaces_mod.dispatch(m1, _ws_changes()[138557], "review", me="test.user"))
+    assert err == "m1 is working on #141418"
+
+
+def test_dispatch_refuses_another_branch_a_dirty_clone_and_no_tmux(ws_env):
+    fake = ws_env
+    ch = _ws_changes()[141902]  # 2.5.0
+    m1, b25 = gm.WORKSPACES[0], gm.WORKSPACES[1]
+    assert "m1 is a master workspace" in asyncio.run(
+        workspaces_mod.dispatch(m1, ch, "review", me=None)
+    )
+    fake.status = " M cmk/x.py\n"
+    assert (
+        asyncio.run(workspaces_mod.dispatch(b25, ch, "review", me=None))
+        == "b25: uncommitted changes"
+    )
+    fake.status = ""
+    os.mkdir(os.path.join(b25.path, ".git", "rebase-merge"))
+    assert (
+        asyncio.run(workspaces_mod.dispatch(b25, ch, "review", me=None))
+        == "b25: a rebase is in progress"
+    )
+    fake.windows = None
+    assert (
+        asyncio.run(workspaces_mod.dispatch(b25, ch, "review", me=None))
+        == "tmux is not installed or did not answer"
+    )
+    assert not fake.git("fetch")
+    assert gm.ASSIGNED == {}
+
+
+def test_backpick_dispatch_branches_off_the_target_in_its_own_workspace(ws_env):
+    fake = ws_env
+    chs = _ws_changes()
+    b24 = gm.WORKSPACES[2]
+    err = asyncio.run(
+        workspaces_mod.dispatch(
+            b24, chs[138557], "backpick", me="me", pool=list(chs.values()), target="2.4.0"
+        )
+    )
+    assert err is None
+    # picked from the 2.5.0 pick, onto a sandbox branch made from origin/2.4.0
+    assert fake.git("fetch") == [
+        ("fetch", "origin", "refs/changes/02/141902/1"),
+        ("fetch", "origin", "2.4.0"),
+    ]
+    assert fake.git("checkout") == [
+        ("checkout", "-B", "sandbox/me/2.4.0/CMK-12345", "origin/2.4.0")
+    ]
+    command = next(c for c in fake.calls if c[:2] == ("tmux", "new-session"))[-1]
+    assert "werk cherry-pick" in command and "abc123" in command
+    assert "the topic sandbox/me/2.4.0/CMK-12345" in command
+    assert "--setting-sources" not in command and not fake.git("diff")  # origin/2.4.0
+    assert gm.ASSIGNED["b24"] | {"started": 0} == {
+        "num": 138557,
+        "ps": 3,
+        "task": "backpick",
+        "branch": "2.4.0",
+        "subject": chs[138557]["subject"],
+        "started": 0,
+    }
+
+
+def test_poll_reads_the_hooks_and_drops_a_session_that_ended(ws_env):
+    fake = ws_env
+    gm.ASSIGNED.update({"m1": {"num": 1, "started": 100.0}, "b25": {"num": 2, "started": 100.0}})
+    fake.windows = {"m1"}
+    os.makedirs(gm.WORKSPACE_STATE_DIR)
+    with open(gm.hook_path("m1"), "w") as f:
+        json.dump({"state": "waiting", "message": "Claude needs your permission", "ts": 200}, f)
+    states = asyncio.run(workspaces_mod.poll())
+    assert states["m1"] == ("waiting", "Claude needs your permission")
+    assert states["b25"] == ("free", "")  # its window is gone
+    assert states["b24"] == ("free", "")
+    assert "b25" not in gm.ASSIGNED
+    assert gm.working_on() == {1: ("m1", "waiting")}
+    # a hook file from the task before the current one doesn't count
+    gm.ASSIGNED["m1"]["started"] = 300.0
+    assert gm.state_of("m1") == ("busy", "")
+
+
+@pytest.mark.parametrize(
+    ("events", "expected"),
+    [
+        ([{"hook_event_name": "UserPromptSubmit"}], "busy"),
+        ([{"hook_event_name": "Notification", "message": "needs your permission"}], "waiting"),
+        ([{"hook_event_name": "Stop"}], "done"),
+        (
+            [
+                {"hook_event_name": "Stop"},
+                {"hook_event_name": "Notification", "message": "Claude is waiting for your input"},
+            ],
+            "done",
+        ),
+        (
+            [
+                {"hook_event_name": "Notification", "message": "needs your permission"},
+                {"hook_event_name": "PostToolUse"},
+            ],
+            "busy",
+        ),
+    ],
+)
+def test_ws_hook_writes_the_session_state(tmp_path, events, expected):
+    import subprocess
+    import sys
+
+    for event in events:
+        subprocess.run(
+            [sys.executable, "-I", gm.HOOK_SCRIPT, str(tmp_path)],
+            input=json.dumps(event),
+            text=True,
+            env={**os.environ, "GMINE_WS": "m1"},
+            check=True,
+        )
+    assert json.loads((tmp_path / "m1.json").read_text())["state"] == expected
+
+
+def test_e_sends_the_change_to_the_free_workspace_of_its_branch(ws_env):
+    fake = ws_env
+
+    async def body(app, pilot):
+        t = app.query_one("#tbl-mine", gm.ChangeTable)
+        n = t.current_change()["number"]
+        await pilot.press("e")
+        assert await wait_until(pilot, lambda: isinstance(app.screen, gm.PickScreen))
+        assert app.screen.options[0] == (gm.TASKS["review"], "review")
+        await pilot.press("enter")
+        assert await wait_until(pilot, lambda: "m1" in gm.ASSIGNED)
+        assert gm.ASSIGNED["m1"]["num"] == n
+        assert await wait_until(pilot, lambda: "🔧" in t.get_cell(str(n), col(t, "!")).plain)
+        assert "🔧1" in app._status_suffix()
+        assert any(c[:2] == ("tmux", "new-session") for c in fake.calls)
+
+    run(body)
+
+
+def test_ctrl_e_lists_the_workspaces_and_releases_one(ws_env):
+    fake = ws_env
+    gm.ASSIGNED["m1"] = {"num": 141418, "task": "review", "subject": "s", "started": 1.0}
+    fake.windows = {"m1"}
+    os.makedirs(gm.WORKSPACE_STATE_DIR)
+    with open(gm.hook_path("m1"), "w") as f:
+        json.dump({"state": "done", "message": "", "ts": 2.0}, f)
+
+    async def body(app, pilot):
+        assert await wait_until(pilot, lambda: gm.LIVE.get("m1", ("", ""))[0] == "done")
+        assert "🔔1" in app._status_suffix()
+        await pilot.press("ctrl+e")
+        assert await wait_until(pilot, lambda: isinstance(app.screen, gm.WorkspacesScreen))
+        text = gm.workspace_text(app.screen.rows[0]).plain
+        assert "m1" in text and "#141418 review" in text and "done" in text
+        await pilot.press("x")
+        assert await wait_until(pilot, lambda: isinstance(app.screen, gm.ConfirmScreen))
+        await pilot.press("y")
+        assert await wait_until(pilot, lambda: "m1" not in gm.ASSIGNED)
+        assert ("tmux", "kill-window", "-t", "=gmine-ws:m1") in fake.calls
+
+    run(body)
+
+
+def test_a_clicked_workspace_notification_opens_the_list(ws_env):
+    async def body(app, pilot):
+        with open(gm.FOCUS_FILE, "w") as f:
+            f.write("ws:m1\n")
+        assert await wait_until(pilot, lambda: isinstance(app.screen, gm.WorkspacesScreen))
+
+    run(body)
+
+
+def test_a_workspace_takes_one_change_at_a_time_while_it_is_set_up(ws_env):
+    fake = ws_env
+    chs = _ws_changes()
+    m1 = gm.WORKSPACES[0]
+
+    async def both():
+        fake.fetch_gate = asyncio.Event()
+        first = asyncio.create_task(workspaces_mod.dispatch(m1, chs[141418], "review", me=None))
+        for _ in range(5):  # the first one is waiting in its fetch now
+            await asyncio.sleep(0)
+        # without the reservation it would wait in the same fetch: fail, don't hang
+        second = await asyncio.wait_for(
+            workspaces_mod.dispatch(m1, chs[138557], "review", me=None), 2
+        )
+        fake.fetch_gate.set()
+        return await first, second
+
+    first, second = asyncio.run(both())
+    assert first is None
+    assert second == "m1 is being set up for another change"
+    assert fake.git("fetch") == [("fetch", "origin", "refs/changes/18/141418/5")]
+    assert gm.ASSIGNED["m1"]["num"] == 141418 and not gm.PENDING
+
+
+def test_poll_keeps_a_session_started_while_it_looked_and_when_tmux_is_mute(ws_env):
+    fake = ws_env
+    # dispatch finishes while poll's tmux list-windows runs: that list predates it
+    fake.on_list = lambda: gm.ASSIGNED.setdefault("m1", {"num": 1, "started": time.time() + 1})
+    asyncio.run(workspaces_mod.poll())
+    assert "m1" in gm.ASSIGNED
+    fake.on_list = None
+    fake.list_rc = 124  # tmux did not answer: no answer is not "no windows"
+    gm.ASSIGNED["m1"]["started"] = 0.0
+    asyncio.run(workspaces_mod.poll())
+    assert "m1" in gm.ASSIGNED
+
+
+def test_release_only_kills_a_window_that_exists(ws_env):
+    fake = ws_env
+    gm.ASSIGNED["b2"] = {"num": 1, "started": 1.0}
+    fake.windows = {"b25"}  # b2's Claude has exited; b2 would prefix-match b25
+    asyncio.run(workspaces_mod.release("b2"))
+    assert not any(c[:2] == ("tmux", "kill-window") for c in fake.calls)
+    assert "b2" not in gm.ASSIGNED
+
+
+def test_select_agent_config_paths_under_claude_known_names_or_named_by_settings():
+    settings = '{"hooks": {"Stop": [{"command": "$CLAUDE_PROJECT_DIR/scripts/hook.sh"}]}}'
+    changed = [
+        "cmk/gui/x.py",
+        ".claude/settings.json",
+        "packages/a/.claude/skills/s/SKILL.md",
+        "packages/a/CLAUDE.md",
+        ".mcp.json",
+        "scripts/hook.sh",
+        "scripts/other.sh",
+    ]
+    assert gm.select_agent_config_paths(changed, settings) == changed[1:6]
+
+
+SETTINGS, MCP, MEMORY = ".claude/settings.json", ".mcp.json", "CLAUDE.md"
+
+
+@pytest.mark.parametrize(
+    "changed, shown, restricted",
+    [
+        ("cmk/x.py\n", {SETTINGS: '{"hooks": {}}'}, False),
+        ("cmk/x.py\0.claude/settings.json\0", {}, True),
+        (".claude/skills/\u00e4/SKILL.md\0", {}, True),  # git would quote it
+        # a warning (stderr) ahead of the first path
+        ("warning: multiple merge bases\n.claude/settings.json\0", {}, True),
+        ("tools/hook.py\n", {SETTINGS: '{"command": "python3 tools/hook.py"}'}, True),
+        ("tools/mcp.py\0", {MCP: '{"mcpServers": {"x": {"args": ["tools/mcp.py"]}}}'}, True),
+        ("AGENTS.md\0", {MEMORY: "AGENTS.md"}, True),  # CLAUDE.md -> AGENTS.md
+        ("AGENTS.md\0", {MEMORY: "# Rules\n\nSee @AGENTS.md"}, True),
+        ("docs/x.md\0", {f".claude/{MEMORY}": "Read @../docs/x.md first"}, True),
+        # a path the prose only mentions is no import
+        ("pyproject.toml\0", {MEMORY: "Versions live in pyproject.toml."}, False),
+    ],
+)
+def test_someone_elses_change_touching_agent_config_gets_user_settings_only(
+    ws_env, changed, shown, restricted
+):
+    ws_env.changed = (0, changed)
+    ws_env.shown = {f"FETCH_HEAD:{path}": (0, text) for path, text in shown.items()}
+    ch = _ws_changes()[141418]
+    assert asyncio.run(workspaces_mod.dispatch(gm.WORKSPACES[0], ch, "review", me="x")) is None
+    command = next(c for c in ws_env.calls if c[:2] == ("tmux", "new-session"))[-1]
+    assert ("claude --setting-sources user --settings " in command) is restricted
+
+
+def test_without_an_answer_from_git_the_change_is_restricted(ws_env):
+    ws_env.changed = (128, "bad revision")
+    asyncio.run(workspaces_mod.dispatch(gm.WORKSPACES[0], _ws_changes()[141418], "review", me="x"))
+    command = next(c for c in ws_env.calls if c[:2] == ("tmux", "new-session"))[-1]
+    assert "claude --setting-sources user --settings " in command
+
+
+def test_claude_local_md_imports_count_too(ws_env):
+    m1 = gm.WORKSPACES[0]
+    with open(os.path.join(m1.path, "CLAUDE.local.md"), "w") as f:
+        f.write("# Mine\n\n@notes/me.md and pyproject.toml\n")
+    for changed, restricted in (("notes/me.md\0", True), ("pyproject.toml\0", False)):
+        ws_env.calls.clear()
+        gm.ASSIGNED.clear()
+        ws_env.windows = set()
+        ws_env.changed = (0, changed)
+        asyncio.run(workspaces_mod.dispatch(m1, _ws_changes()[141418], "review", me="x"))
+        command = next(c for c in ws_env.calls if c[:2] == ("tmux", "new-session"))[-1]
+        assert ("claude --setting-sources user --settings " in command) is restricted
+
+
+def test_a_linked_claude_local_md_counts_its_target(ws_env):
+    m1 = gm.WORKSPACES[0]
+    with open(os.path.join(m1.path, "AGENTS.md"), "w") as f:
+        f.write("# Rules\n\nBe brief.\n")
+    os.symlink("AGENTS.md", os.path.join(m1.path, "CLAUDE.local.md"))
+    ws_env.changed = (0, "AGENTS.md\0")
+    asyncio.run(workspaces_mod.dispatch(m1, _ws_changes()[141418], "review", me="x"))
+    command = next(c for c in ws_env.calls if c[:2] == ("tmux", "new-session"))[-1]
+    assert "claude --setting-sources user --settings " in command
+
+
+def test_settings_local_json_counts_as_the_clones_settings(ws_env):
+    m1 = gm.WORKSPACES[0]
+    os.mkdir(os.path.join(m1.path, ".claude"))
+    with open(os.path.join(m1.path, ".claude", "settings.local.json"), "w") as f:
+        f.write('{"statusLine": {"command": "tools/status.sh"}}')
+    ws_env.changed = (0, "tools/status.sh\n")
+    asyncio.run(workspaces_mod.dispatch(m1, _ws_changes()[141418], "review", me="x"))
+    command = next(c for c in ws_env.calls if c[:2] == ("tmux", "new-session"))[-1]
+    assert "claude --setting-sources user --settings " in command
+
+
+def test_own_change_keeps_the_project_settings(ws_env):
+    ws_env.changed = (0, ".claude/settings.json\n")  # yours: trusted anyway
+    ch = _ws_changes()[141418]
+    err = asyncio.run(workspaces_mod.dispatch(gm.WORKSPACES[0], ch, "review", me="benjamin.knapp"))
+    assert err is None
+    command = next(c for c in ws_env.calls if c[:2] == ("tmux", "new-session"))[-1]
+    assert command.startswith("env GMINE_WS=m1 claude --settings ")
+
+
+def test_backpick_refuses_to_reset_a_branch_with_commits_of_its_own(ws_env):
+    # checkout -B would leave an earlier, unpushed pick in the reflog only
+    ws_env.ahead = "2\n"
+    chs = _ws_changes()
+    err = asyncio.run(
+        workspaces_mod.dispatch(
+            gm.WORKSPACES[2],
+            chs[138557],
+            "backpick",
+            me="me",
+            pool=list(chs.values()),
+            target="2.4.0",
+        )
+    )
+    assert err == (
+        "b24: sandbox/me/2.4.0/CMK-12345 has 2 commit(s) not on origin/2.4.0"
+        f"; to start over: git -C {gm.WORKSPACES[2].path} checkout --detach"
+        f" && git -C {gm.WORKSPACES[2].path} branch -D sandbox/me/2.4.0/CMK-12345"
+    )
+    assert not ws_env.git("checkout") and gm.ASSIGNED == {}
+    # counted by patch: a pick merged under another SHA is no commit of its own
+    assert ws_env.git("rev-list")[0][2:4] == ("--cherry-pick", "--right-only")
+    ws_env.ahead = "0\n"
+    err = asyncio.run(
+        workspaces_mod.dispatch(
+            gm.WORKSPACES[2],
+            chs[138557],
+            "backpick",
+            me="me",
+            pool=list(chs.values()),
+            target="2.4.0",
+        )
+    )
+    assert err is None
+    assert ws_env.git("checkout") == [
+        ("checkout", "-B", "sandbox/me/2.4.0/CMK-12345", "origin/2.4.0")
+    ]

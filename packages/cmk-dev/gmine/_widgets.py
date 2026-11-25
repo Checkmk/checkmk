@@ -78,6 +78,7 @@ from ._state import (
     save_layout,
     watched_nums,
 )
+from ._workspaces import NEEDS_YOU, working_on
 
 if TYPE_CHECKING:
     from textual import events
@@ -398,6 +399,8 @@ class ChangeTable(InGmine, DataTable):
             att.append(HANDS_OFF_MARK, style="bold")
         elif n in automation_locks():  # a workflow is on it (its whole chain is locked)
             att.append(RUNNING_MARK, style="bold cyan")
+        if workspace := working_on().get(n):  # a local Claude session: 🔔 when it needs you
+            att.append("🔔" if workspace[1] in NEEDS_YOU else "🔧")
         if str(n) in TRIAGE["snoozed"]:
             att.append("💤", style="dim")
         if ex.get("reply"):

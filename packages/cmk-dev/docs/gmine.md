@@ -310,7 +310,8 @@ confirm; one request per change that has you) · `t` trigger CI
 · `f` ask an otter workflow (see below) · `s` submit ·
 `R` rebase · `w` WIP toggle · `x` abandon/restore · `m` edit commit message ·
 `M` move the Jira ticket · `c` comment · `C` checkout commands (fetch / checkout /
-cherry-pick / pull lines for the current patchset, to copy) · `!` toggle your attention ·
+cherry-pick / pull lines for the current patchset, to copy) · `e` send to a workspace
+(Claude Code in a local clone) · `Ctrl+E` workspaces (see **Workspaces**) · `!` toggle your attention ·
 `r` respond to the change's patchset-level comments · `p` publish drafts ·
 `Ctrl+F` search Gerrit · `Ctrl+R` reload.
 
@@ -780,6 +781,7 @@ Files:
 | `~/.cache/gmine/state.json` | the last reload, shown at startup before the first request |
 | `~/.cache/gmine/searches.json` | the `Ctrl+F` history |
 | `~/.cache/gmine/focus` | which change a clicked notification should open |
+| `~/.cache/gmine/workspaces.json`, `ws/`, `ws-claude-settings.json` | workspaces: who works on what, their sessions' states, the Claude Code settings they run with |
 | `~/.cache/gmine/*` (others) | caches named in Performance and the request log |
 | `~/.local/share/applications/<desktop_id>` | the launcher (`--install-desktop`) |
 | `~/.config/autostart/<desktop_id>` | the login start (`--autostart`) |
@@ -805,6 +807,107 @@ shows the result.
 | diff: reviewed · split/inline · edit draft | — | `r` · `m` · `M` |
 | moved: Jenkins | `i` | `i` |
 | moved: others | change log `H`, open in Gerrit `W` | owner +1 `+`, reviewer `c`, rebase `Ctrl+b`, crash group `Ctrl+x` |
+
+## Workspaces: Claude Code in your own clones
+
+gmine can hand a change to one of your local Checkmk clones and start a Claude Code
+session there that works on it, while you keep going through the list. Each clone is
+a **workspace** in the config, bound to the branch it is on:
+
+```toml
+[[workspaces]]
+name = "m1"                 # a letter, then letters, digits, - and _ (a tmux window)
+path = "~/git/check_mk"
+branch = "master"
+[[workspaces]]
+name = "b25"
+path = "~/git/check_mk_25"
+branch = "2.5.0"
+```
+
+A change only goes to a workspace of its own branch: checking out a 2.5.0 change in a
+master clone breaks the clone's `.venv` and bazel setup.
+
+**`e` sends the change under the cursor to a workspace.** It asks what to do, the task
+the change calls for first:
+
+| Task | Offered | The session… |
+|---|---|---|
+| Address the unresolved comments | your change | amends, pushes as WIP, replies to each comment as a draft |
+| Fix the failed CI jobs | your change | reads the failed jobs, fixes, pushes as WIP (or says a failure is not the change's) |
+| Rebase and resolve the conflicts | your change | rebases onto the branch head, pushes as WIP |
+| Review it | any change | leaves its findings as draft comments, pushes nothing |
+| Backpick it to a stable branch | a stable branch below has a workspace and no pick yet | see below |
+
+The first suggestion is a review for someone else's change, a rebase for a conflict, a
+CI fix for a failed job, else the comments. Then gmine takes the free workspace of the
+branch (asks which when several are free), refuses one with uncommitted changes or an
+unfinished rebase, merge or cherry-pick, fetches the change's current patchset, checks
+it out (detached) and starts `claude` there with the task as its first prompt, in one
+window of the tmux session `gmine-ws`. Someone else's change could bring Claude Code
+hooks, which would run unasked in a clone you already trust (also when checked out
+later in the session: Claude Code picks up a changed `settings.json` at once). So when
+it changes what Claude Code loads from the clone, the session starts with
+`--setting-sources user`: none of the clone's settings, `CLAUDE.md`, rules or skills,
+only your own `~/.claude`. That is anything under `.claude/`, `.mcp.json`, a
+`CLAUDE.md`, or a file that the clone's `.claude/settings.json`, `settings.local.json`
+or `.mcp.json` names (a hook's script, say) or that its `CLAUDE.md` (root or
+`.claude/`) or `CLAUDE.local.md` imports or links to; compared with `origin/<branch>`,
+unmerged parents included. Not caught: a hook that runs a tool over the code (`make`,
+`bazel`) beyond the path it names, a symlink inside `.claude/` pointing elsewhere,
+imports of imports (also those of the file a `CLAUDE.md` links to), and hooks in your
+own `~/.claude` that run files of the clone (those run either way).
+
+**Backpicks** run in the workspace of the *target* branch. With several targets, `e`
+offers each and "all" (one session per branch, in parallel). The session starts on
+`sandbox/<you>/<target>/<slug>` made from `origin/<target>` (refused while that branch
+has commits `origin/<target>` lacks, an earlier pick not merged yet for instance; the
+refusal names the commands that delete it; the slug is the original's
+topic slug, else its ticket, else its number, so gmine's 🍒 ties even an adapted pick to
+it), picks with `werk cherry-pick` and resolves conflicts with the backport skill. It
+picks from the nearest branch above the target that has the fix: 2.4.0 from the open
+2.5.0 pick if one is loaded, else from the original. A clean pick is pushed ready, so
+the backport vote offer reaches it when the original merges; an adapted one as WIP.
+
+**What a session may do.** The prompt says what to get done, not how: committing,
+pushing (topics included) and reviewing follow your own Claude Code instructions
+(`CLAUDE.md`, skills), and the prompt tells Claude so. It may push WIP patchsets (a
+clean backpick: ready for review) and write draft comments. Never vote, publish drafts, mark a change ready, submit, abandon, or deploy to
+a site: the prompt says so, and the Claude Code settings gmine passes deny
+`cmk-dev-deploy`, `omd`, `sudo`, `gerrit review`, and the push options `submit`, `ready` and
+`publish-comments` (as `%…` and `-o …`; best effort: a REST call through curl is not
+covered).
+
+**Seeing what they do.** A change a session works on carries 🔧 in the `!` column,
+🔔 once the session needs you; the detail pane says which workspace, the task and the
+state, and the header counts `🔔n 🔧m`. `Ctrl+E` lists every workspace:
+
+| | State | Meaning |
+|---|---|---|
+| ○ | free | nothing runs |
+| ● | busy | Claude is working |
+| ◐ | needs you | a question or a permission prompt waits in its window |
+| ✓ | done | through: look at what it did, then release it |
+
+In the list, Enter selects the workspace's tmux window and brings the terminal attached
+to `gmine-ws` to the front, or opens one (foot); without foot the attach command lands
+on the clipboard. `x` releases the workspace (ends its session; the clone keeps what it
+did), `g` goes to its change. A session turning to *needs you* or *done* sends a desktop
+notification; clicking it opens the list. You can always attach by hand:
+`tmux attach -t gmine-ws`, and switch between the sessions with tmux's window keys.
+
+How gmine knows: Claude Code's hooks (`UserPromptSubmit`, `PostToolUse`,
+`Notification`, `Stop`, in `~/.cache/gmine/ws-claude-settings.json`, passed with
+`--settings`) run `_ws_hook.py`, which writes `~/.cache/gmine/ws/<name>.json`; gmine
+reads those and `tmux list-windows` every 2 seconds. A workspace whose window is gone
+(you quit Claude) is free again. Which change each workspace has is kept in
+`~/.cache/gmine/workspaces.json`.
+
+Config: `workspace_claude` (default `claude`) is the command started, and
+`[workspace_prompts]` overrides a task's prompt (`comments`, `ci`, `rebase`, `review`,
+`backpick`; placeholders in `gmine --config-sample`).
+
+Needs `tmux` and `git`; foot to open the terminal from gmine.
 
 ## Watches, the event log, and do-not-notify
 
@@ -1310,6 +1413,7 @@ name; it imports `_cli` only when it is called, so importing one module (say `_c
 | `_state` | triage, watches, event log, do-not-notify, layout, crash log, search history |
 | `_desktop` | icon, windows, link routing, notifications, badge, launchers (scripts in `resources/`) |
 | `_jira` | moving the tickets a submit names |
+| `_workspaces`, `_ws_hook` | workspaces: dispatch to local clones, tmux, the sessions' states; the Claude Code hook that reports them |
 | `_diff`, `_render` | diffs; links, markdown, cells and chips |
 | `_widgets`, `_screens`, `_app` | the change table and diff view; the modal screens; the Textual app |
 | `_configure`, `_cli` | `--configure`; the command line and `main()` |

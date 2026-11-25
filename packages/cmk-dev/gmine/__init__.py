@@ -19,6 +19,7 @@ Keys (press ? or F1 in-app for the full, always-current list):
               x abandon/restore · m edit commit msg · M move the Jira ticket · Space select ·
               Shift+Space select to here ·
               U unselect all · ! attention · ctrl+a attention off tab-wide ·
+              e send to a workspace (Claude Code in a local clone) · ctrl+e workspaces ·
               ctrl+r reload · ctrl+q quit
 Diff view: side-by-side default (b inline) · syntax highlighting · +/- patchsets ·
 P interdiff · comments pane (c new, r reply, m edit draft, t resolve, p publish,

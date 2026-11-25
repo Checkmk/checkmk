@@ -84,7 +84,7 @@ from ._diff import (
     word_ranges,
 )
 from ._net import NET, gerrit
-from ._render import ClickableMarkdown, copy_options, linkify_md, mention_md
+from ._render import ClickableMarkdown, age_cell, copy_options, linkify_md, mention_md
 from ._sample import FAKE_COMMENTS
 from ._state import (
     AUTO_PRIMED,
@@ -2196,6 +2196,92 @@ class CISelectScreen(ModalScreen):
                 for k, it in enumerate(items):
                     it.highlighted = k == 0
             event.stop()
+
+
+WS_STATES = {  # state -> (glyph, words, style)
+    "free": ("○", "free", "dim"),
+    "busy": ("●", "busy", "cyan"),
+    "waiting": ("◐", "needs you", "bold yellow"),
+    "done": ("✓", "done: look, then release", "bold green"),
+}
+
+
+def workspace_text(row: dict) -> Text:
+    """One workspace in the `ctrl+e` list: state, name, branch, task, what it said last."""
+    glyph, words, style = WS_STATES.get(row["state"], ("?", row["state"], ""))
+    t = Text()
+    t.append(f"{glyph} ", style=style)
+    t.append(f"{row['name']}", style="bold")
+    t.append(f"  {row['branch']}  ", style="magenta")
+    job = row.get("job")
+    if job:
+        t.append(f"#{job.get('num')} ", style="bold")
+        t.append(f"{job.get('task', '')} · ")
+        t.append(words, style=style)
+        started = float(job.get("started") or 0)
+        if started:
+            t.append(f" · {age_cell({'lastUpdated': int(started)}).plain}", style="dim")
+        t.append(f"\n  {job.get('subject', '')[:80]}", style="dim")
+    else:
+        t.append(words, style=style)
+    if row.get("message"):
+        t.append(f"\n  {row['message'][:90]}", style=style)
+    t.append(f"\n  {row['path']}", style="dim")
+    return t
+
+
+class WorkspacesScreen(InGmine, ModalScreen):
+    """The workspaces and what their Claude sessions do; returns (action, workspace):
+    attach, release or open (the change)."""
+
+    AUTO_FOCUS = "#wslist"
+    CSS = """
+    WorkspacesScreen { align: center middle; }
+    #wsbox { width: 100; max-width: 96%; height: auto; max-height: 80%;
+             border: thick $accent; background: $surface; padding: 1 2; }
+    #wslist { height: auto; max-height: 100%; margin-top: 1; }
+    #wslist > ListItem { height: auto; padding: 0 1; border-bottom: solid $panel-darken-1; }
+    """
+    BINDINGS = [
+        Binding("escape", "dismiss", "Close"),
+        Binding("x", "release", "Release"),
+        Binding("g", "open", "Open the change"),
+    ]
+
+    def __init__(self, rows: list[dict]) -> None:
+        super().__init__()
+        self.rows = rows
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="wsbox"):
+            yield Label(
+                "Workspaces — Enter attach to its session · x release · g open the change · "
+                "Esc close"
+            )
+            yield ListView(*[ListItem(Static(workspace_text(r))) for r in self.rows], id="wslist")
+
+    def show(self, rows: list[dict]) -> None:
+        """Repaint with fresh states (the app polls while this is open)."""
+        self.rows = rows
+        for item, row in zip(self.query("#wslist ListItem").results(ListItem), rows, strict=False):
+            item.query_one(Static).update(workspace_text(row))
+
+    def _row(self) -> dict | None:
+        idx = self.query_one("#wslist", ListView).index
+        return self.rows[idx] if idx is not None and idx < len(self.rows) else None
+
+    @on(ListView.Selected, "#wslist")
+    def _picked(self, event: ListView.Selected) -> None:
+        if row := self._row():
+            self.dismiss(("attach", row["name"]))
+
+    def action_release(self) -> None:
+        if (row := self._row()) and row.get("job"):
+            self.dismiss(("release", row["name"]))
+
+    def action_open(self) -> None:
+        if (row := self._row()) and row.get("job"):
+            self.dismiss(("open", row["name"]))
 
 
 class CheckoutScreen(InGmine, ModalScreen):

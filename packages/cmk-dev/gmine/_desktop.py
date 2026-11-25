@@ -506,7 +506,7 @@ async def stop_run(run_id: str) -> str | None:
 
 
 def desktop_notify(
-    title: str, body: str = "", urgency: str = "normal", num: int | None = None
+    title: str, body: str = "", urgency: str = "normal", num: int | str | None = None
 ) -> None:
     """Fire a libnotify desktop notification (best-effort, never waits). Clicking it
     raises the gmine window and (if num given) tells gmine to focus that change."""

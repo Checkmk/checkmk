@@ -454,6 +454,30 @@ age_red_days = 7
 # lazy = true
 # paged = true
 
+# ── Workspaces ───────────────────────────────────────────────────────────────
+# Local Checkmk clones gmine hands a change to (`e`), each running a Claude Code
+# session in one window of the tmux session "gmine-ws" (`ctrl+e` lists them).
+# A clone is bound to its branch: a change only goes to a workspace of the change's
+# branch (a backpick to one of the target branch), since checking out another branch
+# breaks the clone's .venv and bazel setup. `name`: a letter, then letters, digits, - _.
+# [[workspaces]]
+# name = "m1"
+# path = "~/git/check_mk"
+# branch = "master"
+# [[workspaces]]
+# name = "b25"
+# path = "~/git/check_mk_25"
+# branch = "2.5.0"
+#
+# The command started in the workspace, the task's prompt appended.
+# workspace_claude = "claude"
+#
+# Override a task's prompt (comments, ci, rebase, review, backpick). Placeholders:
+# {url} {num} {ps} {branch} {subject} {jobs}; a backpick also has {source_url}
+# {source_branch} {sha} {local_branch}.
+# [workspace_prompts]
+# review = "Review {url} and leave your findings as draft comments."
+
 # Tab to activate at startup. Values: any tab id; "" = first tab.
 # start_tab = "mine"
 
@@ -842,6 +866,16 @@ WINDOW_TITLE = str(CFG.get("window_title", "gmine"))  # for activate-window-by-t
 # (GitHub links to the GitHub PWA, meet.google.com to the Meet app, …). First
 # match wins; `gmine --list-apps` prints the ids to put in the config.
 ROUTES = [r for r in CFG.get("routes", []) if isinstance(r, dict)]
+
+
+# ------------------------------------------------------------------- workspaces
+# Local clones that run a Claude Code session on a change (see _workspaces).
+WORKSPACES_CFG = [w for w in CFG.get("workspaces", []) if isinstance(w, dict)]
+WORKSPACE_CLAUDE = str(CFG.get("workspace_claude", "claude"))
+WORKSPACE_PROMPTS = {str(k): str(v) for k, v in CFG.get("workspace_prompts", {}).items()}
+WORKSPACE_FILE = os.path.expanduser("~/.cache/gmine/workspaces.json")  # who works on what
+WORKSPACE_STATE_DIR = os.path.expanduser("~/.cache/gmine/ws")  # written by Claude's hooks
+WORKSPACE_SETTINGS = os.path.expanduser("~/.cache/gmine/ws-claude-settings.json")
 
 
 # ---------------------------------------------------------------- CDP fallback

@@ -1036,6 +1036,20 @@
             },
             "connection_test_site_id": {
               "type": ["string", "null"]
+            },
+            "edited_scope": {
+              "description": "Whether the form edits the global value or the value of a site, as the scope of the data backend REST action showing the implied changes of an edit. Null if the form saves no value.",
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/data_backend_global_scope"
+                },
+                {
+                  "$ref": "#/$defs/data_backend_site_scope"
+                }
+              ]
             }
           },
           "required": [
@@ -1045,10 +1059,36 @@
             "no_elements_text",
             "groups",
             "central_location",
-            "connection_test_site_id"
+            "connection_test_site_id",
+            "edited_scope"
           ]
         }
       ]
+    },
+    "data_backend_global_scope": {
+      "type": "object",
+      "description": "The global value of the data backend setting.",
+      "properties": {
+        "type": {
+          "const": "global",
+          "default": "global"
+        }
+      },
+      "required": ["type"]
+    },
+    "data_backend_site_scope": {
+      "type": "object",
+      "description": "The value of the data backend setting for one site.",
+      "properties": {
+        "type": {
+          "const": "site",
+          "default": "site"
+        },
+        "site_id": {
+          "type": "string"
+        }
+      },
+      "required": ["type", "site_id"]
     },
     "oauth2_connection_setup": {
       "type": "object",

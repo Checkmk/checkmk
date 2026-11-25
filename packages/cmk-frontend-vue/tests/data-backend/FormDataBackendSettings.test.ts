@@ -83,7 +83,8 @@ const spec: FormSpec.DataBackendSettings = {
   no_elements_text: '',
   additional_static_elements: null,
   central_location: CENTRAL,
-  connection_test_site_id: null
+  connection_test_site_id: null,
+  edited_scope: null
 }
 const remoteSpec: FormSpec.DataBackendSettings = { ...spec, connection_test_site_id: 'remote1' }
 

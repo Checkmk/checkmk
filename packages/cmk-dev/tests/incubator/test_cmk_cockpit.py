@@ -543,6 +543,32 @@ def test_a_spinner_until_the_first_data_and_why_it_takes(
     assert spinning == [True, False, False]
 
 
+def test_a_row_that_wants_you_is_bold_yellow_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The waiting tint comes with a bold yellow font across the row; the others stay plain"""
+
+    async def scenario() -> list[set[tuple[bool | None, str | None]]]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            table = app.changes_table
+            table.tints = {"2": cockpit.WAITING_BACKGROUND, "3": cockpit.FAILED_BACKGROUND}
+            table.set_rows({key: {"change": cockpit.cell(int(key), key)} for key in "123"})
+            await pilot.pause()
+            return [
+                {
+                    (s.style.bold, s.style.color and s.style.color.name)
+                    for s in table.render_line(table.header_height + row)
+                    if s.style
+                }
+                for row in (1, 2)  # row 0 has the cursor
+            ]
+
+    waiting, failed = asyncio.run(scenario())
+    assert waiting == {(True, "yellow")}
+    assert all(bold is None and colour != "yellow" for bold, colour in failed)
+
+
 def test_a_click_on_a_summary_asks_to_export_the_ticket(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

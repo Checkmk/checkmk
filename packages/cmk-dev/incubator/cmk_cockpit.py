@@ -231,7 +231,10 @@ SELECTING_KEYS = frozenset({"up", "down", "pageup", "pagedown", "home", "end", "
 # row backgrounds of changes, the first that applies: something of its own keeps it out (CV,
 # a vote against, a merge conflict, unresolved comments; not a parent's), someone waits for
 # you, ok to submit (with every parent)
-FAILED_BACKGROUND, WAITING_BACKGROUND, READY_BACKGROUND = "#432a2c", "#5c3d14", "#1f4a2a"
+FAILED_BACKGROUND, WAITING_BACKGROUND, READY_BACKGROUND = "#432a2c", "#584a14", "#1f4a2a"
+# rows that want you: a bold yellow font too (breathing cost ~20 % of a core: DataTable then
+# re-renders every visible line on every step)
+TINT_FONTS = {WAITING_BACKGROUND: Style(bold=True, color="yellow")}
 ZEBRA_LIGHTEN = 0.04  # a tinted odd row is that much lighter: the stripes stay
 
 
@@ -1129,7 +1132,7 @@ class SortableTable(DataTable[RenderableType]):
 
     def _get_row_style(self, row_index: int, base_style: Style) -> Style:
         """The zebra stripes, a mark (blinking) or the row's tint - across the whole row, cell
-        padding too; a tint is lighter on odd rows, like the stripes"""
+        padding too; a tint is lighter on odd rows, like the stripes, with `TINT_FONTS`"""
         style = super()._get_row_style(row_index, base_style)
         rows = self.ordered_rows
         key = str(rows[row_index].key.value) if 0 <= row_index < len(rows) else ""
@@ -1138,8 +1141,12 @@ class SortableTable(DataTable[RenderableType]):
         if not (tint := self.tints.get(key)):
             return style
         colour = TextualColor.parse(tint)
-        return style + Style(
-            bgcolor=(colour.lighten(ZEBRA_LIGHTEN) if row_index % 2 else colour).rich_color
+        return (
+            style
+            + Style(
+                bgcolor=(colour.lighten(ZEBRA_LIGHTEN) if row_index % 2 else colour).rich_color,
+            )
+            + TINT_FONTS.get(tint, Style())
         )
 
     def tip_at(self, row: int, column: int) -> str | Text:
@@ -1219,7 +1226,8 @@ GERRIT_COLUMNS = (
         "change",
         width=6,
         tip="The row's background: red-ish when its CV failed, a vote is against it, it has a"
-        " merge conflict or unresolved comments; orange-ish when someone waits for you;"
+        " merge conflict or unresolved comments; yellow-ish, in bold yellow, when someone waits for"
+        " you;"
         " green-ish when it is ok to submit (its parents too)",
     ),
     Column(

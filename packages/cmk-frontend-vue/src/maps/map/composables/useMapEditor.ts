@@ -1111,10 +1111,6 @@ export function useMapEditor() {
       lat = roundCoordinate(members.reduce((a, o) => a + (o.lat as number), 0) / members.length)
       lng = roundCoordinate(members.reduce((a, o) => a + (o.lng as number), 0) / members.length)
     }
-    const objectFilter = `${
-      hosts.map((h) => `Filter: name = ${h}`).join('\n') +
-      (hosts.length > 1 ? `\nOr: ${hosts.length}` : '')
-    }\n`
     const s = settingsStore.settings.value
     const id = `dyngroup_${randomId()}`
     const bundle: MapElement = newMapElement({
@@ -1123,7 +1119,6 @@ export function useMapEditor() {
       lat,
       lng,
       object_types: 'host',
-      object_filter: objectFilter,
       // A bundle stands for its hosts with everything on them.
       recognize_services: true,
       bundle_kind: kind,

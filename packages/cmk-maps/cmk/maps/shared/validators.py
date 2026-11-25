@@ -369,6 +369,11 @@ def check_grid_binding(
         raise ValueError("a grid of services leaves out no members of its members")
 
 
+def check_bundle_binding(bundle_kind: str | None, object_filter: str | None) -> None:
+    if bundle_kind is not None and object_filter is not None:
+        raise ValueError("a geo bundle is bound by its hosts, not by a filter")
+
+
 def check_grids(view_type: str, object_types: Iterable[str]) -> None:
     grids = sum(1 for object_type in object_types if object_type == "grid")
     if grids and view_type != "static":

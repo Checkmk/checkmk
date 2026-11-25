@@ -3,7 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useGroupMembers } from '@/maps/map/detail/composables/useGroupMembers'
 import type { GroupMember, MapElement } from '@/maps/types/api'
@@ -174,5 +174,24 @@ describe('memberStateTone / memberStateBadge', () => {
     expect(gm.memberStateBadge('WARNING')).toBe('W')
     expect(gm.memberStateBadge('UP')).toBe('✓')
     expect(gm.memberStateBadge('PENDING')).toBe('·')
+  })
+})
+
+describe('the members of a geo map bundle', () => {
+  it('are its hosts, whatever filter it still carries', async () => {
+    vi.mocked(services.apis.objects.fetchHostMembers).mockResolvedValue([member('web01', 'UP')])
+    const bundle = anObject({
+      id: 'b1',
+      type: 'dyngroup',
+      bundle_kind: 'static',
+      bundle_hosts: ['web01'],
+      object_filter: 'Filter: name = db01\n'
+    })
+
+    const gm = runWithServices(services, () =>
+      useGroupMembers({ object: () => bundle, connectionId: () => 'c1' })
+    )
+
+    await vi.waitFor(() => expect(gm.groupMembers.value.map((m) => m.host)).toEqual(['web01']))
   })
 })

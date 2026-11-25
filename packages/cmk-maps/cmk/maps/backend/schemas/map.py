@@ -59,6 +59,7 @@ from cmk.maps.shared.map_payload import (
     RenderMode,
 )
 from cmk.maps.shared.validators import (
+    check_bundle_binding,
     check_grid,
     check_grid_binding,
     check_grids,
@@ -394,6 +395,7 @@ class MapElement(BaseModel):
         )
         check_host_member_patterns(bound, self.exclude_members, self.exclude_member_states)
         check_grid(self.type, self.id)
+        check_bundle_binding(self.bundle_kind, self.object_filter)
         check_grid_binding(
             self.type,
             self.object_types,

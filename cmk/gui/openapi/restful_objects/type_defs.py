@@ -244,6 +244,7 @@ CmkEndpointName = Literal[
     "cmk/show_maps_authoring_settings",
     "cmk/show_maps_form_schema",
     "cmk/show_maps_host_geo",
+    "cmk/show_maps_host_members",
     "cmk/show_maps_image_usage",
     "cmk/show_maps_metric_info",
     "cmk/show_maps_monitored_sites",

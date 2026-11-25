@@ -401,13 +401,105 @@ def test_a_bundle_host_that_is_no_host_name_is_left_out_of_its_bundle(
     assert "without 1 bundle host(s)" in caplog.text
 
 
-def test_a_bundle_keeps_as_many_hosts_as_maps_takes(admin: UserId) -> None:
+@pytest.mark.parametrize(
+    "object_filter",
+    [
+        pytest.param("Filter: name = web01\n", id="loadable"),
+        pytest.param(
+            "Filter: name ~ a\n" + "Filter: name ~ b\nAnd: 2\nNegate:\n" * 4, id="too-deep"
+        ),
+    ],
+)
+def test_a_bundle_is_bound_by_its_hosts_alone(admin: UserId, object_filter: str) -> None:
+    bundle = _complete_object(
+        type="dyngroup", bundle_kind="static", bundle_hosts=["web01"], object_filter=object_filter
+    )
+
+    objects = _objects(_migrated(admin, "bundle", _complete_map(objects=[bundle])).config.map_spec)
+
+    assert [(obj["bundle_hosts"], obj.get("object_filter")) for obj in objects] == [
+        (["web01"], None)
+    ]
+
+
+def test_a_bundle_left_without_hosts_becomes_a_dynamic_group(admin: UserId) -> None:
+    bundle = _complete_object(
+        type="dyngroup",
+        bundle_kind="static",
+        bundle_hosts=["web 01"],
+        object_filter="Filter: name = web01\n",
+    )
+
+    obj = _objects(_migrated(admin, "bundle", _complete_map(objects=[bundle])).config.map_spec)[0]
+
+    assert (obj.get("bundle_kind"), obj["object_filter"], obj["recognize_services"]) == (
+        None,
+        "Filter: name = web01\n",
+        True,
+    )
+
+
+def test_a_bundle_left_without_hosts_and_a_filter_maps_cannot_load_is_left_out(
+    admin: UserId, caplog: pytest.LogCaptureFixture
+) -> None:
+    bundle = _complete_object(
+        type="dyngroup",
+        bundle_kind="static",
+        bundle_hosts=["web 01"],
+        object_filter="Filter: name ~ a\n" + "Filter: name ~ b\nAnd: 2\nNegate:\n" * 4,
+    )
+
+    objects = _objects(_migrated(admin, "bundle", _complete_map(objects=[bundle])).config.map_spec)
+
+    assert objects == []
+    assert "without 1 object(s)" in caplog.text
+
+
+def test_a_bundle_over_what_maps_takes_keeps_its_filter_as_a_dynamic_group(
+    admin: UserId,
+) -> None:
     hosts = [f"web{number}" for number in range(BUNDLE_HOSTS_MAX + 1)]
     bundle = _complete_object(bundle_kind="static", bundle_hosts=hosts, **_DYNGROUP)
 
     obj = _objects(_migrated(admin, "bundle", _complete_map(objects=[bundle])).config.map_spec)[0]
 
+    assert (obj.get("bundle_hosts"), obj["object_filter"]) == (None, _DYNGROUP["object_filter"])
+
+
+def test_a_bundle_without_a_filter_keeps_as_many_hosts_as_maps_takes(admin: UserId) -> None:
+    hosts = [f"web{number}" for number in range(BUNDLE_HOSTS_MAX + 1)]
+    bundle = _complete_object(type="dyngroup", bundle_kind="static", bundle_hosts=hosts)
+
+    obj = _objects(_migrated(admin, "bundle", _complete_map(objects=[bundle])).config.map_spec)[0]
+
     assert obj["bundle_hosts"] == hosts[:BUNDLE_HOSTS_MAX]
+
+
+@pytest.mark.parametrize(
+    ("view", "bundled"),
+    [
+        pytest.param({"auto_source": "all_hosts"}, True, id="hosts-placed"),
+        pytest.param({}, False, id="no-hosts-placed"),
+    ],
+)
+def test_a_location_bundle_without_hosts_stays_one_where_hosts_join_it(
+    admin: UserId, view: dict[str, object], bundled: bool
+) -> None:
+    bundle = _complete_object(
+        type="dyngroup",
+        bundle_kind="location",
+        bundle_hosts=["web 01"],
+        lat=47.5,
+        lng=9.5,
+        object_filter="Filter: name = web01\n",
+    )
+    map_spec = _complete_map(
+        view={"type": "worldmap", "lat": 48.0, "lng": 9.0, "zoom": 6, **view}, objects=[bundle]
+    )
+
+    obj = _objects(_migrated(admin, "bundle", map_spec).config.map_spec)[0]
+
+    assert (obj.get("bundle_kind") == "location", "object_filter" in obj) == (bundled, not bundled)
 
 
 def test_the_bundles_of_a_board_keep_as_many_hosts_as_a_map_takes(admin: UserId) -> None:
@@ -417,8 +509,8 @@ def test_the_bundles_of_a_board_keep_as_many_hosts_as_a_map_takes(admin: UserId)
         _complete_object(
             id=f"b{bundle}",
             bundle_kind="static",
+            type="dyngroup",
             bundle_hosts=[f"web{number}" for number in range(size)],
-            **_DYNGROUP,
         )
         for bundle, size in enumerate(sizes)
     ]

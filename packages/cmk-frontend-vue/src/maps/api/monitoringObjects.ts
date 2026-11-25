@@ -84,6 +84,15 @@ export class MonitoringObjectsApi {
     ).members
   }
 
+  public async fetchHostMembers(hostNames: string[]): Promise<GroupMember[]> {
+    return unwrap(
+      await client.POST('/domain-types/maps_member/actions/show-hosts/invoke', {
+        params: { header: { 'Content-Type': 'application/json' } },
+        body: { host_names: hostNames }
+      })
+    ).members
+  }
+
   /**
    * An object's raw perfdata. Titles, units and applicable graphs are display
    * semantics and come from {@link MetricInfoApi} instead.

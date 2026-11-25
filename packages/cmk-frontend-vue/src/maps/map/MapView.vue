@@ -666,7 +666,10 @@ function objectHasMonitoringTarget(obj: MapElement): boolean {
     case 'servicegroup':
       return Boolean(obj.group_name)
     case 'dyngroup':
-      return Boolean(obj.object_filter)
+      // Hosts at a location bundle's coordinate join it, whatever it stored.
+      return obj.bundle_kind
+        ? obj.bundle_kind === 'location' || Boolean(obj.bundle_hosts?.length)
+        : Boolean(obj.object_filter)
     case 'aggregation':
       return Boolean(obj.aggregation_id)
     default:

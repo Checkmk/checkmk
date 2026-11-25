@@ -769,7 +769,6 @@ def test_static_bundle_suppresses_markers_and_folds_services(
                 id="bundle1",
                 type="dyngroup",
                 object_types="host",
-                object_filter="Filter: name = srv1\nFilter: name = srv2\nOr: 2\n",
                 bundle_kind="static",
                 bundle_hosts=["srv1", "srv2"],
                 recognize_services=True,
@@ -872,7 +871,6 @@ def test_location_bundle_without_auto_source_uses_baseline(
                 object_types="host",
                 bundle_kind="location",
                 bundle_hosts=["srv1", "srv2"],
-                object_filter="Filter: name = srv1\nFilter: name = srv2\nOr: 2\n",
                 lat=1.0,
                 lng=2.0,
             )
@@ -885,13 +883,10 @@ def test_location_bundle_without_auto_source_uses_baseline(
 @pytest.mark.parametrize(
     "members", [pytest.param(["srv1", "srv2"], id="members"), pytest.param([], id="no-members")]
 )
-def test_static_bundle_follows_its_members_not_its_filter(
+def test_static_bundle_follows_its_members(
     mock_connection: MagicMock, monkeypatch: pytest.MonkeyPatch, members: list[str]
 ) -> None:
     mock_connection.get_hosts_bundle_state = _up_for_exactly(members)
-    mock_connection.get_dyngroup_state = AsyncMock(
-        return_value=ObjectState(object_id="", type="dyngroup", state="DOWN")
-    )
     monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
     cfg = MapConfig(
         name="geo",
@@ -902,7 +897,6 @@ def test_static_bundle_follows_its_members_not_its_filter(
                 id="bundle1",
                 type="dyngroup",
                 object_types="host",
-                object_filter="Filter: name = srv9\n",
                 bundle_kind="static",
                 bundle_hosts=members,
                 lat=1.0,

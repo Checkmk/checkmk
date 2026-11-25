@@ -73,6 +73,19 @@ def test_dyngroup_members(
         assert "members" in clients.Maps.get_dyngroup_members("Filter: name = heute\n").json
 
 
+@pytest.mark.usefixtures("request_context")
+def test_host_members(clients: ClientRegistry, mock_livestatus: MockLiveStatusConnection) -> None:
+    mock_livestatus.expect_query(f"GET hosts\nColumns: {_MEMBER_COLUMNS}\nFilter: name = heute")
+    with mock_livestatus:
+        assert clients.Maps.show_host_members(["heute"]).json["members"] == []
+
+
+def test_host_members_refuse_what_is_no_host_name(clients: ClientRegistry) -> None:
+    clients.Maps.show_host_members(["web 01"], expect_ok=False).assert_status_code(
+        HTTPStatus.BAD_REQUEST
+    )
+
+
 def test_folders(clients: ClientRegistry) -> None:
     assert "" in [folder["path"] for folder in clients.Maps.get_folders().json["folders"]]
 

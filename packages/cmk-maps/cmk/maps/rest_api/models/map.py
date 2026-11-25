@@ -82,6 +82,7 @@ from cmk.maps.shared.map_payload import (
     STROKE_WIDTH_MAX,
 )
 from cmk.maps.shared.validators import (
+    check_bundle_binding,
     check_grid,
     check_grid_binding,
     check_grids,
@@ -1037,6 +1038,12 @@ class MapElement:
     def _check_grid_and_patterns(self) -> Self:
         check_grid(self.type, self.id)
         binding = None if isinstance(self.binding, ApiOmitted) else self.binding
+        bundle_kind = None if isinstance(self.bundle, ApiOmitted) else self.bundle.kind
+        object_filter = None if binding is None else binding.object_filter
+        check_bundle_binding(
+            bundle_kind if isinstance(bundle_kind, str) else None,
+            object_filter if isinstance(object_filter, str) else None,
+        )
         patterns = (
             []
             if isinstance(self.filter, ApiOmitted)

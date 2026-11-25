@@ -37,6 +37,12 @@ export function useGroupMembers(options: GroupMembersOptions) {
   const memberSearch = ref('')
   const onlyProblems = ref(false)
 
+  // A geo map bundle is bound by its hosts, not by a filter.
+  const bundleHosts = () => {
+    const current = object()
+    return current?.type === 'dyngroup' && current.bundle_kind ? current.bundle_hosts : undefined
+  }
+
   watch(
     [
       () => object()?.type,
@@ -44,9 +50,10 @@ export function useGroupMembers(options: GroupMembersOptions) {
       () => object()?.object_filter,
       () => object()?.object_types,
       () => object()?.exclude_members,
+      bundleHosts,
       connectionId
     ],
-    async ([objType, groupName, objFilter, objTypes, excluded, connId]) => {
+    async ([objType, groupName, objFilter, objTypes, excluded, bundled, connId]) => {
       groupMembers.value = []
       memberSearch.value = ''
       onlyProblems.value = false
@@ -57,7 +64,7 @@ export function useGroupMembers(options: GroupMembersOptions) {
       if (isHostOrServiceGroup && !groupName) {
         return
       }
-      if (objType === 'dyngroup' && !objFilter) {
+      if (objType === 'dyngroup' && !(bundled ? bundled.length : objFilter)) {
         return
       }
       if (!isHostOrServiceGroup && objType !== 'dyngroup') {
@@ -66,7 +73,9 @@ export function useGroupMembers(options: GroupMembersOptions) {
       loadingMembers.value = true
       try {
         let rows: GroupMember[]
-        if (objType === 'dyngroup') {
+        if (bundled) {
+          rows = await objects.fetchHostMembers(bundled)
+        } else if (objType === 'dyngroup') {
           rows = await objects.fetchDyngroupMembers(objTypes ?? 'host', objFilter ?? '')
         } else if (objType === 'hostgroup' || objType === 'servicegroup') {
           const thinned = excluded ? groupMembersQuery(objType, groupName ?? '', excluded) : null
@@ -81,6 +90,8 @@ export function useGroupMembers(options: GroupMembersOptions) {
           object()?.type === objType &&
           object()?.group_name === groupName &&
           object()?.object_filter === objFilter &&
+          object()?.object_types === objTypes &&
+          bundleHosts() === bundled &&
           object()?.exclude_members === excluded
         ) {
           groupMembers.value = rows

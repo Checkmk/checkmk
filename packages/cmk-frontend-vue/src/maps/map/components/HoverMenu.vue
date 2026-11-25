@@ -121,7 +121,7 @@ const positionStyle = usePointerOverlayStyle(
 onMounted(() => {
   if (
     target.value.type === 'dyngroup' &&
-    !props.object.bundle_hosts?.length &&
+    !props.object.bundle_kind &&
     props.object.object_filter &&
     props.connectionId &&
     props.checkmkUrl
@@ -259,8 +259,8 @@ interface CountRow {
 
 const dyngroupHostSet = computed<string[] | null>(() =>
   target.value.type === 'dyngroup'
-    ? props.object.bundle_hosts?.length
-      ? props.object.bundle_hosts
+    ? props.object.bundle_kind
+      ? (props.object.bundle_hosts ?? null)
       : dyngroupMemberHosts.value
     : null
 )

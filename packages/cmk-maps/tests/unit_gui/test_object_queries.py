@@ -143,6 +143,18 @@ def test_dyngroup_members_splices_the_checked_filter(monkeypatch: pytest.MonkeyP
     assert live.queries[0].endswith("Filter: state = 1")
 
 
+def test_host_members_asks_for_the_hosts_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    live = _patch_live(monkeypatch, [])
+    _object_queries.host_members(["web01", "web02"])
+    assert live.queries[0].endswith("Filter: name ~ ^(?:web01|web02)$")
+
+
+def test_host_members_of_no_host_asks_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    live = _patch_live(monkeypatch, [])
+    assert _object_queries.host_members([]) == []
+    assert live.queries == []
+
+
 def test_dyngroup_members_rejects_unsafe_filter() -> None:
     with pytest.raises(MKUserError):
         _object_queries._checked_object_filter("GET hosts\nColumns: name")  # noqa: SLF001

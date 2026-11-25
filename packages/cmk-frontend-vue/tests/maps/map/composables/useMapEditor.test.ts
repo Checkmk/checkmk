@@ -431,6 +431,20 @@ describe('useMapEditor — grid members', () => {
     expect(editor.selectedIds.value).toEqual(['auto:db01'])
   })
 
+  it('binds a bundle by the names of its hosts alone', async () => {
+    const { editor, objects } = editorOn([
+      makeObject({ id: 'h1', type: 'host', host_name: 'web01', lat: 50, lng: 8 }),
+      makeObject({ id: 'h2', type: 'host', host_name: 'web02', lat: 50, lng: 8 })
+    ])
+    editor.selectObjects(['h1', 'h2'])
+
+    await editor.bundleSelected('Web', 'static')
+
+    const bundle = objects().find((o) => o.type === 'dyngroup')
+    expect(bundle).toMatchObject({ bundle_kind: 'static', bundle_hosts: ['web01', 'web02'] })
+    expect(bundle).not.toHaveProperty('object_filter')
+  })
+
   it('pins a dropped member as an object of the map, out of its grid', async () => {
     const { editor, objects } = editorOn([grid(), gridMember()])
 

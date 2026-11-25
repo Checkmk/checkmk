@@ -17,7 +17,7 @@ The results are plain frozen dataclasses; :mod:`cmk.maps.rest_api.internal` maps
 them onto the wire models its endpoints publish.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 
 from cmk.gui.exceptions import MKUserError
@@ -30,7 +30,7 @@ from cmk.livestatus_client.expressions import And
 from cmk.livestatus_client.queries import Query, ResultRow
 from cmk.livestatus_client.tables.hosts import Hosts
 from cmk.livestatus_client.tables.services import Services
-from cmk.maps.shared.filters import normalize_object_filter, OBJECT_FILTER_MAX_BYTES
+from cmk.maps.shared.filters import normalize_object_filter, OBJECT_FILTER_MAX_BYTES, one_of
 from cmk.maps.shared.geo import resolve_host_coords
 from cmk.maps.shared.perfdata import parse_perf_metrics
 from cmk.maps.shared.states import HOST_STATE_MAP, SERVICE_STATE_MAP, state_token
@@ -241,6 +241,15 @@ def _checked_object_filter(value: str) -> str:
             _("object_filter must be one or more 'Filter: …' lines, at most %(max)d bytes.")
             % {"max": OBJECT_FILTER_MAX_BYTES},
         )
+
+
+def host_members(host_names: Collection[str]) -> list[Member]:
+    """Per-member state for the hosts of a geo map bundle (drawer Members tab)."""
+    if not host_names:
+        return []
+    return _host_members(
+        Query(_HOST_MEMBER_COLUMNS, extra_headers=[one_of("name", host_names)]).fetchall(live())
+    )
 
 
 def dyngroup_members(object_types: str, object_filter: str) -> list[Member]:

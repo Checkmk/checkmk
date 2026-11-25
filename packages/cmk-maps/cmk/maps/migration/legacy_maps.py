@@ -29,11 +29,11 @@ from cmk.ccc import store
 from cmk.gui.role_types import UserRoleBase
 from cmk.gui.userdb import load_users
 from cmk.maps.gui.legacy_maps import (
+    bind_bundles_by_hosts,
     copy_legacy_background,
     copy_legacy_icons,
     drop_unloadable_filters,
     drop_unloadable_urls,
-    drop_unusable_bundle_hosts,
     foreign_connections,
     is_demo_map,
     is_hidden_map,
@@ -124,9 +124,9 @@ def _prepare_maps(
                 logger.info("OrbVis demo board %(board)r is not migrated.", {"board": board})
                 maps.outcomes[board] = "skipped"
                 continue
+            dropped_hosts = bind_bundles_by_hosts(data)
             dropped = drop_unloadable_filters(data)
             dropped_urls = drop_unloadable_urls(data)
-            dropped_hosts = drop_unusable_bundle_hosts(data)
             if not icons_copied:
                 # Checked first: a failing board is retried on every update and must not
                 # copy the library and repeat its warnings each time.

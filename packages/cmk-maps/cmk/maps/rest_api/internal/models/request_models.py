@@ -28,7 +28,7 @@ from cmk.maps.gui._commands import MapCommandVerb
 from cmk.maps.gui._images import MAX_BACKGROUND_BYTES, MAX_ICON_BYTES
 from cmk.maps.shared.map_links import CACHED_MAP_REFS_MAX, LINKED_MAPS_MAX
 from cmk.maps.shared.map_name import MAP_NAME_MAX_LENGTH, MAP_NAME_PATTERN
-from cmk.maps.shared.map_payload import MAP_OBJECTS_MAX
+from cmk.maps.shared.map_payload import BUNDLE_HOSTS_MAX, MAP_OBJECTS_MAX
 
 # A site the caller may see. ``should_be_authorized`` rather than ``should_exist``
 # so a restricted user cannot enumerate the sites they may not see (werks 18993,
@@ -111,6 +111,13 @@ class MapsAggregationTreeRequest:
     )
     depth: Annotated[int, Field(ge=0, le=MAX_TREE_DEPTH)] = api_field(
         description="How many levels of the hierarchy to return.", example=2, default=2
+    )
+
+
+@api_model
+class MapsHostMembersRequest:
+    host_names: Annotated[list[AnnotatedHostName], Field(max_length=BUNDLE_HOSTS_MAX)] = api_field(
+        description="The hosts of a geo map bundle.", example=["heute"]
     )
 
 

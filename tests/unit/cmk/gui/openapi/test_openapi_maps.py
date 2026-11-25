@@ -672,6 +672,18 @@ def test_a_map_takes_a_limited_number_of_bundle_hosts_in_all(clients: ClientRegi
     )
 
 
+def test_a_bundle_takes_no_filter(clients: ClientRegistry) -> None:
+    bundle = _host_object(
+        "b",
+        obj_type="dyngroup",
+        bundle={"kind": "static", "hosts": ["web01"]},
+        binding={"object_types": "host", "object_filter": "Filter: name = web01\n"},
+    )
+    clients.Maps.create(config=_map("map1", objects=[bundle]), expect_ok=False).assert_status_code(
+        HTTPStatus.BAD_REQUEST
+    )
+
+
 def test_object_rejects_null_for_non_nullable_line_fields(clients: ClientRegistry) -> None:
     # ``line_perfdata_label``/``line_weather_color`` are non-nullable in the daemon
     # map schema; the REST mirror must not advertise them as nullable (an explicit

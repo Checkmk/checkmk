@@ -2323,6 +2323,13 @@ class MapsClient(RestApiClient):
             expect_ok,
         )
 
+    def show_host_members(self, host_names: list[str], expect_ok: bool = True) -> Response:
+        return self._internal_post(
+            "/domain-types/maps_member/actions/show-hosts/invoke",
+            {"host_names": host_names},
+            expect_ok,
+        )
+
     def get_folders(self, expect_ok: bool = True) -> Response:
         return self._internal_get("/domain-types/maps_folder/collections/all", None, expect_ok)
 

@@ -550,6 +550,29 @@ describe('MapView – following a map object', () => {
     ])
   })
 
+  it.each([
+    ['a location bundle without stored hosts', 'location', true],
+    ['a static bundle without hosts', 'static', false]
+  ] as const)('opens the details of %s only where hosts join it', async (_name, kind, opens) => {
+    opensMap(newMapView('geo'))
+    const drawer = defineComponent({
+      props: { object: { type: Object, default: null } },
+      setup(props) {
+        return () => h('div', { 'data-testid': 'drawer' }, props.object ? 'open' : 'closed')
+      }
+    })
+    renderMap({
+      DetailDrawer: drawer,
+      'geo-map-view': clicking(
+        anObject({ id: 'b1', type: 'dyngroup', bundle_kind: kind, bundle_hosts: [] })
+      )
+    })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Click object' }))
+
+    expect(screen.getByTestId('drawer')).toHaveTextContent(opens ? 'open' : 'closed')
+  })
+
   it('closes the slide-in of the map it leaves', async () => {
     opensMap(newMapView('radar'))
     renderMap({

@@ -1393,6 +1393,11 @@ record); reading and translating the OrbVis files is
   number follows: ``<name>_legacy2``.
   A board that does not validate is logged with a warning and can be brought
   over with *Import map…*.
+* A geo bundle is bound by its hosts alone: the Livestatus filter OrbVis
+  stored next to them is left out. A bundle with more hosts than Maps takes,
+  or none it takes, becomes a dynamic group with that filter instead, unless
+  it is a location bundle on a board that places hosts automatically: hosts
+  at its coordinates join it.
 * OrbVis's demo boards are not migrated. They are the only read-only boards:
   OrbVis seeded them itself and refused edits to them.
 * The OrbVis files are left alone. The outcome per board and per icon is

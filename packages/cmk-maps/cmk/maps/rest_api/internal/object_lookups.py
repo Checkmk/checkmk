@@ -23,17 +23,23 @@ from cmk.gui.openapi.framework import (
     VersionedEndpoint,
 )
 from cmk.gui.openapi.framework.model.converter import folder_tree_of_request
-from cmk.gui.openapi.restful_objects.constructors import collection_href, object_href
+from cmk.gui.openapi.restful_objects.constructors import (
+    collection_href,
+    domain_type_action_href,
+    object_href,
+)
 from cmk.maps.gui._object_queries import (
     dyngroup_members,
     folder_choices,
     group_members,
     host_geo,
+    host_members,
     Member,
     perf_metrics,
     site_choices,
 )
 from cmk.maps.rest_api.internal.endpoint_family import MAPS_INTERNAL_FAMILY
+from cmk.maps.rest_api.internal.models.request_models import MapsHostMembersRequest
 from cmk.maps.rest_api.internal.models.response_models import (
     MapsFolder,
     MapsFoldersResponse,
@@ -145,6 +151,12 @@ def list_dyngroup_members_v1(
     return _members_response(dyngroup_members(object_types, object_filter))
 
 
+def show_host_members_v1(body: MapsHostMembersRequest) -> MapsMembersResponse:
+    """Show the members of a geo map bundle"""
+    user.need_permission("maps.use")
+    return _members_response(host_members(body.host_names))
+
+
 def list_folders_v1(api_context: ApiContext) -> MapsFoldersResponse:
     """Show the Setup folders"""
     user.need_permission("maps.use")
@@ -212,6 +224,19 @@ ENDPOINT_LIST_DYNGROUP_MEMBERS = VersionedEndpoint(
     doc=EndpointDoc(family=MAPS_INTERNAL_FAMILY.name),
     behavior=NO_CONFIG_CHANGE,
     versions={APIVersion.INTERNAL: EndpointHandler(handler=list_dyngroup_members_v1)},
+)
+
+# POST on a read: a bundle holds up to a thousand hosts, too many for a query string.
+ENDPOINT_SHOW_HOST_MEMBERS = VersionedEndpoint(
+    metadata=EndpointMetadata(
+        path=domain_type_action_href("maps_member", "show-hosts"),
+        link_relation="cmk/show_maps_host_members",
+        method="post",
+    ),
+    permissions=EndpointPermissions(required=_LIVESTATUS_LOOKUP_PERMISSIONS),
+    doc=EndpointDoc(family=MAPS_INTERNAL_FAMILY.name),
+    behavior=NO_CONFIG_CHANGE,
+    versions={APIVersion.INTERNAL: EndpointHandler(handler=show_host_members_v1)},
 )
 
 ENDPOINT_LIST_FOLDERS = VersionedEndpoint(

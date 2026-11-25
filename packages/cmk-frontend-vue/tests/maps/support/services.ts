@@ -142,6 +142,7 @@ export function fakeMapsServices(
     fetchAggregationStates: {},
     fetchGroupMembers: [],
     fetchDyngroupMembers: [],
+    fetchHostMembers: [],
     fetchPerfMetrics: { perf_data: '', check_command: '', metrics: [] },
     fetchAggregationTree: { tree: null, connection_ok: true },
     fetchHostGeo: null

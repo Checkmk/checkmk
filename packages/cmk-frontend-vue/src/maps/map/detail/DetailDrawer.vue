@@ -171,14 +171,14 @@ const actions = useObjectActions({
   checkmkUrl: () => props.checkmkUrl
 })
 
-// A dyngroup's scope is its bundled hosts where it names them, and otherwise
-// whatever its filter actually matched -- which is what its members are.
+// A bundle's scope is its hosts; a dynamic group's is whatever its filter
+// actually matched -- which is what its members are.
 const dyngroupHosts = computed<string[] | null>(() => {
   if (props.object?.type !== 'dyngroup') {
     return null
   }
-  if (props.object.bundle_hosts?.length) {
-    return props.object.bundle_hosts
+  if (props.object.bundle_kind) {
+    return props.object.bundle_hosts?.length ? props.object.bundle_hosts : null
   }
   const hosts = [...new Set(groupMembers.value.map((member) => member.host).filter(Boolean))]
   return hosts.length ? hosts : null

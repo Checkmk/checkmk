@@ -185,6 +185,19 @@ def test_only_a_host_or_a_service_is_pinned_out_of_a_grid() -> None:
         MapElement.model_validate({"id": "t", "type": "textbox", "grid_id": "g"})
 
 
+def test_a_geo_bundle_takes_no_filter() -> None:
+    with pytest.raises(ValidationError, match="bound by its hosts"):
+        MapElement.model_validate(
+            {
+                "id": "b",
+                "type": "dyngroup",
+                "bundle_kind": "static",
+                "bundle_hosts": ["web01"],
+                "object_filter": "Filter: name = web01",
+            }
+        )
+
+
 def _hosts(count: int) -> dict[str, object]:
     return {"objects": [{"id": f"h{i}", "type": "host"} for i in range(count)]}
 

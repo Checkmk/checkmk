@@ -41,6 +41,7 @@ from cmk.maps.rest_api.internal.object_lookups import (
     ENDPOINT_LIST_GROUP_MEMBERS,
     ENDPOINT_LIST_SITES,
     ENDPOINT_SHOW_HOST_GEO,
+    ENDPOINT_SHOW_HOST_MEMBERS,
     ENDPOINT_SHOW_PERF_METRICS,
 )
 from cmk.maps.rest_api.internal.session import ENDPOINT_SHOW_SESSION
@@ -57,6 +58,7 @@ def register(
     versioned_endpoint_registry.register(ENDPOINT_SHOW_PERF_METRICS)
     versioned_endpoint_registry.register(ENDPOINT_LIST_GROUP_MEMBERS)
     versioned_endpoint_registry.register(ENDPOINT_LIST_DYNGROUP_MEMBERS)
+    versioned_endpoint_registry.register(ENDPOINT_SHOW_HOST_MEMBERS)
     versioned_endpoint_registry.register(ENDPOINT_LIST_FOLDERS)
     versioned_endpoint_registry.register(ENDPOINT_LIST_SITES)
     versioned_endpoint_registry.register(ENDPOINT_SHOW_METRIC_INFO)

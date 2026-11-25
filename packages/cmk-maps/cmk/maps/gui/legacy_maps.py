@@ -119,6 +119,52 @@ def _dict_objects(spec: Mapping[str, object]) -> Iterator[dict[str, object]]:
             yield obj
 
 
+def bind_bundles_by_hosts(board: dict[str, object]) -> int:
+    """Bind each geo bundle by its hosts alone, as Maps does, counting the hosts left out.
+
+    OrbVis stored a Livestatus filter next to a bundle's hosts; it goes. A bundle
+    whose hosts Maps cannot all take keeps its filter as a dynamic group instead,
+    so it shows the state it showed in OrbVis. A location bundle on a board that
+    places hosts automatically stays a bundle: the hosts at its coordinate join it.
+    Any other bundle left without hosts keeps a filter Maps cannot load, so
+    :func:`drop_unloadable_filters` leaves it out.
+    A host that is no host name is left out, and so are the hosts past what a
+    bundle and a map hold where no filter can stand in for them.
+    """
+    view = board.get("view")
+    places_hosts = isinstance(view, dict) and bool(view.get("auto_source"))
+    dropped = 0
+    left = MAP_BUNDLE_HOSTS_MAX
+    for obj in _dict_objects(board):
+        if not obj.get("bundle_kind"):
+            continue
+        stored = obj.get("bundle_hosts")
+        hosts = [host for host in stored if _is_host_name(host)] if isinstance(stored, list) else []
+        kept = hosts[: min(BUNDLE_HOSTS_MAX, left)]
+        joins_at_coordinate = (
+            places_hosts
+            and obj["bundle_kind"] == "location"
+            and obj.get("lat") is not None
+            and obj.get("lng") is not None
+        )
+        filter_loads = _loads(obj.get("object_filter"))
+        filter_stands_in = bool(obj.get("object_filter")) and filter_loads
+        if (not hosts or len(kept) < len(hosts)) and not joins_at_coordinate and filter_stands_in:
+            for key in ("bundle_kind", "bundle_hosts", "bundle_precision"):
+                obj.pop(key, None)
+            # OrbVis folded a host bundle's service counts into its state.
+            if obj.get("object_types", "host") == "host":
+                obj["recognize_services"] = True
+            continue
+        if not kept and not joins_at_coordinate and not filter_loads:
+            continue
+        obj.pop("object_filter", None)
+        obj["bundle_hosts"] = kept
+        left -= len(kept)
+        dropped += (len(stored) if isinstance(stored, list) else 0) - len(kept)
+    return dropped
+
+
 def drop_unloadable_filters(board: dict[str, object]) -> int:
     """Leave out the objects whose Livestatus filter Maps would not load, counting them.
 
@@ -143,21 +189,6 @@ def _loads(object_filter: object) -> bool:
     except ValueError:
         return False
     return True
-
-
-def drop_unusable_bundle_hosts(board: dict[str, object]) -> int:
-    """Leave out the bundle hosts Maps does not take, counting them: one that is no
-    host name, and those past what a bundle and a map hold."""
-    dropped = 0
-    left = MAP_BUNDLE_HOSTS_MAX
-    for obj in _dict_objects(board):
-        if not isinstance(hosts := obj.get("bundle_hosts"), list):
-            continue
-        kept = [host for host in hosts if _is_host_name(host)][: min(BUNDLE_HOSTS_MAX, left)]
-        left -= len(kept)
-        dropped += len(hosts) - len(kept)
-        obj["bundle_hosts"] = kept
-    return dropped
 
 
 def _is_host_name(value: object) -> bool:

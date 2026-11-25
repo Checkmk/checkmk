@@ -440,4 +440,5 @@ def _hostname_with_hashed_arn(
         case NonEC2PiggybackTemplate.LONG:
             return TargetHost(f"aws_{resource_type}_{name}_{arn_hash}")
         case NonEC2PiggybackTemplate.SHORT:
-            return TargetHost(f"{name}_{arn_hash}")
+            # Checkmk ignores piggyback hosts whose name starts with "-" or ".".
+            return TargetHost(f"{name.lstrip('-.')}_{arn_hash}")

@@ -406,6 +406,18 @@ def test_lambda_function_host_follows_the_short_template() -> None:
     assert target_host(function, naming) == "function_6086769b"
 
 
+@pytest.mark.parametrize("name", [".function", "-function", "-.function"])
+def test_short_template_drops_the_characters_a_host_name_cannot_start_with(name: str) -> None:
+    naming = HostNaming(
+        ec2=NamingConvention.ip_region_instance,
+        non_ec2=NonEC2PiggybackTemplate.SHORT,
+        cloudfront=CloudFrontHostAssignment.account,
+    )
+    function = LambdaFunction(name, "arn:aws:lambda:eu-central-1:123456789012:function:function")
+
+    assert target_host(function, naming) == "function_6086769b"
+
+
 def test_ebs_attachment_goes_to_the_host_of_its_monitored_instance() -> None:
     attachment = EBSAttachment(TargetHost("instance-host"))
 

@@ -5241,6 +5241,14 @@ class DataBackendClient(RestApiClient):
             expect_ok=expect_ok,
         )
 
+    def show_implied_changes(self, payload: Mapping[str, Any], expect_ok: bool = True) -> Response:
+        return self.request(
+            "post",
+            url=f"/domain-types/{self.domain}/actions/show_implied_changes/invoke",
+            body=dict(payload),
+            expect_ok=expect_ok,
+        )
+
 
 class TelemetryMetricsClient(RestApiClient):
     domain: DomainType = "telemetry_metrics"

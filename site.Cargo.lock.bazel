@@ -1,5 +1,5 @@
 {
-  "checksum": "ca62381a4efefd9dd77d75a22d99321b9c6d58dcf364e9aa4aa5550dbc970a7a",
+  "checksum": "c920b5267ed8c9833a502356e237280bc318b67ea5a427a306663a315668cff2",
   "conditions": {
     "aarch64-linux-android": [],
     "aarch64-pc-windows-gnullvm": [],
@@ -2607,10 +2607,6 @@
             {
               "id": "rustls 0.23.31",
               "target": "rustls"
-            },
-            {
-              "id": "rustls-pemfile 2.2.0",
-              "target": "rustls_pemfile"
             },
             {
               "id": "serde 1.0.228",
@@ -14714,47 +14710,6 @@
       ],
       "version": "0.8.3"
     },
-    "rustls-pemfile 2.2.0": {
-      "common_attrs": {
-        "crate_features": [
-          "default",
-          "std"
-        ],
-        "deps": [
-          {
-            "alias": "pki_types",
-            "id": "rustls-pki-types 1.12.0",
-            "target": "rustls_pki_types"
-          }
-        ],
-        "edition": "2018"
-      },
-      "library_target_name": "rustls_pemfile",
-      "license": "Apache-2.0 OR ISC OR MIT",
-      "license_file": "LICENSE",
-      "license_ids": [
-        "Apache-2.0",
-        "ISC",
-        "MIT"
-      ],
-      "name": "rustls-pemfile",
-      "package_url": "https://github.com/rustls/pemfile",
-      "repository": {
-        "Http": {
-          "sha256": "dce314e5fee3f39953d46bb63bb8a46d40c2f8fb7cc5a3b6cab2bde9721d6e50",
-          "url": "https://static.crates.io/crates/rustls-pemfile/2.2.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "rustls_pemfile",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "2.2.0"
-    },
     "rustls-pki-types 1.12.0": {
       "common_attrs": {
         "crate_features": [
@@ -22834,7 +22789,6 @@
     "rpassword 7.4.0",
     "rsa 0.9.10",
     "rustls 0.23.31",
-    "rustls-pemfile 2.2.0",
     "scrypt 0.11.0",
     "serde 1.0.228",
     "serde_json 1.0.143",

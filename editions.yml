@@ -63,6 +63,7 @@ editions:
             - "debian-13"
             - "ubuntu-24.04"
             - "ubuntu-26.04"
+            - "sles-16.1"
         weekly: [*common, *cma_distros]
         testbuild: ["ubuntu-24.04", "sles-16.1", "cma-4"]
     ultimate:
@@ -77,6 +78,7 @@ editions:
             - "debian-13"
             - "ubuntu-24.04"
             - "ubuntu-26.04"
+            - "sles-16.1"
         weekly: [*common, *cma_distros]
         testbuild: []
     ultimatemt:
@@ -95,6 +97,7 @@ editions:
             - "almalinux-9"
             - "almalinux-10"
             - "sles-15sp7"
+            - "sles-16.1"
         weekly: [*common, *cma_distros]
         testbuild: []
     community:
@@ -109,6 +112,7 @@ editions:
             - "debian-13"
             - "ubuntu-24.04"
             - "ubuntu-26.04"
+            - "sles-16.1"
         weekly: *common
         testbuild: []
     cloud:

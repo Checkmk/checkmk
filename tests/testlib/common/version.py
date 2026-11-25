@@ -435,8 +435,27 @@ def edition_from_env(fallback: TypeCMKEdition = CMKEdition(CMKEdition.PRO)) -> T
 # The minimal version supported for an update to the *next released* version of this branch
 # is fixed in packages/cmk-ccc/cmk/ccc/version.py.
 def get_min_version() -> CMKVersion:
-    """Minimal version supported for an update to the daily version of this branch."""
-    return CMKVersion(os.getenv("MIN_VERSION", "2.5.0p8"))
+    """Minimal version supported for an update to the daily version of this branch.
+
+    On a distro in DISTRO_FIRST_RELEASES, that distro's first release if it is later: no
+    earlier version has packages to update from there.
+    """
+    min_version = CMKVersion(os.getenv("MIN_VERSION", "2.5.0p8"))
+    first_release = first_release_with_distro()
+    return max(min_version, first_release) if first_release else min_version
+
+
+DISTRO_FIRST_RELEASES: Final = {
+    "sles-16.1": CMKVersion("2.5.0p22"),
+}
+"""Distros the previous branch added in a patch release, with that release.
+
+Drop an entry once MIN_VERSION reaches it."""
+
+
+def first_release_with_distro() -> CMKVersion | None:
+    """The first release with packages for the tested distro, if it is in DISTRO_FIRST_RELEASES."""
+    return DISTRO_FIRST_RELEASES.get(os.environ.get("DISTRO", ""))
 
 
 SUPPORTED_BASE_VERSIONS_FILE: Final = Path(__file__).parent / "supported_base_versions.json"

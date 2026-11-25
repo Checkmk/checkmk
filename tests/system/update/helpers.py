@@ -24,6 +24,7 @@ from tests.testlib.common.version import (
     CMKPackageInfo,
     CMKVersion,
     edition_from_env,
+    first_release_with_distro,
     get_min_version,
     supported_base_versions,
     TypeCMKEdition,
@@ -36,6 +37,12 @@ RULES_DIR = MODULE_PATH / "rules"
 DUMPS_DIR = MODULE_PATH / "dumps"
 
 logger = logging.getLogger(__name__)
+
+skip_if_no_backup_base = pytest.mark.skipif(
+    first_release_with_distro() is not None,
+    reason="The backups are of the update minimum, which has no packages for this distro",
+)
+"""Mark for the tests that restore a backup: there are backups of the update minimum only."""
 
 
 def _get_omd_status(site: Site) -> dict[str, str]:

@@ -1,0 +1,161 @@
+/**
+ * Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+ * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+ * conditions defined in the file COPYING, which is part of this source code package.
+ */
+
+/*
+ * The components of cmk-ui-library still rely on some global rules of the
+ * legacy theme of cmk-frontend for bare elements (`button`, `input`, `*`,
+ * `body`) and look wrong without them. The GUI loads the legacy theme; an app
+ * outside the GUI imports this file instead.
+ *
+ * This file holds copies of exactly those rules and nothing else. Do not add
+ * new styling or fixes for an app's layout here. Each rule names its source
+ * in packages/cmk-frontend/src/themes/facelift/scss/ and keeps only the
+ * properties that change a cmk-ui-library component. A value that differs
+ * between the themes is the token of variables.css that has the legacy value
+ * in each theme. The rules keep the selectors and the order of the legacy
+ * theme, so they compete with the component styles as they do there. That is
+ * why an app gives `body` the class `main`, like the legacy pages have.
+ *
+ * Once a component sets a property itself, remove the property here.
+ */
+
+/* _main.scss */
+td,
+th {
+  padding: 0;
+}
+
+/* _main.scss */
+button,
+input,
+select,
+textarea {
+  margin-top: 0;
+  font-family: Inter, Verdana, Arial, Helvetica, sans-serif;
+  font-feature-settings: 'cv05' 1;
+  vertical-align: middle;
+  border: none;
+}
+
+/* _main.scss */
+input[type='checkbox'] {
+  display: none;
+}
+
+/* _main.scss */
+button,
+input.button {
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+/* _main.scss */
+button:not(.cmk-button):disabled {
+  color: var(--font-color-dimmed);
+  cursor: initial;
+  filter: grayscale(80%);
+}
+
+/* _main.scss */
+h1 {
+  margin-top: 0;
+  margin-bottom: 5px;
+  margin-left: 5px;
+  font-size: 18px;
+}
+
+/* _main.scss */
+* {
+  font-size: inherit;
+  letter-spacing: 0.5px;
+}
+
+/* _main.scss */
+html {
+  font-size: 12px;
+}
+
+/* _main.scss */
+body.main a,
+body.main a:link,
+body.main a:visited {
+  color: var(--font-color);
+}
+
+/* _pages.scss */
+h1,
+h2,
+h3,
+h4 {
+  color: var(--font-color);
+}
+
+/* _pages.scss */
+h3:not(.table) {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* _pages.scss */
+body.main {
+  font-family: Inter, Verdana, Arial, Helvetica, sans-serif;
+  font-feature-settings: 'cv05' 1;
+  font-weight: 400;
+  color: var(--font-color);
+}
+
+/* _pages.scss */
+input:not(.button),
+input[type='text'],
+input[type='password'],
+select,
+textarea {
+  height: 15px;
+  padding: 3px 6px;
+  color: var(--font-color);
+  background-color: var(--default-form-element-bg-color);
+  border-radius: 2px;
+}
+
+/* _pages.scss */
+input[type='text'],
+textarea {
+  position: relative;
+}
+
+/* _pages.scss */
+select,
+textarea,
+input[type='file'] {
+  height: auto;
+}
+
+/* _pages.scss */
+input[type='text'],
+input[type='password'],
+select {
+  vertical-align: middle;
+}
+
+/* _pages.scss */
+input[type='radio'],
+input[type='checkbox'] {
+  margin-left: 0;
+}
+
+/* _pages.scss */
+button {
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--font-color);
+}
+
+/* _page_menu.scss */
+button,
+input.button {
+  padding: 8px 16px;
+  margin: 0 10px;
+}

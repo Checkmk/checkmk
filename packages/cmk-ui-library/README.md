@@ -1,6 +1,6 @@
 # cmk-ui-library
 
-Shared Vue UI library for base components (`components/`), framework utilities (`lib/`) and the design tokens as CSS custom properties, plus the SCSS breakpoint mixins (`styles/`).
+Shared Vue UI library for base components (`components/`), framework utilities (`lib/`) and the design tokens as CSS custom properties, plus the SCSS breakpoint mixins and the legacy rules for apps outside the GUI (`styles/`).
 The theme images (`themes/<theme>/images/`) are imported by the icon components and also shipped by the legacy cmk-frontend.
 
 Consumers import via the package name:
@@ -11,9 +11,18 @@ import usei18n from 'cmk-ui-library/lib/i18n'
 import 'cmk-ui-library/styles/variables.css'
 ```
 
-A standalone app imports `styles/variables.css` once in its entry point and
-sets `data-theme` (`facelift` or `modern-dark`) on `<body>`, because the
-theme-dependent tokens are scoped to that attribute.
+An app outside the GUI imports two style sheets once in its entry point:
+
+```ts
+import 'cmk-ui-library/styles/legacy/global-rules.css'
+import 'cmk-ui-library/styles/variables.css'
+```
+
+It also gives `<body>` two attributes: `data-theme` (`facelift` or `modern-dark`) selects the theme-dependent tokens, and `class="main"` matches the selectors of the legacy rules.
+
+The components still depend on some global rules of the legacy theme in cmk-frontend.
+The GUI loads that theme; `styles/legacy/global-rules.css` copies those rules for every other app.
+The file's header comment says how to maintain it.
 
 ## Development
 

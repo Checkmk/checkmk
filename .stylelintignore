@@ -15,3 +15,4 @@ packages/cmk-frontend/src/themes/facelift/scss/_wato.scss
 packages/cmk-frontend/src/themes/modern-dark/scss/_variables.scss
 packages/cmk-frontend/src/themes/modern-dark/theme.scss
 packages/cmk-ui-library/styles/breakpoints.scss
+packages/cmk-ui-library/styles/legacy/global-rules.css

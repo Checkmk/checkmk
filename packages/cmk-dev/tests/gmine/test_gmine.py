@@ -53,10 +53,16 @@ class _Gmine:
     every gmine module that binds it — each one imported its own reference, and the
     code reads its module's."""
 
+    # no __dict__: pytest's monkeypatch (since 9.2) would take the old value from it, find
+    # nothing and undo with a delattr
+    __slots__ = ()
+
     MODULES = (config, netlog, sample, absences, net, changes, state, desktop, jira, diff,
                render, widgets, screens, app, configure_module, cli)  # fmt: skip
 
     def __getattr__(self, name):
+        if name.startswith("__"):  # __dict__ would be the package's
+            raise AttributeError(name)
         for module in self.MODULES:
             if name in vars(module):
                 return vars(module)[name]

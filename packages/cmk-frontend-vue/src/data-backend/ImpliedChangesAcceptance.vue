@@ -19,7 +19,14 @@ defineProps<{ validation: string[] }>()
 const { _t } = usei18n()
 
 function setAccepted(accepted: boolean): void {
-  acceptance.value = { ...acceptance.value, accepted }
+  const impliedChanges = acceptance.value.implied_changes
+  acceptance.value = {
+    // A check accepts every line shown, so none is new anymore
+    implied_changes: accepted
+      ? impliedChanges.map((change) => ({ ...change, new: false }))
+      : impliedChanges,
+    accepted
+  }
 }
 </script>
 

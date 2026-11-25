@@ -19,8 +19,8 @@ export function editedValue(data: Record<string, unknown>): Record<string, unkno
   return value
 }
 
-// The box after an answer: unchecked once its implied changes differ, gone without any
-// TODO(CMK-42624): keep the check when lines only disappear, mark lines after a check "New"
+// The box after an answer, gone without implied changes. If the box was checked, a line not
+// shown before is marked "New" and clears the check; the lines shown before keep their marks.
 export function acceptanceAfterAnswer(
   acceptance: DataBackendImpliedChangesAcceptance | undefined,
   { implied_changes: impliedChanges }: components['schemas']['_ImpliedChangesOfEdit']
@@ -28,13 +28,17 @@ export function acceptanceAfterAnswer(
   if (impliedChanges.length === 0) {
     return undefined
   }
-  const shown = new Set(acceptance?.implied_changes.map((change) => change.identity))
-  const sameChanges =
-    impliedChanges.length === shown.size &&
-    impliedChanges.every((change) => shown.has(change.identity))
+  const accepted = acceptance?.accepted ?? false
+  const shownMarks = new Map(
+    acceptance?.implied_changes.map((change) => [change.identity, change.new])
+  )
   return {
-    implied_changes: impliedChanges.map(({ identity, text }) => ({ identity, text, new: false })),
-    accepted: sameChanges && (acceptance?.accepted ?? false)
+    implied_changes: impliedChanges.map(({ identity, text }) => ({
+      identity,
+      text,
+      new: shownMarks.get(identity) ?? accepted
+    })),
+    accepted: accepted && impliedChanges.every(({ identity }) => shownMarks.has(identity))
   }
 }
 

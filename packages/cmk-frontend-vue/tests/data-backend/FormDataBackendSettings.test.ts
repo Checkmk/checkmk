@@ -318,6 +318,10 @@ function shownLines(): Array<string | undefined> {
   return screen.getAllByRole('listitem').map((line) => line.textContent?.trim())
 }
 
+function markedNew(): boolean[] {
+  return screen.getAllByRole('listitem').map((line) => within(line).queryByText('New') !== null)
+}
+
 describe('while the admin edits', () => {
   beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }))
   afterEach(() => void vi.useRealTimers())
@@ -374,7 +378,22 @@ describe('while the admin edits', () => {
     await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull())
   })
 
-  test('an edit with other implied changes unchecks "Make these changes"', async () => {
+  test('a box that comes back after a check appears unchecked and without marks', async () => {
+    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await userEvent.click(makeTheseChanges())
+    answering([])
+    await locateTelemetry('Central data backend')
+    await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull())
+    answering([DISABLED_TELEMETRY_OF_REMOTE2])
+
+    await locateTelemetry('Disabled')
+
+    await screen.findByText(DISABLED_TELEMETRY_OF_REMOTE2.text)
+    expect(makeTheseChanges()).not.toBeChecked()
+    expect(markedNew()).toEqual([false])
+  })
+
+  test('a line that appears after a check unchecks "Make these changes"', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
     await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
     await userEvent.click(makeTheseChanges())
@@ -383,6 +402,84 @@ describe('while the admin edits', () => {
 
     await screen.findByText(DISABLED_TELEMETRY_OF_REMOTE2.text)
     expect(makeTheseChanges()).not.toBeChecked()
+  })
+
+  test('only a line that appears after a check is marked "New"', async () => {
+    answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
+    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await userEvent.click(makeTheseChanges())
+
+    await locateTelemetry('Central data backend')
+
+    await screen.findByText(DISABLED_TELEMETRY_OF_REMOTE2.text)
+    expect(markedNew()).toEqual([false, true])
+  })
+
+  test('a line that no longer applies keeps "Make these changes" checked', async () => {
+    answering([DISABLED_TELEMETRY_OF_REMOTE1])
+    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])])
+    await userEvent.click(makeTheseChanges())
+
+    await locateTelemetry('Central data backend')
+
+    await waitFor(() => expect(shownLines()).toEqual([DISABLED_TELEMETRY_OF_REMOTE1.text]))
+    expect(makeTheseChanges()).toBeChecked()
+  })
+
+  test('a line that comes back after a check is marked "New"', async () => {
+    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])])
+    await userEvent.click(makeTheseChanges())
+    answering([DISABLED_TELEMETRY_OF_REMOTE1])
+    await locateTelemetry('Central data backend')
+    await waitFor(() => expect(shownLines()).toEqual([DISABLED_TELEMETRY_OF_REMOTE1.text]))
+    answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
+
+    await locateTelemetry('Disabled')
+
+    await screen.findByText(DISABLED_TELEMETRY_OF_REMOTE2.text)
+    expect(markedNew()).toEqual([false, true])
+  })
+
+  test('a line that appears while unchecked is not marked "New"', async () => {
+    answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
+    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+
+    await locateTelemetry('Central data backend')
+
+    await screen.findByText(DISABLED_TELEMETRY_OF_REMOTE2.text)
+    expect(markedNew()).toEqual([false, false])
+  })
+
+  test('the "New" marks of a refused save stay when a line goes', async () => {
+    answering([DISABLED_TELEMETRY_OF_REMOTE2])
+    await renderEdited([
+      refusal([DISABLED_TELEMETRY_OF_REMOTE1, { ...DISABLED_TELEMETRY_OF_REMOTE2, new: true }])
+    ])
+
+    await locateTelemetry('Central data backend')
+
+    await waitFor(() => expect(screen.queryByText(DISABLED_TELEMETRY_OF_REMOTE1.text)).toBeNull())
+    expect(markedNew()).toEqual([true])
+  })
+
+  test('the "New" marks of a refused save stay when a line appears', async () => {
+    answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
+    await renderEdited([refusal([{ ...DISABLED_TELEMETRY_OF_REMOTE1, new: true }])])
+
+    await locateTelemetry('Central data backend')
+
+    await screen.findByText(DISABLED_TELEMETRY_OF_REMOTE2.text)
+    expect(markedNew()).toEqual([true, false])
+  })
+
+  test('checking "Make these changes" clears the "New" marks', async () => {
+    await renderEdited([
+      refusal([DISABLED_TELEMETRY_OF_REMOTE1, { ...DISABLED_TELEMETRY_OF_REMOTE2, new: true }])
+    ])
+
+    await userEvent.click(makeTheseChanges())
+
+    expect(markedNew()).toEqual([false, false])
   })
 
   test('an edit with the same implied changes keeps "Make these changes" checked', async () => {
@@ -417,6 +514,14 @@ describe('while the admin edits', () => {
     await locateTelemetry('Disabled')
 
     await screen.findByText(DISABLED_TELEMETRY_OF_REMOTE2.text)
+    expect(screen.queryByText(REFUSAL_MESSAGE)).toBeNull()
+  })
+
+  test('checking "Make these changes" clears the refusal', async () => {
+    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+
+    await userEvent.click(makeTheseChanges())
+
     expect(screen.queryByText(REFUSAL_MESSAGE)).toBeNull()
   })
 

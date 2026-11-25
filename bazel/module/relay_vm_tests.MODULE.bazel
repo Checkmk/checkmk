@@ -49,11 +49,11 @@ http_file(
 )
 
 # ---- Windows scenarios -------------------------------------------------------
-# The Windows guest: the public base box of the Molecule suite's WSL2 box
+# The Windows guest: a public Vagrant box
 # (gusztavvargadr/windows-server-2022-standard, Desktop Experience, Eval
 # licence, libvirt provider). Its box_0.img is a qcow2 that boots with EFI.
-# The runner adds what scripts/build_windows_wsl2_box.sh baked in (WSL2,
-# Pester 5) at test time. TODO: mirror on Nexus; a prepared, cached image.
+# The runner sets up WSL2 and Pester 5 at test time (runner/windows_guest.py,
+# setup_wsl). TODO: mirror on Nexus; a prepared, cached image.
 #
 # Licensing (both boxes): they are Windows Server *evaluation* editions,
 # installed by the box author (github.com/gusztavvargadr/packer, Unlicense
@@ -78,8 +78,7 @@ http_archive(
     urls = ["https://vagrantcloud.com/gusztavvargadr/boxes/windows-server-2022-standard/versions/2607.0.0/providers/libvirt/amd64/vagrant.box"],
 )
 
-# Windows Server 2025: Server Core, as the Molecule suite's 2025 WSL2 box
-# (Vagrantfile, windows_server_2025_wsl2_builder).
+# Windows Server 2025: Server Core, the same kind of box.
 http_archive(
     name = "relay_vm_windows_2025_box",
     build_file_content = 'exports_files(["box_0.img"])\n',
@@ -101,8 +100,8 @@ http_file(
     ],
 )
 
-# What the Molecule suite's WSL2 box had baked in, installed by the runner:
-# WSL 2.1.0 (the relay box's version) and Pester 5.6.1 (the MSI unit tests).
+# Installed into the Windows guest by the runner (runner/windows_guest.py):
+# WSL 2.1.0 and Pester 5.6.1 (the MSI unit tests).
 http_file(
     name = "relay_vm_wsl_msi",
     downloaded_file_path = "wsl.2.1.0.0.x64.msi",
@@ -118,7 +117,7 @@ http_file(
 )
 
 # The ansible.windows collection for Ansible's Windows modules, laid out as
-# ANSIBLE_COLLECTIONS_PATH expects (version of the Molecule suite's bundle).
+# ANSIBLE_COLLECTIONS_PATH expects.
 http_archive(
     name = "relay_vm_ansible_windows",
     add_prefix = "ansible_collections/ansible/windows",

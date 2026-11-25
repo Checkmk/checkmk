@@ -4,12 +4,10 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 
-@import url('~cmk-frontend/themes/facelift/fonts_inter.css');
-
 body {
   margin: 0;
   padding: 0 0 0 10px;
-  font-family: Inter, sans-serif;
+  font-family: var(--font-family-default);
   font-feature-settings: 'cv05' 1;
   font-weight: 400;
   font-size: var(--ucl-font-size-body);

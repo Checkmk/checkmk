@@ -179,7 +179,8 @@ export default defineConfig(({ command }) => {
             '../cmk-profiling/',
             '../cmk-ui-library/',
             // Under bazel, the packages in node_modules are symlinks out of the sandbox.
-            fs.realpathSync('node_modules/leaflet')
+            fs.realpathSync('node_modules/leaflet'),
+            fs.realpathSync('../cmk-ui-library/node_modules/inter-ui')
           ]
         },
         proxy: {

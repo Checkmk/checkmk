@@ -2255,6 +2255,7 @@
   "pkg:npm/htmlparser2@8.0.2": "MIT",
   "pkg:npm/https-proxy-agent@5.0.1": "MIT",
   "pkg:npm/iconv-lite@0.6.3": "MIT",
+  "pkg:npm/inter-ui@4.1.1": "OFL-1.1",
   "pkg:npm/interactjs@1.10.27": "MIT",
   "pkg:npm/internmap@1.0.1": "ISC",
   "pkg:npm/internmap@2.0.3": "ISC",

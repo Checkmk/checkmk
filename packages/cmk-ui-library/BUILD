@@ -33,6 +33,7 @@ vue_library(
         ":node_modules/@vitejs",
         ":node_modules/class-variance-authority",
         ":node_modules/cmk-shared-typing-bzl",
+        ":node_modules/inter-ui",
         ":node_modules/openapi-fetch",
         ":node_modules/reka-ui",
         ":node_modules/sanitize-html",

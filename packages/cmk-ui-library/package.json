@@ -10,6 +10,7 @@
   "dependencies": {
     "@internationalized/date": "^3.12.0",
     "class-variance-authority": "^0.7.1",
+    "inter-ui": "4.1.1",
     "openapi-fetch": "^0.17.0",
     "reka-ui": "^2.9.6",
     "sanitize-html": "^2.17.7",

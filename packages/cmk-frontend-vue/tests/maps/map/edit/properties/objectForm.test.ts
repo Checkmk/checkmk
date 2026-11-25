@@ -71,6 +71,17 @@ describe('updatesFromForm', () => {
     })
   })
 
+  it('leaves the filter of a geo map bundle to its members', () => {
+    const bundle = obj({
+      type: 'dyngroup',
+      bundle_kind: 'static',
+      bundle_hosts: ['web01', 'web02'],
+      object_filter: 'Filter: name = web01\n'
+    })
+
+    expect(updatesFromForm(formOf(bundle), bundle, 'geo')).not.toHaveProperty('object_filter')
+  })
+
   it('sends only the fields the object type carries', () => {
     const object = obj({ type: 'host', host_name: 'web01' })
     const updates = updatesFromForm(formOf(object), object, 'static')

@@ -158,6 +158,20 @@ describe('ObjectPropertiesModal – conditional fields by object type', () => {
     expect(screen.getByText('Consider services')).toBeInTheDocument()
   })
 
+  it('offers a geo map bundle no Livestatus filter, as its members bind it', () => {
+    renderModal(
+      obj({
+        type: 'dyngroup',
+        bundle_kind: 'static',
+        bundle_hosts: ['web01', 'web02'],
+        object_filter: 'Filter: name = web01\n'
+      })
+    )
+
+    expect(screen.queryByText('Filter on')).not.toBeInTheDocument()
+    expect(screen.queryByText('Livestatus filter')).not.toBeInTheDocument()
+  })
+
   it('offers the services toggle only to a dynamic group of hosts', () => {
     renderModal(obj({ type: 'dyngroup', object_types: 'service' }))
 

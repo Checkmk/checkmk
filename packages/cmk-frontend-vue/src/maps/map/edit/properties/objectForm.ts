@@ -134,6 +134,11 @@ export function hasStateOptions(bound: ObjectType): boolean {
   return STATEFUL_TYPES.has(bound)
 }
 
+/** Whether the object is bound by a Livestatus filter; a geo map bundle is bound by its members. */
+export function takesFilter(bound: ObjectType, object: MapElement): boolean {
+  return bound === 'grid' || (bound === 'dyngroup' && !object.bundle_kind)
+}
+
 /** What the object stands for: a line, the object type it shows the state of. */
 export function boundTypeOf(form: ObjectForm, object: MapElement): ObjectType {
   return object.type === 'line' ? form.line_object_type : object.type
@@ -377,7 +382,7 @@ export function updatesFromForm(
   if (type === 'aggregation') {
     updates.expand_depth = numberOr(form.expand_depth, object.expand_depth ?? 0)
   }
-  if (bound === 'dyngroup' || bound === 'grid') {
+  if (takesFilter(bound, object)) {
     updates.object_types = form.object_types
     updates.object_filter = form.object_filter || null
   }

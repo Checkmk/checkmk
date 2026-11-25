@@ -30,7 +30,8 @@ import PropertySection from '@/maps/map/edit/properties/PropertySection.vue'
 import {
   type ObjectForm,
   boundTypeOf,
-  hasStateOptions
+  hasStateOptions,
+  takesFilter
 } from '@/maps/map/edit/properties/objectForm'
 import MapsColorInput from '@/maps/shared/components/MapsColorInput.vue'
 import MapsObjectField from '@/maps/shared/components/MapsObjectField.vue'
@@ -154,7 +155,7 @@ const showsRecognizeServices = computed(() =>
       </PropertyRow>
     </template>
 
-    <template v-if="type === 'dyngroup' || type === 'grid'">
+    <template v-if="takesFilter(type, object)">
       <PropertyRow :label="_t('Filter on')">
         <CmkDropdown
           floating

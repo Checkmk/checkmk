@@ -41,6 +41,7 @@ import {
   optionalNumber,
   sameGridSpacing,
   takeBackGridLabelRoom,
+  takesFilter,
   updatesFromForm,
   weatherColorNeedsMetric
 } from '@/maps/map/edit/properties/objectForm'
@@ -338,9 +339,8 @@ useEscapeClose(() => {
 
 function save(): void {
   formError.value = ''
-  // Said at the filter already, which only these types show.
-  const filtered = boundType.value === 'dyngroup' || boundType.value === 'grid'
-  if (filtered && !isFilterWellFormed(form.value.object_filter)) {
+  // The filter field says what is wrong itself.
+  if (takesFilter(boundType.value, props.object) && !isFilterWellFormed(form.value.object_filter)) {
     return
   }
   if (weatherColorNeedsMetric(form.value, props.object)) {

@@ -141,12 +141,11 @@ class GlacierSummary(AWSSection):
             try:
                 response = self._client.list_tags_for_vault(vaultName=vault_name)  # type: ignore[attr-defined]
             except botocore.exceptions.ClientError as e:
-                # If there are no tags attached to a bucket we receive a 'ClientError'
                 LOGGER.warning(
                     "%(name)s/%(vault_name)s: Exception, %(error)s",
                     {"name": self.name, "vault_name": vault_name, "error": e},
                 )
-                response = {}
+                response = {"Tags": {}}
 
             tags = self._get_response_content(response, "Tags")
             tag_list: Tags = [{"Key": key, "Value": value} for key, value in tags.items()]

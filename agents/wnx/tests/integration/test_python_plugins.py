@@ -4,6 +4,8 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """The agent's Python plugins, run by the interpreter that python-3.cab ships."""
 
+import base64
+import hashlib
 import json
 import re
 import socket
@@ -162,6 +164,89 @@ def test_requests_supports_socks_proxies(cab_python: Path, tmp_path: Path) -> No
     assert result.stdout == "refused\n"
 
 
+def test_jolokia_authenticates_with_basic_auth(
+    cab_python: Path, repo_root: Path, tmp_path: Path
+) -> None:
+    with http_server(
+        lambda request: (
+            {
+                "status": 200,
+                "value": {"agent": "1.7.2", "info": {"product": "tomcat", "version": "9.0.98"}},
+            }
+            if json.loads(request)["type"] == "version"
+            else {"status": 404, "error": "not found"}
+        ),
+        authorize=lambda header: (
+            None
+            if header == "Basic " + base64.b64encode(b"monitoring:secret").decode()
+            else 'Basic realm="jolokia"'
+        ),
+    ) as port:
+        (tmp_path / "jolokia.cfg").write_text(
+            'server = "127.0.0.1"\n'
+            f"port = {port}\n"
+            'protocol = "http"\n'
+            'instance = "test"\n'
+            'mode = "basic"\n'
+            'user = "monitoring"\n'
+            'password = "secret"\n'
+            "timeout = 5.0\n"
+        )
+
+        result = run_python(
+            cab_python, [repo_root / "agents/plugins/mk_jolokia.py"], conf_dir=tmp_path
+        )
+
+    assert result.returncode == 0, result.stderr
+    assert "test\x00tomcat\x009.0.98\x001.7.2" in result.stdout.splitlines(), result.stderr
+
+
+def test_jolokia_authenticates_with_digest_auth(
+    cab_python: Path, repo_root: Path, tmp_path: Path
+) -> None:
+    def authorize(header: str | None) -> str | None:
+        challenge = 'Digest realm="jolokia", nonce="0123456789abcdef", qop="auth"'
+        if header is None or not header.startswith("Digest "):
+            return challenge
+        fields = {key: value for key, _, value in re.findall(r'(\w+)=("?)([^",]*)\2', header)}
+        ha1 = hashlib.md5(b"monitoring:jolokia:secret", usedforsecurity=False).hexdigest()
+        ha2 = hashlib.md5(f"POST:{fields['uri']}".encode(), usedforsecurity=False).hexdigest()
+        response = hashlib.md5(
+            f"{ha1}:0123456789abcdef:{fields['nc']}:{fields['cnonce']}:auth:{ha2}".encode(),
+            usedforsecurity=False,
+        ).hexdigest()
+        return None if fields["response"] == response else challenge
+
+    with http_server(
+        lambda request: (
+            {
+                "status": 200,
+                "value": {"agent": "1.7.2", "info": {"product": "tomcat", "version": "9.0.98"}},
+            }
+            if json.loads(request)["type"] == "version"
+            else {"status": 404, "error": "not found"}
+        ),
+        authorize=authorize,
+    ) as port:
+        (tmp_path / "jolokia.cfg").write_text(
+            'server = "127.0.0.1"\n'
+            f"port = {port}\n"
+            'protocol = "http"\n'
+            'instance = "test"\n'
+            'mode = "digest"\n'
+            'user = "monitoring"\n'
+            'password = "secret"\n'
+            "timeout = 5.0\n"
+        )
+
+        result = run_python(
+            cab_python, [repo_root / "agents/plugins/mk_jolokia.py"], conf_dir=tmp_path
+        )
+
+    assert result.returncode == 0, result.stderr
+    assert "test\x00tomcat\x009.0.98\x001.7.2" in result.stdout.splitlines(), result.stderr
+
+
 def test_postgres_prints_its_usage(cab_python: Path, repo_root: Path, tmp_path: Path) -> None:
     result = run_python(
         cab_python, [repo_root / "agents/plugins/mk_postgres.py", "--help"], conf_dir=tmp_path
@@ -185,3 +270,11 @@ def test_requests_loads_its_ca_bundle(cab_python: Path, tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     assert int(result.stdout) > 0
+
+
+def test_venv_pip_is_at_least_26_3(cab_python: Path, tmp_path: Path) -> None:
+    # Older pips vendor vulnerable urllib3 and msgpack versions.
+    result = run_python(cab_python, ["-m", "pip", "--version"], conf_dir=tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert [int(part) for part in result.stdout.split()[1].split(".")[:2]] >= [26, 3]

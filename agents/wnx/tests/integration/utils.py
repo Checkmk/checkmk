@@ -288,13 +288,23 @@ def run_python(
 
 @contextmanager
 def http_server(
-    respond: Callable[[bytes], Mapping[str, object]], *, certfile: Path | None = None
+    respond: Callable[[bytes], Mapping[str, object]],
+    *,
+    certfile: Path | None = None,
+    authorize: Callable[[str | None], str | None] = lambda _header: None,
 ) -> Iterator[int]:
+    """authorize gets the Authorization header and returns the challenge for a 401, or None"""
+
     class _Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
-            payload = json.dumps(
-                respond(self.rfile.read(int(self.headers["Content-Length"])))
-            ).encode()
+            request = self.rfile.read(int(self.headers["Content-Length"]))
+            if (challenge := authorize(self.headers["Authorization"])) is not None:
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", challenge)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            payload = json.dumps(respond(request)).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))

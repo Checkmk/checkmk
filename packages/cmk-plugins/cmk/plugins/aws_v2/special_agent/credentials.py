@@ -9,8 +9,11 @@ The agent logs in once per run as the "hub": with an access key, with the boto3
 default credential chain or with a named profile. Without spokes, it monitors the account of the login.
 
 To monitor other accounts, the hub assumes a "spoke" role of the same name in each of
-them. Every spoke is exactly one AssumeRole away from the login identity, so roles are
-never chained.
+them. Every spoke is exactly one AssumeRole away from the login identity: the agent never
+assumes a role from a spoke. If the login itself is an assumed role, for example from a
+profile with role_arn or an instance profile, AWS counts the spoke as a chained role and
+limits its session to one hour. The agent does not request a longer session (it passes no
+DurationSeconds), so the limit never makes AssumeRole fail.
 
 The spoke accounts are either listed in the rule or, for an organization, found by
 ListAccounts on every run. The hub calls ListAccounts itself, or it assumes an account list

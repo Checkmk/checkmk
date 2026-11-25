@@ -130,8 +130,9 @@ Interfaces
     point (``MonitoringResultUrl`` with the targets of
     ``cmk.gui.search.livestatus_links``) and keeps the link to the classic view
     for a result no monitoring page can show yet, such as host and service
-    groups. The sidebar snapin "Quick search" keeps linking to the classic
-    views.
+    groups, and for every result with the classic views as default
+    monitoring views. The sidebar snapin "Quick search" keeps linking to the
+    classic views.
 
 * Internal REST endpoints below ``/monitor/`` (see the *Checkmk Internal*
   documentation of the REST API).
@@ -196,7 +197,15 @@ query, and the router picks the page. A query no monitoring page can filter
 on yet goes on to the legacy search of the classic views (``search_open.py``),
 which the sidebar snapin "Quick search" still opens directly. Clicking a
 host or service in the result list of the global search opens the monitoring
-pages as well. There is no setting to switch back yet.
+pages as well.
+
+The global setting ``default_monitoring_views`` switches these entry points
+back to the classic views: the "All hosts" entry of the Monitor menu and of
+the sidebar snapin "Views", the unfiltered totals of the sidebar snapin
+"Overview", the "All hosts" level of the host breadcrumb, pressing Enter in
+the global search and the host and service results in its list. Links inside
+views and dashboards and the buttons between a new page and its classic view
+do not depend on it.
 
 Risks and technical debts
 =========================

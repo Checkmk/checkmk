@@ -99,8 +99,11 @@ class PageUnifiedSearch(AjaxPage):
 
     def _result_urls(self, ctx: PageContext) -> ResultUrlBuilder:
         """Links a result to its monitoring page, or to its classic view when no monitoring page
-        can show it."""
+        can show it or the classic views are the default monitoring views."""
         classic_url = legacy_result_urls(ctx.request)
+
+        if ctx.config.default_monitoring_views == "classic":
+            return classic_url
 
         def build(result: LivestatusMatch) -> str:
             url = self._monitoring_url(ctx.request, result.target)

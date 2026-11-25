@@ -255,6 +255,20 @@ class TestPage:
 
         assert self._monitored_links(result) == {"myhost": "monitor.py", "CPU load": "view.py"}
 
+    def test_with_classic_views_a_result_links_to_its_classic_view(
+        self,
+        load_config: Config,
+        monitoring_sites: MockLiveStatusConnection,
+    ) -> None:
+        load_config.default_monitoring_views = "classic"
+        _expect_monitoring_queries(monitoring_sites, "myhost")
+        ctx = self._context(load_config, "q=myhost&provider=monitoring")
+
+        with monitoring_sites(expect_status_query=True):
+            result = PageUnifiedSearch(_monitoring_page).page(ctx)
+
+        assert self._monitored_links(result) == {"myhost": "view.py"}
+
     def test_the_host_alias_match_is_reported_under_its_own_topic(
         self,
         page: PageUnifiedSearch,

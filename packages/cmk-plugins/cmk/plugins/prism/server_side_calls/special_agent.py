@@ -5,6 +5,7 @@
 
 from collections.abc import Iterator, Mapping
 
+from cmk.plugins.prism.v4_sections import V4_SECTIONS
 from cmk.server_side_calls.v1 import (
     HostConfig,
     noop_parser,
@@ -14,10 +15,10 @@ from cmk.server_side_calls.v1 import (
 )
 
 
-def generate_prism_command(
+def _prism_arguments(
     params: Mapping[str, object],
     host_config: HostConfig,
-) -> Iterator[SpecialAgentCommand]:
+) -> list[str | Secret]:
     assert isinstance(secret := params["password"], Secret)
 
     args: list[str | Secret] = [
@@ -42,7 +43,27 @@ def generate_prism_command(
     if "timeout" in params:
         args.extend(["--timeout", f"{params['timeout']:.0f}"])
 
-    yield SpecialAgentCommand(command_arguments=args)
+    return args
+
+
+def generate_prism_command(
+    params: Mapping[str, object],
+    host_config: HostConfig,
+) -> Iterator[SpecialAgentCommand]:
+    yield SpecialAgentCommand(command_arguments=_prism_arguments(params, host_config))
+
+
+def generate_prism_v4_command(
+    params: Mapping[str, object],
+    host_config: HostConfig,
+) -> Iterator[SpecialAgentCommand]:
+    yield SpecialAgentCommand(
+        command_arguments=[
+            *_prism_arguments(params, host_config),
+            "--sections",
+            ",".join(V4_SECTIONS),
+        ]
+    )
 
 
 special_agent_prism = SpecialAgentConfig(
@@ -54,5 +75,5 @@ special_agent_prism = SpecialAgentConfig(
 special_agent_prism_v4 = SpecialAgentConfig(
     name="prism_v4",
     parameter_parser=noop_parser,
-    commands_function=generate_prism_command,
+    commands_function=generate_prism_v4_command,
 )

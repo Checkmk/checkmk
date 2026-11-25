@@ -7,7 +7,10 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from cmk.plugins.prism.server_side_calls.special_agent import generate_prism_command
+from cmk.plugins.prism.server_side_calls.special_agent import (
+    generate_prism_command,
+    generate_prism_v4_command,
+)
 from cmk.server_side_calls.v1 import HostConfig, IPv4Config, Secret
 
 HOST_CONFIG = HostConfig(
@@ -113,3 +116,19 @@ def test_prism_argument_parsing(params: Mapping[str, object], expected_args: Seq
     """Tests if all required arguments are present."""
     command = list(generate_prism_command(params, HOST_CONFIG))[0]
     assert command.command_arguments == expected_args
+
+
+def test_prism_v4_passes_all_sections() -> None:
+    command = list(
+        generate_prism_v4_command(
+            {"username": "userid", "password": Secret(42), "no_cert_check": True},
+            HOST_CONFIG,
+        )
+    )[0]
+    assert command.command_arguments[-2:] == [
+        "--sections",
+        (
+            "hosts,alerts,containers,vms,remote_support,nodes,host_nics,storage_pools,ha,"
+            "clusters,protection_policies"
+        ),
+    ]

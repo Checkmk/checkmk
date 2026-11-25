@@ -7,19 +7,29 @@
 # mypy: disable-error-code="no-untyped-def"
 
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 
 import pytest
 from pytest import MonkeyPatch
 from pytest_mock import MockerFixture
 
+from cmk.ccc.version import Edition
 from cmk.gui.config import active_config
+from cmk.gui.http import request
 from cmk.gui.utils.html import HTML
-from cmk.gui.wato.pages.rulesets import RuleConditionRenderer
+from cmk.gui.utils.output_funnel import output_funnel
+from cmk.gui.utils.rule_specs.loader import LoadedRuleSpec
+from cmk.gui.utils.rule_specs.registering import register_plugin
+from cmk.gui.wato.pages.rulesets import ModeNewRule, RuleConditionRenderer
 from cmk.gui.watolib.hosts_and_folders import FolderLookupCache, Host
+from cmk.gui.watolib.rulespecs import rulespec_group_registry, rulespec_registry
+from cmk.rulesets.v1 import Help, Title
+from cmk.rulesets.v1.form_specs import Dictionary
+from cmk.rulesets.v1.rule_specs import SpecialAgent, Topic
 from cmk.utils.rulesets.conditions import HostOrServiceConditions
 from cmk.utils.rulesets.ruleset_matcher import TagConditionNE
 from cmk.utils.tags import TagConfig, TagGroupID, TagID
+from tests.testlib.unit.utils import reset_registries
 
 
 @pytest.fixture(name="tag_config")
@@ -519,3 +529,38 @@ class TestRuleConditionRenderer:
     )
     def test_strip_regex_end_anchor(self, pattern: str, expected: str) -> None:
         assert RuleConditionRenderer._strip_regex_end_anchor(pattern) == expected
+
+
+@pytest.fixture(name="special_agent_with_form_help")
+def fixture_special_agent_with_form_help() -> Iterator[str]:
+    with reset_registries([rulespec_registry]), reset_registries([rulespec_group_registry]):
+        register_plugin(
+            rulespec_registry,
+            LoadedRuleSpec(
+                rule_spec=SpecialAgent(
+                    name="form_help_test",
+                    title=Title("Form help test"),
+                    topic=Topic.GENERAL,
+                    parameter_form=lambda: Dictionary(
+                        elements={}, help_text=Help("Help of the rule set value")
+                    ),
+                ),
+                edition_only=Edition.COMMUNITY,
+            ),
+        )
+        yield "special_agents:form_help_test"
+
+
+@pytest.mark.usefixtures("with_admin_login", "patch_theme")
+def test_new_rule_page_shows_the_help_of_the_value_only_once(
+    special_agent_with_form_help: str,
+) -> None:
+    request.set_var("varname", special_agent_with_form_help)
+    request.set_var("_new_dflt_rule", "SET")
+    mode = ModeNewRule()
+
+    with output_funnel.plugged():
+        mode.page(active_config)
+        page = "".join(output_funnel.drain())
+
+    assert page.count("Help of the rule set value") == 1

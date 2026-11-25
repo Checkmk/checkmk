@@ -43,7 +43,7 @@ from cmk.gui.watolib.rulespecs import (
     RulespecRegistry,
     RulespecSubGroup,
 )
-from cmk.rulesets.v1 import Title
+from cmk.rulesets.v1 import Help, Title
 from cmk.rulesets.v1.form_specs import FormSpec, Integer
 from cmk.utils import paths
 
@@ -461,6 +461,40 @@ def test_rulespec_groups_have_unique_names() -> None:
     # distinguish where a rule is located in the menu hierarchy.
     main_group_titles = [e().title for e in rulespec_group_registry.get_main_groups()]
     assert len(main_group_titles) == len(set(main_group_titles)), "Main group titles are not unique"
+
+
+def test_rulespec_help_looks_through_transform() -> None:
+    class SomeRulespecGroup(RulespecGroup):
+        @property
+        @override
+        def name(self) -> str:
+            return "rulespec_group"
+
+        @property
+        @override
+        def title(self) -> str:
+            return "Rulespec Group"
+
+        @property
+        @override
+        def help(self) -> str:
+            return ""
+
+    rulespec = HostRulespec(
+        name="some_host_rulespec",
+        group=SomeRulespecGroup,
+        valuespec=TextInput,
+        form_spec_definition=FormSpecDefinition(
+            value=lambda: TransformDataForLegacyFormatOrRecomposeFunction(
+                wrapped_form_spec=Integer(help_text=Help("Wrapped help")),
+                from_disk=lambda value: value,
+                to_disk=lambda value: value,
+            ),
+            item=None,
+        ),
+    )
+
+    assert rulespec.help == "Wrapped help"
 
 
 def test_validate_datatype_timeperiod_valuespec_inner() -> None:

@@ -9,7 +9,8 @@ import type {
   DataBackendImpliedChangesAcceptance,
   DataBackendSettings
 } from 'cmk-shared-typing/typescript/vue_formspec_components'
-import { computed } from 'vue'
+import client, { unwrap } from 'cmk-ui-library/lib/rest-api-client/client'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 
 import FormDictionary from '@/form/private/forms/FormDictionary/FormDictionary.vue'
 import { type ValidationMessages, useValidation } from '@/form/private/validation'
@@ -19,10 +20,14 @@ import ImpliedChangesAcceptance from './ImpliedChangesAcceptance.vue'
 import {
   ADDRESS_SEEN_BY_CENTRAL,
   IMPLIED_CHANGES_ACCEPTANCE,
+  acceptanceAfterAnswer,
   centrallyLocatedFeatures,
   dictionaryOf,
+  editedValue,
   locatesAFeatureCentrally
 } from './settings'
+
+const ASKING_DELAY_MS = 300
 
 const props = defineProps<{
   spec: DataBackendSettings
@@ -71,6 +76,43 @@ const [acceptanceValidation, acceptance] = useValidation(
   () =>
     props.backendValidation.filter((message) => message.location[0] === IMPLIED_CHANGES_ACCEPTANCE)
 )
+
+let askingTimer: ReturnType<typeof setTimeout> | undefined
+let latestEdit = 0
+
+// The elements fill in their defaults while they mount, which is no edit
+onMounted(() => watch(() => JSON.stringify(editedValue(data.value)), askAfterEditing))
+
+onBeforeUnmount(() => clearTimeout(askingTimer))
+
+function askAfterEditing(): void {
+  const edit = ++latestEdit
+  clearTimeout(askingTimer)
+  askingTimer = setTimeout(() => void askForImpliedChanges(edit), ASKING_DELAY_MS)
+}
+
+async function askForImpliedChanges(edit: number): Promise<void> {
+  const scope = props.spec.edited_scope
+  if (scope === null) {
+    return
+  }
+  const answer = await client
+    .POST('/domain-types/data_backend/actions/show_implied_changes/invoke', {
+      params: { header: { 'Content-Type': 'application/json' } },
+      body: { scope, value: editedValue(data.value) }
+    })
+    .then(unwrap)
+    // An invalid value or a failed request leaves the box as it is
+    .catch(() => null)
+  if (answer !== null && edit === latestEdit) {
+    const answered = acceptanceAfterAnswer(acceptance.value, answer)
+    // Bypasses the acceptance setter, which clears the refusal: it stays until the box goes
+    data.value[IMPLIED_CHANGES_ACCEPTANCE] = answered
+    if (answered === undefined) {
+      acceptanceValidation.value = []
+    }
+  }
+}
 </script>
 
 <template>

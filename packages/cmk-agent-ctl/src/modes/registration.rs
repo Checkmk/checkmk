@@ -107,6 +107,8 @@ fn server_trust(
             port,
             config.client_config.use_proxy,
         )?;
+        certs::check_valid_now(&cert)
+            .context(format!("Cannot register at {server}, port {port}"))?;
         if !config.trust_server_cert {
             trust_establisher.confirm_server_certificate(server, port)?;
         }
@@ -198,19 +200,24 @@ impl RegistrationEndpointCall for RegistrationCallExisting<'_> {
         registration_input: &RegistrationInput,
         agent_rec_api: &impl agent_receiver_api::Registration,
     ) -> AnyhowResult<RegistrationResult> {
-        Ok(RegistrationResult::from(
-            agent_rec_api
-                .register_existing(
-                    site_url,
-                    &registration_input.trust,
-                    &registration_input.credentials,
-                    &registration_input.uuid,
-                    &registration_input.csr,
-                    self.host_name,
-                )
-                .context(format!("Error registering existing host at {}", site_url))?,
-        ))
+        let response = agent_rec_api
+            .register_existing(
+                site_url,
+                &registration_input.trust,
+                &registration_input.credentials,
+                &registration_input.uuid,
+                &registration_input.csr,
+                self.host_name,
+            )
+            .context(format!("Error registering existing host at {}", site_url))?;
+        check_root_cert(&response.root_cert, site_url)?;
+        Ok(RegistrationResult::from(response))
     }
+}
+
+fn check_root_cert(root_cert: &str, site_url: &reqwest::Url) -> AnyhowResult<()> {
+    certs::check_valid_now(root_cert)
+        .context(format!("The root certificate from {site_url} is not valid"))
 }
 
 struct RegistrationCallNew<'a> {
@@ -234,6 +241,7 @@ impl RegistrationEndpointCall for RegistrationCallNew<'_> {
                 self.agent_labels,
             )
             .context(format!("Error registering new host at {}", site_url))?;
+        check_root_cert(&reg_new_response.root_cert, site_url)?;
 
         loop {
             match agent_rec_api
@@ -654,7 +662,7 @@ mod tests {
     const SITE: &str = "site";
     const HOST_NAME: &str = "host";
     const USERNAME: &str = "user";
-    const SERVER_CERT: &str = "server_cert";
+    const SERVER_CERT: &str = crate::constants::TEST_CERT_OK;
 
     fn site_id() -> site_spec::SiteID {
         site_spec::SiteID {
@@ -673,6 +681,7 @@ mod tests {
     }
 
     struct MockApi {
+        root_cert: String,
         expected_trust: certs::ServerTrust,
         expected_registration_method: Option<RegistrationMethod>,
         agent_update_authorization: agent_receiver_api::AgentUpdateAuthorization,
@@ -696,7 +705,7 @@ mod tests {
             assert_eq!(trust, &self.expected_trust);
             assert!(host_name == HOST_NAME);
             Ok(agent_receiver_api::RegisterExistingResponse {
-                root_cert: String::from("root_cert"),
+                root_cert: self.root_cert.clone(),
                 agent_cert: String::from("agent_cert"),
                 connection_mode: config::ConnectionMode::Pull,
                 agent_update_authorization: self.agent_update_authorization,
@@ -720,7 +729,7 @@ mod tests {
             assert_eq!(trust, &self.expected_trust);
             assert!(ag_labels == &agent_labels());
             Ok(agent_receiver_api::RegisterNewResponse {
-                root_cert: String::from("root_cert"),
+                root_cert: self.root_cert.clone(),
             })
         }
 
@@ -777,6 +786,16 @@ mod tests {
             assert_eq!(user, USERNAME);
             Ok(String::from("password"))
         }
+    }
+
+    fn expired_cert() -> String {
+        let mut params = rcgen::CertificateParams::new(vec![String::from(SERVER)]).unwrap();
+        params.not_before = rcgen::date_time_ymd(2000, 1, 1);
+        params.not_after = rcgen::date_time_ymd(2001, 1, 1);
+        let cert = params
+            .self_signed(&rcgen::KeyPair::generate().unwrap())
+            .unwrap();
+        pem_rfc7468::encode_string("CERTIFICATE", pem_rfc7468::LineEnding::LF, cert.der()).unwrap()
     }
 
     /// Fetches `server_cert` and declines it when asked.
@@ -884,6 +903,23 @@ mod tests {
             .contains("declined"));
         }
 
+        /// CMK-38212
+        #[test]
+        fn test_an_expired_server_cert_stops_the_registration_before_the_question() {
+            assert!(format!(
+                "{:#}",
+                prepare_registration(
+                    &registration_connection_config(vec![], None, false),
+                    &DecliningTrust {
+                        server_cert: expired_cert(),
+                    },
+                )
+                .err()
+                .unwrap()
+            )
+            .contains("The certificate expired on"));
+        }
+
         #[test]
         fn test_prepare_registration_with_token() {
             let mut config = registration_connection_config(
@@ -963,6 +999,7 @@ mod tests {
                 expect_password_prompt: true,
             };
             let api = MockApi {
+                root_cert: String::from(crate::constants::TEST_ROOT_CERT),
                 expected_trust: certs::ServerTrust::Confirmed(String::from(SERVER_CERT)),
                 expected_registration_method: Some(RegistrationMethod::Existing),
                 agent_update_authorization:
@@ -1023,6 +1060,7 @@ mod tests {
                 .unwrap(),
                 &mut TestRegistry::new().registry,
                 &MockApi {
+                    root_cert: String::from(crate::constants::TEST_ROOT_CERT),
                     expected_trust: certs::ServerTrust::Confirmed(String::from(SERVER_CERT)),
                     expected_registration_method: Some(RegistrationMethod::Existing),
                     agent_update_authorization:
@@ -1059,6 +1097,7 @@ mod tests {
                 .unwrap(),
                 &mut registry.registry,
                 &MockApi {
+                    root_cert: String::from(crate::constants::TEST_ROOT_CERT),
                     expected_trust: certs::ServerTrust::Confirmed(String::from(SERVER_CERT)),
                     expected_registration_method: Some(RegistrationMethod::Existing),
                     agent_update_authorization:
@@ -1103,6 +1142,7 @@ mod tests {
                 .unwrap(),
                 &mut TestRegistry::new().registry,
                 &MockApi {
+                    root_cert: String::from(crate::constants::TEST_ROOT_CERT),
                     expected_trust: certs::ServerTrust::Roots(vec![String::from(
                         "root_certificate",
                     )]),
@@ -1142,6 +1182,7 @@ mod tests {
                 &registration_input,
                 registry,
                 &MockApi {
+                    root_cert: String::from(crate::constants::TEST_ROOT_CERT),
                     expected_trust: certs::ServerTrust::Confirmed(String::from(SERVER_CERT)),
                     expected_registration_method: Some(RegistrationMethod::Existing),
                     agent_update_authorization:
@@ -1180,6 +1221,7 @@ mod tests {
                 &registration_input,
                 registry,
                 &MockApi {
+                    root_cert: String::from(crate::constants::TEST_ROOT_CERT),
                     expected_trust: certs::ServerTrust::Roots(vec![String::from(
                         "root_certificate"
                     )]),
@@ -1204,6 +1246,7 @@ mod tests {
                     host_name: String::from(HOST_NAME),
                 },
                 &MockApi {
+                    root_cert: String::from(crate::constants::TEST_ROOT_CERT),
                     expected_trust: certs::ServerTrust::Confirmed(String::from(SERVER_CERT)),
                     expected_registration_method: Some(RegistrationMethod::Existing),
                     agent_update_authorization:
@@ -1216,6 +1259,84 @@ mod tests {
                 },
             )
             .is_ok());
+        }
+
+        /// CMK-38212
+        #[test]
+        fn test_existing_rejects_expired_root_cert() {
+            let mut r = TestRegistry::new();
+            let registration_config = registration_connection_config(vec![], None, false);
+
+            let error = direct_registration(
+                &registration_config,
+                &prepare_registration(
+                    &registration_config,
+                    &MockInteractiveTrust {
+                        expect_server_cert_fetch: true,
+                        expect_server_cert_question: true,
+                        expect_password_prompt: true,
+                    },
+                )
+                .unwrap(),
+                &mut r.registry,
+                &MockApi {
+                    root_cert: expired_cert(),
+                    expected_trust: certs::ServerTrust::Confirmed(String::from(SERVER_CERT)),
+                    expected_registration_method: Some(RegistrationMethod::Existing),
+                    agent_update_authorization:
+                        agent_receiver_api::AgentUpdateAuthorization::Authorized,
+                },
+                &RegistrationCallExisting {
+                    host_name: HOST_NAME,
+                },
+            )
+            .err()
+            .unwrap();
+
+            assert!(format!("{error:#}").contains("is not valid: The certificate expired on"));
+            assert!(!r.registry.path().exists());
+        }
+
+        /// CMK-38212
+        #[test]
+        fn test_new_rejects_expired_root_cert() {
+            let mut r = TestRegistry::new();
+            let registration_config = registration_connection_config(
+                vec![String::from("root_certificate")],
+                Some(String::from("password")),
+                false,
+            );
+
+            let error = direct_registration(
+                &registration_config,
+                &prepare_registration(
+                    &registration_config,
+                    &MockInteractiveTrust {
+                        expect_server_cert_fetch: false,
+                        expect_server_cert_question: false,
+                        expect_password_prompt: false,
+                    },
+                )
+                .unwrap(),
+                &mut r.registry,
+                &MockApi {
+                    root_cert: expired_cert(),
+                    expected_trust: certs::ServerTrust::Roots(vec![String::from(
+                        "root_certificate",
+                    )]),
+                    expected_registration_method: Some(RegistrationMethod::New),
+                    agent_update_authorization:
+                        agent_receiver_api::AgentUpdateAuthorization::Authorized,
+                },
+                &RegistrationCallNew {
+                    agent_labels: &agent_labels(),
+                },
+            )
+            .err()
+            .unwrap();
+
+            assert!(format!("{error:#}").contains("is not valid: The certificate expired on"));
+            assert!(!r.registry.path().exists());
         }
     }
 

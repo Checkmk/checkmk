@@ -204,6 +204,29 @@ def test_page_redirects_to_the_url_of_the_query() -> None:
     assert redirect.value.url == route(page_request, "h:web", TagConfig(), _no_folders, _no_host)
 
 
+def test_page_with_classic_views_sends_every_query_to_the_legacy_search() -> None:
+    config = Config()
+    config.default_monitoring_views = "classic"
+    ctx = PageContext(
+        config=config,
+        request=Request(create_environ(query_string="q=+h:web+")),
+        session=_UnusedSession(),
+        transactions=TransactionManager(None, lambda **_: [], lambda _: None),
+        user_permissions=UserPermissions.from_config(config, all_permissions()),
+    )
+
+    with pytest.raises(HTTPRedirect) as redirect:
+        MonitorRouterPage(_unused_setup_folders, lambda _ctx: _unused_first_hosts).page(ctx)
+
+    parts = urlsplit(redirect.value.url)
+    assert parts.path == "search_open.py"
+    assert parse_qs(parts.query) == {"q": ["h:web"]}
+
+
+def _unused_first_hosts(_filter_node: FilterNode) -> Sequence[FoundHost]:
+    raise AssertionError("the classic search finds the hosts itself")
+
+
 class _UnusedSession:
     @property
     def user(self) -> SessionUserProtocol:

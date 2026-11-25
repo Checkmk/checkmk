@@ -78,6 +78,10 @@ class MonitorRouterPage(Page):
     @override
     def page(self, ctx: PageContext) -> None:
         query = ctx.request.get_str_input_mandatory(_QUERY_VAR, "")
+
+        if ctx.config.default_monitoring_views == "classic":
+            raise HTTPRedirect(_legacy_search_url(ctx.request, query))
+
         raise HTTPRedirect(
             route(
                 ctx.request,
@@ -133,9 +137,7 @@ def route(
                 "reason": e.reason,
             },
         )
-        return makeuri_contextless(
-            request, [(_QUERY_VAR, query.strip())], filename="search_open.py"
-        )
+        return _legacy_search_url(request, query)
 
 
 def _text_url(request: Request, first_hosts: FirstHosts, spec: UnprefixedSearch) -> str:
@@ -161,3 +163,7 @@ def _searches_services(spec: PrefixedSearch) -> bool:
         for clause in spec.clauses
         for term in clause
     )
+
+
+def _legacy_search_url(request: Request, query: str) -> str:
+    return makeuri_contextless(request, [(_QUERY_VAR, query.strip())], filename="search_open.py")

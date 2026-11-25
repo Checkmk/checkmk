@@ -36,7 +36,7 @@ _TOKEN_COMMAND_TIMEOUT = 30  # seconds; a password manager may wait for an unloc
 # An async prompt obtaining credentials for a service. Called with
 # `(service, token_hint, store_default)` and returns `((username, token), store_in_keyring)`,
 # or None if the user cancelled. Used to plug a TUI dialog into `aresolve_credentials`.
-CredentialPrompt = Callable[[str, str, bool], Awaitable[None | tuple[Credentials, bool]]]
+CredentialPrompt = Callable[[str, str, bool], Awaitable[tuple[Credentials, bool] | None]]
 
 
 class CredentialsError(RuntimeError):
@@ -48,7 +48,7 @@ def _log() -> logging.Logger:
     return logging.getLogger("trickkiste.credentials")
 
 
-def credentials_from_env(env_vars: None | tuple[None | str, str]) -> None | Credentials:
+def credentials_from_env(env_vars: tuple[str | None, str] | None) -> Credentials | None:
     """Returns credentials from the named environment variables @env_vars=(username, token),
     or None when one of them is not set. A username variable of None is for a token without
     user (e.g. a Jira PAT): the username is then ''."""
@@ -62,7 +62,7 @@ def credentials_from_env(env_vars: None | tuple[None | str, str]) -> None | Cred
         return None
 
 
-def credentials_from_netrc(hostname: str) -> None | Credentials:
+def credentials_from_netrc(hostname: str) -> Credentials | None:
     """Read credentials for @hostname from ~/.netrc"""
     with suppress(FileNotFoundError):
         if credentials := netrc.netrc((Path.home() / ".netrc").as_posix()).authenticators(hostname):
@@ -70,7 +70,7 @@ def credentials_from_netrc(hostname: str) -> None | Credentials:
     return None
 
 
-def credentials_from_command(command: None | str) -> None | str:
+def credentials_from_command(command: str | None) -> str | None:
     """Returns the token a shell @command prints (e.g. a password manager's CLI), or None.
 
     The command runs detached from the caller's terminal (no stdin, own session): the
@@ -96,7 +96,7 @@ def credentials_from_command(command: None | str) -> None | str:
     return token or None
 
 
-async def acredentials_from_command(command: None | str) -> None | str:
+async def acredentials_from_command(command: str | None) -> str | None:
     """`credentials_from_command` without blocking the event loop; cancelled or timed out,
     the command and whatever it started are killed rather than left behind."""
     if not command:
@@ -127,7 +127,7 @@ async def acredentials_from_command(command: None | str) -> None | str:
 
 
 @contextmanager
-def _keyring() -> Iterator[None | Collection]:
+def _keyring() -> Iterator[Collection | None]:
     """The unlocked default collection of the running secret service, or None when there is
     none (no D-Bus session, no Secret Service, no default collection, unlock dismissed).
     Errors raised in the caller's `with` body are the caller's: only opening is guarded."""
@@ -144,7 +144,7 @@ def _keyring() -> Iterator[None | Collection]:
         yield usable
 
 
-def credentials_from_keyring(hostname: str) -> None | Credentials:
+def credentials_from_keyring(hostname: str) -> Credentials | None:
     """Returns credentials for @hostname from a running secret service (e.g. GNOME keyring).
     Returns None if the keyring is unavailable or no matching entry exists for the given host.
     """
@@ -157,7 +157,7 @@ def credentials_from_keyring(hostname: str) -> None | Credentials:
     return None
 
 
-def lookup_secret(name: str) -> None | str:
+def lookup_secret(name: str) -> str | None:
     """Returns the secret stored under @name by `store_secret`, or None (also without keyring)."""
     with _keyring() as collection:
         for item in collection.search_items({"cwz-secret": name}) if collection else ():
@@ -202,9 +202,9 @@ def store_credentials(service: str, hostname: str, username: str, password: str)
 def lookup_credentials(
     *,
     hostname: str,
-    env_vars: None | tuple[None | str, str] = None,
-    token_command: None | str = None,
-) -> None | Credentials:
+    env_vars: tuple[str | None, str] | None = None,
+    token_command: str | None = None,
+) -> Credentials | None:
     """Tries the non-interactive credential sources for @hostname in order: environment
     variables (@env_vars), a @token_command (token only, username ''), ~/.netrc and the
     secret-service keyring. Returns None if none of them yields credentials.
@@ -227,9 +227,9 @@ def lookup_credentials(
 async def alookup_credentials(
     *,
     hostname: str,
-    env_vars: None | tuple[None | str, str] = None,
-    token_command: None | str = None,
-) -> None | Credentials:
+    env_vars: tuple[str | None, str] | None = None,
+    token_command: str | None = None,
+) -> Credentials | None:
     """`lookup_credentials` for an event loop: the token command runs as a subprocess of
     the loop, the keyring's D-Bus round trip (maybe an unlock prompt) in a thread."""
     if (creds := credentials_from_env(env_vars)) is not None:
@@ -251,10 +251,10 @@ def resolve_credentials(  # noqa: PLR0913 - keyword-only configuration arguments
     *,
     service: str,
     url: str,
-    env_vars: None | tuple[None | str, str] = None,
-    token_command: None | str = None,
+    env_vars: tuple[str | None, str] | None = None,
+    token_command: str | None = None,
     store: bool = False,
-    token_hint: None | str = None,
+    token_hint: str | None = None,
 ) -> Credentials:
     """Resolve `(username, token)` for @service reachable at @url.
 
@@ -297,10 +297,10 @@ async def aresolve_credentials(  # noqa: PLR0913 - keyword-only configuration ar
     service: str,
     url: str,
     prompt: CredentialPrompt,
-    env_vars: None | tuple[None | str, str] = None,
-    token_command: None | str = None,
+    env_vars: tuple[str | None, str] | None = None,
+    token_command: str | None = None,
     store: bool = False,
-    token_hint: None | str = None,
+    token_hint: str | None = None,
 ) -> Credentials:
     """Async counterpart to `resolve_credentials` for interactive UIs (e.g. a TUI).
 

@@ -36,13 +36,13 @@ class TtlMemo[T]:
         self._ttl = ttl  # or what returns it, for a TTL a config may still change
         self._key = key
         self._on_hit = on_hit
-        self._value: None | tuple[float, Hashable, T] = None  # (loaded at, key, answer)
+        self._value: tuple[float, Hashable, T] | None = None  # (loaded at, key, answer)
         # an asyncio.Lock belongs to one event loop; a process may run several
         self._locks: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = (
             weakref.WeakKeyDictionary()
         )
 
-    def peek(self) -> None | T:
+    def peek(self) -> T | None:
         """The last good answer, fresh or not, without loading."""
         return None if self._value is None else self._value[2]
 

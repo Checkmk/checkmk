@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 
 """Dev dashboard TUI showing open Gerrit reviews and Jira tickets
 
@@ -464,7 +465,7 @@ def change_tickets(change: GerritChange) -> frozenset[str]:
     return ticket_keys(commit_message(change))
 
 
-def change_news(old: None | ChangeState, new: ChangeState) -> list[str]:
+def change_news(old: ChangeState | None, new: ChangeState) -> list[str]:
     """What happened between two looks at a change, the weightiest first (the column cuts
     the rest); a change seen the first time is news only when it wants you
 
@@ -619,8 +620,10 @@ def urgency_explained(issue: Mapping[str, object], me: str, now: datetime) -> st
     share = {3: "a third", 9: "a ninth, waiting for the customer,"}[divisor]
     return "\n".join(
         [
-            f"{urgency(issue, me, now)} = {band} {why} + {urgency(issue, me, now) - band},"
-            f" {share} (at most 32) of",
+            (
+                f"{urgency(issue, me, now)} = {band} {why} + {urgency(issue, me, now) - band},"
+                f" {share} (at most 32) of"
+            ),
             *(f"  {value:4.1f} {label}" for value, label in points if value),
         ]
     )
@@ -936,8 +939,8 @@ class Column(NamedTuple):
     label: str
     descending_first: bool = False  # what a first click sorts by: the biggest (newest) first
     flex: bool = False  # gets the width the others leave, cut to it (the full text on hover)
-    width: None | int = None  # fixed, cut to it (the full text on hover)
-    max_width: None | int = None  # as wide as its widest cell up to this, cut to it - unless
+    width: int | None = None  # fixed, cut to it (the full text on hover)
+    max_width: int | None = None  # as wide as its widest cell up to this, cut to it - unless
     # the flexible column has room to spare
     min_width: int = 0
     takes_rest: bool = False  # flexible, but only gets what all others leave
@@ -994,10 +997,10 @@ class SortableTable(DataTable[RenderableType]):
         self.marked: frozenset[str] = frozenset()  # rows linked to the other table's cursor
         self.tints: Mapping[str, str] = {}  # row key -> background colour
         self._ctrl = False
-        self._tip_cell: None | tuple[int, int] = None  # the cell the tooltip is for
+        self._tip_cell: tuple[int, int] | None = None  # the cell the tooltip is for
         self._flashes = 0  # flash ticks left; odd: the marks are off
-        self._flash_timer: None | Timer = None
-        self._scroll_wanted: None | float = None  # where the next scroll back goes
+        self._flash_timer: Timer | None = None
+        self._scroll_wanted: float | None = None  # where the next scroll back goes
 
     def on_mount(self) -> None:
         self._redraw()
@@ -1471,8 +1474,8 @@ def change_row(  # noqa: PLR0913 - one row needs them all
     news: Sequence[str],
     names: tuple[str, str],
     url: str,
-    now: datetime,
     *,
+    now: datetime,
     colour: str = "",
 ) -> dict[str, Cell]:
     """The cells of one Gerrit change: @names are its owner's and its reviewers', @colour
@@ -1638,11 +1641,11 @@ def ticket_row(
             str(issue["updated"])[:16],
         ),
         "status": cell(status, Text(status, style="magenta")),
-        "comment": comment_cell(key, cast("None | Mapping[str, str]", issue.get("last_comment"))),
+        "comment": comment_cell(key, cast("Mapping[str, str] | None", issue.get("last_comment"))),
     }
 
 
-def comment_cell(key: str, comment: None | Mapping[str, str]) -> Cell:
+def comment_cell(key: str, comment: Mapping[str, str] | None) -> Cell:
     r"""`Name: text` in one line, a link to that comment of ticket @key, sorted by its time;
     the full text on hover
 
@@ -1689,7 +1692,7 @@ def is_enabled(node: Mapping[str, Any]) -> bool:
     return bool(node.get("enabled", True))
 
 
-def filled(jql: str, values: Mapping[str, Sequence[str]]) -> None | str:
+def filled(jql: str, values: Mapping[str, Sequence[str]]) -> str | None:
     """@jql with its placeholders replaced by quoted @values, None if any of them is unknown
     or empty (`component in ()` is no valid JQL)
 
@@ -1713,7 +1716,7 @@ def joined(operator: str, parts: Sequence[str]) -> str:
     return parts[0] if len(parts) == 1 else f" {operator} ".join(f"({p})" for p in parts)
 
 
-def node_jql(node: Mapping[str, Any], values: Mapping[str, Sequence[str]]) -> None | str:
+def node_jql(node: Mapping[str, Any], values: Mapping[str, Sequence[str]]) -> str | None:
     """The JQL for filter @node: its own `jql` AND every enabled common query AND (any enabled
     child). None if it can't match anything (disabled, all children disabled, a common query
     without values).
@@ -1833,7 +1836,7 @@ def reason_markup(reasons: str) -> str:
 
 
 def component_lists(
-    components: Sequence[Component], email: None | str
+    components: Sequence[Component], email: str | None
 ) -> Mapping[str, Sequence[str]]:
     """Placeholder values: names of the components @email leads or is a code owner of
 
@@ -1887,7 +1890,7 @@ async def aselect_credentials(cli_args: Args, prompt: CredentialPrompt) -> tuple
     return cli_args.gerrit_url, username, password
 
 
-def parse_arguments(args: None | Sequence[str]) -> Args:
+def parse_arguments(args: Sequence[str] | None) -> Args:
     """parse command line arguments and return argument object"""
     parser = argparse.ArgumentParser(description=__doc__)
     apply_common_logging_cli_args(parser)
@@ -1997,22 +2000,22 @@ class Cockpit(FramedApp, TuiBaseApp):
         self.cli_args = cli_args
         self.filter_tree = filter_tree
         self.filter_nodes: dict[str, FilterNode] = {}
-        self.component_lists: None | Mapping[str, Sequence[str]] = None
-        self.jira_session: None | JiraClient = None
-        self.jira_myself: None | Mapping[str, Any] = None
-        self.gerrit_me: None | int = None  # your Gerrit account id
+        self.component_lists: Mapping[str, Sequence[str]] | None = None
+        self.jira_session: JiraClient | None = None
+        self.jira_myself: Mapping[str, Any] | None = None
+        self.gerrit_me: int | None = None  # your Gerrit account id
         self.review_states: dict[str, ChangeState] = {}  # last look at each watched change
         # each change as it was when you last clicked it: its news are what changed since
         self.review_baseline: dict[str, ChangeState] = {}
         # news not notified yet: {change: (state before, state now, subject, URL)}
-        self.news_spool: dict[str, tuple[None | ChangeState, ChangeState, str, str]] = {}
-        self.news_timer: None | Timer = None
+        self.news_spool: dict[str, tuple[ChangeState | None, ChangeState, str, str]] = {}
+        self.news_timer: Timer | None = None
         self.gerrit_url = ""
         self.review_rows: dict[str, dict[str, Cell]] = {}  # the changes table's rows
         self.change_tickets: dict[str, frozenset[str]] = {}  # change -> the Jira keys it names
         self.ticket_count = 0  # NO_FILTER when no filter is enabled
-        self.before_search: None | Widget = None  # focused when the search came up
-        self.finding_table: None | SortableTable = None  # whose cursor Up/Down last moved
+        self.before_search: Widget | None = None  # focused when the search came up
+        self.finding_table: SortableTable | None = None  # whose cursor Up/Down last moved
         self.ticket_under_cursor = ""  # whose changes are marked
         self.reviews_seen = False  # the first look sets the baseline: no news yet
         # chime.notify_exceptions()
@@ -2042,7 +2045,7 @@ class Cockpit(FramedApp, TuiBaseApp):
     #        json.dump(self.config, config_file, indent=4, sort_keys=True)
 
     @staticmethod
-    def changes_title(count: None | int | str = None) -> str:
+    def changes_title(count: int | str | None = None) -> str:
         """The changes table's title"""
         return (
             "[bold spring_green1]Gerrit changes[/]"
@@ -2052,7 +2055,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         )
 
     @staticmethod
-    def tickets_title(count: None | int | str = None) -> str:
+    def tickets_title(count: int | str | None = None) -> str:
         """The tickets table's title"""
         return (
             "[bold spring_green1]Jira tickets[/]"
@@ -2254,7 +2257,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         if on_field and self.before_search is not None and self.before_search.is_attached:
             self.before_search.focus()
 
-    def action_export_ticket(self, key: None | str = None) -> None:
+    def action_export_ticket(self, key: str | None = None) -> None:
         """Exports ticket @key, or the highlighted one, to the current directory"""
         table = self.tickets_table
         cursor = (
@@ -2355,7 +2358,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         service: str,
         token_hint: str,
         store_default: bool,  # noqa: FBT001 - positional by `CredentialPrompt`
-    ) -> None | tuple[tuple[str, str], bool]:
+    ) -> tuple[tuple[str, str], bool] | None:
         """Credential prompt (a `cwz.credentials.CredentialPrompt`) backed by a Textual modal,
         so we ask for missing credentials inside the TUI instead of on the terminal."""
         return await self.push_screen_wait(CredentialsDialog(service, token_hint, store_default))
@@ -2532,7 +2535,7 @@ class Cockpit(FramedApp, TuiBaseApp):
                 change_news(self.review_baseline[key], state),
                 (owner_name, reviewer_names),
                 url,
-                now,
+                now=now,
                 colour=colours.get(key, ""),
             )
         self.reviews_seen = True  # only after a complete look: a failed one sets no baseline
@@ -2561,7 +2564,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         self.retitle()
 
     def spool_news(
-        self, key: str, before: None | ChangeState, state: ChangeState, subject: str, url: str
+        self, key: str, before: ChangeState | None, state: ChangeState, subject: str, url: str
     ) -> None:
         """Collects news on change @key; each one restarts the wait for a quiet moment"""
         since = self.news_spool[key][0] if key in self.news_spool else before
@@ -2670,7 +2673,7 @@ def move_old_config() -> None:
         OLD_CONFIG_FILE.rename(CONFIG_FILE)
 
 
-def main(args: None | Sequence[str] = None) -> int:
+def main(args: Sequence[str] | None = None) -> int:
     """Entry point - runs the TUI, or the non-interactive ticket dump with `--demo`"""
     move_old_config()
     cli_args = parse_arguments(args)

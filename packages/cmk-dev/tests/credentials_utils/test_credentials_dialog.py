@@ -14,9 +14,9 @@ from cwz.credentials import Credentials
 from cwz.credentials_dialog import CredentialsDialog
 
 
-def _answer(dialog: CredentialsDialog, **fields: str) -> None | tuple[Credentials, bool]:
+def _answer(dialog: CredentialsDialog, **fields: str) -> tuple[Credentials, bool] | None:
     """What @dialog dismisses with after typing @fields (by id) and pressing Enter."""
-    answers: list[None | tuple[Credentials, bool]] = []
+    answers: list[tuple[Credentials, bool] | None] = []
 
     async def scenario() -> None:
         app: App[None] = App()

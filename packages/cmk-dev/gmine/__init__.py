@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 """gmine — a Textual TUI for Gerrit changes.
 
 Tabs: Mine / Review / CC / Closed / Merged·<branch> / Search (Closed/Merged/Search are

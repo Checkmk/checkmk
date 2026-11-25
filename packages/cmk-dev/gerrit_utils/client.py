@@ -54,7 +54,7 @@ from cwz.credentials import (
 
 _ReturnT = TypeVar("_ReturnT")
 # query parameters: pairs repeat a key (q=a&q=b), a Mapping can't; None values are dropped
-Params = Mapping[str, None | str | int] | Sequence[tuple[str, None | str | int]]
+Params = Mapping[str, str | int | None] | Sequence[tuple[str, str | int | None]]
 Revision = int | str  # a patchset number, a commit, or "current"
 CacheMode = Literal["auto", "always", "never"]
 
@@ -83,16 +83,16 @@ class GerritAccount(GerritBase):
     account_id: int = Field(..., alias="_account_id")
     name: str
     username: str
-    status: None | str = None
+    status: str | None = None
     avatars: list[GerritAccountAvatar] = Field(default_factory=list)  # no avatar plugin: none
-    email: None | str = None
-    display_name: None | str = None
+    email: str | None = None
+    display_name: str | None = None
 
 
 class GerritReviewer(GerritAccount):
-    approvals: None | dict[str, str] = None  #': {'Code-Review': ' 0', 'Verified': ' 0'},
-    tags: None | list[Literal["SERVICE_USER"]] = None
-    status: None | str = None  # "Developer"
+    approvals: dict[str, str] | None = None  #': {'Code-Review': ' 0', 'Verified': ' 0'},
+    tags: list[Literal["SERVICE_USER"]] | None = None
+    status: str | None = None  # "Developer"
 
 
 class GerritUser(GerritBase):
@@ -103,20 +103,20 @@ class GerritAttentionSet(GerritBase):
     account: GerritUser
     last_update: datetime
     reason: str
-    reason_account: None | GerritUser = None
+    reason_account: GerritUser | None = None
 
 
 class GerritSubmitRecordLabel(GerritBase):
     label: str
     status: str
-    applied_by: None | GerritUser = None
+    applied_by: GerritUser | None = None
 
 
 class GerritSubmitRecord(GerritBase):
-    rule_name: None | str = None
+    rule_name: str | None = None
     status: Literal["NOT_READY", "OK", "CLOSED"]
-    labels: None | list[GerritSubmitRecordLabel] = None
-    requirements: None | list[Mapping[str, str]] = None
+    labels: list[GerritSubmitRecordLabel] | None = None
+    requirements: list[Mapping[str, str]] | None = None
 
 
 class GerritRevisionCommit(GerritBase):
@@ -129,8 +129,8 @@ class GerritRevisionCommit(GerritBase):
 class GerritRevision(GerritBase):
     number: int = Field(..., alias="_number")
     ref: str
-    description: None | str = None
-    conflicts: None | Mapping[str, bool | str] = None
+    description: str | None = None
+    conflicts: Mapping[str, bool | str] | None = None
     kind: Literal[
         "REWORK",
         "TRIVIAL_REBASE",
@@ -143,13 +143,13 @@ class GerritRevision(GerritBase):
     uploader: GerritUser
     fetch: Mapping[str, Mapping[str, str]]
     branch: str
-    commit: None | GerritRevisionCommit = None
+    commit: GerritRevisionCommit | None = None
 
 
 class GerritChangeMessage(GerritBase):
     """One message on a change (o=MESSAGES): a vote, comments posted, a new patch set"""
 
-    author: None | GerritUser = None  # none for Gerrit's own
+    author: GerritUser | None = None  # none for Gerrit's own
     date: datetime
     message: str
 
@@ -161,19 +161,19 @@ class GerritChange(GerritBase):
     subject: str
     project: str
     branch: str
-    current_revision: None | str = None
-    revisions: None | Mapping[str, GerritRevision] = None
+    current_revision: str | None = None
+    revisions: Mapping[str, GerritRevision] | None = None
 
     full_branch: str
     status: Literal["NEW", "MERGED", "ABANDONED"]
     created: datetime
     updated: datetime
-    submitted: None | datetime = None
+    submitted: datetime | None = None
     id: str  # unique id := <project>~<number>
     virtual_id_number: int  # same as number
     triplet_id: str
     hashtags: list[str]
-    submit_type: None | Literal["REBASE_IF_NECESSARY", "MERGE_IF_NECESSARY"] = None
+    submit_type: Literal["REBASE_IF_NECESSARY", "MERGE_IF_NECESSARY"] | None = None
     insertions: int
     deletions: int
     total_comment_count: int
@@ -183,21 +183,21 @@ class GerritChange(GerritBase):
     current_revision_number: int
     requirements: list[Mapping[str, str]]
     submit_records: list[GerritSubmitRecord]
-    removed_from_attention_set: None | dict[str, GerritAttentionSet] = None
-    attention_set: None | dict[str, GerritAttentionSet] = None
-    work_in_progress: None | bool = None
-    submission_id: None | str = None
-    submitter: None | GerritUser = None
-    topic: None | str = None
-    more_changes: None | bool = Field(default=None, alias="_more_changes")
-    revert_of: None | int = None
-    cherry_pick_of_patch_set: None | int = None
-    cherry_pick_of_change: None | int = None
-    is_private: None | bool = None
-    submittable: None | bool = None  # with o=SUBMITTABLE
-    labels: None | Mapping[str, Mapping[str, Any]] = None  # with o=LABELS
-    submit_requirements: None | list[Mapping[str, Any]] = None  # with o=SUBMIT_REQUIREMENTS
-    messages: None | list[GerritChangeMessage] = None  # with o=MESSAGES
+    removed_from_attention_set: dict[str, GerritAttentionSet] | None = None
+    attention_set: dict[str, GerritAttentionSet] | None = None
+    work_in_progress: bool | None = None
+    submission_id: str | None = None
+    submitter: GerritUser | None = None
+    topic: str | None = None
+    more_changes: bool | None = Field(default=None, alias="_more_changes")
+    revert_of: int | None = None
+    cherry_pick_of_patch_set: int | None = None
+    cherry_pick_of_change: int | None = None
+    is_private: bool | None = None
+    submittable: bool | None = None  # with o=SUBMITTABLE
+    labels: Mapping[str, Mapping[str, Any]] | None = None  # with o=LABELS
+    submit_requirements: list[Mapping[str, Any]] | None = None  # with o=SUBMIT_REQUIREMENTS
+    messages: list[GerritChangeMessage] | None = None  # with o=MESSAGES
 
 
 def gerrit_time(v: object) -> datetime:
@@ -239,7 +239,7 @@ class GerritCommit(GerritBase):
     committer: GerritCommitPerson
     affected_files: Sequence[str] = []
     tree: str
-    tree_diff: None | Sequence[Mapping[str, int | str]] = None
+    tree_diff: Sequence[Mapping[str, int | str]] | None = None
     parents: list[str]
 
 
@@ -247,9 +247,9 @@ class CodeOwnerAccount(GerritBase):
     """An account as the code-owners plugin returns it with o=DETAILS."""
 
     account_id: int = Field(..., alias="_account_id")
-    name: None | str = None
-    email: None | str = None
-    username: None | str = None
+    name: str | None = None
+    email: str | None = None
+    username: str | None = None
 
 
 class CodeOwner(GerritBase):
@@ -258,7 +258,7 @@ class CodeOwner(GerritBase):
     account: CodeOwnerAccount
 
     @property
-    def email(self) -> None | str:
+    def email(self) -> str | None:
         return self.account.email
 
 
@@ -269,7 +269,7 @@ class GerritClient:
         username: str,
         password: str,
         *,
-        trace_configs: None | Sequence[aiohttp.TraceConfig] = None,
+        trace_configs: Sequence[aiohttp.TraceConfig] | None = None,
     ) -> None:
         """Initializes a GerritClient with given credentials. @trace_configs see every
         request the session makes (e.g. a caller's request log)."""
@@ -278,7 +278,7 @@ class GerritClient:
         self._username = username
         self._auth = aiohttp.BasicAuth(self._username, password)
         self._trace_configs = list(trace_configs or ())
-        self._session: None | aiohttp.ClientSession = None
+        self._session: aiohttp.ClientSession | None = None
         self._accounts: MutableMapping[int, GerritAccount] = {}
         self._cached_file_contents: MutableMapping[tuple[str, str, str], str] = {}
 
@@ -339,7 +339,7 @@ class GerritClient:
             endpoint += f"/{quote(file_path.lstrip('/'), safe='')}"
 
         results: list[GerritCommit] = []
-        cursor: None | str = None
+        cursor: str | None = None
         since_dt = (
             datetime.combine(since, datetime.min.time()) if isinstance(since, date) else since
         )
@@ -489,13 +489,13 @@ class GerritClient:
         return urljoin(self._base, request)
 
     @staticmethod
-    def _query_pairs(params: None | Params) -> Sequence[tuple[str, str]]:
+    def _query_pairs(params: Params | None) -> Sequence[tuple[str, str]]:
         """@params as the (key, value) pairs aiohttp encodes, None values dropped: a
         sequence of pairs, unlike a Mapping, can repeat a key (several q=)."""
         pairs = params.items() if isinstance(params, Mapping) else params or ()
         return [(key, str(value)) for key, value in pairs if value is not None]
 
-    async def get[T](self, request: str, params: None | Params = None) -> T:
+    async def get[T](self, request: str, params: Params | None = None) -> T:
         assert self._session
         # fixme(frans): check for Authentication required
         query = self._query_pairs(params)
@@ -508,8 +508,8 @@ class GerritClient:
     async def post[T](
         self,
         request: str,
-        params: None | Params = None,
-        body: None | Mapping[str, Any] = None,
+        params: Params | None = None,
+        body: Mapping[str, Any] | None = None,
     ) -> T:
         assert self._session
         # fixme(frans): check for Authentication required
@@ -520,7 +520,7 @@ class GerritClient:
         ) as response:
             return await self._parse_response(response)
 
-    async def put[T](self, request: str, body: None | Mapping[str, Any] = None) -> T:
+    async def put[T](self, request: str, body: Mapping[str, Any] | None = None) -> T:
         """PUT @body (JSON) to @request; Gerrit answers some PUTs with an empty body"""
         assert self._session
         _log().debug("PUT %s", request)
@@ -542,14 +542,14 @@ class GerritClient:
     # --- same query as GerritChange models. A revision is always the keyword `revision`:
     # --- a patchset number, a commit or "current" (the default).
     async def query(
-        self, query: str, *, options: Sequence[str] = (), limit: None | int = None
+        self, query: str, *, options: Sequence[str] = (), limit: int | None = None
     ) -> Sequence[Mapping[str, Any]]:
         """The ChangeInfo rows of @query, with the ChangeInfo @options (o=): all of them
         (paging past the server's query limit), or the first @limit."""
         return (await self.query_each([query], options=options, limit=limit))[0]
 
     async def query_each(
-        self, queries: Sequence[str], *, options: Sequence[str] = (), limit: None | int = None
+        self, queries: Sequence[str], *, options: Sequence[str] = (), limit: int | None = None
     ) -> Sequence[Sequence[Mapping[str, Any]]]:
         """One ChangeInfo list per query of @queries, in one request (repeated q=). A list
         the server cut off (`_more_changes` on its last row) is completed with a request
@@ -566,9 +566,9 @@ class GerritClient:
         return pages
 
     async def _change_page(
-        self, queries: Sequence[str], options: Sequence[str], limit: None | int, *, start: int
+        self, queries: Sequence[str], options: Sequence[str], limit: int | None, *, start: int
     ) -> Any:  # noqa: ANN401 - one list, or one per query
-        params: list[tuple[str, None | str | int]] = [("q", q) for q in queries]
+        params: list[tuple[str, str | int | None]] = [("q", q) for q in queries]
         params += [("o", o) for o in options] + [("n", limit), ("start", start or None)]
         return await self.get("a/changes/", params)
 
@@ -641,7 +641,7 @@ class GerritClient:
         return bool(answer.get("mergeable", False))
 
     async def files(
-        self, number: int, *, revision: Revision = "current", base: None | int = None
+        self, number: int, *, revision: Revision = "current", base: int | None = None
     ) -> Mapping[str, Mapping[str, Any]]:
         """FileInfo per path of @revision, against its parent or patchset @base."""
         return await self.get(f"a/changes/{number}/revisions/{revision}/files", [("base", base)])
@@ -661,7 +661,7 @@ class GerritClient:
             await self.delete(request)
 
     async def file_diff(
-        self, number: int, path: str, *, revision: Revision = "current", base: None | int = None
+        self, number: int, path: str, *, revision: Revision = "current", base: int | None = None
     ) -> Mapping[str, Any]:
         """DiffInfo of @path in @revision, whole file (context=ALL), against its parent or
         patchset @base."""
@@ -673,7 +673,7 @@ class GerritClient:
     async def submit(self, number: int) -> Mapping[str, Any]:
         return await self.post(f"a/changes/{number}/submit")
 
-    async def rebase(self, number: int, *, base: None | str = None) -> Mapping[str, Any]:
+    async def rebase(self, number: int, *, base: str | None = None) -> Mapping[str, Any]:
         """Rebases change @number onto its parent change's patchset, or with @base onto
         that commit ("" for the branch head)."""
         return await self.post(
@@ -719,7 +719,7 @@ class GerritClient:
         *,
         project: str,
         branch: str,
-        change: None | int = None,
+        change: int | None = None,
         revision: str = "current",
         limit: int = 10,
     ) -> Sequence["CodeOwner"]:
@@ -756,7 +756,7 @@ class RemoteGerritRepo:
 
     class _Cache(GerritBase):
         commit_id: str
-        files: None | Sequence[PurePosixPath] = None
+        files: Sequence[PurePosixPath] | None = None
         contents: MutableMapping[PurePosixPath, str] = {}
 
     def __init__(
@@ -859,7 +859,7 @@ class CodeOwnersClient:
         self._branch = branch
 
     async def owners_for(
-        self, file_path: str, *, change: None | int = None, revision: str = "current"
+        self, file_path: str, *, change: int | None = None, revision: str = "current"
     ) -> Sequence[CodeOwner]:
         """The code owners of @file_path on this client's branch, or as of @change's
         @revision (see GerritClient.code_owners). One request: no per-owner lookups."""
@@ -877,8 +877,8 @@ class CodeOwnersClient:
         *,
         email: str,
         path: str,
-        change: None | str = None,
-        user: None | str = None,
+        change: str | None = None,
+        user: str | None = None,
     ) -> Sequence[Mapping[str, Any]]:
         return await self._gerrit_client.get(
             f"a/projects/{quote(self._project, safe='')}"
@@ -931,7 +931,7 @@ class CodeOwnersClient:
         )
 
 
-def gerrit_env_vars(cli_args: Args) -> None | tuple[str, str]:
+def gerrit_env_vars(cli_args: Args) -> tuple[str, str] | None:
     """Returns the (username, token) environment variable names from @cli_args if both given"""
     if (username_var := cli_args.gerrit_username_var) and (
         token_var := cli_args.gerrit_api_token_var

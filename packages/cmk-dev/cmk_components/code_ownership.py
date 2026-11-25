@@ -26,14 +26,14 @@ def _log() -> logging.Logger:
 
 class Component(BaseModel):
     component_id: str
-    display_name: None | str = None  # will be derived from component_id if not available
-    previous_name: None | str = None
+    display_name: str | None = None  # will be derived from component_id if not available
+    previous_name: str | None = None
     type: Literal["Component", "System", "Process"]
-    description: None | str = None
+    description: str | None = None
     has_support_component: bool = False
     members_required: int
-    code_location: None | Sequence[str]
-    external_code_location: None | Sequence[str]
+    code_location: Sequence[str] | None
+    external_code_location: Sequence[str] | None
     component_owner_email: str  # component owner as in Jira - is code owner, too
     code_owners_email: Sequence[str]
     product_managers: Sequence[str] = ()
@@ -219,7 +219,7 @@ class CodeOwnership:
         """
         return sorted(path for path in await self._repo.list_files() if path.name == "OWNERS")
 
-    async def code_locations(self, component_name: str) -> None | Sequence[str]:
+    async def code_locations(self, component_name: str) -> Sequence[str] | None:
         """List all paths that belong to a specific component.
 
         Args:
@@ -353,7 +353,7 @@ class CodeOwnership:
         self._entries = entries
         return issues
 
-    def _query(self, file_path: PurePosixPath) -> tuple[None | str, Sequence[str], Sequence[str]]:
+    def _query(self, file_path: PurePosixPath) -> tuple[str | None, Sequence[str], Sequence[str]]:
         # start with full path and then go up directory by directory, checking for matching entries
         parts = file_path.parts
         for i in range(len(parts), -1, -1):
@@ -396,7 +396,7 @@ def _matches_per_file_pattern(relative_path: PurePosixPath, pattern: str) -> boo
     )
 
 
-def _glob_regex(glob: str) -> None | str:
+def _glob_regex(glob: str) -> str | None:
     """The regular expression for @glob in Java NIO's glob syntax, which Gerrit matches paths
     with, or None if Java rejects @glob, in which case Gerrit never matches it"""
     try:

@@ -509,7 +509,7 @@ def test_stale_rules_tell_a_correct_rule_from_a_moved_or_changed_one() -> None:
             }
         }
 
-    stale = runner._stale_rules  # noqa: SLF001
+    stale = runner._stale_rules
     entries[:] = [rule("~a~b", "{'b': 2, 'a': 1}")]
     assert stale("custom_checks", "cmk-up:h:custom", "/a/b", [{"a": 1, "b": 2}]) == ""
     entries[:] = [rule("/relations", "{'a': 1, 'b': 2}")]
@@ -956,9 +956,9 @@ def test_only_a_date_bound_checks_what_was_installed() -> None:
     """A local deb or a '-daily' spec is taken as cmk-dev-install reports it."""
     setup = object.__new__(cmk_up.Setup)
     setup.installed_versions = []
-    setup._check_installed(cmk_up.VersionSpec("own", "own"), "2.4.0p1.cee", set())  # noqa: SLF001
+    setup._check_installed(cmk_up.VersionSpec("own", "own"), "2.4.0p1.cee", set())
     with pytest.raises(cmk_up.SiteError, match="no such daily build yet"):
-        setup._check_installed(  # noqa: SLF001
+        setup._check_installed(
             cmk_up.VersionSpec("v", "3.0>2026.09.30"), "3.0.0-2026.09.30.pro", set()
         )
     assert setup.installed_versions == ["3.0.0-2026.09.30.pro"]  # the revert removes it
@@ -1312,12 +1312,12 @@ def test_an_unreachable_download_server_offers_the_installed_build(
 
     setup.log = SimpleNamespace(ask=ask)  # type: ignore[assignment]
     monkeypatch.setattr(cmk_up, "reachable", lambda _host: False)
-    assert setup._offline_fallback(version) == "3.0.0-2026.10.22.pro"  # noqa: SLF001
+    assert setup._offline_fallback(version) == "3.0.0-2026.10.22.pro"
     assert "download.checkmk.com" in asked[0]
     answer[0] = False
-    assert setup._offline_fallback(version) is None  # noqa: SLF001
+    assert setup._offline_fallback(version) is None
     monkeypatch.setattr(cmk_up, "reachable", lambda _host: True)
-    assert setup._offline_fallback(version) is None  # noqa: SLF001
+    assert setup._offline_fallback(version) is None
     assert len(asked) == 2  # a reachable server: nothing to ask  # noqa: PLR2004
 
 
@@ -1524,12 +1524,12 @@ def test_mock_auth_starts_once_and_goes_with_the_revert_unless_kept(
 
     monkeypatch.setattr(cmk_up, "is_port_in_use", lambda _port: False)
     setup.start_mock_auth()
-    assert len(started) == 1 and setup._journaled()  # noqa: SLF001
+    assert len(started) == 1 and setup._journaled()
     setup.opts.keep = True
     setup.__exit__(None, None, None)
     assert not started[0].stopped
     setup.opts.keep = False
-    setup._undo_mock_auth()  # noqa: SLF001
+    setup._undo_mock_auth()
     assert started[0].stopped and setup.mock_auth is None
     assert rows[1:] == [("mock auth", "started"), ("mock auth", "stopped")]
 
@@ -1965,7 +1965,7 @@ def test_a_bi_object_the_gui_starts_rest_completes(
         return SimpleNamespace(status_code=200 if gui_made_it or method != "GET" else 404)
 
     runner.api = cast("cmk_up.Api", SimpleNamespace(request=request, expect=lambda r, *_a: r))
-    assert runner._create_bi("bi_rule", "r1", {"pack_id": "p"}) == note  # noqa: SLF001
+    assert runner._create_bi("bi_rule", "r1", {"pack_id": "p"}) == note
     assert seen == calls
 
 
@@ -2720,10 +2720,11 @@ def test_deploy_option(monkeypatch: pytest.MonkeyPatch, given: list[str], taken:
     ],
 )
 def test_deploy_once(  # noqa: PLR0913
+    *,
     monkeypatch: pytest.MonkeyPatch,
     mode: str,
-    window: bool,  # noqa: FBT001 - pytest passes parameters positionally
-    ready: bool,  # noqa: FBT001 - pytest passes parameters positionally
+    window: bool,
+    ready: bool,
     rc: int,
     rows: list[tuple[str, str]],
 ) -> None:
@@ -2784,6 +2785,7 @@ def test_deploy_once(  # noqa: PLR0913
     ],
 )
 def test_deploy_layers(  # noqa: PLR0913
+    *,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     cli: list[str],
@@ -3561,7 +3563,7 @@ def test_the_revert_puts_global_settings_back(monkeypatch: pytest.MonkeyPatch) -
         ("v300", cmk_up.GUI_GLOBAL_MK, "b"): cmk_up.MISSING,
         ("v300", cmk_up.GLOBAL_MK, "c"): cmk_up.MISSING,
     }
-    setup._undo_settings()  # noqa: SLF001
+    setup._undo_settings()
     assert cmk_up.parse_mk(shell.files[cmk_up.GUI_GLOBAL_MK], "gui") == {"a": 1, "keep": 1}
     assert cmk_up.parse_mk(shell.files[cmk_up.GLOBAL_MK], "core") == {}
     assert [action for _key, action, _note in rows] == ["removed"] * 3

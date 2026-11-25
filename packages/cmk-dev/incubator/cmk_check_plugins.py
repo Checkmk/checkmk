@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 
 """cmk-check-plugins - runs the agent-based plugins of a Checkmk checkout (2.4.0, 2.5.0,
 master) against stored SNMP walks and agent outputs: parse, discover, check, inventorize.
@@ -166,11 +167,11 @@ def comma_set(value: str) -> frozenset[str]:
 class ErrorPolicy:
     """Decides what happens to an exception raised for one (plugin, file) pair"""
 
-    raise_types: None | frozenset[str]
+    raise_types: frozenset[str] | None
     ignore_types: frozenset[str]
     failed: set[Path] = field(default_factory=set)
 
-    def handle(self, exc: Exception, path: Path) -> None | str:
+    def handle(self, exc: Exception, path: Path) -> str | None:
         """Re-raises @exc if wanted, else the line reporting it (None: ignored)"""
         type_name = type(exc).__name__.lower()
         if type_name in self.ignore_types:
@@ -269,7 +270,7 @@ def agent_sections(raw: bytes) -> Mapping[str, StringTable]:
     {'a': [['x', 'y'], ['u', 'v']]}
     """
     sections: defaultdict[str, list[Sequence[str]]] = defaultdict(list)
-    current: None | list[Sequence[str]] = None
+    current: list[Sequence[str]] | None = None
     piggyback, separator, strip = False, None, True
     for line in map(decoded, raw.splitlines()):
         marker = line.strip()
@@ -350,7 +351,7 @@ def described(parsed: object) -> object:
             return repr(parsed)
 
 
-def check_results(plugin: Plugin, sections: Mapping[str, object], item: None | str) -> list[str]:
+def check_results(plugin: Plugin, sections: Mapping[str, object], item: str | None) -> list[str]:
     """Results of a check run twice, @RATE_INTERVAL apart, so counters have a rate"""
 
     def run(timestamp: float) -> list[str]:
@@ -459,7 +460,7 @@ class Run:
         kind: str,
         plugins: Mapping[str, Plugin],
         inputs: Mapping[Path, object],
-        outcome: Callable[[Plugin, object], None | Mapping[str, object]],
+        outcome: Callable[[Plugin, object], Mapping[str, object] | None],
     ) -> None:
         """Applies every plugin to every input; prints and stores what comes out.
         @outcome returns None for an input the plugin does not apply to"""
@@ -576,7 +577,7 @@ def log() -> logging.Logger:
     return logging.getLogger("trickkiste.cmk-check-plugins")
 
 
-def main(args: None | Sequence[str] = None) -> int:
+def main(args: Sequence[str] | None = None) -> int:
     """See module docstring"""
     traceback.install()
     cli_args = parse_arguments(sys.argv[1:] if args is None else args)

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 
 """cmk-up - setup a Checkmk environment from a playbook"""
 
@@ -201,33 +202,43 @@ CONFIG_PATH = Path.home() / ".config" / "cmk-up.toml"
 BOOL_FLAGS: dict[str, tuple[bool, str]] = {
     "tui": (
         True,
-        "show the run in a full-screen UI (log, a checkbox view of what it does, "
-        "site windows) instead of printing it; needs a terminal",
+        (
+            "show the run in a full-screen UI (log, a checkbox view of what it does, "
+            "site windows) instead of printing it; needs a terminal"
+        ),
     ),
     "keep": (
         False,
-        "leave installed versions, created sites and created objects in place "
-        "instead of removing them at the end (objects that only got changed are "
-        "never restored either way)",
+        (
+            "leave installed versions, created sites and created objects in place "
+            "instead of removing them at the end (objects that only got changed are "
+            "never restored either way)"
+        ),
     ),
     "pause": (True, "wait for a key between explicit phases and once the setup stands"),
     "verify": (
         False,
-        "after applying, read every declared aspect back from the site and "
-        "compare (--verify-only does the comparison without applying)",
+        (
+            "after applying, read every declared aspect back from the site and "
+            "compare (--verify-only does the comparison without applying)"
+        ),
     ),
     "activate": (True, "activate changes; without it discovery and verification are skipped too"),
     "discovery": (True, "discover services on the hosts that carry agent data"),
     "purge": (False, "delete the folders this playbook's hosts live in before applying"),
     "privileged": (
         True,
-        "do what needs root (installs, site creation, remotes, dumps, walks, shadow hosts, "
-        "global settings, agents); --no-privileged skips all of it and reports it as skipped",
+        (
+            "do what needs root (installs, site creation, remotes, dumps, walks, shadow hosts, "
+            "global settings, agents); --no-privileged skips all of it and reports it as skipped"
+        ),
     ),
     "foreign_changes": (
         True,
-        "activate other users' pending changes along with this run's own; without it an "
-        "activation that would include them is refused",
+        (
+            "activate other users' pending changes along with this run's own; without it an "
+            "activation that would include them is refused"
+        ),
     ),
     "restore_moves": (
         False,
@@ -235,19 +246,25 @@ BOOL_FLAGS: dict[str, tuple[bool, str]] = {
     ),
     "logs": (
         False,
-        "plain mode: tail every site's web, apache and core logs into the output "
-        "once it is up (the UI always does)",
+        (
+            "plain mode: tail every site's web, apache and core logs into the output "
+            "once it is up (the UI always does)"
+        ),
     ),
     "alert": (
         True,
-        "ring the terminal bell and send a desktop notification (notify-send) whenever "
-        "the run waits for you: a pause, the sudo password, the end",
+        (
+            "ring the terminal bell and send a desktop notification (notify-send) whenever "
+            "the run waits for you: a pause, the sudo password, the end"
+        ),
     ),
     "verbose": (False, "log every request"),
     "complain": (
         True,
-        "name what Checkmk could offer to make a step easier, safer or faster to automate "
-        "(an extra tab, and italic orange in the log)",
+        (
+            "name what Checkmk could offer to make a step easier, safer or faster to automate "
+            "(an extra tab, and italic orange in the log)"
+        ),
     ),
 }
 # what a config file may set besides those
@@ -626,7 +643,7 @@ class UI(Protocol):
     def pause(self, stage: str, then: str, *, final: bool = False, keep: bool = False) -> bool: ...
     def sudo_password(self, attempt: int) -> str | None: ...
     def abort_requested(self) -> bool: ...
-    def site_up(  # noqa: PLR0913
+    def site_up(  # noqa: PLR0913, PLR0917 - the pump passes a tuple
         self,
         site: str,
         version: str,
@@ -951,147 +968,193 @@ COMPLAINT_KINDS: Final = {  # kind -> (legend word, colour in the findings tab)
 COMPLAINTS: Final[dict[str, tuple[str, str]]] = {
     "rule_position": (
         "api",
-        "Creating a rule takes no position and puts it at the bottom of its "
-        "folder, so a host's datasource program needs a second request to move it above "
-        "folder-wide ones. A `position` on rule creation would make it one atomic step.",
+        (
+            "Creating a rule takes no position and puts it at the bottom of its "
+            "folder, so a host's datasource program needs a second request to move it above "
+            "folder-wide ones. A `position` on rule creation would make it one atomic step."
+        ),
     ),
     "site_login": (
         "robustness",
-        "The site connection login answers 204 but keeps a secret it already "
-        "holds, so a recreated remote stays unreachable until an explicit logout. Replacing the "
-        "secret, or saying that it was kept, would spare the guesswork.",
+        (
+            "The site connection login answers 204 but keeps a secret it already "
+            "holds, so a recreated remote stays unreachable until an explicit logout. Replacing the "
+            "secret, or saying that it was kept, would spare the guesswork."
+        ),
     ),
     "relations": (
         "api",
-        "Host relations are neither readable nor writable over the public REST API: "
-        "cmk-up drives the internal relation detection with helper labels and reads the result "
-        "from the core's custom variable. A public host attribute would make it one request.",
+        (
+            "Host relations are neither readable nor writable over the public REST API: "
+            "cmk-up drives the internal relation detection with helper labels and reads the result "
+            "from the core's custom variable. A public host attribute would make it one request."
+        ),
     ),
     "global_settings": (
         "security",
-        "Global settings have no public REST endpoint, so cmk-up merges the config "
-        "domain's global.mk as the site user. Master's internal one takes a value only in the "
-        "GUI form's JSON, where a legacy ValueSpec (the icon of a custom icon) is a set of HTML "
-        "form variables. A public endpoint taking the stored value would need no root and "
-        "would validate it.",
+        (
+            "Global settings have no public REST endpoint, so cmk-up merges the config "
+            "domain's global.mk as the site user. Master's internal one takes a value only in the "
+            "GUI form's JSON, where a legacy ValueSpec (the icon of a custom icon) is a set of HTML "
+            "form variables. A public endpoint taking the stored value would need no root and "
+            "would validate it."
+        ),
     ),
     "shadow": (
         "security",
-        "Shadow objects can only be loaded from a .mk file plus `cmk -O`, and their "
-        "states only set through livestatus as the site user. A REST endpoint would make "
-        "one-way distributed setups scriptable without root.",
+        (
+            "Shadow objects can only be loaded from a .mk file plus `cmk -O`, and their "
+            "states only set through livestatus as the site user. A REST endpoint would make "
+            "one-way distributed setups scriptable without root."
+        ),
     ),
     "dumps": (
         "security",
-        "Agent output or an SNMP walk for a test host can only come from a file inside "
-        "the site, written as the site user. Uploading it over REST would let a test feed a "
-        "host without root.",
+        (
+            "Agent output or an SNMP walk for a test host can only come from a file inside "
+            "the site, written as the site user. Uploading it over REST would let a test feed a "
+            "host without root."
+        ),
     ),
     "reschedule": (
         "security",
-        "No REST endpoint checks a service now, so cmk-up sends livestatus commands "
-        "as the site user - one per service, because the CMC has no "
-        "SCHEDULE_FORCED_HOST_SVC_CHECKS and only notes 'Ignoring non-implemented command' in "
-        "cmc.log. A REST action 'check these now' would make verifying fast without root.",
+        (
+            "No REST endpoint checks a service now, so cmk-up sends livestatus commands "
+            "as the site user - one per service, because the CMC has no "
+            "SCHEDULE_FORCED_HOST_SVC_CHECKS and only notes 'Ignoring non-implemented command' in "
+            "cmc.log. A REST action 'check these now' would make verifying fast without root."
+        ),
     ),
     "activation_result": (
         "robustness",
-        "Waiting for an activation ends with 204 'completed' also when a site's sync failed; "
-        "the failure is only in the activation run's status_per_site, one more request away. "
-        "Ending the wait with the outcome would make a failed activation unmissable.",
+        (
+            "Waiting for an activation ends with 204 'completed' also when a site's sync failed; "
+            "the failure is only in the activation run's status_per_site, one more request away. "
+            "Ending the wait with the outcome would make a failed activation unmissable."
+        ),
     ),
     "bulk_partial": (
         "robustness",
-        "A bulk host creation in which some hosts fail answers 400 Bad Request although the "
-        "others were created (ext.succeeded_hosts), which reads like a rollback. A "
-        "multi-status answer would tell callers what really happened.",
+        (
+            "A bulk host creation in which some hosts fail answers 400 Bad Request although the "
+            "others were created (ext.succeeded_hosts), which reads like a rollback. A "
+            "multi-status answer would tell callers what really happened."
+        ),
     ),
     "rule_markers": (
         "api",
-        "Rules carry no labels or other machine-readable metadata, so cmk-up finds its own "
-        "rules by a marker in their description, which anyone can edit away. Labels or an "
-        "owner field on rules would make tool-made rules safe to find and remove.",
+        (
+            "Rules carry no labels or other machine-readable metadata, so cmk-up finds its own "
+            "rules by a marker in their description, which anyone can edit away. Labels or an "
+            "owner field on rules would make tool-made rules safe to find and remove."
+        ),
     ),
     "role_permissions": (
         "api",
-        "A role is written as {permission: yes|no|default} but read back as the list of "
-        "its effective permissions, so an explicit 'no' cannot be told from 'not granted by "
-        "the base role'. Answering with what was written would let roles round-trip.",
+        (
+            "A role is written as {permission: yes|no|default} but read back as the list of "
+            "its effective permissions, so an explicit 'no' cannot be told from 'not granted by "
+            "the base role'. Answering with what was written would let roles round-trip."
+        ),
     ),
     "bi_compile": (
         "api",
-        "aggregation_state answers 503 until the 60 s compile job has run, so the "
-        "only way to wait for fresh BI results is polling. A compile action or a "
-        "wait-for-completion, like activation has, would replace the guessing.",
+        (
+            "aggregation_state answers 503 until the 60 s compile job has run, so the "
+            "only way to wait for fresh BI results is polling. A compile action or a "
+            "wait-for-completion, like activation has, would replace the guessing."
+        ),
     ),
     "bi_probe": (
         "api",
-        "A BI object that exists answers a POST with 404, and one that is missing answers a "
-        "PUT with 404 too, so every BI write needs a GET first. 409 for the one and 404 "
-        "for the other, as elsewhere, would make create-or-update one request.",
+        (
+            "A BI object that exists answers a POST with 404, and one that is missing answers a "
+            "PUT with 404 too, so every BI write needs a GET first. 409 for the one and 404 "
+            "for the other, as elsewhere, would make create-or-update one request."
+        ),
     ),
     "bi_shapes": (
         "api",
-        "A BI pack answers as a domain object (fields in `extensions`, `id` beside them), "
-        "BI rules and aggregations answer flat, and the pack's PUT refuses the `id` its "
-        "GET returns. One shape whose GET can be PUT back would make updates safe.",
+        (
+            "A BI pack answers as a domain object (fields in `extensions`, `id` beside them), "
+            "BI rules and aggregations answer flat, and the pack's PUT refuses the `id` its "
+            "GET returns. One shape whose GET can be PUT back would make updates safe."
+        ),
     ),
     "gui_discovery": (
         "ui",
-        "The service discovery page renders 'Accept all' disabled and enables it only once "
-        "its background scan has answered and something is left to accept, while the menu "
-        "bar is swapped in by AJAX. No stable marker says 'scanning', 'nothing to accept' or "
-        "'scan failed', so a script can only wait and time out. Such a marker would let GUI "
-        "automation wait for the right thing.",
+        (
+            "The service discovery page renders 'Accept all' disabled and enables it only once "
+            "its background scan has answered and something is left to accept, while the menu "
+            "bar is swapped in by AJAX. No stable marker says 'scanning', 'nothing to accept' or "
+            "'scan failed', so a script can only wait and time out. Such a marker would let GUI "
+            "automation wait for the right thing."
+        ),
     ),
     "gui_selectors": (
         "ui",
-        "GUI form fields can only be addressed by internal names "
-        "(bi_pack_p_id, rule_p_nodes_1_sel), which follow the code's structure. Stable "
-        "automation ids would keep scripted GUI runs alive across refactorings.",
+        (
+            "GUI form fields can only be addressed by internal names "
+            "(bi_pack_p_id, rule_p_nodes_1_sel), which follow the code's structure. Stable "
+            "automation ids would keep scripted GUI runs alive across refactorings."
+        ),
     ),
     "trial_gate": (
         "ui",
-        "A new site sends every admin to the trial mode selection before any other page, "
-        "and nothing decides it ahead (no REST endpoint, no site setting). A documented way "
-        "to decide it at site creation would let scripted GUI runs and tests start at once.",
+        (
+            "A new site sends every admin to the trial mode selection before any other page, "
+            "and nothing decides it ahead (no REST endpoint, no site setting). A documented way "
+            "to decide it at site creation would let scripted GUI runs and tests start at once."
+        ),
     ),
     "enroll_shipped": (
         "api",
-        "Rules carry no 'shipped with Checkmk' flag, so an export recognises "
-        "the defaults by comment, description or a list of known ids. A flag would separate a "
-        "user's configuration from the defaults reliably.",
+        (
+            "Rules carry no 'shipped with Checkmk' flag, so an export recognises "
+            "the defaults by comment, description or a list of known ids. A flag would separate a "
+            "user's configuration from the defaults reliably."
+        ),
     ),
     "stale_tmp": (
         "robustness",
-        "`omd start` keeps a tmpfs a crash left mounted, and stunnel's init script removes "
-        "its stale pid file but not its socket `tmp/run/live-tls`, so the start fails with "
-        "'Address already in use'. Removing the socket with the pid file would spare the "
-        "stop, umount and second start.",
+        (
+            "`omd start` keeps a tmpfs a crash left mounted, and stunnel's init script removes "
+            "its stale pid file but not its socket `tmp/run/live-tls`, so the start fails with "
+            "'Address already in use'. Removing the socket with the pid file would spare the "
+            "stop, umount and second start."
+        ),
     ),
     "omd_rm": (
         "robustness",
-        "`omd rm` stops the site and only then gives up on a leftover site process "
-        "(without --kill), leaving a stopped site with its user and mounts behind. Checking "
-        "before stopping would leave it as it was.",
+        (
+            "`omd rm` stops the site and only then gives up on a leftover site process "
+            "(without --kill), leaving a stopped site with its user and mounts behind. Checking "
+            "before stopping would leave it as it was."
+        ),
     ),
     "cmk_n_exit": (
         "robustness",
-        "`cmk -n` exits with the state of the host's Check_MK service (1 WARN, 2 CRIT, "
-        "3 UNKNOWN), and a crash exits 3 as well, so a caller cannot tell 'the host has a "
-        "problem' from 'the command failed'. A distinct exit code for failures would make "
-        "it scriptable.",
+        (
+            "`cmk -n` exits with the state of the host's Check_MK service (1 WARN, 2 CRIT, "
+            "3 UNKNOWN), and a crash exits 3 as well, so a caller cannot tell 'the host has a "
+            "problem' from 'the command failed'. A distinct exit code for failures would make "
+            "it scriptable."
+        ),
     ),
     "dev_install": (
         "dev",
-        "cmk-dev-install captures each command's output and logs it at DEBUG once the "
-        "command has ended, on a logger without a handler: cmk-up adds one and still sees "
-        "nothing while apt-get runs for minutes. Streaming the output would show progress.",
+        (
+            "cmk-dev-install captures each command's output and logs it at DEBUG once the "
+            "command has ended, on a logger without a handler: cmk-up adds one and still sees "
+            "nothing while apt-get runs for minutes. Streaming the output would show progress."
+        ),
     ),
     "devsite_exit": (
         "dev",
-        "cmk-dev-site reported a failure and still exited 0, so cmk-up has to look for "
-        "'Failed to' in its output. A non-zero exit code would make failures unmissable.",
+        (
+            "cmk-dev-site reported a failure and still exited 0, so cmk-up has to look for "
+            "'Failed to' in its output. A non-zero exit code would make failures unmissable."
+        ),
     ),
 }
 
@@ -4497,7 +4560,7 @@ def _namespace(ctx: EvalContext, section: str) -> dict[str, Any]:
     def random_state(weights: Mapping[str, Any] | None = None) -> str:
         return _random_state(rng, weights)
 
-    def FlappyService(  # noqa: N802, PLR0913 - the playbook's constructor, a keyword per field
+    def FlappyService(  # noqa: N802, PLR0913, PLR0917 - the playbook's constructor
         name: str,
         interval: int,
         policy: str = "random",
@@ -4683,7 +4746,7 @@ def _eval_snippet(source: str, what: str, section: str, ctx: EvalContext) -> obj
         raise PlaybookError(_snippet_error(what, exc, code_text, filename)) from exc
 
 
-type Data = str | int | float | bool | None | list[Data] | dict[str, Data]
+type Data = str | int | float | bool | list[Data] | dict[str, Data] | None
 """What a playbook value can be once a snippet's result has been made plain."""
 
 
@@ -7564,23 +7627,29 @@ def warn_problems(log: Log, rows: list[Row], failures: list[str], warned: list[i
         (
             f"{len(new_differing)} existing object(s) left as they are, but they differ",
             [f"{row.site}: {row.kind} {row.ident} - {row.note}" for row in new_differing],
-            "on_conflict: skip keeps what is there, and what is there is not what this "
-            "playbook describes (often left by another playbook's --keep run): what builds "
-            "on it - discovery, verification - shows the old state. on_conflict: overwrite "
-            "replaces it.",
+            (
+                "on_conflict: skip keeps what is there, and what is there is not what this "
+                "playbook describes (often left by another playbook's --keep run): what builds "
+                "on it - discovery, verification - shows the old state. on_conflict: overwrite "
+                "replaces it."
+            ),
         ),
         (
             f"{len(new_rows)} step(s) failed",
             [f"{row.site}: {row.kind} {row.ident} - {row.note or row.action}" for row in new_rows],
-            "The setup is incomplete: whatever builds on these steps is missing or wrong "
-            f"on the site. The run will exit with code {EXIT_APPLY}.",
+            (
+                "The setup is incomplete: whatever builds on these steps is missing or wrong "
+                f"on the site. The run will exit with code {EXIT_APPLY}."
+            ),
         ),
         (
             f"verification failed: {len(new_failures)} mismatch(es)",
             new_failures,
-            "The site does not look the way the playbook says, so a reproduction may not "
-            "show what it is meant to. The run will exit with code "
-            f"{EXIT_VERIFY} (or {EXIT_APPLY} if steps failed too).",
+            (
+                "The site does not look the way the playbook says, so a reproduction may not "
+                "show what it is meant to. The run will exit with code "
+                f"{EXIT_VERIFY} (or {EXIT_APPLY} if steps failed too)."
+            ),
         ),
     ):
         if lines:
@@ -11708,8 +11777,10 @@ def _crash_header(crash: _Crash, info: dict[str, Any], tier: int, out: _CrashOut
     if frame := _crash_frame(info):
         header.append(f"#   {frame}")
     header += [
-        f"# Checkmk {crash.version or '?'} {crash.edition or '?'}, core {info.get('core', '?')}, "
-        f"{info.get('os', '?')}, Python {info.get('python_version', '?')}",
+        (
+            f"# Checkmk {crash.version or '?'} {crash.edition or '?'}, core {info.get('core', '?')}, "
+            f"{info.get('os', '?')}, Python {info.get('python_version', '?')}"
+        ),
         "# crashed "
         + (
             time.strftime("%Y-%m-%d %H:%M:%S %z", time.localtime(float(stamp)))
@@ -13105,8 +13176,10 @@ class CmkUpApp(FramedApp):
             (self.query_one("#filter", Input), HELP["filter"]),
             (
                 self._cu_activity_label,
-                "What the run does right now; the seconds count once a "
-                f"step stands still for {STATUS_TICK_AFTER} s.",
+                (
+                    "What the run does right now; the seconds count once a "
+                    f"step stands still for {STATUS_TICK_AFTER} s."
+                ),
             ),
         ]
         self._cu_title_tip(
@@ -13127,9 +13200,11 @@ class CmkUpApp(FramedApp):
             tips.append(
                 (
                     self.query_one("#playbook", Static),
-                    f"{tilde(self.opts.playbook.resolve())} - click or press e to open it "
-                    f"with `{shlex.join(editor_command(self.opts.editor))}`, detached "
-                    "(editor in ~/.config/cmk-up.toml, else $VISUAL, $EDITOR, xdg-open).",
+                    (
+                        f"{tilde(self.opts.playbook.resolve())} - click or press e to open it "
+                        f"with `{shlex.join(editor_command(self.opts.editor))}`, detached "
+                        "(editor in ~/.config/cmk-up.toml, else $VISUAL, $EDITOR, xdg-open)."
+                    ),
                 )
             )
         for widget, tip in tips:
@@ -13686,7 +13761,7 @@ class CmkUpApp(FramedApp):
         """Where a site's tail and its commands write: the pump, like everything else."""
         return lambda source, line: self.ui.pending.append(("tail", (site, source, line)))
 
-    def _cu_site_up(  # noqa: PLR0913
+    def _cu_site_up(  # noqa: PLR0913, PLR0917 - the pump passes a tuple
         self,
         site: str,
         version: str,

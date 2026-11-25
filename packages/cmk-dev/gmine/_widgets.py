@@ -807,6 +807,7 @@ class Splitter(Static):
         self,
         target: str,
         grows: str = "left",
+        *,
         key: str = "",
         pct: bool = False,
         apply: str = "",

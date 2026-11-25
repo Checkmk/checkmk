@@ -37,7 +37,7 @@ def token_hint(url: str) -> str:
     )
 
 
-def select_token(url: str, *, token_command: None | str = None, store: bool = False) -> str:
+def select_token(url: str, *, token_command: str | None = None, store: bool = False) -> str:
     """The token for the Jira at @url: $JIRA_PAT, @token_command, ~/.netrc, the keyring, else
     a terminal prompt (stored in the keyring with @store) - see `resolve_credentials`."""
     return resolve_credentials(
@@ -51,7 +51,7 @@ def select_token(url: str, *, token_command: None | str = None, store: bool = Fa
 
 
 async def aselect_token(
-    url: str, prompt: CredentialPrompt, *, token_command: None | str = None, store: bool = False
+    url: str, prompt: CredentialPrompt, *, token_command: str | None = None, store: bool = False
 ) -> str:
     """Like `select_token`, but asks via the async @prompt (e.g. a TUI dialog)."""
     _username, token = await aresolve_credentials(
@@ -66,7 +66,7 @@ async def aselect_token(
     return token
 
 
-async def alookup_token(url: str, *, token_command: None | str = None) -> None | str:
+async def alookup_token(url: str, *, token_command: str | None = None) -> str | None:
     """The token from the same sources as `select_token`, without asking; None if none has
     one."""
     creds = await alookup_credentials(
@@ -98,13 +98,13 @@ class JiraClient:
         url: str,
         token: str,
         *,
-        trace_configs: None | Sequence[aiohttp.TraceConfig] = None,
+        trace_configs: Sequence[aiohttp.TraceConfig] | None = None,
     ) -> None:
         """@trace_configs see every request the session makes (e.g. a caller's request log)."""
         self.url = url.rstrip("/")
         self._token = token
         self._trace_configs = list(trace_configs or ())
-        self._session: None | aiohttp.ClientSession = None
+        self._session: aiohttp.ClientSession | None = None
 
     async def __aenter__(self) -> "JiraClient":
         """Opens the session"""
@@ -125,8 +125,8 @@ class JiraClient:
         method: str,
         path: str,
         *,
-        params: None | Mapping[str, str | int] = None,
-        body: None | Mapping[str, Any] = None,
+        params: Mapping[str, str | int] | None = None,
+        body: Mapping[str, Any] | None = None,
     ) -> Any:  # noqa: ANN401 - Jira's JSON
         assert self._session
         async with self._session.request(
@@ -138,7 +138,7 @@ class JiraClient:
     def extract(issue: Mapping[str, Any]) -> Mapping[str, object]:
         fields = issue["fields"]
 
-        def sprint(raw_sprint: str) -> Mapping[str, None | str]:
+        def sprint(raw_sprint: str) -> Mapping[str, str | None]:
             raw_attrs = (
                 match[1] if (match := re.match(r"^com.*\[(.*)\]$", raw_sprint, re.DOTALL)) else ""
             )
@@ -184,7 +184,7 @@ class JiraClient:
             "sprints": [sprint(raw) for raw in fields.get("customfield_10104") or []],
         }
 
-    async def fetch_issues(self, query: None | str = None) -> Sequence[Mapping[str, object]]:
+    async def fetch_issues(self, query: str | None = None) -> Sequence[Mapping[str, object]]:
         issues: list[Mapping[str, object]] = []
         while True:
             chunk = await self._request(

@@ -590,7 +590,7 @@ class GmineApp(App):
 
     async def prompt_credentials(
         self, service: str, token_hint: str, store_default: bool
-    ) -> None | tuple[tuple[str, str], bool]:
+    ) -> tuple[tuple[str, str], bool] | None:
         """A CredentialPrompt on a dialog. For Jira, whose token has no user, it asks for
         the token alone."""
         dialog = CredentialsDialog(service, token_hint, store_default, token_only=service == "Jira")
@@ -957,6 +957,7 @@ class GmineApp(App):
         vid: str,
         changes: list[dict],
         unres: dict[int, dict],
+        *,
         patch: bool = False,
         old_extras: dict | None = None,
         visible_only: bool = False,
@@ -1147,7 +1148,7 @@ class GmineApp(App):
                 collected[vid] = changes
                 if fresh_exp:  # refresh revealed foreign rows before applying
                     self._apply_expanded_refresh(vid, fresh_exp)
-                self._apply(vid, changes, unres, silent, old_ex)
+                self._apply(vid, changes, unres, patch=silent, old_extras=old_ex)
                 if confirmed := self._stale_rows & {c["number"] for c in changes}:
                     self._stale_rows -= confirmed
                     self._restore_rows(sorted(confirmed))
@@ -1246,7 +1247,7 @@ class GmineApp(App):
         open_off = await open_status(off)
         for vid, changes in collected.items():
             if apply_open_deps(changes, open_off):
-                self._apply(vid, changes, self._unres.get(vid, {}), True)
+                self._apply(vid, changes, self._unres.get(vid, {}), patch=True)
 
     async def _reconcile_triage(self, collected: dict) -> None:
         # Snoozes, pins and hands-off marks for changes that have since merged or been
@@ -1947,6 +1948,7 @@ class GmineApp(App):
             kind: str,
             title: str,
             body: str,
+            *,
             urgency: str = "normal",
             num: int | None = None,
             line: str = "",
@@ -1973,8 +1975,8 @@ class GmineApp(App):
                             "ci-fail",
                             "CI failed ✗",
                             f"#{num} {job}\n{subj.get(num, '')}",
-                            "critical",
-                            num,
+                            urgency="critical",
+                            num=num,
                             line=f"#{num} {job}",
                         )  # the job is the news here
                     elif st == "ok" and old == "fail" and "ci-recovered" in NOTIFY_ON:
@@ -2030,8 +2032,8 @@ class GmineApp(App):
                         "attention",
                         "Your attention ⚑",
                         f"#{num} {subj.get(num, '')}",
-                        "critical",
-                        num,
+                        urgency="critical",
+                        num=num,
                     )
             # a change of yours reaching its end. It simply vanishes from the Mine tab
             # otherwise — the one outcome you actually waited for, delivered silently.
@@ -2718,7 +2720,7 @@ class GmineApp(App):
         self.push_screen(
             ChoiceScreen(prompt, choices),
             lambda choice: (
-                self._jira_do(tk, num, subject, targets, i, choice, reporter)
+                self._jira_do(tk, num, subject, targets, i, action=choice, reporter=reporter)
                 if choice in ("resolve", "accept")
                 else self._jira_ask(targets, i + 1)
             ),
@@ -2732,6 +2734,7 @@ class GmineApp(App):
         subject: str,
         targets: list,
         i: int,
+        *,
         action: str = "resolve",
         reporter: str = "",
     ) -> None:
@@ -2905,7 +2908,7 @@ class GmineApp(App):
             self._unres[vid] = unres
             self._lazy_ts[vid] = time.time()  # throttle re-loads on tab focus
             # patch in place when rows are already shown (no spinner/flicker on reopen)
-            self._apply(vid, changes, unres, had_rows, old_ex)
+            self._apply(vid, changes, unres, patch=had_rows, old_extras=old_ex)
             if not had_rows:
                 tbl.loading = False
             if vid == "search":  # open changes: probe conflicts/reply async
@@ -3437,7 +3440,7 @@ class GmineApp(App):
             lambda ok: self._bulk_submit(ready, gated) if ok else None,
         )
 
-    def _submit_one(
+    def _submit_one(  # noqa: PLR0917 - the five buckets, filled in place
         self, by_num: dict, triggered: list, stale: list, gated: list, blocked: list, ready: list
     ) -> None:
         """The single-change [s] flow — one target, so it can say exactly what's wrong."""
@@ -3920,7 +3923,7 @@ class GmineApp(App):
         )
 
     def _do_snooze(self, nums: list, choice: str) -> None:
-        import datetime
+        import datetime as dt
 
         now = time.time()
         until = None
@@ -3931,9 +3934,9 @@ class GmineApp(App):
         elif choice == "1w":
             until = now + 7 * 86400
         elif choice == "tom":
-            d = datetime.datetime.now().replace(hour=9, minute=0, second=0, microsecond=0)
+            d = dt.datetime.now().replace(hour=9, minute=0, second=0, microsecond=0)
             if d.timestamp() <= now:
-                d += datetime.timedelta(days=1)
+                d += dt.timedelta(days=1)
             until = d.timestamp()
         tbl = self.active_table()
         for n in nums:
@@ -4430,7 +4433,7 @@ class GmineApp(App):
         )
 
     def _do_dnd(self, choice: str) -> None:
-        import datetime
+        import datetime as dt
 
         now = time.time()
         if choice == "off":
@@ -4440,9 +4443,9 @@ class GmineApp(App):
         elif choice == "4h":
             until = now + 4 * 3600
         else:
-            d = datetime.datetime.now().replace(hour=9, minute=0, second=0, microsecond=0)
+            d = dt.datetime.now().replace(hour=9, minute=0, second=0, microsecond=0)
             if d.timestamp() <= now:
-                d += datetime.timedelta(days=1)
+                d += dt.timedelta(days=1)
             until = d.timestamp()
         set_dnd(until)
         label = {

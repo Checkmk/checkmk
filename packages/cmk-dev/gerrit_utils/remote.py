@@ -69,7 +69,7 @@ class GerritRemote:
         )
 
     @classmethod
-    def from_url(cls, url: str, default_user: str = "") -> "None | GerritRemote":
+    def from_url(cls, url: str, default_user: str = "") -> "GerritRemote | None":
         """Parses `ssh://[user@]host:port/project[.git]`; None for anything else.
 
         >>> GerritRemote.from_url("ssh://me@review.example.com:29418/check_mk")
@@ -83,7 +83,7 @@ https_url='https://review.example.com')
         return cls(user=m[1] or default_user, host=m[2], port=int(m[3]), project=m[4])
 
     @classmethod
-    async def from_checkout(cls, repo: Path, default_user: str = "") -> "None | GerritRemote":
+    async def from_checkout(cls, repo: Path, default_user: str = "") -> "GerritRemote | None":
         """The Gerrit remote `origin` of the git checkout @repo points to, or None."""
         try:
             process = await asyncio.create_subprocess_exec(
@@ -120,23 +120,23 @@ class QueryRow(GerritBase):
 
 
 class QueryAccount(QueryRow):
-    name: None | str = None
-    email: None | str = None
-    username: None | str = None
+    name: str | None = None
+    email: str | None = None
+    username: str | None = None
 
 
 class QueryApproval(QueryRow):
     type: str
     value: int
-    by: None | QueryAccount = None
-    granted_on: None | int = Field(default=None, alias="grantedOn")
+    by: QueryAccount | None = None
+    granted_on: int | None = Field(default=None, alias="grantedOn")
 
 
 class QueryPatchSet(QueryRow):
     number: int
     revision: str
     approvals: list[QueryApproval] = Field(default_factory=list)
-    created_on: None | int = Field(default=None, alias="createdOn")
+    created_on: int | None = Field(default=None, alias="createdOn")
 
 
 class QueryChange(QueryRow):
@@ -147,11 +147,11 @@ class QueryChange(QueryRow):
     subject: str
     status: str
     owner: QueryAccount
-    url: None | str = None
-    topic: None | str = None
-    created_on: None | int = Field(default=None, alias="createdOn")
-    last_updated: None | int = Field(default=None, alias="lastUpdated")
-    current_patch_set: None | QueryPatchSet = Field(default=None, alias="currentPatchSet")
+    url: str | None = None
+    topic: str | None = None
+    created_on: int | None = Field(default=None, alias="createdOn")
+    last_updated: int | None = Field(default=None, alias="lastUpdated")
+    current_patch_set: QueryPatchSet | None = Field(default=None, alias="currentPatchSet")
 
 
 async def ssh_query(

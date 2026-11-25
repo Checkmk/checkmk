@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 
 """Checkmk-code-owners CLI
 * [Brainstorming document](https://docs.google.com/document/d/1Yul9GjAIkJBowWhvIzwRFFtK-GIZfdTKMSllEzF4Juw)
@@ -20,7 +21,7 @@
 # - [ ] consequent naming (owners, leads, members)
 
 import asyncio
-import datetime
+import datetime as dt
 import inspect
 import json
 import logging
@@ -707,7 +708,7 @@ async def _fn_check_plausibility(
 
     count = 0
     last_dir = None
-    cutoff_date = datetime.datetime.now(tz=datetime.UTC).date() - datetime.timedelta(days=60)
+    cutoff_date = dt.datetime.now(tz=dt.UTC).date() - dt.timedelta(days=60)
 
     rich_print(
         f"{'Path':<65}"
@@ -1086,7 +1087,7 @@ async def _fn_tui(cli_args: Args, status: Status) -> None:  # noqa: C901 - too c
         await CmkComponents(gerrit_client).run_async()
 
 
-def main(args: None | Sequence[str] = None) -> int:
+def main(args: Sequence[str] | None = None) -> int:
     """See main docstring"""
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     traceback.install()

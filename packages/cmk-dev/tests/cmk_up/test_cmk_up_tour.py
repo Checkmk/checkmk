@@ -437,8 +437,10 @@ def test_groups_and_time_periods_are_created_and_reverted(tmp_path: Path) -> Non
     assert sent == [
         "service_group_config sg_web {'name': 'sg_web', 'alias': 'Web services'}",
         "time_period never {'name': 'never', 'active_time_ranges': [], 'alias': 'Never'}",
-        "time_period office {'name': 'office', 'active_time_ranges': [{'day': 'monday'}], "
-        "'alias': 'office'}",
+        (
+            "time_period office {'name': 'office', 'active_time_ranges': [{'day': 'monday'}], "
+            "'alias': 'office'}"
+        ),
     ]
     assert {"service group", "time period"} <= set(cmk_up.Setup._UNDO_PATHS)
 
@@ -457,10 +459,14 @@ def test_the_revert_lifts_marks_only_where_the_host_stays(tmp_path: Path) -> Non
     ]
     setup._undo_marks()
     assert sent == [
-        "POST /domain-types/acknowledge/actions/delete/invoke "
-        "{'acknowledge_type': 'host', 'host_name': 'db-down-1'}",
-        "POST /domain-types/downtime/actions/delete/invoke "
-        "{'delete_type': 'params', 'host_name': 'db-down-1', 'service_descriptions': ['Backup']}",
+        (
+            "POST /domain-types/acknowledge/actions/delete/invoke "
+            "{'acknowledge_type': 'host', 'host_name': 'db-down-1'}"
+        ),
+        (
+            "POST /domain-types/downtime/actions/delete/invoke "
+            "{'delete_type': 'params', 'host_name': 'db-down-1', 'service_descriptions': ['Backup']}"
+        ),
     ]
 
 

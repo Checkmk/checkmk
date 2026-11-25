@@ -945,7 +945,7 @@ def test_a_change_selected_by_hand_ends_the_marks_and_blinks_nothing(
             await _settled(pilot, app)  # the first cursor's blink is through
             seen: list[tuple[bool, frozenset[str]]] = []
 
-            async def after(event: None | cockpit.SortableTable.CellClicked) -> None:
+            async def after(event: cockpit.SortableTable.CellClicked | None) -> None:
                 if event:
                     app.changes_table.post_message(event)
                 await _settled(pilot, app, blinks=False)
@@ -1313,8 +1313,10 @@ def test_news_say_what_is_new_since_the_last_click_and_are_notified_bundled(
     assert notified == [
         (
             "Gerrit: news on 2 changes",
-            "161212: CI passed, PS3, 3 new comments - cmk-up: a [bracket] in the subject\n"
-            "2: merged - cmk-up: a [bracket] in the subject",
+            (
+                "161212: CI passed, PS3, 3 new comments - cmk-up: a [bracket] in the subject\n"
+                "2: merged - cmk-up: a [bracket] in the subject"
+            ),
             "https://review.example.com/dashboard/self",
         )
     ]

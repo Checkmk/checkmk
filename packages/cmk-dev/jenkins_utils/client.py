@@ -107,7 +107,7 @@ class SimpleBuild(PedanticBaseModel):
 
     number: int
     url: str
-    node: None | str = None
+    node: str | None = None
 
     # remove `type` (get_running_builds() doesn't get us _class)
     type: str = "undefined"
@@ -132,9 +132,9 @@ class Cause(PedanticBaseModel):
 
     type: str
     shortDescription: str
-    upstreamProject: None | str = None
-    upstreamBuild: None | int = None
-    userId: None | str = None
+    upstreamProject: str | None = None
+    upstreamBuild: int | None = None
+    userId: str | None = None
 
     _ignored_keys = {"upstreamUrl", "userName"}
 
@@ -146,13 +146,13 @@ class Build(SimpleBuild):
     duration_total_sec: int
     duration_queue_sec: int
     duration_execution_sec: int
-    result: None | JobResult
+    result: JobResult | None
     path_hashes: Mapping[str, str]
     artifacts: Sequence[str]
-    inProgress: None | bool = None
+    inProgress: bool | None = None
     parameters: Mapping[str, str | bool]
     causes: Sequence[Cause]
-    nextBuild: None | SimpleBuild = None
+    nextBuild: SimpleBuild | None = None
     type: str
 
     _ignored_keys = {
@@ -300,7 +300,7 @@ class SimpleJob(JobTreeElement):
     """Minimal information we can get about a Jenkins job"""
 
     color: str
-    name: None | str = None
+    name: str | None = None
     url: str
     type: Literal["WorkflowJob", "FreeStyleProject", "MatrixProject"]
 
@@ -311,8 +311,8 @@ class Job(SimpleJob):
     path: str
     builds: Sequence[SimpleBuild] = []
     build_infos: Mapping[int, Build] = {}
-    lastSuccessfulBuild: None | SimpleBuild = None
-    lastCompletedBuild: None | SimpleBuild = None
+    lastSuccessfulBuild: SimpleBuild | None = None
+    lastCompletedBuild: SimpleBuild | None = None
 
     _ignored_keys = {
         "actions",
@@ -365,7 +365,7 @@ class Job(SimpleJob):
     async def expand(
         self,
         jenkins_client: "AugmentedJenkinsClient",
-        max_build_infos: None | int = None,
+        max_build_infos: int | None = None,
     ) -> "Job":
         """Fetches elements which are not part of the simple job instance"""
 
@@ -433,7 +433,7 @@ class StageInfo(PedanticBaseModel):
     timestamp: int | None = None
     duration_sec: int
     pause_sec: int
-    error_str: None | str = None
+    error_str: str | None = None
     # not the same as JobResult unfortunately
     status: Literal["FAILED", "IN_PROGRESS", "SUCCESS", "ABORTED", "NOT_EXECUTED", "UNSTABLE"]
 
@@ -455,7 +455,7 @@ class StageInfo(PedanticBaseModel):
     def correct_stage(cls, obj: Json[dict[str, Any]]) -> Json[dict[str, Any]]:
         """Refactor init to match our expectations"""
         assert obj.get("execNode", "") == "", f"execNode {obj.get('execNode')}"
-        error = cast(None | dict[str, str], obj.get("error"))
+        error = cast(dict[str, str] | None, obj.get("error"))
         if error:
             assert list(error) == ["message", "type"], f"error {error}"
         return {
@@ -525,7 +525,7 @@ class Change(PedanticBaseModel):
         }
 
 
-def params_from(build_info: GenMap, action_name: str, item_name: str) -> None | GenMap:
+def params_from(build_info: GenMap, action_name: str, item_name: str) -> GenMap | None:
     """Return job parameters of provided @build_info as dict"""
     actions = cast(GenMapArray, build_info.get("actions") or [])
     for action in map(lambda a: cast(GenMap, a), actions):
@@ -540,7 +540,7 @@ def params_from(build_info: GenMap, action_name: str, item_name: str) -> None | 
 
 
 class Task(PedanticBaseModel):
-    url: None | str = None
+    url: str | None = None
 
     _ignored_keys = {
         "actions",
@@ -610,14 +610,14 @@ class QueueItem(PedanticBaseModel):
     id: int
     blocked: bool
     buildable: bool
-    cancelled: None | bool = None
-    executable: None | Executable = None
+    cancelled: bool | None = None
+    executable: Executable | None = None
     inQueueSince: datetime
     parameters: Mapping[str, str | bool]
-    pending: None | bool = None
+    pending: bool | None = None
     stuck: bool
     task: Task
-    why: None | str = None
+    why: str | None = None
 
     _ignored_keys = {
         "actions",  # might have parameters
@@ -722,8 +722,8 @@ class AugmentedJenkinsClient:
 
     async def traverse_job_tree(
         self,
-        job_pattern: None | str | Sequence[str] = None,
-        ignored_pattern: None | Iterable[str] = None,
+        job_pattern: str | Sequence[str] | None = None,
+        ignored_pattern: Iterable[str] | None = None,
     ) -> AsyncIterable[tuple[tuple[str, ...], Folder | SimpleJob]]:
         """Conveniently traverse through a Jenkins job structure recursively"""
 
@@ -775,14 +775,14 @@ class AugmentedJenkinsClient:
     def job_path_from(job: JobSpecifier) -> str:
         return job if isinstance(job, str) else job.path if isinstance(job, Job) else "/".join(job)
 
-    async def build_time(self, job: JobSpecifier, build_nr: None | int) -> None | int:
+    async def build_time(self, job: JobSpecifier, build_nr: int | None) -> int | None:
         """Returns the buildtime timestamp in seconds"""
         if build_nr is None:
             return None
         build_info = await self.raw_build_info(self.job_path_from(job), build_nr)
         return cast(int, build_info["timestamp"]) // 1000
 
-    async def change_sets(self, job: JobSpecifier, build_nr: None | int) -> Iterable[Change]:
+    async def change_sets(self, job: JobSpecifier, build_nr: int | None) -> Iterable[Change]:
         """Returns the list of change sets of a given build"""
         if build_nr is None:
             return []
@@ -804,7 +804,7 @@ class AugmentedJenkinsClient:
 
     async def failing_transition_numbers(
         self, job: JobSpecifier
-    ) -> tuple[None | int, None | int, None | int]:
+    ) -> tuple[int | None, int | None, int | None]:
         """Returns build numbers of the first failing job and it's predecessor"""
         job_info = job if isinstance(job, Job) else await self.job_info(self.job_path_from(job))
         last_successful = job_info.lastSuccessfulBuild

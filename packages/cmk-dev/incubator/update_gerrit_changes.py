@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 
 """Updates local Gerrit changes"""
 # ruff: noqa: S603 `subprocess` call: check for execution of untrusted input
@@ -117,13 +118,13 @@ def local_merge_base(commitish: str) -> str:
 
 def current_ancestor() -> str:
     """Checkmk specific: returns the name of the 'production branch' we're on"""
-    return sorted(
+    return min(
         (int(cmd_run_lines(f"git rev-list --max-count=1000 --count HEAD...origin/{b}")[0]), b)
         for b in ("master", "2.5.0", "2.4.0", "2.3.0", "2.2.0")
-    )[0][1]
+    )[1]
 
 
-def gerrit_change_ids(base: str) -> Mapping[str, tuple[str, None | str]]:
+def gerrit_change_ids(base: str) -> Mapping[str, tuple[str, str | None]]:
     """Returns a mapping commit-ID -> Gerrit-Change-Id"""
     git_log_result = cmd_run(f"git log {base}..HEAD --format=%H%x00%B%x01")
     return {
@@ -159,7 +160,7 @@ def cmd_run_lines(cmd: str | Sequence[str], *, check: bool = True) -> Sequence[s
 console = Console()
 
 
-def main(args: None | Sequence[str] = None) -> int:
+def main(args: Sequence[str] | None = None) -> int:
     """See main docstring"""
     traceback.install()
     cli_args = parse_arguments(args or sys.argv[1:])

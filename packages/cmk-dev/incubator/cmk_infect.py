@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 
 """Find locally changed files and 'infect' a given 'version' directory by
 hardlinking those changed files, making it 100% in sync with the local state
@@ -323,7 +324,7 @@ def skip_reason(path: Path, supplied_paths: set[Path], excludes: str) -> str:
     return ""
 
 
-def target_reason(target: None | Path, layout: Layout) -> str:
+def target_reason(target: Path | None, layout: Layout) -> str:
     """Return why @target can't be written, or "" if it can"""
     return (
         "no deploy mapping"
@@ -350,7 +351,7 @@ def readable_dir(path: Path) -> bool:
     return False
 
 
-def deploy_target(path: Path, layout: Layout) -> None | Path:
+def deploy_target(path: Path, layout: Layout) -> Path | None:
     """Return the absolute path @path gets deployed to, None if it has no mapping"""
     return (
         None
@@ -363,7 +364,7 @@ def deploy_target(path: Path, layout: Layout) -> None | Path:
     )
 
 
-def version_path(path: Path, checkout_root: Path, version_root: Path) -> None | Path:
+def version_path(path: Path, checkout_root: Path, version_root: Path) -> Path | None:
     """Return where @path goes relative to an installed version, None if nowhere"""
     site_packages = site_packages_dir(version_root)
     return next(
@@ -379,7 +380,7 @@ def version_path(path: Path, checkout_root: Path, version_root: Path) -> None | 
     )
 
 
-def python_path(path: Path, checkout_root: Path, version_root: Path) -> None | Path:
+def python_path(path: Path, checkout_root: Path, version_root: Path) -> Path | None:
     """Return where Python module @path goes relative to an installed version, None if it is
     no module: the repo's own cmk/ goes to lib/python3 on 2.4/2.5, packages and everything
     from 3.0 on to site-packages"""
@@ -546,7 +547,7 @@ def installed_version(version_root: Path) -> str:
 
 def deploy_candidates(
     cli_args: Args, layout: Layout, changed_files: Mapping[Path, str]
-) -> Sequence[tuple[Path, str, None | Path, str]]:
+) -> Sequence[tuple[Path, str, Path | None, str]]:
     """Return sorted (path, modification, target, skip-reason) tuples, expanded by package
     companions in --mkp mode"""
     supplied_paths = set(cli_args.include or ())
@@ -602,7 +603,7 @@ def commit_skew(site_commit: str, merge_base: str) -> tuple[int, int]:
     return int(behind), int(ahead)
 
 
-def site_root(site: None | str) -> Path:
+def site_root(site: str | None) -> Path:
     """Return the site directory for a site name or path, guessed if not given"""
     return path if (path := Path(site or guess_site())).is_absolute() else Path("/omd/sites") / path
 
@@ -668,12 +669,12 @@ def cmd_run(cmd: str | Sequence[str], *, check: bool = True) -> Sequence[str]:
 console = Console()
 
 
-def rich_print(*args: None | str) -> None:
+def rich_print(*args: str | None) -> None:
     """Does what you'd expect from print()"""
     console.print(*args)
 
 
-def main(args: None | Sequence[str] = None) -> int:
+def main(args: Sequence[str] | None = None) -> int:
     """See main docstring"""
     traceback.install()
     cli_args = parse_arguments(sys.argv[1:] if args is None else args)

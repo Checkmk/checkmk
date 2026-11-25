@@ -45,7 +45,7 @@ def _git(*args: str) -> None:
         ("", None),
     ],
 )
-def test_remote_from_url(url: str, expected: None | GerritRemote) -> None:
+def test_remote_from_url(url: str, expected: GerritRemote | None) -> None:
     """ssh remotes with and without user and .git parse; anything else is None."""
     assert GerritRemote.from_url(url, default_user="me") == expected
 

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 """Host and service generators for cmk-up playbooks (see 10-advanced-scripting.yaml).
 
 A plain module: import it in a playbook with `imports: {hg: ./hostgen.py}`

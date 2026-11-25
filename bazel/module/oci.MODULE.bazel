@@ -19,3 +19,13 @@ oci.pull(
     tag = "nonroot",
 )
 use_repo(oci, "distroless_cc_debian13", "distroless_cc_debian13_linux_amd64")
+
+# The base of the support service web app: nginx as an unprivileged user.
+oci.pull(
+    name = "nginx_unprivileged",
+    digest = "sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6",
+    image = "docker.io/nginxinc/nginx-unprivileged",
+    platforms = ["linux/amd64"],
+    tag = "1.30-alpine-slim",
+)
+use_repo(oci, "nginx_unprivileged", "nginx_unprivileged_linux_amd64")

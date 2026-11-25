@@ -1925,7 +1925,7 @@
     "@@rules_oci+//oci:extensions.bzl%oci": {
       "general": {
         "bzlTransitiveDigest": "6Tm3vMEV6m7ZKJpypznEh6Pj8zzssqdPh2Bq3yEpsok=",
-        "usagesDigest": "WtvqIes7u43UOI+yNrrSr2SdtKQL7DWXo8rudVVU53A=",
+        "usagesDigest": "U4wtsPt+tu2hcHslUKdtURT+bRasm7sitJ9cD7eHpvM=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},
         "envVariables": {},
@@ -1985,6 +1985,35 @@
                 "@@platforms//cpu:x86_64": "@distroless_cc_debian13_linux_amd64"
               },
               "bzlmod_repository": "distroless_cc_debian13",
+              "reproducible": true
+            }
+          },
+          "nginx_unprivileged_linux_amd64": {
+            "repoRuleId": "@@rules_oci+//oci/private:pull.bzl%oci_pull",
+            "attributes": {
+              "www_authenticate_challenges": {},
+              "scheme": "https",
+              "registry": "index.docker.io",
+              "repository": "nginxinc/nginx-unprivileged",
+              "identifier": "sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6",
+              "platform": "linux/amd64",
+              "target_name": "nginx_unprivileged_linux_amd64",
+              "bazel_tags": []
+            }
+          },
+          "nginx_unprivileged": {
+            "repoRuleId": "@@rules_oci+//oci/private:pull.bzl%oci_alias",
+            "attributes": {
+              "target_name": "nginx_unprivileged",
+              "www_authenticate_challenges": {},
+              "scheme": "https",
+              "registry": "index.docker.io",
+              "repository": "nginxinc/nginx-unprivileged",
+              "identifier": "sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6",
+              "platforms": {
+                "@@platforms//cpu:x86_64": "@nginx_unprivileged_linux_amd64"
+              },
+              "bzlmod_repository": "nginx_unprivileged",
               "reproducible": true
             }
           },
@@ -2107,7 +2136,9 @@
             "ubuntu_24.04",
             "ubuntu_24.04_linux_amd64",
             "distroless_cc_debian13",
-            "distroless_cc_debian13_linux_amd64"
+            "distroless_cc_debian13_linux_amd64",
+            "nginx_unprivileged",
+            "nginx_unprivileged_linux_amd64"
           ],
           "explicitRootModuleDirectDevDeps": [],
           "useAllRepos": "NO",

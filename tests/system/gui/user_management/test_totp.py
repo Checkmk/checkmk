@@ -74,6 +74,30 @@ def enable_two_fa(
             )
 
 
+def test_totp_register_keeps_secret_after_invalid_code(
+    test_site: Site,
+    new_browser_context_and_page: tuple[BrowserContext, Page],
+    credentials: CmkCredentials,
+) -> None:
+    """Test that the TOTP registration page shows the same secret after the user submitted a wrong
+    one."""
+    _, page = new_browser_context_and_page
+    action_page = LoginPage(page, test_site.internal_url)
+    action_page.login(credentials)
+    action_page.main_menu.user_two_factor_authentication.click()
+    action_page.main_area.get_suggestion("Register authenticator app").click()
+
+    secret_loc = action_page.main_area.locator("a[class='copy_to_clipboard']").locator("span")
+    expect(secret_loc).not_to_be_empty()
+    secret = secret_loc.all_text_contents()[0]
+
+    # Non-numeric, so it can never collide with a valid code
+    action_page.main_area.get_input("auth_code").fill("invalid")
+    action_page.main_area.get_suggestion("Save").click()
+    expect(action_page.main_area.locator("div.success", has_text="Failed")).to_be_visible()
+    expect(secret_loc).to_have_text(secret)
+
+
 @pytest.mark.skip(reason="CMK-37090; flake")
 def test_totp_fail_login(
     test_site: Site,

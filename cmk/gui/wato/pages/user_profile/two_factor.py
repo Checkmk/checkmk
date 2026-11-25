@@ -8,6 +8,7 @@
 """The user can change own 2FA related settings on this page"""
 
 import abc
+import binascii
 import datetime
 import http.client as http_client
 import json
@@ -871,10 +872,6 @@ class RegisterTotpSecret(Page):
     def _page_title(self) -> str:
         return _("Register authenticator app")
 
-    def __init__(self) -> None:
-        super().__init__()
-        self.secret: bytes | None = None
-
     def _breadcrumb(self) -> Breadcrumb:
         breadcrumb = make_simple_page_breadcrumb(main_menu_registry.menu_user(), self._page_title())
         breadcrumb.insert(
@@ -896,7 +893,7 @@ class RegisterTotpSecret(Page):
             add_cancel_link=True,
         )
 
-    def _action(self, request: Request, config: Config) -> None:
+    def _action(self, request: Request, config: Config, secret: bytes) -> None:
         auth_code_vs = TextInput(allow_empty=False)
         auth_code = auth_code_vs.from_html_vars("auth_code")
         auth_code_vs.validate_value(auth_code, "auth_code")
@@ -904,8 +901,7 @@ class RegisterTotpSecret(Page):
         assert user.id is not None
         credentials = load_two_factor_credentials(user.id, lock=True)
 
-        self.secret = b32decode(request.get_ascii_input_mandatory("_otp"))
-        otp = TOTP(self.secret)
+        otp = TOTP(secret)
 
         alias = TextInput().from_html_vars("alias")
         now_time = otp.calculate_generation(datetime.datetime.now())
@@ -913,7 +909,7 @@ class RegisterTotpSecret(Page):
             totp_uuid = str(uuid4())
             credentials["totp_credentials"][totp_uuid] = {
                 "credential_id": totp_uuid,
-                "secret": self.secret,
+                "secret": secret,
                 "version": 1,
                 "registered_at": int(time.time()),
                 "alias": alias or "",
@@ -943,13 +939,11 @@ class RegisterTotpSecret(Page):
             raise redirect(origtarget)
         flash(_("Failed"))
 
-    def _show_form(self) -> None:
+    def _show_registration_form(self, secret: bytes) -> None:
         assert user.id is not None
         assert user.alias is not None
 
-        if not self.secret:
-            self.secret = TOTP.generate_secret()
-        base32_secret = b32encode(self.secret).decode()
+        base32_secret = b32encode(secret).decode()
 
         with html.form_context("register_totp", method="POST"):
             html.prevent_password_auto_completion()
@@ -1008,7 +1002,7 @@ class RegisterTotpSecret(Page):
 
             forms.end()
             html.close_div()
-            html.hidden_field("_otp", base32_secret)
+            html.hidden_field("_totp_secret", base32_secret)
             html.hidden_fields()
         html.footer()
 
@@ -1037,9 +1031,13 @@ class RegisterTotpSecret(Page):
             user_role_ids=user.role_ids,
         )
 
+        previous_secret: bytes | None = None
         if transactions.check_transaction(ctx.request):
             try:
-                self._action(ctx.request, ctx.config)
+                previous_secret = b32decode(ctx.request.get_ascii_input_mandatory("_totp_secret"))
+                self._action(ctx.request, ctx.config, previous_secret)
+            except binascii.Error:
+                user_errors.add(MKUserError("_totp_secret", _("Invalid secret")))
             except MKUserError as e:
                 user_errors.add(e)
 
@@ -1048,7 +1046,9 @@ class RegisterTotpSecret(Page):
 
         html.show_user_errors()
 
-        self._show_form()
+        # Keep the previous secret in case of a failed attempt (scanned but wrong code entered).
+        # Don't store secrets in the page instance, as that is reused across requests (VULNM-166).
+        self._show_registration_form(previous_secret or TOTP.generate_secret())
 
 
 class EditCredentialAlias(Page):

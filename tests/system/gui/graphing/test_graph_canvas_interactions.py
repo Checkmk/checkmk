@@ -6,6 +6,7 @@
 """Canvas interactions of the graph engine, on the service detail page"""
 
 import logging
+from datetime import timedelta
 
 import pytest
 from playwright.sync_api import expect
@@ -22,8 +23,9 @@ logger = logging.getLogger(__name__)
 
 _VALUE_AXIS_RESCALE_TIMEOUT = 10
 
-# Two pixels of a plot a thousand wide: each handle sits on a whole pixel of its own plot.
-_PIN_ALIGNMENT_TOLERANCE = 0.002
+# A pixel is about 13 s of the 4 h window, and over a gap time_at_pin is exact only to the
+# pixel. Half the 60 s sample step absorbs that and still fails a pin drawn one sample off.
+_PIN_TIME_TOLERANCE = timedelta(seconds=30)
 
 
 def _mark_document(graphs: ServiceGraphs) -> None:
@@ -192,35 +194,27 @@ def test_context_view_drag_shifts_the_window(
     assert not javascript_errors, f"Uncaught JS errors during the brush drag: {javascript_errors}"
 
 
-@pytest.mark.skip(reason="CMK-42326")
 def test_pinning_a_point_marks_it_on_every_graph_and_stores_it(
     dashboard_page: MainDashboard,
     graph_hosts_with_varying_data: list[str],
     admin_graph_pin: UserGraphPin,
     javascript_errors: list[str],
 ) -> None:
-    """Pinning a point on one graph marks the same instant on every graph and reaches the site.
-
-    Each value axis is as wide as its own labels, so the plots start at different x and the
-    handles are compared as a fraction of their plot, not by page x.
-    """
+    """Pinning a point on one graph marks the same instant on every graph and reaches the site."""
     graphs = open_service_graphs(dashboard_page.page, graph_hosts_with_varying_data[0])
 
-    graphs.panel(0).graph.add_pin(0.4)
+    pinned_time = graphs.panel(0).graph.add_pin(0.4)
 
     for index, panel in enumerate(graphs.scroll_through_panels()):
         expect(
             panel.graph.pin_handle,
             f"Graph {index} shows no pin although a point was pinned on the page",
         ).to_be_visible()
-    graphs.wait_until_settled()
-    positions = graphs.pin_positions()
-    assert len(positions) == graphs.panel_count(), (
-        f"A graph lost its pin while being measured: {positions}"
-    )
-    assert max(positions) - min(positions) <= _PIN_ALIGNMENT_TOLERANCE, (
-        f"The graphs pin different points of their window: {positions}"
-    )
+        graphs.wait_until_settled()
+        time_at_pin = panel.graph.time_at_pin()
+        assert abs(time_at_pin - pinned_time) <= _PIN_TIME_TOLERANCE, (
+            f"Graph {index} marks {time_at_pin}, not the pinned instant {pinned_time}"
+        )
     assert admin_graph_pin.read() is not None, (
         "The site holds no pin although one was set on the page"
     )

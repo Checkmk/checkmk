@@ -7,6 +7,7 @@
 
 import logging
 from collections.abc import Iterator
+from datetime import datetime
 from enum import StrEnum
 
 from playwright.sync_api import expect, FloatRect, Locator, Page, Response
@@ -73,6 +74,16 @@ def _axis_label_texts(labels: Locator) -> list[str]:
     whitespace normalisation `expect(...).to_have_text` applies to the same locator.
     """
     return [text.strip() for text in labels.all_text_contents()]
+
+
+def _instant_stated_by(tooltip_time: str) -> datetime:
+    _weekday, _, date_and_time = tooltip_time.partition(", ")
+    try:
+        return datetime.fromisoformat(date_and_time)
+    except ValueError as error:
+        raise AssertionError(
+            f"The hover tooltip states no single instant: {tooltip_time!r}"
+        ) from error
 
 
 class TimeSeriesGraph:
@@ -208,16 +219,43 @@ class TimeSeriesGraph:
         box = self._canvas_box()
         self.page.mouse.move(*_point_in(box, x_fraction, y_fraction))
 
-    def add_pin(self, x_fraction: float = 0.5) -> None:
+    def add_pin(self, x_fraction: float = 0.5) -> datetime:
         """Hover the plot and pin the point the hover resolved, waiting for the site to store it.
+
+        Returns the time the hover states for the pinned point.
 
         The page posts the pin without waiting for the answer, so a navigation right after
         the click can cut the request off before the site has the pin.
         """
         logger.info("Pinning the point at %s of the plot width", x_fraction)
         self.hover_canvas(x_fraction)
+        pinned_time = self._hovered_time()
         with self.page.expect_response(_is_pin_stored):
             self.add_pin_handle.click()
+        return pinned_time
+
+    def time_at_pin(self) -> datetime:
+        """Hover the plot below the pin and return the time the hover states there.
+
+        Over a gap the hover states the time under the pointer, so this matches the pinned time
+        only to the nearest pixel.
+
+        The pointer leaves the plot first, so the tooltip read is the one this hover opens,
+        not one still open on another graph.
+        """
+        self.root.hover(position={"x": 0, "y": 0})
+        self.tooltip.wait_for(state="detached")
+        canvas = self._canvas_box()
+        handle = self.pin_handle.bounding_box()
+        if handle is None:
+            raise AssertionError("The pin handle has no layout box; is a point pinned?")
+        self.page.mouse.move(handle["x"] + handle["width"] / 2, canvas["y"] + canvas["height"] / 2)
+        return self._hovered_time()
+
+    def _hovered_time(self) -> datetime:
+        time = self.tooltip.locator(".graphing-graph-tooltip__time")
+        time.wait_for()
+        return _instant_stated_by(time.inner_text().strip())
 
     def remove_pin(self) -> None:
         """Click the handle on the pinned point, waiting for the site to drop the pin.
@@ -510,28 +548,6 @@ class ServiceGraphs:
     def pin_handles(self) -> Locator:
         """The pin's handle on every panel drawing one; one locator, so a count spans the page."""
         return self.panels.get_by_role("button", name=_REMOVE_PIN_LABEL)
-
-    def pin_positions(self) -> list[float]:
-        """Where each panel drawing a pin puts it, as a fraction of its plot width.
-
-        A fraction rather than the page x: each value axis is as wide as its own labels, so
-        the plots start at different x while marking the same instant. Read in one call, so a
-        refetch settling between two reads cannot move a panel under the ruler.
-        """
-        positions: list[float] = self.panels.evaluate_all(
-            "(panels, label) => panels.flatMap((panel) => {"
-            '  const handle = panel.querySelector(`button[aria-label="${label}"]`);'
-            "  const plot = panel.querySelector("
-            "    '.graphing-time-series-graph canvas[role=\"img\"]'"
-            "  );"
-            "  if (!handle || !plot) { return []; }"
-            "  const handleBox = handle.getBoundingClientRect();"
-            "  const plotBox = plot.getBoundingClientRect();"
-            "  return [(handleBox.x + handleBox.width / 2 - plotBox.x) / plotBox.width];"
-            "})",
-            _REMOVE_PIN_LABEL,
-        )
-        return positions
 
     @property
     def time_picker(self) -> GlobalTimePicker:

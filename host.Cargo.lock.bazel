@@ -1,5 +1,5 @@
 {
-  "checksum": "094e34f7a491ddc303ec87d1d54696f51ec8ee152548764b33067fca350308fa",
+  "checksum": "40cbfc2eb1bb85685d779fd38f8b153fc1fe3fa9edb91aafaa0a395fe05b20a1",
   "crates": {
     "addr2line 0.24.2": {
       "name": "addr2line",
@@ -3601,10 +3601,6 @@
             {
               "id": "rustls 0.23.31",
               "target": "rustls"
-            },
-            {
-              "id": "rustls-pemfile 2.2.0",
-              "target": "rustls_pemfile"
             },
             {
               "id": "serde 1.0.219",
@@ -20290,63 +20286,6 @@
       ],
       "license_file": "LICENSE"
     },
-    "rustls-pemfile 2.2.0": {
-      "name": "rustls-pemfile",
-      "version": "2.2.0",
-      "package_url": "https://github.com/rustls/pemfile",
-      "repository": {
-        "Http": {
-          "url": "https://static.crates.io/crates/rustls-pemfile/2.2.0/download",
-          "sha256": "dce314e5fee3f39953d46bb63bb8a46d40c2f8fb7cc5a3b6cab2bde9721d6e50"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "rustls_pemfile",
-            "crate_root": "src/lib.rs",
-            "srcs": {
-              "allow_empty": true,
-              "include": [
-                "**/*.rs"
-              ]
-            }
-          }
-        }
-      ],
-      "library_target_name": "rustls_pemfile",
-      "common_attrs": {
-        "compile_data_glob": [
-          "**"
-        ],
-        "crate_features": {
-          "common": [
-            "default",
-            "std"
-          ],
-          "selects": {}
-        },
-        "deps": {
-          "common": [
-            {
-              "id": "rustls-pki-types 1.12.0",
-              "target": "rustls_pki_types",
-              "alias": "pki_types"
-            }
-          ],
-          "selects": {}
-        },
-        "edition": "2018",
-        "version": "2.2.0"
-      },
-      "license": "Apache-2.0 OR ISC OR MIT",
-      "license_ids": [
-        "Apache-2.0",
-        "ISC",
-        "MIT"
-      ],
-      "license_file": "LICENSE"
-    },
     "rustls-pki-types 1.12.0": {
       "name": "rustls-pki-types",
       "version": "1.12.0",
@@ -32003,7 +31942,6 @@
     "rpassword 7.4.0",
     "rsa 0.9.10",
     "rustls 0.23.31",
-    "rustls-pemfile 2.2.0",
     "scrypt 0.11.0",
     "serde 1.0.219",
     "serde_json 1.0.143",

@@ -11,12 +11,12 @@ use rustls::client::danger::{
 };
 use rustls::client::WebPkiServerVerifier;
 use rustls::crypto::{verify_tls12_signature, verify_tls13_signature, CryptoProvider};
+use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
 use rustls::{
     CertificateError, ClientConfig, DigitallySignedStruct, Error as RusttlsError, RootCertStore,
     SignatureScheme,
 };
-use rustls_pemfile::Item;
 use std::sync::{Arc, OnceLock};
 use x509_parser::oid_registry::OID_X509_EXT_AUTHORITY_KEY_IDENTIFIER;
 use x509_parser::prelude::FromDer;
@@ -447,24 +447,14 @@ pub fn render_asn1_time(asn1_tine: &x509_parser::time::ASN1Time) -> String {
 }
 
 pub fn rustls_private_key(key_pem: &str) -> AnyhowResult<PrivateKeyDer<'static>> {
-    if let Item::Pkcs8Key(it) = rustls_pemfile::read_one(&mut key_pem.to_owned().as_bytes())?
-        .context("Could not load private key")?
-    {
-        Ok(PrivateKeyDer::Pkcs8(it))
-    } else {
-        bail!("Could not process private key")
-    }
+    Ok(PrivateKeyDer::Pkcs8(
+        PrivatePkcs8KeyDer::from_pem_slice(key_pem.as_bytes())
+            .context("Could not load private key")?,
+    ))
 }
 
 pub fn rustls_certificate(cert_pem: &str) -> AnyhowResult<CertificateDer<'static>> {
-    if let Item::X509Certificate(it) =
-        rustls_pemfile::read_one(&mut cert_pem.to_owned().as_bytes())?
-            .context("Could not load certificate")?
-    {
-        Ok(it)
-    } else {
-        bail!("Could not process certificate")
-    }
+    CertificateDer::from_pem_slice(cert_pem.as_bytes()).context("Could not load certificate")
 }
 
 #[cfg(test)]

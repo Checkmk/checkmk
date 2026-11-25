@@ -65,6 +65,7 @@ from cmk.plugins.prism.v4_models import (
     VmReplication,
     VmWithHostName,
 )
+from cmk.plugins.prism.v4_sections import V4_SECTIONS
 from cmk.server_side_programs.v1 import (
     AgentMessages,
     configure_logging,
@@ -1016,13 +1017,13 @@ SECTION_FETCHERS: Sequence[Fetcher] = (
     Fetcher("alerts", fetch_alerts),
     Fetcher("containers", fetch_containers),
     Fetcher("vms", fetch_vms),
-    Fetcher("remote support", fetch_remote_support),
+    Fetcher("remote_support", fetch_remote_support),
     Fetcher("nodes", fetch_nodes),
-    Fetcher("host NICs", fetch_host_nics),
-    Fetcher("storage pools", fetch_storage_pools),
-    Fetcher("HA", fetch_ha),
+    Fetcher("host_nics", fetch_host_nics),
+    Fetcher("storage_pools", fetch_storage_pools),
+    Fetcher("ha", fetch_ha),
     Fetcher("clusters", fetch_clusters),
-    Fetcher("protection policies", fetch_protection_policies),
+    Fetcher("protection_policies", fetch_protection_policies),
 )
 
 
@@ -1138,8 +1139,25 @@ def _write_section(section: Section, stream: TextIO) -> None:
     stream.write(f"<<<{section.name}:sep(0){persist}>>>\n{json.dumps(section.payload)}\n")
 
 
+def _parse_sections(value: str) -> list[str]:
+    selected = value.split(",")
+    if unknown := [name for name in selected if name not in V4_SECTIONS]:
+        raise argparse.ArgumentTypeError(f"unknown section(s): {', '.join(unknown)}")
+    return selected
+
+
 def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
-    return arguments.parse_arguments(argv, __doc__)
+    parser = arguments.new_parser(__doc__)
+    parser.add_argument(
+        "--sections",
+        type=_parse_sections,
+        default=V4_SECTIONS,
+        metavar="SECTION,...",
+        help=(
+            f"Comma-separated sections to fetch (default: all). Sections: {', '.join(V4_SECTIONS)}"
+        ),
+    )
+    return parser.parse_args(argv)
 
 
 def agent_prism_v4_main(args: argparse.Namespace) -> int:
@@ -1175,7 +1193,7 @@ def agent_prism_v4_main(args: argparse.Namespace) -> int:
     )
     result = run_fetchers(
         FetchContext(client, clusters, ClusterRouting.from_clusters(clusters), messages, hosts),
-        SECTION_FETCHERS,
+        [fetcher for fetcher in SECTION_FETCHERS if fetcher.name in args.sections],
         schedule,
         messages,
         args.debug,

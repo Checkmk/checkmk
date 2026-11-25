@@ -15,6 +15,10 @@ PASSWORD_OPTION = "password"
 
 
 def parse_arguments(argv: Sequence[str] | None, doc: str) -> argparse.Namespace:
+    return new_parser(doc).parse_args(argv)
+
+
+def new_parser(doc: str) -> argparse.ArgumentParser:
     prog, description = doc.split("\n\n", maxsplit=1)
     parser = argparse.ArgumentParser(
         prog=prog, description=description, formatter_class=argparse.RawTextHelpFormatter
@@ -66,7 +70,7 @@ def parse_arguments(argv: Sequence[str] | None, doc: str) -> argparse.Namespace:
         help="Expect this as the servers name in the ssl certificate. Overrides '--no-cert-check'.",
     )
 
-    return parser.parse_args(argv)
+    return parser
 
 
 def password(args: argparse.Namespace) -> str:

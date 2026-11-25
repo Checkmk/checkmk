@@ -53,10 +53,12 @@ from cmk.plugins.prism.special_agent.agent_prism_v4 import (
     RECOVERY_POINTS_PATH,
     run_fetchers,
     Section,
+    SECTION_FETCHERS,
     Unroutable,
     write_sections,
 )
 from cmk.plugins.prism.special_agent.v4_client import JsonObject, PrismV4Client, PrismV4Error
+from cmk.plugins.prism.v4_sections import V4_SECTIONS
 from cmk.server_side_programs.v1 import AgentMessages
 
 from .v4_testing import (
@@ -1244,6 +1246,18 @@ def test_vm_that_does_not_fit_the_model_is_skipped_with_an_info(
                 ),
             )
         ],
+    )
+
+
+def test_v4_agent_fetches_only_the_given_sections(api: responses.RequestsMock) -> None:
+    api.get(v4_url(CLUSTERS_PATH), json=recorded_clusters(), match=[page_matcher(0)])
+    api.get(v4_url(HOSTS_PATH), json=recorded_hosts(), match=[page_matcher(0)])
+    api.get(v4_url(ALERTS_PATH), json=recorded_alerts(), match=[page_matcher(0)])
+
+    agent_prism_v4_main(parse_arguments([*_v4_args(), "--sections", "alerts"]))
+
+    assert sorted(call.request.path_url.split("?")[0] for call in api.calls) == sorted(
+        f"/api/{path}" for path in (CLUSTERS_PATH, HOSTS_PATH, ALERTS_PATH)
     )
 
 
@@ -2650,3 +2664,18 @@ def test_vms_of_local_policies_have_no_replication_call(api: responses.RequestsM
 
     assert isinstance(section.payload, list)
     assert section.payload[0]["vms"] == [{"extId": "vm-1", "name": "vm-vm-1"}]
+
+
+def test_every_v4_section_can_be_selected() -> None:
+    args = parse_arguments([*_v4_args(), "--sections", ",".join(V4_SECTIONS)])
+
+    assert args.sections == list(V4_SECTIONS)
+
+
+def test_v4_sections_match_the_fetchers() -> None:
+    assert set(V4_SECTIONS) == {fetcher.name for fetcher in SECTION_FETCHERS}
+
+
+def test_unknown_section_is_rejected() -> None:
+    with pytest.raises(SystemExit):
+        parse_arguments([*_v4_args(), "--sections", "hosts,unknown"])

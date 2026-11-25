@@ -101,7 +101,7 @@ class PlainVerificationResponse:
     response_id: UUID
     created_at: int
     signature: bytes
-    certificate: Certificate
+    certificate: Certificate | None
     status: VerificationStatus
     message: str
     group_and_managed_services_use: bool

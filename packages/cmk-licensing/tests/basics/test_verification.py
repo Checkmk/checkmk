@@ -522,6 +522,7 @@ def test_parse_plain_verification_response(
     response = verification.parse_plain_verification_response(raw_message)
 
     # Check certificate separately because it does not support equality.
+    assert response.certificate and expected_response.certificate
     assert response.certificate.dump_pem().str == expected_response.certificate.dump_pem().str
     response = dataclasses.replace(response, certificate=expected_response.certificate)
     assert response == expected_response
@@ -870,6 +871,7 @@ def test_parse_plain_verification_response_various_params(
     )
 
     # Check certificate separately because it does not support equality.
+    assert actual_verification_response.certificate and expected_verification_response.certificate
     assert (
         actual_verification_response.certificate.dump_pem().str
         == expected_verification_response.certificate.dump_pem().str

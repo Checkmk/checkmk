@@ -5,13 +5,14 @@
 
 import copy
 import dataclasses
+import json
 import re
 import uuid
 
 import pytest
 
 from cmk.crypto import certificate
-from cmk.licensing.basics import verification
+from cmk.licensing.basics import models, verification
 
 STATIC_TEST_CERT_PEM = """-----BEGIN CERTIFICATE-----
 MIIDvDCCAyWgAwIBAgIUHMeaXj2awEj4ECme5CrxDYHzxxUwDQYJKoZIhvcNAQEN
@@ -43,118 +44,292 @@ STATIC_TEST_CERT = certificate.Certificate.load_pem(
 ALL_PROTOCOL_VERSIONS = ["2.0", "3.0", "3.2"]
 
 
-TEST_VERIFICATION_RESPONSE_V3_2 = {
-    "VERSION": "3.2",
-    "certificate": STATIC_TEST_CERT_PEM,
-    "created_at": 1795093935,
-    "payload": {
-        "active_metric_series_limit": 6969,
-        "additional_features": [
-            {"enabled": False, "name": "ntop"},
-            {"enabled": False, "name": "virt1_appliance"},
-            {"enabled": False, "limit": 0, "name": "synthetic_monitoring"},
-        ],
-        "checkmk_edition": "cme",
-        "checkmk_max_version": "",
-        "grace_period_after_expiration": 0,
-        "group_and_managed_services_use": False,
-        "message": "Thank you for uploading your license usage report.",
-        "operational_state": "active",
-        "reseller_name": "",
-        "service_limit": 3000,
-        "status": "successful",
-        "subscription_auto_renewal": True,
-        "subscription_expiration_ts": 1785196800,
-        "subscription_recurrence_unit": "millenially",
-        "subscription_start_ts": 1753660800,
-        "unbound_license": False,
-    },
-    "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
-    "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
-    "signature": "dEaDBeeF",
-}
-
-TEST_VERIFICATION_RESPONSE_V3_0 = {
-    "VERSION": "3.0",
-    "certificate": STATIC_TEST_CERT_PEM,
-    "created_at": 1795093935,
-    "payload": {
-        "additional_features": [
-            {"enabled": False, "name": "ntop"},
-            {"enabled": False, "name": "virt1_appliance"},
-            {"enabled": True, "limit": 17, "name": "synthetic_monitoring"},
-        ],
-        "checkmk_edition": "cme",
-        "checkmk_max_version": "",
-        "group_and_managed_services_use": False,
-        "message": "Thank you for uploading your license usage report.",
-        "operational_state": "active",
-        "reseller_name": "",
-        "service_limit": 3000,
-        "status": "successful",
-        "subscription_auto_renewal": True,
-        "subscription_expiration_ts": 1785196800,
-        "subscription_start_ts": 1753660800,
-        "unbound_license": False,
-    },
-    "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
-    "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
-    "signature": "dEaDBeeF",
-}
-
-TEST_VERIFICATION_RESPONSE_V3_1 = {
-    "VERSION": "3.1",
-    "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
-    "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
-    "created_at": 111368280,
-    "signature": "",
-    "certificate": STATIC_TEST_CERT_PEM,
-    "payload": {
-        "status": "successful",
-        "message": "",
-        "checkmk_edition": "cee",
-        "checkmk_max_version": "",
-        "group_and_managed_services_use": False,
-        "reseller_name": "",
-        "subscription_start_ts": 0,
-        "subscription_expiration_ts": 100000,
-        "subscription_auto_renewal": False,
-        "operational_state": "active",
-        "service_limit": 100,
-        "unbound_license": False,
-        "additional_features": [
-            {"name": "ntop", "enabled": True},
-            {"name": "virt1_appliance", "enabled": True},
-            {"name": "synthetic_monitoring", "enabled": False, "limit": 30},
-        ],
-    },
-}
-
-TEST_VERIFICATION_RESPONSE_V2_0 = {
-    "VERSION": "2.0",
-    "certificate": STATIC_TEST_CERT_PEM,
-    "created_at": 1795093935,
-    "payload": {
-        "additional_features": ["ntop", "virt1_appliance"],
-        "checkmk_edition": "cme",
-        "checkmk_max_version": "",
-        "group_and_managed_services_use": True,
-        "limits": {
-            "services": 3000,
+TEST_VERIFICATION_RESPONSE_V3_2 = json.dumps(
+    {
+        "VERSION": "3.2",
+        "certificate": STATIC_TEST_CERT_PEM,
+        "created_at": 1795093935,
+        "payload": {
+            "active_metric_series_limit": 6969,
+            "additional_features": [
+                {"enabled": False, "name": "ntop"},
+                {"enabled": False, "name": "virt1_appliance"},
+                {"enabled": False, "limit": 0, "name": "synthetic_monitoring"},
+            ],
+            "checkmk_edition": "cme",
+            "checkmk_max_version": "",
+            "grace_period_after_expiration": 0,
+            "group_and_managed_services_use": False,
+            "message": "Thank you for uploading your license usage report.",
+            "operational_state": "active",
+            "reseller_name": "",
+            "service_limit": 3000,
+            "status": "successful",
+            "subscription_auto_renewal": True,
+            "subscription_expiration_ts": 1785196800,
+            "subscription_recurrence_unit": "millenially",
+            "subscription_start_ts": 1753660800,
+            "unbound_license": False,
         },
-        "message": "Thank you for uploading your license usage report.",
-        "operational_state": "active",
-        "reseller_name": "Bob Reseller Inc.",
-        "status": "successful",
-        "subscription_auto_renewal": True,
-        "subscription_expiration_ts": 1785196800,
-        "subscription_start_ts": 1753660800,
-        "unbound_license": False,
-    },
-    "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
-    "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
-    "signature": "dEaDBeeF",
-}
+        "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
+        "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
+        "signature": "dEaDBeeF",
+    }
+).encode("utf-8")
+TEST_VERIFICATION_RESPONSE_V3_2_PARSED = models.LegacyVerificationResponseMessage32(
+    VERSION="3.2",
+    certificate=STATIC_TEST_CERT_PEM,
+    created_at=1795093935,
+    payload=models.LegacyVerificationResponsePayload32(
+        active_metric_series_limit=6969,
+        additional_features=[
+            models.LegacyAdditionalFeature(name="ntop", enabled=False),
+            models.LegacyAdditionalFeature(name="virt1_appliance", enabled=False),
+            models.LegacyAdditionalFeature_SyntheticMonitoring(
+                name="synthetic_monitoring", enabled=False, limit=0
+            ),
+        ],
+        checkmk_edition="cme",
+        checkmk_max_version="",
+        grace_period_after_expiration=0,
+        group_and_managed_services_use=False,
+        message="Thank you for uploading your license usage report.",
+        operational_state="active",
+        reseller_name="",
+        service_limit=3000,
+        status="successful",
+        subscription_auto_renewal=True,
+        subscription_expiration_ts=1785196800,
+        subscription_recurrence_unit="millenially",
+        subscription_start_ts=1753660800,
+        unbound_license=False,
+    ),
+    request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
+    response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
+    signature=b"dEaDBeeF",
+)
+
+TEST_VERIFICATION_RESPONSE_V3_0 = json.dumps(
+    {
+        "VERSION": "3.0",
+        "certificate": STATIC_TEST_CERT_PEM,
+        "created_at": 1795093935,
+        "payload": {
+            "additional_features": [
+                {"enabled": False, "name": "ntop"},
+                {"enabled": False, "name": "virt1_appliance"},
+                {"enabled": True, "limit": 17, "name": "synthetic_monitoring"},
+            ],
+            "checkmk_edition": "cme",
+            "checkmk_max_version": "",
+            "group_and_managed_services_use": False,
+            "message": "Thank you for uploading your license usage report.",
+            "operational_state": "active",
+            "reseller_name": "",
+            "service_limit": 3000,
+            "status": "successful",
+            "subscription_auto_renewal": True,
+            "subscription_expiration_ts": 1785196800,
+            "subscription_start_ts": 1753660800,
+            "unbound_license": False,
+        },
+        "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
+        "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
+        "signature": "dEaDBeeF",
+    }
+).encode("utf-8")
+TEST_VERIFICATION_RESPONSE_V3_0_PARSED = models.LegacyVerificationResponseMessage30(
+    VERSION="3.0",
+    certificate=STATIC_TEST_CERT_PEM,
+    created_at=1795093935,
+    payload=models.LegacyVerificationResponsePayload30(
+        additional_features=[
+            models.LegacyAdditionalFeature(name="ntop", enabled=False),
+            models.LegacyAdditionalFeature(name="virt1_appliance", enabled=False),
+            models.LegacyAdditionalFeature_SyntheticMonitoring(
+                name="synthetic_monitoring", enabled=True, limit=17
+            ),
+        ],
+        checkmk_edition="cme",
+        checkmk_max_version="",
+        group_and_managed_services_use=False,
+        message="Thank you for uploading your license usage report.",
+        operational_state="active",
+        reseller_name="",
+        service_limit=3000,
+        status="successful",
+        subscription_auto_renewal=True,
+        subscription_expiration_ts=1785196800,
+        subscription_start_ts=1753660800,
+        unbound_license=False,
+    ),
+    request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
+    response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
+    signature=b"dEaDBeeF",
+)
+
+TEST_VERIFICATION_RESPONSE_V3_1 = json.dumps(
+    {
+        "VERSION": "3.1",
+        "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
+        "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
+        "created_at": 111368280,
+        "signature": "",
+        "certificate": STATIC_TEST_CERT_PEM,
+        "payload": {
+            "status": "successful",
+            "message": "",
+            "checkmk_edition": "cee",
+            "checkmk_max_version": "",
+            "group_and_managed_services_use": False,
+            "reseller_name": "",
+            "subscription_start_ts": 0,
+            "subscription_expiration_ts": 100000,
+            "subscription_auto_renewal": False,
+            "operational_state": "active",
+            "service_limit": 100,
+            "unbound_license": False,
+            "additional_features": [
+                {"name": "ntop", "enabled": True},
+                {"name": "virt1_appliance", "enabled": True},
+                {"name": "synthetic_monitoring", "enabled": False, "limit": 30},
+            ],
+        },
+    }
+).encode("utf-8")
+TEST_VERIFICATION_RESPONSE_V3_1_PARSED = models.LegacyVerificationResponseMessage30(
+    VERSION="3.1",
+    request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
+    response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
+    created_at=111368280,
+    signature=b"",
+    certificate=STATIC_TEST_CERT_PEM,
+    payload=models.LegacyVerificationResponsePayload30(
+        status="successful",
+        message="",
+        checkmk_edition="cee",
+        checkmk_max_version="",
+        group_and_managed_services_use=False,
+        reseller_name="",
+        subscription_start_ts=0,
+        subscription_expiration_ts=100000,
+        subscription_auto_renewal=False,
+        operational_state="active",
+        service_limit=100,
+        unbound_license=False,
+        additional_features=[
+            models.LegacyAdditionalFeature(name="ntop", enabled=True),
+            models.LegacyAdditionalFeature(name="virt1_appliance", enabled=True),
+            models.LegacyAdditionalFeature_SyntheticMonitoring(
+                name="synthetic_monitoring", enabled=False, limit=30
+            ),
+        ],
+    ),
+)
+
+TEST_VERIFICATION_RESPONSE_V2_0 = json.dumps(
+    {
+        "VERSION": "2.0",
+        "certificate": STATIC_TEST_CERT_PEM,
+        "created_at": 1795093935,
+        "payload": {
+            "additional_features": ["ntop", "virt1_appliance"],
+            "checkmk_edition": "cme",
+            "checkmk_max_version": "",
+            "group_and_managed_services_use": True,
+            "limits": {
+                "services": 3000,
+            },
+            "message": "Thank you for uploading your license usage report.",
+            "operational_state": "active",
+            "reseller_name": "Bob Reseller Inc.",
+            "status": "successful",
+            "subscription_auto_renewal": True,
+            "subscription_expiration_ts": 1785196800,
+            "subscription_start_ts": 1753660800,
+            "unbound_license": False,
+        },
+        "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
+        "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
+        "signature": "dEaDBeeF",
+    }
+).encode("utf-8")
+TEST_VERIFICATION_RESPONSE_V2_0_PARSED = models.LegacyVerificationResponseMessage20(
+    VERSION="2.0",
+    certificate=STATIC_TEST_CERT_PEM,
+    created_at=1795093935,
+    payload=models.LegacyVerificationResponsePayload20(
+        additional_features=["ntop", "virt1_appliance"],
+        checkmk_edition="cme",
+        checkmk_max_version="",
+        group_and_managed_services_use=True,
+        message="Thank you for uploading your license usage report.",
+        operational_state="active",
+        reseller_name="Bob Reseller Inc.",
+        status="successful",
+        subscription_auto_renewal=True,
+        subscription_expiration_ts=1785196800,
+        subscription_start_ts=1753660800,
+        unbound_license=False,
+        limits=models.LegacyServiceLimits20(services=3000),
+    ),
+    request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
+    response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
+    signature=b"dEaDBeeF",
+)
+
+TEST_VERIFICATION_RESPONSE_V2_0_WITH_DISABLED_FEATURE = json.dumps(
+    {
+        "VERSION": "2.0",
+        "certificate": STATIC_TEST_CERT_PEM,
+        "created_at": 1795093935,
+        "payload": {
+            "additional_features": ["ntop"],
+            "checkmk_edition": "cme",
+            "checkmk_max_version": "",
+            "group_and_managed_services_use": True,
+            "limits": {
+                "services": 3000,
+            },
+            "message": "Thank you for uploading your license usage report.",
+            "operational_state": "active",
+            "reseller_name": "Bob Reseller Inc.",
+            "status": "successful",
+            "subscription_auto_renewal": True,
+            "subscription_expiration_ts": 1785196800,
+            "subscription_start_ts": 1753660800,
+            "unbound_license": False,
+        },
+        "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
+        "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
+        "signature": "dEaDBeeF",
+    }
+).encode("utf-8")
+TEST_VERIFICATION_RESPONSE_V2_0_WITH_DISABLED_FEATURE_PARSED = (
+    models.LegacyVerificationResponseMessage20(
+        VERSION="2.0",
+        certificate=STATIC_TEST_CERT_PEM,
+        created_at=1795093935,
+        payload=models.LegacyVerificationResponsePayload20(
+            additional_features=["ntop"],
+            checkmk_edition="cme",
+            checkmk_max_version="",
+            group_and_managed_services_use=True,
+            message="Thank you for uploading your license usage report.",
+            operational_state="active",
+            reseller_name="Bob Reseller Inc.",
+            status="successful",
+            subscription_auto_renewal=True,
+            subscription_expiration_ts=1785196800,
+            subscription_start_ts=1753660800,
+            unbound_license=False,
+            limits=models.LegacyServiceLimits20(services=3000),
+        ),
+        request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
+        response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
+        signature=b"dEaDBeeF",
+    )
+)
 
 
 @pytest.mark.parametrize(
@@ -190,6 +365,10 @@ TEST_VERIFICATION_RESPONSE_V2_0 = {
                 request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
                 response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
                 signature=b"tF\x83\x05\xe7\x85",
+                original_message=verification.OriginalVerificationResponseMessage(
+                    json_bytes=TEST_VERIFICATION_RESPONSE_V3_2,
+                    parsed=TEST_VERIFICATION_RESPONSE_V3_2_PARSED,
+                ),
             ),
             id="protocol_v3_2",
         ),
@@ -223,6 +402,10 @@ TEST_VERIFICATION_RESPONSE_V2_0 = {
                         name="synthetic_monitoring", enabled=False, limit=30
                     ),
                 ],
+                original_message=verification.OriginalVerificationResponseMessage(
+                    json_bytes=TEST_VERIFICATION_RESPONSE_V3_1,
+                    parsed=TEST_VERIFICATION_RESPONSE_V3_1_PARSED,
+                ),
             ),
             id="protocol_v3_1",
         ),
@@ -256,6 +439,10 @@ TEST_VERIFICATION_RESPONSE_V2_0 = {
                 request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
                 response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
                 signature=b"tF\x83\x05\xe7\x85",
+                original_message=verification.OriginalVerificationResponseMessage(
+                    json_bytes=TEST_VERIFICATION_RESPONSE_V3_0,
+                    parsed=TEST_VERIFICATION_RESPONSE_V3_0_PARSED,
+                ),
             ),
             id="protocol_v3_0",
         ),
@@ -286,35 +473,15 @@ TEST_VERIFICATION_RESPONSE_V2_0 = {
                 request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
                 response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
                 signature=b"tF\x83\x05\xe7\x85",
+                original_message=verification.OriginalVerificationResponseMessage(
+                    json_bytes=TEST_VERIFICATION_RESPONSE_V2_0,
+                    parsed=TEST_VERIFICATION_RESPONSE_V2_0_PARSED,
+                ),
             ),
             id="protocol_v2_0",
         ),
         pytest.param(
-            {
-                "VERSION": "2.0",
-                "certificate": STATIC_TEST_CERT_PEM,
-                "created_at": 1795093935,
-                "payload": {
-                    "additional_features": ["ntop"],
-                    "checkmk_edition": "cme",
-                    "checkmk_max_version": "",
-                    "group_and_managed_services_use": True,
-                    "limits": {
-                        "services": 3000,
-                    },
-                    "message": "Thank you for uploading your license usage report.",
-                    "operational_state": "active",
-                    "reseller_name": "Bob Reseller Inc.",
-                    "status": "successful",
-                    "subscription_auto_renewal": True,
-                    "subscription_expiration_ts": 1785196800,
-                    "subscription_start_ts": 1753660800,
-                    "unbound_license": False,
-                },
-                "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
-                "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
-                "signature": "dEaDBeeF",
-            },
+            TEST_VERIFICATION_RESPONSE_V2_0_WITH_DISABLED_FEATURE,
             verification.PlainVerificationResponse(
                 certificate=STATIC_TEST_CERT,
                 created_at=1795093935,
@@ -339,13 +506,17 @@ TEST_VERIFICATION_RESPONSE_V2_0 = {
                 request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
                 response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
                 signature=b"tF\x83\x05\xe7\x85",
+                original_message=verification.OriginalVerificationResponseMessage(
+                    json_bytes=TEST_VERIFICATION_RESPONSE_V2_0_WITH_DISABLED_FEATURE,
+                    parsed=TEST_VERIFICATION_RESPONSE_V2_0_WITH_DISABLED_FEATURE_PARSED,
+                ),
             ),
             id="protocol_v2_0_with_single_feature",
         ),
     ],
 )
 def test_parse_plain_verification_response(
-    raw_message: object,
+    raw_message: bytes,
     expected_response: verification.PlainVerificationResponse,
 ) -> None:
     response = verification.parse_plain_verification_response(raw_message)
@@ -358,23 +529,27 @@ def test_parse_plain_verification_response(
 
 def test_parse_plain_verification_response_not_a_dict() -> None:
     with pytest.raises(ValueError):
-        verification.parse_plain_verification_response("not a dict")
+        verification.parse_plain_verification_response(b"not a dict")
 
 
 @pytest.mark.parametrize("version", ALL_PROTOCOL_VERSIONS)
 def test_parse_plain_verification_response_payload_missing(version: str) -> None:
     with pytest.raises(ValueError):
-        verification.parse_plain_verification_response({"VERSION": version})
+        verification.parse_plain_verification_response(
+            json.dumps({"VERSION": version}).encode("utf-8")
+        )
 
 
 @pytest.mark.parametrize("version", ALL_PROTOCOL_VERSIONS)
 def test_parse_plain_verification_response_payload_not_a_dict(version: str) -> None:
     with pytest.raises(ValueError):
-        verification.parse_plain_verification_response({"VERSION": version, "payload": ""})
+        verification.parse_plain_verification_response(
+            json.dumps({"VERSION": version, "payload": ""}).encode("utf-8")
+        )
 
 
 def test_parse_plain_verification_response_protocol_version_too_old() -> None:
-    raw_response = {
+    raw_response = b"""{
         "VERSION": "1.0",
         "certificate": STATIC_TEST_CERT_PEM,
         "created_at": 1795093935,
@@ -398,54 +573,57 @@ def test_parse_plain_verification_response_protocol_version_too_old() -> None:
         "request_id": "45c7fcba-7c67-11f1-8d8b-325096b39f47",
         "response_id": "587d0c9b-c9dd-480f-b835-dd830afba72d",
         "signature": "dEaDBeeF",
-    }
+    }"""
     with pytest.raises(ValueError):
         verification.parse_plain_verification_response(raw_response)
 
 
 def test_parse_plain_verification_response_missing_key_v2_0() -> None:
-    for missing_key in TEST_VERIFICATION_RESPONSE_V2_0:
+    base_response = json.loads(TEST_VERIFICATION_RESPONSE_V2_0)
+    for missing_key in base_response:
         if missing_key in ("VERSION", "payload"):
             continue
-        response = copy.deepcopy(TEST_VERIFICATION_RESPONSE_V2_0)
+        response = copy.deepcopy(base_response)
         del response[missing_key]
         with pytest.raises(ValueError, match=re.escape(missing_key)):
-            verification.parse_plain_verification_response(response)
-    for missing_key in TEST_VERIFICATION_RESPONSE_V2_0["payload"]:  # type: ignore[attr-defined]
-        response = copy.deepcopy(TEST_VERIFICATION_RESPONSE_V2_0)
-        del response["payload"][missing_key]  # type: ignore[attr-defined]
+            verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
+    for missing_key in base_response["payload"]:
+        response = copy.deepcopy(base_response)
+        del response["payload"][missing_key]
         with pytest.raises(ValueError, match=re.escape(missing_key)):
-            verification.parse_plain_verification_response(response)
+            verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
 
 
 def test_parse_plain_verification_response_missing_key_v3_0() -> None:
-    for missing_key in TEST_VERIFICATION_RESPONSE_V3_0:
+    base_response = json.loads(TEST_VERIFICATION_RESPONSE_V3_0)
+    for missing_key in base_response:
         if missing_key in ("VERSION", "payload"):
             continue
-        response = copy.deepcopy(TEST_VERIFICATION_RESPONSE_V3_0)
+        response = copy.deepcopy(base_response)
         del response[missing_key]
         with pytest.raises(ValueError, match=re.escape(missing_key)):
-            verification.parse_plain_verification_response(response)
-    for missing_key in TEST_VERIFICATION_RESPONSE_V3_0["payload"]:  # type: ignore[attr-defined]
-        response = copy.deepcopy(TEST_VERIFICATION_RESPONSE_V3_0)
-        del response["payload"][missing_key]  # type: ignore[attr-defined]
+            verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
+    for missing_key in base_response["payload"]:
+        response = copy.deepcopy(base_response)
+        del response["payload"][missing_key]
         with pytest.raises(ValueError, match=re.escape(missing_key)):
-            verification.parse_plain_verification_response(response)
+            verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
 
 
 def test_parse_plain_verification_response_missing_key_v3_2() -> None:
-    for missing_key in TEST_VERIFICATION_RESPONSE_V3_2:
+    base_response = json.loads(TEST_VERIFICATION_RESPONSE_V3_2)
+    for missing_key in base_response:
         if missing_key in ("VERSION", "payload"):
             continue
-        response = copy.deepcopy(TEST_VERIFICATION_RESPONSE_V3_2)
+        response = copy.deepcopy(base_response)
         del response[missing_key]
         with pytest.raises(ValueError, match=re.escape(missing_key)):
-            verification.parse_plain_verification_response(response)
-    for missing_key in TEST_VERIFICATION_RESPONSE_V3_2["payload"]:  # type: ignore[attr-defined]
-        response = copy.deepcopy(TEST_VERIFICATION_RESPONSE_V3_2)
-        del response["payload"][missing_key]  # type: ignore[attr-defined]
+            verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
+    for missing_key in base_response["payload"]:
+        response = copy.deepcopy(base_response)
+        del response["payload"][missing_key]
         with pytest.raises(ValueError, match=re.escape(missing_key)):
-            verification.parse_plain_verification_response(response)
+            verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
 
 
 @pytest.mark.parametrize(
@@ -490,14 +668,14 @@ def test_parse_plain_verification_response_missing_key_v3_2() -> None:
     ],
 )
 def test_parse_plain_verification_response_bad_additional_features(
-    base_response: dict[str, str | dict[str, object]],
+    base_response: bytes,
     additional_features: object,
 ) -> None:
-    response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
-    response["payload"]["additional_features"] = additional_features  # type: ignore[index]
+    response = json.loads(base_response)
+    response["payload"]["additional_features"] = additional_features
 
     with pytest.raises(ValueError, match=r"additional.feature"):
-        verification.parse_plain_verification_response(response)
+        verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
 
 
 @pytest.mark.parametrize(
@@ -509,13 +687,13 @@ def test_parse_plain_verification_response_bad_additional_features(
     ],
 )
 def test_parse_plain_verification_response_invalid_request_id(
-    base_response: dict[str, str | dict[str, object]],
+    base_response: bytes,
 ) -> None:
-    response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
+    response = json.loads(base_response)
     response["request_id"] = "I'm a string :)"
 
     with pytest.raises(ValueError, match=r"request_id"):
-        verification.parse_plain_verification_response(response)
+        verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
 
 
 @pytest.mark.parametrize(
@@ -527,13 +705,13 @@ def test_parse_plain_verification_response_invalid_request_id(
     ],
 )
 def test_parse_plain_verification_response_invalid_response_id(
-    base_response: dict[str, str | dict[str, object]],
+    base_response: bytes,
 ) -> None:
-    response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
+    response = json.loads(base_response)
     response["response_id"] = "I'm a string :)"
 
     with pytest.raises(ValueError, match=r"response_id"):
-        verification.parse_plain_verification_response(response)
+        verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
 
 
 @pytest.mark.parametrize(
@@ -545,13 +723,13 @@ def test_parse_plain_verification_response_invalid_response_id(
     ],
 )
 def test_parse_plain_verification_response_invalid_certificate(
-    base_response: dict[str, str | dict[str, object]],
+    base_response: bytes,
 ) -> None:
-    response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
+    response = json.loads(base_response)
     response["certificate"] = "not a PEM"
 
     with pytest.raises(ValueError, match=r"certificate"):
-        verification.parse_plain_verification_response(response)
+        verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
 
 
 @pytest.mark.parametrize(
@@ -563,13 +741,13 @@ def test_parse_plain_verification_response_invalid_certificate(
     ],
 )
 def test_parse_plain_verification_response_invalid_signature(
-    base_response: dict[str, str | dict[str, object]],
+    base_response: bytes,
 ) -> None:
-    response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
+    response = json.loads(base_response)
     response["signature"] = "not a base64: !@#@#$%"
 
     with pytest.raises(ValueError, match=r"signature"):
-        verification.parse_plain_verification_response(response)
+        verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
 
 
 @pytest.mark.parametrize(
@@ -581,13 +759,13 @@ def test_parse_plain_verification_response_invalid_signature(
     ],
 )
 def test_parse_plain_verification_response_invalid_status(
-    base_response: dict[str, str | dict[str, object]],
+    base_response: bytes,
 ) -> None:
-    response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
-    response["payload"]["status"] = "meh"  # type: ignore[index]
+    response = json.loads(base_response)
+    response["payload"]["status"] = "meh"
 
     with pytest.raises(ValueError, match=r"status"):
-        verification.parse_plain_verification_response(response)
+        verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
 
 
 @pytest.mark.parametrize(
@@ -599,13 +777,13 @@ def test_parse_plain_verification_response_invalid_status(
     ],
 )
 def test_parse_plain_verification_response_invalid_edition(
-    base_response: dict[str, str | dict[str, object]],
+    base_response: bytes,
 ) -> None:
-    response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
-    response["payload"]["checkmk_edition"] = "For Workgroups™"  # type: ignore[index]
+    response = json.loads(base_response)
+    response["payload"]["checkmk_edition"] = "For Workgroups™"
 
     with pytest.raises(ValueError, match=r"checkmk_edition"):
-        verification.parse_plain_verification_response(response)
+        verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
 
 
 @pytest.mark.parametrize(
@@ -617,13 +795,13 @@ def test_parse_plain_verification_response_invalid_edition(
     ],
 )
 def test_parse_plain_verification_response_invalid_operational_state(
-    base_response: dict[str, str | dict[str, object]],
+    base_response: bytes,
 ) -> None:
-    response: dict[str, str | dict[str, object]] = copy.deepcopy(base_response)
-    response["payload"]["operational_state"] = "not-a-valid-state"  # type: ignore[index]
+    response = json.loads(base_response)
+    response["payload"]["operational_state"] = "not-a-valid-state"
 
     with pytest.raises(ValueError, match=r"operational_state"):
-        verification.parse_plain_verification_response(response)
+        verification.parse_plain_verification_response(json.dumps(response).encode("utf-8"))
 
 
 @pytest.mark.parametrize(["licensed_edition"], [["cee"], ["cce"], ["cme"], ["cse"]])
@@ -637,10 +815,22 @@ def test_parse_plain_verification_response_various_params(
     status: str,
     operational_state: str,
 ) -> None:
-    response = copy.deepcopy(TEST_VERIFICATION_RESPONSE_V3_2)
-    response["payload"]["checkmk_edition"] = licensed_edition  # type: ignore[index]
-    response["payload"]["status"] = status  # type: ignore[index]
-    response["payload"]["operational_state"] = operational_state  # type: ignore[index]
+    response = copy.deepcopy(json.loads(TEST_VERIFICATION_RESPONSE_V3_2))
+    response["payload"]["checkmk_edition"] = licensed_edition
+    response["payload"]["status"] = status
+    response["payload"]["operational_state"] = operational_state
+    response_bytes = json.dumps(response).encode("utf-8")
+    response_parsed = TEST_VERIFICATION_RESPONSE_V3_2_PARSED.model_copy(
+        update={
+            "payload": TEST_VERIFICATION_RESPONSE_V3_2_PARSED.payload.model_copy(
+                update={
+                    "checkmk_edition": licensed_edition,
+                    "status": status,
+                    "operational_state": operational_state,
+                }
+            ),
+        }
+    )
     expected_verification_response = verification.PlainVerificationResponse(
         certificate=STATIC_TEST_CERT,
         created_at=1795093935,
@@ -669,9 +859,15 @@ def test_parse_plain_verification_response_various_params(
         request_id=uuid.UUID("45c7fcba-7c67-11f1-8d8b-325096b39f47"),
         response_id=uuid.UUID("587d0c9b-c9dd-480f-b835-dd830afba72d"),
         signature=b"tF\x83\x05\xe7\x85",
+        original_message=verification.OriginalVerificationResponseMessage(
+            json_bytes=response_bytes,
+            parsed=response_parsed,
+        ),
     )
 
-    actual_verification_response = verification.parse_plain_verification_response(response)
+    actual_verification_response = verification.parse_plain_verification_response(
+        json.dumps(response).encode("utf-8")
+    )
 
     # Check certificate separately because it does not support equality.
     assert (

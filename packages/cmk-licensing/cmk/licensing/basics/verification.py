@@ -4,7 +4,6 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import auto, Enum
@@ -60,7 +59,7 @@ class AdditionalFeature:
     name: Literal["ntop", "virt1_appliance"]
     enabled: bool
 
-    def for_report(self) -> RawAdditionalFeature:
+    def for_signature(self) -> RawAdditionalFeature:
         return RawAdditionalFeature(name=self.name, enabled=self.enabled)
 
 
@@ -70,17 +69,32 @@ class AdditionalLimitFeature:
     enabled: bool
     limit: int
 
-    def for_report(self) -> RawAdditionalLimitFeature:
+    def for_signature(self) -> RawAdditionalLimitFeature:
         return RawAdditionalLimitFeature(name=self.name, enabled=self.enabled, limit=self.limit)
 
 
 @dataclass(frozen=True)
-class PlainVerificationResponse:
+class OriginalVerificationResponseMessage:
+    """Original verification response message.
+
+    Contains the original unmodified license verification response, both in form of a parsed message
+    and an unparsed original byte string.
+
+    Note that neither of the representations are authenticated. If you need to check the signature,
+    use VerifiedResponse instead.
     """
-    This class has the exact same fields as `VerificationResponse`.
-    The sole purpose of this class is to represent a plain verification response
-    without any additional methods or behavior, that introduce additional dependencies.
-    We're creating this very early on during import.
+
+    parsed: models.VerificationResponseMessage
+    json_bytes: bytes
+
+
+@dataclass(frozen=True)
+class PlainVerificationResponse:
+    """Decoded license verification response.
+
+    Represents a received verification response message, including license state and limits. Note
+    that the message is not authenticated at this point. If you need to check the signature, use
+    VerifiedResponse instead.
     """
 
     request_id: UUID
@@ -105,6 +119,8 @@ class PlainVerificationResponse:
     unbound_license: bool
     additional_features: Sequence[AdditionalFeature | AdditionalLimitFeature]
 
+    original_message: OriginalVerificationResponseMessage
+
 
 def load_plain_verification_response(omd_root: Path) -> PlainVerificationResponse | None:
     if not (
@@ -115,17 +131,14 @@ def load_plain_verification_response(omd_root: Path) -> PlainVerificationRespons
         return None
 
     try:
-        raw = json.loads(raw_dump.decode("utf-8"))
-        return parse_plain_verification_response(raw)
-    except json.decoder.JSONDecodeError as e:
-        raise InvalidVerificationResponse(f"Failed to load verification response: {e}") from e
+        return parse_plain_verification_response(raw_dump)
     except (TypeError, ValueError, KeyError) as e:
         raise InvalidVerificationResponse(f"Failed to parse verification response: {e}") from e
 
 
-def parse_plain_verification_response(raw: object) -> PlainVerificationResponse:
+def parse_plain_verification_response(raw: bytes) -> PlainVerificationResponse:
     try:
-        parsed = models.VerificationResponseMessageAdapter.validate_json(json.dumps(raw))
+        parsed = models.VerificationResponseMessageAdapter.validate_json(raw)
     except pydantic.ValidationError as e:
         raise ValueError(f"Failed to parse verification response: {e}") from e
     return PlainVerificationResponse(
@@ -150,6 +163,7 @@ def parse_plain_verification_response(raw: object) -> PlainVerificationResponse:
         active_metric_series_limit=parsed.payload.active_metric_series_limit,
         unbound_license=parsed.payload.unbound_license,
         additional_features=parse_additional_features(parsed.payload.additional_features),
+        original_message=OriginalVerificationResponseMessage(parsed=parsed, json_bytes=raw),
     )
 
 

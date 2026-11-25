@@ -98,7 +98,9 @@ def check_kube_cronjob_info(now: float, section: CronJobInfo) -> CheckResult:
         {
             "name": section.name,
             "age": None if section.creation_timestamp is None else now - section.creation_timestamp,
-            "schedule": section.schedule,
+            # The API accepts any whitespace between fields, e.g. a trailing
+            # newline from a YAML block scalar, but a summary must not contain it
+            "schedule": " ".join(section.schedule.split()),
             "concurrency_policy": section.concurrency_policy,
             "failed_jobs_history_limit": section.failed_jobs_history_limit,
             "successful_jobs_history_limit": section.successful_jobs_history_limit,

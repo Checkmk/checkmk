@@ -375,10 +375,8 @@ class GmineApp(App):
         if not sel:
             self.notify("no text selected", severity="warning", timeout=1.5)
             return
-        if self.to_clipboard(sel):
-            self.notify(f"copied {len(sel)} chars", timeout=1.5)
-        else:
-            self.notify("copy failed — install wl-clipboard", severity="error")
+        self.to_clipboard(sel)
+        self.notify(f"copied {len(sel)} chars", timeout=1.5)
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)

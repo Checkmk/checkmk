@@ -284,6 +284,36 @@ async def _execute_map_states(
     )
 
 
+async def _geo_hosts(cfg: MapConfig, view: GeoView, connection: ConnectionBase) -> list[GeoHost]:
+    """The geo hosts of the map's auto source, or none if it has none or they cannot be fetched."""
+    if view.auto_source is None:
+        return []
+    group_type = view.auto_source if view.auto_source != "all_hosts" else None
+    try:
+        return await connection.get_hosts_with_geo(
+            group_type=group_type, group_name=view.auto_filter_value or None
+        )
+    except Exception:
+        logger.warning(
+            "Failed to fetch geo hosts for map %(map)s", {"map": cfg.name}, exc_info=True
+        )
+        return []
+
+
+def _location_members(bundle: MapElement, geo_hosts: list[GeoHost]) -> list[str]:
+    """A location bundle's stored hosts plus the geo hosts at its coordinate."""
+    if bundle.lat is None or bundle.lng is None:
+        return bundle.bundle_hosts or []
+    prec = bundle.bundle_precision if bundle.bundle_precision is not None else 5
+    lat, lng = round(bundle.lat, prec), round(bundle.lng, prec)
+    at_coord = [
+        h["name"]
+        for h in geo_hosts
+        if round(h["lat"], prec) == lat and round(h["lng"], prec) == lng
+    ]
+    return sorted(set(at_coord) | set(bundle.bundle_hosts or []))
+
+
 async def inflate_auto_objects(cfg: MapConfig, connection: ConnectionBase) -> list[MapElement]:
     """Resolve a geo map's automap hosts and geo "bundles".
 
@@ -302,17 +332,7 @@ async def inflate_auto_objects(cfg: MapConfig, connection: ConnectionBase) -> li
     # Only auto_source maps fetch the (potentially huge) geo-host list; a
     # location bundle then auto-joins from it. Without auto_source we skip the
     # fetch and the bundle falls back to its persisted member baseline.
-    geo_hosts: list[GeoHost] = []
-    if view.auto_source is not None:
-        group_type = view.auto_source if view.auto_source != "all_hosts" else None
-        try:
-            geo_hosts = await connection.get_hosts_with_geo(
-                group_type=group_type, group_name=view.auto_filter_value or None
-            )
-        except Exception:
-            logger.warning(
-                "Failed to fetch geo hosts for map %(map)s", {"map": cfg.name}, exc_info=True
-            )
+    geo_hosts = await _geo_hosts(cfg, view, connection)
 
     existing_host_names = {o.host_name for o in cfg.objects if o.host_name}
     for o in cfg.objects:
@@ -322,14 +342,7 @@ async def inflate_auto_objects(cfg: MapConfig, connection: ConnectionBase) -> li
     inflated: list[MapElement] = []
     for o in cfg.objects:
         if o.bundle_kind == "location" and o.lat is not None and o.lng is not None:
-            prec = o.bundle_precision if o.bundle_precision is not None else 5
-            at_coord = [
-                h["name"]
-                for h in geo_hosts
-                if round(h["lat"], prec) == round(o.lat, prec)
-                and round(h["lng"], prec) == round(o.lng, prec)
-            ]
-            members = sorted(set(at_coord) | set(o.bundle_hosts or []))
+            members = _location_members(o, geo_hosts)
             existing_host_names.update(members)
             inflated.append(o.model_copy(update={"bundle_hosts": members}))
         else:
@@ -352,6 +365,21 @@ async def inflate_auto_objects(cfg: MapConfig, connection: ConnectionBase) -> li
                 )
             )
     return inflated
+
+
+async def bundle_members(
+    cfg: MapConfig, connection: ConnectionBase, object_id: str
+) -> list[str] | None:
+    """The hosts a geo map bundle covers, as its state is computed from them.
+
+    ``None`` if the map has no bundle with this id.
+    """
+    bundle = next((o for o in cfg.objects if o.id == object_id and o.bundle_kind), None)
+    if bundle is None:
+        return None
+    if bundle.bundle_kind != "location" or not isinstance(cfg.view, GeoView):
+        return bundle.bundle_hosts or []
+    return _location_members(bundle, await _geo_hosts(cfg, cfg.view, connection))
 
 
 # Members of a grid, per (connection, objects, filter, hard states, services,

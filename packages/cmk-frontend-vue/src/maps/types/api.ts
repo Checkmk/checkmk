@@ -269,6 +269,7 @@ export type MetricInfoResult = Schemas['MapsMetricInfoResponse']
 export type ServiceNode = Daemon['ServiceNode']
 export type TopologyNode = Daemon['TopologyNode']
 export type MapStates = Daemon['MapStates']
+export type BundleMembers = Daemon['BundleMembers']
 
 // Only attributes Checkmk actually provides for the logged-in user are kept; the
 // standalone notions (numeric id, active flag, password state, role/permission

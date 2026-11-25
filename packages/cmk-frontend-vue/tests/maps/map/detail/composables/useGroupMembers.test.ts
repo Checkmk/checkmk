@@ -19,7 +19,8 @@ function setup(object: MapElement | null = null) {
   return runWithServices(services, () =>
     useGroupMembers({
       object: () => object,
-      connectionId: () => null // keep the watch from calling the API
+      connectionId: () => null, // keep the watch from calling the API
+      mapName: () => 'map1'
     })
   )
 }
@@ -178,20 +179,78 @@ describe('memberStateTone / memberStateBadge', () => {
 })
 
 describe('the members of a geo map bundle', () => {
-  it('are its hosts, whatever filter it still carries', async () => {
-    vi.mocked(services.apis.objects.fetchHostMembers).mockResolvedValue([member('web01', 'UP')])
-    const bundle = anObject({
-      id: 'b1',
-      type: 'dyngroup',
-      bundle_kind: 'static',
-      bundle_hosts: ['web01'],
-      object_filter: 'Filter: name = db01\n'
-    })
+  const bundle = anObject({
+    id: 'b1',
+    type: 'dyngroup',
+    bundle_kind: 'location',
+    bundle_hosts: ['web01']
+  })
 
-    const gm = runWithServices(services, () =>
-      useGroupMembers({ object: () => bundle, connectionId: () => 'c1' })
+  function watchBundle() {
+    return runWithServices(services, () =>
+      useGroupMembers({ object: () => bundle, connectionId: () => 'c1', mapName: () => 'map1' })
+    )
+  }
+
+  it('are the hosts the daemon says it covers', async () => {
+    vi.mocked(services.apis.mapStates.fetchBundleMembers).mockResolvedValue({
+      hosts: ['web01', 'web02'],
+      total: 2
+    })
+    vi.mocked(services.apis.objects.fetchHostMembers).mockImplementation(async (hosts) =>
+      hosts.map((host) => member(host, 'UP'))
     )
 
-    await vi.waitFor(() => expect(gm.groupMembers.value.map((m) => m.host)).toEqual(['web01']))
+    const gm = watchBundle()
+
+    await vi.waitFor(() =>
+      expect(gm.groupMembers.value.map((m) => m.host)).toEqual(['web01', 'web02'])
+    )
+    expect(services.apis.mapStates.fetchBundleMembers).toHaveBeenCalledWith('map1', 'b1')
+  })
+
+  it('of a static bundle are its stored hosts', async () => {
+    const stat = anObject({
+      id: 'b2',
+      type: 'dyngroup',
+      bundle_kind: 'static',
+      bundle_hosts: ['db01']
+    })
+    vi.mocked(services.apis.objects.fetchHostMembers).mockResolvedValue([member('db01', 'UP')])
+
+    const gm = runWithServices(services, () =>
+      useGroupMembers({ object: () => stat, connectionId: () => 'c1', mapName: () => 'map1' })
+    )
+
+    await vi.waitFor(() => expect(gm.groupMembers.value.map((m) => m.host)).toEqual(['db01']))
+    expect(services.apis.objects.fetchHostMembers).toHaveBeenCalledWith(['db01'])
+    expect(services.apis.mapStates.fetchBundleMembers).not.toHaveBeenCalled()
+  })
+
+  it('count the hosts beyond the listed ones', async () => {
+    vi.mocked(services.apis.mapStates.fetchBundleMembers).mockResolvedValue({
+      hosts: ['web01'],
+      total: 3
+    })
+    vi.mocked(services.apis.objects.fetchHostMembers).mockResolvedValue([member('web01', 'UP')])
+
+    const gm = watchBundle()
+
+    await vi.waitFor(() => expect(gm.memberCount.value).toBe(3))
+    expect(gm.truncatedMemberCount.value).toBe(2)
+  })
+
+  it('leave the hosts beyond the listed ones out of a search', async () => {
+    vi.mocked(services.apis.mapStates.fetchBundleMembers).mockResolvedValue({
+      hosts: ['web01'],
+      total: 3
+    })
+    vi.mocked(services.apis.objects.fetchHostMembers).mockResolvedValue([member('web01', 'UP')])
+    const gm = watchBundle()
+    await vi.waitFor(() => expect(gm.memberCount.value).toBe(3))
+
+    gm.memberSearch.value = 'web'
+
+    expect(gm.truncatedMemberCount.value).toBe(0)
   })
 })

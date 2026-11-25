@@ -10,7 +10,7 @@ import HoverMenu from '@/maps/map/components/HoverMenu.vue'
 import type { HoverAnchorRect } from '@/maps/map/composables/useObjectHoverMenu'
 
 import { aState, anObject } from '../../support/fixtures'
-import { mapsGlobal } from '../../support/services'
+import { fakeMapsServices, mapsGlobal } from '../../support/services'
 
 // Embedded in the Checkmk page, the card's fixed overlay is contained by the
 // content area (left of it the navigation, right of it the sidebar) rather than
@@ -155,5 +155,96 @@ describe('HoverMenu state counts', () => {
 
     const pending = await findByRole('link', { name: /PENDING/ })
     expect(decodeURIComponent(pending.getAttribute('href') ?? '')).toContain('stp=on')
+  })
+
+  it('links the hosts of a geo map bundle as the daemon resolves them', async () => {
+    const services = fakeMapsServices()
+    vi.mocked(services.apis.mapStates.fetchBundleMembers).mockResolvedValue({
+      hosts: ['web01', 'web03'],
+      total: 2
+    })
+    const { findByRole } = render(HoverMenu, {
+      props: {
+        object: anObject({
+          id: 'b1',
+          type: 'dyngroup',
+          bundle_kind: 'location',
+          bundle_hosts: ['web01']
+        }),
+        state: aState({
+          object_id: 'b1',
+          type: 'dyngroup',
+          state: 'DOWN',
+          hosts_summary: { ok: 1, warning: 0, critical: 1, unknown: 0, pending: 0 }
+        }),
+        x: 0,
+        y: 0,
+        anchorRect: null,
+        mapName: 'map1',
+        checkmkUrl: 'http://h/SITE/check_mk/'
+      },
+      global: mapsGlobal({}, services)
+    })
+
+    const down = await findByRole('link', { name: /DOWN/ })
+    expect(decodeURIComponent(down.getAttribute('href') ?? '')).toContain('web03')
+    expect(services.apis.mapStates.fetchBundleMembers).toHaveBeenCalledWith('map1', 'b1')
+  })
+
+  it('links the hosts of the bundle it now shows', async () => {
+    const services = fakeMapsServices()
+    const bundle = (id: string, host: string) =>
+      anObject({ id, type: 'dyngroup', bundle_kind: 'static', bundle_hosts: [host] })
+    const state = (id: string) =>
+      aState({
+        object_id: id,
+        type: 'dyngroup',
+        state: 'DOWN',
+        hosts_summary: { ok: 0, warning: 0, critical: 1, unknown: 0, pending: 0 }
+      })
+    const props = { x: 0, y: 0, anchorRect: null, checkmkUrl: 'http://h/SITE/check_mk/' }
+    const { findByRole, rerender } = render(HoverMenu, {
+      props: { ...props, object: bundle('a', 'web01'), state: state('a') },
+      global: mapsGlobal({}, services)
+    })
+    await findByRole('link', { name: /DOWN/ })
+
+    await rerender({ ...props, object: bundle('b', 'db01'), state: state('b') })
+
+    await waitFor(async () => {
+      const href = decodeURIComponent(
+        (await findByRole('link', { name: /DOWN/ })).getAttribute('href') ?? ''
+      )
+      expect(href).toContain('db01')
+    })
+  })
+
+  it('leaves the host links out when the bundle covers more hosts than listed', async () => {
+    const services = fakeMapsServices()
+    vi.mocked(services.apis.mapStates.fetchBundleMembers).mockResolvedValue({
+      hosts: ['web01'],
+      total: 2
+    })
+    const { findByText, queryByRole } = render(HoverMenu, {
+      props: {
+        object: anObject({ id: 'b1', type: 'dyngroup', bundle_kind: 'location', bundle_hosts: [] }),
+        state: aState({
+          object_id: 'b1',
+          type: 'dyngroup',
+          state: 'DOWN',
+          hosts_summary: { ok: 1, warning: 0, critical: 1, unknown: 0, pending: 0 }
+        }),
+        x: 0,
+        y: 0,
+        anchorRect: null,
+        mapName: 'map1',
+        checkmkUrl: 'http://h/SITE/check_mk/'
+      },
+      global: mapsGlobal({}, services)
+    })
+
+    await findByText(/DOWN: 1/)
+    await vi.waitFor(() => expect(services.apis.mapStates.fetchBundleMembers).toHaveBeenCalled())
+    expect(queryByRole('link', { name: /DOWN/ })).toBeNull()
   })
 })

@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 from pathlib import Path
-from typing import override
+from typing import Literal, override
 
 import httpx2
 import pytest
@@ -32,9 +32,10 @@ from cmk.maps.backend.connections.base import GeoHost, MonitoringScope
 from cmk.maps.backend.core.auth import Principal
 from cmk.maps.backend.core.ratelimit import rest_read_limiter
 from cmk.maps.backend.core.sse import manager, Subscriber
-from cmk.maps.backend.schemas.map import GeoView, MapConfig, RadarView
+from cmk.maps.backend.schemas.map import GeoView, MapConfig, MapElement, RadarView
 from cmk.maps.backend.schemas.state import ObjectState
 from cmk.maps.backend.services import map_service, state_service
+from cmk.maps.shared.map_payload import BUNDLE_HOSTS_MAX
 from cmk.maps.shared.map_signature import MAP_SIG_CONTEXT, MAP_WITHDRAWN_CONTEXT, sign_config
 
 ADMIN_PRINCIPAL = Principal(name="admin", may_edit=True, configure=True, see_all=True)
@@ -484,10 +485,11 @@ class _AuthScopeSpyConnection(FakeConnection):
 
     connection_id = "spy"
 
-    def __init__(self) -> None:
+    def __init__(self, geo_hosts: list[GeoHost] | None = None) -> None:
         self.geo_query_auth_user: str | None = "NOT_CALLED"
         self.hosts_query_auth_user: str | None = "NOT_CALLED"
         self._active_auth_user: str | None = None
+        self._geo_hosts = geo_hosts or []
 
     @asynccontextmanager
     @override
@@ -503,7 +505,7 @@ class _AuthScopeSpyConnection(FakeConnection):
         self, *, group_type: str | None = None, group_name: str | None = None
     ) -> list[GeoHost]:
         self.geo_query_auth_user = self._active_auth_user
-        return []
+        return self._geo_hosts
 
     @override
     async def get_hosts_states(
@@ -644,8 +646,9 @@ def test_auto_objects_scopes_geo_query_to_auth_user(
         state_service.unregister_connection("spy")
 
 
-def test_auto_objects_counts_against_the_read_budget(
-    router_client: RouterClientFactory,
+@pytest.mark.parametrize("route", ["auto-objects", "bundle-members?object_id=b"])
+def test_geo_map_lookups_count_against_the_read_budget(
+    router_client: RouterClientFactory, route: str
 ) -> None:
     map_service.register_map(
         "bob",
@@ -655,13 +658,14 @@ def test_auto_objects_counts_against_the_read_budget(
     for _ in range(rest_read_limiter._max):  # noqa: SLF001
         rest_read_limiter.record("bob")
 
-    resp = client.get("/api/v1/maps/world/auto-objects")
+    resp = client.get(f"/api/v1/maps/world/{route}")
 
     assert resp.status_code == HTTPStatus.TOO_MANY_REQUESTS
 
 
-def test_auto_objects_is_404_for_a_map_the_user_does_not_see(
-    router_client: RouterClientFactory,
+@pytest.mark.parametrize("route", ["auto-objects", "bundle-members?object_id=b"])
+def test_geo_map_lookups_are_404_for_a_map_the_user_does_not_see(
+    router_client: RouterClientFactory, route: str
 ) -> None:
     map_service.register_map(
         "alice",
@@ -669,7 +673,104 @@ def test_auto_objects_is_404_for_a_map_the_user_does_not_see(
     )
     client = _client(router_client, Principal(name="bob"), owner=None)
 
-    resp = client.get("/api/v1/maps/world/auto-objects")
+    resp = client.get(f"/api/v1/maps/world/{route}")
+
+    assert resp.status_code == HTTPStatus.NOT_FOUND
+
+
+def _geo_host(name: str, lat: float = 47.5, lng: float = 9.5) -> GeoHost:
+    return {"name": name, "alias": name, "lat": lat, "lng": lng}
+
+
+type _BundleKind = Literal["static", "location"]
+
+
+def _bundle_map(kind: _BundleKind, hosts: list[str]) -> MapConfig:
+    return MapConfig(
+        name="world",
+        connection_id="spy",
+        view=GeoView(auto_source="all_hosts"),
+        objects=[
+            MapElement(
+                id="b",
+                type="dyngroup",
+                object_types="host",
+                bundle_kind=kind,
+                bundle_hosts=hosts,
+                lat=47.5,
+                lng=9.5,
+            ),
+            MapElement(id="h", type="host", host_name="web-01"),
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "members"),
+    [
+        pytest.param("location", ["db-01", "web-01", "web-02"], id="location"),
+        pytest.param("static", ["web-01", "web-02"], id="static"),
+    ],
+)
+def test_bundle_members_are_the_hosts_its_state_covers(
+    router_client: RouterClientFactory, kind: _BundleKind, members: list[str]
+) -> None:
+    spy = _AuthScopeSpyConnection([_geo_host("db-01"), _geo_host("far-01", lat=1.0)])
+    state_service.register_connection("spy", spy)
+    map_service.register_map("bob", _bundle_map(kind, ["web-01", "web-02"]))
+    client = _client(router_client, Principal(name="bob"), owner="bob")
+    try:
+        resp = client.get("/api/v1/maps/world/bundle-members", params={"object_id": "b"})
+    finally:
+        state_service.unregister_connection("spy")
+
+    assert resp.status_code == HTTPStatus.OK
+    assert resp.json() == {"hosts": members, "total": len(members)}
+
+
+def test_bundle_members_resolve_in_the_viewers_scope(
+    router_client: RouterClientFactory,
+) -> None:
+    spy = _AuthScopeSpyConnection()
+    state_service.register_connection("spy", spy)
+    map_service.register_map("bob", _bundle_map("location", ["web-01"]))
+    scoped = Principal(name="bob", may_edit=True, see_all=False)
+    client = _client(router_client, scoped, owner="bob")
+    try:
+        client.get("/api/v1/maps/world/bundle-members", params={"object_id": "b"})
+    finally:
+        state_service.unregister_connection("spy")
+
+    assert spy.geo_query_auth_user == "bob"
+
+
+def test_bundle_members_list_at_most_the_bundle_limit(
+    router_client: RouterClientFactory,
+) -> None:
+    joined = [_geo_host(f"h{i:04}") for i in range(BUNDLE_HOSTS_MAX + 1)]
+    state_service.register_connection("spy", _AuthScopeSpyConnection(joined))
+    map_service.register_map("bob", _bundle_map("location", []))
+    client = _client(router_client, Principal(name="bob"), owner="bob")
+    try:
+        resp = client.get("/api/v1/maps/world/bundle-members", params={"object_id": "b"})
+    finally:
+        state_service.unregister_connection("spy")
+
+    body = resp.json()
+    assert (len(body["hosts"]), body["total"]) == (BUNDLE_HOSTS_MAX, BUNDLE_HOSTS_MAX + 1)
+
+
+@pytest.mark.parametrize("object_id", ["h", "missing"])
+def test_bundle_members_are_404_for_anything_but_a_bundle(
+    router_client: RouterClientFactory, object_id: str
+) -> None:
+    state_service.register_connection("spy", _AuthScopeSpyConnection())
+    map_service.register_map("bob", _bundle_map("location", ["web-01"]))
+    client = _client(router_client, Principal(name="bob"), owner="bob")
+    try:
+        resp = client.get("/api/v1/maps/world/bundle-members", params={"object_id": object_id})
+    finally:
+        state_service.unregister_connection("spy")
 
     assert resp.status_code == HTTPStatus.NOT_FOUND
 

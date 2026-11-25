@@ -39,6 +39,8 @@ const props = defineProps<{
   y: number
   template?: string | null
   connectionId?: string | null
+  // The map the object is on, whose daemon knows the hosts a geo map bundle covers.
+  mapName?: string | null
   // Checkmk GUI base — makes the service-state pills clickable links into
   // the filtered allservices view. Omit (standalone) for plain pills.
   checkmkUrl?: string | null
@@ -68,7 +70,7 @@ function onCardLeave() {
 }
 
 const { _t } = usei18n()
-const { objects } = useMapsApis()
+const { objects, mapStates } = useMapsApis()
 
 const target = computed(() => asBoundObject(props.object))
 
@@ -93,9 +95,8 @@ const { info: cmkMetricInfo, pending: cmkPerfometerPending } = useMetricInfo({
 })
 const cmkPerfometer = computed(() => cmkMetricInfo.value?.perfometer ?? null)
 
-// Member host names for a (non-bundle) dyngroup, fetched lazily so its pills
-// can deep-link to a host_regex-filtered Checkmk view. Bundles already carry
-// bundle_hosts, so they skip this.
+// Member host names for a dyngroup, fetched lazily so its pills can deep-link
+// to a host_regex-filtered Checkmk view.
 const dyngroupMemberHosts = ref<string[] | null>(null)
 
 // Where the card opens and what it steps around when it has to flip. Frozen
@@ -118,21 +119,36 @@ const positionStyle = usePointerOverlayStyle(
   () => opensAt.value.around
 )
 
-onMounted(() => {
-  if (
-    target.value.type === 'dyngroup' &&
-    !props.object.bundle_kind &&
-    props.object.object_filter &&
-    props.connectionId &&
-    props.checkmkUrl
-  ) {
+function loadMemberHosts(): void {
+  dyngroupMemberHosts.value = null
+  const obj = props.object
+  if (target.value.type !== 'dyngroup' || !props.checkmkUrl) {
+    return
+  }
+  const keep = (hosts: string[] | null) => {
+    if (props.object === obj) {
+      dyngroupMemberHosts.value = hosts
+    }
+  }
+  if (obj.bundle_kind === 'location' && props.mapName) {
+    // Hosts at its coordinate join it after it was saved; only the daemon resolves them.
+    mapStates
+      .fetchBundleMembers(props.mapName, obj.id)
+      .then((members) => keep(members.total > members.hosts.length ? null : members.hosts))
+      .catch(() => {})
+  } else if (obj.bundle_kind) {
+    keep(obj.bundle_hosts ?? null)
+  } else if (obj.object_filter && props.connectionId) {
     objects
-      .fetchDyngroupMembers(props.object.object_types ?? 'host', props.object.object_filter)
-      .then((rows) => {
-        dyngroupMemberHosts.value = [...new Set(rows.map((r) => r.host).filter(Boolean))]
-      })
+      .fetchDyngroupMembers(obj.object_types ?? 'host', obj.object_filter)
+      .then((rows) => keep([...new Set(rows.map((r) => r.host).filter(Boolean))]))
       .catch(() => {})
   }
+}
+
+// The card stays mounted while the pointer moves from one object to the next.
+watch(() => [props.object, props.mapName, props.connectionId, props.checkmkUrl], loadMemberHosts, {
+  immediate: true
 })
 
 const renderedTemplate = computed(() => {
@@ -257,16 +273,8 @@ interface CountRow {
   counts: MapStateCount[]
 }
 
-const dyngroupHostSet = computed<string[] | null>(() =>
-  target.value.type === 'dyngroup'
-    ? props.object.bundle_kind
-      ? (props.object.bundle_hosts ?? null)
-      : dyngroupMemberHosts.value
-    : null
-)
-
 function buildCounts(summary: ServicesSummary, kind: 'hosts' | 'services'): MapStateCount[] {
-  const hosts = dyngroupHostSet.value
+  const hosts = dyngroupMemberHosts.value
   const linkFor = (state: string): string | null => {
     if (!props.checkmkUrl) {
       return null

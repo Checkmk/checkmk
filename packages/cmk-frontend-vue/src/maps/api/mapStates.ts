@@ -14,6 +14,7 @@ import type { SignedBytes } from '@/maps/api/mapConfig'
 import type { MapsDaemonClient } from '@/maps/api/transport'
 import { daemonConfig } from '@/maps/api/wire'
 import type {
+  BundleMembers,
   FolderHostService,
   FolderServiceSearchResult,
   FolderTreeOverride,
@@ -109,6 +110,16 @@ export class MapStatesApi {
     return (await this.client.GET('/api/v1/maps/{name}/auto-objects', {
       params: { path: { name } }
     })) as unknown as MapElement[]
+  }
+
+  /**
+   * The hosts a geo map bundle covers. A location bundle also covers the hosts
+   * that joined it at its coordinate, which only the daemon resolves.
+   */
+  public async fetchBundleMembers(name: string, objectId: string): Promise<BundleMembers> {
+    return this.client.GET('/api/v1/maps/{name}/bundle-members', {
+      params: { path: { name }, query: { object_id: objectId } }
+    })
   }
 
   /** The topology of a flow map as its stream carries it, for a client without the stream. */

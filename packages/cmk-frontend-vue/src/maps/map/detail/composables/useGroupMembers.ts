@@ -17,6 +17,8 @@ import { hostStateCounts, serviceStateCounts } from '@/maps/utils/stateCounts'
 interface GroupMembersOptions {
   object: () => MapElement | null
   connectionId: () => string | null | undefined
+  /** The map the object is on, whose daemon knows the hosts a geo map bundle covers. */
+  mapName: () => string | null | undefined
 }
 
 const MEMBER_TRUNCATE = 50
@@ -28,19 +30,21 @@ const MEMBER_TRUNCATE = 50
  * truncated view, and the summary chips.
  */
 export function useGroupMembers(options: GroupMembersOptions) {
-  const { object, connectionId } = options
-  const { objects } = useMapsApis()
+  const { object, connectionId, mapName } = options
+  const { objects, mapStates } = useMapsApis()
   const { _t } = usei18n()
 
   const groupMembers = ref<GroupMember[]>([])
+  // A location bundle can cover more hosts than one lookup lists.
+  const unlistedMembers = ref(0)
   const loadingMembers = ref(false)
   const memberSearch = ref('')
   const onlyProblems = ref(false)
 
   // A geo map bundle is bound by its hosts, not by a filter.
-  const bundleHosts = () => {
+  const bundleKind = () => {
     const current = object()
-    return current?.type === 'dyngroup' && current.bundle_kind ? current.bundle_hosts : undefined
+    return current?.type === 'dyngroup' ? current.bundle_kind : undefined
   }
 
   watch(
@@ -50,11 +54,26 @@ export function useGroupMembers(options: GroupMembersOptions) {
       () => object()?.object_filter,
       () => object()?.object_types,
       () => object()?.exclude_members,
-      bundleHosts,
+      bundleKind,
+      () => object()?.bundle_hosts,
+      () => object()?.id,
+      mapName,
       connectionId
     ],
-    async ([objType, groupName, objFilter, objTypes, excluded, bundled, connId]) => {
+    async ([
+      objType,
+      groupName,
+      objFilter,
+      objTypes,
+      excluded,
+      kind,
+      stored,
+      objectId,
+      map,
+      connId
+    ]) => {
       groupMembers.value = []
+      unlistedMembers.value = 0
       memberSearch.value = ''
       onlyProblems.value = false
       if (!connId) {
@@ -64,17 +83,29 @@ export function useGroupMembers(options: GroupMembersOptions) {
       if (isHostOrServiceGroup && !groupName) {
         return
       }
-      if (objType === 'dyngroup' && !(bundled ? bundled.length : objFilter)) {
+      if (!isHostOrServiceGroup && objType !== 'dyngroup') {
         return
       }
-      if (!isHostOrServiceGroup && objType !== 'dyngroup') {
+      if (objType === 'dyngroup' && !kind && !objFilter) {
+        return
+      }
+      if (kind === 'static' && !stored?.length) {
+        return
+      }
+      if (kind === 'location' && !(map && objectId)) {
         return
       }
       loadingMembers.value = true
       try {
         let rows: GroupMember[]
-        if (bundled) {
-          rows = await objects.fetchHostMembers(bundled)
+        let unlisted = 0
+        if (kind === 'location' && map && objectId) {
+          // Hosts at its coordinate join it after it was saved; only the daemon resolves them.
+          const covered = await mapStates.fetchBundleMembers(map, objectId)
+          rows = await objects.fetchHostMembers(covered.hosts)
+          unlisted = covered.total - covered.hosts.length
+        } else if (kind) {
+          rows = await objects.fetchHostMembers(stored ?? [])
         } else if (objType === 'dyngroup') {
           rows = await objects.fetchDyngroupMembers(objTypes ?? 'host', objFilter ?? '')
         } else if (objType === 'hostgroup' || objType === 'servicegroup') {
@@ -91,10 +122,14 @@ export function useGroupMembers(options: GroupMembersOptions) {
           object()?.group_name === groupName &&
           object()?.object_filter === objFilter &&
           object()?.object_types === objTypes &&
-          bundleHosts() === bundled &&
+          bundleKind() === kind &&
+          object()?.bundle_hosts === stored &&
+          object()?.id === objectId &&
+          mapName() === map &&
           object()?.exclude_members === excluded
         ) {
           groupMembers.value = rows
+          unlistedMembers.value = unlisted
         }
       } catch {
         groupMembers.value = []
@@ -130,9 +165,13 @@ export function useGroupMembers(options: GroupMembersOptions) {
   })
 
   const visibleMembers = computed(() => filteredMembers.value.slice(0, MEMBER_TRUNCATE))
-  const truncatedMemberCount = computed(() =>
-    Math.max(0, filteredMembers.value.length - MEMBER_TRUNCATE)
+  // The unlisted ones were never fetched, so a search or the problem filter cannot speak for them.
+  const truncatedMemberCount = computed(
+    () =>
+      Math.max(0, filteredMembers.value.length - MEMBER_TRUNCATE) +
+      (memberSearch.value.trim() || onlyProblems.value ? 0 : unlistedMembers.value)
   )
+  const memberCount = computed(() => groupMembers.value.length + unlistedMembers.value)
 
   const isGroup = computed(() => {
     const t = object()?.type
@@ -195,6 +234,7 @@ export function useGroupMembers(options: GroupMembersOptions) {
     filteredMembers,
     visibleMembers,
     truncatedMemberCount,
+    memberCount,
     memberChips,
     memberStateTone,
     memberStateBadge,

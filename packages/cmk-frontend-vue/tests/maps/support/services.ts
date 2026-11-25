@@ -130,6 +130,7 @@ export function fakeMapsServices(
   })
   const mapStates = stubApi(new MapStatesApi(daemon), {
     fetchAutoObjects: [],
+    fetchBundleMembers: { hosts: [], total: 0 },
     fetchTopology: [],
     fetchFolderHostServices: [],
     searchFolderServices: { matches: [], truncated: false, limit: 0 }

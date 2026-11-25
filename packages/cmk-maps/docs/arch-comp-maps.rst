@@ -450,6 +450,10 @@ reaches the browser without delay.
      - Hosts with geo coordinates for geo maps that place hosts
        automatically.
    * - GET
+     - ``v1/maps/{name}/bundle-members``
+     - Hosts a geo bundle's state is computed from, for its drawer and hover:
+       a location bundle also covers the hosts at its coordinates.
+   * - GET
      - ``v1/maps/{name}/folder-host-services``
      - Services of one host (folder-tree maps).
    * - GET
@@ -1084,8 +1088,8 @@ Limits
    * - Concurrent SSE streams
      - 2 per user; per site, an eighth of the site Apache's worker processes
        (8 of the default 64), at least 1. Each open stream holds one worker.
-   * - Daemon read routes (register, states, auto-objects, folder routes,
-       topology, metric history, object details)
+   * - Daemon read routes (register, states, auto-objects, bundle members,
+       folder routes, topology, metric history, object details)
      - 240 per minute and user; a poll of ``states`` the daemon answers from
        the states it keeps for the interval counts against 1200 per minute and
        user instead; a refused ``register`` still registers the map; ``saved``

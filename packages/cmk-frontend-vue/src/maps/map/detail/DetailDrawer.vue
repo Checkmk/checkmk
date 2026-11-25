@@ -62,6 +62,8 @@ const props = defineProps<{
   checkmkUrl?: string | null
   /** The map's connection, for the details this drawer fetches itself. */
   connectionId?: string | null
+  /** The map the object is on, for the members of a geo map bundle. */
+  mapName?: string | null
   /**
    * Host names on this map. A topology entry naming one of them can be
    * followed on the map; the others are only names.
@@ -129,13 +131,15 @@ const {
   filteredMembers,
   visibleMembers,
   truncatedMemberCount,
+  memberCount,
   memberChips,
   memberStateTone,
   memberStateBadge,
   isGroup
 } = useGroupMembers({
   object: () => props.object,
-  connectionId: () => props.connectionId
+  connectionId: () => props.connectionId,
+  mapName: () => props.mapName
 })
 
 const {
@@ -171,14 +175,10 @@ const actions = useObjectActions({
   checkmkUrl: () => props.checkmkUrl
 })
 
-// A bundle's scope is its hosts; a dynamic group's is whatever its filter
-// actually matched -- which is what its members are.
+// A dynamic group's scope is the hosts it covers -- which are its members.
 const dyngroupHosts = computed<string[] | null>(() => {
   if (props.object?.type !== 'dyngroup') {
     return null
-  }
-  if (props.object.bundle_kind) {
-    return props.object.bundle_hosts?.length ? props.object.bundle_hosts : null
   }
   const hosts = [...new Set(groupMembers.value.map((member) => member.host).filter(Boolean))]
   return hosts.length ? hosts : null
@@ -326,7 +326,7 @@ const accentStyle = computed(() => ({
             <CmkTab v-if="tabShown.members" id="members">
               <span class="maps-detail-drawer__tab-with-count">
                 {{ _t('Members') }}
-                <span class="maps-detail-drawer__tab-count">{{ groupMembers.length }}</span>
+                <span class="maps-detail-drawer__tab-count">{{ memberCount }}</span>
               </span>
             </CmkTab>
             <CmkTab v-if="tabShown.activity" id="activity">

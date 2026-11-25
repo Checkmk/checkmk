@@ -1012,6 +1012,7 @@ function closeBulkAckModal(sent: boolean): void {
         :state="detailDrawerState"
         :checkmk-url="checkmkUrl"
         :connection-id="detailDrawerObject?.connection_id ?? mapConfig?.connection_id ?? null"
+        :map-name="mapConfig?.name ?? null"
         :selectable-hosts="selectableHostNames"
         :unattended="isKiosk || isPreview"
         @close="closeDetail"

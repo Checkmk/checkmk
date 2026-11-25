@@ -594,6 +594,7 @@ defineExpose({
       :y="menus.hover.hover.y"
       :anchor-rect="menus.hover.hover.anchorRect"
       :connection-id="config.connection_id"
+      :map-name="config.name"
       :checkmk-url="checkmkUrl"
       :template="menus.hoverTemplate.value"
       @card-enter="menus.hover.cancelClose()"

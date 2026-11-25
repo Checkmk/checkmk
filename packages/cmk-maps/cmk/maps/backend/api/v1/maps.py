@@ -9,7 +9,8 @@ ajax endpoints into ``var/check_mk/web/<user>/user_maps.mk``). The daemon no
 longer does map CRUD; it only needs the parts that the GUI cannot do itself:
 
 * ``register`` — cache a GUI-owned map in memory so its live state can be streamed,
-* ``auto-objects`` — inflate a geo map automap source against Livestatus.
+* ``auto-objects`` — inflate a geo map automap source against Livestatus,
+* ``bundle-members`` — the hosts a geo map bundle covers right now.
 
 Map background images and the image library are GUI-owned now (uploaded via
 ``cmk.maps.gui._images``, served statically by Apache), and stateless NagVis
@@ -19,7 +20,7 @@ handles files or the legacy format.
 
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, ValidationError
 
 from cmk.maps.backend.api.v1.deps import (
@@ -56,7 +57,7 @@ from cmk.maps.backend.schemas.map import (
 )
 from cmk.maps.backend.schemas.state import MapStates
 from cmk.maps.backend.services import map_service, state_service
-from cmk.maps.shared.map_payload import MAP_CONFIG_MAX_BYTES
+from cmk.maps.shared.map_payload import BUNDLE_HOSTS_MAX, MAP_CONFIG_MAX_BYTES
 from cmk.maps.shared.map_signature import signed_config_size
 
 router = APIRouter()
@@ -89,6 +90,13 @@ class SavedRequest(BaseModel):
 
     config_b64: str
     sig: str
+
+
+class BundleMembers(BaseModel):
+    """The hosts a geo map bundle covers, at most ``BUNDLE_HOSTS_MAX`` of them."""
+
+    hosts: list[str]
+    total: int
 
 
 class WithdrawnRequest(BaseModel):
@@ -298,3 +306,25 @@ async def get_auto_objects(
         inflated = await state_service.inflate_auto_objects(cfg, connection)
     persisted_ids = {o.id for o in cfg.objects}
     return [o for o in inflated if o.id not in persisted_ids]
+
+
+@router.get("/{name}/bundle-members", response_model=BundleMembers)
+async def get_bundle_members(
+    name: MapName,
+    object_id: str = Query(min_length=1),
+    current_user: Principal = Depends(rate_limited_map_read),
+) -> BundleMembers:
+    """Return the hosts a geo map bundle's state is computed from.
+
+    A location bundle also covers the hosts at its coordinate that joined it
+    after it was saved, which only the daemon resolves.
+    """
+    cfg = registered_map(current_user, name)
+    connection = state_service.get_connection(cfg.connection_id)
+    if connection is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown connection")
+    async with connection.with_monitoring_scope(resolve_monitoring_scope(current_user)):
+        hosts = await state_service.bundle_members(cfg, connection, object_id)
+    if hosts is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown bundle")
+    return BundleMembers(hosts=hosts[:BUNDLE_HOSTS_MAX], total=len(hosts))

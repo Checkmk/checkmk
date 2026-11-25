@@ -331,10 +331,122 @@ TEST_VERIFICATION_RESPONSE_V2_0_WITH_DISABLED_FEATURE_PARSED = (
     )
 )
 
+# Note: these verification responses do not contain valid certificates or signatures.
+TEST_VERIFICATION_RESPONSE_V5_0 = json.dumps(
+    {
+        "VERSION": "5.0",
+        "license": "eyJhbGciOiAiUlM1MTIiLCAidHlwIjogImNoZWNrbWstbGljZW5zZStqd3QiLCAieDVjIjogWyJjZXJ0aWZpY2F0ZStiYXNlNjQ9PSJdfQ==.eyJpc3MiOiAibGljZW5zZS5jaGVja21rLmNvbSIsICJzdWIiOiAiQ01LVEVTVDAwMCIsICJqdGkiOiAiN2ZhYTFiODAtNzYxYi00Y2MyLWI2ZTYtOTQ2MWQ1ZDYwM2E5IiwgImlhdCI6IDE3OTU1OTI0NzMsICJwcm90b2NvbF92ZXJzaW9uIjogIjUuMCIsICJyZXF1ZXN0X2lkIjogIjIwZjA1ODRhLTZiYzAtNGVhMS04YTA4LTM4YWIzMWJkMjMwOCIsICJpbnN0YW5jZV9pZCI6ICJhZjNjYWFiMy0zMDk1LTQ0NDQtYThiZS05MTc1YTE5YTJiNDIiLCAiZW50aXRsZW1lbnRzIjogeyJjaGVja21rX2VkaXRpb24iOiAiY21lIiwgIm9wZXJhdGlvbmFsX3N0YXRlIjogImFjdGl2ZSIsICJzZXJ2aWNlX2xpbWl0IjogMzAwMCwgImFjdGl2ZV9tZXRyaWNfc2VyaWVzX2xpbWl0IjogMzAwMCwgInVuYm91bmRfbGljZW5zZSI6IGZhbHNlLCAic3Vic2NyaXB0aW9uX3N0YXJ0X3RzX3NlYyI6IDE3NTM2NjA4MDAsICJzdWJzY3JpcHRpb25fZXhwaXJhdGlvbl90c19zZWMiOiAxODMwMjExMjAwLCAic3Vic2NyaXB0aW9uX2F1dG9fcmVuZXdhbCI6IHRydWUsICJzdWJzY3JpcHRpb25fcmVjdXJyZW5jZV91bml0IjogInllYXJseSIsICJncmFjZV9wZXJpb2RfYWZ0ZXJfZXhwaXJhdGlvbl9zZWMiOiAwLCAicmVzZWxsZXJfbmFtZSI6ICIiLCAiZ3JvdXBfYW5kX21hbmFnZWRfc2VydmljZXNfdXNlIjogZmFsc2UsICJudG9wL2VuYWJsZWQiOiBmYWxzZSwgInZpcnQxX2FwcGxpYW5jZS9lbmFibGVkIjogZmFsc2UsICJzeW50aGV0aWNfbW9uaXRvcmluZy9lbmFibGVkIjogZmFsc2UsICJzeW50aGV0aWNfbW9uaXRvcmluZy9saW1pdCI6IDB9fQ==.c2lnbmF0dXJl",
+    }
+).encode("utf-8")
+TEST_VERIFICATION_RESPONSE_V5_0_PARSED = models.VerificationResponseMessage50(
+    VERSION="5.0",
+    license="eyJhbGciOiAiUlM1MTIiLCAidHlwIjogImNoZWNrbWstbGljZW5zZStqd3QiLCAieDVjIjogWyJjZXJ0aWZpY2F0ZStiYXNlNjQ9PSJdfQ==.eyJpc3MiOiAibGljZW5zZS5jaGVja21rLmNvbSIsICJzdWIiOiAiQ01LVEVTVDAwMCIsICJqdGkiOiAiN2ZhYTFiODAtNzYxYi00Y2MyLWI2ZTYtOTQ2MWQ1ZDYwM2E5IiwgImlhdCI6IDE3OTU1OTI0NzMsICJwcm90b2NvbF92ZXJzaW9uIjogIjUuMCIsICJyZXF1ZXN0X2lkIjogIjIwZjA1ODRhLTZiYzAtNGVhMS04YTA4LTM4YWIzMWJkMjMwOCIsICJpbnN0YW5jZV9pZCI6ICJhZjNjYWFiMy0zMDk1LTQ0NDQtYThiZS05MTc1YTE5YTJiNDIiLCAiZW50aXRsZW1lbnRzIjogeyJjaGVja21rX2VkaXRpb24iOiAiY21lIiwgIm9wZXJhdGlvbmFsX3N0YXRlIjogImFjdGl2ZSIsICJzZXJ2aWNlX2xpbWl0IjogMzAwMCwgImFjdGl2ZV9tZXRyaWNfc2VyaWVzX2xpbWl0IjogMzAwMCwgInVuYm91bmRfbGljZW5zZSI6IGZhbHNlLCAic3Vic2NyaXB0aW9uX3N0YXJ0X3RzX3NlYyI6IDE3NTM2NjA4MDAsICJzdWJzY3JpcHRpb25fZXhwaXJhdGlvbl90c19zZWMiOiAxODMwMjExMjAwLCAic3Vic2NyaXB0aW9uX2F1dG9fcmVuZXdhbCI6IHRydWUsICJzdWJzY3JpcHRpb25fcmVjdXJyZW5jZV91bml0IjogInllYXJseSIsICJncmFjZV9wZXJpb2RfYWZ0ZXJfZXhwaXJhdGlvbl9zZWMiOiAwLCAicmVzZWxsZXJfbmFtZSI6ICIiLCAiZ3JvdXBfYW5kX21hbmFnZWRfc2VydmljZXNfdXNlIjogZmFsc2UsICJudG9wL2VuYWJsZWQiOiBmYWxzZSwgInZpcnQxX2FwcGxpYW5jZS9lbmFibGVkIjogZmFsc2UsICJzeW50aGV0aWNfbW9uaXRvcmluZy9lbmFibGVkIjogZmFsc2UsICJzeW50aGV0aWNfbW9uaXRvcmluZy9saW1pdCI6IDB9fQ==.c2lnbmF0dXJl",
+)
+TEST_VERIFICATION_RESPONSE_V5_0_WITH_ALL_FEATURES_ENABLED = json.dumps(
+    {
+        "VERSION": "5.0",
+        "license": "eyJhbGciOiAiUlM1MTIiLCAidHlwIjogImNoZWNrbWstbGljZW5zZStqd3QiLCAieDVjIjogWyJjZXJ0aWZpY2F0ZStiYXNlNjQ9PSJdfQ==.eyJpc3MiOiAibGljZW5zZS5jaGVja21rLmNvbSIsICJzdWIiOiAiQ01LVEVTVDAwMCIsICJqdGkiOiAiN2ZhYTFiODAtNzYxYi00Y2MyLWI2ZTYtOTQ2MWQ1ZDYwM2E5IiwgImlhdCI6IDE3OTU1OTI0NzMsICJwcm90b2NvbF92ZXJzaW9uIjogIjUuMCIsICJyZXF1ZXN0X2lkIjogIjIwZjA1ODRhLTZiYzAtNGVhMS04YTA4LTM4YWIzMWJkMjMwOCIsICJpbnN0YW5jZV9pZCI6ICJhZjNjYWFiMy0zMDk1LTQ0NDQtYThiZS05MTc1YTE5YTJiNDIiLCAiZW50aXRsZW1lbnRzIjogeyJjaGVja21rX2VkaXRpb24iOiAiY21lIiwgIm9wZXJhdGlvbmFsX3N0YXRlIjogImFjdGl2ZSIsICJzZXJ2aWNlX2xpbWl0IjogMzAwMCwgImFjdGl2ZV9tZXRyaWNfc2VyaWVzX2xpbWl0IjogMzAwMCwgInVuYm91bmRfbGljZW5zZSI6IGZhbHNlLCAic3Vic2NyaXB0aW9uX3N0YXJ0X3RzX3NlYyI6IDE3NTM2NjA4MDAsICJzdWJzY3JpcHRpb25fZXhwaXJhdGlvbl90c19zZWMiOiAxODMwMjExMjAwLCAic3Vic2NyaXB0aW9uX2F1dG9fcmVuZXdhbCI6IHRydWUsICJzdWJzY3JpcHRpb25fcmVjdXJyZW5jZV91bml0IjogInllYXJseSIsICJncmFjZV9wZXJpb2RfYWZ0ZXJfZXhwaXJhdGlvbl9zZWMiOiAwLCAicmVzZWxsZXJfbmFtZSI6ICIiLCAiZ3JvdXBfYW5kX21hbmFnZWRfc2VydmljZXNfdXNlIjogZmFsc2UsICJudG9wL2VuYWJsZWQiOiB0cnVlLCAidmlydDFfYXBwbGlhbmNlL2VuYWJsZWQiOiB0cnVlLCAic3ludGhldGljX21vbml0b3JpbmcvZW5hYmxlZCI6IHRydWUsICJzeW50aGV0aWNfbW9uaXRvcmluZy9saW1pdCI6IDEwMDUwMH19.c2lnbmF0dXJl",
+    }
+).encode("utf-8")
+TEST_VERIFICATION_RESPONSE_V5_0_WITH_ALL_FEATURES_ENABLED_PARSED = models.VerificationResponseMessage50(
+    VERSION="5.0",
+    license="eyJhbGciOiAiUlM1MTIiLCAidHlwIjogImNoZWNrbWstbGljZW5zZStqd3QiLCAieDVjIjogWyJjZXJ0aWZpY2F0ZStiYXNlNjQ9PSJdfQ==.eyJpc3MiOiAibGljZW5zZS5jaGVja21rLmNvbSIsICJzdWIiOiAiQ01LVEVTVDAwMCIsICJqdGkiOiAiN2ZhYTFiODAtNzYxYi00Y2MyLWI2ZTYtOTQ2MWQ1ZDYwM2E5IiwgImlhdCI6IDE3OTU1OTI0NzMsICJwcm90b2NvbF92ZXJzaW9uIjogIjUuMCIsICJyZXF1ZXN0X2lkIjogIjIwZjA1ODRhLTZiYzAtNGVhMS04YTA4LTM4YWIzMWJkMjMwOCIsICJpbnN0YW5jZV9pZCI6ICJhZjNjYWFiMy0zMDk1LTQ0NDQtYThiZS05MTc1YTE5YTJiNDIiLCAiZW50aXRsZW1lbnRzIjogeyJjaGVja21rX2VkaXRpb24iOiAiY21lIiwgIm9wZXJhdGlvbmFsX3N0YXRlIjogImFjdGl2ZSIsICJzZXJ2aWNlX2xpbWl0IjogMzAwMCwgImFjdGl2ZV9tZXRyaWNfc2VyaWVzX2xpbWl0IjogMzAwMCwgInVuYm91bmRfbGljZW5zZSI6IGZhbHNlLCAic3Vic2NyaXB0aW9uX3N0YXJ0X3RzX3NlYyI6IDE3NTM2NjA4MDAsICJzdWJzY3JpcHRpb25fZXhwaXJhdGlvbl90c19zZWMiOiAxODMwMjExMjAwLCAic3Vic2NyaXB0aW9uX2F1dG9fcmVuZXdhbCI6IHRydWUsICJzdWJzY3JpcHRpb25fcmVjdXJyZW5jZV91bml0IjogInllYXJseSIsICJncmFjZV9wZXJpb2RfYWZ0ZXJfZXhwaXJhdGlvbl9zZWMiOiAwLCAicmVzZWxsZXJfbmFtZSI6ICIiLCAiZ3JvdXBfYW5kX21hbmFnZWRfc2VydmljZXNfdXNlIjogZmFsc2UsICJudG9wL2VuYWJsZWQiOiB0cnVlLCAidmlydDFfYXBwbGlhbmNlL2VuYWJsZWQiOiB0cnVlLCAic3ludGhldGljX21vbml0b3JpbmcvZW5hYmxlZCI6IHRydWUsICJzeW50aGV0aWNfbW9uaXRvcmluZy9saW1pdCI6IDEwMDUwMH19.c2lnbmF0dXJl",
+)
+
 
 @pytest.mark.parametrize(
     "raw_message, expected_response",
     [
+        pytest.param(
+            TEST_VERIFICATION_RESPONSE_V5_0,
+            verification.PlainVerificationResponse(
+                certificate=None,
+                created_at=1795592473,
+                active_metric_series_limit=3000,
+                checkmk_edition=verification.CheckmkEdition.cme,
+                checkmk_max_version="",
+                grace_period_after_expiration=0,
+                group_and_managed_services_use=False,
+                message="",
+                operational_state=verification.OperationalState.active,
+                reseller_name="",
+                service_limit=3000,
+                status=verification.VerificationStatus.successful,
+                subscription_auto_renewal=True,
+                subscription_expiration_ts=1830211200,
+                subscription_recurrence_unit="yearly",
+                subscription_start_ts=1753660800,
+                unbound_license=False,
+                request_id=uuid.UUID("20f0584a-6bc0-4ea1-8a08-38ab31bd2308"),
+                response_id=uuid.UUID("7faa1b80-761b-4cc2-b6e6-9461d5d603a9"),
+                signature=b"",
+                original_message=verification.OriginalVerificationResponseMessage(
+                    json_bytes=TEST_VERIFICATION_RESPONSE_V5_0,
+                    parsed=TEST_VERIFICATION_RESPONSE_V5_0_PARSED,
+                ),
+                additional_features=[
+                    verification.AdditionalFeature(
+                        name="ntop",
+                        enabled=False,
+                    ),
+                    verification.AdditionalFeature(
+                        name="virt1_appliance",
+                        enabled=False,
+                    ),
+                    verification.AdditionalLimitFeature(
+                        name="synthetic_monitoring",
+                        enabled=False,
+                        limit=0,
+                    ),
+                ],
+            ),
+            id="protocol_v5_0",
+        ),
+        pytest.param(
+            TEST_VERIFICATION_RESPONSE_V5_0_WITH_ALL_FEATURES_ENABLED,
+            verification.PlainVerificationResponse(
+                certificate=None,
+                created_at=1795592473,
+                active_metric_series_limit=3000,
+                checkmk_edition=verification.CheckmkEdition.cme,
+                checkmk_max_version="",
+                grace_period_after_expiration=0,
+                group_and_managed_services_use=False,
+                message="",
+                operational_state=verification.OperationalState.active,
+                reseller_name="",
+                service_limit=3000,
+                status=verification.VerificationStatus.successful,
+                subscription_auto_renewal=True,
+                subscription_expiration_ts=1830211200,
+                subscription_recurrence_unit="yearly",
+                subscription_start_ts=1753660800,
+                unbound_license=False,
+                request_id=uuid.UUID("20f0584a-6bc0-4ea1-8a08-38ab31bd2308"),
+                response_id=uuid.UUID("7faa1b80-761b-4cc2-b6e6-9461d5d603a9"),
+                signature=b"",
+                original_message=verification.OriginalVerificationResponseMessage(
+                    json_bytes=TEST_VERIFICATION_RESPONSE_V5_0_WITH_ALL_FEATURES_ENABLED,
+                    parsed=TEST_VERIFICATION_RESPONSE_V5_0_WITH_ALL_FEATURES_ENABLED_PARSED,
+                ),
+                additional_features=[
+                    verification.AdditionalFeature(
+                        name="ntop",
+                        enabled=True,
+                    ),
+                    verification.AdditionalFeature(
+                        name="virt1_appliance",
+                        enabled=True,
+                    ),
+                    verification.AdditionalLimitFeature(
+                        name="synthetic_monitoring",
+                        enabled=True,
+                        limit=100500,
+                    ),
+                ],
+            ),
+            id="protocol_v5_0_all_features_enabled",
+        ),
         pytest.param(
             TEST_VERIFICATION_RESPONSE_V3_2,
             verification.PlainVerificationResponse(
@@ -522,8 +634,11 @@ def test_parse_plain_verification_response(
     response = verification.parse_plain_verification_response(raw_message)
 
     # Check certificate separately because it does not support equality.
-    assert response.certificate and expected_response.certificate
-    assert response.certificate.dump_pem().str == expected_response.certificate.dump_pem().str
+    if expected_response.certificate:
+        assert response.certificate
+        assert response.certificate.dump_pem().str == expected_response.certificate.dump_pem().str
+    else:
+        assert response.certificate is None
     response = dataclasses.replace(response, certificate=expected_response.certificate)
     assert response == expected_response
 

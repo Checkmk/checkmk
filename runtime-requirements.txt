@@ -3381,6 +3381,8 @@ pyjwt[crypto]==2.15.1 \
     # via
     #   -c requirements.txt
     #   -r cmk/requirements.in
+    #   -r non-free/packages/cmk-licensing-nonfree/requirements.in
+    #   -r packages/cmk-licensing/requirements.in
     #   mcp
     #   msal
 pymongo==4.20.1 \

@@ -4456,6 +4456,7 @@ pyjwt[crypto]==2.15.1 \
     # via
     #   -c requirements.txt
     #   -r cmk/requirements.in
+    #   -r packages/cmk-licensing/requirements.in
     #   cmk-dev-site
     #   msal
 pylsp-mypy==0.8.2 \

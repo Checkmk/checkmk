@@ -19,6 +19,8 @@ from typing import Annotated, Literal
 
 import pydantic
 
+from cmk.licensing.basics import entitlements
+
 type VerificationStatus = Literal["successful", "failed"]
 
 type OperationalState = Literal[
@@ -186,11 +188,38 @@ class LegacyVerificationResponseMessage32(BaseLegacyVerificationResponseMessage)
     payload: LegacyVerificationResponsePayload32
 
 
-type VerificationResponseMessage = (
+class VerificationResponseMessage50(pydantic.BaseModel):
+    """Raw verification payload message for protocol version 5.0.
+
+    This represents a raw JSON message parsed and type-checked for correctness for the given
+    protocol version. Note that this message does not on its own perform any integrity checks. Use
+    VerifiedResponse class if you need an authenticated verification response.
+    """
+
+    VERSION: Literal["5.0"]
+    license: str
+
+
+class VerificationResponseClaims50(pydantic.BaseModel):
+    """Claims contained in the license token in protocol version 5.0."""
+
+    iss: Literal["license.checkmk.com"]
+    sub: str
+    jti: uuid.UUID
+    iat: int
+    protocol_version: Literal["5.0"]
+    request_id: uuid.UUID
+    instance_id: uuid.UUID
+    entitlements: entitlements.LicenseEntitlements
+
+
+type LegacyVerificationResponseMessage = (
     LegacyVerificationResponseMessage20
     | LegacyVerificationResponseMessage30
     | LegacyVerificationResponseMessage32
 )
+
+type VerificationResponseMessage = LegacyVerificationResponseMessage | VerificationResponseMessage50
 
 VerificationResponseMessageAdapter = pydantic.TypeAdapter(
     Annotated[

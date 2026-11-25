@@ -44,6 +44,7 @@ py_library(
         "//packages/cmk-plugin-apis:discover_plugins",
         "//packages/cmk-plugin-apis:licensing",
         requirement("pydantic"),
+        requirement("pyjwt"),
         requirement("python-dateutil"),
     ],
 )

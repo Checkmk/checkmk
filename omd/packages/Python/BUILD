@@ -363,6 +363,7 @@ _SITECUSTOMIZE_THIRD_PARTY_DEPS = [
     "pycparser",
     "pydantic",
     "pydantic_core",
+    "pyjwt",
     "python_dateutil",
     "requests",
     "six",

@@ -11,12 +11,13 @@ from pathlib import Path
 from typing import cast, Literal, TypedDict
 from uuid import UUID
 
+import jwt
 import pydantic
 
 from cmk.ccc import store
 from cmk.crypto import MKCryptoException
 from cmk.crypto.certificate import Certificate, CertificatePEM
-from cmk.licensing.basics import models
+from cmk.licensing.basics import entitlements, models
 from cmk.licensing.basics.paths import get_verification_response_file_path
 
 
@@ -141,6 +142,68 @@ def parse_plain_verification_response(raw: bytes) -> PlainVerificationResponse:
         parsed = models.VerificationResponseMessageAdapter.validate_json(raw)
     except pydantic.ValidationError as e:
         raise ValueError(f"Failed to parse verification response: {e}") from e
+    match parsed:
+        case models.VerificationResponseMessage50():
+            return _convert_verification_response(parsed, raw)
+        case _:
+            return _convert_legacy_verification_response(parsed, raw)
+
+
+def _convert_verification_response(
+    parsed: models.VerificationResponseMessage50, raw: bytes
+) -> PlainVerificationResponse:
+    try:
+        # Similarly to protocol versions <=3.2 we do not verify the signature at this point.
+        # Signature verification only happens during license verification process.
+        decoded_token = jwt.decode(parsed.license, options={"verify_signature": False})
+        claims = models.VerificationResponseClaims50.model_validate(decoded_token)
+        return PlainVerificationResponse(
+            request_id=claims.request_id,
+            response_id=claims.jti,
+            created_at=claims.iat,
+            signature=b"",
+            certificate=None,
+            status=VerificationStatus["successful"],
+            message="",
+            group_and_managed_services_use=claims.entitlements.group_and_managed_services_use,
+            reseller_name=claims.entitlements.reseller_name,
+            checkmk_edition=CheckmkEdition[claims.entitlements.checkmk_edition],
+            checkmk_max_version="",
+            subscription_start_ts=claims.entitlements.subscription_start_ts_sec,
+            subscription_expiration_ts=claims.entitlements.subscription_expiration_ts_sec,
+            grace_period_after_expiration=claims.entitlements.grace_period_after_expiration_sec,
+            subscription_recurrence_unit=claims.entitlements.subscription_recurrence_unit,
+            subscription_auto_renewal=claims.entitlements.subscription_auto_renewal,
+            operational_state=OperationalState[claims.entitlements.operational_state],
+            service_limit=claims.entitlements.service_limit,
+            active_metric_series_limit=claims.entitlements.active_metric_series_limit,
+            unbound_license=claims.entitlements.unbound_license,
+            additional_features=_convert_additional_features(claims.entitlements),
+            original_message=OriginalVerificationResponseMessage(parsed=parsed, json_bytes=raw),
+        )
+    except jwt.DecodeError as e:
+        raise ValueError(f"Failed to decode license: {e}") from e
+
+
+def _convert_additional_features(
+    license_entitlements: entitlements.LicenseEntitlements,
+) -> list[AdditionalFeature | AdditionalLimitFeature]:
+    return [
+        AdditionalFeature(name="ntop", enabled=license_entitlements.ntop_enabled),
+        AdditionalFeature(
+            name="virt1_appliance", enabled=license_entitlements.virt1_appliance_enabled
+        ),
+        AdditionalLimitFeature(
+            name="synthetic_monitoring",
+            enabled=license_entitlements.synthetic_monitoring_enabled,
+            limit=license_entitlements.synthetic_monitoring_limit,
+        ),
+    ]
+
+
+def _convert_legacy_verification_response(
+    parsed: models.LegacyVerificationResponseMessage, raw: bytes
+) -> PlainVerificationResponse:
     return PlainVerificationResponse(
         request_id=parsed.request_id,
         response_id=parsed.response_id,

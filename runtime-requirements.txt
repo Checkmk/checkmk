@@ -4461,6 +4461,7 @@ urllib3==2.8.0 \
     #   -c requirements.txt
     #   -r cmk/requirements.in
     #   -r non-free/packages/cmk-core-helpers/requirements.in
+    #   -r non-free/packages/cmk-data-backend/requirements.in
     #   -r packages/cmk-notification-plugins/requirements.in
     #   -r packages/cmk-plugin-apis/requirements.in
     #   -r packages/cmk-plugins/requirements.in
@@ -4477,6 +4478,7 @@ urllib3[zstd]==2.8.0 \
     #   -c requirements.txt
     #   -r cmk/requirements.in
     #   -r non-free/packages/cmk-core-helpers/requirements.in
+    #   -r non-free/packages/cmk-data-backend/requirements.in
     #   -r packages/cmk-notification-plugins/requirements.in
     #   -r packages/cmk-plugin-apis/requirements.in
     #   -r packages/cmk-plugins/requirements.in

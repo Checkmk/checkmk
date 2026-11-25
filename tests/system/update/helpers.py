@@ -8,6 +8,7 @@ import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 import pytest
 
@@ -38,10 +39,23 @@ DUMPS_DIR = MODULE_PATH / "dumps"
 # The following distros do not have previous-branch cmk packages available, so we skip them
 DISTROS_SKIP_PREVIOUS_BRANCH = [
     "ubuntu-26.04",
+    "sles-16.1",
 ]
 DISTRO_SKIP_PB = os.environ.get("DISTRO") in DISTROS_SKIP_PREVIOUS_BRANCH
 
+DISTRO_FIRST_RELEASES: Final = {
+    "sles-16.1": CMKVersion("2.5.0p22"),
+}
+"""Distros this branch added in a patch release, with that release.
+
+No earlier base version has packages for them."""
+
 logger = logging.getLogger(__name__)
+
+
+def first_release_with_distro() -> CMKVersion:
+    """The first release of this branch with packages for the tested distro."""
+    return DISTRO_FIRST_RELEASES.get(os.environ.get("DISTRO", ""), CMKVersion("2.5.0"))
 
 
 def _get_omd_status(site: Site) -> dict[str, str]:
@@ -325,7 +339,7 @@ class BaseVersions:
             base_versions_cb = (
                 cls._limit_versions(
                     json.loads(base_versions_cb_file.read_text(encoding="utf-8")),
-                    cls.min_version,
+                    max(cls.min_version, first_release_with_distro()),
                 )
                 if base_versions_cb_file.exists()
                 else []

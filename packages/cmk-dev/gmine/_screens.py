@@ -1874,11 +1874,23 @@ class LoadingScreen(InGmine, ModalScreen):
 
 
 class ConfirmScreen(trickkiste_widgets.ConfirmScreen):
-    """trickkiste's yes/no question, Yes in red (y / Enter on Yes, n / Esc)."""
+    """trickkiste's yes/no question, Yes in red (y / Enter on Yes, n / Esc); the arrow
+    keys and Tab move between Yes and No."""
+
+    # Screen-local, as in ChoiceScreen: app-namespaced focus keys are off in a modal.
+    BINDINGS = [
+        Binding("left", "focus_button('yes')", show=False),
+        Binding("shift+tab", "focus_button('yes')", show=False),
+        Binding("right", "focus_button('no')", show=False),
+        Binding("tab", "focus_button('no')", show=False),
+    ]
 
     def __init__(self, prompt: str) -> None:
         super().__init__(prompt, yes="Yes", no="No", variant="error")
         self.prompt = prompt
+
+    def action_focus_button(self, button_id: str) -> None:
+        self.query_one(f"#{button_id}", Button).focus()
 
 
 class ChoiceScreen(ModalScreen):

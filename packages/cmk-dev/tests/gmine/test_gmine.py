@@ -7467,6 +7467,22 @@ def test_pick_screen_scrolls_a_long_option_list():
     run(body)
 
 
+def test_confirm_screen_answers_no_with_the_arrow_keys():
+    async def body(app, pilot):
+        answers = []
+        app.push_screen(gm.ConfirmScreen("Release m1?"), answers.append)
+        await pilot.pause()
+        await pilot.press("right")
+        assert app.screen.focused.id == "no"
+        await pilot.press("left")
+        assert app.screen.focused.id == "yes"
+        await pilot.press("right", "enter")
+        await pilot.pause()
+        assert answers == [False]
+
+    run(body)
+
+
 def test_pick_screen_stays_compact_for_a_short_option_list():
     # the same CSS backs the 2-option reviewer/CC and vote pickers — capping the list
     # must not inflate those into a full-height box

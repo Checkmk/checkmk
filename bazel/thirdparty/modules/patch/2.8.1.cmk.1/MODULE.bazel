@@ -1,6 +1,6 @@
 module(
     name = "patch",
-    version = "2.7.6.cmk.1",
+    version = "2.8.1.cmk.1",
     bazel_compatibility = [">=7.2.1"],
     compatibility_level = 1,
 )

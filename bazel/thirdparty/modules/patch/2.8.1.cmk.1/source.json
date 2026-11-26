@@ -1,0 +1,13 @@
+{
+  "integrity": "sha256-D3tDx+pFDF0+nq+DARd2KLwBcdWAsr1qcoIkCXZxRP8=",
+  "strip_prefix": "patch-2.8.1",
+  "url": "https://artifacts.lan.tribe29.com/repository/upstream-archives/patch-2.8.1.tar.gz",
+  "mirror_urls": [
+    "https://ftp.gnu.org/gnu/patch/patch-2.8.1.tar.gz",
+    "https://ftpmirror.gnu.org/gnu/patch/patch-2.8.1.tar.gz"
+  ],
+  "overlay": {
+    "BUILD.bazel": "sha256-E7R+qFNj3yfWnalhu/I7Deetkmh/cAkLhcY6MHRLeNk=",
+    "MODULE.bazel": "sha256-qnWKjo7oXef2MmbjdKH/pBA+5zJzG6zDjW8471J4z8U="
+  }
+}

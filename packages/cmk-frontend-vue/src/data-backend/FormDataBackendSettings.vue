@@ -78,20 +78,24 @@ const [acceptanceValidation, acceptance] = useValidation(
 )
 
 let askingTimer: ReturnType<typeof setTimeout> | undefined
-let latestEdit = 0
+let latestQuestion = 0
 
 // The elements fill in their defaults while they mount, which is no edit
 onMounted(() => watch(() => JSON.stringify(editedValue(data.value)), askAfterEditing))
 
-onBeforeUnmount(() => clearTimeout(askingTimer))
+onBeforeUnmount(() => {
+  clearTimeout(askingTimer)
+  // Leaving the form makes the answers still to come stale
+  ++latestQuestion
+})
 
 function askAfterEditing(): void {
-  const edit = ++latestEdit
+  const question = ++latestQuestion
   clearTimeout(askingTimer)
-  askingTimer = setTimeout(() => void askForImpliedChanges(edit), ASKING_DELAY_MS)
+  askingTimer = setTimeout(() => void askForImpliedChanges(question), ASKING_DELAY_MS)
 }
 
-async function askForImpliedChanges(edit: number): Promise<void> {
+async function askForImpliedChanges(question: number): Promise<void> {
   const scope = props.spec.edited_scope
   if (scope === null) {
     return
@@ -104,7 +108,7 @@ async function askForImpliedChanges(edit: number): Promise<void> {
     .then(unwrap)
     // An invalid value or a failed request leaves the box as it is
     .catch(() => null)
-  if (answer !== null && edit === latestEdit) {
+  if (answer !== null && question === latestQuestion) {
     const answered = acceptanceAfterAnswer(acceptance.value, answer)
     // Bypasses the acceptance setter, which clears the refusal: it stays until the box goes
     data.value[IMPLIED_CHANGES_ACCEPTANCE] = answered

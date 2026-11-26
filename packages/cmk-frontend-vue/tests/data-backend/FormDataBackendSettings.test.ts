@@ -542,6 +542,22 @@ describe('while the admin edits', () => {
     expect(shownLines()).toEqual([DISABLED_TELEMETRY_OF_REMOTE2.text])
   })
 
+  test('an answer that arrives after the form is left changes no data', async () => {
+    const asked = replyingOnRelease(() =>
+      HttpResponse.json({ implied_changes: [DISABLED_TELEMETRY_OF_REMOTE1] })
+    )
+    const data = { features: { telemetry: DISABLED } }
+    const { unmount } = await renderForm({ spec: globalSpec, data, backendValidation: [] })
+    await locateTelemetry('Central data backend')
+    const release = await asked
+    unmount()
+
+    release()
+    await pauseEditing()
+
+    expect(data).not.toHaveProperty('implied_changes_acceptance')
+  })
+
   test.each([
     { failure: 'an invalid value', reply: () => HttpResponse.json({}, { status: 422 }) },
     { failure: 'a failed request', reply: () => HttpResponse.error() }

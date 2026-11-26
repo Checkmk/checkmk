@@ -2464,7 +2464,7 @@ class Site:
     ) -> None:
         self.write_file(
             relative_path,
-            "\n".join(f"{key} = {repr(val)}" for key, val in global_settings.items()),
+            "".join(f"{key} = {repr(val)}\n" for key, val in global_settings.items()),
         )
 
     def update_global_settings(self, relative_path: Path, update: dict[str, object]) -> None:

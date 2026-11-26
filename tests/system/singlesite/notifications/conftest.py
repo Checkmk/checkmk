@@ -35,3 +35,14 @@ def fixture_disable_flap_detection(site: Site) -> Iterator[None]:
         wait_until(
             lambda: site.is_global_flag_enabled("enable_flap_detection"), timeout=60, interval=1
         )
+
+
+@pytest.fixture(name="fake_sendmail")
+def fixture_fake_sendmail(site: Site) -> Iterator[None]:
+    """Spool mail locally instead of trying to reach a real mail transmission agent."""
+    site.write_file("local/bin/sendmail", '#!/bin/bash\nset -e\necho "sendmail called with: $@"\n')
+    try:
+        site.run(["chmod", "0775", site.path("local/bin/sendmail").as_posix()])
+        yield
+    finally:
+        site.delete_file("local/bin/sendmail")

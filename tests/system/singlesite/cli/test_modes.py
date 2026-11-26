@@ -221,12 +221,12 @@ def test_dump_agent_missing_arg(execute: Execute) -> None:
         assert p.returncode == 3, on_failure(p)
 
 
-def test_dump_agent_error(execute: Execute) -> None:
+def test_dump_agent_error(execute: Execute, site: Site) -> None:
     output_long = (
         "Program fetcher failure. "
         "Command: 'cat ~/var/check_mk/agent_output/modes-test-host4'. "
         "Exit code: 1. "
-        "Error message: cat: /omd/sites/int_test/var/check_mk/agent_output/modes-test-host4: No such file or directory"
+        f"Error message: cat: /omd/sites/{site.id}/var/check_mk/agent_output/modes-test-host4: No such file or directory"
     )
     for opt in ["--dump-agent", "-d"]:
         p = execute(["cmk", opt, "modes-test-host4"])

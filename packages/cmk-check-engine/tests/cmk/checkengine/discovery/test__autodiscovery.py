@@ -6,17 +6,24 @@
 import datetime
 import logging
 import time
-from collections.abc import Container, Mapping
+from collections.abc import Container, Iterable, Mapping, Sequence
 from io import StringIO
+from pathlib import Path
 from typing import override
 from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
 
+import cmk.ccc.resulttype as result
+from cmk.ccc.exceptions import OnError
 from cmk.ccc.hostaddress import HostAddress, HostName
 from cmk.checkengine.discovery import (
     AutocheckServiceWithNodes,
+    AutochecksStore,
+    automation_discovery,
+    DiscoveryReport,
+    DiscoverySettings,
     get_host_services_by_host_name,
     RediscoveryParameters,
 )
@@ -27,7 +34,17 @@ from cmk.checkengine.discovery._autodiscovery import (
     Transition,
 )
 from cmk.checkengine.discovery.types import DiscoveredItem
-from cmk.checkengine.plugins import AutocheckEntry, CheckPluginName
+from cmk.checkengine.fetcher_abc import FetcherFunction, FetchResult
+from cmk.checkengine.helper_interface import FetcherType, SourceInfo, SourceType
+from cmk.checkengine.parser import AgentRawDataSection, HostSections
+from cmk.checkengine.plugins import (
+    AutocheckEntry,
+    CheckPluginName,
+    DiscoveryPlugin,
+    ParsedSectionName,
+    SectionName,
+)
+from cmk.checkengine.sectionparser import SectionPlugin
 
 NODE_1 = HostAddress("node1")
 NODE_2 = HostAddress("node2")
@@ -684,3 +701,346 @@ def test_node_service_source_never_turns_a_vanished_service_into_ignored(
         )
         != "ignored"
     )
+
+
+_ITEMS_SECTION = SectionName("items")
+_ITEMS_PLUGIN = CheckPluginName("items")
+_OTHER_CLUSTER = HostName("other_cluster")
+
+_REMOVE_VANISHED = DiscoverySettings(
+    update_host_labels=False,
+    add_new_services=False,
+    remove_vanished_services=True,
+    update_changed_service_labels=False,
+    update_changed_service_parameters=False,
+)
+_ADD_NEW = DiscoverySettings(
+    update_host_labels=False,
+    add_new_services=True,
+    remove_vanished_services=False,
+    update_changed_service_labels=False,
+    update_changed_service_parameters=False,
+)
+_UPDATE_LABELS_ONLY = DiscoverySettings(
+    update_host_labels=False,
+    add_new_services=False,
+    remove_vanished_services=False,
+    update_changed_service_labels=True,
+    update_changed_service_parameters=False,
+)
+_UPDATE_PARAMETERS_ONLY = DiscoverySettings(
+    update_host_labels=False,
+    add_new_services=False,
+    remove_vanished_services=False,
+    update_changed_service_labels=False,
+    update_changed_service_parameters=True,
+)
+_TABULA_RASA = DiscoverySettings(
+    update_host_labels=True,
+    add_new_services=True,
+    remove_vanished_services=True,
+    update_changed_service_labels=True,
+    update_changed_service_parameters=True,
+)
+
+
+class _AutochecksConfigByItemPrefix(_AutochecksConfigDummy):
+    """AutochecksConfig that assigns a service to the host its item names before a slash
+
+    "cluster/Alpha" belongs to the host "cluster". An item without a slash stays on the node.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(effective_host=CLUSTER)
+
+    @override
+    def effective_host(self, host_name: HostName, entry: AutocheckEntry) -> HostName:
+        owner, slash, _name = (entry.item or "").partition("/")
+        return HostName(owner) if slash else host_name
+
+
+class _AutochecksConfigClusteringSharedRole(_AutochecksConfigDummy):
+    """AutochecksConfig whose "Clustered services" rule matches the service label "role:shared"
+
+    A service with that label belongs to the given effective host. Any other service stays on the
+    node.
+    """
+
+    @override
+    def effective_host(self, host_name: HostName, entry: AutocheckEntry) -> HostName:
+        if entry.service_labels.get("role") == "shared":
+            return super().effective_host(host_name, entry)
+        return host_name
+
+
+class _NoFetcher(FetcherFunction):
+    @override
+    def __call__(
+        self, host_name: HostName, *, ip_address: HostAddress | None
+    ) -> Sequence[FetchResult]:
+        return ()
+
+
+def _discover_items(
+    check_plugin_name: CheckPluginName, section: Sequence[Sequence[str]]
+) -> Iterable[AutocheckEntry]:
+    """One service per row: its item, followed by its service labels as "name:value"."""
+    for item, *labels in section:
+        yield AutocheckEntry(
+            check_plugin_name,
+            item,
+            {},
+            {name: value for name, _colon, value in (label.partition(":") for label in labels)},
+        )
+
+
+def _service(
+    item: str, *, labels: Mapping[str, str] | None = None, level: str | None = None
+) -> AutocheckEntry:
+    return AutocheckEntry(
+        _ITEMS_PLUGIN,
+        item,
+        {} if level is None else {"level": level},
+        dict(labels or {}),
+    )
+
+
+def _autochecks_dir(tmp_path: Path) -> Path:
+    (path := tmp_path / "autochecks").mkdir(exist_ok=True)
+    return path
+
+
+def _write_autochecks(
+    tmp_path: Path, host_name: HostName, entries: Sequence[AutocheckEntry]
+) -> None:
+    AutochecksStore(host_name, _autochecks_dir(tmp_path)).write(entries)
+
+
+def _read_autochecks(tmp_path: Path, host_name: HostName) -> list[AutocheckEntry]:
+    entries = AutochecksStore(host_name, _autochecks_dir(tmp_path)).read(debug=True)
+    return sorted(entries, key=lambda entry: entry.item or "")
+
+
+def _discover_cluster(
+    tmp_path: Path,
+    *,
+    agent_rows: Mapping[HostName, Sequence[Sequence[str]]],
+    settings: DiscoverySettings,
+    autochecks_config: _AutochecksConfigDummy | None = None,
+) -> DiscoveryReport:
+    def parse(
+        fetched: Iterable[FetchResult],  # noqa: ARG001
+    ) -> Sequence[tuple[SourceInfo, result.Result[HostSections[AgentRawDataSection], Exception]]]:
+        return [
+            (
+                SourceInfo(node, None, "agent", FetcherType.PROGRAM, SourceType.HOST),
+                result.OK(
+                    HostSections[AgentRawDataSection](
+                        sections={_ITEMS_SECTION: [list(row) for row in rows]}
+                    )
+                ),
+            )
+            for node, rows in agent_rows.items()
+        ]
+
+    return automation_discovery(
+        CLUSTER,
+        omd_root=tmp_path,
+        is_cluster=True,
+        cluster_nodes=(NODE_1, NODE_2),
+        active_hosts={CLUSTER, NODE_1, NODE_2},
+        clear_ruleset_matcher_caches=lambda: None,
+        parser=parse,
+        fetcher=_NoFetcher(),
+        summarizer=lambda host_sections: (),  # noqa: ARG005
+        section_plugins={_ITEMS_SECTION: SectionPlugin.trivial(_ITEMS_SECTION)},
+        host_label_plugins={},
+        plugins={
+            _ITEMS_PLUGIN: DiscoveryPlugin(
+                sections=[ParsedSectionName(str(_ITEMS_SECTION))],
+                function=_discover_items,
+                parameters=lambda host_name: None,  # noqa: ARG005
+            )
+        },
+        autochecks_config=autochecks_config or _AutochecksConfigByItemPrefix(),
+        settings=settings,
+        keep_clustered_vanished_services=True,
+        service_filters=None,
+        enforced_services=(),
+        on_error=OnError.RAISE,
+        section_error_handling=lambda section_name, raw_data: "",  # noqa: ARG005
+        autochecks_dir=_autochecks_dir(tmp_path),
+        discovered_host_labels_dir=tmp_path / "discovered_host_labels",
+        inventorized_host_labels_dir=tmp_path / "inventorized_host_labels",
+        debug=True,
+    )
+
+
+def test_cluster_discovery_removes_a_vanished_clustered_service_from_the_nodes(
+    tmp_path: Path,
+) -> None:
+    for node in (NODE_1, NODE_2):
+        _write_autochecks(tmp_path, node, [_service("cluster/Alpha"), _service("cluster/Beta")])
+
+    _discover_cluster(
+        tmp_path,
+        agent_rows={NODE_1: [["cluster/Alpha"]], NODE_2: [["cluster/Alpha"]]},
+        settings=_REMOVE_VANISHED,
+    )
+
+    assert [_read_autochecks(tmp_path, node) for node in (NODE_1, NODE_2)] == [
+        [_service("cluster/Alpha")],
+        [_service("cluster/Alpha")],
+    ]
+
+
+def test_cluster_discovery_keeps_a_vanished_clustered_service_unless_removing(
+    tmp_path: Path,
+) -> None:
+    for node in (NODE_1, NODE_2):
+        _write_autochecks(tmp_path, node, [_service("cluster/Alpha"), _service("cluster/Beta")])
+
+    _discover_cluster(
+        tmp_path,
+        agent_rows={NODE_1: [["cluster/Alpha"]], NODE_2: [["cluster/Alpha"]]},
+        settings=_ADD_NEW,
+    )
+
+    assert [_read_autochecks(tmp_path, node) for node in (NODE_1, NODE_2)] == [
+        [_service("cluster/Alpha"), _service("cluster/Beta")],
+        [_service("cluster/Alpha"), _service("cluster/Beta")],
+    ]
+
+
+def test_cluster_discovery_keeps_the_entry_of_a_node_that_lost_a_service_another_node_still_has(
+    tmp_path: Path,
+) -> None:
+    for node in (NODE_1, NODE_2):
+        _write_autochecks(tmp_path, node, [_service("cluster/Alpha")])
+
+    _discover_cluster(
+        tmp_path,
+        agent_rows={NODE_1: [], NODE_2: [["cluster/Alpha"]]},
+        settings=_REMOVE_VANISHED,
+    )
+
+    assert _read_autochecks(tmp_path, NODE_1) == [_service("cluster/Alpha")]
+
+
+def test_cluster_discovery_does_not_add_a_new_clustered_service_unless_adding(
+    tmp_path: Path,
+) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Alpha")])
+
+    _discover_cluster(
+        tmp_path,
+        agent_rows={NODE_1: [["cluster/Alpha"], ["cluster/Gamma"]], NODE_2: []},
+        settings=_REMOVE_VANISHED,
+    )
+
+    assert _read_autochecks(tmp_path, NODE_1) == [_service("cluster/Alpha")]
+
+
+def test_cluster_discovery_adds_a_new_clustered_service_with_the_labels_of_each_node(
+    tmp_path: Path,
+) -> None:
+    _discover_cluster(
+        tmp_path,
+        agent_rows={
+            NODE_1: [["cluster/Gamma", "origin:node1"]],
+            NODE_2: [["cluster/Gamma", "origin:node2"]],
+        },
+        settings=_ADD_NEW,
+    )
+
+    assert [_read_autochecks(tmp_path, node) for node in (NODE_1, NODE_2)] == [
+        [_service("cluster/Gamma", labels={"origin": "node1"})],
+        [_service("cluster/Gamma", labels={"origin": "node2"})],
+    ]
+
+
+@pytest.mark.parametrize(
+    "settings, expected",
+    [
+        pytest.param(
+            _REMOVE_VANISHED,
+            _service("cluster/Alpha", labels={"origin": "old"}, level="old"),
+            id="neither labels nor parameters",
+        ),
+        pytest.param(_UPDATE_LABELS_ONLY, _service("cluster/Alpha", level="old"), id="labels only"),
+        pytest.param(
+            _UPDATE_PARAMETERS_ONLY,
+            _service("cluster/Alpha", labels={"origin": "old"}),
+            id="parameters only",
+        ),
+    ],
+)
+def test_cluster_discovery_updates_a_changed_clustered_service_only_as_far_as_the_settings_ask(
+    tmp_path: Path, settings: DiscoverySettings, expected: AutocheckEntry
+) -> None:
+    _write_autochecks(
+        tmp_path, NODE_1, [_service("cluster/Alpha", labels={"origin": "old"}, level="old")]
+    )
+
+    _discover_cluster(
+        tmp_path,
+        agent_rows={NODE_1: [["cluster/Alpha"]], NODE_2: []},
+        settings=settings,
+    )
+
+    assert _read_autochecks(tmp_path, NODE_1) == [expected]
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        pytest.param("", id="services of the node itself"),
+        pytest.param(f"{_OTHER_CLUSTER}/", id="services of another cluster"),
+    ],
+)
+def test_cluster_discovery_leaves_services_alone_that_do_not_belong_to_the_cluster(
+    tmp_path: Path, prefix: str
+) -> None:
+    existing = [
+        _service(f"{prefix}Changed", labels={"origin": "old"}),
+        _service(f"{prefix}Vanished"),
+    ]
+    _write_autochecks(tmp_path, NODE_1, existing)
+
+    _discover_cluster(
+        tmp_path,
+        agent_rows={NODE_1: [[f"{prefix}Changed"], [f"{prefix}New"]], NODE_2: []},
+        settings=_TABULA_RASA,
+    )
+
+    assert _read_autochecks(tmp_path, NODE_1) == existing
+
+
+def test_cluster_discovery_leaves_a_node_service_alone_that_shares_its_id_with_a_clustered_one(
+    tmp_path: Path,
+) -> None:
+    _write_autochecks(tmp_path, NODE_2, [_service("Data", labels={"role": "shared"})])
+
+    _discover_cluster(
+        tmp_path,
+        agent_rows={NODE_1: [["Data"]], NODE_2: [["Data", "role:shared"]]},
+        settings=_ADD_NEW,
+        autochecks_config=_AutochecksConfigClusteringSharedRole(effective_host=CLUSTER),
+    )
+
+    assert _read_autochecks(tmp_path, NODE_1) == []
+
+
+def test_cluster_discovery_keeps_a_clustered_service_whose_new_labels_assign_it_to_the_node(
+    tmp_path: Path,
+) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("Data", labels={"role": "shared"})])
+
+    _discover_cluster(
+        tmp_path,
+        agent_rows={NODE_1: [["Data", "role:local"]], NODE_2: []},
+        settings=_ADD_NEW,
+        autochecks_config=_AutochecksConfigClusteringSharedRole(effective_host=CLUSTER),
+    )
+
+    assert _read_autochecks(tmp_path, NODE_1) == [_service("Data", labels={"role": "shared"})]

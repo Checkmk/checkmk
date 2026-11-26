@@ -12,6 +12,7 @@ the Checkmk agent in various environments.
 
 import ast
 import contextlib
+import glob
 import json
 import logging
 import re
@@ -565,3 +566,45 @@ def clean_up_host(site: Site, hostname: HostName) -> Iterator[None]:
 
         if deleted:
             site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
+
+
+def bake_agent(site: Site, hostname: str) -> tuple[str, Path]:
+    logger.info('Create host "%s" and bake agent...', hostname)
+    start_time = time.time()
+    if site.openapi.hosts.get(hostname):
+        site.openapi.hosts.delete(hostname)
+    site.openapi.hosts.create(
+        hostname,
+        attributes={"ipaddress": site.http_address},
+        bake_agent=True,
+    )
+    site.activate_changes_and_wait_for_core_reload(allow_foreign_changes=True)
+
+    # A baking job just got triggered automatically after adding the host. wait for it to finish.
+    wait_for_baking_job(site, start_time)
+
+    server_rel_hostlink_dir = Path("var", "check_mk", "agents", get_package_type(), "references")
+    agent_path = site.resolve_path(server_rel_hostlink_dir / hostname)
+    agent_hash = agent_path.name
+
+    return agent_hash, agent_path
+
+
+def get_cre_agent_path(site: Site) -> Path:
+    # On Checkmk Community we can't bake agents since agent baking is a commercial feature so we
+    # use the vanilla agent.
+    # The locations of the agent packages in the raw edition are:
+    # *) $SITE_HOME/share/check_mk/agents/check-mk-agent_2022.11.08-1_all.deb
+    # *) $SITE_HOME/share/check_mk/agents/check-mk-agent-2022.11.08-1.noarch.rpm
+    agent_folder = site.resolve_path(Path("share", "check_mk", "agents"))
+    package_type = get_package_type()
+    if package_type == "linux_deb":
+        pattern = agent_folder / "check-mk-agent_*_all.deb"
+    elif package_type == "linux_rpm":
+        pattern = agent_folder / "check-mk-agent-*.noarch.rpm"
+    else:
+        raise NotImplementedError(f"get_cre_agent_path: unsupported package type '{package_type}'")
+    results = list(glob.glob(pattern.as_posix()))
+    if not results:
+        raise ValueError(f"Can't find agent package matching '{pattern}'")
+    return Path(results[0])

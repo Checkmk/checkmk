@@ -14,8 +14,8 @@ from collections.abc import Iterator, Mapping
 
 import pytest
 
-from tests.system.singlesite.linux_test_host import create_linux_test_host
 from tests.testlib.common.utils import wait_until
+from tests.testlib.system.linux_test_host import create_linux_test_host
 from tests.testlib.system.site import Site
 
 logger = logging.getLogger(__name__)

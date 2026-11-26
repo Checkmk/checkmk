@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from cmk.ccc.hostaddress import HostAddress
-from tests.system.singlesite.linux_test_host import create_linux_test_host
+from tests.testlib.system.linux_test_host import create_linux_test_host
 from tests.testlib.system.site import Site
 
 _RELATIVE_PATH_PNP_RRDS = Path("var", "pnp4nagios", "perfdata")

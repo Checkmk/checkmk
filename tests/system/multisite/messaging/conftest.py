@@ -7,7 +7,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from tests.system.multisite.utils import enable_rabbitmq_tracing
+from tests.testlib.system.message_broker import enable_rabbitmq_tracing
 from tests.testlib.system.site import Site
 
 

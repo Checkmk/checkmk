@@ -9,7 +9,7 @@ import subprocess
 import pytest
 
 from cmk.checkengine.discovery import AutochecksSerializer
-from tests.system.singlesite.linux_test_host import create_linux_test_host
+from tests.testlib.system.linux_test_host import create_linux_test_host
 from tests.testlib.system.site import Site
 
 _PLUGIN_SRC = "test_plugins/check_variables_plugin/agent_based/test_check_3.py"

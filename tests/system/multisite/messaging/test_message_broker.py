@@ -22,7 +22,7 @@ from tests.system.multisite.messaging.utils import (
     rabbitmq_info_on_failure,
     timeout,
 )
-from tests.system.multisite.utils import await_broker_ready, Timeout
+from tests.testlib.system.message_broker import await_broker_ready, Timeout
 from tests.testlib.system.site import Site
 from tests.testlib.system.tls import CMKTLSError, tls_connect
 

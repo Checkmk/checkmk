@@ -8,7 +8,7 @@ import re
 import pytest
 
 import cmk.base.check_cmk_inv
-from tests.system.singlesite.linux_test_host import create_linux_test_host
+from tests.testlib.system.linux_test_host import create_linux_test_host
 from tests.testlib.system.site import Site
 
 

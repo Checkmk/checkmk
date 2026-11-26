@@ -15,13 +15,13 @@ from typing import Literal
 
 import pytest
 
-from tests.system.multisite.utils import get_cre_agent_path
 from tests.testlib.common.utils2 import is_containerized, run
 from tests.testlib.pytest_helpers import flake_reporter, registration
 from tests.testlib.system.agent import (
     agent_controller_daemon,
     bake_agents,
     download_and_install_agent_package,
+    get_cre_agent_path,
     install_agent_package,
 )
 from tests.testlib.system.edition_setup import edition_setup

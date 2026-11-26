@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from tests.system.singlesite.linux_test_host import create_linux_test_host
 from tests.testlib.system.agent_dumps import create_agent_dump_rule
+from tests.testlib.system.linux_test_host import create_linux_test_host
 from tests.testlib.system.mock_server import MockEndpoint, MockMethod, MockResponse, MockServer
 from tests.testlib.system.site import Site
 from tests.testlib.system.web_session import CMKWebSession

@@ -14,7 +14,7 @@ from tests.system.multisite.piggyback.piggyback_test_helper import (
     set_omd_config_piggyback_hub,
     setup_source_host,
 )
-from tests.system.multisite.utils import await_broker_ready
+from tests.testlib.system.message_broker import await_broker_ready
 from tests.testlib.system.site import Site
 
 

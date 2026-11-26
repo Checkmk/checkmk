@@ -30,9 +30,8 @@ name in every bucket (e.g. `singlesite/otel`, `multisite/otel`, `gui/otel`),
 so dissolving the buckets merges them into `tests/system/<feature>/`. The
 non-free tests of a feature are in `<feature>/nonfree/<edition>/` for now; they
 move below `non-free/tests/system/<feature>/` in that step. Only the setup the
-features share stays at the bucket level: the conftests and helpers like
-`singlesite/linux_test_host.py`. The page objects are in
-`tests/testlib/playwright/`.
+features share stays at the bucket level: the conftests. Shared helpers are
+in `tests/testlib/system/`, the page objects in `tests/testlib/playwright/`.
 
 Put a new test of such a suite into the folder of its feature, or create the
 folder, with an `OWNERS` file naming the component.

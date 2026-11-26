@@ -22,8 +22,8 @@ from cmk.automations.helper._config import (
 from cmk.automations.models.helper import AutomationResponse
 from cmk.automations.results import AnalyseServiceResult
 from cmk.ruleset_matcher.definition import RuleGroup
-from tests.system.singlesite.linux_test_host import create_linux_test_host
 from tests.testlib.common.utils import wait_until
+from tests.testlib.system.linux_test_host import create_linux_test_host
 from tests.testlib.system.site import Site
 
 _FAILING_CONFIG_FILE: Final = "etc/check_mk/conf.d/aut_helper_fail_once.mk"

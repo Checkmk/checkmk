@@ -54,38 +54,38 @@ def _disable_hub_via_reset(settings: GlobalSettings) -> Locator:
     ],
 )
 def test_disabling_the_hub_globally_is_rejected_while_a_remote_site_enables_it(
-    test_site: Site,
+    site: Site,
     remote_site_wato_disabled: Site,
     dashboard_page: MainDashboard,
     disable_hub_globally: Callable[[GlobalSettings], Locator],
 ) -> None:
-    test_site.update_global_settings(OMD_SETTINGS_REL_PATH, {"site_piggyback_hub": True})
-    test_site.update_site_specific_settings(
+    site.update_global_settings(OMD_SETTINGS_REL_PATH, {"site_piggyback_hub": True})
+    site.update_site_specific_settings(
         SITE_SPECIFIC_SETTINGS_REL_PATH,
         {remote_site_wato_disabled.id: {"globals": {"site_piggyback_hub": True}}},
     )
-    original_settings = test_site.read_global_settings(OMD_SETTINGS_REL_PATH)
+    original_settings = site.read_global_settings(OMD_SETTINGS_REL_PATH)
 
     rejection = disable_hub_globally(GlobalSettings(dashboard_page.page))
 
     expect(rejection, message="The piggyback-hub change was not rejected").to_be_visible()
-    assert test_site.read_global_settings(OMD_SETTINGS_REL_PATH) == original_settings, (
+    assert site.read_global_settings(OMD_SETTINGS_REL_PATH) == original_settings, (
         "The piggyback-hub global setting was changed although the change was rejected"
     )
 
 
 @pytest.mark.usefixtures("backed_up_settings")
 def test_enabling_the_hub_for_a_remote_site_is_rejected_while_it_is_globally_disabled(
-    test_site: Site,
+    site: Site,
     remote_site_wato_disabled: Site,
     dashboard_page: MainDashboard,
 ) -> None:
-    test_site.update_global_settings(OMD_SETTINGS_REL_PATH, {"site_piggyback_hub": False})
-    test_site.update_site_specific_settings(
+    site.update_global_settings(OMD_SETTINGS_REL_PATH, {"site_piggyback_hub": False})
+    site.update_site_specific_settings(
         SITE_SPECIFIC_SETTINGS_REL_PATH,
         {remote_site_wato_disabled.id: {"globals": {"site_piggyback_hub": False}}},
     )
-    original_settings = test_site.read_site_specific_settings(SITE_SPECIFIC_SETTINGS_REL_PATH)
+    original_settings = site.read_site_specific_settings(SITE_SPECIFIC_SETTINGS_REL_PATH)
 
     settings = SiteSpecificSettings(dashboard_page.page, remote_site_wato_disabled.id)
     editor = settings.open_editor(HUB_SETTING)
@@ -96,9 +96,7 @@ def test_enabling_the_hub_for_a_remote_site_is_rejected_while_it_is_globally_dis
         editor.error.filter(has_text=EXPECTED_ERROR),
         message="The piggyback-hub change was not rejected",
     ).to_be_visible()
-    assert (
-        test_site.read_site_specific_settings(SITE_SPECIFIC_SETTINGS_REL_PATH) == original_settings
-    ), (
+    assert site.read_site_specific_settings(SITE_SPECIFIC_SETTINGS_REL_PATH) == original_settings, (
         f"The piggyback-hub setting of site '{remote_site_wato_disabled.id}' was changed "
         "although the change was rejected"
     )

@@ -44,26 +44,26 @@ def _sent_notifications_last_seven_days(site: Site) -> int:
 
 
 @pytest.fixture(name="restore_notification_rules", scope="function")
-def _restore_notification_rules(test_site: Site) -> Iterator[Path]:
+def _restore_notification_rules(site: Site) -> Iterator[Path]:
     """Restore the notification rule file after the test execution, even if the test failed."""
-    notification_rule_path = test_site.path("etc/check_mk/conf.d/wato/notifications.mk")
-    original_content = test_site.read_file(notification_rule_path)
+    notification_rule_path = site.path("etc/check_mk/conf.d/wato/notifications.mk")
+    original_content = site.read_file(notification_rule_path)
 
     try:
         yield notification_rule_path
 
     finally:
-        test_site.write_file(notification_rule_path, original_content)
+        site.write_file(notification_rule_path, original_content)
 
 
 @pytest.fixture(name="modify_notification_rule", scope="function")
 def _modify_notification_rule(
-    test_site: Site, configured_host: str, restore_notification_rules: Path
+    site: Site, configured_host: str, restore_notification_rules: Path
 ) -> str:
     """Modify existing email notification rule to match a specific host."""
-    content = test_site.read_file(restore_notification_rules)
+    content = site.read_file(restore_notification_rules)
     new_content = content[:-3] + f", 'match_hosts': ['{configured_host}']" + content[-3:]
-    test_site.write_file(restore_notification_rules, new_content)
+    site.write_file(restore_notification_rules, new_content)
     return configured_host
 
 
@@ -73,7 +73,7 @@ def test_email_notification_matches_configuration(
     notification_host: NotificationTarget,
     notification_user: tuple[str, str],
     email_manager: EmailManager,
-    test_site: Site,
+    site: Site,
     tmp_path: Path,
     get_new_page: PageGetter,
 ) -> None:
@@ -121,7 +121,7 @@ def test_email_notification_matches_configuration(
         default_notification_rule_page.apply()
 
         logger.info("Set '%s' to WARN to trigger the notification", service_name)
-        test_site.send_service_check_result(
+        site.send_service_check_result(
             host_name, service_name, 1, service_summary, expected_state=1
         )
 
@@ -140,7 +140,7 @@ def test_email_notification_matches_configuration(
 
         # The mail is spooled before the core logs its result, so the count can lag behind.
         wait_until(
-            lambda: _sent_notifications_last_seven_days(test_site) != total_sent,
+            lambda: _sent_notifications_last_seven_days(site) != total_sent,
             timeout=30,
             interval=1,
             condition_name="core logged the notification result",

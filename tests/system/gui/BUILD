@@ -31,7 +31,6 @@ py_library(
         requirement("clickhouse_connect"),
         "//tests/testlib/common",
         "//tests/testlib/playwright",
-        "//tests/testlib/pytest_helpers",
         "//tests/testlib/system",
     ] + select({
         "//:gpl+nonfree_repo": [
@@ -41,6 +40,7 @@ py_library(
             "//non-free/nonfree_tests/testlib/system/licensing",
             "//non-free/packages/cmk-telemetry:cmk-telemetry-dcd-connection-label",
             "//non-free/packages/cmk-telemetry:cmk-telemetry-disabled-sections-rule-value",
+            "//tests/testlib/pytest_helpers",
         ],
         "//:gpl_repo": [],
     }),

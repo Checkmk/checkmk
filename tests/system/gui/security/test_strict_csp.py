@@ -47,12 +47,12 @@ window.addEventListener('securitypolicyviolation', (event) => {
 
 @pytest.mark.parametrize("page_name", STRICT_CSP_PAGES)
 def test_strict_csp_page_has_no_violations(
-    dashboard_page: MainDashboard, test_site: Site, page_name: str
+    dashboard_page: MainDashboard, site: Site, page_name: str
 ) -> None:
     """A strict-CSP page must load without any Content-Security-Policy violation."""
     page = dashboard_page.page
     page.add_init_script(_CAPTURE_CSP_VIOLATIONS)
-    page.goto(urljoin(test_site.internal_url, page_name), wait_until="networkidle")
+    page.goto(urljoin(site.internal_url, page_name), wait_until="networkidle")
 
     violations: list[str] = page.evaluate("window.__cspViolations || []")
     assert not violations, f"{page_name} triggered CSP violations:\n" + "\n".join(violations)

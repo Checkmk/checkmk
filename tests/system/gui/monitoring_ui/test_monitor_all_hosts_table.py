@@ -52,7 +52,7 @@ ALL_HOST_NAMES = [HOST_A, HOST_B, HOST_C]
 
 
 @pytest.fixture(name="table_hosts")
-def fixture_table_hosts(test_site: Site) -> Iterator[list[str]]:
+def fixture_table_hosts(site: Site) -> Iterator[list[str]]:
     """Create three deterministic hosts via the REST API; delete them afterwards.
 
     No agent is configured — only the host objects themselves are needed for the
@@ -61,9 +61,9 @@ def fixture_table_hosts(test_site: Site) -> Iterator[list[str]]:
     warning and fails the fixture.
     """
     host_details = [
-        HostDetails(name=name, site=test_site.id, ip=LOCALHOST_IPV4) for name in ALL_HOST_NAMES
+        HostDetails(name=name, site=site.id, ip=LOCALHOST_IPV4) for name in ALL_HOST_NAMES
     ]
-    with create_and_delete_hosts(host_details, test_site):
+    with create_and_delete_hosts(host_details, site):
         yield ALL_HOST_NAMES
 
 
@@ -151,7 +151,7 @@ def test_sort_by_host_name_toggles_order(
 
 
 def test_total_services_link_navigates_to_host_services(
-    dashboard_page: MainDashboard, table_hosts: list[str], test_site: Site
+    dashboard_page: MainDashboard, table_hosts: list[str], site: Site
 ) -> None:
     """A host's "All services" count opens the services page of that host.
 
@@ -162,7 +162,7 @@ def test_total_services_link_navigates_to_host_services(
     all_hosts = AllHostsExperimental(dashboard_page.page)
     expect(all_hosts.rows()).to_have_count(len(table_hosts))
 
-    expected_url = all_hosts.host_services_page_url(HOST_A, test_site.id)
+    expected_url = all_hosts.host_services_page_url(HOST_A, site.id)
     total_link = all_hosts.host_total_services_link(HOST_A)
     expect(total_link).to_have_count(1)
     # The link target is deterministic regardless of service state.

@@ -20,9 +20,7 @@ from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
 from tests.testlib.system.site import Site
 
 
-def test_v2_1_5(
-    test_site: Site, dashboard_page: MainDashboard, credentials: CmkCredentials
-) -> None:
+def test_v2_1_5(site: Site, dashboard_page: MainDashboard, credentials: CmkCredentials) -> None:
     """Verify users can change their password."""
 
     page = dashboard_page
@@ -38,7 +36,7 @@ def test_v2_1_5(
     login_page.check_error("Incorrect username or password. Please try again.")
 
     # changing it back for other tests
-    test_site.reset_admin_password()
+    site.reset_admin_password()
 
     login_page.login(credentials)
     dashboard_page.navigate()
@@ -56,14 +54,14 @@ def test_password_truncation_error(dashboard_page: MainDashboard) -> None:
 
 
 def test_cookie_flags(
-    test_site: Site,
+    site: Site,
     is_chromium: bool,
     credentials: CmkCredentials,
     new_browser_context_and_page: tuple[BrowserContext, Page],
 ) -> None:
     """tests for 3.4.X"""
     browser_context, page = new_browser_context_and_page
-    ppage = LoginPage(page, site_url=test_site.internal_url)
+    ppage = LoginPage(page, site_url=site.internal_url)
     ppage.login(credentials)
 
     cookie = browser_context.cookies()[0]
@@ -75,4 +73,4 @@ def test_cookie_flags(
         assert cookie["sameSite"] == "Lax"
 
     # V3.4.5
-    assert cookie["path"] == f"/{test_site.id}/"
+    assert cookie["path"] == f"/{site.id}/"

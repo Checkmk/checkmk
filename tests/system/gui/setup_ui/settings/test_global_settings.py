@@ -46,16 +46,16 @@ def _site_globals(central_site: Site, site_id: str) -> dict[str, object]:
 
 @pytest.mark.usefixtures("backed_up_settings")
 def test_setting_toggled_on_the_overview_is_stored_and_reset_in_the_editor(
-    test_site: Site,
+    site: Site,
     dashboard_page: MainDashboard,
 ) -> None:
-    initial_settings = _global_settings(test_site)
+    initial_settings = _global_settings(site)
     settings = GlobalSettings(dashboard_page.page)
 
     settings.toggle(SOUNDS_SETTING)
 
     wait_until(
-        lambda: _global_settings(test_site).get(SOUNDS_VARNAME) is True,
+        lambda: _global_settings(site).get(SOUNDS_VARNAME) is True,
         timeout=STORAGE_TIMEOUT,
         condition_name=f"the toggled setting '{SOUNDS_SETTING}' is stored as enabled",
     )
@@ -63,7 +63,7 @@ def test_setting_toggled_on_the_overview_is_stored_and_reset_in_the_editor(
     settings.open_editor(SOUNDS_SETTING).reset()
 
     wait_until(
-        lambda: _global_settings(test_site) == initial_settings,
+        lambda: _global_settings(site) == initial_settings,
         timeout=STORAGE_TIMEOUT,
         condition_name=f"the setting '{SOUNDS_SETTING}' is stored at its factory state again",
     )
@@ -71,12 +71,12 @@ def test_setting_toggled_on_the_overview_is_stored_and_reset_in_the_editor(
 
 @pytest.mark.usefixtures("backed_up_settings")
 def test_site_override_comes_and_goes_alone(
-    test_site: Site,
+    site: Site,
     remote_site_wato_disabled: Site,
     dashboard_page: MainDashboard,
 ) -> None:
-    initial_settings = _global_settings(test_site)
-    initial_site_globals = _site_globals(test_site, remote_site_wato_disabled.id)
+    initial_settings = _global_settings(site)
+    initial_site_globals = _site_globals(site, remote_site_wato_disabled.id)
     settings = SiteSpecificSettings(dashboard_page.page, remote_site_wato_disabled.id)
 
     editor = settings.open_editor(SOUNDS_SETTING)
@@ -85,7 +85,7 @@ def test_site_override_comes_and_goes_alone(
 
     wait_until(
         lambda: (
-            _site_globals(test_site, remote_site_wato_disabled.id)
+            _site_globals(site, remote_site_wato_disabled.id)
             == initial_site_globals | {SOUNDS_VARNAME: True}
         ),
         timeout=STORAGE_TIMEOUT,
@@ -94,7 +94,7 @@ def test_site_override_comes_and_goes_alone(
             f"for site '{remote_site_wato_disabled.id}'"
         ),
     )
-    assert _global_settings(test_site) == initial_settings, (
+    assert _global_settings(site) == initial_settings, (
         f"Overriding the setting '{SOUNDS_SETTING}' for site "
         f"'{remote_site_wato_disabled.id}' changed the global settings"
     )
@@ -102,14 +102,14 @@ def test_site_override_comes_and_goes_alone(
     settings.open_editor(SOUNDS_SETTING).reset()
 
     wait_until(
-        lambda: _site_globals(test_site, remote_site_wato_disabled.id) == initial_site_globals,
+        lambda: _site_globals(site, remote_site_wato_disabled.id) == initial_site_globals,
         timeout=STORAGE_TIMEOUT,
         condition_name=(
             f"the setting '{SOUNDS_SETTING}' is stored without an override "
             f"for site '{remote_site_wato_disabled.id}'"
         ),
     )
-    assert _global_settings(test_site) == initial_settings, (
+    assert _global_settings(site) == initial_settings, (
         f"Removing the override of the setting '{SOUNDS_SETTING}' for site "
         f"'{remote_site_wato_disabled.id}' changed the global settings"
     )

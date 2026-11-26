@@ -34,7 +34,7 @@ def test_add_new_notification_rule(
     notification_host: NotificationTarget,
     notification_user: tuple[str, str],
     email_manager: EmailManager,
-    test_site: Site,
+    site: Site,
     tmp_path: Path,
 ) -> None:
     """Test adding a new notification rule creates the expected email"""
@@ -112,9 +112,7 @@ def test_add_new_notification_rule(
 
     try:
         logger.info("Set '%s' to WARN to trigger the notification", service_name)
-        test_site.send_service_check_result(
-            host_name, service_name, 1, "FAKE WARN", expected_state=1
-        )
+        site.send_service_check_result(host_name, service_name, 1, "FAKE WARN", expected_state=1)
 
         logger.info("Waiting for email %s from for user %s", username, email)
         email_manager.wait_for_email(expected_notification_subject)

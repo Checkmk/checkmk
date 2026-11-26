@@ -81,7 +81,7 @@ def _check_host_is_monitored_from_remote_site(
 
 def test_remote_host_configuring(
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     credentials: CmkCredentials,
     remote_site_unconnected: Site,
 ) -> None:
@@ -100,13 +100,13 @@ def test_remote_host_configuring(
         distributed_monitoring_page.login_to_remote_site(remote_site_unconnected, credentials)
         distributed_monitoring_page.check_site_online_status(remote_site_unconnected.id)
 
-        distributed_monitoring_page.activate_changes(test_site, number_of_sites=2)
+        distributed_monitoring_page.activate_changes(site, number_of_sites=2)
 
         distributed_monitoring_page.navigate()
         distributed_monitoring_page.check_site_online_status(remote_site_unconnected.id)
 
         with _configure_a_host_to_be_deleted(
-            dashboard_page, test_site, remote_site_unconnected
+            dashboard_page, site, remote_site_unconnected
         ) as host_for_remote_site:
             _check_host_is_monitored_from_remote_site(
                 dashboard_page.page,
@@ -119,4 +119,4 @@ def test_remote_host_configuring(
         if is_cleanup_enabled():
             distributed_monitoring_page.navigate()
             if distributed_monitoring_page.clean_all_site_connections() > 0:
-                distributed_monitoring_page.activate_changes(test_site)
+                distributed_monitoring_page.activate_changes(site)

@@ -22,9 +22,7 @@ from tests.testlib.system.site import Site
 logger = logging.getLogger(__name__)
 
 
-def test_activate_changes_slideout_one_change(
-    dashboard_page: MainDashboard, test_site: Site
-) -> None:
+def test_activate_changes_slideout_one_change(dashboard_page: MainDashboard, site: Site) -> None:
     """Check elements of 'Activate changes' slideout with none and one change"""
     slideout = ActivateChangesSlideout(dashboard_page)
 
@@ -45,7 +43,7 @@ def test_activate_changes_slideout_one_change(
     try:
         logger.info("Create a change with new host")
         add_host_page = AddHost(dashboard_page.page)
-        add_host_page.create_host(host_details, test_site, activate_changes=False)
+        add_host_page.create_host(host_details, site, activate_changes=False)
 
         logger.info("Validate elements of the slideout")
         slideout = ActivateChangesSlideout(dashboard_page)
@@ -55,18 +53,16 @@ def test_activate_changes_slideout_one_change(
         ).to_be_enabled()
         expect(slideout.sites_section, "The 'Sites' section is not visible!").to_be_visible()
         expect(slideout.changes_section, "The 'Changes' section is not visible!").to_be_visible()
-        central_site_entry = slideout.site_entry(test_site.id)
-        expect(
-            central_site_entry, f"An item for {test_site.id} site is not visible!"
-        ).to_be_visible()
+        central_site_entry = slideout.site_entry(site.id)
+        expect(central_site_entry, f"An item for {site.id} site is not visible!").to_be_visible()
         expect(
             slideout.site_online_status(central_site_entry),
-            f"Status of '{test_site.id}' site is not online!",
+            f"Status of '{site.id}' site is not online!",
         ).to_be_visible()
         slideout.expect_site_changes_count(central_site_entry, 1)
     finally:
         host_properties = HostProperties(dashboard_page.page, host_details, exists=True)
-        host_properties.delete_host(test_site, activate=False)
+        host_properties.delete_host(site, activate=False)
         slideout = ActivateChangesSlideout(dashboard_page)
         slideout.activate_changes_strict(2)
 
@@ -74,7 +70,7 @@ def test_activate_changes_slideout_one_change(
 @pytest.mark.parametrize("bulk_create_hosts_central_site", [100], indirect=True)
 def test_activate_changes_slideout_bulk_changes(
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     bulk_create_hosts_central_site: None,  # noqa: ARG001
 ) -> None:
     """Check elements of 'Activate changes' slideout with multiple changes on central site"""
@@ -90,11 +86,11 @@ def test_activate_changes_slideout_bulk_changes(
     assert slideout.changes_section.evaluate("el => getComputedStyle(el).overflow") == "auto", (
         "Changes section is not scrollable!"
     )
-    central_site_entry = slideout.site_entry(test_site.id)
-    expect(central_site_entry, f"An item for {test_site.id} site is not visible!").to_be_visible()
+    central_site_entry = slideout.site_entry(site.id)
+    expect(central_site_entry, f"An item for {site.id} site is not visible!").to_be_visible()
     expect(
         slideout.site_online_status(central_site_entry),
-        f"Status of '{test_site.id}' site is not online!",
+        f"Status of '{site.id}' site is not online!",
     ).to_be_visible()
     slideout.expect_site_changes_count(central_site_entry, 100)
     slideout.activate_changes_strict(expected_changes=100)
@@ -104,7 +100,7 @@ def test_activate_changes_slideout_bulk_changes(
 @pytest.mark.parametrize("bulk_create_hosts_remote_site", [20], indirect=True)
 def test_activate_changes_slideout_distributed_setup(
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     remote_site_wato_disabled: Site,
     bulk_create_hosts_central_site: None,  # noqa: ARG001
     bulk_create_hosts_remote_site: None,  # noqa: ARG001
@@ -113,13 +109,13 @@ def test_activate_changes_slideout_distributed_setup(
     slideout = ActivateChangesSlideout(dashboard_page)
     expect(slideout.activate_changes_btn).to_be_enabled()
     logger.info("Check that both sites are visible in the slideout")
-    central_site_entry = slideout.site_entry(test_site.id)
+    central_site_entry = slideout.site_entry(site.id)
     expect(
-        central_site_entry, f"An item for central site '{test_site.id}' is not visible!"
+        central_site_entry, f"An item for central site '{site.id}' is not visible!"
     ).to_be_visible()
     expect(
         slideout.site_online_status(central_site_entry),
-        f"Status of central site '{test_site.id}' is not online!",
+        f"Status of central site '{site.id}' is not online!",
     ).to_be_visible()
     slideout.expect_site_changes_count(central_site_entry, 10)
     slideout.expect_site_entry_selected(central_site_entry)

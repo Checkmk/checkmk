@@ -75,7 +75,7 @@ def _host_label_filter(label: str) -> dict[str, str]:
 
 @pytest.fixture(name="inherited_link_dashboards")
 def fixture_inherited_link_dashboards(
-    dashboard_page: MainDashboard, test_site: Site
+    dashboard_page: MainDashboard, site: Site
 ) -> Iterator[CustomDashboard]:
     """A source dashboard, opened in the browser, whose top list links its hosts to a target
     dashboard listing hosts too.
@@ -84,13 +84,13 @@ def fixture_inherited_link_dashboards(
     """
     with (
         rest_dashboard(
-            test_site,
+            site,
             dashboard_id=_TARGET_DASHBOARD_ID,
             title=_TARGET_DASHBOARD_TITLE,
             widgets={"hosts": cpu_top_list(_TARGET_WIDGET_TITLE, {"type": "none"})},
         ),
         rest_dashboard(
-            test_site,
+            site,
             dashboard_id=_SOURCE_DASHBOARD_ID,
             title=_SOURCE_DASHBOARD_TITLE,
             widgets={
@@ -100,16 +100,16 @@ def fixture_inherited_link_dashboards(
                     filters={"host_labels": _host_label_filter(_LINUX_LABEL)},
                 )
             },
-            filters={"siteopt": {"site": test_site.id}},
+            filters={"siteopt": {"site": site.id}},
         ),
     ):
         yield open_dashboard(
-            dashboard_page.page, test_site, _SOURCE_DASHBOARD_ID, _SOURCE_DASHBOARD_TITLE
+            dashboard_page.page, site, _SOURCE_DASHBOARD_ID, _SOURCE_DASHBOARD_TITLE
         )
 
 
 def test_inherited_link_carries_dashboard_widget_runtime_filters_and_clicked_host(
-    test_site: Site,
+    site: Site,
     linux_hosts: list[str],
     inherited_link_dashboards: CustomDashboard,
 ) -> None:
@@ -131,7 +131,7 @@ def test_inherited_link_carries_dashboard_widget_runtime_filters_and_clicked_hos
     target = CustomDashboard(source.page, _TARGET_DASHBOARD_TITLE, navigate_to_page=False)
     carried = url_variables(target.page.url)
     expected = {
-        "site": test_site.id,
+        "site": site.id,
         _LABEL_VARIABLE: _LINUX_LABEL,
         "host_regex": host_filter,
         "host": clicked,
@@ -145,11 +145,11 @@ def test_inherited_link_carries_dashboard_widget_runtime_filters_and_clicked_hos
 
 
 @pytest.fixture(name="down_host")
-def fixture_down_host(test_site: Site) -> Iterator[str]:
+def fixture_down_host(site: Site) -> Iterator[str]:
     """A host of its own in the down state, so the problem dashboard lists it."""
-    host = HostDetails(name=_DOWN_HOST, site=test_site.id, ip=LOCALHOST_IPV4)
-    with create_and_delete_hosts([host], test_site), core_checks_paused(test_site):
-        test_site.send_host_check_result(_DOWN_HOST, _HOST_DOWN, "FAKE DOWN for the drill-down")
+    host = HostDetails(name=_DOWN_HOST, site=site.id, ip=LOCALHOST_IPV4)
+    with create_and_delete_hosts([host], site), core_checks_paused(site):
+        site.send_host_check_result(_DOWN_HOST, _HOST_DOWN, "FAKE DOWN for the drill-down")
         yield _DOWN_HOST
 
 

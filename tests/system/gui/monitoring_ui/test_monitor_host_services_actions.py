@@ -76,16 +76,16 @@ def fixture_monitored_host(linux_hosts: list[str]) -> str:
 
 @pytest.fixture(name="services_page")
 def fixture_services_page(
-    dashboard_page: MainDashboard, monitored_host: str, test_site: Site
+    dashboard_page: MainDashboard, monitored_host: str, site: Site
 ) -> Iterator[HostServicesExperimental]:
-    page = HostServicesExperimental(dashboard_page.page, monitored_host, test_site.id)
+    page = HostServicesExperimental(dashboard_page.page, monitored_host, site.id)
     expect(page.rows().first).to_be_visible()
     yield page
 
 
 @pytest.fixture(name="a_selected_service")
 def fixture_a_selected_service(
-    services_page: HostServicesExperimental, monitored_host: str, test_site: Site
+    services_page: HostServicesExperimental, monitored_host: str, site: Site
 ) -> Iterator[str]:
     """Tick the first rendered service, held in a problem state.
 
@@ -93,8 +93,8 @@ def fixture_a_selected_service(
     is not OK, so an acknowledgement against it has something to apply to.
     """
     name = services_page.rendered_service_names()[0]
-    with core_checks_paused(test_site):
-        test_site.send_service_check_result(
+    with core_checks_paused(site):
+        site.send_service_check_result(
             monitored_host, name, _SERVICE_CRIT, "FAKE CRIT for the action tests"
         )
         services_page.tick_service_row(name)
@@ -104,14 +104,14 @@ def fixture_a_selected_service(
             # The host is module-scoped, and a downtime -- unlike an
             # acknowledgement -- is not cleared by the service recovering. Left
             # behind, it fails the next run's own precondition.
-            test_site.openapi.downtimes.delete_by_params(monitored_host, [name])
+            site.openapi.downtimes.delete_by_params(monitored_host, [name])
 
 
 def test_a_commented_service_acknowledgement_reaches_the_monitoring_core(
     services_page: HostServicesExperimental,
     a_selected_service: str,
     monitored_host: str,
-    test_site: Site,
+    site: Site,
 ) -> None:
     """The submitted command is applied to the service, not just accepted.
 
@@ -119,7 +119,7 @@ def test_a_commented_service_acknowledgement_reaches_the_monitoring_core(
     service is what proves the command reached the core. The row is read back
     too, since the acknowledged mode it shows is what a user is left looking at.
     """
-    assert _acknowledged(test_site, monitored_host, a_selected_service) == 0, (
+    assert _acknowledged(site, monitored_host, a_selected_service) == 0, (
         "the service is acknowledged already"
     )
 
@@ -130,7 +130,7 @@ def test_a_commented_service_acknowledgement_reaches_the_monitoring_core(
 
     expect(services_page.action_form(ACKNOWLEDGE)).to_be_hidden()
     wait_until(
-        lambda: _acknowledged(test_site, monitored_host, a_selected_service) == 1,
+        lambda: _acknowledged(site, monitored_host, a_selected_service) == 1,
         timeout=60,
         interval=1,
         condition_name=f"the acknowledgement of {a_selected_service} reaches the core",
@@ -148,7 +148,7 @@ def test_a_commented_service_downtime_is_scheduled_in_the_monitoring_core(
     services_page: HostServicesExperimental,
     a_selected_service: str,
     monitored_host: str,
-    test_site: Site,
+    site: Site,
 ) -> None:
     """Submitting the downtime form puts a downtime on the service in the core.
 
@@ -156,7 +156,7 @@ def test_a_commented_service_downtime_is_scheduled_in_the_monitoring_core(
     downtime depth: a downtime is recorded the moment it is scheduled, while the
     depth only rises once it starts, which depends on the duration chosen.
     """
-    assert _downtime_count(test_site, monitored_host, a_selected_service) == 0, (
+    assert _downtime_count(site, monitored_host, a_selected_service) == 0, (
         "the service carries a downtime already"
     )
 
@@ -167,7 +167,7 @@ def test_a_commented_service_downtime_is_scheduled_in_the_monitoring_core(
 
     expect(services_page.action_form(SCHEDULE_DOWNTIME)).to_be_hidden()
     wait_until(
-        lambda: _downtime_count(test_site, monitored_host, a_selected_service) == 1,
+        lambda: _downtime_count(site, monitored_host, a_selected_service) == 1,
         timeout=60,
         interval=1,
         condition_name=f"the downtime for {a_selected_service} reaches the core",

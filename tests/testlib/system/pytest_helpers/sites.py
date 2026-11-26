@@ -14,6 +14,7 @@ Register from a conftest's `pytest_addoption` via `tests.testlib.pytest_helpers.
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Final
 
 import pytest
 
@@ -30,11 +31,15 @@ from tests.testlib.system.site import (
 )
 from tests.testlib.system.web_session import CMKWebSession
 
+# The site is called SITE_ID_PREFIX + SITE_NAME, e.g. for the page objects that select it.
+SITE_ID_PREFIX: Final = "sys_"
+SITE_NAME: Final = "central"
+
 
 @pytest.fixture(name="site_factory", scope="session")
 def fixture_site_factory(pytestconfig: pytest.Config) -> SiteFactory:
     return get_site_factory(
-        prefix="sys_",
+        prefix=SITE_ID_PREFIX,
         ignore_bakery_crashes=faked_artifacts.package_contains_faked_artifacts(pytestconfig),
     )
 
@@ -47,7 +52,7 @@ def fixture_site(site_factory: SiteFactory, request: pytest.FixtureRequest) -> I
         exit_msg=f"Failure in site creation using fixture '{__file__}::{request.fixturename}'!"
     ):
         yield from site_factory.get_test_site(
-            name="central",
+            name=SITE_NAME,
             description=request.node.name,
             auto_restart_httpd=True,
             tracing_config=tracing_config_from_env(os.environ),

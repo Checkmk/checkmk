@@ -9,7 +9,9 @@ This script processes a Jinja2 template file and renders it with dynamic values.
 The template is rendered with a current Unix timestamp, allowing for generation
 of time-stamped agent dumps.
 
-It will replace {{ timestamp }} template variable by current timestamp.
+It will replace {{ timestamp }} template variable by current timestamp, and
+{{ site_id }} by the site the script runs in (OMD_SITE): the dumps describe the
+monitoring site itself, e.g. its "Site <id> statistics" service.
 
 Usage:
     python generate_windows_and_linux_dumps.py <agent_dump_template_file>
@@ -18,6 +20,7 @@ Raises:
     NotFileProvidedError: If no agent dump template file is provided as an argument.
 """
 
+import os
 import sys
 import time
 
@@ -35,4 +38,4 @@ if __name__ == "__main__":
     with open(sys.argv[1]) as file:
         template = jinja2.Template(file.read())
 
-    print(template.render(timestamp=int(time.time())))  # noqa: T201  # It's OK for scripts to print()
+    print(template.render(timestamp=int(time.time()), site_id=os.environ["OMD_SITE"]))  # noqa: T201  # It's OK for scripts to print()

@@ -12,5 +12,5 @@ from tests.testlib.system.site import Site
 
 
 @pytest.fixture(name="notification_user", scope="function")
-def notification_user(test_site: Site) -> Iterator[tuple[str, str]]:
-    yield from create_notification_user(test_site)
+def notification_user(site: Site) -> Iterator[tuple[str, str]]:
+    yield from create_notification_user(site)

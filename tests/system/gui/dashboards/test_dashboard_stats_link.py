@@ -44,19 +44,17 @@ _ALL_HOSTS_URL: Final = re.compile(r"monitor_all_hosts\.py\?")
 
 
 @pytest.fixture(name="stats_dashboard")
-def fixture_stats_dashboard(
-    dashboard_page: MainDashboard, test_site: Site
-) -> Iterator[CustomDashboard]:
+def fixture_stats_dashboard(dashboard_page: MainDashboard, site: Site) -> Iterator[CustomDashboard]:
     """A dashboard, opened in the browser, whose host statistics link each part to 'All hosts',
     carrying the sites of the part's hosts."""
     link = custom_link("", "views", "allhosts", [{"filter_id": "sites"}])
     with rest_dashboard(
-        test_site,
+        site,
         dashboard_id=_DASHBOARD_ID,
         title=_DASHBOARD_TITLE,
         widgets={"stats": host_stats(_WIDGET_TITLE, link)},
     ):
-        yield open_dashboard(dashboard_page.page, test_site, _DASHBOARD_ID, _DASHBOARD_TITLE)
+        yield open_dashboard(dashboard_page.page, site, _DASHBOARD_ID, _DASHBOARD_TITLE)
 
 
 def _total_link(dashboard: CustomDashboard) -> Locator:
@@ -68,14 +66,12 @@ def _total_link(dashboard: CustomDashboard) -> Locator:
     return link
 
 
-def _expect_all_hosts_of_the_site(
-    view: AllHostsExperimental, test_site: Site, host_name: str
-) -> None:
+def _expect_all_hosts_of_the_site(view: AllHostsExperimental, site: Site, host_name: str) -> None:
     assert json.loads(url_variables(view.page.url).get("filter", "null")) == {
         "type": "condition",
         "field": "site_id",
         "op": "one_of",
-        "value": [test_site.id],
+        "value": [site.id],
     }, f"The target lacks the sites of the clicked part's hosts: {view.page.url}"
     expect(
         view.row_by_host(host_name), f"Host '{host_name}' is not listed on All hosts"
@@ -83,7 +79,7 @@ def _expect_all_hosts_of_the_site(
 
 
 def test_a_statistics_link_opened_in_a_new_tab_leads_back_to_the_dashboard(
-    test_site: Site, linux_hosts: list[str], stats_dashboard: CustomDashboard
+    site: Site, linux_hosts: list[str], stats_dashboard: CustomDashboard
 ) -> None:
     """A new tab has no history, so the way back follows the referrer, which the redirect
     keeps as the dashboard."""
@@ -95,7 +91,7 @@ def test_a_statistics_link_opened_in_a_new_tab_leads_back_to_the_dashboard(
     try:
         new_tab.wait_for_url(_ALL_HOSTS_URL, wait_until="load")
         view = AllHostsExperimental(new_tab, navigate_to_page=False)
-        _expect_all_hosts_of_the_site(view, test_site, linux_hosts[0])
+        _expect_all_hosts_of_the_site(view, site, linux_hosts[0])
 
         view.click_and_wait_for_navigation(view.drill_up_button, _DASHBOARD_URL)
 

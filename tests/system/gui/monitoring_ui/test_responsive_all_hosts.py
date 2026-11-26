@@ -47,10 +47,10 @@ NARROWEST: Breakpoint = next(bp for bp in CANONICAL_BREAKPOINTS if bp.name == "X
 
 
 @pytest.fixture(name="responsive_host")
-def fixture_responsive_host(test_site: Site) -> Iterator[str]:
+def fixture_responsive_host(site: Site) -> Iterator[str]:
     """One host to search for, so "usable" means a search that comes back narrowed."""
-    host = HostDetails(name=RESPONSIVE_HOST, site=test_site.id, ip=LOCALHOST_IPV4)
-    with create_and_delete_hosts([host], test_site):
+    host = HostDetails(name=RESPONSIVE_HOST, site=site.id, ip=LOCALHOST_IPV4)
+    with create_and_delete_hosts([host], site):
         yield RESPONSIVE_HOST
 
 

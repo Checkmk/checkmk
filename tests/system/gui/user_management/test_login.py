@@ -43,14 +43,14 @@ def create_open_ldap_manager(tmp_path_module: Path) -> Iterator[OpenLDAPManager]
 
 
 @pytest.fixture(name="ldap_connection", scope="module")
-def create_ldap_connection(open_ldap_manager: OpenLDAPManager, test_site: Site) -> Iterator:
+def create_ldap_connection(open_ldap_manager: OpenLDAPManager, site: Site) -> Iterator:
     """Create an LDAP connection in CheckMK site via REST API.
 
     Add an LDAP connection for local OpenLDAP server. Filter users by 'developers' group.
     Delete the LDAP connection after the test.
     """
     ldap_id = "test_ldap"
-    test_site.openapi.ldap_connection.create(
+    site.openapi.ldap_connection.create(
         ldap_id,
         user_base_dn="ou=developers,dc=ldap,dc=local",
         user_search_filter="(objectclass=inetOrgPerson)",
@@ -62,7 +62,7 @@ def create_ldap_connection(open_ldap_manager: OpenLDAPManager, test_site: Site) 
         password=open_ldap_manager.admin_password,
     )
     yield
-    test_site.openapi.ldap_connection.delete(ldap_id)
+    site.openapi.ldap_connection.delete(ldap_id)
 
 
 @pytest.fixture(name="valid_ldap_credentials", scope="module")
@@ -88,12 +88,12 @@ def get_invalid_ldap_credentials(open_ldap_manager: OpenLDAPManager) -> CmkCrede
 def test_mobile_login_redirected_to_desired_page(
     new_browser_context_and_page: tuple[BrowserContext, Page],
     credentials: CmkCredentials,
-    test_site: Site,
+    site: Site,
 ) -> None:
     _, page = new_browser_context_and_page
     target = "mobile_view.py?view_name=mobile_notifications"
 
-    login_page = LoginPage(page, urljoin(test_site.internal_url, target))
+    login_page = LoginPage(page, urljoin(site.internal_url, target))
     login_page.login(credentials)
 
     expect(login_page.page).to_have_url(re.compile(f"{re.escape(target)}$"))
@@ -103,7 +103,7 @@ def test_mobile_login_redirected_to_desired_page(
 @pytest.mark.usefixtures("ldap_connection")
 def test_ldap_user_login_success(
     new_browser_context_and_page: tuple[BrowserContext, Page],
-    test_site: Site,
+    site: Site,
     valid_ldap_credentials: CmkCredentials,
 ) -> None:
     """Test login with valid LDAP user credentials.
@@ -112,7 +112,7 @@ def test_ldap_user_login_success(
     to the Checkmk site.
     """
     _, page = new_browser_context_and_page
-    login_page = LoginPage(page, test_site.internal_url)
+    login_page = LoginPage(page, site.internal_url)
     login_page.login(valid_ldap_credentials)
 
     ProblemDashboard(login_page.page, navigate_to_page=True)
@@ -122,7 +122,7 @@ def test_ldap_user_login_success(
 @pytest.mark.usefixtures("ldap_connection")
 def test_ldap_user_login_failed(
     new_browser_context_and_page: tuple[BrowserContext, Page],
-    test_site: Site,
+    site: Site,
     invalid_ldap_credentials: CmkCredentials,
 ) -> None:
     """Test login with invalid LDAP user credentials.
@@ -131,6 +131,6 @@ def test_ldap_user_login_failed(
     cannot login to the Checkmk site.
     """
     _, page = new_browser_context_and_page
-    login_page = LoginPage(page, test_site.internal_url)
+    login_page = LoginPage(page, site.internal_url)
     login_page.login(invalid_ldap_credentials)
     login_page.check_error("Incorrect username or password. Please try again.")

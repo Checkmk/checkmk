@@ -18,8 +18,8 @@ logger = logging.getLogger(__name__)
 
 
 @pytest.fixture(name="short_session_timeouts")
-def fixture_short_session_timeouts(test_site: Site) -> Iterator[None]:
-    test_site.openapi.global_settings.update(
+def fixture_short_session_timeouts(site: Site) -> Iterator[None]:
+    site.openapi.global_settings.update(
         "session_mgmt",
         {
             "max_duration": {
@@ -32,15 +32,15 @@ def fixture_short_session_timeouts(test_site: Site) -> Iterator[None]:
     try:
         yield
     finally:
-        test_site.openapi.global_settings.reset("session_mgmt")
-        test_site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
+        site.openapi.global_settings.reset("session_mgmt")
+        site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
 
 
 @pytest.mark.usefixtures("short_session_timeouts")
 def test_session_expiry_warning_and_logout(
     credentials: CmkCredentials,
     new_browser_context_and_page: tuple[BrowserContext, Page],
-    test_site: Site,
+    site: Site,
 ) -> None:
     """
     Validate that with the session timeouts set to
@@ -57,7 +57,7 @@ def test_session_expiry_warning_and_logout(
     """
 
     _, page = new_browser_context_and_page
-    login_page = LoginPage(page, test_site.internal_url)
+    login_page = LoginPage(page, site.internal_url)
     login_page.login(credentials)
     users_page = Users(page)
     expect(

@@ -7,7 +7,7 @@
 
 """Reusable fixtures for the graph E2E suites.
 
-Registered for discovery in ``tests/system/gui/conftest.py``.
+Registered for discovery in ``tests/testlib/playwright/fixtures.py``.
 """
 
 import json
@@ -91,7 +91,7 @@ class RrdMetricSource(NamedTuple):
 
 @pytest.fixture(name="rrd_metric_source", scope="module")
 def fixture_rrd_metric_source(
-    test_site: Site, graph_hosts_with_varying_data: list[str]
+    site: Site, graph_hosts_with_varying_data: list[str]
 ) -> RrdMetricSource:
     """Metrics a monitored service actually reports, read from the site rather than hard-coded.
 
@@ -101,11 +101,11 @@ def fixture_rrd_metric_source(
     Two metrics are needed: a graph that stays interesting when a second one joins it.
     """
     host_name = graph_hosts_with_varying_data[0]
-    metric_names = test_site.live.query_value(
+    metric_names = site.live.query_value(
         f"GET services\nColumns: metrics\n"
         f"Filter: host_name = {host_name}\nFilter: description = {SERVICE_WITH_GRAPHS}\n"
     )
-    titles = test_site.openapi.autocomplete.metric_titles(host_name, SERVICE_WITH_GRAPHS)
+    titles = site.openapi.autocomplete.metric_titles(host_name, SERVICE_WITH_GRAPHS)
     metrics = [RrdMetric(str(name), titles[str(name)]) for name in metric_names if name in titles]
     if len(metrics) < 2:
         pytest.skip(
@@ -116,16 +116,16 @@ def fixture_rrd_metric_source(
 
 
 @contextmanager
-def _as_admin_user(test_site: Site) -> Iterator[None]:
+def _as_admin_user(site: Site) -> Iterator[None]:
     """Act as the user the browser logs in as, not the site's automation user.
 
     Custom graphs are stored per user and created private, so a graph made through the
     site's own session would belong to `AUTOMATION_USER` and be invisible to the
     `ADMIN_USER` the tests drive - the designer would only ever find a 404.
     """
-    session = test_site.openapi
+    session = site.openapi
     automation_auth = session.headers["Authorization"]
-    session.set_authentication_header(ADMIN_USER, test_site.admin_password)
+    session.set_authentication_header(ADMIN_USER, site.admin_password)
     try:
         yield
     finally:
@@ -152,14 +152,14 @@ class UserGraphPin:
 
 
 @pytest.fixture(name="admin_graph_pin")
-def fixture_admin_graph_pin(test_site: Site) -> Iterator[UserGraphPin]:
+def fixture_admin_graph_pin(site: Site) -> Iterator[UserGraphPin]:
     """The user's graph pin, cleared before the test and again after it.
 
     Cleared up front as well: a page reads the pin once, as it opens, and hides its "Add pin"
     handle over a point that is already pinned. A pin left behind by an aborted run would
     otherwise decide what the next test gets to click.
     """
-    graph_pin = UserGraphPin(test_site)
+    graph_pin = UserGraphPin(site)
     graph_pin.write(None)
     try:
         yield graph_pin
@@ -181,27 +181,25 @@ def fixture_stored_graph_pin(admin_graph_pin: UserGraphPin) -> int:
 
 @contextmanager
 def _custom_graph(
-    test_site: Site,
+    site: Site,
     name: str,
     title: str,
     data_sources: Sequence[Mapping[str, object]],
     public: bool = False,
 ) -> Iterator[str]:
-    with _as_admin_user(test_site):
-        test_site.openapi.custom_graph.create(name, title, data_sources, public=public)
+    with _as_admin_user(site):
+        site.openapi.custom_graph.create(name, title, data_sources, public=public)
     try:
         yield name
     finally:
         # Deleted even when the site is kept for inspection: the graphs are named per
         # fixture, so one left behind makes the next test's creation collide with it.
-        with _as_admin_user(test_site):
-            test_site.openapi.custom_graph.delete(name)
+        with _as_admin_user(site):
+            site.openapi.custom_graph.delete(name)
 
 
 @pytest.fixture(name="saved_custom_graph")
-def fixture_saved_custom_graph(
-    test_site: Site, rrd_metric_source: RrdMetricSource
-) -> Iterator[str]:
+def fixture_saved_custom_graph(site: Site, rrd_metric_source: RrdMetricSource) -> Iterator[str]:
     """A saved custom graph holding one RRD metric of a monitored service.
 
     Created over the REST API rather than through the designer, so the tests that read a
@@ -210,55 +208,55 @@ def fixture_saved_custom_graph(
     Published to all users: it is created as the REST admin, but on the cloud edition the
     browser logs in as a different (SSO) user, who would not see a private graph.
     """
-    data_source = test_site.openapi.custom_graph.rrd_metric_data_source(
+    data_source = site.openapi.custom_graph.rrd_metric_data_source(
         "A",
         rrd_metric_source.host_name,
         rrd_metric_source.service_name,
         rrd_metric_source.metrics[0].name,
     )
     with _custom_graph(
-        test_site, "e2e_saved_graph", SAVED_CUSTOM_GRAPH_TITLE, [data_source], public=True
+        site, "e2e_saved_graph", SAVED_CUSTOM_GRAPH_TITLE, [data_source], public=True
     ) as name:
         yield name
 
 
 @pytest.fixture(name="custom_graph_to_delete")
 def fixture_custom_graph_to_delete(
-    test_site: Site, rrd_metric_source: RrdMetricSource
+    site: Site, rrd_metric_source: RrdMetricSource
 ) -> Iterator[tuple[str, str]]:
     """The name and title of a saved custom graph for a test to delete.
 
     Like `saved_custom_graph`, but only deleted afterwards if the test did not already do so.
     """
     name, title = "e2e_graph_to_delete", "E2E graph to delete"
-    data_source = test_site.openapi.custom_graph.rrd_metric_data_source(
+    data_source = site.openapi.custom_graph.rrd_metric_data_source(
         "A",
         rrd_metric_source.host_name,
         rrd_metric_source.service_name,
         rrd_metric_source.metrics[0].name,
     )
-    with _as_admin_user(test_site):
-        test_site.openapi.custom_graph.create(name, title, [data_source], public=True)
+    with _as_admin_user(site):
+        site.openapi.custom_graph.create(name, title, [data_source], public=True)
     try:
         yield name, title
     finally:
-        with _as_admin_user(test_site):
-            if test_site.openapi.custom_graph.get(name) is not None:
-                test_site.openapi.custom_graph.delete(name)
+        with _as_admin_user(site):
+            if site.openapi.custom_graph.get(name) is not None:
+                site.openapi.custom_graph.delete(name)
 
 
-def delete_custom_graph(test_site: Site, name: str, *, ignore_missing: bool = False) -> None:
+def delete_custom_graph(site: Site, name: str, *, ignore_missing: bool = False) -> None:
     """Delete a custom graph of the user the browser logs in as."""
-    with _as_admin_user(test_site):
-        if ignore_missing and test_site.openapi.custom_graph.get(name) is None:
+    with _as_admin_user(site):
+        if ignore_missing and site.openapi.custom_graph.get(name) is None:
             return
-        test_site.openapi.custom_graph.delete(name)
+        site.openapi.custom_graph.delete(name)
 
 
-def custom_graph_data_sources(test_site: Site, name: str) -> list[object]:
+def custom_graph_data_sources(site: Site, name: str) -> list[object]:
     """The data sources of a custom graph of the user the browser logs in as."""
-    with _as_admin_user(test_site):
-        graph = test_site.openapi.custom_graph.get(name)
+    with _as_admin_user(site):
+        graph = site.openapi.custom_graph.get(name)
     if graph is None:
         raise AssertionError(f"There is no custom graph named {name!r}")
     data_sources = graph["content"]["data_sources"]
@@ -268,20 +266,18 @@ def custom_graph_data_sources(test_site: Site, name: str) -> list[object]:
 
 
 @pytest.fixture(name="custom_graph_for_editing")
-def fixture_custom_graph_for_editing(test_site: Site) -> Iterator[str]:
+def fixture_custom_graph_for_editing(site: Site) -> Iterator[str]:
     """An empty saved custom graph to open in the designer's edit mode.
 
     The designer page takes the graph to edit as a mandatory URL parameter, so even the
     "build a graph from scratch" cases need one to exist first.
     """
-    with _custom_graph(test_site, "e2e_designer_graph", "E2E designer graph", []) as name:
+    with _custom_graph(site, "e2e_designer_graph", "E2E designer graph", []) as name:
         yield name
 
 
 @pytest.fixture(name="graph_collection")
-def fixture_graph_collection(
-    test_site: Site, graph_hosts_with_varying_data: list[str]
-) -> Iterator[str]:
+def fixture_graph_collection(site: Site, graph_hosts_with_varying_data: list[str]) -> Iterator[str]:
     """The title of a saved graph collection holding `GRAPH_COLLECTION_SIZE` graphs.
 
     Filled acting as the user the browser logs in as: the graphs land in that user's own copy of
@@ -290,7 +286,7 @@ def fixture_graph_collection(
     Collections are a Pro+ surface, so a test asking for this gates its own edition.
     """
     host_name = graph_hosts_with_varying_data[0]
-    discovered = test_site.openapi.graph.discover_template_graphs(host_name, SERVICE_WITH_GRAPHS)
+    discovered = site.openapi.graph.discover_template_graphs(host_name, SERVICE_WITH_GRAPHS)
     addable_graphs = [
         graph for graph in discovered["graphs"] if graph["add_to_specification"] is not None
     ]
@@ -302,11 +298,11 @@ def fixture_graph_collection(
 
     # The add appends, so a collection left behind by a killed run would grow instead of match.
     collections_of_user = f"var/check_mk/web/{ADMIN_USER}/{_COLLECTION_USER_CONFIG}"
-    test_site.delete_file(collections_of_user)
+    site.delete_file(collections_of_user)
     try:
-        with test_site.openapi.acting_as(ADMIN_USER, test_site.admin_password):
+        with site.openapi.acting_as(ADMIN_USER, site.admin_password):
             for graph in addable_graphs[:GRAPH_COLLECTION_SIZE]:
-                test_site.openapi.graph.add_to_container(
+                site.openapi.graph.add_to_container(
                     family=_COLLECTION_FAMILY,
                     container_id=_BUILTIN_COLLECTION_NAME,
                     specification=graph["add_to_specification"],
@@ -314,11 +310,11 @@ def fixture_graph_collection(
                 )
         yield _BUILTIN_COLLECTION_TITLE
     finally:
-        test_site.delete_file(collections_of_user)
+        site.delete_file(collections_of_user)
 
 
 @pytest.fixture(name="preferred_default_range")
-def fixture_preferred_default_range(test_site: Site) -> Iterator[None]:
+def fixture_preferred_default_range(site: Site) -> Iterator[None]:
     """25 hours, the "Last 25 h" preset, as the "Global time picker default range" of
     `ADMIN_USER`, whom the browser logs in as - not of the automation user the REST client
     acts as.
@@ -328,10 +324,10 @@ def fixture_preferred_default_range(test_site: Site) -> Iterator[None]:
     """
 
     def set_default_time_range(time_range: Mapping[str, str | int]) -> None:
-        user = test_site.openapi.users.get(ADMIN_USER)
+        user = site.openapi.users.get(ADMIN_USER)
         assert user is not None, f"The site has no {ADMIN_USER} to set the preference on"
         _user_spec, etag = user
-        test_site.openapi.users.edit(
+        site.openapi.users.edit(
             ADMIN_USER,
             {"interface_options": {"time_picker": {"default_time_range": time_range}}},
             etag,
@@ -666,7 +662,7 @@ def _action_menu_widget_content(
 @pytest.fixture(name="dashboard_action_menu_surfaces")
 def fixture_dashboard_action_menu_surfaces(
     surface: GraphSurface,
-    test_site: Site,
+    site: Site,
     rrd_metric_source: RrdMetricSource,
     saved_custom_graph: str,
 ) -> Iterator[str]:
@@ -734,14 +730,14 @@ def fixture_dashboard_action_menu_surfaces(
         "layout": {"type": "relative_grid"},
     }
 
-    with _as_admin_user(test_site):
-        test_site.openapi.dashboard.create_relative_grid_dashboard(payload)
+    with _as_admin_user(site):
+        site.openapi.dashboard.create_relative_grid_dashboard(payload)
     try:
         yield dashboard_id
     finally:
         if is_cleanup_enabled():
-            with _as_admin_user(test_site):
-                test_site.openapi.dashboard.delete(dashboard_id)
+            with _as_admin_user(site):
+                site.openapi.dashboard.delete(dashboard_id)
 
 
 @pytest.fixture(name="dashboard_with_action_menu_widgets")
@@ -749,7 +745,7 @@ def fixture_dashboard_with_action_menu_widgets(
     dashboard_page: MainDashboard,
     dashboard_action_menu_surfaces: str,
     surface: GraphSurface,
-    test_site: Site,
+    site: Site,
     javascript_errors: list[str],
 ) -> CustomDashboard:
     """The dashboard from `dashboard_action_menu_surfaces`, opened in the browser.
@@ -760,7 +756,7 @@ def fixture_dashboard_with_action_menu_widgets(
     Depends on `javascript_errors` so its listener is attached before this navigates.
     """
     dashboard_page.page.goto(
-        test_site.internal_url
+        site.internal_url
         + f"dashboard.py?name={dashboard_action_menu_surfaces}&owner={ADMIN_USER}",
         wait_until="load",
     )

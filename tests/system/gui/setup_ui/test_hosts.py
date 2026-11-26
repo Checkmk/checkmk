@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 
 @pytest.fixture(name="host")
-def fixture_host(dashboard_page: MainDashboard, test_site: Site) -> Iterator[HostProperties]:
+def fixture_host(dashboard_page: MainDashboard, site: Site) -> Iterator[HostProperties]:
     _host = HostProperties(
         dashboard_page.page,
         HostDetails(name=f"test_host_{Faker().first_name()}", ip=LOCALHOST_IPV4),
@@ -37,7 +37,7 @@ def fixture_host(dashboard_page: MainDashboard, test_site: Site) -> Iterator[Hos
     yield _host
     if is_cleanup_enabled():
         _host.navigate()
-        _host.delete_host(test_site)
+        _host.delete_host(site)
 
 
 def test_navigate_to_host_properties(host: HostProperties) -> None:
@@ -55,7 +55,7 @@ def test_navigate_to_host_properties(host: HostProperties) -> None:
     host.main_area.check_no_warnings()
 
 
-def test_create_and_delete_a_host(dashboard_page: MainDashboard, test_site: Site) -> None:
+def test_create_and_delete_a_host(dashboard_page: MainDashboard, site: Site) -> None:
     """Validate creation and deletes of a host."""
     # create Host
     host = HostProperties(
@@ -71,7 +71,7 @@ def test_create_and_delete_a_host(dashboard_page: MainDashboard, test_site: Site
     host.select_host(host.details.name)
     # Cleanup: delete host
     host.navigate()
-    host.delete_host(test_site)
+    host.delete_host(site)
 
 
 def test_reschedule(host: HostProperties) -> None:
@@ -91,7 +91,7 @@ def test_reschedule(host: HostProperties) -> None:
 
 
 @pytest.fixture(name="hosts_with_labels")
-def create_and_delete_hosts_with_labels(test_site: Site) -> Iterator[tuple[list[HostDetails], str]]:
+def create_and_delete_hosts_with_labels(site: Site) -> Iterator[tuple[list[HostDetails], str]]:
     label_key = "label_key"
     label_value_foo = "foo"
     label_value_bar = "bar"
@@ -103,7 +103,7 @@ def create_and_delete_hosts_with_labels(test_site: Site) -> Iterator[tuple[list[
         host_details = HostDetails(
             name=f"test_host_{faker.unique.first_name()}",
             ip=LOCALHOST_IPV4,
-            site=test_site.id,
+            site=site.id,
             agent_and_api_integration=AgentAndApiIntegration.no_agent,
             address_family=AddressFamily.ip_v4_only,
         )
@@ -113,7 +113,7 @@ def create_and_delete_hosts_with_labels(test_site: Site) -> Iterator[tuple[list[
         else:
             host_details.labels = {label_key: label_value_bar}
             bar_label_hosts.append(host_details)
-    with create_and_delete_hosts(foo_label_hosts + bar_label_hosts, test_site):
+    with create_and_delete_hosts(foo_label_hosts + bar_label_hosts, site):
         yield foo_label_hosts, f"{label_key}:{label_value_foo}"
 
 
@@ -138,24 +138,24 @@ def test_filter_hosts_with_host_labels(
 
 
 @pytest.fixture(name="host_to_be_deleted", scope="function")
-def fixture_host_to_be_deleted(test_site: Site) -> Iterator[list[HostDetails]]:
+def fixture_host_to_be_deleted(site: Site) -> Iterator[list[HostDetails]]:
     """Create a host using REST-API, which is deleted in the test-case."""
     hosts = []
     hosts.append(
         HostDetails(
             name="delete_me",
-            site=test_site.id,
+            site=site.id,
             agent_and_api_integration=AgentAndApiIntegration.no_agent,
             address_family=AddressFamily.no_ip,
         )
     )
-    with create_and_delete_hosts(hosts, test_site, allow_foreign_changes=True):
+    with create_and_delete_hosts(hosts, site, allow_foreign_changes=True):
         # 'hosts' is mutable; tests/fixtures using this fixture CAN adapt its value.
         yield hosts
 
 
 def test_delete_host_row(
-    dashboard_page: MainDashboard, host_to_be_deleted: list[HostDetails], test_site: Site
+    dashboard_page: MainDashboard, host_to_be_deleted: list[HostDetails], site: Site
 ) -> None:
     """Validate deletion of a host using the burger menu."""
     setup_host = SetupHost(dashboard_page.page)
@@ -177,7 +177,7 @@ def test_delete_host_row(
     # the "Deleted host delete_me" pending-change banner now lives inside
     # '#content_area' too, so a bare text match for the host name matches it.
     setup_host.check_host_not_present(host_details.name)
-    test_site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
+    site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
 
 
 def test_agent_connection_test(dashboard_page: MainDashboard) -> None:

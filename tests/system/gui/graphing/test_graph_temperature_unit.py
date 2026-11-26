@@ -43,17 +43,17 @@ thermal_zone0 enabled acpitz 57000 127000 critical
 
 
 @pytest.fixture(name="fahrenheit_profile")
-def fixture_fahrenheit_profile(test_site: Site) -> Iterator[None]:
+def fixture_fahrenheit_profile(site: Site) -> Iterator[None]:
     """`ADMIN_USER` on Fahrenheit - the browser's user, not the one the REST client acts as."""
 
     def set_unit(unit: str) -> None:
-        user = test_site.openapi.users.get(ADMIN_USER)
+        user = site.openapi.users.get(ADMIN_USER)
         assert user is not None, f"The site has no {ADMIN_USER} to set the preference on"
         _user_spec, etag = user
-        test_site.openapi.users.edit(ADMIN_USER, {"temperature_unit": unit}, etag)
+        site.openapi.users.edit(ADMIN_USER, {"temperature_unit": unit}, etag)
 
     set_unit("fahrenheit")
-    stored = test_site.openapi.users.get(ADMIN_USER)
+    stored = site.openapi.users.get(ADMIN_USER)
     kept = stored[0].get("temperature_unit") if stored else None
     assert kept == "fahrenheit", f"The profile did not keep the Fahrenheit setting: {kept!r}"
     try:
@@ -63,31 +63,31 @@ def fixture_fahrenheit_profile(test_site: Site) -> Iterator[None]:
 
 
 @pytest.fixture(name="temperature_service", scope="module")
-def fixture_temperature_service(test_site: Site) -> Iterator[tuple[str, str]]:
+def fixture_temperature_service(site: Site) -> Iterator[tuple[str, str]]:
     """A monitored host whose only service is a Celsius temperature.
 
     The site's own agent dumps carry none, so a datasource program feeds one throwaway host.
     """
     host_name = f"temp-graph-{uuid.uuid4().hex[:8]}"
-    dumps_path = test_site.path("var/check_mk/dumps")
+    dumps_path = site.path("var/check_mk/dumps")
     rule_id: str | None = None
     try:
-        if not test_site.is_dir(dumps_path):
-            test_site.makedirs(dumps_path)
-        test_site.write_file(f"var/check_mk/dumps/{host_name}", _THERMAL_AGENT_DUMP)
-        rule_id = test_site.openapi.rules.create(
+        if not site.is_dir(dumps_path):
+            site.makedirs(dumps_path)
+        site.write_file(f"var/check_mk/dumps/{host_name}", _THERMAL_AGENT_DUMP)
+        rule_id = site.openapi.rules.create(
             ruleset_name="datasource_programs",
             value=f'cat "{dumps_path.as_posix()}/$HOSTNAME$"',
         )
-        test_site.openapi.hosts.create(
+        site.openapi.hosts.create(
             host_name,
             attributes={"ipaddress": LOCALHOST_IPV4, "tag_agent": "cmk-agent"},
         )
-        test_site.openapi.service_discovery.run_bulk_discovery_and_wait_for_completion([host_name])
-        test_site.openapi.changes.activate_and_wait_for_completion()
-        test_site.reschedule_services(host_name)
+        site.openapi.service_discovery.run_bulk_discovery_and_wait_for_completion([host_name])
+        site.openapi.changes.activate_and_wait_for_completion()
+        site.reschedule_services(host_name)
 
-        rows = test_site.live.query(
+        rows = site.live.query(
             f"GET services\nColumns: description\n"
             f"Filter: host_name = {host_name}\n"
             f"Filter: metrics >= {_TEMPERATURE_METRIC}\n"
@@ -99,7 +99,7 @@ def fixture_temperature_service(test_site: Site) -> Iterator[tuple[str, str]]:
         def _has_samples() -> bool:
             window = int(time.time())
             # An rrddata column comes back as [start, end, step, *values].
-            data = test_site.live.query_value(
+            data = site.live.query_value(
                 f"GET services\n"
                 f"Columns: rrddata:{_TEMPERATURE_METRIC}:{_TEMPERATURE_METRIC}.max:"
                 f"{window - 3600}:{window}:60\n"
@@ -109,7 +109,7 @@ def fixture_temperature_service(test_site: Site) -> Iterator[tuple[str, str]]:
             if any(value is not None for value in data[3:]):
                 return True
             # rrdcached buffers writes, so one check may not be visible yet; keep nudging.
-            test_site.schedule_check(host_name, "Check_MK", 0)
+            site.schedule_check(host_name, "Check_MK", 0)
             return False
 
         wait_until(
@@ -121,11 +121,11 @@ def fixture_temperature_service(test_site: Site) -> Iterator[tuple[str, str]]:
         yield host_name, service_name
     finally:
         if is_cleanup_enabled():
-            test_site.openapi.hosts.bulk_delete([host_name], ignore_missing=True)
+            site.openapi.hosts.bulk_delete([host_name], ignore_missing=True)
             if rule_id is not None:
-                test_site.openapi.rules.delete(rule_id)
-            test_site.delete_file(f"var/check_mk/dumps/{host_name}")
-            test_site.openapi.changes.activate_and_wait_for_completion()
+                site.openapi.rules.delete(rule_id)
+            site.delete_file(f"var/check_mk/dumps/{host_name}")
+            site.openapi.changes.activate_and_wait_for_completion()
 
 
 def _open_graphs(dashboard_page: MainDashboard, host_name: str, service_name: str) -> ServiceGraphs:

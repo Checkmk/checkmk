@@ -44,10 +44,10 @@ def send_pem_file(page: MainDashboard, description: str, password: str, content:
     upload_key_page.upload_key_pem_file(description, password, content)
 
 
-def wait_for_bakery(test_site: Site, max_attempts: int = 60) -> None:
+def wait_for_bakery(site: Site, max_attempts: int = 60) -> None:
     """Continuously check the baking status and return once the agent baking is finished."""
     for attempt in range(max_attempts):
-        if test_site.openapi.agents.get_baking_status().state == "finished":
+        if site.openapi.agents.get_baking_status().state == "finished":
             logger.info("Agent baking completed!")
             return
         assert attempt < max_attempts - 1, "Agent baking timed out!"
@@ -158,15 +158,15 @@ def test_download_key(dashboard_page: MainDashboard) -> None:
 
 
 @pytest.mark.skip_if_faked_artifacts
-def test_bake_and_sign(test_site: Site, dashboard_page: MainDashboard, with_key: str) -> None:
+def test_bake_and_sign(site: Site, dashboard_page: MainDashboard, with_key: str) -> None:
     """Go to agents and click "bake and sign."""
     agent_bakery_page = AgentBakeryPage(dashboard_page.page)
     agent_bakery_page.bake_and_sign(with_key, "foo")
     # wait (just in case the bakery is busy)
-    wait_for_bakery(test_site)
+    wait_for_bakery(site)
     agent_bakery_page.bake_and_sign_button.click()
     # wait for completion and verify status
-    wait_for_bakery(test_site)
+    wait_for_bakery(site)
     agent_bakery_page.assert_baking_succeeded()
 
 

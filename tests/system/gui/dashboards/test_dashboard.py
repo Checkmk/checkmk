@@ -249,7 +249,7 @@ def test_create_new_dashboard(dashboard_page: MainDashboard, linux_hosts: list[s
 
 
 def test_embed_url_widget_shows_its_page(
-    dashboard_page: MainDashboard, test_site: Site, javascript_errors: list[str]
+    dashboard_page: MainDashboard, site: Site, javascript_errors: list[str]
 ) -> None:
     """Test that an 'Embed URL' widget shows its page after the dashboard is saved.
 
@@ -261,7 +261,7 @@ def test_embed_url_widget_shows_its_page(
         5. Delete the created dashboard.
     """
     # The Content-Security-Policy of Checkmk allows frames only from the site's own origin.
-    embedded_page_url = f"{test_site.internal_url}embedded_page.html"
+    embedded_page_url = f"{site.internal_url}embedded_page.html"
     dashboard_page.page.route(
         embedded_page_url,
         lambda route: route.fulfill(content_type="text/html", body=f"<p>{_EMBEDDED_PAGE_TEXT}</p>"),
@@ -359,7 +359,7 @@ def test_top_list_widgets_settings(
 
 
 def test_widget_filters(
-    linux_hosts: list[str], cloned_linux_hosts_dashboard: CustomDashboard, test_site: Site
+    linux_hosts: list[str], cloned_linux_hosts_dashboard: CustomDashboard, site: Site
 ) -> None:
     """Test that applying filters for 'CPU utilization: Top 10' widget works correctly.
 
@@ -397,7 +397,7 @@ def test_widget_filters(
     widget_wizard.select_dropdown_option(
         "Filter widget by host site",
         widget_wizard.get_host_filter_combobox(site_filter),
-        SiteFilterDropdownOptions.local_site_with_name(test_site.id),
+        SiteFilterDropdownOptions.local_site_with_name(site.id),
     )
     widget_wizard.select_service_metric(metric)
     widget_wizard.next_step_visualization_button.click()
@@ -620,7 +620,7 @@ def test_builtin_dashboard_runtime_filter(
 def test_dashboard_created_by_another_user(
     dashboard_page: MainDashboard,
     new_browser_context_and_page: tuple[BrowserContext, Page],
-    test_site: Site,
+    site: Site,
 ) -> None:
     """Test that a dashboard created by a non-admin user is accessible by the admin.
 
@@ -649,13 +649,13 @@ def test_dashboard_created_by_another_user(
     add_user_page = AddUser(dashboard_page.page)
     add_user_page.fill_users_data(new_user_data)
     add_user_page.save_button.click()
-    test_site.openapi.changes.activate(force_foreign_changes=True)
+    site.openapi.changes.activate(force_foreign_changes=True)
 
     try:
         # Step 2: Login as 'new_user' in a separate browser context
         new_user_credentials = CmkCredentials(user_id, user_password)
         _, new_page = new_browser_context_and_page
-        login_page = LoginPage(new_page, test_site.internal_url)
+        login_page = LoginPage(new_page, site.internal_url)
         login_page.login(new_user_credentials)
 
         # Step 3: 'new_user' creates a dashboard and saves it
@@ -673,8 +673,8 @@ def test_dashboard_created_by_another_user(
         if is_cleanup_enabled():
             EditDashboards(dashboard_page.page).delete_dashboard(dashboard_name)
             users_page = Users(dashboard_page.page)
-            users_page.delete_user(new_user_data.user_id, test_site.openapi.users)
-            users_page.activate_changes(test_site)
+            users_page.delete_user(new_user_data.user_id, site.openapi.users)
+            users_page.activate_changes(site)
 
 
 def test_graph_widget_renders_through_the_engine(

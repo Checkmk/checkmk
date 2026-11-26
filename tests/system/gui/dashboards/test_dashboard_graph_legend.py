@@ -219,15 +219,15 @@ class _GraphWithSeries(NamedTuple):
     series: list[str]
 
 
-def _graph_with_several_metrics(test_site: Site, host_name: str) -> _GraphWithSeries:
+def _graph_with_several_metrics(site: Site, host_name: str) -> _GraphWithSeries:
     """The first template graph of the host's service that draws more than one metric."""
-    discovered = test_site.openapi.graph.discover_template_graphs(host_name, SERVICE_WITH_GRAPHS)
+    discovered = site.openapi.graph.discover_template_graphs(host_name, SERVICE_WITH_GRAPHS)
     end = int(time.time())
     for graph in discovered["graphs"]:
         if graph["add_to_specification"] is None:
             continue
         internal = json.loads(graph["internal"])
-        fetched = test_site.openapi.graph.fetch_data(
+        fetched = site.openapi.graph.fetch_data(
             internal,
             {"start": end - _FETCHED_SECONDS, "end": end, "step": 60},
             "avg",
@@ -253,7 +253,7 @@ def _graph_with_several_metrics(test_site: Site, host_name: str) -> _GraphWithSe
 
 @contextmanager
 def _graph_dashboard(
-    test_site: Site,
+    site: Site,
     host_name: str,
     graph: _GraphWithSeries,
     *,
@@ -312,41 +312,41 @@ def _graph_dashboard(
         "widgets": {"legend_graph": widget},
         "layout": {"type": "relative_grid"},
     }
-    with test_site.openapi.acting_as(ADMIN_USER, test_site.admin_password):
-        test_site.openapi.dashboard.create_relative_grid_dashboard(payload)
+    with site.openapi.acting_as(ADMIN_USER, site.admin_password):
+        site.openapi.dashboard.create_relative_grid_dashboard(payload)
     try:
         yield
     finally:
         if is_cleanup_enabled():
-            with test_site.openapi.acting_as(ADMIN_USER, test_site.admin_password):
-                test_site.openapi.dashboard.delete(dashboard_id)
+            with site.openapi.acting_as(ADMIN_USER, site.admin_password):
+                site.openapi.dashboard.delete(dashboard_id)
 
 
 def _open_dashboard(
-    dashboard_page: MainDashboard, test_site: Site, dashboard_id: str, title: str
+    dashboard_page: MainDashboard, site: Site, dashboard_id: str, title: str
 ) -> CustomDashboard:
     dashboard_page.page.goto(
-        test_site.internal_url + f"dashboard.py?name={dashboard_id}&owner={ADMIN_USER}",
+        site.internal_url + f"dashboard.py?name={dashboard_id}&owner={ADMIN_USER}",
         wait_until="load",
     )
     return CustomDashboard(dashboard_page.page, page_title=title, navigate_to_page=False)
 
 
 @pytest.fixture(name="legend_graph")
-def fixture_legend_graph(test_site: Site, linux_hosts: list[str]) -> _GraphWithSeries:
-    return _graph_with_several_metrics(test_site, linux_hosts[0])
+def fixture_legend_graph(site: Site, linux_hosts: list[str]) -> _GraphWithSeries:
+    return _graph_with_several_metrics(site, linux_hosts[0])
 
 
 @pytest.fixture(name="compact_legend_dashboard")
 def fixture_compact_legend_dashboard(
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     linux_hosts: list[str],
     legend_graph: _GraphWithSeries,
 ) -> Iterator[CustomDashboard]:
     """A dashboard of one graph widget on the compact legend, opened in the browser."""
     with _graph_dashboard(
-        test_site,
+        site,
         linux_hosts[0],
         legend_graph,
         dashboard_id=_COMPACT_DASHBOARD_ID,
@@ -354,20 +354,18 @@ def fixture_compact_legend_dashboard(
         widget_title=_COMPACT_WIDGET_TITLE,
         legend="compact",
     ):
-        yield _open_dashboard(
-            dashboard_page, test_site, _COMPACT_DASHBOARD_ID, _COMPACT_DASHBOARD_TITLE
-        )
+        yield _open_dashboard(dashboard_page, site, _COMPACT_DASHBOARD_ID, _COMPACT_DASHBOARD_TITLE)
 
 
 @pytest.fixture(name="extended_legend_dashboard")
 def fixture_extended_legend_dashboard(
-    test_site: Site,
+    site: Site,
     linux_hosts: list[str],
     legend_graph: _GraphWithSeries,
 ) -> Iterator[None]:
     """A dashboard of one graph widget on the extended legend, not opened yet."""
     with _graph_dashboard(
-        test_site,
+        site,
         linux_hosts[0],
         legend_graph,
         dashboard_id=_EXTENDED_DASHBOARD_ID,
@@ -424,7 +422,7 @@ def _points_drawn(
     ]
 
 
-def _wait_for_samples_in_compared_range(test_site: Site, graph: _GraphWithSeries) -> None:
+def _wait_for_samples_in_compared_range(site: Site, graph: _GraphWithSeries) -> None:
     """Wait until every metric of the graph has a sample in the compared range.
 
     Without one, both surfaces show n/a for every stat and the comparison proves nothing.
@@ -435,7 +433,7 @@ def _wait_for_samples_in_compared_range(test_site: Site, graph: _GraphWithSeries
         start = now - _COMPARED_RANGE_START_AGO
         # The picker takes the range to the minute, which only ever moves its end earlier.
         end = (now - _COMPARED_RANGE_END_AGO) // 60 * 60
-        fetched = test_site.openapi.graph.fetch_data(
+        fetched = site.openapi.graph.fetch_data(
             graph.internal, {"start": start, "end": end, "step": 60}, "avg"
         )
         served = fetched["time_range"]
@@ -521,7 +519,7 @@ def _same_legend(shown: dict[str, list[str]], expected: dict[str, list[str]]) ->
 @pytest.mark.usefixtures("extended_legend_dashboard")
 def test_extended_legend_shows_the_stats_of_every_series_as_the_service_page(
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     linux_hosts: list[str],
     legend_graph: _GraphWithSeries,
 ) -> None:
@@ -533,7 +531,7 @@ def test_extended_legend_shows_the_stats_of_every_series_as_the_service_page(
     That the stats themselves are computed and formatted right is up to the component's own
     tests (legendUtils.test.ts).
     """
-    _wait_for_samples_in_compared_range(test_site, legend_graph)
+    _wait_for_samples_in_compared_range(site, legend_graph)
     page = dashboard_page.page
     start = _browser_moment_ago(page, _COMPARED_RANGE_START_AGO)
     end = _browser_moment_ago(page, _COMPARED_RANGE_END_AGO)
@@ -542,7 +540,7 @@ def test_extended_legend_shows_the_stats_of_every_series_as_the_service_page(
         f"The service page shows no value for the compared range, so it proves nothing: {expected}"
     )
     dashboard = _open_dashboard(
-        dashboard_page, test_site, _EXTENDED_DASHBOARD_ID, _EXTENDED_DASHBOARD_TITLE
+        dashboard_page, site, _EXTENDED_DASHBOARD_ID, _EXTENDED_DASHBOARD_TITLE
     )
     graph = DashboardGraphWidget(dashboard, _EXTENDED_WIDGET_TITLE)
     graph.wait_until_rendered()

@@ -141,34 +141,30 @@ def _create_rules(pw: MainDashboard) -> dict[str, list[str]]:
 
 
 @pytest.fixture(name="restore_site_state")
-def fixture_restore_site_state(test_site: Site) -> Iterator[None]:
+def fixture_restore_site_state(site: Site) -> Iterator[None]:
     """Backup site configuration and rules and restore them."""
     # set up a host group
     host_group_name = "test-rules"
-    test_site.openapi.host_groups.create(host_group_name, host_group_name)
+    site.openapi.host_groups.create(host_group_name, host_group_name)
     if is_cleanup_enabled():
-        with test_site.backup_and_restore_files(
+        with site.backup_and_restore_files(
             files=[
                 Path("etc/check_mk/multisite.d/wato/global.mk"),
                 Path("etc/check_mk/conf.d/wato/rules.mk"),
             ],
         ):
             yield
-        test_site.openapi.host_groups.delete(host_group_name)
-        test_site.openapi.changes.activate_and_wait_for_completion()
+        site.openapi.host_groups.delete(host_group_name)
+        site.openapi.changes.activate_and_wait_for_completion()
     else:
         yield
 
 
 @pytest.mark.usefixtures("restore_site_state")
 def test_create_rules(
-    test_site: Site, dashboard_page: MainDashboard, pytestconfig: pytest.Config
+    site: Site, dashboard_page: MainDashboard, pytestconfig: pytest.Config
 ) -> None:
-    with (
-        _write_rules_to_disk(test_site)
-        if pytestconfig.getoption("--update-rules")
-        else nullcontext()
-    ):
+    with _write_rules_to_disk(site) if pytestconfig.getoption("--update-rules") else nullcontext():
         # set up "Custom icons and actions"
         dashboard_page.main_menu.global_searchbar.fill("Custom icons and actions")
         dashboard_page.click_and_wait(
@@ -188,8 +184,8 @@ def test_create_rules(
         editor.save()
 
         existing_rules = {
-            ruleset_title: len(test_site.openapi.rules.get_all(ruleset.get("id", "")))
-            for ruleset in test_site.openapi.rulesets.get_all()
+            ruleset_title: len(site.openapi.rules.get_all(ruleset.get("id", "")))
+            for ruleset in site.openapi.rulesets.get_all()
             if (ruleset_title := ruleset.get("title"))
         }
         for ruleset_name, rule_count in existing_rules.items():
@@ -202,12 +198,12 @@ def test_create_rules(
                 logger.info('Rules created for page "%s": %s', page, rule_names)
         finally:
             logger.info("Activate all changes...")
-            test_site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
+            site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
 
         logger.info("Verify all rules...")
         total_rules = {
-            ruleset_title: len(test_site.openapi.rules.get_all(ruleset.get("id", "")))
-            for ruleset in test_site.openapi.rulesets.get_all()
+            ruleset_title: len(site.openapi.rules.get_all(ruleset.get("id", "")))
+            for ruleset in site.openapi.rulesets.get_all()
             if (ruleset_title := ruleset.get("title")) and ruleset_title in created_rules
         }
         for ruleset_name, rule_count in total_rules.items():
@@ -235,7 +231,7 @@ def test_create_rules(
 def test_periodic_service_discovery_rule(
     dashboard_page: MainDashboard,
     created_host: HostDetails,
-    test_site: Site,
+    site: Site,
 ) -> None:
     """Test the creation & prioritization of a new rule for periodic service discovery.
 
@@ -270,7 +266,7 @@ def test_periodic_service_discovery_rule(
         ruleset_page.rule_position(rule_description),
         message="Unexpected position of the new rule after moving it to the top",
     ).to_have_text("0")
-    ruleset_page.activate_changes(test_site)
+    ruleset_page.activate_changes(site)
 
     logger.info(
         "Check that the new rule is present in the 'Effective parameters of %s' page",
@@ -332,9 +328,7 @@ def test_use_default_periodic_service_discovery_rule(
     assert default_rule_values == rule_values, "Unexpected rule values"
 
 
-def test_predictive_levels_with_default_values(
-    dashboard_page: MainDashboard, test_site: Site
-) -> None:
+def test_predictive_levels_with_default_values(dashboard_page: MainDashboard, site: Site) -> None:
     """Test configuring predictive levels with default values with adding a new rule
     for 'Disk I/O levels' page.
     """
@@ -379,7 +373,7 @@ def test_predictive_levels_with_default_values(
                 f"Expected value '{val}' not found in rule values: {rule_values}"
             )
 
-        disk_io_levels_page.activate_changes(test_site)
+        disk_io_levels_page.activate_changes(site)
     finally:
         if is_rule_added:
             logger.info(
@@ -392,12 +386,10 @@ def test_predictive_levels_with_default_values(
                 disk_io_levels_page.varname,
             )
             service_rules_page.delete_rule(rule_id=0)
-            service_rules_page.activate_changes(test_site)
+            service_rules_page.activate_changes(site)
 
 
-def test_predictive_levels_with_custom_values(
-    dashboard_page: MainDashboard, test_site: Site
-) -> None:
+def test_predictive_levels_with_custom_values(dashboard_page: MainDashboard, site: Site) -> None:
     """Test configuring predictive levels with custom values while adding a new rule
     for 'CPU Load (not utilization!)' page.
     """
@@ -472,7 +464,7 @@ def test_predictive_levels_with_custom_values(
                 f"Expected value '{val}' not found in rule values: {rule_values}"
             )
 
-        cpu_load_page.activate_changes(test_site)
+        cpu_load_page.activate_changes(site)
     finally:
         if is_rule_added:
             logger.info(
@@ -485,4 +477,4 @@ def test_predictive_levels_with_custom_values(
                 cpu_load_page.varname,
             )
             service_rules_page.delete_rule(rule_id=0)
-            service_rules_page.activate_changes(test_site)
+            service_rules_page.activate_changes(site)

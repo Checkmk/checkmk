@@ -9,9 +9,9 @@ holding area to be dissolved into feature directories (see
 ``tests/system/README-test-suite-organization.md``).
 
 The browser fixtures themselves are the ones every system test gets: the
-playwright plugin is registered repository-wide in ``tests/conftest.py``. What
-is taken from the GUI suite is the site it is pointed at -- until those fixtures
-have a shared home, one copy of them is better than a second site definition.
+playwright plugin and the browser fixtures (``tests/testlib/playwright/fixtures.py``)
+are registered for all system tests in ``tests/system/conftest.py``. The site is
+one of its own, so the suite keeps its fixtures here.
 """
 
 from collections.abc import Iterator

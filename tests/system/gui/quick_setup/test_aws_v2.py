@@ -30,14 +30,14 @@ logger = logging.getLogger(__name__)
 
 
 @pytest.fixture(name="fake_aws_v2_dump", scope="module")
-def fixture_fake_aws_v2_dump(test_site: Site) -> Iterator[None]:
+def fixture_fake_aws_v2_dump(site: Site) -> Iterator[None]:
     """Fake the AWS v2 special agent used within Checkmk site.
 
     Quick setup performs validation of AWS connection.
     Faking the AWS agent bypasses such validations, which are 'out-of-scope' of UI tests.
     """
     fake_agent_aws_v2 = Path(__file__).parent / "fake_agent_aws_v2.py"
-    aws_agent = get_source_file(test_site, cmk.plugins.aws_v2.special_agent.agent_aws_v2)
+    aws_agent = get_source_file(site, cmk.plugins.aws_v2.special_agent.agent_aws_v2)
     backup_agent = str(aws_agent).replace(".py", ".py.bck")
     run(["cp", str(aws_agent), backup_agent], sudo=True)
     run(["cp", str(fake_agent_aws_v2), str(aws_agent)], sudo=True)
@@ -51,7 +51,7 @@ def fixture_fake_aws_v2_dump(test_site: Site) -> Iterator[None]:
 def fixture_aws_v2_qs_config_page(
     fake_aws_v2_dump: None,  # noqa: ARG001  # Unused fixtures are needed for setup side effects
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
 ) -> Iterator[AWSv2AddNewConfiguration]:
     """Navigate to the AWS v2 Quick setup page and add new configuration page"""
     configuration_name = "my_aws_v2_account"
@@ -80,12 +80,10 @@ def fixture_aws_v2_qs_config_page(
         activate = True
 
     if activate:  # only activate if we deleted the quick setup or folder
-        list_hosts_page.activate_changes(test_site)
+        list_hosts_page.activate_changes(site)
 
 
-def test_minimal_configuration(
-    aws_v2_qs_config_page: AWSv2AddNewConfiguration, test_site: Site
-) -> None:
+def test_minimal_configuration(aws_v2_qs_config_page: AWSv2AddNewConfiguration, site: Site) -> None:
     """Validate setup of an AWS configuration using 'Quick setup: AWS v2'"""
     config_name = aws_v2_qs_config_page.configuration_name
     config_name_pattern = re.compile(config_name)
@@ -96,7 +94,7 @@ def test_minimal_configuration(
     aws_v2_qs_config_page.specify_stage_one_details(
         access_key="my_aws_access_key",
         access_password="my_aws_access_password",
-        site_name=test_site.id,
+        site_name=site.id,
     )
 
     aws_v2_qs_config_page.validate_button_text_and_goto_next_qs_stage(current_stage=1)
@@ -165,7 +163,7 @@ def test_minimal_configuration(
         message="Expected the Quick setup to be linked on the password page!",
     ).to_be_visible()
 
-    if test_site.edition.is_community_edition():
+    if site.edition.is_community_edition():
         logger.info("Skipping DCD validation for Checkmk Community.")
     else:
         logger.info("Validate AWS v2 DCD connection is setup.")

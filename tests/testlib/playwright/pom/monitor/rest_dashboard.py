@@ -21,7 +21,7 @@ from tests.testlib.system.site import ADMIN_USER, Site
 
 @contextmanager
 def rest_dashboard(
-    test_site: Site,
+    site: Site,
     *,
     dashboard_id: str,
     title: str,
@@ -54,20 +54,20 @@ def rest_dashboard(
         "widgets": {widget_id: dict(widget) for widget_id, widget in widgets.items()},
         "layout": {"type": "relative_grid"},
     }
-    with test_site.openapi.acting_as(ADMIN_USER, test_site.admin_password):
-        test_site.openapi.dashboard.create_relative_grid_dashboard(payload)
+    with site.openapi.acting_as(ADMIN_USER, site.admin_password):
+        site.openapi.dashboard.create_relative_grid_dashboard(payload)
     try:
         yield
     finally:
         if is_cleanup_enabled():
-            with test_site.openapi.acting_as(ADMIN_USER, test_site.admin_password):
-                test_site.openapi.dashboard.delete(dashboard_id)
+            with site.openapi.acting_as(ADMIN_USER, site.admin_password):
+                site.openapi.dashboard.delete(dashboard_id)
 
 
-def open_dashboard(page: Page, test_site: Site, dashboard_id: str, title: str) -> CustomDashboard:
+def open_dashboard(page: Page, site: Site, dashboard_id: str, title: str) -> CustomDashboard:
     """Open the dashboard in the browser, as a page of its own."""
     page.goto(
-        test_site.internal_url + f"dashboard.py?name={dashboard_id}&owner={ADMIN_USER}",
+        site.internal_url + f"dashboard.py?name={dashboard_id}&owner={ADMIN_USER}",
         wait_until="load",
     )
     return CustomDashboard(page, page_title=title, navigate_to_page=False)

@@ -53,21 +53,21 @@ def _acknowledged(site: Site, host_name: str) -> int:
 
 
 @pytest.fixture(name="action_host")
-def fixture_action_host(test_site: Site) -> Iterator[str]:
+def fixture_action_host(site: Site) -> Iterator[str]:
     """One host in a problem state to aim the quick actions at, removed afterwards.
 
     Deliberately per-test: both users of this fixture open by asserting the host
     is not acknowledged yet, so sharing it would carry the first one's
     acknowledgement into the second.
     """
-    host = HostDetails(name=ACTION_HOST, site=test_site.id, ip=LOCALHOST_IPV4)
-    with create_and_delete_hosts([host], test_site), core_checks_paused(test_site):
-        test_site.send_host_check_result(ACTION_HOST, _HOST_DOWN, "FAKE DOWN for the action tests")
+    host = HostDetails(name=ACTION_HOST, site=site.id, ip=LOCALHOST_IPV4)
+    with create_and_delete_hosts([host], site), core_checks_paused(site):
+        site.send_host_check_result(ACTION_HOST, _HOST_DOWN, "FAKE DOWN for the action tests")
         yield ACTION_HOST
 
 
 def test_a_commented_acknowledgement_reaches_the_monitoring_core(
-    dashboard_page: MainDashboard, action_host: str, test_site: Site
+    dashboard_page: MainDashboard, action_host: str, site: Site
 ) -> None:
     """The submitted command is applied to the host, not just accepted by the form.
 
@@ -77,7 +77,7 @@ def test_a_commented_acknowledgement_reaches_the_monitoring_core(
     """
     all_hosts = AllHostsExperimental(dashboard_page.page)
     expect(all_hosts.row_by_host(action_host)).to_have_count(1)
-    assert _acknowledged(test_site, action_host) == 0, "the host is acknowledged already"
+    assert _acknowledged(site, action_host) == 0, "the host is acknowledged already"
 
     all_hosts.tick_host_row(action_host)
     all_hosts.trigger_action(ACKNOWLEDGE)
@@ -87,7 +87,7 @@ def test_a_commented_acknowledgement_reaches_the_monitoring_core(
 
     expect(all_hosts.action_form(ACKNOWLEDGE)).to_be_hidden()
     wait_until(
-        lambda: _acknowledged(test_site, action_host) == 1,
+        lambda: _acknowledged(site, action_host) == 1,
         timeout=60,
         interval=1,
         condition_name=f"the acknowledgement of {action_host} reaches the core",
@@ -95,7 +95,7 @@ def test_a_commented_acknowledgement_reaches_the_monitoring_core(
 
 
 def test_acknowledging_from_the_slide_in_reaches_the_monitoring_core(
-    dashboard_page: MainDashboard, action_host: str, test_site: Site
+    dashboard_page: MainDashboard, action_host: str, site: Site
 ) -> None:
     """A command sent from the detail panel is applied to the host it is showing.
 
@@ -104,7 +104,7 @@ def test_acknowledging_from_the_slide_in_reaches_the_monitoring_core(
     """
     all_hosts = AllHostsExperimental(dashboard_page.page)
     expect(all_hosts.row_by_host(action_host)).to_have_count(1)
-    assert _acknowledged(test_site, action_host) == 0, "the host is acknowledged already"
+    assert _acknowledged(site, action_host) == 0, "the host is acknowledged already"
 
     all_hosts.open_slide_in(action_host)
     expect(all_hosts.slide_in).to_be_visible()
@@ -115,7 +115,7 @@ def test_acknowledging_from_the_slide_in_reaches_the_monitoring_core(
 
     expect(all_hosts.action_form(ACKNOWLEDGE)).to_be_hidden()
     wait_until(
-        lambda: _acknowledged(test_site, action_host) == 1,
+        lambda: _acknowledged(site, action_host) == 1,
         timeout=60,
         interval=1,
         condition_name=f"the panel's acknowledgement of {action_host} reaches the core",

@@ -27,13 +27,13 @@ def generate_code(secret: str) -> str:
 
 @pytest.fixture()
 def enable_two_fa(
-    test_site: Site,
+    site: Site,
     new_browser_context_and_page: tuple[BrowserContext, Page],
     credentials: CmkCredentials,
 ) -> Iterator[tuple[CmkCredentials, str]]:
     # To avoid preexisting validate, use new_browser_context_and_page
     _, page = new_browser_context_and_page
-    action_page = LoginPage(page, test_site.internal_url)
+    action_page = LoginPage(page, site.internal_url)
     action_page.login(credentials)
 
     # On two factor registration page
@@ -66,23 +66,19 @@ def enable_two_fa(
     try:
         yield credentials, secret
     finally:
-        if test_site.file_exists(
-            f"var/check_mk/web/{credentials.username}/two_factor_credentials.mk"
-        ):
-            test_site.delete_file(
-                f"var/check_mk/web/{credentials.username}/two_factor_credentials.mk"
-            )
+        if site.file_exists(f"var/check_mk/web/{credentials.username}/two_factor_credentials.mk"):
+            site.delete_file(f"var/check_mk/web/{credentials.username}/two_factor_credentials.mk")
 
 
 def test_totp_register_keeps_secret_after_invalid_code(
-    test_site: Site,
+    site: Site,
     new_browser_context_and_page: tuple[BrowserContext, Page],
     credentials: CmkCredentials,
 ) -> None:
     """Test that the TOTP registration page shows the same secret after the user submitted a wrong
     one."""
     _, page = new_browser_context_and_page
-    action_page = LoginPage(page, test_site.internal_url)
+    action_page = LoginPage(page, site.internal_url)
     action_page.login(credentials)
     action_page.main_menu.user_two_factor_authentication.click()
     action_page.main_area.get_suggestion("Register authenticator app").click()
@@ -100,13 +96,13 @@ def test_totp_register_keeps_secret_after_invalid_code(
 
 @pytest.mark.skip(reason="CMK-37090; flake")
 def test_totp_fail_login(
-    test_site: Site,
+    site: Site,
     enable_two_fa: tuple[CmkCredentials, str],
     new_browser_context_and_page: tuple[BrowserContext, Page],
 ) -> None:
     credentials, secret = enable_two_fa
     _, page = new_browser_context_and_page
-    action_page = LoginPage(page, test_site.internal_url)
+    action_page = LoginPage(page, site.internal_url)
     action_page.login(credentials)
     action_page.page.wait_for_url(url=re.compile("user_login_two_factor.py"), wait_until="load")
 
@@ -120,7 +116,7 @@ def test_totp_fail_login(
     failed_logins_file = f"var/check_mk/web/{credentials.username}/num_failed_logins.mk"
 
     def _validate_num_of_failed_login_mk() -> bool:
-        return test_site.read_file(failed_logins_file) == "1\n"
+        return site.read_file(failed_logins_file) == "1\n"
 
     wait_until(
         _validate_num_of_failed_login_mk,
@@ -132,13 +128,13 @@ def test_totp_fail_login(
 
 @pytest.mark.skip(reason="CMK-37090; flake")
 def test_totp_remove(
-    test_site: Site,
+    site: Site,
     enable_two_fa: tuple[CmkCredentials, str],
     new_browser_context_and_page: tuple[BrowserContext, Page],
 ) -> None:
     credentials, secret = enable_two_fa
     _, page = new_browser_context_and_page
-    action_page = LoginPage(page, test_site.internal_url)
+    action_page = LoginPage(page, site.internal_url)
     action_page.login(credentials)
     action_page.page.wait_for_url(url=re.compile("user_login_two_factor.py"), wait_until="load")
     otp_value = generate_code(secret)
@@ -154,6 +150,6 @@ def test_totp_remove(
 
     action_page.main_menu.logout()
 
-    action_page = LoginPage(page, test_site.internal_url)
+    action_page = LoginPage(page, site.internal_url)
     action_page.login(credentials)
     action_page.page.wait_for_url(url=re.compile("welcome.py"), wait_until="load")

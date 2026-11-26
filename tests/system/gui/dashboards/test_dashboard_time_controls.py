@@ -307,9 +307,9 @@ def _widget(
     }
 
 
-def _template_graph_ids(test_site: Site, host_name: str) -> list[str]:
+def _template_graph_ids(site: Site, host_name: str) -> list[str]:
     """The ids of the template graphs the host's service draws."""
-    discovered = test_site.openapi.graph.discover_template_graphs(host_name, SERVICE_WITH_GRAPHS)
+    discovered = site.openapi.graph.discover_template_graphs(host_name, SERVICE_WITH_GRAPHS)
     graph_ids = [
         graph["add_to_specification"]["graph_id"]
         for graph in discovered["graphs"]
@@ -339,21 +339,21 @@ def _template_graph_content(graph_id: str, timerange: object) -> dict[str, objec
 @contextmanager
 def _open_dashboard(
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     *,
     dashboard_id: str,
     title: str,
     widgets: Mapping[str, Mapping[str, object]],
 ) -> Generator[CustomDashboard]:
     """A dashboard of the given widgets, opened in the browser."""
-    with rest_dashboard(test_site, dashboard_id=dashboard_id, title=title, widgets=widgets):
-        yield open_dashboard(dashboard_page.page, test_site, dashboard_id, title)
+    with rest_dashboard(site, dashboard_id=dashboard_id, title=title, widgets=widgets):
+        yield open_dashboard(dashboard_page.page, site, dashboard_id, title)
 
 
 @contextmanager
 def _open_graph_dashboard(
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     host_name: str,
     *,
     dashboard_id: str,
@@ -366,10 +366,10 @@ def _open_graph_dashboard(
     The widgets take the service's graphs in turn, starting over if there are more widgets
     than graphs.
     """
-    graph_ids = _template_graph_ids(test_site, host_name)
+    graph_ids = _template_graph_ids(site, host_name)
     with _open_dashboard(
         dashboard_page,
-        test_site,
+        site,
         dashboard_id=dashboard_id,
         title=title,
         widgets={
@@ -388,7 +388,7 @@ def _open_graph_dashboard(
 @pytest.fixture(name="inheriting_dashboard")
 def fixture_inheriting_dashboard(
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     graph_hosts_with_varying_data: list[str],
     javascript_errors: list[str],  # noqa: ARG001
 ) -> Iterator[CustomDashboard]:
@@ -398,7 +398,7 @@ def fixture_inheriting_dashboard(
     """
     with _open_graph_dashboard(
         dashboard_page,
-        test_site,
+        site,
         graph_hosts_with_varying_data[0],
         dashboard_id=_INHERITING_DASHBOARD_ID,
         title=_INHERITING_DASHBOARD_TITLE,
@@ -410,7 +410,7 @@ def fixture_inheriting_dashboard(
 @pytest.fixture(name="mixed_time_range_dashboard")
 def fixture_mixed_time_range_dashboard(
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     graph_hosts_with_varying_data: list[str],
     javascript_errors: list[str],  # noqa: ARG001
 ) -> Iterator[CustomDashboard]:
@@ -421,7 +421,7 @@ def fixture_mixed_time_range_dashboard(
     """
     with _open_graph_dashboard(
         dashboard_page,
-        test_site,
+        site,
         graph_hosts_with_varying_data[0],
         dashboard_id=_MIXED_DASHBOARD_ID,
         title=_MIXED_DASHBOARD_TITLE,
@@ -436,7 +436,7 @@ def fixture_mixed_time_range_dashboard(
 @pytest.fixture(name="zoom_dashboard")
 def fixture_zoom_dashboard(
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     graph_hosts_with_varying_data: list[str],
     javascript_errors: list[str],  # noqa: ARG001
 ) -> Iterator[CustomDashboard]:
@@ -447,7 +447,7 @@ def fixture_zoom_dashboard(
     """
     with _open_graph_dashboard(
         dashboard_page,
-        test_site,
+        site,
         graph_hosts_with_varying_data[0],
         dashboard_id=_ZOOM_DASHBOARD_ID,
         title=_ZOOM_DASHBOARD_TITLE,
@@ -462,7 +462,7 @@ def fixture_zoom_dashboard(
 @pytest.fixture(name="view_dashboard")
 def fixture_view_dashboard(
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     graph_hosts_with_varying_data: list[str],
     javascript_errors: list[str],  # noqa: ARG001
 ) -> Iterator[CustomDashboard]:
@@ -473,7 +473,7 @@ def fixture_view_dashboard(
     """
     with _open_dashboard(
         dashboard_page,
-        test_site,
+        site,
         dashboard_id=_VIEW_DASHBOARD_ID,
         title=_VIEW_DASHBOARD_TITLE,
         widgets={
@@ -506,7 +506,7 @@ def _open_new_widget_time_settings(
 def fixture_refresh_dashboard(
     figure: _FigureWidget,
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
     graph_hosts_with_varying_data: list[str],
     javascript_errors: list[str],  # noqa: ARG001
 ) -> Iterator[CustomDashboard]:
@@ -519,15 +519,13 @@ def fixture_refresh_dashboard(
     filters = _host_service_filters(host_name)
     with _open_dashboard(
         dashboard_page,
-        test_site,
+        site,
         dashboard_id=_REFRESH_DASHBOARD_ID,
         title=_REFRESH_DASHBOARD_TITLE,
         widgets={
             "graph": _widget(
                 _REFRESH_GRAPH_TITLE,
-                _template_graph_content(
-                    _template_graph_ids(test_site, host_name)[0], _FOLLOW_DASHBOARD
-                ),
+                _template_graph_content(_template_graph_ids(site, host_name)[0], _FOLLOW_DASHBOARD),
                 filters,
                 y=1,
             ),

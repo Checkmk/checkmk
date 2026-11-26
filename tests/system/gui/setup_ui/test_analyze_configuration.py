@@ -54,7 +54,7 @@ DEPRECATION_STATUSES = {
 
 
 @pytest.fixture
-def simulate_deprecations(test_site: Site) -> Iterator[None]:
+def simulate_deprecations(site: Site) -> Iterator[None]:
     """Simulate deprecated extensions, plug-ins, PNP templates, etc. by creating
     fake files in the specified locations."""
     paths = [
@@ -67,11 +67,11 @@ def simulate_deprecations(test_site: Site) -> Iterator[None]:
         "local/share/check_mk/web",
     ]
     for path in paths:
-        test_site.makedirs(path)
-        test_site.write_file(f"{path}/fake.py", "print('Fake')")
+        site.makedirs(path)
+        site.write_file(f"{path}/fake.py", "print('Fake')")
     yield
     for path in paths:
-        test_site.delete_file(f"{path}/fake.py")
+        site.delete_file(f"{path}/fake.py")
 
 
 @pytest.mark.skip(reason="CMK-27392; investigating root-cause.")

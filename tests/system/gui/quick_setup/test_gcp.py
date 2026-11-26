@@ -30,14 +30,14 @@ logger = logging.getLogger(__name__)
 
 
 @pytest.fixture(name="fake_gcp_dump", scope="module")
-def fixture_fake_gcp_dump(test_site: Site) -> Iterator[None]:
+def fixture_fake_gcp_dump(site: Site) -> Iterator[None]:
     """Fake the GCP special agent used within Checkmk site.
 
     Quick setup performs validation of GCP connection.
     Faking the GCP agent bypasses such validations, which are 'out-of-scope' of UI tests.
     """
     fake_agent_gcp = Path(__file__).parent / "fake_agent_gcp.py"
-    gcp_agent = get_source_file(test_site, cmk.plugins.gcp.special_agents.agent_gcp)
+    gcp_agent = get_source_file(site, cmk.plugins.gcp.special_agents.agent_gcp)
     backup_agent = str(gcp_agent).replace(".py", ".py.bck")
     run(["cp", str(gcp_agent), backup_agent], sudo=True)
     run(["cp", str(fake_agent_gcp), str(gcp_agent)], sudo=True)
@@ -51,7 +51,7 @@ def fixture_fake_gcp_dump(test_site: Site) -> Iterator[None]:
 def fixture_gcp_qs_config_page(
     fake_gcp_dump: None,  # noqa: ARG001  # Unused fixtures are needed for setup side effects
     dashboard_page: MainDashboard,
-    test_site: Site,
+    site: Site,
 ) -> Iterator[GCPAddNewConfiguration]:
     """Navigate to the GCP Quick setup page and add new configuration page"""
     configuration_name = "my_gcp_account"
@@ -80,11 +80,11 @@ def fixture_gcp_qs_config_page(
         activate = True
 
     if activate:  # only activate if we deleted the quick setup or folder
-        list_hosts_page.activate_changes(test_site)
+        list_hosts_page.activate_changes(site)
 
 
 @pytest.mark.skip(reason="CMK-37123; skip failing test.")
-def test_minimal_configuration(gcp_qs_config_page: GCPAddNewConfiguration, test_site: Site) -> None:
+def test_minimal_configuration(gcp_qs_config_page: GCPAddNewConfiguration, site: Site) -> None:
     """Validate setup of a GCP configuration using 'Quick setup: GCP'"""
     config_name = gcp_qs_config_page.configuration_name
     config_name_pattern = re.compile(config_name)
@@ -102,7 +102,7 @@ def test_minimal_configuration(gcp_qs_config_page: GCPAddNewConfiguration, test_
     # Stage 2
     gcp_qs_config_page.specify_stage_two_details(
         host_name,
-        site_name=test_site.id,
+        site_name=site.id,
     )
 
     gcp_qs_config_page.validate_button_text_and_goto_next_qs_stage(current_stage=2)
@@ -161,7 +161,7 @@ def test_minimal_configuration(gcp_qs_config_page: GCPAddNewConfiguration, test_
         message="Expected the Quick setup to be linked on the password page!",
     ).to_be_visible()
 
-    if test_site.edition.is_community_edition():
+    if site.edition.is_community_edition():
         logger.info("Skipping DCD validation for Checkmk Community.")
     else:
         logger.info("Validate GCP DCD connection is setup.")

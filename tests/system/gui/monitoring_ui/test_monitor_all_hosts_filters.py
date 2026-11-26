@@ -42,11 +42,11 @@ _HOST_UP = 0
 
 
 @pytest.fixture(name="filter_host")
-def fixture_filter_host(test_site: Site) -> Iterator[str]:
+def fixture_filter_host(site: Site) -> Iterator[str]:
     """One host held UP, so neither PENDING nor a check cycle can pick the state."""
-    host = HostDetails(name=FILTER_HOST, site=test_site.id, ip=LOCALHOST_IPV4)
-    with create_and_delete_hosts([host], test_site), core_checks_paused(test_site):
-        test_site.send_host_check_result(FILTER_HOST, _HOST_UP, "FAKE UP for the filter tests")
+    host = HostDetails(name=FILTER_HOST, site=site.id, ip=LOCALHOST_IPV4)
+    with create_and_delete_hosts([host], site), core_checks_paused(site):
+        site.send_host_check_result(FILTER_HOST, _HOST_UP, "FAKE UP for the filter tests")
         yield FILTER_HOST
 
 
@@ -81,7 +81,7 @@ def test_a_state_filter_reports_a_narrowed_count_and_clearing_restores_it(
 
 
 def test_a_state_filter_narrows_the_table_and_withdrawing_it_widens_it_again(
-    dashboard_page: MainDashboard, filter_host: str, test_site: Site
+    dashboard_page: MainDashboard, filter_host: str, site: Site
 ) -> None:
     """A state the host is not in hides it; withdrawing the choice brings it back.
 
@@ -93,9 +93,7 @@ def test_a_state_filter_narrows_the_table_and_withdrawing_it_widens_it_again(
     all_hosts = AllHostsExperimental(dashboard_page.page)
     expect(all_hosts.row_by_host(filter_host)).to_have_count(1)
 
-    state = int(
-        test_site.live.query_value(f"GET hosts\nColumns: state\nFilter: name = {filter_host}\n")
-    )
+    state = int(site.live.query_value(f"GET hosts\nColumns: state\nFilter: name = {filter_host}\n"))
     # Any state the host is not in. UP and DOWN are always offered, so one of the
     # two is always available as the excluded choice.
     excluded = "DOWN" if state == 0 else "UP"

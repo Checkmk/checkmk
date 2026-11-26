@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 def create_new_role_by_cloning(
     dashboard_page: MainDashboard,
     request: pytest.FixtureRequest,
-    test_site: Site,
+    site: Site,
 ) -> Iterator[RoleData]:
     """Create a new role by cloning an existing role, delete it after the test.
 
@@ -59,15 +59,15 @@ def create_new_role_by_cloning(
     yield role_data
     if is_cleanup_enabled():
         roles_and_permissions_page.navigate()
-        roles_and_permissions_page.delete_role(role_data.role_id, test_site.openapi.user_role)
-        roles_and_permissions_page.activate_changes(test_site)
+        roles_and_permissions_page.delete_role(role_data.role_id, site.openapi.user_role)
+        roles_and_permissions_page.activate_changes(site)
 
 
 @pytest.fixture(name="new_user")
 def create_new_user(
     dashboard_page: MainDashboard,
     request: pytest.FixtureRequest,
-    test_site: Site,
+    site: Site,
 ) -> Iterator[UserData]:
     """Create a new user and delete it after the test.
 
@@ -84,8 +84,8 @@ def create_new_user(
     yield user_data
     if is_cleanup_enabled():
         users_page = Users(dashboard_page.page)
-        users_page.delete_user(user_data.user_id, test_site.openapi.users)
-        users_page.activate_changes(test_site)
+        users_page.delete_user(user_data.user_id, site.openapi.users)
+        users_page.activate_changes(site)
 
 
 @pytest.mark.parametrize(
@@ -132,7 +132,7 @@ def test_locked_user(
     dashboard_page: MainDashboard,
     new_browser_context_and_page: tuple[BrowserContext, Page],
     new_user: UserData,
-    test_site: Site,
+    site: Site,
 ) -> None:
     """Test locked user have no access to the site.
 
@@ -147,7 +147,7 @@ def test_locked_user(
     new_user_credentials = CmkCredentials(user_data.user_id, user_data.password)
     _, new_page = new_browser_context_and_page
 
-    login_page = LoginPage(new_page, test_site.internal_url)
+    login_page = LoginPage(new_page, site.internal_url)
     logger.info("As '%s': login", user_data.user_id)
     login_page.login(new_user_credentials)
     # TODO: add test validating non-admin user's default dashboard.

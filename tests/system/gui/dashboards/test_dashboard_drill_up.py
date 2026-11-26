@@ -69,32 +69,30 @@ def _expect_narrowed_to(dashboard: CustomDashboard, host_name: str) -> None:
 
 
 @pytest.fixture(name="drill_chain")
-def fixture_drill_chain(
-    dashboard_page: MainDashboard, test_site: Site
-) -> Iterator[CustomDashboard]:
+def fixture_drill_chain(dashboard_page: MainDashboard, site: Site) -> Iterator[CustomDashboard]:
     """Dashboard A, opened in the browser, whose top list drills down into B, whose top list
     drills down into C."""
     with (
         rest_dashboard(
-            test_site,
+            site,
             dashboard_id=_C_ID,
             title=_C_TITLE,
             widgets={"hosts": cpu_top_list(_WIDGET_TITLE, {"type": "none"})},
         ),
         rest_dashboard(
-            test_site,
+            site,
             dashboard_id=_B_ID,
             title=_B_TITLE,
             widgets={"hosts": cpu_top_list(_WIDGET_TITLE, inherited_link("dashboards", _C_ID))},
         ),
         rest_dashboard(
-            test_site,
+            site,
             dashboard_id=_A_ID,
             title=_A_TITLE,
             widgets={"hosts": cpu_top_list(_WIDGET_TITLE, inherited_link("dashboards", _B_ID))},
         ),
     ):
-        yield open_dashboard(dashboard_page.page, test_site, _A_ID, _A_TITLE)
+        yield open_dashboard(dashboard_page.page, site, _A_ID, _A_TITLE)
 
 
 def test_drill_up_retraces_a_two_step_drill_down(

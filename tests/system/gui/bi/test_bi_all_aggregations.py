@@ -22,10 +22,10 @@ logger = logging.getLogger(__name__)
 
 
 @pytest.fixture(name="enable_bi", scope="module")
-def fixture_enable_bi(test_site: Site) -> Iterator[None]:
+def fixture_enable_bi(site: Site) -> Iterator[None]:
     """A fixture to enable BI module if it is disabled."""
     aggr_id = "default_aggregation"
-    aggregation = test_site.openapi.bi_aggregation.get(aggregation_id=aggr_id)
+    aggregation = site.openapi.bi_aggregation.get(aggregation_id=aggr_id)
     was_changed = False
     try:
         bi_disabled = aggregation["computation_options"]["disabled"]
@@ -35,13 +35,13 @@ def fixture_enable_bi(test_site: Site) -> Iterator[None]:
     if bi_disabled:
         logger.info("BI module is disabled. Enabling it now.")
         aggregation["computation_options"]["disabled"] = False
-        test_site.openapi.bi_aggregation.update(aggregation_id=aggr_id, body=aggregation)
+        site.openapi.bi_aggregation.update(aggregation_id=aggr_id, body=aggregation)
         # Verify that the module is enabled
         wait_until(
             lambda: (
-                not test_site.openapi.bi_aggregation.get(aggregation_id=aggr_id)[
-                    "computation_options"
-                ]["disabled"]
+                not site.openapi.bi_aggregation.get(aggregation_id=aggr_id)["computation_options"][
+                    "disabled"
+                ]
             ),
             timeout=60,
             interval=1,
@@ -55,25 +55,25 @@ def fixture_enable_bi(test_site: Site) -> Iterator[None]:
     if was_changed and os.getenv("CLEANUP", "1") == "1":
         logger.info("Restoring original state of BI module.")
         aggregation["computation_options"]["disabled"] = True
-        test_site.openapi.bi_aggregation.update(aggregation_id=aggr_id, body=aggregation)
+        site.openapi.bi_aggregation.update(aggregation_id=aggr_id, body=aggregation)
         logger.info("Original state of BI module has been restored.")
 
 
 @pytest.fixture(name="test_host", scope="function")
-def fixture_test_host(test_site: Site) -> Iterator[HostDetails]:
+def fixture_test_host(site: Site) -> Iterator[HostDetails]:
     faker = Faker()
     host_details = HostDetails(
         name=f"test_host_{faker.unique.first_name()}",
         ip=LOCALHOST_IPV4,
-        site=test_site.id,
+        site=site.id,
         agent_and_api_integration=AgentAndApiIntegration.cmk_agent,
         address_family=AddressFamily.ip_v4_only,
     )
-    with create_and_delete_hosts([host_details], test_site):
+    with create_and_delete_hosts([host_details], site):
         yield host_details
 
 
-@pytest.mark.usefixtures("test_site", "enable_bi")
+@pytest.mark.usefixtures("site", "enable_bi")
 def test_all_aggregations_sanity(dashboard_page: MainDashboard, test_host: HostDetails) -> None:
     """A sanity test of the elements on the `Monitor -> Business Intelligence -> All aggregations`
     page.

@@ -9,6 +9,7 @@ py_library(
     visibility = ["//tests:__subpackages__"],
     deps = [
         "//tests:pkg_marker",
+        "//tests/testlib/playwright",
         "//tests/testlib/pytest_helpers",
         "//tests/testlib/system",
         requirement("pytest"),

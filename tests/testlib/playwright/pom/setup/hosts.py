@@ -278,7 +278,7 @@ class AddHost(CmkPage):
         return self.main_area.locator("div#attr_entry_tag_snmp_ds >> b")
 
     def create_host(
-        self, host: HostDetails, test_site: Site | None = None, activate_changes: bool = True
+        self, host: HostDetails, site: Site | None = None, activate_changes: bool = True
     ) -> None:
         """On `Setup -> Hosts -> Add host` page, create a new host and activate changes.
 
@@ -322,7 +322,7 @@ class AddHost(CmkPage):
                 e.add_note(error_msg)
             raise e
         if activate_changes:
-            self.activate_changes(test_site)
+            self.activate_changes(site)
 
 
 class HostProperties(CmkPage):
@@ -388,14 +388,14 @@ class HostProperties(CmkPage):
         setattr(mapping, "Host", "menu_host")
         return mapping
 
-    def delete_host(self, test_site: Site | None = None, activate: bool = True) -> None:
+    def delete_host(self, site: Site | None = None, activate: bool = True) -> None:
         """On `setup -> Hosts -> Properties`, delete host and activate changes."""
         logger.info("Delete host: %s", self.details.name)
         self.main_area.click_item_in_dropdown_list(dropdown_button="Host", item="Delete")
         self.main_area.locator().get_by_role(role="button", name="Delete").click()
         SetupHost(self.page, navigate_to_page=False).check_host_not_present(self.details.name)
         if activate:
-            self.activate_changes(test_site)
+            self.activate_changes(site)
             self._exists = False
 
 

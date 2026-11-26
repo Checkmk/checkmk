@@ -24,14 +24,14 @@ def test_add_remove_snapin(dashboard_page: MainDashboard, snapin_id: str) -> Non
 
 
 @pytest.fixture(name="nagvis_enabled")
-def fixture_nagvis_enabled(test_site: Site) -> Iterator[None]:
-    with test_site.omd_config("NAGVIS", "on"):
+def fixture_nagvis_enabled(site: Site) -> Iterator[None]:
+    with site.omd_config("NAGVIS", "on"):
         yield
 
 
 @pytest.fixture(name="nagvis_disabled")
-def fixture_nagvis_disabled(test_site: Site) -> Iterator[None]:
-    with test_site.omd_config("NAGVIS", "off"):
+def fixture_nagvis_disabled(site: Site) -> Iterator[None]:
+    with site.omd_config("NAGVIS", "off"):
         yield
 
 

@@ -41,14 +41,14 @@ def navigate_to_edit_user_page(dashboard_page: MainDashboard, user_name: str) ->
 
 @pytest.fixture(name="char_groups_number_password_policy")
 def set_number_of_character_groups_password_policy(
-    request: pytest.FixtureRequest, test_site: Site
+    request: pytest.FixtureRequest, site: Site
 ) -> Iterator[None]:
     """Require only N(parameter) character groups, restoring the previous policy when done.
 
     This fixture uses indirect pytest parametrization to define the number of character groups.
     """
-    policy = test_site.openapi.global_settings.get("password_policy")
-    etag = test_site.openapi.global_settings.update(
+    policy = site.openapi.global_settings.get("password_policy")
+    etag = site.openapi.global_settings.update(
         "password_policy", {"num_groups": request.param}, etag=policy.etag
     )
     try:
@@ -56,14 +56,14 @@ def set_number_of_character_groups_password_policy(
     finally:
         # Writing a factory value back would turn it into an explicitly set one
         if policy.origin == "factory":
-            test_site.openapi.global_settings.reset("password_policy", etag=etag)
+            site.openapi.global_settings.reset("password_policy", etag=etag)
         else:
-            test_site.openapi.global_settings.update("password_policy", policy.value, etag=etag)
-        test_site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
+            site.openapi.global_settings.update("password_policy", policy.value, etag=etag)
+        site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
 
 
 def change_user_password_and_check_success(
-    test_site: Site, dashboard_page: MainDashboard, new_password: str, confirm_new_password: str
+    site: Site, dashboard_page: MainDashboard, new_password: str, confirm_new_password: str
 ) -> None:
     """Change user's password and check that the change was successful.
 
@@ -77,9 +77,7 @@ def change_user_password_and_check_success(
 
     logger.info("Change current password and check success message")
     change_password_page = ChangePassword(page.page)
-    change_password_page.change_password(
-        test_site.admin_password, new_password, confirm_new_password
-    )
+    change_password_page.change_password(site.admin_password, new_password, confirm_new_password)
     change_password_page.main_area.check_success("Successfully changed password.")
 
     logger.info("Logout and then login with the new password")
@@ -90,7 +88,7 @@ def change_user_password_and_check_success(
     dashboard_page.navigate()
 
     # Reset the password to the original one
-    test_site.reset_admin_password()
+    site.reset_admin_password()
 
 
 @pytest.mark.parametrize(
@@ -107,13 +105,13 @@ def change_user_password_and_check_success(
     ],
 )
 def test_user_change_password_success(
-    test_site: Site,
+    site: Site,
     dashboard_page: MainDashboard,
     new_pw: str,
     new_pw_conf: str,
 ) -> None:
     """Test changing the user's own password on 'Change Password' page"""
-    change_user_password_and_check_success(test_site, dashboard_page, new_pw, new_pw_conf)
+    change_user_password_and_check_success(site, dashboard_page, new_pw, new_pw_conf)
 
 
 @pytest.mark.parametrize(
@@ -124,7 +122,7 @@ def test_user_change_password_success(
     indirect=["char_groups_number_password_policy"],
 )
 def test_user_change_password_strict_policy_success(
-    test_site: Site,
+    site: Site,
     dashboard_page: MainDashboard,
     char_groups_number_password_policy: None,  # noqa: ARG001
     password: str,
@@ -134,7 +132,7 @@ def test_user_change_password_strict_policy_success(
     Test changing the user's own password on 'Change Password' page
     with a strict password policy (4 character groups)
     """
-    change_user_password_and_check_success(test_site, dashboard_page, password, password)
+    change_user_password_and_check_success(site, dashboard_page, password, password)
 
 
 @pytest.mark.parametrize(

@@ -26,6 +26,22 @@ PYTEST_SYSTEM_TEST_ARGS=(
     --log-cli-format="%(asctime)s.%(msecs)03d %(levelname)s %(message)s"
 )
 
+# The system tests below tests/system/ are picked by the fixtures they use
+# (--system-suite, see tests/testlib/system/pytest_helpers/selection.py), except
+# for these suites, which bring their own sites and have targets of their own.
+SYSTEM_DIR="$(realpath "$SCRIPT_DIR/system")"
+SYSTEM_STANDALONE_SUITES=(
+    gui_crawl
+    maps/test_maps.py
+    mk_oracle/test_docker_oracle.py
+    mk_oracle/test_plugin_comparison.py
+    plugins/nonfree
+    plugins/test_plugin_1_validation.py
+    redfish
+    update
+)
+SYSTEM_SUITE_IGNORES=("${SYSTEM_STANDALONE_SUITES[@]/#/--ignore=$SYSTEM_DIR/}")
+
 PYTEST_OPTS_UNIT_SKIP_SLOW=(-m "not slow")
 PYTEST_OPTS_UNIT_SLOW_ONLY=(-m "slow")
 
@@ -277,23 +293,34 @@ test-system-gui() {
         --output="${RESULT_PATH:-/tmp}/" \
         --tracing=retain-on-failure \
         "${PYTEST_SYSTEM_TEST_ARGS[@]}" \
-        "$(realpath "$SCRIPT_DIR/system/gui")"
+        --system-suite gui "${SYSTEM_SUITE_IGNORES[@]}" \
+        "$SYSTEM_DIR"
 }
 
 test-system-gui-pro() { test-system-gui; }
 
+# The nonfree/ directories below tests/system/, but not those of the standalone suites.
+_system-nonfree-dirs() {
+    local dir suite
+    while IFS= read -r dir; do
+        for suite in "${SYSTEM_STANDALONE_SUITES[@]}"; do
+            [[ "$dir/" == "$SYSTEM_DIR/$suite/"* ]] && continue 2
+        done
+        echo "$dir"
+    done < <(find "$SYSTEM_DIR" -type d -name nonfree -prune | sort)
+}
+
 test-system-gui-non-free() {
     prepare-playwright
-    # The non-free tests of each feature, in tests/system/gui/<feature>/nonfree/.
+    # The non-free tests of each feature, in tests/system/<feature>/nonfree/.
     local nonfree_dirs
-    mapfile -t nonfree_dirs < <(
-        find "$(realpath "$SCRIPT_DIR/system/gui")" -mindepth 1 -maxdepth 2 -type d -name nonfree | sort
-    )
+    mapfile -t nonfree_dirs < <(_system-nonfree-dirs)
     _pytest --screenshot=only-on-failure \
         --output="${RESULT_PATH:-/tmp}/" \
         --tracing=retain-on-failure \
         "${PYTEST_SYSTEM_TEST_ARGS[@]}" \
         --cmk-edition "$EDITION" \
+        --system-suite gui \
         "${nonfree_dirs[@]}"
 }
 
@@ -307,7 +334,8 @@ test-system-gui-cloud() { EDITION=cloud test-system-gui-non-free; }
 
 test-system-singlesite() {
     _pytest "${PYTEST_SYSTEM_TEST_ARGS[@]}" \
-        "$(realpath "$SCRIPT_DIR/system/singlesite")" \
+        --system-suite singlesite "${SYSTEM_SUITE_IGNORES[@]}" \
+        "$SYSTEM_DIR" \
         --session-timeout 10800
 }
 
@@ -335,25 +363,29 @@ test-system-mk-oracle-docker() {
 
 test-system-otel() {
     EDITION=ultimate _pytest "${PYTEST_SYSTEM_TEST_ARGS[@]}" \
-        "$(realpath "$SCRIPT_DIR/system/singlesite")/otel/nonfree/ultimate/" \
+        --system-suite singlesite \
+        "$SYSTEM_DIR/singlesite/otel/nonfree/ultimate/" \
         --session-timeout 1800
 }
 
 test-system-azure() {
     EDITION=ultimate _pytest "${PYTEST_SYSTEM_TEST_ARGS[@]}" \
-        "$(realpath "$SCRIPT_DIR/system/singlesite")/azure/nonfree/ultimate/" \
+        --system-suite singlesite \
+        "$SYSTEM_DIR/singlesite/azure/nonfree/ultimate/" \
         --session-timeout 1800
 }
 
 test-system-oauth() {
     EDITION=pro _pytest "${PYTEST_SYSTEM_TEST_ARGS[@]}" \
-        "$(realpath "$SCRIPT_DIR/system/singlesite")/user_management/oauth/" \
+        --system-suite singlesite \
+        "$SYSTEM_DIR/singlesite/user_management/oauth/" \
         --session-timeout 1800
 }
 
 test-system-multisite() {
     _pytest "${PYTEST_SYSTEM_TEST_ARGS[@]}" \
-        "$(realpath "$SCRIPT_DIR/system/multisite")"
+        --system-suite multisite "${SYSTEM_SUITE_IGNORES[@]}" \
+        "$SYSTEM_DIR"
 }
 
 test-extension-compatibility() {
@@ -585,7 +617,9 @@ test-find-modified-lock-files() {
 # ---------------------------------------------------------------------------
 
 TESTS_MEDIUM_CHAIN_OUTFILE="tests_medium_chain_master.list"
-TEST_DIRS_MEDIUM_CHAIN=("$(realpath "$SCRIPT_DIR/system/singlesite")" "$(realpath "$SCRIPT_DIR/system/multisite")")
+TEST_DIRS_MEDIUM_CHAIN=(
+    --system-suite singlesite --system-suite multisite "${SYSTEM_SUITE_IGNORES[@]}" "$SYSTEM_DIR"
+)
 
 # keep this target in sync with test-system-singlesite-single.groovy
 test-medium-chain() {

@@ -24,10 +24,10 @@ from textual.pilot import Pilot
 from textual.widgets import Collapsible, Header, Label, RichLog, Tooltip
 from textual.widgets.data_table import ColumnKey
 from trickkiste import tui_widgets as trickkiste_widgets
-from trickkiste.tui_widgets import Splitter, with_alerts
+from trickkiste.tui_widgets import FeedbackScreen, Splitter, with_alerts
 
 from cwz import cmk_cockpit as cockpit
-from cwz.tui_widgets import FEEDBACK_GERRIT, FeedbackScreen
+from cwz.frame import FEEDBACK_GERRIT
 
 if TYPE_CHECKING:
     from cwz.gerrit_utils.client import GerritChange

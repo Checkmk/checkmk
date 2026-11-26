@@ -69,17 +69,23 @@ from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args
 from trickkiste.tui_widgets import (
+    FEEDBACK_CSS,
+    HEADER_CSS,
+    RIGHT_BUTTON,
     ConfirmScreen,
+    FramedApp,
     LogAlert,
     Splitter,
     collapsible_log,
     copy_text,
+    tool_frame,
     with_alerts,
 )
 
 from .code_ownership import CodeOwnership, Component
 from .credentials import CredentialPrompt, CredentialsError, aresolve_credentials
 from .credentials_dialog import CredentialsDialog
+from .frame import feedback_ways, tool_version
 from .gerrit_utils.client import (
     GerritChange,
     GerritClient,
@@ -89,14 +95,6 @@ from .gerrit_utils.client import (
     select_credentials,
 )
 from .jira_utils.client import JiraClient, aselect_token, select_token
-from .tui_widgets import (
-    FEEDBACK_CSS,
-    HEADER_CSS,
-    RIGHT_BUTTON,
-    FramedApp,
-    feedback_ways,
-    tool_frame,
-)
 
 if TYPE_CHECKING:
     from textual.timer import Timer
@@ -2297,7 +2295,7 @@ class Cockpit(FramedApp, TuiBaseApp):
 
     def compose(self) -> ComposeResult:
         """Set up the UI"""
-        yield from tool_frame("cmk-cockpit")
+        yield from tool_frame("cmk-cockpit", tool_version())
         search = Input(
             placeholder="search ticket ids, summaries, statuses, components, people, comments, changes,"
             " subjects - Esc ends it",

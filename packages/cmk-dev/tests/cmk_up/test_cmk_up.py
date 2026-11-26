@@ -42,7 +42,7 @@ from textual.widgets import (
 from trickkiste import tui_widgets as trickkiste_widgets
 from trickkiste.base_tui_app import LockingRichLog
 
-from cwz import cmk_up, tui_widgets
+from cwz import cmk_up, frame
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "doc" / "example-playbooks"
 
@@ -447,7 +447,7 @@ def test_feedback_button_top_right_opens_the_ways_to_reach_us(
                 button.region.right,
                 shown,
                 opened,
-                isinstance(dialog, tui_widgets.FeedbackScreen) and app.screen is not dialog,
+                isinstance(dialog, trickkiste_widgets.FeedbackScreen) and app.screen is not dialog,
                 clock.y == 0 and clock.width > 0 and clock.right <= button.region.x,
             )
 
@@ -456,11 +456,11 @@ def test_feedback_button_top_right_opens_the_ways_to_reach_us(
     assert 88 <= right <= 90  # noqa: PLR2004
     assert closed
     assert clock_left_of_button
-    assert shown == ["#cmk-up", tui_widgets.FEEDBACK_GERRIT, "@Frans"]
+    assert shown == ["#cmk-up", frame.FEEDBACK_GERRIT, "@Frans"]
     assert opened == [
         cmk_up.FEEDBACK_SLACK_CHANNEL,
-        tui_widgets.FEEDBACK_GERRIT,
-        tui_widgets.FEEDBACK_SLACK_FRANS,
+        frame.FEEDBACK_GERRIT,
+        frame.FEEDBACK_SLACK_FRANS,
     ]
 
 

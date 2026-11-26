@@ -103,23 +103,20 @@ from textual.widgets import (
 )
 from trickkiste.base_tui_app import LockingRichLog
 from trickkiste.tui_widgets import (
+    FEEDBACK_CSS,
+    HEADER_CSS,
     SPINNER,
     ConfirmScreen,
+    FeedbackWay,
+    FramedApp,
     Splitter,
     clean_line,
     collapsible_log,
     scanner,
+    tool_frame,
 )
 
-from cwz.tui_widgets import (
-    FEEDBACK_CSS,
-    HEADER_CSS,
-    FeedbackWay,
-    FramedApp,
-    feedback_ways,
-    tool_frame,
-    tool_version,
-)
+from cwz.frame import feedback_ways, tool_version
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -13093,7 +13090,7 @@ class CmkUpApp(FramedApp):
     # -- layout -------------------------------------------------------------
 
     def compose(self) -> ComposeResult:
-        yield from tool_frame("cmk-up", marked(HELP["feedback"]))
+        yield from tool_frame("cmk-up", tool_version(), marked(HELP["feedback"]))
         side = Vertical(id="side")
         with Horizontal():
             with Vertical(id="main"):

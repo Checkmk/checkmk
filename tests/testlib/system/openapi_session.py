@@ -1732,6 +1732,16 @@ class DcdAPI(BaseAPI):
         json_data: dict[str, Any] = response.json()
         return json_data
 
+    def get_telemetry_metrics_connection(self, dcd_id: str) -> dict[str, Any]:
+        """Return the telemetry metrics connection; raise if it does not exist."""
+        response = self.session.get(
+            f"objects/dcd_telemetry_metrics/{dcd_id}", api_version=APIVersion.INTERNAL
+        )
+        if response.status_code != HTTPStatus.OK:
+            raise UnexpectedResponse.from_response(response)
+        json_data: dict[str, Any] = response.json()
+        return json_data
+
     def delete(self, dcd_id: str) -> None:
         """Delete a DCD connection via REST API."""
         resp = self.session.delete(f"/objects/dcd/{dcd_id}")

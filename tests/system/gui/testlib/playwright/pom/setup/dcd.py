@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import override
 
-from playwright.sync_api import expect, Locator
+from playwright.sync_api import expect, Locator, Page
 
 from tests.system.gui.testlib.playwright.helpers import DropdownListNameToID
 from tests.system.gui.testlib.playwright.pom.page import CmkPage, MainArea
@@ -58,6 +58,11 @@ class DCD(CmkPage):
             has=self.main_area.locator().get_by_role("cell", name=identifier, exact=exact),
         )
 
+    def edit_connection_button(self, title: str) -> Locator:
+        return self.connection_row(title, exact=True).get_by_role(
+            "link", name="Edit this connection", exact=True
+        )
+
 
 @dataclass(frozen=True)
 class AttributeCondition:
@@ -87,22 +92,15 @@ class HostNameLookupRule:
         for condition in conditions:
             self.attribute_filter.add_condition(condition.key, condition.value)
 
+    def remove(self) -> None:
+        logger.info("Remove the host name lookup rule")
+        self.root.get_by_role("button", name="Remove element", exact=True).click()
 
-class AddDCDConnection(CmkPage):
-    """Represent the page 'Add connection' of the 'Dynamic host management'.
 
-    Accessible at,
-    Setup > Hosts > Dynamic host management > Add connection
-    """
+class _DCDConnectionForm(CmkPage):
+    """The form shared by the 'Add connection' and 'Edit connection' pages."""
 
-    page_title = "Add connection"
-
-    @override
-    def navigate(self) -> None:
-        logger.info("Navigate to '%s' page", self.page_title)
-        DCD(self.page).add_connection_button.click()
-        self.page.wait_for_url(url=re.compile(re.escape("mode=edit_dcd_connection")))
-        self.validate_page()
+    page_title: str
 
     @override
     def validate_page(self) -> None:
@@ -136,22 +134,23 @@ class AddDCDConnection(CmkPage):
         self.main_area.locator().get_by_role("option", name=connector_type, exact=True).click()
 
     @property
-    def _host_name_lookup_rules(self) -> Locator:
+    def _host_name_lookup_rules_group(self) -> Locator:
         return self.main_area.locator().get_by_role(
             "group", name="Telemetry Host and Service configuration", exact=True
         )
 
+    @property
+    def host_name_lookup_rules(self) -> Locator:
+        return self._host_name_lookup_rules_group.get_by_role("listitem")
+
     def host_name_lookup_rule(self, index: int) -> HostNameLookupRule:
-        return HostNameLookupRule(
-            self._host_name_lookup_rules.get_by_role("listitem").nth(index), self.main_area
-        )
+        return HostNameLookupRule(self.host_name_lookup_rules.nth(index), self.main_area)
 
     def add_host_name_lookup_rule(self) -> HostNameLookupRule:
-        rules = self._host_name_lookup_rules.get_by_role("listitem")
-        count = rules.count()
+        count = self.host_name_lookup_rules.count()
         logger.info("Add host name lookup rule #%d", count + 1)
-        self._host_name_lookup_rules.get_by_role("button", name="Add new entry").click()
-        expect(rules).to_have_count(count + 1)
+        self._host_name_lookup_rules_group.get_by_role("button", name="Add new entry").click()
+        expect(self.host_name_lookup_rules).to_have_count(count + 1)
         return self.host_name_lookup_rule(count)
 
     def save(self) -> DCD:
@@ -159,3 +158,40 @@ class AddDCDConnection(CmkPage):
         logger.info("Save the connection")
         self.click_and_wait_for_navigation(self.save_button, re.compile("mode=dcd_connections"))
         return DCD(self.page, navigate_to_page=False)
+
+
+class AddDCDConnection(_DCDConnectionForm):
+    """Represent the page 'Add connection' of the 'Dynamic host management'.
+
+    Accessible at,
+    Setup > Hosts > Dynamic host management > Add connection
+    """
+
+    page_title = "Add connection"
+
+    @override
+    def navigate(self) -> None:
+        logger.info("Navigate to '%s' page", self.page_title)
+        DCD(self.page).add_connection_button.click()
+        self.page.wait_for_url(url=re.compile(re.escape("mode=edit_dcd_connection")))
+        self.validate_page()
+
+
+class EditDCDConnection(_DCDConnectionForm):
+    """Represent the page 'Edit connection' of the 'Dynamic host management'.
+
+    Accessible at,
+    Setup > Hosts > Dynamic host management > Edit this connection
+    """
+
+    def __init__(self, page: Page, connection_title: str, navigate_to_page: bool = True) -> None:
+        self.connection_title = connection_title
+        self.page_title = f"Edit connection: {connection_title}"
+        super().__init__(page, navigate_to_page)
+
+    @override
+    def navigate(self) -> None:
+        logger.info("Navigate to '%s' page", self.page_title)
+        DCD(self.page).edit_connection_button(self.connection_title).click()
+        self.page.wait_for_url(url=re.compile(re.escape("mode=edit_dcd_connection")))
+        self.validate_page()

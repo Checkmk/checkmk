@@ -135,6 +135,11 @@ def test_parse_arguments(args: Sequence[str], expected: Mapping[str, Any]) -> No
             TagNaming("Name"),
             id="name tag -> tag naming with that key",
         ),
+        pytest.param(
+            ["--ec2-piggyback-name-tag", "Name", "--ec2-piggyback-name-tag-add-instance-id"],
+            TagNaming("Name", add_instance_id=True),
+            id="name tag and add instance id -> tag naming with the instance id",
+        ),
     ],
 )
 def test_ec2_host_naming_follows_the_arguments(
@@ -148,6 +153,18 @@ def test_ec2_host_naming_follows_the_arguments(
 def test_name_tag_together_with_naming_convention_is_rejected() -> None:
     with pytest.raises(SystemExit):
         parse_arguments([*REQUIRED_ARGS, "--ec2-piggyback-name-tag", "Name"])
+
+
+def test_add_instance_id_without_name_tag_is_rejected(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        parse_arguments([*REQUIRED_ARGS, "--ec2-piggyback-name-tag-add-instance-id"])
+
+    assert (
+        "--ec2-piggyback-name-tag-add-instance-id requires --ec2-piggyback-name-tag"
+        in capsys.readouterr().err
+    )
 
 
 def test_access_key_without_secret_is_rejected(capsys: pytest.CaptureFixture[str]) -> None:

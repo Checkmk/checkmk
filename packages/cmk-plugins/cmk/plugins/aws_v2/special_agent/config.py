@@ -89,6 +89,7 @@ class NamingConvention(Enum):
 @dataclass(frozen=True)
 class TagNaming:
     key: str
+    add_instance_id: bool = False
 
 
 class CloudFrontHostAssignment(Enum):

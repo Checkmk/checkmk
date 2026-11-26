@@ -419,6 +419,14 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         "empty, longer than 240 characters or starts with '-' or '.'.",
     )
     parser.add_argument(
+        "--ec2-piggyback-name-tag-add-instance-id",
+        action="store_true",
+        help="Add '_' and the instance ID to each host name from --ec2-piggyback-name-tag, for "
+        "example 'web01_i-0abc12345def67890'. Then instances with the same tag value get "
+        "different host names. With the instance ID, the tag value can have at most 220 "
+        "characters.",
+    )
+    parser.add_argument(
         "--non-ec2-piggyback-template",
         type=NonEC2PiggybackTemplate,
         default=NonEC2PiggybackTemplate.LONG,
@@ -503,6 +511,8 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         parser.error("--exclude-account and --account-list-role-arn require --organization")
     if args.account_list_external_id and not args.account_list_role_arn:
         parser.error("--account-list-external-id requires --account-list-role-arn")
+    if args.ec2_piggyback_name_tag_add_instance_id and args.ec2_piggyback_name_tag is None:
+        parser.error("--ec2-piggyback-name-tag-add-instance-id requires --ec2-piggyback-name-tag")
     return args
 
 
@@ -610,7 +620,7 @@ def configure_aws(args: argparse.Namespace) -> AWSConfig:
         (
             args.piggyback_naming_convention
             if args.ec2_piggyback_name_tag is None
-            else TagNaming(args.ec2_piggyback_name_tag)
+            else TagNaming(args.ec2_piggyback_name_tag, args.ec2_piggyback_name_tag_add_instance_id)
         ),
         args.non_ec2_piggyback_template,
         args.tag_key_pattern,

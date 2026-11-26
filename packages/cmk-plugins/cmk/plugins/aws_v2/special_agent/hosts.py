@@ -300,22 +300,25 @@ def _ec2_instance_host(
                     f"{instance.private_ip_address}-{instance.region}-{instance.instance_id}"
                 )
             return None
-        case TagNaming(key=key):
+        case TagNaming(key=key, add_instance_id=add_instance_id):
             value = instance.tags.get(key)
-            return None if value is None else _host_name_from_tag_value(value)
+            if not value:
+                return None
+            suffix = f"_{instance.instance_id}" if add_instance_id else ""
+            return _target_host_if_valid(value + suffix)
         case _:
             assert_never(convention)
 
 
-def _host_name_from_tag_value(value: str) -> TargetHost | None:
+def _target_host_if_valid(name: str) -> TargetHost | None:
     """Replace each character that a host name cannot contain with "_".
 
-    A value that gives no valid host name returns None: an empty value, a too long value,
-    or a value that starts with "-" or ".".
+    A name that gives no valid host name returns None: an empty name, a name that is too
+    long, or a name that starts with "-" or ".".
     """
-    if len(value) > _MAX_HOST_NAME_LENGTH:
+    if len(name) > _MAX_HOST_NAME_LENGTH:
         return None
-    host_name = _sanitize_name(value)
+    host_name = _sanitize_name(name)
     if not host_name or host_name[0] in "-.":
         return None
     return TargetHost(host_name)

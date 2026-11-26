@@ -200,6 +200,54 @@ def test_only_ec2_instances_with_a_unique_host_name_get_a_host(
     assert ec2_instance_hosts(instances, "eu-central-1", NAME_TAG_NAMING).hosts == expected
 
 
+INSTANCE_ID_NAMING = HostNaming(
+    ec2=TagNaming("Name", add_instance_id=True),
+    non_ec2=NonEC2PiggybackTemplate.LONG,
+    cloudfront=CloudFrontHostAssignment.account,
+)
+
+
+@pytest.mark.parametrize(
+    ("tag_value", "expected"),
+    [
+        pytest.param(
+            "web01", "web01_i-0abc", id="valid value -> value, underscore and instance id"
+        ),
+        pytest.param("web 01", "web_01_i-0abc", id="space -> underscore before the instance id"),
+        pytest.param("x" * 233, "x" * 233 + "_i-0abc", id="240 chars with the id -> host"),
+    ],
+)
+def test_ec2_instance_host_ends_with_the_instance_id(tag_value: str, expected: str) -> None:
+    instance = _instance_with_tags(Name=tag_value)
+
+    hosts = ec2_instance_hosts([instance], "eu-central-1", INSTANCE_ID_NAMING).hosts
+
+    assert hosts == [(expected, instance)]
+
+
+@pytest.mark.parametrize(
+    "tag_value",
+    [
+        pytest.param("x" * 234, id="241 chars with the id -> no host"),
+        pytest.param("", id="empty value -> no host, not only the instance id"),
+    ],
+)
+def test_ec2_instance_without_a_usable_tag_has_no_host_with_the_instance_id(
+    tag_value: str,
+) -> None:
+    instance = _instance_with_tags(Name=tag_value)
+
+    assert not ec2_instance_hosts([instance], "eu-central-1", INSTANCE_ID_NAMING).hosts
+
+
+def test_ec2_instances_with_the_same_tag_value_get_a_host_with_the_instance_id() -> None:
+    instances = [_named_instance("i-1", "web01"), _named_instance("i-2", "web01")]
+
+    hosts = ec2_instance_hosts(instances, "eu-central-1", INSTANCE_ID_NAMING).hosts
+
+    assert hosts == [("web01_i-1", instances[0]), ("web01_i-2", instances[1])]
+
+
 def test_ec2_instances_with_the_same_host_name_are_reported_as_a_collision() -> None:
     instances = [
         _named_instance("i-1", "web01"),

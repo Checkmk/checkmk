@@ -214,12 +214,25 @@ def test_tag_import_follows_the_rule(
 @pytest.mark.parametrize(
     ("naming", "expected"),
     [
-        pytest.param(("private_dns_name", None), ["--piggyback-naming-convention", "private_dns_name"], id="private dns name -> naming convention"),
-        pytest.param(("aws_tag", "Owner"), ["--ec2-piggyback-name-tag", "Owner"], id="aws tag -> name tag with the key"),
+        pytest.param(
+            ("private_dns_name", None),
+            ["--piggyback-naming-convention", "private_dns_name"],
+            id="private dns name -> naming convention",
+        ),
+        pytest.param(
+            ("aws_tag", {"key": "Owner", "add_instance_id": False}),
+            ["--ec2-piggyback-name-tag", "Owner"],
+            id="aws tag -> name tag with the key",
+        ),
+        pytest.param(
+            ("aws_tag", {"key": "Owner", "add_instance_id": True}),
+            ["--ec2-piggyback-name-tag", "Owner", "--ec2-piggyback-name-tag-add-instance-id"],
+            id="aws tag with instance id -> name tag and add instance id",
+        ),
     ],
-)  # fmt: skip
+)
 def test_ec2_host_naming_follows_the_rule(
-    naming: tuple[str, str | None], expected: Sequence[str]
+    naming: tuple[str, object], expected: Sequence[str]
 ) -> None:
     assert _arguments(piggyback_naming_convention=naming) == [
         "--hostname",
@@ -277,6 +290,7 @@ def test_agent_accepts_the_arguments_of_every_option() -> None:
         },
         overall_tags=[{"key": "team", "values": ["cloud"]}],
         import_tags=("filter_tags", "^cmk"),
+        piggyback_naming_convention=("aws_tag", {"key": "Name", "add_instance_id": True}),
         connection_test=True,
     )
     # The backend replaces every secret with a reference to the password store.

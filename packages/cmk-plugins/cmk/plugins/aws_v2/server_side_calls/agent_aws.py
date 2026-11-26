@@ -92,10 +92,16 @@ ServiceSelection = (
 )
 
 
+class TagNaming(BaseModel):
+    key: str
+    add_instance_id: bool
+
+
 PiggybackNaming = (
-    tuple[Literal["ip_region_instance", "private_dns_name"], None] | tuple[Literal["aws_tag"], str]
+    tuple[Literal["ip_region_instance", "private_dns_name"], None]
+    | tuple[Literal["aws_tag"], TagNaming]
 )
-"""How EC2 instances get their host names. "aws_tag" comes with the tag key."""
+"""How EC2 instances get their host names. "aws_tag" comes with the tag settings."""
 
 
 class AwsParams(BaseModel):
@@ -225,8 +231,10 @@ def _import_tags_args(import_tags: tuple[str, str | None]) -> list[str]:
 
 def _piggyback_naming_args(naming: PiggybackNaming) -> list[str]:
     match naming:
-        case ("aws_tag", str(tag_key)):
-            return ["--ec2-piggyback-name-tag", tag_key]
+        case ("aws_tag", TagNaming(key=key, add_instance_id=add_instance_id)):
+            return ["--ec2-piggyback-name-tag", key] + (
+                ["--ec2-piggyback-name-tag-add-instance-id"] if add_instance_id else []
+            )
         case (convention, _):
             return ["--piggyback-naming-convention", convention]
 

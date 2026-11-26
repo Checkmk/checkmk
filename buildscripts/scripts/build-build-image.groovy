@@ -231,7 +231,7 @@ void main() {
                     + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${image_name}"
                 );
 
-                if ((safe_branch_name ==~ /master|\d\.\d\.\d/) && ("${params.CIPARAM_OVERRIDE_DOCKER_TAG_BUILD}" == "")) {
+                if ((safe_branch_name ==~ /master|\d+\.\d+(\.\d+)?/) && ("${params.CIPARAM_OVERRIDE_DOCKER_TAG_BUILD}" == "")) {
                     /* groovylint-disable LineLength */
                     docker_build_args += " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${distro}:${safe_branch_name}-latest${tag_suffix}"
                     /* groovylint-enable LineLength */

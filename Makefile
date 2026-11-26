@@ -104,9 +104,6 @@ version:
 	@newversion=$$(dialog --stdout --inputbox "New Version:" 0 0 "$(VERSION)") ; \
 	if [ -n "$$newversion" ] ; then $(MAKE) NEW_VERSION=$$newversion setversion ; fi
 
-# NOTE: CMake accepts only up to 4 non-negative integer version parts, so we
-# replace any character (like 'p' or 'b') with a dot. Not completely correct,
-# but better than nothing. We have to rethink this setversion madness, anyway.
 setversion:
 	# IMPORTANT do not version bazelized packages here.  Bazel can set the
 	# version natively.

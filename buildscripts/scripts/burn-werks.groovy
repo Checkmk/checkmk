@@ -24,7 +24,7 @@ void main() {
     def version_without_meta_data = version.replaceFirst(/\+security$/, "");
     if (!versioning.is_official_release(version_without_meta_data)
         || versioning.strip_rc_number_from_version(version_without_meta_data) != version_without_meta_data) {
-        raise("CUSTOM_GIT_REF '${version_tag}' is not a final Checkmk release tag, e.g. 'v2.4.0p12'");
+        raise("CUSTOM_GIT_REF '${version_tag}' is not a final Checkmk release tag, e.g. 'v3.0.1' or 'v2.5.0p12'");
         }
     def commit_message = "Burn werk version after release of ${version}";
     // GERRIT_URL is a global Jenkins variable, e.g. https://review.lan.tribe29.com

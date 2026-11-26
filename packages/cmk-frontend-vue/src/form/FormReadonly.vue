@@ -1093,6 +1093,7 @@ table.form-readonly__table {
     gap: var(--spacing-half);
 
     td {
+      height: auto;
       vertical-align: top;
       padding-top: 0;
     }

@@ -43,7 +43,7 @@ def _noop_pending_changes() -> PendingChanges:
 
 @pytest.fixture(name="icon_dir")
 def fixture_icon_dir() -> None:
-    src_path = repo_path() / "packages/cmk-frontend/src/themes"
+    src_path = repo_path() / "packages/cmk-ui-library/themes"
     target_path = cmk.utils.paths.web_dir / "htdocs/themes"
     target_path.parent.mkdir(parents=True, exist_ok=True)
     target_path.symlink_to(src_path)

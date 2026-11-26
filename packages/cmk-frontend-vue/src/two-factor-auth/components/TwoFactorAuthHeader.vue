@@ -7,8 +7,8 @@ conditions defined in the file COPYING, which is part of this source code packag
 import CmkHeading from 'cmk-ui-library/components/typography/CmkHeading.vue'
 import CmkParagraph from 'cmk-ui-library/components/typography/CmkParagraph.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
+import iconUrl from 'cmk-ui-library/themes/facelift/images/checkmk_logo.svg'
 import { computed } from 'vue'
-import iconUrl from '~cmk-frontend/themes/facelift/images/checkmk_logo.svg'
 
 import type { AuthMode } from '../twoFactorAuth'
 

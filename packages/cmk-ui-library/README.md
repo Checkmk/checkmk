@@ -1,6 +1,7 @@
 # cmk-ui-library
 
 Shared Vue UI library for base components (`components/`), framework utilities (`lib/`) and the design tokens as CSS custom properties, plus the SCSS breakpoint mixins (`styles/`).
+The theme images (`themes/<theme>/images/`) are imported by the icon components and also shipped by the legacy cmk-frontend.
 
 Consumers import via the package name:
 

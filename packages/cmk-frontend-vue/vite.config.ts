@@ -70,12 +70,7 @@ export default defineConfig(({ command }) => {
         'cmk-ui-library/vitest.sanitize': path.resolve('../cmk-ui-library/vitest.sanitize.ts'),
         'cmk-ui-library': path.resolve('./node_modules/cmk-ui-library'),
         '@ucl': path.resolve('./ui-component-library'),
-        '@tests': path.resolve('./tests'),
-        // Temporary hack to resolve icons and the demo css; under vitest only theme images resolve.
-        // Do not use this in new code!
-        '~cmk-frontend': path.resolve(
-          process.env.VITEST ? '../cmk-frontend/src' : '../cmk-frontend/dist'
-        )
+        '@tests': path.resolve('./tests')
       },
       // cmk-ui-library is a source workspace package compiled by this vite build; make
       // sure it uses this package's vue instance.
@@ -175,7 +170,6 @@ export default defineConfig(({ command }) => {
         fs: {
           allow: [
             '.',
-            '../cmk-frontend/',
             '../cmk-profiling/',
             '../cmk-ui-library/',
             // Under bazel, the packages in node_modules are symlinks out of the sandbox.

@@ -134,7 +134,7 @@ module.exports = {
             { source: 'src/css', destination: 'dist/css' },
             { source: 'src/sounds', destination: 'dist/sounds' },
             {
-              source: 'src/themes/facelift/images',
+              source: '../cmk-ui-library/themes/facelift/images',
               destination: 'dist/themes/facelift/images'
             },
             {
@@ -142,7 +142,7 @@ module.exports = {
               destination: 'dist/themes/facelift/theme.json'
             },
             {
-              source: 'src/themes/modern-dark/images',
+              source: '../cmk-ui-library/themes/modern-dark/images',
               destination: 'dist/themes/modern-dark/images'
             },
             {

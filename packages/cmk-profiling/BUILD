@@ -191,9 +191,6 @@ filegroup(
 
 vitest_test(
     name = "unit-test",
-    data = [
-        "vite.config.ts",
-        "//packages/cmk-frontend:theme_images",
-    ],
+    data = ["vite.config.ts"],
     project = ":tests",
 )

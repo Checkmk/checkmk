@@ -1,6 +1,7 @@
 # cmk-frontend
 
-Holds all theming, js and css source files.
+Holds the js sources and the theme styles.
+The theme images are in `packages/cmk-ui-library/themes`.
 The `dist` folder is the base for `~/share/check_mk/web/htdocs` in the site.
 
 ## Page structure

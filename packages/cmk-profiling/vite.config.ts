@@ -13,13 +13,12 @@ export default defineConfig({
     alias: {
       // cmk-ui-library resolves its own `cmk-ui-library/...` imports through this
       // package's node_modules link.
-      'cmk-ui-library': path.resolve('./node_modules/cmk-ui-library'),
-      '~cmk-frontend': path.resolve('../cmk-frontend/src')
+      'cmk-ui-library': path.resolve('./node_modules/cmk-ui-library')
     }
   },
   server: {
     fs: {
-      allow: ['.', '../cmk-frontend/', '../cmk-ui-library/']
+      allow: ['.', '../cmk-ui-library/']
     }
   },
   test: {

@@ -57,7 +57,7 @@ ROOT_FOLDERS_IGNORED = {
     "dist-dev",
 }
 
-SUFFIX_IGNORED = {".swp", ".pyc", ".svg", ".png"}
+SUFFIX_IGNORED = {".swp", ".pyc", ".svg", ".png", ".ico"}
 
 GLOB_IGNORED = [
     "*.log",  # added by ci

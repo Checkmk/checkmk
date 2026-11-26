@@ -1,3 +1,4 @@
+load("@aspect_bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("//bazel/rules:link_shared_typing.bzl", "link_shared_typing")
@@ -19,6 +20,7 @@ vue_library(
         "lib/**/*.vue",
         "styles/**/*.css",
         "styles/**/*.scss",
+        "themes/*/images/*",
     ]) + [
         "package.json",
         "tsconfig.json",
@@ -42,6 +44,12 @@ vue_library(
         ":node_modules/vue3-gettext",
         "//:node_modules/vue",
     ],
+)
+
+copy_to_bin(
+    name = "theme_images",
+    srcs = glob(["themes/*/images/*"]),
+    visibility = ["//packages/cmk-frontend:__pkg__"],
 )
 
 js_library(
@@ -145,7 +153,6 @@ vitest_test(
     data = [
         "vite.config.ts",
         ":vitest_isolated",
-        "//packages/cmk-frontend:theme_images",
     ],
     project = ":tests",
     shard_count = 4,

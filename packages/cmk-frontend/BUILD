@@ -103,6 +103,7 @@ SRCS = glob(
     "//packages/cmk-frontend/src/images:nuvola-icons",
     "//packages/cmk-frontend/src/jquery",
     "//packages/cmk-frontend/src/openapi/swagger-ui-5.20.6:swagger-ui",
+    "//packages/cmk-ui-library:theme_images",
 ]
 
 BUILD_DEPS = [
@@ -142,16 +143,9 @@ webpack_bundle(
     # cmk-frontend-vue should not access files that belong to cmk-frontend
     visibility = [
         "//packages/cmk-frontend-vue:__pkg__",
-        "//packages/cmk-ui-library:__pkg__",
     ],
     webpack_config = ":webpack.config.js",
     deps = BUILD_DEPS,
-)
-
-copy_to_bin(
-    name = "theme_images",
-    srcs = glob(["src/themes/*/images/**"]),
-    visibility = ["//packages:__subpackages__"],
 )
 
 webpack_cli_bin.webpack_cli_binary(

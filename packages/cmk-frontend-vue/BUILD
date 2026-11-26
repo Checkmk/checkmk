@@ -472,7 +472,6 @@ TEST_DATA = TEST_TOOLING + VITE_SRCS + [
     ":src_nonfree",
     ":test_ts",
     ":test_vue",
-    "//packages/cmk-frontend:theme_images",
     "//packages/cmk-ui-library:vitest_shared_setup",
 ]
 

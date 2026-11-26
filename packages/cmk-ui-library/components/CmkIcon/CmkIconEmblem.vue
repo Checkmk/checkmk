@@ -69,24 +69,24 @@ $emblems: burger, downtime, edit, sign, trans;
 @each $emblem in $emblems_themed {
   body[data-theme='modern-dark'] {
     .cmk-icon-emblem__emblem--#{$emblem} {
-      content: url('~cmk-frontend/themes/modern-dark/images/emblem_#{$emblem}.svg');
+      content: url('../../themes/modern-dark/images/emblem_#{$emblem}.svg');
     }
   }
 
   body[data-theme='facelift'] {
     .cmk-icon-emblem__emblem--#{$emblem} {
-      content: url('~cmk-frontend/themes/facelift/images/emblem_#{$emblem}.svg');
+      content: url('../../themes/facelift/images/emblem_#{$emblem}.svg');
     }
   }
 }
 
 @each $emblem in $emblems {
   .cmk-icon-emblem__emblem--#{$emblem} {
-    content: url('~cmk-frontend/themes/facelift/images/emblem_#{$emblem}.svg');
+    content: url('../../themes/facelift/images/emblem_#{$emblem}.svg');
   }
 }
 
 .cmk-icon-emblem__emblem--remove {
-  content: url('~cmk-frontend/themes/facelift/images/emblem_remove.png');
+  content: url('../../themes/facelift/images/emblem_remove.png');
 }
 </style>

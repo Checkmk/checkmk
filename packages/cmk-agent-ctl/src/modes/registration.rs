@@ -19,15 +19,20 @@ use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY};
 use winreg::RegKey;
 
 trait TrustEstablishing {
-    fn prompt_server_certificate(&self, server: &str, port: &u16) -> AnyhowResult<()>;
+    fn prompt_server_certificate(
+        &self,
+        server: &str,
+        port: &u16,
+        use_proxy: bool,
+    ) -> AnyhowResult<()>;
     fn prompt_password(&self, user: &str) -> AnyhowResult<String>;
 }
 
 struct InteractiveTrust {}
 
 impl InteractiveTrust {
-    fn display_cert(server: &str, port: &u16) -> AnyhowResult<()> {
-        let pem_str = certs::fetch_server_cert_pem(server, port)?;
+    fn display_cert(server: &str, port: &u16, use_proxy: bool) -> AnyhowResult<()> {
+        let pem_str = certs::fetch_server_cert_pem(server, port, use_proxy)?;
         let pem = certs::parse_pem(&pem_str)?;
         let x509 = pem.parse_x509()?;
         let validity = x509.validity();
@@ -51,9 +56,14 @@ impl InteractiveTrust {
 }
 
 impl TrustEstablishing for InteractiveTrust {
-    fn prompt_server_certificate(&self, server: &str, port: &u16) -> AnyhowResult<()> {
+    fn prompt_server_certificate(
+        &self,
+        server: &str,
+        port: &u16,
+        use_proxy: bool,
+    ) -> AnyhowResult<()> {
         eprintln!("Attempting to register at {server}, port {port}. Server certificate details:\n",);
-        InteractiveTrust::display_cert(server, port)?;
+        InteractiveTrust::display_cert(server, port, use_proxy)?;
         eprintln!();
         eprintln!("Do you want to establish this connection? [Y/n]");
         eprint!("> ");
@@ -100,8 +110,11 @@ fn registration_server_cert<'a>(
         }
         None => {
             if !config.trust_server_cert {
-                trust_establisher
-                    .prompt_server_certificate(&config.site_id.server, &config.receiver_port)?;
+                trust_establisher.prompt_server_certificate(
+                    &config.site_id.server,
+                    &config.receiver_port,
+                    config.client_config.use_proxy,
+                )?;
             }
             Ok(None)
         }
@@ -1004,7 +1017,12 @@ mod tests {
     }
 
     impl TrustEstablishing for MockInteractiveTrust {
-        fn prompt_server_certificate(&self, server: &str, port: &u16) -> AnyhowResult<()> {
+        fn prompt_server_certificate(
+            &self,
+            server: &str,
+            port: &u16,
+            _use_proxy: bool,
+        ) -> AnyhowResult<()> {
             assert!(self.expect_server_cert_prompt);
             assert!(server == SERVER);
             assert!(port == &PORT);

@@ -305,3 +305,103 @@ fn test_log_to_file() {
         .unwrap()
         .contains("Mode status"));
 }
+
+/// Acts as the HTTP proxy for one CONNECT request to receiver.invalid:8000 and
+/// serves one HTTPS request with this certificate inside the tunnel.
+fn serve_one_request_behind_proxy(cert_pem: &[u8], key_pem: &[u8]) -> u16 {
+    let config = std::sync::Arc::new(
+        rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![
+                cmk_agent_ctl::certs::rustls_certificate(std::str::from_utf8(cert_pem).unwrap())
+                    .unwrap(),
+            ],
+            cmk_agent_ctl::certs::rustls_private_key(std::str::from_utf8(key_pem).unwrap())
+                .unwrap(),
+        )
+        .unwrap(),
+    );
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        let (mut stream, _) = listener.accept().unwrap();
+        drop(listener);
+        let mut request = Vec::new();
+        let mut byte = [0; 1];
+        while !request.ends_with(b"\r\n\r\n") {
+            if stream.read(&mut byte).unwrap_or(0) == 0 {
+                return;
+            }
+            request.push(byte[0]);
+        }
+        if !request.starts_with(b"CONNECT receiver.invalid:8000 ") {
+            return;
+        }
+        stream
+            .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            .unwrap();
+        let mut tls =
+            rustls::StreamOwned::new(rustls::ServerConnection::new(config).unwrap(), stream);
+        let mut request = Vec::new();
+        let mut buffer = [0; 1024];
+        while !request.ends_with(b"\r\n\r\n") {
+            match tls.read(&mut buffer) {
+                Ok(0) | Err(_) => return,
+                Ok(n) => request.extend_from_slice(&buffer[..n]),
+            }
+        }
+        let _ = tls.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n");
+        tls.conn.send_close_notify();
+        let _ = tls.flush();
+    });
+    port
+}
+
+/// CMK-38212
+#[test]
+fn test_the_certificate_fetch_takes_the_proxy() {
+    if agent::is_elevation_required() {
+        println!("Test is skipped, must be in elevated mode");
+        return;
+    }
+
+    let test_dir = common::setup_test_dir("cmk_agent_ctl_test_fetch_via_proxy-");
+    let certs = common::certs::X509Certs::new("Test CA", "receiver-behind-proxy", "unused");
+    let proxy = format!(
+        "http://127.0.0.1:{}",
+        serve_one_request_behind_proxy(&certs.receiver_cert, &certs.receiver_private_key)
+    );
+
+    // Only the proxy knows receiver.invalid.
+    let output = assert_cmd::Command::new(common::controller_command_path())
+        .timeout(std::time::Duration::from_secs(60))
+        .env("DEBUG_HOME_DIR", test_dir.path())
+        .env("HTTPS_PROXY", &proxy)
+        .env("https_proxy", &proxy)
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy")
+        .args([
+            "proxy-register",
+            "--detect-proxy",
+            "-i",
+            "site",
+            "-H",
+            "host",
+        ])
+        .args(["-U", "user", "-s", "receiver.invalid:8000"])
+        .write_stdin("n\n")
+        .output()
+        .unwrap();
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("Issued to:\n\treceiver-behind-proxy"),
+        "{stderr}"
+    );
+}

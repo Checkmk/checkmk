@@ -12,7 +12,7 @@ py_cmk_test(
             "**/*.json",
             "**/*.yaml",
         ],
-    ),
+    ) + ["//agents/wnx:include/common/cfg_info.h"],
     env = {"EDITION": "community"},
     use_project_pytest_config = True,
     visibility = ["//visibility:private"],

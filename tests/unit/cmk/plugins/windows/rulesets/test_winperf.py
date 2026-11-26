@@ -7,7 +7,7 @@ import pytest
 
 from cmk.plugins.windows.rulesets.winperf import migrate
 
-_MIGRATED = {"counters": [{"section": "processor", "counter": "238"}]}
+_MIGRATED = {"counters": [{"section": ("name", "processor"), "counter": "238"}]}
 
 
 @pytest.mark.parametrize(

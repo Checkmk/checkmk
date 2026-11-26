@@ -566,6 +566,19 @@ def test_evaluate_graph_omits_only_the_zero_series_of_a_fanned_curve() -> None:
     assert [line.curve.attributes.title for line in result.lines] == ["live"]
 
 
+def test_evaluate_graph_resolves_the_short_title_per_fanned_series() -> None:
+    fan = _FannedQuantity(series=[("h0/svc", 1.0), ("h1/svc", 2.0)])
+    attributes = CurveAttributes(title="t", unit=_UNIT, color="#28a2f3", short_title="$SERIES_ID$")
+    graph = Graph(
+        name="g",
+        title="g",
+        kind="test",
+        lines=[Line(curve=Curve(quantity=fan, attributes=attributes), inverse=False)],
+    )
+    result = _evaluate_graph(graph, _context({}, {}))
+    assert [line.curve.attributes.short_title for line in result.lines] == ["h0/svc", "h1/svc"]
+
+
 # --- per-series title macros --------------------------------------------------------------------
 
 

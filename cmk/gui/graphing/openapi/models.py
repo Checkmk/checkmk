@@ -100,6 +100,11 @@ class ApiMetricMetadata:
         description="The metric title.",
         example="CPU utilization",
     )
+    short_title: str | ApiOmitted = api_field(
+        description="A shorter title for tight spots such as the hover tooltip, where the graph "
+        "names what the title repeats. Omitted where the title serves.",
+        default_factory=ApiOmitted,
+    )
     unit: ApiUnitFormat = api_field(description="The metric unit.")
     color: str = api_field(description="The metric color.", example="#ff0000")
     attributes: list[ApiMetricAttribute] = api_field(

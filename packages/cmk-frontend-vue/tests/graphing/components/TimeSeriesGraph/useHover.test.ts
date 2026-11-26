@@ -81,6 +81,7 @@ interface HoverOverrides {
   valueDomain?: [number, number]
   valueResolution?: number | null
   axisUnit?: Metric['metadata']['unit'] | null
+  metricTitle?: string | null
 }
 
 function renderHover(
@@ -98,6 +99,7 @@ function renderHover(
         consolidation: () => overrides.consolidation ?? 'avg',
         valueResolution: () => overrides.valueResolution ?? null,
         axisUnit: () => overrides.axisUnit ?? null,
+        metricTitle: () => overrides.metricTitle ?? null,
         plotWidth: ref(overrides.plotWidth ?? PLOT_WIDTH),
         plotHeight: ref(PLOT_HEIGHT),
         xScale: scales.xScale,
@@ -205,6 +207,41 @@ describe('useHover — hit-test', () => {
     expect(state.clientX).toBe(PLOT_CLIENT_LEFT + 50)
     expect(state.clientY).toBe(PLOT_CLIENT_TOP + 85)
     expect(Math.abs(state.snapX - 50)).toBeLessThanOrEqual(1)
+  })
+
+  test("with a metric title, a sample is labelled by its metric's short title where it has one", () => {
+    const short = makeLineMetric('host', constantPoints(10))
+    short.metadata.short_title = 'h / svc'
+    const hover = mountHover([short, makeLineMetric('mean', constantPoints(90))], TIME_RANGE, {
+      metricTitle: 'CPU load'
+    })
+
+    hover.moveHoverTo(pointAt(50, 15))
+
+    const samples = hover.hoverState.value!.samples
+    expect(samples.map((sample) => sample.label).sort()).toEqual(['h / svc', 'mean'])
+  })
+
+  test('without a metric title, a sample is labelled by its full title', () => {
+    const short = makeLineMetric('host', constantPoints(10))
+    short.metadata.short_title = 'h / svc'
+    const hover = mountHover([short])
+
+    hover.moveHoverTo(pointAt(50, 15))
+
+    expect(hover.hoverState.value!.samples[0]!.label).toBe('host')
+  })
+
+  test('a sample is per service exactly when its metric names its origin', () => {
+    const perService = makeLineMetric('host', constantPoints(10))
+    perService.metadata.origin = { site_id: null, host_name: 'h', service_description: 'svc' }
+    const hover = mountHover([perService, makeLineMetric('mean', constantPoints(90))])
+
+    hover.moveHoverTo(pointAt(50, 15))
+
+    const samples = hover.hoverState.value!.samples
+    expect(samples.find((sample) => sample.metricName === 'host')!.perService).toBe(true)
+    expect(samples.find((sample) => sample.metricName === 'mean')!.perService).toBe(false)
   })
 
   test('a metric without data points gets an n/a sample and is never closest', () => {

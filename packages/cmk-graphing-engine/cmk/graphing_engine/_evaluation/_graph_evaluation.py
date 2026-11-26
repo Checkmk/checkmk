@@ -153,6 +153,11 @@ def _series_curve_attributes(
         title=_resolve_series_title(attributes.title, label_macros, fanned=fanned),
         unit=attributes.unit,
         color=distinct_color(index) if fanned else attributes.color,
+        short_title=(
+            None
+            if attributes.short_title is None
+            else _resolve_series_title(attributes.short_title, label_macros, fanned=fanned)
+        ),
     )
 
 

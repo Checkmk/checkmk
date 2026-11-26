@@ -13,6 +13,8 @@ export interface HoverSample {
   formattedValue: string
   /** Empty for a line fetched from an RRD. */
   attributes: MetricAttribute[]
+  /** Whether the series belongs to one service, not to a summary like mean or median. False on shared dashboards, which omit the origin. */
+  perService: boolean
   drawnPoint: { x: number; y: number } | null
   snapTime: number | null
   isClosest: boolean
@@ -27,6 +29,8 @@ export interface HoverState {
   snapTime: number
   /** The bin the hover snapped to, if it snapped to a bar. */
   snapInterval: TimeInterval | null
+  /** Shown as a tooltip caption on scatterplots; the samples are then labelled by their short titles. */
+  metricTitle: string | null
   samples: HoverSample[]
 }
 

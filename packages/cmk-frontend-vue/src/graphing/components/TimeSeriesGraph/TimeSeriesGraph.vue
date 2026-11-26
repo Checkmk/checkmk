@@ -213,6 +213,7 @@ const { hoverState, recordDrawnGeometry, moveHoverTo, clearHover } = useHover({
   consolidation: () => consolidationFn.value,
   valueResolution: () => valueResolution.value,
   axisUnit: () => props.options.y_axis?.unit ?? null,
+  metricTitle: () => props.metricTitle ?? null,
   plotWidth,
   plotHeight,
   xScale,

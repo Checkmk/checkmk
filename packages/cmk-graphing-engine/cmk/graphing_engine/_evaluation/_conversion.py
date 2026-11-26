@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import dataclasses
 from collections.abc import Callable
 
 from cmk.graphing_engine._data._temperature import (
@@ -30,13 +31,12 @@ from ._graph_evaluation import (
 
 
 def _converted_attributes(attributes: CurveAttributes, symbol: str) -> CurveAttributes:
-    return CurveAttributes(
-        title=attributes.title,
+    return dataclasses.replace(
+        attributes,
         unit=Unit(
             notation=notation_from_name(notation_name(attributes.unit.notation), symbol),
             precision=attributes.unit.precision,
         ),
-        color=attributes.color,
     )
 
 

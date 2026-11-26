@@ -7,6 +7,7 @@ conditions defined in the file COPYING, which is part of this source code packag
 <script setup lang="ts">
 import { getLocalTimeZone } from '@internationalized/date'
 import CmkPointerTooltip from 'cmk-ui-library/components/CmkPointerTooltip.vue'
+import usei18n from 'cmk-ui-library/lib/i18n'
 import { renderDate, renderDateAndTime, renderTimeOfDay } from 'cmk-ui-library/lib/renderTime'
 import { computed } from 'vue'
 
@@ -20,6 +21,19 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ dismiss: [] }>()
+
+const { _t } = usei18n()
+
+// Sets a scatterplot's per-service rows apart from the mean and median above them.
+const separatorIndex = computed(() => {
+  const samples = props.hoverState?.samples ?? []
+  if (!props.hoverState?.metricTitle) {
+    return -1
+  }
+  return samples.findIndex(
+    (sample, index) => index > 0 && sample.perService && !samples[index - 1]!.perService
+  )
+})
 
 // Only the hovered line's; every line's would outgrow the tooltip.
 const closestSample = computed(() =>
@@ -54,17 +68,24 @@ const formattedTime = computed(() => {
   <CmkPointerTooltip :pointer="hoverState" @dismiss="emit('dismiss')">
     <div v-if="hoverState" class="graphing-graph-tooltip">
       <div class="graphing-graph-tooltip__time">{{ formattedTime }}</div>
-      <div class="graphing-graph-tooltip__rows">
-        <div
-          v-for="sample in hoverState.samples"
-          :key="sample.metricName"
-          class="graphing-graph-tooltip__row"
-          :class="{ 'graphing-graph-tooltip__row--is-closest': sample.isClosest }"
-        >
-          <span class="graphing-graph-tooltip__swatch" :style="{ background: sample.color }" />
-          <span class="graphing-graph-tooltip__label">{{ sample.label }}</span>
-          <span class="graphing-graph-tooltip__value">{{ sample.formattedValue }}</span>
+      <template v-if="hoverState.metricTitle">
+        <div class="graphing-graph-tooltip__metric">
+          {{ _t('Metric: %{metric}', { metric: hoverState.metricTitle }) }}
         </div>
+        <div class="graphing-graph-tooltip__separator" />
+      </template>
+      <div class="graphing-graph-tooltip__rows">
+        <template v-for="(sample, index) in hoverState.samples" :key="sample.metricName">
+          <div v-if="index === separatorIndex" class="graphing-graph-tooltip__separator" />
+          <div
+            class="graphing-graph-tooltip__row"
+            :class="{ 'graphing-graph-tooltip__row--is-closest': sample.isClosest }"
+          >
+            <span class="graphing-graph-tooltip__swatch" :style="{ background: sample.color }" />
+            <span class="graphing-graph-tooltip__label">{{ sample.label }}</span>
+            <span class="graphing-graph-tooltip__value">{{ sample.formattedValue }}</span>
+          </div>
+        </template>
       </div>
       <MetricAttributeGroups
         v-if="closestSample"
@@ -81,10 +102,20 @@ const formattedTime = computed(() => {
   max-width: 420px;
 }
 
+.graphing-graph-tooltip__metric {
+  padding: var(--spacing-half) 8px;
+  font-size: var(--font-size-large);
+  font-weight: var(--font-weight-bold);
+}
+
 .graphing-graph-tooltip__time {
   margin-bottom: var(--spacing);
   padding: var(--spacing-half) 8px;
   font-variant-numeric: tabular-nums;
+}
+
+.graphing-graph-tooltip__time:has(+ .graphing-graph-tooltip__metric) {
+  margin-bottom: var(--spacing-half);
 }
 
 .graphing-graph-tooltip__rows {
@@ -103,6 +134,11 @@ const formattedTime = computed(() => {
 
 .graphing-graph-tooltip__row--is-closest {
   background: color-mix(in srgb, var(--font-color) 10%, transparent);
+}
+
+.graphing-graph-tooltip__separator {
+  margin: var(--spacing-half) 8px;
+  border-top: 1px solid var(--ux-theme-6);
 }
 
 .graphing-graph-tooltip__swatch {

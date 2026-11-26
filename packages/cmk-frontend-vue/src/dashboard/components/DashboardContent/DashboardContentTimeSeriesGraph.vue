@@ -327,6 +327,10 @@ const legendOptions = computed(() =>
   props.content.type === 'average_scatterplot' ? props.content : graphRenderOptions.value
 )
 const legend = computed((): GraphFigureLegend => legendOptions.value?.legend ?? 'none')
+// This metricTitle is needed for scatterplot tooltips, where we render the metric title as a caption.
+const metricTitle = computed(() =>
+  props.content.type === 'average_scatterplot' ? (shell.value?.title ?? null) : null
+)
 const showTimestamp = computed(() => graphRenderOptions.value?.show_graph_time ?? false)
 const showPin = computed(
   () => props.isPreview !== true && (graphRenderOptions.value?.show_pin ?? true)
@@ -442,6 +446,7 @@ onMounted(() => {
         :min-value-axis-width="valueAxisWidth"
         :show-burger-menu="showBurgerMenu"
         :add-to="addTo"
+        :metric-title="metricTitle"
         @commit-time-range="onCommitTimeRange"
       >
         <template

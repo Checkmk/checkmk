@@ -189,6 +189,29 @@ def test_rrd_metric_site_id_round_trips() -> None:
     assert line.curve.quantity == metric
 
 
+def test_curve_short_title_round_trips() -> None:
+    attributes = CurveAttributes(
+        title="t",
+        unit=Unit(notation=DecimalNotation(""), precision=AutoPrecision(2)),
+        color="#abcdef",
+        short_title="short",
+    )
+    graph = Graph(
+        name="g",
+        title="G",
+        kind="template",
+        lines=[
+            Line(
+                curve=Curve(quantity=_ROUND_TRIP_METRIC, attributes=attributes),
+                inverse=False,
+            )
+        ],
+    )
+    codec = COMMUNITY_GRAPH_CODEC
+    [line] = codec.deserialize_graph(codec.serialize_graph(graph)).lines
+    assert line.curve.attributes.short_title == "short"
+
+
 def test_omit_zero_curves_round_trips() -> None:
     # The option rides on the graph, not on the request, so losing it here would silently drop it
     # for every graph rendered from the posted wire form.

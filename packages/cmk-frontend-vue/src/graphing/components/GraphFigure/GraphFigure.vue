@@ -421,6 +421,7 @@ onBeforeUnmount(() => {
         :min-value-axis-width="minValueAxisWidth"
         :options="graphOptions"
         :highlighted-metric-names="highlightedMetricNames"
+        :metric-title="metricTitle"
         @zoom="onZoom"
         @pan="onPan"
         @reset="onResetIntent"

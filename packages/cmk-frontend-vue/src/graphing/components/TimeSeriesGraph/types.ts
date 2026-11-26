@@ -90,4 +90,6 @@ export interface TimeSeriesGraphProps extends Pick<CmkTimeSeriesGraph, 'size' | 
   highlightedMetricNames: string[]
   pinTime?: number | null
   pendingTimeRange?: PendingTimeRange | null
+  /** Is needed for scatterplot tooltips, where we render the metric title as a caption. */
+  metricTitle?: string | null | undefined
 }

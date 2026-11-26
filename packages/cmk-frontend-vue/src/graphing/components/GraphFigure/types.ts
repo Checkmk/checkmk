@@ -60,4 +60,6 @@ export interface GraphFigureProps {
   /** Insets the whole figure (header, plot and legend) from its container's edge. */
   showMargin?: boolean
   yAxis?: YAxis | null
+  /** Is needed for scatterplot tooltips, where we render the metric title as a caption. */
+  metricTitle?: string | null | undefined
 }

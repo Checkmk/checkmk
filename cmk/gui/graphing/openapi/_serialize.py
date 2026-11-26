@@ -141,6 +141,11 @@ def curve_to_api_metric(
         metadata=ApiMetricMetadata(
             name=curve.id,
             title=curve.attributes.title,
+            short_title=(
+                ApiOmitted()
+                if curve.attributes.short_title is None
+                else curve.attributes.short_title
+            ),
             unit=_api_unit(curve.attributes.unit),
             color=curve.attributes.color,
             attributes=_series_attributes_to_api(curve.series_attributes),

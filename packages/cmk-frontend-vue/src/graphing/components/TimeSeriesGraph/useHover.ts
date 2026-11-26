@@ -138,6 +138,7 @@ export interface HoverOptions {
   consolidation: () => ConsolidationFn
   valueResolution: () => number | null
   axisUnit: () => UnitFormat | null
+  metricTitle: () => string | null
   plotWidth: Ref<number>
   plotHeight: Ref<number>
   xScale: ScaleTime<number, number>
@@ -260,9 +261,11 @@ export function useHover(options: HoverOptions) {
   function toSample(metric: Metric, reading: Reading | null, isClosest: boolean): HoverSample {
     const sampleBase = {
       metricName: metric.metadata.name,
-      label: metric.metadata.title,
+      label:
+        (options.metricTitle() !== null && metric.metadata.short_title) || metric.metadata.title,
       color: metric.metadata.color,
       attributes: attributesOf(metric),
+      perService: metric.metadata.origin !== undefined,
       isClosest
     }
     if (reading === null) {
@@ -337,6 +340,7 @@ export function useHover(options: HoverOptions) {
       snapX: options.xScale(new Date(hoverTime * 1000)),
       snapTime: hoverTime,
       snapInterval,
+      metricTitle: options.metricTitle(),
       samples: indicesInLegendOrder.map((i) =>
         toSample(metricsList[i]!, readings[i]!, i === closestIdx)
       )

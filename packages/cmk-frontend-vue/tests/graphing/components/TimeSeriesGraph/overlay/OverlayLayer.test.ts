@@ -56,6 +56,7 @@ function makeSample(metricName: string, drawnPoint: { x: number; y: number }): H
     color: '#ff0000',
     formattedValue: '1',
     attributes: [],
+    perService: false,
     drawnPoint,
     snapTime: null,
     isClosest: false
@@ -73,6 +74,7 @@ test('draws each focus dot where its own sample is, not on the shared crosshair'
     snapX: crosshairX,
     snapTime: 40,
     snapInterval: null,
+    metricTitle: null,
     samples
   }
 

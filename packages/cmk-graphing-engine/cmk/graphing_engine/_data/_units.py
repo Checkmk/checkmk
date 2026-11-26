@@ -138,3 +138,4 @@ class CurveAttributes:
     title: str
     unit: Unit
     color: str
+    short_title: str | None = None

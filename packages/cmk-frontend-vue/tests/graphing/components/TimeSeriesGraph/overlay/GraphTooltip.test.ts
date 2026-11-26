@@ -19,6 +19,7 @@ function makeSample(overrides: Partial<HoverSample>): HoverSample {
     color: '#ff0000',
     formattedValue: '42 %',
     attributes: [],
+    perService: false,
     drawnPoint: { x: 5, y: 10 },
     snapTime: 1000,
     isClosest: false,
@@ -40,6 +41,7 @@ function makeHoverState(overrides: Partial<HoverState>): HoverState {
     snapX: 5,
     snapTime: 1000,
     snapInterval: null,
+    metricTitle: null,
     samples: [makeSample({})],
     ...overrides
   }
@@ -160,5 +162,49 @@ describe('GraphTooltip', () => {
     renderGraphTooltip(null)
 
     expect(document.querySelector('.graphing-graph-tooltip')).toBeNull()
+  })
+
+  test('names the metric in a top line when given its title', () => {
+    renderGraphTooltip(makeHoverState({ metricTitle: 'Total execution time' }))
+
+    expect(screen.getByText('Metric: Total execution time')).toBeInTheDocument()
+  })
+
+  test('does not name the metric in a top line when no title is given', () => {
+    renderGraphTooltip(makeHoverState({}))
+
+    expect(screen.queryByText(/^Metric:/)).not.toBeInTheDocument()
+  })
+
+  test('with a metric title, a horizontal separator sets the per-service rows apart from those above', () => {
+    renderGraphTooltip(
+      makeHoverState({
+        metricTitle: 'Total execution time',
+        samples: [
+          makeSample({ metricName: 'mean', label: 'Mean' }),
+          makeSample({ metricName: 'h0', label: 'h0 / svc', perService: true }),
+          makeSample({ metricName: 'h1', label: 'h1 / svc', perService: true })
+        ]
+      })
+    )
+
+    const separator = document.querySelectorAll(
+      '.graphing-graph-tooltip__rows .graphing-graph-tooltip__separator'
+    )
+    expect(separator).toHaveLength(1)
+    expect(separator[0]!.nextElementSibling).toHaveTextContent('h0 / svc')
+  })
+
+  test('without a metric title, no line separates the rows', () => {
+    renderGraphTooltip(
+      makeHoverState({
+        samples: [
+          makeSample({ metricName: 'mean', label: 'Mean' }),
+          makeSample({ metricName: 'h0', label: 'h0 / svc', perService: true })
+        ]
+      })
+    )
+
+    expect(document.querySelector('.graphing-graph-tooltip__separator')).toBeNull()
   })
 })

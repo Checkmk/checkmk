@@ -138,6 +138,7 @@ def _attributes_to_json(attributes: CurveAttributes) -> Mapping[str, object]:
         "title": attributes.title,
         "unit": _unit_to_json(attributes.unit),
         "color": attributes.color,
+        **({} if attributes.short_title is None else {"short_title": attributes.short_title}),
     }
 
 
@@ -147,6 +148,11 @@ def _attributes_from_json(data: object) -> CurveAttributes:
         title=ensure_type(data["title"], str),
         unit=_unit_from_json(data["unit"]),
         color=ensure_type(data["color"], str),
+        short_title=(
+            None
+            if (short_title := data.get("short_title")) is None
+            else ensure_type(short_title, str)
+        ),
     )
 
 

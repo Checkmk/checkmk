@@ -1,12 +1,7 @@
 load("@aspect_rules_py//py:defs.bzl", "py_library")
 load("@cmk_requirements//:requirements.bzl", "requirement")
 
-# The maps suite still builds on this one's browser fixtures and page-object
-# base; see tests/system/README-test-suite-organization.md.
-package(default_visibility = [
-    ":__subpackages__",
-    "//tests/system/maps:__subpackages__",
-])
+package(default_visibility = [":__subpackages__"])
 
 py_library(
     name = "gui",
@@ -35,6 +30,7 @@ py_library(
         requirement("pytest_playwright"),
         requirement("clickhouse_connect"),
         "//tests/testlib/common",
+        "//tests/testlib/playwright",
         "//tests/testlib/pytest_helpers",
         "//tests/testlib/system",
     ] + select({

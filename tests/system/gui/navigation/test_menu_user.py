@@ -7,10 +7,10 @@ import re
 
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.playwright.helpers import CmkCredentials
-from tests.system.gui.testlib.playwright.pom.change_password import ChangePassword
-from tests.system.gui.testlib.playwright.pom.login import LoginPage
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.helpers import CmkCredentials
+from tests.testlib.playwright.pom.change_password import ChangePassword
+from tests.testlib.playwright.pom.login import LoginPage
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
 
 
 def test_user_color_theme(dashboard_page: MainDashboard, credentials: CmkCredentials) -> None:

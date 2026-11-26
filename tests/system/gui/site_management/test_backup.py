@@ -9,7 +9,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
 
 _backup_passphrase = "cmk-12-chars"
 

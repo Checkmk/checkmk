@@ -25,13 +25,13 @@ from collections.abc import Iterator
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.api_helpers import create_and_delete_hosts, LOCALHOST_IPV4
-from tests.system.gui.testlib.host_details import HostDetails
-from tests.system.gui.testlib.playwright.pom.monitor.all_hosts_experimental import (
+from tests.testlib.playwright.pom.monitor.all_hosts_experimental import (
     AllHostsExperimental,
 )
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.responsive_helpers import Breakpoint, CANONICAL_BREAKPOINTS
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.responsive_helpers import Breakpoint, CANONICAL_BREAKPOINTS
+from tests.testlib.system.api_helpers import create_and_delete_hosts, LOCALHOST_IPV4
+from tests.testlib.system.host_details import HostDetails
 from tests.testlib.system.site import Site
 
 logger = logging.getLogger(__name__)

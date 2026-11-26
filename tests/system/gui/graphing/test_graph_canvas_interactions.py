@@ -11,13 +11,13 @@ from datetime import timedelta
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.playwright.pom.graphing.fixtures import (
+from tests.testlib.common.utils import wait_until
+from tests.testlib.playwright.pom.graphing.fixtures import (
     open_service_graphs,
     UserGraphPin,
 )
-from tests.system.gui.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.testlib.common.utils import wait_until
+from tests.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
 
 logger = logging.getLogger(__name__)
 

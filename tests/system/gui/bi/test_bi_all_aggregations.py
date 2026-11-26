@@ -11,11 +11,11 @@ import pytest
 from faker import Faker
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.api_helpers import create_and_delete_hosts, LOCALHOST_IPV4
-from tests.system.gui.testlib.host_details import AddressFamily, AgentAndApiIntegration, HostDetails
-from tests.system.gui.testlib.playwright.pom.monitor.bi_all_aggregations import AllAggregations
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
 from tests.testlib.common.utils import wait_until
+from tests.testlib.playwright.pom.monitor.bi_all_aggregations import AllAggregations
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.system.api_helpers import create_and_delete_hosts, LOCALHOST_IPV4
+from tests.testlib.system.host_details import AddressFamily, AgentAndApiIntegration, HostDetails
 from tests.testlib.system.site import Site
 
 logger = logging.getLogger(__name__)

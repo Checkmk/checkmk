@@ -17,13 +17,13 @@ from typing import Final
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.api_helpers import LOCALHOST_IPV4
-from tests.system.gui.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.service import ServicePage
-from tests.system.gui.testlib.playwright.pom.monitor.services_of_host import ServicesOfHostPage
 from tests.testlib.common.utils import wait_until
 from tests.testlib.common.utils2 import is_cleanup_enabled
+from tests.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.monitor.service import ServicePage
+from tests.testlib.playwright.pom.monitor.services_of_host import ServicesOfHostPage
+from tests.testlib.system.api_helpers import LOCALHOST_IPV4
 from tests.testlib.system.site import ADMIN_USER, Site
 
 # Its plug-in unit is degrees Celsius, so this is the metric the profile setting re-renders.

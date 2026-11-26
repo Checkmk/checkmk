@@ -17,9 +17,9 @@ from typing import Final
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.playwright.pom.graphing.fixtures import open_service_graphs
-from tests.system.gui.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.graphing.fixtures import open_service_graphs
+from tests.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
 
 logger = logging.getLogger(__name__)
 

@@ -12,14 +12,14 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.playwright.plugin import PageGetter
-from tests.system.gui.testlib.playwright.pom.email import EmailPage
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.setup.notification_configuration import (
+from tests.testlib.common.utils import wait_until
+from tests.testlib.playwright.plugin import PageGetter
+from tests.testlib.playwright.pom.email import EmailPage
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.setup.notification_configuration import (
     NotificationConfiguration,
 )
-from tests.system.gui.testlib.playwright.pom.setup.notification_rules import EditNotificationRule
-from tests.testlib.common.utils import wait_until
+from tests.testlib.playwright.pom.setup.notification_rules import EditNotificationRule
 from tests.testlib.system.emails import EmailManager
 from tests.testlib.system.notifications import NotificationTarget
 from tests.testlib.system.site import Site

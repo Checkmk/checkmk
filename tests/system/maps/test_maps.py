@@ -30,8 +30,6 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import BrowserContext, expect, Page
 
-from tests.system.gui.testlib.playwright.helpers import CmkCredentials
-from tests.system.gui.testlib.playwright.navigation import navigate_to_page
 from tests.system.maps.testlib.pom import (
     DrawerTab,
     MapsFilter,
@@ -39,6 +37,8 @@ from tests.system.maps.testlib.pom import (
     MapType,
 )
 from tests.testlib.common.utils2 import is_cleanup_enabled
+from tests.testlib.playwright.helpers import CmkCredentials
+from tests.testlib.playwright.navigation import navigate_to_page
 from tests.testlib.system.site import Site
 
 logger = logging.getLogger(__name__)

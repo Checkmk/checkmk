@@ -16,9 +16,9 @@ forecast graphs are Pro+.
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.playwright.pom.graphing.fixtures import GRAPH_COLLECTION_SIZE
-from tests.system.gui.testlib.playwright.pom.graphing.graph_collection import GraphCollection
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.graphing.fixtures import GRAPH_COLLECTION_SIZE
+from tests.testlib.playwright.pom.graphing.graph_collection import GraphCollection
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
 
 
 @pytest.mark.skip_if_edition("community")

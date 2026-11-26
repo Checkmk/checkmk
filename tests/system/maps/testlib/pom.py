@@ -23,8 +23,8 @@ from urllib.parse import urljoin
 
 from playwright.sync_api import expect, Locator, Page
 
-from tests.system.gui.testlib.playwright.helpers import DropdownListNameToID
-from tests.system.gui.testlib.playwright.pom.page import CmkPage
+from tests.testlib.playwright.helpers import DropdownListNameToID
+from tests.testlib.playwright.pom.page import CmkPage
 
 logger = logging.getLogger(__name__)
 

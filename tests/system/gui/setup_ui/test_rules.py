@@ -13,26 +13,26 @@ import pytest
 from faker import Faker
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.api_helpers import LOCALHOST_IPV4
-from tests.system.gui.testlib.host_details import HostDetails
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.setup.add_rule_cpu_load import AddRuleCPULoad
-from tests.system.gui.testlib.playwright.pom.setup.add_rule_disk_io_levels import (
+from tests.testlib.common.repo import repo_path
+from tests.testlib.common.utils2 import is_cleanup_enabled, makedirs
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.setup.add_rule_cpu_load import AddRuleCPULoad
+from tests.testlib.playwright.pom.setup.add_rule_disk_io_levels import (
     AddRuleDiskIOLevels,
 )
-from tests.system.gui.testlib.playwright.pom.setup.add_rule_periodic_discovery import (
+from tests.testlib.playwright.pom.setup.add_rule_periodic_discovery import (
     AddRulePeriodicServiceDiscovery,
 )
-from tests.system.gui.testlib.playwright.pom.setup.cpu_load_value_levels import CPULoadValueLevels
-from tests.system.gui.testlib.playwright.pom.setup.diskstat_value_levels import DiskstatValueLevels
-from tests.system.gui.testlib.playwright.pom.setup.global_settings import (
+from tests.testlib.playwright.pom.setup.cpu_load_value_levels import CPULoadValueLevels
+from tests.testlib.playwright.pom.setup.diskstat_value_levels import DiskstatValueLevels
+from tests.testlib.playwright.pom.setup.global_settings import (
     GlobalSettings,
     SettingEditor,
 )
-from tests.system.gui.testlib.playwright.pom.setup.host_effective_parameters import (
+from tests.testlib.playwright.pom.setup.host_effective_parameters import (
     HostEffectiveParameters,
 )
-from tests.system.gui.testlib.playwright.pom.setup.predictive_level_helpers import (
+from tests.testlib.playwright.pom.setup.predictive_level_helpers import (
     BoundLevels,
     LevelType,
     PredictionPeriod,
@@ -40,9 +40,9 @@ from tests.system.gui.testlib.playwright.pom.setup.predictive_level_helpers impo
     PredictiveLevelType,
     PredictiveLevelTypeShort,
 )
-from tests.system.gui.testlib.playwright.pom.setup.ruleset import Ruleset
-from tests.testlib.common.repo import repo_path
-from tests.testlib.common.utils2 import is_cleanup_enabled, makedirs
+from tests.testlib.playwright.pom.setup.ruleset import Ruleset
+from tests.testlib.system.api_helpers import LOCALHOST_IPV4
+from tests.testlib.system.host_details import HostDetails
 from tests.testlib.system.site import Site
 
 logger = logging.getLogger(__name__)

@@ -14,10 +14,8 @@ py_library(
         requirement("playwright"),
         requirement("pytest"),
         requirement("pytest_playwright"),
-        # The browser fixtures and the page-object base still live in the GUI
-        # suite, which is a holding area being dissolved into feature suites.
-        "//tests/system/gui",
         "//tests/testlib/common",
+        "//tests/testlib/playwright",
         "//tests/testlib/system",
     ],
 )

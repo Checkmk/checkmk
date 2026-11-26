@@ -13,11 +13,11 @@ from urllib.parse import urljoin
 import pytest
 from playwright.sync_api import BrowserContext, expect, Page
 
-from tests.system.gui.testlib.open_ldap import Group, OpenLDAPManager, User
-from tests.system.gui.testlib.playwright.helpers import CmkCredentials
-from tests.system.gui.testlib.playwright.pom.login import LoginPage
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import ProblemDashboard
 from tests.testlib.common.utils2 import is_containerized
+from tests.testlib.playwright.helpers import CmkCredentials
+from tests.testlib.playwright.pom.login import LoginPage
+from tests.testlib.playwright.pom.monitor.dashboard import ProblemDashboard
+from tests.testlib.system.open_ldap import Group, OpenLDAPManager, User
 from tests.testlib.system.site import Site
 
 

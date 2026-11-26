@@ -19,29 +19,29 @@ from typing import Final, NamedTuple
 import pytest
 from playwright.sync_api import expect, Page, Request
 
-from tests.system.gui.testlib.playwright.pom.graphing.dashboard_graph_widget import (
+from tests.testlib.common.utils import wait_until
+from tests.testlib.playwright.pom.graphing.dashboard_graph_widget import (
     DashboardGraphWidget,
 )
-from tests.system.gui.testlib.playwright.pom.graphing.fixtures import SERVICE_WITH_GRAPHS
-from tests.system.gui.testlib.playwright.pom.graphing.global_time_picker import (
+from tests.testlib.playwright.pom.graphing.fixtures import SERVICE_WITH_GRAPHS
+from tests.testlib.playwright.pom.graphing.global_time_picker import (
     GlobalTimePicker,
     PickerMoment,
 )
-from tests.system.gui.testlib.playwright.pom.graphing.graph_accessor import GraphAccessor
-from tests.system.gui.testlib.playwright.pom.graphing.graph_surfaces import GraphContainment
-from tests.system.gui.testlib.playwright.pom.graphing.timeseries_graph import GraphPanel
-from tests.system.gui.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import BaseDashboard, MainDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.rest_dashboard import (
+from tests.testlib.playwright.pom.graphing.graph_accessor import GraphAccessor
+from tests.testlib.playwright.pom.graphing.graph_surfaces import GraphContainment
+from tests.testlib.playwright.pom.graphing.timeseries_graph import GraphPanel
+from tests.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
+from tests.testlib.playwright.pom.monitor.dashboard import BaseDashboard, MainDashboard
+from tests.testlib.playwright.pom.monitor.rest_dashboard import (
     open_dashboard,
     rest_dashboard,
 )
-from tests.system.gui.testlib.playwright.pom.sidebar.widget_wizard_sidebar import (
+from tests.testlib.playwright.pom.sidebar.widget_wizard_sidebar import (
     MetricsAndGraphsWidgetWizard,
     ServiceMetricDropdownOptions,
     VisualizationType,
 )
-from tests.testlib.common.utils import wait_until
 from tests.testlib.system.site import Site
 
 _INHERITING_DASHBOARD_ID: Final = "e2e_inheriting_time_range_dashboard"

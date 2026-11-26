@@ -21,11 +21,11 @@ import logging
 
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.playwright.pom.monitor.all_hosts import AllHosts
-from tests.system.gui.testlib.playwright.pom.monitor.all_hosts_experimental import (
+from tests.testlib.playwright.pom.monitor.all_hosts import AllHosts
+from tests.testlib.playwright.pom.monitor.all_hosts_experimental import (
     AllHostsExperimental,
 )
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
 
 logger = logging.getLogger(__name__)
 

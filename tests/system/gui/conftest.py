@@ -18,14 +18,14 @@ import pytest
 from faker import Faker
 from playwright.sync_api import BrowserContext, Page
 
-from tests.system.gui.testlib.api_helpers import LOCALHOST_IPV4
-from tests.system.gui.testlib.host_details import HostDetails
-from tests.system.gui.testlib.playwright import plugin as playwright_plugin
-from tests.system.gui.testlib.playwright.helpers import CmkCredentials
-from tests.system.gui.testlib.playwright.navigation import navigate_to_page
-from tests.system.gui.testlib.playwright.plugin import PageGetter
-from tests.system.gui.testlib.playwright.pom.customize.edit_dashboard import EditDashboards
-from tests.system.gui.testlib.playwright.pom.graphing.fixtures import (
+from tests.testlib.common.repo import repo_path
+from tests.testlib.common.utils2 import is_cleanup_enabled, run
+from tests.testlib.playwright import plugin as playwright_plugin
+from tests.testlib.playwright.helpers import CmkCredentials
+from tests.testlib.playwright.navigation import navigate_to_page
+from tests.testlib.playwright.plugin import PageGetter
+from tests.testlib.playwright.pom.customize.edit_dashboard import EditDashboards
+from tests.testlib.playwright.pom.graphing.fixtures import (
     fixture_admin_graph_pin,
     fixture_combined_graphs_page,
     fixture_combined_graphs_page_all_services,
@@ -46,18 +46,18 @@ from tests.system.gui.testlib.playwright.pom.graphing.fixtures import (
     fixture_service_graphs_hover_popup,
     fixture_stored_graph_pin,
 )
-from tests.system.gui.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import DashboardMobile, MainDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.hosts_dashboard import LinuxHostsDashboard
-from tests.system.gui.testlib.playwright.pom.setup.fixtures import notification_user
-from tests.system.gui.testlib.playwright.pom.setup.hosts import AddHost, SetupHost
-from tests.system.gui.testlib.playwright.pom.setup.licensing import Licensing
-from tests.testlib.common.repo import repo_path
-from tests.testlib.common.utils2 import is_cleanup_enabled, run
+from tests.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
+from tests.testlib.playwright.pom.monitor.dashboard import DashboardMobile, MainDashboard
+from tests.testlib.playwright.pom.monitor.hosts_dashboard import LinuxHostsDashboard
+from tests.testlib.playwright.pom.setup.fixtures import notification_user
+from tests.testlib.playwright.pom.setup.hosts import AddHost, SetupHost
+from tests.testlib.playwright.pom.setup.licensing import Licensing
 from tests.testlib.pytest_helpers import faked_artifacts
 from tests.testlib.pytest_helpers.registration import register_pytest_plugins
+from tests.testlib.system.api_helpers import LOCALHOST_IPV4
 from tests.testlib.system.edition_setup import edition_setup
 from tests.testlib.system.emails import EmailManager
+from tests.testlib.system.host_details import HostDetails
 from tests.testlib.system.notifications import (
     create_host,
     create_notification_host,
@@ -290,7 +290,7 @@ def _create_hosts_using_data_from_agent_dump(test_site: Site) -> Iterator:
     python_script_name = "generate_windows_and_linux_dumps.py"
     python_script_path = repo_path() / "tests/scripts" / python_script_name
     test_site_dump_path = test_site.path("var/check_mk/dumps")
-    data_source_dump_path = repo_path() / "tests" / "system" / "gui" / "data"
+    data_source_dump_path = repo_path() / "tests" / "testlib" / "system" / "agent_dump_data"
     faker = Faker()
 
     rule_id: str | None = None

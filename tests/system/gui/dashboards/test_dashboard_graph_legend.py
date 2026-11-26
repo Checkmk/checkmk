@@ -20,29 +20,29 @@ from typing import Final, NamedTuple
 import pytest
 from playwright.sync_api import expect, Page, Response
 
-from tests.system.gui.testlib.playwright.pom.graphing.dashboard_graph_widget import (
+from tests.testlib.common.utils import wait_until
+from tests.testlib.common.utils2 import is_cleanup_enabled
+from tests.testlib.playwright.pom.graphing.dashboard_graph_widget import (
     DashboardGraphWidget,
 )
-from tests.system.gui.testlib.playwright.pom.graphing.fixtures import (
+from tests.testlib.playwright.pom.graphing.fixtures import (
     open_service_graphs,
     SERVICE_WITH_GRAPHS,
 )
-from tests.system.gui.testlib.playwright.pom.graphing.global_time_picker import (
+from tests.testlib.playwright.pom.graphing.global_time_picker import (
     GlobalTimePicker,
     PickerMoment,
 )
-from tests.system.gui.testlib.playwright.pom.graphing.timeseries_graph import GraphPanel
-from tests.system.gui.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.sidebar.widget_graph_legend_settings import (
+from tests.testlib.playwright.pom.graphing.timeseries_graph import GraphPanel
+from tests.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.sidebar.widget_graph_legend_settings import (
     GraphLegendMode,
     LEGEND_STYLES,
 )
-from tests.system.gui.testlib.playwright.pom.sidebar.widget_wizard_sidebar import (
+from tests.testlib.playwright.pom.sidebar.widget_wizard_sidebar import (
     MetricsAndGraphsWidgetWizard,
 )
-from tests.testlib.common.utils import wait_until
-from tests.testlib.common.utils2 import is_cleanup_enabled
 from tests.testlib.system.site import ADMIN_USER, Site
 
 _LEGEND_MODES: Final = [pytest.param(mode, id=mode.name.lower()) for mode in GraphLegendMode]

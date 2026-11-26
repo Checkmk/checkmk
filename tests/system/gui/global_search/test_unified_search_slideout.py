@@ -12,8 +12,8 @@ from typing import Literal
 
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.search.unified_search import UnifiedSearchSlideout
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.search.unified_search import UnifiedSearchSlideout
 
 logger = logging.getLogger(__name__)
 

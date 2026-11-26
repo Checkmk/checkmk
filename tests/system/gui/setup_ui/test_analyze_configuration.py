@@ -7,8 +7,8 @@ from collections.abc import Iterator
 
 import pytest
 
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.setup.analyze_configuration import (
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.setup.analyze_configuration import (
     AnalyzeConfiguration,
 )
 from tests.testlib.system.site import Site

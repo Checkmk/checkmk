@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.setup.notification_configuration import (
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.setup.notification_configuration import (
     NotificationConfiguration,
 )
-from tests.system.gui.testlib.playwright.pom.setup.notification_rules import (
+from tests.testlib.playwright.pom.setup.notification_rules import (
     AddNotificationRule,
     EditNotificationRule,
     STAGE_FILTER_HOSTS_SERVICES,

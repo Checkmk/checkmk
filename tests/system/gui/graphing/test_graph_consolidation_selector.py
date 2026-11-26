@@ -16,7 +16,7 @@ from typing import Final
 
 from playwright.sync_api import expect, Request
 
-from tests.system.gui.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
+from tests.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
 
 logger = logging.getLogger(__name__)
 

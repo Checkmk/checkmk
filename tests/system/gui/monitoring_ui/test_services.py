@@ -10,19 +10,19 @@ import pytest
 from faker import Faker
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.api_helpers import LOCALHOST_IPV4
-from tests.system.gui.testlib.host_details import AgentAndApiIntegration, HostDetails, SNMP
-from tests.system.gui.testlib.playwright.pom.graphing.graph_accessor import GraphAccessor
-from tests.system.gui.testlib.playwright.pom.graphing.graph_surfaces import GraphContainment
-from tests.system.gui.testlib.playwright.pom.graphing.service_graphs_hover_popup import (
+from tests.testlib.playwright.pom.graphing.graph_accessor import GraphAccessor
+from tests.testlib.playwright.pom.graphing.graph_surfaces import GraphContainment
+from tests.testlib.playwright.pom.graphing.service_graphs_hover_popup import (
     ServiceGraphsHoverPopup,
 )
-from tests.system.gui.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
-from tests.system.gui.testlib.playwright.pom.monitor.combined_graph import (
+from tests.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
+from tests.testlib.playwright.pom.monitor.combined_graph import (
     CombinedGraphsServiceSearch,
 )
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.service_search import ServiceSearchPage
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.monitor.service_search import ServiceSearchPage
+from tests.testlib.system.api_helpers import LOCALHOST_IPV4
+from tests.testlib.system.host_details import AgentAndApiIntegration, HostDetails, SNMP
 
 logger = logging.getLogger(__name__)
 

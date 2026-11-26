@@ -18,15 +18,15 @@ from typing import Final
 import pytest
 from playwright.sync_api import expect, Locator
 
-from tests.system.gui.testlib.playwright.pom.monitor.all_hosts import AllHosts
-from tests.system.gui.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.drilldown_dashboards import (
+from tests.testlib.playwright.pom.monitor.all_hosts import AllHosts
+from tests.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.monitor.drilldown_dashboards import (
     custom_link,
     host_stats,
     url_variables,
 )
-from tests.system.gui.testlib.playwright.pom.monitor.rest_dashboard import (
+from tests.testlib.playwright.pom.monitor.rest_dashboard import (
     open_dashboard,
     rest_dashboard,
 )

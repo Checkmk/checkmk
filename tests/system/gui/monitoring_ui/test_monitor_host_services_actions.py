@@ -20,12 +20,12 @@ from collections.abc import Iterator
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.api_helpers import core_checks_paused
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.host_services_experimental import (
+from tests.testlib.common.utils import wait_until
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.monitor.host_services_experimental import (
     HostServicesExperimental,
 )
-from tests.testlib.common.utils import wait_until
+from tests.testlib.system.api_helpers import core_checks_paused
 from tests.testlib.system.site import Site
 
 logger = logging.getLogger(__name__)

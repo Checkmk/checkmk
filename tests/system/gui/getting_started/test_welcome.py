@@ -7,8 +7,8 @@ import re
 
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.playwright.pom.help.welcome import WelcomePage
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.help.welcome import WelcomePage
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
 
 
 def test_home_button_shows_welcome_page(dashboard_page: MainDashboard) -> None:

@@ -10,8 +10,8 @@ from http import HTTPStatus
 import pytest
 from playwright.sync_api import Page, Request, Route
 
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.timeouts import handle_playwright_timeouterror
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.timeouts import handle_playwright_timeouterror
 
 
 @dataclass

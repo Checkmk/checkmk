@@ -10,8 +10,8 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect, Playwright
 
-from tests.system.gui.testlib.playwright.pom.login import LoginPage
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import DashboardMobile
+from tests.testlib.playwright.pom.login import LoginPage
+from tests.testlib.playwright.pom.monitor.dashboard import DashboardMobile
 
 _mobile_devices = ("iPhone 6", "Galaxy S8")
 
@@ -34,7 +34,7 @@ def browser_context_args(
 ) -> dict[str, Any]:
     """Return arguments to initialize a playwright `BrowserContext` object for mobile devices.
 
-    This overrides the `browser_context_args` fixture from system/gui/testlib/playwright/plugin.py.
+    This overrides the `browser_context_args` fixture from tests/testlib/playwright/plugin.py.
     """
     return {
         **browser_context_args,

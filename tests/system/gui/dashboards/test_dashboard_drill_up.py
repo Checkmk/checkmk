@@ -17,9 +17,9 @@ from typing import Final
 import pytest
 from playwright.sync_api import expect, Locator
 
-from tests.system.gui.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.drilldown_dashboards import (
+from tests.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.monitor.drilldown_dashboards import (
     apply_host_name_runtime_filter,
     apply_service_name_runtime_filter,
     CPU_SERVICE,
@@ -27,11 +27,11 @@ from tests.system.gui.testlib.playwright.pom.monitor.drilldown_dashboards import
     inherited_link,
     url_variables,
 )
-from tests.system.gui.testlib.playwright.pom.monitor.rest_dashboard import (
+from tests.testlib.playwright.pom.monitor.rest_dashboard import (
     open_dashboard,
     rest_dashboard,
 )
-from tests.system.gui.testlib.playwright.pom.page import CmkPage
+from tests.testlib.playwright.pom.page import CmkPage
 from tests.testlib.system.site import Site
 
 _A_ID: Final = "e2e_drill_up_a"

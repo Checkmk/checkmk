@@ -13,9 +13,9 @@ from playwright.sync_api import expect
 from cmk.crypto.certificate import CertificateWithPrivateKey
 from cmk.crypto.hash import HashAlgorithm
 from cmk.crypto.password import Password
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.setup.agent_bakery import AgentBakeryPage
-from tests.system.gui.testlib.playwright.pom.setup.signature_keys import (
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.setup.agent_bakery import AgentBakeryPage
+from tests.testlib.playwright.pom.setup.signature_keys import (
     AddSignatureKeyPage,
     SignatureKeysPage,
     UploadSignatureKeyPage,

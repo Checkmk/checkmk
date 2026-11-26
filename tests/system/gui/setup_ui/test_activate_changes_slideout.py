@@ -13,10 +13,10 @@ import logging
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.host_details import AddressFamily, AgentAndApiIntegration, HostDetails
-from tests.system.gui.testlib.playwright.pom.changes.activate_changes import ActivateChangesSlideout
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.setup.hosts import AddHost, HostProperties
+from tests.testlib.playwright.pom.changes.activate_changes import ActivateChangesSlideout
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.setup.hosts import AddHost, HostProperties
+from tests.testlib.system.host_details import AddressFamily, AgentAndApiIntegration, HostDetails
 from tests.testlib.system.site import Site
 
 logger = logging.getLogger(__name__)

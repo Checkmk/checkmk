@@ -9,17 +9,17 @@ from collections.abc import Iterator
 import pytest
 from playwright.sync_api import BrowserContext, Page
 
-from tests.system.gui.testlib.playwright.helpers import CmkCredentials
-from tests.system.gui.testlib.playwright.pom.login import LoginPage
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import (
+from tests.testlib.common.utils2 import is_cleanup_enabled
+from tests.testlib.playwright.helpers import CmkCredentials
+from tests.testlib.playwright.pom.login import LoginPage
+from tests.testlib.playwright.pom.monitor.dashboard import (
     MainDashboard,
     ProblemDashboard,
 )
-from tests.system.gui.testlib.playwright.pom.setup.edit_role import EditRole, RoleData
-from tests.system.gui.testlib.playwright.pom.setup.roles_and_permissions import RolesAndPermissions
-from tests.system.gui.testlib.playwright.pom.setup.user import AddUser, EditUser, UserData
-from tests.system.gui.testlib.playwright.pom.setup.users import Users
-from tests.testlib.common.utils2 import is_cleanup_enabled
+from tests.testlib.playwright.pom.setup.edit_role import EditRole, RoleData
+from tests.testlib.playwright.pom.setup.roles_and_permissions import RolesAndPermissions
+from tests.testlib.playwright.pom.setup.user import AddUser, EditUser, UserData
+from tests.testlib.playwright.pom.setup.users import Users
 from tests.testlib.system.site import Site
 
 logger = logging.getLogger(__name__)

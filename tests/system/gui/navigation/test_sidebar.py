@@ -10,8 +10,8 @@ from typing import Final
 import pytest
 from playwright.sync_api import expect
 
-# from tests.system.gui.testlib.playwright.helpers import Keys
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
+# from tests.testlib.playwright.helpers import Keys
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
 from tests.testlib.system.site import Site
 
 

@@ -13,9 +13,9 @@ import pytest
 from playwright.sync_api import BrowserContext, expect, Page
 
 from cmk.crypto.totp import TOTP
-from tests.system.gui.testlib.playwright.helpers import CmkCredentials
-from tests.system.gui.testlib.playwright.pom.login import LoginPage
 from tests.testlib.common.utils import wait_until
+from tests.testlib.playwright.helpers import CmkCredentials
+from tests.testlib.playwright.pom.login import LoginPage
 from tests.testlib.system.site import Site
 
 

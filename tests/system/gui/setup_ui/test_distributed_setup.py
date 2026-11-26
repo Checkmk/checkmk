@@ -10,16 +10,16 @@ from contextlib import contextmanager
 
 from playwright.sync_api import Page
 
-from tests.system.gui.testlib.host_details import AddressFamily, AgentAndApiIntegration, HostDetails
-from tests.system.gui.testlib.playwright.helpers import CmkCredentials
-from tests.system.gui.testlib.playwright.pom.login import LoginPage
-from tests.system.gui.testlib.playwright.pom.monitor.all_hosts import AllHosts
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.setup.distributed_monitoring import (
+from tests.testlib.common.utils2 import is_cleanup_enabled
+from tests.testlib.playwright.helpers import CmkCredentials
+from tests.testlib.playwright.pom.login import LoginPage
+from tests.testlib.playwright.pom.monitor.all_hosts import AllHosts
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.setup.distributed_monitoring import (
     DistributedMonitoring,
 )
-from tests.system.gui.testlib.playwright.pom.setup.hosts import HostProperties
-from tests.testlib.common.utils2 import is_cleanup_enabled
+from tests.testlib.playwright.pom.setup.hosts import HostProperties
+from tests.testlib.system.host_details import AddressFamily, AgentAndApiIntegration, HostDetails
 from tests.testlib.system.site import Site
 
 

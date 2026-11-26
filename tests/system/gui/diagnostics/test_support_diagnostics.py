@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.setup.background_jobs import BackgroundJobDetails
-from tests.system.gui.testlib.playwright.pom.setup.support_diagnostics import SupportDiagnostics
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.setup.background_jobs import BackgroundJobDetails
+from tests.testlib.playwright.pom.setup.support_diagnostics import SupportDiagnostics
 
 logger = logging.getLogger(__name__)
 

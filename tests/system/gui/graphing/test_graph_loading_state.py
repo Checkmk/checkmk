@@ -23,11 +23,11 @@ from http import HTTPStatus
 import pytest
 from playwright.sync_api import expect, Route
 
-from tests.system.gui.testlib.playwright.pom.graphing.fixtures import SERVICE_WITH_GRAPHS
-from tests.system.gui.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.service import ServicePage
-from tests.system.gui.testlib.playwright.pom.monitor.services_of_host import ServicesOfHostPage
+from tests.testlib.playwright.pom.graphing.fixtures import SERVICE_WITH_GRAPHS
+from tests.testlib.playwright.pom.graphing.timeseries_graph import ServiceGraphs
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.monitor.service import ServicePage
+from tests.testlib.playwright.pom.monitor.services_of_host import ServicesOfHostPage
 
 # The endpoint every rendered graph fetches its data from; holding it holds the load window open.
 _GRAPH_DATA_URL = "**/domain-types/graph/actions/fetch_data/invoke"

@@ -12,17 +12,17 @@ import pytest
 from playwright.sync_api import expect
 
 import cmk.plugins.aws_v2.special_agent.agent_aws_v2
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.setup.cloud_quick_setups import (
+from tests.testlib.common.utils2 import is_cleanup_enabled, run
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.setup.cloud_quick_setups import (
     AWSv2AddNewConfiguration,
     AWSv2ConfigurationList,
 )
-from tests.system.gui.testlib.playwright.pom.setup.dcd import DCD
-from tests.system.gui.testlib.playwright.pom.setup.hosts import SetupHost
-from tests.system.gui.testlib.playwright.pom.setup.passwords import Passwords
-from tests.system.gui.testlib.playwright.pom.setup.ruleset import Ruleset
-from tests.system.gui.testlib.playwright.timeouts import ANIMATION_TIMEOUT
-from tests.testlib.common.utils2 import is_cleanup_enabled, run
+from tests.testlib.playwright.pom.setup.dcd import DCD
+from tests.testlib.playwright.pom.setup.hosts import SetupHost
+from tests.testlib.playwright.pom.setup.passwords import Passwords
+from tests.testlib.playwright.pom.setup.ruleset import Ruleset
+from tests.testlib.playwright.timeouts import ANIMATION_TIMEOUT
 from tests.testlib.system.get_source_file import get_source_file
 from tests.testlib.system.site import Site
 

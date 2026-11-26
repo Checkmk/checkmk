@@ -8,28 +8,29 @@ import re
 import pytest
 from playwright.sync_api import BrowserContext, expect, Page
 
-from tests.system.gui.testlib.playwright.helpers import CmkCredentials
-from tests.system.gui.testlib.playwright.pom.customize.edit_dashboard import (
+from tests.testlib.common.utils2 import is_cleanup_enabled
+from tests.testlib.playwright.helpers import CmkCredentials
+from tests.testlib.playwright.pom.customize.edit_dashboard import (
     EditDashboards,
     NewDashboardCharacteristics,
 )
-from tests.system.gui.testlib.playwright.pom.graphing.dashboard_graph_widget import (
+from tests.testlib.playwright.pom.graphing.dashboard_graph_widget import (
     DashboardGraphWidget,
 )
-from tests.system.gui.testlib.playwright.pom.login import LoginPage
-from tests.system.gui.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.empty_dashboard import EmptyDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.hosts_dashboard import (
+from tests.testlib.playwright.pom.login import LoginPage
+from tests.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.monitor.empty_dashboard import EmptyDashboard
+from tests.testlib.playwright.pom.monitor.hosts_dashboard import (
     LinuxHostsDashboard,
     WindowsHostsDashboard,
 )
-from tests.system.gui.testlib.playwright.pom.setup.user import AddUser, UserData
-from tests.system.gui.testlib.playwright.pom.setup.users import Users
-from tests.system.gui.testlib.playwright.pom.sidebar.create_dashboard_sidebar import (
+from tests.testlib.playwright.pom.setup.user import AddUser, UserData
+from tests.testlib.playwright.pom.setup.users import Users
+from tests.testlib.playwright.pom.sidebar.create_dashboard_sidebar import (
     CreateDashboardSidebar,
 )
-from tests.system.gui.testlib.playwright.pom.sidebar.widget_wizard_sidebar import (
+from tests.testlib.playwright.pom.sidebar.widget_wizard_sidebar import (
     AlertsAndNotificationsWidgetWizard,
     AlertsVisualizationType,
     MetricsAndGraphsWidgetWizard,
@@ -39,7 +40,6 @@ from tests.system.gui.testlib.playwright.pom.sidebar.widget_wizard_sidebar impor
     SiteFilterDropdownOptions,
     VisualizationType,
 )
-from tests.testlib.common.utils2 import is_cleanup_enabled
 from tests.testlib.system.site import Site
 
 # Carried by every agent host and reporting the metric the graph widget draws.

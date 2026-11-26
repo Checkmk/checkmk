@@ -11,8 +11,8 @@ import pytest
 from playwright.sync_api import expect
 from playwright.sync_api import TimeoutError as PWTimeoutError
 
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.werks import Werks
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.werks import Werks
 
 logger = logging.getLogger(__name__)
 

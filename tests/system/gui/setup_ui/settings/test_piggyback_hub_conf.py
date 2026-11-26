@@ -11,8 +11,8 @@ from tests.system.gui.setup_ui.settings.settings_files import (
     OMD_SETTINGS_REL_PATH,
     SITE_SPECIFIC_SETTINGS_REL_PATH,
 )
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.setup.global_settings import (
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.setup.global_settings import (
     GlobalSettings,
     SiteSpecificSettings,
 )

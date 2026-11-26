@@ -18,27 +18,27 @@ from typing import Final
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.gui.testlib.api_helpers import (
-    core_checks_paused,
-    create_and_delete_hosts,
-    LOCALHOST_IPV4,
-)
-from tests.system.gui.testlib.host_details import HostDetails
-from tests.system.gui.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import (
+from tests.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
+from tests.testlib.playwright.pom.monitor.dashboard import (
     MainDashboard,
     ProblemDashboard,
 )
-from tests.system.gui.testlib.playwright.pom.monitor.drilldown_dashboards import (
+from tests.testlib.playwright.pom.monitor.drilldown_dashboards import (
     apply_host_name_runtime_filter,
     cpu_top_list,
     inherited_link,
     url_variables,
 )
-from tests.system.gui.testlib.playwright.pom.monitor.rest_dashboard import (
+from tests.testlib.playwright.pom.monitor.rest_dashboard import (
     open_dashboard,
     rest_dashboard,
 )
+from tests.testlib.system.api_helpers import (
+    core_checks_paused,
+    create_and_delete_hosts,
+    LOCALHOST_IPV4,
+)
+from tests.testlib.system.host_details import HostDetails
 from tests.testlib.system.site import Site
 
 _SOURCE_DASHBOARD_ID: Final = "e2e_drilldown_source_dashboard"

@@ -7,8 +7,8 @@
 import json
 import logging
 
-from tests.system.gui.testlib.playwright.pom.monitor.dashboard import MainDashboard
-from tests.system.gui.testlib.playwright.pom.setup.global_settings import GlobalSettings
+from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
+from tests.testlib.playwright.pom.setup.global_settings import GlobalSettings
 
 logger = logging.getLogger(__name__)
 

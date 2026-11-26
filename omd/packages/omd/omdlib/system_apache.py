@@ -336,6 +336,18 @@ def _render_proxy_config(
     ProxyPassReverse http://{apache_tcp_addr}:{apache_tcp_port}/{site_name}{headers}
   </Location>
 
+  # Reject "." and ".." segments, also URL-encoded, in requests to the site.
+  # Apache resolves them before proxying, so the site only ever sees the
+  # normalized path, and a request could name one URL and reach another one,
+  # e.g. leave the REST API for a GUI page. Location matches the normalized
+  # path, so the rule covers the whole site, in whichever direction a request
+  # moves within it. THE_REQUEST is the raw request line sent by the client.
+  <Location /{site_name}>
+    <If "%{{THE_REQUEST}} =~ m#^\\S+\\s+[^?\\s]*/(\\.|%2e){{1,2}}(/|\\?|\\s)#i">
+      Redirect 400
+    </If>
+  </Location>
+
   # RFC 7662 token introspection (cmk.gui.oauth.pages._introspect) is
   # deliberately unauthenticated, deviating from RFC 7662 section 2.1's
   # MUST-protect requirement -- it must never be reachable through this

@@ -156,13 +156,10 @@ def automation_discovery(
 ) -> DiscoveryReport:
     console.verbose(f"  Doing discovery with '{settings!r}'...")
     _logger.debug(f"  Doing discovery with '{settings!r}'...")
-    results = {
-        host_name: DiscoveryReport(),
-        **{node: DiscoveryReport() for node in cluster_nodes},
-    }
+    result = DiscoveryReport()
     if host_name not in active_hosts:
-        results[host_name].error_text = ""
-        return results[host_name]
+        result.error_text = ""
+        return result
 
     service_changes_requested = (
         settings.add_new_services
@@ -204,10 +201,8 @@ def automation_discovery(
             )
             DiscoveredHostLabelsStore(host_name).save(host_labels.present)
             if not service_changes_requested:
-                results[host_name].diff_text = _make_diff(
-                    host_labels.vanished, host_labels.new, (), ()
-                )
-                return results[host_name]
+                result.diff_text = _make_diff(host_labels.vanished, host_labels.new, (), ())
+                return result
         else:
             unchanged_labels = (
                 merge_cluster_labels(
@@ -245,59 +240,60 @@ def automation_discovery(
             enforced_services=enforced_services,
         )
 
-        existing_services_by_host = {
-            h: {
-                x.service.older.id(): x
-                for x in itertools.chain(
-                    services.get("changed", []),
-                    services.get("unchanged", []),
-                )
-            }
-            for h, services in services_by_host_name.items()
+        services = services_by_host_name[host_name]
+        existing_services = {
+            x.service.older.id(): x
+            for x in itertools.chain(services.get("changed", []), services.get("unchanged", []))
         }
 
         # Create new list of checks
-        final_services_by_host = {
-            h: _get_post_discovery_autocheck_services(
-                h,
-                s,
-                service_filters or _ServiceFilters.accept_all(),
-                results[h],
-                autochecks_config.service_description,
-                settings,
-                keep_clustered_vanished_services,
-            )
-            for h, s in services_by_host_name.items()
-        }
-        new_services_by_host = {h: list(s.values()) for h, s in final_services_by_host.items()}
+        final_services = _get_post_discovery_autocheck_services(
+            host_name,
+            services,
+            service_filters or _ServiceFilters.accept_all(),
+            result,
+            autochecks_config.service_description,
+            settings,
+            keep_clustered_vanished_services,
+        )
         if is_cluster:
             set_autochecks_of_cluster(
                 cluster_nodes,
                 host_name,
-                new_services_by_host,
+                {
+                    node: _node_services_following_cluster(
+                        node,
+                        host_name,
+                        node_services=services_by_host_name[node],
+                        kept_on_cluster=final_services,
+                        effective_host=autochecks_config.effective_host,
+                        settings=settings,
+                    )
+                    for node in cluster_nodes
+                },
                 autochecks_config.effective_host,
             )
         else:
-            set_autochecks_of_real_hosts(host_name, new_services_by_host[host_name])
+            set_autochecks_of_real_hosts(host_name, list(final_services.values()))
 
-        results[host_name].host_labels = TransitionCounter(
+        result.host_labels = TransitionCounter(
             new=len(host_labels.new),
             changed=len(host_labels.changed),
             removed=len(host_labels.vanished),
             kept=len(host_labels.unchanged),
         )
-        results[host_name].diff_text = _make_diff(
+        result.diff_text = _make_diff(
             host_labels.vanished,
             host_labels.new,
             (
                 x.service
-                for x in existing_services_by_host[host_name].values()
-                if x.service.newer.id() not in final_services_by_host[host_name]
+                for x in existing_services.values()
+                if x.service.newer.id() not in final_services
             ),
             (
                 x.service
-                for x in final_services_by_host[host_name].values()
-                if x.service.newer.id() not in existing_services_by_host[host_name]
+                for x in final_services.values()
+                if x.service.newer.id() not in existing_services
             ),
         )
 
@@ -307,10 +303,71 @@ def automation_discovery(
     except Exception as e:
         if cmk.ccc.debug.enabled():
             raise
-        results[host_name].error_text = str(e)
+        result.error_text = str(e)
 
-    # For now, we only return the result for the host itself
-    return results[host_name]
+    return result
+
+
+def _node_services_following_cluster(
+    node: HostName,
+    cluster: HostName,
+    *,
+    node_services: ServicesByTransition,
+    kept_on_cluster: Container[ServiceID],
+    effective_host: Callable[[HostName, AutocheckEntry], HostName],
+    settings: DiscoverySettings,
+) -> list[AutocheckServiceWithNodes]:
+    """Select the node's entries for the services the cluster keeps
+
+    The decision about a clustered service is made on the cluster's table. The node's table only
+    supplies the node's own entry for it, so that each node keeps its own parameters and labels.
+    A node that newly reports a service the cluster keeps gets its own entry for it, regardless of
+    the settings.
+    """
+
+    def belongs_to_cluster(entry: AutocheckServiceWithNodes) -> bool:
+        # The old entry counts too: newly discovered labels may assign a clustered service to the
+        # node, while the cluster's table still lists it as vanished. Without this, a service that
+        # the cluster keeps would disappear from the node.
+        return cluster in (
+            effective_host(node, entry.service.older),
+            effective_host(node, entry.service.newer),
+        )
+
+    return [
+        (
+            entry
+            if entry.service.previous is None or entry.service.new is None
+            else AutocheckServiceWithNodes(
+                service=DiscoveredItem[AutocheckEntry](
+                    new=_adopt_changes(entry.service.previous, entry.service.new, settings),
+                    previous=entry.service.previous,
+                ),
+                nodes=entry.nodes,
+            )
+        )
+        for entries in node_services.values()
+        for entry in entries
+        if entry.service.newer.id() in kept_on_cluster and belongs_to_cluster(entry)
+    ]
+
+
+def _adopt_changes(
+    previous: AutocheckEntry, new: AutocheckEntry, settings: DiscoverySettings
+) -> AutocheckEntry:
+    """Take over the newly discovered parameters and labels only as far as the settings ask"""
+    return AutocheckEntry(
+        check_plugin_name=new.check_plugin_name,
+        item=new.item,
+        parameters=(
+            new.parameters if settings.update_changed_service_parameters else previous.parameters
+        ),
+        service_labels=(
+            new.service_labels
+            if settings.update_changed_service_labels
+            else previous.service_labels
+        ),
+    )
 
 
 def _get_post_discovery_autocheck_services(
@@ -366,20 +423,7 @@ def _get_post_discovery_autocheck_services(
                     assert service.previous is not None and service.new is not None
                     new_entry = AutocheckServiceWithNodes(
                         service=DiscoveredItem[AutocheckEntry](
-                            new=AutocheckEntry(
-                                check_plugin_name=service.newer.check_plugin_name,
-                                item=service.newer.item,
-                                parameters=(
-                                    service.new.parameters
-                                    if settings.update_changed_service_parameters
-                                    else service.previous.parameters
-                                ),
-                                service_labels=(
-                                    service.new.service_labels
-                                    if settings.update_changed_service_labels
-                                    else service.previous.service_labels
-                                ),
-                            ),
+                            new=_adopt_changes(service.previous, service.new, settings),
                             previous=service.previous,
                         ),
                         nodes=entry.nodes,

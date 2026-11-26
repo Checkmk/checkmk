@@ -7,7 +7,31 @@
 Register from a conftest's `pytest_addoption` via `tests.testlib.pytest_helpers.register`.
 """
 
+from collections.abc import Collection
+from typing import Final, Literal
+
 import pytest
+
+type SystemSuite = Literal["singlesite", "multisite", "gui"]
+SYSTEM_SUITES: Final[tuple[SystemSuite, ...]] = ("singlesite", "multisite", "gui")
+
+# The fixtures a test's suite is told by, see system_suite().
+BROWSER_FIXTURE: Final = "playwright"  # from pytest-playwright
+DISTRIBUTED_FIXTURE: Final = "distributed_environment"
+
+
+def system_suite(fixturenames: Collection[str]) -> SystemSuite:
+    """The run_tests.sh system test suite a test belongs to, told by the fixtures it uses.
+
+    Tests that drive a browser are "gui", even in a distributed setup. Of the
+    others, those that need remote sites are "multisite", all the rest are
+    "singlesite". Pass the transitive fixture closure (`item.fixturenames`).
+    """
+    if BROWSER_FIXTURE in fixturenames:
+        return "gui"
+    if DISTRIBUTED_FIXTURE in fixturenames:
+        return "multisite"
+    return "singlesite"
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -16,6 +40,17 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         action="store_true",
         default=False,
         help="Disable any skip or skipif markers.",
+    )
+    parser.addoption(
+        "--system-suite",
+        action="append",
+        choices=SYSTEM_SUITES,
+        default=None,
+        help=(
+            "Select only the tests of this system suite (repeatable), told by the "
+            "fixtures they use: 'gui' uses a browser, 'multisite' a distributed "
+            "environment, 'singlesite' neither. Without it, all tests are selected."
+        ),
     )
     parser.addoption(
         "--limit",
@@ -57,6 +92,14 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.hookimpl(tryfirst=True)  # the limit applies to the collection, before any sharding
 def pytest_collection_modifyitems(items: list[pytest.Function], config: pytest.Config) -> None:
+    if suites := config.getoption("--system-suite"):
+        selected: list[pytest.Function] = []
+        deselected: list[pytest.Function] = []
+        for item in items:
+            (selected if system_suite(item.fixturenames) in suites else deselected).append(item)
+        if deselected:
+            config.hook.pytest_deselected(items=deselected)
+        items[:] = selected
     items[:] = items[0 : config.getoption("--limit")]
     if config.getoption("--no-skip"):
         for item in items:

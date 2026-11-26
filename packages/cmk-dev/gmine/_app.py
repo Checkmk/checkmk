@@ -2358,7 +2358,7 @@ class GmineApp(App):
             Style(
                 color="cyan",
                 underline=True,
-                meta={"@click": f"app.open_url('{gerrit_url(ch['number'])}')"},
+                meta={"@click": f"app.open_url('{gerrit_url(ch['number'], ch.get('project'))}')"},
             ),
         )
         for job, info in jobs.items():
@@ -2522,7 +2522,7 @@ class GmineApp(App):
     def action_open(self) -> None:
         ch = self.active_table().current_change()
         if ch:
-            open_url(gerrit_url(ch["number"]))
+            open_url(gerrit_url(ch["number"], ch.get("project")))
 
     def action_copy_hash(self, hsh: str) -> None:
         self.to_clipboard(hsh)
@@ -2842,7 +2842,7 @@ class GmineApp(App):
             return
         bynum = self._bynum()
         seen: set[str] = set()
-        targets: list[tuple[str, int, str]] = []
+        targets: list[tuple[str, int, str, str | None]] = []
         for n in nums:
             ch = bynum.get(n) or {}
             subject = str(ch.get("subject", ""))
@@ -2851,7 +2851,7 @@ class GmineApp(App):
             for tk in jira_tickets(ch.get("commitMessage") or subject):
                 if tk not in seen:
                     seen.add(tk)
-                    targets.append((tk, n, subject))
+                    targets.append((tk, n, subject, ch.get("project")))
         if targets:
             self._jira_ask(targets, 0)
         elif forced:
@@ -2872,7 +2872,7 @@ class GmineApp(App):
         ticket and nothing else — the submit itself has already happened."""
         if i >= len(targets):
             return
-        tk, num, subject = targets[i]
+        tk, num, subject, project = targets[i]
         if FAKE:
             status, summary, reporter = "Progress", f"(fake) {tk}", "fake.reporter"
         else:
@@ -2909,7 +2909,9 @@ class GmineApp(App):
         self.push_screen(
             ChoiceScreen(prompt, choices),
             lambda choice: (
-                self._jira_do(tk, num, subject, targets, i, action=choice, reporter=reporter)
+                self._jira_do(
+                    tk, num, subject, targets, i, action=choice, reporter=reporter, project=project
+                )
                 if choice in ("resolve", "accept")
                 else self._jira_ask(targets, i + 1)
             ),
@@ -2926,6 +2928,7 @@ class GmineApp(App):
         *,
         action: str = "resolve",
         reporter: str = "",
+        project: str | None = None,
     ) -> None:
         """Move the ticket where the modal chose, then on to the next one. Only the
         resolve action carries a resolution — In Acceptance leaves the ticket open and
@@ -2937,7 +2940,11 @@ class GmineApp(App):
         else:
             try:
                 await jira_transition_issue(
-                    tk, jira_comment(num, subject, template, reporter), status, resolution, via
+                    tk,
+                    jira_comment(num, subject, template, reporter, project),
+                    status,
+                    resolution,
+                    via,
                 )
             except Exception as e:
                 self.notify(f"{tk}: move failed: {e}", severity="error")

@@ -580,7 +580,7 @@ async def _dispatch(
         return f"{ws.name}: git fetch failed: {_last_line(out)}"
     jobs = [name for name, job in ci_jobs(ch).items() if job.get("state") == "fail"]
     fields = {
-        "url": gerrit_url(int(ch["number"])),
+        "url": gerrit_url(int(ch["number"]), ch.get("project")),
         "num": ch["number"],
         "ps": cur_ps(ch) or "",
         "branch": branch,
@@ -593,7 +593,7 @@ async def _dispatch(
         local = pick_branch(ch, branch, me)
         why = await branch_off(ws, local, branch)
         fields |= {
-            "source_url": gerrit_url(num),
+            "source_url": gerrit_url(num, source.get("project")),
             "source_branch": source.get("branch", ""),
             "sha": sha.strip(),
             "local_branch": local,

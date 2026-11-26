@@ -7467,6 +7467,14 @@ def test_pick_screen_scrolls_a_long_option_list():
     run(body)
 
 
+def test_gerrit_links_name_the_changes_own_project():
+    # gmine lists other repositories' changes too: their links went to the configured one
+    opts = dict(gm.copy_options({"number": 7, "project": "cmk-werk-zeug"}))
+    assert opts["Gerrit link"].endswith("/c/cmk-werk-zeug/+/7")
+    assert "/c/cmk-werk-zeug/+/7" in gm.jira_comment(7, "s", project="cmk-werk-zeug")
+    assert gm.gerrit_url(7).endswith(f"/c/{gm.remote().project}/+/7")
+
+
 def test_confirm_screen_answers_no_with_the_arrow_keys():
     async def body(app, pilot):
         answers = []

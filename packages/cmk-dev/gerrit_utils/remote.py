@@ -102,13 +102,15 @@ https_url='https://review.example.com')
         stdout, _ = await process.communicate()
         return cls.from_url(stdout.decode(errors="replace"), default_user)
 
-    def change_url(self, number: int) -> str:
-        """The web page of change @number.
+    def change_url(self, number: int, project: str | None = None) -> str:
+        """The web page of change @number of @project, by default this remote's.
 
         >>> GerritRemote("me", "review.example.com", 29418, "check_mk").change_url(42)
         'https://review.example.com/c/check_mk/+/42'
+        >>> GerritRemote("me", "review.example.com", 29418, "check_mk").change_url(42, "x")
+        'https://review.example.com/c/x/+/42'
         """
-        return f"{self.https_url}/c/{self.project}/+/{number}"
+        return f"{self.https_url}/c/{project or self.project}/+/{number}"
 
 
 class QueryRow(GerritBase):

@@ -32,7 +32,9 @@ def jira_tickets(msg: str) -> list[str]:
     return out
 
 
-def jira_comment(num: int, subject: str, template: str = "", reporter: str = "") -> str:
+def jira_comment(
+    num: int, subject: str, template: str = "", reporter: str = "", project: str | None = None
+) -> str:
     """The comment left on the ticket. Placeholders are substituted by hand rather
     than with str.format: a commit subject containing braces would blow format up.
 
@@ -41,7 +43,7 @@ def jira_comment(num: int, subject: str, template: str = "", reporter: str = "")
     mention = f"[~{reporter}]" if reporter else ""
     out = (
         (template or JIRA_CLOSE_COMMENT)
-        .replace("{url}", gerrit_url(num))
+        .replace("{url}", gerrit_url(num, project))
         .replace("{num}", str(num))
         .replace("{subject}", subject or "")
     )

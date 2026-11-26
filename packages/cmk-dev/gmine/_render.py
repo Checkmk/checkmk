@@ -101,7 +101,7 @@ def copy_options(change: dict) -> list:
     rev = change.get("currentPatchSet", {}).get("revision")
     if rev:
         opts.append(("Commit hash", rev))
-    opts.append(("Gerrit link", gerrit_url(change["number"])))
+    opts.append(("Gerrit link", gerrit_url(change["number"], change.get("project"))))
     msg = change.get("commitMessage") or change.get("subject", "")
     seen: set = set()
     for mt in TICKET_RE.finditer(msg):

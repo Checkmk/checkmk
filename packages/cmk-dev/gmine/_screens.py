@@ -1158,7 +1158,8 @@ class DiffScreen(InGmine, ModalScreen):
         if not self.cur_file or self.cur_file == "/COMMIT_MSG":
             return
         anchor = f"#{self._marked_line}" if self._marked_line else ""
-        open_url(f"{gerrit_url(self.num)}/{self.target}/{self.cur_file}{anchor}")
+        url = gerrit_url(self.num, self.change.get("project"))
+        open_url(f"{url}/{self.target}/{self.cur_file}{anchor}")
 
     def _focus_diff(self) -> None:
         try:

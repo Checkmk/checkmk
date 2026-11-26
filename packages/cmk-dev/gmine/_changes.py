@@ -1049,8 +1049,10 @@ async def probe_werk(change: dict) -> tuple[int, str | None]:
     return n, werk_file_version(text) or ""
 
 
-def gerrit_url(num: int) -> str:
-    return remote().change_url(num)
+def gerrit_url(num: int, project: str | None = None) -> str:
+    """The change's web page; pass the change's own project, gmine lists other
+    repositories' changes too."""
+    return remote().change_url(num, project)
 
 
 def changed_files(change: dict) -> list[dict]:

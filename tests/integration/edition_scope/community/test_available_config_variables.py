@@ -40,6 +40,7 @@ def test_registered_configvars() -> None:
         "event_limit",
         "eventsocket_queue_len",
         "exp_ai_assistant",
+        "exp_prism_phase2",
         "failed_notification_horizon",
         "hard_query_limit",
         "history_lifetime",

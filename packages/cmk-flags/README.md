@@ -95,6 +95,7 @@ plus a new flag: the old key is ignored and the new flag starts off.
 | 2.5.0p15       | Python API renamed from `release_*` to `experimental_*`                                                                                                                  |
 | 2.5.0p18       | Flag `exp_relay_active_checks` removed                                                                                                                                   |
 | 3.0.0 (master) | Renamed to feature flags: ident `feature_flags` (accepts `release_flags`), files `feature_flags.json` (moved by update-config), registered names, API `cmk.flags.config` |
+| 3.0.0 (master) | Flag `exp_prism_phase2`                                                                                                                                                  |
 
 3.0.0 is not released yet (state 2026-11-27).
 

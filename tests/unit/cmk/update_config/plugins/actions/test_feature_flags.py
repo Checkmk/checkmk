@@ -83,7 +83,10 @@ def test_moves_pre_3_0_files_to_their_new_names(
     update_action_registry["feature_flags"](LOGGER, debug=True)
 
     assert sorted(p.name for p in tmp_path.iterdir()) == [new_name]
-    assert json.loads((tmp_path / new_name).read_text()) == {"exp_ai_assistant": True}
+    assert json.loads((tmp_path / new_name).read_text()) == {
+        **dict.fromkeys(flag_names(), False),
+        "exp_ai_assistant": True,
+    }
 
 
 @pytest.mark.parametrize(
@@ -129,7 +132,10 @@ def test_moved_files_survive_the_actions_resaving_all_config_domains(tmp_path: P
     for action in actions:
         action(LOGGER, debug=True)
 
-    assert json.loads((tmp_path / CONFIG_FILENAME).read_text()) == {"exp_ai_assistant": True}
-    assert json.loads((tmp_path / global_config.FEATURE_FLAGS_STAGED_FILENAME).read_text()) == {
-        "exp_ai_assistant": False
+    assert json.loads((tmp_path / CONFIG_FILENAME).read_text()) == {
+        **dict.fromkeys(flag_names(), False),
+        "exp_ai_assistant": True,
     }
+    assert json.loads(
+        (tmp_path / global_config.FEATURE_FLAGS_STAGED_FILENAME).read_text()
+    ) == dict.fromkeys(flag_names(), False)

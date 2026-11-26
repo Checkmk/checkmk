@@ -60,6 +60,10 @@ class FlagDescriptions(ConfigurableFlags[Feature]):
             "this same gate."
         ),
     )
+    exp_prism_phase2: Feature = UnfinishedFeature(
+        ticket="CMK-43003",
+        description="Enable the phase II plugins of the Nutanix Prism v4 agent.",
+    )
 
 
 # Instantiating fails if a flag of ConfigurableFlags is not described.

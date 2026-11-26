@@ -2001,6 +2001,7 @@ CASES: Mapping[str, list[Case] | EditionDependentDefault] = {
     ],
     "eventsocket_queue_len": MIN_ONE_INTEGER_CASES,
     "exp_ai_assistant": CHECKBOX_CASES,
+    "exp_prism_phase2": CHECKBOX_CASES,
     "failed_notification_horizon": [
         CasePass("configured", 172800),
         CaseFail("below-minimum", 3600),

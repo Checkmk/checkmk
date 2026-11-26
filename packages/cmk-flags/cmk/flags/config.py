@@ -57,6 +57,10 @@ class ConfigurableFlags[T](ABC):
     @abstractmethod
     def exp_ai_assistant(self) -> T: ...
 
+    @property
+    @abstractmethod
+    def exp_prism_phase2(self) -> T: ...
+
 
 @dataclass(frozen=True)
 class FlagConfig(ConfigurableFlags[bool]):
@@ -70,6 +74,7 @@ class FlagConfig(ConfigurableFlags[bool]):
     """
 
     exp_ai_assistant: bool = False
+    exp_prism_phase2: bool = False
 
     def disabled(self) -> frozenset[str]:
         """The names of all flags, derived ones included, that are not on."""

@@ -995,3 +995,56 @@ def test_parse_plain_verification_response_various_params(
         actual_verification_response, certificate=expected_verification_response.certificate
     )
     assert response_without_certificate == expected_verification_response
+
+
+@pytest.mark.parametrize(
+    "raw_array,expected_result",
+    [
+        (
+            [
+                models.LegacyAdditionalFeature.model_validate({"name": "ntop", "enabled": True}),
+                models.LegacyAdditionalFeature.model_validate(
+                    {"name": "virt1_appliance", "enabled": False}
+                ),
+                models.LegacyAdditionalFeature_SyntheticMonitoring.model_validate(
+                    {"name": "synthetic_monitoring", "enabled": True, "limit": 1000}
+                ),
+            ],
+            [
+                verification.AdditionalFeature(name="ntop", enabled=True),
+                verification.AdditionalFeature(name="virt1_appliance", enabled=False),
+                verification.AdditionalLimitFeature(
+                    name="synthetic_monitoring", enabled=True, limit=1000
+                ),
+            ],
+        ),
+        (
+            [
+                models.LegacyAdditionalFeature.model_validate({"name": "ntop", "enabled": False}),
+                models.LegacyAdditionalFeature.model_validate(
+                    {"name": "virt1_appliance", "enabled": True}
+                ),
+                models.LegacyAdditionalFeature_SyntheticMonitoring.model_validate(
+                    {"name": "synthetic_monitoring", "enabled": False, "limit": 0}
+                ),
+            ],
+            [
+                verification.AdditionalFeature(name="ntop", enabled=False),
+                verification.AdditionalFeature(name="virt1_appliance", enabled=True),
+                verification.AdditionalLimitFeature(
+                    name="synthetic_monitoring", enabled=False, limit=0
+                ),
+            ],
+        ),
+        ([], []),
+        (["ntop"], [verification.AdditionalFeature(name="ntop", enabled=True)]),
+    ],
+)
+def test_parse_additional_features(
+    raw_array: list[
+        models.LegacyAdditionalFeature | models.LegacyAdditionalFeature_SyntheticMonitoring
+    ]
+    | list[models.LegacyAdditionalFeatureName20],
+    expected_result: list[verification.AdditionalFeature | verification.AdditionalLimitFeature],
+) -> None:
+    assert verification.parse_additional_features(raw_array) == expected_result

@@ -241,16 +241,6 @@ def parse_additional_features(
     raw_additional_features: Sequence[models.LegacyAdditionalFeatureUnion]
     | Sequence[models.LegacyAdditionalFeatureName20],
 ) -> Sequence[AdditionalFeature | AdditionalLimitFeature]:
-    """
-    >>> parse_additional_features([models.LegacyAdditionalFeature.model_validate({"name": "ntop", "enabled": True}), models.LegacyAdditionalFeature.model_validate({"name": "virt1_appliance", "enabled": False}), models.LegacyAdditionalFeature_SyntheticMonitoring.model_validate({"name": "synthetic_monitoring", "enabled": True, "limit": 1000})])
-    [AdditionalFeature(name='ntop', enabled=True), AdditionalFeature(name='virt1_appliance', enabled=False), AdditionalLimitFeature(name='synthetic_monitoring', enabled=True, limit=1000)]
-    >>> parse_additional_features([models.LegacyAdditionalFeature.model_validate({"name": "ntop", "enabled": False}), models.LegacyAdditionalFeature.model_validate({"name": "virt1_appliance", "enabled": True}), models.LegacyAdditionalFeature_SyntheticMonitoring.model_validate({"name": "synthetic_monitoring", "enabled": False, "limit": 0})])
-    [AdditionalFeature(name='ntop', enabled=False), AdditionalFeature(name='virt1_appliance', enabled=True), AdditionalLimitFeature(name='synthetic_monitoring', enabled=False, limit=0)]
-    >>> parse_additional_features([])
-    []
-    >>> parse_additional_features(["ntop"])
-    [AdditionalFeature(name='ntop', enabled=True)]
-    """
     if not raw_additional_features:
         return []
     if isinstance(raw_additional_features[0], str):

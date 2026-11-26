@@ -173,7 +173,14 @@ export default defineConfig(({ command }) => {
       server: {
         strictPort: true,
         fs: {
-          allow: ['.', '../cmk-frontend/', '../cmk-profiling/', '../cmk-ui-library/']
+          allow: [
+            '.',
+            '../cmk-frontend/',
+            '../cmk-profiling/',
+            '../cmk-ui-library/',
+            // Under bazel, the packages in node_modules are symlinks out of the sandbox.
+            fs.realpathSync('node_modules/leaflet')
+          ]
         },
         proxy: {
           // dev server proxies whole checkmk to inject js resources and support auto hot reloading

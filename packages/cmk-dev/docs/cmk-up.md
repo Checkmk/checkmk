@@ -1052,7 +1052,7 @@ grouped) and the version: the installed package's or `local checkout`. Tabs:
 **log** (10,000 lines, stops following once you scroll up), **findings**
 (with `--complain`), **demo** (with `--demo`) and one tab per site once it is
 up; the table of rows is printed when the app ends (and `--report FILE` writes
-it as JSON). Right column: **Status** and **Keys**.
+it as JSON). Right column: **Status**; the keys are in the help panel (`h`).
 
 **Findings.** With `--complain` (the default) cmk-up says, once per run each, what
 Checkmk could offer so that a step needs no workaround: a missing REST endpoint,
@@ -1145,7 +1145,7 @@ status parts have a tooltip (hover): what it does, then the exact command
 goes. The texts are built from the same argv the control runs, so they say
 what really happens. The help panel (`h` or `?`, F1 where the terminal passes it on; not in the filter) lists each
 key with the same text; Ctrl-P finds any of them by name, e.g. `v300: cmk -R`.
-The entries of the Keys box are links: a click runs the key. The site log
+The site log
 pane's subtitle is its `tail` command, and the deploy pane's subtitle is the
 cmk-dev-deploy command line while it runs.
 
@@ -1229,8 +1229,7 @@ below, each under its own row of buttons. The deploy log stays folded until the
 first deploy; click its title to fold or unfold it. It keeps its height (16
 rows) when the terminal is resized; the site log takes what is left. The bar
 between the deploy buttons and the deploy log and the one left of the right
-column can be dragged with the mouse to resize; a click on the Keys box's
-title folds it. **save to file** (in either row)
+column can be dragged with the mouse to resize. **save to file** (in either row)
 dumps a pane's plain text to `cmk-up-<site>-<pane>-<timestamp>.log` in the
 current directory - a fixed name, for debugging. **clear log** (in either row)
 empties its pane. After

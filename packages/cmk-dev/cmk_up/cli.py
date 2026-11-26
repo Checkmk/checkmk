@@ -12940,8 +12940,6 @@ class CmkUpApp(FramedApp):
     #activity { width: 1fr; height: auto; max-height: 3; }
     #state { height: 1fr; }
     #details { height: auto; max-height: 8; margin-top: 1; }
-    #keys { height: auto; border: round $accent; padding: 0 1; }
-    #keys.-folded { height: 2; }  /* only the frame; a click on its title unfolds it */
     #filter { display: none; }
     #filter.shown { display: block; }
     .site-link { height: 1; margin: 0 1; }
@@ -13013,31 +13011,6 @@ class CmkUpApp(FramedApp):
         ),
         Binding("a", "add_playbook", "Add a playbook", show=False, tooltip=HELP["add_playbook"]),
     ]
-    # the Keys box: (key, action) links, then what they do; a click runs the action
-    KEYS: ClassVar[tuple[tuple[tuple[tuple[str, str], ...], str], ...]] = (
-        ((("enter", "next_step"),), "next step (between phases)"),
-        ((("ctrl+q", "quit_undo"),), "leave - revert first"),
-        ((("ctrl+k", "quit_keep"),), "leave - keep everything"),
-        ((("k", "toggle_keep"),), "keep at the end: {keep}"),
-        ((("d", "toggle_debug"),), "debug lines: {debug}"),
-        ((("/", "filter"),), "filter the log"),
-        ((("l", "show_log"),), "log"),
-        ((("s", "next_site"),), "next site window"),
-        ((("e", "edit_playbook"),), "edit the playbook"),
-        ((("a", "add_playbook"),), "add a playbook (while paused)"),
-        (
-            (
-                ("R", "site('restart')"),
-                ("A", "site('apache')"),
-                ("C", "site('cmk_r')"),
-                ("S", "site('stop')"),
-            ),
-            "site: restart / apache / cmk -R / stop",
-        ),
-        ((("D", "site('deploy')"),), "site: deploy/watch on / off"),
-        ((("h", "toggle_help"), ("?", "toggle_help")), "help: every key and its command"),
-        ((("ctrl+p", "command_palette"),), "search every command"),
-    )
 
     def __init__(self, opts: argparse.Namespace, prepared: Prepared | None = None) -> None:
         """Run `opts` in the app; `prepared` is what prepare() already checked on the terminal."""
@@ -13057,7 +13030,6 @@ class CmkUpApp(FramedApp):
         self._cu_selected: tuple[str, ...] | None = None  # the item the details describe
         self._cu_activity = ""
         self._cu_clock = ""
-        self._cu_keys_text = ""
         self._cu_paused = False
         self._cu_final_pause = False
         self._cu_pause_prompt = ""
@@ -13121,7 +13093,6 @@ class CmkUpApp(FramedApp):
                     yield Label("", id="activity")
                     yield StatusTree("run", id="state")
                     yield Static("", id="details")  # what a clicked item did
-                yield Static("", id="keys")
 
     def on_mount(self) -> None:
         target = self.opts.enroll or self.opts.playbook
@@ -13134,7 +13105,6 @@ class CmkUpApp(FramedApp):
         self._cu_tree = self.query_one("#state", Tree)
         self._cu_activity_label = self.query_one("#activity", Label)
         self._cu_details = self.query_one("#details", Static)
-        self._cu_keys = self.query_one("#keys", Static)
         self._cu_status_box = self.query_one("#status-box", Vertical)
         self._cu_status_box.border_title = "Status"
         if self.opts.playbook is not None and self.opts.playbook != STDIN:
@@ -13144,13 +13114,12 @@ class CmkUpApp(FramedApp):
                 f"playbook: [@click=app.edit_playbook][underline]{name}[/][/]"
                 "  [@click=app.add_playbook][underline]+ add[/][/]"
             )
-        self._cu_keys.border_title = "▾ Keys"
         self._cu_tooltips()
         self._cu_logview.max_lines = LOG_LINES
         self._cu_tree.show_root = False
         self._cu_tree.guide_depth = 2  # the default of 4 eats a third of the pane
         self._cu_details.update(Text(STATUS_HINT, style="dim"))  # until something is clicked
-        self._cu_render_keys()
+        self._cu_render_subtitle()
         self._cu_refresh_activity()
         self.set_interval(0.1, self._cu_pump)
         self.set_interval(0.125, self._cu_spin_tick)
@@ -13187,12 +13156,6 @@ class CmkUpApp(FramedApp):
             "waits for you excluded. Click an item: its last six rows below, following "
             "new ones (kind, ident, action, note).",
         )
-        self._cu_title_tip(
-            self._cu_keys,
-            "Click a key to run it. h or ? opens the help panel with every key "
-            "and the command behind it; Ctrl-P searches every command. "
-            "Click this title to fold or unfold the box.",
-        )
         if self.opts.playbook is not None and self.opts.playbook != STDIN:
             tips.append(
                 (
@@ -13210,13 +13173,6 @@ class CmkUpApp(FramedApp):
     def _cu_title_tip(self, frame: Widget, tip: str) -> None:
         """A tooltip for a big frame - over its whole area it would be in the way."""
         self._cu_title_tips[frame] = marked(tip)
-
-    def on_click(self, event: events.Click) -> None:
-        """A click on the Keys frame's title row folds or unfolds it."""
-        region = self._cu_keys.region
-        if event.screen_y == region.y and region.contains(event.screen_x, region.y):
-            folded = self._cu_keys.toggle_class("-folded").has_class("-folded")
-            self._cu_keys.border_title = "▸ Keys" if folded else "▾ Keys"
 
     def on_mouse_move(self, event: events.MouseMove) -> None:
         for frame, tip in self._cu_title_tips.items():
@@ -13565,18 +13521,8 @@ class CmkUpApp(FramedApp):
                 body.append(f"  {row.note}", style="dim")
         self._cu_details.update(body)
 
-    def _cu_render_keys(self) -> None:
-        keep = "on" if self.opts.keep else "off"
-        debug = "on" if self.run_log.verbose else "off"
-        lines = [
-            " ".join(f"[b][@click=app.{action}]{escape(key)}[/][/]" for key, action in links)
-            + " " * max(8 - len(" ".join(key for key, _ in links)), 1)
-            + escape(what.format(keep=keep, debug=debug))
-            for links, what in self.KEYS
-        ]
-        markup = "\n".join(lines)
-        self._cu_keys_text = Text.from_markup(markup).plain
-        self._cu_keys.update(markup)
+    def _cu_render_subtitle(self) -> None:
+        """keep and debug, as k and d left them"""
         self.sub_title = ("keeping everything" if self.opts.keep else "revert on shutdown") + (
             " · debug" if self.run_log.verbose else ""
         )
@@ -14287,7 +14233,7 @@ class CmkUpApp(FramedApp):
         if isinstance(self.screen, AskScreen):  # the worker waits for the answer
             self.screen.dismiss(result=False)
         self._cu_leaving = True
-        self._cu_render_keys()
+        self._cu_render_subtitle()
         if self._cu_finished:
             self._cu_teardown()
             self.exit(return_code=self.exit_code or 0)
@@ -14313,12 +14259,12 @@ class CmkUpApp(FramedApp):
 
     def action_toggle_keep(self) -> None:
         self.opts.keep = not self.opts.keep
-        self._cu_render_keys()
+        self._cu_render_subtitle()
 
     def action_toggle_debug(self) -> None:
         self.run_log.verbose = not self.run_log.verbose
         self._cu_render_log()
-        self._cu_render_keys()
+        self._cu_render_subtitle()
 
     def action_filter(self) -> None:
         field = self.query_one("#filter", Input)

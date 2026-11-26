@@ -81,7 +81,10 @@ py_test(
         "--dist=loadfile",
         "--numprocesses=4",
     ],
-    data = ["@//:pyproject.toml"] + glob(
+    data = [
+        "//agents/wnx:include/common/cfg_info.h",
+        "@//:pyproject.toml",
+    ] + glob(
         include = [
             # canned data
             "**/_check_form_submit_response",

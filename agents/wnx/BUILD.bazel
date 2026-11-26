@@ -506,6 +506,13 @@ exports_files(
     visibility = ["//agents/windows/plugins:__pkg__"],
 )
 
+# The header spells the winperf switch-off marker, and a unit test compares it
+# with the constant the bakery plug-in writes, see cmk/utils/winperf.py.
+exports_files(
+    ["include/common/cfg_info.h"],
+    visibility = ["//tests/unit:__pkg__"],
+)
+
 exports_files(
     ["install/resources/check_mk.yml"],
     visibility = ["//agents/wnx:__subpackages__"],

@@ -110,8 +110,8 @@ enum ServerCertPolicy {
     /// for the trust-on-first-use certificate fetch, which reads the certificate
     /// from the cell once the server has proven to own its key.
     AcceptAny(Arc<OnceLock<CertificateDer<'static>>>),
-    /// Accept only this end-entity certificate, the one from the
-    /// trust-on-first-use fetch.
+    /// Accept only this end-entity certificate within its validity period, the
+    /// one from the trust-on-first-use fetch.
     Pinned(CertificateDer<'static>),
     /// Full WebPKI verification against the configured roots, with hostname
     /// checking bypassed, plus rejection of certificates whose CN is a UUID.
@@ -177,7 +177,8 @@ impl ServerCertVerifier for ServerCertChecker {
         let verifier = match &self.policy {
             ServerCertPolicy::AcceptAny(_) => return Ok(ServerCertVerified::assertion()),
             ServerCertPolicy::Pinned(cert) if end_entity == cert => {
-                return Ok(ServerCertVerified::assertion())
+                check_validity_period(end_entity, now).map_err(RusttlsError::InvalidCertificate)?;
+                return Ok(ServerCertVerified::assertion());
             }
             ServerCertPolicy::Pinned(_) => {
                 return Err(RusttlsError::General(String::from(
@@ -244,6 +245,51 @@ impl ServerCertVerifier for ServerCertChecker {
         self.crypto_provider
             .signature_verification_algorithms
             .supported_schemes()
+    }
+}
+
+fn check_validity_period(cert: &CertificateDer, now: UnixTime) -> Result<(), CertificateError> {
+    let (_rem, cert) = x509_parser::certificate::X509Certificate::from_der(cert.as_ref())
+        .map_err(|_e| CertificateError::BadEncoding)?;
+    let unix_time = |time: &x509_parser::time::ASN1Time| {
+        UnixTime::since_unix_epoch(std::time::Duration::from_secs(
+            u64::try_from(time.timestamp()).unwrap_or(0),
+        ))
+    };
+    let not_before = unix_time(&cert.validity().not_before);
+    let not_after = unix_time(&cert.validity().not_after);
+    if now < not_before {
+        return Err(CertificateError::NotValidYetContext {
+            time: now,
+            not_before,
+        });
+    }
+    if now > not_after {
+        return Err(CertificateError::ExpiredContext {
+            time: now,
+            not_after,
+        });
+    }
+    Ok(())
+}
+
+pub fn check_valid_now(cert_pem: &str) -> AnyhowResult<()> {
+    let pem = parse_pem(cert_pem)?;
+    let validity = pem.parse_x509()?.validity().clone();
+    match check_validity_period(
+        &CertificateDer::from(pem.contents.as_slice()),
+        UnixTime::now(),
+    ) {
+        Ok(()) => Ok(()),
+        Err(CertificateError::NotValidYetContext { .. }) => Err(anyhow!(
+            "The certificate is not valid before {}. Check the system clock of this host.",
+            render_asn1_time(&validity.not_before)
+        )),
+        Err(CertificateError::ExpiredContext { .. }) => Err(anyhow!(
+            "The certificate expired on {}.",
+            render_asn1_time(&validity.not_after)
+        )),
+        Err(error) => Err(anyhow!("{error}")),
     }
 }
 
@@ -601,6 +647,77 @@ mod test_cn_no_uuid {
             port
         )
         .contains("differs from the one fetched before"));
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_confirmed_registration_rejects_expired_server_cert() {
+        let mut params = rcgen::CertificateParams::new(vec![String::from("heute")]).unwrap();
+        params.not_before = rcgen::date_time_ymd(2000, 1, 1);
+        params.not_after = rcgen::date_time_ymd(2001, 1, 1);
+        let (port, cert) = serve_https(params);
+
+        assert!(registration_error(
+            &ServerTrust::Confirmed(
+                pem_rfc7468::encode_string("CERTIFICATE", LineEnding::LF, cert.as_ref()).unwrap()
+            ),
+            port
+        )
+        .contains("certificate expired"));
+    }
+
+    /// TEST_CERT_OK is valid from 2022 to 3020.
+    fn verify_cert_ok_at(
+        checker: &ServerCertChecker,
+        secs_since_epoch: u64,
+    ) -> Result<ServerCertVerified, RusttlsError> {
+        checker.verify_server_cert(
+            &rustls_certificate(constants::TEST_CERT_OK).unwrap(),
+            &[],
+            &ServerName::try_from("whatever").unwrap(),
+            &[],
+            UnixTime::since_unix_epoch(std::time::Duration::from_secs(secs_since_epoch)),
+        )
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_pinned_rejects_the_confirmed_cert_before_its_validity_period() {
+        assert!(matches!(
+            verify_cert_ok_at(&pinned_to_cert_ok(), 0),
+            Err(RusttlsError::InvalidCertificate(
+                CertificateError::NotValidYetContext { .. }
+            ))
+        ));
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_pinned_rejects_the_confirmed_cert_after_its_validity_period() {
+        assert!(matches!(
+            verify_cert_ok_at(&pinned_to_cert_ok(), 40_000_000_000),
+            Err(RusttlsError::InvalidCertificate(
+                CertificateError::ExpiredContext { .. }
+            ))
+        ));
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_check_valid_now_names_the_clock_for_a_cert_not_valid_yet() {
+        let mut params = rcgen::CertificateParams::new(vec![String::from("heute")]).unwrap();
+        params.not_before = rcgen::date_time_ymd(3000, 1, 1);
+        params.not_after = rcgen::date_time_ymd(3001, 1, 1);
+        let cert = params
+            .self_signed(&rcgen::KeyPair::generate().unwrap())
+            .unwrap();
+
+        assert!(check_valid_now(
+            &pem_rfc7468::encode_string("CERTIFICATE", LineEnding::LF, cert.der()).unwrap()
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("Check the system clock of this host"));
     }
 
     #[test]

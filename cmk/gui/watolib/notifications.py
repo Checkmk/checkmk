@@ -19,7 +19,7 @@ A NotificationRule object can be created from an api request
 (APINotificationRule) or from a rule loaded from the notifications.mk
 file (EventRule).
 
-obj = NotificationRule.from_mk_file_format(EventRule)
+obj = NotificationRule.from_mk_file_format(EventRule, PluginNameWithParameters)
 
 obj = NotificationRule.from_api_request(APINotificationRule)
 
@@ -40,7 +40,6 @@ from cmk.events.notify_types import (
     NotificationParameterID,
     NotificationParameterItem,
     NotificationParameterSpec,
-    NotificationPluginNameStr,
     NotificationRuleID,
     NotifyBulkType,
     NotifyPlugin,
@@ -722,15 +721,16 @@ class Conditions:
         return {k: v for k, v in r.items() if v is not None}
 
 
-def _get_parameters_for_rule_with_id(
-    notify_plugin_name: NotificationPluginNameStr,
-    params_id: NotificationParameterID | None,
+def plugin_with_parameters_of_rule(
+    parameters: Mapping[str, Mapping[NotificationParameterID, NotificationParameterItem]],
+    notify_plugin: NotifyPlugin,
 ) -> PluginNameWithParameters:
+    """The notification method of a rule with its parameters instead of their ID"""
+    notify_plugin_name, params_id = notify_plugin
     if params_id is None:
         return (notify_plugin_name, None)
 
-    all_parameters = NotificationParameterConfigFile().load_for_reading()
-    parameters_for_method = all_parameters.get(notify_plugin_name, {})
+    parameters_for_method = parameters.get(notify_plugin_name, {})
     if params_id not in parameters_for_method:
         return (notify_plugin_name, None)
 
@@ -761,9 +761,14 @@ def make_parameter_hashable(obj: object) -> object:
     return obj
 
 
-def _create_parameters_for_rule(
-    notify_plugin: PluginNameWithParameters, pprint_value: bool
+def save_parameters_for_rule(
+    notify_plugin: PluginNameWithParameters,
+    pprint_value: bool,
 ) -> NotifyPlugin:
+    """Save the parameters of a rule and return the method with the ID of the parameters
+
+    Parameters that are already saved for the method are reused.
+    """
     if notify_plugin[1] is None:
         return (notify_plugin[0], None)
 
@@ -805,13 +810,16 @@ class NotificationRule:
     rule_id: NotificationRuleID
 
     @classmethod
-    def from_mk_file_format(cls, config: EventRule) -> NotificationRule:
-        notify_plugin_name, params_id = config["notify_plugin"]
+    def from_mk_file_format(
+        cls,
+        config: EventRule,
+        notify_plugin: PluginNameWithParameters,
+    ) -> NotificationRule:
+        """Build the rule from the saved rule and its notification method with its parameters"""
         return cls(
             rule_properties=RuleProperties.from_mk_file_format(config),
             notification_method=NotificationMethod.from_mk_file_format(
-                _get_parameters_for_rule_with_id(notify_plugin_name, params_id),
-                config.get("bulk"),
+                notify_plugin, config.get("bulk")
             ),
             contact_selection=ContactSelection.from_mk_file_format(config),
             conditions=Conditions.from_mk_file_format(config),
@@ -841,15 +849,22 @@ class NotificationRule:
         }
         return r
 
-    def to_mk_file_format(self, pprint_value: bool) -> EventRule:
+    def plugin_with_parameters(self) -> PluginNameWithParameters:
+        """The notification method of the rule with its parameters
+
+        Raises:
+            BulkNotAllowedException: if the rule builds bulks with a method that cannot
+        """
+        return self.notification_method.to_mk_file_format()["notify_plugin"]
+
+    def to_mk_file_format(self, notify_plugin: NotifyPlugin) -> EventRule:
+        """Build the rule to save with the notification method and the ID of its parameters"""
         r: dict[str, Any] = {"rule_id": self.rule_id}
         notify_method = self.notification_method.to_mk_file_format()
         if "bulk" in notify_method:
             r["bulk"] = notify_method["bulk"]
 
-        r["notify_plugin"] = _create_parameters_for_rule(
-            notify_method["notify_plugin"], pprint_value
-        )
+        r["notify_plugin"] = notify_plugin
 
         r.update(self.rule_properties.to_mk_file_format() | self.conditions.to_mk_file_format())
 

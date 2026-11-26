@@ -62,8 +62,11 @@ from cmk.gui.watolib.notifications import (
     may_use_notification_plugin,
     need_notification_plugin_permission,
     need_notification_read_permissions,
+    NotificationParameterConfigFile,
     NotificationRule,
     NotificationRuleConfigFile,
+    plugin_with_parameters_of_rule,
+    save_parameters_for_rule,
 )
 from cmk.gui.watolib.pending_changes import (
     index_update_change_hook,
@@ -101,9 +104,7 @@ def show_rule(params: Mapping[str, Any]) -> Response:
     notification_rules: list[EventRule] = NotificationRuleConfigFile().load_for_reading()
     for index, rule in enumerate(notification_rules):
         if rule["rule_id"] == params["rule_id"]:
-            return serve_json(
-                _serialize_notification_rule(NotificationRule.from_mk_file_format(rule), index)
-            )
+            return serve_json(_serialize_notification_rule(_rule_from_file(rule), index))
     raise ProblemException(
         status=HTTPStatus.NOT_FOUND,
         title=_("The requested notification rule was not found"),
@@ -129,11 +130,17 @@ def show_rules(params: Mapping[str, Any]) -> Response:  # noqa: ARG001
     returned as `******`.
     """
     need_notification_read_permissions(user)
+    parameters = NotificationParameterConfigFile().load_for_reading()
     return serve_json(
         constructors.collection_object(
             domain_type="notification_rule",
             value=[
-                _serialize_notification_rule(NotificationRule.from_mk_file_format(config), index)
+                _serialize_notification_rule(
+                    NotificationRule.from_mk_file_format(
+                        config, plugin_with_parameters_of_rule(parameters, config["notify_plugin"])
+                    ),
+                    index,
+                )
                 for index, config in enumerate(NotificationRuleConfigFile().load_for_reading())
             ],
         )
@@ -167,9 +174,7 @@ def post_rule(params: Mapping[str, Any]) -> Response:
     )
 
     try:
-        new_rule = rule_from_request.to_mk_file_format(
-            pprint_value=active_config.wato_pprint_config,
-        )
+        new_rule = _rule_with_saved_parameters(rule_from_request)
     except BulkNotAllowedException as exc:
         raise ProblemException(
             status=HTTPStatus.BAD_REQUEST,
@@ -229,9 +234,7 @@ def put_rule(params: Mapping[str, Any]) -> Response:
             rule_from_request.rule_id = rule_id
 
             try:
-                modified_rule = rule_from_request.to_mk_file_format(
-                    pprint_value=active_config.wato_pprint_config
-                )
+                modified_rule = _rule_with_saved_parameters(rule_from_request)
             except BulkNotAllowedException as exc:
                 raise ProblemException(
                     status=HTTPStatus.BAD_REQUEST,
@@ -329,6 +332,28 @@ def _api_rule_config(rule: NotificationRule) -> Mapping[str, object]:
     )
 
 
+def _rule_from_file(rule: EventRule) -> NotificationRule:
+    return NotificationRule.from_mk_file_format(
+        rule,
+        plugin_with_parameters_of_rule(
+            NotificationParameterConfigFile().load_for_reading(), rule["notify_plugin"]
+        ),
+    )
+
+
+def _rule_with_saved_parameters(rule: NotificationRule) -> EventRule:
+    """The rule to save, after its notification parameters are saved
+
+    Raises:
+        BulkNotAllowedException: if the rule builds bulks with a method that cannot
+    """
+    return rule.to_mk_file_format(
+        save_parameters_for_rule(
+            rule.plugin_with_parameters(), pprint_value=active_config.wato_pprint_config
+        )
+    )
+
+
 def _with_restored_secrets(
     rule_config_from_request: APINotificationRule,
     rule_from_file: EventRule | None,
@@ -349,9 +374,9 @@ def _with_restored_secrets(
     saved_plugin_params = (
         None
         if rule_from_file is None
-        else NotificationRule.from_mk_file_format(rule_from_file).api_response()[
-            "notification_method"
-        ]["notify_plugin"]["plugin_params"]
+        else _rule_from_file(rule_from_file).api_response()["notification_method"]["notify_plugin"][
+            "plugin_params"
+        ]
     )
     if (
         saved_plugin_params is not None

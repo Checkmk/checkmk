@@ -181,7 +181,7 @@ def test_notification_rule_ignores_explicit_email_addresses_cloud(
     event_rule["contact_emails"] = ["should_be_ignored@cloud.com"]
 
     # Create NotificationRule from mk file format
-    notification_rule = NotificationRule.from_mk_file_format(event_rule)
+    notification_rule = NotificationRule.from_mk_file_format(event_rule, ("mail", None))
 
     # Verify ContactSelection has None for explicit_email_addresses
     assert notification_rule.contact_selection.explicit_email_addresses is None
@@ -191,7 +191,7 @@ def test_notification_rule_ignores_explicit_email_addresses_cloud(
     assert "explicit_email_addresses" not in api_response["contact_selection"]
 
     # Test to_mk_file_format() doesn't include contact_emails
-    mk_format = notification_rule.to_mk_file_format(pprint_value=False)
+    mk_format = notification_rule.to_mk_file_format(event_rule["notify_plugin"])
     assert "contact_emails" not in mk_format
 
 
@@ -220,7 +220,7 @@ def test_notification_rule_with_explicit_email_addresses_non_cloud(
     event_rule["contact_emails"] = ["test@example.com", "admin@example.com"]
 
     # Create NotificationRule from mk file format
-    notification_rule = NotificationRule.from_mk_file_format(event_rule)
+    notification_rule = NotificationRule.from_mk_file_format(event_rule, ("mail", None))
 
     # Verify ContactSelection has explicit_email_addresses populated
     assert notification_rule.contact_selection.explicit_email_addresses is not None
@@ -239,7 +239,7 @@ def test_notification_rule_with_explicit_email_addresses_non_cloud(
     ]
 
     # Test to_mk_file_format() includes contact_emails
-    mk_format = notification_rule.to_mk_file_format(pprint_value=False)
+    mk_format = notification_rule.to_mk_file_format(event_rule["notify_plugin"])
     assert mk_format["contact_emails"] == ["test@example.com", "admin@example.com"]
 
 
@@ -255,8 +255,8 @@ def test_notification_rule_roundtrip_ignores_explicit_email_addresses_handling(
     event_rule_cloud["contact_emails"] = ["cloud@example.com"]
     event_rule_cloud["contact_users"] = ["user1"]
 
-    rule_cloud = NotificationRule.from_mk_file_format(event_rule_cloud)
-    mk_format_cloud = rule_cloud.to_mk_file_format(pprint_value=False)
+    rule_cloud = NotificationRule.from_mk_file_format(event_rule_cloud, ("mail", None))
+    mk_format_cloud = rule_cloud.to_mk_file_format(event_rule_cloud["notify_plugin"])
 
     assert "contact_emails" not in mk_format_cloud
     assert mk_format_cloud["contact_users"] == ["user1"]
@@ -283,8 +283,8 @@ def test_notification_rule_roundtrip_preserves_explicit_email_addresses_handling
     event_rule_cloud["contact_emails"] = ["cloud@example.com"]
     event_rule_cloud["contact_users"] = ["user1"]
 
-    rule_cloud = NotificationRule.from_mk_file_format(event_rule_cloud)
-    mk_format_cloud = rule_cloud.to_mk_file_format(pprint_value=False)
+    rule_cloud = NotificationRule.from_mk_file_format(event_rule_cloud, ("mail", None))
+    mk_format_cloud = rule_cloud.to_mk_file_format(event_rule_cloud["notify_plugin"])
 
     assert mk_format_cloud["contact_users"] == ["user1"]
     assert mk_format_cloud["contact_emails"] == ["cloud@example.com"]

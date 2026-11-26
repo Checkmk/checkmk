@@ -3437,6 +3437,7 @@ class Host:
         # 1. Check preconditions
         if "contactgroups" in attrnames_to_clean:
             self._need_folder_write_permissions()
+        self.permissions.need_permission("write")
         self.need_unlocked()
 
         old_attrs = self.attributes.copy()

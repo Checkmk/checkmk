@@ -2005,3 +2005,61 @@ class TestHostsFilters:
         )
         resp = clients.HostConfig.get_all(search={"site": "INVALID_SITE"})
         assert not resp.json["value"]
+
+
+_UPDATE_HOST_BODIES: list[dict[str, object]] = [
+    {"remove_attributes": ["alias"]},
+    {"update_attributes": {"alias": "changed"}},
+    {"attributes": {"alias": "changed"}},
+]
+
+
+@pytest.mark.parametrize(
+    "body",
+    _UPDATE_HOST_BODIES,
+    ids=["remove_attributes", "update_attributes", "attributes"],
+)
+def test_update_host_requires_host_write_permission(
+    clients: ClientRegistry,
+    with_admin: tuple[str, str],
+    body: dict[str, object],
+) -> None:
+    """A user with write access to the folder must not be able to modify a host whose own
+    contact groups exclude them, regardless of which update operation is used."""
+    clients.ContactGroup.create("folder_cg", alias="folder_cg")
+    clients.ContactGroup.create("host_cg", alias="host_cg")
+    clients.User.create(
+        username="folder_member",
+        fullname="folder_member",
+        customer=None,
+        roles=["user"],
+        contactgroups=["folder_cg"],
+        auth_option={"auth_type": "password", "password": "supersecretish"},
+    )
+    clients.Folder.create(
+        title="restricted_folder",
+        parent="/",
+        folder_name="restricted_folder",
+        attributes={"contactgroups": {"groups": ["folder_cg"], "recurse_perms": False}},
+    )
+    clients.HostConfig.create(
+        host_name="restricted_host",
+        folder="/restricted_folder",
+        attributes={
+            "alias": "original",
+            "contactgroups": {"groups": ["host_cg"], "use": True},
+        },
+    )
+
+    clients.HostConfig.set_credentials("folder_member", "supersecretish")
+    clients.HostConfig.request(
+        "put",
+        url="/objects/host_config/restricted_host",
+        body=body,
+        headers={"If-Match": "*"},
+        expect_ok=False,
+    ).assert_status_code(401)
+
+    clients.HostConfig.set_credentials(*with_admin)
+    attributes = clients.HostConfig.get("restricted_host").json["extensions"]["attributes"]
+    assert attributes["alias"] == "original"

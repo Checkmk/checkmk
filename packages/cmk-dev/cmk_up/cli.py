@@ -13062,7 +13062,12 @@ class CmkUpApp(FramedApp):
     # -- layout -------------------------------------------------------------
 
     def compose(self) -> ComposeResult:
-        yield from tool_frame("cmk-up", tool_version(), marked(HELP["feedback"]))
+        yield from tool_frame(
+            "cmk-up",
+            tool_version(),
+            marked(HELP["feedback"]),
+            f"[@click=app.toggle_help]{escape('[h] or [?] for help')}[/]",
+        )
         side = Vertical(id="side")
         with Horizontal():
             with Vertical(id="main"):

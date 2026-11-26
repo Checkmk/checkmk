@@ -32,6 +32,7 @@ from textual.containers import Vertical
 from textual.widgets import (
     Button,
     Collapsible,
+    HelpPanel,
     Input,
     Label,
     RichLog,
@@ -442,13 +443,14 @@ def test_feedback_button_top_right_opens_the_ways_to_reach_us(
             await pilot.press("escape")
             await pilot.pause()
             clock = app.query_one("HeaderClock").region
+            hint = app.query_one("#feedback-hint").region
             return (
                 button.region.y,
                 button.region.right,
                 shown,
                 opened,
                 isinstance(dialog, trickkiste_widgets.FeedbackScreen) and app.screen is not dialog,
-                clock.y == 0 and clock.width > 0 and clock.right <= button.region.x,
+                clock.y == 0 and clock.width > 0 and clock.right <= hint.x < button.region.x,
             )
 
     y, right, shown, opened, closed, clock_left_of_button = asyncio.run(scenario())
@@ -462,6 +464,23 @@ def test_feedback_button_top_right_opens_the_ways_to_reach_us(
         frame.FEEDBACK_GERRIT,
         frame.FEEDBACK_SLACK_FRANS,
     ]
+
+
+def test_the_help_hint_left_of_feedback_opens_the_help_panel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """[h] or [?] for help: what it says, and a click on it does what h does."""
+
+    async def scenario() -> tuple[str, bool]:
+        app = _app(monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            hint = app.query_one("#feedback-hint", Label)
+            await pilot.click(hint, offset=(1, 0))
+            await pilot.pause()
+            return str(hint.render()), bool(app.screen.query(HelpPanel))
+
+    assert asyncio.run(scenario()) == ("[h] or [?] for help", True)
 
 
 def test_warn_problems_shows_only_what_is_new() -> None:

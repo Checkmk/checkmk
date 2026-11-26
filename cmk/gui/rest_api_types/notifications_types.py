@@ -40,7 +40,6 @@ from cmk.events.notify_types import (
     PluginOptions,
     PushoverPluginModel,
     PushoverPluginName,
-    RoutingKeyType,
     ServiceNowPluginModel,
     ServiceNowPluginName,
     SignL4PluginModel,
@@ -99,6 +98,7 @@ from cmk.gui.rest_api_types.notifications_rule_types import (
     EnableSyncDeliveryViaSMTP,
     FromAndToEmailFields,
     ManagementType,
+    migrated_password,
     WebhookURLOption,
 )
 from cmk.utils import password_store
@@ -1173,21 +1173,6 @@ class JsmOperationsPlugin:
         )
 
 
-def _routing_key_as_password(routing_key: RoutingKeyType | CheckmkPassword) -> CheckmkPassword:
-    """The routing key in the format of the password, also if it was stored in the format before"""
-    match routing_key:
-        case ("routing_key", str() as key):
-            return (
-                "cmk_postprocessed",
-                "explicit_password",
-                (password_store.ad_hoc_password_id(), key),
-            )
-        case ("store", str() as store_id):
-            return "cmk_postprocessed", "stored_password", (store_id, "")
-        case _:
-            return routing_key
-
-
 @dataclass
 class PagerDutyPlugin:
     plugin_name: ClassVar[PagerdutyPluginName] = "pagerduty"
@@ -1206,7 +1191,7 @@ class PagerDutyPlugin:
         return cls(
             option=PluginOptions.WITH_PARAMS,
             integration_key=APICheckmkPassword_FromKey.from_mk_file_format(
-                _routing_key_as_password(pluginparams["routing_key"])
+                migrated_password(pluginparams["routing_key"])
             ),
             disable_ssl_cert_verification=CheckboxTrueOrNone.from_mk_file_format(
                 pluginparams.get("ignore_ssl"),
@@ -1270,17 +1255,6 @@ class PagerDutyPlugin:
         )
 
 
-def _pushover_api_key_as_password(api_key: str | CheckmkPassword) -> CheckmkPassword:
-    """The API key in the format of the password it has been since it was configured as text"""
-    if isinstance(api_key, str):
-        return (
-            "cmk_postprocessed",
-            "explicit_password",
-            (password_store.ad_hoc_password_id(), api_key),
-        )
-    return api_key
-
-
 @dataclass
 class PushOverPlugin:
     plugin_name: ClassVar[PushoverPluginName] = "pushover"
@@ -1300,7 +1274,7 @@ class PushOverPlugin:
         return cls(
             option=PluginOptions.WITH_PARAMS,
             api_key=APICheckmkPassword_FromKey.from_mk_file_format(
-                _pushover_api_key_as_password(pluginparams["api_key"])
+                migrated_password(pluginparams["api_key"])
             ),
             user_group_key=pluginparams["recipient_key"],
             url_prefix_for_links_to_checkmk=CheckboxURLPrefix.from_mk_file_format(
@@ -1750,7 +1724,7 @@ class SpectrumPlugin:
         return cls(
             option=PluginOptions.WITH_PARAMS,
             baseoid=pluginparams["baseoid"],
-            snmp_community=pluginparams["community"],
+            snmp_community=migrated_password(pluginparams["community"]),
             destination_ip=pluginparams["destination"],
         )
 

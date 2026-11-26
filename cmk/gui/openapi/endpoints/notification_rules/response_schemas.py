@@ -599,11 +599,8 @@ class HttpProxyAuth(BaseSchema):
 
 class HttpProxy(BaseSchema):
     option = fields.String(
-        enum=["no_proxy", "environment", "url", "global", "manual"],
+        enum=["no_proxy", "environment", "global", "manual"],
         example="no_proxy",
-    )
-    url = fields.String(
-        example="http://example_proxy", description="A password in the URL is returned as `******`."
     )
     global_proxy_id = GlobalHTTPProxyField(
         presence="should_exist",

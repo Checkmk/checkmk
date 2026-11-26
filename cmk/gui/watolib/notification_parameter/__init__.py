@@ -25,3 +25,6 @@ from ._utils import (
 from ._utils import (
     save_notification_parameter as save_notification_parameter,
 )
+from ._utils import (
+    with_secrets_as_passwords as with_secrets_as_passwords,
+)

@@ -542,17 +542,6 @@ class API_AuthValueType(CheckboxStateType, total=False):
     value: API_SMTPAuth
 
 
-def _smtp_password_as_password(password: str | CheckmkPassword) -> CheckmkPassword:
-    """The SMTP password in the format of the password, also if it was stored as text"""
-    if isinstance(password, str):
-        return (
-            "cmk_postprocessed",
-            "explicit_password",
-            (password_store.ad_hoc_password_id(), password),
-        )
-    return password
-
-
 class API_EnableSyncViaSMTPAttrs(TypedDict):
     auth: API_AuthValueType
     encryption: NotRequired[Literal["ssl_tls", "starttls"]]
@@ -621,7 +610,7 @@ class EnableSyncDeliveryViaSMTP:
                         "method": auth["method"],
                         "user": auth["user"],
                         "password": APICheckmkPassword_FromPassword.from_mk_file_format(
-                            _smtp_password_as_password(auth["password"])
+                            migrated_password(auth["password"])
                         ).api_response(),
                     },
                 }
@@ -1531,8 +1520,10 @@ class CheckboxHttpProxy:
                 r["value"] = {"option": "no_proxy"}
             case (_, "environment_proxy", _):
                 r["value"] = {"option": "environment"}
-            case (_, "explicit_proxy", str() as url):
-                r["value"] = {"option": "url", "url": url}
+            case (_, "explicit_proxy", str()):
+                # The endpoints convert a proxy URL before it gets here, its credentials
+                # must not be returned
+                raise TypeError("Proxy URL that is not converted")
             case (_, "explicit_proxy", proxy_config):
                 r["value"] = _manual_from_explicit_proxy(proxy_config)
             case (_, "stored_proxy", global_proxy_id):
@@ -2453,6 +2444,23 @@ class API_Password(API_ExplicitOrStore, total=False):
     password: str
 
 
+class SecretInUnknownFormat(Exception):
+    """A saved secret has a format that cannot be converted to a password"""
+
+
+def migrated_password(value: object) -> CheckmkPassword:
+    """The saved secret, which the endpoints have migrated to the password format
+
+    Raises:
+        SecretInUnknownFormat: if the secret is not in the password format
+    """
+    match value:
+        case ("cmk_postprocessed", "explicit_password" | "stored_password", (str(), str())):
+            return cast(CheckmkPassword, value)
+        case _:
+            raise SecretInUnknownFormat
+
+
 @dataclass
 class APICheckmkPassword_FromPassword:
     checkmk_password: CheckmkPassword | None = None
@@ -2492,7 +2500,11 @@ class APICheckmkPassword_FromPassword:
 
     @classmethod
     def from_mk_file_format(cls, data: CheckmkPassword | None) -> APICheckmkPassword_FromPassword:
-        return cls(checkmk_password=data)
+        """
+        Raises:
+            SecretInUnknownFormat: if the secret is not in the password format
+        """
+        return cls(checkmk_password=None if data is None else migrated_password(data))
 
     def to_mk_file_format(self) -> CheckmkPassword | None:
         return self.checkmk_password
@@ -2542,7 +2554,11 @@ class APICheckmkPassword_FromSecret:
 
     @classmethod
     def from_mk_file_format(cls, data: CheckmkPassword | None) -> APICheckmkPassword_FromSecret:
-        return cls(checkmk_password=data)
+        """
+        Raises:
+            SecretInUnknownFormat: if the secret is not in the password format
+        """
+        return cls(checkmk_password=None if data is None else migrated_password(data))
 
     def to_mk_file_format(self) -> CheckmkPassword | None:
         return self.checkmk_password
@@ -2600,7 +2616,11 @@ class APICheckmkPassword_FromKey:
 
     @classmethod
     def from_mk_file_format(cls, data: CheckmkPassword | None) -> APICheckmkPassword_FromKey:
-        return cls(checkmk_password=data)
+        """
+        Raises:
+            SecretInUnknownFormat: if the secret is not in the password format
+        """
+        return cls(checkmk_password=None if data is None else migrated_password(data))
 
     def to_mk_file_format(self) -> CheckmkPassword | None:
         return self.checkmk_password
@@ -2619,23 +2639,19 @@ class WebhookURLOption:
 
     @classmethod
     def from_mk_file_format(cls, data: WebhookURL | None) -> WebhookURLOption:
+        """
+        Raises:
+            SecretInUnknownFormat: if the webhook URL is not in the password format
+        """
         match data:
             case None:
                 return cls()
-            case ("webhook_url", str() as url) | (
-                "cmk_postprocessed",
-                "explicit_password",
-                (_, str() as url),
-            ):
+            case ("cmk_postprocessed", "explicit_password", (_, str() as url)):
                 return cls(option="explicit", url=url)
-            case ("store", str() as store_id) | (
-                "cmk_postprocessed",
-                "stored_password",
-                (str() as store_id, _),
-            ):
+            case ("cmk_postprocessed", "stored_password", (str() as store_id, _)):
                 return cls(option="store", store_id=store_id)
             case _:
-                raise TypeError("Invalid webhook URL")
+                raise SecretInUnknownFormat
 
     @classmethod
     def from_api_request(cls, incoming: API_WebhookURL) -> WebhookURLOption:
@@ -2780,9 +2796,28 @@ class BasicOrTokenAuth:
 
     @classmethod
     def from_mk_file_format(cls, data: BasicAuth | TokenAuth | None) -> BasicOrTokenAuth:
-        if data is None:
-            return cls()
-        return cls(auth=data)
+        """
+        Raises:
+            SecretInUnknownFormat: if the password or token is not in the password format
+        """
+        match data:
+            case None:
+                return cls()
+            case ("auth_basic", {"username": str() as username, "password": password}):
+                return cls(
+                    auth=(
+                        "auth_basic",
+                        BasicAuthCredentials(
+                            username=username, password=migrated_password(password)
+                        ),
+                    )
+                )
+            case ("auth_token", {"token": token}):
+                return cls(
+                    auth=("auth_token", TokenAuthCredentials(token=migrated_password(token)))
+                )
+            case _:
+                raise SecretInUnknownFormat
 
     @classmethod
     def from_api_request(

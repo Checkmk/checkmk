@@ -50,7 +50,7 @@ from cmk.gui.fields import (
 from cmk.gui.fields.utils import BaseSchema
 from cmk.gui.form_specs import get_visitor, RawDiskData, VisitorOptions
 from cmk.gui.form_specs.unstable import LegacyValueSpec
-from cmk.gui.openapi.endpoints.notification_rules._masking import MASKED_PASSWORD
+from cmk.gui.openapi.api_endpoints.notification_rule.masking import MASKED_PASSWORD
 from cmk.gui.openapi.endpoints.notification_rules.common import (
     EVENT_CONSOLE_ALERTS_DESCRIPTION,
     EVENT_CONSOLE_MATCH_TYPE_DESCRIPTION,

@@ -11,7 +11,8 @@ account, about the run as a whole.
 
 An account is "ok" once the agent reached it, that is, once the login and its role
 worked. Sections that fail inside a reached account are reported in aws_v2_exceptions
-on the account's host.
+on the account's host. A "problem" is an error in the data of a reached account, for
+example EC2 instances that get the same host name.
 """
 
 import json
@@ -23,10 +24,11 @@ from typing import Literal
 
 @dataclass(frozen=True)
 class AgentInfoRow:
-    status: Literal["ok", "error", "info"]
+    status: Literal["ok", "error", "problem", "info"]
     account: str | None = None
     reason: str | None = None
     region: str | None = None
+    details: str | None = None
 
     def to_json(self) -> str:
         return json.dumps({key: value for key, value in asdict(self).items() if value is not None})

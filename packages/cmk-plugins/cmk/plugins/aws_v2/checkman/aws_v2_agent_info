@@ -11,6 +11,10 @@ description:
  that account cannot be assumed, and for a failed login. The service
  details show the reason.
 
+ It also goes CRIT for a problem in the data of a reached account, for
+ example EC2 instances that get the same host name. The summary shows
+ the account and the region, the details show more information.
+
  Regions an account has not enabled and sections a service control
  policy denies are shown as information. They do not change the state.
 

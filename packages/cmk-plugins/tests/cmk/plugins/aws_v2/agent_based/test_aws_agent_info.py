@@ -58,3 +58,22 @@ def test_info_rows_do_not_change_the_state() -> None:
             notice="Account 111, me-central-1: Region is not enabled in this account",
         ),
     ]
+
+
+def test_problem_row_is_crit_with_its_place_reason_and_details() -> None:
+    section = _section(
+        '{"status": "ok", "account": "111"}',
+        '{"status": "problem", "account": "111", "reason": "2 EC2 instances get the same host'
+        ' name web01. None of them is monitored.", "region": "eu-central-1",'
+        ' "details": "Instance IDs: i-1, i-2"}',
+    )
+
+    assert list(check_aws_agent_info(section)) == [
+        Result(state=State.OK, summary="Accounts reached: 1"),
+        Result(
+            state=State.CRIT,
+            summary="Account 111, eu-central-1: 2 EC2 instances get the same host name web01. "
+            "None of them is monitored.",
+            details="Instance IDs: i-1, i-2",
+        ),
+    ]

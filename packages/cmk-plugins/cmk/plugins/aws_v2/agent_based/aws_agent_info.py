@@ -20,10 +20,11 @@ from cmk.agent_based.v3_unstable import discover_one_service
 
 
 class AgentInfoRow(BaseModel, frozen=True):
-    status: Literal["ok", "error", "info"]
+    status: Literal["ok", "error", "problem", "info"]
     account: str | None = None
     reason: str | None = None
     region: str | None = None
+    details: str | None = None
 
 
 Section = Sequence[AgentInfoRow]
@@ -53,6 +54,11 @@ def check_aws_agent_info(section: Section) -> CheckResult:
                 summary=f"Account {row.account} unreachable",
                 details=row.reason,
             )
+
+    for row in section:
+        if row.status != "problem":
+            continue
+        yield Result(state=State.CRIT, summary=f"{_place(row)}: {row.reason}", details=row.details)
 
     for row in section:
         if row.status == "info":

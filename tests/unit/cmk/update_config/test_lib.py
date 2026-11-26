@@ -31,10 +31,13 @@ def test_update_from_before_3_0(from_version: str) -> None:
 @pytest.mark.parametrize(
     "from_version",
     [
-        pytest.param("3.0.0p1.pro", id="patch release"),
-        pytest.param("3.0.0b1-rc2.pro", id="release candidate"),
-        pytest.param("3.0.0-2026.11.04.pro", id="daily of the 3.0 branch"),
-        pytest.param("3.1.0b1.pro", id="beta of a later version"),
+        pytest.param("3.0.1.pro", id="patch release"),
+        pytest.param("3.0.1-rc.2.pro", id="release candidate"),
+        pytest.param("3.0.0-beta.2.pro", id="beta release"),
+        pytest.param("3.0.0-beta.2.rc.1.pro", id="beta release candidate"),
+        pytest.param("3.0.0-beta.2.daily.20261104.pro", id="beta daily"),
+        pytest.param("3.0.2-daily.20261104.pro", id="daily of the 3.0 branch"),
+        pytest.param("3.1.0.pro", id="later version"),
         # A daily of the master branch carried no base version before 2023-11-16, so the
         # major version is unknown. Such a site is a development site, and gets no rules.
         pytest.param("2026.11.04.pro", id="daily of the master branch, old schema"),

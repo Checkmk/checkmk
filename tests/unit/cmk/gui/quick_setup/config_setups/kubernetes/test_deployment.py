@@ -67,9 +67,10 @@ def test_pull_bundle_enables_only_pull_without_tls_by_default(bundle: Deployment
     "checkmk_version, chart_version_range",
     [
         pytest.param("2.5.0p3", "~2.5.0", id="previous-release-line"),
-        pytest.param("3.0.0p1", "~3.0.0", id="patch-release"),
-        pytest.param("3.0.0p42", "~3.0.0", id="later-patch-same-range"),
-        pytest.param("3.0.0b1", "~3.0.0", id="beta"),
+        pytest.param("3.0.1", "~3.0.0", id="patch-release"),
+        pytest.param("3.0.42", "~3.0.0", id="later-patch-same-range"),
+        pytest.param("3.0.0-beta.1", "~3.0.0", id="beta"),
+        pytest.param("3.0.0-beta.1.daily.20260910", "~3.0.0", id="beta daily"),
         pytest.param("3.0.0-2026.09.10", "~3.0.0", id="daily"),
     ],
 )
@@ -292,7 +293,7 @@ def push_bundle(monitoring: MonitoringSettings) -> DeploymentBundle:
         receiver_url="https://receiver.example.com:8000/site",
         registration_token="supplied-token",
         site_ca_certificate="supplied-ca\n",
-        checkmk_version="3.0.0p7",
+        checkmk_version="3.0.7",
     )
 
 

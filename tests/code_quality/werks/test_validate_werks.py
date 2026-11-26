@@ -31,7 +31,7 @@ def test_validate_all_werks() -> None:
         werks_to_check=list(WERKS_DIR.iterdir()),
         werks_config=CONFIG_PATH,
         repo_root=bazel_repo_root(),
-        version_regex=re.compile(r"^\d\.\d\.\d([ipb]\d+)?$"),
+        version_regex=re.compile(CmkFlavor().version_regex),
     )
 
 

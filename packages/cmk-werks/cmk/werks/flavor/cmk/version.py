@@ -5,7 +5,8 @@
 
 from cmk.werks.tool.flavor import read_repo_file, RepoFiles
 
-VERSION_REGEX = r"^\d.\d.\d([ipb]\d+)?$"
+# releases: 2.5.0b1, 2.5.0p3, and from 3.0 on semantic versions: 3.0.0-beta.1, 3.0.0, 3.0.10
+VERSION_REGEX = r"^\d+\.\d+\.\d+([ipb]\d+|-beta\.[1-9]\d*)?$"
 
 
 def version_from_defines_make(content: bytes) -> str | None:

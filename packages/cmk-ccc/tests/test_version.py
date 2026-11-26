@@ -62,7 +62,7 @@ class TestVersion:
         [
             pytest.param("1984.04.01", "", id="master daily"),
             pytest.param("1.2.3", "1.2.3", id="stable"),
-            pytest.param("4.5.6p8", "4.5.6", id="patch release"),
+            pytest.param("1.5.6p8", "1.5.6", id="patch release"),
             pytest.param("1.2.3-2023.12.24", "1.2.3", id="stable daily"),
         ],
     )
@@ -80,7 +80,7 @@ class TestVersion:
         [
             pytest.param("1984.04.01", "1984.04.01", id="master daily"),
             pytest.param("1.2.3", "1.2.3", id="stable"),
-            pytest.param("4.5.6p8", "4.5.6p8", id="patch release"),
+            pytest.param("1.5.6p8", "1.5.6p8", id="patch release"),
             pytest.param("2.3.0b4-rc1", "2.3.0b4", id="release candidate"),
             pytest.param("1.2.3-2023.12.24", "1.2.3-2023.12.24", id="stable daily"),
             pytest.param(
@@ -99,7 +99,7 @@ class TestVersion:
             pytest.param("1984.04.01", id="master daily"),
             pytest.param("1.2.3", id="stable"),
             pytest.param("1.2.3-rc1", id="stable release candidate"),
-            pytest.param("4.5.6p8", id="patch release"),
+            pytest.param("1.5.6p8", id="patch release"),
             pytest.param("2.3.0b4-rc1", id="release candidate"),
             pytest.param("1.2.3-2023.12.24", id="stable daily"),
         ],
@@ -114,7 +114,7 @@ class TestVersion:
             pytest.param("1.2.3+security", "Version(_BaseVersion(major=1, minor=2, sub=3), _Release(release_type=ReleaseType.na, value=0), _ReleaseCandidate(value=None), _ReleaseMeta(value='security'))", id="stable with metadata"),
             pytest.param("1.2.3-rc7", "Version(_BaseVersion(major=1, minor=2, sub=3), _Release(release_type=ReleaseType.na, value=0), _ReleaseCandidate(value=7), _ReleaseMeta(value=None))", id="stable release candidate"),
             pytest.param("2024.03.14", "Version(None, _Release(release_type=ReleaseType.daily, value=BuildDate(year=2024, month=3, day=14)), _ReleaseCandidate(value=None), _ReleaseMeta(value=None))", id="master daily"),
-            pytest.param("3.4.5p8", "Version(_BaseVersion(major=3, minor=4, sub=5), _Release(release_type=ReleaseType.p, value=8), _ReleaseCandidate(value=None), _ReleaseMeta(value=None))", id="patch"),
+            pytest.param("1.4.5p8", "Version(_BaseVersion(major=1, minor=4, sub=5), _Release(release_type=ReleaseType.p, value=8), _ReleaseCandidate(value=None), _ReleaseMeta(value=None))", id="patch"),
             pytest.param("1.2.3-2024.09.09", "Version(_BaseVersion(major=1, minor=2, sub=3), _Release(release_type=ReleaseType.daily, value=BuildDate(year=2024, month=9, day=9)), _ReleaseCandidate(value=None), _ReleaseMeta(value=None))", id="branch daily"),
             pytest.param("1.2.3-2023.12.24.ultimate", "Version(_BaseVersion(major=1, minor=2, sub=3), _Release(release_type=ReleaseType.daily, value=BuildDate(year=2023, month=12, day=24)), _ReleaseCandidate(value=None), _ReleaseMeta(value=None))", id="branch daily with edition"),
             pytest.param("2.2.0p5-rc1", "Version(_BaseVersion(major=2, minor=2, sub=0), _Release(release_type=ReleaseType.p, value=5), _ReleaseCandidate(value=1), _ReleaseMeta(value=None))", id="patch release candidate"),
@@ -130,9 +130,9 @@ class TestVersion:
         [
             pytest.param("1.2.3", "1.2.3", id="stable"),
             pytest.param("2024.03.14", "2024.03.14", id="master daily"),
-            pytest.param("3.4.5p8", "3.4.5p8", id="patch"),
-            pytest.param("6.7.8p9-rc1", "6.7.8p9-rc1", id="release candidate"),
-            pytest.param("6.7.8p9-rc1+security", "6.7.8p9-rc1+security", id="metadata"),
+            pytest.param("1.4.5p8", "1.4.5p8", id="patch"),
+            pytest.param("1.7.8p9-rc1", "1.7.8p9-rc1", id="release candidate"),
+            pytest.param("1.7.8p9-rc1+security", "1.7.8p9-rc1+security", id="metadata"),
             pytest.param("1.2.3-2024.09.09", "1.2.3-2024.09.09", id="branch daily"),
             pytest.param("2022.06.23-sandbox-az-sles-15sp3", "2022.06.23", id="sandbox build"),
         ],
@@ -167,7 +167,7 @@ class TestVersion:
             pytest.param("2024.03.12", "2024.03.14", id="master dailies days apart"),
             pytest.param("2.0.0-2020.05.26", "2.1.0-2020.05.26", id="branch dailies by minor"),
             pytest.param("2.1.0-2022.06.01", "2.1.0-2022.06.02-sandbox-lm-2.2-thing", id="branch sandbox build"),
-            pytest.param("3.4.5p8", "3.5.5p4", id="minor before patch"),
+            pytest.param("1.4.5p8", "1.5.5p4", id="minor before patch"),
             pytest.param("2.3.0p8-rc1", "2.3.0p8-rc2", id="release candidates"),
             pytest.param("2.3.0p8-rc1", "2.3.0p9", id="candidate before next patch"),
             pytest.param("2.3.0p8", "2.3.0p9-rc1", id="patch before next candidate"),
@@ -188,7 +188,7 @@ class TestVersion:
         [
             pytest.param("1.2.3", "1.2.3", id="stable"),
             pytest.param("2024.03.14", "2024.03.14", id="master daily"),
-            pytest.param("3.4.5p8", "3.4.5p8", id="patch"),
+            pytest.param("1.4.5p8", "1.4.5p8", id="patch"),
             pytest.param("1.2.3-2024.09.09", "1.2.3-2024.09.09", id="branch daily"),
             pytest.param("2.3.0p5-rc2", "2.3.0p5-rc2", id="release candidate"),
             pytest.param("2.3.0p5-rc3+security", "2.3.0p5-rc3+security", id="metadata"),
@@ -204,14 +204,181 @@ class TestVersion:
         [
             pytest.param("1.2.3", "1.3.3", id="minor versions"),
             pytest.param("2024.03.13", "2024.03.14", id="master dailies"),
-            pytest.param("3.4.5p8", "3.4.5p7", id="patches"),
+            pytest.param("1.4.5p8", "1.4.5p7", id="patches"),
             pytest.param("1.2.3-2024.09.09", "1.2.3-2024.09.19", id="branch dailies"),
-            pytest.param("2024.03.13", "3.4.5p8", id="master daily and patch"),
+            pytest.param("2024.03.13", "1.4.5p8", id="master daily and patch"),
             pytest.param("2.3.0p5-rc2", "2.3.0p5-rc3", id="release candidates"),
         ],
     )
     def test_different_versions_are_not_equal(self, one: str, other: str) -> None:
         assert Version.from_str(one) != Version.from_str(other)
+
+
+class TestSemanticVersion:
+    """From 3.0.0 on, Checkmk versions follow https://semver.org"""
+
+    @pytest.mark.parametrize(
+        "version_string",
+        [
+            pytest.param("3.0.0", id="first release"),
+            pytest.param("3.0.12", id="patch release"),
+            pytest.param("3.0.0-beta.2", id="beta release"),
+            pytest.param("3.0.0-beta.2.rc.1", id="beta release candidate"),
+            pytest.param("3.0.0-beta.2.daily.20261126", id="beta daily"),
+            pytest.param("3.0.1-rc.2", id="release candidate"),
+            pytest.param("3.0.1-rc.12+security", id="release candidate with metadata"),
+            pytest.param("3.0.1+security", id="release with metadata"),
+            pytest.param("3.0.2-daily.20261126", id="daily"),
+            pytest.param("10.20.30", id="two-digit parts"),
+            pytest.param("3.0.1337", id="patch releases beyond 99"),
+            pytest.param("1999.0.0", id="majors below 2000"),
+        ],
+    )
+    def test_str_is_the_parsed_version_string(self, version_string: str) -> None:
+        assert str(Version.from_str(version_string)) == version_string
+
+    @pytest.mark.parametrize(
+        "version_string, expected",
+        [
+            pytest.param(
+                "3.0.2-sandbox.lm-thing.20261126", "3.0.2-daily.20261126", id="sandbox daily"
+            ),
+            pytest.param(
+                "3.0.0-beta.2.sandbox.lm-thing.20261126",
+                "3.0.0-beta.2.daily.20261126",
+                id="beta sandbox daily",
+            ),
+        ],
+    )
+    def test_sandbox_daily_drops_the_sandbox_name(self, version_string: str, expected: str) -> None:
+        assert str(Version.from_str(version_string)) == expected
+
+    @pytest.mark.parametrize(
+        "version_string",
+        [
+            pytest.param("3.0.1-rc1", id="rc without dot"),
+            pytest.param("3.0.1-rc.0", id="rc zero"),
+            pytest.param("3.0.1-rc.01", id="rc with leading zero"),
+            pytest.param("3.0.01", id="patch with leading zero"),
+            pytest.param("3.0.2-daily.2026.11.26", id="daily with dotted date"),
+            pytest.param("3.0.2-daily", id="daily without date"),
+            pytest.param("3.0.2-sandbox.20261126", id="sandbox without name"),
+            pytest.param("3.0.0p1", id="old-scheme patch release"),
+            pytest.param("3.0.0p1-rc2", id="old-scheme patch release candidate"),
+            pytest.param("3.0.0-beta.0", id="beta zero"),
+            pytest.param("3.0.0-beta", id="beta without number"),
+            pytest.param("3.0.1-beta.1", id="beta of a patch release"),
+            pytest.param("3.0.0-beta.1-rc.1", id="beta rc with dash"),
+            pytest.param("3.0.0-rc.1.beta.1", id="rc before beta"),
+        ],
+    )
+    def test_invalid_semantic_version_string_raises(self, version_string: str) -> None:
+        with pytest.raises(ValueError):
+            Version.from_str(version_string)
+
+    @pytest.mark.parametrize(
+        "version_string",
+        [
+            pytest.param("3.0.0b1", id="beta"),
+            pytest.param("3.0.0-2026.11.26", id="daily"),
+        ],
+    )
+    def test_old_scheme_3x_versions_still_parse(self, version_string: str) -> None:
+        assert str(Version.from_str(version_string)) == version_string
+
+    @pytest.mark.parametrize(
+        "version_string",
+        [
+            pytest.param("3.0.0", id="first release"),
+            pytest.param("3.0.7", id="patch release"),
+            pytest.param("3.0.7-rc.1", id="release candidate"),
+            pytest.param("3.0.7-daily.20261126", id="daily"),
+            pytest.param("3.0.0-beta.2", id="beta release"),
+            pytest.param("3.0.0-beta.2.rc.1", id="beta release candidate"),
+        ],
+    )
+    def test_version_base_is_the_branch(self, version_string: str) -> None:
+        assert Version.from_str(version_string).version_base == "3.0.0"
+
+    @pytest.mark.parametrize(
+        "version_string, expected",
+        [
+            pytest.param("3.0.7-rc.3", "3.0.7", id="release candidate"),
+            pytest.param("3.0.7-rc.3+security", "3.0.7", id="release candidate with metadata"),
+            pytest.param("3.0.7-daily.20261126", "3.0.7-daily.20261126", id="daily"),
+            pytest.param("3.0.0-beta.2.rc.3", "3.0.0-beta.2", id="beta release candidate"),
+            pytest.param(
+                "3.0.0-beta.2.daily.20261126", "3.0.0-beta.2.daily.20261126", id="beta daily"
+            ),
+        ],
+    )
+    def test_version_without_rc_leaves_out_release_candidate_and_meta(
+        self, version_string: str, expected: str
+    ) -> None:
+        assert Version.from_str(version_string).version_without_rc == expected
+
+    @pytest.mark.parametrize(
+        "version_string",
+        [
+            pytest.param("3.0.1-rc.12", id="release candidate"),
+            pytest.param("3.0.0-beta.2.rc.12", id="beta release candidate"),
+        ],
+    )
+    def test_release_candidate_is_the_number_after_rc_dot(self, version_string: str) -> None:
+        assert Version.from_str(version_string).release_candidate.value == 12
+
+    def test_beta_is_a_beta_release(self) -> None:
+        release = Version.from_str("3.0.0-beta.2").release
+        assert (release.release_type, release.value) == (cmk_version.ReleaseType.b, 2)
+
+    @pytest.mark.parametrize(
+        "older, newer",
+        [
+            pytest.param("2.5.0p30", "3.0.0-daily.20261101", id="2.x before 3.x daily"),
+            pytest.param("3.0.0b1", "3.0.0-rc.1", id="old-scheme beta before release candidate"),
+            pytest.param("3.0.0-daily.20261101", "3.0.0-rc.1", id="daily before release candidate"),
+            pytest.param("3.0.0-rc.2", "3.0.0-rc.10", id="release candidates numerically"),
+            pytest.param("3.0.0-rc.10", "3.0.0", id="release candidate before release"),
+            pytest.param("3.0.0", "3.0.1-daily.20261126", id="release before next daily"),
+            pytest.param("3.0.1-daily.20261126", "3.0.1-daily.20261127", id="dailies by date"),
+            pytest.param("3.0.1", "3.0.2", id="patch releases"),
+            pytest.param("3.0.9", "3.0.10", id="patch releases numerically"),
+            pytest.param("3.0.10", "3.1.0-daily.20270101", id="minor before patch"),
+            pytest.param("2.5.0p30", "3.0.0-beta.1.daily.20261101", id="2.x before beta daily"),
+            pytest.param("3.0.0b1", "3.0.0-beta.1.daily.20261101", id="old-scheme beta first"),
+            pytest.param(
+                "3.0.0-2026.12.24", "3.0.0-beta.1.daily.20261101", id="old-scheme daily first"
+            ),
+            pytest.param(
+                "3.0.0-beta.1.daily.20261201", "3.0.0-beta.1.rc.1", id="beta daily before rc"
+            ),
+            pytest.param("3.0.0-beta.1.rc.2", "3.0.0-beta.1.rc.10", id="beta rcs numerically"),
+            pytest.param("3.0.0-beta.1.rc.10", "3.0.0-beta.1", id="beta rc before beta"),
+            pytest.param(
+                "3.0.0-beta.1", "3.0.0-beta.2.daily.20261202", id="beta before next beta daily"
+            ),
+            pytest.param("3.0.0-beta.9", "3.0.0-beta.10", id="betas numerically"),
+            pytest.param("3.0.0-beta.2", "3.0.0-daily.20261203", id="beta before release daily"),
+            pytest.param("3.0.0-beta.2", "3.0.0-rc.1", id="beta before release candidate"),
+        ],
+    )
+    def test_older_version_is_less(self, older: str, newer: str) -> None:
+        assert Version.from_str(older) < Version.from_str(newer)
+
+    @pytest.mark.parametrize(
+        "one, other",
+        [
+            pytest.param("3.0.1", "3.0.2", id="patch releases"),
+            pytest.param("3.0.1", "3.0.1-rc.1", id="release and its candidate"),
+            pytest.param("3.0.0-beta.1", "3.0.0-beta.1.rc.1", id="beta and its candidate"),
+            pytest.param("3.0.0-beta.1", "3.0.0b1", id="beta and old-scheme beta"),
+        ],
+    )
+    def test_different_versions_are_not_equal(self, one: str, other: str) -> None:
+        assert Version.from_str(one) != Version.from_str(other)
+
+    def test_metadata_is_ignored_for_equality(self) -> None:
+        assert Version.from_str("3.0.1+security") == Version.from_str("3.0.1")
 
 
 @pytest.mark.parametrize(
@@ -231,6 +398,17 @@ class TestVersion:
         pytest.param("1.5.0p22", 1050050022, id="patch of later minor"),
         pytest.param("2020.05.26", 2020052690000, id="master daily"),
         pytest.param("2022.06.23-sandbox-az-sles-15sp3", 2022062390000, id="sandbox build"),
+        pytest.param("2.1.0p17-rc3", 2010050017, id="release candidate counts as its release"),
+        pytest.param("3.0.2", 3000250000, id="semver release"),
+        pytest.param("3.0.2-rc.3", 3000245003, id="semver release candidate"),
+        pytest.param("3.0.2-daily.20261126", 3000240000, id="semver daily"),
+        pytest.param("3.0.2-sandbox.tb-foo.20261126", 3000240000, id="semver sandbox daily"),
+        pytest.param("3.0.0-beta.2", 3000020200, id="semver beta"),
+        pytest.param("3.0.0-beta.2.rc.1", 3000020200, id="semver beta rc counts as its beta"),
+        pytest.param("3.0.0-beta.2.daily.20261126", 3000020200, id="semver beta daily"),
+        pytest.param(
+            "3.0.0-beta.2.sandbox.tb-foo.20261126", 3000020200, id="semver beta sandbox daily"
+        ),
         # No real Checkmk versions, but the parsing has to stay lenient for the
         # rules of "Checkmk Agent installation auditing".
         pytest.param("1.2", 1020050000, id="two parts"),
@@ -247,6 +425,16 @@ def test_parsed_versions_keep_their_integer_encoding(version_string: str, expect
         pytest.param("1.5.0", "1.5.0p22", id="stable before patch"),
         pytest.param("1.5.0p12", "1.5.0p13", id="patches"),
         pytest.param("1.5.0p22", "1.5.0-2019.10.10", id="patch before branch daily"),
+        pytest.param("3.0.1", "3.0.2", id="semver patch releases"),
+        pytest.param("3.0.1", "3.0.2-daily.20261126", id="semver release before next daily"),
+        pytest.param("3.0.2-daily.20261126", "3.0.2-rc.1", id="semver daily before candidate"),
+        pytest.param("3.0.2-rc.1", "3.0.2-rc.2", id="semver release candidates"),
+        pytest.param("3.0.2-rc.2", "3.0.2", id="semver release candidate before release"),
+        pytest.param("3.0.1", "3.0.2-sandbox.tb-foo.20261126", id="semver release before sandbox"),
+        pytest.param("3.0.2-sandbox.tb-foo.20261126", "3.0.2", id="semver sandbox before release"),
+        pytest.param("3.0.0-beta.1", "3.0.0-beta.2", id="semver betas"),
+        pytest.param("3.0.0-beta.2", "3.0.0-daily.20261126", id="semver beta before daily"),
+        pytest.param("3.0.0-beta.2", "3.0.0-rc.1", id="semver beta before candidate"),
     ],
 )
 def test_parsed_versions_keep_their_order(older: str, newer: str) -> None:
@@ -270,6 +458,14 @@ def test_parsed_versions_keep_their_order(older: str, newer: str) -> None:
         pytest.param("2.0.0p12", "2.1.0i1", id="next major after 2.0.0p12"),
         pytest.param("2.2.0p8", "2.3.0i1", id="next major after required patch release"),
         pytest.param("2.5.0p999", "3.0.0", id="3.0.0 after a 2.5.0 patch release"),
+        pytest.param("2.5.0p999", "3.0.3", id="3.0 patch release after a 2.5.0 patch release"),
+        pytest.param("3.0.0", "3.0.1", id="next semver patch release"),
+        pytest.param("2.5.0p999", "3.0.0-beta.1", id="3.0.0 beta after a 2.5.0 patch release"),
+        pytest.param("3.0.0-beta.1.daily.20261126", "3.0.0-beta.2", id="semver beta daily to beta"),
+        pytest.param("3.0.0-beta.2", "3.0.0", id="semver beta to release"),
+        pytest.param("3.0.1-rc.2", "3.0.4", id="semver release candidate to later patch"),
+        pytest.param("3.0.2-daily.20261126", "3.0.1", id="from semver daily"),
+        pytest.param("3.0.7", "3.1.0", id="next semver minor"),
     ],
 )
 def test_versions_are_compatible(from_version: str, to_version: str) -> None:
@@ -297,6 +493,8 @@ _REQUIRES = "This target version requires at least "
         pytest.param("2.3.0", "2.5.0", _TOO_NEW, id="two majors up within 2.x"),
         pytest.param("1.6.0", "3.0.0", _TOO_NEW, id="two first numbers up"),
         pytest.param("2.5.0", "2.5.1", _TOO_NEW, id="sub version up"),
+        pytest.param("3.0.7", "3.2.0", _TOO_NEW, id="two semver minors up"),
+        pytest.param("3.1.0", "3.0.9", _TOO_OLD, id="previous semver minor"),
     ],
 )
 def test_incompatible_versions_tell_why(from_version: str, to_version: str, reason: str) -> None:

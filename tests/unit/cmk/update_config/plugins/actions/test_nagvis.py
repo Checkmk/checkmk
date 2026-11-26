@@ -70,7 +70,7 @@ def test_leaves_nagvis_alone_on_later_updates(
     tmp_path: Path,
 ) -> None:
     _site(tmp_path, "CONFIG_NAGVIS='off'\n", "datacenter.cfg")
-    assert _run_update(tmp_path, "3.0.0p1.pro") == 0
+    assert _run_update(tmp_path, "3.0.1.pro") == 0
 
 
 def test_leaves_site_without_nagvis_option_alone(

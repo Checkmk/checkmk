@@ -60,7 +60,7 @@ def test_remote_not_allowed_by_licensing_is_refused(monkeypatch: pytest.MonkeyPa
 @pytest.mark.parametrize(
     "remote_version",
     [
-        pytest.param(f"{_CENTRAL_BASE}p1", id="same major"),
+        pytest.param(f"{_MAJOR}.{_CENTRAL_BASE.minor}.1", id="same major"),
         pytest.param(f"{_MAJOR + 1}.0.0", id="one major ahead"),
         pytest.param(f"{_MAJOR + 5}.0.0", id="many majors ahead"),
         pytest.param("2021.12.13", id="old style nightly"),

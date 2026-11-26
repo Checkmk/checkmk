@@ -132,7 +132,7 @@ def ensure_setup_access(api_context: ApiContext) -> None:
         raise ProblemException(
             status=HTTPStatus.FORBIDDEN,
             title="Not the central site of the provider",
-            detail="Checkmk can only be configured on the managers central site.",
+            detail="Checkmk can only be configured on the manager's central site.",
         )
 
 

@@ -67,7 +67,7 @@ CVSS_REGEX_V40 = re.compile(
     r"(?P<impact>VC:[NLH]/VI:[NLH]/VA:[NLH]/SC:[NLH]/SI:[NLH]/SA:[NLH])"
 )
 CVE_REGEX = re.compile(r"CVE-\d{4}-\d{4,}")
-JIRA_ISSUE_REGEX = re.compile(r"(CMK|SUP|KNW|SAASDEV|BETA)-\d+")
+JIRA_ISSUE_REGEX = re.compile(r"(CMK|SUP|KNW|SAASDEV|BETA|CPD)-\d+")
 
 # If your new Sec Werk trips one of the asserts below, please get in touch with the security
 # team. These days we tend to use Sec Werks only for real vulnerabilities (which require a CVSS

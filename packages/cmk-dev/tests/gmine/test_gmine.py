@@ -11613,7 +11613,7 @@ class _FakeRun:
 
 
 def test_workspaces_config_needs_name_path_and_branch(capsys):
-    found = gm.parse_workspaces(
+    found, rejected = gm.parse_workspaces(
         [
             {"name": "m1", "path": "~/git/check_mk", "branch": "master"},
             {"name": "m.2", "path": "/x", "branch": "master"},  # a tmux pane target
@@ -11623,8 +11623,22 @@ def test_workspaces_config_needs_name_path_and_branch(capsys):
         ]
     )
     assert found == [gm.Workspace("m1", os.path.expanduser("~/git/check_mk"), "master")]
-    err = capsys.readouterr().err
-    assert "m.2" in err and "'1'" in err and "b25" in err and "second workspace named m1" in err
+    assert len(rejected) == 4
+    assert "'m.2'" in rejected[0] and "starts with a letter" in rejected[0]
+    assert "'1'" in rejected[1] and "b25" in rejected[2] and "needs name" in rejected[2]
+    assert "second workspace named m1" in rejected[3]
+    assert capsys.readouterr().err.count("gmine: ignoring") == 4
+
+
+def test_a_rejected_workspace_is_shown_once_the_app_is_up(monkeypatch):
+    # on stderr alone it vanished behind the full screen
+    monkeypatch.setattr(gm.ws, "REJECTED", ["ignoring workspace '2.5': a name starts ..."])
+
+    async def body(app, pilot):
+        shown = [n.message for n in app._notifications]
+        assert "config: ignoring workspace '2.5': a name starts ..." in shown
+
+    run(body)
 
 
 def test_a_workspace_task_starts_with_what_the_change_asks_for(ws_env):

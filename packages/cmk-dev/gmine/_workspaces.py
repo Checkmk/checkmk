@@ -54,22 +54,30 @@ class Workspace:
     branch: str
 
 
-def parse_workspaces(raw: Sequence[dict]) -> list[Workspace]:
-    """The `[[workspaces]]` entries that name, place and bind a workspace; the others
-    are reported on stderr and left out."""
+def parse_workspaces(raw: Sequence[dict]) -> tuple[list[Workspace], list[str]]:
+    """The `[[workspaces]]` entries that name, place and bind a workspace, and why each
+    other one was left out (also on stderr; the app shows them once it is up)."""
     found: list[Workspace] = []
+    rejected: list[str] = []
     for entry in raw:
         name, path, branch = (str(entry.get(k) or "") for k in ("name", "path", "branch"))
-        if not NAME.fullmatch(name) or not path or not branch:
-            print(f"gmine: ignoring workspace {entry}: needs name, path, branch", file=sys.stderr)
+        if not name or not path or not branch:
+            rejected.append(f"ignoring workspace {entry}: needs name, path and branch")
+        elif not NAME.fullmatch(name):
+            rejected.append(
+                f"ignoring workspace {name!r}: a name starts with a letter, then letters,"
+                " digits, - or _ (it names a tmux window)"
+            )
         elif any(w.name == name for w in found):
-            print(f"gmine: ignoring the second workspace named {name}", file=sys.stderr)
+            rejected.append(f"ignoring the second workspace named {name}")
         else:
             found.append(Workspace(name, os.path.expanduser(path), branch))
-    return found
+    for why in rejected:
+        print(f"gmine: {why}", file=sys.stderr)
+    return found, rejected
 
 
-WORKSPACES = parse_workspaces(WORKSPACES_CFG)
+WORKSPACES, REJECTED = parse_workspaces(WORKSPACES_CFG)
 
 
 # ----------------------------------------------------------------------- tasks

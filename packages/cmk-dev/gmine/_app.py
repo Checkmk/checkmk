@@ -536,6 +536,8 @@ class GmineApp(App):
         if ws.WORKSPACES:
             self._ws_poll()
             self.set_interval(ws.POLL, self._ws_poll)
+        for why in ws.REJECTED:
+            self.notify(f"config: {why}", severity="warning", timeout=15)
         self.call_after_refresh(lambda: self.active_table().focus())
 
     def _update_badge(self) -> None:

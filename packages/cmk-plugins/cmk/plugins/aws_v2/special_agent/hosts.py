@@ -14,7 +14,7 @@ name function below.
 
 import hashlib
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import assert_never, NewType, Self
 
@@ -215,9 +215,36 @@ def target_host(resource: HostedResource, naming: HostNaming) -> TargetHost:
             assert_never(resource)
 
 
+@dataclass(frozen=True)
+class EC2HostCollision:
+    """EC2 instances of one region that get the same host name."""
+
+    host: TargetHost
+    instance_ids: Sequence[str]
+
+    @property
+    def summary(self) -> str:
+        return (
+            f"{len(self.instance_ids)} EC2 instances get the same host name {self.host}. "
+            "None of them is monitored."
+        )
+
+    @property
+    def details(self) -> str:
+        return f"Instance IDs: {', '.join(self.instance_ids)}"
+
+
+@dataclass(frozen=True)
+class EC2Hosts[T: Mapping[str, object]]:
+    hosts: Sequence[tuple[TargetHost, T]]
+    """The monitored EC2 instances with their hosts."""
+    collisions: Sequence[EC2HostCollision]
+    """The host names that more than one instance gets. None of these instances is monitored."""
+
+
 def ec2_instance_hosts[T: Mapping[str, object]](
     instances: Iterable[T], region: str, naming: HostNaming
-) -> Iterator[tuple[TargetHost, T]]:
+) -> EC2Hosts[T]:
     """Pair the EC2 instances of the API with their hosts.
 
     The agent does not monitor an instance without a host name, so it is left out.
@@ -232,6 +259,8 @@ def ec2_instance_hosts[T: Mapping[str, object]](
         host = _ec2_instance_host(ec2_instance, naming.ec2)
         if host is not None:
             instances_by_host.setdefault(host, {})[ec2_instance.instance_id] = instance
+    hosts: list[tuple[TargetHost, T]] = []
+    collisions: list[EC2HostCollision] = []
     for host, instances_by_id in instances_by_host.items():
         if len(instances_by_id) > 1:
             LOGGER.warning(
@@ -239,9 +268,11 @@ def ec2_instance_hosts[T: Mapping[str, object]](
                 "%(host)s. None of them is monitored.",
                 {"instance_ids": ", ".join(instances_by_id), "region": region, "host": host},
             )
+            collisions.append(EC2HostCollision(host, tuple(instances_by_id)))
             continue
         [instance] = instances_by_id.values()
-        yield host, instance
+        hosts.append((host, instance))
+    return EC2Hosts(hosts, collisions)
 
 
 def account_host(account_id: str | None) -> TargetHost:

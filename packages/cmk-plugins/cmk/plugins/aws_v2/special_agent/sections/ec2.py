@@ -36,6 +36,7 @@ from .core import (
     chunks,
     Metrics,
     ResultDistributor,
+    SectionProblem,
 )
 
 
@@ -480,9 +481,12 @@ class EC2Summary(AWSSection):
 
     def _format_instances(self, instances):
         formatted_instances = {}
-        for host, inst in hosts.ec2_instance_hosts(
-            instances, self._region, self._config.host_naming
-        ):
+        ec2_hosts = hosts.ec2_instance_hosts(instances, self._region, self._config.host_naming)
+        self.problems = [
+            SectionProblem(collision.summary, collision.details)
+            for collision in ec2_hosts.collisions
+        ]
+        for host, inst in ec2_hosts.hosts:
             inst["TagsForCmkLabels"] = self.process_tags_for_cmk_labels(inst.get("Tags", []))
             formatted_instances[host] = inst
         return formatted_instances

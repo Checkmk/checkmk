@@ -163,6 +163,13 @@ class ResultDistributor:
                 colleague.receive(sender, result)
 
 
+class SectionProblem(NamedTuple):
+    """A problem that a section found in its data. The agent info service shows it."""
+
+    summary: str
+    details: str | None = None
+
+
 class AWSSectionResults(NamedTuple):
     results: list
     cache_timestamp: float
@@ -236,6 +243,9 @@ class AWSSection(DataCache):
         self._account_id: str = config.account_id
         self._distributor = ResultDistributor() if distributor is None else distributor
         self._received_results: dict[str, AWSComputedContent] = {}
+        # Problems that the section found in the data of its last run. The agent shows them
+        # in the agent info service.
+        self.problems: Sequence[SectionProblem] = ()
 
     @property
     @abc.abstractmethod

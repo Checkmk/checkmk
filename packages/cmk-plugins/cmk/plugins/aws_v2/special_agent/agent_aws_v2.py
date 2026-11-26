@@ -849,8 +849,14 @@ def _run_region(
         LOGGER.exception("Region run failed")
         return RegionRun(output.getvalue(), True, ())
     notes = [
-        AgentInfoRow("info", account.id, f"A service control policy denies {name}", region)
-        for name in sections.denied_by_scp
+        *(
+            AgentInfoRow("info", account.id, f"A service control policy denies {name}", region)
+            for name in sections.denied_by_scp
+        ),
+        *(
+            AgentInfoRow("problem", account.id, problem.summary, region, problem.details)
+            for problem in sections.problems
+        ),
     ]
     return RegionRun(output.getvalue(), False, notes)
 

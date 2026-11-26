@@ -830,7 +830,8 @@ def configuration_piggyback_naming() -> Mapping[str, DictElement]:
                                 "characters or starts with <tt>-</tt> or <tt>.</tt>."
                                 "<br><br><b>Note:</b> Tag values do not have to be unique. "
                                 "If two or more EC2 instances in the same region and "
-                                "account get the same host name, none of them is monitored. "
+                                "account get the same host name, none of them is monitored, "
+                                "and the service <i>AWS agent info</i> reports it as CRIT. "
                                 "Instances in different regions or accounts with the same "
                                 "host name share one host."
                             ),

@@ -3,11 +3,12 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-
+import io
 from argparse import Namespace as Args
 from collections.abc import Callable, Collection, Mapping, Sequence
 from statistics import mean as statistics_mean
 from typing import override, Protocol, TypedDict
+from unittest import mock
 
 import pytest
 
@@ -16,17 +17,20 @@ from cmk.plugins.aws_v2.special_agent.config import (
     NamingConvention,
     NonEC2PiggybackTemplate,
     OverallTags,
+    TagNaming,
     TagsImportPatternOption,
     TagsOption,
 )
 from cmk.plugins.aws_v2.special_agent.hosts import TargetHost
-from cmk.plugins.aws_v2.special_agent.sections.core import ResultDistributor
+from cmk.plugins.aws_v2.special_agent.runner import AWSSectionsGeneric
+from cmk.plugins.aws_v2.special_agent.sections.core import ResultDistributor, SectionProblem
 from cmk.plugins.aws_v2.special_agent.sections.ec2 import (
     EC2,
     EC2Limits,
     EC2SecurityGroups,
     EC2Summary,
 )
+from cmk.plugins.aws_v2.special_agent.sections.s3 import ResultDistributorS3Limits
 
 from .agent_aws_fake_clients import (
     EC2DescribeAddressesIB,
@@ -184,7 +188,7 @@ class EC2Sections(Protocol):
         tags: OverallTags = (None, None),
         skip_entities: Mapping[str, Collection[str]] | None = None,
         tag_import: TagsOption = TagsImportPatternOption.import_all,
-        naming_convention: NamingConvention = NamingConvention.ip_region_instance,
+        naming_convention: NamingConvention | TagNaming = NamingConvention.ip_region_instance,
         name_tags: Mapping[str, str] | None = None,
     ) -> EC2SectionsOut: ...
 
@@ -196,7 +200,7 @@ def get_ec2_sections() -> EC2Sections:
         tags: OverallTags = (None, None),
         skip_entities: Mapping[str, Collection[str]] | None = None,
         tag_import: TagsOption = TagsImportPatternOption.import_all,
-        naming_convention: NamingConvention = NamingConvention.ip_region_instance,
+        naming_convention: NamingConvention | TagNaming = NamingConvention.ip_region_instance,
         name_tags: Mapping[str, str] | None = None,
     ) -> EC2SectionsOut:
         region = "region"
@@ -725,3 +729,49 @@ def test_agent_aws_ec2_gets_the_metric_values_of_all_pages() -> None:
     assert values_per_host
     for values in values_per_host:
         assert values["CPUUtilization"] == [(12.0, None), (34.0, None)]
+
+
+def test_ec2_summary_reports_instances_with_the_same_host_name(
+    get_ec2_sections: EC2Sections,
+) -> None:
+    _ec2_limits, ec2_summary, _ec2_security_groups, _ec2 = get_ec2_sections(
+        naming_convention=TagNaming("Name"),
+        name_tags={"InstanceId-1": "web01", "InstanceId-2": "web01"},
+    )
+
+    ec2_summary.run()
+
+    assert ec2_summary.problems == [
+        SectionProblem(
+            "2 EC2 instances get the same host name web01. None of them is monitored.",
+            "Instance IDs: InstanceId-1, InstanceId-2",
+        )
+    ]
+
+
+def test_sections_collect_the_problems_of_their_sections() -> None:
+    config = AWSConfig(
+        "hostname", Args(), ([], []), TagNaming("Name"), NonEC2PiggybackTemplate.LONG
+    ).for_account("123456789012")
+    config.add_single_service_config("ec2_names", None)
+    config.add_service_tags("ec2_tags", (None, None))
+    # AWSSectionsGeneric always builds the EBS summary, which reads its config.
+    config.add_single_service_config("ebs_names", None)
+    config.add_service_tags("ebs_tags", (None, None))
+    clients = {
+        "ec2": FakeEC2Client(name_tags={"InstanceId-1": "web01", "InstanceId-2": "web01"}),
+        "cloudwatch": FakeCloudwatchClient(),
+    }
+    session = mock.Mock()
+    session.client.side_effect = lambda client_key, **_kwargs: clients.get(client_key)
+    sections = AWSSectionsGeneric("hostname", session, "123456789012", output=io.StringIO())
+    sections.init_sections(["ec2"], "region", config, ResultDistributorS3Limits(None))
+
+    sections.run(use_cache=False)
+
+    assert sections.problems == [
+        SectionProblem(
+            "2 EC2 instances get the same host name web01. None of them is monitored.",
+            "Instance IDs: InstanceId-1, InstanceId-2",
+        )
+    ]

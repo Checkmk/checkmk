@@ -39,7 +39,7 @@ from .sections.aws_lambda import (
 )
 from .sections.cloudfront import CloudFront, CloudFrontSummary
 from .sections.cloudwatch import CloudwatchAlarms, CloudwatchAlarmsLimits
-from .sections.core import AWSSection, AWSSectionResult, ResultDistributor
+from .sections.core import AWSSection, AWSSectionResult, ResultDistributor, SectionProblem
 from .sections.costs_and_usage import CostsAndUsage, ReservationUtilization
 from .sections.dynamodb import (
     DynamoDB,
@@ -242,6 +242,8 @@ class AWSSections(abc.ABC):
         # The sections that a service control policy kept from running. They are no error:
         # the organization chose to deny them.
         self.denied_by_scp: list[str] = []
+        # The problems that the sections found in their data, see AWSSection.problems.
+        self.problems: list[SectionProblem] = []
 
     def init_sections(
         self,
@@ -329,6 +331,7 @@ class AWSSections(abc.ABC):
                     (section.name, section_result.cache_timestamp, section.cache_interval),
                     section_result.results,
                 )
+                self.problems.extend(section.problems)
 
         self._write_exceptions(exceptions)
         self._write_host_labels(results)

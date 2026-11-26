@@ -79,7 +79,7 @@ def test_ec2_instance_host_follows_the_naming_convention(
         cloudfront=CloudFrontHostAssignment.account,
     )
 
-    assert list(ec2_instance_hosts([INSTANCE], "eu-central-1", naming)) == [(expected, INSTANCE)]
+    assert ec2_instance_hosts([INSTANCE], "eu-central-1", naming).hosts == [(expected, INSTANCE)]
 
 
 @pytest.mark.parametrize(
@@ -111,7 +111,7 @@ def test_ec2_instance_without_a_name_has_no_host(
         cloudfront=CloudFrontHostAssignment.account,
     )
 
-    assert not list(ec2_instance_hosts([instance], "eu-central-1", naming))
+    assert not ec2_instance_hosts([instance], "eu-central-1", naming).hosts
 
 
 NAME_TAG_NAMING = HostNaming(
@@ -140,7 +140,7 @@ def _instance_with_tags(**tags: str) -> Mapping[str, object]:
 def test_ec2_instance_host_is_named_after_the_tag_value(tag_value: str, expected: str) -> None:
     instance = _instance_with_tags(Name=tag_value)
 
-    hosts = list(ec2_instance_hosts([instance], "eu-central-1", NAME_TAG_NAMING))
+    hosts = ec2_instance_hosts([instance], "eu-central-1", NAME_TAG_NAMING).hosts
 
     assert hosts == [(expected, instance)]
 
@@ -158,7 +158,7 @@ def test_ec2_instance_host_is_named_after_the_tag_value(tag_value: str, expected
     ],
 )
 def test_ec2_instance_without_a_usable_tag_has_no_host(instance: Mapping[str, object]) -> None:
-    assert not list(ec2_instance_hosts([instance], "eu-central-1", NAME_TAG_NAMING))
+    assert not ec2_instance_hosts([instance], "eu-central-1", NAME_TAG_NAMING).hosts
 
 
 def _named_instance(instance_id: str, name: str) -> Mapping[str, object]:
@@ -197,7 +197,24 @@ def _named_instance(instance_id: str, name: str) -> Mapping[str, object]:
 def test_only_ec2_instances_with_a_unique_host_name_get_a_host(
     instances: Sequence[Mapping[str, object]], expected: Sequence[tuple[str, Mapping[str, object]]]
 ) -> None:
-    assert list(ec2_instance_hosts(instances, "eu-central-1", NAME_TAG_NAMING)) == expected
+    assert ec2_instance_hosts(instances, "eu-central-1", NAME_TAG_NAMING).hosts == expected
+
+
+def test_ec2_instances_with_the_same_host_name_are_reported_as_a_collision() -> None:
+    instances = [
+        _named_instance("i-1", "web01"),
+        _named_instance("i-2", "web01"),
+        _named_instance("i-3", "db01"),
+    ]
+
+    collisions = ec2_instance_hosts(instances, "eu-central-1", NAME_TAG_NAMING).collisions
+
+    assert [(collision.summary, collision.details) for collision in collisions] == [
+        (
+            "2 EC2 instances get the same host name web01. None of them is monitored.",
+            "Instance IDs: i-1, i-2",
+        )
+    ]
 
 
 def test_ec2_instances_with_the_same_host_name_are_logged(
@@ -206,7 +223,7 @@ def test_ec2_instances_with_the_same_host_name_are_logged(
     caplog.set_level(logging.WARNING)
     instances = [_named_instance("i-1", "web01"), _named_instance("i-2", "web01")]
 
-    list(ec2_instance_hosts(instances, "eu-central-1", NAME_TAG_NAMING))
+    ec2_instance_hosts(instances, "eu-central-1", NAME_TAG_NAMING)
 
     assert caplog.messages == [
         (

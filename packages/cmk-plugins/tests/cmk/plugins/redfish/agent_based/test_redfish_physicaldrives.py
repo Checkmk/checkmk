@@ -53,8 +53,31 @@ def test_discovery_redfish_physicaldrives_names_items_by_controller_and_location
     ]
 
 
+def test_discovery_redfish_physicaldrives_names_items_by_controller_with_trailing_slash() -> None:
+    section = _section(
+        _HPE_DISK_DRIVE
+        | {"@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives/0/"}
+    )
+
+    assert list(discovery_redfish_physicaldrives(section)) == [Service(item="0:1I:1:1")]
+
+
 def test_discovery_redfish_physicaldrives_falls_back_to_name_without_location() -> None:
     section = _section(_HPE_DISK_DRIVE | {"Location": []})
+
+    assert list(discovery_redfish_physicaldrives(section)) == [
+        Service(item="0:HpeSmartStorageDiskDrive")
+    ]
+
+
+def test_discovery_redfish_physicaldrives_falls_back_to_name_with_trailing_slash() -> None:
+    section = _section(
+        _HPE_DISK_DRIVE
+        | {
+            "@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives/0/",
+            "Location": [],
+        }
+    )
 
     assert list(discovery_redfish_physicaldrives(section)) == [
         Service(item="0:HpeSmartStorageDiskDrive")

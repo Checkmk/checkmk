@@ -39,12 +39,12 @@ def _item_names(section: RedfishAPIData) -> dict:
     for _key, data in section.items():
         loc = data.get("Location")
         if loc == []:
-            path = data.get("@odata.id").split("/")[1:]
-            controller_id = path[-3:-2][0]
+            path = data.get("@odata.id").strip("/").split("/")
+            controller_id = path[-3]
             item = controller_id + ":" + data.get("Name")
         else:
-            path = data.get("@odata.id").split("/")[1:]
-            controller_id = path[-3:-2][0]
+            path = data.get("@odata.id").strip("/").split("/")
+            controller_id = path[-3]
             item = controller_id + ":" + data["Location"]
         new_data[item] = data
 

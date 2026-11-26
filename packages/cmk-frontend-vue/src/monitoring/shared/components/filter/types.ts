@@ -205,10 +205,6 @@ export interface AutocompleteChoiceFilter<F extends FilterField = FilterField> {
   maxSelected?: number
 }
 
-export interface ColumnVisibilityFilter {
-  type: 'column-visibility'
-}
-
 /**
  * Filter whose content is a registered visuals filter - one of the `Filter`
  * subclasses the REST API serves under /domain-types/visual_filter - rendered
@@ -243,7 +239,6 @@ export type ColumnFilterDefinition<F extends FilterField = FilterField> =
   | CheckboxListWithFlagsFilter<F>
   | StringInputWithCheckboxListFilter<F>
   | AutocompleteChoiceFilter<F>
-  | ColumnVisibilityFilter
   | VisualFilterColumnFilter
 
 /**

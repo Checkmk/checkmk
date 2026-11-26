@@ -162,10 +162,10 @@ const visibleColumns = computed(() =>
         </p>
 
         <p class="ucl-column-picker__hint">
-          The cog control reuses the <code>FilterDropdown</code> popover (the same shell as the
-          column filters) with a new <code>column-visibility</code> content: an eye / eye-slashed
-          list of the toggleable columns plus a search field. Toggles are staged in the dropdown's
-          draft and only written to the injected MonitoringService (<code>toggleableColumns</code> /
+          The cog control uses the <code>FilterPopover</code> (the same shell as the column filters)
+          with a <code>FilterColumnVisibility</code> content: an eye / eye-slashed list of the
+          toggleable columns plus a search field. Toggles are staged in the popover's draft and only
+          written to the injected MonitoringService (<code>toggleableColumns</code> /
           <code>columnVisibility</code>) on Apply; Cancel, click-outside and Escape discard them.
           "Back to default" restores the column set defined by each column's
           <code>meta.hidden</code> flag. Wiring this into a real table (default set, fixed columns,

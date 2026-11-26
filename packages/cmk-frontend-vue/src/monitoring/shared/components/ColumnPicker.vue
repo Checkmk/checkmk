@@ -9,43 +9,52 @@ import CmkButton from 'cmk-ui-library/components/CmkButton/CmkButton.vue'
 import CmkMultitoneIcon from 'cmk-ui-library/components/CmkIcon/CmkMultitoneIcon.vue'
 import ArrowDown from 'cmk-ui-library/components/graphics/ArrowDown.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
-import { inject, ref, watch } from 'vue'
-
-import type { ColumnFilterNode, FilterField } from '@/monitoring/shared/api/types'
+import { computed, inject } from 'vue'
 
 import { MONITORING_SERVICE } from './MonitoringTableContext'
-import FilterDropdown from './filter/FilterDropdown.vue'
-import type { ColumnVisibilityFilter } from './filter/types'
+import FilterColumnVisibility from './filter/FilterColumnVisibility.vue'
+import FilterPopover from './filter/FilterPopover.vue'
 
 const { _t } = usei18n()
 
 const monitoringService = inject(MONITORING_SERVICE, null)
 
-const definition: ColumnVisibilityFilter = { type: 'column-visibility' }
-
-const model = ref<ColumnFilterNode<FilterField> | undefined>({
-  ...monitoringService?.columnVisibility.value
-} as unknown as ColumnFilterNode<FilterField>)
-
-watch(model, (value) => {
-  if (!monitoringService) {
-    return
-  }
-  const visibility = value as unknown as VisibilityState | undefined
-  if (visibility === undefined) {
-    monitoringService.resetColumnVisibility()
-  } else {
-    monitoringService.updateColumnVisibility(visibility)
+const visibility = computed<VisibilityState | undefined>({
+  get: () => monitoringService?.columnVisibility.value,
+  set: (value) => {
+    if (value === undefined) {
+      monitoringService?.resetColumnVisibility()
+    } else {
+      monitoringService?.updateColumnVisibility(value)
+    }
   }
 })
+
+function alwaysApplicable(): boolean {
+  return true
+}
+
+function onOpenChange(open: boolean): void {
+  if (open) {
+    monitoringService?.beginAutoPause()
+  } else {
+    monitoringService?.endAutoPause()
+  }
+}
 </script>
 
 <template>
-  <FilterDropdown
-    v-model="model"
-    :definition="definition"
+  <FilterPopover
+    v-model="visibility"
     :label="_t('columns')"
     :clear-label="_t('Back to default')"
+    :heading="null"
+    :anchor="null"
+    :sortable="false"
+    :extends-sort-of="[]"
+    :arrow-navigation="true"
+    :before-apply="alwaysApplicable"
+    @open-change="onOpenChange"
   >
     <template #trigger="{ toggle, isOpen, panelId }">
       <CmkButton
@@ -72,7 +81,10 @@ watch(model, (value) => {
         />
       </CmkButton>
     </template>
-  </FilterDropdown>
+    <template #default="{ draft, update }">
+      <FilterColumnVisibility :model-value="draft" @update:model-value="update" />
+    </template>
+  </FilterPopover>
 </template>
 
 <style scoped>

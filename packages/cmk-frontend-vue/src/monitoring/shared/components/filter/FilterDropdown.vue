@@ -21,7 +21,6 @@ import FilterAutocompleteChoice from './FilterAutocompleteChoice.vue'
 import FilterBooleanGroup from './FilterBooleanGroup.vue'
 import FilterCheckboxList from './FilterCheckboxList.vue'
 import FilterCheckboxListWithFlags from './FilterCheckboxListWithFlags.vue'
-import FilterColumnVisibility from './FilterColumnVisibility.vue'
 import FilterDateTimeRange from './FilterDateTimeRange.vue'
 import FilterDuration from './FilterDuration.vue'
 import FilterNumeric from './FilterNumeric.vue'
@@ -41,7 +40,6 @@ const FILTER_COMPONENTS: Record<ColumnFilterDefinition['type'], Component> = {
   duration: FilterDuration,
   'boolean-group': FilterBooleanGroup,
   'autocomplete-choice': FilterAutocompleteChoice,
-  'column-visibility': FilterColumnVisibility,
   'visual-filter': FilterVisualFilter
 }
 

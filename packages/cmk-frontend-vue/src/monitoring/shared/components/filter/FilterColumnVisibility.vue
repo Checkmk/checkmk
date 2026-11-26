@@ -11,11 +11,8 @@ import { computed, inject, ref } from 'vue'
 
 import { MONITORING_SERVICE } from '../MonitoringTableContext'
 import FilterSearchInput from './FilterSearchInput.vue'
-import type { ColumnVisibilityFilter } from './types'
 
-defineProps<{ definition: ColumnVisibilityFilter }>()
-
-const draft = defineModel<VisibilityState>()
+const draft = defineModel<VisibilityState | undefined>({ required: true })
 
 const { _t } = usei18n()
 

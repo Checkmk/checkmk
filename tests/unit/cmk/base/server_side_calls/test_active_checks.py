@@ -29,7 +29,7 @@ from cmk.server_side_calls_backend import (
     config_processing,
     NotSupportedError,
 )
-from cmk.utils import password_store
+from cmk.utils import config_warnings, password_store
 
 HOST_CONFIG = HostConfig(
     name="hostname",
@@ -252,6 +252,43 @@ def test_relay_host_with_fallback_ip_gets_the_dns_fallback_backstop() -> None:
             " Relay, a Dyn DNS was expected instead.'"
         ),
     )
+
+
+def test_line_break_in_an_argument_gets_the_always_crit_backstop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(password_store.hack.HACK_CHECKS, "my_active_check", False)
+    active_check = ActiveCheck(
+        TEST_PLUGIN_STORE,
+        HostName("myhost"),
+        HOST_CONFIG,
+        global_proxies_with_lookup=config_processing.GlobalProxiesWithLookup(
+            global_proxies={}, password_lookup=lambda _name: None
+        ),
+        oauth2_connections={},
+        service_name_finalizer=str,
+        secrets_config=StoredSecrets(path=Path("/pw/store"), secrets={}),
+        finder=lambda executable, module: f"/path/to/{executable}",  # noqa: ARG005
+        ip_lookup_failed=False,
+        for_relay=False,
+        relay_supported_active_checks=frozenset(),
+        site_side_only_active_checks=frozenset(),
+    )
+
+    config_warnings.initialize()
+    (service,) = active_check.get_active_service_data(
+        "my_active_check", [{"--header": "X-A: 1\nB"}]
+    )
+    assert service.command == (
+        "/path/to/check_always_crit",
+        "'An argument of this check contains a line break.'",
+    )
+    assert config_warnings.get_configuration(additional_warnings=()) == [
+        (
+            'An argument of the active check "my_active_check" for service "My service" on host'
+            ' "myhost" contains a line break.'
+        )
+    ]
 
 
 def argument_function_with_exception(*args: object, **kwargs: object) -> Never:  # noqa: ARG001

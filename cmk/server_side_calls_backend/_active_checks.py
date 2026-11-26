@@ -146,6 +146,13 @@ class ActiveCheck:
                     active_check.name, False
                 ),
             )
+            if any("\n" in argument for argument in arguments):
+                config_warnings.warn(
+                    f'An argument of the active check "{active_check.name}" for service '
+                    f'"{service.service_description}" on host "{self.host_name}" contains a line break.'
+                )
+                executable = "check_always_crit"
+                arguments = ("'An argument of this check contains a line break.'",)
 
         detected_executable = self._finder(executable, self._modules.get(active_check.name))
 

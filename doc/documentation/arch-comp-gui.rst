@@ -2,6 +2,9 @@
 GUI
 ===
 
+New UI code follows :doc:`dev-ui`; :doc:`arch-migrations` lists the mechanisms
+that are being replaced.
+
 Introduction and goals
 ======================
 

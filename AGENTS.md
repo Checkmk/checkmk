@@ -44,6 +44,13 @@ directories, the flaky-test process, and the core rules: test through the
 public surface, inject dependencies instead of patching Checkmk code, one
 behavior per test.
 
+## UI development
+
+Read [doc/documentation/dev-ui.rst](doc/documentation/dev-ui.rst) before
+changing anything a user sees in the browser: pages and page menus in
+`cmk/gui`, Vue code, REST endpoints the UI calls, or the types they share. Most
+existing GUI code is legacy and not a model for new work.
+
 ## Documentation
 
 Before changing a package, read its `docs/` directory if it has one (e.g.

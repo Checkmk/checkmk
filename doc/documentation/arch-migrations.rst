@@ -82,12 +82,11 @@ Frontend: Python-rendered pages to Vue 3
 :Phase: in progress
 :Owner: Team Bug (Lead Moritz Kirschner)
 :Old: server-side HTML generation via ``cmk.gui.htmllib`` plus the legacy ``packages/cmk-frontend`` scripts
-:New: Vue 3 + TypeScript components in ``packages/cmk-frontend-vue``, with backend/frontend types kept in sync via ``packages/cmk-shared-typing``
-:References: ``packages/cmk-frontend-vue/README.md`` and :doc:`arch-comp-gui-vue`
+:New: Vue 3 + TypeScript components built from ``packages/cmk-ui-library``, living in the package of the feature they belong to, with the types both sides share generated from one definition
+:References: :doc:`dev-ui`
 
 Server-side HTML generation with inline JavaScript is hard to type check, test and reuse.
 New UI is built as Vue components against a shared typed contract.
-Current focus areas are FormSpec rendering and the new monitoring pages ("mon-pages").
 
 GUI: global proxies to explicit dependencies
 ============================================

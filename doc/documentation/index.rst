@@ -17,6 +17,7 @@ Checkmk - Developer documentation
    :maxdepth: 1
    :caption: Developer tools
 
+   dev-ui.rst
    dev-testing.rst
    dev-testing-classification.rst
    dev-testing-flaky.rst

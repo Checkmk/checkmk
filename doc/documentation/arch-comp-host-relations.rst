@@ -1117,5 +1117,5 @@ See also
 * :doc:`arch-comp-core`: the core configuration that reads ``relations.mk``.
 * :doc:`arch-comp-livestatus`: the query interface the monitoring GUI reads the
   relations from.
-* :doc:`arch-comp-gui-vue`: the Vue integration used by the detection page and
+* :doc:`dev-ui`: the Vue integration used by the detection page and
   the "All hosts" page.

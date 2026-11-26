@@ -24,6 +24,8 @@ The components still depend on some global rules of the legacy theme in cmk-fron
 The GUI loads that theme; `styles/legacy/global-rules.css` copies those rules for every other app.
 The file's header comment says how to maintain it.
 
+To look up a component, browse the UI component library or query its MCP server; [cmk-frontend-vue's README](../cmk-frontend-vue/README.md#ui-component-library) describes both.
+
 ## Development
 
 ```sh
@@ -59,5 +61,6 @@ This package is the template; a new package `packages/<name>` needs:
 2. A `BUILD` modelled on this one, with its sources listed explicitly and the library named after the package directory: rules_js links `//packages/<name>:<name>` into consumers (`npm_package_target_name` in `bazel/module/js.MODULE.bazel`).
 3. Registration in: `pnpm-workspace.yaml`, `bazel/module/js.MODULE.bazel` (`npm_translate_lock` data), `.bazelignore` (`packages/<name>/node_modules`), the root `BUILD` `eslintrc` deps, and the consumer's `package.json` (`"<name>": "workspace:*"`).
 4. `bazel run @pnpm//:pnpm -- --dir "$(pwd)" install --lockfile-only` to update the lockfile.
+5. If `cmk-frontend-vue` bundles the package, entries in `packages/cmk-frontend-vue`: `BUILD` (`:node_modules/<name>`, `//packages/<name>` in `extract_pot_file`, `//packages/<name>:srcs` in `test-code-integrity`), `src/main.ts` (`defineCmkElements`), `gettext.config.js` (its strings go into the single catalog), `vite.config.ts` (`server.fs.allow`), `scripts/stylelint-vue-bem-naming-convention.js` (block names) and `scripts/test_license_headers.py` (roots).
 
 CI needs no registration: the test targets are picked up by wildcard patterns.

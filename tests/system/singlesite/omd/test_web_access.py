@@ -2,9 +2,13 @@
 # Copyright (C) 2019 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+import http.client
+from http import HTTPStatus
+
 import pytest
 
 from tests.testlib.site import Site
+from tests.testlib.utils import restart_httpd
 from tests.testlib.web_session import CMKWebSession
 
 
@@ -219,3 +223,66 @@ def test_content_security_policy_header(site: Site) -> None:
     # CSP for successful pages
     response = web.get("/%s/check_mk/login.py?_origtarget=index.py" % site.id)
     assert response.headers["Content-Security-Policy"] == default_csp
+
+
+# The system Apache resolves "." and ".." segments before it proxies a request to the site,
+# so the site never sees them. These requests go through the system Apache on port 80, the
+# way users reach a site, and are sent with http.client because requests/urllib3 would
+# resolve the dot segments before sending.
+_SYSTEM_APACHE_PORT = 80
+
+
+def _status_of_raw_request(host: str, port: int, path: str) -> int:
+    connection = http.client.HTTPConnection(host, port, timeout=30)
+    try:
+        connection.request("GET", path)
+        return connection.getresponse().status
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "check_mk/api/1.0/foo/../version",
+        "check_mk/api/1.0/foo/%2e%2e/version",
+        "check_mk/api/1.0/foo/%2E%2E/version",
+        "check_mk/api/./1.0/version",
+        "check_mk/foo/%2e%2e/api/1.0/version",
+        "check_mk/api/1.0/foo/%2e%2e/%2e%2e/%2e%2e/view.py",
+        "check_mk/foo/%2e%2e/view.py",
+    ],
+)
+def test_system_apache_rejects_dot_segments(site: Site, path: str) -> None:
+    restart_httpd()
+    status = _status_of_raw_request(site.http_address, _SYSTEM_APACHE_PORT, f"/{site.id}/{path}")
+    assert status == HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "check_mk/api/1.0/version",
+        "check_mk/api/1.0/objects/host_config/my..host.example",
+        "check_mk/api/1.0/version?q=../..",
+    ],
+)
+def test_system_apache_forwards_dots_inside_path_values(site: Site, path: str) -> None:
+    restart_httpd()
+    # Unauthenticated, so the REST API answering 401 shows the request reached the site.
+    status = _status_of_raw_request(site.http_address, _SYSTEM_APACHE_PORT, f"/{site.id}/{path}")
+    assert status == HTTPStatus.UNAUTHORIZED
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "check_mk/api/1.0/foo/../version",
+        "check_mk/api/1.0/foo/%2e%2e/version",
+        "check_mk/foo/%2e%2e/api/1.0/version",
+    ],
+)
+def test_rest_api_rejects_dot_segments_on_direct_access(site: Site, path: str) -> None:
+    # Bypasses the system Apache: the REST API itself has to reject the request.
+    status = _status_of_raw_request(site.http_address, site.apache_port, f"/{site.id}/{path}")
+    assert status == HTTPStatus.BAD_REQUEST

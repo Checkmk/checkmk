@@ -53,6 +53,7 @@ from cmk.gui.wsgi.applications.utils import (
     ensure_authentication,
     fail_silently,
     handle_unhandled_exception,
+    has_dot_segments,
     plain_error,
 )
 from cmk.gui.wsgi.type_defs import WSGIResponse
@@ -242,6 +243,17 @@ def _process_request(
     debug: bool = False,
     testing: bool = False,
 ) -> WSGIResponse:
+    if has_dot_segments(environ):
+        # Don't touch the form or the page handlers: the path the client sent is not the
+        # one in PATH_INFO, so the request must not reach any page (see has_dot_segments).
+        dot_segment_resp = Response(
+            response=[_("The request path must not contain '.' or '..' segments.") + "\n"],
+            mimetype="text/plain",
+            status=http_client.BAD_REQUEST,
+        )
+        dot_segment_resp.set_caching_headers()
+        return dot_segment_resp(environ, start_response)
+
     resp: Response
     try:
         file_name = requested_file_name(ctx.request, on_error="raise")

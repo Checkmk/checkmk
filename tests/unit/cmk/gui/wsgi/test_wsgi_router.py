@@ -9,6 +9,7 @@ import importlib.util
 import os
 import os.path
 import types
+from http import HTTPStatus
 from importlib._bootstrap_external import SourceFileLoader
 from typing import override
 
@@ -140,6 +141,45 @@ def test_openapi_version(
         "/NO_SITE/check_mk/api/1.0/version", headers={"Accept": "application/json"}, status=200
     )
     assert resp.json["site"] == omd_site()
+
+
+# Apache resolves (encoded) dot segments before the request reaches the application, so
+# PATH_INFO is already the normalized path. Only REQUEST_URI shows what the client sent.
+# environ_overrides, unlike extra_environ, wins over the REQUEST_URI the test client sets.
+@pytest.mark.parametrize(
+    "raw_path",
+    [
+        "/NO_SITE/check_mk/api/1.0/foo/../version",
+        "/NO_SITE/check_mk/api/1.0/foo/%2e%2e/version",
+        "/NO_SITE/check_mk/api/1.0/foo/%2E%2E/version",
+        "/NO_SITE/check_mk/api/1.0/./version",
+        "/NO_SITE/check_mk/api/1.0/%2e/version",
+    ],
+)
+def test_openapi_rejects_dot_segments(
+    wsgi_app: WebTestAppForCMK, with_automation_user: tuple[UserId, str], raw_path: str
+) -> None:
+    username, secret = with_automation_user
+    wsgi_app.set_authorization(("Bearer", username + " " + secret))
+    wsgi_app.get(
+        "/NO_SITE/check_mk/api/1.0/version",
+        headers={"Accept": "application/json"},
+        environ_overrides={"REQUEST_URI": raw_path},
+        status=HTTPStatus.BAD_REQUEST,
+    )
+
+
+def test_openapi_allows_dots_in_query_string(
+    wsgi_app: WebTestAppForCMK, with_automation_user: tuple[UserId, str]
+) -> None:
+    username, secret = with_automation_user
+    wsgi_app.set_authorization(("Bearer", username + " " + secret))
+    wsgi_app.get(
+        "/NO_SITE/check_mk/api/1.0/version",
+        headers={"Accept": "application/json"},
+        environ_overrides={"REQUEST_URI": "/NO_SITE/check_mk/api/1.0/version?q=../.."},
+        status=HTTPStatus.OK,
+    )
 
 
 def test_openapi_app_exception(

@@ -35,7 +35,7 @@ def test_register_with_system_apache(tmp_path: Path, mocker: MockerFixture) -> N
     content = apache_config.read_bytes()
     assert (
         sha256(content).hexdigest()
-        == "48181bc471299bd2647319696dac524cbd9b2177bed6966c44d6743ab45a6dd2"
+        == "f6402fb0a48611b00b3a35c7d39a4d3258cf0d9bd09be038eb3fe82a025e087a"
     ), (
         "The content of [site].conf was changed. Have you updated the apache_hook_version()? The "
         "number needs to be increased with every change to inform the user about an additional step "
@@ -207,3 +207,16 @@ def test_create_apache_hook_denies_the_introspection_endpoint(tmp_path: Path) ->
 
     content = apache_config.read_text()
     assert "<Location /unit/check_mk/oauth_introspect.py>\n    Require all denied" in content
+
+
+def test_create_apache_hook_rejects_dot_segments(tmp_path: Path) -> None:
+    apache_config = tmp_path / "omd/apache/unit.conf"
+    apache_config.parent.mkdir(parents=True)
+    create_apache_hook(apache_config, "unit", "127.0.0.1", "5000", apache_hook_version(), "auto")
+
+    content = apache_config.read_text()
+    assert (
+        "  <Location /unit>\n"
+        '    <If "%{THE_REQUEST} =~ m#^\\S+\\s+[^?\\s]*/(\\.|%2e){1,2}(/|\\?|\\s)#i">\n'
+        "      Redirect 400\n"
+    ) in content

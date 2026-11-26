@@ -4,6 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from collections.abc import Callable, Iterator
+from http import HTTPStatus
 
 import pytest
 
@@ -231,3 +232,50 @@ def test_mkhttpexception_status_propagates_in_plain_render_branch(
         f"/NO_SITE/check_mk/{page_name}.py?output_format=csv_export", status=expected_status
     )
     assert resp.status_code == expected_status
+
+
+DOT_SEGMENT_PAGE = "test_dot_segment_page"
+
+
+def _dot_segment_page(ctx: PageContext) -> None:
+    html.write_text_permissive("ok")
+
+
+@pytest.fixture(name="dot_segment_page")
+def _dot_segment_page_fixture() -> Iterator[None]:
+    page_registry.register(PageEndpoint(DOT_SEGMENT_PAGE, _dot_segment_page))
+    try:
+        yield
+    finally:
+        page_registry.unregister(DOT_SEGMENT_PAGE)
+
+
+# Apache resolves (encoded) dot segments before the request reaches the application, so
+# PATH_INFO is already the normalized path. Only REQUEST_URI shows what the client sent.
+# environ_overrides, unlike extra_environ, wins over the REQUEST_URI the test client sets.
+@pytest.mark.parametrize(
+    "raw_path",
+    [
+        pytest.param(f"/NO_SITE/check_mk/foo/../{DOT_SEGMENT_PAGE}.py", id="plain"),
+        pytest.param(f"/NO_SITE/check_mk/foo/%2e%2e/{DOT_SEGMENT_PAGE}.py", id="encoded"),
+        pytest.param(f"/NO_SITE/check_mk/foo/%2E%2E/{DOT_SEGMENT_PAGE}.py", id="encoded uppercase"),
+        pytest.param(f"/NO_SITE/check_mk/./{DOT_SEGMENT_PAGE}.py", id="single dot"),
+        pytest.param(f"/NO_SITE/check_mk/%2e/{DOT_SEGMENT_PAGE}.py", id="encoded single dot"),
+    ],
+)
+@pytest.mark.usefixtures("dot_segment_page")
+def test_dot_segments_return_400(logged_in_wsgi_app: WebTestAppForCMK, raw_path: str) -> None:
+    logged_in_wsgi_app.get(
+        f"/NO_SITE/check_mk/{DOT_SEGMENT_PAGE}.py",
+        environ_overrides={"REQUEST_URI": raw_path},
+        status=HTTPStatus.BAD_REQUEST,
+    )
+
+
+@pytest.mark.usefixtures("dot_segment_page")
+def test_dots_in_query_string_are_allowed(logged_in_wsgi_app: WebTestAppForCMK) -> None:
+    logged_in_wsgi_app.get(
+        f"/NO_SITE/check_mk/{DOT_SEGMENT_PAGE}.py",
+        environ_overrides={"REQUEST_URI": f"/NO_SITE/check_mk/{DOT_SEGMENT_PAGE}.py?q=../.."},
+        status=HTTPStatus.OK,
+    )

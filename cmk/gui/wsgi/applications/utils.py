@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import abc
 import functools
+import urllib.parse
 from collections.abc import Callable
 from typing import final
 from wsgiref.types import StartResponse, WSGIEnvironment
@@ -52,6 +53,34 @@ class AbstractWSGIApp(abc.ABC):
     @abc.abstractmethod
     def wsgi_app(self, environ: WSGIEnvironment, start_response: StartResponse) -> WSGIResponse:
         raise NotImplementedError
+
+
+def has_dot_segments(environ: WSGIEnvironment) -> bool:
+    """Tell if the raw request path contains a "." or ".." segment, also when url-encoded.
+
+    Apache decodes "%2e" and resolves dot segments before handing the request over, so
+    PATH_INFO can't tell "1.0/version/%2e%2e/foo" from "1.0/foo". REQUEST_URI is the path
+    as the client sent it to the site Apache.
+
+    Behind the system Apache this never fires: its proxy forwards the already normalized
+    path, so the system Apache rejects such requests itself (see omdlib.system_apache).
+    This check covers requests that reach the site Apache directly.
+
+    >>> has_dot_segments({"REQUEST_URI": "/site/check_mk/api/1.0/version/%2E%2e/foo"})
+    True
+    >>> has_dot_segments({"REQUEST_URI": "/site/check_mk/api/1.0/./version"})
+    True
+    >>> has_dot_segments({"REQUEST_URI": "/site/check_mk/view.py/../logout.py"})
+    True
+    >>> has_dot_segments({"REQUEST_URI": "/site/check_mk/api/1.0/objects/host/my..host"})
+    False
+    >>> has_dot_segments({"REQUEST_URI": "/site/check_mk/view.py?q=../.."})
+    False
+    >>> has_dot_segments({})
+    False
+    """
+    raw_path = environ.get("REQUEST_URI", "").partition("?")[0]
+    return any(segment in (".", "..") for segment in urllib.parse.unquote(raw_path).split("/"))
 
 
 def ensure_authentication(handler: pages.PageHandler) -> Callable[[PageContext], Response]:

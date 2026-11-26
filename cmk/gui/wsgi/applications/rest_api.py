@@ -25,7 +25,7 @@ from wsgiref.types import StartResponse, WSGIApplication, WSGIEnvironment
 
 from apispec.yaml_utils import dict_to_yaml
 from flask import g, send_from_directory
-from werkzeug.exceptions import HTTPException, NotFound
+from werkzeug.exceptions import BadRequest, HTTPException, NotFound
 from werkzeug.routing import Map, Rule, Submount
 
 from livestatus import LivestatusTestingError
@@ -70,7 +70,7 @@ from cmk.gui.openapi.utils import (
 )
 from cmk.gui.site_config import enabled_sites
 from cmk.gui.token_auth import AuthToken, parse_token_and_validate
-from cmk.gui.wsgi.applications.utils import AbstractWSGIApp
+from cmk.gui.wsgi.applications.utils import AbstractWSGIApp, has_dot_segments
 from cmk.gui.wsgi.wrappers import ParameterDict
 from cmk.utils import paths
 
@@ -688,6 +688,8 @@ class CheckmkRESTAPI(AbstractWSGIApp):
         The returning of the path variables should be considered a hack and should be removed
         once the call graph to the Endpoint class is properly refactored.
         """
+        if has_dot_segments(environ):
+            raise BadRequest("The request path must not contain '.' or '..' segments.")
 
         # example: /heute/check_mk/api/v1/openapi-doc.yaml
         requested_version_str = environ.get("PATH_INFO", "").split("/")[4]

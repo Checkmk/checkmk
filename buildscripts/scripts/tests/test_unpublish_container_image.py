@@ -96,6 +96,8 @@ def test_unknown_edition_has_no_namespace(script: ModuleType) -> None:
     [
         pytest.param("2.3.0p45", "latest", "2.3.0-latest", id="patch release"),
         pytest.param("2.3.0-2023.12.31", "daily", "2.3.0-daily", id="daily"),
+        pytest.param("3.0.5", "latest", "3.0-latest", id="semver patch release"),
+        pytest.param("3.0.6-daily.20261126", "daily", "3.0-daily", id="semver daily"),
     ],
 )
 def test_branch_specific_tag_keeps_only_the_base_version(

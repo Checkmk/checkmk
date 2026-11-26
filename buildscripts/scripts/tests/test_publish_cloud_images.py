@@ -71,7 +71,12 @@ def test_release_notes_url_is_derived_from_version() -> None:
 
 @pytest.mark.parametrize(
     "version",
-    [pytest.param("2.4.0p5", id="patch release"), pytest.param("2.4.0", id="base release")],
+    [
+        pytest.param("2.4.0p5", id="patch release"),
+        pytest.param("2.4.0", id="base release"),
+        pytest.param("3.0.0", id="first semver release"),
+        pytest.param("3.0.5", id="semver patch release"),
+    ],
 )
 def test_official_releases_are_accepted(version: str) -> None:
     assert ensure_using_official_release(version) == Version.from_str(version)
@@ -79,7 +84,11 @@ def test_official_releases_are_accepted(version: str) -> None:
 
 @pytest.mark.parametrize(
     "version",
-    [pytest.param("2.4.0-2026.01.01", id="daily"), pytest.param("2.4.0b3", id="beta")],
+    [
+        pytest.param("2.4.0-2026.01.01", id="daily"),
+        pytest.param("2.4.0b3", id="beta"),
+        pytest.param("3.0.5-daily.20260101", id="semver daily"),
+    ],
 )
 def test_unofficial_releases_are_rejected(version: str) -> None:
     with pytest.raises(RuntimeError, match="only want to publish official patch releases"):
@@ -200,6 +209,14 @@ def _azure_publisher(
 
 def test_azure_version_drops_the_patch_marker() -> None:
     assert AzurePublisher.azure_compatible_version(Version.from_str("2.2.0p5")) == "2.2.5"
+
+
+@pytest.mark.parametrize(
+    "version",
+    [pytest.param("3.0.0", id="first release"), pytest.param("3.0.5", id="patch release")],
+)
+def test_azure_version_of_semver_release_is_the_release(version: str) -> None:
+    assert AzurePublisher.azure_compatible_version(Version.from_str(version)) == version
 
 
 def test_azure_publish_creates_gallery_image_from_unique_image(

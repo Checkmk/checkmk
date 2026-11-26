@@ -241,6 +241,31 @@ def test_push_of_release_candidate_retags_without_rc_suffix(
     ]
 
 
+@pytest.mark.parametrize(
+    "version, rc_version",
+    [
+        pytest.param("3.0.1", "3.0.1-rc.2", id="release"),
+        pytest.param("3.0.0-beta.1", "3.0.0-beta.1.rc.2", id="beta release"),
+    ],
+)
+@pytest.mark.usefixtures("registry_env")
+def test_push_of_semver_release_candidate_retags_without_rc_suffix(
+    script: ModuleType, docker_client: _FakeDockerClient, version: str, rc_version: str
+) -> None:
+    docker_client.images.add(f"checkmk/check-mk-pro:{version}")
+
+    script.docker_push(
+        _args(branch="3.0", version=version, set_branch_latest_tag=True),
+        rc_version,
+        script.RegistryConfig("", "checkmk", "DOCKER_USERNAME", "DOCKER_PASSPHRASE"),
+    )
+
+    assert docker_client.images.pushed == [
+        f"checkmk/check-mk-pro:{version}",
+        "checkmk/check-mk-pro:3.0-latest",
+    ]
+
+
 @pytest.mark.usefixtures("registry_env")
 def test_push_error_is_raised(script: ModuleType, docker_client: _FakeDockerClient) -> None:
     docker_client.images.add("checkmk/check-mk-pro:2.4.0p1")

@@ -207,8 +207,15 @@ def get_branch_specific_tag(version: str, suffix: str) -> str:
     '2.3.0-latest'
     >>> get_branch_specific_tag("2.3.0-2023.12.31", "daily")
     '2.3.0-daily'
+
+    From 3.0 on, the branch is named <major>.<minor>:
+
+    >>> get_branch_specific_tag("3.0.5", "latest")
+    '3.0-latest'
     """
     version_object = Version.from_str(version)
+    if (semver := version_object.semver) is not None:
+        return f"{semver.major}.{semver.minor}-{suffix}"
     return f"{version_object.base}-{suffix}"
 
 

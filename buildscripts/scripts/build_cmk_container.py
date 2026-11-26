@@ -160,6 +160,9 @@ logging.basicConfig(  # astrein: disable=logging-formatter
 )
 LOG = logging.getLogger(__name__)
 
+# Release candidate suffix: 2.5.0p3-rc1, 3.0.1-rc.2, 3.0.0-beta.1.rc.2
+_RC_SUFFIX = re.compile(r"(?<=\d)(-rc\.?|\.rc\.)[0-9]+")
+
 base_path = Path.cwd() / "tmp"
 base_path.mkdir(parents=True, exist_ok=True)
 tmp_path = mkdtemp(dir=base_path, suffix=".cmk-docker")
@@ -277,12 +280,14 @@ def docker_push(
         docker_passphrase=os.environ[registry_config.password_env_var],
     )
 
-    if "-rc" in version_tag:
+    if _RC_SUFFIX.search(version_tag):
         LOG.info(
             "%(version_tag)s was a release candidate, do a retagging before pushing",
             {"version_tag": version_tag},
         )
-        version_tag = re.sub("-rc[0-9]*", "", version_tag)
+        # The tested rc image is published under its release tag:
+        # 2.5.0p3-rc1 -> 2.5.0p3, 3.0.1-rc.2 -> 3.0.1, 3.0.0-beta.1.rc.2 -> 3.0.0-beta.1
+        version_tag = _RC_SUFFIX.sub("", version_tag)
         docker_tag(
             args=args,
             version_tag=version_tag,
@@ -476,7 +481,7 @@ def build_tar_gz(
         LOG.debug("Built image: %(image)s", {"image": image})
 
         LOG.info("Creating Image-Tarball %(tar_name)s ...", {"tar_name": tar_name})
-        if "-rc" in version_tag:
+        if _RC_SUFFIX.search(version_tag):
             LOG.info(
                 "%(version_tag)s contains rc information, do a retagging before docker save"
                 " with %(version)s.",

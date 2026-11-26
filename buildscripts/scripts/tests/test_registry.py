@@ -254,6 +254,21 @@ def test_previous_release_lookup_needs_a_release_suffix() -> None:
         registry.get_previous_release_tag(DockerImage("checkmk/check-mk-pro", "2.3.0"), "pro")
 
 
+@pytest.mark.parametrize(
+    "tag",
+    [
+        pytest.param("3.0.0-beta.1", id="first beta"),
+        pytest.param("3.0.0", id="first release after the betas"),
+    ],
+)
+@pytest.mark.usefixtures("docker_client")
+def test_first_semver_release_has_no_previous_release(tag: str) -> None:
+    registry = Registry(editions=DOCKER_HUB_EDITIONS)
+
+    with pytest.raises(ValueError, match="first \\(beta\\) release of its branch"):
+        registry.get_previous_release_tag(DockerImage("checkmk/check-mk-pro", tag), "pro")
+
+
 @pytest.mark.usefixtures("docker_client")
 def test_previous_release_lookup_returns_first_existing_candidate() -> None:
     registry = Registry(editions=DOCKER_HUB_EDITIONS)
@@ -289,6 +304,34 @@ def test_previous_daily_lookup_probes_earlier_dates() -> None:
     )
 
     assert probed == ["2.3.0-2024.02.29"]
+
+
+@pytest.mark.parametrize(
+    "tag, expected",
+    [
+        pytest.param("3.0.5", "3.0.4", id="semver patch release"),
+        pytest.param("3.0.1", "3.0.0", id="semver patch release after first release"),
+        pytest.param("3.0.5-daily.20260301", "3.0.5-daily.20260228", id="semver daily"),
+        pytest.param("3.0.0-beta.3", "3.0.0-beta.2", id="semver beta"),
+        pytest.param(
+            "3.0.0-beta.3.daily.20260301", "3.0.0-beta.3.daily.20260228", id="semver beta daily"
+        ),
+    ],
+)
+@pytest.mark.usefixtures("docker_client")
+def test_previous_semver_release_lookup_probes_the_previous_tag(tag: str, expected: str) -> None:
+    registry = Registry(editions=DOCKER_HUB_EDITIONS)
+    probed: list[str] = []
+
+    def image_exists(image: DockerImage, _edition: str) -> bool:
+        probed.append(image.tag)
+        return True
+
+    registry.image_exists = image_exists
+
+    registry.get_previous_release_tag(DockerImage("checkmk/check-mk-pro", tag), "pro")
+
+    assert probed == [expected]
 
 
 @pytest.mark.usefixtures("docker_client")

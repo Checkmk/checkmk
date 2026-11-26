@@ -9,6 +9,7 @@
 Library with container registry focussed functionality
 """
 
+import dataclasses
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
@@ -230,23 +231,55 @@ class Registry:
         Example:
         - 2.3.0p24 -> 2.3.0p23
         - 2.3.0-2024.02.26 -> 2.3.0-2024.02.25
+        - 3.0.5 -> 3.0.4
+        - 3.0.5-daily.20260226 -> 3.0.5-daily.20260225
+        - 3.0.0-beta.3 -> 3.0.0-beta.2
+        - 3.0.0-beta.3.daily.20260226 -> 3.0.0-beta.3.daily.20260225
         """
 
         current_version = Version.from_str(image.tag)
         if current_version.release.is_unspecified():
             raise ValueError(f"{image.tag} misses build information (e.g. p12, 2024.04.03, b4).")
+        if current_version.semver is not None and (
+            current_version.release.release_type,
+            current_version.release.value,
+        ) in ((ReleaseType.b, 1), (ReleaseType.p, 0)):
+            # 3.0.0 follows the last beta, whose number is unknown here
+            raise ValueError(
+                f"{image.tag} is the first (beta) release of its branch,"
+                " there is no previous one of the same kind."
+            )
 
         def create_image(suffix: int | date) -> DockerImage:
+            base = current_version.base
+            semver = current_version.semver
             match suffix:
+                case int() if semver is not None and current_version.release.release_type is (
+                    ReleaseType.b
+                ):
+                    return DockerImage(
+                        image.image_name,
+                        str(dataclasses.replace(semver, prerelease=f"beta.{suffix}", build=None)),
+                    )
+                case int() if semver is not None:
+                    return DockerImage(
+                        image.image_name, str(dataclasses.replace(semver, patch=suffix, build=None))
+                    )
                 case int():
                     return DockerImage(
                         image.image_name,
-                        f"{current_version.base}{current_version.release.release_type.name}{suffix}",
+                        f"{base}{current_version.release.release_type.name}{suffix}",
+                    )
+                case date() if semver is not None:
+                    # keep the next release, e.g. "beta.3" of "beta.3.daily.20260226"
+                    release_parts = (semver.prerelease or "").split(".")[:-2]
+                    prerelease = ".".join([*release_parts, "daily", f"{suffix:%Y%m%d}"])
+                    return DockerImage(
+                        image.image_name,
+                        str(dataclasses.replace(semver, prerelease=prerelease, build=None)),
                     )
                 case date():
-                    return DockerImage(
-                        image.image_name, f"{current_version.base}-{suffix:%Y.%m.%d}"
-                    )
+                    return DockerImage(image.image_name, f"{base}-{suffix:%Y.%m.%d}")
 
         def decrease_value(tag: int | date) -> int | date:
             match tag:

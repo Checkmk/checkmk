@@ -10,9 +10,9 @@ from pytest import MonkeyPatch
 
 from cmk.events.notify_types import CheckmkPassword
 from cmk.gui.form_specs import get_visitor, RawFrontendData, VisitorOptions
-from cmk.gui.wato._notification_parameter._helpers import migrate_webhook_url_to_password
 from cmk.gui.wato._notification_parameter._slack import form_spec as slack_form_spec
 from cmk.gui.wato._notification_parameter._victorops import form_spec as victorops_form_spec
+from cmk.gui.watolib.notification_parameter import migrate_webhook_url_to_password
 from cmk.rulesets.v1.form_specs import Dictionary
 from cmk.utils import password_store
 

@@ -34,8 +34,13 @@ from cmk.gui.watolib.notifications import (
 from cmk.gui.watolib.sample_config import new_notification_parameter_id
 from cmk.rulesets.internal.form_specs import migrate_to_internal_proxy
 from cmk.rulesets.v1.form_specs import migrate_to_password
-from cmk.utils import password_store
 
+from ._password_migrations import (
+    migrate_ilert_api_key_to_password,
+    migrate_routing_key_to_password,
+    migrate_text_to_password,
+    migrate_webhook_url_to_password,
+)
 from ._registry import NotificationParameterRegistry
 
 INTERNAL_TRANSFORM_ERROR = _("FormSpec and internal data structure mismatch")
@@ -177,18 +182,9 @@ def get_notification_parameter(
 _PROXY_PATH: Final = ("proxy_url",)
 
 
-def _secret_as_password(value: object) -> object:
-    match value:
-        case str(secret) | ("webhook_url" | "routing_key" | "ilert_api_key", str(secret)):
-            return (
-                "cmk_postprocessed",
-                "explicit_password",
-                (password_store.ad_hoc_password_id(), secret),
-            )
-        case ("store", str(store_id)):
-            return "cmk_postprocessed", "stored_password", (store_id, "")
-        case _:
-            return value
+class _Secret(NamedTuple):
+    path: tuple[str, ...]
+    migrate: Callable[[object], object]
 
 
 def _auth_with_password(value: object) -> object:
@@ -221,24 +217,22 @@ def _jira_with_auth_password(properties: object) -> object:
             return properties
 
 
-_SECRET_MIGRATION_BY_METHOD: Final[
-    Mapping[str, tuple[tuple[str, ...], Callable[[object], object]]]
-] = {
-    "cisco_webex_teams": (("webhook_url",), _secret_as_password),
-    "ilert": (("ilert_api_key",), _secret_as_password),
-    "jira_issues": ((), _jira_with_auth_password),
-    "jsm_operations": (("password",), migrate_to_password),
-    "mail": (("smtp", "auth", "password"), _secret_as_password),
-    "msteams": (("webhook_url",), _secret_as_password),
-    "opsgenie_issues": (("password",), migrate_to_password),
-    "pagerduty": (("routing_key",), _secret_as_password),
-    "pushover": (("api_key",), _secret_as_password),
-    "servicenow": (("auth",), _auth_with_password),
-    "signl4": (("password",), migrate_to_password),
-    "slack": (("webhook_url",), _secret_as_password),
-    "sms_api": (("password",), migrate_to_password),
-    "spectrum": (("community",), _secret_as_password),
-    "victorops": (("webhook_url",), _secret_as_password),
+_SECRET_BY_METHOD: Final[Mapping[str, _Secret]] = {
+    "cisco_webex_teams": _Secret(("webhook_url",), migrate_webhook_url_to_password),
+    "ilert": _Secret(("ilert_api_key",), migrate_ilert_api_key_to_password),
+    "jira_issues": _Secret((), _jira_with_auth_password),
+    "jsm_operations": _Secret(("password",), migrate_to_password),
+    "mail": _Secret(("smtp", "auth", "password"), migrate_text_to_password),
+    "msteams": _Secret(("webhook_url",), migrate_webhook_url_to_password),
+    "opsgenie_issues": _Secret(("password",), migrate_to_password),
+    "pagerduty": _Secret(("routing_key",), migrate_routing_key_to_password),
+    "pushover": _Secret(("api_key",), migrate_text_to_password),
+    "servicenow": _Secret(("auth",), _auth_with_password),
+    "signl4": _Secret(("password",), migrate_to_password),
+    "slack": _Secret(("webhook_url",), migrate_webhook_url_to_password),
+    "sms_api": _Secret(("password",), migrate_to_password),
+    "spectrum": _Secret(("community",), migrate_text_to_password),
+    "victorops": _Secret(("webhook_url",), migrate_webhook_url_to_password),
 }
 
 
@@ -274,10 +268,10 @@ def with_secrets_as_passwords(
         SecretInUnknownFormat: if a secret has an unknown format
     """
     properties = _converted_at(item["parameter_properties"], _PROXY_PATH, _proxy_with_password)
-    secret_migration = _SECRET_MIGRATION_BY_METHOD.get(method)
+    secret = _SECRET_BY_METHOD.get(method)
     try:
         properties_with_password = (
-            properties if secret_migration is None else _converted_at(properties, *secret_migration)
+            properties if secret is None else _converted_at(properties, secret.path, secret.migrate)
         )
     except TypeError:
         # Not chained, the error can contain the secret

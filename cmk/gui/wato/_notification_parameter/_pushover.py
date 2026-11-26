@@ -3,9 +3,9 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from cmk.events.notify_types import CheckmkPassword
 from cmk.gui.form_specs.unstable.legacy_converter import Tuple
 from cmk.gui.http import request
+from cmk.gui.watolib.notification_parameter import migrate_text_to_password
 from cmk.rulesets.internal.form_specs import InternalProxy, migrate_to_internal_proxy
 from cmk.rulesets.v1 import Help, Message, Title
 from cmk.rulesets.v1.form_specs import (
@@ -15,7 +15,6 @@ from cmk.rulesets.v1.form_specs import (
     DictElement,
     Dictionary,
     FixedValue,
-    migrate_to_password,
     Password,
     SingleChoice,
     SingleChoiceElement,
@@ -24,22 +23,8 @@ from cmk.rulesets.v1.form_specs import (
     TimeSpan,
 )
 from cmk.rulesets.v1.form_specs.validators import MatchRegex
-from cmk.utils import password_store
 
 from ._helpers import get_url_prefix_setting, validate_password_text
-
-
-def migrate_api_key_to_password(value: object) -> CheckmkPassword:
-    """Migrate an API key that was configured as plain text"""
-    match value:
-        case str(api_key):
-            return (
-                "cmk_postprocessed",
-                "explicit_password",
-                (password_store.ad_hoc_password_id(), api_key),
-            )
-        case _:
-            return migrate_to_password(value)
 
 
 def form_spec() -> Dictionary:
@@ -55,7 +40,7 @@ def form_spec() -> Dictionary:
                         'target="_blank">Pushover</a>, then create your Checkmk installation as '
                         "application and obtain your API key."
                     ),
-                    migrate=migrate_api_key_to_password,
+                    migrate=migrate_text_to_password,
                     custom_validate=[
                         validate_password_text(
                             MatchRegex(

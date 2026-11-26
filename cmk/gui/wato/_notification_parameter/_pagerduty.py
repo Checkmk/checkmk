@@ -3,10 +3,9 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from typing import Literal
-
 from cmk.events.notify_types import PagerDutyWebhookURL
 from cmk.gui.http import request
+from cmk.gui.watolib.notification_parameter import migrate_routing_key_to_password
 from cmk.rulesets.internal.form_specs import (
     DictionaryExtended,
     InternalProxy,
@@ -22,7 +21,6 @@ from cmk.rulesets.v1.form_specs import (
     Password,
 )
 from cmk.rulesets.v1.form_specs.validators import LengthInRange
-from cmk.utils import password_store
 
 from ._helpers import get_url_prefix_setting
 
@@ -38,7 +36,7 @@ def form_spec() -> DictionaryExtended:
             "routing_key": DictElement(
                 parameter_form=Password(
                     title=Title("PagerDuty Service Integration Key"),
-                    migrate=_migrate_to_password,
+                    migrate=migrate_routing_key_to_password,
                     custom_validate=[
                         LengthInRange(
                             min_value=1,
@@ -88,28 +86,3 @@ def form_spec() -> DictionaryExtended:
             ),
         },
     )
-
-
-def _migrate_to_password(
-    password: object,
-) -> tuple[
-    Literal["cmk_postprocessed"],
-    Literal["explicit_password", "stored_password"],
-    tuple[str, str],
-]:
-    if isinstance(password, tuple):
-        if password[0] == "store":
-            return ("cmk_postprocessed", "stored_password", (password[1], ""))
-
-        if password[0] == "routing_key":
-            return (
-                "cmk_postprocessed",
-                "explicit_password",
-                (password_store.ad_hoc_password_id(), password[1]),
-            )
-
-        # Already migrated
-        assert len(password) == 3
-        return password
-
-    raise ValueError(f"Invalid password format: {password}")

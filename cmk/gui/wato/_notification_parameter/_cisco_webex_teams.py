@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+from cmk.gui.watolib.notification_parameter import migrate_webhook_url_to_password
 from cmk.rulesets.internal.form_specs import (
     InternalProxy,
     migrate_to_internal_proxy,
@@ -16,7 +17,7 @@ from cmk.rulesets.v1.form_specs import (
 )
 from cmk.rulesets.v1.form_specs.validators import LengthInRange
 
-from ._helpers import get_url_prefix_setting, migrate_webhook_url_to_password
+from ._helpers import get_url_prefix_setting
 
 
 def form_spec() -> Dictionary:

@@ -151,7 +151,7 @@ def test_parameters_of_unknown_methods_are_left_alone() -> None:
         pytest.param(
             "pagerduty",
             {"routing_key": "s3cret", "webhook_url": "https://events.pagerduty.com/v2/enqueue"},
-            id="PagerDuty, the error message contains the value",
+            id="PagerDuty, routing key as plain text",
         ),
     ],
 )

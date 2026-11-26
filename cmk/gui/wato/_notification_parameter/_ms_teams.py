@@ -4,6 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
+from cmk.gui.watolib.notification_parameter import migrate_webhook_url_to_password
 from cmk.notification_plugins.ms_teams_constants import (
     ms_teams_tmpl_host_details,
     ms_teams_tmpl_host_summary,
@@ -31,7 +32,6 @@ from cmk.rulesets.v1.form_specs.validators import LengthInRange
 
 from ._helpers import (
     get_url_prefix_setting,
-    migrate_webhook_url_to_password,
     notification_macro_help_fs,
 )
 

@@ -13,8 +13,8 @@ from cmk.gui.form_specs import get_visitor, RawFrontendData, VisitorOptions
 from cmk.gui.wato._notification_parameter._pushover import (
     _migrate_to_priority,
     form_spec,
-    migrate_api_key_to_password,
 )
+from cmk.gui.watolib.notification_parameter import migrate_text_to_password
 from cmk.utils import password_store
 
 
@@ -72,12 +72,12 @@ _API_KEY = "azGDORePK8gMaC0QOYAMyEEuzJnyUi"
         ),
     ],
 )
-def test_migrate_api_key_to_password(
+def test_migrate_text_to_password(
     old_value: object, new_value: CheckmkPassword, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(password_store, "ad_hoc_password_id", lambda: "uuid1234")
 
-    assert migrate_api_key_to_password(old_value) == new_value
+    assert migrate_text_to_password(old_value) == new_value
 
 
 def _api_key_messages(api_key: list[object]) -> list[str]:

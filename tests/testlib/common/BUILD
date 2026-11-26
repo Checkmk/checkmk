@@ -25,5 +25,6 @@ py_library(
         requirement("pexpect"),
         requirement("psutil"),
         requirement("pyyaml"),
+        requirement("semver"),
     ],
 )

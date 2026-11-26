@@ -15,6 +15,11 @@ from tests.testlib.system.web_session import CMKWebSession
 pytestmark = [pytest.mark.skip_if_edition("cloud")]
 
 
+def _future_version_of_same_branch(site: Site) -> str:
+    assert (base := site.version.version_data.base) is not None
+    return f"{base.major}.{base.minor}.1337"
+
+
 def _distributed_site_secret(site: Site) -> str:
     _path = "var/check_mk/wato/automation_secret.mk"
     if site.file_exists(_path):
@@ -25,7 +30,7 @@ def _distributed_site_secret(site: Site) -> str:
     r = web.get(
         "automation_login.py",
         params={
-            "_version": f"{site.version.branch_version}p1337",
+            "_version": _future_version_of_same_branch(site),
             "_edition_short": site.edition.short,
         },
     )
@@ -44,14 +49,14 @@ def test_central_site_version_is_stored(site: Site) -> None:
         data={
             "secret": _distributed_site_secret(site),
             "command": "ping",
-            "_version": f"{site.version.branch_version}p1337",
+            "_version": _future_version_of_same_branch(site),
             "_edition_short": site.edition.short,
         },
     )
 
     assert (
         site.read_file("var/check_mk/last_known_site_version.json")
-        == f'{{"version_str":"{site.version.branch_version}p1337"}}'
+        == f'{{"version_str":"{_future_version_of_same_branch(site)}"}}'
     )
 
 

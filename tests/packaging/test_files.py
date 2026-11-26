@@ -127,11 +127,14 @@ def _edition_from_pkg_path(package_path: str) -> str:
 def _version_from_pkg_path(package_path: str) -> str:
     """Parse the CMK version string from a package filename.
 
-    Handles daily builds (2.5.0-2026.04.24) and stable releases (2.4.0p13).
+    Handles daily builds (2.5.0-2026.04.24, 3.0.0-daily.20261126,
+    3.0.0-sandbox.<name>.20261126, 3.0.0-beta.2.daily.20261126) and stable releases
+    (2.4.0p13, 3.0.1, 3.0.0-beta.2).
     """
     name = os.path.basename(package_path)
     m = re.match(
-        r"check-mk-[a-z]+-(\d+\.\d+\.\d+(?:[a-z]\d+)?(?:-\d{4}\.\d{2}\.\d{2})?)",
+        r"check-mk-[a-z]+-(\d+\.\d+\.\d+(?:[a-z]\d+|-beta\.\d+)?"
+        r"(?:-\d{4}\.\d{2}\.\d{2}|[-.]daily\.\d{8}|[-.]sandbox\.[0-9A-Za-z-]+\.\d{8})?)",
         name,
     )
     if m:
@@ -658,7 +661,7 @@ def test_not_rc_tag(package_path: str) -> None:
 
     assert "ProductVersion" in properties
     assert properties["ProductVersion"] == _version_from_pkg_path(package_path)
-    assert not re.match(r".*-rc\d+$", properties["ProductVersion"])
+    assert not re.match(r".*[-.]rc\.?\d+$", properties["ProductVersion"])
 
 
 Bom = dict

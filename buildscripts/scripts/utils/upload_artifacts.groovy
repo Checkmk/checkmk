@@ -380,7 +380,8 @@ void update_bom_symlinks(cmk_vers, branch_latest=false, latest=false) {
 
 void cleanup_rc_candidates_of_version(cmk_vers) {
     def target_version = versioning.strip_rc_number_from_version(cmk_vers);
-    execute_cmd_on_archive_server("rm -rf ${downloads_path}${target_version}-rc*;");
+    // 2.5.0p3-rc1, 3.0.1-rc.2, 3.0.0-beta.1.rc.2
+    execute_cmd_on_archive_server("rm -rf ${downloads_path}${target_version}[-.]rc*;");
 // cleanup of tst server would come to early as "build-cmk-container" needs the rc candiates available
 // that cleanup is and will be done by bw-release
 }

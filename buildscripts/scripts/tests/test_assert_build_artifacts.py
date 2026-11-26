@@ -463,6 +463,20 @@ def test_cmk_package_filename_follows_distro_family(distro: str, expected: str) 
     assert cmk_package_filename(Edition.PRO, distro, "2.4.0p1-rc2") == expected
 
 
+@pytest.mark.parametrize(
+    "version, expected",
+    [
+        pytest.param("2.4.0p1-rc2", "check-mk-pro-2.4.0p1_0.jammy_amd64.deb", id="old scheme"),
+        pytest.param("3.0.1-rc.2", "check-mk-pro-3.0.1_0.jammy_amd64.deb", id="semver"),
+        pytest.param(
+            "3.0.0-beta.1.rc.2", "check-mk-pro-3.0.0-beta.1_0.jammy_amd64.deb", id="semver beta"
+        ),
+    ],
+)
+def test_cmk_package_filename_leaves_out_the_release_candidate(version: str, expected: str) -> None:
+    assert cmk_package_filename(Edition.PRO, "jammy", version) == expected
+
+
 def test_edition_without_registry_is_rejected() -> None:
     registry = Registry(
         editions=["pro"],

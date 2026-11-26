@@ -169,7 +169,8 @@ def cmk_package_filename(edition: Edition, distro: str, version: str) -> str:
     The parameter "distro" can be either a raw distro id ("ubuntu-22.04") or an already-resolved codename (e.g. "jammy")
     """
     codename = distro_code(distro)
-    version = version.split("-rc", maxsplit=1)[0]
+    # release candidates are built as their release: 2.4.0p1-rc2, 3.0.1-rc.2, 3.0.0-beta.1.rc.2
+    version = re.split(r"-rc|\.rc\.", version, maxsplit=1)[0]
 
     if codename.startswith(("sles", "el")):
         return f"check-mk-{edition.long}-{version}-{codename}-38.x86_64.rpm"

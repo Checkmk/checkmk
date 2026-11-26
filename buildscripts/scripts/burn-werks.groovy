@@ -182,7 +182,8 @@ List<String> gitiles_release_tags(String gerrit_url, String branch_version, Stri
     // Strip Gitiles XSS protection prefix (5 bytes) before parsing
     def refs = new groovy.json.JsonSlurper().parseText(connection.inputStream.text.drop(5)).keySet();
     return refs.collect { it.replaceFirst("refs/tags/", "").replaceFirst(/\+security$/, "") }
-        .findAll { it.startsWith("v${branch_version}") && !it.contains("-rc") }
+        // no release candidates: v2.5.0p3-rc1, v3.0.1-rc.2, v3.0.0-beta.1.rc.2
+        .findAll { it.startsWith("v${branch_version}") && !(it ==~ /.*(-rc|\.rc\.).*/) }
         .unique()
         .sort();
 }

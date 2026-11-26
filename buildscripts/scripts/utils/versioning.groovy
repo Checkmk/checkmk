@@ -85,17 +85,43 @@ String distro_code() {
     }
 }
 
-/* groovylint-disable DuplicateListLiteral */
+/// Semantic versioning (3.0.0 and later), see packages/cmk-ccc/cmk/ccc/version.py:
+///   daily:         <VERSION>-daily.<yyyymmdd>                  e.g. 3.0.2-daily.20261126
+///   sandbox daily: <VERSION>-sandbox.<branch>.<yyyymmdd>       e.g. 3.0.2-sandbox.tb-foo.20261126
+///   beta VERSION:  <VERSION>.daily.<yyyymmdd>                  e.g. 3.0.0-beta.2.daily.20261126
+/// VERSION of defines.make is the next release (release.py bumps it at rc1),
+/// so dailies sort between the last and the next release. branch_version is not used (anymore).
+/* groovylint-disable DuplicateListLiteral, UnusedMethodParameter */
 String get_cmk_version(String branch_name, String branch_version, String version) {
-    return (
-      // Experimental builds
-      (branch_name.startsWith('sandbox') && version in ['daily', 'git']) ? "${build_date}-${branch_name}" :
-      // Daily builds
-      (version in ['daily', 'git']) ? "${branch_version}-${build_date}" :
-      // else
-      "${version}");
+    if (!(version in ['daily', 'git'])) {
+        return "${version}";
+    }
+    dir("${checkout_dir}") {
+        def next_version = cmd_output("make --no-print-directory -f defines.make print-VERSION").trim();
+        if (!isUnix()) {
+            // make runs "print-%: @echo '$($*)'" via cmd.exe on Windows, which keeps the quotes.
+            // Remove this as soon as there are no Windows native jobs calling this anymore:
+            // winagt-build, winagt-build-cmk-agent-ctl, winagt-test-build,
+            // winagt-test-integration and relay-msi
+            next_version = next_version.replaceAll("['\"]", "");
+        }
+        if (!(next_version ==~ /\d+\.\d+\.\d+(-beta\.[1-9]\d*)?/)) {
+            raise("VERSION '${next_version}' of defines.make is no <major>.<minor>.<patch>[-beta.<n>]");
+        }
+        def date = build_date.replaceAll(/\./, "");
+        // a beta is already a pre-release, the daily part is appended to it
+        def separator = next_version.contains("-") ? "." : "-";
+        return (branch_name.startsWith('sandbox')
+            ? "${next_version}${separator}sandbox.${sandbox_version_identifier(branch_name)}.${date}"
+            : "${next_version}${separator}daily.${date}");
+    }
 }
-/* groovylint-enable DuplicateListLiteral */
+/* groovylint-enable DuplicateListLiteral, UnusedMethodParameter */
+
+/// "sandbox/tb/foo_1.2" -> "tb-foo-1-2", only characters allowed in a semver pre-release identifier
+String sandbox_version_identifier(String branch_name) {
+    return branch_name.replaceFirst(/^sandbox[\/-]?/, "").replaceAll(/[^0-9A-Za-z-]+/, "-") ?: "sandbox";
+}
 
 String get_package_name(String base_dir, String package_type, String edition, String cmk_version) {
     print("FN get_package_name(base_dir=${base_dir}, package_type=${package_type}, cmk_version=${cmk_version})");
@@ -231,17 +257,16 @@ void delete_non_cre_files() {
     """);
 }
 
+/// "3.0.1-rc.2" -> "3.0.1", "3.0.0-beta.1.rc.2" -> "3.0.0-beta.1", "2.5.0p3-rc1+security" -> "2.5.0p3"
+/// Anchored at the end, sandbox versions may contain "-rc" in their branch name
 String strip_rc_number_from_version(String version) {
-    return version.split("-rc")[0];
+    return version.replaceFirst(/(?<=\d)(-rc\.?|\.rc\.)\d+(\+.*)?$/, "");
 }
 
+/// Releases and release candidates, e.g. "3.0.1", "3.0.1-rc.2", "3.0.0-beta.1", "2.5.0p3-rc1",
+/// but no dailies
 boolean is_official_release(String version) {
-    // groovylint-disable IfStatementCouldBeTernary
-    if (strip_rc_number_from_version(version) ==~ /((\d+.\d+.\d+)(([pib])(\d+))?)/) {
-        return true;
-    } else {
-        return false;
-    }
+    return strip_rc_number_from_version(version) ==~ /\d+\.\d+\.\d+([pib]\d+|-beta\.\d+)?/;
 }
 
 return this;

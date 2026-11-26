@@ -11,6 +11,7 @@ They almost all require a Git repository to be present.
 
 import logging
 import os
+import re
 import subprocess
 from collections.abc import Callable
 from functools import cache
@@ -74,6 +75,32 @@ def current_branch_version() -> str:
         ],
         encoding="utf-8",
     ).strip()
+
+
+@cache
+def current_next_version() -> str:
+    """VERSION of defines.make, the next semantic version, e.g. "3.0.2" or "3.0.0-beta.2"
+
+    Keep in sync with get_cmk_version() in buildscripts/scripts/utils/versioning.groovy
+    """
+    return subprocess.check_output(
+        [
+            "make",
+            "--no-print-directory",
+            "-f",
+            str(repo_path() / "defines.make"),
+            "print-VERSION",
+        ],
+        encoding="utf-8",
+    ).strip()
+
+
+def sandbox_version_identifier(branch: str) -> str:
+    """Sandbox branch name as semver pre-release identifier, e.g. "sandbox/tb/foo_1.2" -> "tb-foo-1-2"
+
+    Keep in sync with sandbox_version_identifier() in buildscripts/scripts/utils/versioning.groovy
+    """
+    return re.sub(r"[^0-9A-Za-z-]+", "-", re.sub(r"^sandbox[/-]?", "", branch)) or "sandbox"
 
 
 @cache

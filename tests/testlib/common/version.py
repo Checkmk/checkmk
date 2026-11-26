@@ -8,11 +8,12 @@
 import json
 import logging
 import os
-import re
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Final, Literal, override, Self
+
+from semver import Version as SemVer
 
 from cmk.ccc.version import (
     Edition,
@@ -26,6 +27,8 @@ from tests.testlib.common.repo import (
     branch_from_env,
     current_base_branch_name,
     current_branch_version,
+    current_next_version,
+    sandbox_version_identifier,
 )
 from tests.testlib.common.utils2 import version_spec_from_env
 
@@ -210,7 +213,7 @@ class CMKVersion:
     # pre-defined version specs
     DEFAULT = "default"
     DAILY = "daily"
-    TIMESTAMP_FORMAT = r"%Y.%m.%d"
+    TIMESTAMP_FORMAT = r"%Y%m%d"
 
     def __init__(
         self,
@@ -245,19 +248,14 @@ class CMKVersion:
         """
 
         self.version_spec: Final[str] = version_spec
-        self._version_raw: Final[str] = self._convert_spec_to_version(
-            version_spec, branch, branch_version
-        )
+        self._version_raw: Final[str] = self._convert_spec_to_version(version_spec, branch)
 
         self.version_data: Final = Version.from_str(self._version_raw)
         self.version_rc_aware: Final[str] = self.version_data.version_rc_aware
 
         self.version: Final[str] = self.version_data.version_without_rc
-        self.semantic: Final[str] = (
-            _semantic_match.group(0)
-            if (_semantic_match := re.match(r"\d+\.\d+\.\d+", self.version))
-            else branch_version
-        )
+        # the branch base, e.g. "2.5.0" for 2.5.0p3 and "3.0.0" for 3.0.5
+        self.semantic: Final[str] = self.version_data.version_base or branch_version
         self.branch: Final = branch
         self.branch_version: Final = branch_version
 
@@ -269,12 +267,19 @@ class CMKVersion:
             path = os.readlink("/omd/versions/default")
         return os.path.split(path)[-1].rsplit(".", 1)[0]
 
-    def _convert_spec_to_version(self, version_spec: str, branch: str, branch_version: str) -> str:
+    def _convert_spec_to_version(self, version_spec: str, branch: str) -> str:
         if version_spec == self.DAILY:
+            # Keep in sync with get_cmk_version() in buildscripts/scripts/utils/versioning.groovy
             date_part = time.strftime(CMKVersion.TIMESTAMP_FORMAT)
-            if branch.startswith("sandbox"):
-                return f"{date_part}-{branch.replace('/', '-')}"
-            return f"{branch_version}-{date_part}"
+            daily_part = (
+                f"sandbox.{sandbox_version_identifier(branch)}.{date_part}"
+                if branch.startswith("sandbox")
+                else f"daily.{date_part}"
+            )
+            next_version = SemVer.parse(current_next_version())
+            # a beta is already a pre-release, the daily part is appended to it
+            prerelease = ".".join(filter(None, (next_version.prerelease, daily_part)))
+            return str(next_version.replace(prerelease=prerelease))
 
         if version_spec == self.DEFAULT:
             return CMKVersion._get_default_version()

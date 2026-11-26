@@ -53,9 +53,12 @@ static LinkedHashMap<String, List> dependency_paths_mapping() {
         "relay-msi-linux": [
             // The MSI is built from the WiX installer sources and bundles
             // script/install_relay.sh (see RelayProduct.wxs), so a change in either
-            // must rebuild the MSI.
+            // must rebuild the MSI. Its version stamps derive from VERSION of
+            // defines.make, which the job parameter (e.g. "daily") doesn't reflect:
+            // without it a change bumping VERSION reuses that day's nightly MSI.
             "non-free/packages/cmk-relay-engine/windows-installer",
             "non-free/packages/cmk-relay-engine/script",
+            "defines.make",
         ],
         "winagt-build-modules-linux": [
             // A patch-level bump of the Windows Python touches only package_versions.bzl

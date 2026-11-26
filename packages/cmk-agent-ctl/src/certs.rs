@@ -19,8 +19,7 @@ use rustls::{
     SignatureScheme,
 };
 use rustls_pemfile::Item;
-use std::net::TcpStream;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use x509_parser::oid_registry::OID_X509_EXT_AUTHORITY_KEY_IDENTIFIER;
 use x509_parser::prelude::FromDer;
 
@@ -110,8 +109,9 @@ impl std::convert::TryFrom<&CertificateDer<'_>> for CNCheckerUUID {
 enum ServerCertPolicy {
     /// Accept any certificate, emulating openssl's `SslVerifyMode::NONE`: the
     /// chain is not validated at all (the handshake signatures still are). Used
-    /// for the trust-on-first-use certificate fetch.
-    AcceptAny,
+    /// for the trust-on-first-use certificate fetch, which reads the certificate
+    /// from the cell once the server has proven to own its key.
+    AcceptAny(Arc<OnceLock<CertificateDer<'static>>>),
     /// Full WebPKI verification against the configured roots, with hostname
     /// checking bypassed, plus rejection of certificates whose CN is a UUID.
     CnIsNoUuidAcceptAnyHostname(Arc<dyn ServerCertVerifier>),
@@ -124,10 +124,19 @@ struct ServerCertChecker {
 }
 
 impl ServerCertChecker {
-    fn accept_any(crypto_provider: &Arc<CryptoProvider>) -> Self {
+    fn accept_any(
+        seen: Arc<OnceLock<CertificateDer<'static>>>,
+        crypto_provider: &Arc<CryptoProvider>,
+    ) -> Self {
         Self {
             crypto_provider: crypto_provider.clone(),
-            policy: ServerCertPolicy::AcceptAny,
+            policy: ServerCertPolicy::AcceptAny(seen),
+        }
+    }
+
+    fn record(&self, cert: &CertificateDer<'_>) {
+        if let ServerCertPolicy::AcceptAny(seen) = &self.policy {
+            let _ = seen.set(cert.clone().into_owned());
         }
     }
 
@@ -158,7 +167,7 @@ impl ServerCertVerifier for ServerCertChecker {
         now: UnixTime,
     ) -> Result<ServerCertVerified, RusttlsError> {
         let verifier = match &self.policy {
-            ServerCertPolicy::AcceptAny => return Ok(ServerCertVerified::assertion()),
+            ServerCertPolicy::AcceptAny(_) => return Ok(ServerCertVerified::assertion()),
             ServerCertPolicy::CnIsNoUuidAcceptAnyHostname(verifier) => verifier,
         };
 
@@ -189,12 +198,14 @@ impl ServerCertVerifier for ServerCertChecker {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, RusttlsError> {
-        verify_tls12_signature(
+        let valid = verify_tls12_signature(
             message,
             cert,
             dss,
             &self.crypto_provider.signature_verification_algorithms,
-        )
+        )?;
+        self.record(cert);
+        Ok(valid)
     }
 
     fn verify_tls13_signature(
@@ -203,12 +214,14 @@ impl ServerCertVerifier for ServerCertChecker {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, RusttlsError> {
-        verify_tls13_signature(
+        let valid = verify_tls13_signature(
             message,
             cert,
             dss,
             &self.crypto_provider.signature_verification_algorithms,
-        )
+        )?;
+        self.record(cert);
+        Ok(valid)
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
@@ -253,61 +266,58 @@ pub fn client(
     handshake_credentials: Option<HandshakeCredentials>,
     use_proxy: bool,
 ) -> AnyhowResult<Client> {
-    let mut client_builder = ClientBuilder::new();
-
-    client_builder = if let Some(handshake_credentials) = handshake_credentials {
-        client_builder.use_preconfigured_tls(tls_config(
+    let client_builder = if let Some(handshake_credentials) = handshake_credentials {
+        ClientBuilder::new().use_preconfigured_tls(tls_config(
             handshake_credentials,
             CryptoProvider::get_default().ok_or(anyhow!("No default crypto provider set"))?,
         )?)
     } else {
-        client_builder
+        ClientBuilder::new()
             .use_rustls_tls()
             .danger_accept_invalid_certs(true)
     };
+    build(client_builder, use_proxy)
+}
 
-    if !use_proxy {
-        client_builder = client_builder.no_proxy()
+fn build(client_builder: ClientBuilder, use_proxy: bool) -> AnyhowResult<Client> {
+    let client_builder = if use_proxy {
+        client_builder
+    } else {
+        client_builder.no_proxy()
     };
-
     Ok(client_builder.build()?)
 }
 
-pub fn fetch_server_cert_pem(server: &str, port: &u16) -> AnyhowResult<String> {
+/// Takes the route of the registration request, through the proxy if `use_proxy` is set.
+pub fn fetch_server_cert_pem(server: &str, port: &u16, use_proxy: bool) -> AnyhowResult<String> {
     let crypto_provider =
         CryptoProvider::get_default().ok_or(anyhow!("No default crypto provider set"))?;
-    let config = DangerousClientConfigBuilder {
+    let seen = Arc::new(OnceLock::new());
+    let tls_config = DangerousClientConfigBuilder {
         cfg: ClientConfig::builder(),
     }
-    .with_custom_certificate_verifier(Arc::new(ServerCertChecker::accept_any(crypto_provider)))
+    .with_custom_certificate_verifier(Arc::new(ServerCertChecker::accept_any(
+        seen.clone(),
+        crypto_provider,
+    )))
     .with_no_client_auth();
+    let request = build(
+        ClientBuilder::new()
+            .use_preconfigured_tls(tls_config)
+            .redirect(reqwest::redirect::Policy::none()),
+        use_proxy,
+    )?
+    .head(format!("https://{server}:{port}"))
+    .send();
 
-    let mut connection = rustls::ClientConnection::new(
-        Arc::new(config),
-        ServerName::try_from(server.to_owned())
-            .context("Server name cannot be used for a TLS connection")?,
-    )?;
-    let mut tcp_stream = TcpStream::connect(format!("{server}:{port}"))?;
-    while connection.is_handshaking() {
-        connection.complete_io(&mut tcp_stream)?;
-    }
-
-    let server_cert = pem_rfc7468::encode_string(
-        "CERTIFICATE",
-        LineEnding::LF,
-        connection
-            .peer_certificates()
-            .context("Failed fetching peer cert chain")?
-            .first()
-            .context("Failed unpacking peer cert chain")?
-            .as_ref(),
-    )
-    .map_err(|e| anyhow!("Failed to PEM-encode server certificate: {e}"))?;
-
-    connection.send_close_notify();
-    let _ = connection.complete_io(&mut tcp_stream);
-
-    Ok(server_cert)
+    // A server that has proven to own its key shows its certificate, even if it doesn't speak HTTP.
+    let server_cert = match (seen.get(), request) {
+        (Some(cert), _) => cert,
+        (None, Err(err)) => return Err(err.into()),
+        (None, Ok(_)) => bail!("The server presented no certificate"),
+    };
+    pem_rfc7468::encode_string("CERTIFICATE", LineEnding::LF, server_cert.as_ref())
+        .map_err(|e| anyhow!("Failed to PEM-encode server certificate: {e}"))
 }
 
 pub fn parse_pem(cert: &str) -> AnyhowResult<x509_parser::pem::Pem> {
@@ -381,6 +391,8 @@ mod test_cn_no_uuid {
     use super::super::constants;
     use super::*;
     use rustls::crypto::ring::default_provider;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
 
     #[test]
     fn test_csr_version() {
@@ -499,7 +511,7 @@ mod test_cn_no_uuid {
         // The accept-any policy must accept a certificate the verifying policy
         // rejects (untrusted / invalid signature); only the handshake-signature
         // check remains, which this static certificate does not exercise.
-        let checker = ServerCertChecker::accept_any(&Arc::new(default_provider()));
+        let checker = ServerCertChecker::accept_any(Arc::default(), &Arc::new(default_provider()));
         assert!(checker
             .verify_server_cert(
                 &rustls_certificate(constants::TEST_CERT_INVALID_SIGNATURE).unwrap(),
@@ -509,5 +521,55 @@ mod test_cn_no_uuid {
                 UnixTime::now(),
             )
             .is_ok());
+    }
+
+    /// Serves one HTTPS request on a free local port, with a self-signed
+    /// certificate made from `params`.
+    fn serve_https(params: rcgen::CertificateParams) -> (u16, CertificateDer<'static>) {
+        let key_pair = rcgen::KeyPair::generate().unwrap();
+        let cert = params.self_signed(&key_pair).unwrap().der().clone();
+        let config = Arc::new(
+            rustls::ServerConfig::builder_with_provider(Arc::new(default_provider()))
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(
+                    vec![cert.clone()],
+                    PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_pair.serialize_der())),
+                )
+                .unwrap(),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut tls =
+                rustls::StreamOwned::new(rustls::ServerConnection::new(config).unwrap(), stream);
+            let mut request = Vec::new();
+            let mut buffer = [0; 1024];
+            while !request.ends_with(b"\r\n\r\n") {
+                match tls.read(&mut buffer) {
+                    Ok(0) | Err(_) => return,
+                    Ok(n) => request.extend_from_slice(&buffer[..n]),
+                }
+            }
+            let _ = tls.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n");
+            tls.conn.send_close_notify();
+            let _ = tls.flush();
+        });
+        (port, cert)
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_fetch_server_cert_pem_returns_the_served_cert() {
+        let _ = default_provider().install_default();
+        let (port, cert) =
+            serve_https(rcgen::CertificateParams::new(vec![String::from("heute")]).unwrap());
+
+        assert_eq!(
+            rustls_certificate(&fetch_server_cert_pem("127.0.0.1", &port, false).unwrap()).unwrap(),
+            cert
+        );
     }
 }

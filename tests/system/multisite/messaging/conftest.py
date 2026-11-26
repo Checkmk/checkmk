@@ -13,16 +13,16 @@ from tests.testlib.system.site import Site
 
 @pytest.fixture(scope="session")
 def message_broker_running(
-    central_site: Site,
-    remote_site: Site,
+    site: Site,
+    remote_site_1: Site,
     remote_site_2: Site,
 ) -> Iterator[None]:
     # Note: the message broker can only be started indirectly.
     # It will start once it sees that it'll be needed by the piggyback hub:
     with (
-        central_site.omd_config("PIGGYBACK_HUB", "on"),
-        remote_site.omd_config("PIGGYBACK_HUB", "on"),
+        site.omd_config("PIGGYBACK_HUB", "on"),
+        remote_site_1.omd_config("PIGGYBACK_HUB", "on"),
         remote_site_2.omd_config("PIGGYBACK_HUB", "on"),
     ):
-        enable_rabbitmq_tracing(central_site, remote_site, remote_site_2)
+        enable_rabbitmq_tracing(site, remote_site_1, remote_site_2)
         yield

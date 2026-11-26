@@ -21,7 +21,7 @@ Two failure modes are covered end to end, both invisible to the unit tests:
 * the already-running daemon must adopt those specs *without a restart* when they
   first appear (``LivestatusConnection._adopt_sites_if_appeared``).
 
-The ``remote_site`` fixture connects the remote AFTER the central site's daemon
+The ``remote_site_1`` fixture connects the remote AFTER the central site's daemon
 is already running, so the specs appear at the daemon's feet mid-flight — exactly
 the "add a remote to a live central" / "install Maps onto an existing distributed
 central" scenario. A daemon that latched its single-socket mode at startup (or a
@@ -50,14 +50,14 @@ _HTTP_TIMEOUT = 30
 
 
 @pytest.fixture(name="maps_on")
-def _maps_on(central_site: Site) -> None:
+def _maps_on(site: Site) -> None:
     """Skip when the Maps daemon is toggled off for the central site."""
-    if central_site.get_config("MAPS") != "on":
+    if site.get_config("MAPS") != "on":
         pytest.skip("MAPS is disabled on the central site (CONFIG_MAPS != on)")
 
 
 @pytest.fixture(name="central_monitored_host")
-def _central_monitored_host(central_site: Site) -> Iterator[str]:
+def _central_monitored_host(site: Site) -> Iterator[str]:
     """A host monitored by the central site itself.
 
     A fresh central site has no hosts of its own, so without this the federated
@@ -66,36 +66,36 @@ def _central_monitored_host(central_site: Site) -> Iterator[str]:
     correct additive fan-out from one that dropped the central site. This gives
     the central a host of its own so both sites must appear.
     """
-    central_site.openapi.hosts.create(
-        _CENTRAL_HOST_NAME, attributes={"ipaddress": "127.0.0.1", "site": central_site.id}
+    site.openapi.hosts.create(
+        _CENTRAL_HOST_NAME, attributes={"ipaddress": "127.0.0.1", "site": site.id}
     )
     try:
-        central_site.openapi.changes.activate_and_wait_for_completion()
+        site.openapi.changes.activate_and_wait_for_completion()
         yield _CENTRAL_HOST_NAME
     finally:
-        central_site.openapi.hosts.delete(_CENTRAL_HOST_NAME)
-        central_site.openapi.changes.activate_and_wait_for_completion()
+        site.openapi.hosts.delete(_CENTRAL_HOST_NAME)
+        site.openapi.changes.activate_and_wait_for_completion()
 
 
 @pytest.fixture(name="remote_monitored_host")
-def _remote_monitored_host(central_site: Site, remote_site: Site) -> Iterator[str]:
+def _remote_monitored_host(site: Site, remote_site_1: Site) -> Iterator[str]:
     """A host pinned to — and thus monitored by — the remote site.
 
     Creating it through the central site's Setup and activating writes the
     prepared site specs via the ``pre-activate-changes`` hook, so the assertion
     exercises the activation-time regeneration path.
     """
-    central_site.openapi.folders.create(f"/{_FOLDER}", attributes={"site": remote_site.id})
-    central_site.openapi.hosts.create(
+    site.openapi.folders.create(f"/{_FOLDER}", attributes={"site": remote_site_1.id})
+    site.openapi.hosts.create(
         _HOST_NAME, folder=f"/{_FOLDER}", attributes={"ipaddress": "127.0.0.1"}
     )
     try:
-        central_site.openapi.changes.activate_and_wait_for_completion()
+        site.openapi.changes.activate_and_wait_for_completion()
         yield _HOST_NAME
     finally:
-        central_site.openapi.hosts.delete(_HOST_NAME)
-        central_site.openapi.folders.delete(f"/{_FOLDER}")
-        central_site.openapi.changes.activate_and_wait_for_completion()
+        site.openapi.hosts.delete(_HOST_NAME)
+        site.openapi.folders.delete(f"/{_FOLDER}")
+        site.openapi.changes.activate_and_wait_for_completion()
 
 
 def _maps_url(site: Site, path: str) -> str:
@@ -141,36 +141,36 @@ def _remote_host_visible(central_site: Site, remote_site: Site, web: CMKWebSessi
 
 
 def test_maps_daemon_federates_remote_site_hosts(
-    central_site: Site,
-    remote_site: Site,
+    site: Site,
+    remote_site_1: Site,
     maps_on: None,
     central_monitored_host: str,
     remote_monitored_host: str,
 ) -> None:
-    web = CMKWebSession(central_site)
+    web = CMKWebSession(site)
     web.login()
-    _register_flow_map(central_site, web)
+    _register_flow_map(site, web)
 
     # The daemon started single-socket (the remote was connected afterwards), so
     # reaching the remote host proves it adopted the fan-out specs live.
     wait_until(
-        lambda: _remote_host_visible(central_site, remote_site, web),
+        lambda: _remote_host_visible(site, remote_site_1, web),
         timeout=120,
         interval=3,
         condition_name=(
-            f"remote host {_HOST_NAME} ({remote_site.id}) appears in the Maps topology"
+            f"remote host {_HOST_NAME} ({remote_site_1.id}) appears in the Maps topology"
         ),
     )
 
     # Federation is additive, not a swap: the central site's own hosts must stay
     # visible alongside the remote's.
-    site_ids = {node.get("site_id") for node in _topology_nodes(central_site, web)}
-    assert remote_site.id in site_ids
-    assert central_site.id in site_ids
+    site_ids = {node.get("site_id") for node in _topology_nodes(site, web)}
+    assert remote_site_1.id in site_ids
+    assert site.id in site_ids
 
 
 @pytest.fixture(name="stored_maps_connections")
-def _stored_maps_connections(central_site: Site) -> Iterator[list[dict[str, object]]]:
+def _stored_maps_connections(site: Site) -> Iterator[list[dict[str, object]]]:
     """The central's own connection, stored explicitly in ``maps_connections``.
 
     The factory default is computed on each site and never written, so only a
@@ -180,41 +180,37 @@ def _stored_maps_connections(central_site: Site) -> Iterator[list[dict[str, obje
     unchanged.
     """
     original = (
-        central_site.read_file(_MAPS_SETTINGS_PATH)
-        if central_site.file_exists(_MAPS_SETTINGS_PATH)
-        else None
+        site.read_file(_MAPS_SETTINGS_PATH) if site.file_exists(_MAPS_SETTINGS_PATH) else None
     )
     connections: list[dict[str, object]] = [
         {
-            "id": f"cmk_{central_site.id}",
-            "label": f"Checkmk {central_site.id}",
+            "id": f"cmk_{site.id}",
+            "label": f"Checkmk {site.id}",
             "type": (
                 "livestatus",
                 {
-                    "target": ("socket", {"socket_path": f"{central_site.root}/tmp/run/live"}),
+                    "target": ("socket", {"socket_path": f"{site.root}/tmp/run/live"}),
                     "timeout": 10,
-                    "checkmk_url": f"/{central_site.id}/check_mk",
+                    "checkmk_url": f"/{site.id}/check_mk",
                     "metric_history": ("livestatus", None),
                 },
             ),
         }
     ]
-    settings = central_site.read_global_settings(_MAPS_SETTINGS_PATH) if original else {}
-    central_site.write_global_settings(
-        _MAPS_SETTINGS_PATH, settings | {"maps_connections": connections}
-    )
+    settings = site.read_global_settings(_MAPS_SETTINGS_PATH) if original else {}
+    site.write_global_settings(_MAPS_SETTINGS_PATH, settings | {"maps_connections": connections})
     try:
         yield connections
     finally:
         if original is None:
-            central_site.delete_file(_MAPS_SETTINGS_PATH)
+            site.delete_file(_MAPS_SETTINGS_PATH)
         else:
-            central_site.write_file(_MAPS_SETTINGS_PATH, original)
+            site.write_file(_MAPS_SETTINGS_PATH, original)
 
 
 def test_maps_config_domain_replicated_to_remote(
-    central_site: Site,
-    remote_site: Site,
+    site: Site,
+    remote_site_1: Site,
     maps_on: None,
     stored_maps_connections: list[dict[str, object]],
     remote_monitored_host: str,
@@ -233,10 +229,10 @@ def test_maps_config_domain_replicated_to_remote(
     sync — is pinned at unit level (``test_config_domain.py``); this pins the
     delivery + path end to end on a real distributed setup.
     """
-    assert remote_site.file_exists(_MAPS_SETTINGS_PATH), (
+    assert remote_site_1.file_exists(_MAPS_SETTINGS_PATH), (
         "Maps global.mk was not replicated to the remote site"
     )
     assert (
-        remote_site.read_global_settings(_MAPS_SETTINGS_PATH).get("maps_connections")
+        remote_site_1.read_global_settings(_MAPS_SETTINGS_PATH).get("maps_connections")
         == stored_maps_connections
     )

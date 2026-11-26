@@ -48,16 +48,16 @@ def _get_status_output_json(  # type: ignore[misc]
 
 @pytest.mark.skip_if_not_containerized
 def test_status_pull(
-    central_site: Site,
+    site: Site,
     agent_ctl: Path,
 ) -> None:
     with _get_status_output_json(
-        site=central_site,
+        site=site,
         ctl_path=agent_ctl,
         hostname=HostName("pull-host"),
         host_attributes={"ipaddress": "127.0.0.1"},
     ) as controller_status:
-        connection_details = controller_connection_json(controller_status, central_site)
+        connection_details = controller_connection_json(controller_status, site)
         assert connection_details["remote"]["hostname"] == "pull-host", (
             f"Error in status output: Invalid host name returned!\nStatus:\n{controller_status}"
         )
@@ -72,11 +72,11 @@ def test_status_pull(
 @pytest.mark.skip_if_not_containerized
 @pytest.mark.skip_if_not_edition("ultimate", "ultimatemt")
 def test_status_push(
-    central_site: Site,
+    site: Site,
     agent_ctl: Path,
 ) -> None:
     with _get_status_output_json(
-        site=central_site,
+        site=site,
         ctl_path=agent_ctl,
         hostname=HostName("push-host"),
         host_attributes={
@@ -84,7 +84,7 @@ def test_status_push(
             "tag_address_family": "no-ip",
         },
     ) as controller_status:
-        connection_details = controller_connection_json(controller_status, central_site)
+        connection_details = controller_connection_json(controller_status, site)
         assert connection_details["remote"]["hostname"] == "push-host", (
             f"Error in status output: Invalid host name returned!\nStatus:\n{controller_status}"
         )

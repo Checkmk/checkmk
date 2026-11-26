@@ -46,7 +46,6 @@ py_library(
         "//cmk/post_rename_site",
         "//cmk/utils:redis",
         "//tests/testlib/common",
-        "//tests/testlib/pytest_helpers",
         "//tests/testlib/system",
     ] + select({
         "//:gpl+nonfree_repo": [

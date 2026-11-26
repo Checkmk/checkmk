@@ -201,33 +201,31 @@ def _clean_up_retired_agent_cas(site: Site) -> Iterator[None]:
 
 
 @pytest.mark.skip_if_not_containerized
-def test_agent_ca_rotation(central_site: Site, agent_ctl: Path, tmp_path: Path) -> None:
+def test_agent_ca_rotation(site: Site, agent_ctl: Path, tmp_path: Path) -> None:
     """Agents keep working until they renew, after dropping the retired CA only renewed ones do."""
     controller_host = HostName("ca-rotation-controller")
     renewing_host = HostName("ca-rotation-renewing")
     stale_host = HostName("ca-rotation-stale")
 
     with (
-        clean_up_host(central_site, controller_host),
-        clean_up_host(central_site, renewing_host),
-        clean_up_host(central_site, stale_host),
-        _clean_up_retired_agent_cas(central_site),
+        clean_up_host(site, controller_host),
+        clean_up_host(site, renewing_host),
+        clean_up_host(site, stale_host),
+        _clean_up_retired_agent_cas(site),
     ):
         for hostname in (controller_host, renewing_host, stale_host):
-            central_site.openapi.hosts.create(
-                hostname=hostname, attributes={"ipaddress": "127.0.0.1"}
-            )
-        central_site.openapi.changes.activate_and_wait_for_completion()
+            site.openapi.hosts.create(hostname=hostname, attributes={"ipaddress": "127.0.0.1"})
+        site.openapi.changes.activate_and_wait_for_completion()
 
-        controller = _AgentCtl.register(central_site, agent_ctl, controller_host)
-        renewing_agent = _SimulatedAgent.register(central_site, renewing_host, tmp_path)
-        stale_agent = _SimulatedAgent.register(central_site, stale_host, tmp_path)
-        old_ca = _agent_ca(central_site)
+        controller = _AgentCtl.register(site, agent_ctl, controller_host)
+        renewing_agent = _SimulatedAgent.register(site, renewing_host, tmp_path)
+        stale_agent = _SimulatedAgent.register(site, stale_host, tmp_path)
+        old_ca = _agent_ca(site)
 
-        central_site.check_output(["cmk-cert", "rotate", "agent-ca"])
-        _wait_for_agent_receiver(central_site)
+        site.check_output(["cmk-cert", "rotate", "agent-ca"])
+        _wait_for_agent_receiver(site)
 
-        new_ca = _agent_ca(central_site)
+        new_ca = _agent_ca(site)
         assert new_ca.show_fingerprint() != old_ca.show_fingerprint(), "Agent CA was not replaced"
         assert controller.is_accepted(), "Controller rejected before renewal"
         assert renewing_agent.is_accepted(), "Agent rejected before renewal"
@@ -239,7 +237,7 @@ def test_agent_ca_rotation(central_site: Site, agent_ctl: Path, tmp_path: Path) 
         controller.certificate.verify_is_signed_by(new_ca)
         renewing_agent.certificate.verify_is_signed_by(new_ca)
 
-        _remove_retired_agent_cas(central_site)
+        _remove_retired_agent_cas(site)
 
         assert controller.is_accepted(), "Controller rejected after renewal"
         assert renewing_agent.is_accepted(), "Agent rejected after renewal"

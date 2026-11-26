@@ -20,12 +20,12 @@ logger = logging.getLogger(__name__)
 @pytest.mark.skip_if_not_containerized
 def test_proxy_register_import_workflow(
     *,
-    central_site: Site,
+    site: Site,
     agent_ctl: Path,
 ) -> None:
     hostname = HostName("proxy-host")
-    central_site.openapi.hosts.create(hostname=hostname, attributes={"ipaddress": "127.0.0.1"})
-    central_site.openapi.changes.activate_and_wait_for_completion()
+    site.openapi.hosts.create(hostname=hostname, attributes={"ipaddress": "127.0.0.1"})
+    site.openapi.changes.activate_and_wait_for_completion()
 
     try:
         proxy_registration_proc = run(
@@ -33,15 +33,15 @@ def test_proxy_register_import_workflow(
                 agent_ctl.as_posix(),
                 "proxy-register",
                 "--server",
-                central_site.http_address,
+                site.http_address,
                 "--site",
-                central_site.id,
+                site.id,
                 "--hostname",
                 hostname,
                 "--user",
                 "cmkadmin",
                 "--password",
-                central_site.admin_password,
+                site.admin_password,
                 "--trust-cert",
             ],
             sudo=True,
@@ -54,17 +54,17 @@ def test_proxy_register_import_workflow(
         )
 
         logger.info("Waiting for controller to open TCP socket or push data")
-        wait_until_host_receives_data(central_site, hostname)
+        wait_until_host_receives_data(site, hostname)
 
-        central_site.openapi.service_discovery.run_discovery_and_wait_for_completion(hostname)
-        central_site.openapi.changes.activate_and_wait_for_completion()
+        site.openapi.service_discovery.run_discovery_and_wait_for_completion(hostname)
+        site.openapi.changes.activate_and_wait_for_completion()
 
         wait_until_host_has_services(
-            central_site,
+            site,
             hostname,
             timeout=30,
             interval=10,
         )
     finally:
-        central_site.openapi.hosts.delete(hostname=hostname)
-        central_site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
+        site.openapi.hosts.delete(hostname=hostname)
+        site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)

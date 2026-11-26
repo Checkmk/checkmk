@@ -12,11 +12,24 @@ conftest of each tree registers this module.
 
 import pytest
 
-from tests.testlib.pytest_helpers import diagnostics, faked_artifacts, registration, timeouts
+from tests.testlib.pytest_helpers import (
+    diagnostics,
+    faked_artifacts,
+    flake_reporter,
+    registration,
+    timeouts,
+)
 from tests.testlib.system.pytest_helpers import cmk_package, selection, sharding
 
 
 def pytest_addoption(pluginmanager: pytest.PytestPluginManager) -> None:
     registration.register_pytest_plugins(
-        pluginmanager, cmk_package, diagnostics, faked_artifacts, selection, sharding, timeouts
+        pluginmanager,
+        cmk_package,
+        diagnostics,
+        faked_artifacts,
+        flake_reporter,
+        selection,
+        sharding,
+        timeouts,
     )

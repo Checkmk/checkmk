@@ -28,7 +28,6 @@ py_library(
         "//cmk/gui:app",
         "//packages/cmk-wsgi",
         "//tests/testlib/common",
-        "//tests/testlib/pytest_helpers",
         "//tests/testlib/system",
     ] + select({
         "//:gpl+nonfree_repo": [

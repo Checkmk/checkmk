@@ -41,21 +41,21 @@ def _remote_site_customer(central_site: Site, remote_site: Site, customer: str) 
 
 
 @pytest.fixture(name="remote_monitored_host", scope="module")
-def remote_monitored_host_fixture(central_site: Site, remote_site: Site) -> Iterator[str]:
-    with _remote_site_customer(central_site, remote_site, _CUSTOMER):
+def remote_monitored_host_fixture(site: Site, remote_site_1: Site) -> Iterator[str]:
+    with _remote_site_customer(site, remote_site_1, _CUSTOMER):
         # A folder pinned to the remote site inherits the remote's customer; the host placed in
         # it inherits both the site and the customer (CME derives the customer from the site).
-        central_site.openapi.folders.create(f"/{_FOLDER}", attributes={"site": remote_site.id})
-        central_site.openapi.hosts.create(
+        site.openapi.folders.create(f"/{_FOLDER}", attributes={"site": remote_site_1.id})
+        site.openapi.hosts.create(
             _HOST_NAME, folder=f"/{_FOLDER}", attributes={"ipaddress": "127.0.0.1"}
         )
         try:
-            central_site.openapi.changes.activate_and_wait_for_completion()
+            site.openapi.changes.activate_and_wait_for_completion()
             yield _HOST_NAME
         finally:
-            central_site.openapi.hosts.delete(_HOST_NAME)
-            central_site.openapi.folders.delete(f"/{_FOLDER}")
-            central_site.openapi.changes.activate_and_wait_for_completion()
+            site.openapi.hosts.delete(_HOST_NAME)
+            site.openapi.folders.delete(f"/{_FOLDER}")
+            site.openapi.changes.activate_and_wait_for_completion()
 
 
 def _monitored_host_labels(central_site: Site, host_name: str) -> Mapping[str, str] | None:
@@ -73,7 +73,7 @@ def _monitored_host_labels(central_site: Site, host_name: str) -> Mapping[str, s
 @pytest.mark.skip_if_not_edition("ultimatemt")
 @pytest.mark.usefixtures("customers")
 def test_remote_host_has_builtin_site_and_customer_labels(
-    central_site: Site, remote_site: Site, remote_monitored_host: str
+    site: Site, remote_site_1: Site, remote_monitored_host: str
 ) -> None:
     """A host monitored by a managed remote carries the remote's builtin ``cmk/site`` and
     ``cmk/customer`` labels.
@@ -83,12 +83,12 @@ def test_remote_host_has_builtin_site_and_customer_labels(
     is the remote site id and ``cmk/customer`` is the customer assigned to the remote.
     """
     wait_until(
-        lambda: _monitored_host_labels(central_site, remote_monitored_host) is not None,
+        lambda: _monitored_host_labels(site, remote_monitored_host) is not None,
         timeout=60,
         interval=2,
         condition_name=f"host {remote_monitored_host} appears in monitoring",
     )
-    labels = _monitored_host_labels(central_site, remote_monitored_host)
+    labels = _monitored_host_labels(site, remote_monitored_host)
     assert labels is not None
-    assert labels["cmk/site"] == remote_site.id
+    assert labels["cmk/site"] == remote_site_1.id
     assert labels["cmk/customer"] == _CUSTOMER

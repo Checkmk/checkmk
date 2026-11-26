@@ -20,22 +20,22 @@ from tests.testlib.system.site import Site
 
 @pytest.fixture(name="piggyback_env_two_site_setup", scope="package")
 def _piggyback_env_two_site_setup(
-    central_site: Site,
-    remote_site: Site,
+    site: Site,
+    remote_site_1: Site,
 ) -> Iterator[tuple[Site, Site]]:
     try:
         with (
-            setup_source_host(central_site, central_site.id, HOSTNAME_SOURCE_CENTRAL),
-            setup_source_host(central_site, remote_site.id, HOSTNAME_SOURCE_REMOTE),
-            set_omd_config_piggyback_hub(central_site, "on"),
-            set_omd_config_piggyback_hub(remote_site, "on"),
-            piggyback_hub_log_level(central_site, remote_site),
+            setup_source_host(site, site.id, HOSTNAME_SOURCE_CENTRAL),
+            setup_source_host(site, remote_site_1.id, HOSTNAME_SOURCE_REMOTE),
+            set_omd_config_piggyback_hub(site, "on"),
+            set_omd_config_piggyback_hub(remote_site_1, "on"),
+            piggyback_hub_log_level(site, remote_site_1),
         ):
-            central_site.openapi.changes.activate_and_wait_for_completion()
-            await_broker_ready(central_site, remote_site)
-            yield central_site, remote_site
+            site.openapi.changes.activate_and_wait_for_completion()
+            await_broker_ready(site, remote_site_1)
+            yield site, remote_site_1
     finally:
-        central_site.openapi.changes.activate_and_wait_for_completion()
+        site.openapi.changes.activate_and_wait_for_completion()
 
 
 @pytest.fixture(name="piggyback_env_three_site_setup", scope="package")

@@ -55,11 +55,11 @@ def _test_register_workflow(
 
 @pytest.mark.skip_if_not_containerized
 def test_register_workflow_pull(
-    central_site: Site,
+    site: Site,
     agent_ctl: Path,
 ) -> None:
     _test_register_workflow(
-        site=central_site,
+        site=site,
         ctl_path=agent_ctl,
         hostname=HostName("pull-host"),
         host_attributes={"ipaddress": "127.0.0.1"},
@@ -69,11 +69,11 @@ def test_register_workflow_pull(
 @pytest.mark.skip_if_not_containerized
 @pytest.mark.skip_if_not_edition("ultimate", "ultimatemt")
 def test_register_workflow_push(
-    central_site: Site,
+    site: Site,
     agent_ctl: Path,
 ) -> None:
     _test_register_workflow(
-        site=central_site,
+        site=site,
         ctl_path=agent_ctl,
         hostname=HostName("push-host"),
         host_attributes={

@@ -60,12 +60,12 @@ def _test_rename_preserves_registration(
 
 @pytest.mark.skip_if_not_containerized
 def test_rename_preserves_registration_central(
-    central_site: Site,
+    site: Site,
     agent_ctl: Path,
 ) -> None:
     _test_rename_preserves_registration(
-        central_site=central_site,
-        registration_site=central_site,
+        central_site=site,
+        registration_site=site,
         ctl_path=agent_ctl,
         hostname=HostName("central"),
     )
@@ -73,13 +73,13 @@ def test_rename_preserves_registration_central(
 
 @pytest.mark.skip_if_not_containerized
 def test_rename_preserves_registration_remote(
-    central_site: Site,
-    remote_site: Site,
+    site: Site,
+    remote_site_1: Site,
     agent_ctl: Path,
 ) -> None:
     _test_rename_preserves_registration(
-        central_site=central_site,
-        registration_site=remote_site,
+        central_site=site,
+        registration_site=remote_site_1,
         ctl_path=agent_ctl,
         hostname=HostName("remote"),
     )

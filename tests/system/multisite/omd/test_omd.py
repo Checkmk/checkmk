@@ -10,23 +10,23 @@ from tests.testlib.system.site import Site
 
 
 @pytest.mark.usefixtures("remote_site_2")
-def test_status_covers_exactly_the_selected_sites(central_site: Site, remote_site: Site) -> None:
+def test_status_covers_exactly_the_selected_sites(site: Site, remote_site_1: Site) -> None:
     result = run(
-        ["omd", "status", "--bare", "--site", central_site.id, "--site", remote_site.id],
+        ["omd", "status", "--bare", "--site", site.id, "--site", remote_site_1.id],
         sudo=True,
         check=False,
     )
 
     assert {line for line in result.stdout.splitlines() if line.startswith("[")} == {
-        f"[{central_site.id}]",
-        f"[{remote_site.id}]",
+        f"[{site.id}]",
+        f"[{remote_site_1.id}]",
     }
 
 
 @pytest.mark.parametrize("command", ["status", "rm"])
-def test_selecting_a_nonexistent_site_fails(central_site: Site, command: str) -> None:
+def test_selecting_a_nonexistent_site_fails(site: Site, command: str) -> None:
     result = run(
-        ["omd", command, "--site", central_site.id, "--site", "nonexistent"],
+        ["omd", command, "--site", site.id, "--site", "nonexistent"],
         sudo=True,
         check=False,
         input_="no\n",

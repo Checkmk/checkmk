@@ -422,7 +422,7 @@ _MODE_CASES: Mapping[str, ModeCase] = {
 
 
 @pytest.mark.parametrize("mode", _MODE_CASES)
-def test_mode_parity(central_site: Site, remote_site: Site, mode: str) -> None:
+def test_mode_parity(site: Site, remote_site_1: Site, mode: str) -> None:
     """Each of the seven modes REST publishes leaves the same result on either site.
 
     This is the acceptance criterion's "every action is exercised against a host on a remote
@@ -436,14 +436,14 @@ def test_mode_parity(central_site: Site, remote_site: Site, mode: str) -> None:
     """
     case = _MODE_CASES[mode]
     with _host_pair(
-        central_site, remote_site, f"mode-{mode.replace('_', '-')}", services=case.services
+        site, remote_site_1, f"mode-{mode.replace('_', '-')}", services=case.services
     ) as pair:
         after: dict[str, dict[str, str]] = {}
         for host in pair:
             if case.baseline is not None:
-                case.baseline(central_site, host)
-            _run_mode(central_site, host.name, mode)
-            after[host.name] = _discovered_services(central_site, host.name)
+                case.baseline(site, host)
+            _run_mode(site, host.name, mode)
+            after[host.name] = _discovered_services(site, host.name)
 
         central_host, remote_host = pair
         assert after[central_host.name] == after[remote_host.name], (
@@ -454,7 +454,7 @@ def test_mode_parity(central_site: Site, remote_site: Site, mode: str) -> None:
         )
 
 
-def test_autochecks_written_on_the_owning_site(central_site: Site, remote_site: Site) -> None:
+def test_autochecks_written_on_the_owning_site(site: Site, remote_site_1: Site) -> None:
     """`fix_all` writes the autochecks file on the site that owns the host, and nowhere else.
 
     Direct regression test for the hackathon PoC's worst defect, an apply path that was
@@ -468,7 +468,7 @@ def test_autochecks_written_on_the_owning_site(central_site: Site, remote_site: 
     or clustered row, so "the file changed" is supplied by that write whether or not a service
     moved. Expect the no-op half of that to disappear when §10.8 lands.
     """
-    with _host_pair(central_site, remote_site, "autochecks") as pair:
+    with _host_pair(site, remote_site_1, "autochecks") as pair:
         central_host, remote_host = pair
         for host in pair:
             assert not host.site.file_exists(host.autochecks), (
@@ -476,21 +476,21 @@ def test_autochecks_written_on_the_owning_site(central_site: Site, remote_site: 
             )
 
         for host in pair:
-            _run_mode(central_site, host.name, "fix_all")
+            _run_mode(site, host.name, "fix_all")
             assert _autocheck_items(host) == set(_SERVICES), (
                 f"{host.name}'s autochecks on site {host.site.id} do not hold the services"
             )
 
-        assert not central_site.file_exists(remote_host.autochecks), (
+        assert not site.file_exists(remote_host.autochecks), (
             "the remote host's autochecks were written on the central site"
         )
-        assert not remote_site.file_exists(central_host.autochecks), (
+        assert not remote_site_1.file_exists(central_host.autochecks), (
             "the central host's autochecks were written on the remote site"
         )
 
 
 def test_disabled_services_rule_is_central_and_reaches_the_remote(
-    central_site: Site, remote_site: Site
+    site: Site, remote_site_1: Site
 ) -> None:
     """Disabling a remote host's service writes a central rule that the remote then honours.
 
@@ -524,18 +524,18 @@ def test_disabled_services_rule_is_central_and_reaches_the_remote(
     numbered blocks are where a failure localizes.
     """
     service = _SUBJECT
-    with _host_pair(central_site, remote_site, "disabled") as (_central_host, remote_host):
-        _run_mode(central_site, remote_host.name, "fix_all")
-        central_site.openapi.changes.activate_and_wait_for_completion()
-        _wait_for_monitoring(remote_site, remote_host.name, service, present=True)
+    with _host_pair(site, remote_site_1, "disabled") as (_central_host, remote_host):
+        _run_mode(site, remote_host.name, "fix_all")
+        site.openapi.changes.activate_and_wait_for_completion()
+        _wait_for_monitoring(remote_site_1, remote_host.name, service, present=True)
 
-        rules_before = set(central_site.openapi.rules.get_all_names("ignored_services"))
-        _update_phase(central_site, remote_host.name, service, "ignored")
+        rules_before = set(site.openapi.rules.get_all_names("ignored_services"))
+        _update_phase(site, remote_host.name, service, "ignored")
 
         # 1. The rule is central configuration, even though the host is not.
         new_rules = [
             rule
-            for rule in central_site.openapi.rules.get_all("ignored_services")
+            for rule in site.openapi.rules.get_all("ignored_services")
             if rule["id"] not in rules_before
         ]
         assert len(new_rules) == 1, "disabling a remote host's service wrote no central rule"
@@ -545,21 +545,21 @@ def test_disabled_services_rule_is_central_and_reaches_the_remote(
         )
 
         # 2. The remote honours it in the preview, before any activation.
-        _wait_for_phase(central_site, remote_host.name, service, "ignored")
+        _wait_for_phase(site, remote_host.name, service, "ignored")
         # ... but monitoring does not, because a sync is not an activation.
-        assert service in _monitored_services(remote_site, remote_host.name)
+        assert service in _monitored_services(remote_site_1, remote_host.name)
         # §10.1: the disabled service stays in the autochecks file. Characterization, not intent.
         assert service in _autocheck_items(remote_host)
 
-        central_site.openapi.changes.activate_and_wait_for_completion()
-        _wait_for_monitoring(remote_site, remote_host.name, service, present=False)
+        site.openapi.changes.activate_and_wait_for_completion()
+        _wait_for_monitoring(remote_site_1, remote_host.name, service, present=False)
 
         # 3. The reverse direction: `ignored -> unchanged` takes the rule away again.
-        _update_phase(central_site, remote_host.name, service, "monitored")
-        assert set(central_site.openapi.rules.get_all_names("ignored_services")) == rules_before, (
+        _update_phase(site, remote_host.name, service, "monitored")
+        assert set(site.openapi.rules.get_all_names("ignored_services")) == rules_before, (
             "re-enabling the service left the generated rule behind"
         )
-        _wait_for_phase(central_site, remote_host.name, service, "monitored")
+        _wait_for_phase(site, remote_host.name, service, "monitored")
 
 
 # target phase, baseline mode, expected phase afterwards. Each case is chosen so that the
@@ -579,8 +579,8 @@ _PHASE_CASES = (
     "target_phase, baseline, expected", _PHASE_CASES, ids=[case[0] for case in _PHASE_CASES]
 )
 def test_update_service_phase_parity(
-    central_site: Site,
-    remote_site: Site,
+    site: Site,
+    remote_site_1: Site,
     target_phase: str,
     baseline: str | None,
     expected: str,
@@ -600,20 +600,20 @@ def test_update_service_phase_parity(
     can catch is that the change happened on the site that owns the host.
     """
     slug = f"phase-{target_phase}"
-    with _host_pair(central_site, remote_site, slug) as pair:
+    with _host_pair(site, remote_site_1, slug) as pair:
         before: dict[str, str] = {}
         after: dict[str, str] = {}
         for host in pair:
             if baseline is not None:
-                _run_mode(central_site, host.name, baseline)
-            before[host.name] = _discovered_services(central_site, host.name)[_SUBJECT]
-            _update_phase(central_site, host.name, _SUBJECT, target_phase)
+                _run_mode(site, host.name, baseline)
+            before[host.name] = _discovered_services(site, host.name)[_SUBJECT]
+            _update_phase(site, host.name, _SUBJECT, target_phase)
             # `ignored` is the one target whose phase waits on a rule reaching the owning site;
             # the others follow the autochecks file, which is already written. Waiting for all
             # four keeps that from being a per-target special case, and costs nothing where the
             # value has already settled.
-            _wait_for_phase(central_site, host.name, _SUBJECT, expected)
-            after[host.name] = _discovered_services(central_site, host.name)[_SUBJECT]
+            _wait_for_phase(site, host.name, _SUBJECT, expected)
+            after[host.name] = _discovered_services(site, host.name)[_SUBJECT]
 
         for host in pair:
             assert before[host.name] != after[host.name], (
@@ -630,7 +630,7 @@ def test_update_service_phase_parity(
         )
 
 
-def test_refresh_and_tabula_rasa_parity(central_site: Site, remote_site: Site) -> None:
+def test_refresh_and_tabula_rasa_parity(site: Site, remote_site_1: Site) -> None:
     """The scanning modes run on the owning site, report status centrally, and only one files a
     change.
 
@@ -644,30 +644,30 @@ def test_refresh_and_tabula_rasa_parity(central_site: Site, remote_site: Site) -
     boundary through `fetch_service_discovery_background_job_status`; the same call is what makes
     the `execute` endpoint's `409` guard work remotely.
     """
-    with _host_pair(central_site, remote_site, "scan") as pair:
+    with _host_pair(site, remote_site_1, "scan") as pair:
         for host in pair:
-            _run_mode(central_site, host.name, "refresh")
+            _run_mode(site, host.name, "refresh")
             # `run_discovery_and_wait_for_completion` already waited for `finished`, so re-asking
             # for the state would assert nothing new. The job's own progress log is the
             # non-redundant evidence: for the remote host it can only have got here through
             # `fetch_service_discovery_background_job_status`.
-            assert _job_progress(central_site, host.name), (
+            assert _job_progress(site, host.name), (
                 f"no progress log came back for {host.name} on site {host.site.id}"
             )
-            assert not _has_pending_change(central_site, "refresh-autochecks", host.name), (
+            assert not _has_pending_change(site, "refresh-autochecks", host.name), (
                 "`refresh` filed a `refresh-autochecks` change"
             )
-        refreshed = {host.name: _discovered_services(central_site, host.name) for host in pair}
+        refreshed = {host.name: _discovered_services(site, host.name) for host in pair}
 
         for host in pair:
-            _run_mode(central_site, host.name, "tabula_rasa")
-            assert _job_progress(central_site, host.name), (
+            _run_mode(site, host.name, "tabula_rasa")
+            assert _job_progress(site, host.name), (
                 f"no progress log came back for {host.name} on site {host.site.id}"
             )
-            assert _has_pending_change(central_site, "refresh-autochecks", host.name), (
+            assert _has_pending_change(site, "refresh-autochecks", host.name), (
                 f"`tabula_rasa` on {host.name} filed no `refresh-autochecks` change centrally"
             )
-        rediscovered = {host.name: _discovered_services(central_site, host.name) for host in pair}
+        rediscovered = {host.name: _discovered_services(site, host.name) for host in pair}
 
         central_host, remote_host = pair
         assert refreshed[central_host.name] == refreshed[remote_host.name]
@@ -676,14 +676,14 @@ def test_refresh_and_tabula_rasa_parity(central_site: Site, remote_site: Site) -
         assert rediscovered[central_host.name] == dict.fromkeys(_SERVICES, "monitored")
 
 
-def test_host_label_parity(central_site: Site, remote_site: Site) -> None:
+def test_host_label_parity(site: Site, remote_site_1: Site) -> None:
     """`only_host_labels` writes the discovered host labels on the site that owns the host.
 
     Unaffected by §10.5: the mode maps to `UPDATE_HOST_LABELS`, which `perform_host_label_discovery`
     serves without ever constructing `Discovery`, so it never reaches `_get_table_target` where
     §10.5 lives. The service rows are asserted to stay put for exactly that reason.
     """
-    with _host_pair(central_site, remote_site, "labels") as pair:
+    with _host_pair(site, remote_site_1, "labels") as pair:
         central_host, remote_host = pair
         for host in pair:
             assert not host.site.file_exists(host.discovered_host_labels), (
@@ -691,12 +691,12 @@ def test_host_label_parity(central_site: Site, remote_site: Site) -> None:
             )
 
         for host in pair:
-            _run_mode(central_site, host.name, "only_host_labels")
+            _run_mode(site, host.name, "only_host_labels")
             written = host.site.read_file(host.discovered_host_labels)
             assert _LABEL_NAME in written and _LABEL_VALUE in written, (
                 f"{host.name}'s discovered host labels on site {host.site.id} lack the label"
             )
-            assert set(_discovered_services(central_site, host.name).values()) == {"undecided"}, (
+            assert set(_discovered_services(site, host.name).values()) == {"undecided"}, (
                 f"the mode moved service rows on {host.name}"
             )
 
@@ -707,7 +707,7 @@ def test_host_label_parity(central_site: Site, remote_site: Site) -> None:
         # Ownership is already established above -- the file exists on the owning site right after
         # the mode ran (CMK-39973).
 
-        labels = {host.name: _host_labels(central_site, host.name) for host in pair}
+        labels = {host.name: _host_labels(site, host.name) for host in pair}
         assert labels[central_host.name] == labels[remote_host.name], (
             "the discovered host labels differ between the two sites"
         )
@@ -811,7 +811,7 @@ def _remote_cluster(
                 node.site.delete_file(path)
 
 
-def test_clustered_services_on_a_remote_cluster(central_site: Site, remote_site: Site) -> None:
+def test_clustered_services_on_a_remote_cluster(site: Site, remote_site_1: Site) -> None:
     """Node-table handling for a cluster whose nodes live on the remote site, end to end.
 
     This is one of the axes that cannot be exercised with a single host (§2.4), and it is the test
@@ -830,13 +830,13 @@ def test_clustered_services_on_a_remote_cluster(central_site: Site, remote_site:
     scans and an activation -- and all three blocks read the same table. They stay ordered because
     the §10.17 block activates and reloads the remote core.
     """
-    with _remote_cluster(central_site, remote_site) as (node, cluster):
+    with _remote_cluster(site, remote_site_1) as (node, cluster):
         # `fix_all` on the node: `clustered_new` is retargeted to `unchanged` (A1-F1 -- `FIX_ALL`
         # peels off only `vanished` and `ignored`), which writes the clustered entry into the
         # node's autochecks, while the disabled row is left where it is.
-        _run_mode(central_site, node.name, "fix_all")
-        node_phases = _discovered_services(central_site, node.name)
-        cluster_phases = _discovered_services(central_site, cluster.name)
+        _run_mode(site, node.name, "fix_all")
+        node_phases = _discovered_services(site, node.name)
+        cluster_phases = _discovered_services(site, cluster.name)
 
         # Intended behaviour, and the reason the fixture exists: the cluster owns the clustered
         # service, the node reports it as belonging elsewhere, and the node keeps its own.
@@ -866,8 +866,8 @@ def test_clustered_services_on_a_remote_cluster(central_site: Site, remote_site:
             f"{cluster_phases.get(_CLUSTERED_AND_DISABLED)!r} despite the disabled-services rule"
         )
 
-        central_site.openapi.changes.activate_and_wait_for_completion()
-        _wait_for_monitoring(remote_site, cluster.name, _CLUSTERED, present=True)
+        site.openapi.changes.activate_and_wait_for_completion()
+        _wait_for_monitoring(remote_site_1, cluster.name, _CLUSTERED, present=True)
 
         # §10.17, characterization. Expected: a rejection. Actual: `204`, and then nothing --
         # `_case_clustered` leaves the entry out of the autochecks it computes, but
@@ -877,23 +877,23 @@ def test_clustered_services_on_a_remote_cluster(central_site: Site, remote_site:
         # omission never reaches the file. What does survive is the noise: `apply_changes` fires on
         # the source/target mismatch, so `_save_services` files a `set-autochecks` change and calls
         # the automation for a host whose autochecks come out unchanged.
-        rules_before = set(central_site.openapi.rules.get_all_names("ignored_services"))
-        _update_phase(central_site, node.name, _CLUSTERED, "ignored")
+        rules_before = set(site.openapi.rules.get_all_names("ignored_services"))
+        _update_phase(site, node.name, _CLUSTERED, "ignored")
         assert _autocheck_items(node) == {_CLUSTERED, _NODE_ONLY}, (
             "the clustered entry no longer survives the write -- §10.17 has changed severity, and "
             "the disable now takes effect on the cluster instead of being a silent no-op"
         )
-        assert set(central_site.openapi.rules.get_all_names("ignored_services")) == rules_before, (
+        assert set(site.openapi.rules.get_all_names("ignored_services")) == rules_before, (
             "a disabled-services rule was written -- `_case_clustered` has no `add_disabled_rule` "
             "parameter, so §10.17 has changed"
         )
         # The one lasting effect, and the evidence that the request was accepted rather than
         # rejected: without this the two assertions above would also hold for a `400`.
-        assert _has_pending_change(central_site, "set-autochecks", node.name), (
+        assert _has_pending_change(site, "set-autochecks", node.name), (
             "no `set-autochecks` change was filed, so the write path did not run at all"
         )
 
-        central_site.openapi.changes.activate_and_wait_for_completion()
+        site.openapi.changes.activate_and_wait_for_completion()
         # Deliberately the same expectation as before the update: activating the change the
         # no-op filed must not take the service off the cluster either.
-        _wait_for_monitoring(remote_site, cluster.name, _CLUSTERED, present=True)
+        _wait_for_monitoring(remote_site_1, cluster.name, _CLUSTERED, present=True)

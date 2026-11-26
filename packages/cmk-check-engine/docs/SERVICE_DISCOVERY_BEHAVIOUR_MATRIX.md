@@ -1979,7 +1979,7 @@ no-op passed. Harness in the session scratchpad, not committed.
 
 ### Tier 4 — remote-site parity (new file: `tests/system/multisite/check_engine/test_service_discovery_remote_parity.py`)
 
-Uses the existing `central_site` / `remote_site` session fixtures. One identically-configured host
+Uses the existing `site` / `remote_site_1` session fixtures. One identically-configured host
 per site (same agent output, so the same preview), everything driven through the REST API **on the
 central site**. `ServiceDiscoveryAPI` in `tests/testlib/system/openapi_session.py` carries
 `run_discovery`, `run_discovery_and_wait_for_completion`, `get_discovery_result`,

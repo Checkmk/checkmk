@@ -55,7 +55,7 @@ _FORCE_ROUNDS = 3
 
 
 @pytest.fixture(name="hosts_per_site", scope="module")
-def _hosts_per_site(central_site: Site, remote_site: Site) -> Iterator[Mapping[str, str]]:
+def _hosts_per_site(site: Site, remote_site_1: Site) -> Iterator[Mapping[str, str]]:
     """Create the hosts, half on each site; yield host name -> owning site id.
 
     Created through the central site for both halves, which is how a distributed
@@ -63,23 +63,23 @@ def _hosts_per_site(central_site: Site, remote_site: Site) -> Iterator[Mapping[s
     directly.
     """
     owner = {
-        **dict.fromkeys(_CENTRAL_HOSTS, central_site.id),
-        **dict.fromkeys(_REMOTE_HOSTS, remote_site.id),
+        **dict.fromkeys(_CENTRAL_HOSTS, site.id),
+        **dict.fromkeys(_REMOTE_HOSTS, remote_site_1.id),
     }
     try:
         for name, site_id in owner.items():
-            central_site.openapi.hosts.create(
+            site.openapi.hosts.create(
                 hostname=name,
                 attributes={"ipaddress": "127.0.0.1", "site": site_id},
             )
-        central_site.activate_changes_and_wait_for_core_reload(
-            allow_foreign_changes=True, reload_core_on_sites=(central_site, remote_site)
+        site.activate_changes_and_wait_for_core_reload(
+            allow_foreign_changes=True, reload_core_on_sites=(site, remote_site_1)
         )
         # Both cores hold the hosts now, but the merged host list is read through the
         # central's livestatus proxy, which reaches the remote a moment later. Every
         # test below depends on all six being there, so wait for that too.
         wait_until(
-            lambda: set(_listed_hosts(central_site)) == set(_ALL_HOSTS),
+            lambda: set(_listed_hosts(site)) == set(_ALL_HOSTS),
             timeout=120,
             interval=2,
             condition_name="all six test hosts visible in the merged host list",
@@ -89,9 +89,9 @@ def _hosts_per_site(central_site: Site, remote_site: Site) -> Iterator[Mapping[s
         # A test that reads the same counts twice would otherwise straddle that
         # transition and see the two reads disagree (CMK-39284), so settle the
         # counts here, once, before any test reads them.
-        _check_pending_services_now(central_site, remote_site, owner)
+        _check_pending_services_now(site, remote_site_1, owner)
         wait_until(
-            lambda: _all_services_have_been_checked(central_site),
+            lambda: _all_services_have_been_checked(site),
             timeout=120,
             interval=2,
             condition_name="no test host still reporting pending services in the merged host list",
@@ -100,9 +100,9 @@ def _hosts_per_site(central_site: Site, remote_site: Site) -> Iterator[Mapping[s
     finally:
         # The setup is inside the try, so a creation that failed halfway is torn
         # down too. bulk_delete is all-or-nothing, so it only gets what exists.
-        if created := central_site.openapi.hosts.get_all_names(allow=list(owner)):
-            central_site.openapi.hosts.bulk_delete(created)
-        central_site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
+        if created := site.openapi.hosts.get_all_names(allow=list(owner)):
+            site.openapi.hosts.bulk_delete(created)
+        site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
 
 
 class _HostRow(TypedDict):
@@ -229,7 +229,7 @@ def _host_overview(site: Site, host_name: str, site_id: str) -> requests.Respons
 
 @pytest.mark.medium_test_chain
 @pytest.mark.usefixtures("hosts_per_site")
-def test_the_row_limit_cuts_the_merged_list_and_not_each_site(central_site: Site) -> None:
+def test_the_row_limit_cuts_the_merged_list_and_not_each_site(site: Site) -> None:
     """A limit below the combined count returns the globally first rows.
 
     The limit reaches each site as its own cap, so both answer with their own
@@ -240,7 +240,7 @@ def test_the_row_limit_cuts_the_merged_list_and_not_each_site(central_site: Site
     """
     limit = 2
 
-    payload = _list_hosts(central_site, limit=limit, q=_PREFIX, sort=["name:asc"])
+    payload = _list_hosts(site, limit=limit, q=_PREFIX, sort=["name:asc"])
 
     assert _names(payload) == _ALL_HOSTS[:limit], (
         "The limit was applied per site rather than to the merged list"
@@ -250,9 +250,7 @@ def test_the_row_limit_cuts_the_merged_list_and_not_each_site(central_site: Site
 
 
 @pytest.mark.usefixtures("hosts_per_site")
-def test_the_reported_total_counts_the_hosts_of_every_site(
-    central_site: Site, remote_site: Site
-) -> None:
+def test_the_reported_total_counts_the_hosts_of_every_site(site: Site, remote_site_1: Site) -> None:
     """``total`` describes the whole setup, not one site's own share.
 
     Compared against what each site alone monitors rather than against a fixed
@@ -261,9 +259,9 @@ def test_the_reported_total_counts_the_hosts_of_every_site(
     so only the *relation* to each single site's share is stable.
     """
     # Deliberately cut to two rows: the total must describe the setup, not the page.
-    whole_setup = _list_hosts(central_site, limit=2, q=_PREFIX, sort=["name:asc"])
-    central_only = _list_hosts(central_site, limit=_NO_CUT, filters=_only_site(central_site.id))
-    remote_only = _list_hosts(central_site, limit=_NO_CUT, filters=_only_site(remote_site.id))
+    whole_setup = _list_hosts(site, limit=2, q=_PREFIX, sort=["name:asc"])
+    central_only = _list_hosts(site, limit=_NO_CUT, filters=_only_site(site.id))
+    remote_only = _list_hosts(site, limit=_NO_CUT, filters=_only_site(remote_site_1.id))
 
     assert whole_setup["meta"]["total"] > central_only["meta"]["matched"], (
         "The total counts only the central site's hosts, not the remote's"
@@ -274,10 +272,10 @@ def test_the_reported_total_counts_the_hosts_of_every_site(
 
 
 def test_hosts_are_ordered_across_the_sites_and_not_grouped_by_site(
-    central_site: Site, hosts_per_site: Mapping[str, str]
+    site: Site, hosts_per_site: Mapping[str, str]
 ) -> None:
     """One ordered list, not one site's hosts followed by the other's."""
-    payload = _list_hosts(central_site, limit=_NO_CUT, q=_PREFIX, sort=["name:asc"])
+    payload = _list_hosts(site, limit=_NO_CUT, q=_PREFIX, sort=["name:asc"])
 
     rendered = _names(payload)
     assert rendered == _ALL_HOSTS, (
@@ -288,40 +286,40 @@ def test_hosts_are_ordered_across_the_sites_and_not_grouped_by_site(
 
 @pytest.mark.usefixtures("hosts_per_site")
 def test_a_search_matches_hosts_on_every_site_and_sums_their_counts(
-    central_site: Site, remote_site: Site
+    site: Site, remote_site_1: Site
 ) -> None:
     """The search is broadcast to every site and the match count is the sum."""
-    payload = _list_hosts(central_site, limit=_NO_CUT, q=_PREFIX)
+    payload = _list_hosts(site, limit=_NO_CUT, q=_PREFIX)
 
     assert set(_names(payload)) == set(_ALL_HOSTS)
-    assert {host["site_id"] for host in payload["hosts"]} == {central_site.id, remote_site.id}
+    assert {host["site_id"] for host in payload["hosts"]} == {site.id, remote_site_1.id}
     assert payload["meta"]["matched"] == len(_ALL_HOSTS)
 
 
 @pytest.mark.medium_test_chain
 def test_each_row_names_the_site_that_monitors_the_host(
-    central_site: Site, hosts_per_site: Mapping[str, str]
+    site: Site, hosts_per_site: Mapping[str, str]
 ) -> None:
     """A row's site is the site its host actually lives on.
 
     The site of a row only exists once rows from more than one site are merged;
     below this tier it is synthesised by the doubles.
     """
-    payload = _list_hosts(central_site, limit=_NO_CUT, q=_PREFIX)
+    payload = _list_hosts(site, limit=_NO_CUT, q=_PREFIX)
 
     assert {host["name"]: host["site_id"] for host in payload["hosts"]} == dict(hosts_per_site)
 
 
 @pytest.mark.usefixtures("hosts_per_site")
 def test_restricting_to_one_site_drops_the_others_but_not_the_total(
-    central_site: Site, remote_site: Site
+    site: Site, remote_site_1: Site
 ) -> None:
     """A site condition narrows the rows and the match count, never the total."""
     payload = _list_hosts(
-        central_site,
+        site,
         limit=_NO_CUT,
         q=_PREFIX,
-        filters=_only_site(remote_site.id),
+        filters=_only_site(remote_site_1.id),
     )
 
     assert sorted(_names(payload)) == sorted(_REMOTE_HOSTS)
@@ -333,23 +331,21 @@ def test_restricting_to_one_site_drops_the_others_but_not_the_total(
 
 @pytest.mark.medium_test_chain
 @pytest.mark.usefixtures("hosts_per_site")
-def test_the_overview_reaches_the_site_that_owns_the_host(
-    central_site: Site, remote_site: Site
-) -> None:
+def test_the_overview_reaches_the_site_that_owns_the_host(site: Site, remote_site_1: Site) -> None:
     """A host monitored by the remote is answered for by that remote."""
     host_name = _REMOTE_HOSTS[0]
 
-    response = _host_overview(central_site, host_name, remote_site.id)
+    response = _host_overview(site, host_name, remote_site_1.id)
 
     assert response.status_code == HTTPStatus.OK, f"{response.status_code}: {response.text}"
     overview = response.json()
     assert overview["name"] == host_name
-    assert overview["site_id"] == remote_site.id
+    assert overview["site_id"] == remote_site_1.id
 
 
 @pytest.mark.usefixtures("hosts_per_site")
 def test_the_overview_and_the_feed_agree_on_a_remote_host_service_counts(
-    central_site: Site, remote_site: Site
+    site: Site, remote_site_1: Site
 ) -> None:
     """Both endpoints report the counts held by the site monitoring the host.
 
@@ -361,12 +357,12 @@ def test_the_overview_and_the_feed_agree_on_a_remote_host_service_counts(
     """
     host_name = _REMOTE_HOSTS[0]
 
-    response = _host_overview(central_site, host_name, remote_site.id)
+    response = _host_overview(site, host_name, remote_site_1.id)
     assert response.status_code == HTTPStatus.OK, f"{response.status_code}: {response.text}"
     overview = response.json()
     row = next(
         host
-        for host in _list_hosts(central_site, limit=_NO_CUT, q=_PREFIX)["hosts"]
+        for host in _list_hosts(site, limit=_NO_CUT, q=_PREFIX)["hosts"]
         if host["name"] == host_name
     )
 
@@ -386,21 +382,21 @@ def test_the_overview_and_the_feed_agree_on_a_remote_host_service_counts(
 
 @pytest.mark.usefixtures("hosts_per_site")
 def test_the_overview_is_not_found_when_the_named_site_does_not_monitor_the_host(
-    central_site: Site,
+    site: Site,
 ) -> None:
     """Naming the wrong site for an existing host name is refused, not answered.
 
     The host exists in the distributed setup but not on the central site, so
     asking the central site for it must not fall back to another site's copy.
     """
-    response = _host_overview(central_site, _REMOTE_HOSTS[0], central_site.id)
+    response = _host_overview(site, _REMOTE_HOSTS[0], site.id)
 
     assert response.status_code == HTTPStatus.NOT_FOUND, f"{response.status_code}: {response.text}"
 
 
 @pytest.mark.usefixtures("hosts_per_site")
 def test_a_search_with_a_remote_down_does_not_pass_a_partial_count_off_as_complete(
-    central_site: Site, remote_site: Site
+    site: Site, remote_site_1: Site
 ) -> None:
     """An unreachable site costs rows, and the count has to admit it.
 
@@ -408,12 +404,12 @@ def test_a_search_with_a_remote_down_does_not_pass_a_partial_count_off_as_comple
     whose match count still claims every site's hosts while the rows on screen
     are only the reachable ones.
     """
-    logger.info("Stopping site %s to search with a site unreachable", remote_site.id)
+    logger.info("Stopping site %s to search with a site unreachable", remote_site_1.id)
     # omd_stopped() restores the site in a finally and skips Site.stop()/start(),
     # whose leftover-process assertion and pytest.exit() on a slow start would
     # take the whole session down with them.
-    with remote_site.omd_stopped():
-        payload = _list_hosts(central_site, limit=_NO_CUT, q=_PREFIX)
+    with remote_site_1.omd_stopped():
+        payload = _list_hosts(site, limit=_NO_CUT, q=_PREFIX)
 
     # Asserted with the remote back up, so a failure here leaves the session usable.
     assert set(_names(payload)) == set(_CENTRAL_HOSTS), (

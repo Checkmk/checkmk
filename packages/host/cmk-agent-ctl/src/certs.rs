@@ -8,7 +8,6 @@ use openssl::hash::MessageDigest;
 use openssl::nid::Nid;
 use openssl::pkey::PKey;
 use openssl::rsa::Rsa;
-use openssl::ssl::{SslConnector, SslMethod, SslVerifyMode};
 use openssl::x509::{X509Name, X509Req};
 use reqwest::blocking::{Client, ClientBuilder};
 use rustls::client::danger::{
@@ -22,8 +21,7 @@ use rustls::{
     SignatureScheme,
 };
 use rustls_pemfile::Item;
-use std::net::TcpStream;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use x509_parser::prelude::FromDer;
 
 pub fn make_csr(cn: &str) -> AnyhowResult<(String, String)> {
@@ -182,6 +180,67 @@ impl ServerCertVerifier for CnIsNoUuidAcceptAnyHostname {
     }
 }
 
+/// Accepts any certificate, emulating openssl's `SslVerifyMode::NONE`: the chain
+/// is not validated at all (the handshake signatures still are). Used for the
+/// trust-on-first-use certificate fetch, which reads the certificate from `seen`
+/// once the server has proven to own its key.
+#[derive(Debug)]
+struct AcceptAnyCertChecker {
+    crypto_provider: Arc<CryptoProvider>,
+    seen: Arc<OnceLock<CertificateDer<'static>>>,
+}
+
+impl ServerCertVerifier for AcceptAnyCertChecker {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &CertificateDer,
+        _intermediates: &[CertificateDer],
+        _server_name: &ServerName,
+        _ocsp_response: &[u8],
+        _now: UnixTime,
+    ) -> Result<ServerCertVerified, RusttlsError> {
+        Ok(ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, RusttlsError> {
+        let valid = verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &self.crypto_provider.signature_verification_algorithms,
+        )?;
+        let _ = self.seen.set(cert.clone().into_owned());
+        Ok(valid)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, RusttlsError> {
+        let valid = verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.crypto_provider.signature_verification_algorithms,
+        )?;
+        let _ = self.seen.set(cert.clone().into_owned());
+        Ok(valid)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.crypto_provider
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
 pub struct TLSIdentity {
     pub cert_chain: Vec<CertificateDer<'static>>,
     pub key_der: PrivateKeyDer<'static>,
@@ -215,42 +274,57 @@ pub fn client(
     handshake_credentials: Option<HandshakeCredentials>,
     use_proxy: bool,
 ) -> AnyhowResult<Client> {
-    let mut client_builder = ClientBuilder::new();
-
-    client_builder = if let Some(handshake_credentials) = handshake_credentials {
-        client_builder.use_preconfigured_tls(tls_config(
+    let client_builder = if let Some(handshake_credentials) = handshake_credentials {
+        ClientBuilder::new().use_preconfigured_tls(tls_config(
             handshake_credentials,
             CryptoProvider::get_default().ok_or(anyhow!("No default crypto provider set"))?,
         )?)
     } else {
-        client_builder.danger_accept_invalid_certs(true)
+        ClientBuilder::new().danger_accept_invalid_certs(true)
     };
+    build(client_builder, use_proxy)
+}
 
-    if !use_proxy {
-        client_builder = client_builder.no_proxy()
+fn build(client_builder: ClientBuilder, use_proxy: bool) -> AnyhowResult<Client> {
+    let client_builder = if use_proxy {
+        client_builder
+    } else {
+        client_builder.no_proxy()
     };
-
     Ok(client_builder.build()?)
 }
 
-pub fn fetch_server_cert_pem(server: &str, port: &u16) -> AnyhowResult<String> {
-    let tcp_stream = TcpStream::connect(format!("{server}:{port}"))?;
-    let mut ssl_connector_builder = SslConnector::builder(SslMethod::tls())?;
-    ssl_connector_builder.set_verify(SslVerifyMode::NONE);
-    let mut ssl_stream = ssl_connector_builder.build().connect(server, tcp_stream)?;
+/// Takes the route of the registration request, through the proxy if `use_proxy` is set.
+pub fn fetch_server_cert_pem(server: &str, port: &u16, use_proxy: bool) -> AnyhowResult<String> {
+    let seen = Arc::new(OnceLock::new());
+    let tls_config = DangerousClientConfigBuilder {
+        cfg: ClientConfig::builder(),
+    }
+    .with_custom_certificate_verifier(Arc::new(AcceptAnyCertChecker {
+        crypto_provider: CryptoProvider::get_default()
+            .ok_or(anyhow!("No default crypto provider set"))?
+            .clone(),
+        seen: seen.clone(),
+    }))
+    .with_no_client_auth();
+    let request = build(
+        ClientBuilder::new()
+            .use_preconfigured_tls(tls_config)
+            .redirect(reqwest::redirect::Policy::none()),
+        use_proxy,
+    )?
+    .head(format!("https://{server}:{port}"))
+    .send();
 
-    let server_cert = ssl_stream
-        .ssl()
-        .peer_cert_chain()
-        .context("Failed fetching peer cert chain")?
-        .iter()
-        .next()
-        .context("Failed unpacking peer cert chain")?
-        .to_pem()?;
-
-    ssl_stream.shutdown()?;
-
-    Ok(String::from_utf8(server_cert)?)
+    // A server that has proven to own its key shows its certificate, even if it doesn't speak HTTP.
+    let server_cert = match (seen.get(), request) {
+        (Some(cert), _) => cert,
+        (None, Err(err)) => return Err(err.into()),
+        (None, Ok(_)) => bail!("The server presented no certificate"),
+    };
+    Ok(String::from_utf8(
+        openssl::x509::X509::from_der(server_cert.as_ref())?.to_pem()?,
+    )?)
 }
 
 pub fn parse_pem(cert: &str) -> AnyhowResult<x509_parser::pem::Pem> {
@@ -298,11 +372,42 @@ pub fn rustls_certificate(cert_pem: &str) -> AnyhowResult<CertificateDer<'static
     }
 }
 
+/// A self-signed certificate and its private key, both PEM-encoded, valid
+/// between the two UNIX timestamps.
+#[cfg(test)]
+pub fn self_signed_cert(not_before: i64, not_after: i64) -> (String, String) {
+    let key = openssl::pkey::PKey::from_rsa(openssl::rsa::Rsa::generate(2048).unwrap()).unwrap();
+    let mut name = openssl::x509::X509NameBuilder::new().unwrap();
+    name.append_entry_by_nid(openssl::nid::Nid::COMMONNAME, "heute")
+        .unwrap();
+    let name = name.build();
+    let mut builder = openssl::x509::X509::builder().unwrap();
+    builder.set_version(2).unwrap();
+    builder.set_subject_name(&name).unwrap();
+    builder.set_issuer_name(&name).unwrap();
+    builder.set_pubkey(&key).unwrap();
+    builder
+        .set_not_before(&openssl::asn1::Asn1Time::from_unix(not_before).unwrap())
+        .unwrap();
+    builder
+        .set_not_after(&openssl::asn1::Asn1Time::from_unix(not_after).unwrap())
+        .unwrap();
+    builder
+        .sign(&key, openssl::hash::MessageDigest::sha256())
+        .unwrap();
+    (
+        String::from_utf8(builder.build().to_pem().unwrap()).unwrap(),
+        String::from_utf8(key.private_key_to_pem_pkcs8().unwrap()).unwrap(),
+    )
+}
+
 #[cfg(test)]
 mod test_cn_no_uuid {
     use super::super::constants;
     use super::*;
     use rustls::crypto::ring::default_provider;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
 
     #[test]
     fn test_csr_version() {
@@ -392,5 +497,52 @@ mod test_cn_no_uuid {
                 UnixTime::now(),
             )
             .is_err());
+    }
+
+    /// Serves one HTTPS request on a free local port with this certificate.
+    fn serve_https((cert_pem, key_pem): (String, String)) -> u16 {
+        let config = Arc::new(
+            rustls::ServerConfig::builder_with_provider(Arc::new(default_provider()))
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(
+                    vec![rustls_certificate(&cert_pem).unwrap()],
+                    rustls_private_key(&key_pem).unwrap(),
+                )
+                .unwrap(),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut tls =
+                rustls::StreamOwned::new(rustls::ServerConnection::new(config).unwrap(), stream);
+            let mut request = Vec::new();
+            let mut buffer = [0; 1024];
+            while !request.ends_with(b"\r\n\r\n") {
+                match tls.read(&mut buffer) {
+                    Ok(0) | Err(_) => return,
+                    Ok(n) => request.extend_from_slice(&buffer[..n]),
+                }
+            }
+            let _ = tls.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n");
+            tls.conn.send_close_notify();
+            let _ = tls.flush();
+        });
+        port
+    }
+
+    /// CMK-38212
+    #[test]
+    fn test_fetch_server_cert_pem_returns_the_served_cert() {
+        let _ = default_provider().install_default();
+        let (cert_pem, key_pem) = self_signed_cert(0, 32_503_680_000);
+        let port = serve_https((cert_pem.clone(), key_pem));
+
+        assert_eq!(
+            rustls_certificate(&fetch_server_cert_pem("127.0.0.1", &port, false).unwrap()).unwrap(),
+            rustls_certificate(&cert_pem).unwrap()
+        );
     }
 }

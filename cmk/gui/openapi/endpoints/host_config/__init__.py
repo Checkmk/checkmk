@@ -584,6 +584,7 @@ def update_host(params: Mapping[str, Any]) -> Response:
     user.need_permission("wato.edit")
     user.need_permission("wato.edit_hosts")
     host: Host = Host.load_host(params["host_name"])
+    host.permissions.need_permission("write")
     _require_host_etag(host)
     body = params["body"]
 

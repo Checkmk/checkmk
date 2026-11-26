@@ -11798,6 +11798,50 @@ def test_poll_reads_the_hooks_and_drops_a_session_that_ended(ws_env):
         ([{"hook_event_name": "UserPromptSubmit"}], "busy"),
         ([{"hook_event_name": "Notification", "message": "needs your permission"}], "waiting"),
         ([{"hook_event_name": "Stop"}], "done"),
+        ([{"hook_event_name": "Stop", "background_tasks": []}], "done"),
+        (
+            [
+                {
+                    "hook_event_name": "Stop",
+                    "background_tasks": [{"id": "a1", "type": "subagent", "status": "running"}],
+                },
+            ],
+            "busy",
+        ),
+        (  # a task that is through doesn't keep it busy: nothing would wake it again
+            [
+                {
+                    "hook_event_name": "Stop",
+                    "background_tasks": [
+                        {"id": "a1", "type": "subagent", "status": "completed"},
+                        {"id": "t1", "type": "shell", "status": "killed"},
+                    ],
+                },
+            ],
+            "done",
+        ),
+        (  # not "needs you": it waits for its background work
+            [
+                {"hook_event_name": "Stop", "background_tasks": [{"id": "t1", "type": "shell"}]},
+                {"hook_event_name": "Notification", "message": "Claude is waiting for your input"},
+            ],
+            "busy",
+        ),
+        (  # interrupted (no Stop): the reminder means it waits for you
+            [
+                {"hook_event_name": "UserPromptSubmit"},
+                {"hook_event_name": "Notification", "message": "Claude is waiting for your input"},
+            ],
+            "waiting",
+        ),
+        (  # the background agent reports back, the session works on and stops for good
+            [
+                {"hook_event_name": "Stop", "background_tasks": [{"id": "a1"}]},
+                {"hook_event_name": "UserPromptSubmit"},
+                {"hook_event_name": "Stop", "background_tasks": []},
+            ],
+            "done",
+        ),
         (
             [
                 {"hook_event_name": "Stop"},
@@ -11827,6 +11871,29 @@ def test_ws_hook_writes_the_session_state(tmp_path, events, expected):
             check=True,
         )
     assert json.loads((tmp_path / "m1.json").read_text())["state"] == expected
+
+
+def test_ws_hook_names_the_background_work_it_waits_for(tmp_path):
+    import subprocess
+    import sys
+
+    for event in (
+        {
+            "hook_event_name": "Stop",
+            "background_tasks": [{"id": "a1", "type": "subagent", "description": "review"}],
+        },
+        {"hook_event_name": "PostToolUse", "agent_id": "a1"},  # the subagent at work
+    ):
+        subprocess.run(
+            [sys.executable, "-I", gm.HOOK_SCRIPT, str(tmp_path)],
+            input=json.dumps(event),
+            text=True,
+            env={**os.environ, "GMINE_WS": "m1"},
+            check=True,
+        )
+    report = json.loads((tmp_path / "m1.json").read_text())
+    assert report["state"] == "busy"
+    assert report["message"] == "waiting for 1 background task(s): review"
 
 
 def test_e_sends_the_change_to_the_free_workspace_of_its_branch(ws_env):

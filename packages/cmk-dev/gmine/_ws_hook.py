@@ -20,17 +20,20 @@ STATES = {
     "UserPromptSubmit": "busy",
     "PostToolUse": "busy",  # a granted permission: working again
     "Notification": "waiting",
-    "Stop": "done",
+    "Stop": "done",  # busy while background work it started runs: that wakes it again
 }
 IDLE_NOTICE = "waiting for your input"  # Claude's idle reminder after it stopped
+ACTIVE = ("running", "pending")  # a background task's status while it runs (none: running)
 
 
-def _previous(path: str) -> str:
+def _after_stop(path: str) -> bool:
+    """Whether the last report came from a Stop (done, or busy on background work)."""
     try:
         with open(path) as f:
-            return str(json.load(f).get("state", ""))
+            last = json.load(f)
+        return bool(last.get("event") == "Stop" or last.get("state") == "done")
     except (OSError, ValueError, AttributeError):
-        return ""
+        return False
 
 
 def main() -> None:
@@ -45,13 +48,24 @@ def main() -> None:
     if not (state := STATES.get(kind)):
         return
     message = str(event.get("message") or "") if kind == "Notification" else ""
+    background = event.get("background_tasks") if kind == "Stop" else None
+    names = [
+        str(t.get("description") or t.get("type") or "task")
+        for t in (background if isinstance(background, list) else [])
+        if isinstance(t, dict) and t.get("status", "running") in ACTIVE
+    ]
+    if names:
+        state = "busy"
+        message = f"waiting for {len(names)} background task(s): {', '.join(names)}"
     path = os.path.join(sys.argv[1], f"{name}.json")
-    if state == "waiting" and IDLE_NOTICE in message and _previous(path) == "done":
-        return  # done stays done: the reminder only repeats it
+    if kind == "PostToolUse" and _after_stop(path):
+        return  # the background work's own tool calls: the Stop's record says what runs
+    if state == "waiting" and IDLE_NOTICE in message and _after_stop(path):
+        return  # the reminder repeats the Stop; without one (Esc, API error) it is news
     os.makedirs(sys.argv[1], exist_ok=True)
     tmp = f"{path}.tmp"
     with open(tmp, "w") as f:
-        json.dump({"state": state, "message": message, "ts": time.time()}, f)
+        json.dump({"state": state, "event": kind, "message": message, "ts": time.time()}, f)
     os.replace(tmp, path)
 
 

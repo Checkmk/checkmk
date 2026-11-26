@@ -885,7 +885,7 @@ state, and the header counts `🔔n 🔧m`. `Ctrl+E` lists every workspace:
 | | State | Meaning |
 |---|---|---|
 | ○ | free | nothing runs |
-| ● | busy | Claude is working |
+| ● | busy | Claude is working, or waits for a background agent or command it started |
 | ◐ | needs you | a question or a permission prompt waits in its window |
 | ✓ | done | through: look at what it did, then release it |
 

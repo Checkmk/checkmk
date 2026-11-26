@@ -16,6 +16,14 @@ void main() {
             "//non-free/packages/cmk-mcp:telemetry_manifest",
             "mcp_${branch_version}.json",
         ],
+        [
+            "//cmk/product_usage:manifest",
+            "product_usage_${branch_version}.json",
+        ],
+        [
+            "//cmk/product_usage:cloud_trial_manifest",
+            "cloud_trial_${branch_version}.json",
+        ],
     ];
     def manifest_files = manifests.collect { manifest -> manifest[1] };
     def targets_credentials = [

@@ -88,13 +88,18 @@ const spec: FormSpec.DataBackendSettings = {
   edited_scope: null
 }
 const remoteSpec: FormSpec.DataBackendSettings = { ...spec, connection_test_site_id: 'remote1' }
+const globalSpec: FormSpec.DataBackendSettings = { ...spec, edited_scope: { type: 'global' } }
+
+function renderSettings(
+  backendValidation: FormSpec.ValidationMessage[],
+  formSpec = globalSpec,
+  telemetry = DISABLED
+): ReturnType<typeof renderForm> {
+  return renderForm({ spec: formSpec, data: { features: { telemetry } }, backendValidation })
+}
 
 test('shows the address only while a feature uses the central data backend', async () => {
-  await renderForm({
-    spec,
-    data: { features: { telemetry: DISABLED } },
-    backendValidation: []
-  })
+  await renderSettings([], spec)
   expect(screen.queryByRole('textbox', { name: ADDRESS_TITLE })).toBeNull()
 
   await userEvent.click(screen.getByRole('combobox', { name: 'OpenTelemetry metrics' }))
@@ -189,64 +194,60 @@ function refusal(impliedChanges: FormSpec.DataBackendImpliedChange[]): FormSpec.
   }
 }
 
+function makeTheseChanges(): HTMLElement {
+  return screen.getByRole('checkbox', { name: MAKE_THESE_CHANGES })
+}
+
+function shownLines(): Array<string | undefined> {
+  return screen.getAllByRole('listitem').map((line) => line.textContent?.trim())
+}
+
+function markedNew(): boolean[] {
+  return screen.getAllByRole('listitem').map((line) => within(line).queryByText('New') !== null)
+}
+
 test('the settings still render when a save is refused for acceptance', async () => {
-  await renderForm({
-    spec,
-    data: { features: { telemetry: DISABLED } },
-    backendValidation: [refusal([DISABLED_TELEMETRY_OF_REMOTE1])]
-  })
+  await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
 
   expect(screen.getByRole('combobox', { name: 'OpenTelemetry metrics' })).toBeVisible()
 })
 
 test('every refusal lists its implied changes', async () => {
-  const { rerender } = await renderForm({
-    spec,
-    data: { features: { telemetry: DISABLED } },
-    backendValidation: [refusal([DISABLED_TELEMETRY_OF_REMOTE1])]
-  })
+  const { rerender } = await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
 
   await rerender({
     backendValidation: [refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])]
   })
 
-  const lines = screen.getAllByRole('listitem').map((line) => line.textContent?.trim())
-  expect(lines).toEqual([DISABLED_TELEMETRY_OF_REMOTE1.text, DISABLED_TELEMETRY_OF_REMOTE2.text])
+  expect(shownLines()).toEqual([
+    DISABLED_TELEMETRY_OF_REMOTE1.text,
+    DISABLED_TELEMETRY_OF_REMOTE2.text
+  ])
 })
 
 test('a new refusal unchecks "Make these changes"', async () => {
-  const { rerender } = await renderForm({
-    spec,
-    data: { features: { telemetry: DISABLED } },
-    backendValidation: [refusal([DISABLED_TELEMETRY_OF_REMOTE1])]
-  })
-  await userEvent.click(screen.getByRole('checkbox', { name: MAKE_THESE_CHANGES }))
+  const { rerender } = await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+  await userEvent.click(makeTheseChanges())
 
   await rerender({
     backendValidation: [refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])]
   })
 
-  expect(screen.getByRole('checkbox', { name: MAKE_THESE_CHANGES })).not.toBeChecked()
+  expect(makeTheseChanges()).not.toBeChecked()
 })
 
 test('a refusal shows its message at "Make these changes"', async () => {
-  await renderForm({
-    spec,
-    data: { features: { telemetry: DISABLED } },
-    backendValidation: [refusal([DISABLED_TELEMETRY_OF_REMOTE1])]
-  })
+  await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
 
   expect(screen.getByText(REFUSAL_MESSAGE)).toBeVisible()
 })
 
 test('checking "Make these changes" accepts exactly the implied changes shown', async () => {
-  const { getCurrentData } = await renderForm({
-    spec,
-    data: { features: { telemetry: DISABLED } },
-    backendValidation: [refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])]
-  })
+  const { getCurrentData } = await renderSettings([
+    refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
+  ])
 
-  await userEvent.click(screen.getByRole('checkbox', { name: MAKE_THESE_CHANGES }))
+  await userEvent.click(makeTheseChanges())
 
   expect(JSON.parse(getCurrentData()!)).toMatchObject({
     implied_changes_acceptance: {
@@ -257,21 +258,14 @@ test('checking "Make these changes" accepts exactly the implied changes shown', 
 })
 
 test('marks the implied changes the server reports as new', async () => {
-  await renderForm({
-    spec,
-    data: { features: { telemetry: DISABLED } },
-    backendValidation: [
-      refusal([DISABLED_TELEMETRY_OF_REMOTE1, { ...DISABLED_TELEMETRY_OF_REMOTE2, new: true }])
-    ]
-  })
+  await renderSettings([
+    refusal([DISABLED_TELEMETRY_OF_REMOTE1, { ...DISABLED_TELEMETRY_OF_REMOTE2, new: true }])
+  ])
 
-  const [shownBefore, appeared] = screen.getAllByRole('listitem')
-  expect(within(shownBefore!).queryByText('New')).toBeNull()
-  expect(within(appeared!).getByText('New')).toBeVisible()
+  expect(markedNew()).toEqual([false, true])
 })
 
 const SHOW_IMPLIED_CHANGES = '/domain-types/data_backend/actions/show_implied_changes/invoke'
-const globalSpec: FormSpec.DataBackendSettings = { ...spec, edited_scope: { type: 'global' } }
 
 function answering(impliedChanges: FormSpec.DataBackendImpliedChange[]): void {
   server.use(
@@ -293,14 +287,6 @@ function replyingOnRelease(reply: () => Response): Promise<() => void> {
   })
 }
 
-async function renderEdited(
-  backendValidation: FormSpec.ValidationMessage[],
-  formSpec: FormSpec.DataBackendSettings = globalSpec,
-  telemetry: string = DISABLED
-): ReturnType<typeof renderForm> {
-  return renderForm({ spec: formSpec, data: { features: { telemetry } }, backendValidation })
-}
-
 // The form asks once the admin pauses editing, which takes no time on fake timers
 const pauseEditing = () => vi.runOnlyPendingTimersAsync()
 
@@ -310,25 +296,13 @@ async function locateTelemetry(location: string): Promise<void> {
   await pauseEditing()
 }
 
-function makeTheseChanges(): HTMLElement {
-  return screen.getByRole('checkbox', { name: MAKE_THESE_CHANGES })
-}
-
-function shownLines(): Array<string | undefined> {
-  return screen.getAllByRole('listitem').map((line) => line.textContent?.trim())
-}
-
-function markedNew(): boolean[] {
-  return screen.getAllByRole('listitem').map((line) => within(line).queryByText('New') !== null)
-}
-
 describe('while the admin edits', () => {
   beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }))
   afterEach(() => void vi.useRealTimers())
 
   test('the box appears unchecked and without marks once an edit implies changes', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1])
-    await renderEdited([])
+    await renderSettings([])
 
     await locateTelemetry('Central data backend')
 
@@ -351,7 +325,7 @@ describe('while the admin edits', () => {
       })
     )
     const siteSpec = { ...spec, edited_scope: { type: 'site', site_id: 'remote1' } } as const
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])], siteSpec, CENTRAL)
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])], siteSpec, CENTRAL)
 
     await userEvent.type(screen.getByRole('textbox', { name: ADDRESS_TITLE }), '10.0.0.2')
     await pauseEditing()
@@ -361,7 +335,7 @@ describe('while the admin edits', () => {
 
   test('the box keeps its lines while the admin types', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE2])
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])], globalSpec, CENTRAL)
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])], globalSpec, CENTRAL)
     const slowTypist = userEvent.setup({ delay: 100, advanceTimers: vi.advanceTimersByTimeAsync })
 
     await slowTypist.type(screen.getByRole('textbox', { name: ADDRESS_TITLE }), '10.0.0.2')
@@ -371,7 +345,7 @@ describe('while the admin edits', () => {
 
   test('the box disappears once an edit implies no changes', async () => {
     answering([])
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
 
     await locateTelemetry('Central data backend')
 
@@ -379,7 +353,7 @@ describe('while the admin edits', () => {
   })
 
   test('a box that comes back after a check appears unchecked and without marks', async () => {
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
     await userEvent.click(makeTheseChanges())
     answering([])
     await locateTelemetry('Central data backend')
@@ -395,7 +369,7 @@ describe('while the admin edits', () => {
 
   test('a line that appears after a check unchecks "Make these changes"', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
     await userEvent.click(makeTheseChanges())
 
     await locateTelemetry('Central data backend')
@@ -406,7 +380,7 @@ describe('while the admin edits', () => {
 
   test('only a line that appears after a check is marked "New"', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
     await userEvent.click(makeTheseChanges())
 
     await locateTelemetry('Central data backend')
@@ -417,7 +391,7 @@ describe('while the admin edits', () => {
 
   test('a line that no longer applies keeps "Make these changes" checked', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1])
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])])
     await userEvent.click(makeTheseChanges())
 
     await locateTelemetry('Central data backend')
@@ -427,7 +401,7 @@ describe('while the admin edits', () => {
   })
 
   test('a line that comes back after a check is marked "New"', async () => {
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])])
     await userEvent.click(makeTheseChanges())
     answering([DISABLED_TELEMETRY_OF_REMOTE1])
     await locateTelemetry('Central data backend')
@@ -442,7 +416,7 @@ describe('while the admin edits', () => {
 
   test('a line that appears while unchecked is not marked "New"', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
 
     await locateTelemetry('Central data backend')
 
@@ -452,7 +426,7 @@ describe('while the admin edits', () => {
 
   test('the "New" marks of a refused save stay when a line goes', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE2])
-    await renderEdited([
+    await renderSettings([
       refusal([DISABLED_TELEMETRY_OF_REMOTE1, { ...DISABLED_TELEMETRY_OF_REMOTE2, new: true }])
     ])
 
@@ -464,7 +438,7 @@ describe('while the admin edits', () => {
 
   test('the "New" marks of a refused save stay when a line appears', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
-    await renderEdited([refusal([{ ...DISABLED_TELEMETRY_OF_REMOTE1, new: true }])])
+    await renderSettings([refusal([{ ...DISABLED_TELEMETRY_OF_REMOTE1, new: true }])])
 
     await locateTelemetry('Central data backend')
 
@@ -473,7 +447,7 @@ describe('while the admin edits', () => {
   })
 
   test('checking "Make these changes" clears the "New" marks', async () => {
-    await renderEdited([
+    await renderSettings([
       refusal([DISABLED_TELEMETRY_OF_REMOTE1, { ...DISABLED_TELEMETRY_OF_REMOTE2, new: true }])
     ])
 
@@ -485,7 +459,7 @@ describe('while the admin edits', () => {
   test('an edit with the same implied changes keeps "Make these changes" checked', async () => {
     const otherCause = { ...DISABLED_TELEMETRY_OF_REMOTE1, text: 'Site remote1: another cause.' }
     answering([otherCause])
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
     await userEvent.click(makeTheseChanges())
 
     await locateTelemetry('Central data backend')
@@ -496,7 +470,7 @@ describe('while the admin edits', () => {
 
   test('the refusal stays at "Make these changes" while the box updates', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
 
     await locateTelemetry('Central data backend')
 
@@ -505,7 +479,7 @@ describe('while the admin edits', () => {
   })
 
   test('the refusal goes with the box', async () => {
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
     answering([])
     await locateTelemetry('Central data backend')
     await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull())
@@ -518,7 +492,7 @@ describe('while the admin edits', () => {
   })
 
   test('checking "Make these changes" clears the refusal', async () => {
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
 
     await userEvent.click(makeTheseChanges())
 
@@ -529,7 +503,7 @@ describe('while the admin edits', () => {
     const earlierAsked = replyingOnRelease(() =>
       HttpResponse.json({ implied_changes: [DISABLED_TELEMETRY_OF_REMOTE1] })
     )
-    await renderEdited([])
+    await renderSettings([])
     await locateTelemetry('Central data backend')
     const releaseEarlierAnswer = await earlierAsked
     answering([DISABLED_TELEMETRY_OF_REMOTE2])
@@ -563,7 +537,7 @@ describe('while the admin edits', () => {
     { failure: 'a failed request', reply: () => HttpResponse.error() }
   ])('the box stays as it is and shows no error after $failure', async ({ reply }) => {
     const asked = replyingOnRelease(reply)
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
     await locateTelemetry('Central data backend')
     const release = await asked
 
@@ -584,7 +558,7 @@ describe('while the admin edits', () => {
   ])('the box stays as the refused save left it $trigger', async ({ formSpec, act }) => {
     answering([DISABLED_TELEMETRY_OF_REMOTE2])
     // Without an address, its element fills in its default while it mounts
-    await renderEdited([refusal([DISABLED_TELEMETRY_OF_REMOTE1])], formSpec, CENTRAL)
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])], formSpec, CENTRAL)
 
     await act()
     await pauseEditing()

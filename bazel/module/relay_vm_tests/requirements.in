@@ -1,0 +1,18 @@
+# Python dependencies of the relay VM tests' Bazel runner (relay_vm_test): the
+# Ansible controller that runs the playbooks against the QEMU guests, and
+# pycdlib for the guests' cloud-init seed ISOs.
+#
+# Keep this list unpinned: the resolved requirements.txt is the pin,
+# regenerated with
+# `bazel run //bazel/module/relay_vm_tests:requirements`.
+# It is resolved with //:requirements.txt as constraints, so packages the repo
+# lock has stay at its versions.
+#
+# ansible-core only, not the large `ansible` bundle: the Linux scenarios use
+# ansible.builtin modules alone; the Windows scenarios' ansible.windows
+# collection is a Bazel-fetched archive (bazel/module/relay_vm_tests.MODULE.bazel).
+# pywinrm: Ansible's winrm connection, and the runner's own WinRM calls.
+
+ansible-core
+pycdlib
+pywinrm

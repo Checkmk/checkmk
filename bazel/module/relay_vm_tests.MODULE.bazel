@@ -1,0 +1,49 @@
+# The relay VM tests' runner (non-free/packages/cmk-relay-engine/tests/vm_tests):
+# the Ansible controller that drives the QEMU guests, and pycdlib for their
+# cloud-init seeds. A hub of its own, so the repo lock does not carry Ansible.
+# Its requirements live outside non-free/: the pip extension reads every hub's
+# file, also in the community tree, which has no non-free/.
+pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
+pip.parse(
+    hub_name = "relay_vm_tests_requirements",
+    python_version = "3.15",
+    requirements_by_platform = {
+        "@//bazel/module/relay_vm_tests:requirements.txt": "linux_x86_64",
+    },
+)
+use_repo(pip, "relay_vm_tests_requirements")
+
+# The guest and site VM image of the Linux scenarios: Ubuntu 24.04's cloud
+# image, from a dated release directory (the "current" one changes daily).
+# TODO: mirror it on Nexus (UPSTREAM_MIRROR_URL) like the Windows test image.
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+http_file(
+    name = "relay_vm_ubuntu_2404_cloud_image",
+    downloaded_file_path = "ubuntu-24.04-server-cloudimg-amd64.qcow2",
+    sha256 = "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+    urls = ["https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img"],
+)
+
+# The AlmaLinux guests (SELinux enforcing): GenericCloud images from dated
+# builds. TODO: mirror them on Nexus too.
+http_file(
+    name = "relay_vm_almalinux_8_cloud_image",
+    downloaded_file_path = "almalinux-8-genericcloud.qcow2",
+    sha256 = "5c3f62b9649fd5649faaaa204c763d0ce671ba7a3012168f73a20df7a219d9c2",
+    urls = ["https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-8.10-20261123.x86_64.qcow2"],
+)
+
+http_file(
+    name = "relay_vm_almalinux_9_cloud_image",
+    downloaded_file_path = "almalinux-9-genericcloud.qcow2",
+    sha256 = "50e428e36083531995df84302268b95f0bf30db1d5e6b931f73dc40642dd77bb",
+    urls = ["https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-9.9-20261116.x86_64.qcow2"],
+)
+
+http_file(
+    name = "relay_vm_almalinux_10_cloud_image",
+    downloaded_file_path = "almalinux-10-genericcloud.qcow2",
+    sha256 = "845d3a4e41fde973bdbf9763b62a88538c1a1fadc2332a89f6ea01e2c17c78ee",
+    urls = ["https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-10.3-20261116.0.x86_64.qcow2"],
+)

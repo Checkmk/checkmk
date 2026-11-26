@@ -891,3 +891,5 @@ include("//bazel/module:wnx.MODULE.bazel")
 include("//bazel/module:qemu.MODULE.bazel")
 
 include("//bazel/module:python_cab.MODULE.bazel")
+
+include("//bazel/module:relay_vm_tests.MODULE.bazel")

@@ -19,7 +19,7 @@ experimental features for every user.
 
 import os
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Final, override
 
@@ -34,7 +34,8 @@ from cmk.gui.watolib.config_domain_name import (
     ConfigDomainName,
     ConfigVariable,
     ConfigVariableGroup,
-    EXPERIMENTAL_FLAGS,
+    FEATURE_FLAGS,
+    RemoveIn310,
     SerializedSettings,
 )
 from cmk.rulesets.v1 import form_specs as fs
@@ -43,7 +44,7 @@ from cmk.utils.paths import default_config_dir, omd_root
 from cmk.web.utils.html import HTML
 from cmk.web.utils.icons import IconNames
 
-EXPERIMENTAL_FLAGS_CONFIG_ID: Final = EXPERIMENTAL_FLAGS
+EXPERIMENTAL_FLAGS_CONFIG_ID: Final = FEATURE_FLAGS
 EXPERIMENTAL_FLAGS_CONFIG_DIR: Final = default_config_dir
 EXPERIMENTAL_FLAGS_STAGED_FILENAME: Final = STAGED_CONFIG_FILENAME
 
@@ -71,6 +72,11 @@ class ConfigDomainExperimentalFlags(ABCConfigDomain):
     @override
     def ident(cls) -> ConfigDomainName:
         return EXPERIMENTAL_FLAGS_CONFIG_ID
+
+    @classmethod
+    @override
+    def previous_idents(cls) -> Sequence[RemoveIn310]:
+        return (RemoveIn310("release_flags"),)
 
     @classmethod
     @override

@@ -15,8 +15,9 @@ backup domain) lives in `cmk.flags.gui`, a separate Bazel target that `cmk.gui`
 discovers as a `GuiFeaturePlugin`.
 
 > **Legacy naming:** flags used to be called "release flags". The code is now
-> named "experimental flags", but the file (`release_flag.json`) and the
-> `ConfigDomain` ident (`"release_flags"`) keep the old names on purpose.
+> named "experimental flags", but the file (`release_flag.json`) keeps the old
+> name on purpose. The `ConfigDomain` ident is `"feature_flags"` and still
+> accepts the old `"release_flags"`.
 > See [Version compatibility](#version-compatibility).
 
 ## Design
@@ -75,33 +76,34 @@ combinations work.
 
 ### Wire contract
 
-These names cross site boundaries during `activate_changes`. They must stay the
-same on every branch:
+These names cross site boundaries during `activate_changes`. A site must accept
+the names that the other versions send:
 
-| Name                 | Value                   | Where it is used                                  |
-| -------------------- | ----------------------- | ------------------------------------------------- |
-| `ConfigDomain` ident | `release_flags`         | Domain requests the central site sends to remotes |
-| Replicated file      | `release_flag.json`     | Config sync, `etc/check_mk/release_flag.json`     |
-| Flag field names     | e.g. `exp_ai_assistant` | JSON keys in that file                            |
+| Name                 | Value                                     | Where it is used                                  |
+| -------------------- | ----------------------------------------- | ------------------------------------------------- |
+| `ConfigDomain` ident | `feature_flags` (accepts `release_flags`) | Domain requests the central site sends to remotes |
+| Replicated file      | `release_flag.json`                       | Config sync, `etc/check_mk/release_flag.json`     |
+| Flag field names     | e.g. `exp_ai_assistant`                   | JSON keys in that file                            |
 
 Renaming the ident or the file makes remote sites on the other version fail the
 activation with a `KeyError`. Werk #22265 did that and was reverted before any
 release. A rename needs an alias that spans a major version (CMK-38694). On
 master, `ABCConfigDomain.previous_idents()` provides that alias for the ident
-(CMK-38543); 2.5.0 does not have it.
+(CMK-38543), so master renamed the ident to `feature_flags`; 2.5.0 does not have
+the alias.
 
 Renaming a flag is a removal plus a new flag: the old key is ignored and the new
 flag starts off.
 
 ### History
 
-| Version        | Change                                                                                                                                                           | Wire change |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| 2.5.0p8        | Package, `release_flags` config domain, replication of `release_flag.json` (werk #19980). No flags yet.                                                          | New         |
-| 2.5.0p13       | Flag `exp_relay_active_checks`                                                                                                                                   | New key     |
-| 2.5.0p14       | Flag `exp_ai_assistant`. Settings section renamed to "Experimental flags (for testing only)". Werk #22265 (ident rename) added and reverted in the same release. | New key     |
-| 2.5.0p15       | Python API renamed from `release_*` to `experimental_*`                                                                                                          | None        |
-| 3.0.0 (master) | Has the package from the start, with the `experimental_*` API.                                                                                                   | —           |
+| Version        | Change                                                                                                                                                           | Wire change    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 2.5.0p8        | Package, `release_flags` config domain, replication of `release_flag.json` (werk #19980). No flags yet.                                                          | New            |
+| 2.5.0p13       | Flag `exp_relay_active_checks`                                                                                                                                   | New key        |
+| 2.5.0p14       | Flag `exp_ai_assistant`. Settings section renamed to "Experimental flags (for testing only)". Werk #22265 (ident rename) added and reverted in the same release. | New key        |
+| 2.5.0p15       | Python API renamed from `release_*` to `experimental_*`                                                                                                          | None           |
+| 3.0.0 (master) | Has the package from the start, with the `experimental_*` API. Ident `feature_flags` (accepts `release_flags`).                                                  | Ident, aliased |
 
 2.5.0p15 and 3.0.0 are not released yet (state 2026-09-25).
 

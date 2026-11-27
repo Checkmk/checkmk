@@ -57,7 +57,7 @@ from cmk.gui.watolib.config_domain_name import (
     config_domain_registry,
     ConfigDomainName,
     DomainRequest,
-    EXPERIMENTAL_FLAGS,
+    FEATURE_FLAGS,
     OMD,
     SerializedSettings,
     SITE_CERTIFICATE,
@@ -1505,7 +1505,7 @@ class TestSiteHasForeignChanges:
 
 def test_domains_restarting_the_site_are_activated_last() -> None:
     requests = [
-        DomainRequest(EXPERIMENTAL_FLAGS),
+        DomainRequest(FEATURE_FLAGS),
         DomainRequest(OMD),
         DomainRequest(SITE_CERTIFICATE),
     ]
@@ -1513,7 +1513,7 @@ def test_domains_restarting_the_site_are_activated_last() -> None:
     assert [request.name for request in sort_for_activation(requests)] == [
         SITE_CERTIFICATE,
         OMD,
-        EXPERIMENTAL_FLAGS,
+        FEATURE_FLAGS,
     ]
 
 

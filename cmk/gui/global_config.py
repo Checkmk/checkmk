@@ -6,7 +6,7 @@
 from pydantic import BaseModel
 
 from cmk.ccc.version import Edition, edition
-from cmk.flags import ExperimentalFlagConfig
+from cmk.flags.config import flag_names
 from cmk.gui.log import logger
 from cmk.ruleset_matcher.definition import RuleGroupType
 from cmk.utils import paths
@@ -23,7 +23,7 @@ class GlobalSettings(BaseModel):
         return (
             edition(paths.omd_root) is not Edition.CLOUD
             or varname in self.is_activate
-            or varname in ExperimentalFlagConfig.model_fields
+            or varname in flag_names()
         )
 
 

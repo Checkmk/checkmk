@@ -19,8 +19,8 @@ def register(
 ) -> None:
     config_domain_registry.register(global_config.ConfigDomainExperimentalFlags())
 
-    # The group and its config variables are generated from the flags declared on
-    # ExperimentalFlagConfig. When no flags are declared (e.g. on master) there is
+    # The group and its config variables are generated from the flag descriptions
+    # (cmk.flags.gui.descriptions). When no flags are declared (e.g. on master) there is
     # nothing to show, so we skip registering an empty settings group.
     config_variables = global_config.experimental_flag_config_variables(
         in_global_settings=show_in_global_settings

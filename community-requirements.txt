@@ -4275,7 +4275,6 @@ pydantic==2.14.4 \
     #   -r packages/cmk-agent-receiver/requirements.in
     #   -r packages/cmk-backup/requirements.in
     #   -r packages/cmk-fastapi/requirements.in
-    #   -r packages/cmk-flags/requirements.in
     #   -r packages/cmk-licensing/requirements.in
     #   -r packages/cmk-maps/requirements.in
     #   -r packages/cmk-messaging/requirements.in

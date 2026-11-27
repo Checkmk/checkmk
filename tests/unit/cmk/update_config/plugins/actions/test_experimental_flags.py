@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from cmk.flags import CONFIG_FILENAME
+from cmk.flags.config import CONFIG_FILENAME, flag_names
 from cmk.flags.gui import global_config
 from cmk.update_config.plugins.actions import experimental_flags  # noqa: F401
 from cmk.update_config.registry import update_action_registry
@@ -32,11 +32,13 @@ def _experimental_flags_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
 @pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")
 def test_removes_flags_that_no_longer_exist(tmp_path: Path, filename: str) -> None:
     config_file = tmp_path / filename
-    config_file.write_text('{"already_removed_flag": true, "exp_ai_assistant": true}')
+    config_file.write_text(
+        json.dumps({"already_removed_flag": True, **dict.fromkeys(flag_names(), True)})
+    )
 
     update_action_registry["experimental_flags"](LOGGER, debug=True)
 
-    assert json.loads(config_file.read_text()) == {"exp_ai_assistant": True}
+    assert json.loads(config_file.read_text()) == dict.fromkeys(flag_names(), True)
 
 
 @pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")
@@ -46,7 +48,7 @@ def test_resets_unreadable_config_file_to_defaults(tmp_path: Path) -> None:
 
     update_action_registry["experimental_flags"](LOGGER, debug=True)
 
-    assert json.loads(config_file.read_text()) == {}
+    assert json.loads(config_file.read_text()) == dict.fromkeys(flag_names(), False)
 
 
 @pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")

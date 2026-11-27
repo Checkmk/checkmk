@@ -8,13 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from cmk.flags import CONFIG_FILENAME, load_experimental_flags
+from cmk.flags.config import CONFIG_FILENAME, flag_names, read, site_config_file
 from cmk.flags.gui import global_config
 from cmk.flags.gui.global_config import (
     ConfigDomainExperimentalFlags,
     EXPERIMENTAL_FLAGS_STAGED_FILENAME,
 )
 from cmk.gui.watolib.config_domain_name import ActivationContext
+from cmk.utils import paths
 
 
 @pytest.fixture(name="config_dir")
@@ -26,7 +27,7 @@ def fixture_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 def test_saving_a_flag_does_not_change_the_active_flags(config_dir: Path) -> None:
     ConfigDomainExperimentalFlags().save({"exp_ai_assistant": True})
 
-    assert not load_experimental_flags(config_dir).exp_ai_assistant
+    assert not read(config_dir / CONFIG_FILENAME).exp_ai_assistant
 
 
 def test_saved_flags_are_applied_before_any_domain_activates(config_dir: Path) -> None:
@@ -35,7 +36,7 @@ def test_saved_flags_are_applied_before_any_domain_activates(config_dir: Path) -
 
     domain.create_artifacts()
 
-    assert load_experimental_flags(config_dir).exp_ai_assistant
+    assert read(config_dir / CONFIG_FILENAME).exp_ai_assistant
 
 
 def test_activation_removes_the_saved_flags(config_dir: Path) -> None:
@@ -52,7 +53,7 @@ def test_activating_without_saved_flags_keeps_the_active_flags(config_dir: Path)
 
     ConfigDomainExperimentalFlags().create_artifacts()
 
-    assert load_experimental_flags(config_dir).exp_ai_assistant
+    assert read(config_dir / CONFIG_FILENAME).exp_ai_assistant
 
 
 def test_settings_show_the_saved_flags_before_activation(config_dir: Path) -> None:
@@ -67,6 +68,12 @@ def test_settings_show_the_active_flags_when_nothing_is_saved(config_dir: Path) 
     (config_dir / CONFIG_FILENAME).write_text('{"exp_ai_assistant": true}')
 
     assert ConfigDomainExperimentalFlags().load_full_config() == {"exp_ai_assistant": True}
+
+
+def test_settings_do_not_show_flags_that_are_off(config_dir: Path) -> None:
+    (config_dir / CONFIG_FILENAME).write_text('{"exp_ai_assistant": false}')
+
+    assert ConfigDomainExperimentalFlags().load_full_config() == {}
 
 
 class _RecordingRun:
@@ -130,9 +137,25 @@ def test_activating_default_flags_on_a_site_without_flags_does_not_restart_the_s
 
 
 @pytest.mark.usefixtures("config_dir")
+def test_switching_flags_explicitly_off_on_a_site_without_flags_does_not_restart_the_site(
+    run: _RecordingRun,
+) -> None:
+    domain = ConfigDomainExperimentalFlags()
+    domain.save(dict.fromkeys(flag_names(), False))
+
+    _activate(domain)
+
+    assert not run.commands
+
+
+@pytest.mark.usefixtures("config_dir")
 def test_a_failed_restart_is_reported_as_warning(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(subprocess, "run", _RecordingRun(returncode=1, stdout="restart failed"))
     domain = ConfigDomainExperimentalFlags()
     domain.save({"exp_ai_assistant": True})
 
     assert _activate(domain) == ["restart failed"]
+
+
+def test_the_site_flag_file_is_the_active_file_of_the_gui() -> None:
+    assert site_config_file(paths.omd_root) == paths.default_config_dir / CONFIG_FILENAME

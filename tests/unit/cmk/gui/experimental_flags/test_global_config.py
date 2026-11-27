@@ -7,8 +7,8 @@ from collections.abc import Iterator
 
 import pytest
 
-from cmk.flags import ExperimentalFlagConfig
 from cmk.flags import gui as experimental_flags
+from cmk.flags.config import flag_names
 from cmk.flags.gui.global_config import is_development_site
 from cmk.gui.config import Config
 from cmk.gui.global_settings.pages import global_settings
@@ -20,12 +20,12 @@ from cmk.gui.watolib.config_domain_name import (
 )
 from tests.testlib.unit.gui.global_settings import patch_factory_defaults, shown_variables
 
-FLAG_NAMES = set(ExperimentalFlagConfig.model_fields)
+FLAG_NAMES = flag_names()
 
 
 @pytest.fixture(name="only_experimental_flags_have_defaults")
 def fixture_only_experimental_flags_have_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    patch_factory_defaults(monkeypatch, ExperimentalFlagConfig().model_dump())
+    patch_factory_defaults(monkeypatch, dict.fromkeys(FLAG_NAMES, False))
 
 
 @pytest.fixture(name="restore_flag_variables")

@@ -15,7 +15,7 @@ from cmk.diagnostics.internal import (
     Topic,
     VerbatimCopy,
 )
-from cmk.flags import CONFIG_FILENAME, STAGED_CONFIG_FILENAME
+from cmk.flags.config import CONFIG_FILENAME, STAGED_CONFIG_FILENAME
 
 # Shared with the diagnostics plugin family; topics compare by value.
 _TOPIC_GENERAL = Topic("General site information")

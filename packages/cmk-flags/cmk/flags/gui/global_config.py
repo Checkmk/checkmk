@@ -8,9 +8,9 @@ This module exposes the file-backed experimental flags (defined in the ``cmk-fla
 package) in the global settings UI. Changed flags are visible to consumer after
 all changes are activated.
 
-The config variables are generated from the fields of
-:class:`cmk.flags.ExperimentalFlagConfig`, so adding a flag there is enough to
-make it appear in the UI -- no per-flag boilerplate here.
+The config variables are generated from
+:data:`cmk.flags.gui.descriptions.FLAG_DESCRIPTIONS`, so declaring and describing a
+flag is enough to make it appear in the UI -- no per-flag boilerplate here.
 
 The flags are only shown on development sites, see :func:`is_development_site`.
 """
@@ -21,11 +21,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Final, override
 
-from pydantic.fields import FieldInfo
-
-from cmk.ccc import store
-from cmk.flags import CONFIG_FILENAME as EXPERIMENTAL_FLAGS_CONFIG_FILENAME
-from cmk.flags import ExperimentalFlagConfig, load_experimental_flags, STAGED_CONFIG_FILENAME
+from cmk.flags.config import CONFIG_FILENAME as EXPERIMENTAL_FLAGS_CONFIG_FILENAME
+from cmk.flags.config import flag_names, FlagConfig, read, STAGED_CONFIG_FILENAME, write
+from cmk.flags.gui.descriptions import Feature, features
 from cmk.gui.i18n import _, _l
 from cmk.gui.type_defs import GlobalSettings
 from cmk.gui.watolib.config_domain_name import (
@@ -52,19 +50,11 @@ def is_development_site(environ: Mapping[str, str] = os.environ) -> bool:
     return environ.get("CMK_DEV", "").lower() == "true"
 
 
-def _load_flags(filename: Path) -> ExperimentalFlagConfig:
-    # Same fallback as load_experimental_flags, which can only read the active file.
-    try:
-        return ExperimentalFlagConfig.model_validate_json(filename.read_text())
-    except Exception:
-        return ExperimentalFlagConfig()
-
-
 class ConfigDomainExperimentalFlags(ABCConfigDomain):
     """Persists the experimental flags as JSON, not as a Python-literal ``.mk`` file.
 
-    ``release_flag.json`` is read by ``cmk.flags.load_experimental_flags`` from
-    both the GUI and ``cmk/base``, so it has to be valid JSON. The base class
+    ``release_flag.json`` is read by ``cmk.flags.config.read`` from
+    both the GUI and ``sitecustomize.py``, so it has to be valid JSON. The base class
     would write Python literals and read them back via ``exec``; we override
     ``save`` and ``load_full_config`` to use JSON instead.
     """
@@ -114,7 +104,9 @@ class ConfigDomainExperimentalFlags(ABCConfigDomain):
         filename = next((f for f in candidates if f.exists()), None)
         if filename is None:
             return {}
-        return dict(_load_flags(filename).model_dump(exclude_unset=True))
+        config = read(filename)
+        # A flag that is off shows as default: off and not set are the same.
+        return {name: True for name in flag_names() if getattr(config, name)}
 
     @override
     def save(
@@ -127,8 +119,7 @@ class ConfigDomainExperimentalFlags(ABCConfigDomain):
         if custom_site_path:
             filename = Path(custom_site_path) / os.path.relpath(filename, omd_root)
         filename.parent.mkdir(mode=0o770, exist_ok=True, parents=True)
-        config = ExperimentalFlagConfig.model_validate(dict(settings))
-        store.save_text_to_file(filename, config.model_dump_json(indent=2, exclude_unset=True))
+        write(FlagConfig.parse(dict(settings)), filename)
 
     @override
     def save_site_globals(
@@ -143,18 +134,15 @@ class ConfigDomainExperimentalFlags(ABCConfigDomain):
         staged = self.config_file(site_specific=False)
         self._flags_changed = False
         if staged.exists():
-            before = load_experimental_flags(self.config_dir())
+            before = read(self.active_config_file())
             staged.replace(self.active_config_file())
-            self._flags_changed = load_experimental_flags(self.config_dir()) != before
+            self._flags_changed = read(self.active_config_file()) != before
         return []
 
     def drop_undeclared_flags(self) -> None:
         for config_file in (self.config_file(site_specific=False), self.active_config_file()):
             if config_file.exists():
-                config = _load_flags(config_file)
-                store.save_text_to_file(
-                    config_file, config.model_dump_json(indent=2, exclude_unset=True)
-                )
+                write(read(config_file), config_file)
 
     @override
     def activate(
@@ -179,7 +167,7 @@ class ConfigDomainExperimentalFlags(ABCConfigDomain):
 
     @override
     def default_globals(self) -> GlobalSettings:
-        return ExperimentalFlagConfig().model_dump()
+        return dict.fromkeys(flag_names(), False)
 
 
 ConfigVariableGroupExperimentalFlags = ConfigVariableGroup(
@@ -191,16 +179,13 @@ ConfigVariableGroupExperimentalFlags = ConfigVariableGroup(
 
 
 def _make_flag_config_variable(
-    name: str, field_info: FieldInfo, *, in_global_settings: bool
+    name: str, feature: Feature, *, in_global_settings: bool
 ) -> ConfigVariable:
-    extra = field_info.json_schema_extra or {}
-    assert isinstance(extra, dict)
-    description = str(extra.get("description", ""))
     help_text = Help(
         "%(description)s<br><br>This is a temporary experimental flag. It will be "
         "removed in a future version and must not be relied on for permanent "
         "configuration."
-    ) % {"description": description}
+    ) % {"description": feature.description}
     return ConfigVariable(
         group=ConfigVariableGroupExperimentalFlags,
         primary_domain=ConfigDomainExperimentalFlags,
@@ -216,6 +201,6 @@ def _make_flag_config_variable(
 
 def experimental_flag_config_variables(*, in_global_settings: bool) -> list[ConfigVariable]:
     return [
-        _make_flag_config_variable(name, field_info, in_global_settings=in_global_settings)
-        for name, field_info in ExperimentalFlagConfig.model_fields.items()
+        _make_flag_config_variable(name, feature, in_global_settings=in_global_settings)
+        for name, feature in features().items()
     ]

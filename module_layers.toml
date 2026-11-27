@@ -915,7 +915,7 @@ allows = [
 ]
 
 [components."cmk.flags"]
-allows = []
+allows = ["cmk.ccc.store"]
 
 # GUI integration for the experimental flags. Lives in the cmk-flags package but
 # imports cmk.gui internals (like cmk.maps.gui).

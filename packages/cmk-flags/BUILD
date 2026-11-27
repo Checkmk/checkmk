@@ -1,6 +1,5 @@
 load("@aspect_rules_py//py:defs.bzl", "py_library")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@cmk_requirements//:requirements.bzl", "requirement")
 load("@rules_python//python:packaging.bzl", "py_wheel")
 load("//bazel/rules:package_wheel.bzl", "package_wheel")
 load("//bazel/rules:py_requirements_test.bzl", "py_requirements_test")
@@ -10,18 +9,18 @@ exports_files([
     "requirements.in",
 ])
 
+# sitecustomize.py reads the flags in every site Python process: no pydantic,
+# only what sitecustomize.py loads anyway.
 py_library(
     name = "cmk-flags",
     srcs = [
         "cmk/flags/__init__.py",
-        "cmk/flags/_config.py",
+        "cmk/flags/config.py",
     ],
     data = [":py_typed"],
     imports = ["."],
     visibility = ["//visibility:public"],
-    deps = [
-        requirement("pydantic"),
-    ],
+    deps = ["//packages/cmk-ccc:store"],
 )
 
 py_library(
@@ -34,13 +33,11 @@ py_library(
     ],
     deps = [
         ":cmk-flags",
-        requirement("pydantic"),
         "//cmk/gui:core_toolkit",
         "//cmk/gui/watolib",
         "//cmk/gui/watolib:config_infra",
         "//cmk/gui_plugins/internal",
         "//cmk/utils:paths",
-        "//packages/cmk-ccc:store",
         "//packages/cmk-plugin-apis:rulesets",
         "//packages/cmk-web/cmk/web/utils",
     ],

@@ -4,13 +4,14 @@ Experimental flags for Checkmk: site-wide, file-backed boolean feature toggles.
 
 An experimental flag lets developers merge unfinished work to the `master` and `2.5`
 branches without exposing it to users.
-Each flag is a field on the single `ExperimentalFlagConfig` model and is persisted as
-JSON in `$OMD_ROOT/etc/check_mk/release_flag.json`.
+The flags are persisted as JSON in `$OMD_ROOT/etc/check_mk/release_flag.json`.
 
-The `cmk.flags` module owns only the flag _model_ and its loader.
-The GUI integration (config domain, generated global settings, backup domain)
-lives in `cmk.flags.gui`, a separate Bazel target that `cmk.gui` discovers as a
-`GuiFeaturePlugin`.
+`cmk.flags.config` declares the flags and reads and writes their state. It imports no
+pydantic, only modules that `sitecustomize.py` loads anyway, so that
+`sitecustomize.py` can read the flags in every site Python process.
+The GUI integration (flag descriptions, config domain, generated global settings,
+backup domain) lives in `cmk.flags.gui`, a separate Bazel target that `cmk.gui`
+discovers as a `GuiFeaturePlugin`.
 
 > **Legacy naming:** flags used to be called "release flags". The code is now
 > named "experimental flags", but the file (`release_flag.json`) and the
@@ -19,33 +20,37 @@ lives in `cmk.flags.gui`, a separate Bazel target that `cmk.gui` discovers as a
 
 ## Design
 
-A flag is declared as a field on `ExperimentalFlagConfig` via `experimental_field()`, which
-fixes the type to `bool`, defaults it to `False`, and attaches the metadata that
-keeps flags from rotting:
+- `ConfigurableFlags` (`cmk/flags/config.py`) declares each flag as an abstract
+  property: the single source of truth for which flags exist.
+- `FlagConfig` (`cmk/flags/config.py`) is the state: a frozen dataclass with one
+  `bool` per flag, off by default. A flag that is not set and one that is
+  switched off are the same. `read()` drops names of flags that no longer
+  exist, so deleting a flag does not break sites whose on-disk config still names it.
+  Only a literal `true` switches a flag on. `FlagConfig` may also hold derived
+  flags (e.g. the negation of another flag) that are computed, never stored.
+- `FlagDescriptions` (`cmk/flags/gui/descriptions.py`) carries the metadata that
+  keeps flags from rotting: what the flag gates, and the ticket tracking its
+  removal. Its assignee and component determine who is responsible for removing
+  the flag.
 
-- `description` — what the flag gates
-- `remove_ticket` — the ticket tracking its removal; its assignee and
-  component determine who is responsible for removing the flag
-
-`ExperimentalFlagConfig` is `frozen=True` (flags are read-only at runtime) and
-`extra="ignore"`, so deleting a flag does not break sites whose on-disk config
-still names it.
+Both derive from `ConfigurableFlags`, so a flag that is missing in one of them fails
+type checking and instantiation.
 
 ## Usage
 
-Declare a flag as a field on `ExperimentalFlagConfig` in `cmk/flags/_config.py`
-using `experimental_field()`; the class docstring there carries the canonical
-declaration example.
+Declare a flag in `ConfigurableFlags` and `FlagConfig` (`cmk/flags/config.py`) and
+describe it in `FlagDescriptions` (`cmk/flags/gui/descriptions.py`);
+`doc/documentation/dev-experimental-flags.rst` shows an example.
 
-Read flags at runtime — missing file yields an all-off config:
+Read flags at runtime — a missing file yields an all-off config:
 
 ```python
 from pathlib import Path
 
-from cmk.flags import load_experimental_flags
+from cmk.flags.config import read, site_config_file
 
-flags = load_experimental_flags(Path("/omd/sites/mysite/etc/check_mk"))
-if flags.new_monitoring_views:
+flags = read(site_config_file(Path("/omd/sites/mysite")))
+if flags.exp_new_monitoring_views:
     ...
 ```
 
@@ -55,9 +60,8 @@ Flags already set in `release_flag.json` stay in effect either way.
 
 A changed flag takes effect only once it is activated, and discarding changes reverts it.
 
-The public API is `load_experimental_flags`, `ExperimentalFlagConfig`, and
-`CONFIG_FILENAME` (still `"release_flag.json"`, see above). `experimental_field`
-is exported for use inside the model declaration.
+The public API is `cmk.flags.config`: `FlagConfig`, `read`, `write`, `parse`,
+`flag_names`, `site_config_file` and `CONFIG_FILENAME` (still `"release_flag.json"`, see above).
 
 ## Version compatibility
 
@@ -110,7 +114,8 @@ flag starts off.
 In every working combination, each site only knows the flags its own version
 declares:
 
-- A key the site does not declare is ignored (`extra="ignore"`).
+- A key the site does not declare is ignored (on 2.5.0 `extra="ignore"`, on master
+  `parse()` drops it).
 - A flag the central site cannot set (because its version does not declare it) is
   off on the remote site.
 
@@ -122,4 +127,5 @@ even if the central site enables it.
 Declare the flag with the same field name on master and 2.5.0, and add the
 release to the history table above on both branches. Import the API with the
 names of the target branch: `release_*` before 2.5.0p15, `experimental_*` from
-2.5.0p15 and on master.
+2.5.0p15. On master, flags are declared in `cmk.flags.config` and described in
+`cmk.flags.gui.descriptions` (see [Design](#design)).

@@ -4,21 +4,30 @@ Experimental flags
 
 An experimental flag is a site-wide, file-backed boolean that lets developers merge
 unfinished work into the development and stable branches without exposing it to
-users. Unlike a config option, it does not live forever, every flag carries a
-removal deadline, and a test fails the build once that deadline passes.
+users. Unlike a config option, it does not live forever: every flag names the
+ticket that tracks its removal.
 
 Design
 ======
 
-All flags live as fields on a single Pydantic model, ``ExperimentalFlagConfig``
-(``packages/cmk-flags/cmk/flags/_config.py``), persisted as JSON in
-``$OMD_ROOT/etc/check_mk/release_flag.json``. ``experimental_field()`` declares a
-field: it fixes the type to ``bool``, defaults it to ``False``, and attaches:
+The flags are persisted as JSON in ``$OMD_ROOT/etc/check_mk/release_flag.json``.
+``cmk.flags.config`` (``packages/cmk-flags/cmk/flags/config.py``) declares them and
+imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so that
+``sitecustomize.py`` can read them in every site Python process. Importing pydantic
+there would slow down every process start.
 
-* ``description`` -- what the flag gates.
-* ``remove_ticket`` -- the ticket tracking its removal.
-* ``remove_after`` -- the Checkmk version by which the flag must be gone.
-* ``owner`` -- the person responsible for removing it.
+* ``ConfigurableFlags`` declares each flag as an abstract property. It is the
+  single source of truth for which flags exist.
+* ``FlagConfig`` is a frozen dataclass with one ``bool`` per flag, off by
+  default. ``write()`` stores it, ``read()`` loads it; ``disabled()`` names the flags
+  that are not on. It may also hold derived flags, e.g. the negation of another
+  flag, which are computed and never stored.
+* ``FlagDescriptions`` (``packages/cmk-flags/cmk/flags/gui/descriptions.py``)
+  describes each flag for the GUI: what it gates and the ticket tracking its
+  removal.
+
+Both ``FlagConfig`` and ``FlagDescriptions`` derive from ``ConfigurableFlags``, so
+a flag that is missing in one of them fails type checking and instantiation.
 
 .. uml::
 
@@ -31,11 +40,11 @@ field: it fixes the type to ``bool``, defaults it to ``False``, and attaches:
     gui ..> domain: writes via
     domain ..> pending: save()
     domain ..> file: activate()
-    reader ..> file: load_experimental_flags()
+    reader ..> file: read()
 
 ``ConfigDomainExperimentalFlags`` (``packages/cmk-flags/cmk/flags/gui/global_config.py``) is
 the only writer of both files. Every other consumer only reads ``release_flag.json``,
-through ``cmk.flags.load_experimental_flags``.
+through ``cmk.flags.config.read``.
 
 Visibility
 ----------
@@ -76,16 +85,28 @@ Usage
 Declaring a flag
 -----------------
 
-Add a field to ``ExperimentalFlagConfig`` in ``packages/cmk-flags/cmk/flags/_config.py``::
+A flag is declared in three places. Type checking reports any of them you miss.
 
-    new_monitoring_views: Annotated[bool, experimental_field(
-        description="Enable the experimental new monitoring views.",
-        remove_ticket="CMK-12345",
-        remove_after="2.6.0",
-        owner="some.owner@checkmk.com",
-    )] = False
+In ``packages/cmk-flags/cmk/flags/config.py``::
 
-That field alone makes the flag appear as an "Experimental flags (for testing only)"
+    class ConfigurableFlags[T](ABC):
+        @property
+        @abstractmethod
+        def exp_new_monitoring_views(self) -> T: ...
+
+    @dataclass(frozen=True)
+    class FlagConfig(ConfigurableFlags[bool]):
+        exp_new_monitoring_views: bool = False
+
+In ``packages/cmk-flags/cmk/flags/gui/descriptions.py``::
+
+    class FlagDescriptions(ConfigurableFlags[Feature]):
+        exp_new_monitoring_views: Feature = UnfinishedFeature(
+            ticket="CMK-12345",
+            description="Enable the experimental new monitoring views.",
+        )
+
+The description makes the flag appear as an "Experimental flags (for testing only)"
 setting in Global Settings on sites installed with ``cmk-dev-install`` (see
 `Visibility`_).
 
@@ -94,15 +115,17 @@ Reading a flag
 
 ::
 
-    from cmk.flags import load_experimental_flags
+    from cmk.flags import config as flags_config
     import cmk.utils.paths
 
-    if load_experimental_flags(cmk.utils.paths.default_config_dir).new_monitoring_views:
+    if flags_config.read(
+        flags_config.site_config_file(cmk.utils.paths.omd_root)
+    ).exp_new_monitoring_views:
         ...
 
 A missing config file yields an all-off config, so it is safe to call before a site
 has ever touched the setting. Call it fresh wherever the current state matters:
-``ExperimentalFlagConfig`` is frozen per instance, but the backing file can change
+``FlagConfig`` is frozen per instance, but the backing file can change
 between two calls.
 
 Proven strategies for gating code
@@ -118,7 +141,9 @@ flag is off::
 
     def register(page_registry: PageRegistry) -> None:
         ...
-        if load_experimental_flags(cmk.utils.paths.default_config_dir).new_monitoring_views:
+        if flags_config.read(
+            flags_config.site_config_file(cmk.utils.paths.omd_root)
+        ).exp_new_monitoring_views:
             from cmk.gui import new_monitoring_views
 
             new_monitoring_views.register(page_registry)

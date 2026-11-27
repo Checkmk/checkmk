@@ -12,6 +12,8 @@ from cmk.graphing_engine import (
     Curve,
     CurveAttributes,
     DecimalNotation,
+    distinct_color,
+    evaluate_graphs,
     EvaluatedCurve,
     EvaluatedGraph,
     EvaluatedLine,
@@ -39,7 +41,7 @@ from cmk.graphing_engine import (
     VerticalRangeKind,
 )
 from cmk.graphing_engine._evaluation._graph_evaluation import _evaluate_graph, _resolve_series_title
-from tests._fixtures import _data, _fetched, _metric, _time_series, _TR
+from tests._fixtures import _data, _FakeRRDFetchData, _fetched, _metric, _time_series, _TR
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 
@@ -504,6 +506,67 @@ def test_evaluate_graph_fanned_curves_share_their_source_id() -> None:
     assert all(line.curve.source_id == "B" for line in result.lines)
     ids = [line.curve.id for line in result.lines]
     assert len(set(ids)) == len(ids)
+
+
+# --- fanned series colours ----------------------------------------------------------------------
+
+
+def _fanned_curve(source_id: str, *, series: int = 1) -> Curve:
+    return Curve(
+        quantity=_FannedQuantity(series=[(f"h{index}", 1.0) for index in range(series)]),
+        attributes=_attrs(source_id),
+        source_id=source_id,
+    )
+
+
+def _fanned_line(source_id: str, *, series: int = 1) -> Line:
+    return Line(curve=_fanned_curve(source_id, series=series), inverse=False)
+
+
+def _graph(*, stacks: Sequence[Stack] = (), lines: Sequence[Line] = ()) -> Graph:
+    return Graph(name="g", title="g", kind="test", stacks=stacks, lines=lines)
+
+
+def _colours(graph: EvaluatedGraph) -> Sequence[str]:
+    return [
+        *(member.attributes.color for stack in graph.stacks for member in stack.members),
+        *(line.curve.attributes.color for line in graph.lines),
+    ]
+
+
+def test_fanned_series_take_consecutive_palette_colours_across_rows() -> None:
+    graph = _graph(lines=[_fanned_line("A", series=2), _fanned_line("B")])
+
+    [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=_FakeRRDFetchData())
+
+    assert _colours(evaluated) == [distinct_color(0), distinct_color(1), distinct_color(2)]
+
+
+def test_fanned_lines_continue_the_palette_colours_of_fanned_stacks() -> None:
+    graph = _graph(
+        stacks=[Stack(members=[_fanned_curve("A")], inverse=False)], lines=[_fanned_line("B")]
+    )
+
+    [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=_FakeRRDFetchData())
+
+    assert _colours(evaluated) == [distinct_color(0), distinct_color(1)]
+
+
+def test_a_curve_that_is_not_fanned_keeps_its_colour_between_fanned_rows() -> None:
+    plain = Line(curve=_curve(Constant(1.0), "plain", color="#123456"), inverse=False)
+    graph = _graph(lines=[_fanned_line("A"), plain, _fanned_line("B")])
+
+    [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=_FakeRRDFetchData())
+
+    assert _colours(evaluated) == [distinct_color(0), "#123456", distinct_color(1)]
+
+
+def test_each_graph_starts_again_at_the_first_palette_colour() -> None:
+    graphs = [_graph(lines=[_fanned_line("A")]), _graph(lines=[_fanned_line("B")])]
+
+    evaluated = evaluate_graphs(time_range=_TR, graphs=graphs, fetch_data=_FakeRRDFetchData())
+
+    assert [_colours(graph) for graph in evaluated] == [[distinct_color(0)], [distinct_color(0)]]
 
 
 # --- omitting zero curves -----------------------------------------------------------------------

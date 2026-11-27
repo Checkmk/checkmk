@@ -7,7 +7,7 @@ import colorsys
 import enum
 import itertools
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import assert_never
 
@@ -147,12 +147,16 @@ def _resolve_series_title(title: str, label_macros: Mapping[str, str], *, fanned
 
 
 def _series_curve_attributes(
-    attributes: CurveAttributes, *, index: int, fanned: bool, label_macros: Mapping[str, str]
+    attributes: CurveAttributes,
+    *,
+    fanned: bool,
+    label_macros: Mapping[str, str],
+    series_colors: Iterator[str],
 ) -> CurveAttributes:
     return CurveAttributes(
         title=_resolve_series_title(attributes.title, label_macros, fanned=fanned),
         unit=attributes.unit,
-        color=distinct_color(index) if fanned else attributes.color,
+        color=next(series_colors) if fanned else attributes.color,
         short_title=(
             None
             if attributes.short_title is None
@@ -162,7 +166,12 @@ def _series_curve_attributes(
 
 
 def _evaluate_curve(
-    curve: Curve, *, inverse: bool, seen: Counter[str], context: EvaluationContext
+    curve: Curve,
+    *,
+    inverse: bool,
+    seen: Counter[str],
+    series_colors: Iterator[str],
+    context: EvaluationContext,
 ) -> Sequence[EvaluatedCurve]:
     results = context.evaluate(curve.quantity)
     return [
@@ -170,9 +179,9 @@ def _evaluate_curve(
             id=_create_id(curve, inverse=inverse, seen=seen),
             attributes=_series_curve_attributes(
                 curve.attributes,
-                index=index,
                 fanned=evaluated.fanned,
                 label_macros=evaluated.label_macros,
+                series_colors=series_colors,
             ),
             value=evaluated.value,
             time_series=evaluated.time_series,
@@ -180,7 +189,7 @@ def _evaluate_curve(
             series_attributes=evaluated.series_attributes,
             origin=evaluated.origin,
         )
-        for index, evaluated in enumerate(results)
+        for evaluated in results
     ]
 
 
@@ -265,6 +274,7 @@ def _fitted_region(region: EvaluatedRegion, time_range: TimeRange) -> EvaluatedR
 
 def _evaluate_graph(graph: Graph, context: EvaluationContext) -> EvaluatedGraph:
     seen: Counter[str] = Counter()
+    series_colors = map(distinct_color, itertools.count())
     stacks = []
     for group in graph.stacks:
         members = _shown_curves(
@@ -272,7 +282,11 @@ def _evaluate_graph(graph: Graph, context: EvaluationContext) -> EvaluatedGraph:
                 member_curve
                 for member in group.members
                 for member_curve in _evaluate_curve(
-                    member, inverse=group.inverse, seen=seen, context=context
+                    member,
+                    inverse=group.inverse,
+                    seen=seen,
+                    series_colors=series_colors,
+                    context=context,
                 )
             ],
             graph,
@@ -283,7 +297,13 @@ def _evaluate_graph(graph: Graph, context: EvaluationContext) -> EvaluatedGraph:
         EvaluatedLine(curve=line_curve, inverse=line.inverse)
         for line in graph.lines
         for line_curve in _shown_curves(
-            _evaluate_curve(line.curve, inverse=line.inverse, seen=seen, context=context),
+            _evaluate_curve(
+                line.curve,
+                inverse=line.inverse,
+                seen=seen,
+                series_colors=series_colors,
+                context=context,
+            ),
             graph,
         )
     ]

@@ -6,6 +6,7 @@
 import { fromDate } from '@internationalized/date'
 import userEvent from '@testing-library/user-event'
 import {
+  cleanup,
   configure,
   fireEvent,
   getConfig,
@@ -65,6 +66,8 @@ beforeAll(() => {
 })
 
 afterEach(() => {
+  // The shared cleanup comes too late: a mounted alert overview refetches for the reset range.
+  cleanup()
   resetGlobalTimeState()
 })
 

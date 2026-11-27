@@ -69,7 +69,7 @@ from ._snapin import monitor_menu_topic_registry as monitor_menu_topic_registry
 from ._snapin import MonitorMenuTopicContributor as MonitorMenuTopicContributor
 from ._snapin import MonitorMenuTopicRegistry as MonitorMenuTopicRegistry
 from ._snapin import PageHandlers as PageHandlers
-from ._snapin import PERMISSION_SECTION_SIDEBAR_SNAPINS
+from ._snapin import PERMISSION_SECTION_SIDEBAR_SNAPINS, RenderedSnapin
 from ._snapin import registered_monitor_menu_topics as registered_monitor_menu_topics
 from ._snapin import render_link as render_link
 from ._snapin import show_main_menu as show_main_menu
@@ -713,26 +713,30 @@ def ajax_snapin(ctx: PageContext) -> None:
                 snapin_code.append("")
                 continue
 
-        with output_funnel.plugged():
-            try:
-                snapin_instance.show(ctx.config)
-            except Exception as e:
-                write_snapin_exception(e)
-                e_message = _("Exception during element refresh (element '%(type_name)s')") % {
-                    "type_name": snapin_instance.type_name()
-                }
-                logger.error(
-                    "%(url)s %(message)s: %(traceback)s",
-                    {
-                        "url": request.requested_url,
-                        "message": e_message,
-                        "traceback": traceback.format_exc(),
-                    },
-                )
-            finally:
-                snapin_code.append(output_funnel.drain())
+        snapin_code.append(_render_snapin(snapin_instance, ctx.config).content)
 
     response.set_data(json.dumps(snapin_code))
+
+
+def _render_snapin(snapin_instance: SidebarSnapin, config: Config) -> RenderedSnapin:
+    with output_funnel.plugged():
+        try:
+            snapin_instance.show(config)
+        except Exception as e:
+            write_snapin_exception(e)
+            e_message = _("Exception during element refresh (element '%(type_name)s')") % {
+                "type_name": snapin_instance.type_name()
+            }
+            logger.error(
+                "%(url)s %(message)s: %(traceback)s",
+                {
+                    "url": request.requested_url,
+                    "message": e_message,
+                    "traceback": traceback.format_exc(),
+                },
+            )
+            return RenderedSnapin(content=output_funnel.drain(), failed=True)
+        return RenderedSnapin(content=output_funnel.drain(), failed=False)
 
 
 class AjaxFoldSnapin(AjaxPage):

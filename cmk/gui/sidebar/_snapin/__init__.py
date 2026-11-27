@@ -15,6 +15,7 @@ from ._base import CustomizableSidebarSnapin as CustomizableSidebarSnapin
 from ._base import PageHandlers as PageHandlers
 from ._base import SidebarSnapin as SidebarSnapin
 from ._bookmarks import Bookmarks
+from ._cache import RenderedSnapin as RenderedSnapin
 from ._dashboards import Dashboards
 from ._groups import HostGroups, ServiceGroups
 from ._helpers import begin_footnote_links as begin_footnote_links

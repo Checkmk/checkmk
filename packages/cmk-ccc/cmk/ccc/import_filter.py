@@ -10,7 +10,8 @@ and the wheel tagging convention (``cmk.license_options.<option>`` entry-point g
 
 import os
 import sys
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from functools import cached_property
 from importlib.machinery import ModuleSpec
 from importlib.metadata import Distribution, distributions
@@ -27,7 +28,7 @@ class FinderP(Protocol):
     ) -> ModuleSpec | None: ...
 
 
-def install(meta_path: Iterable[FinderP], blocked: Collection[str]) -> list[FinderP]:
+def install(meta_path: Iterable[FinderP], blocked: Iterable[str]) -> list[FinderP]:
     """Wrap every finder so that it does not find modules located in ``blocked``.
 
     Use it as ``sys.meta_path[:] = install(sys.meta_path, ...)``.
@@ -48,9 +49,9 @@ def blocked_files() -> frozenset[str]:
     return frozenset()
 
 
+@dataclass(frozen=True)
 class _BlockList:
-    def __init__(self, origins: frozenset[str]) -> None:
-        self.origins: Final = origins
+    origins: frozenset[str]
 
     @cached_property
     def real_paths(self) -> frozenset[str]:

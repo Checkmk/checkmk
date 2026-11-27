@@ -166,6 +166,21 @@ def test_installed_filter_finds_open_modules() -> None:
     assert wrapped.find_spec("mod0", None) is not None
 
 
+def test_every_installed_finder_hides_every_blocked_module() -> None:
+    wrapped_finders = finder.install(
+        [
+            _StaticFinder("/site/a/open.py", "/site/a/blocked.py", "/site/a/also_blocked.py"),
+            _StaticFinder("/site/b/blocked.py", "/site/b/open.py"),
+        ],
+        {"/site/a/blocked.py", "/site/a/also_blocked.py", "/site/b/blocked.py"},
+    )
+
+    assert [
+        [wrapped.find_spec(name, None) is not None for name in ("mod0", "mod1", "mod2")]
+        for wrapped in wrapped_finders
+    ] == [[True, False, False], [False, True, False]]
+
+
 def test_installed_filter_passes_namespace_packages() -> None:
     (wrapped,) = finder.install([_StaticFinder(None)], {"/site/blocked.py"})
 

@@ -242,10 +242,6 @@ def automation_discovery(
         )
 
         services = services_by_host_name[host_name]
-        existing_services = {
-            x.service.older.id(): x
-            for x in itertools.chain(services.get("changed", []), services.get("unchanged", []))
-        }
 
         # Create new list of checks
         final_services = _get_post_discovery_autocheck_services(
@@ -283,18 +279,22 @@ def automation_discovery(
             removed=len(host_labels.vanished),
             kept=len(host_labels.unchanged),
         )
+        # A discovery adds only new services and removes only vanished ones. Disabled services are
+        # dropped from the file too, but the report counts them as kept.
         result.diff_text = _make_diff(
             host_labels.vanished,
             host_labels.new,
             (
-                x.service
-                for x in existing_services.values()
-                if x.service.newer.id() not in final_services
+                s.service
+                for s in itertools.chain(
+                    services.get("vanished", ()), services.get("clustered_vanished", ())
+                )
+                if s.service.newer.id() not in final_services
             ),
             (
-                x.service
-                for x in final_services.values()
-                if x.service.newer.id() not in existing_services
+                s.service
+                for s in itertools.chain(services.get("new", ()), services.get("clustered_new", ()))
+                if s.service.newer.id() in final_services
             ),
         )
 

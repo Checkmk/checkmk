@@ -73,6 +73,7 @@ const dashboard = ref<HTMLElement | null>(null)
 
 const {
   dashboardState,
+  getMeasuredLayout,
   getAbsoluteLayout,
   getLayoutZIndex,
   getAnchorPosition,
@@ -189,6 +190,10 @@ const enterMissingRuntimeFiltersAction = useInjectMissingRuntimeFiltersAction()
 watch(enterMissingRuntimeFiltersAction, async () => {
   await nextTick()
   setDashboardLayout()
+})
+
+defineExpose({
+  getMeasuredLayout
 })
 </script>
 

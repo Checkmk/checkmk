@@ -8,6 +8,7 @@ import { computed, ref } from 'vue'
 
 import usei18n from '@/lib/i18n'
 
+import CmkAlertBox from '@/components/CmkAlertBox.vue'
 import CmkCatalogPanel from '@/components/CmkCatalogPanel.vue'
 
 import ContentSpacer from '@/dashboard/components/ContentSpacer.vue'
@@ -39,6 +40,7 @@ interface CreateDashboardWizardProps {
   referenceDashboardType: DashboardOwnerType
   availableLayouts: DashboardLayout[]
   loggedInUser: string
+  preselectedLayout?: DashboardLayout | undefined
 }
 
 const props = defineProps<CreateDashboardWizardProps>()
@@ -58,13 +60,10 @@ const dashboardScope = computed(() =>
     : props.referenceDashboardRestrictedToSingle.join(', ')
 )
 
-let cloneAvailableLayouts: DashboardLayout[]
-if (props.referenceDashboardLayoutType === DashboardLayout.RELATIVE_GRID) {
-  cloneAvailableLayouts = [DashboardLayout.RELATIVE_GRID]
-} else {
-  // TODO: this must get changed once we support changing from legacy to responsive
-  cloneAvailableLayouts = [props.referenceDashboardLayoutType]
-}
+const isAnchoredReference = props.referenceDashboardLayoutType === DashboardLayout.RELATIVE_GRID
+const cloneAvailableLayouts = isAnchoredReference
+  ? props.availableLayouts
+  : [props.referenceDashboardLayoutType]
 
 const clonedDashboardName =
   props.referenceDashboardType === DashboardOwnerType.BUILT_IN
@@ -104,7 +103,14 @@ const {
 )
 createUniqueId.value = false
 
-const dashboardLayout = ref<DashboardLayout>(props.referenceDashboardLayoutType)
+const initialLayout =
+  cloneAvailableLayouts.find((layout) => layout === props.preselectedLayout) ??
+  props.referenceDashboardLayoutType
+const dashboardLayout = ref<DashboardLayout>(initialLayout)
+
+const isConvertingToResponsive = computed(
+  () => isAnchoredReference && dashboardLayout.value === DashboardLayout.RESPONSIVE_GRID
+)
 
 const validate = async (): Promise<boolean> => {
   return await validateGeneralSettings()
@@ -124,7 +130,12 @@ const cancel = () => {
 <template>
   <div class="db-clone-dashboard-wizard__root">
     <div class="db-clone-dashboard-wizard__container">
-      <StepsHeader :title="_t('Clone dashboard')" @back="cancel" />
+      <StepsHeader
+        :title="_t('Clone dashboard')"
+        :hide-back-button="true"
+        :close-button="true"
+        @back="cancel"
+      />
 
       <ContentSpacer />
 
@@ -173,7 +184,18 @@ const cancel = () => {
         <DashboardLayoutSelector
           v-model:dashboard-layout="dashboardLayout"
           :available-layouts="cloneAvailableLayouts"
-        />
+          :help="
+            _t('You can choose between a fixed layout or a responsive, scrollable grid layout.')
+          "
+        >
+          <CmkAlertBox v-if="isConvertingToResponsive" variant="info">
+            {{
+              _t(
+                'Widget positions and sizes may shift when converting to responsive. Review after cloning.'
+              )
+            }}
+          </CmkAlertBox>
+        </DashboardLayoutSelector>
       </CmkCatalogPanel>
 
       <ContentSpacer />

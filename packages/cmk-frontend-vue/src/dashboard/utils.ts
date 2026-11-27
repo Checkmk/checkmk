@@ -6,6 +6,7 @@
 import client, { unwrap } from '@/lib/rest-api-client/client'
 import { copyToClipboard as copyToClipboardUtil } from '@/lib/utils'
 
+import { defaultResponsiveGridLayout } from '@/dashboard/components/ResponsiveGrid/composables/utils'
 import type { ConfiguredFilters } from '@/dashboard/components/filter/types.ts'
 import type {
   BadRequestBody,
@@ -31,6 +32,7 @@ import type {
   ComputedTopListResponse,
   ComputedWidgetSpecResponse,
   EffectiveWidgetFilterContext,
+  ResponsiveGridWidgetLayouts,
   TopListContent,
   VisualContext,
   WidgetAvailableInventory,
@@ -188,6 +190,30 @@ export const dashboardAPI = {
       })
     )
   },
+  cloneRelativeAsResponsiveGridDashboard: async (
+    referenceDashboardId: string,
+    referenceDashboardOwner: string,
+    dashboardId: string,
+    generalSettings: DashboardGeneralSettings,
+    widgetLayouts: Record<string, ResponsiveGridWidgetLayouts>
+  ): Promise<ResponsiveGridDashboardDomainObject> => {
+    return unwrap(
+      await client.POST(
+        '/domain-types/dashboard_responsive_grid/actions/clone_from_relative_grid/invoke',
+        {
+          ...CONTENT_TYPE_HEADER,
+          body: {
+            dashboard_id: dashboardId,
+            reference_dashboard_id: referenceDashboardId,
+            reference_dashboard_owner: referenceDashboardOwner,
+            general_settings: generalSettings,
+            layout: defaultResponsiveGridLayout(),
+            widget_layouts: widgetLayouts
+          }
+        }
+      )
+    )
+  },
   getDashboardConstants: async (): Promise<DashboardConstants> => {
     const data = unwrap(await client.GET('/objects/constant/dashboard'))
     return data.extensions
@@ -331,6 +357,10 @@ const FILE_INDEX = '/index.py'
 const FILE_DASHBOARD = '/dashboard.py'
 const FILE_SHARED_DASHBOARD = '/shared_dashboard.py'
 
+const CLONE_RESULT_PARAM = 'clone_result'
+const CLONE_RESULTS = ['cloned', 'cloned_as_responsive'] as const
+export type CloneResult = (typeof CLONE_RESULTS)[number]
+
 export const urlHandler = {
   /** Construct a dashboard URL with the given name and runtime filters.
    * @param dashboardKey - The name and owner of the dashboard.
@@ -420,6 +450,23 @@ export const urlHandler = {
     } else {
       window.location.assign(url.toString())
     }
+  },
+
+  withCloneResult(url: URL, cloneResult: CloneResult): URL {
+    const markedUrl = new URL(url)
+    markedUrl.searchParams.set(CLONE_RESULT_PARAM, cloneResult)
+    return markedUrl
+  },
+
+  readCloneResult(url: URL): CloneResult | null {
+    const markedValue = url.searchParams.get(CLONE_RESULT_PARAM)
+    return CLONE_RESULTS.find((cloneResult) => cloneResult === markedValue) ?? null
+  },
+
+  withoutCloneResult(url: URL): URL {
+    const cleanUrl = new URL(url)
+    cleanUrl.searchParams.delete(CLONE_RESULT_PARAM)
+    return cleanUrl
   },
 
   /** Generate a shared dashboard link using the provided public token.

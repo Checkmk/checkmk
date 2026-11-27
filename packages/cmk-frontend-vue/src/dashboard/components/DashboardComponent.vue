@@ -4,7 +4,7 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useCmkErrorBoundary } from '@/components/CmkErrorBoundary'
 
@@ -13,6 +13,7 @@ import type {
   ContentPropsRecord
 } from '@/dashboard/components/DashboardContent/types'
 import RelativeGrid from '@/dashboard/components/RelativeGrid/RelativeGrid.vue'
+import type { MeasuredRelativeGridLayout } from '@/dashboard/components/RelativeGrid/types'
 import ResponsiveGrid from '@/dashboard/components/ResponsiveGrid/ResponsiveGrid.vue'
 import { squashFilters } from '@/dashboard/components/Wizard/components/FiltersRecap/utils'
 import type { DashboardFilters } from '@/dashboard/composables/useDashboardFilters'
@@ -74,6 +75,13 @@ const widgetContentProps = computed<ContentPropsRecord>(() => {
   return record
 })
 
+const relativeGrid = ref<InstanceType<typeof RelativeGrid> | null>(null)
+
+defineExpose({
+  getRelativeGridMeasurement: (): MeasuredRelativeGridLayout | null =>
+    relativeGrid.value?.getMeasuredLayout() ?? null
+})
+
 // eslint-disable-next-line @typescript-eslint/naming-convention
 const { CmkErrorBoundary } = useCmkErrorBoundary()
 </script>
@@ -93,6 +101,7 @@ const { CmkErrorBoundary } = useCmkErrorBoundary()
     />
     <RelativeGrid
       v-else-if="dashboard.content.layout.type === 'relative_grid'"
+      ref="relativeGrid"
       v-model:content="dashboard.content as ContentRelativeGrid"
       :content-props="widgetContentProps"
       :updated-widget-render-keys="updatedWidgetRenderKeys.value"

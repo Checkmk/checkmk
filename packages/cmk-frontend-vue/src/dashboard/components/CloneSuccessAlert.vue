@@ -4,7 +4,7 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <script setup lang="ts">
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 
 import usei18n from '@/lib/i18n'
 
@@ -14,6 +14,7 @@ const { _t } = usei18n()
 
 interface CloneSuccessAlertProps {
   hasFilters?: boolean
+  clonedAsResponsive?: boolean
 }
 
 interface CloneSuccessAlertEmit {
@@ -25,15 +26,17 @@ const emits = defineEmits<CloneSuccessAlertEmit>()
 
 const open = defineModel<boolean>('open', { required: true })
 
-// Close the alert automatically when hasFilters changes to false
-watch(
-  () => props.hasFilters,
-  (newVal) => {
-    if (!newVal) {
-      open.value = false
-    }
-  }
+const heading = computed(() =>
+  props.clonedAsResponsive ? _t('Dashboard cloned as responsive') : _t('Dashboard cloned.')
 )
+
+const asksForReview = computed(() => props.hasFilters || props.clonedAsResponsive)
+
+watch(asksForReview, (stillAsksForReview) => {
+  if (!stillAsksForReview) {
+    open.value = false
+  }
+})
 </script>
 
 <template>
@@ -42,10 +45,13 @@ watch(
       v-model:open="open"
       variant="success"
       :dismissible="true"
-      :auto-dismiss="props?.hasFilters ? false : true"
+      :auto-dismiss="!asksForReview"
     >
-      <template #heading>{{ _t('Dashboard cloned.') }}</template>
-      <a v-if="props?.hasFilters" href="#" @click.prevent="emits('editFilters')">{{
+      <template #heading>{{ heading }}</template>
+      <div v-if="props.clonedAsResponsive">
+        {{ _t('Review the layout and adjust any shifted or resized widgets if needed.') }}
+      </div>
+      <a v-if="props.hasFilters" href="#" @click.prevent="emits('editFilters')">{{
         _t('Review applied filters.')
       }}</a>
     </CmkAlertBox>

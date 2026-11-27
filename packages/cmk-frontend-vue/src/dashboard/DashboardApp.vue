@@ -16,6 +16,7 @@ import {
   watch
 } from 'vue'
 
+import usei18n from '@/lib/i18n'
 import { randomId } from '@/lib/randomId'
 
 import { useCmkErrorBoundary } from '@/components/CmkErrorBoundary'
@@ -49,7 +50,9 @@ import { useProvideDashboardConstants } from '@/dashboard/composables/useProvide
 import { useProvideMissingRuntimeFiltersAction } from '@/dashboard/composables/useProvideMissingRuntimeFiltersAction.ts'
 import { useProvideVisualInfos } from '@/dashboard/composables/useProvideVisualInfos'
 import { useComputeWidgetTitles } from '@/dashboard/composables/useWidgetTitles'
+import { buildMigratedWidgetLayouts } from '@/dashboard/dashboardMigration.ts'
 import {
+  type ContentRelativeGrid,
   type ContentResponsiveGrid,
   type DashboardGeneralSettings,
   type DashboardKey,
@@ -62,24 +65,28 @@ import { urlParamsKey } from '@/dashboard/types/injectionKeys.ts'
 import type { BreadcrumbItem } from '@/dashboard/types/page'
 import type { DashboardPageProperties } from '@/dashboard/types/page.ts'
 import type {
+  ResponsiveGridWidgetLayouts,
   WidgetContent,
   WidgetFilterContext,
   WidgetGeneralSettings,
   WidgetLayout,
   WidgetSpec
 } from '@/dashboard/types/widget'
-import { dashboardAPI, urlHandler } from '@/dashboard/utils.ts'
+import { type CloneResult, dashboardAPI, urlHandler } from '@/dashboard/utils.ts'
 
+import CloneFailedAlert from './components/CloneFailedAlert.vue'
 import CloneSuccessAlert from './components/CloneSuccessAlert.vue'
 import DashboardSettingsWizard from './components/Wizard/DashboardSettingsWizard.vue'
 import DashboardSharingWizard from './components/Wizard/wizards/dashboard-sharing/DashboardSharingWizard.vue'
 
 // eslint-disable-next-line @typescript-eslint/naming-convention
 const { CmkErrorBoundary } = useCmkErrorBoundary()
+const { _t } = usei18n()
 
 const props = defineProps<DashboardPageProperties>()
 
 const dbAppRef = ref<HTMLElement | null>(null)
+const dashboardComponent = ref<InstanceType<typeof DashboardComponent> | null>(null)
 const isDashboardLoading = ref(false)
 const loadingError = ref<Error | null>(null)
 const isDashboardEditingMode = ref(props.mode === 'edit_layout' && !!props.dashboard)
@@ -88,6 +95,7 @@ const openDashboardSettings = ref(props.mode === 'edit_settings')
 const openAddWidgetDialog = ref(false)
 const openDashboardCreationDialog = ref(props.mode === 'create')
 const openDashboardCloneDialog = ref(props.mode === 'clone')
+const cloneWizardPreselectedLayout = ref<DashboardLayout | undefined>(undefined)
 const isCloning = ref(false)
 const openDashboardShareDialog = ref(false)
 const openWizard = ref(false)
@@ -95,8 +103,10 @@ const selectedWizard = ref('')
 const widgetToEdit = ref<string | null>(null)
 const selectedDashboardBreadcrumb = ref<BreadcrumbItem[] | null>(null)
 const showCloneSuccessAlert = ref(false)
+const clonedAsResponsive = ref(false)
+const cloneFailure = ref<string | null>(null)
 
-watch(showCloneSuccessAlert, async () => {
+watch([showCloneSuccessAlert, cloneFailure], async () => {
   await nextTick()
   window.dispatchEvent(new Event('resize'))
 })
@@ -161,12 +171,12 @@ onBeforeMount(async () => {
       openDashboardFilterSettings.value = true
     }
 
-    const cloneSuccess = new URLSearchParams(window.location.search).get('clone_success')
-    if (cloneSuccess === '1') {
+    const currentUrl = new URL(window.location.href)
+    const cloneResult = urlHandler.readCloneResult(currentUrl)
+    if (cloneResult !== null) {
+      clonedAsResponsive.value = cloneResult === 'cloned_as_responsive'
       showCloneSuccessAlert.value = true
-      const cleanUrl = new URL(window.location.href)
-      cleanUrl.searchParams.delete('clone_success')
-      urlHandler.updateCurrentUrl(cleanUrl)
+      urlHandler.updateCurrentUrl(urlHandler.withoutCloneResult(currentUrl))
     }
   }
 })
@@ -248,6 +258,7 @@ const setAsActiveDashboard = async (dashboardKey: DashboardKey, layout: Dashboar
 const handleSelectDashboard = async (dashboard: DashboardMetadata) => {
   isDashboardEditingMode.value = false
   showCloneSuccessAlert.value = false
+  cloneFailure.value = null
 
   const key: DashboardKey = {
     name: dashboard.name,
@@ -471,14 +482,29 @@ const cloneDashboard = async (
   if (!key) {
     throw new Error('No active dashboard to clone from')
   }
+
+  const sourceContent = dashboardsManager.activeDashboard.value!.model.content
+  const isMigratingToResponsive =
+    sourceContent.layout.type === 'relative_grid' && layout === DashboardLayout.RESPONSIVE_GRID
+
   openDashboardCloneDialog.value = false
   isCloning.value = true
   loadingError.value = null
+  cloneFailure.value = null
 
   let newKey: DashboardKey
   try {
     let newOwner
-    if (layout === DashboardLayout.RELATIVE_GRID) {
+    if (isMigratingToResponsive) {
+      const response = await dashboardAPI.cloneRelativeAsResponsiveGridDashboard(
+        key.name,
+        key.owner,
+        dashboardId,
+        generalSettings,
+        migrateRelativeGridWidgetLayouts(sourceContent as ContentRelativeGrid)
+      )
+      newOwner = response.extensions.owner
+    } else if (layout === DashboardLayout.RELATIVE_GRID) {
       const response = await dashboardAPI.cloneAsRelativeGridDashboard(
         key.name,
         key.owner,
@@ -501,15 +527,44 @@ const cloneDashboard = async (
       owner: newOwner
     }
   } catch (e) {
-    loadingError.value = e instanceof Error ? e : new Error(String(e))
+    cloneFailure.value = e instanceof Error ? e.message : String(e)
     isCloning.value = false
     return
   }
 
-  const cloneUrl = urlHandler.getDashboardUrl(newKey, {})
-  cloneUrl.searchParams.set('clone_success', '1')
-  urlHandler.navigateTo(cloneUrl)
+  const cloneResult: CloneResult = isMigratingToResponsive ? 'cloned_as_responsive' : 'cloned'
+  urlHandler.navigateTo(
+    urlHandler.withCloneResult(urlHandler.getDashboardUrl(newKey, {}), cloneResult)
+  )
 }
+
+function migrateRelativeGridWidgetLayouts(
+  relativeContent: ContentRelativeGrid
+): Record<string, ResponsiveGridWidgetLayouts> {
+  if (isDashboardEmpty.value) {
+    return {}
+  }
+  const measurement = dashboardComponent.value?.getRelativeGridMeasurement() ?? null
+  if (measurement === null) {
+    throw new Error(_t('The current layout could not be measured. Reload the page and try again.'))
+  }
+  return buildMigratedWidgetLayouts(
+    measurement,
+    relativeContent,
+    dashboardsManager.constants.value!
+  )
+}
+
+const openCloneWizard = (preselectedLayout?: DashboardLayout) => {
+  cloneWizardPreselectedLayout.value = preselectedLayout
+  openDashboardCloneDialog.value = true
+}
+
+const canCloneAsResponsive = computed(
+  () =>
+    dashboardsManager.activeDashboard.value?.model.content.layout.type === 'relative_grid' &&
+    props.available_layouts.includes(DashboardLayout.RESPONSIVE_GRID)
+)
 
 const dashboardHasFilters = computed(
   () =>
@@ -621,6 +676,7 @@ const reviewFilters = () => {
           :can-edit-dashboard="
             dashboardsManager.activeDashboard.value?.metadata?.is_editable ?? false
           "
+          :can-clone-as-responsive="canCloneAsResponsive"
           :link-user-guide="props.links.user_guide"
           :public-token="dashboardsManager.activeDashboard.value?.model.public_token ?? null"
           :is-empty-dashboard="Object.entries(dashboardWidgets.widgetCores.value).length === 0"
@@ -628,7 +684,8 @@ const reviewFilters = () => {
           @open-runtime-filter="openRuntimeFilters"
           @open-filter-settings="openFilterSettings"
           @open-settings="openDashboardSettings = true"
-          @open-clone-workflow="openDashboardCloneDialog = true"
+          @open-clone-workflow="openCloneWizard()"
+          @open-responsive-clone-workflow="openCloneWizard(DashboardLayout.RESPONSIVE_GRID)"
           @open-widget-workflow="openAddWidgetDialog = true"
           @open-share-workflow="openDashboardShareDialog = true"
           @save="saveDashboard"
@@ -664,6 +721,7 @@ const reviewFilters = () => {
           "
           :reference-dashboard-type="dashboardsManager.activeDashboard.value!.model.type"
           :logged-in-user="logged_in_user"
+          :preselected-layout="cloneWizardPreselectedLayout"
           @clone-dashboard="(...args) => cloneDashboard(...args)"
           @cancel-clone="openDashboardCloneDialog = false"
         />
@@ -686,10 +744,10 @@ const reviewFilters = () => {
           @close="openAddWidgetDialog = false"
         />
         <WizardSelector
-          v-if="dashboardsManager.constants.value"
+          v-if="dashboardsManager.constants.value && dashboardsManager.activeDashboardKey.value"
           :is-open="openWizard"
           :selected-wizard="selectedWizard"
-          :dashboard-key="dashboardsManager.activeDashboardKey.value!"
+          :dashboard-key="dashboardsManager.activeDashboardKey.value"
           :context-filters="dashboardFilters.contextFilters.value || {}"
           :edit-widget-spec="getWidgetSpecToEdit(widgetToEdit ?? null)"
           :edit-widget-id="widgetToEdit"
@@ -740,8 +798,10 @@ const reviewFilters = () => {
           <CloneSuccessAlert
             v-model:open="showCloneSuccessAlert"
             :has-filters="dashboardHasFilters"
+            :cloned-as-responsive="clonedAsResponsive"
             @edit-filters="openDashboardFilterSettings = true"
           />
+          <CloneFailedAlert v-if="cloneFailure !== null" :reason="cloneFailure" />
           <AddWidgetPage
             v-if="Object.entries(dashboardWidgets.widgetCores.value).length === 0"
             :workflow-items="dashboardWidgetWorkflows"
@@ -750,6 +810,7 @@ const reviewFilters = () => {
           />
           <DashboardComponent
             v-else-if="dashboardsManager.isInitialized.value"
+            ref="dashboardComponent"
             :key="`${dashboardsManager.activeDashboardKey.value?.owner}-${dashboardsManager.activeDashboardKey.value?.name}`"
             v-model:dashboard="dashboardsManager.activeDashboard.value!.model"
             :dashboard-key="dashboardsManager.activeDashboardKey.value!"

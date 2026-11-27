@@ -10,7 +10,7 @@ import json
 from argparse import Namespace as Args
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Any
+from typing import Any, override
 from unittest import mock
 
 import pytest
@@ -28,6 +28,10 @@ from cmk.plugins.aws_v2.special_agent.runner import (
     Results,
 )
 from cmk.plugins.aws_v2.special_agent.sections.core import (
+    AWSColleagueContents,
+    AWSComputedContent,
+    AWSRawContent,
+    AWSSection,
     AWSSectionResult,
     get_seconds_since_midnight,
 )
@@ -432,3 +436,66 @@ def test_resource_known_only_by_its_service_does_not_hide_the_known_resource(
 
     metadata = _metadata_by_host(output.getvalue())["bucket-host"]
     assert isinstance(metadata, dict) and metadata["resource_id"] == "id"
+
+
+class _FakeSection(AWSSection):
+    """Fetches one row. It can keep its live data out of the cache."""
+
+    def __init__(self, cache_live_data: bool) -> None:
+        config = AWSConfig(
+            "aws-org",
+            Args(),
+            ([], []),
+            NamingConvention.ip_region_instance,
+            NonEC2PiggybackTemplate.LONG,
+        ).for_account("333333333333")
+        super().__init__(mock.Mock(), "eu-central-1", config)
+        self._cache_this_live_data = cache_live_data
+        self.fetches = 0
+
+    @property
+    @override
+    def name(self) -> str:
+        return "fake"
+
+    @property
+    @override
+    def cache_interval(self) -> int:
+        return 300
+
+    @override
+    def _get_colleague_contents(self) -> AWSColleagueContents:
+        return AWSColleagueContents(None, 0.0)
+
+    @override
+    def get_live_data(self, *args: AWSColleagueContents) -> list[dict[str, int]]:
+        self.fetches += 1
+        if not self._cache_this_live_data:
+            self._keep_out_of_cache()
+        return [{"row": 1}]
+
+    @override
+    def _compute_content(
+        self, raw_content: AWSRawContent, colleague_contents: AWSColleagueContents
+    ) -> AWSComputedContent:
+        return AWSComputedContent(raw_content.content, raw_content.cache_timestamp)
+
+    @override
+    def _create_results(self, computed_content: AWSComputedContent) -> list[AWSSectionResult]:
+        return [AWSSectionResult(TargetHost("host"), computed_content.content)]
+
+
+@pytest.mark.parametrize(
+    "cache_live_data, fetches",
+    [
+        pytest.param(True, 1, id="cached -> second run reads the cache"),
+        pytest.param(False, 2, id="kept out of the cache -> second run fetches again"),
+    ],
+)
+def test_section_caches_its_live_data_unless_kept_out(cache_live_data: bool, fetches: int) -> None:
+    section = _FakeSection(cache_live_data=cache_live_data)
+
+    section.run(use_cache=True)
+    section.run(use_cache=True)
+
+    assert section.fetches == fetches

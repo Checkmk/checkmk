@@ -246,6 +246,7 @@ class AWSSection(DataCache):
         # Problems that the section found in the data of its last run. The agent shows them
         # in the agent info service.
         self.problems: Sequence[SectionProblem] = ()
+        self._cache_live_data = True
 
     @property
     @abc.abstractmethod
@@ -335,14 +336,29 @@ class AWSSection(DataCache):
             return AWSColleagueContents(None, 0.0)
         return AWSColleagueContents(colleague.content, colleague.cache_timestamp)
 
+    def _keep_out_of_cache(self) -> None:
+        """Do not cache the live data of this run, so the next run fetches it again.
+
+        Call this from get_live_data, for example after a transient error.
+        """
+        self._cache_live_data = False
+
+    @override
+    def _write_to_cache(self, raw_content: Any) -> None:
+        if not self._cache_live_data:
+            LOGGER.debug("%(name)s: Not caching the live data", {"name": self.name})
+            return
+        super()._write_to_cache(raw_content)
+
     def run(self, use_cache: bool = False) -> AWSSectionResults:
+        self._cache_live_data = True
         colleague_contents = self._get_colleague_contents()
 
         raw_data = self.get_data(colleague_contents, use_cache=use_cache)
         raw_content = AWSRawContent(
             raw_data,
             self.cache_timestamp
-            if (use_cache and self.cache_timestamp is not None)
+            if (use_cache and self._cache_live_data and self.cache_timestamp is not None)
             else NOW.timestamp(),
         )
 

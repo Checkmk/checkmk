@@ -1,8 +1,8 @@
 # cmk-flags
 
-Experimental flags for Checkmk: site-wide, file-backed boolean feature toggles.
+Feature flags for Checkmk: site-wide, file-backed boolean toggles.
 
-An experimental flag lets developers merge unfinished work to the `master` and `2.5`
+A feature flag lets developers merge unfinished work to the `master` and `2.5`
 branches without exposing it to users.
 The flags are persisted as JSON in `$OMD_ROOT/etc/check_mk/feature_flags.json`.
 
@@ -36,7 +36,7 @@ type checking and instantiation.
 
 Declare a flag in `ConfigurableFlags` and `FlagConfig` (`cmk/flags/config.py`) and
 describe it in `FlagDescriptions` (`cmk/flags/gui/descriptions.py`);
-`doc/documentation/dev-experimental-flags.rst` shows an example.
+`doc/documentation/dev-feature-flags.rst` shows an example.
 
 Read flags at runtime — a missing file yields an all-off config:
 

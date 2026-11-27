@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
-"""What the GUI shows for each experimental flag.
+"""What the GUI shows for each feature flag.
 
 The stage of a feature in its lifecycle decides who sees its toggle in the
 global settings:

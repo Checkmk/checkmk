@@ -5,5 +5,5 @@ members_required = 1
 tier = 4
 description = """
 Mechanisms to decouple the release of a feature from its implementation,
-e.g. experimental flags.
+such as the feature flags in cmk.flags.
 """

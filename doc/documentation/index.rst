@@ -17,7 +17,7 @@ Checkmk - Developer documentation
    :maxdepth: 1
    :caption: Developer tools
 
-   dev-experimental-flags.rst
+   dev-feature-flags.rst
    dev-testing.rst
    dev-testing-classification.rst
    dev-testing-flaky.rst

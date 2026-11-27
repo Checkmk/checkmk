@@ -2,9 +2,9 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
-"""GUI integration for experimental flags.
+"""GUI integration for feature flags.
 
-This module exposes the file-backed experimental flags (defined in the ``cmk-flags``
+This module exposes the file-backed feature flags (defined in the ``cmk-flags``
 package) in the global settings UI. Changed flags are visible to consumer after
 all changes are activated.
 
@@ -54,7 +54,7 @@ def is_development_site(environ: Mapping[str, str] = os.environ) -> bool:
 
 
 class ConfigDomainFeatureFlags(ABCConfigDomain):
-    """Persists the experimental flags as JSON, not as a Python-literal ``.mk`` file.
+    """Persists the feature flags as JSON, not as a Python-literal ``.mk`` file.
 
     ``feature_flags.json`` is read by ``cmk.flags.config.read`` from
     both the GUI and ``sitecustomize.py``, so it has to be valid JSON. The base class
@@ -62,8 +62,8 @@ class ConfigDomainFeatureFlags(ABCConfigDomain):
     ``save`` and ``load_full_config`` to use JSON instead.
     """
 
-    # Distributed setups are not supported yet: nothing is synced to remote sites,
-    # so they keep the default flags.
+    # Distributed setups are not supported yet: nothing is synced, each site keeps its
+    # own flag files.
     needs_sync = False
     always_activate = True
     _flags_changed = False

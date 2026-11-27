@@ -24,7 +24,7 @@ Editions are still separate packages, and the license options are currently deri
 The import filter is a preparatory step: it puts the enforcement mechanism in place now, so that code is already gated per option by the time the license becomes the source of truth.
 
 The same mechanism serves a second, unrelated purpose:
-unfinished work that lives in its own wheel can be merged and shipped while staying invisible, until a developer switches on its :doc:`feature flag <dev-experimental-flags>`.
+unfinished work that lives in its own wheel can be merged and shipped while staying invisible, until a developer switches on its :doc:`feature flag <dev-feature-flags>`.
 
 The filter works at the lowest possible layer, the Python import system.
 Code that belongs exclusively to a closed gate is **not importable** in that site, so it cannot register GUI pages, plugins, check functions, REST endpoints or cron jobs.
@@ -198,7 +198,7 @@ Interfaces
 * ``cmk.ccc.import_filter.blocked_files()`` -- the realpath-normalized files hidden by the filter installed in this process (empty if there is none), for code that walks the file system instead of importing: the man-page catalog in ``cmk --man`` / ``cmk -M`` (``cmk/plugins/checkmk/cli``) and the Setup check catalog (``cmk/gui/wato/pages/check_catalog.py``) pass it as ``blocked_paths`` to ``cmk.utils.man_pages``.
   Any new file-system based discovery of gated content must do the same, otherwise the GUI advertises checks the site cannot run.
 * ``cmk.licensing.registry.is_option_enabled(omd_root, option)`` and ``get_license_options(...)`` -- the *runtime* counterpart for code that is shared between features and must branch on a license option (REST API schema restrictions, GUI fields, ``cmk.gui.main_modules.register``, the agent receiver's relay switch).
-* ``cmk.flags.config.read(path)`` -- the runtime counterpart for feature flags (see :doc:`dev-experimental-flags`).
+* ``cmk.flags.config.read(path)`` -- the runtime counterpart for feature flags (see :doc:`dev-feature-flags`).
 
 Rule of thumb: **whole wheels** are gated by tagging the wheel; **code paths inside shared wheels** are gated at runtime.
 

@@ -1,8 +1,8 @@
-==================
-Experimental flags
-==================
+=============
+Feature flags
+=============
 
-An experimental flag is a site-wide, file-backed boolean that lets developers merge
+A feature flag is a site-wide, file-backed boolean that lets developers merge
 unfinished work into the development and stable branches without exposing it to
 users. Unlike a config option, it does not live forever: every flag names the
 ticket that tracks its removal.
@@ -40,7 +40,7 @@ a flag that is missing in one of them fails type checking and instantiation.
 
     gui ..> domain: writes via
     domain ..> pending: save()
-    domain ..> file: activate()
+    domain ..> file: create_artifacts()
     reader ..> file: read()
 
 ``ConfigDomainFeatureFlags`` (``packages/cmk-flags/cmk/flags/gui/global_config.py``) is
@@ -76,19 +76,20 @@ Setting a flag is a two-stage write that follows the usual activate-changes flow
 1. Saving the setting in Global Settings writes the new state to
    ``$OMD_ROOT/etc/check_mk/_pending_feature_flags.json``. Nothing reads this file
    except ``ConfigDomainFeatureFlags``, so the running site is unaffected.
-2. Activating changes moves that file to ``feature_flags.json`` and then restarts
-   the whole site.
+2. Activating changes moves that file to ``feature_flags.json`` (in
+   ``create_artifacts()``) and then, if the active flags changed, restarts the
+   whole site.
 
 Flags are read in many processes, and many of them, like the GUI registration
-below, read a flag only once at startup. On activate changes the whole site
-is restarted for experimental flags.
+below, read a flag only once at startup. That is why a changed flag restarts the
+whole site.
 
 Distributed setups
 ------------------
 
-Distributed setups are not supported yet. The flags are not synced to remote
-sites, so remote sites always run with the default flags. Changing a flag on the
-central site only affects the central site.
+Distributed setups are not supported yet. The flags are not synced: each site
+keeps its own flag files, and changing a flag on the central site only affects the
+central site.
 
 Usage
 =====

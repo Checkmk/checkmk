@@ -2,9 +2,9 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
-"""The experimental flags: which ones exist, their state, and where it is stored.
+"""The feature flags: which ones exist, their state, and where it is stored.
 
-An experimental flag lets us merge unfinished work to the master and 2.5 branches
+A feature flag lets us merge unfinished work to the master and 2.5 branches
 without exposing it to users. Flags are persisted as JSON in
 ``$OMD_ROOT/etc/check_mk/feature_flags.json``.
 

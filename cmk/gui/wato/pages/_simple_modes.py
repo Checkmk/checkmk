@@ -94,8 +94,6 @@ from cmk.rulesets.v1.form_specs import (
     DictElement,
     FieldSize,
     FormSpec,
-    MultipleChoice,
-    SingleChoice,
 )
 from cmk.rulesets.v1.form_specs import Dictionary as FormSpecDictionary
 from cmk.rulesets.v1.form_specs.validators import ValidationError
@@ -131,7 +129,7 @@ class SimpleModeType[T: Mapping[str, Any]](abc.ABC):
 
     def site_form_spec(
         self,
-    ) -> SingleChoice | MultipleChoice | SingleChoiceExtended | MultipleChoiceExtended:
+    ) -> SingleChoiceExtended | MultipleChoiceExtended:
         return create_setup_site_choice()
 
     @abc.abstractmethod

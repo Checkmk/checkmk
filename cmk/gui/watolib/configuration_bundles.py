@@ -154,6 +154,12 @@ class _CreateDCDConnection(Protocol):
     ) -> None: ...
 
 
+class _EditDCDConnection(Protocol):
+    def __call__(
+        self, name: str, dcd: DCDConnectionSpec, *, pending_changes: PendingChanges
+    ) -> None: ...
+
+
 class _DeleteDCDConnection(Protocol):
     def __call__(self, name: str, *, pending_changes: PendingChanges) -> None: ...
 
@@ -161,6 +167,7 @@ class _DeleteDCDConnection(Protocol):
 class DCDConnectionHook:
     load_dcd_connections: Callable[[], DCDConnectionDict] = lambda: {}  # noqa: PIE807
     create_dcd_connection: _CreateDCDConnection = _dcd_unsupported
+    edit_dcd_connection: _EditDCDConnection = _dcd_unsupported
     delete_dcd_connection: _DeleteDCDConnection = _dcd_unsupported
     stamp_dcd_locked_by: Callable[[str, GlobalIdent], None] = _dcd_unsupported
     domain_definition: DomainDefinition | None = None

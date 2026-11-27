@@ -244,12 +244,3 @@ as constraints, so shared packages stay at the repo's versions;
 `:windows_test_cab_requirements_test` fails when the repo lock moved one of
 them. The tiers unpack it with `expand.exe` into the test's own directory and
 call its `python.exe` by path. It is never shipped.
-
-## Tests
-
-`tests/` contains the integration test suite that exercises the produced
-CAB on a Windows host. It is invoked separately from the build:
-
-```bash
-make -C agents/modules/windows/tests test-integration
-```

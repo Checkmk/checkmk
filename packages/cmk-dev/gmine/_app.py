@@ -23,6 +23,7 @@ from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Container, Vertical, VerticalScroll
+from textual.content import Content
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Footer, Header, Input, Static, TabbedContent, TabPane, Tabs
 from trickkiste.tui_widgets import copy_text
@@ -128,6 +129,7 @@ from ._config import (
     NOTIFY_BULK_TITLE,
     NOTIFY_BULK_WINDOW,
     NOTIFY_ON,
+    OFFLINE_RETRY,
     OTTER_GATE_CONSUMERS,
     OTTER_MARKS,
     OWNER_COLUMN,
@@ -255,6 +257,8 @@ from ._widgets import ChangeTable, SelectableStatic, Splitter
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
 
+    from textual.timer import Timer
+
 # reveal_snoozed) — they still need conflict probes
 if CFG.get("tabs"):  # [[tabs]] replaces the defaults entirely
     VIEWS = [
@@ -280,6 +284,7 @@ NAV_KEYS = {
     "ctrl+shift+up",
     "ctrl+shift+down",
 }  # list-navigation keys
+OFFLINE_MARK = "⚠ offline"  # the subtitle's start while Gerrit is out of reach
 WS_UNCONFIGURED = "no workspaces configured: add [[workspaces]] (gmine --config-sample)"
 NAV_QUIET = 1.2  # s of nav stillness before a deferred reload rebuilds the list
 
@@ -491,6 +496,7 @@ class GmineApp(App):
         self._lazy_ts: dict[str, float] = {}  # last lazy-tab reload (focus throttle)
         self._model: dict[str, list] = {}  # latest changes per view (cache source)
         self._offline = False
+        self._offline_retry: Timer | None = None  # the quicker reload while offline
         self._unres: dict[str, dict[int, dict]] = {}
         # threads per change and file (detail preview: the patchset-level ones)
         self._detail_threads: dict[int, dict[str, list]] = {}
@@ -523,6 +529,7 @@ class GmineApp(App):
         # each view on every _apply so they survive background reloads.
         self._expanded: dict[str, dict[int, dict]] = {}
         self._last = time.time()
+        self._loaded = False  # rows from a reload or the cache: `_last` is their time
         self._load_cache()  # instant view from the last run
         if START_TAB in {v for v, *_ in VIEWS}:
             self.query_one(TabbedContent).active = START_TAB
@@ -629,6 +636,7 @@ class GmineApp(App):
 
     def _mark_refreshed(self) -> None:
         self._last = time.time()
+        self._loaded = True
         self._tick()
 
     def _tick(self) -> None:
@@ -678,9 +686,8 @@ class GmineApp(App):
             return
         self._cache_note = None
         if getattr(self, "_offline", False):
-            self.sub_title = "⚠ offline — data from " + time.strftime(
-                "%H:%M", time.localtime(getattr(self, "_last", 0))
-            )
+            retrying = ", retrying" if self._offline_retry is not None else ""
+            self.sub_title = f"{OFFLINE_MARK} — {self._data_note()}{retrying}"
             return
         d = int(time.time() - getattr(self, "_last", time.time()))
         base = (
@@ -1121,17 +1128,18 @@ class GmineApp(App):
         jobs = [(vid, q) for vid, q in jobs if q]
 
         # One REST request carrying every view's query (repeated `q=`) instead of one
-        # per view. Fetched before the ssh fan-out because each view needs its slice:
-        # that trades ~one round-trip of latency for five fewer requests per reload.
+        # per view, beside the ssh fan-out: each view waits for its slice after its own
+        # query, so a Gerrit out of reach (no VPN) is told by the ssh queries alone,
+        # not after the REST timeout as well.
         # An empty result means the batch failed -> each view falls back on its own.
-        batched = await extras_maps([q for _, q in jobs])
+        batched = asyncio.create_task(extras_maps([q for _, q in jobs]))  # noqa: RUF006
 
         async def fetch(
             vid: str, query: str
         ) -> tuple[str, list[dict] | None, dict | None, dict | None, Exception | None]:
             try:
                 changes = await gerrit_query(query, timeout=SSH_TIMEOUT)
-                slice_ = batched.get(query)
+                slice_ = (await batched).get(query)
                 # copy per view: two views can carry the same query, and the batch
                 # deduped it to one shared dict that each view then patches (conflict
                 # carry-over, async probe results) independently
@@ -1150,33 +1158,45 @@ class GmineApp(App):
                 return vid, None, None, None, e
 
         collected: dict[str, list] = {}
-        if jobs:
-            for next_done in asyncio.as_completed([fetch(vid, q) for vid, q in jobs]):
-                vid, changes, unres, fresh_exp, err = await next_done
-                if err is not None or changes is None or unres is None:
-                    if isinstance(err, QueryTimeoutError):
-                        self._timed_out_views.add(vid)
-                        self._tab_label(vid, self._model.get(vid, []), self._unres.get(vid, {}))
-                        if not silent:
-                            self.notify(f"{vid}: {err}, showing the last rows", severity="warning")
-                    elif not silent:
-                        self.notify(f"{vid}: {err}", severity="error")
-                    continue
-                self._timed_out_views.discard(vid)
-                old_ex = dict(self._unres.get(vid, {}))
-                carry_probe_state(old_ex, unres)  # keep probed markers until re-probed
-                self._unres[vid] = unres
-                collected[vid] = changes
-                if fresh_exp:  # refresh revealed foreign rows before applying
-                    self._apply_expanded_refresh(vid, fresh_exp)
-                self._apply(vid, changes, unres, patch=silent, old_extras=old_ex)
-                if confirmed := self._stale_rows & {c["number"] for c in changes}:
-                    self._stale_rows -= confirmed
-                    self._restore_rows(sorted(confirmed))
-                self.probe_conflicts(vid, list(unres), revisions(changes))
-                self.probe_werks(vid, changes)
-                waiting = [n for n, ex in unres.items() if ex.get("unres")]
-                self.probe_replies(vid, waiting, stamps(changes))
+        failures: list[tuple[str, str]] = []  # said once the fan-out is through
+        reasons: list[str] = []  # each failure's own text, for the offline notice
+        try:
+            if jobs:
+                for next_done in asyncio.as_completed([fetch(vid, q) for vid, q in jobs]):
+                    vid, changes, unres, fresh_exp, err = await next_done
+                    if err is not None or changes is None or unres is None:
+                        reasons.append(str(err).strip() or type(err).__name__)
+                        if isinstance(err, QueryTimeoutError):
+                            self._timed_out_views.add(vid)
+                            self._tab_label(vid, self._model.get(vid, []), self._unres.get(vid, {}))
+                            failures.append((f"{vid}: {err}, showing the last rows", "warning"))
+                        else:
+                            failures.append((f"{vid}: {err}", "error"))
+                        continue
+                    self._timed_out_views.discard(vid)
+                    old_ex = dict(self._unres.get(vid, {}))
+                    carry_probe_state(old_ex, unres)  # keep probed markers until re-probed
+                    self._unres[vid] = unres
+                    collected[vid] = changes
+                    if fresh_exp:  # refresh revealed foreign rows before applying
+                        self._apply_expanded_refresh(vid, fresh_exp)
+                    self._apply(vid, changes, unres, patch=silent, old_extras=old_ex)
+                    if confirmed := self._stale_rows & {c["number"] for c in changes}:
+                        self._stale_rows -= confirmed
+                        self._restore_rows(sorted(confirmed))
+                    self.probe_conflicts(vid, list(unres), revisions(changes))
+                    self.probe_werks(vid, changes)
+                    waiting = [n for n, ex in unres.items() if ex.get("unres")]
+                    self.probe_replies(vid, waiting, stamps(changes))
+        finally:  # every way out: nothing awaits the batch any more
+            batched.cancel()
+        if jobs and not collected:  # every view failed: probably no VPN, one notice says so
+            why = reasons[0].splitlines()[0][:120]
+            self._set_offline(True, why=why, say=not silent)
+            return
+        if not silent:
+            for message, severity in failures:
+                self.notify(message, severity=severity)
         prev_locked = self._locked_branches
         # manual refresh (Ctrl+R) bypasses the access-map TTL; background reloads don't
         self._locked_branches = await NET.locked_branches(force=not silent)
@@ -1190,9 +1210,48 @@ class GmineApp(App):
         self._offer_backport_votes()
         self._save_cache(collected)
         await self._reconcile_triage(collected)  # drop triage for merged/abandoned changes
-        self._offline = bool(jobs) and not collected  # every view failed -> probably no VPN
+        self._set_offline(False)
         if collected:
             self._mark_refreshed()
+
+    def format_title(self, title: str, sub_title: str) -> Content:
+        """Textual's title, with an offline subtitle's mark in yellow."""
+        if not sub_title.startswith(OFFLINE_MARK):
+            return super().format_title(title, sub_title)
+        return Content.assemble(
+            Content(title),
+            (" — ", "dim"),
+            (OFFLINE_MARK, "bold yellow"),
+            Content(sub_title[len(OFFLINE_MARK) :]).stylize("dim"),
+        )
+
+    def _set_offline(self, offline: bool, why: str = "", *, say: bool = False) -> None:
+        """Mark the subtitle offline or not, say so once per change (and whenever @say:
+        a manual reload), naming @why, and retry every OFFLINE_RETRY seconds while
+        offline instead of waiting out `autoreload`."""
+        was, self._offline = self._offline, offline
+        if offline != was or (offline and say):
+            self.notify(
+                f"Gerrit unreachable{f' ({why})' if why else ''}, {self._data_note()}"
+                if offline
+                else "Gerrit is back",
+                severity="warning" if offline else "information",
+            )
+        if offline != was:
+            if self._offline_retry is not None:
+                self._offline_retry.stop()
+                self._offline_retry = None
+            if offline and 0 < OFFLINE_RETRY < AUTORELOAD:
+                self._offline_retry = self.set_interval(OFFLINE_RETRY, self._auto_reload)
+        self._tick()
+
+    def _data_note(self) -> str:
+        """How old the rows on screen are, with the date unless they are from today."""
+        if not self._loaded:
+            return "nothing loaded yet"
+        when = time.localtime(self._last)
+        fmt = "%H:%M" if when[:3] == time.localtime()[:3] else "%a %d.%m. %H:%M"
+        return "showing data from " + time.strftime(fmt, when)
 
     def _offer_backport_votes(self, fresh: Iterable[dict] = ()) -> None:
         """Ask whether to carry a merged original's review onto its picks.
@@ -1812,6 +1871,8 @@ class GmineApp(App):
             except Exception:  # first open still reloads (no _lazy_ts)
                 pass
         if data.get("ts"):
+            self._last = data["ts"]  # offline, "data from" names the cache's time
+            self._loaded = True
             self._cache_note = (
                 "cached " + time.strftime("%H:%M", time.localtime(data["ts"])) + " · loading…"
             )

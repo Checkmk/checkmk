@@ -589,6 +589,7 @@ COMMENT_MAX_LINES = int(
     CFG.get("comment_max_lines", 14)
 )  # truncate long comments to this many lines (tall widgets are slow to lay out)
 AUTORELOAD = int(os.environ.get("GMINE_AUTORELOAD", CFG.get("autoreload", 300)))
+OFFLINE_RETRY = 30  # seconds between reloads while Gerrit is unreachable
 NOTIFY = (
     (os.environ["GMINE_NOTIFY"] != "0")
     if "GMINE_NOTIFY" in os.environ

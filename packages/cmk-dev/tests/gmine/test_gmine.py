@@ -24,6 +24,8 @@ os.environ["GMINE_CONFIG"] = os.path.join(tempfile.mkdtemp(prefix="gmine-test-cf
 
 import pytest  # noqa: E402
 from rich.text import Text  # noqa: E402
+from textual.color import Color  # noqa: E402
+from textual.style import Style as TStyle  # noqa: E402
 
 import cwz.gmine  # noqa: E402
 from cwz.gerrit_utils.client import CodeOwner, GerritClient  # noqa: E402
@@ -868,6 +870,128 @@ def test_a_background_reload_yields_to_a_running_one():
         app.refresh_all(silent=True)
         await app.workers.wait_for_complete()
         assert ran == [True]
+
+    run(body)
+
+
+def test_an_unreachable_gerrit_marks_the_subtitle_and_retries_sooner(monkeypatch):
+    monkeypatch.setattr(gm, "AUTORELOAD", 300)
+
+    async def unreachable(query, *, timeout=None):
+        raise OSError("ssh: Could not resolve hostname")
+
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        said = []
+        app.notify = lambda msg, **k: said.append(msg)
+        assert not app.sub_title.startswith("⚠")
+        app._last = time.mktime(time.localtime()[:3] + (0, 0, 1, 0, 0, -1))  # earlier today
+        since = time.strftime("%H:%M", time.localtime(app._last))
+        monkeypatch.setattr(gm, "gerrit_query", unreachable)
+
+        cancelled = []
+
+        async def hanging(queries, conflicts=False):  # REST waits out its timeout offline
+            try:
+                await asyncio.sleep(3600)
+            except asyncio.CancelledError:
+                cancelled.append(True)
+                raise
+
+        real_extras = gm.extras_maps
+        monkeypatch.setattr(gm, "extras_maps", hanging)
+        async with asyncio.timeout(5):  # told by the ssh queries, not after the REST batch
+            await app._refresh_all(silent=False)  # a manual reload: one notice, not one a tab
+        await asyncio.sleep(0)
+        assert cancelled  # the batch does not run on in the background
+        assert app._offline_retry is not None
+        app._set_loading(False)
+        app._tick()
+        assert app.sub_title == f"⚠ offline — showing data from {since}, retrying"
+        title = app.format_title("gmine", app.sub_title)
+        start = len("gmine — ")
+        # "⚠ offline" in yellow, parsed as Textual does: it drops a colour name it does not
+        # know silently
+        yellow = [
+            (sp.start, sp.end)
+            for sp in title.spans
+            if TStyle.parse(str(sp.style)).foreground == Color(255, 255, 0)
+        ]
+        assert yellow == [(start, start + len("⚠ offline"))]
+        app.refresh_all(silent=True)  # still offline: said once
+        await app.workers.wait_for_complete()
+        # one notice, with the reason: not only VPN can stop every view
+        assert said == [
+            f"Gerrit unreachable (ssh: Could not resolve hostname), showing data from {since}"
+        ]
+        app._last -= 86400
+        assert "data from " + time.strftime("%a", time.localtime(app._last)) in app._data_note()
+        app.push_screen(gm.ConfirmScreen("Release m1?"))  # a reload can end under a modal
+        await pilot.pause()
+        monkeypatch.setattr(gm, "gerrit_query", _as_coro(lambda q, **k: []))
+        monkeypatch.setattr(gm, "extras_maps", real_extras)
+        await app._refresh_all(silent=True)
+        assert not app._offline and app._offline_retry is None
+        assert said[-1] == "Gerrit is back"
+        app.pop_screen()
+        app._tick()
+        assert app.sub_title.startswith("updated")
+
+    run(body)
+
+
+def test_the_offline_notice_names_a_timeout_and_a_bare_error(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        said = []
+        app.notify = lambda msg, **k: said.append(msg)
+
+        async def timed_out(query, *, timeout=None):
+            raise gm.QueryTimeoutError("ssh query timed out after 15s")
+
+        monkeypatch.setattr(gm, "gerrit_query", timed_out)
+        await app._refresh_all(silent=False)
+        assert said[-1].startswith("Gerrit unreachable (ssh query timed out after 15s), ")
+
+        async def bare(query, *, timeout=None):
+            raise ConnectionResetError
+
+        monkeypatch.setattr(gm, "gerrit_query", bare)
+        await app._refresh_all(silent=False)  # an error without text must not end the app
+        assert said[-1].startswith("Gerrit unreachable (ConnectionResetError), ")
+
+    run(body)
+
+
+def test_a_view_failing_beside_working_ones_is_reported_and_not_offline(monkeypatch):
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()
+        said = []
+        app.notify = lambda msg, **k: said.append(msg)
+        bad = app._view_query("mine")
+
+        async def one_fails(query, *, timeout=None):
+            if query == bad:
+                raise OSError("bad query")
+            return []
+
+        monkeypatch.setattr(gm, "gerrit_query", one_fails)
+        await app._refresh_all(silent=False)
+        assert "mine: bad query" in said and not app._offline
+
+    run(body)
+
+
+def test_the_cache_names_the_time_its_data_is_from(monkeypatch, tmp_path):
+    cache = tmp_path / "state.json"
+    monkeypatch.setattr(gm, "CACHE_FILE", str(cache))
+
+    async def body(app, pilot):
+        await app.workers.wait_for_complete()  # the startup reload saves its own cache
+        monkeypatch.setattr(gm, "FAKE", False)  # after it: the reload stays on sample data
+        cache.write_text(json.dumps({"ts": 1764144720.0, "changes": {}}))
+        app._load_cache()
+        assert app._last == 1764144720.0
 
     run(body)
 

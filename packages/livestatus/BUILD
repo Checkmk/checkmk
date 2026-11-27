@@ -117,6 +117,15 @@ pkg_tar(
     visibility = ["//visibility:public"],
 )
 
+cc_library(
+    name = "temporary_directory",
+    testonly = 1,
+    hdrs = ["test/TemporaryDirectory.h"],
+    copts = ["-std=c++20"],
+    strip_include_prefix = "test/",
+    visibility = ["//non-free/packages/cmc:__pkg__"],
+)
+
 cc_test(
     name = "test",
     size = "small",

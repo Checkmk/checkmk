@@ -28,6 +28,17 @@ test('loads and renders the active tab content', async () => {
   expect(load).toHaveBeenCalledTimes(1)
 })
 
+test('keeps the tab id and title off its body, where the title would show as a tooltip', async () => {
+  const load = vi.fn().mockResolvedValue('resolved content')
+  const tabs: SlideInTab[] = [{ id: 'a', title: 'A', component: tabBody, load }]
+
+  render(CmkSlideInTabbed, { props: { open: true, tabs, header } })
+
+  const body = await screen.findByTestId('tab-body')
+  expect(body).not.toHaveAttribute('title')
+  expect(body).not.toHaveAttribute('id')
+})
+
 test('shows an error with a retry that reloads the tab', async () => {
   const load = vi
     .fn()

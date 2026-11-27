@@ -4,12 +4,14 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <script setup lang="ts">
-import CmkAsyncContent from 'cmk-ui-library/components/CmkAsyncContent'
+import CmkAsyncContent, {
+  type CmkAsyncContentProps
+} from 'cmk-ui-library/components/CmkAsyncContent'
 import CmkSlideInDialog from 'cmk-ui-library/components/CmkSlideInDialog.vue'
 import CmkTabs, { CmkTab, CmkTabContent } from 'cmk-ui-library/components/CmkTabs'
 import { ref, watch } from 'vue'
 
-import type { CmkSlideInTabbedProps } from './types'
+import type { CmkSlideInTabbedProps, SlideInTab } from './types'
 
 const props = defineProps<CmkSlideInTabbedProps>()
 const emit = defineEmits<{ close: []; 'update:activeTabId': [id: string] }>()
@@ -22,6 +24,15 @@ function fallbackTab(): string {
 /** Where an opening starts: what a bound `activeTabId` asks for, else the fallback. */
 function initialTab(): string {
   return props.activeTabId ?? fallbackTab()
+}
+
+/**
+ * What a tab hands its body: only the content's own props. The tab's id and title are
+ * not props of CmkAsyncContent, so they would land on the body as HTML attributes - a
+ * stray `title` showing as a tooltip wherever the body has none of its own.
+ */
+function selectContentProps(tab: SlideInTab): CmkAsyncContentProps {
+  return { component: tab.component, load: tab.load, skeleton: tab.skeleton, props: tab.props }
 }
 
 const activeTab = ref<string>(initialTab())
@@ -109,7 +120,7 @@ watch(activeTab, (id) => {
             <CmkAsyncContent
               v-if="visited.has(tab.id)"
               :key="`${tab.id}-${reloadToken ?? 0}`"
-              v-bind="tab"
+              v-bind="selectContentProps(tab)"
             />
           </CmkTabContent>
         </template>

@@ -6,7 +6,10 @@
 import gzip
 import io
 import logging
+from collections.abc import Sequence
 from pathlib import Path
+
+import pytest
 
 import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
@@ -23,7 +26,9 @@ from cmk.inventory.structured_data import (
 )
 from cmk.inventory.transformation import (
     _compute_bundle_size,
+    show_transformation_results,
     transform_inventory_trees,
+    TransformationResult,
     TransformationResultsStore,
 )
 
@@ -46,7 +51,6 @@ def test_transformation_nothing_to_do(tmp_path: Path) -> None:
     transform_inventory_trees(
         logger=_logger(),
         omd_root=tmp_path,
-        show_results=False,
         bundle_length=0,
         filter_host_names=[],
         all_host_names=[],
@@ -100,7 +104,6 @@ def test_transform_inventory_tree(tmp_path: Path) -> None:
     transform_inventory_trees(
         logger=_logger(),
         omd_root=tmp_path,
-        show_results=False,
         bundle_length=0,
         filter_host_names=["hostname"],
         all_host_names=["hostname"],
@@ -120,7 +123,6 @@ def test_transform_status_data_tree(tmp_path: Path) -> None:
     transform_inventory_trees(
         logger=_logger(),
         omd_root=tmp_path,
-        show_results=False,
         bundle_length=0,
         filter_host_names=["hostname"],
         all_host_names=["hostname"],
@@ -140,7 +142,6 @@ def test_transform_archive_tree(tmp_path: Path) -> None:
     transform_inventory_trees(
         logger=_logger(),
         omd_root=tmp_path,
-        show_results=False,
         bundle_length=0,
         filter_host_names=["hostname"],
         all_host_names=["hostname"],
@@ -160,7 +161,6 @@ def test_transform_delta_cache_tree(tmp_path: Path) -> None:
     transform_inventory_trees(
         logger=_logger(),
         omd_root=tmp_path,
-        show_results=False,
         bundle_length=0,
         filter_host_names=["hostname"],
         all_host_names=["hostname"],
@@ -175,7 +175,6 @@ def _transform_all_trees_of_hostname(omd_root: Path) -> None:
     transform_inventory_trees(
         logger=_logger(),
         omd_root=omd_root,
-        show_results=False,
         bundle_length=0,
         filter_host_names=["hostname"],
         all_host_names=["hostname"],
@@ -220,7 +219,7 @@ def test_transform_delta_cache_tree_keeps_the_delta(tmp_path: Path) -> None:
 
 
 def test_the_bundle_spreads_all_trees_including_the_transformed_ones() -> None:
-    assert _compute_bundle_size(0, 400, 600) == 5
+    assert _compute_bundle_size(0, 400, 600) == 20
 
 
 def test_a_tree_failing_to_transform_leaves_its_slot_to_the_next_tree(tmp_path: Path) -> None:
@@ -233,7 +232,6 @@ def test_a_tree_failing_to_transform_leaves_its_slot_to_the_next_tree(tmp_path: 
     transform_inventory_trees(
         logger=_logger(),
         omd_root=tmp_path,
-        show_results=False,
         bundle_length=1,
         filter_host_names=[],
         all_host_names=["broken", "hostname"],
@@ -243,13 +241,32 @@ def test_a_tree_failing_to_transform_leaves_its_slot_to_the_next_tree(tmp_path: 
     assert (tmp_path / "var/check_mk/inventory/hostname.json").exists()
 
 
+def test_a_tree_failing_to_transform_fails_the_run(tmp_path: Path) -> None:
+    cmk.ccc.store.save_object_to_file(
+        tmp_path / "var/check_mk/inventory/broken",
+        {"not", "a", "tree"},
+    )
+    cmk.ccc.store.save_object_to_file(tmp_path / "var/check_mk/inventory/hostname", _raw_tree())
+
+    assert (
+        transform_inventory_trees(
+            logger=_logger(),
+            omd_root=tmp_path,
+            bundle_length=0,
+            filter_host_names=[],
+            all_host_names=["broken", "hostname"],
+            clock=FakeClock(0.0),
+        )
+        == 1
+    )
+
+
 def test_transform_records_the_precise_duration(tmp_path: Path) -> None:
     cmk.ccc.store.save_object_to_file(tmp_path / "var/check_mk/inventory/hostname", _raw_tree())
 
     transform_inventory_trees(
         logger=_logger(),
         omd_root=tmp_path,
-        show_results=False,
         bundle_length=0,
         filter_host_names=[],
         all_host_names=["hostname"],
@@ -257,3 +274,151 @@ def test_transform_records_the_precise_duration(tmp_path: Path) -> None:
     )
 
     assert [r["duration"] for r in TransformationResultsStore(tmp_path).load()] == [0.25]
+
+
+def _show_results(omd_root: Path, all_host_names: Sequence[str], *, show_details: bool) -> None:
+    show_transformation_results(
+        omd_root=omd_root,
+        all_host_names=all_host_names,
+        show_details=show_details,
+    )
+
+
+def test_show_results_lists_no_trees_for_hosts_without_tree_files(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _show_results(tmp_path, ["hostname"], show_details=False)
+    assert str(tmp_path) not in capsys.readouterr().out
+
+
+def test_show_results_lists_the_legacy_trees_of_removed_hosts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for file_path in [
+        "var/check_mk/inventory/hostname",
+        "var/check_mk/inventory/hostname.gz",
+        "var/check_mk/inventory/removed",
+        "var/check_mk/inventory/removed.gz",
+        "var/check_mk/inventory/transformed.json",
+        "var/check_mk/inventory/transformed.json.gz",
+        "tmp/check_mk/status_data/hostname",
+        "tmp/check_mk/status_data/removed",
+        "var/check_mk/inventory_archive/hostname/100",
+        "var/check_mk/inventory_archive/removed/100",
+        "var/check_mk/inventory_archive/removed/200.json",
+        "var/check_mk/inventory_delta_cache/hostname/None_100",
+        "var/check_mk/inventory_delta_cache/removed/None_100",
+        "var/check_mk/inventory_delta_cache/removed/100_200.json",
+    ]:
+        cmk.ccc.store.save_object_to_file(tmp_path / file_path, _raw_tree())
+
+    _show_results(tmp_path, ["hostname"], show_details=False)
+
+    assert (
+        "=== Legacy trees of removed hosts ===\n"
+        "These trees belong to no host and are not transformed. Ensure that they are not"
+        " connected to any host; only then can they be deleted:\n"
+        f"- {tmp_path}/tmp/check_mk/status_data/removed\n"
+        f"- {tmp_path}/var/check_mk/inventory/removed\n"
+        f"- {tmp_path}/var/check_mk/inventory/removed.gz\n"
+        f"- {tmp_path}/var/check_mk/inventory_archive/removed/100\n"
+        f"- {tmp_path}/var/check_mk/inventory_delta_cache/removed/None_100\n"
+    ) in capsys.readouterr().out
+
+
+def test_show_results_counts_only_the_legacy_history_trees_without_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for file_path in [
+        "var/check_mk/inventory_archive/hostname/100",
+        "var/check_mk/inventory_archive/hostname/200",
+        "var/check_mk/inventory_archive/hostname/200.json",
+        "var/check_mk/inventory_archive/hostname/300.json",
+        "var/check_mk/inventory_delta_cache/hostname/None_100",
+        "var/check_mk/inventory_delta_cache/hostname/100_200",
+        "var/check_mk/inventory_delta_cache/hostname/100_200.json",
+    ]:
+        cmk.ccc.store.save_object_to_file(tmp_path / file_path, _raw_tree())
+
+    _show_results(tmp_path, ["hostname"], show_details=False)
+
+    assert "Total #legacy files to be transformed: 2\n" in capsys.readouterr().out
+
+
+def _save_transformation_result(omd_root: Path) -> None:
+    TransformationResultsStore(omd_root).save(
+        [
+            TransformationResult(
+                host_name="hostname",
+                path="/path/hostname",
+                duration=0.001234,
+                size=2000,
+            )
+        ]
+    )
+
+
+def test_show_results_ends_with_the_summary(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for file_path in [
+        "var/check_mk/inventory/hostname",
+        "var/check_mk/inventory/removed",
+        "var/check_mk/inventory_archive/hostname/100.json",
+    ]:
+        cmk.ccc.store.save_object_to_file(tmp_path / file_path, _raw_tree())
+    _save_transformation_result(tmp_path)
+    _show_results(tmp_path, ["hostname"], show_details=False)
+    assert capsys.readouterr().out == (
+        "=== Legacy trees of removed hosts ===\n"
+        "These trees belong to no host and are not transformed. Ensure that they are not"
+        " connected to any host; only then can they be deleted:\n"
+        f"- {tmp_path}/var/check_mk/inventory/removed\n"
+        "=== Transformation summary ===\n"
+        "Total #files: 3\n"
+        "Total #JSON files: 1\n"
+        "Total #legacy files: 2\n"
+        "Total #legacy files to be transformed: 1\n"
+        "Total #legacy files of removed hosts: 1\n"
+        "Total #transformed files: 1\n"
+        "Total duration: 0.001234 seconds\n"
+        "Average size: 2.00 KB\n"
+    )
+
+
+def test_show_results_shows_the_details_before_the_summary(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _save_transformation_result(tmp_path)
+    _show_results(tmp_path, ["hostname"], show_details=True)
+    assert capsys.readouterr().out == (
+        "------------------------------\n"
+        "Host name: hostname\n"
+        "Path: /path/hostname\n"
+        "Duration: 0.001234 seconds\n"
+        "Size: 2.00 KB\n"
+        "=== Transformation summary ===\n"
+        "Total #files: 0\n"
+        "Total #JSON files: 0\n"
+        "Total #legacy files: 0\n"
+        "Total #legacy files to be transformed: 0\n"
+        "Total #legacy files of removed hosts: 0\n"
+        "Total #transformed files: 1\n"
+        "Total duration: 0.001234 seconds\n"
+        "Average size: 2.00 KB\n"
+    )
+
+
+def test_show_results_renders_the_total_duration_without_float_noise(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    TransformationResultsStore(tmp_path).save(
+        [
+            TransformationResult(host_name="host1", path="a/path", duration=0.1, size=23),
+            TransformationResult(host_name="host2", path="b/path", duration=0.2, size=23),
+        ]
+    )
+
+    show_transformation_results(omd_root=tmp_path, all_host_names=[], show_details=False)
+
+    assert "Total duration: 0.300000 seconds\n" in capsys.readouterr().out

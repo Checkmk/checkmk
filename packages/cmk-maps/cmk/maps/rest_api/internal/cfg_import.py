@@ -10,6 +10,8 @@ saves through the Maps REST API like any other map. The parser lives in
 ``_base64_decoder``).
 """
 
+from pathlib import Path
+
 from cmk.gui.i18n import _
 from cmk.gui.logged_in import user
 from cmk.gui.openapi.framework import (
@@ -23,11 +25,13 @@ from cmk.gui.openapi.framework import (
 )
 from cmk.gui.openapi.restful_objects.constructors import domain_type_action_href
 from cmk.maps.gui._cfg_import import parse_cfg_upload
+from cmk.maps.gui._image_security import ICON_SUFFIXES, is_valid_image_name, safe_image_stem
 from cmk.maps.gui.nagvis_maps import read_nagvis_config
 from cmk.maps.rest_api.internal.endpoint_family import MAPS_INTERNAL_FAMILY
 from cmk.maps.rest_api.internal.models.request_models import MapsCfgImportRequest
 from cmk.maps.rest_api.internal.models.response_models import MapsCfgImportResponse
 from cmk.maps.rest_api.utils import NO_CONFIG_CHANGE
+from cmk.maps.shared.map_payload import MapPayload
 from cmk.web.utils import permission_verification as permissions
 
 
@@ -51,7 +55,48 @@ def parse_cfg_v1(api_context: ApiContext, body: MapsCfgImportRequest) -> MapsCfg
             % {"image": background}
         )
         del map_config["background_image"]
+    warnings.extend(_point_shapes_at_upload_names(map_config))
     return MapsCfgImportResponse(map_config=dict(map_config), warnings=warnings)
+
+
+def _point_shapes_at_upload_names(map_config: MapPayload) -> list[str]:
+    """Point each shape at the name the image library gives its file; returns the warnings."""
+    uploads: set[str] = set()
+    conversions: dict[str, str] = {}
+    for obj in map_config["objects"]:
+        # A shape NagVis loads from a URL needs nothing in the library.
+        if (
+            obj["type"] != "image"
+            or not (src := obj.get("image_src"))
+            or not is_valid_image_name(src)
+        ):
+            continue
+        if (suffix := Path(src).suffix.lower()) in ICON_SUFFIXES:
+            obj["image_src"] = name = safe_image_stem(src) + suffix
+            uploads.add(name)
+        else:
+            obj["image_src"] = conversions[src] = safe_image_stem(src) + ".png"
+    warnings = []
+    if uploads:
+        warnings.append(
+            _(
+                "The shape(s) %(shapes)s are not part of the map file. Unless the image "
+                "library has them already, upload them there under these names."
+            )
+            % {"shapes": ", ".join(sorted(uploads))}
+        )
+    if conversions:
+        warnings.append(
+            _(
+                "The shape(s) %(shapes)s are in a format the image library does not take. "
+                "Convert them to PNG and upload them there as %(names)s."
+            )
+            % {
+                "shapes": ", ".join(sorted(conversions)),
+                "names": ", ".join(conversions[src] for src in sorted(conversions)),
+            }
+        )
+    return warnings
 
 
 ENDPOINT_PARSE_CFG = VersionedEndpoint(

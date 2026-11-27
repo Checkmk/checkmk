@@ -626,6 +626,41 @@ def test_a_nagvis_cfg_draft_has_no_background_it_does_not_bring(clients: ClientR
     assert "background_image" not in resp.json["map"]
 
 
+def test_a_nagvis_cfg_names_the_shapes_it_does_not_bring(clients: ClientRegistry) -> None:
+    resp = clients.Maps.parse_cfg(
+        "floor.cfg", b"define shape {\n    icon = logo.png\n    x = 10\n    y = 10\n}\n"
+    )
+
+    assert any("logo.png" in warning for warning in resp.json["warnings"])
+
+
+def test_a_nagvis_cfg_shape_points_at_the_name_its_upload_gets(clients: ClientRegistry) -> None:
+    resp = clients.Maps.parse_cfg(
+        "floor.cfg", b"define shape {\n    icon = Server Rack.PNG\n    x = 10\n    y = 10\n}\n"
+    )
+
+    assert [obj["image_src"] for obj in resp.json["map"]["objects"]] == ["Server_Rack.png"]
+    assert any("Server_Rack.png" in warning for warning in resp.json["warnings"])
+
+
+def test_a_nagvis_cfg_gif_shape_asks_for_a_png(clients: ClientRegistry) -> None:
+    resp = clients.Maps.parse_cfg(
+        "floor.cfg", b"define shape {\n    icon = logo.gif\n    x = 10\n    y = 10\n}\n"
+    )
+
+    assert [obj["image_src"] for obj in resp.json["map"]["objects"]] == ["logo.png"]
+    assert any("Convert them to PNG" in warning for warning in resp.json["warnings"])
+
+
+def test_a_nagvis_cfg_shape_from_a_url_needs_no_upload(clients: ClientRegistry) -> None:
+    resp = clients.Maps.parse_cfg(
+        "floor.cfg",
+        b"define shape {\n    icon = [http://intranet/logo.png]\n    x = 10\n    y = 10\n}\n",
+    )
+
+    assert not any("shape" in warning for warning in resp.json["warnings"])
+
+
 def test_a_nagvis_cfg_without_a_background_does_not_mention_one(clients: ClientRegistry) -> None:
     assert not any(
         "background" in w for w in clients.Maps.parse_cfg("floor.cfg", _CFG).json["warnings"]

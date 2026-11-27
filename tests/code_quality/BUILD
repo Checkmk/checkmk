@@ -1,5 +1,4 @@
 load("@aspect_rules_py//py:defs.bzl", "py_library")
-load("@cmk_requirements//:requirements.bzl", "requirement")
 load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 
 py_library(
@@ -8,26 +7,6 @@ py_library(
     srcs = ["bazel_utils.py"],
     imports = ["../.."],
     visibility = ["//:__subpackages__"],
-)
-
-py_library(
-    name = "code_quality",
-    testonly = True,
-    # Explicit list: bazel_utils.py has its own target above, and
-    # test_python_extensions.py is git-dependent and must only run via the
-    # dedicated target below.
-    srcs = [
-        "__init__.py",
-        "conftest.py",
-        "utils.py",
-    ],
-    imports = ["../.."],
-    deps = [
-        "//tests/testlib/common",
-        requirement("pytest"),
-        requirement("isort"),
-        requirement("requirements-parser"),
-    ],
 )
 
 # Filesystem-level Python-extension check.

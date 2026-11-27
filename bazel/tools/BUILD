@@ -256,13 +256,26 @@ py_binary(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/*.py"]),
+    srcs = glob(
+        ["tests/*.py"],
+        exclude = ["tests/test_mypy_runner.py"],
+    ),
     imports = ["."],
     deps = [
         ":dump_fastapi_openapi_spec",
         ":extract_os_packages",
         requirement("openapi-spec-validator"),
     ],
+)
+
+# Runs mypy several times, which takes some seconds and a little memory.
+py_cmk_test(
+    name = "mypy_runner_test",
+    size = "medium",
+    timeout = "short",
+    srcs = ["tests/test_mypy_runner.py"],
+    data = [":mypy_cli"],
+    env = {"MYPY_RUNNER": "$(rootpath :mypy_cli)"},
 )
 
 # Lets shellcheck see these scripts. Nothing depends on this target.

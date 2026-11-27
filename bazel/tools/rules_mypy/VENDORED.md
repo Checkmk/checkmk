@@ -61,7 +61,9 @@ In `mypy/private/mypy_runner.py`:
 - The docstring of `_hardlink_tree` notes why it probably copies locally.
 
 Both cache fixes only matter with `cache = True`, which
-`bazel/tools/aspects.bzl` currently turns off.
+`bazel/tools/aspects.bzl` currently turns off. So
+`bazel/tools/tests/test_mypy_runner.py` checks them, and the column numbers: it
+runs the aspect's runner on small modules, some with an upstream cache.
 
 ## Limits of the cache merge
 
@@ -120,4 +122,5 @@ Move the notes in "Limits of the cache merge" into the comment on `cache`
 there.
 Fixes that upstream hasn't merged go into patches for a
 `single_version_override`: diff this directory against the release archive and
-leave out the porting changes and those for our tooling.
+leave out the porting changes and those for our tooling. The test in
+`bazel/tools/tests` keeps checking those in `mypy_runner.py`.

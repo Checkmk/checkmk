@@ -168,7 +168,7 @@ def test_known_unused_entries_still_apply(
 if __name__ == "__main__":
     import sys
 
-    sys.exit(pytest.main([__file__, "-v"]))
+    sys.exit(pytest.main([__file__, "-v", *sys.argv[1:]]))
 '''
 
 def _package_sources(package_prefix, libs):
@@ -256,6 +256,15 @@ def py_requirements_test(
         name = name,
         srcs = [runner_name],
         main = runner_name,
+        # No pytest configuration from the parent directories of the runfiles
+        args = [
+            "--config-file=/dev/null",
+            "--rootdir=.",
+            "--confcutdir=.",
+            # Like rules_py's pytest main, without a .pytest_cache in the runfiles
+            "-p",
+            "no:cacheprovider",
+        ] + kwargs.pop("args", []),
         tags = kwargs.pop("tags", []) + ["requirements"],
         data = libs + dev_libs + [
             requirements_in,

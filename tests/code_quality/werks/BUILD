@@ -38,9 +38,9 @@ py_cmk_test(
         "no-sandbox",
         "requires-git",
     ],
+    use_project_pytest_config = True,
     deps = [
         requirement("gitpython"),
-        "//:pyproject-toml",
         "//cmk/utils:werks",
         "//packages/cmk-ccc:version",
         "//packages/cmk-werks:flavor_cmk",

@@ -44,9 +44,9 @@ py_cmk_test(
     name = "community",
     # rules_py only collects tests from the directories of srcs.
     srcs = [":tests"],
+    use_project_pytest_config = True,
     deps = [
         ":plugin_invariants",
-        "//:pyproject-toml",
         "//cmk/editions:community",
     ],
 )

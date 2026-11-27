@@ -12,6 +12,12 @@ py_test(
         "test_scope.py",
         "test_summary.py",
     ],
+    # No pytest configuration from the parent directories of the runfiles, as in py_cmk_test()
+    args = [
+        "--config-file=/dev/null",
+        "--rootdir=.",
+        "--confcutdir=.",
+    ],
     pytest_main = True,
     deps = [
         requirement("pytest"),

@@ -202,6 +202,15 @@ describe('GadgetRenderer caption', () => {
     expect(screen.getByText('RAM usage')).toBeInTheDocument()
     expect(screen.getAllByText('48.91 %')).toHaveLength(1)
   })
+
+  // A migrated NagVis bar is a few hundred pixels wide; a caption growing with
+  // it would cut its title short.
+  it.each(['bar', 'gauge'])('keeps the %s caption at the label size of a large gadget', (type) => {
+    render(GadgetRenderer, { props: { type, state: makeState(), size: 227, perfometer } })
+
+    const caption = screen.getByText('RAM usage').parentElement
+    expect(caption?.style.fontSize).toBe('')
+  })
 })
 
 describe('GadgetRenderer existing gadgets', () => {

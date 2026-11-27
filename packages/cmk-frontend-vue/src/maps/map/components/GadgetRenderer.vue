@@ -223,11 +223,7 @@ const valArc = computed(() => {
         >{{ readout }}</span
       >
     </div>
-    <div
-      v-if="caption"
-      class="maps-gadget-renderer__value maps-gadget-renderer__value--bar"
-      :style="{ fontSize: `${Math.max(8, Math.round(size * 0.13))}px` }"
-    >
+    <div v-if="caption" class="maps-gadget-renderer__value maps-gadget-renderer__value--bar">
       <span v-if="caption.title" class="maps-gadget-renderer__caption-line">{{
         caption.title
       }}</span>

@@ -15,7 +15,7 @@ from dateutil.relativedelta import relativedelta
 
 from livestatus import SiteId
 
-from cmk.utils.certs import CN_TEMPLATE, RootCA
+from cmk.utils.certs import CN_TEMPLATE, MessagingTrustedCAs, RootCA
 
 from cmk.crypto.certificate import Certificate, CertificateWithPrivateKey, X509Name
 from cmk.crypto.keys import PlaintextPrivateKeyPEM, PrivateKey
@@ -256,3 +256,14 @@ MC4CAQAwBQYDK2VwBCIEIK/fWo6sKC4PDigGfEntUd/o8KKs76Hsi03su4QhpZox
         "peters_daughter"
     ], "subject alt name is the daughter"
     assert daughter_cert.issuer == peter_cert.subject, "issuer is peter"
+
+
+def test_messaging_trusted_cas_write_keeps_the_old_file_whole_for_its_readers(
+    tmp_path: Path,
+) -> None:
+    trusted_cas = MessagingTrustedCAs(tmp_path / "trusted_cas.pem")
+    trusted_cas.write(b"old CAs")
+
+    with trusted_cas.path.open("rb") as reader:
+        trusted_cas.write(b"new CAs")
+        assert reader.read() == b"old CAs"

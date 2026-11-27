@@ -5,6 +5,7 @@
 
 from collections.abc import Callable
 
+from cmk.gui import hooks
 from cmk.gui.main_menu import MainMenuRegistry
 from cmk.gui.pages import PageRegistry
 from cmk.gui.utils.roles import UserPermissions
@@ -16,6 +17,7 @@ from ._base import PageHandlers as PageHandlers
 from ._base import SidebarSnapin as SidebarSnapin
 from ._bookmarks import Bookmarks
 from ._cache import RenderedSnapin as RenderedSnapin
+from ._cache import SnapinCache as SnapinCache
 from ._dashboards import Dashboards
 from ._groups import HostGroups, ServiceGroups
 from ._helpers import begin_footnote_links as begin_footnote_links
@@ -34,6 +36,7 @@ from ._helpers import registered_monitor_menu_topics as registered_monitor_menu_
 from ._helpers import render_link as render_link
 from ._helpers import show_main_menu as show_main_menu
 from ._helpers import snapin_site_choice as snapin_site_choice
+from ._helpers import snapin_site_choice_variant as snapin_site_choice_variant
 from ._helpers import snapin_width as snapin_width
 from ._helpers import VisualItem as VisualItem
 from ._helpers import VisualMenuItem as VisualMenuItem
@@ -62,6 +65,10 @@ def register(
     main_menu_registry: MainMenuRegistry,
     view_menu_topics: Callable[[UserPermissions], list[NavItemTopic]],
 ) -> None:
+    hooks.register_builtin("commands-executed", SnapinCache.invalidate_logged_in_user)
+    hooks.register_builtin(
+        "failed-notifications-acknowledged", SnapinCache.invalidate_logged_in_user
+    )
     snapin_registry_.register(Bookmarks)
     snapin_registry_.register(Dashboards)
     snapin_registry_.register(HostGroups)

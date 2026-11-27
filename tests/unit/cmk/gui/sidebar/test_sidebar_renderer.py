@@ -17,7 +17,7 @@ import pytest
 
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.site import omd_site, SiteId
-from cmk.gui import sidebar, sites
+from cmk.gui import hooks, sidebar, sites
 from cmk.gui.config import Config
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.htmllib.html import html
@@ -31,6 +31,7 @@ from cmk.gui.sidebar import (
     SnapinVisibility,
     UserSidebarSnapin,
 )
+from cmk.gui.sidebar._snapin import RenderedSnapin, SnapinCache
 from cmk.gui.theme.current_theme import theme
 from cmk.gui.utils.output_funnel import output_funnel
 from cmk.gui.utils.roles import UserPermissions
@@ -93,6 +94,43 @@ class QuietSnapin(SidebarSnapin):
         html.write_text_permissive("quiet body")
 
 
+class CachedSnapin(SidebarSnapin):
+    @classmethod
+    @override
+    def type_name(cls) -> str:
+        return "cached"
+
+    @classmethod
+    @override
+    def title(cls) -> str:
+        return "Cached"
+
+    @classmethod
+    @override
+    def description(cls) -> str:
+        return "Cached"
+
+    @classmethod
+    @override
+    def cache_rendered_content(cls) -> bool:
+        return True
+
+    @override
+    def show(self, config: Config) -> None:
+        html.write_text_permissive("fresh body")
+
+
+class OtherCachedSnapin(CachedSnapin):
+    @classmethod
+    @override
+    def type_name(cls) -> str:
+        return "other_cached"
+
+    @override
+    def show(self, config: Config) -> None:
+        html.write_text_permissive("other body")
+
+
 @pytest.fixture(name="permissive_user", autouse=True)  # ruff: ignore[pytest-fixture-autouse]
 def fixture_permissive_user(
     request_context: None,
@@ -107,12 +145,12 @@ def fixture_permissive_user(
 @pytest.fixture(name="extra_snapins")
 def fixture_extra_snapins() -> Iterator[None]:
     """Registers the local test snap-ins and removes them again, including permissions."""
-    for snapin in (NoisySnapin, QuietSnapin):
+    for snapin in (NoisySnapin, QuietSnapin, CachedSnapin, OtherCachedSnapin):
         sidebar.snapin_registry.register(snapin)
     try:
         yield
     finally:
-        for snapin in (NoisySnapin, QuietSnapin):
+        for snapin in (NoisySnapin, QuietSnapin, CachedSnapin, OtherCachedSnapin):
             sidebar.snapin_registry.unregister(snapin.type_name())
             permission_registry.unregister(snapin.permission_name())
 
@@ -304,6 +342,186 @@ def test_ajax_snapin_reports_a_failing_snapin_without_failing_the_request(
         sidebar.ajax_snapin(_page_context(load_config))
 
     assert "snapinexception" in json.loads(response.get_data())[0]
+
+
+class FakeLiveWithDeadSites:
+    def __init__(self, dead_sites: dict[SiteId, object] | None = None) -> None:
+        self._dead_sites = dict(dead_sites or {})
+
+    def dead_sites(self) -> dict[SiteId, object]:
+        return self._dead_sites
+
+    def let_site_die(self, site_id: SiteId) -> None:
+        self._dead_sites[site_id] = {}
+
+
+def _request_cached_snapin(
+    monkeypatch: pytest.MonkeyPatch,
+    config: Config,
+    live: FakeLiveWithDeadSites | None = None,
+) -> str:
+    request.set_var("name", "cached")
+    with monkeypatch.context() as m:
+        m.setattr(
+            sidebar.UserSidebarConfig,
+            "_user_config",
+            lambda self: {"fold": False, "snapins": [("cached", "open")]},  # noqa: ARG005
+        )
+        fake_live = live or FakeLiveWithDeadSites()
+        m.setattr(sites, "live", lambda: fake_live)
+        sidebar.ajax_snapin(_page_context(config))
+    content: str = json.loads(response.get_data())[0]
+    return content
+
+
+def _seed_cached_snapin(config: Config) -> None:
+    SnapinCache.for_logged_in_user(config).render(
+        "cached", lambda: RenderedSnapin(content="cached body", failed=False), use_cached=False
+    )
+
+
+def _cached_snapin_content(config: Config) -> str:
+    content = SnapinCache.for_logged_in_user(config).render(
+        "cached", lambda: RenderedSnapin(content="rendered again", failed=False), use_cached=True
+    )
+    assert content is not None
+    return content
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_ajax_snapin_serves_cached_content_when_asked_for_it(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    _seed_cached_snapin(load_config)
+    request.set_var("cached", "1")
+
+    assert _request_cached_snapin(monkeypatch, load_config) == "cached body"
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_ajax_snapin_leaves_a_snapin_another_request_renders_unchanged(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    request.set_var("cached", "1")
+    answers: list[str] = []
+
+    def render_while_another_request_asks() -> RenderedSnapin:
+        answers.append(_request_cached_snapin(monkeypatch, load_config))
+        return RenderedSnapin(content="other request", failed=False)
+
+    SnapinCache.for_logged_in_user(load_config).render(
+        "cached", render_while_another_request_asks, use_cached=True
+    )
+
+    assert answers == [""]
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_ajax_snapin_renders_fresh_content_by_default(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    _seed_cached_snapin(load_config)
+
+    assert "fresh body" in _request_cached_snapin(monkeypatch, load_config)
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_ajax_snapin_stores_fresh_content_for_later_requests(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    _request_cached_snapin(monkeypatch, load_config)
+
+    assert "fresh body" in _cached_snapin_content(load_config)
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_ajax_snapin_does_not_store_content_rendered_while_a_site_died(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    live = FakeLiveWithDeadSites()
+    monkeypatch.setattr(
+        CachedSnapin,
+        "show",
+        lambda self, config: live.let_site_die(SiteId("heute")),  # noqa: ARG005
+    )
+
+    _request_cached_snapin(monkeypatch, load_config, live)
+
+    assert _cached_snapin_content(load_config) == "rendered again"
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_ajax_snapin_stores_content_despite_a_site_that_was_dead_before(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    _request_cached_snapin(monkeypatch, load_config, FakeLiveWithDeadSites({SiteId("remote"): {}}))
+
+    assert "fresh body" in _cached_snapin_content(load_config)
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_ajax_snapin_does_not_store_later_snapins_of_a_request_in_which_a_site_died(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    live = FakeLiveWithDeadSites()
+    monkeypatch.setattr(
+        CachedSnapin,
+        "show",
+        lambda self, config: live.let_site_die(SiteId("heute")),  # noqa: ARG005
+    )
+    monkeypatch.setattr(
+        sidebar.UserSidebarConfig,
+        "_user_config",
+        lambda self: {  # noqa: ARG005
+            "fold": False,
+            "snapins": [("cached", "open"), ("other_cached", "open")],
+        },
+    )
+    monkeypatch.setattr(sites, "live", lambda: live)
+    request.set_var("names", "cached,other_cached")
+    request.set_var("cached", "0")
+
+    sidebar.ajax_snapin(_page_context(load_config))
+
+    assert (
+        SnapinCache.for_logged_in_user(load_config).render(
+            "other_cached",
+            lambda: RenderedSnapin(content="rendered again", failed=False),
+            use_cached=True,
+        )
+        == "rendered again"
+    )
+
+
+@pytest.mark.parametrize(
+    "hook_name",
+    [
+        pytest.param("commands-executed", id="command"),
+        pytest.param("failed-notifications-acknowledged", id="failed-notifications-confirmed"),
+    ],
+)
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_hook_drops_the_cached_snapins_of_the_user(hook_name: str, load_config: Config) -> None:
+    _seed_cached_snapin(load_config)
+
+    hooks.call(hook_name)
+
+    assert _cached_snapin_content(load_config) == "rendered again"
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_ajax_snapin_does_not_store_an_incomplete_rendering(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    monkeypatch.setattr(
+        CachedSnapin,
+        "show",
+        lambda self, config: self.mark_rendered_incompletely(),  # noqa: ARG005
+    )
+
+    _request_cached_snapin(monkeypatch, load_config)
+
+    assert _cached_snapin_content(load_config) == "rendered again"
 
 
 @pytest.mark.usefixtures("patch_theme")

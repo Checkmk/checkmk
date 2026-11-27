@@ -142,6 +142,11 @@ def footnotelinks(links: list[tuple[str, str]]) -> None:
     end_footnote_links()
 
 
+def snapin_site_choice_variant(ident: str) -> str:
+    """The site picked in the site dropdown of a snap-in, for the snap-in's cache variant"""
+    return str(user.load_file("sidebar_sites", {}).get(ident, ""))
+
+
 def snapin_site_choice(ident: str, choices: list[tuple[SiteId, str]]) -> list[SiteId] | None:
     sites = user.load_file("sidebar_sites", {})
     available_site_choices = _filter_available_site_choices(choices)

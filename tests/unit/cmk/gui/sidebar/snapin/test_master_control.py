@@ -12,12 +12,19 @@ from typing import Literal
 import pytest
 
 from cmk.ccc.site import SiteId
-from cmk.gui import sites
+from cmk.gui import sidebar, sites
 from cmk.gui.config import Config
+from cmk.gui.http import request
 from cmk.gui.logged_in import user
+from cmk.gui.pages import PageContext
+from cmk.gui.permissions import all_permissions
+from cmk.gui.sidebar._snapin import RenderedSnapin, SnapinCache
 from cmk.gui.sidebar._snapin._master_control import MasterControlSnapin
 from cmk.gui.sites import SiteStatus
 from cmk.gui.utils.output_funnel import output_funnel
+from cmk.gui.utils.roles import UserPermissions
+from cmk.gui.utils.session import session
+from cmk.gui.utils.transaction_manager import transactions
 from cmk.livestatus_client import MKLivestatusQueryError
 
 type SiteState = Literal[
@@ -44,6 +51,15 @@ class FakeLive:
 
     def set_prepend_site(self, value: bool) -> None:
         self.prepend_site.append(value)
+
+    def command(self, command: str, sitename: SiteId | None = None) -> None:
+        pass
+
+    def set_only_sites(self, sites: list[SiteId] | None = None) -> None:
+        pass
+
+    def dead_sites(self) -> dict[SiteId, object]:
+        return {}
 
     def query(self, query: str) -> Sequence[Sequence[object]]:
         self.queries.append(query)
@@ -232,6 +248,35 @@ def test_show_reports_a_broken_site_without_hiding_the_others(
 
 
 @pytest.mark.usefixtures("patch_theme")
+def test_show_with_a_broken_site_is_kept_out_of_the_cache(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    snapin = MasterControlSnapin()
+    with monkeypatch.context() as m:
+        m.setattr(sites, "live", lambda: FakeLive([["heute", *([1] * 7)]]))
+        m.setattr(sites, "update_site_states_from_dead_sites", lambda: None)
+        m.setattr(sites, "states", lambda: {SiteId("heute"): _site_state("online")})
+        m.setattr(
+            MasterControlSnapin,
+            "_show_master_control_site",
+            lambda *args: (_ for _ in ()).throw(ValueError("boom")),  # noqa: ARG005
+        )
+        with output_funnel.plugged():
+            snapin.show(load_config)
+            output_funnel.drain()
+
+    assert snapin.rendered_incompletely
+
+
+def test_folding_a_site_changes_the_cache_variant() -> None:
+    before = MasterControlSnapin().cache_variant()
+
+    user.set_tree_state("master_control", "heute", "off")
+
+    assert MasterControlSnapin().cache_variant() != before
+
+
+@pytest.mark.usefixtures("patch_theme")
 def test_show_resets_prepend_site_on_the_shared_connection(
     monkeypatch: pytest.MonkeyPatch, load_config: Config
 ) -> None:
@@ -245,3 +290,99 @@ def test_show_resets_prepend_site_on_the_shared_connection(
             output_funnel.drain()
 
     assert live.prepend_site == [True, False]
+
+
+def _cached_content(config: Config, snapin_id: str, renderer_content: str) -> str:
+    content = SnapinCache.for_logged_in_user(config).render(
+        snapin_id,
+        lambda: RenderedSnapin(content=renderer_content, failed=False),
+        use_cached=True,
+    )
+    assert content is not None
+    return content
+
+
+@pytest.mark.usefixtures("snapin_cache_store")
+def test_switch_master_state_drops_only_the_cached_master_control_content(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    _cached_content(load_config, "master_control", "before the switch")
+    _cached_content(load_config, "performance", "before the switch")
+    with monkeypatch.context() as m:
+        m.setattr(
+            "cmk.gui.sidebar._snapin._master_control.check_csrf_token",
+            lambda _session, _request, **_kwargs: None,
+        )
+        m.setattr("cmk.gui.sidebar._snapin._master_control.log_audit", lambda **_kwargs: None)
+        m.setattr(sites, "live", lambda: FakeLive([]))
+        m.setattr(sites, "update_site_states_from_dead_sites", lambda: None)
+        m.setattr(sites, "states", dict)
+        request.set_var("site", "heute")
+        request.set_var("switch", "enable_notifications")
+        request.set_var("state", "0")
+        with output_funnel.plugged():
+            MasterControlSnapin()._ajax_switch_masterstate(  # noqa: SLF001
+                PageContext(
+                    config=load_config,
+                    request=request,
+                    transactions=transactions,
+                    session=session,
+                    user_permissions=UserPermissions.from_config(load_config, all_permissions()),
+                )
+            )
+            output_funnel.drain()
+
+    assert [
+        _cached_content(load_config, "master_control", "after the switch"),
+        _cached_content(load_config, "performance", "after the switch"),
+    ] == ["after the switch", "before the switch"]
+
+
+def _request_master_control(
+    monkeypatch: pytest.MonkeyPatch, config: Config, live: FakeLive
+) -> None:
+    request.set_var("name", "master_control")
+    request.set_var("cached", "1")
+    with monkeypatch.context() as m:
+        m.setattr(
+            sidebar.UserSidebarConfig,
+            "_user_config",
+            lambda self: {"fold": False, "snapins": [("master_control", "open")]},  # noqa: ARG005
+        )
+        m.setattr(sites, "live", lambda: live)
+        m.setattr(sites, "update_site_states_from_dead_sites", lambda: None)
+        m.setattr(sites, "states", lambda: {SiteId("heute"): _site_state("online")})
+        sidebar.ajax_snapin(
+            PageContext(
+                config=config,
+                request=request,
+                transactions=transactions,
+                session=session,
+                user_permissions=UserPermissions.from_config(config, all_permissions()),
+            )
+        )
+
+
+@pytest.mark.usefixtures("snapin_cache_store")
+def test_ajax_snapin_serves_master_control_from_the_cache(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    live = FakeLive([["heute", *([1] * 7)]])
+    _request_master_control(monkeypatch, load_config, live)
+
+    _request_master_control(monkeypatch, load_config, live)
+
+    assert len(live.queries) == 1
+
+
+@pytest.mark.usefixtures("snapin_cache_store")
+def test_ajax_snapin_renders_master_control_fresh_after_folding_a_site(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    live = FakeLive([["heute", *([1] * 7)]])
+    _request_master_control(monkeypatch, load_config, live)
+    user.set_tree_state("master_control", "heute", "off")
+
+    _request_master_control(monkeypatch, load_config, live)
+
+    assert len(live.queries) == 2

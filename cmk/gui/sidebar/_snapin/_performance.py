@@ -13,7 +13,7 @@ from cmk.gui.i18n import _
 from cmk.gui.type_defs import RoleName
 
 from ._base import SidebarSnapin
-from ._helpers import snapin_site_choice
+from ._helpers import snapin_site_choice, snapin_site_choice_variant
 
 
 class Performance(SidebarSnapin):
@@ -41,6 +41,15 @@ class Performance(SidebarSnapin):
     @override
     def refresh_regularly(cls) -> bool:
         return True
+
+    @classmethod
+    @override
+    def cache_rendered_content(cls) -> bool:
+        return True
+
+    @override
+    def cache_variant(self) -> str:
+        return snapin_site_choice_variant("performance")
 
     @override
     def show(self, config: Config) -> None:

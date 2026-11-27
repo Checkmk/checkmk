@@ -123,6 +123,11 @@ class TacticalOverviewSnapin(CustomizableSidebarSnapin):
 
     @classmethod
     @override
+    def cache_rendered_content(cls) -> bool:
+        return True
+
+    @classmethod
+    @override
     def vs_parameters(cls) -> list[tuple[str, ValueSpec]]:
         request_cache = RequestCache(active_config)
         return [

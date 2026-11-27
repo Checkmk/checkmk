@@ -21,12 +21,12 @@ from typing import Protocol
 
 from redis import Redis
 
-from cmk.gui.config import Config
+from cmk.gui.config import active_config, Config
 from cmk.gui.http import Request
 from cmk.gui.i18n import get_current_language
 from cmk.gui.logged_in import user
 from cmk.gui.theme.current_theme import theme
-from cmk.utils.redis import get_redis_client
+from cmk.utils.redis import get_redis_client, redis_enabled
 
 
 class RedisSnapinCacheStore:
@@ -176,6 +176,11 @@ class SnapinCache:
     def invalidate_snapin(self, snapin_id: str) -> None:
         """Drop the cached content of a snap-in for all users, e.g. after a global state change"""
         self._store.increment(self._snapin_version_key(snapin_id))
+
+    @classmethod
+    def invalidate_logged_in_user(cls) -> None:
+        if redis_enabled():
+            cls.for_logged_in_user(active_config).invalidate_user()
 
     def _render(self, suffix: str, renderer: Callable[[], RenderedSnapin]) -> str:
         result = renderer()

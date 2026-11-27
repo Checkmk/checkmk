@@ -20,6 +20,7 @@ from cmk.gui.http import request
 from cmk.gui.logged_in import user
 from cmk.gui.pages import PageContext
 from cmk.gui.permissions import all_permissions
+from cmk.gui.sidebar._snapin import RenderedSnapin, SnapinCache
 from cmk.gui.sidebar._snapin._site_status import SiteStatus as SiteStatusSnapin
 from cmk.gui.sites import SiteStatus
 from cmk.gui.utils.output_funnel import output_funnel
@@ -44,6 +45,9 @@ class RecordingSiteConfig:
 
     def _save(self) -> None:
         self.saved += 1
+
+
+pytestmark = pytest.mark.usefixtures("snapin_cache_store")
 
 
 @pytest.fixture(name="permissive_user", autouse=True)  # ruff: ignore[pytest-fixture-autouse]
@@ -336,3 +340,46 @@ def test_set_all_sites_ignores_sites_without_a_state(
 
     assert recorded.enabled == []
     assert recorded.disabled == []
+
+
+def _cached_site_status(config: Config, renderer_content: str) -> str:
+    content = SnapinCache.for_logged_in_user(config).render(
+        "sitestatus",
+        lambda: RenderedSnapin(content=renderer_content, failed=False),
+        use_cached=True,
+    )
+    assert content is not None
+    return content
+
+
+def test_switch_site_drops_the_cached_snapin_content(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    config = _config_with_sites(load_config, {"heute": "Heute"})
+    _cached_site_status(config, "before the switch")
+    with monkeypatch.context() as m:
+        m.setattr(
+            "cmk.gui.sidebar._snapin._site_status.check_csrf_token",
+            lambda _session, _request, **_kwargs: None,
+        )
+        RecordingSiteConfig().install(m)
+        request.set_var("_site_switch", "heute:off")
+
+        SiteStatusSnapin()._ajax_switch_site(_page_context(config))  # noqa: SLF001
+
+    assert _cached_site_status(config, "after the switch") == "after the switch"
+
+
+def test_set_all_sites_drops_the_cached_snapin_content(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    _cached_site_status(load_config, "before the switch")
+    with monkeypatch.context() as m:
+        RecordingSiteConfig().install(m)
+        m.setattr(sites, "states", dict)
+        m.setattr(user_sites, "sorted_sites", lambda site_configs: [])  # noqa: ARG005
+        request.set_var("_new_state", "online")
+
+        SiteStatusSnapin()._ajax_set_all_sites(_page_context(load_config))  # noqa: SLF001
+
+    assert _cached_site_status(load_config, "after the switch") == "after the switch"

@@ -21,6 +21,7 @@ from cmk.web.utils.html import HTML
 from cmk.web.utils.urls import makeuri_contextless
 
 from ._base import PageHandlers, SidebarSnapin
+from ._cache import SnapinCache
 from ._helpers import begin_footnote_links, end_footnote_links, link, render_link
 
 
@@ -33,6 +34,11 @@ class SiteStatus(SidebarSnapin):
     @classmethod
     @override
     def refresh_regularly(cls) -> bool:
+        return True
+
+    @classmethod
+    @override
+    def cache_rendered_content(cls) -> bool:
         return True
 
     @classmethod
@@ -154,6 +160,7 @@ class SiteStatus(SidebarSnapin):
                     user.disable_site(sitename)
 
             user.save_site_config()
+            SnapinCache.for_logged_in_user(ctx.config).invalidate_user()
 
     def _ajax_set_all_sites(self, ctx: PageContext) -> None:
         sites.update_site_states_from_dead_sites()
@@ -170,3 +177,4 @@ class SiteStatus(SidebarSnapin):
                 user.disable_site(SiteId(sitename))
 
         user.save_site_config()
+        SnapinCache.for_logged_in_user(ctx.config).invalidate_user()

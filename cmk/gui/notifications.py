@@ -9,7 +9,7 @@ import time
 from typing import NamedTuple, override
 
 import cmk.utils.render
-from cmk.gui import sites
+from cmk.gui import hooks, sites
 from cmk.gui.breadcrumb import Breadcrumb, make_simple_page_breadcrumb
 from cmk.gui.config import active_config, Config
 from cmk.gui.ctx_stack import g
@@ -198,6 +198,7 @@ class ClearFailedNotificationPage(Page):
         acktime = ctx.request.get_float_input_mandatory("acktime", time.time())
         if ctx.request.var("_confirm"):
             _acknowledge_failed_notifications(acktime, time.time())
+            hooks.call("failed-notifications-acknowledged")
 
             start_profile_replication_job(
                 back_url="clear_failed_notifications.py",

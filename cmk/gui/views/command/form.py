@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from typing import Literal
 
 from cmk.ccc.site import SiteId
+from cmk.gui import hooks
 from cmk.gui.data_source import ABCDataSource
 from cmk.gui.display_options import display_options
 from cmk.gui.exceptions import MKUserError
@@ -197,6 +198,9 @@ def do_actions(
                 executor(command, SiteId(site) if site else None)
                 already_executed.add((site, command_entry))
                 count += 1
+
+    if count:
+        hooks.call("commands-executed")
 
     message = None
     if command:

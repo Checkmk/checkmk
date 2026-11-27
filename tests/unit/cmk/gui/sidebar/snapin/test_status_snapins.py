@@ -239,3 +239,23 @@ def test_performance_restricted_to_one_site_skips_the_command_buffer(
 
     assert "Com. buf. max/total" not in rendered
     assert live.only_sites[0] == [SiteId("heute")]
+
+
+def _cache_variant_with_chosen_site(
+    monkeypatch: pytest.MonkeyPatch, snapin: Performance, site: str
+) -> str:
+    with monkeypatch.context() as m:
+        m.setattr(
+            user,
+            "load_file",
+            lambda name, deflt, **_kwargs: (
+                {"performance": site} if name == "sidebar_sites" else deflt
+            ),
+        )
+        return snapin.cache_variant()
+
+
+def test_performance_caches_its_content_per_chosen_site(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _cache_variant_with_chosen_site(
+        monkeypatch, Performance(), "heute"
+    ) != _cache_variant_with_chosen_site(monkeypatch, Performance(), "")

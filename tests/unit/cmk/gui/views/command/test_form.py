@@ -6,6 +6,7 @@
 import pytest
 
 from cmk.ccc.user import UserId
+from cmk.gui import hooks
 from cmk.gui.data_source import data_source_registry
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.type_defs import Row
@@ -84,6 +85,32 @@ def test_a_confirmed_command_is_sent_once_per_selected_row(
 
     assert done
     assert "Successfully sent 2 commands." in output
+
+
+@pytest.mark.usefixtures("request_context", "with_admin_login")
+def test_sent_commands_are_announced_to_the_commands_executed_hook(
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    announced: list[None] = []
+
+    def record() -> None:
+        announced.append(None)
+
+    submit(_add_comment="1", _comment="look here", _do_confirm="1")
+    for host_name in ("alpha", "beta"):
+        mock_livestatus.expect_query(
+            f"COMMAND [...] ADD_HOST_COMMENT;{host_name};...",
+            match_type="ellipsis",
+            sites=["local"],
+        )
+    hooks.register_builtin("commands-executed", record)
+    try:
+        with mock_livestatus():
+            _do_actions(HOST_ROWS)
+    finally:
+        hooks.unregister("commands-executed", record)
+
+    assert announced == [None]
 
 
 @pytest.mark.usefixtures("request_context", "with_admin_login")

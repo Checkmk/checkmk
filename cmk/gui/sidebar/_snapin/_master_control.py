@@ -5,6 +5,7 @@
 
 # mypy: disable-error-code="type-arg"
 
+import json
 from contextlib import AbstractContextManager as ContextManager
 from contextlib import nullcontext
 from typing import override
@@ -41,6 +42,7 @@ from cmk.web.utils.csrf_token import check_csrf_token
 from cmk.web.utils.urls import makeuri_contextless
 
 from ._base import PageHandlers, SidebarSnapin
+from ._cache import SnapinCache
 from ._helpers import write_snapin_exception
 
 
@@ -95,11 +97,21 @@ class MasterControlSnapin(SidebarSnapin):
                         "error rendering master control for site %(site_id)s", {"site_id": site_id}
                     )
                     write_snapin_exception(e)
+                    self.mark_rendered_incompletely()
 
     @classmethod
     @override
     def refresh_regularly(cls) -> bool:
         return True
+
+    @classmethod
+    @override
+    def cache_rendered_content(cls) -> bool:
+        return True
+
+    @override
+    def cache_variant(self) -> str:
+        return json.dumps(user.get_tree_states("master_control"), sort_keys=True)
 
     def _core_toggles(self) -> list[tuple[str, str]]:
         return [
@@ -239,6 +251,7 @@ class MasterControlSnapin(SidebarSnapin):
             % (column, state, column)
         )
         sites.live().set_only_sites()
+        SnapinCache.for_logged_in_user(ctx.config).invalidate_snapin(self.type_name())
 
         log_audit(
             action="master-control-toggle",

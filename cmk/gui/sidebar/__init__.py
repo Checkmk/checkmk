@@ -11,6 +11,7 @@
 
 import contextlib
 import copy
+import functools
 import json
 import traceback
 from collections.abc import Callable, Sequence
@@ -69,13 +70,14 @@ from ._snapin import monitor_menu_topic_registry as monitor_menu_topic_registry
 from ._snapin import MonitorMenuTopicContributor as MonitorMenuTopicContributor
 from ._snapin import MonitorMenuTopicRegistry as MonitorMenuTopicRegistry
 from ._snapin import PageHandlers as PageHandlers
-from ._snapin import PERMISSION_SECTION_SIDEBAR_SNAPINS, RenderedSnapin
+from ._snapin import PERMISSION_SECTION_SIDEBAR_SNAPINS, RenderedSnapin, SnapinCache
 from ._snapin import registered_monitor_menu_topics as registered_monitor_menu_topics
 from ._snapin import render_link as render_link
 from ._snapin import show_main_menu as show_main_menu
 from ._snapin import SidebarSnapin as SidebarSnapin
 from ._snapin import snapin_registry as snapin_registry
 from ._snapin import snapin_site_choice as snapin_site_choice
+from ._snapin import snapin_site_choice_variant as snapin_site_choice_variant
 from ._snapin import snapin_width as snapin_width
 from ._snapin import SnapinRegistry as SnapinRegistry
 from ._snapin import view_menu_items as view_menu_items
@@ -689,7 +691,17 @@ def ajax_snapin(ctx: PageContext) -> None:
     snapin_ids = (
         [snapin_id] if snapin_id else request.get_str_input_mandatory("names", "").split(",")
     )
+    dead_sites_before = (
+        frozenset(sites.live().dead_sites())
+        if any(
+            snapin.snapin_type.cache_rendered_content()
+            for snapin in user_config.snapins
+            if snapin.snapin_type.type_name() in snapin_ids
+        )
+        else frozenset[SiteId]()
+    )
 
+    use_cached = request.var("cached") == "1"
     snapin_code: list[str] = []
     for snapin_id in snapin_ids:
         try:
@@ -713,7 +725,21 @@ def ajax_snapin(ctx: PageContext) -> None:
                 snapin_code.append("")
                 continue
 
-        snapin_code.append(_render_snapin(snapin_instance, ctx.config).content)
+        if snapin_instance.cache_rendered_content():
+            # Another request is rendering it: "" leaves the client's content unchanged.
+            snapin_code.append(
+                SnapinCache.for_logged_in_user(ctx.config).render(
+                    snapin_id,
+                    functools.partial(
+                        _render_cacheable_snapin, snapin_instance, ctx.config, dead_sites_before
+                    ),
+                    use_cached=use_cached,
+                    variant=snapin_instance.cache_variant(),
+                )
+                or ""
+            )
+        else:
+            snapin_code.append(_render_snapin(snapin_instance, ctx.config).content)
 
     response.set_data(json.dumps(snapin_code))
 
@@ -737,6 +763,18 @@ def _render_snapin(snapin_instance: SidebarSnapin, config: Config) -> RenderedSn
             )
             return RenderedSnapin(content=output_funnel.drain(), failed=True)
         return RenderedSnapin(content=output_funnel.drain(), failed=False)
+
+
+def _render_cacheable_snapin(
+    snapin_instance: SidebarSnapin, config: Config, dead_sites_before: frozenset[SiteId]
+) -> RenderedSnapin:
+    rendered = _render_snapin(snapin_instance, config)
+    return RenderedSnapin(
+        content=rendered.content,
+        failed=rendered.failed
+        or snapin_instance.rendered_incompletely
+        or bool(set(sites.live().dead_sites()) - dead_sites_before),
+    )
 
 
 class AjaxFoldSnapin(AjaxPage):

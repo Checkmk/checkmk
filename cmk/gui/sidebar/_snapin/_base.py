@@ -20,6 +20,16 @@ PageHandlers = dict[str, PageHandler]
 class SidebarSnapin(abc.ABC):
     """Abstract base class for all sidebar snap-ins"""
 
+    _rendered_incompletely = False
+
+    def mark_rendered_incompletely(self) -> None:
+        """Keep the current rendering out of the snap-in cache, e.g. after a Livestatus error"""
+        self._rendered_incompletely = True
+
+    @property
+    def rendered_incompletely(self) -> bool:
+        return self._rendered_incompletely
+
     @classmethod
     @abc.abstractmethod
     def type_name(cls) -> str:
@@ -50,6 +60,20 @@ class SidebarSnapin(abc.ABC):
     @classmethod
     def refresh_on_restart(cls) -> bool:
         return False
+
+    @classmethod
+    def cache_rendered_content(cls) -> bool:
+        """Whether rendered content may be served from the per-user snap-in cache
+
+        Enable this for snap-ins whose rendering is expensive, e.g. because it queries
+        Livestatus. The content must not contain anything bound to a single request,
+        such as a transaction ID.
+        """
+        return False
+
+    def cache_variant(self) -> str:
+        """User state the rendered content depends on beyond user, language, theme and roles"""
+        return ""
 
     @classmethod
     def is_custom_snapin(cls) -> bool:

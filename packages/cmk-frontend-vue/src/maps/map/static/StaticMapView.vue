@@ -200,7 +200,10 @@ function onObjectDblclick(object: MapElement): void {
 <template>
   <div
     class="maps-static-map-view"
-    :class="{ 'maps-static-map-view--centered': centered }"
+    :class="{
+      'maps-static-map-view--centered': centered,
+      'maps-static-map-view--filled': kiosk && config.render_mode === 'nagvis_classic'
+    }"
     :style="areaStyle"
     @click="onAreaClick"
   >
@@ -245,6 +248,7 @@ function onObjectDblclick(object: MapElement): void {
         :filter-needle="filterNeedle"
         :problems-only="problemsOnly"
         :preview="preview"
+        :kiosk="kiosk"
         @object-click="(object, event) => emit('object-click', object, event)"
         @object-dblclick="onObjectDblclick"
         @object-properties="(object) => emit('object-properties', object)"
@@ -290,6 +294,12 @@ function onObjectDblclick(object: MapElement): void {
   flex: 1;
   overflow: auto;
   min-height: 0;
+}
+
+/* Filled to the pane, a scrollbar from sub-pixel rounding would shrink the pane
+   and refit the map, round and round. It still scrolls, so a zoomed map pans. */
+.maps-static-map-view--filled {
+  scrollbar-width: none;
 }
 
 .maps-static-map-view--centered {

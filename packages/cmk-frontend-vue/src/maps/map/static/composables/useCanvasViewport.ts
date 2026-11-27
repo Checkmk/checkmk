@@ -101,6 +101,11 @@ export function useCanvasViewport(source: {
   preview: () => boolean
   /** The NagVis-compatible renderer. */
   classic: () => boolean
+  /**
+   * Scale the classic renderer's map to fill the pane, as a wall display needs:
+   * NagVis maps are drawn for one screen size, a wall rarely has it.
+   */
+  fillPane: () => boolean
   /** Shown at its own proportions, centered in the pane. */
   centered: () => boolean
   backgroundUrl: () => string | null
@@ -232,6 +237,18 @@ export function useCanvasViewport(source: {
     return Math.min(1, pane.width / source.width(), pane.height / source.height())
   })
 
+  /** The scale at which the classic renderer's map fills the pane, when it is to. */
+  const classicFit = computed(() => {
+    if (!source.classic() || !source.fillPane()) {
+      return 1
+    }
+    const resting = restingPane.value
+    if (!resting.width || !resting.height || !source.width() || !source.height()) {
+      return 1
+    }
+    return Math.min(resting.width / source.width(), resting.height / source.height())
+  })
+
   /**
    * Anchoring to pixel dimensions rather than 100% is what makes CSS ``zoom``
    * grow the canvas visually: on a percentage-sized element Chrome divides the
@@ -245,7 +262,8 @@ export function useCanvasViewport(source: {
     if (source.preview() && fit < 1 && width && height) {
       return { width: `${width}px`, height: `${height}px`, zoom: String(fit) }
     }
-    const zoomed = zoom.value !== 1 ? { zoom: String(zoom.value) } : {}
+    const factor = zoom.value * classicFit.value
+    const zoomed = factor !== 1 ? { zoom: String(factor) } : {}
     if (source.classic() && width && height) {
       return { width: `${width}px`, height: `${height}px`, ...zoomed }
     }
@@ -300,7 +318,11 @@ export function useCanvasViewport(source: {
     if (!pane.width || !pane.height) {
       return false
     }
-    return source.classic() && (source.width() > pane.width || source.height() > pane.height)
+    return (
+      source.classic() &&
+      !source.fillPane() &&
+      (source.width() > pane.width || source.height() > pane.height)
+    )
   })
 
   const scale = computed(() => ({

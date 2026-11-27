@@ -80,6 +80,8 @@ const props = defineProps<{
   filterNeedle?: string
   problemsOnly?: boolean
   preview?: boolean
+  /** Shown on a wall display, which the map fills. */
+  kiosk?: boolean
   checkmkUrl?: string | null
 }>()
 
@@ -143,6 +145,7 @@ const viewport = useCanvasViewport({
   editMode: () => props.editMode,
   preview: () => props.preview === true,
   classic: () => classic.value,
+  fillPane: () => props.kiosk === true,
   centered: () => centered.value,
   backgroundUrl: () => background.url.value,
   backgroundSize: () => (classic.value ? background.naturalSize.value : null),

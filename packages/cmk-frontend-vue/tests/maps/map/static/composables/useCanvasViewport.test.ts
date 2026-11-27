@@ -52,7 +52,10 @@ afterEach(() => {
 })
 
 /** A canvas inside a 1000×600 scrolling pane, by default one the default renderer fills. */
-async function viewportInPane(map = { classic: false, width: 1000, height: 600 }) {
+async function viewportInPane(
+  map = { classic: false, width: 1000, height: 600 },
+  fillPane = false
+) {
   vi.stubGlobal('ResizeObserver', ReportingResizeObserver)
   const host = document.body.appendChild(document.createElement('div'))
   pane = host
@@ -71,6 +74,7 @@ async function viewportInPane(map = { classic: false, width: 1000, height: 600 }
       editMode: () => false,
       preview: () => false,
       classic: () => map.classic,
+      fillPane: () => fillPane,
       centered: () => false,
       backgroundUrl: () => null,
       backgroundSize: () => null,
@@ -98,6 +102,7 @@ function backgroundStyle(backgroundSize: { width: number; height: number } | nul
       editMode: () => false,
       preview: () => false,
       classic: () => true,
+      fillPane: () => false,
       centered: () => false,
       backgroundUrl: () => 'floor.png',
       backgroundSize: () => backgroundSize,
@@ -140,6 +145,21 @@ describe('useCanvasViewport', () => {
     const { viewport } = await viewportInPane({ classic: true, width: 1200, height: 500 })
 
     expect(viewport.overflows.value).toBe(true)
+  })
+
+  // A NagVis map drawn for a smaller screen fills a wall at its proportions.
+  it('scales a classic map up to fill its pane on a wall', async () => {
+    const { viewport } = await viewportInPane({ classic: true, width: 500, height: 200 }, true)
+
+    expect(viewport.style.value).toMatchObject({ width: '500px', height: '200px', zoom: '2' })
+    expect(viewport.overflows.value).toBe(false)
+  })
+
+  it('scales a classic map down to fit its pane on a wall', async () => {
+    const { viewport } = await viewportInPane({ classic: true, width: 2000, height: 600 }, true)
+
+    expect(viewport.style.value).toMatchObject({ zoom: '0.5' })
+    expect(viewport.overflows.value).toBe(false)
   })
 
   it('pans a map zoomed in', async () => {

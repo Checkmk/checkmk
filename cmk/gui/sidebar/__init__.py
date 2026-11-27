@@ -701,8 +701,8 @@ def ajax_snapin(ctx: PageContext) -> None:
         else frozenset[SiteId]()
     )
 
-    use_cached = request.var("cached") == "1"
-    snapin_code: list[str] = []
+    use_cached = request.var("cached") != "0"
+    snapin_code: list[str | None] = []
     for snapin_id in snapin_ids:
         try:
             snapin_instance = user_config.get_snapin(snapin_id).snapin_type()
@@ -726,7 +726,8 @@ def ajax_snapin(ctx: PageContext) -> None:
                 continue
 
         if snapin_instance.cache_rendered_content():
-            # Another request is rendering it: "" leaves the client's content unchanged.
+            # Another request is rendering it: null leaves the client's content unchanged and
+            # tells it to ask again, unlike the "" of an unchanged restart snap-in.
             snapin_code.append(
                 SnapinCache.for_logged_in_user(ctx.config).render(
                     snapin_id,
@@ -736,7 +737,6 @@ def ajax_snapin(ctx: PageContext) -> None:
                     use_cached=use_cached,
                     variant=snapin_instance.cache_variant(),
                 )
-                or ""
             )
         else:
             snapin_code.append(_render_snapin(snapin_instance, ctx.config).content)

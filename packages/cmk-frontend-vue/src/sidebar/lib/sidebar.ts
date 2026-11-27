@@ -19,6 +19,9 @@ declare const cmk: any
 const { _t } = usei18n()
 const active = ref<boolean>(true)
 
+/** Long enough for a rendering of another request to be cached, short enough to go unnoticed. */
+const SNAPIN_BEING_RENDERED_RETRY_DELAY_MS = 2000
+
 export class SidebarService extends ServiceBase {
   public snapinsRef = ref<SidebarSnapin[]>([])
   protected snapinContents: SidebarSnapinContents = {}
@@ -27,6 +30,8 @@ export class SidebarService extends ServiceBase {
   protected restart_since: number = 0
   private refreshMissedWhileHidden = false
   private refreshTimer: ReturnType<typeof setInterval> | undefined
+  private emptyAndBeingRendered = new Set<string>()
+  private beingRenderedRetryTimer: ReturnType<typeof setTimeout> | undefined
 
   public constructor(
     protected snapins: SidebarSnapin[],
@@ -168,17 +173,34 @@ export class SidebarService extends ServiceBase {
     return document.getElementById(`snapin_${name}`)?.matches(':focus-within') ?? false
   }
 
-  public async updateSnapinContent(names: string[]) {
+  /**
+   * The server answers "" for a snap-in it leaves unchanged and null for one that another request
+   * is rendering. Such a snap-in that shows nothing yet is asked for again every few seconds until
+   * it gets content, so it shows up soon after that rendering is cached.
+   */
+  public async updateSnapinContent(names: string[], useCache: boolean = true) {
     const namesToUpdate = names.filter((name) => !this.snapinHasFocus(name))
     if (namesToUpdate.length === 0) {
       return
     }
 
-    const contents = await this.api.getSidebarSnapinContents(namesToUpdate, this.restart_since)
+    const contents = await this.api.getSidebarSnapinContents(
+      namesToUpdate,
+      this.restart_since,
+      useCache
+    )
     this.restart_since = Math.floor(new Date().getTime() / 1000)
 
     for (const key of Object.keys(contents)) {
       const content = contents[key]
+      if (content === null) {
+        delete contents[key]
+        if (!this.snapinContents[key]) {
+          this.emptyAndBeingRendered.add(key)
+        }
+        continue
+      }
+      this.emptyAndBeingRendered.delete(key)
       if (content === '') {
         delete contents[key]
         continue
@@ -188,6 +210,22 @@ export class SidebarService extends ServiceBase {
       }
     }
     this.dispatchCallback('update-snapin-content', contents)
+
+    this.scheduleBeingRenderedRetry()
+  }
+
+  private scheduleBeingRenderedRetry() {
+    if (this.beingRenderedRetryTimer !== undefined || this.emptyAndBeingRendered.size === 0) {
+      return
+    }
+    this.beingRenderedRetryTimer = setTimeout(() => {
+      this.beingRenderedRetryTimer = undefined
+      const names = [...this.emptyAndBeingRendered].filter((name) => !this.snapinContents[name])
+      this.emptyAndBeingRendered.clear()
+      if (names.length > 0) {
+        void this.updateSnapinContent(names)
+      }
+    }, SNAPIN_BEING_RENDERED_RETRY_DELAY_MS)
   }
 
   private setSnapinsRef() {
@@ -236,7 +274,7 @@ export class SidebarService extends ServiceBase {
   }
 
   private async handleUpdateSnapinContent(event: CustomEvent) {
-    await this.updateSnapinContent([event.detail.name])
+    await this.updateSnapinContent([event.detail.name], false)
   }
 
   private initEventListener() {

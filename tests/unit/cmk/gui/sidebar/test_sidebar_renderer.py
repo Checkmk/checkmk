@@ -359,7 +359,7 @@ def _request_cached_snapin(
     monkeypatch: pytest.MonkeyPatch,
     config: Config,
     live: FakeLiveWithDeadSites | None = None,
-) -> str:
+) -> str | None:
     request.set_var("name", "cached")
     with monkeypatch.context() as m:
         m.setattr(
@@ -370,7 +370,7 @@ def _request_cached_snapin(
         fake_live = live or FakeLiveWithDeadSites()
         m.setattr(sites, "live", lambda: fake_live)
         sidebar.ajax_snapin(_page_context(config))
-    content: str = json.loads(response.get_data())[0]
+    content: str | None = json.loads(response.get_data())[0]
     return content
 
 
@@ -389,11 +389,10 @@ def _cached_snapin_content(config: Config) -> str:
 
 
 @pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
-def test_ajax_snapin_serves_cached_content_when_asked_for_it(
+def test_ajax_snapin_serves_cached_content_by_default(
     monkeypatch: pytest.MonkeyPatch, load_config: Config
 ) -> None:
     _seed_cached_snapin(load_config)
-    request.set_var("cached", "1")
 
     assert _request_cached_snapin(monkeypatch, load_config) == "cached body"
 
@@ -403,7 +402,7 @@ def test_ajax_snapin_leaves_a_snapin_another_request_renders_unchanged(
     monkeypatch: pytest.MonkeyPatch, load_config: Config
 ) -> None:
     request.set_var("cached", "1")
-    answers: list[str] = []
+    answers: list[str | None] = []
 
     def render_while_another_request_asks() -> RenderedSnapin:
         answers.append(_request_cached_snapin(monkeypatch, load_config))
@@ -413,16 +412,17 @@ def test_ajax_snapin_leaves_a_snapin_another_request_renders_unchanged(
         "cached", render_while_another_request_asks, use_cached=True
     )
 
-    assert answers == [""]
+    assert answers == [None]
 
 
 @pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
-def test_ajax_snapin_renders_fresh_content_by_default(
+def test_ajax_snapin_renders_fresh_content_when_the_cache_is_declined(
     monkeypatch: pytest.MonkeyPatch, load_config: Config
 ) -> None:
     _seed_cached_snapin(load_config)
+    request.set_var("cached", "0")
 
-    assert "fresh body" in _request_cached_snapin(monkeypatch, load_config)
+    assert "fresh body" in str(_request_cached_snapin(monkeypatch, load_config))
 
 
 @pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")

@@ -8,6 +8,7 @@ import { KeyShortcutService } from 'cmk-ui-library/lib/keyShortcuts'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 
 import { SidebarService } from '@/sidebar/lib/sidebar'
+import { refreshSidebarSnapin } from '@/sidebar/lib/snapin-refresh'
 import type { SidebarSnapinContents } from '@/sidebar/lib/type-defs'
 
 const getSidebarSnapinContentsMock = vi.hoisted(() => vi.fn())
@@ -183,7 +184,7 @@ describe('SidebarService.updateSnapinContent', () => {
     await service.updateSnapinContent(['quicksearch', 'hosts'])
 
     expect(getSidebarSnapinContentsMock).toHaveBeenCalledTimes(1)
-    expect(getSidebarSnapinContentsMock).toHaveBeenCalledWith(['hosts'], expect.any(Number))
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledWith(['hosts'], expect.any(Number), true)
   })
 
   test('does not fetch or dispatch when every requested snapin has focus', async () => {
@@ -209,8 +210,33 @@ describe('SidebarService.updateSnapinContent', () => {
 
     expect(getSidebarSnapinContentsMock).toHaveBeenCalledWith(
       ['quicksearch', 'hosts'],
-      expect.any(Number)
+      expect.any(Number),
+      true
     )
+  })
+})
+
+describe('SidebarService cached snapin content', () => {
+  test('uses the cache for the page load', () => {
+    new SidebarService([makeSnapin('hosts')], 30, shortCutServiceStub)
+
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledWith(['hosts'], expect.any(Number), true)
+  })
+
+  test('uses the cache for the regular refresh', () => {
+    createService(['hosts'])
+
+    vi.advanceTimersByTime(30_000)
+
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledWith(['hosts'], expect.any(Number), true)
+  })
+
+  test('skips the cache for an explicitly requested update', () => {
+    createService(['hosts'])
+
+    refreshSidebarSnapin('hosts')
+
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledWith(['hosts'], expect.any(Number), false)
   })
 })
 
@@ -323,5 +349,76 @@ describe('SidebarService toggle shortcut', () => {
 
   test('Ctrl + / toggles it where "/" is typed with Shift', () => {
     expect(pressSlash({ ctrlKey: true, shiftKey: true })).toBe(true)
+  })
+})
+
+describe('SidebarService snapins another request is rendering', () => {
+  async function answer(
+    service: SidebarService,
+    name: string,
+    content: string | null
+  ): Promise<void> {
+    getSidebarSnapinContentsMock.mockImplementation(async () => ({ [name]: content }))
+    await service.updateSnapinContent([name])
+    getSidebarSnapinContentsMock.mockClear()
+  }
+
+  async function answerBeingRendered(service: SidebarService, name: string): Promise<void> {
+    await answer(service, name, null)
+  }
+
+  test('keeps asking for a snapin that shows nothing yet', async () => {
+    const service = createService(['hosts'])
+    await answerBeingRendered(service, 'hosts')
+
+    await vi.advanceTimersByTimeAsync(2000)
+    await vi.advanceTimersByTimeAsync(2000)
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledTimes(3)
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledWith(['hosts'], expect.any(Number), true)
+  })
+
+  test('stops asking once the snapin gets content', async () => {
+    const service = createService(['hosts'])
+    await answerBeingRendered(service, 'hosts')
+    getSidebarSnapinContentsMock.mockResolvedValue({ hosts: 'rendered' })
+
+    await vi.advanceTimersByTimeAsync(2000)
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('asks only once per interval when another update also gets nothing', async () => {
+    const service = createService(['hosts'])
+    await answerBeingRendered(service, 'hosts')
+    await answerBeingRendered(service, 'hosts')
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('leaves a snapin that shows content to the next refresh', async () => {
+    const service = createService(['hosts'])
+    window.dispatchEvent(
+      new CustomEvent('sidebar-new-snapin-content', { detail: { name: 'hosts', content: 'shown' } })
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    await answerBeingRendered(service, 'hosts')
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(getSidebarSnapinContentsMock).not.toHaveBeenCalled()
+  })
+
+  test('leaves an empty snapin that is not being rendered to the next refresh', async () => {
+    const service = createService(['hosts'])
+    await answer(service, 'hosts', '')
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(getSidebarSnapinContentsMock).not.toHaveBeenCalled()
   })
 })

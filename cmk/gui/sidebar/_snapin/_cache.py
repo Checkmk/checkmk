@@ -150,8 +150,9 @@ class SnapinCache:
         """Serve the cached content of the snap-in or render it; None while another request does
 
         Content rendered for one variant, e.g. a fold state the snap-in shows, is never served
-        for another variant of the same snap-in. A request without `use_cached`, e.g. a reload,
-        renders right away even while another request holds the lock.
+        for another variant of the same snap-in. A request without `use_cached`, e.g. an
+        explicitly requested snap-in update, renders right away even while another request holds
+        the lock.
         """
         suffix = self._suffix(snapin_id, variant)
         if not use_cached:

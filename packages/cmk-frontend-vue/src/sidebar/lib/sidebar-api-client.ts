@@ -48,15 +48,17 @@ export class SidebarApiClient extends Api {
 
   public async getSidebarSnapinContents(
     names: string[],
-    since: number
+    since: number,
+    useCache: boolean = true
   ): Promise<SidebarSnapinContents> {
+    const cached = useCache ? '' : '&cached=0'
     const res = (await this.getRaw(
-      `sidebar_snapin.py?names=${names.join(',')}&since=${since}`
-    )) as string[]
+      `sidebar_snapin.py?names=${names.join(',')}&since=${since}${cached}`
+    )) as (string | null)[]
 
     const snapinContents: SidebarSnapinContents = {}
     names.forEach((name, i) => {
-      snapinContents[name] = res[i] as string
+      snapinContents[name] = res[i] as string | null
     })
 
     return snapinContents

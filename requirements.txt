@@ -3121,6 +3121,7 @@ numpy==2.3.5 \
     # via
     #   -c constraints.txt
     #   -r cmk/requirements.in
+    #   -r non-free/packages/cmk-mcp/requirements.in
     #   -r non-free/packages/cmk-metric-backend/dev-requirements.in
     #   -r non-free/packages/cmk-metric-backend/requirements.in
     #   contourpy

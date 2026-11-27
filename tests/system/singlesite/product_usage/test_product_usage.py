@@ -34,6 +34,7 @@ CLOUD_TRIAL_HOST_WITH_DATA = "cloud-trial-host-with-data"
 # The fields that a standalone site with the default configuration sends as null, and why
 NULL_ON_A_DEFAULT_SITE = {
     "grafana": "the site is not connected to the Grafana plug-in",
+    "ai_assistant": "the experimental flag of the AI assistant is off",
     "site_created_at": "the Cloud trial payload does not collect it yet",
     "sessions": "the Cloud trial payload does not collect it yet",
 }
@@ -309,6 +310,7 @@ def test_product_usage_json_has_a_value_for_every_field_the_site_can_collect(sit
     may_be_null = set(NULL_ON_A_DEFAULT_SITE)
     if site.edition.is_community_edition():
         may_be_null.add("agent_updater")  # Only the Agent Bakery can count the agent updaters
+        may_be_null.add("mcp_server")  # The community edition has no MCP server
 
     null_fields = sorted(name for name, value in data.items() if value is None)
     assert [name for name in null_fields if name not in may_be_null] == [], (

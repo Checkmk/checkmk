@@ -60,6 +60,8 @@ def _product_usage_data() -> dict[str, object]:
             "by_version": {"2.4.0": {"linux": 2}, "unknown": {"unknown": 1}},
             "by_os": {"Ubuntu": {"24.04": 2}, "unknown": {"unknown": 1}},
         },
+        "ai_assistant": {"is_enabled": True},
+        "mcp_server": {"is_enabled": False},
         "checks": {
             "df": {
                 "count": 1,

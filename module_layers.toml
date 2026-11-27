@@ -1644,6 +1644,7 @@ allows = [
   "cmk.ccc.store",
   "cmk.ccc.version",
   "cmk.ccc.version_info",
+  "cmk.flags",
   "cmk.product_usage.site_id",
   "cmk.utils.http_proxy_config",
   "cmk.utils.local_secrets",

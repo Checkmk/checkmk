@@ -549,3 +549,62 @@ describe('on a refresh', () => {
     expect(getByRole('link', { name: 'C' })).toHaveFocus()
   })
 })
+
+describe('column tracks per width', () => {
+  const HOST: RankedTableColumn = { key: 'host', title: 'Host', render: 'text', bar: false }
+  const SERVICE: RankedTableColumn = {
+    key: 'service',
+    title: 'Service',
+    render: 'text',
+    bar: false,
+    tone: 'secondary'
+  }
+  const VALUE: RankedTableColumn = { key: 'value', title: 'Value', render: 'count', bar: true }
+  const BAR = 'minmax(clamp(56px, 20cqw, 170px), 1fr)'
+  const FIGURE = 'minmax(62px, max-content)'
+  const TEXT = 'minmax(2.5em, max-content)'
+
+  function renderTracks(columns: RankedTableColumn[], showRank = false) {
+    const { container } = render(CmkRankedTable, { props: { columns, rows: [], showRank } })
+    const table = container.querySelector('table')!
+    const tracks = (layout: string) =>
+      table.style.getPropertyValue(`--db-cmk-ranked-table-columns-${layout}`)
+    return { root: container.querySelector('.db-cmk-ranked-table')!, tracks }
+  }
+
+  test('drops the bar beside two text columns once narrow, the last column taking the rest', () => {
+    const { tracks } = renderTracks([HOST, SERVICE, VALUE])
+
+    expect(tracks('medium')).toBe(`${TEXT} ${TEXT} ${BAR} ${FIGURE}`)
+    expect(tracks('narrow')).toBe(`${TEXT} ${TEXT} minmax(62px, 1fr)`)
+  })
+
+  test('keeps the bar beside a single text column until compact', () => {
+    const { tracks } = renderTracks([HOST, VALUE])
+
+    expect(tracks('narrow')).toBe(`${TEXT} ${BAR} ${FIGURE}`)
+    expect(tracks('compact')).toBe(`minmax(2.5em, 1fr) ${FIGURE}`)
+  })
+
+  test('gives a secondary column a smaller share when compact', () => {
+    const { tracks } = renderTracks([HOST, SERVICE, VALUE])
+
+    expect(tracks('compact')).toBe(
+      'minmax(2.5em, 1fr) minmax(2.5em, 0.8fr) minmax(62px, max-content)'
+    )
+  })
+
+  test('has a rank track only when wide', () => {
+    const { tracks } = renderTracks([HOST, VALUE], true)
+
+    expect(tracks('wide')).toBe(`max-content ${TEXT} ${BAR} ${FIGURE}`)
+    expect(tracks('medium')).toBe(`${TEXT} ${BAR} ${FIGURE}`)
+  })
+
+  test('marks a table whose bar gives way to a second text column', () => {
+    expect(renderTracks([HOST, SERVICE, VALUE]).root).toHaveClass(
+      'db-cmk-ranked-table--shared-text'
+    )
+    expect(renderTracks([HOST, VALUE]).root).not.toHaveClass('db-cmk-ranked-table--shared-text')
+  })
+})

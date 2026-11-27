@@ -42,7 +42,7 @@ export const panelConfig = {
   containerWidth: {
     type: 'number' as const,
     title: 'Container width (px)',
-    help: 'Width of the box around the table. Text cells truncate before any figure does. Drag the corner of the preview to change it.',
+    help: 'Width of the box around the table. At 436px and narrower the rank is hidden. At 316px and narrower the bar is hidden when there are two or more text columns, and at 236px and narrower also with one; at that width a secondary column shrinks too. Text cells truncate before any figure does. Drag the corner of the preview to change it.',
     initialState: 600
   },
   label: {

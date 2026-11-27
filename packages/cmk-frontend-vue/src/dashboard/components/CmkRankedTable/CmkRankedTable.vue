@@ -247,39 +247,69 @@ function standInWidth(column: RankedTableColumn, rowIndex: number, columnIndex: 
   return STAND_IN_TEXT_WIDTHS[(rowIndex + columnIndex * 2) % STAND_IN_TEXT_WIDTHS.length]!
 }
 
-// Text columns hug their content but give way first; figures shrink only down to 62px, and a
-// bar takes the remaining space in its own track, left of its value. Without a bar, the last
-// column takes that space, so that separators and hover span the whole row.
-const gridTemplateColumns = computed(() => {
-  const tracks = [
-    ...(showRank ? ['max-content'] : []),
+// The table drops columns as its container narrows: first the rank, then the bar; at its
+// narrowest, a secondary column gives up some of its share. Each layout has its own tracks,
+// which the stylesheet picks per width, so that no cell slides into the track of a hidden one.
+type Layout = 'wide' | 'medium' | 'narrow' | 'compact'
+
+const LAYOUTS: Layout[] = ['wide', 'medium', 'narrow', 'compact']
+
+// A single text column leaves the bar room until the table is at its narrowest.
+const textColumnCount = computed(() => columns.filter(truncates).length)
+
+function hidesBar(layout: Layout): boolean {
+  return layout === 'compact' || (layout === 'narrow' && textColumnCount.value > 1)
+}
+
+// Text hugs its content and gives way first; the bar takes all the space left, but never less
+// than a fifth of the table (56 - 170px). At its narrowest, the table shares the width between
+// the texts, a secondary one getting less.
+const BAR_MINIMUM = 'clamp(56px, 20cqw, 170px)'
+
+function tracks(layout: Layout): string[] {
+  const result = [
+    ...(showRank && layout === 'wide' ? ['max-content'] : []),
     ...columns.flatMap((column) => {
       if (column.bar) {
-        return ['minmax(min-content, 1fr)', 'minmax(62px, max-content)']
+        const value = 'minmax(62px, max-content)'
+        return hidesBar(layout) ? [value] : [`minmax(${BAR_MINIMUM}, 1fr)`, value]
       }
       if (isNumeric(column)) {
         return ['minmax(62px, max-content)']
       }
+      if (layout === 'compact') {
+        return [`minmax(2.5em, ${column.tone === 'secondary' ? '0.8fr' : '1fr'})`]
+      }
       return ['minmax(2.5em, max-content)']
     })
   ]
-  if (!columns.some((column) => column.bar) && tracks.length > 0) {
-    tracks[tracks.length - 1] = tracks.at(-1)!.replace('max-content)', '1fr)')
+  // Separators and hover span the whole row, also without a column that takes up the slack.
+  if (!result.some((track) => track.includes('fr)')) && result.length > 0) {
+    result[result.length - 1] = result.at(-1)!.replace('max-content)', '1fr)')
   }
-  return tracks.join(' ')
-})
+  return result
+}
+
+const layoutColumns = computed<Record<string, string>>(() =>
+  Object.fromEntries(
+    LAYOUTS.map((layout) => [`--db-cmk-ranked-table-columns-${layout}`, tracks(layout).join(' ')])
+  )
+)
 </script>
 
 <template>
   <div
     class="db-cmk-ranked-table"
-    :class="{ 'db-cmk-ranked-table--empty': placeholder?.kind === 'empty' }"
+    :class="{
+      'db-cmk-ranked-table--empty': placeholder?.kind === 'empty',
+      'db-cmk-ranked-table--shared-text': textColumnCount > 1
+    }"
   >
     <table
       class="db-cmk-ranked-table__table"
       role="table"
       :aria-label="label"
-      :style="{ gridTemplateColumns }"
+      :style="layoutColumns"
       :aria-busy="isBusy ? 'true' : undefined"
       :aria-hidden="placeholder?.kind === 'empty' ? 'true' : undefined"
     >
@@ -326,7 +356,11 @@ const gridTemplateColumns = computed(() => {
             role="cell"
           />
           <template v-for="(column, columnIndex) in columns" :key="column.key">
-            <td v-if="column.bar" class="db-cmk-ranked-table__td" aria-hidden="true">
+            <td
+              v-if="column.bar"
+              class="db-cmk-ranked-table__td db-cmk-ranked-table__bar-cell"
+              aria-hidden="true"
+            >
               <RankedTableStandIn
                 class="db-cmk-ranked-table__bar"
                 :animated="placeholder.kind === 'loading'"
@@ -357,7 +391,11 @@ const gridTemplateColumns = computed(() => {
             {{ tiedWithPrevious(index) ? '' : ranks[index] }}
           </td>
           <template v-for="column in columns" :key="column.key">
-            <td v-if="column.bar" class="db-cmk-ranked-table__td" aria-hidden="true">
+            <td
+              v-if="column.bar"
+              class="db-cmk-ranked-table__td db-cmk-ranked-table__bar-cell"
+              aria-hidden="true"
+            >
               <span class="db-cmk-ranked-table__bar">
                 <span
                   class="db-cmk-ranked-table__bar-fill"
@@ -416,6 +454,7 @@ const gridTemplateColumns = computed(() => {
 .db-cmk-ranked-table {
   --db-cmk-ranked-table-bar-color: var(--color-light-blue-50);
 
+  container: db-cmk-ranked-table / inline-size;
   width: 100%;
   height: 100%;
   overflow: auto;
@@ -444,6 +483,7 @@ const gridTemplateColumns = computed(() => {
    and still shrink below it, which table cells cannot. */
 .db-cmk-ranked-table__table {
   display: grid;
+  grid-template-columns: var(--db-cmk-ranked-table-columns-wide);
   column-gap: 10px;
   width: 100%;
 }
@@ -581,5 +621,49 @@ const gridTemplateColumns = computed(() => {
   height: 100%;
   background-color: var(--db-cmk-ranked-table-bar-color);
   border-radius: 3px;
+}
+
+/* The table's own widths. In a top list, whose tile pads it by 2 x 12px
+   (DashboardContentTopList.vue), they are tiles of 460, 340 and 260px. */
+@container db-cmk-ranked-table (width <= 436px) {
+  .db-cmk-ranked-table__table {
+    grid-template-columns: var(--db-cmk-ranked-table-columns-medium);
+  }
+
+  .db-cmk-ranked-table__rank {
+    display: none;
+  }
+}
+
+@container db-cmk-ranked-table (width <= 316px) {
+  .db-cmk-ranked-table__table {
+    grid-template-columns: var(--db-cmk-ranked-table-columns-narrow);
+  }
+
+  .db-cmk-ranked-table--shared-text {
+    .db-cmk-ranked-table__bar-cell {
+      display: none;
+    }
+
+    .db-cmk-ranked-table__th--bar {
+      grid-column: auto;
+      text-align: right;
+    }
+  }
+}
+
+@container db-cmk-ranked-table (width <= 236px) {
+  .db-cmk-ranked-table__table {
+    grid-template-columns: var(--db-cmk-ranked-table-columns-compact);
+  }
+
+  .db-cmk-ranked-table__bar-cell {
+    display: none;
+  }
+
+  .db-cmk-ranked-table__th--bar {
+    grid-column: auto;
+    text-align: right;
+  }
 }
 </style>

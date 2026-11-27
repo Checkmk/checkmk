@@ -39,7 +39,13 @@ from .sections.aws_lambda import (
 )
 from .sections.cloudfront import CloudFront, CloudFrontSummary
 from .sections.cloudwatch import CloudwatchAlarms, CloudwatchAlarmsLimits
-from .sections.core import AWSSection, AWSSectionResult, ResultDistributor, SectionProblem
+from .sections.core import (
+    AWSSection,
+    AWSSectionResult,
+    is_scp_denial,
+    ResultDistributor,
+    SectionProblem,
+)
 from .sections.costs_and_usage import CostsAndUsage, ReservationUtilization
 from .sections.dynamodb import (
     DynamoDB,
@@ -209,8 +215,8 @@ def datetime_serializer(obj):
 
 def denied_by_scp(error: Exception) -> bool:
     """Whether AWS refused the call because of a service control policy of the organization."""
-    return isinstance(error, botocore.exceptions.ClientError) and (
-        "service control policy" in error.response.get("Error", {}).get("Message", "")
+    return isinstance(error, botocore.exceptions.ClientError) and is_scp_denial(
+        error.response.get("Error", {}).get("Message", "")
     )
 
 

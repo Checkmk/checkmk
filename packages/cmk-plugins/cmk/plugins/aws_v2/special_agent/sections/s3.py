@@ -26,12 +26,38 @@ from .core import (
     AWSSectionLimits,
     AWSSectionResult,
     get_seconds_since_midnight,
+    is_scp_denial,
     Metrics,
     NOW,
     ResultDistributor,
+    SectionProblem,
+    THROTTLING_ERROR_CODES,
 )
 
 Buckets = Sequence[Mapping[Literal["Name", "CreationDate"], str | datetime]]
+
+# The error code of a bucket whose tags AWS did not answer. It stays in the cached data,
+# so that cached runs report the error too.
+_TAGS_UNREADABLE = "TagsUnreadable"
+
+# Errors that a later request will likely not get again. The data of such a run is not
+# cached, so the next run asks again.
+_TRANSIENT_ERROR_CODES = THROTTLING_ERROR_CODES | {
+    "SlowDown",
+    "InternalError",
+    "ServiceUnavailable",
+    "RequestTimeout",
+}
+
+
+def _unreadable_tags_problem(error_codes: Mapping[str, str]) -> SectionProblem:
+    """AWS did not answer the tags of these buckets, for example because a policy denies it."""
+    count = len(error_codes)
+    return SectionProblem(
+        f"Cannot read the tags of {count} S3 {'bucket' if count == 1 else 'buckets'}. "
+        "They are monitored without tag labels.",
+        "Buckets: " + ", ".join(f"{bucket} ({code})" for bucket, code in error_codes.items()),
+    )
 
 
 class ResultDistributorS3Limits(ResultDistributor):
@@ -212,24 +238,46 @@ class S3Summary(AWSSection):
         found_buckets = []
         for bucket in self._list_buckets(colleague_contents):
             bucket_name = bucket["Name"]
+            tags_known = True
 
             try:
                 response = self._client.get_bucket_tagging(Bucket=bucket_name)  # type: ignore[attr-defined]
             except self._client.exceptions.ClientError as e:
-                if e.response.get("Error", {}).get("Code") == "NoSuchTagSet":
+                error = e.response.get("Error", {})
+                code = str(error.get("Code"))
+                if code == "NoSuchBucket":
+                    # The bucket list of S3Limits can be cached since midnight.
+                    LOGGER.debug(
+                        "%(name)s/%(bucket_name)s: The bucket no longer exists",
+                        {"name": self.name, "bucket_name": bucket_name},
+                    )
+                    continue
+                if code == "NoSuchTagSet":
                     LOGGER.debug(
                         "%(name)s/%(bucket_name)s: No tags set",
                         {"name": self.name, "bucket_name": bucket_name},
                     )
+                elif is_scp_denial(error.get("Message", "")):
+                    # The organization chose to deny it, so it is no error.
+                    LOGGER.info(
+                        "%(name)s/%(bucket_name)s: A service control policy denies the tags",
+                        {"name": self.name, "bucket_name": bucket_name},
+                    )
+                    tags_known = False
                 else:
                     LOGGER.warning(
                         "%(name)s/%(bucket_name)s: Cannot read the tags: %(error)s",
                         {"name": self.name, "bucket_name": bucket_name, "error": e},
                     )
+                    tags_known = False
+                    bucket[_TAGS_UNREADABLE] = code
+                    if code in _TRANSIENT_ERROR_CODES:
+                        self._keep_out_of_cache()
                 response = {}
 
             tagging = self._get_response_content(response, "TagSet")
-            if self._matches_tag_conditions(tagging):
+            # Unknown tags are no proof that the bucket does not match the tag filter.
+            if not tags_known or self._matches_tag_conditions(tagging):
                 bucket["Tagging"] = tagging  # Legacy tags, to be removed when check is adapted
                 bucket["TagsForCmkLabels"] = self.process_tags_for_cmk_labels(tagging)
                 found_buckets.append(bucket)
@@ -269,8 +317,21 @@ class S3Summary(AWSSection):
     def _compute_content(
         self, raw_content: AWSRawContent, colleague_contents: AWSColleagueContents
     ) -> AWSComputedContent:
+        # Report from the data, not from the request, so that cached runs report it too.
+        unreadable = {
+            bucket["Name"]: bucket[_TAGS_UNREADABLE]
+            for bucket in raw_content.content
+            if _TAGS_UNREADABLE in bucket
+        }
+        self.problems = [_unreadable_tags_problem(unreadable)] if unreadable else []
         return AWSComputedContent(
-            {bucket["Name"]: bucket for bucket in raw_content.content}, raw_content.cache_timestamp
+            {
+                bucket["Name"]: {
+                    key: value for key, value in bucket.items() if key != _TAGS_UNREADABLE
+                }
+                for bucket in raw_content.content
+            },
+            raw_content.cache_timestamp,
         )
 
     @override

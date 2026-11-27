@@ -8,7 +8,7 @@ from argparse import Namespace as Args
 from collections.abc import Mapping, Sequence
 from datetime import datetime as dt
 from types import SimpleNamespace
-from typing import Protocol
+from typing import override, Protocol
 
 import pytest
 
@@ -24,7 +24,7 @@ from cmk.plugins.aws_v2.special_agent.hosts import TargetHost
 
 # Needed to monkeypatch NOW in the s3 module
 from cmk.plugins.aws_v2.special_agent.sections import s3 as s3_module
-from cmk.plugins.aws_v2.special_agent.sections.core import ResultDistributor
+from cmk.plugins.aws_v2.special_agent.sections.core import ResultDistributor, SectionProblem
 from cmk.plugins.aws_v2.special_agent.sections.s3 import (
     S3,
     S3Bucket,
@@ -521,3 +521,188 @@ def test_list_buckets_takes_the_region_from_the_list() -> None:
         "BucketRegion": "eu-central-1",
         "LocationConstraint": "eu-central-1",
     }
+
+
+class FakeClientError(Exception):
+    """Carries the error code and message like botocore's ClientError."""
+
+    def __init__(self, code: str, message: str = "") -> None:
+        super().__init__(code)
+        self.response = {"Error": {"Code": code, "Message": message or code}}
+
+
+DENIED = FakeClientError("AccessDenied")
+DENIED_BY_SCP = FakeClientError(
+    "AccessDenied",
+    "User: arn:aws:iam::123456789012:user/cmk is not authorized to perform:"
+    " s3:GetBucketTagging with an explicit deny in a service control policy",
+)
+NO_TAGS = FakeClientError("NoSuchTagSet")
+NO_BUCKET = FakeClientError("NoSuchBucket")
+SLOW_DOWN = FakeClientError("SlowDown")
+
+
+class TaggingErrorS3Client(FakeS3Client):
+    """Answers GetBucketTagging of the bucket Name-0 with an error, if one is set."""
+
+    exceptions = SimpleNamespace(ClientError=FakeClientError)
+
+    def __init__(self, error: FakeClientError | None) -> None:
+        self.error = error
+
+    @override
+    def get_bucket_tagging(self, Bucket: str = "") -> Mapping[str, object]:
+        if Bucket == "Name-0" and self.error is not None:
+            raise self.error
+        return super().get_bucket_tagging(Bucket)
+
+
+def _s3_summary(client: TaggingErrorS3Client, tags: OverallTags = (None, None)) -> S3Summary:
+    config = AWSConfig(
+        "hostname",
+        Args(),
+        ([], []),
+        NamingConvention.ip_region_instance,
+        NonEC2PiggybackTemplate.LONG,
+    ).for_account("123456789012")
+    config.add_single_service_config("s3_names", None)
+    config.add_service_tags("s3_tags", tags)
+    return S3Summary(client, "region", config)
+
+
+@pytest.mark.parametrize(
+    "error, tags, bucket_names",
+    [
+        pytest.param(
+            DENIED,
+            (["Key-1"], ["Value-1"]),
+            {"Name-0", "Name-1"},
+            id="tags denied, tag filter -> bucket kept",
+        ),
+        pytest.param(
+            DENIED_BY_SCP,
+            (["Key-1"], ["Value-1"]),
+            {"Name-0", "Name-1"},
+            id="tags denied by SCP, tag filter -> bucket kept",
+        ),
+        pytest.param(
+            DENIED,
+            (None, None),
+            {"Name-0", "Name-1", "Name-2"},
+            id="tags denied, no tag filter -> bucket kept",
+        ),
+        pytest.param(
+            NO_TAGS,
+            (["Key-1"], ["Value-1"]),
+            {"Name-1"},
+            id="no tags, tag filter -> bucket dropped",
+        ),
+    ],
+)
+def test_s3_summary_drops_a_bucket_only_if_its_tags_do_not_match(
+    error: FakeClientError, tags: OverallTags, bucket_names: set[str]
+) -> None:
+    s3_summary = _s3_summary(TaggingErrorS3Client(error), tags)
+
+    [result] = s3_summary.run().results
+
+    assert {row["Name"] for row in result.content} == bucket_names
+
+
+def test_s3_summary_gives_no_tags_to_a_bucket_whose_tags_it_cannot_read() -> None:
+    s3_summary = _s3_summary(TaggingErrorS3Client(DENIED))
+
+    [result] = s3_summary.run().results
+
+    assert {row["Name"]: row["TagsForCmkLabels"] for row in result.content} == {
+        "Name-0": {},
+        "Name-1": {"Key-0": "Value-0", "Key-1": "Value-1"},
+        "Name-2": {},
+    }
+
+
+DENIED_PROBLEM = SectionProblem(
+    "Cannot read the tags of 1 S3 bucket. They are monitored without tag labels.",
+    "Buckets: Name-0 (AccessDenied)",
+)
+
+
+@pytest.mark.parametrize(
+    "error, problems",
+    [
+        pytest.param(DENIED, [DENIED_PROBLEM], id="tags denied -> problem names the bucket"),
+        pytest.param(DENIED_BY_SCP, [], id="tags denied by SCP -> no problem"),
+        pytest.param(NO_TAGS, [], id="no tags -> no problem"),
+        pytest.param(NO_BUCKET, [], id="bucket deleted -> no problem"),
+    ],
+)
+def test_s3_summary_reports_the_buckets_whose_tags_it_cannot_read(
+    error: FakeClientError, problems: Sequence[SectionProblem]
+) -> None:
+    s3_summary = _s3_summary(TaggingErrorS3Client(error))
+
+    s3_summary.run()
+
+    assert s3_summary.problems == problems
+
+
+def test_s3_summary_drops_a_bucket_that_no_longer_exists() -> None:
+    s3_summary = _s3_summary(TaggingErrorS3Client(NO_BUCKET))
+
+    [result] = s3_summary.run().results
+
+    assert {row["Name"] for row in result.content} == {"Name-1", "Name-2"}
+
+
+@pytest.fixture(name="midday")
+def fixture_midday(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cache of the summary is valid until midnight after NOW."""
+    monkeypatch.setattr(s3_module, "NOW", dt.strptime("2020-09-28 15:30 UTC", "%Y-%m-%d %H:%M %Z"))
+
+
+@pytest.mark.usefixtures("midday")
+def test_s3_summary_reports_denied_tags_from_the_cache_too() -> None:
+    client = TaggingErrorS3Client(DENIED)
+    s3_summary = _s3_summary(client)
+    s3_summary.run(use_cache=True)
+    client.error = None
+
+    s3_summary.run(use_cache=True)
+
+    assert s3_summary.problems == [DENIED_PROBLEM]
+
+
+@pytest.mark.usefixtures("midday")
+def test_s3_summary_clears_the_problem_when_it_can_read_the_tags_again() -> None:
+    client = TaggingErrorS3Client(SLOW_DOWN)
+    s3_summary = _s3_summary(client)
+    s3_summary.run(use_cache=True)
+    client.error = None
+
+    s3_summary.run(use_cache=True)
+
+    assert s3_summary.problems == []
+
+
+@pytest.mark.usefixtures("midday")
+def test_s3_summary_reads_the_tags_again_after_a_transient_error() -> None:
+    client = TaggingErrorS3Client(SLOW_DOWN)
+    s3_summary = _s3_summary(client)
+    s3_summary.run(use_cache=True)
+    client.error = None
+
+    [result] = s3_summary.run(use_cache=True).results
+
+    assert {row["Name"]: row["TagsForCmkLabels"] for row in result.content}["Name-0"] == {
+        "Key-0": "Value-0"
+    }
+
+
+@pytest.mark.usefixtures("midday")
+def test_s3_summary_keeps_its_cache_marker_out_of_the_output() -> None:
+    s3_summary = _s3_summary(TaggingErrorS3Client(DENIED))
+    s3_summary.run(use_cache=True)
+
+    [result] = s3_summary.run(use_cache=True).results
+
+    assert [row for row in result.content if "TagsUnreadable" in row] == []

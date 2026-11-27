@@ -492,13 +492,18 @@ QUOTA_CACHE_INTERVAL = 6 * 3600
 # because throttling usually lasts for hours
 STORED_QUOTAS_MAX_AGE = 2 * QUOTA_CACHE_INTERVAL
 
-_THROTTLING_ERROR_CODES = frozenset(
+THROTTLING_ERROR_CODES = frozenset(
     {"TooManyRequestsException", "ThrottlingException", "Throttling", "RequestLimitExceeded"}
 )
 
 
 def _is_throttling(error: ClientError) -> bool:
-    return error.response.get("Error", {}).get("Code") in _THROTTLING_ERROR_CODES
+    return error.response.get("Error", {}).get("Code") in THROTTLING_ERROR_CODES
+
+
+def is_scp_denial(error_message: str) -> bool:
+    """Whether the error message of AWS names a service control policy of the organization."""
+    return "service control policy" in error_message
 
 
 class ServiceQuotas(DataCache):

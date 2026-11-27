@@ -18,15 +18,13 @@ def register(
     *,
     dev_site: bool,
 ) -> None:
-    config_domain_registry.register(global_config.ConfigDomainExperimentalFlags())
+    config_domain_registry.register(global_config.ConfigDomainFeatureFlags())
 
     # The group and its config variables are generated from the flag descriptions
     # (cmk.flags.gui.descriptions). When no flags are declared (e.g. on master) there is
     # nothing to show, so we skip registering an empty settings group.
-    config_variables = global_config.experimental_flag_config_variables(
-        features(), dev_site=dev_site
-    )
+    config_variables = global_config.feature_flag_config_variables(features(), dev_site=dev_site)
     if config_variables:
-        config_variable_group_registry.register(global_config.ConfigVariableGroupExperimentalFlags)
+        config_variable_group_registry.register(global_config.ConfigVariableGroupFeatureFlags)
         for config_variable in config_variables:
             config_variable_registry.register(config_variable)

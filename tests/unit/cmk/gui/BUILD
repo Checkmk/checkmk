@@ -147,11 +147,11 @@ py_cmk_test(
 )
 
 # Setup test suite: wato, watolib, rulespecs, form_specs, quick_setup,
-# parentscan, search, plugins, experimental_flags.
+# parentscan, search, plugins, feature_flags.
 py_cmk_test(
     name = "setup_tests",
     srcs = glob([
-        "experimental_flags/**/*.py",
+        "feature_flags/**/*.py",
         "form_specs/**/*.py",
         "global_settings/**/*.py",
         "parentscan/**/*.py",

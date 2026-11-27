@@ -23,7 +23,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Final, override
 
-from cmk.flags.config import CONFIG_FILENAME as EXPERIMENTAL_FLAGS_CONFIG_FILENAME
+from cmk.flags.config import CONFIG_FILENAME as FEATURE_FLAGS_CONFIG_FILENAME
 from cmk.flags.config import flag_names, FlagConfig, read, STAGED_CONFIG_FILENAME, write
 from cmk.flags.gui.descriptions import ExperimentalFeature, Feature, UnfinishedFeature
 from cmk.gui.i18n import _, _l
@@ -44,16 +44,16 @@ from cmk.utils.paths import default_config_dir, omd_root
 from cmk.web.utils.html import HTML
 from cmk.web.utils.icons import IconNames
 
-EXPERIMENTAL_FLAGS_CONFIG_ID: Final = FEATURE_FLAGS
-EXPERIMENTAL_FLAGS_CONFIG_DIR: Final = default_config_dir
-EXPERIMENTAL_FLAGS_STAGED_FILENAME: Final = STAGED_CONFIG_FILENAME
+FEATURE_FLAGS_CONFIG_ID: Final = FEATURE_FLAGS
+FEATURE_FLAGS_CONFIG_DIR: Final = default_config_dir
+FEATURE_FLAGS_STAGED_FILENAME: Final = STAGED_CONFIG_FILENAME
 
 
 def is_development_site(environ: Mapping[str, str] = os.environ) -> bool:
     return environ.get("CMK_DEV", "").lower() == "true"
 
 
-class ConfigDomainExperimentalFlags(ABCConfigDomain):
+class ConfigDomainFeatureFlags(ABCConfigDomain):
     """Persists the experimental flags as JSON, not as a Python-literal ``.mk`` file.
 
     ``feature_flags.json`` is read by ``cmk.flags.config.read`` from
@@ -71,7 +71,7 @@ class ConfigDomainExperimentalFlags(ABCConfigDomain):
     @classmethod
     @override
     def ident(cls) -> ConfigDomainName:
-        return EXPERIMENTAL_FLAGS_CONFIG_ID
+        return FEATURE_FLAGS_CONFIG_ID
 
     @classmethod
     @override
@@ -90,14 +90,14 @@ class ConfigDomainExperimentalFlags(ABCConfigDomain):
 
     @override
     def config_dir(self) -> Path:
-        return EXPERIMENTAL_FLAGS_CONFIG_DIR
+        return FEATURE_FLAGS_CONFIG_DIR
 
     @override
     def config_file(self, site_specific: bool) -> Path:
-        return self.config_dir() / EXPERIMENTAL_FLAGS_STAGED_FILENAME
+        return self.config_dir() / FEATURE_FLAGS_STAGED_FILENAME
 
     def active_config_file(self) -> Path:
-        return self.config_dir() / EXPERIMENTAL_FLAGS_CONFIG_FILENAME
+        return self.config_dir() / FEATURE_FLAGS_CONFIG_FILENAME
 
     @override
     def load_full_config(
@@ -177,7 +177,7 @@ class ConfigDomainExperimentalFlags(ABCConfigDomain):
         return dict.fromkeys(flag_names(), False)
 
 
-ConfigVariableGroupExperimentalFlags = ConfigVariableGroup(
+ConfigVariableGroupFeatureFlags = ConfigVariableGroup(
     title=_l("Experimental features"),
     sort_index=200,
     icon=IconNames.experiment,
@@ -216,8 +216,8 @@ def _is_shown(feature: Feature, *, dev_site: bool) -> bool:
 def _make_flag_config_variable(name: str, feature: Feature, *, dev_site: bool) -> ConfigVariable:
     title, help_text = _title_and_help(name, feature)
     return ConfigVariable(
-        group=ConfigVariableGroupExperimentalFlags,
-        primary_domain=ConfigDomainExperimentalFlags,
+        group=ConfigVariableGroupFeatureFlags,
+        primary_domain=ConfigDomainFeatureFlags,
         ident=name,
         form_spec=lambda context: fs.BooleanChoice(  # noqa: ARG005
             title=title,
@@ -228,7 +228,7 @@ def _make_flag_config_variable(name: str, feature: Feature, *, dev_site: bool) -
     )
 
 
-def experimental_flag_config_variables(
+def feature_flag_config_variables(
     flag_features: Mapping[str, Feature], *, dev_site: bool
 ) -> list[ConfigVariable]:
     return [

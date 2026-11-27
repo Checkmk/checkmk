@@ -6,8 +6,8 @@
 from pathlib import Path, PurePosixPath
 
 from cmk.diagnostics.internal import CollectContext
-from cmk.plugins.flags.diagnostics.experimental_flags import (
-    diagnostics_plugin_experimental_flags,
+from cmk.plugins.flags.diagnostics.feature_flags import (
+    diagnostics_plugin_feature_flags,
 )
 
 
@@ -29,6 +29,6 @@ def test_collects_existing_flag_files(tmp_path: Path) -> None:
     config_dir.mkdir(parents=True)
     (config_dir / "feature_flags.json").write_text("{}")
 
-    items = list(diagnostics_plugin_experimental_flags.handler(_make_context(tmp_path)))
+    items = list(diagnostics_plugin_feature_flags.handler(_make_context(tmp_path)))
 
     assert [i.path for i in items] == [PurePosixPath("etc/check_mk/feature_flags.json")]

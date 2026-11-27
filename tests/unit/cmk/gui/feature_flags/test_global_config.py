@@ -10,10 +10,10 @@ import pytest
 
 from cmk.ccc.site import SiteId
 from cmk.ccc.version import Edition
-from cmk.flags import gui as experimental_flags
+from cmk.flags import gui as feature_flags
 from cmk.flags.config import flag_names
 from cmk.flags.gui.descriptions import ExperimentalFeature, Feature, UnfinishedFeature
-from cmk.flags.gui.global_config import experimental_flag_config_variables, is_development_site
+from cmk.flags.gui.global_config import feature_flag_config_variables, is_development_site
 from cmk.gui.config import Config
 from cmk.gui.global_settings.pages import global_settings
 from cmk.gui.logged_in import LoggedInSuperUser
@@ -35,8 +35,8 @@ _EXPERIMENTAL = ExperimentalFeature(
 )
 
 
-@pytest.fixture(name="only_experimental_flags_have_defaults")
-def fixture_only_experimental_flags_have_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture(name="only_feature_flags_have_defaults")
+def fixture_only_feature_flags_have_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     patch_factory_defaults(monkeypatch, dict.fromkeys(FLAG_NAMES, False))
 
 
@@ -49,7 +49,7 @@ def fixture_restore_flag_variables() -> Iterator[None]:
 
 
 def _register(*, dev_site: bool) -> None:
-    experimental_flags.register(
+    feature_flags.register(
         config_domain_registry,
         config_variable_registry,
         config_variable_group_registry,
@@ -58,9 +58,9 @@ def _register(*, dev_site: bool) -> None:
 
 
 @pytest.mark.usefixtures(
-    "only_experimental_flags_have_defaults", "restore_flag_variables", "with_admin_login"
+    "only_feature_flags_have_defaults", "restore_flag_variables", "with_admin_login"
 )
-def test_a_dev_site_shows_the_experimental_flags(load_config: Config) -> None:
+def test_a_dev_site_shows_the_feature_flags(load_config: Config) -> None:
     _register(dev_site=True)
 
     assert (
@@ -83,7 +83,7 @@ def test_is_development_site(environ: dict[str, str], expected: bool) -> None:
 
 
 def _variable(feature: Feature, *, dev_site: bool) -> ConfigVariable:
-    (variable,) = experimental_flag_config_variables({"exp_x": feature}, dev_site=dev_site)
+    (variable,) = feature_flag_config_variables({"exp_x": feature}, dev_site=dev_site)
     return variable
 
 

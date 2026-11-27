@@ -23,18 +23,18 @@ _TOPIC_GENERAL = Topic("General site information")
 _CONFIG_DIR = PurePosixPath("etc/check_mk")
 
 
-def _collect_experimental_flags(context: CollectContext) -> Iterable[DumpItem]:
+def _collect_feature_flags(context: CollectContext) -> Iterable[DumpItem]:
     for name in (CONFIG_FILENAME, STAGED_CONFIG_FILENAME):
         source = context.omd_root / _CONFIG_DIR / name
         if source.is_file():
             yield DumpItem(_CONFIG_DIR / name, VerbatimCopy(source))
 
 
-diagnostics_plugin_experimental_flags = DiagnosticsPlugin(
+diagnostics_plugin_feature_flags = DiagnosticsPlugin(
     name="experimental_flags",
     description=Help("The active and the staged experimental flags"),
     sensitivity=Sensitivity.LOW,
     topic=_TOPIC_GENERAL,
     always=True,
-    handler=_collect_experimental_flags,
+    handler=_collect_feature_flags,
 )

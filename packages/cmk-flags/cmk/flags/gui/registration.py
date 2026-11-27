@@ -3,10 +3,10 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from cmk.flags import gui as experimental_flags_gui
+from cmk.flags import gui as feature_flags_gui
 from cmk.flags.gui.global_config import (
-    EXPERIMENTAL_FLAGS_CONFIG_DIR,
-    EXPERIMENTAL_FLAGS_STAGED_FILENAME,
+    FEATURE_FLAGS_CONFIG_DIR,
+    FEATURE_FLAGS_STAGED_FILENAME,
     is_development_site,
 )
 from cmk.gui.i18n import _
@@ -15,7 +15,7 @@ from cmk.gui_plugins.internal.feature_registration import GuiFeaturePlugin, Regi
 
 
 def _register(ctx: RegistrationContext) -> None:
-    experimental_flags_gui.register(
+    feature_flags_gui.register(
         ctx.config_domain_registry,
         ctx.config_variable_registry,
         ctx.config_variable_group_registry,
@@ -25,13 +25,13 @@ def _register(ctx: RegistrationContext) -> None:
     backup_domains["experimental_flags"] = {
         "group": _("Configuration"),
         "title": _("Experimental features"),
-        "prefix": EXPERIMENTAL_FLAGS_CONFIG_DIR,
-        "paths": [("file", EXPERIMENTAL_FLAGS_STAGED_FILENAME)],
+        "prefix": FEATURE_FLAGS_CONFIG_DIR,
+        "paths": [("file", FEATURE_FLAGS_STAGED_FILENAME)],
         "default": True,
     }
 
 
-feature_plugin_experimental_flags = GuiFeaturePlugin(
+feature_plugin_feature_flags = GuiFeaturePlugin(
     name="experimental_flags",
     register=_register,
 )

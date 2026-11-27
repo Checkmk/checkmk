@@ -13,7 +13,7 @@ import cmk.utils.paths
 from cmk.flags.config import CONFIG_FILENAME, flag_names
 from cmk.flags.gui import global_config
 from cmk.update_config.plugins.actions import (  # noqa: F401
-    experimental_flags,
+    feature_flags,
     global_settings,
     migrate_snmp_backend_values,
 )
@@ -23,18 +23,18 @@ LOGGER = logging.getLogger("test")
 
 
 @pytest.fixture
-def _experimental_flags_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(global_config, "EXPERIMENTAL_FLAGS_CONFIG_DIR", tmp_path)
+def _feature_flags_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(global_config, "FEATURE_FLAGS_CONFIG_DIR", tmp_path)
 
 
 @pytest.mark.parametrize(
     "filename",
     [
         pytest.param(CONFIG_FILENAME, id="active"),
-        pytest.param(global_config.EXPERIMENTAL_FLAGS_STAGED_FILENAME, id="staged"),
+        pytest.param(global_config.FEATURE_FLAGS_STAGED_FILENAME, id="staged"),
     ],
 )
-@pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")
+@pytest.mark.usefixtures("request_context", "_feature_flags_config_dir")
 def test_removes_flags_that_no_longer_exist(tmp_path: Path, filename: str) -> None:
     config_file = tmp_path / filename
     config_file.write_text(
@@ -46,7 +46,7 @@ def test_removes_flags_that_no_longer_exist(tmp_path: Path, filename: str) -> No
     assert json.loads(config_file.read_text()) == dict.fromkeys(flag_names(), True)
 
 
-@pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")
+@pytest.mark.usefixtures("request_context", "_feature_flags_config_dir")
 def test_resets_unreadable_config_file_to_defaults(tmp_path: Path) -> None:
     config_file = tmp_path / CONFIG_FILENAME
     config_file.write_text("not json")
@@ -56,7 +56,7 @@ def test_resets_unreadable_config_file_to_defaults(tmp_path: Path) -> None:
     assert json.loads(config_file.read_text()) == dict.fromkeys(flag_names(), False)
 
 
-@pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")
+@pytest.mark.usefixtures("request_context", "_feature_flags_config_dir")
 def test_does_not_create_config_files_when_missing(tmp_path: Path) -> None:
     update_action_registry["experimental_flags"](LOGGER, debug=True)
 
@@ -69,12 +69,12 @@ def test_does_not_create_config_files_when_missing(tmp_path: Path) -> None:
         pytest.param("release_flag.json", CONFIG_FILENAME, id="active"),
         pytest.param(
             "_pending_release_flag.json",
-            global_config.EXPERIMENTAL_FLAGS_STAGED_FILENAME,
+            global_config.FEATURE_FLAGS_STAGED_FILENAME,
             id="staged",
         ),
     ],
 )
-@pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")
+@pytest.mark.usefixtures("request_context", "_feature_flags_config_dir")
 def test_moves_pre_3_0_files_to_their_new_names(
     tmp_path: Path, old_name: str, new_name: str
 ) -> None:
@@ -92,12 +92,12 @@ def test_moves_pre_3_0_files_to_their_new_names(
         pytest.param("release_flag.json", CONFIG_FILENAME, id="active"),
         pytest.param(
             "_pending_release_flag.json",
-            global_config.EXPERIMENTAL_FLAGS_STAGED_FILENAME,
+            global_config.FEATURE_FLAGS_STAGED_FILENAME,
             id="staged",
         ),
     ],
 )
-@pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")
+@pytest.mark.usefixtures("request_context", "_feature_flags_config_dir")
 def test_keeps_the_new_file_when_the_pre_3_0_file_also_exists(
     tmp_path: Path, old_name: str, new_name: str
 ) -> None:
@@ -110,7 +110,7 @@ def test_keeps_the_new_file_when_the_pre_3_0_file_also_exists(
     assert json.loads((tmp_path / new_name).read_text()) == dict.fromkeys(flag_names(), False)
 
 
-@pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")
+@pytest.mark.usefixtures("request_context", "_feature_flags_config_dir")
 def test_moved_files_survive_the_actions_resaving_all_config_domains(tmp_path: Path) -> None:
     # A legacy value, so that migrate_snmp_backend_values re-saves all config domains
     wato_dir = cmk.utils.paths.default_config_dir / "conf.d" / "wato"
@@ -130,6 +130,6 @@ def test_moved_files_survive_the_actions_resaving_all_config_domains(tmp_path: P
         action(LOGGER, debug=True)
 
     assert json.loads((tmp_path / CONFIG_FILENAME).read_text()) == {"exp_ai_assistant": True}
-    assert json.loads(
-        (tmp_path / global_config.EXPERIMENTAL_FLAGS_STAGED_FILENAME).read_text()
-    ) == {"exp_ai_assistant": False}
+    assert json.loads((tmp_path / global_config.FEATURE_FLAGS_STAGED_FILENAME).read_text()) == {
+        "exp_ai_assistant": False
+    }

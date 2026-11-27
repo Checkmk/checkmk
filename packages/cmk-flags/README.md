@@ -63,8 +63,9 @@ The public API is `cmk.flags.config`: `FlagConfig`, `read`, `write`, `parse`,
 
 ## Version compatibility
 
-The package was introduced in 2.5.0p8 and renamed since: "release flags"
-became "experimental flags" in 2.5.0p14 (UI) and 2.5.0p15 (Python API).
+The package was introduced in 2.5.0p8 and renamed twice since: "release flags"
+became "experimental flags" in 2.5.0p14 (UI) and 2.5.0p15 (Python API), and
+"feature flags" on master (3.0.0).
 In a distributed setup, the central site and the remote sites may run different
 versions. This section tracks which combinations work.
 
@@ -93,7 +94,7 @@ plus a new flag: the old key is ignored and the new flag starts off.
 | 2.5.0p14       | Flag `exp_ai_assistant`. Settings section renamed to "Experimental flags (for testing only)". Werk #22265 (ident rename) added and reverted in the same release. |
 | 2.5.0p15       | Python API renamed from `release_*` to `experimental_*`                                                                                                          |
 | 2.5.0p18       | Flag `exp_relay_active_checks` removed                                                                                                                           |
-| 3.0.0 (master) | Ident `feature_flags` (accepts `release_flags`), files `feature_flags.json` (moved by update-config). Python API still `experimental_*`                          |
+| 3.0.0 (master) | Renamed to feature flags: ident `feature_flags` (accepts `release_flags`), files `feature_flags.json` (moved by update-config), API `cmk.flags.config`           |
 
 3.0.0 is not released yet (state 2026-11-27).
 
@@ -110,6 +111,6 @@ plus a new flag: the old key is ignored and the new flag starts off.
 Declare the flag with the same field name on master and 2.5.0, so that it keeps its
 state over an update, and add the release to the history table above on both
 branches. Import the API with the names of the target branch: `release_*` before
-2.5.0p15, `experimental_*` from 2.5.0p15 and on master. On master, flags are
-declared in `cmk.flags.config` and described in `cmk.flags.gui.descriptions`
+2.5.0p15, `experimental_*` from 2.5.0p15 on the 2.5.0 branch. On master, flags
+are declared in `cmk.flags.config` and described in `cmk.flags.gui.descriptions`
 (see [Design](#design)).

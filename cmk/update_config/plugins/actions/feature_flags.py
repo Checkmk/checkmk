@@ -6,7 +6,7 @@
 from logging import Logger
 from typing import Final, override
 
-from cmk.flags.gui.global_config import ConfigDomainExperimentalFlags
+from cmk.flags.gui.global_config import ConfigDomainFeatureFlags
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
 from cmk.update_config.registry import update_action_registry
 
@@ -15,7 +15,7 @@ _PRE_3_0_CONFIG_FILENAME: Final = "release_flag.json"
 _PRE_3_0_STAGED_FILENAME: Final = "_pending_release_flag.json"
 
 
-def _rename_pre_3_0_files(domain: ConfigDomainExperimentalFlags) -> None:
+def _rename_pre_3_0_files(domain: ConfigDomainFeatureFlags) -> None:
     for old_file, new_file in (
         (domain.config_dir() / _PRE_3_0_CONFIG_FILENAME, domain.active_config_file()),
         (domain.config_dir() / _PRE_3_0_STAGED_FILENAME, domain.config_file(site_specific=False)),
@@ -28,18 +28,18 @@ def _rename_pre_3_0_files(domain: ConfigDomainExperimentalFlags) -> None:
             old_file.replace(new_file)
 
 
-class UpdateExperimentalFlags(UpdateAction):
+class UpdateFeatureFlags(UpdateAction):
     """Move the flag files to their current names, and drop flags that are no longer declared."""
 
     @override
     def __call__(self, logger: Logger, *, debug: bool) -> None:
-        domain = ConfigDomainExperimentalFlags()
+        domain = ConfigDomainFeatureFlags()
         _rename_pre_3_0_files(domain)
         domain.drop_undeclared_flags()
 
 
 update_action_registry.register(
-    UpdateExperimentalFlags(
+    UpdateFeatureFlags(
         name="experimental_flags",
         title="Experimental flags: Rename files and remove obsolete flags",
         # Before every action that re-saves all config domains (the first is

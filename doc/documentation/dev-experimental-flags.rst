@@ -33,7 +33,7 @@ a flag that is missing in one of them fails type checking and instantiation.
 .. uml::
 
     [GUI: Global Settings] as gui
-    [ConfigDomainExperimentalFlags] as domain
+    [ConfigDomainFeatureFlags] as domain
     () "_pending_feature_flags.json" as pending
     () "feature_flags.json" as file
     [any reader] as reader
@@ -43,7 +43,7 @@ a flag that is missing in one of them fails type checking and instantiation.
     domain ..> file: activate()
     reader ..> file: read()
 
-``ConfigDomainExperimentalFlags`` (``packages/cmk-flags/cmk/flags/gui/global_config.py``) is
+``ConfigDomainFeatureFlags`` (``packages/cmk-flags/cmk/flags/gui/global_config.py``) is
 the only writer of both files. Every other consumer only reads ``feature_flags.json``,
 through ``cmk.flags.config.read``.
 
@@ -75,7 +75,7 @@ Setting a flag is a two-stage write that follows the usual activate-changes flow
 
 1. Saving the setting in Global Settings writes the new state to
    ``$OMD_ROOT/etc/check_mk/_pending_feature_flags.json``. Nothing reads this file
-   except ``ConfigDomainExperimentalFlags``, so the running site is unaffected.
+   except ``ConfigDomainFeatureFlags``, so the running site is unaffected.
 2. Activating changes moves that file to ``feature_flags.json`` and then restarts
    the whole site.
 

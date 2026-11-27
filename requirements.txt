@@ -3662,6 +3662,7 @@ numpy==2.5.5 \
     #   -r cmk/requirements.in
     #   -r non-free/packages/cmk-data-backend/dev-requirements.in
     #   -r non-free/packages/cmk-data-backend/requirements.in
+    #   -r non-free/packages/cmk-mcp/requirements.in
     #   -r non-free/packages/cmk-robotmk/dev-requirements.in
     #   contourpy
     #   matplotlib

@@ -2502,6 +2502,7 @@ numpy==2.5.5 \
     #   -c requirements.txt
     #   -r cmk/requirements.in
     #   -r non-free/packages/cmk-data-backend/requirements.in
+    #   -r non-free/packages/cmk-mcp/requirements.in
     #   contourpy
     #   matplotlib
 oauthlib==4.0.1 \

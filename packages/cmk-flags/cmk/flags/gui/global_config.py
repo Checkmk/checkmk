@@ -35,7 +35,7 @@ from cmk.gui.watolib.config_domain_name import (
     ConfigVariable,
     ConfigVariableGroup,
     FEATURE_FLAGS,
-    RemoveIn310,
+    LastSentIn250,
     SerializedSettings,
 )
 from cmk.gui.watolib.hosts_and_folders import FolderTree
@@ -77,8 +77,8 @@ class ConfigDomainFeatureFlags(ABCConfigDomain):
 
     @classmethod
     @override
-    def previous_idents(cls) -> Sequence[RemoveIn310]:
-        return (RemoveIn310("release_flags"),)
+    def previous_idents(cls) -> Sequence[LastSentIn250]:
+        return (LastSentIn250("release_flags"),)
 
     @classmethod
     @override

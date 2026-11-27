@@ -36,10 +36,12 @@ from cmk.web.utils.speaklater import LazyString
 
 ConfigDomainName = str
 
-RemoveIn310 = NewType("RemoveIn310", ConfigDomainName)
-"""Marks a previous config domain ident still sent by 2.5 central sites.
+LastSentIn250 = NewType("LastSentIn250", ConfigDomainName)
+"""Marks a previous config domain ident that 2.5 central sites still send.
 
-3.0 is the last version to accept it: delete this type once 3.1 has branched off."""
+Keep it as long as a 2.5 central site may sync to this site. Only a removal release that stops
+accepting 2.5 central sites can drop these idents and this type. We can't predict which release
+that is, so the type names the last version that sends the ident, not the one that removes it."""
 
 CORE: Final[ConfigDomainName] = "check_mk"
 GUI: Final[ConfigDomainName] = "multisite"
@@ -145,7 +147,7 @@ class ABCConfigDomain(abc.ABC):
     def ident(cls) -> ConfigDomainName: ...
 
     @classmethod
-    def previous_idents(cls) -> Sequence[RemoveIn310]:
+    def previous_idents(cls) -> Sequence[LastSentIn250]:
         """Idents this domain has been registered under before.
 
         Activation uses the idents on the wire, not just in the payload. This means idents are not

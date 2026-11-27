@@ -166,9 +166,21 @@ def test_known_unused_entries_still_apply(
 
 
 if __name__ == "__main__":
+    import glob
+    import os
+    import shlex
     import sys
+    from pathlib import Path
 
-    sys.exit(pytest.main([__file__, "-v", *sys.argv[1:]]))
+    # As with rules_py's pytest main, the runner is a testpath rather than an argument,
+    # so that a test ID passed with --test_arg narrows the run. pytest splits and globs
+    # testpaths, so the path is escaped for both.
+    testpath = shlex.quote(glob.escape(str(Path(__file__).relative_to(Path.cwd(), walk_up=True))))
+    args = ["-o", f"testpaths={{testpath}}", "-v"]
+    # bazel test --test_filter=<expression>, as rules_py's pytest main handles it
+    if (test_filter := os.environ.get("TESTBRIDGE_TEST_ONLY")) is not None:
+        args.append(f"-k={{test_filter}}")
+    sys.exit(pytest.main([*args, *sys.argv[1:]]))
 '''
 
 def _package_sources(package_prefix, libs):

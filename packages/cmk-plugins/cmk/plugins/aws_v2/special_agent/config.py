@@ -27,6 +27,13 @@ LOGGER = logging.getLogger(f"agent_{AGENT}")
 AWS_DOC_URL = "https://docs.checkmk.com/latest/en/monitoring_aws.html"
 
 
+# botocore's error message may quote the command output, which may hold secrets.
+BAD_CREDENTIAL_PROCESS_OUTPUT = (
+    "The credential_process of the AWS config profile printed no valid credentials."
+    f" Run its command as the site user to see what it prints. See {AWS_DOC_URL}"
+)
+
+
 class AwsAccessError(Exception):
     pass
 

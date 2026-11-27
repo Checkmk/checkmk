@@ -87,6 +87,78 @@ def test_agent_run_reports_a_failing_credential_process_in_the_agent_info(
     assert (exit_code, _agent_info_status(capsys.readouterr().out)) == (0, "error")
 
 
+def _credential_process_printing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, output: str
+) -> None:
+    process = tmp_path / "credential_process.sh"
+    process.write_text(f"#!/bin/sh\ncat <<'END'\n{output}\nEND\n")
+    process.chmod(process.stat().st_mode | stat.S_IEXEC)
+    _use_aws_config(tmp_path, monkeypatch, f"[default]\ncredential_process = {process}\n")
+
+
+MALFORMED_PROCESS_OUTPUTS = [
+    pytest.param(PROCESS_OUTPUT, id="not JSON"),
+    pytest.param("[]", id="not a JSON object"),
+    pytest.param(
+        json.dumps(
+            {
+                "Version": 1,
+                "AccessKeyId": "AKIDEXAMPLE",
+                "SecretAccessKey": "secret",
+                "SessionToken": "token",
+                "Expiration": "not a date",
+            }
+        ),
+        id="bad expiration",
+    ),
+]
+
+
+@pytest.mark.parametrize("output", MALFORMED_PROCESS_OUTPUTS)
+def test_agent_run_reports_a_malformed_credential_process_output_in_the_agent_info(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    output: str,
+) -> None:
+    _credential_process_printing(tmp_path, monkeypatch, output)
+
+    exit_code = agent_aws_main(parse_arguments(KEYLESS_ARGS))
+
+    assert (exit_code, _agent_info_status(capsys.readouterr().out)) == (0, "error")
+
+
+def test_agent_does_not_report_what_a_malformed_credential_process_printed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _credential_process_printing(tmp_path, monkeypatch, PROCESS_OUTPUT)
+
+    agent_aws_main(parse_arguments([*KEYLESS_ARGS, "--connection-test"]))
+    agent_aws_main(parse_arguments(KEYLESS_ARGS))
+
+    captured = capsys.readouterr()
+    assert PROCESS_OUTPUT not in captured.out + captured.err
+
+
+def test_connection_test_reports_a_bad_region_as_a_bad_region(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # botocore's InvalidRegionError is also a ValueError, as is bad credential_process output.
+    _credential_process_printing(
+        tmp_path,
+        monkeypatch,
+        json.dumps({"Version": 1, "AccessKeyId": "AKIDEXAMPLE", "SecretAccessKey": "secret"}),
+    )
+
+    agent_aws_main(
+        parse_arguments([*KEYLESS_ARGS, "--global-service-region", "eu-", "--connection-test"])
+    )
+
+    reported = capsys.readouterr().err
+    assert "eu-" in reported
+    assert "credential_process" not in reported
+
+
 @pytest.fixture(name="missing_aws_profile")
 def _missing_aws_profile(monkeypatch: pytest.MonkeyPatch) -> None:
     """A profile that does not exist. boto3 raises in the Session constructor."""

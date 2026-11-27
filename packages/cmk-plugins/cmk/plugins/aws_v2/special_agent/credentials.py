@@ -41,7 +41,12 @@ import botocore.session
 from cmk.server_side_programs.v1 import Storage
 
 from .api_calls import API_CALLS
-from .config import AGENT, AwsAccessError, describe_credential_failure
+from .config import (
+    AGENT,
+    AwsAccessError,
+    BAD_CREDENTIAL_PROCESS_OUTPUT,
+    describe_credential_failure,
+)
 
 # boto3 sessions are not thread-safe, their clients are. Create every client under this lock.
 CLIENT_LOCK = threading.Lock()
@@ -328,10 +333,14 @@ class AwsCredentials:
                 account_id = sts.get_caller_identity()["Account"]
                 self._account_id = account_id
         except (botocore.exceptions.BotoCoreError, botocore.exceptions.ClientError, OSError) as e:
-            # BotoCoreError covers every client-side failure, including all the
-            # credential ones. ClientError is not a BotoCoreError, so it stays listed.
+            # BotoCoreError covers most client-side failures, including most credential
+            # ones. ClientError is not a BotoCoreError, so it stays listed.
             # OSError is a credential_process that cannot be started.
             raise AwsAccessError(describe_credential_failure(e))
+        except ValueError, AttributeError:
+            # botocore parses the output of a credential_process without wrapping these.
+            # Its ValueErrors that are BotoCoreErrors, such as a bad region, end above.
+            raise AwsAccessError(BAD_CREDENTIAL_PROCESS_OUTPUT)
         return account_id
 
     def monitored_account_ids(self) -> Sequence[str]:

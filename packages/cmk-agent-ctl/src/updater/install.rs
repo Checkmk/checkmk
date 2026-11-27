@@ -214,11 +214,11 @@ mod client {
     use std::net::Shutdown;
     use std::os::unix::net::UnixStream;
     use std::path::{Path, PathBuf};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
-    /// How long the controller waits for each read and each write on the installer
-    /// socket. Past it the step may still be running: the controller only stops
-    /// waiting.
+    /// How long the controller waits for one call on the installer socket.
+    /// Delivering the package is bounded by twice it, because a call already under
+    /// way keeps its own span. Past it the step may still be running.
     pub const INSTALL_TIMEOUT: Duration = Duration::from_secs(300);
 
     /// The install step got [`INSTALL`] and sent no result in time.
@@ -314,13 +314,14 @@ mod client {
     /// * `request` - the request, whose `size` is the number of bytes `package`
     ///   delivers
     /// * `package` - the download
-    /// * `timeout` - how long to wait for each read and each write on the socket
+    /// * `timeout` - how long to wait for one call on the socket; delivering
+    ///   `package` is bounded by twice it
     ///
     /// # Errors
     ///
     /// If the socket cannot be reached, the package cannot be read or delivered,
-    /// or the step sends no verdict in time. A refusal is no error but
-    /// [`Verdict::Refused`].
+    /// or the step reads no package and sends no verdict in time. A refusal is
+    /// no error but [`Verdict::Refused`].
     pub fn transfer(
         socket: &Path,
         request: &InstallRequest,
@@ -343,9 +344,14 @@ mod client {
         );
         write_line(&mut writer, request)
             .with_context(|| format!("Cannot write the install request to {socket:?}"))?;
-        match send_package(package, request.size, &mut writer) {
+        match send_package(package, request.size, &mut writer, timeout) {
             Ok(()) => {}
             Err(Broken::Download(error)) => return Err(error),
+            // No verdict to recover: `modes::install_agent` exits once it refuses,
+            // so a refusal breaks the write with `EPIPE` and never with a timeout.
+            Err(Broken::Socket(error)) if timed_out(&error) => {
+                bail!("The installer at {socket:?} did not read the package within {timeout:?}")
+            }
             Err(Broken::Socket(error)) => {
                 return match read_line::<InstallVerdict>(&mut reader, "the install verdict") {
                     Ok(Some(verdict)) if !verdict.accepted => Ok(refusal(verdict)),
@@ -380,15 +386,48 @@ mod client {
         )
     }
 
-    /// Copy exactly `size` bytes from `package` to `socket`.
+    /// What a package the step did not take becomes.
+    fn cannot_send(error: std::io::Error) -> Broken {
+        Broken::Socket(anyhow::Error::new(error).context("Cannot send the package"))
+    }
+
+    /// Write all of `chunk` to `socket`, giving up at `deadline` between writes.
+    /// `write_all` cannot: a partial write returns a count, not an error.
+    fn write_chunk(
+        socket: &mut impl Write,
+        chunk: &[u8],
+        deadline: Instant,
+    ) -> std::io::Result<()> {
+        let mut written = 0;
+        while written < chunk.len() {
+            match socket.write(&chunk[written..]) {
+                Ok(0) => return Err(std::io::Error::from(ErrorKind::WriteZero)),
+                Ok(count) => written += count,
+                Err(error) if error.kind() == ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+            if written < chunk.len() && Instant::now() >= deadline {
+                return Err(std::io::Error::from(ErrorKind::WouldBlock));
+            }
+        }
+        Ok(())
+    }
+
+    /// Copy exactly `size` bytes from `package` to `socket` within `timeout`, which
+    /// a write already under way can overrun by another `timeout`.
     fn send_package(
         package: &mut impl Read,
         size: u64,
         socket: &mut impl Write,
+        timeout: Duration,
     ) -> Result<(), Broken> {
+        let deadline = Instant::now() + timeout;
         let mut buffer = vec![0_u8; 64 * 1024];
         let mut sent: u64 = 0;
         while sent < size {
+            if Instant::now() >= deadline {
+                return Err(cannot_send(ErrorKind::WouldBlock.into()));
+            }
             let wanted = (size - sent).min(buffer.len() as u64) as usize;
             let read = match package.read(&mut buffer[..wanted]) {
                 Ok(0) => {
@@ -404,12 +443,138 @@ mod client {
                     ))
                 }
             };
-            socket.write_all(&buffer[..read]).map_err(|error| {
-                Broken::Socket(anyhow::Error::new(error).context("Cannot send the package"))
-            })?;
+            write_chunk(socket, &buffer[..read], deadline).map_err(cannot_send)?;
             sent += read as u64;
         }
         Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::collections::VecDeque;
+
+        /// A writer that answers every write from a script and records what it took.
+        /// Running out of script means the code under test wrote once too often.
+        struct ScriptedWriter {
+            outcomes: VecDeque<std::io::Result<usize>>,
+            taken: Vec<u8>,
+            delay: Duration,
+        }
+
+        impl ScriptedWriter {
+            fn new(outcomes: impl IntoIterator<Item = std::io::Result<usize>>) -> ScriptedWriter {
+                ScriptedWriter {
+                    outcomes: outcomes.into_iter().collect(),
+                    taken: Vec::new(),
+                    delay: Duration::ZERO,
+                }
+            }
+
+            /// Let every write take `delay`, as a step that reads slowly does.
+            fn delayed(self, delay: Duration) -> ScriptedWriter {
+                ScriptedWriter { delay, ..self }
+            }
+        }
+
+        impl std::io::Write for ScriptedWriter {
+            fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+                std::thread::sleep(self.delay);
+                match self.outcomes.pop_front() {
+                    Some(Ok(count)) => {
+                        let count = count.min(buffer.len());
+                        self.taken.extend_from_slice(&buffer[..count]);
+                        Ok(count)
+                    }
+                    Some(Err(error)) => Err(error),
+                    None => panic!("write_chunk wrote more often than the script allows"),
+                }
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        /// The deadline does not end a write that made progress.
+        #[test]
+        fn test_write_chunk_delivers_every_byte() {
+            let mut writer = ScriptedWriter::new([Ok(3), Ok(4)]);
+
+            write_chunk(
+                &mut writer,
+                b"package",
+                Instant::now() + Duration::from_secs(60),
+            )
+            .unwrap();
+
+            assert_eq!(writer.taken, b"package");
+        }
+
+        /// An interrupted send is retried, not reported. Ctrl-Z and `fg` on an
+        /// interactive run produce one, as does a throttler such as `cpulimit`.
+        #[test]
+        fn test_write_chunk_retries_after_interrupt() {
+            let mut writer = ScriptedWriter::new([Err(ErrorKind::Interrupted.into()), Ok(7)]);
+
+            write_chunk(
+                &mut writer,
+                b"package",
+                Instant::now() + Duration::from_secs(60),
+            )
+            .unwrap();
+
+            assert_eq!(writer.taken, b"package");
+        }
+
+        /// CMK-42879: the second write is what costs a second timeout. One outcome
+        /// in the script, so the writer panics if the chunk is tried again.
+        #[test]
+        fn test_write_chunk_gives_up_on_partial_write_past_deadline() {
+            let mut writer = ScriptedWriter::new([Ok(3)]);
+
+            let error = write_chunk(&mut writer, b"package", Instant::now()).unwrap_err();
+
+            assert_eq!(error.kind(), ErrorKind::WouldBlock);
+            assert_eq!(writer.taken, b"pac");
+        }
+
+        /// Every write finishes its chunk, so only the check around the chunks can
+        /// stop this. A deadline per chunk would renew 25 ms and deliver all three.
+        #[test]
+        fn test_send_package_holds_one_deadline_over_every_chunk() {
+            const CHUNK: usize = 64 * 1024;
+            let package = vec![0_u8; 3 * CHUNK];
+            let mut writer = ScriptedWriter::new([Ok(CHUNK), Ok(CHUNK), Ok(CHUNK)])
+                .delayed(Duration::from_millis(15));
+
+            let Err(Broken::Socket(error)) = send_package(
+                &mut &package[..],
+                package.len() as u64,
+                &mut writer,
+                Duration::from_millis(25),
+            ) else {
+                panic!("the writer delivered the package past the deadline");
+            };
+
+            assert!(timed_out(&error), "{error:#}");
+            assert!(writer.taken.len() < package.len(), "{}", writer.taken.len());
+        }
+
+        /// A writer that takes nothing is broken, as for [`Write::write_all`].
+        #[test]
+        fn test_write_chunk_reports_writer_that_takes_nothing() {
+            let mut writer = ScriptedWriter::new([Ok(0)]);
+
+            let error = write_chunk(
+                &mut writer,
+                b"package",
+                Instant::now() + Duration::from_secs(60),
+            )
+            .unwrap_err();
+
+            assert_eq!(error.kind(), ErrorKind::WriteZero);
+        }
     }
 }
 
@@ -825,6 +990,36 @@ mod tests {
 
             installer.join().unwrap();
             assert!(matches!(outcome, Verdict::Refused(reason) if reason == "bad request"));
+        }
+
+        /// CMK-42879: a step that reads nothing leaves the connection open, so
+        /// no verdict waits and reading for one costs a second timeout.
+        #[test]
+        fn test_transfer_stops_sending_to_silent_installer() {
+            let dir = tempfile::TempDir::new().unwrap();
+            let socket = dir.path().join("cmk-agent-installer.sock");
+            let _installer = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+            let package = vec![0_u8; 16 * 1024 * 1024];
+            let request = InstallRequest {
+                size: package.len() as u64,
+                ..a_request()
+            };
+
+            let error = transfer(
+                &socket,
+                &request,
+                &mut &package[..],
+                Duration::from_millis(100),
+            )
+            .err()
+            .unwrap();
+
+            assert!(
+                error
+                    .to_string()
+                    .contains("did not read the package within 100ms"),
+                "{error:#}"
+            );
         }
 
         #[test]

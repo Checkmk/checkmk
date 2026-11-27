@@ -4,7 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import userEvent from '@testing-library/user-event'
-import { fireEvent, render, screen } from '@testing-library/vue'
+import { fireEvent, render, screen, within } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
 
 import CmkSiteOverviewSitesFigure from '@/dashboard/components/figures/CmkSiteOverviewSitesFigure.vue'
@@ -73,7 +73,7 @@ async function openSiteMenu(): Promise<HTMLElement> {
   await fireEvent.pointerMove(site)
   site.focus()
   await userEvent.keyboard('{Enter}')
-  await screen.findByRole('menu')
+  await screen.findByRole('dialog')
   await screen.findByText('hosts in total')
   return site
 }
@@ -110,15 +110,28 @@ describe('CmkSiteOverviewSitesFigure', () => {
 
     await fireEvent.pointerLeave(site)
 
-    expect(screen.getByRole('menu')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByText('hosts in total')).toBeInTheDocument()
+  })
+
+  it('shows the data and the links of a site in one menu', async () => {
+    renderFigure(TWO_LINKS)
+
+    await openSiteMenu()
+
+    const menu = screen.getByRole('dialog', { name: 'Redirects to' })
+    expect(menu).toHaveTextContent('hosts in total')
+    expect(within(menu).getByRole('link', { name: /^Hosts/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('site=heute')
+    )
   })
 
   it('lets the tooltip go once a refresh takes the menu of a site away', async () => {
     const { rerender } = renderFigure(TWO_LINKS)
     await openSiteMenu()
 
-    await rerender({ value: SITES })
+    await rerender({ value: { ...SITES, links: [] } })
 
     expect(screen.queryByText('hosts in total')).toBeNull()
   })

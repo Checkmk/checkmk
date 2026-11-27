@@ -3,6 +3,8 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import type { ContextualLinkEntry } from '@/dashboard/lib/contextualLinkUrl'
+
 /** Monitoring state of whatever the value was measured on. */
 export type KpiStateSeverity = 'ok' | 'warn' | 'crit' | 'unknown' | 'pending'
 
@@ -109,8 +111,8 @@ export interface CmkKpiStatCardProps {
    * automatic, padded to the data.
    */
   range?: KpiValueRange | undefined
-  /** Turns the value into a link; omit to render it as plain text. */
-  href?: string | undefined
+  /** Turns the value into a link that says on hover where it leads; omit for plain text. */
+  link?: ContextualLinkEntry | undefined
   /** How much of the card the sparkline occupies; defaults to 'full'. */
   sparkHeightMode?: SparkHeightMode | undefined
 }

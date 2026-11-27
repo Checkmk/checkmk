@@ -11,9 +11,10 @@ import CmkPointerTooltip, {
 } from 'cmk-ui-library/components/CmkPointerTooltip.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { useTheme } from 'cmk-ui-library/lib/useTheme'
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import ContextualLinkTrigger from '@/dashboard/components/ContextualLinkTrigger.vue'
+import { useSinglePopup } from '@/dashboard/composables/useSinglePopup'
 import { contextualLinkCount } from '@/dashboard/lib/contextualLinkUrl'
 import type {
   SiteOverviewContent,
@@ -134,9 +135,8 @@ const shapes = computed(() => {
 
 const hovered = ref<{ site: SiteElement; pointer: CmkPointerTooltipPointer } | null>(null)
 
-// While a site's link menu is open, its tooltip stays and the menu opens right below it.
+// A site's link menu shows its data above the links, in place of its tooltip.
 const menuOpenFor = ref<string | null>(null)
-const tooltipElement = useTemplateRef<InstanceType<typeof CmkPointerTooltip>>('tooltipElement')
 
 watch(menuOpenFor, (site) => {
   if (site === null) {
@@ -171,17 +171,33 @@ function focusSite(site: SiteElement, event: FocusEvent): void {
   }
 }
 
-function opensMenu(site: SiteElement | undefined): boolean {
-  return (
-    site?.status === 'online' && contextualLinkCount(props.value.links, site.link_properties) > 1
-  )
+// A late close of another site's menu must not clear this one.
+function setMenuOpen(siteId: string, open: boolean): void {
+  if (open) {
+    menuOpenFor.value = siteId
+  } else if (menuOpenFor.value === siteId) {
+    menuOpenFor.value = null
+  }
 }
 
-const several = computed(() => opensMenu(hovered.value?.site))
+function linkCount(site: SiteElement | undefined): number {
+  return site?.status === 'online'
+    ? contextualLinkCount(props.value.links, site.link_properties)
+    : 0
+}
+
+const several = computed(() => linkCount(hovered.value?.site) > 1)
+
+useSinglePopup(
+  () => hovered.value !== null,
+  () => {
+    hovered.value = null
+  }
+)
 
 // A refresh can take the menu away with its site, without the menu reporting that it closed.
 watch(
-  () => opensMenu(props.value.sites.find((site) => site.site_id === menuOpenFor.value)),
+  () => linkCount(props.value.sites.find((site) => site.site_id === menuOpenFor.value)) > 0,
   (menu) => {
     if (!menu) {
       menuOpenFor.value = null
@@ -247,8 +263,7 @@ function siteName(site: SiteElement): string {
         :links="value.links"
         :link-properties="shape.site.link_properties"
         :filters="filters"
-        :reference="tooltipElement?.element ?? null"
-        @update:open="(open: boolean) => (menuOpenFor = open ? shape.site.site_id : null)"
+        @update:open="(open: boolean) => setMenuOpen(shape.site.site_id, open)"
       >
         <g :aria-label="siteName(shape.site)">
           <path :d="shape.hitPath" fill="transparent" />
@@ -259,6 +274,9 @@ function siteName(site: SiteElement): string {
             :ring-label="null"
           />
         </g>
+        <template #header>
+          <FigureTooltip v-bind="tooltipOf(shape.site)" />
+        </template>
       </ContextualLinkTrigger>
       <g v-else :aria-label="siteName(shape.site)" role="img" tabindex="0">
         <path :d="shape.hitPath" fill="transparent" />
@@ -292,7 +310,10 @@ function siteName(site: SiteElement): string {
       </foreignObject>
     </g>
   </svg>
-  <CmkPointerTooltip ref="tooltipElement" :pointer="hovered?.pointer ?? null" @dismiss="leave">
+  <CmkPointerTooltip
+    :pointer="menuOpenFor === null ? (hovered?.pointer ?? null) : null"
+    @dismiss="leave"
+  >
     <FigureTooltip v-if="tooltip" v-bind="tooltip" :several="several" />
   </CmkPointerTooltip>
 </template>

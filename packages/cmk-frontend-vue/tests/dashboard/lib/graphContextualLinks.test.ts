@@ -59,7 +59,8 @@ function resolved(links: ResolvedLink[], services: GraphService[]): GraphLinks {
 const SURROUNDINGS = {
   context: {},
   drilledFrom: null,
-  timeRange: { from: '1000000', to: '2000000' }
+  timeRange: { from: '1000000', to: '2000000' },
+  filterTitle: (filterId: string) => (filterId === 'host' ? 'Host name' : filterId)
 }
 
 describe('drawnServices', () => {
@@ -84,31 +85,45 @@ describe('drawnServices', () => {
 })
 
 describe('graphLinkOffer', () => {
-  it('leads a graph of one service straight to its one link', () => {
+  it('offers the one link of a graph of one service', () => {
     const offer = graphLinkOffer(resolved([link('Service')], [H1_CPU]), [], SURROUNDINGS)
 
-    expect(offer).toMatchObject({ type: 'link', link: { title: 'Service' } })
+    expect(offer).toMatchObject({ type: 'links', entries: [{ title: 'Service' }] })
   })
 
   it('carries the time range in a link that includes it', () => {
     const offer = graphLinkOffer(resolved([link('Service', true)], [H1_CPU]), [], SURROUNDINGS)
 
     expect(offer).toMatchObject({
-      type: 'link',
-      link: { url: expect.stringContaining('from=1000000&to=2000000') }
+      type: 'links',
+      entries: [{ href: expect.stringContaining('from=1000000&to=2000000') }]
     })
   })
 
-  it('offers the links of a graph of one service in a menu', () => {
+  it('offers every link of a graph of one service', () => {
     const offer = graphLinkOffer(
       resolved([link('Service'), link('Host')], [H1_CPU]),
       [],
       SURROUNDINGS
     )
 
-    expect(offer.type === 'menu' && offer.items.map((item) => item.label)).toEqual([
-      [{ text: 'Service' }],
-      [{ text: 'Host' }]
+    expect(offer.type === 'links' && offer.entries.map((entry) => entry.title)).toEqual([
+      'Service',
+      'Host'
+    ])
+  })
+
+  it('says what each link of a line passes on', () => {
+    const metrics = [metric('a', H1_CPU), metric('b', H2_CPU)]
+
+    const offer = graphLinkOffer(
+      resolved([link('Service')], [H1_CPU, H2_CPU]),
+      metrics,
+      SURROUNDINGS
+    )
+
+    expect(offer.type === 'menu' && offer.items[1]!.links[0].details).toEqual([
+      'With filters from this item: Host name'
     ])
   })
 

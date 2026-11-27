@@ -13,7 +13,7 @@ import CmkKpiStatCard, {
 } from '@/dashboard/components/CmkKpiStatCard'
 import { useRangedComputedWidget } from '@/dashboard/composables/useComputedWidget'
 import { useInjectDrillDownSource } from '@/dashboard/composables/useDrillDownSource'
-import { firstContextualLinkUrl } from '@/dashboard/lib/contextualLinkUrl'
+import { type ContextualLinkEntry, contextualLinkEntries } from '@/dashboard/lib/contextualLinkUrl'
 import type { ComputedSingleMetric, SingleMetricContent } from '@/dashboard/types/widget.ts'
 import { dashboardAPI } from '@/dashboard/utils.ts'
 import { useTimeRangeVariables } from '@/graphing/GlobalTimePicker/timeRangeUrl'
@@ -31,16 +31,15 @@ const { state, retry } = useRangedComputedWidget(
 const drillDownSource = useInjectDrillDownSource()
 const timeRange = useTimeRangeVariables()
 
-function href(metric: ComputedSingleMetric): string | undefined {
-  return (
-    firstContextualLinkUrl(
-      metric.links,
-      metric.link_properties,
-      props.effective_filter_context.filters,
-      timeRange.value,
-      drillDownSource.value
-    ) ?? undefined
-  )
+// The value leads to the first link only.
+function link(metric: ComputedSingleMetric): ContextualLinkEntry | undefined {
+  return contextualLinkEntries(
+    metric.links.slice(0, 1),
+    metric.link_properties,
+    props.effective_filter_context.filters,
+    timeRange.value,
+    drillDownSource.value
+  )[0]
 }
 
 function kpiState(metric: ComputedSingleMetric): KpiState | undefined {
@@ -78,7 +77,7 @@ function formatValue(metric: ComputedSingleMetric): (value: number) => string {
         :range-limits="value.range_limits ?? undefined"
         :range="value.range ?? undefined"
         :stale="value.stale"
-        :href="href(value)"
+        :link="link(value)"
         :format-value="formatValue(value)"
         :spark-height-mode="content.spark_height_mode"
         :delta="deltaConfig"

@@ -78,8 +78,53 @@ export function contextualLinkUrl(
 }
 
 export interface ContextualLinkEntry {
+  /** The title of the target page. */
   title: string
+  /** How the target relates to the clicked element. */
+  description?: string | undefined
   href: string
+  /** The filters the clicked element passes on, by id. */
+  filterIds: string[]
+  /** How many dashboard & widget filters travel along besides the element's own. */
+  contextFilterCount: number
+  /** The time range the link carries, as its URL variables. */
+  timeRange: TimeRangeVariables | null
+}
+
+/** A link of a widget element that does not come from a resolved link, such as a built-in one. */
+export function plainLinkEntry(title: string, href: string): ContextualLinkEntry {
+  return { title, href, filterIds: [], contextFilterCount: 0, timeRange: null }
+}
+
+function hasValue(variables: Record<string, string>): boolean {
+  return Object.values(variables).some((value) => value !== '')
+}
+
+function describedEntry(
+  link: ResolvedLink,
+  properties: Record<string, FilterResult>,
+  effectiveContext: VisualContext,
+  timeRange: TimeRangeVariables | null,
+  { href, valuesDeferred }: { href: string; valuesDeferred: boolean }
+): ContextualLinkEntry {
+  const filterIds = Object.entries(properties).flatMap(([filterId, result]) =>
+    result.status === 'encoded' || (result.status === 'deferred' && valuesDeferred)
+      ? [filterId]
+      : []
+  )
+  const contextFilterCount = link.include_context
+    ? Object.entries(effectiveContext).filter(
+        ([filterId, variables]) => !filterIds.includes(filterId) && hasValue(variables)
+      ).length
+    : 0
+  return {
+    title: link.title,
+    description: link.description,
+    href,
+    filterIds,
+    contextFilterCount,
+    timeRange: link.include_time_range ? timeRange : null
+  }
 }
 
 /** How many links of an element lead anywhere, as `contextualLinkEntries` lists them. */
@@ -105,15 +150,12 @@ export function contextualLinkEntries(
       return []
     }
     const deferred = Object.values(properties).some((result) => result.status === 'deferred')
-    return [
-      {
-        title: link.description ? `${link.title} · ${link.description}` : link.title,
-        href:
-          deferred && deferredHref
-            ? deferredHref(index)
-            : contextualLinkUrl(link, properties, effectiveContext, timeRange, drilledFrom)
-      }
-    ]
+    const valuesDeferred = deferred && deferredHref !== undefined
+    const href =
+      deferred && deferredHref
+        ? deferredHref(index)
+        : contextualLinkUrl(link, properties, effectiveContext, timeRange, drilledFrom)
+    return [describedEntry(link, properties, effectiveContext, timeRange, { href, valuesDeferred })]
   })
 }
 
@@ -145,20 +187,4 @@ export function statsLinkUrl(
     params.set(DRILLED_FROM_PARAM, drilledFrom)
   }
   return `dashboard_stats_link.py?${params.toString()}`
-}
-
-/** The URL of the first contextual link, or null if the widget links nowhere. */
-export function firstContextualLinkUrl(
-  links: ResolvedLink[],
-  linkProperties: LinkProperties,
-  effectiveContext: VisualContext,
-  timeRange: TimeRangeVariables | null,
-  drilledFrom: string | null
-): string | null {
-  const link = links[0]
-  const properties = linkProperties.links[0]
-  if (link === undefined || properties === undefined) {
-    return null
-  }
-  return contextualLinkUrl(link, properties, effectiveContext, timeRange, drilledFrom)
 }

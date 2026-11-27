@@ -3,6 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import userEvent from '@testing-library/user-event'
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import type { components } from 'cmk-shared-typing/typescript/openapi_internal'
 import { restApiHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
@@ -706,6 +707,12 @@ function serveGraphLinks(
 const sameJson = (actual: unknown, expected: unknown): boolean =>
   JSON.stringify(actual) === JSON.stringify(expected)
 
+// The link button of a graph opens a menu of its links, even of one.
+async function openGraphLink(): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole('button', { name: 'Contextual links' }))
+  return screen.findByRole('menuitem', { name: /^Service/ })
+}
+
 describe('the contextual link of a graph widget', () => {
   beforeEach(() => {
     serveGraphLinks(() => GRAPH_LINKS)
@@ -717,7 +724,7 @@ describe('the contextual link of a graph widget', () => {
   test('leads a graph of one service straight to the target for its host', async () => {
     renderWidget({ content: LINKED_TIMESERIES, effective_filter_context: ONE_SERVICE })
 
-    const link = await screen.findByRole('link', { name: 'Service' })
+    const link = await openGraphLink()
     expect(link.getAttribute('href')).toMatch(/^view\.py\?view_name=service&.*host=heute/)
   })
 
@@ -726,7 +733,7 @@ describe('the contextual link of a graph widget', () => {
     useGlobalRefresh().resumeRefresh()
     renderWidget({ content: LINKED_TIMESERIES, effective_filter_context: ONE_SERVICE })
 
-    const link = await screen.findByRole('link', { name: 'Service' })
+    const link = await openGraphLink()
     expect(link.getAttribute('href')).toContain('from=now-14400s&to=now')
   })
 
@@ -741,14 +748,14 @@ describe('the contextual link of a graph widget', () => {
       effective_filter_context: ONE_SERVICE
     })
 
-    const link = await screen.findByRole('link', { name: 'Service' })
+    const link = await openGraphLink()
     expect(link.getAttribute('href')).toContain('from=1000000&to=2000000')
   })
 
   test('tells the figure that it shows its link', async () => {
     renderWidget({ content: LINKED_TIMESERIES, effective_filter_context: ONE_SERVICE })
 
-    await screen.findByRole('link', { name: 'Service' })
+    await screen.findByRole('button', { name: 'Contextual links' })
     expect(screen.getByTestId('graph-figure').getAttribute('data-header-actions-shown')).toBe(
       'true'
     )
@@ -779,7 +786,7 @@ describe('the contextual link of a graph widget', () => {
       }
     })
 
-    expect(await screen.findByRole('link', { name: 'Service' })).toBeInTheDocument()
+    expect(await openGraphLink()).toBeInTheDocument()
   })
 
   test('offers no link while the widget links nowhere', async () => {
@@ -790,7 +797,7 @@ describe('the contextual link of a graph widget', () => {
 
     await screen.findByTestId('graph-figure')
     await flushPromises()
-    expect(screen.queryByRole('link', { name: 'Service' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Contextual links' })).not.toBeInTheDocument()
   })
 
   test('offers no link in a shared dashboard', async () => {
@@ -801,7 +808,7 @@ describe('the contextual link of a graph widget', () => {
 
     await screen.findByTestId('graph-figure')
     await flushPromises()
-    expect(screen.queryByRole('link', { name: 'Service' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Contextual links' })).not.toBeInTheDocument()
   })
 
   test('offers no link in the widget preview', async () => {
@@ -813,7 +820,7 @@ describe('the contextual link of a graph widget', () => {
 
     await screen.findByTestId('graph-figure')
     await flushPromises()
-    expect(screen.queryByRole('link', { name: 'Service' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Contextual links' })).not.toBeInTheDocument()
   })
 
   test('only shows that it is there while the dashboard is edited', async () => {
@@ -830,7 +837,7 @@ describe('the contextual link of a graph widget', () => {
     })
     render(wrapper, { global: { stubs: STUBS } })
 
-    expect(await screen.findByRole('button', { name: 'Service' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Contextual links' })).toBeDisabled()
     expect(screen.queryByRole('link', { name: 'Service' })).not.toBeInTheDocument()
   })
 })

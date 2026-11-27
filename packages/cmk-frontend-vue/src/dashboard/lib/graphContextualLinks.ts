@@ -5,14 +5,16 @@
  */
 import type { CmkMenuLink, CmkMenuLinkItem } from 'cmk-ui-library/components/CmkMenu'
 
-import { contextualLinkEntries } from '@/dashboard/lib/contextualLinkUrl'
+import { contextualLinkDetails } from '@/dashboard/lib/contextualLinkDetails'
+import { type ContextualLinkEntry, contextualLinkEntries } from '@/dashboard/lib/contextualLinkUrl'
 import type { GraphLinks, GraphService, VisualContext } from '@/dashboard/types/widget'
 import type { Metric, RequestedTimeRange } from '@/graphing'
 import type { TimeRangeVariables } from '@/graphing/GlobalTimePicker/timeRangeUrl'
 
 export type GraphLinkOffer =
   | { type: 'none' }
-  | { type: 'link'; link: CmkMenuLink }
+  /** The links of the one service a graph is drawn for. */
+  | { type: 'links'; entries: [ContextualLinkEntry, ...ContextualLinkEntry[]] }
   | { type: 'menu'; items: CmkMenuLinkItem[] }
 
 /** What every link of a graph carries besides the filters of its service. */
@@ -20,6 +22,7 @@ export interface GraphLinkSurroundings {
   context: VisualContext
   drilledFrom: string | null
   timeRange: TimeRangeVariables
+  filterTitle: (filterId: string) => string
 }
 
 type ServiceLinks = GraphLinks['services'][number]
@@ -51,32 +54,40 @@ export function windowVariables({ start, end }: RequestedTimeRange): TimeRangeVa
   return { from: String(Math.round(start * 1000)), to: String(Math.round(end * 1000)) }
 }
 
-function linksOf(
+function entriesOf(
   resolved: GraphLinks,
   service: ServiceLinks,
   { context, drilledFrom, timeRange }: GraphLinkSurroundings
-): CmkMenuLink[] {
+): ContextualLinkEntry[] {
   return contextualLinkEntries(
     resolved.links,
     service.link_properties,
     context,
     timeRange,
     drilledFrom
-  ).map(({ title, href }) => ({ title, url: href }))
+  )
+}
+
+function menuLink(entry: ContextualLinkEntry, { filterTitle }: GraphLinkSurroundings): CmkMenuLink {
+  return {
+    title: entry.title,
+    url: entry.href,
+    description: entry.description,
+    details: contextualLinkDetails(entry, filterTitle)
+  }
 }
 
 function menuOrNone(items: CmkMenuLinkItem[]): GraphLinkOffer {
   return items.length === 0 ? { type: 'none' } : { type: 'menu', items }
 }
 
-function serviceLinkOffer(links: CmkMenuLink[]): GraphLinkOffer {
-  const [first] = links
-  if (first !== undefined && links.length === 1) {
-    return { type: 'link', link: first }
-  }
-  return menuOrNone(
-    links.map((link): CmkMenuLinkItem => ({ label: [{ text: link.title }], links: [link] }))
-  )
+function serviceLinkOffer(
+  resolved: GraphLinks,
+  service: ServiceLinks,
+  surroundings: GraphLinkSurroundings
+): GraphLinkOffer {
+  const [first, ...rest] = entriesOf(resolved, service, surroundings)
+  return first === undefined ? { type: 'none' } : { type: 'links', entries: [first, ...rest] }
 }
 
 function lineMenuOffer(
@@ -91,7 +102,9 @@ function lineMenuOffer(
       if (!service) {
         return []
       }
-      const [first, ...rest] = linksOf(resolved, service, surroundings)
+      const [first, ...rest] = entriesOf(resolved, service, surroundings).map((entry) =>
+        menuLink(entry, surroundings)
+      )
       if (first === undefined) {
         return []
       }
@@ -121,7 +134,7 @@ export function graphLinkOffer(
 ): GraphLinkOffer {
   const [only] = resolved.services
   if (only !== undefined && resolved.services.length === 1) {
-    return serviceLinkOffer(linksOf(resolved, only, surroundings))
+    return serviceLinkOffer(resolved, only, surroundings)
   }
   return lineMenuOffer(resolved, metrics, surroundings)
 }

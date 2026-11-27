@@ -5,11 +5,14 @@ conditions defined in the file COPYING, which is part of this source code packag
 -->
 <script setup lang="ts">
 import CmkKpiStatCard from '@/dashboard/components/CmkKpiStatCard'
+import { plainLinkEntry } from '@/dashboard/lib/contextualLinkUrl'
 
 const series = [62, 68, 75, 71, 66, 73, 82, 78, 74, 80].map((value, index) => ({
   timestamp: index * 60,
   value
 }))
+
+const link = plainLinkEntry('Service', 'view.py?view_name=service')
 
 function formatValue(value: number): string {
   return `${value.toFixed(1)} GB`
@@ -26,6 +29,6 @@ function formatValue(value: number): string {
     color="var(--color-corporate-green-50)"
     :state="{ severity: 'warn' }"
     :range-limits="{ minimum: '0 B', maximum: '1.00 TB' }"
-    href="view.py?view_name=service"
+    :link="link"
   />
 </template>

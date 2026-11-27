@@ -4,12 +4,15 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import userEvent from '@testing-library/user-event'
-import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
 
+import ContextualLinkTrigger from '@/dashboard/components/ContextualLinkTrigger.vue'
 import CmkSiteOverviewHostsFigure from '@/dashboard/components/figures/CmkSiteOverviewHostsFigure.vue'
 import type { SiteOverviewHost, SiteOverviewHosts } from '@/dashboard/types/widget'
 
+import { userOnFakeClock } from '../../../monitoring/shared/deferredClick'
+import { pastMenuDelay } from '../menuDelay'
 import { emulateFocusVisible } from './emulateFocusVisible'
 
 function host(hostName: string, overrides: Partial<SiteOverviewHost> = {}): SiteOverviewHost {
@@ -79,7 +82,7 @@ async function openFirstHostMenu(): Promise<void> {
   await hoverFirstHost()
   screen.getByRole('button', { name: /^alpha,/ }).focus()
   await userEvent.keyboard('{Enter}')
-  await screen.findByRole('menu')
+  await screen.findByRole('dialog')
   await screen.findByText('Host is up')
 }
 
@@ -94,6 +97,14 @@ describe('CmkSiteOverviewHostsFigure', () => {
     renderFigure()
 
     await hoverFirstHost()
+
+    expect(highlights()).toHaveLength(1)
+  })
+
+  it('keeps the host highlighted while its menu is open', async () => {
+    renderFigure(TWO_LINKS)
+
+    await openFirstHostMenu()
 
     expect(highlights()).toHaveLength(1)
   })
@@ -113,7 +124,7 @@ describe('CmkSiteOverviewHostsFigure', () => {
 
     await fireEvent.pointerLeave(document.querySelector('svg g')!)
 
-    expect(screen.getByRole('menu')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByText('Host is up')).toBeInTheDocument()
   })
 
@@ -121,7 +132,7 @@ describe('CmkSiteOverviewHostsFigure', () => {
     const { rerender } = renderFigure(TWO_LINKS)
     await openFirstHostMenu()
 
-    await rerender({ value: HOSTS })
+    await rerender({ value: { ...HOSTS, links: [] } })
 
     expect(screen.queryByText('Host is up')).toBeNull()
   })
@@ -132,7 +143,7 @@ describe('CmkSiteOverviewHostsFigure', () => {
 
     await rerender({ value: { ...TWO_LINKS, hosts: [...TWO_LINKS.hosts].reverse() } })
 
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('shows no tooltip again once a click away closes the menu of a host', async () => {
@@ -141,7 +152,7 @@ describe('CmkSiteOverviewHostsFigure', () => {
 
     await userEvent.setup({ pointerEventsCheck: 0 }).click(document.body)
 
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.queryByText('Host is up')).toBeNull()
   })
 
@@ -151,7 +162,7 @@ describe('CmkSiteOverviewHostsFigure', () => {
 
     await userEvent.keyboard('{Escape}')
 
-    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(await screen.findByText('Host is up')).toBeInTheDocument()
   })
 
@@ -184,6 +195,18 @@ describe('CmkSiteOverviewHostsFigure', () => {
     expect(document.activeElement).toHaveAccessibleName(/^beta,/)
   })
 
+  it('moves keyboard focus to the next host on ArrowRight while a menu opened by focus shows', async () => {
+    const user = userOnFakeClock()
+    renderFigure()
+    await user.tab()
+    await pastMenuDelay()
+    screen.getByRole('dialog')
+
+    await user.keyboard('{ArrowRight}')
+
+    expect(document.activeElement).toHaveAccessibleName(/^beta,/)
+  })
+
   it('keeps one link, with keyboard focus, on the host the pointer moves to', async () => {
     renderFigure(TWO_LINKS)
     screen.getByRole('button', { name: /^alpha,/ }).focus()
@@ -211,6 +234,42 @@ describe('CmkSiteOverviewHostsFigure', () => {
         .closest('.cmk-pointer-tooltip')!
         .querySelector('.db-contextual-link-anchor__arrow')
     ).not.toBeNull()
+  })
+
+  it('shows the data and the links of a hovered host in one menu', async () => {
+    const user = userOnFakeClock()
+    renderFigure()
+    await hoverFirstHost()
+
+    await user.hover(screen.getByRole('link', { name: /^alpha,/ }))
+    await pastMenuDelay()
+
+    const menu = screen.getByRole('dialog', { name: 'Redirects to' })
+    expect(menu).toHaveTextContent('Host is up')
+    expect(within(menu).getByRole('link', { name: /^Host/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('host=alpha')
+    )
+  })
+
+  it('closes the menu of a host once a menu opens in another widget', async () => {
+    const user = userOnFakeClock()
+    renderFigure(TWO_LINKS)
+    await openFirstHostMenu()
+    render(ContextualLinkTrigger, {
+      props: {
+        links: TWO_LINKS.links,
+        linkProperties: TWO_LINKS.hosts[0]!.link_properties,
+        filters: {}
+      },
+      slots: { default: '<span>Other widget</span>' }
+    })
+
+    await user.hover(screen.getByRole('button', { name: 'Other widget' }))
+    await pastMenuDelay()
+
+    expect(screen.queryByText('Host is up')).toBeNull()
+    expect(screen.getByRole('dialog')).toHaveTextContent('Redirects to')
   })
 
   it('names the hosts by their state in its accessible name', () => {

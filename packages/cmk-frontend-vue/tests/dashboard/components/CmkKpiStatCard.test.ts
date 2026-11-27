@@ -3,7 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import { fireEvent, render } from '@testing-library/vue'
+import { fireEvent, render, screen } from '@testing-library/vue'
 import { userSpecificUnit } from 'cmk-ui-library/lib/unit-format/unitFormatter'
 
 import CmkKpiStatCard from '@/dashboard/components/CmkKpiStatCard/CmkKpiStatCard.vue'
@@ -11,6 +11,10 @@ import type {
   CmkKpiStatCardProps,
   TimestampedSample
 } from '@/dashboard/components/CmkKpiStatCard/types'
+import { plainLinkEntry } from '@/dashboard/lib/contextualLinkUrl'
+
+import { userOnFakeClock } from '../../monitoring/shared/deferredClick'
+import { pastMenuDelay } from './menuDelay'
 
 function sample(timestamp: number, value: number | null): TimestampedSample {
   return { timestamp, value }
@@ -265,9 +269,23 @@ test('renders the value as plain text without a link target', () => {
 })
 
 test('links the value when given a target', () => {
-  const { container } = renderCard({ href: 'view.py?view_name=service' })
+  const { container } = renderCard({
+    link: plainLinkEntry('Service', 'view.py?view_name=service')
+  })
 
   expect(container.querySelector('a')).toHaveAttribute('href', 'view.py?view_name=service')
+})
+
+test('says on hover where its linked value leads', async () => {
+  const user = userOnFakeClock()
+  const { container } = renderCard({
+    link: plainLinkEntry('Service', 'view.py?view_name=service')
+  })
+
+  await user.hover(container.querySelector('a')!)
+  await pastMenuDelay()
+
+  expect(screen.getByRole('dialog', { name: 'Redirects to' })).toHaveTextContent('Service')
 })
 
 test('shows no state badge by default', () => {
@@ -549,7 +567,7 @@ test('a key with no scrubbing meaning is left alone', async () => {
 })
 
 test('ignores a keydown that bubbled up from a focusable child, not the card itself', async () => {
-  const { container } = renderCard({ href: '#' })
+  const { container } = renderCard({ link: plainLinkEntry('Service', '#') })
   const link = container.querySelector('.db-cmk-kpi-stat-card__value-link')!
 
   await fireEvent.keyDown(link, { key: 'Home' })

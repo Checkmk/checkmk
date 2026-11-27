@@ -12,6 +12,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { useInjectDashboardEditing } from '@/dashboard/composables/useDashboardEditing'
 import { useInjectDrillDownSource } from '@/dashboard/composables/useDrillDownSource'
+import { useFilterTitle } from '@/dashboard/lib/contextualLinkDetails'
 import {
   drawnServices,
   graphLinkOffer,
@@ -26,6 +27,8 @@ import type {
 import { dashboardAPI } from '@/dashboard/utils'
 import type { Metric, RequestedTimeRange } from '@/graphing'
 import { useTimeRangeVariables } from '@/graphing/GlobalTimePicker/timeRangeUrl'
+
+import ContextualLinkChooser from './ContextualLinkChooser.vue'
 
 const { _t } = usei18n()
 
@@ -43,6 +46,7 @@ const props = defineProps<{
 const editing = useInjectDashboardEditing()
 const drillDownSource = useInjectDrillDownSource()
 const dashboardTimeRange = useTimeRangeVariables()
+const filterTitle = useFilterTitle()
 
 // A graph on the dashboard's range carries it as the dashboard does: rolling while live.
 const linkTimeRange = computed(() =>
@@ -97,7 +101,8 @@ const offer = computed(() =>
     : graphLinkOffer(resolved.value, props.metrics, {
         context: props.context,
         drilledFrom: drillDownSource.value,
-        timeRange: linkTimeRange.value
+        timeRange: linkTimeRange.value,
+        filterTitle
       })
 )
 
@@ -109,22 +114,28 @@ watch(
 onBeforeUnmount(() => props.setShown(false))
 
 const menuLabel = _t('Contextual links')
-const buttonTitle = computed(() =>
-  offer.value.type === 'link' ? offer.value.link.title : menuLabel
-)
 </script>
 
 <template>
-  <CmkMenu v-if="offer.type === 'menu' && !editing" :items="offer.items" :label="menuLabel" />
   <!-- While the dashboard is edited, following a link would leave its changes. -->
   <CmkButton
-    v-else-if="offer.type !== 'none'"
+    v-if="offer.type !== 'none' && editing"
     size="small"
-    :href="offer.type === 'link' && !editing ? offer.link.url : undefined"
-    :disabled="editing"
-    :title="buttonTitle"
-    :aria-label="buttonTitle"
+    disabled
+    :title="menuLabel"
+    :aria-label="menuLabel"
   >
     <CmkMultitoneIcon name="chain" primary-color="font" size="small" aria-hidden="true" />
   </CmkButton>
+  <CmkMenu
+    v-else-if="offer.type === 'menu'"
+    :items="offer.items"
+    :label="menuLabel"
+    :links-heading="_t('Redirects to')"
+  />
+  <ContextualLinkChooser v-else-if="offer.type === 'links'" :entries="offer.entries">
+    <CmkButton size="small" :title="menuLabel" :aria-label="menuLabel">
+      <CmkMultitoneIcon name="chain" primary-color="font" size="small" aria-hidden="true" />
+    </CmkButton>
+  </ContextualLinkChooser>
 </template>

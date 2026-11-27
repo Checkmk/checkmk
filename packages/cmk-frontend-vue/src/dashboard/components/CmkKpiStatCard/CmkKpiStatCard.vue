@@ -15,6 +15,7 @@ import { userSpecificUnit } from 'cmk-ui-library/lib/unit-format/unitFormatter'
 import { useResizeObserver } from 'cmk-ui-library/lib/useResizeObserver'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+import ContextualLinkMenu from '../ContextualLinkMenu.vue'
 import KpiSparkLine from './KpiSparkLine.vue'
 import type {
   CmkKpiStatCardProps,
@@ -34,7 +35,7 @@ const props = withDefaults(defineProps<CmkKpiStatCardProps>(), {
   stale: undefined,
   rangeLimits: undefined,
   range: undefined,
-  href: undefined,
+  link: undefined,
   sparkHeightMode: 'full'
 })
 
@@ -488,22 +489,27 @@ const cardAriaLabel = computed<TranslatedString | undefined>(() => {
       class="db-cmk-kpi-stat-card__value-row"
       :aria-hidden="hasSparkLine ? 'true' : undefined"
     >
-      <component
-        :is="href ? 'a' : 'span'"
-        :href="href"
-        :title="valueTooltip"
-        class="db-cmk-kpi-stat-card__value-link"
-      >
-        <span
-          class="db-cmk-kpi-stat-card__value"
-          :class="{ 'db-cmk-kpi-stat-card__value--refreshing': isRefreshing && !hoveredValueText }"
+      <!-- The link menu takes the place of the tooltip. -->
+      <ContextualLinkMenu :entries="link ? [link] : []">
+        <component
+          :is="link ? 'a' : 'span'"
+          :href="link?.href"
+          :title="link ? undefined : valueTooltip"
+          class="db-cmk-kpi-stat-card__value-link"
         >
-          {{ displayedValue }}
-        </span>
-        <span v-if="displayedUnit" class="db-cmk-kpi-stat-card__unit">
-          {{ displayedUnit }}
-        </span>
-      </component>
+          <span
+            class="db-cmk-kpi-stat-card__value"
+            :class="{
+              'db-cmk-kpi-stat-card__value--refreshing': isRefreshing && !hoveredValueText
+            }"
+          >
+            {{ displayedValue }}
+          </span>
+          <span v-if="displayedUnit" class="db-cmk-kpi-stat-card__unit">
+            {{ displayedUnit }}
+          </span>
+        </component>
+      </ContextualLinkMenu>
       <div
         v-if="hasData && (hoveredSample || isStale || delta !== undefined)"
         class="db-cmk-kpi-stat-card__info-slot"

@@ -189,7 +189,7 @@ describe('contextualLinkEntries', () => {
       (linkIndex) => `dashboard_stats_link.py?link_index=${linkIndex}`
     )
 
-    expect(entries).toEqual([{ title: 'All hosts', href: 'dashboard_stats_link.py?link_index=0' }])
+    expect(entries.map((entry) => entry.href)).toEqual(['dashboard_stats_link.py?link_index=0'])
   })
 
   it('builds the URL of a link without deferred filters itself', () => {
@@ -204,11 +204,8 @@ describe('contextualLinkEntries', () => {
       }
     )
 
-    expect(entries).toEqual([
-      {
-        title: 'All hosts',
-        href: 'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1'
-      }
+    expect(entries.map((entry) => entry.href)).toEqual([
+      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1'
     ])
   })
 
@@ -221,7 +218,80 @@ describe('contextualLinkEntries', () => {
       null
     )
 
-    expect(entry!.title).toBe('All hosts · Down hosts')
+    expect(entry).toMatchObject({ title: 'All hosts', description: 'Down hosts' })
+  })
+
+  it('lists the filters the element passes on, with those valued on the way', () => {
+    const [entry] = contextualLinkEntries(
+      [SEARCHHOST],
+      {
+        links: [
+          {
+            ...DOWN_HOSTS,
+            sites: { status: 'deferred' },
+            opthostgroup: { status: 'dropped', reason: 'no_value' }
+          }
+        ]
+      },
+      {},
+      null,
+      null,
+      (linkIndex) => `dashboard_stats_link.py?link_index=${linkIndex}`
+    )
+
+    expect(entry!.filterIds).toEqual(['hoststate', 'sites'])
+  })
+
+  it('lists no deferred filter that nothing values on the way', () => {
+    const [entry] = contextualLinkEntries(
+      [SEARCHHOST],
+      DOWN_HOSTS_OF_DEFERRED_SITES,
+      {},
+      null,
+      null
+    )
+
+    expect(entry!.filterIds).toEqual(['hoststate'])
+  })
+
+  it('counts the context filters with a value that the element leaves in place', () => {
+    const [entry] = contextualLinkEntries(
+      [SEARCHHOST],
+      { links: [DOWN_HOSTS] },
+      {
+        host: { host: 'web01' },
+        hoststate: { hst0: 'on' },
+        hostgroup: { hostgroup: '' }
+      },
+      null,
+      null
+    )
+
+    expect(entry!.contextFilterCount).toBe(1)
+  })
+
+  it('counts no context filters for a link that leaves the context behind', () => {
+    const [entry] = contextualLinkEntries(
+      [{ ...SEARCHHOST, include_context: false }],
+      { links: [DOWN_HOSTS] },
+      { host: { host: 'web01' } },
+      null,
+      null
+    )
+
+    expect(entry!.contextFilterCount).toBe(0)
+  })
+
+  it('carries the time range only for a link that includes it', () => {
+    const entries = contextualLinkEntries(
+      [SEARCHHOST, { ...SEARCHHOST, include_time_range: true }],
+      { links: [DOWN_HOSTS, DOWN_HOSTS] },
+      {},
+      LAST_FOUR_HOURS,
+      null
+    )
+
+    expect(entries.map((entry) => entry.timeRange)).toEqual([null, LAST_FOUR_HOURS])
   })
 
   it('leaves out a deferred filter without a page to value it', () => {

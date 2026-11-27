@@ -17,7 +17,8 @@ export const TIME_RANGE_VARIABLES = ['from', 'to'] as const
 export type TimeRangeVariables = Record<(typeof TIME_RANGE_VARIABLES)[number], string>
 
 const NOW = 'now'
-const ROLLING_FROM = /^now-([1-9]\d*)s$/
+/** A live window of the last N seconds, as in `now-300s`; group 1 is N. */
+export const ROLLING_FROM = /^now-([1-9]\d*)s$/
 const EPOCH_MS = /^\d+$/
 
 /** The variables that carry `range` as its two instants in epoch milliseconds. */

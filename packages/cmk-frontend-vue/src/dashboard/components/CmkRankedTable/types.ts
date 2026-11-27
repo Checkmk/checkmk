@@ -49,11 +49,11 @@ export type RankedTableCell = RankedTableCellBase &
     | {
         /** Renders the cell as a link. */
         href?: string
-        choices?: never
+        links?: never
       }
     | {
-        /** Renders the cell as a menu of several links. */
-        choices: ContextualLinkEntry[]
+        /** Renders the cell as its links, listed on hover. */
+        links: ContextualLinkEntry[]
         href?: never
       }
   )

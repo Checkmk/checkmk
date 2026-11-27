@@ -12,6 +12,7 @@ import { useWidgetKeys } from 'cmk-ui-library/lib/keyboardHelp'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import ContextualLinkTrigger from '@/dashboard/components/ContextualLinkTrigger.vue'
+import { useSinglePopup } from '@/dashboard/composables/useSinglePopup'
 import { contextualLinkCount } from '@/dashboard/lib/contextualLinkUrl'
 import type { LinkProperties, ResolvedLink, VisualContext } from '@/dashboard/types/widget'
 
@@ -147,22 +148,36 @@ function linkCount(cell: HexagonCell): number {
 /** Whether the current host offers several links, which its tooltip then marks. */
 const several = computed(() => currentBox.value !== null && linkCount(currentBox.value.cell) > 1)
 
-// While a host's link menu is open, its tooltip stays and the menu opens right below it.
+// A host's link menu shows its data above the links, in place of its tooltip.
 const menuOpen = ref(false)
-const tooltip = useTemplateRef<InstanceType<typeof CmkPointerTooltip>>('tooltip')
+// Pinned by a click or a key, the menu takes the arrow keys; opened by hover or focus, it does not.
+const menuPinned = ref(false)
 
+// A menu closed by a refresh or another host goes with its element, which reports no unpinning.
 watch(menuOpen, (open) => {
   if (!open) {
     tooltipPointer.value = null
+    menuPinned.value = false
   }
 })
 
 // A refresh can take the menu away, or put another host in its place, without the menu
 // reporting that it closed.
-const menuHost = computed(() => (several.value ? currentBox.value?.cell.label : undefined))
+const menuHost = computed(() =>
+  currentBox.value !== null && linkCount(currentBox.value.cell) > 0
+    ? currentBox.value.cell.label
+    : undefined
+)
 watch(menuHost, () => {
   menuOpen.value = false
 })
+
+useSinglePopup(
+  () => tooltipPointer.value !== null,
+  () => {
+    tooltipPointer.value = null
+  }
+)
 
 const area = useTemplateRef<SVGRectElement>('area')
 const linkCell = useTemplateRef<SVGGElement>('linkCell')
@@ -235,7 +250,7 @@ function focusOut(event: FocusEvent): void {
 // Captured before a link menu's trigger sees the keys, which would open the menu on ArrowDown.
 async function navigate(event: KeyboardEvent): Promise<void> {
   const layout = grid.value
-  if (menuOpen.value || layout === null || !inLinkCell(event.target)) {
+  if (menuPinned.value || layout === null || !inLinkCell(event.target)) {
     return
   }
   if (event.key === 'Escape') {
@@ -283,7 +298,7 @@ async function navigate(event: KeyboardEvent): Promise<void> {
         pointer-events="none"
       />
       <path
-        v-if="currentBox && tooltipPointer"
+        v-if="currentBox && (tooltipPointer || menuOpen)"
         class="db-hexagon-grid-figure__highlight"
         :d="currentBox.highlight"
         pointer-events="none"
@@ -296,10 +311,10 @@ async function navigate(event: KeyboardEvent): Promise<void> {
       >
         <ContextualLinkTrigger
           v-model:open="menuOpen"
+          v-model:pinned="menuPinned"
           :links="currentBox.cell.links"
           :link-properties="currentBox.cell.linkProperties"
           :filters="filters"
-          :reference="tooltip?.element ?? null"
         >
           <rect
             :x="currentBox.x"
@@ -310,14 +325,17 @@ async function navigate(event: KeyboardEvent): Promise<void> {
             v-bind="linkCount(currentBox.cell) === 0 ? { tabindex: 0, role: 'img' } : {}"
             fill="transparent"
           />
+          <template #header>
+            <slot name="tooltip" :index="currentBox.index" :several="false" />
+          </template>
         </ContextualLinkTrigger>
         <path class="db-hexagon-grid-figure__focus" :d="currentBox.focus" pointer-events="none" />
       </g>
     </g>
   </svg>
-  <CmkPointerTooltip ref="tooltip" :pointer="tooltipPointer" @dismiss="leave">
+  <CmkPointerTooltip :pointer="menuOpen ? null : tooltipPointer" @dismiss="leave">
     <slot
-      v-if="currentBox && tooltipPointer"
+      v-if="currentBox && tooltipPointer && !menuOpen"
       name="tooltip"
       :index="currentBox.index"
       :several="several"

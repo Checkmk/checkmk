@@ -122,19 +122,15 @@ function truncates(column: RankedTableColumn): boolean {
   return !column.bar && !isNumeric(column)
 }
 
-/** Where a cell leads: one link, several to choose from, or none. */
+/** The contextual links of a cell, if it has any. */
 function linkEntries(column: RankedTableColumn, row: RankedTableRow): ContextualLinkEntry[] {
-  const { href, choices } = cell(column, row)
-  if (choices !== undefined) {
-    return choices
-  }
-  return href === undefined ? [] : [{ title: cellText(column, row), href }]
+  return cell(column, row).links ?? []
 }
 
 /** Links carry their own tooltip, so only plain text cells get one on the cell. */
 function plainTextTooltip(column: RankedTableColumn, row: RankedTableRow): string | undefined {
-  const { href, choices } = cell(column, row)
-  const isPlain = href === undefined && choices === undefined
+  const { href, links } = cell(column, row)
+  const isPlain = href === undefined && links === undefined
   return truncates(column) && isPlain ? cellText(column, row) : undefined
 }
 
@@ -464,6 +460,23 @@ const layoutColumns = computed<Record<string, string>>(() =>
                 >
                 <ContextualLinkArrow v-if="several" />
               </ContextualLinkAnchor>
+              <a
+                v-else-if="cell(column, row).href !== undefined"
+                class="db-cmk-ranked-table__link"
+                :href="cell(column, row).href"
+                :title="cellText(column, row)"
+              >
+                <span class="db-cmk-ranked-table__text"
+                  ><CmkTruncateText
+                    v-if="column.segment !== undefined"
+                    :text="untranslated(cellText(column, row))"
+                    :segment="column.segment"
+                  /><template v-else>{{ cellText(column, row) }}</template
+                  ><span v-if="cell(column, row).unit" class="db-cmk-ranked-table__unit">{{
+                    ` ${cell(column, row).unit}`
+                  }}</span></span
+                >
+              </a>
               <span v-else class="db-cmk-ranked-table__text"
                 ><template v-if="countingText(column, row, index) !== undefined"
                   ><span aria-hidden="true">{{ countingText(column, row, index) }}</span
@@ -645,6 +658,20 @@ const layoutColumns = computed<Record<string, string>>(() =>
 
   .db-cmk-ranked-table__text {
     font-weight: var(--font-weight-default);
+  }
+}
+
+/* Looks like the cells whose links show a menu. */
+.db-cmk-ranked-table__link {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+
+  &:is(:hover, :focus-visible) .db-cmk-ranked-table__text {
+    text-decoration: underline;
   }
 }
 

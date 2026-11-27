@@ -4,7 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import userEvent from '@testing-library/user-event'
-import { render, screen } from '@testing-library/vue'
+import { render, screen, waitFor } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
@@ -12,6 +12,10 @@ import ContextualLinkTrigger from '@/dashboard/components/ContextualLinkTrigger.
 import { useProvideDashboardEditing } from '@/dashboard/composables/useDashboardEditing'
 import { useProvideDrillDownSource } from '@/dashboard/composables/useDrillDownSource'
 import type { LinkProperties, ResolvedLink } from '@/dashboard/types/widget'
+
+import { userOnFakeClock } from '../../monitoring/shared/deferredClick'
+import { emulateFocusVisible } from './figures/emulateFocusVisible'
+import { pastMenuDelay } from './menuDelay'
 
 const SEARCHHOST: ResolvedLink = {
   title: 'All hosts',
@@ -125,7 +129,7 @@ describe('ContextualLinkTrigger', () => {
   it('makes several links a button that opens a menu', () => {
     renderTrigger([SEARCHHOST, SEARCHSVC])
 
-    expect(screen.getByRole('button', { name: 'Down' })).toHaveAttribute('aria-haspopup', 'menu')
+    expect(screen.getByRole('button', { name: 'Down' })).toHaveAttribute('aria-haspopup', 'dialog')
   })
 
   it('reports its open menu on the button', async () => {
@@ -133,7 +137,7 @@ describe('ContextualLinkTrigger', () => {
     const button = screen.getByRole('button', { name: 'Down' })
 
     await userEvent.click(button)
-    await screen.findByRole('menu')
+    await screen.findByRole('dialog')
 
     expect(button).toHaveAttribute('aria-expanded', 'true')
   })
@@ -153,7 +157,7 @@ describe('ContextualLinkTrigger', () => {
 
     await userEvent.click(screen.getByText('Down'))
 
-    expect(await screen.findByRole('menu')).toBeInstanceOf(HTMLElement)
+    expect(await screen.findByRole('dialog')).toBeInstanceOf(HTMLElement)
   })
 
   it('tells its slot whether it offers several links', () => {
@@ -169,16 +173,132 @@ describe('ContextualLinkTrigger', () => {
     renderTrigger([SEARCHHOST, SEARCHSVC])
 
     await userEvent.click(screen.getByText('Down'))
-    await screen.findByRole('menu')
+    await screen.findByRole('dialog')
 
-    expect(screen.getByRole('menuitem', { name: 'All hosts' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^All hosts/ })).toHaveAttribute(
       'href',
       'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1'
     )
-    expect(screen.getByRole('menuitem', { name: 'All services' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^All services/ })).toHaveAttribute(
       'href',
       'view.py?view_name=searchsvc&filled_in=filter&_show_filter_form=1'
     )
+  })
+
+  it('heads the menu of several links with what the element is connected to', async () => {
+    renderTrigger([SEARCHHOST, SEARCHSVC])
+
+    await userEvent.click(screen.getByText('Down'))
+
+    expect(await screen.findByText('Redirects to')).toBeInTheDocument()
+  })
+
+  it('says in the menu which filters each link passes on from the element', async () => {
+    renderTrigger([SEARCHHOST, SEARCHSVC])
+
+    await userEvent.click(screen.getByText('Down'))
+    await screen.findByRole('dialog')
+
+    expect(screen.getByRole('link', { name: /^All hosts/ })).toHaveTextContent(
+      'With filters from this item: hoststate'
+    )
+  })
+
+  it('says on hover where its one link leads', async () => {
+    const user = userOnFakeClock()
+    renderTrigger([{ ...SEARCHHOST, description: 'Down hosts' }])
+
+    await user.hover(screen.getByRole('link', { name: 'Down' }))
+    await pastMenuDelay()
+
+    expect(screen.getByRole('link', { name: /^All hosts · Down hosts/ })).toHaveAttribute(
+      'href',
+      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1'
+    )
+  })
+
+  it('says on hover where its several links lead', async () => {
+    const user = userOnFakeClock()
+    renderTrigger([SEARCHHOST, SEARCHSVC])
+
+    await user.hover(screen.getByRole('button', { name: 'Down' }))
+    await pastMenuDelay()
+
+    expect(screen.getByRole('link', { name: /^All services/ })).toBeInTheDocument()
+  })
+
+  it('closes a menu opened by hover once the pointer leaves', async () => {
+    const user = userOnFakeClock()
+    renderTrigger([SEARCHHOST])
+    const link = screen.getByRole('link', { name: 'Down' })
+    await user.hover(link)
+    await pastMenuDelay()
+    screen.getByRole('dialog')
+
+    await user.unhover(link)
+    await pastMenuDelay()
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps a clicked menu of several links open after the pointer leaves', async () => {
+    const user = userOnFakeClock()
+    renderTrigger([SEARCHHOST, SEARCHSVC])
+    const button = screen.getByRole('button', { name: 'Down' })
+    await user.click(button)
+
+    await user.unhover(button)
+    await pastMenuDelay()
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('moves keyboard focus to the first link when Enter opens a menu of several', async () => {
+    renderTrigger([SEARCHHOST, SEARCHSVC])
+    screen.getByRole('button', { name: 'Down' }).focus()
+
+    await userEvent.keyboard('{Enter}')
+
+    expect(await screen.findByRole('link', { name: /^All hosts/ })).toHaveFocus()
+  })
+
+  it('hands keyboard focus back to the element when Escape closes its menu', async () => {
+    renderTrigger([SEARCHHOST, SEARCHSVC])
+    const button = screen.getByRole('button', { name: 'Down' })
+    button.focus()
+    await userEvent.keyboard('{Enter}')
+    await screen.findByRole('dialog')
+
+    await userEvent.keyboard('{Escape}')
+
+    await waitFor(() => expect(button).toHaveFocus())
+  })
+
+  it('closes the pinned menu of one element when hovering another one opens its menu', async () => {
+    const two = defineComponent({
+      setup: () => () =>
+        h('div', [
+          h(
+            ContextualLinkTrigger,
+            { links: [SEARCHHOST, SEARCHSVC], linkProperties: DOWN_HOSTS, filters: {} },
+            { default: () => h('span', 'First') }
+          ),
+          h(
+            ContextualLinkTrigger,
+            { links: [SEARCHSVC, SEARCHHOST], linkProperties: DOWN_HOSTS, filters: {} },
+            { default: () => h('span', 'Second') }
+          )
+        ])
+    })
+    const user = userOnFakeClock()
+    render(two)
+    await user.click(screen.getByRole('button', { name: 'First' }))
+
+    await user.hover(screen.getByRole('button', { name: 'Second' }))
+    await pastMenuDelay()
+
+    expect(screen.getByRole('button', { name: 'First' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Second' })).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('leads a link with deferred filters to the page that values them', () => {
@@ -196,13 +316,13 @@ describe('ContextualLinkTrigger', () => {
     })
 
     await userEvent.click(screen.getByText('Down'))
-    await screen.findByRole('menu')
+    await screen.findByRole('dialog')
 
-    expect(screen.getByRole('menuitem', { name: 'All hosts' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^All hosts/ })).toHaveAttribute(
       'href',
       'view.py?view_name=searchhost&filled_in=filter&_show_filter_form=1'
     )
-    expect(screen.getByRole('menuitem', { name: 'All services' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^All services/ })).toHaveAttribute(
       'href',
       'dashboard_stats_link.py?link_index=1'
     )
@@ -221,6 +341,57 @@ describe('ContextualLinkTrigger', () => {
     await userEvent.click(screen.getByText('Down, several'))
 
     expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+  describe('with keyboard focus', () => {
+    emulateFocusVisible()
+
+    it('says on keyboard focus where its one link leads', async () => {
+      const user = userOnFakeClock()
+      renderTrigger([SEARCHHOST])
+
+      await user.tab()
+      await pastMenuDelay()
+
+      expect(screen.getByRole('dialog', { name: 'Redirects to' })).toHaveTextContent('All hosts')
+    })
+
+    it('closes a menu opened by keyboard focus once focus moves on', async () => {
+      const user = userOnFakeClock()
+      renderTrigger([SEARCHHOST])
+      await user.tab()
+      await pastMenuDelay()
+      screen.getByRole('dialog')
+
+      screen.getByRole('link', { name: 'Down' }).blur()
+      await pastMenuDelay()
+
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('moves keyboard focus to the first link when Enter pins a menu that focus opened', async () => {
+      const user = userOnFakeClock()
+      renderTrigger([SEARCHHOST, SEARCHSVC])
+      await user.tab()
+      await pastMenuDelay()
+
+      await user.keyboard('{Enter}')
+
+      expect(screen.getByRole('link', { name: /^All hosts/ })).toHaveFocus()
+    })
+
+    it('opens no menu again when Escape hands keyboard focus back to the element', async () => {
+      const user = userOnFakeClock()
+      renderTrigger([SEARCHHOST, SEARCHSVC])
+      await user.tab()
+      await user.keyboard('{Enter}')
+      screen.getByRole('dialog')
+
+      await user.keyboard('{Escape}')
+      await pastMenuDelay()
+
+      expect(screen.getByRole('button', { name: 'Down' })).toHaveFocus()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
   })
 })

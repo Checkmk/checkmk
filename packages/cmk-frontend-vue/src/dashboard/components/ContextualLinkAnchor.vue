@@ -4,26 +4,30 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <!--
-Makes its slot a link: one entry leads straight to it, several open a menu of them, none leave
-the slot as it is. The slot learns whether there are several, so it can show the menu arrow.
+Makes its slot a link: hovering it shows a menu of where its entries lead. One entry leads
+straight to it on a click, several are chosen from the menu, none leave the slot as it is. The
+slot learns whether there are several, so it can show the menu arrow.
 -->
 <script setup lang="ts">
 import { useInjectDashboardEditing } from '@/dashboard/composables/useDashboardEditing'
 import type { ContextualLinkEntry } from '@/dashboard/lib/contextualLinkUrl'
 
-import ContextualLinkChooser from './ContextualLinkChooser.vue'
+import ContextualLinkMenu from './ContextualLinkMenu.vue'
 
 defineProps<{
   entries: ContextualLinkEntry[]
   title?: string | undefined
-  /** Opens the menu of several below this element instead of below the link. */
-  reference?: HTMLElement | null | undefined
   inSvg?: boolean
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
+const pinned = defineModel<boolean>('pinned', { default: false })
 
-defineSlots<{ default(props: { several: boolean }): unknown }>()
+defineSlots<{
+  default(props: { several: boolean }): unknown
+  /** Shown in the menu above the links, such as the data of the element. */
+  header?(): unknown
+}>()
 
 // While the dashboard is edited, a link only shows that it is there: following it would leave
 // the unsaved changes, and a click on it would get in the way of moving the widget.
@@ -39,25 +43,28 @@ const editing = useInjectDashboardEditing()
   >
     <slot :several="entries.length > 1" />
   </component>
-  <a
-    v-else-if="entries.length === 1"
-    class="db-contextual-link-anchor"
-    :href="entries[0]!.href"
-    :title="title"
-  >
-    <slot :several="false" />
-  </a>
-  <ContextualLinkChooser
-    v-else-if="entries.length > 1"
+  <ContextualLinkMenu
+    v-else-if="entries.length > 0"
     v-model:open="open"
+    v-model:pinned="pinned"
     :entries="entries"
-    :reference="reference"
     :in-svg="inSvg"
   >
-    <a role="button" tabindex="0" class="db-contextual-link-anchor" :title="title">
+    <a
+      v-if="entries.length === 1"
+      class="db-contextual-link-anchor"
+      :href="entries[0]!.href"
+      :title="title"
+    >
+      <slot :several="false" />
+    </a>
+    <a v-else role="button" tabindex="0" class="db-contextual-link-anchor" :title="title">
       <slot :several="true" />
     </a>
-  </ContextualLinkChooser>
+    <template v-if="$slots.header" #header>
+      <slot name="header" />
+    </template>
+  </ContextualLinkMenu>
   <slot v-else :several="false" />
 </template>
 
@@ -90,7 +97,7 @@ const editing = useInjectDashboardEditing()
 .db-contextual-link-anchor:is(
   :hover,
   :focus-visible,
-  [data-state='open'],
+  [aria-expanded='true'],
   .db-contextual-link-anchor--editing
 ) {
   .db-contextual-link-anchor__text {

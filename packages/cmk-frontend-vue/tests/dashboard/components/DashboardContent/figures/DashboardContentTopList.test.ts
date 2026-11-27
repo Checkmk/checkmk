@@ -234,6 +234,14 @@ describe('DashboardContentTopList', () => {
     )
   })
 
+  it('names the monitoring view a host leads to on hover', async () => {
+    await renderWidget()
+
+    await userEvent.hover(screen.getByRole('link', { name: 'host-b' }))
+
+    expect(await screen.findByText('Services of host', {}, { timeout: 2000 })).toBeInTheDocument()
+  })
+
   it('links hosts and services to the inherited target with the filters and their own key', async () => {
     const site = { status: 'encoded' as const, variables: { site: 'heute' } }
     const host = { status: 'encoded' as const, variables: { host: 'host-b' } }
@@ -319,13 +327,13 @@ describe('DashboardContentTopList', () => {
     })
 
     await userEvent.click(screen.getByRole('button', { name: 'host-b' }))
-    await screen.findByRole('menu')
+    await screen.findByRole('dialog')
 
-    expect(screen.getByRole('menuitem', { name: 'All hosts · Same OS' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^All hosts · Same OS/ })).toHaveAttribute(
       'href',
       'view.py?view_name=allhosts&host_labels_1_vs_1_vs=os%3Alinux&filled_in=filter&_show_filter_form=0'
     )
-    expect(screen.getByRole('menuitem', { name: 'Linux · Linux dashboard' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^Linux · Linux dashboard/ })).toHaveAttribute(
       'href',
       'dashboard.py?name=linux&filled_in=filter&_show_filter_form=0'
     )

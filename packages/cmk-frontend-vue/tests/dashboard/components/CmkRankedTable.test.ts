@@ -13,6 +13,7 @@ import type {
   RankedTableColumn,
   RankedTableRow
 } from '@/dashboard/components/CmkRankedTable/types'
+import { plainLinkEntry } from '@/dashboard/lib/contextualLinkUrl'
 
 const COLUMNS: RankedTableColumn[] = [
   { key: 'host', title: 'Host', render: 'text', bar: false },
@@ -28,9 +29,9 @@ const ROWS: RankedTableRow[] = [
 
 const TWO_DESTINATIONS: RankedTableCell = {
   value: 'A',
-  choices: [
-    { title: 'Host', href: 'view.py?view_name=host' },
-    { title: 'Services', href: 'view.py?view_name=host_services' }
+  links: [
+    plainLinkEntry('Host', 'view.py?view_name=host'),
+    plainLinkEntry('Services', 'view.py?view_name=host_services')
   ]
 }
 
@@ -148,6 +149,12 @@ test('keeps the last segment of a name apart, so that it stays visible when trun
   expect(getByText('-03')).toBeInTheDocument()
 })
 
+test('offers the full text of a cell with links as a tooltip', () => {
+  const { getByRole } = renderTable([{ host: TWO_DESTINATIONS, services: 1, problems: 5 }])
+
+  expect(getByRole('button', { name: 'A' })).toHaveAttribute('title', 'A')
+})
+
 test('offers several destinations of a cell through a menu', () => {
   const { getByRole } = renderTable([
     {
@@ -157,7 +164,7 @@ test('offers several destinations of a cell through a menu', () => {
     }
   ])
 
-  expect(getByRole('button', { name: 'A' })).toHaveAttribute('aria-haspopup', 'menu')
+  expect(getByRole('button', { name: 'A' })).toHaveAttribute('aria-haspopup', 'dialog')
 })
 
 test('marks only a cell with several destinations with the menu arrow', () => {

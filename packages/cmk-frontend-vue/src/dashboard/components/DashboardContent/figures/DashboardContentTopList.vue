@@ -20,7 +20,11 @@ import type {
 import { useComputedWidget } from '@/dashboard/composables/useComputedWidget'
 import { useInjectDrillDownSource } from '@/dashboard/composables/useDrillDownSource'
 import { useInjectIsPublicDashboard } from '@/dashboard/composables/useIsPublicDashboard'
-import { type ContextualLinkEntry, contextualLinkEntries } from '@/dashboard/lib/contextualLinkUrl'
+import {
+  type ContextualLinkEntry,
+  contextualLinkEntries,
+  plainLinkEntry
+} from '@/dashboard/lib/contextualLinkUrl'
 import type {
   ComputedTopList,
   LinkProperties,
@@ -135,11 +139,14 @@ function drilledFromUrl(url: string): string {
 // configuration. The server resolves no built-in link, as each cell has its own view.
 function contextualLink(
   topList: ComputedTopList,
-  builtInUrl: string,
+  builtIn: { title: string; url: string },
   properties: LinkProperties
-): { href?: string } | { choices: ContextualLinkEntry[] } {
+): { links?: ContextualLinkEntry[] } {
+  if (isPublicDashboard) {
+    return {}
+  }
   if (props.content.contextual_link.type === 'default') {
-    return link(drilledFromUrl(builtInUrl))
+    return { links: [plainLinkEntry(builtIn.title, drilledFromUrl(builtIn.url))] }
   }
   const entries = contextualLinkEntries(
     topList.links,
@@ -148,10 +155,7 @@ function contextualLink(
     timeRange.value,
     drillDownSource.value
   )
-  if (entries.length === 0 || isPublicDashboard) {
-    return {}
-  }
-  return entries.length === 1 ? { href: entries[0]!.href } : { choices: entries }
+  return entries.length === 0 ? {} : { links: entries }
 }
 
 // A stale service's value is the last one known; the row tells how old it is.
@@ -225,11 +229,19 @@ function rows(topList: ComputedTopList): RankedTableRow[] {
     ...(entry.stale_age_seconds === null ? {} : { [STALE_AGE_KEY]: entry.stale_age_seconds }),
     host: {
       value: entry.host_name,
-      ...contextualLink(topList, hostServicesUrl(entry), entry.host_link_properties)
+      ...contextualLink(
+        topList,
+        { title: _t('Services of host'), url: hostServicesUrl(entry) },
+        entry.host_link_properties
+      )
     },
     service: {
       value: entry.service_description,
-      ...contextualLink(topList, serviceViewUrl(entry), entry.service_link_properties)
+      ...contextualLink(
+        topList,
+        { title: _t('Service'), url: serviceViewUrl(entry) },
+        entry.service_link_properties
+      )
     },
     value: {
       value: entry.metric.value,

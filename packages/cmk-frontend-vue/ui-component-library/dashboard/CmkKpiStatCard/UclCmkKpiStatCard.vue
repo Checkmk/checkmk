@@ -172,7 +172,7 @@ export const panelConfig = {
   }
 } satisfies PanelConfigFor<
   typeof CmkKpiStatCard,
-  'series' | 'state' | 'stale' | 'rangeLimits' | 'range' | 'href' | 'formatValue' | 'delta'
+  'series' | 'state' | 'stale' | 'rangeLimits' | 'range' | 'link' | 'formatValue' | 'delta'
 > & {
   sparkHeightMode: ListPropDef<SparkHeightMode>
   showDelta: BoolPropDef
@@ -211,13 +211,16 @@ import CmkKpiStatCard, {
   type KpiValueRange,
   type TimestampedSample
 } from '@/dashboard/components/CmkKpiStatCard'
+import { plainLinkEntry } from '@/dashboard/lib/contextualLinkUrl'
 
 defineProps<{ screenshotMode: boolean }>()
 
 const propState = new PanelStateCreator<
   typeof CmkKpiStatCard,
-  'series' | 'state' | 'stale' | 'rangeLimits' | 'range' | 'href' | 'formatValue' | 'delta'
+  'series' | 'state' | 'stale' | 'rangeLimits' | 'range' | 'link' | 'formatValue' | 'delta'
 >().createRef(panelConfig)
+
+const LINK = plainLinkEntry('Service', '#')
 
 // A window of per-minute values, oldest first (as the compute endpoints
 // deliver them), one minute apart.
@@ -297,7 +300,7 @@ function formatValue(value: number): string {
           :range-limits="rangeLimits"
           :range="range"
           :spark-height-mode="propState.sparkHeightMode"
-          :href="propState.linked ? '#' : undefined"
+          :link="propState.linked ? LINK : undefined"
         />
       </UclResizablePreview>
 

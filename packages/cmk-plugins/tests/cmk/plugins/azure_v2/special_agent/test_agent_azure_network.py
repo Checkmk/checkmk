@@ -183,6 +183,7 @@ async def test_inbound_nat_rule_gets_the_backend_address() -> None:
                     "properties": {
                         "frontendPort": 2222,
                         "backendPort": 22,
+                        "frontendIPConfiguration": {"id": "frontend_id"},
                         "backendIPConfiguration": {"id": _NIC_IP_CONFIG},
                     },
                 }
@@ -199,6 +200,7 @@ async def test_inbound_nat_rule_gets_the_backend_address() -> None:
             "name": "ssh",
             "frontendPort": 2222,
             "backendPort": 22,
+            "frontendIPConfiguration": {"id": "frontend_id"},
             "backend_ip_config": _BACKEND_ADDRESS,
         }
     ]
@@ -294,6 +296,14 @@ async def test_peerings_to_other_subscriptions_are_skipped() -> None:
     ]
 
 
+_HEALTH = {
+    "availabilityState": "Available",
+    "summary": "No problems",
+    "reasonType": "",
+    "occuredTime": "2026-11-27T10:00:00Z",
+}
+
+
 @pytest.mark.asyncio
 async def test_virtual_network_gateway_gets_settings_peerings_and_health() -> None:
     resource = _resource(_GATEWAY_ID, "Microsoft.Network/virtualNetworkGateways")
@@ -306,6 +316,8 @@ async def test_virtual_network_gateway_gets_settings_peerings_and_health() -> No
                     "vpnType": "RouteBased",
                     "activeActive": False,
                     "enableBgp": False,
+                    "bgpSettings": {"asn": 65515},
+                    "disableIPSecReplayProtection": False,
                     "remoteVirtualNetworkPeerings": [{"id": _peering_id("sub")}],
                 },
             },
@@ -313,19 +325,26 @@ async def test_virtual_network_gateway_gets_settings_peerings_and_health() -> No
             (
                 "resourceGroups/rg/providers/microsoft.network/virtualNetworkGateways/gw/providers/"
                 "Microsoft.ResourceHealth/availabilityStatuses/current"
-            ): {"properties": {"availabilityState": "Available", "summary": "No problems"}},
+            ): {"properties": {**_HEALTH, "detailedStatus": "dropped by the agent"}},
         }
     )
 
     await process_virtual_net_gw(api_client, resource)
 
     assert (resource.info["specific_info"], resource.info["properties"]) == (
-        {"gatewayType": "Vpn", "vpnType": "RouteBased", "activeActive": False, "enableBgp": False},
+        {
+            "bgpSettings": {"asn": 65515},
+            "disableIPSecReplayProtection": False,
+            "gatewayType": "Vpn",
+            "vpnType": "RouteBased",
+            "activeActive": False,
+            "enableBgp": False,
+        },
         {
             "remote_vnet_peerings": [
                 {"name": "peering", "peeringState": "Connected", "peeringSyncLevel": "FullyInSync"}
             ],
-            "health": {"availabilityState": "Available", "summary": "No problems"},
+            "health": _HEALTH,
         },
     )
 
@@ -367,7 +386,11 @@ async def test_app_gateway_gets_its_listeners_rules_and_backends() -> None:
             "webApplicationFirewallConfiguration": {"enabled": True},
             "frontendPorts": [{"id": "port_id", "properties": {"port": 443}}],
             "backendHttpSettingsCollection": [
-                {"id": "settings_id", "name": "settings", "properties": {"port": 80}}
+                {
+                    "id": "settings_id",
+                    "name": "settings",
+                    "properties": {"port": 80, "protocol": "Http", "requestTimeout": 30},
+                }
             ],
             "backendAddressPools": [{"id": "pool_id", "name": "pool"}],
             "frontendIPConfigurations": [],
@@ -385,7 +408,7 @@ async def test_app_gateway_gets_its_listeners_rules_and_backends() -> None:
         },
         "waf_enabled": True,
         "frontend_ports": {"port_id": {"port": 443}},
-        "backend_settings": {"settings_id": {"name": "settings", "port": 80}},
+        "backend_settings": {"settings_id": {"name": "settings", "port": 80, "protocol": "Http"}},
         "backend_address_pools": {"pool_id": {"id": "pool_id", "name": "pool"}},
         "frontend_api_configs": {},
     }
@@ -415,7 +438,15 @@ async def test_load_balancer_gets_frontends_pools_and_outbound_rules() -> None:
     resource = _resource(_LOAD_BALANCER_ID, "Microsoft.Network/loadBalancers")
     load_balancer = _load_balancer_answer(
         outboundRules=[
-            {"name": "out", "properties": {"protocol": "All", "idleTimeoutInMinutes": 4}}
+            {
+                "name": "out",
+                "properties": {
+                    "protocol": "All",
+                    "idleTimeoutInMinutes": 4,
+                    "backendAddressPool": {"id": "pool_id"},
+                    "allocatedOutboundPorts": 1024,
+                },
+            }
         ]
     )
     api_client = _api_client(
@@ -443,7 +474,14 @@ async def test_load_balancer_gets_frontends_pools_and_outbound_rules() -> None:
         },
         "inbound_nat_rules": [],
         "backend_pools": {"pool_id": {"id": "pool_id", "name": "pool", "addresses": []}},
-        "outbound_rules": [{"name": "out", "protocol": "All", "idleTimeoutInMinutes": 4}],
+        "outbound_rules": [
+            {
+                "name": "out",
+                "protocol": "All",
+                "idleTimeoutInMinutes": 4,
+                "backendAddressPool": {"id": "pool_id"},
+            }
+        ],
     }
 
 

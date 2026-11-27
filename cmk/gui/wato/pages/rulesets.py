@@ -115,6 +115,7 @@ from cmk.gui.watolib.check_mk_automations import (
 from cmk.gui.watolib.config_domain_name import CORE
 from cmk.gui.watolib.config_hostname import ConfigHostname
 from cmk.gui.watolib.configuration_bundle_store import is_locked_by_config_bundle
+from cmk.gui.watolib.configuration_bundles import prepare_bundle_sync
 from cmk.gui.watolib.host_label_sync import execute_host_label_sync
 from cmk.gui.watolib.hosts_and_folders import (
     Folder,
@@ -3370,8 +3371,10 @@ class ModeEditRule(ABCEditRuleMode):
         self, *, pprint_value: bool, debug: bool, pending_changes: PendingChanges
     ) -> None:
         # Just editing without moving to other folder
+        sync_bundle = prepare_bundle_sync(self._rule, tree=self._tree)
         self._ruleset.edit_rule(self._orig_rule, self._rule, pending_changes=pending_changes)
         self._rulesets.save_folder(pprint_value=pprint_value, debug=debug)
+        sync_bundle(pprint_value=pprint_value, debug=debug, pending_changes=pending_changes)
 
     @override
     def _check_folder_permissions(self) -> None:

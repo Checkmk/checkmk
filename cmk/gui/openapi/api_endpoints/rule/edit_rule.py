@@ -23,6 +23,7 @@ from cmk.gui.openapi.framework.model.response import ApiResponse
 from cmk.gui.openapi.restful_objects.constructors import object_href
 from cmk.gui.openapi.utils import ProblemException
 from cmk.gui.watolib.configuration_bundle_store import is_locked_by_config_bundle
+from cmk.gui.watolib.configuration_bundles import prepare_bundle_sync
 from cmk.gui.watolib.password_store import trusted_explicit_password_ids
 
 from ._family import RULE_FAMILY
@@ -80,9 +81,16 @@ def edit_rule_v1(
             detail="Conditions cannot be modified for rules managed by Quick setup.",
         )
 
-    ruleset.edit_rule(current_rule, new_rule, pending_changes=make_pending_changes(api_context))
+    sync_bundle = prepare_bundle_sync(new_rule, tree=folder_tree_of_request(api_context))
+    pending_changes = make_pending_changes(api_context)
+    ruleset.edit_rule(current_rule, new_rule, pending_changes=pending_changes)
     rulesets.save_folder(
         folder, pprint_value=api_context.config.wato_pprint_config, debug=api_context.config.debug
+    )
+    sync_bundle(
+        pprint_value=api_context.config.wato_pprint_config,
+        debug=api_context.config.debug,
+        pending_changes=pending_changes,
     )
 
     new_rule_entry = get_rule_by_id(folder_tree_of_request(api_context), rule_id)

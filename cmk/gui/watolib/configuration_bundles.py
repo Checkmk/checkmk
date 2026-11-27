@@ -21,7 +21,12 @@ from cmk.gui.i18n import _
 from cmk.gui.logged_in import LoggedInUser
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.watolib import check_mk_automations
-from cmk.gui.watolib.configuration_bundle_store import BundleId, ConfigBundle, ConfigBundleStore
+from cmk.gui.watolib.configuration_bundle_store import (
+    BundleId,
+    ConfigBundle,
+    ConfigBundleStore,
+    is_locked_by_config_bundle,
+)
 from cmk.gui.watolib.host_attributes import HostAttributes
 from cmk.gui.watolib.hosts_and_folders import Folder, FolderTree, Host
 from cmk.gui.watolib.password_store import PasswordStore
@@ -310,6 +315,47 @@ def edit_config_bundle_configuration(
         raise MKGeneralException(f'Configuration bundle "{bundle_id}" does not exist.')
     all_bundles[bundle_id] = bundle
     store.save(all_bundles, pprint_value)
+
+
+class SyncBundle(Protocol):
+    """Makes the changes in the bundle. Called after the edited rule is saved."""
+
+    def __call__(
+        self, *, pprint_value: bool, debug: bool, pending_changes: PendingChanges
+    ) -> None: ...
+
+
+class _PrepareBundleSync(Protocol):
+    """Checks that the user may make the changes in the bundle and returns the SyncBundle that
+    makes them. Called before the edited rule is saved."""
+
+    def __call__(self, rule: Rule, *, tree: FolderTree) -> SyncBundle: ...
+
+
+# Bundle group -> its _PrepareBundleSync. A Quick Setup registers one if an edit of its rule must
+# also change other objects of the bundle.
+# Example, in the registration of the Quick Setups:
+#   bundle_rule_edit_sync[str(quick_setup_azure_v2.id)] = prepare_azure_v2_bundle_sync
+bundle_rule_edit_sync: dict[str, _PrepareBundleSync] = {}
+
+
+def no_bundle_sync(**_kwargs: object) -> None:
+    """A SyncBundle that does nothing, for an edit with nothing to sync"""
+
+
+def prepare_bundle_sync(rule: Rule, *, tree: FolderTree) -> SyncBundle:
+    """Call this before an edited rule is saved, and call the result after it is saved.
+
+    The registered preparation raises MKAuthException if the user may not make the changes of the
+    sync. As this happens before the save, the edit is not saved either."""
+    if not is_locked_by_config_bundle(rule.locked_by, check_reference_exists=False):
+        return no_bundle_sync
+    bundle_id = BundleId(rule.locked_by["instance_id"])
+    if (bundle := ConfigBundleStore().load_for_reading().get(bundle_id)) is None:
+        return no_bundle_sync
+    if (prepare := bundle_rule_edit_sync.get(bundle["group"])) is None:
+        return no_bundle_sync
+    return prepare(rule, tree=tree)
 
 
 def _validate_and_prepare_create_calls(

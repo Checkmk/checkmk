@@ -18,13 +18,19 @@ from pytest_mock import MockerFixture
 from cmk.ccc.site import omd_site
 from cmk.ccc.store import load_mk_file, save_mk_file, save_to_mk_file
 from cmk.gui.config import active_config
+from cmk.gui.exceptions import MKAuthException
 from cmk.gui.logged_in import user
 from cmk.gui.user_sites import activation_sites
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.watolib import rulesets
 from cmk.gui.watolib.audit_log import make_audit_log_change_hook
 from cmk.gui.watolib.configuration_bundle_store import BundleId, ConfigBundleStore
-from cmk.gui.watolib.configuration_bundles import create_config_bundle, CreateBundleEntities
+from cmk.gui.watolib.configuration_bundles import (
+    bundle_rule_edit_sync,
+    create_config_bundle,
+    CreateBundleEntities,
+    SyncBundle,
+)
 from cmk.gui.watolib.hosts_and_folders import make_folder_tree
 from cmk.gui.watolib.pending_changes import (
     index_update_change_hook,
@@ -907,6 +913,72 @@ def test_openapi_edited_locked_rule_stays_locked(
         HTTPStatus.BAD_REQUEST
     )
     assert resp.json["detail"] == "Rules managed by Quick setup cannot be deleted."
+
+
+def test_openapi_edit_of_a_bundle_rule_syncs_the_bundle_with_the_edited_rule(
+    clients: ClientRegistry, monkeypatch: pytest.MonkeyPatch, locked_rule_id: str
+) -> None:
+    synced_rules: list[tuple[str, object]] = []
+
+    def _prepare_sync(rule: rulesets.Rule, **_kwargs: object) -> SyncBundle:
+        def _sync(**_kwargs: object) -> None:
+            synced_rules.append((rule.id, rule.value))
+
+        return _sync
+
+    monkeypatch.setitem(bundle_rule_edit_sync, "bundle_group", _prepare_sync)
+    get_resp = clients.Rule.get(locked_rule_id)
+
+    clients.Rule.edit(
+        locked_rule_id,
+        value_raw='{"custom": "edited"}',
+        conditions=get_resp.json["extensions"]["conditions"],
+    )
+
+    assert synced_rules == [(locked_rule_id, {"custom": "edited"})]
+
+
+def test_openapi_edit_of_a_rule_outside_a_bundle_syncs_no_bundle(
+    clients: ClientRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+    locked_rule_id: str,  # noqa: ARG001  # A bundle with a sync exists
+) -> None:
+    synced_rules: list[str] = []
+
+    def _prepare_sync(rule: rulesets.Rule, **_kwargs: object) -> SyncBundle:
+        def _sync(**_kwargs: object) -> None:
+            synced_rules.append(rule.id)
+
+        return _sync
+
+    monkeypatch.setitem(bundle_rule_edit_sync, "bundle_group", _prepare_sync)
+    rule_id = clients.Rule.create("host_label_rules", value_raw='{"foo": "bar"}').json["id"]
+
+    clients.Rule.edit(rule_id, value_raw='{"foo": "edited"}')
+
+    assert synced_rules == []
+
+
+def test_openapi_edit_of_a_bundle_rule_whose_sync_the_user_may_not_do_is_not_saved(
+    clients: ClientRegistry, monkeypatch: pytest.MonkeyPatch, locked_rule_id: str
+) -> None:
+    def _refuse_sync(_rule: rulesets.Rule, **_kwargs: object) -> SyncBundle:
+        raise MKAuthException("You are not permitted to change the bundle.")
+
+    monkeypatch.setitem(bundle_rule_edit_sync, "bundle_group", _refuse_sync)
+    get_resp = clients.Rule.get(locked_rule_id)
+
+    clients.Rule.edit(
+        locked_rule_id,
+        value_raw='{"custom": "edited"}',
+        conditions=get_resp.json["extensions"]["conditions"],
+        expect_ok=False,
+    ).assert_status_code(HTTPStatus.FORBIDDEN)
+
+    assert (
+        clients.Rule.get(locked_rule_id).json["extensions"]["value_raw"]
+        == get_resp.json["extensions"]["value_raw"]
+    )
 
 
 def test_openapi_edit_conditions(clients: ClientRegistry) -> None:

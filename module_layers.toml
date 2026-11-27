@@ -2098,6 +2098,7 @@ allows = ["cmk.utils.caching", "cmk.utils.redis"]
 allows = [
   "@crypto",
   "cmk.ccc.site",
+  "cmk.ccc.store",
   "cmk.ccc.user",
   "cmk.utils.log",
   "cmk.utils.security_event",

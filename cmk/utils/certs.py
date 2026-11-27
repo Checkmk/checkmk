@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, load_pem_priv
 from dateutil.relativedelta import relativedelta
 
 from cmk.ccc.site import omd_site, SiteId
+from cmk.ccc.store import save_bytes_to_file
 from cmk.ccc.user import UserId
 from cmk.crypto.certificate import (
     Certificate,
@@ -839,7 +840,7 @@ class MessagingTrustedCAs:
         self.path: Final = path
 
     def write(self, certs: bytes) -> None:
-        self.path.write_bytes(certs)
+        save_bytes_to_file(self.path, certs)
 
     def update_trust_cme(self, update_from: Iterable[Path]) -> None:
         """Add all customer CAs to the trusted CAs file. Only relevant in a multisite setup."""

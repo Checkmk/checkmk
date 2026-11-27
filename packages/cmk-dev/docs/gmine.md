@@ -838,12 +838,14 @@ the change calls for first:
 | Rebase and resolve the conflicts | your change | rebases onto the branch head, pushes as WIP |
 | Review it | any change | leaves its findings as draft comments, pushes nothing |
 | Backpick it to a stable branch | a stable branch below has a workspace and no pick yet | see below |
+| Just open Claude Code, I'll type the prompt | any change, last | starts without a prompt and opens the terminal; it waits for yours |
 
 The first suggestion is a review for someone else's change, a rebase for a conflict, a
 CI fix for a failed job, else the comments. Then gmine takes the free workspace of the
 branch (asks which when several are free), refuses one with uncommitted changes or an
 unfinished rebase, merge or cherry-pick, fetches the change's current patchset, checks
-it out (detached) and starts `claude` there with the task as its first prompt, in one
+it out (detached) and starts `claude` there with the task as its first prompt (none when
+you open it for your own: the limits below then go to its system prompt), in one
 window of the tmux session `gmine-ws`. Someone else's change could bring Claude Code
 hooks, which would run unasked in a clone you already trust (also when checked out
 later in the session: Claude Code picks up a changed `settings.json` at once). So when
@@ -886,7 +888,7 @@ state, and the header counts `🔔n 🔧m`. `Ctrl+E` lists every workspace:
 |---|---|---|
 | ○ | free | nothing runs |
 | ● | busy | Claude is working, or waits for a background agent or command it started |
-| ◐ | needs you | a question or a permission prompt waits in its window |
+| ◐ | needs you | a question or a permission prompt waits in its window, or a session you opened waits for your first prompt |
 | ✓ | done | through: look at what it did, then release it |
 
 In the list, Enter selects the workspace's tmux window and brings the terminal attached

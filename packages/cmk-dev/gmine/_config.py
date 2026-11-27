@@ -469,7 +469,8 @@ age_red_days = 7
 # path = "~/git/check_mk_25"
 # branch = "2.5.0"
 #
-# The command started in the workspace, the task's prompt appended.
+# The command started in the workspace, the task's prompt appended (none when you
+# open Claude Code to type your own).
 # workspace_claude = "claude"
 #
 # Override a task's prompt (comments, ci, rebase, review, backpick). Placeholders:

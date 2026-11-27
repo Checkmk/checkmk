@@ -11797,7 +11797,8 @@ def test_a_workspace_task_starts_with_what_the_change_asks_for(ws_env):
     assert gm.tasks_for(mine, {}, me, pool)[0] == "comments"
     assert gm.tasks_for(mine, {"conflict": True}, me, pool)[0] == "rebase"
     # someone else's change: only a review (the others push to it), plus a backpick
-    assert gm.tasks_for(mine, {}, "someone.else", pool) == ["review", "backpick"]
+    assert gm.tasks_for(mine, {}, "someone.else", pool) == ["review", "backpick", "prompt"]
+    assert gm.tasks_for(mine, {}, me, pool)[-1] == "prompt"  # your own prompt comes last
 
 
 def test_no_workspace_of_the_branch_means_no_task(ws_env, monkeypatch):
@@ -11861,6 +11862,19 @@ def test_dispatch_checks_out_the_patchset_and_starts_claude(ws_env):
     # the second change on the busy workspace is refused
     err = asyncio.run(workspaces_mod.dispatch(m1, _ws_changes()[138557], "review", me="test.user"))
     assert err == "m1 is working on #141418"
+
+
+def test_a_session_without_a_prompt_waits_for_yours(ws_env):
+    fake = ws_env
+    m1 = gm.WORKSPACES[0]
+    err = asyncio.run(workspaces_mod.dispatch(m1, _ws_changes()[141418], "prompt", me=None))
+    assert err is None
+    assert fake.git("checkout") == [("checkout", "--detach", "FETCH_HEAD")]
+    command = next(c for c in fake.calls if c[:2] == ("tmux", "new-session"))[-1]
+    # no task prompt, but the limits still bind it, through the system prompt
+    assert f"--settings {gm.WORKSPACE_SETTINGS} --append-system-prompt " in command
+    assert "never vote" in command and "Gerrit change" not in command
+    assert gm.LIVE["m1"] == gm.state_of("m1") == ("waiting", "type your prompt")
 
 
 def test_dispatch_refuses_another_branch_a_dirty_clone_and_no_tmux(ws_env):

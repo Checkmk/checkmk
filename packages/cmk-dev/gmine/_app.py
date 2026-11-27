@@ -2737,6 +2737,10 @@ class GmineApp(App):
             if err:
                 self.notify(err, severity="error")
                 continue
+            if task == "prompt":
+                self.notify(f"{chosen.name}: #{ch['number']} is checked out, type your prompt")
+                self._ws_attach(chosen.name)
+                continue
             self.notify(f"{chosen.name}: Claude works on #{ch['number']} — ctrl+e to look")
         self._ws_repaint()
 
@@ -2806,7 +2810,8 @@ class GmineApp(App):
             return
         for name, (state, message) in states.items():
             was = before.get(name, ("", ""))[0]
-            if was and was != state and state in ws.NEEDS_YOU:
+            # not from free: a session opened for your prompt waits right from its start
+            if was not in ("", "free") and was != state and state in ws.NEEDS_YOU:
                 job = ws.ASSIGNED.get(name, {})
                 words = WS_STATES.get(state, ("", state, ""))[1]
                 desktop_notify(

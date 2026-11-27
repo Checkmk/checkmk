@@ -88,6 +88,7 @@ TASKS = {
     "rebase": "Rebase and resolve the conflicts",
     "review": "Review it (findings as draft comments)",
     "backpick": "Backpick it to a stable branch",
+    "prompt": "Just open Claude Code, I'll type the prompt",
 }
 _CHECKED_OUT = "Gerrit change {url} ({subject}), patchset {ps}, is checked out here. "
 _PUSH_WIP = "push it to Gerrit as a new patchset of the change, marked WIP."
@@ -176,15 +177,17 @@ def backpick_targets(ch: dict, pool: Sequence[dict]) -> list[str]:
 
 
 def tasks_for(ch: dict, ex: dict, me: str | None, pool: Sequence[dict]) -> list[str]:
-    """The tasks a workspace can take on for the change, the suggested one first. Only
-    a review on someone else's change: the others push to it."""
+    """The tasks a workspace can take on for the change, the suggested one first and a
+    session without a prompt last. Of the ready-made tasks only a review on someone
+    else's change: the others push to it."""
     tasks = []
-    if any(w.branch == ch.get("branch") for w in WORKSPACES):
+    own = any(w.branch == ch.get("branch") for w in WORKSPACES)
+    if own:
         tasks = ["comments", "ci", "rebase", "review"] if is_mine(ch, me) else ["review"]
     if backpick_targets(ch, pool):
         tasks.append("backpick")
     first = suggested_task(ch, ex, me)
-    return sorted(tasks, key=lambda t: t != first)
+    return sorted(tasks, key=lambda t: t != first) + (["prompt"] if own else [])
 
 
 def pick_source(ch: dict, target: str, pool: Sequence[dict]) -> dict:
@@ -272,13 +275,14 @@ def clear_hook(name: str) -> None:
 
 def state_of(name: str) -> tuple[str, str]:
     """(state, message): free, busy, waiting (a question or a permission for you) or
-    done (look at it, then release it). A session that has not reported yet is busy."""
+    done (look at it, then release it). A session that has not reported yet is busy,
+    unless it started without a prompt: that one waits for yours."""
     job = ASSIGNED.get(name)
     if not job:
         return "free", ""
     hook = read_hook(name)
-    if float(hook.get("ts") or 0) < float(job.get("started") or 0):
-        return "busy", ""  # left from the task before
+    if float(hook.get("ts") or 0) < float(job.get("started") or 0):  # left from before
+        return ("waiting", "type your prompt") if job.get("task") == "prompt" else ("busy", "")
     return str(hook.get("state") or "busy"), str(hook.get("message") or "")
 
 
@@ -614,7 +618,12 @@ async def _dispatch(
         *(["--setting-sources", "user"] if restricted else []),
         "--settings",
         WORKSPACE_SETTINGS,
-        prompt(task, fields),
+        # without a task the limits go to the system prompt, below whatever you type
+        *(
+            ["--append-system-prompt", LIMITS.strip()]
+            if task == "prompt"
+            else [prompt(task, fields)]
+        ),
     ]
     clear_hook(ws.name)
     rc, out = await start_window(ws, argv)
@@ -629,5 +638,5 @@ async def _dispatch(
         "started": time.time(),
     }
     save_assignments()
-    LIVE[ws.name] = ("busy", "")
+    LIVE[ws.name] = state_of(ws.name)
     return None

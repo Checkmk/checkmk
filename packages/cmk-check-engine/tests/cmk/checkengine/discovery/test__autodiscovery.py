@@ -1060,9 +1060,13 @@ def test_cluster_discovery_keeps_a_clustered_service_whose_new_labels_assign_it_
 
 
 def _discover_node(
-    tmp_path: Path, *, agent_rows: Sequence[Sequence[str]], settings: DiscoverySettings
+    tmp_path: Path,
+    *,
+    agent_rows: Sequence[Sequence[str]],
+    settings: DiscoverySettings,
+    keep_clustered_vanished_services: bool = True,
 ) -> DiscoveryReport:
-    """Discover node1 on its own, as a bulk discovery does for each selected node"""
+    """Discover node1 on its own, as a bulk or periodic service discovery does"""
     return automation_discovery(
         NODE_1,
         omd_root=tmp_path,
@@ -1078,7 +1082,7 @@ def _discover_node(
         plugins=_DISCOVERY_PLUGINS,
         autochecks_config=_AutochecksConfigByItemPrefix(),
         settings=settings,
-        keep_clustered_vanished_services=True,
+        keep_clustered_vanished_services=keep_clustered_vanished_services,
         service_filters=None,
         enforced_services=(),
         on_error=OnError.RAISE,
@@ -1213,3 +1217,112 @@ def test_periodic_discovery_of_a_node_activates_nothing_for_a_clustered_service_
     )
 
     assert (discovery.skipped, discovery.activate) == (False, False)
+
+
+@pytest.mark.parametrize(
+    "settings, expected",
+    [
+        pytest.param(
+            _REMOVE_VANISHED,
+            "Removed service: Check plug-in 'items' / item 'Beta'.",
+            id="removing",
+        ),
+        pytest.param(_ADD_NEW, "Nothing was changed.", id="not removing"),
+    ],
+)
+def test_discovery_diff_lists_a_vanished_service_only_when_it_is_removed(
+    tmp_path: Path, settings: DiscoverySettings, expected: str
+) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("Alpha"), _service("Beta")])
+
+    report = _discover_node(tmp_path, agent_rows=[["Alpha"]], settings=settings)
+
+    assert report.diff_text == expected
+
+
+@pytest.mark.parametrize(
+    "settings, expected",
+    [
+        pytest.param(_ADD_NEW, "Added service: Check plug-in 'items' / item 'Gamma'.", id="adding"),
+        pytest.param(_REMOVE_VANISHED, "Nothing was changed.", id="not adding"),
+    ],
+)
+def test_discovery_diff_lists_a_new_service_only_when_it_is_added(
+    tmp_path: Path, settings: DiscoverySettings, expected: str
+) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("Alpha")])
+
+    report = _discover_node(tmp_path, agent_rows=[["Alpha"], ["Gamma"]], settings=settings)
+
+    assert report.diff_text == expected
+
+
+def test_node_discovery_diff_does_not_list_a_kept_clustered_service(tmp_path: Path) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Alpha")])
+
+    report = _discover_node(tmp_path, agent_rows=[["cluster/Alpha"]], settings=_ADD_NEW)
+
+    assert report.diff_text == "Nothing was changed."
+
+
+@pytest.mark.parametrize(
+    "settings, expected",
+    [
+        pytest.param(
+            _ADD_NEW, "Added service: Check plug-in 'items' / item 'cluster/Gamma'.", id="adding"
+        ),
+        pytest.param(_REMOVE_VANISHED, "Nothing was changed.", id="not adding"),
+    ],
+)
+def test_node_discovery_diff_lists_a_new_clustered_service_only_when_it_is_added(
+    tmp_path: Path, settings: DiscoverySettings, expected: str
+) -> None:
+    report = _discover_node(tmp_path, agent_rows=[["cluster/Gamma"]], settings=settings)
+
+    assert report.diff_text == expected
+
+
+@pytest.mark.parametrize(
+    "keep_clustered_vanished_services, expected",
+    [
+        pytest.param(
+            False, "Removed service: Check plug-in 'items' / item 'cluster/Beta'.", id="removing"
+        ),
+        pytest.param(True, "Nothing was changed.", id="keeping"),
+    ],
+)
+def test_node_discovery_diff_lists_a_vanished_clustered_service_only_when_it_is_removed(
+    tmp_path: Path, keep_clustered_vanished_services: bool, expected: str
+) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Beta")])
+
+    report = _discover_node(
+        tmp_path,
+        agent_rows=[],
+        settings=_REMOVE_VANISHED,
+        keep_clustered_vanished_services=keep_clustered_vanished_services,
+    )
+
+    assert report.diff_text == expected
+
+
+@pytest.mark.parametrize(
+    "settings, expected",
+    [
+        pytest.param(
+            _REMOVE_VANISHED,
+            "Removed service: Check plug-in 'items' / item 'cluster/Beta'.",
+            id="removing",
+        ),
+        pytest.param(_ADD_NEW, "Nothing was changed.", id="not removing"),
+    ],
+)
+def test_cluster_discovery_diff_lists_a_vanished_clustered_service_only_when_it_is_removed(
+    tmp_path: Path, settings: DiscoverySettings, expected: str
+) -> None:
+    for node in (NODE_1, NODE_2):
+        _write_autochecks(tmp_path, node, [_service("cluster/Beta")])
+
+    report = _discover_cluster(tmp_path, agent_rows={NODE_1: [], NODE_2: []}, settings=settings)
+
+    assert report.diff_text == expected

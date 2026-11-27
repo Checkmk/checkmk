@@ -8,7 +8,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import * as vscode from 'vscode'
 
-import { availableEditions, effectiveEdition } from '../core/editions'
+import { availableEditions, editionArgs, effectiveEdition } from '../core/editions'
 import { error, log, notifyError, notifyInfo } from '../core/log'
 import {
   DISCOVERY_ROOTS,
@@ -81,11 +81,11 @@ function getRunOptions(): RunOptions {
   }
 }
 
-function buildBazelArgs(target: string, opts: RunOptions, scope: RuleScope): string[] {
+export function buildBazelArgs(target: string, opts: RunOptions, scope: RuleScope): string[] {
   const args = [
     'test',
     target,
-    `--cmk_edition=${opts.edition}`,
+    ...editionArgs(opts.edition),
     '--test_output=streamed',
     '--test_summary=detailed'
   ]

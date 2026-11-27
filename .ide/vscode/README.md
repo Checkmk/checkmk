@@ -325,7 +325,7 @@ Run Bazel tests for every supported language directly from the Test Explorer —
 | `CMK ▸ Test: Run File (Bazel)`               | Run all tests in the current file            |
 | `CMK ▸ Test: Run Function at Cursor (Bazel)` | Run the test function at the cursor position |
 
-The test runner finds the Bazel target by walking up the directory tree for BUILD files. If no target is found locally, it falls back to `bazel query`. Results stream live into the terminal panel (`--test_output=streamed`). Only available when the Python profile is active.
+The test runner asks `bazel query` which test targets run the file, including the ones below the file's top-level directory that get it through a filegroup or library in their srcs, and lets you choose if there are several. It runs them with the edition of the Test Explorer (see below). Results stream live into the terminal panel (`--test_output=streamed`). Only available when the Python profile is active.
 
 #### CMK Tests Test Explorer group
 
@@ -351,7 +351,7 @@ Two run profiles:
 
 Run options are configured via the **CMK Tests · Config** webview inside the Testing view (or `CMK ▸ Test: Configure Bazel run options`). The form exposes a single field:
 
-- **Edition** — `community` / `pro` / `ultimate` / `ultimatemt` / `cloud`, passed as `--cmk_edition=<edition>`. Persists in `cmk.bazelTests.edition` workspace setting.
+- **Edition** — `community` / `pro` / `ultimate` / `ultimatemt` / `cloud`, passed as `--cmk_edition=<edition>`, also by the test commands of the editor. Persists in `cmk.bazelTests.edition` workspace setting. Checkouts whose Bazel setup has no such flag, like the 2.4.0 branch, get none.
 
 On a **community checkout** (a clone of the open-source repo), only the `community` edition can be built, so the extension auto-detects this and restricts the edition everywhere: the effective `--cmk_edition` is clamped to `community` regardless of the setting, and the other editions are dropped from the **CMK Tests · Config** dropdown, the `CMK ▸ Test: Configure Bazel run options` picker, and the OMD **Create Site** edition picker.
 

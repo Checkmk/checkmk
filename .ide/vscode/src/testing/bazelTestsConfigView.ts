@@ -41,7 +41,7 @@ function renderHtml(state: ConfigState, nonce: string, cspSource: string): strin
       <label class="cfg-label" for="edition">Edition</label>
       <select id="edition" class="cfg-input"${state.communityOnly ? ' disabled' : ''}>${editionOptions}</select>
     </div>
-    <div class="cfg-hint">Passed to bazel as <code>--cmk_edition=&lt;edition&gt;</code>. Saved in <code>cmk.bazelTests.edition</code> workspace setting.</div>
+    <div class="cfg-hint">Passed to bazel as <code>--cmk_edition=&lt;edition&gt;</code> where the checkout's Bazel setup knows the flag. Saved in <code>cmk.bazelTests.edition</code> workspace setting.</div>
     ${communityHint}
   </div>`
 

@@ -38,6 +38,34 @@ export function availableEditions(wsPath?: string): readonly Edition[] {
   return isNonFreeAvailable(wsPath) ? ALL_EDITIONS : [FREE_EDITION]
 }
 
+function readText(file: string): string {
+  try {
+    return fs.readFileSync(file, 'utf-8')
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * `--cmk_edition` for Bazel, unless the checkout's Bazel setup has no such flag, as on the 2.4.0
+ * branch.
+ */
+export function editionArgs(edition: string, wsPath?: string): string[] {
+  const root = workspacePath(wsPath)
+  if (!root) return []
+  const rcDir = path.join(root, 'bazel', 'rc')
+  const rcFiles = [
+    path.join(root, '.bazelrc'),
+    ...(fs.existsSync(rcDir) ? fs.readdirSync(rcDir).map((name) => path.join(rcDir, name)) : [])
+  ]
+  const knowsFlag = rcFiles.some((file) =>
+    readText(file)
+      .split('\n')
+      .some((line) => !line.trimStart().startsWith('#') && line.includes('flag_alias=cmk_edition'))
+  )
+  return knowsFlag ? [`--cmk_edition=${edition}`] : []
+}
+
 /**
  * The edition `--cmk_edition` should use. Reads `cmk.bazelTests.edition`, but
  * clamps to community on a community-only checkout so a stale `pro` setting (or

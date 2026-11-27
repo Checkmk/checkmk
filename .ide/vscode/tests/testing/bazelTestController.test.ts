@@ -3,9 +3,13 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import { describe, expect, it } from 'vitest'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import * as vscode from 'vscode'
 
-import { parseJunitXml } from '../../src/testing/bazelTestController'
+import { buildBazelArgs, parseJunitXml } from '../../src/testing/bazelTestController'
 import { vitestCaseLeafName } from '../../src/testing/runners/vitest'
 
 describe('parseJunitXml', () => {
@@ -116,5 +120,37 @@ describe('vitestCaseLeafName', () => {
     // " > " only counts as a separator between describe levels in vitest's
     // JUnit name, so any " > " in the it-name itself appears at the tail.
     expect(vitestCaseLeafName('describe > a > b > c')).toBe('c')
+  })
+})
+
+describe('buildBazelArgs', () => {
+  const folders = vscode.workspace.workspaceFolders
+  let wsPath: string
+
+  beforeEach(() => {
+    wsPath = fs.mkdtempSync(path.join(os.tmpdir(), 'cmk-ws-'))
+    Object.defineProperty(vscode.workspace, 'workspaceFolders', {
+      value: [{ uri: { fsPath: wsPath }, name: 'ws', index: 0 }],
+      configurable: true
+    })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(vscode.workspace, 'workspaceFolders', {
+      value: folders,
+      configurable: true
+    })
+    fs.rmSync(wsPath, { recursive: true, force: true })
+  })
+
+  it('runs the tests with the edition where Bazel knows the flag', () => {
+    fs.writeFileSync(
+      path.join(wsPath, '.bazelrc'),
+      'build --flag_alias=cmk_edition=//:cmk_edition\n'
+    )
+
+    expect(buildBazelArgs('//pkg:unit', { edition: 'pro' }, { kind: 'py_test' })).toContain(
+      '--cmk_edition=pro'
+    )
   })
 })

@@ -2,7 +2,7 @@
   "name": "cmk-vscode",
   "displayName": "CMK Dev Tools for VS Code",
   "description": "Build commands and helpers for Checkmk development",
-  "version": "0.4.47",
+  "version": "0.4.48",
   "publisher": "checkmk",
   "engines": {
     "vscode": "^1.85.0"
@@ -507,7 +507,7 @@
             "cloud"
           ],
           "default": "pro",
-          "description": "Checkmk edition passed to bazel as --cmk_edition=<edition> when running tests via the CMK ▸ Bazel Tests Test Explorer group. On a community checkout only the community edition can be built, so this is automatically clamped to 'community' regardless of the value set here."
+          "description": "Checkmk edition passed to bazel as --cmk_edition=<edition> when running tests via the CMK ▸ Bazel Tests Test Explorer group or the test commands of the editor, where the checkout's Bazel setup knows the flag. On a community checkout only the community edition can be built, so this is automatically clamped to 'community' regardless of the value set here."
         },
         "cmk.benchmarkStartup": {
           "type": "boolean",

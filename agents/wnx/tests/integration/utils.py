@@ -220,7 +220,11 @@ def patch_venv_config(module_dir: Path) -> None:
 
 
 def run_python(
-    python: Path, args: Sequence[str | Path], *, conf_dir: Path
+    python: Path,
+    args: Sequence[str | Path],
+    *,
+    conf_dir: Path,
+    extra_env: Mapping[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [python, *args],
@@ -230,6 +234,7 @@ def run_python(
             "MK_CONFDIR": str(conf_dir),
             "MK_VARDIR": str(conf_dir),
             "TEMP": str(conf_dir),
+            **(extra_env or {}),
         },
         capture_output=True,
         text=True,

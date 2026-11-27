@@ -3270,7 +3270,7 @@ class SiteFactory:
                 tracing_config=tracing_config_from_env(os.environ),
                 lifecycle_wrapper=lifecycle_wrapper,
             ) as remote_site,
-            _remote_connection(
+            remote_connection(
                 central_site=central_site,
                 remote_site=remote_site,
                 enable_replication=enable_replication,
@@ -3522,7 +3522,7 @@ def _resource_attributes_from_env(env: Mapping[str, str]) -> Mapping[str, str]:
 
 
 @contextmanager
-def _remote_connection(
+def remote_connection(
     *,
     central_site: Site,
     remote_site: Site,

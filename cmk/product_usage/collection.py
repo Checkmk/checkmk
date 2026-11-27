@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import cmk.product_usage.collectors.agents as agents_collector
+import cmk.product_usage.collectors.ai_assistant as ai_assistant_collector
 import cmk.product_usage.collectors.audit_log as audit_log_collector
 import cmk.product_usage.collectors.checks as checks_collector
 import cmk.product_usage.collectors.distributed_monitoring as distributed_monitoring_collector
@@ -16,6 +17,7 @@ import cmk.product_usage.collectors.grafana as grafana_collector
 import cmk.product_usage.collectors.host_services as host_services_collector
 import cmk.product_usage.collectors.inventory as inventory_collector
 import cmk.product_usage.collectors.languages as languages_collector
+import cmk.product_usage.collectors.mcp_server as mcp_server_collector
 import cmk.product_usage.collectors.sessions as sessions_collector
 import cmk.product_usage.collectors.site_creation as site_creation_collector
 import cmk.product_usage.collectors.site_info as site_info_collector
@@ -24,10 +26,12 @@ import cmk.product_usage.collectors.users as users_collector
 from cmk.product_usage.collectors.user_store import load_users_with_profiles, StoredUser
 from cmk.product_usage.schema import (
     AgentsData,
+    AiAssistantData,
     AuditLog,
     CloudTrialPayload,
     DistributedMonitoring,
     Languages,
+    McpServerData,
     ProductUsagePayload,
     SessionStats,
     UserCount,
@@ -67,6 +71,8 @@ def collect_data(
         languages=_collect_languages(users, default_config_dir, locale_dir, now, logger),
         grafana=grafana_collector.collect(var_dir),
         agents=_collect_agents(logger),
+        ai_assistant=_collect_ai_assistant(default_config_dir, omd_root, logger),
+        mcp_server=_collect_mcp_server(omd_root, logger),
     )
 
 
@@ -75,6 +81,24 @@ def _collect_agents(logger: logging.Logger) -> AgentsData | None:
         return agents_collector.collect()
     except Exception:
         logger.exception("Could not collect the agents, sending no agent counts")
+        return None
+
+
+def _collect_ai_assistant(
+    default_config_dir: Path, omd_root: Path, logger: logging.Logger
+) -> AiAssistantData | None:
+    try:
+        return ai_assistant_collector.collect(default_config_dir, omd_root)
+    except Exception:
+        logger.exception("Could not collect the AI assistant status, sending none")
+        return None
+
+
+def _collect_mcp_server(omd_root: Path, logger: logging.Logger) -> McpServerData | None:
+    try:
+        return mcp_server_collector.collect(omd_root)
+    except Exception:
+        logger.exception("Could not collect the MCP server status, sending none")
         return None
 
 

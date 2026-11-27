@@ -17,10 +17,12 @@ from cmk.product_usage.collection import collect_cloud_trial_data, collect_data
 from cmk.product_usage.collectors.host_services import ServicesPerHostReader
 from cmk.product_usage.schema import (
     AgentsData,
+    AiAssistantData,
     AuditLog,
     AuditLogActorClass,
     CloudTrialPayload,
     InventoryData,
+    McpServerData,
     ProductUsagePayload,
     SessionStats,
     UserCount,
@@ -272,6 +274,29 @@ def test_failed_agents_collection_logs_the_error(
 
 
 @pytest.mark.usefixtures("mock_checkmk_info")
+def test_payload_carries_whether_the_ai_assistant_is_activated(
+    tmp_path: Path, local_connection: MockType
+) -> None:
+    (tmp_path / "release_flag.json").write_text('{"exp_ai_assistant": true}')
+    marker = tmp_path / "etc" / "ai-control-plane" / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.touch()
+
+    payload = _collect_product_usage(tmp_path, local_connection)
+
+    assert payload.ai_assistant == AiAssistantData(is_enabled=True)
+
+
+@pytest.mark.usefixtures("mock_checkmk_info")
+def test_payload_carries_whether_the_mcp_server_is_activated(
+    tmp_path: Path, local_connection: MockType
+) -> None:
+    payload = _collect_product_usage(tmp_path, local_connection, mcp_server="on")
+
+    assert payload.mcp_server == McpServerData(is_enabled=True)
+
+
+@pytest.mark.usefixtures("mock_checkmk_info")
 def test_payload_has_no_distributed_monitoring_role_when_the_site_config_is_broken(
     tmp_path: Path, local_connection: MockType
 ) -> None:
@@ -346,6 +371,7 @@ def _collect_product_usage(
     *,
     locale_dir: Path | None = None,
     agent_services: list[list[object]] | Exception | None = None,
+    mcp_server: str | None = None,
 ) -> ProductUsagePayload:
     """Collect the product usage data of a test site: 10 hosts, 20 services, nothing else
 
@@ -361,6 +387,9 @@ def _collect_product_usage(
         [] if agent_services is None else agent_services,
     ]
     (site_dir / "wato").mkdir(parents=True, exist_ok=True)
+    site_conf = site_dir / "etc" / "omd" / "site.conf"
+    site_conf.parent.mkdir(parents=True, exist_ok=True)
+    site_conf.write_text("" if mcp_server is None else f"CONFIG_MCP_SERVER='{mcp_server}'\n")
 
     return collect_data(
         site_dir,

@@ -205,6 +205,30 @@ class AgentsData(pydantic.BaseModel):
     )
 
 
+class AiAssistantData(pydantic.BaseModel):
+    is_enabled: bool = pydantic.Field(
+        description=(
+            'True if the global setting "Enable the AI assistant" is switched on in the'
+            " activated configuration of this site, false if it is off. A change that is saved"
+            " but not activated yet does not count. The AI assistant only runs on the central"
+            " site, so a remote site sends false. Only this on/off value is sent: no AI"
+            " provider, model, API key, instructions, user names or conversations."
+        ),
+        examples=[True],
+    )
+
+
+class McpServerData(pydantic.BaseModel):
+    is_enabled: bool = pydantic.Field(
+        description=(
+            'True if the site setting MCP_SERVER is "on" (omd config set MCP_SERVER on),'
+            ' false if it is "off". Only this on/off value is sent: no MCP clients, requests,'
+            " tool calls or user names."
+        ),
+        examples=[False],
+    )
+
+
 class DistributedMonitoring(pydantic.BaseModel):
     is_remote_setup_site: bool = pydantic.Field(
         description=(
@@ -458,6 +482,19 @@ class ProductUsageData(SiteInfo):
                 },
             }
         ],
+    )
+    ai_assistant: AiAssistantData | None = pydantic.Field(
+        default=None,
+        description="Whether the AI assistant is activated. Null if not available.",
+        examples=[{"is_enabled": True}],
+    )
+    mcp_server: McpServerData | None = pydantic.Field(
+        default=None,
+        description=(
+            "Whether the MCP server is activated. Null if not available, as in the community"
+            " edition."
+        ),
+        examples=[{"is_enabled": False}],
     )
 
 

@@ -833,9 +833,9 @@ the change calls for first:
 
 | Task | Offered | The session… |
 |---|---|---|
-| Address the unresolved comments | your change | amends, pushes as WIP, replies to each comment as a draft |
-| Fix the failed CI jobs | your change | reads the failed jobs, fixes, pushes as WIP (or says a failure is not the change's) |
-| Rebase and resolve the conflicts | your change | rebases onto the branch head, pushes as WIP |
+| Address the unresolved comments | your change | amends, pushes, replies to each comment as a draft |
+| Fix the failed CI jobs | your change | reads the failed jobs, fixes, pushes (or says a failure is not the change's) |
+| Rebase and resolve the conflicts | your change | rebases onto the branch head, pushes |
 | Review it | any change | leaves its findings as draft comments, pushes nothing |
 | Backpick it to a stable branch | a stable branch below has a workspace and no pick yet | see below |
 | Just open Claude Code, I'll type the prompt | any change, last | starts without a prompt and opens the terminal; it waits for yours |
@@ -873,8 +873,9 @@ the backport vote offer reaches it when the original merges; an adapted one as W
 
 **What a session may do.** The prompt says what to get done, not how: committing,
 pushing (topics included) and reviewing follow your own Claude Code instructions
-(`CLAUDE.md`, skills), and the prompt tells Claude so. It may push WIP patchsets (a
-clean backpick: ready for review) and write draft comments. Never vote, publish drafts, mark a change ready, submit, abandon, or deploy to
+(`CLAUDE.md`, skills), and the prompt tells Claude so. It may push new patchsets (never
+marking a change WIP: one that was ready stays ready, a WIP one stays WIP; only an adapted
+backpick is pushed as WIP) and write draft comments. Never vote, publish drafts, mark a change ready, submit, abandon, or deploy to
 a site: the prompt says so, and the Claude Code settings gmine passes deny
 `cmk-dev-deploy`, `omd`, `sudo`, `gerrit review`, and the push options `submit`, `ready` and
 `publish-comments` (as `%…` and `-o …`; best effort: a REST call through curl is not

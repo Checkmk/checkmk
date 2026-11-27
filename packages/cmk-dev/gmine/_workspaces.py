@@ -91,24 +91,27 @@ TASKS = {
     "prompt": "Just open Claude Code, I'll type the prompt",
 }
 _CHECKED_OUT = "Gerrit change {url} ({subject}), patchset {ps}, is checked out here. "
-_PUSH_WIP = "push it to Gerrit as a new patchset of the change, marked WIP."
+_PUSH = (
+    "push it to Gerrit as a new patchset of the change, without marking it WIP: it stays"
+    " as it was for its reviewers."
+)
 # Goals, not commands: how to commit, push, name topics and review is the user's own
 # instructions' business (CLAUDE.md, skills), which a prompt must not override.
 PROMPTS = {
     "comments": _CHECKED_OUT
     + "Address its unresolved review comments: change the code where a comment is right, "
     "run the affected tests, and "
-    + _PUSH_WIP
+    + _PUSH
     + " Reply to every comment as a draft: what you changed, or why you disagree.",
     "ci": _CHECKED_OUT
     + "These CI jobs failed on it: {jobs}. Find out why and fix what the change broke, "
     "run the affected tests, and "
-    + _PUSH_WIP
+    + _PUSH
     + " If a failure has nothing to do with the change (flaky, infrastructure), say so "
     "instead of changing code.",
     "rebase": _CHECKED_OUT
     + "It conflicts with its branch. Rebase it onto the current head of {branch}, resolve "
-    "the conflicts, run the affected tests, and " + _PUSH_WIP,
+    "the conflicts, run the affected tests, and " + _PUSH,
     "review": _CHECKED_OUT
     + "Review it for correctness, design and tests. Leave your findings as draft comments "
     "on the change. Do not change the code and do not push.",

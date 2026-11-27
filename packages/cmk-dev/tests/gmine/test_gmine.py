@@ -11836,6 +11836,12 @@ def test_workspace_prompt_override_falls_back_on_a_bad_placeholder(monkeypatch):
     assert gm.prompt("review", fields).startswith(gm.PROMPTS["review"].format(**fields))
 
 
+def test_a_workspace_pushes_without_marking_the_change_wip():
+    fields = {"url": "U", "num": 1, "ps": 2, "branch": "master", "subject": "S", "jobs": "j"}
+    for task in ("comments", "ci", "rebase"):
+        assert "without marking it WIP" in gm.prompt(task, fields)
+
+
 def test_dispatch_checks_out_the_patchset_and_starts_claude(ws_env):
     fake = ws_env
     ch = _ws_changes()[141418]

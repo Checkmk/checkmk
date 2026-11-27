@@ -255,7 +255,8 @@ describe('DashboardContentTopList', () => {
           location: { type: 'dashboards', name: 'linux' },
           include_context: true,
           include_time_range: true,
-          show_filter_form: false
+          show_filter_form: false,
+          show_filters_and_time_range: true
         }
       ],
       entries: [
@@ -273,7 +274,8 @@ describe('DashboardContentTopList', () => {
           location: { type: 'dashboards', name: 'linux' },
           include_context: true,
           include_time_range: true,
-          show_filter_form: false
+          show_filter_form: false,
+          show_filters_and_time_range: true
         }
       },
       { filters: { opthostgroup: { opthost_group: 'linux' } } }
@@ -301,10 +303,16 @@ describe('DashboardContentTopList', () => {
     endpoint.answerInThisTest({
       ...custom,
       links: [
-        { ...destination, title: 'All hosts', description: 'Same OS' },
+        {
+          ...destination,
+          title: 'All hosts',
+          description: 'Same OS',
+          show_filters_and_time_range: true
+        },
         {
           ...destination,
           title: 'Linux',
+          show_filters_and_time_range: true,
           description: 'Linux dashboard',
           location: { type: 'dashboards', name: 'linux' }
         }
@@ -322,7 +330,8 @@ describe('DashboardContentTopList', () => {
         links: [
           { ...destination, description: 'Same OS', filters: [] },
           { ...destination, description: 'Linux dashboard', filters: [] }
-        ]
+        ],
+        show_filters_and_time_range: true
       }
     })
 

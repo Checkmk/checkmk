@@ -234,6 +234,7 @@ def _effective_links(
                     include_context=inherited.include_context,
                     include_time_range=inherited.include_time_range,
                     show_filter_form=inherited.show_filter_form,
+                    show_filters_and_time_range=inherited.show_filters_and_time_range,
                 )
             ]
         case ContextualLinkCustom() as custom:
@@ -247,6 +248,7 @@ def _effective_links(
                     include_context=entry.include_context,
                     include_time_range=entry.include_time_range,
                     show_filter_form=entry.show_filter_form,
+                    show_filters_and_time_range=custom.show_filters_and_time_range,
                     filters=[context_filter_to_internal(f) for f in entry.filters],
                 )
                 for entry in custom.links

@@ -259,6 +259,7 @@ class TestSingleTimeseriesContent:
             "include_context": True,
             "include_time_range": True,
             "show_filter_form": False,
+            "show_filters_and_time_range": True,
         }
         clients.DashboardClient.create_relative_grid_dashboard(
             create_dashboard_payload(
@@ -540,6 +541,7 @@ class TestTopListContent:
             "include_context": True,
             "include_time_range": True,
             "show_filter_form": False,
+            "show_filters_and_time_range": True,
         }
         clients.DashboardClient.create_relative_grid_dashboard(
             create_dashboard_payload(
@@ -675,6 +677,7 @@ class TestInventoryContent:
             "include_context": False,
             "include_time_range": False,
             "show_filter_form": False,
+            "show_filters_and_time_range": True,
         }
         clients.DashboardClient.create_relative_grid_dashboard(
             create_dashboard_payload(
@@ -745,6 +748,7 @@ class TestSiteOverviewContent:
             "include_context": True,
             "include_time_range": False,
             "show_filter_form": False,
+            "show_filters_and_time_range": True,
         }
         clients.DashboardClient.create_relative_grid_dashboard(
             create_dashboard_payload(

@@ -42,6 +42,7 @@ _INHERITED = {
     "include_context": True,
     "include_time_range": True,
     "show_filter_form": False,
+    "show_filters_and_time_range": True,
 }
 
 
@@ -1311,6 +1312,7 @@ def _custom(
                 "show_filter_form": False,
             }
         ],
+        "show_filters_and_time_range": True,
     }
 
 
@@ -1333,7 +1335,9 @@ def test_a_custom_link_round_trips(
 @pytest.mark.parametrize(
     "link",
     [
-        pytest.param({"type": "custom", "links": []}, id="no links"),
+        pytest.param(
+            {"type": "custom", "links": [], "show_filters_and_time_range": True}, id="no links"
+        ),
         pytest.param(_custom("svcstate"), id="a service filter on a host widget"),
         pytest.param(_custom("host"), id="a host name on an aggregate widget"),
     ],

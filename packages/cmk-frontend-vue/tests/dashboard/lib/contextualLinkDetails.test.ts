@@ -8,7 +8,10 @@ import { describe, expect, it } from 'vitest'
 import { contextualLinkDetails } from '@/dashboard/lib/contextualLinkDetails'
 import { type ContextualLinkEntry, plainLinkEntry } from '@/dashboard/lib/contextualLinkUrl'
 
-const ENTRY: ContextualLinkEntry = plainLinkEntry('All hosts', 'view.py?view_name=allhosts')
+const ENTRY: ContextualLinkEntry = {
+  ...plainLinkEntry('All hosts', 'view.py?view_name=allhosts'),
+  showsFiltersAndTimeRange: true
+}
 
 const TITLES: Record<string, string> = { host: 'Host name', siteopt: 'Site' }
 

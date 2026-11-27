@@ -91,6 +91,9 @@ class ContextualLinkInherited:
     show_filter_form: bool = api_field(
         description="Whether the target opens with its filter form shown."
     )
+    show_filters_and_time_range: bool = api_field(
+        description="Whether the link menu shows the filters and the time range each link passes on."
+    )
 
 
 @api_model
@@ -121,6 +124,9 @@ class ContextualLinkCustom[F]:
     )
     links: Annotated[list[ContextualLink[F]], MinLen(1)] = api_field(
         description="The links, in the order they are offered."
+    )
+    show_filters_and_time_range: bool = api_field(
+        description="Whether the link menu shows the filters and the time range each link passes on."
     )
 
 
@@ -269,6 +275,7 @@ def contextual_link_to_internal(
                     )
                     for entry in link.links
                 ],
+                show_filters_and_time_range=link.show_filters_and_time_range,
             )
         case ContextualLinkDefault():
             return None
@@ -283,6 +290,7 @@ def _inherited_to_internal(link: ContextualLinkInherited) -> ContextualLinkInher
         include_context=link.include_context,
         include_time_range=link.include_time_range,
         show_filter_form=link.show_filter_form,
+        show_filters_and_time_range=link.show_filters_and_time_range,
     )
 
 
@@ -318,6 +326,7 @@ def _stored_link_from_internal[F](
     if config["type"] == "custom":
         return ContextualLinkCustom(
             type="custom",
+            show_filters_and_time_range=config.get("show_filters_and_time_range", True),
             links=[
                 ContextualLink(
                     description=entry.get("description") or ApiOmitted(),
@@ -355,6 +364,7 @@ def _inherited_from_internal(config: ContextualLinkInheritedConfig) -> Contextua
         include_context=config["include_context"],
         include_time_range=config["include_time_range"],
         show_filter_form=config["show_filter_form"],
+        show_filters_and_time_range=config.get("show_filters_and_time_range", True),
     )
 
 

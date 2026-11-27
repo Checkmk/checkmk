@@ -3,6 +3,8 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import dataclasses
+
 import pytest
 from pydantic import ValidationError
 
@@ -58,6 +60,7 @@ from cmk.gui.dashboard.api.model.widget_content.stats import HostStatsContent, S
 from cmk.gui.dashboard.type_defs import (
     ContextFilterConfig,
     ContextualLinkCustomConfig,
+    ContextualLinkInheritedConfig,
     StatsDashletConfig,
 )
 from cmk.gui.openapi.framework.model import ApiOmitted
@@ -83,6 +86,7 @@ def _inherited(location: VisualLocation) -> ContextualLinkInherited:
         include_context=True,
         include_time_range=True,
         show_filter_form=False,
+        show_filters_and_time_range=True,
     )
 
 
@@ -114,6 +118,79 @@ def test_an_inherited_link_round_trips_its_target(location: VisualLocation) -> N
     )
 
 
+def test_an_inherited_link_round_trips_hiding_its_filters_and_time_range() -> None:
+    link = dataclasses.replace(_inherited(_VIEW), show_filters_and_time_range=False)
+
+    assert (
+        contextual_link_from_internal(
+            contextual_link_to_internal(link), AGGREGATE_HOST_FILTER_ADAPTER
+        )
+        == link
+    )
+
+
+def test_a_custom_link_round_trips_hiding_its_filters_and_time_range() -> None:
+    link: ContextualLinkSpec[AggregateServiceContextFilter] = ContextualLinkCustom(
+        type="custom",
+        links=[
+            ContextualLink(
+                location=_DASHBOARD,
+                filters=[],
+                include_context=False,
+                include_time_range=False,
+                show_filter_form=False,
+            )
+        ],
+        show_filters_and_time_range=False,
+    )
+
+    assert (
+        contextual_link_from_internal(
+            contextual_link_to_internal(link), AGGREGATE_SERVICE_FILTER_ADAPTER
+        )
+        == link
+    )
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        pytest.param(
+            ContextualLinkInheritedConfig(
+                type="inherited",
+                location=("views", "searchhost"),
+                include_context=True,
+                include_time_range=True,
+                show_filter_form=False,
+            ),
+            id="inherited",
+        ),
+        pytest.param(
+            ContextualLinkCustomConfig(
+                type="custom",
+                links=[
+                    ContextualLinkEntryConfig(
+                        location=("dashboards", "linux"),
+                        filters=[],
+                        include_context=False,
+                        include_time_range=False,
+                        show_filter_form=False,
+                    )
+                ],
+            ),
+            id="custom",
+        ),
+    ],
+)
+def test_a_link_stored_before_the_setting_shows_its_filters_and_time_range(
+    stored: ContextualLinkInheritedConfig | ContextualLinkCustomConfig,
+) -> None:
+    link = contextual_link_from_internal(stored, AGGREGATE_HOST_FILTER_ADAPTER)
+
+    assert isinstance(link, ContextualLinkInherited | ContextualLinkCustom)
+    assert link.show_filters_and_time_range is True
+
+
 def test_a_custom_link_round_trips_its_entries() -> None:
     link: ContextualLinkSpec[AggregateServiceContextFilter] = ContextualLinkCustom(
         type="custom",
@@ -130,6 +207,7 @@ def test_a_custom_link_round_trips_its_entries() -> None:
                 show_filter_form=False,
             )
         ],
+        show_filters_and_time_range=True,
     )
 
     assert (
@@ -157,6 +235,7 @@ def test_a_custom_link_round_trips_its_keyed_filters() -> None:
                 show_filter_form=False,
             )
         ],
+        show_filters_and_time_range=True,
     )
 
     stored = contextual_link_to_internal(link)

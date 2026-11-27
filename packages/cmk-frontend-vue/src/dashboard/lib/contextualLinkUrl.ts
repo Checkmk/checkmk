@@ -89,11 +89,20 @@ export interface ContextualLinkEntry {
   contextFilterCount: number
   /** The time range the link carries, as its URL variables. */
   timeRange: TimeRangeVariables | null
+  /** Whether its menu row lists the filters and the time range, besides the target. */
+  showsFiltersAndTimeRange: boolean
 }
 
 /** A link of a widget element that does not come from a resolved link, such as a built-in one. */
 export function plainLinkEntry(title: string, href: string): ContextualLinkEntry {
-  return { title, href, filterIds: [], contextFilterCount: 0, timeRange: null }
+  return {
+    title,
+    href,
+    filterIds: [],
+    contextFilterCount: 0,
+    timeRange: null,
+    showsFiltersAndTimeRange: false
+  }
 }
 
 function hasValue(variables: Record<string, string>): boolean {
@@ -123,7 +132,8 @@ function describedEntry(
     href,
     filterIds,
     contextFilterCount,
-    timeRange: link.include_time_range ? timeRange : null
+    timeRange: link.include_time_range ? timeRange : null,
+    showsFiltersAndTimeRange: link.show_filters_and_time_range
   }
 }
 

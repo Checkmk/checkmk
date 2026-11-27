@@ -132,7 +132,8 @@ describe('ContextualLinkConfig', () => {
         location: { type: 'dashboards', name: 'main' },
         include_context: true,
         include_time_range: false,
-        show_filter_form: false
+        show_filter_form: false,
+        show_filters_and_time_range: true
       }
     )
 
@@ -162,7 +163,8 @@ describe('ContextualLinkConfig', () => {
         location: { type: 'dashboards', name: 'main' },
         include_context: true,
         include_time_range: false,
-        show_filter_form: false
+        show_filter_form: false,
+        show_filters_and_time_range: true
       }
     )
 
@@ -182,7 +184,8 @@ describe('ContextualLinkConfig', () => {
         location: { type: 'dashboards', name: 'main' },
         include_context: true,
         include_time_range: false,
-        show_filter_form: false
+        show_filter_form: false,
+        show_filters_and_time_range: true
       }
     )
 
@@ -264,6 +267,22 @@ describe('ContextualLinkConfig', () => {
     expect(screen.getByRole('checkbox', { name: 'Dashboard & widget filters' })).toBeChecked()
   })
 
+  it('offers an inherited link to show its filters and time range in the link menu', async () => {
+    renderConfig()
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Toggle Inherited' }))
+
+    expect(screen.getByRole('checkbox', { name: 'Show filters and time range' })).toBeChecked()
+  })
+
+  it('offers a custom link to show its filters and time range in the link menu', async () => {
+    renderConfig()
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Toggle Custom' }))
+
+    expect(screen.getByRole('checkbox', { name: 'Show filters and time range' })).toBeChecked()
+  })
+
   it('opens a stored inherited link without the filters with them unchecked', () => {
     renderConfig(
       HOST_STATISTICS_OPTIONS,
@@ -273,7 +292,8 @@ describe('ContextualLinkConfig', () => {
         location: { type: 'views', name: 'allhosts' },
         include_context: false,
         include_time_range: true,
-        show_filter_form: false
+        show_filter_form: false,
+        show_filters_and_time_range: true
       }
     )
 

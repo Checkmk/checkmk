@@ -40,7 +40,8 @@ const LINKED_HOST_STATS: Stats = {
       location: { type: 'views', name: 'allhosts' },
       include_context: false,
       include_time_range: false,
-      show_filter_form: false
+      show_filter_form: false,
+      show_filters_and_time_range: true
     }
   ],
   total: { ...HOST_STATS.total, link_properties: DEFERRED_SITES }

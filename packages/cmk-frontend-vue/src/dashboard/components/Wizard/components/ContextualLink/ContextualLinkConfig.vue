@@ -386,6 +386,14 @@ function confirmDelete() {
       />
     </div>
 
+    <CmkCheckbox
+      v-if="selectedChoice === 'inherited' || selectedChoice === 'custom'"
+      v-model="handler.showFiltersAndTimeRange.value"
+      class="db-contextual-link-config__mode"
+      :label="_t('Show filters and time range')"
+      :help="_t('In the link menu, each target page also lists what it passes on.')"
+    />
+
     <CmkInlineValidation
       v-if="!unavailable && handler.validationErrors.value.length > 0"
       :validation="handler.validationErrors.value"

@@ -45,6 +45,7 @@ const CONSTANTS: DashboardConstants = {
 
 const CUSTOM: BarplotContent['contextual_link'] = {
   type: 'custom',
+  show_filters_and_time_range: true,
   links: [
     {
       description: 'Problems',

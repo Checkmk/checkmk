@@ -651,7 +651,8 @@ const LINKED_TIMESERIES: SingleTimeseriesContent = {
     location: { type: 'views', name: 'service' },
     include_context: false,
     include_time_range: true,
-    show_filter_form: false
+    show_filter_form: false,
+    show_filters_and_time_range: true
   }
 }
 
@@ -670,7 +671,8 @@ const GRAPH_LINKS: GraphLinks = {
       location: { type: 'views', name: 'service' },
       include_context: false,
       include_time_range: true,
-      show_filter_form: false
+      show_filter_form: false,
+      show_filters_and_time_range: true
     }
   ],
   services: [

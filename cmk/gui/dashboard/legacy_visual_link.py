@@ -82,4 +82,5 @@ def contextual_link_from_legacy_target(
         include_context=False,
         include_time_range=True,
         show_filter_form=False,
+        show_filters_and_time_range=True,
     )

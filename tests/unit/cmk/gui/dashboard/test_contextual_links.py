@@ -16,6 +16,7 @@ from cmk.gui.dashboard.api import (
     ExplicitWidgetContent,
     resolve_widget,
     SavedWidgetContent,
+    view_link,
 )
 from cmk.gui.dashboard.api.model.context_filters import (
     AggregateHostContextFilter,
@@ -48,6 +49,7 @@ _BUILT_IN = EffectiveLink(
     include_context=True,
     include_time_range=False,
     show_filter_form=True,
+    show_filters_and_time_range=False,
 )
 
 _SEARCHHOST = VisualLocation(type="views", name="searchhost")
@@ -57,6 +59,7 @@ _INHERITED = ContextualLinkInherited(
     include_context=False,
     include_time_range=True,
     show_filter_form=False,
+    show_filters_and_time_range=True,
 )
 _DOWN_HOSTS = ContextualLink[AggregateHostContextFilter](
     description="Down hosts",
@@ -119,6 +122,40 @@ def test_inherited_resolves_one_link_with_its_flags(admin_permissions: UserPermi
     )
 
 
+def test_an_inherited_link_hides_its_filters_and_time_range(
+    admin_permissions: UserPermissions,
+) -> None:
+    [link] = _links(
+        _linked(dataclasses.replace(_INHERITED, show_filters_and_time_range=False)),
+        admin_permissions,
+    )
+
+    assert link.show_filters_and_time_range is False
+
+
+def test_a_custom_link_hides_the_filters_and_time_range_of_each_entry(
+    admin_permissions: UserPermissions,
+) -> None:
+    links = _links(
+        _linked(
+            ContextualLinkCustom(
+                type="custom",
+                links=[_DOWN_HOSTS, _DOWN_HOSTS],
+                show_filters_and_time_range=False,
+            )
+        ),
+        admin_permissions,
+    )
+
+    assert [link.show_filters_and_time_range for link in links] == [False, False]
+
+
+def test_a_built_in_link_names_only_its_target() -> None:
+    link = view_link("All hosts", "searchhost", include_context=True)
+
+    assert link.to_api().show_filters_and_time_range is False
+
+
 def test_custom_resolves_one_link_per_entry_with_its_filters(
     admin_permissions: UserPermissions,
 ) -> None:
@@ -127,6 +164,7 @@ def test_custom_resolves_one_link_per_entry_with_its_filters(
             ContextualLinkCustom(
                 type="custom",
                 links=[_DOWN_HOSTS, dataclasses.replace(_DOWN_HOSTS, description="Other")],
+                show_filters_and_time_range=True,
             )
         ),
         admin_permissions,
@@ -162,7 +200,12 @@ def test_a_custom_link_to_a_page_the_viewer_cannot_open_is_left_out(
     )
 
     links = _links(
-        _linked(ContextualLinkCustom(type="custom", links=[gone, _DOWN_HOSTS])), admin_permissions
+        _linked(
+            ContextualLinkCustom(
+                type="custom", links=[gone, _DOWN_HOSTS], show_filters_and_time_range=True
+            )
+        ),
+        admin_permissions,
     )
 
     assert [link.description for link in links] == ["Down hosts"]
@@ -178,7 +221,12 @@ def test_an_inherited_link_takes_the_title_of_its_target(
 
 def test_a_custom_link_takes_the_title_of_its_target(admin_permissions: UserPermissions) -> None:
     [link] = _links(
-        _linked(ContextualLinkCustom(type="custom", links=[_DOWN_HOSTS])), admin_permissions
+        _linked(
+            ContextualLinkCustom(
+                type="custom", links=[_DOWN_HOSTS], show_filters_and_time_range=True
+            )
+        ),
+        admin_permissions,
     )
 
     assert (link.title, link.description) == ("Host search", "Down hosts")

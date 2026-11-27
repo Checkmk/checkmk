@@ -22,7 +22,8 @@ const SEARCHHOST: ResolvedLink = {
   location: { type: 'views', name: 'searchhost' },
   include_context: false,
   include_time_range: false,
-  show_filter_form: true
+  show_filter_form: true,
+  show_filters_and_time_range: true
 }
 
 const SEARCHSVC: ResolvedLink = {
@@ -215,6 +216,19 @@ describe('ContextualLinkTrigger', () => {
       'href',
       'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1'
     )
+  })
+
+  it('names only the target of a link whose widget hides what it passes on', async () => {
+    const downHosts = DOWN_HOSTS.links[0]!
+    renderTrigger([SEARCHHOST, { ...SEARCHSVC, show_filters_and_time_range: false }], {
+      links: [downHosts, downHosts]
+    })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Down' }))
+    await screen.findByRole('dialog')
+
+    expect(screen.getByRole('link', { name: /^All hosts/ })).toHaveTextContent('With filters from')
+    expect(screen.getByRole('link', { name: /^All services/ })).toHaveTextContent(/^All services$/)
   })
 
   it('says on hover where its several links lead', async () => {

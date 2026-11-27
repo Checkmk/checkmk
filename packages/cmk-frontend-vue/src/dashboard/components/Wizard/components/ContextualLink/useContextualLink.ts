@@ -58,6 +58,8 @@ export interface UseContextualLink<C extends LinkedContent> extends UseValidate 
   inheritedTarget: Ref<VisualLocation | null>
   inheritedIncludeTimeRange: Ref<boolean>
   inheritedIncludeContext: Ref<boolean>
+  /** Whether the link menu shows what each link passes on, for Inherited and Custom alike. */
+  showFiltersAndTimeRange: Ref<boolean>
   customLinks: Ref<CustomLinkDraft<ContextFilterIdOf<C>>[]>
   addCustomLink: () => void
   /** Inserts the copy right after the original. */
@@ -123,6 +125,11 @@ export function useContextualLink<C extends LinkedContent>(
     stored?.type === 'inherited' ? stored.include_time_range : true
   )
   const inheritedIncludeContext = ref(stored?.type === 'inherited' ? stored.include_context : true)
+  const showFiltersAndTimeRange = ref(
+    stored?.type === 'inherited' || stored?.type === 'custom'
+      ? stored.show_filters_and_time_range
+      : true
+  )
   // Not offered in the editor, so a stored link keeps it and a new one pins it.
   const inheritedShowFilterForm = stored?.type === 'inherited' ? stored.show_filter_form : false
   const customLinks = ref<CustomLinkDraft<F>[]>(
@@ -164,7 +171,8 @@ export function useContextualLink<C extends LinkedContent>(
           location: inheritedTarget.value,
           include_context: inheritedIncludeContext.value,
           include_time_range: inheritedIncludeTimeRange.value,
-          show_filter_form: inheritedShowFilterForm
+          show_filter_form: inheritedShowFilterForm,
+          show_filters_and_time_range: showFiltersAndTimeRange.value
         }
       case 'custom':
         if (
@@ -175,6 +183,7 @@ export function useContextualLink<C extends LinkedContent>(
         }
         return {
           type: 'custom',
+          show_filters_and_time_range: showFiltersAndTimeRange.value,
           links: customLinks.value.map((link) => ({
             description: link.description.trim(),
             location: link.target!,
@@ -289,6 +298,7 @@ export function useContextualLink<C extends LinkedContent>(
     inheritedTarget,
     inheritedIncludeTimeRange,
     inheritedIncludeContext,
+    showFiltersAndTimeRange,
     customLinks,
     addCustomLink: () => customLinks.value.push(newCustomLink<F>()),
     duplicateCustomLink: (index: number) => {

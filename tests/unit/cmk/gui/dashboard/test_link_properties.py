@@ -40,6 +40,7 @@ def _link(
         include_context=True,
         include_time_range=False,
         show_filter_form=True,
+        show_filters_and_time_range=False,
         filters=filters,
     )
 

@@ -258,7 +258,8 @@ const INHERITED: ContextualLinkSpec = {
   location: { type: 'views', name: 'allhosts' },
   include_context: false,
   include_time_range: false,
-  show_filter_form: false
+  show_filter_form: false,
+  show_filters_and_time_range: true
 }
 
 const INHERITED_GRAPH_LINK: GraphLinkSpec = {
@@ -266,7 +267,8 @@ const INHERITED_GRAPH_LINK: GraphLinkSpec = {
   location: { type: 'views', name: 'service' },
   include_context: false,
   include_time_range: true,
-  show_filter_form: false
+  show_filter_form: false,
+  show_filters_and_time_range: true
 }
 
 async function submittedLink(handler: UseWidgetHandler): Promise<unknown> {

@@ -30,6 +30,7 @@ class EffectiveLink:
     include_context: bool
     include_time_range: bool
     show_filter_form: bool
+    show_filters_and_time_range: bool
     description: str = ""
     # None carries the native click key, a sequence exactly the filters a custom link configures.
     filters: Sequence[ContextFilterConfig] | None = None
@@ -42,6 +43,7 @@ class EffectiveLink:
             include_context=self.include_context,
             include_time_range=self.include_time_range,
             show_filter_form=self.show_filter_form,
+            show_filters_and_time_range=self.show_filters_and_time_range,
         )
 
 
@@ -55,6 +57,8 @@ def view_link(
         include_context=include_context,
         include_time_range=False,
         show_filter_form=show_filter_form,
+        # A built-in link names only its target.
+        show_filters_and_time_range=False,
     )
 
 

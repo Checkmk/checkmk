@@ -153,7 +153,8 @@ const LINK: ResolvedLink = {
   location: { type: 'views', name: 'searchhost' },
   include_context: true,
   include_time_range: false,
-  show_filter_form: true
+  show_filter_form: true,
+  show_filters_and_time_range: true
 }
 
 const value = computed<Stats>(() => {

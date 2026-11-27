@@ -78,6 +78,9 @@ export function contextualLinkDetails(
   entry: ContextualLinkEntry,
   filterTitle: (filterId: string) => string
 ): string[] {
+  if (!entry.showsFiltersAndTimeRange) {
+    return []
+  }
   const filters = filtersLine(entry, filterTitle)
   return [...filters, ...alongLine(entry, filters.length > 0)]
 }

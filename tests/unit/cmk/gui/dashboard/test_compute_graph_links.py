@@ -27,6 +27,7 @@ _INHERITED: dict[str, object] = {
     "include_context": True,
     "include_time_range": True,
     "show_filter_form": False,
+    "show_filters_and_time_range": True,
 }
 
 _UPTIME: dict[str, object] = {
@@ -48,6 +49,7 @@ _SAME_STATE: dict[str, object] = {
             "show_filter_form": False,
         }
     ],
+    "show_filters_and_time_range": True,
 }
 
 _STATE_OK = {"svcstate": {"status": "encoded", "variables": {"st0": "on"}}}

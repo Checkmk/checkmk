@@ -54,11 +54,13 @@ class ContextualLinkInheritedConfig(TypedDict):
     include_context: bool
     include_time_range: bool
     show_filter_form: bool
+    show_filters_and_time_range: NotRequired[bool]
 
 
 class ContextualLinkCustomConfig(TypedDict):
     type: Literal["custom"]
     links: list[ContextualLinkEntryConfig]
+    show_filters_and_time_range: NotRequired[bool]
 
 
 # A widget in `default` mode stores no link key, so `default` has no persisted form.

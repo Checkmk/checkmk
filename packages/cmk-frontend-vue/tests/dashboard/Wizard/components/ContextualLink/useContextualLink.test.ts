@@ -67,7 +67,8 @@ describe('useContextualLink', () => {
       location: LINUX_DASHBOARD,
       include_context: true,
       include_time_range: true,
-      show_filter_form: false
+      show_filter_form: false,
+      show_filters_and_time_range: true
     })
   })
 
@@ -79,6 +80,16 @@ describe('useContextualLink', () => {
     handler.inheritedIncludeContext.value = false
 
     expect(handler.contextualLink.value).toMatchObject({ include_context: false })
+  })
+
+  it('hides what a link passes on in its menu once unchecked', () => {
+    const handler = hostStatisticsLink()
+    handler.mode.value = 'inherited'
+    handler.inheritedTarget.value = LINUX_DASHBOARD
+
+    handler.showFiltersAndTimeRange.value = false
+
+    expect(handler.contextualLink.value).toMatchObject({ show_filters_and_time_range: false })
   })
 
   it('builds a custom link from its entries', () => {
@@ -100,6 +111,7 @@ describe('useContextualLink', () => {
 
     expect(handler.contextualLink.value).toEqual({
       type: 'custom',
+      show_filters_and_time_range: true,
       links: [
         {
           description: 'Down hosts',
@@ -127,6 +139,7 @@ describe('useContextualLink', () => {
   it('reads back a stored custom link', () => {
     const stored: HostStatisticsContent['contextual_link'] = {
       type: 'custom',
+      show_filters_and_time_range: false,
       links: [
         {
           description: 'Down hosts',
@@ -224,6 +237,7 @@ describe('useContextualLink', () => {
   it('reads back a stored keyed filter', () => {
     const stored: HostStateContent['contextual_link'] = {
       type: 'custom',
+      show_filters_and_time_range: true,
       links: [
         {
           description: 'Same OS',

@@ -73,7 +73,8 @@ const LINK: ResolvedLink = {
   location: { type: 'views', name: 'host' },
   include_context: false,
   include_time_range: false,
-  show_filter_form: false
+  show_filter_form: false,
+  show_filters_and_time_range: true
 }
 
 const HOST_STATES: readonly Pick<

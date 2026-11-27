@@ -16,7 +16,8 @@ const SUMMARY: StateSummary = {
       location: { type: 'views', name: 'searchhost' },
       include_context: true,
       include_time_range: false,
-      show_filter_form: false
+      show_filter_form: false,
+      show_filters_and_time_range: true
     }
   ],
   in_state: {

@@ -98,6 +98,7 @@ _ALL_HOSTS = {
     "include_context": True,
     "include_time_range": False,
     "show_filter_form": True,
+    "show_filters_and_time_range": False,
 }
 
 _DEFERRED = {"status": "deferred"}
@@ -156,6 +157,7 @@ def _custom_link_body(
                             "show_filter_form": False,
                         }
                     ],
+                    "show_filters_and_time_range": True,
                 },
             },
             context,
@@ -182,6 +184,7 @@ def fixture_saved_stats_widget(
                 "include_context": True,
                 "include_time_range": False,
                 "show_filter_form": True,
+                "show_filters_and_time_range": True,
             },
         },
     ) as saved:
@@ -272,6 +275,7 @@ def test_a_link_takes_the_title_of_the_copy_the_name_resolves_to(
         "include_context": True,
         "include_time_range": False,
         "show_filter_form": True,
+        "show_filters_and_time_range": True,
     }
 
     response = _compute_hosts(
@@ -363,6 +367,7 @@ def test_inherited_yields_one_link_with_the_native_click_key(
                     "include_context": False,
                     "include_time_range": False,
                     "show_filter_form": False,
+                    "show_filters_and_time_range": True,
                 },
             }
         )

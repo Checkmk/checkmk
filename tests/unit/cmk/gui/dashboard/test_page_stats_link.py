@@ -77,6 +77,7 @@ def _custom_link(
                 include_time_range=include_time_range,
             )
         ],
+        "show_filters_and_time_range": True,
     }
 
 
@@ -287,7 +288,13 @@ def test_a_click_queries_no_objects_for_another_links_deferred_filter(
     mock_livestatus: MockLiveStatusConnection,
 ) -> None:
     _save_stats_widget(
-        clients, "host_stats", {"type": "custom", "links": [_link("hoststate"), _link("sites")]}
+        clients,
+        "host_stats",
+        {
+            "type": "custom",
+            "links": [_link("hoststate"), _link("sites")],
+            "show_filters_and_time_range": True,
+        },
     )
 
     variables = _follow(

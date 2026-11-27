@@ -32,6 +32,7 @@ def inherited_link(location_type: str, name: str) -> dict[str, object]:
         "include_context": True,
         "include_time_range": False,
         "show_filter_form": False,
+        "show_filters_and_time_range": True,
     }
 
 
@@ -52,6 +53,7 @@ def custom_link(
                 "show_filter_form": False,
             }
         ],
+        "show_filters_and_time_range": True,
     }
 
 

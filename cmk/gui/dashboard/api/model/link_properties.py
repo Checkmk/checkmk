@@ -31,6 +31,12 @@ class ResolvedLink:
     show_filter_form: bool = api_field(
         description="Whether the target opens with its filter form shown."
     )
+    show_filters_and_time_range: bool = api_field(
+        description=(
+            "Whether the link menu shows the filters and the time range the link passes on, "
+            "besides its target."
+        )
+    )
 
 
 @api_model

@@ -51,12 +51,9 @@ def _deballast_aspect_impl(target, ctx):
         # deps without dep info are treated as implicitly used by the checker.
         return []
 
-    src_attr_labels = []
     srcs = []
     for src in getattr(ctx.rule.attr, "srcs", []):
-        src_attr_labels.append(_label_str(src.label))
-        for f in src.files.to_list():
-            srcs.append(f)
+        srcs.extend(src.files.to_list())
 
     imports = list(getattr(ctx.rule.attr, "imports", []))
 
@@ -98,7 +95,6 @@ def _deballast_aspect_impl(target, ctx):
         "keep_deps": keep_deps,
         "label": _label_str(target.label),
         "package": target.label.package,
-        "src_attr_labels": src_attr_labels,
         "srcs": [
             {
                 "is_source": f.is_source,
@@ -130,8 +126,8 @@ def _deballast_aspect_impl(target, ctx):
         ]
         all_outputs += [outputs.human.exit_code, outputs.machine.exit_code]
 
-    # Only source files are action inputs: generated srcs (py_pytest_main
-    # outputs, doctest runners) contribute no imports and requesting them
+    # Only source files are action inputs: generated srcs (e.g. the runners of
+    # py_doc_test and py_requirements_test) aren't parsed, and requesting them
     # would force building their generators.
     ctx.actions.run(
         inputs = [spec] + dep_jsons + [f for f in srcs if f.is_source],

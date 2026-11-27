@@ -6,7 +6,7 @@
 #
 # Two patterns are needed to catch all direct usages:
 # - the quoted "py_test" load symbol, which also catches aliased and
-#   multi-line load statements while ignoring comments and py_pytest_main
+#   multi-line load statements while ignoring comments
 # - a bare py_test( call site, since Bazel autoloading resolves the name
 #   even without a load statement (e.g. packages/cmk-ec/BUILD used this)
 

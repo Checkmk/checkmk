@@ -109,7 +109,6 @@ class TargetSpec(NamedTuple):
     label: str
     package: str
     imports: list[str]
-    src_attr_labels: list[str]
     srcs: list[SrcFile]
     dep_attr_labels: list[str]
     dep_json_paths: list[str]
@@ -142,7 +141,6 @@ def load_target_spec(path: Path) -> TargetSpec:
         label=raw["label"],
         package=raw["package"],
         imports=list(raw["imports"]),
-        src_attr_labels=list(raw["src_attr_labels"]),
         srcs=[SrcFile(s["short_path"], s["path"], s["is_source"]) for s in raw["srcs"]],
         dep_attr_labels=list(raw["dep_attr_labels"]),
         dep_json_paths=list(raw["dep_json_paths"]),
@@ -272,23 +270,8 @@ def is_pytest_conftest(src_paths: Sequence[str]) -> bool:
     return any(_basename(p) == "conftest.py" for p in src_paths)
 
 
-def shares_srcs_with_target(
-    target_src_paths: set[str],
-    target_src_attr_labels: Sequence[str],
-    dep_label: str,
-    dep_srcs: Iterable[str],
-) -> bool:
-    """True if the target's own srcs reference any of the dep's srcs.
-
-    Two forms are accepted:
-    - `dep_srcs` contains a file that also appears in the target's srcs
-      (same file on both sides).
-    - The target's `srcs` attribute lists `dep_label` itself (target uses the
-      dep by label reference, e.g. `srcs = [":__test__"]` for a
-      `py_pytest_main` output).
-    """
-    if dep_label in target_src_attr_labels:
-        return True
+def shares_srcs_with_target(target_src_paths: set[str], dep_srcs: Iterable[str]) -> bool:
+    """True if the target lists any of the dep's srcs among its own srcs."""
     return any(s in target_src_paths for s in dep_srcs)
 
 
@@ -400,8 +383,8 @@ def analyze_spec(spec: TargetSpec, deps: Sequence[DepInfo]) -> list[str]:
         pkgs = _containing_packages_for_path(src.short_path, spec.imports, spec.package)
         target_imports |= imports_in_tree(tree, pkgs)
     if not parsed_any:
-        # All srcs are generated (py_doc_test runners, py_pytest_main
-        # outputs) - no AST evidence to work from.
+        # All srcs are generated (e.g. the runners of py_doc_test and
+        # py_requirements_test) - no AST evidence to work from.
         return []
     target_src_paths = set(own_paths)
     spec_roots = module_roots(spec.package, spec.imports)
@@ -414,8 +397,8 @@ def analyze_spec(spec: TargetSpec, deps: Sequence[DepInfo]) -> list[str]:
             continue  # runtime package scaffolding; invisible to AST
         if is_pytest_conftest(dep.srcs):
             continue  # auto-discovered by pytest; never imported
-        if shares_srcs_with_target(target_src_paths, spec.src_attr_labels, dep.label, dep.srcs):
-            continue  # dep's srcs are used directly by target (e.g. py_pytest_main)
+        if shares_srcs_with_target(target_src_paths, dep.srcs):
+            continue  # dep's srcs are used directly by target
         modules = modules_provided_by_dep(dep, spec_roots)
         if not modules:
             continue  # dep provides no Python modules (e.g. data-only target)

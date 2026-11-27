@@ -307,36 +307,15 @@ def test_is_pytest_conftest_no_conftest_src_is_false() -> None:
 
 
 def test_shares_srcs_with_target_file_overlap_detected() -> None:
-    assert shares_srcs_with_target(
-        {"pkg/__test__.py", "pkg/tests/test_foo.py"},
-        [],
-        "//pkg:gen",
-        ["pkg/__test__.py"],
-    )
-
-
-def test_shares_srcs_with_target_dep_label_in_srcs_attr_detected() -> None:
-    # Target uses `srcs = [":__test__"]` (label ref to a py_pytest_main rule):
-    # the dep's label itself appears in the target's srcs attribute.
-    assert shares_srcs_with_target(
-        {"pkg/tests/test_foo.py"},
-        ["//pkg:__test__"],
-        "//pkg:__test__",
-        ["pkg/__test__.py"],
-    )
+    assert shares_srcs_with_target({"pkg/shared.py", "pkg/tests/test_foo.py"}, ["pkg/shared.py"])
 
 
 def test_shares_srcs_with_target_no_overlap() -> None:
-    assert not shares_srcs_with_target(
-        {"pkg/a.py", "pkg/b.py"},
-        [],
-        "//pkg:c",
-        ["pkg/c.py"],
-    )
+    assert not shares_srcs_with_target({"pkg/a.py", "pkg/b.py"}, ["pkg/c.py"])
 
 
 def test_shares_srcs_with_target_empty_dep_srcs() -> None:
-    assert not shares_srcs_with_target({"pkg/a.py"}, [], "//pkg:dep", [])
+    assert not shares_srcs_with_target({"pkg/a.py"}, [])
 
 
 def test_load_target_spec_round_trip(tmp_path: Path) -> None:
@@ -347,7 +326,6 @@ def test_load_target_spec_round_trip(tmp_path: Path) -> None:
                 "label": "//pkg:app",
                 "package": "pkg",
                 "imports": ["."],
-                "src_attr_labels": ["//pkg:app.py"],
                 "srcs": [{"short_path": "pkg/app.py", "path": "pkg/app.py", "is_source": True}],
                 "dep_attr_labels": ["//dep:lib"],
                 "dep_json_paths": ["dep.json"],
@@ -359,7 +337,6 @@ def test_load_target_spec_round_trip(tmp_path: Path) -> None:
     assert spec.label == "//pkg:app"
     assert spec.package == "pkg"
     assert spec.imports == ["."]
-    assert spec.src_attr_labels == ["//pkg:app.py"]
     assert spec.srcs == [SrcFile("pkg/app.py", "pkg/app.py", True)]
     assert spec.dep_attr_labels == ["//dep:lib"]
     assert spec.dep_json_paths == ["dep.json"]
@@ -394,7 +371,6 @@ def _app_spec(tmp_path: Path, app_src: str) -> TargetSpec:
         label="//pkg:app",
         package="pkg",
         imports=["."],
-        src_attr_labels=["//pkg:app.py"],
         srcs=[SrcFile("pkg/app.py", str(app), True)],
         dep_attr_labels=[],
         dep_json_paths=[],
@@ -413,7 +389,6 @@ def _test_spec(tmp_path: Path, conftest_src: str, test_src: str) -> TargetSpec:
         label="//pkg:app_test",
         package="pkg",
         imports=["."],
-        src_attr_labels=["//pkg:conftest.py", "//pkg:test_app.py"],
         srcs=[
             SrcFile("pkg/conftest.py", str(conftest), True),
             SrcFile("pkg/test_app.py", str(test), True),
@@ -485,9 +460,8 @@ def test_does_not_flag_a_conftest_dep(tmp_path: Path) -> None:
 
 
 def test_does_not_flag_a_dep_whose_generated_src_the_target_lists(tmp_path: Path) -> None:
-    # py_pytest_main pattern: the target lists the generated file the dep
-    # produces (and references the dep by label in its srcs attribute), so the
-    # dep is used even though no import references it.
+    # The target lists the generated file that the dep also lists in its srcs, so
+    # the dep is used even though no import references it.
     (tmp_path / "pkg").mkdir()
     app = tmp_path / "pkg" / "app.py"
     app.write_text("import os\n")
@@ -495,16 +469,15 @@ def test_does_not_flag_a_dep_whose_generated_src_the_target_lists(tmp_path: Path
         label="//pkg:app",
         package="pkg",
         imports=["."],
-        src_attr_labels=["//pkg:app.py", "//pkg:gen"],
         srcs=[
             SrcFile("pkg/app.py", str(app), True),
-            SrcFile("pkg/__test__.py", "bazel-out/bin/pkg/__test__.py", False),
+            SrcFile("pkg/gen.py", "bazel-out/bin/pkg/gen.py", False),
         ],
         dep_attr_labels=[],
         dep_json_paths=[],
         keep_deps=[],
     )
-    gen = DepInfo(label="//pkg:gen", package="pkg", imports=["."], srcs=["pkg/__test__.py"])
+    gen = DepInfo(label="//pkg:gen", package="pkg", imports=["."], srcs=["pkg/gen.py"])
     assert analyze_spec(spec, [gen]) == []
 
 
@@ -521,13 +494,12 @@ def test_flags_an_unused_dep_of_a_target_shipping_a_conftest(tmp_path: Path) -> 
 
 
 def test_reports_nothing_when_all_srcs_are_generated() -> None:
-    # Generated srcs (py_doc_test / py_pytest_main output) are not action
-    # inputs, leaving no AST evidence to reason about.
+    # Generated srcs (e.g. the runners of py_doc_test and py_requirements_test)
+    # are not action inputs, leaving no AST evidence to reason about.
     spec = TargetSpec(
         label="//pkg:gen",
         package="pkg",
         imports=["."],
-        src_attr_labels=["//pkg:gen_src"],
         srcs=[SrcFile("pkg/gen.py", "bazel-out/bin/pkg/gen.py", False)],
         dep_attr_labels=[],
         dep_json_paths=[],
@@ -601,7 +573,6 @@ def _write_spec_with_unused_dep(tmp_path: Path) -> Path:
                 "label": "//pkg:app",
                 "package": "pkg",
                 "imports": ["."],
-                "src_attr_labels": ["//pkg:app.py"],
                 "srcs": [{"short_path": "pkg/app.py", "path": str(app), "is_source": True}],
                 "dep_attr_labels": ["//dep:lib"],
                 "dep_json_paths": [str(dep_file)],
@@ -711,7 +682,6 @@ def test_main_reports_stale_keep_tags(tmp_path: Path, monkeypatch: pytest.Monkey
                 "label": "//pkg:app",
                 "package": "pkg",
                 "imports": ["."],
-                "src_attr_labels": ["//pkg:app.py"],
                 "srcs": [{"short_path": "pkg/app.py", "path": str(app), "is_source": True}],
                 "dep_attr_labels": [],
                 "dep_json_paths": [],
@@ -781,7 +751,6 @@ def test_reports_nothing_for_an_umbrella_target(tmp_path: Path) -> None:
         label="//pkg:pkg",
         package="pkg",
         imports=["."],
-        src_attr_labels=["//pkg:__init__.py"],
         srcs=[SrcFile("pkg/__init__.py", str(init), True)],
         dep_attr_labels=["//dep:lib"],
         dep_json_paths=[],

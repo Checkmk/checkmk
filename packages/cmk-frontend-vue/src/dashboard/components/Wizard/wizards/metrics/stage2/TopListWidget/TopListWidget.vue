@@ -108,10 +108,15 @@ const widgetProps = computed(() => handler.value.widgetProps)
             <CmkCheckbox
               v-model="handler.showBarVisualization.value"
               :label="_t('Show bar visualization')"
+              :help="_t('Hidden when the widget is narrow, sooner if the service name is shown.')"
             />
           </div>
           <div class="db-top-list-widget__item">
-            <CmkCheckbox v-model="handler.showRankNumbers.value" :label="_t('Show rank numbers')" />
+            <CmkCheckbox
+              v-model="handler.showRankNumbers.value"
+              :label="_t('Show rank numbers')"
+              :help="_t('Hidden when the widget is narrow.')"
+            />
           </div>
         </FieldComponent>
       </TableFormRow>

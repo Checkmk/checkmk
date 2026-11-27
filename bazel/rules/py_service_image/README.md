@@ -48,6 +48,8 @@ The image runs `python3 -m <module>`.
 `bazel run <package>:image_push` pushes the image and gives it one tag: the first 12 characters of its digest.
 A push of the same content changes nothing in the registry, so a pipeline can push in each run.
 The registry then gets a new tag only when a part of the image changed.
+The macro sets no version tag.
+A package that needs one adds a rule for it, for example `oci_counter_release` (`bazel/rules/oci_counter_release/README.md`).
 
 The push reads the login for the registry from the Docker configuration (`DOCKER_CONFIG`, or `~/.docker/config.json`).
 The option `--repository` sends the image to another registry path:

@@ -76,7 +76,7 @@ def make_telemetry_disabled_sections_config(
     ruleset_matcher: RulesetMatcher,
     labels_of_host: Callable[[HostName], Labels],
 ) -> Callable[[HostName], Sequence[Mapping[str, object]]]:
-    """Resolve the "Disabled or enabled sections (Telemetry)" ruleset for a single host.
+    """Resolve the "Enable/disable sections (Telemetry)" ruleset for a single host.
 
     The ruleset's eval type is ALL, so every matching rule contributes; the caller gets
     them in rule order, as which rule lists a section first decides about it. The rules

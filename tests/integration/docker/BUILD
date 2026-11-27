@@ -4,7 +4,6 @@ py_cmk_test(
     name = "docker",
     size = "small",
     srcs = glob(["**/*.py"]),
-    args = ["tests/integration/docker"],
     tags = [
         "deballast-keep=//packages/cmk-plugins/cmk/plugins/docker",  # agent sections are found at runtime by discover_all_plugins
     ],

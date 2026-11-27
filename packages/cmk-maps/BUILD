@@ -306,7 +306,6 @@ py_cmk_test(
     name = "unit_gui",
     size = "small",
     srcs = glob(["tests/unit_gui/**/*.py"]),
-    args = ["packages/cmk-maps/tests/unit_gui"],
     use_project_pytest_config = True,
     deps = [
         ":backend",

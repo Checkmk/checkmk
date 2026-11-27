@@ -154,7 +154,6 @@ py_cmk_test(
     name = "unit",
     size = "small",
     srcs = glob(["tests/unit/**/*.py"]),
-    args = ["packages/cmk-ec/tests/unit"],
     deps = [
         ":cmk-ec",
         ":forwarder",
@@ -169,7 +168,6 @@ py_cmk_test(
     name = "component",
     size = "small",
     srcs = glob(["tests/component/**/*.py"]),
-    args = ["packages/cmk-ec/tests/component"],
     data = [
         ":fake_vanishing_fifo.so",
         ":mkevent",

@@ -4,7 +4,6 @@ load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 py_cmk_test(
     name = "agent_update",
     srcs = glob(["**/*.py"]),
-    args = ["tests/integration/agent_update"],
     data = [
         "//packages/cmk-agent-ctl",
         "@remotejdk25_linux//:bin/java",

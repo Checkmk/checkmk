@@ -142,7 +142,8 @@ creation or a logged-in browser page.
    py_cmk_test(
        name = "performance",
        size = "large",
-       args = ["<path to the tests>", "-p", "tests.performance.benchmark_json"],
+       srcs = glob(["*.py"]),  # pytest collects from the directories of srcs
+       args = ["-p", "tests.performance.benchmark_json"],
        tags = [
            "exclusive",  # a timing measurement wants the machine to itself
            "external",  # never serve a cached result for a measurement

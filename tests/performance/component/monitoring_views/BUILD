@@ -14,7 +14,6 @@ py_cmk_test(
         "test_in_process.py",
     ],
     args = [
-        "tests/performance/component/monitoring_views",
         "-p",
         "tests.performance.benchmark_json",
         # The comparison table this suite prints at the end is the result; pytest-benchmark's

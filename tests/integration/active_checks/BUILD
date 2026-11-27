@@ -19,7 +19,6 @@ py_cmk_test(
     name = "active_checks",
     size = "medium",
     srcs = glob(["*.py"]),
-    args = ["tests/integration/active_checks"],
     data = [
         ":fake_network.so",
         "//active_checks:check_mkevents",

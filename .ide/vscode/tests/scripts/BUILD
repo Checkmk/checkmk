@@ -7,13 +7,5 @@ py_cmk_test(
         "test_confluence_render.py",
         "test_generate_changelog.py",
     ],
-    args = [
-        "$(rootpath test_confluence_render.py)",
-        "$(rootpath test_generate_changelog.py)",
-    ],
-    data = [
-        "test_confluence_render.py",
-        "test_generate_changelog.py",
-    ],
     deps = ["//.ide/vscode:scripts_for_test"],
 )

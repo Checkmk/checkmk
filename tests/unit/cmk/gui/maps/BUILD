@@ -3,7 +3,6 @@ load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 py_cmk_test(
     name = "maps",
     srcs = glob(["**/*.py"]),
-    args = ["tests/unit/cmk/gui/maps"],
     env = {"EDITION": "community"},
     use_project_pytest_config = True,
     deps = [

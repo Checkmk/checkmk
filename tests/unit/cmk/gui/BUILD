@@ -96,17 +96,6 @@ py_cmk_test(
         "product_usage/**/*.py",
         "wsgi/**/*.py",
     ]),
-    args = [
-        "tests/unit/cmk/gui/agent_download",
-        "tests/unit/cmk/gui/crash_reporting",
-        "tests/unit/cmk/gui/inventory",
-        "tests/unit/cmk/gui/job_scheduler",
-        "tests/unit/cmk/gui/livestatus_utils",
-        "tests/unit/cmk/gui/logwatch",
-        "tests/unit/cmk/gui/mkeventd",
-        "tests/unit/cmk/gui/product_usage",
-        "tests/unit/cmk/gui/wsgi",
-    ],
     env = {"EDITION": "community"},
     use_project_pytest_config = True,
     deps = [
@@ -173,18 +162,6 @@ py_cmk_test(
         "wato/**/*.py",
         "watolib/**/*.py",
     ]),
-    args = [
-        "tests/unit/cmk/gui/experimental_flags",
-        "tests/unit/cmk/gui/form_specs",
-        "tests/unit/cmk/gui/global_settings",
-        "tests/unit/cmk/gui/parentscan",
-        "tests/unit/cmk/gui/plugins",
-        "tests/unit/cmk/gui/quick_setup",
-        "tests/unit/cmk/gui/rulespecs",
-        "tests/unit/cmk/gui/search",
-        "tests/unit/cmk/gui/wato",
-        "tests/unit/cmk/gui/watolib",
-    ],
     env = {"EDITION": "community"},
     use_project_pytest_config = True,
     deps = [
@@ -274,13 +251,6 @@ py_cmk_test(
         "monitor/**/*.py",
         "nagvis/**/*.py",
     ]),
-    args = [
-        "tests/unit/cmk/gui/availability",
-        "tests/unit/cmk/gui/bi",
-        "tests/unit/cmk/gui/graphing",
-        "tests/unit/cmk/gui/monitor",
-        "tests/unit/cmk/gui/nagvis",
-    ],
     env = {"EDITION": "community"},
     use_project_pytest_config = True,
     deps = [
@@ -341,15 +311,6 @@ py_cmk_test(
         "visuals/**/*.py",
         "welcome/**/*.py",
     ]),
-    args = [
-        "tests/unit/cmk/gui/dashboard",
-        "tests/unit/cmk/gui/data_source",
-        "tests/unit/cmk/gui/painter",
-        "tests/unit/cmk/gui/sidebar",
-        "tests/unit/cmk/gui/views",
-        "tests/unit/cmk/gui/visuals",
-        "tests/unit/cmk/gui/welcome",
-    ],
     env = {"EDITION": "community"},
     use_project_pytest_config = True,
     deps = [
@@ -409,13 +370,6 @@ py_cmk_test(
         "oauth2_connections/**/*.py",
         "userdb/**/*.py",
     ]),
-    args = [
-        "tests/unit/cmk/gui/auth_token",
-        "tests/unit/cmk/gui/ldap",
-        "tests/unit/cmk/gui/oauth",
-        "tests/unit/cmk/gui/oauth2_connections",
-        "tests/unit/cmk/gui/userdb",
-    ],
     env = {"EDITION": "community"},
     use_project_pytest_config = True,
     deps = [
@@ -466,11 +420,7 @@ py_cmk_test(
         "fields/**/*.py",
         "openapi/**/*.py",
     ]),
-    args = [
-        "--random-order-bucket=global",
-        "tests/unit/cmk/gui/fields",
-        "tests/unit/cmk/gui/openapi",
-    ],
+    args = ["--random-order-bucket=global"],
     env = {"EDITION": "community"},
     use_project_pytest_config = True,
     deps = [
@@ -515,8 +465,8 @@ py_cmk_test(
 )
 
 # Core toolkit test suite: the root-level tests plus htmllib, theme, utils,
-# valuespecs, user_message. Collection is driven by the runfiles content
-# below tests/unit/cmk/gui, so no per-directory args are needed.
+# valuespecs, user_message. The root-level tests make all of tests/unit/cmk/gui
+# a test directory, so pytest collects whatever the runfiles hold below it.
 py_cmk_test(
     name = "tests",
     srcs = glob([
@@ -527,9 +477,6 @@ py_cmk_test(
         "utils/**/*.py",
         "valuespecs/**/*.py",
     ]),
-    args = [
-        "tests/unit/cmk/gui",
-    ],
     env = {
         "EDITION": "community",
     },

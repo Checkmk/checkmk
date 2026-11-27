@@ -199,6 +199,16 @@ describe('MapSettingsForm – rendering', () => {
     expect(footerButton('Close')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
+
+  it('says that an experimental map type may change', async () => {
+    await renderReady(makeMap({ view_type: 'foldertree', view: newMapView('foldertree') }))
+    expect(screen.getByText(/This map type is experimental/)).toBeInTheDocument()
+  })
+
+  it('says nothing about experiments for a regular map type', async () => {
+    await renderReady()
+    expect(screen.queryByText(/This map type is experimental/)).not.toBeInTheDocument()
+  })
 })
 
 describe('MapSettingsForm – preview', () => {

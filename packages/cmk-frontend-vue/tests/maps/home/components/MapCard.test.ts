@@ -90,6 +90,11 @@ describe('MapCard', () => {
     )
   })
 
+  it('marks an experimental map type', async () => {
+    await renderCard(listed({ view: newMapView('foldertree') }))
+    expect(screen.getByText('Folder tree (experimental)')).toBeInTheDocument()
+  })
+
   it('leaves the flag row out where a map carries no flag at all', async () => {
     await renderCard(listed())
     expect(screen.queryByRole('group', { name: 'Map flags' })).not.toBeInTheDocument()

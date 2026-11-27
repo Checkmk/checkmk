@@ -102,6 +102,17 @@ describe('mapTypeOptions', () => {
     const names = mapTypeOptions(t).map((o) => o.name)
     expect(names).toEqual(['static', 'geo', 'flow', 'radar', 'foldertree', 'presentation'])
   })
+
+  it('marks only the flow map and the folder tree as experimental', () => {
+    expect(mapTypeOptions(usei18n()._t).map((o) => o.title)).toEqual([
+      'Static map',
+      'Geo map',
+      'Flow map (experimental)',
+      'Radar map',
+      'Folder tree (experimental)',
+      'Presentation'
+    ])
+  })
 })
 
 describe('linePerfdataLabelOptions', () => {

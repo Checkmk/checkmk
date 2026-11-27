@@ -118,7 +118,8 @@ def map_defaults_spec(
             # CascadingSingleChoice so the "Default tile URL" only appears when
             # "Geo map" is selected (it is meaningless for the other types).
             # Full set of map types, mirroring the SPA's New-map modal
-            # (cmk-frontend-vue maps/utils/dropdownOptions.ts).
+            # (cmk-frontend-vue maps/utils/dropdownOptions.ts). The types marked
+            # "(experimental)" are the ones in EXPERIMENTAL_MAP_TYPES there.
             "default_map_type": DictElement(
                 required=True,
                 parameter_form=CascadingSingleChoice(
@@ -160,7 +161,7 @@ def map_defaults_spec(
                         ),
                         CascadingSingleChoiceElement(
                             name="flow",
-                            title=Title("Flow map"),
+                            title=Title("Flow map (experimental)"),
                             parameter_form=FixedValue(value=None),
                         ),
                         CascadingSingleChoiceElement(
@@ -170,7 +171,7 @@ def map_defaults_spec(
                         ),
                         CascadingSingleChoiceElement(
                             name="foldertree",
-                            title=Title("Folder tree"),
+                            title=Title("Folder tree (experimental)"),
                             parameter_form=FixedValue(value=None),
                         ),
                         CascadingSingleChoiceElement(

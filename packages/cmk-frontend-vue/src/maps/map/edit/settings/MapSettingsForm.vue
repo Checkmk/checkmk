@@ -18,6 +18,7 @@ import type {
   ValidationMessage,
   VueFormspecComponents
 } from 'cmk-shared-typing/typescript/vue_formspec_components'
+import CmkAlert from 'cmk-ui-library/components/CmkAlert.vue'
 import CmkAlertBoxDeprecated from 'cmk-ui-library/components/CmkAlertBoxDeprecated.vue'
 import CmkButton from 'cmk-ui-library/components/CmkButton'
 import CmkIcon from 'cmk-ui-library/components/CmkIcon'
@@ -60,6 +61,7 @@ import MapsConfirmDialog from '@/maps/shared/components/MapsConfirmDialog.vue'
 import MapsUnsavedChangesDialog from '@/maps/shared/components/MapsUnsavedChangesDialog.vue'
 import { errorText, isConflict } from '@/maps/shared/errorText'
 import type { MapRead, MapView } from '@/maps/types/api'
+import { isExperimentalMapType } from '@/maps/utils/dropdownOptions'
 import { asFormSpecSchema } from '@/maps/utils/formSpec'
 import { describeFieldProblems, toFormValidation } from '@/maps/utils/formValidation'
 import { newMapElement, newObjectState } from '@/maps/utils/model'
@@ -628,6 +630,16 @@ onBeforeUnmount(() => {
             <template #tab-contents>
               <CmkTabContent id="general">
                 <div class="maps-map-settings-form__fields">
+                  <CmkAlert
+                    v-if="isExperimentalMapType(mapType)"
+                    variant="info"
+                    size="small"
+                    :text="
+                      _t(
+                        'This map type is experimental. It may change or be replaced in a future version of Checkmk.'
+                      )
+                    "
+                  />
                   <!-- The generic metadata comes first: a map is named and wired
                      up before its type-specific view is tuned. -->
                   <FormEdit

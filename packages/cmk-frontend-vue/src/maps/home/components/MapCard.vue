@@ -18,8 +18,8 @@ import { useShowConnection } from '@/maps/home/composables/useShowConnection'
 import {
   hasDynamicContent,
   hasManagementFlags,
+  listedMapTypeLabel,
   mapContentsLabel,
-  mapTypeLabel,
   mapVisibilityLabel
 } from '@/maps/home/mapLabels'
 import { useAuth } from '@/maps/services/context'
@@ -89,7 +89,7 @@ const title = computed(() => props.map.alias || props.map.name)
            speaks to every user, but the private default is what most maps are,
            and a chip that every card carries tells them apart by nothing. -->
       <div class="maps-map-card__facts">
-        <span class="maps-map-card__fact">{{ mapTypeLabel(map.view.type, _t) }}</span>
+        <span class="maps-map-card__fact">{{ listedMapTypeLabel(map.view.type, _t) }}</span>
         <span v-if="showConnection" class="maps-map-card__fact">
           <MapConnectionLabel :connection-id="map.connection_id" />
         </span>

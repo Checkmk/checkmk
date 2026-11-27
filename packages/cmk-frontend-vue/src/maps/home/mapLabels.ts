@@ -15,7 +15,7 @@ import { untranslated } from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 
 import type { MapRead, MapView } from '@/maps/types/api'
-import type { TranslateFn } from '@/maps/utils/dropdownOptions'
+import { type TranslateFn, mapTypeTitle } from '@/maps/utils/dropdownOptions'
 import { type MapOwnerKind, mapOwnerKind, mapVisibility } from '@/maps/utils/mapVisibility'
 
 export type MapViewType = MapView['type']
@@ -35,6 +35,11 @@ export function mapTypeLabel(type: MapViewType, _t: TranslateFn): TranslatedStri
     case 'presentation':
       return _t('Presentation')
   }
+}
+
+/** The type as the map list shows it: the short label, marked if the type is experimental. */
+export function listedMapTypeLabel(type: MapViewType, _t: TranslateFn): TranslatedString {
+  return mapTypeTitle(type, mapTypeLabel(type, _t), _t)
 }
 
 /**

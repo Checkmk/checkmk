@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Maps is offered in the Customize menu, marked experimental, and the entry leads somewhere.
+"""Maps is offered in the Customize menu as a regular entry that leads somewhere.
 
 The menu builder links every declared pagetype to ``<type_name>s.py`` without
 checking that such a page exists, so a declared type whose page is missing puts a
@@ -34,11 +34,10 @@ def test_the_customize_entry_leads_to_a_registered_page() -> None:
 
 
 @pytest.mark.usefixtures("load_plugins", "request_context", "with_admin_login")
-def test_only_maps_are_marked_experimental_in_the_customize_menu() -> None:
+def test_maps_are_not_marked_experimental_in_the_customize_menu() -> None:
     customize = main_menu_registry["customize"]
     assert isinstance(customize, MainMenuItem) and customize.get_topics is not None
     topics = customize.get_topics(UserPermissions.from_config(active_config, all_permissions()))
     titles = {entry.id: entry.title for topic in topics for entry in topic.entries}
 
-    assert titles["map"] == "Maps (experimental)"
-    assert titles["bookmark_list"] == "Bookmark lists"
+    assert titles["map"] == "Maps"

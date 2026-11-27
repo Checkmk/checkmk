@@ -8,7 +8,13 @@ import { untranslated } from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 
 import { GRID_MAX_PER_MAP, type GridOffer, gridMembersOf } from '@/maps/map/static/gridMembers'
-import type { MapElement, MonitoredObjectType, ObjectState, ObjectType } from '@/maps/types/api'
+import type {
+  MapElement,
+  MapViewType,
+  MonitoredObjectType,
+  ObjectState,
+  ObjectType
+} from '@/maps/types/api'
 import { getEffectiveObjectType, getMapElementName, mapElementCaption } from '@/maps/utils/naming'
 import { LINE_STYLES } from '@/maps/utils/objectOptions'
 import { labelText } from '@/maps/utils/template'
@@ -200,8 +206,28 @@ export function placeableObjectTypes(
   ]
 }
 
+/**
+ * Map types we may change or replace on short notice, outside the regular
+ * deprecation path. Wherever a user picks or sees such a type, it says so.
+ * The default map type in the global settings marks the same types.
+ */
+const EXPERIMENTAL_MAP_TYPES: ReadonlySet<MapViewType> = new Set(['flow', 'foldertree'])
+
+export function isExperimentalMapType(type: MapViewType): boolean {
+  return EXPERIMENTAL_MAP_TYPES.has(type)
+}
+
+/** ``title`` as the name of the map type ``type``, marked if that type is experimental. */
+export function mapTypeTitle(
+  type: MapViewType,
+  title: TranslatedString,
+  _t: TranslateFn
+): TranslatedString {
+  return isExperimentalMapType(type) ? _t('%{type} (experimental)', { type: title }) : title
+}
+
 export function mapTypeOptions(_t: TranslateFn) {
-  return [
+  const options: { name: MapViewType; title: TranslatedString }[] = [
     { name: 'static', title: _t('Static map') },
     { name: 'geo', title: _t('Geo map') },
     { name: 'flow', title: _t('Flow map') },
@@ -209,6 +235,7 @@ export function mapTypeOptions(_t: TranslateFn) {
     { name: 'foldertree', title: _t('Folder tree') },
     { name: 'presentation', title: _t('Presentation') }
   ]
+  return options.map((o) => ({ ...o, title: mapTypeTitle(o.name, o.title, _t) }))
 }
 
 export function lineStyleOptions(

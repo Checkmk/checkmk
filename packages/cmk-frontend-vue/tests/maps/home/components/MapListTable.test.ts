@@ -118,6 +118,11 @@ describe('MapListTable — content', () => {
     expect(screen.getByTitle('Contents come from the live query')).toBeInTheDocument()
   })
 
+  it('marks an experimental map type in its type column', async () => {
+    await renderTable([listed('flow', { view: newMapView('flow') })])
+    expect(screen.getByText('Flow map (experimental)')).toBeInTheDocument()
+  })
+
   it('shows the object count of a map whose objects are placed', async () => {
     await renderTable([listed('prod', { object_count: 7 })])
     expect(screen.getByText('7')).toBeInTheDocument()

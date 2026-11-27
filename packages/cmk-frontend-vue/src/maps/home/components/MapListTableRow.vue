@@ -21,8 +21,8 @@ import MapRowActions from '@/maps/home/components/MapRowActions.vue'
 import { useShowConnection } from '@/maps/home/composables/useShowConnection'
 import {
   hasDynamicContent,
+  listedMapTypeLabel,
   mapOwnerLabel,
-  mapTypeLabel,
   mapVisibilityLabel
 } from '@/maps/home/mapLabels'
 import { useAuth } from '@/maps/services/context'
@@ -88,7 +88,7 @@ const showConnection = useShowConnection()
       </div>
     </td>
     <td class="maps-map-list-table-row__cell">
-      {{ mapTypeLabel(map.view.type, _t) }}
+      {{ listedMapTypeLabel(map.view.type, _t) }}
     </td>
     <td v-if="showConnection" class="maps-map-list-table-row__cell">
       <MapConnectionLabel :connection-id="map.connection_id" />

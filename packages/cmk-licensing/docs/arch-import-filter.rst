@@ -61,11 +61,11 @@ White-box overall system
         [sitecustomize.py] as sc
         [install()] as apply
         [get_license_options()] as opts
-        [files_for_disabled_features()] as files
-        [_FeatureFilterFinder\n(one per sys.meta_path entry)] as finder
+        [files_to_block()] as files
+        [_FilterFinder\n(one per sys.meta_path entry)] as finder
         sc --> apply
         sc --> opts : edition(omd_root)\n(+ license, later)
-        sc --> files : disabled option names
+        sc --> files : disabled options + flags
         files --> distinfo : importlib.metadata.distributions()
         apply --> finder : sys.meta_path[:] = [...]
     }
@@ -118,7 +118,7 @@ Where it is installed
 ``omd/packages/Python/sitecustomize.py`` is installed into ``lib/python3.X/`` of the OMD Python (see ``omd/packages/Python/BUILD.Python.bazel``) and is therefore executed by **every** interpreter start in a site: the GUI's WSGI workers, ``cmk``, cron jobs, the agent receiver, ``omd`` in site context, ad-hoc ``python3`` in a site shell.
 The filter is only installed when ``OMD_ROOT`` is set; as root (``omd`` outside a site) nothing is filtered.
 
-Because ``sitecustomize.py`` runs before anything else, its imports must stay minimal: ``cmk.ccc.import_filter`` and ``cmk.licensing.basics`` (pinned by ``sitecustomize_deps_test``).
+Because ``sitecustomize.py`` runs before anything else, its imports must stay minimal: ``cmk.ccc.import_filter``, ``cmk.flags.config`` and ``cmk.licensing.basics`` (pinned by ``sitecustomize_deps_test``).
 Anything imported here is imported by every Python process in the site, and cannot itself be license-gated.
 
 Do not confuse this file with the ``sitecustomize.py`` that the root ``BUILD`` generates for the *development venv*: that one only prepends the repository's ``packages/*`` to ``sys.path`` and installs no filter.
@@ -127,7 +127,7 @@ In a Git checkout nothing is blocked.
 Interfaces
 ----------
 
-* ``cmk.ccc.import_filter.install(meta_path, blocked)`` and ``files_for_disabled_features(disabled)`` -- used once, by ``sitecustomize.py``, which also decides the disabled options.
+* ``cmk.ccc.import_filter.install(meta_path, blocked)`` and ``files_to_block(...)`` -- used once, by ``sitecustomize.py``, which decides the disabled license options and feature flags.
 * ``cmk.ccc.import_filter.blocked_files()`` -- the files hidden by the filter installed in this process (empty if there is none), realpath-normalized, for code that walks the file system instead of importing: the man-page catalog in ``cmk --man`` / ``cmk -M`` (``cmk/plugins/checkmk/cli``) and the Setup check catalog (``cmk/gui/wato/pages/check_catalog.py``) pass it as ``blocked_paths`` to ``cmk.utils.man_pages``. Any new file-system based discovery of license-gated content must do the same, otherwise the GUI advertises checks the site cannot run.
 * ``cmk.licensing.registry.is_option_enabled(omd_root, option)`` and ``get_license_options(...)`` -- the *runtime* counterpart for code that is shared between features and must branch on a flag (REST API schema restrictions, GUI fields, ``cmk.gui.main_modules.register``, the agent receiver's relay switch).
   Use these when a module is imported in all editions but only part of its behavior is licensed.
@@ -201,6 +201,5 @@ Risks and technical debts
   Nothing verifies that a wheel under ``non-free/`` carries a ``cmk.license_options.*`` tag, or that the tag names an  existing ``OptionName``.
   Today the two sides already disagree:
   There are options without any tagged wheel (they are runtime-only flags), while some wheels carry tags that match no option and can therefore never be blocked (because they are part of all commercial editions).
-* Tests in ``packages/cmk-licensing/tests/test_finder.py`` cover the file selection but not ``_FeatureFilterFinder`` against real ``sys.meta_path`` finders; system tests exercise it only implicitly.
-* ``cmk.flags`` (``packages/cmk-flags``) looks similar but is unrelated: it holds *experimental developer toggles*, not license entitlement.
+* Tests in ``packages/cmk-ccc/tests/test_import_filter.py`` cover the file selection but not ``_FilterFinder`` against real ``sys.meta_path`` finders; system tests exercise it only implicitly.
 * See also :doc:`arch-migrations` ("Packaging: non-free code out of the free module hierarchy") for the move of non-free code under ``non-free/`` that makes per-wheel tagging possible in the first place.

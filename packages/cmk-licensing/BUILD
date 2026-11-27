@@ -12,7 +12,7 @@ load("//doc/documentation:defs.bzl", "package_docs")
 
 package_docs(
     name = "docs",
-    index = "docs/arch-licensing-feature-filter.rst",
+    index = "docs/arch-import-filter.rst",
     visibility = ["//doc/documentation:__pkg__"],
 )
 

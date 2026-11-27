@@ -7,6 +7,7 @@ load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_filegroup", "pkg_fil
 load("//bazel/rules:make_deployable.bzl", "string_replace")
 load("//bazel/rules:patchelf.bzl", "set_runpath", "set_runpath_tree")
 load("//bazel/rules:pkg.bzl", "pkg_tar")
+load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 load("//omd/packages/Python:version.bzl", "PYTHON_MAJOR_DOT_MINOR", "PYTHON_VERSION_MAJOR")
 
 exports_files([
@@ -294,7 +295,22 @@ py_library(
     deps = [
         "//packages/cmk-ccc:import-filter",
         "//packages/cmk-ccc:version",
+        "//packages/cmk-flags",
         "//packages/cmk-licensing/cmk/licensing/basics",
+    ],
+)
+
+py_cmk_test(
+    name = "unit",
+    size = "small",
+    srcs = glob(["tests/**/*.py"]),
+    data = ["sitecustomize.py"],
+    # The test loads sitecustomize.py by path, so its dependencies are only used at runtime.
+    tags = ["deballast-keep=//omd/packages/Python:sitecustomize_py"],
+    deps = [
+        ":sitecustomize_py",
+        "//packages/cmk-ccc:import-filter",
+        "//packages/cmk-flags",
     ],
 )
 
@@ -312,6 +328,7 @@ _SITECUSTOMIZE_DEPS = [
     "//packages/cmk-ccc:store",
     "//packages/cmk-ccc:version",
     "//packages/cmk-crypto:cmk-crypto",
+    "//packages/cmk-flags:cmk-flags",
     "//packages/cmk-licensing/cmk/licensing/basics:basics",
     "//packages/cmk-trace:cmk-trace",
 ]

@@ -73,3 +73,16 @@ def test_cloud() -> None:
         synthetic_monitoring=LicenseFlag(enabled=False),
         real_time_checks=LicenseFlag(enabled=False),
     )
+
+
+def test_disabled_names_all_but_the_enabled_options() -> None:
+    assert get_license_options(Path(), Edition.PRO).disabled() == {
+        "agent_registration",
+        "aws_extended",
+        "azure_extended",
+        "gcp_extended",
+        "otel_collector",
+        "relay",
+        "synthetic_monitoring",
+        "telemetry",
+    }

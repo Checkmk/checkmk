@@ -8,6 +8,31 @@
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from importlib.metadata import Distribution
+
+
+def files_to_block_in_site(omd_root: Path, dists: Iterable[Distribution]) -> frozenset[str]:
+    """The files to hide in the site in ``omd_root``.
+
+    These are the files of the wheels that are not licensed for the site or are
+    hidden behind a disabled feature flag.
+    See packages/cmk-licensing/docs/arch-import-filter.rst for the rationale.
+    """
+    from cmk.ccc import import_filter
+    from cmk.ccc.version import edition
+    from cmk.flags import config as flags_config
+    from cmk.licensing.basics.options import get_license_options
+
+    return import_filter.files_to_block(
+        dists,
+        disabled_license_options=get_license_options(omd_root, edition(omd_root)).disabled(),
+        disabled_flags=flags_config.read(flags_config.site_config_file(omd_root)).disabled(),
+    )
+
 
 # Regular use case: When "omd" is being executed as root, we don't know
 # anything about the site -> Only set the version specific directory.
@@ -18,15 +43,12 @@ if omd_root:
     # or via pip.
     sys.path.insert(0, omd_root + "/local/lib/python3")
 
-    # Block the import of modules that are not licensed for the current edition.
-    # See packages/cmk-licensing/docs/arch-licensing-feature-filter.rst for the rationale.
-    from cmk.ccc.import_filter import files_for_disabled_features, install
-    from cmk.ccc.version import edition
-    from cmk.licensing.basics.options import get_license_options
+    # Block the import of modules that are not licensed for the current edition
+    # or are hidden behind a disabled feature flag.
+    from importlib.metadata import distributions
 
-    sys.meta_path[:] = install(
-        sys.meta_path,
-        files_for_disabled_features(
-            get_license_options(Path(omd_root), edition(Path(omd_root))).disabled()
-        ),
+    from cmk.ccc import import_filter
+
+    sys.meta_path[:] = import_filter.install(
+        sys.meta_path, files_to_block_in_site(Path(omd_root), distributions())
     )

@@ -13,8 +13,9 @@ Design
 The flags are persisted as JSON in ``$OMD_ROOT/etc/check_mk/release_flag.json``.
 ``cmk.flags.config`` (``packages/cmk-flags/cmk/flags/config.py``) declares them and
 imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so that
-``sitecustomize.py`` can read them in every site Python process. Importing pydantic
-there would slow down every process start.
+``sitecustomize.py`` can read them in every site Python process (see
+:doc:`arch-import-filter`). Importing pydantic there would slow down every process
+start.
 
 * ``ConfigurableFlags`` declares each flag as an abstract property. It is the
   single source of truth for which flags exist.

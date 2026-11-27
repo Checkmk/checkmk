@@ -67,6 +67,8 @@ def edit_rule_v1(
     value = trusted_explicit_password_ids(body.value_raw)
 
     new_rule = create_rule_object(folder, ruleset, body.conditions, body.properties, value, rule_id)
+    # A rule of a Quick Setup bundle stays in the bundle
+    new_rule.locked_by = current_rule.locked_by
 
     if (
         is_locked_by_config_bundle(rule_entry.rule.locked_by)

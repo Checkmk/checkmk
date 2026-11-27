@@ -893,6 +893,22 @@ def test_openapi_cannot_change_locked_rule_conditions(
     assert resp.json["detail"] == "Conditions cannot be modified for rules managed by Quick setup."
 
 
+def test_openapi_edited_locked_rule_stays_locked(
+    clients: ClientRegistry, locked_rule_id: str
+) -> None:
+    get_resp = clients.Rule.get(locked_rule_id)
+    clients.Rule.edit(
+        locked_rule_id,
+        value_raw='{"custom": "edited"}',
+        conditions=get_resp.json["extensions"]["conditions"],
+    )
+
+    resp = clients.Rule.delete(locked_rule_id, expect_ok=False).assert_status_code(
+        HTTPStatus.BAD_REQUEST
+    )
+    assert resp.json["detail"] == "Rules managed by Quick setup cannot be deleted."
+
+
 def test_openapi_edit_conditions(clients: ClientRegistry) -> None:
     # test that for rules that are not locked by Quick setup, the conditions can be edited
     resp = clients.Rule.create(

@@ -22,7 +22,7 @@ def _register(ctx: RegistrationContext) -> None:
         dev_site=is_development_site(),
     )
     # Snapshots the staged flags, so that discarding changes reverts them.
-    backup_domains["experimental_flags"] = {
+    backup_domains["feature_flags"] = {
         "group": _("Configuration"),
         "title": _("Experimental features"),
         "prefix": FEATURE_FLAGS_CONFIG_DIR,
@@ -32,6 +32,6 @@ def _register(ctx: RegistrationContext) -> None:
 
 
 feature_plugin_feature_flags = GuiFeaturePlugin(
-    name="experimental_flags",
+    name="feature_flags",
     register=_register,
 )

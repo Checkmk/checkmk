@@ -31,7 +31,7 @@ def _collect_feature_flags(context: CollectContext) -> Iterable[DumpItem]:
 
 
 diagnostics_plugin_feature_flags = DiagnosticsPlugin(
-    name="experimental_flags",
+    name="feature_flags",
     description=Help("The active and the staged experimental flags"),
     sensitivity=Sensitivity.LOW,
     topic=_TOPIC_GENERAL,

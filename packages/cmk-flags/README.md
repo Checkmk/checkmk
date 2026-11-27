@@ -87,14 +87,14 @@ plus a new flag: the old key is ignored and the new flag starts off.
 
 ### History
 
-| Version        | Change                                                                                                                                                           |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2.5.0p8        | Package and `release_flags` config domain (werk #19980). No flags yet.                                                                                           |
-| 2.5.0p13       | Flag `exp_relay_active_checks`                                                                                                                                   |
-| 2.5.0p14       | Flag `exp_ai_assistant`. Settings section renamed to "Experimental flags (for testing only)". Werk #22265 (ident rename) added and reverted in the same release. |
-| 2.5.0p15       | Python API renamed from `release_*` to `experimental_*`                                                                                                          |
-| 2.5.0p18       | Flag `exp_relay_active_checks` removed                                                                                                                           |
-| 3.0.0 (master) | Renamed to feature flags: ident `feature_flags` (accepts `release_flags`), files `feature_flags.json` (moved by update-config), API `cmk.flags.config`           |
+| Version        | Change                                                                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2.5.0p8        | Package and `release_flags` config domain (werk #19980). No flags yet.                                                                                                   |
+| 2.5.0p13       | Flag `exp_relay_active_checks`                                                                                                                                           |
+| 2.5.0p14       | Flag `exp_ai_assistant`. Settings section renamed to "Experimental flags (for testing only)". Werk #22265 (ident rename) added and reverted in the same release.         |
+| 2.5.0p15       | Python API renamed from `release_*` to `experimental_*`                                                                                                                  |
+| 2.5.0p18       | Flag `exp_relay_active_checks` removed                                                                                                                                   |
+| 3.0.0 (master) | Renamed to feature flags: ident `feature_flags` (accepts `release_flags`), files `feature_flags.json` (moved by update-config), registered names, API `cmk.flags.config` |
 
 3.0.0 is not released yet (state 2026-11-27).
 

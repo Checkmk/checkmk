@@ -40,7 +40,7 @@ class UpdateFeatureFlags(UpdateAction):
 
 update_action_registry.register(
     UpdateFeatureFlags(
-        name="experimental_flags",
+        name="feature_flags",
         title="Experimental flags: Rename files and remove obsolete flags",
         # Before every action that re-saves all config domains (the first is
         # migrate_snmp_backend_values, 16): that would write an empty staged file.

@@ -17,7 +17,14 @@ from cmk.ccc.site import SiteId
 from cmk.crypto.certificate import Certificate, CertificatePEM, CertificateWithPrivateKey
 from cmk.crypto.keys import PlaintextPrivateKeyPEM, PrivateKey
 from cmk.crypto.x509 import SAN, SubjectAlternativeNames, X509Name
-from cmk.utils.certs import CN_TEMPLATE, CustomerBrokerCA, RelaysCA, RootCA, SiteCA
+from cmk.utils.certs import (
+    CN_TEMPLATE,
+    CustomerBrokerCA,
+    MessagingTrustedCAs,
+    RelaysCA,
+    RootCA,
+    SiteCA,
+)
 
 
 @pytest.fixture(name="ca_cert_files")
@@ -324,3 +331,14 @@ def test_customer_broker_ca_create_and_load(tmp_path: Path) -> None:
     broker_ca.delete()
     assert not cert_path.exists()
     assert not key_path.exists()
+
+
+def test_messaging_trusted_cas_write_keeps_the_old_file_whole_for_its_readers(
+    tmp_path: Path,
+) -> None:
+    trusted_cas = MessagingTrustedCAs(tmp_path / "trusted_cas.pem")
+    trusted_cas.write(b"old CAs")
+
+    with trusted_cas.path.open("rb") as reader:
+        trusted_cas.write(b"new CAs")
+        assert reader.read() == b"old CAs"

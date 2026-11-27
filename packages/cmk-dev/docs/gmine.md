@@ -894,8 +894,8 @@ state, and the header counts `🔔n 🔧m`. `Ctrl+E` lists every workspace:
 
 In the list, Enter selects the workspace's tmux window and brings the terminal attached
 to `gmine-ws` to the front, or opens one (foot); without foot the attach command lands
-on the clipboard. `x` releases the workspace (ends its session; the clone keeps what it
-did), `g` goes to its change. A session turning to *needs you* or *done* sends a desktop
+on the clipboard. `x` releases the workspace (ends its session; git status stays as
+is), `g` goes to its change. A session turning to *needs you* or *done* sends a desktop
 notification; clicking it opens the list. You can always attach by hand:
 `tmux attach -t gmine-ws`, and switch between the sessions with tmux's window keys.
 

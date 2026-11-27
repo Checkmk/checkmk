@@ -2776,7 +2776,7 @@ class GmineApp(App):
             self.push_screen(
                 ConfirmScreen(
                     f"Release {name}? Its Claude session on #{job['num']} "
-                    f"({job.get('task')}) ends; the clone keeps what it did."
+                    f"({job.get('task')}) ends; git status stays as is."
                 ),
                 lambda ok: self._ws_release(name) if ok else None,
             )

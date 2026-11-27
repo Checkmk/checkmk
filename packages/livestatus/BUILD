@@ -62,6 +62,14 @@ cc_shared_library(
     ],
 )
 
+cc_library(
+    name = "temporary_directory",
+    testonly = 1,
+    hdrs = ["test/TemporaryDirectory.h"],
+    strip_include_prefix = "test/",
+    visibility = ["//non-free/packages/cmc:__pkg__"],
+)
+
 cc_test(
     name = "test",
     size = "small",

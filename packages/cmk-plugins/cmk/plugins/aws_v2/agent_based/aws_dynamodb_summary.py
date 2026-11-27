@@ -43,7 +43,8 @@ def check_aws_dynamodb_summary(section: GenericAWSSection) -> CheckResult:
     tables_by_region: dict[str, dict] = {}
     aws_regions = dict(AWS_REGIONS)
     for table in section:
-        tables_by_region.setdefault(aws_regions[table["Region"]], {})[table["TableName"]] = table
+        region_name = aws_regions.get(table["Region"], table["Region"])
+        tables_by_region.setdefault(region_name, {})[table["TableName"]] = table
     regions_sorted = sorted(tables_by_region.keys())
     details = []
     for region in regions_sorted:

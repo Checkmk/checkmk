@@ -83,7 +83,10 @@ def check_aws_rds_summary_db(item: str, section: Section) -> CheckResult:
     if (zone := data.get("AvailabilityZone")) is not None:
         region = zone[:-1]
         zone_info = zone[-1]
-        yield Result(state=State.OK, summary=f"Availability zone: {_REGIONS[region]} ({zone_info})")
+        yield Result(
+            state=State.OK,
+            summary=f"Availability zone: {_REGIONS.get(region, region)} ({zone_info})",
+        )
 
 
 def discover_aws_rds_summary_db_status(section: Section) -> DiscoveryResult:

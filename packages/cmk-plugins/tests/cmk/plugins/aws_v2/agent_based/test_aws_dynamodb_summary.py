@@ -80,3 +80,15 @@ def test_check_aws_dynamodb_summary() -> None:
     assert "sgr-on-demand -- Items: 1, Size: 1.00 KiB, Status: ACTIVE" in last_result.details
     assert "sgr-table -- Items: 6, Size: 481 B, Status: ACTIVE" in last_result.details
     assert "sgr-us-only-table -- Items: 4, Size: 456 B, Status: ACTIVE" in last_result.details
+
+
+def test_check_aws_dynamodb_summary_names_an_unknown_region_by_its_id() -> None:
+    section = [{**test_section[0], "Region": "xx-new-1"}]
+
+    summaries = [
+        result.summary
+        for result in check_aws_dynamodb_summary(section)
+        if isinstance(result, Result)
+    ]
+
+    assert "xx-new-1: 1" in summaries

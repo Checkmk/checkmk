@@ -67,10 +67,11 @@ class DiscoveryResult:
     self_total: int = 0
     self_new_host_labels: int = 0
     self_total_host_labels: int = 0
-    clustered_new: int = 0
-    clustered_old: int = 0
-    clustered_vanished: int = 0
-    clustered_ignored: int = 0
+    # The services of a cluster, as found in the discovery of one of its nodes
+    clustered_new: int = 0  # added
+    clustered_old: int = 0  # found and kept
+    clustered_vanished: int = 0  # vanished, whether kept or removed
+    clustered_ignored: int = 0  # disabled, but kept
 
     # None  -> No error occured
     # ""    -> Not monitored (disabled host)
@@ -291,7 +292,8 @@ def _node_services_following_cluster(
     The decision about a clustered service is made on the cluster's table. The node's table only
     supplies the node's own entry for it, so that each node keeps its own parameters and labels.
     A node that newly reports a service the cluster keeps gets its own entry for it, regardless of
-    the settings.
+    the settings. The node's own discovery adds this entry only as the settings ask for new
+    services, so the two differ until a node no longer decides about the services of its cluster.
 
     A clustered service that the cluster's table does not list stays on the node as it is. A
     "Disabled services" rule that matches the node, but not the cluster, keeps such a service out of
@@ -310,17 +312,7 @@ def _node_services_following_cluster(
 
     return [
         *(
-            (
-                entry
-                if entry.service.previous is None or entry.service.new is None
-                else AutocheckServiceWithNodes(
-                    service=DiscoveredItem[AutocheckEntry](
-                        new=_adopt_changes(entry.service.previous, entry.service.new, settings),
-                        previous=entry.service.previous,
-                    ),
-                    nodes=entry.nodes,
-                )
-            )
+            _adopt_changes(entry, settings)
             for entries in node_services.values()
             for entry in entries
             if entry.service.newer.id() in kept_on_cluster and belongs_to_cluster(entry)
@@ -344,20 +336,34 @@ def _node_services_following_cluster(
 
 
 def _adopt_changes(
-    previous: AutocheckEntry, new: AutocheckEntry, settings: DiscoverySettings
-) -> AutocheckEntry:
-    """Take over the newly discovered parameters and labels only as far as the settings ask"""
-    return AutocheckEntry(
-        check_plugin_name=new.check_plugin_name,
-        item=new.item,
-        parameters=(
-            new.parameters if settings.update_changed_service_parameters else previous.parameters
+    entry: AutocheckServiceWithNodes, settings: DiscoverySettings
+) -> AutocheckServiceWithNodes:
+    """Take over the newly discovered parameters and labels only as far as the settings ask
+
+    A service that is only discovered or only remembered is returned as it is.
+    """
+    previous, new = entry.service.previous, entry.service.new
+    if previous is None or new is None:
+        return entry
+    return AutocheckServiceWithNodes(
+        service=DiscoveredItem[AutocheckEntry](
+            new=AutocheckEntry(
+                check_plugin_name=new.check_plugin_name,
+                item=new.item,
+                parameters=(
+                    new.parameters
+                    if settings.update_changed_service_parameters
+                    else previous.parameters
+                ),
+                service_labels=(
+                    new.service_labels
+                    if settings.update_changed_service_labels
+                    else previous.service_labels
+                ),
+            ),
+            previous=previous,
         ),
-        service_labels=(
-            new.service_labels
-            if settings.update_changed_service_labels
-            else previous.service_labels
-        ),
+        nodes=entry.nodes,
     )
 
 
@@ -372,7 +378,7 @@ def _get_post_discovery_autocheck_services(  # pylint: disable=too-many-branches
 ) -> Mapping[ServiceID, AutocheckServiceWithNodes]:
     """
     The output contains a selection of services in the states "new", "unchanged", "changed",
-     "ignored", "vanished" (depending on the value of `mode`) and "clusterd_".
+     "ignored", "vanished" and "clustered_*", depending on the settings.
 
     Service in with the state "custom", "active" and "manual" are currently not checked.
 
@@ -410,16 +416,9 @@ def _get_post_discovery_autocheck_services(  # pylint: disable=too-many-branches
 
             case "changed":
                 for entry in discovered_services_with_nodes:
-                    service = entry.service
-                    assert service.previous is not None and service.new is not None
-                    new_entry = AutocheckServiceWithNodes(
-                        service=DiscoveredItem[AutocheckEntry](
-                            new=_adopt_changes(service.previous, service.new, settings),
-                            previous=service.previous,
-                        ),
-                        nodes=entry.nodes,
-                    )
-                    post_discovery_services[service.newer.id()] = new_entry
+                    assert entry.service.previous is not None and entry.service.new is not None
+                    new_entry = _adopt_changes(entry, settings)
+                    post_discovery_services[entry.service.newer.id()] = new_entry
                     if new_entry.service.new != new_entry.service.previous:
                         result.self_changed += 1
                     else:
@@ -438,23 +437,41 @@ def _get_post_discovery_autocheck_services(  # pylint: disable=too-many-branches
 
                         result.self_kept += 1
 
-            case _:
-                if check_transition != "clustered_vanished" or keep_clustered_vanished_services:
-                    # Silently keep clustered services
+            case "clustered_ignored":
+                # Unlike "ignored", these are kept. Werk 19806 left them unchanged.
+                post_discovery_services.update(
+                    (s.service.newer.id(), s) for s in discovered_services_with_nodes
+                )
+                result.clustered_ignored += len(discovered_services_with_nodes)
+
+            # The node writes the services of its cluster like its own: the settings decide
+            # whether a new one is added and which changes are taken over.
+            case "clustered_new":
+                if settings.add_new_services:
+                    clustered_new = {
+                        s.service.newer.id(): s
+                        for s in discovered_services_with_nodes
+                        if service_filters.new(get_service_description(host_name, s.service.newer))
+                    }
+                    result.clustered_new += len(clustered_new)
+                    post_discovery_services.update(clustered_new)
+
+            case "clustered_old":
+                post_discovery_services.update(
+                    (s.service.newer.id(), _adopt_changes(s, settings))
+                    for s in discovered_services_with_nodes
+                )
+                result.clustered_old += len(discovered_services_with_nodes)
+
+            case "clustered_vanished":
+                if keep_clustered_vanished_services:
                     post_discovery_services.update(
                         (s.service.newer.id(), s) for s in discovered_services_with_nodes
                     )
-                match check_transition:
-                    case "clustered_new":
-                        result.clustered_new += len(discovered_services_with_nodes)
-                    case "clustered_old":
-                        result.clustered_old += len(discovered_services_with_nodes)
-                    case "clustered_vanished":
-                        result.clustered_vanished += len(discovered_services_with_nodes)
-                    case "clustered_ignored":
-                        result.clustered_ignored += len(discovered_services_with_nodes)
-                    case _:
-                        assert_never(check_transition)
+                result.clustered_vanished += len(discovered_services_with_nodes)
+
+            case _:
+                assert_never(check_transition)
 
     return post_discovery_services
 

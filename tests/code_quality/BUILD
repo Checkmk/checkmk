@@ -19,13 +19,11 @@ py_library(
     srcs = [
         "__init__.py",
         "conftest.py",
-        "test_package_json.py",
         "utils.py",
     ],
     imports = ["../.."],
     deps = [
         "//tests/testlib/common",
-        requirement("pydantic"),
         requirement("pytest"),
         requirement("isort"),
         requirement("requirements-parser"),

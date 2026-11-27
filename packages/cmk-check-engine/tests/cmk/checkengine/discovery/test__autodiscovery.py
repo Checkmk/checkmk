@@ -21,8 +21,10 @@ from cmk.ccc.hostaddress import HostAddress, HostName
 from cmk.checkengine.discovery import (
     AutocheckServiceWithNodes,
     AutochecksStore,
+    autodiscovery,
     automation_discovery,
     DiscoveryReport,
+    DiscoverySettingFlags,
     DiscoverySettings,
     get_host_services_by_host_name,
     RediscoveryParameters,
@@ -30,13 +32,14 @@ from cmk.checkengine.discovery import (
 from cmk.checkengine.discovery._autodiscovery import (
     _may_rediscover,
     _node_service_source,
+    AutodiscoveryResult,
     BasicTransition,
     Transition,
 )
 from cmk.checkengine.discovery.types import DiscoveredItem
 from cmk.checkengine.fetcher_abc import FetcherFunction, FetchResult
 from cmk.checkengine.helper_interface import FetcherType, SourceInfo, SourceType
-from cmk.checkengine.parser import AgentRawDataSection, HostSections
+from cmk.checkengine.parser import AgentRawDataSection, HostSections, ParserFunction
 from cmk.checkengine.plugins import (
     AutocheckEntry,
     CheckPluginName,
@@ -821,6 +824,37 @@ def _read_autochecks(tmp_path: Path, host_name: HostName) -> list[AutocheckEntry
     return sorted(entries, key=lambda entry: entry.item or "")
 
 
+_SECTION_PLUGINS = {_ITEMS_SECTION: SectionPlugin.trivial(_ITEMS_SECTION)}
+_DISCOVERY_PLUGINS = {
+    _ITEMS_PLUGIN: DiscoveryPlugin(
+        sections=[ParsedSectionName(str(_ITEMS_SECTION))],
+        function=_discover_items,
+        parameters=lambda host_name: None,  # noqa: ARG005
+    )
+}
+
+
+def _agent_output(agent_rows: Mapping[HostName, Sequence[Sequence[str]]]) -> ParserFunction:
+    """A parser that delivers the given rows of the items section for each host"""
+
+    def parse(
+        fetched: Iterable[FetchResult],  # noqa: ARG001
+    ) -> Sequence[tuple[SourceInfo, result.Result[HostSections[AgentRawDataSection], Exception]]]:
+        return [
+            (
+                SourceInfo(host_name, None, "agent", FetcherType.PROGRAM, SourceType.HOST),
+                result.OK(
+                    HostSections[AgentRawDataSection](
+                        sections={_ITEMS_SECTION: [list(row) for row in rows]}
+                    )
+                ),
+            )
+            for host_name, rows in agent_rows.items()
+        ]
+
+    return parse
+
+
 def _discover_cluster(
     tmp_path: Path,
     *,
@@ -828,21 +862,6 @@ def _discover_cluster(
     settings: DiscoverySettings,
     autochecks_config: _AutochecksConfigDummy | None = None,
 ) -> DiscoveryReport:
-    def parse(
-        fetched: Iterable[FetchResult],  # noqa: ARG001
-    ) -> Sequence[tuple[SourceInfo, result.Result[HostSections[AgentRawDataSection], Exception]]]:
-        return [
-            (
-                SourceInfo(node, None, "agent", FetcherType.PROGRAM, SourceType.HOST),
-                result.OK(
-                    HostSections[AgentRawDataSection](
-                        sections={_ITEMS_SECTION: [list(row) for row in rows]}
-                    )
-                ),
-            )
-            for node, rows in agent_rows.items()
-        ]
-
     return automation_discovery(
         CLUSTER,
         omd_root=tmp_path,
@@ -850,18 +869,12 @@ def _discover_cluster(
         cluster_nodes=(NODE_1, NODE_2),
         active_hosts={CLUSTER, NODE_1, NODE_2},
         clear_ruleset_matcher_caches=lambda: None,
-        parser=parse,
+        parser=_agent_output(agent_rows),
         fetcher=_NoFetcher(),
         summarizer=lambda host_sections: (),  # noqa: ARG005
-        section_plugins={_ITEMS_SECTION: SectionPlugin.trivial(_ITEMS_SECTION)},
+        section_plugins=_SECTION_PLUGINS,
         host_label_plugins={},
-        plugins={
-            _ITEMS_PLUGIN: DiscoveryPlugin(
-                sections=[ParsedSectionName(str(_ITEMS_SECTION))],
-                function=_discover_items,
-                parameters=lambda host_name: None,  # noqa: ARG005
-            )
-        },
+        plugins=_DISCOVERY_PLUGINS,
         autochecks_config=autochecks_config or _AutochecksConfigByItemPrefix(),
         settings=settings,
         keep_clustered_vanished_services=True,
@@ -1044,3 +1057,159 @@ def test_cluster_discovery_keeps_a_clustered_service_whose_new_labels_assign_it_
     )
 
     assert _read_autochecks(tmp_path, NODE_1) == [_service("Data", labels={"role": "shared"})]
+
+
+def _discover_node(
+    tmp_path: Path, *, agent_rows: Sequence[Sequence[str]], settings: DiscoverySettings
+) -> DiscoveryReport:
+    """Discover node1 on its own, as a bulk discovery does for each selected node"""
+    return automation_discovery(
+        NODE_1,
+        omd_root=tmp_path,
+        is_cluster=False,
+        cluster_nodes=(),
+        active_hosts={NODE_1},
+        clear_ruleset_matcher_caches=lambda: None,
+        parser=_agent_output({NODE_1: agent_rows}),
+        fetcher=_NoFetcher(),
+        summarizer=lambda host_sections: (),  # noqa: ARG005
+        section_plugins=_SECTION_PLUGINS,
+        host_label_plugins={},
+        plugins=_DISCOVERY_PLUGINS,
+        autochecks_config=_AutochecksConfigByItemPrefix(),
+        settings=settings,
+        keep_clustered_vanished_services=True,
+        service_filters=None,
+        enforced_services=(),
+        on_error=OnError.RAISE,
+        section_error_handling=lambda section_name, raw_data: "",  # noqa: ARG005
+        autochecks_dir=_autochecks_dir(tmp_path),
+        discovered_host_labels_dir=tmp_path / "discovered_host_labels",
+        inventorized_host_labels_dir=tmp_path / "inventorized_host_labels",
+        debug=True,
+    )
+
+
+def _discover_node_periodically(
+    tmp_path: Path,
+    *,
+    agent_rows: Sequence[Sequence[str]],
+    settings: DiscoverySettings,
+    service_blacklist: Sequence[str] = (),
+) -> AutodiscoveryResult:
+    """Run the periodic service discovery of node1, with activation of changes switched on"""
+    return autodiscovery(
+        NODE_1,
+        omd_root=tmp_path,
+        cluster_nodes=(),
+        active_hosts={NODE_1},
+        clear_ruleset_matcher_caches=lambda: None,
+        fetcher=_NoFetcher(),
+        parser=_agent_output({NODE_1: agent_rows}),
+        summarizer=lambda host_sections: (),  # noqa: ARG005
+        section_plugins=_SECTION_PLUGINS,
+        section_error_handling=lambda section_name, raw_data: "",  # noqa: ARG005
+        host_label_plugins={},
+        plugins=_DISCOVERY_PLUGINS,
+        autochecks_config=_AutochecksConfigByItemPrefix(),
+        schedule_discovery_check=lambda host_name: None,  # noqa: ARG005
+        rediscovery_parameters=RediscoveryParameters(
+            activation=True,
+            excluded_time=[],
+            group_time=0,
+            mode=(
+                "custom",
+                DiscoverySettingFlags(
+                    add_new_services=settings.add_new_services,
+                    remove_vanished_services=settings.remove_vanished_services,
+                    update_host_labels=settings.update_host_labels,
+                    update_changed_service_labels=settings.update_changed_service_labels,
+                    update_changed_service_parameters=settings.update_changed_service_parameters,
+                ),
+            ),
+            service_filters=("combined", {"service_blacklist": list(service_blacklist)}),
+        ),
+        invalidate_host_config=lambda: None,
+        reference_time=0.0,
+        oldest_queued=0.0,
+        enforced_services=(),
+        on_error=OnError.RAISE,
+        autochecks_dir=_autochecks_dir(tmp_path),
+        discovered_host_labels_dir=tmp_path / "discovered_host_labels",
+        inventorized_host_labels_dir=tmp_path / "inventorized_host_labels",
+        debug=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "settings, expected",
+    [
+        pytest.param(_REMOVE_VANISHED, [_service("cluster/Alpha")], id="not adding"),
+        pytest.param(_ADD_NEW, [_service("cluster/Alpha"), _service("cluster/Gamma")], id="adding"),
+    ],
+)
+def test_node_discovery_adds_a_new_clustered_service_only_when_adding(
+    tmp_path: Path, settings: DiscoverySettings, expected: Sequence[AutocheckEntry]
+) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Alpha")])
+
+    _discover_node(tmp_path, agent_rows=[["cluster/Alpha"], ["cluster/Gamma"]], settings=settings)
+
+    assert _read_autochecks(tmp_path, NODE_1) == expected
+
+
+@pytest.mark.parametrize(
+    "settings, expected",
+    [
+        pytest.param(
+            _ADD_NEW,
+            _service("cluster/Alpha", labels={"origin": "old"}, level="old"),
+            id="neither labels nor parameters",
+        ),
+        pytest.param(
+            _UPDATE_LABELS_ONLY,
+            _service("cluster/Alpha", labels={"origin": "new"}, level="old"),
+            id="labels only",
+        ),
+        pytest.param(
+            _UPDATE_PARAMETERS_ONLY,
+            _service("cluster/Alpha", labels={"origin": "old"}),
+            id="parameters only",
+        ),
+    ],
+)
+def test_node_discovery_updates_a_changed_clustered_service_only_as_far_as_the_settings_ask(
+    tmp_path: Path, settings: DiscoverySettings, expected: AutocheckEntry
+) -> None:
+    _write_autochecks(
+        tmp_path, NODE_1, [_service("cluster/Alpha", labels={"origin": "old"}, level="old")]
+    )
+
+    _discover_node(tmp_path, agent_rows=[["cluster/Alpha", "origin:new"]], settings=settings)
+
+    assert _read_autochecks(tmp_path, NODE_1) == [expected]
+
+
+def test_periodic_discovery_of_a_node_adds_no_clustered_service_that_the_service_filters_exclude(
+    tmp_path: Path,
+) -> None:
+    _discover_node_periodically(
+        tmp_path,
+        agent_rows=[["cluster/Alpha"], ["cluster/Gamma"]],
+        settings=_ADD_NEW,
+        service_blacklist=["items / cluster/Gamma"],
+    )
+
+    assert _read_autochecks(tmp_path, NODE_1) == [_service("cluster/Alpha")]
+
+
+def test_periodic_discovery_of_a_node_activates_nothing_for_a_clustered_service_it_does_not_add(
+    tmp_path: Path,
+) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Alpha")])
+
+    discovery = _discover_node_periodically(
+        tmp_path, agent_rows=[["cluster/Alpha"], ["cluster/Gamma"]], settings=_REMOVE_VANISHED
+    )
+
+    assert (discovery.skipped, discovery.activate) == (False, False)

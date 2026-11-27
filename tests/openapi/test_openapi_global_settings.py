@@ -8,9 +8,8 @@
 import json
 import logging
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
 from http import HTTPStatus
-from typing import cast, override
+from typing import cast
 from unittest.mock import ANY
 
 import pytest
@@ -20,13 +19,6 @@ from cmk.ccc.site import SiteId
 from cmk.ccc.user import UserId
 from cmk.ccc.version import Edition
 from cmk.crypto.certificate import CertificateWithPrivateKey
-from cmk.gui.config import Config
-from cmk.gui.customer import (
-    customer_api_registry,
-    CustomerAPIStub,
-    CustomerIdOrGlobal,
-    SCOPE_GLOBAL,
-)
 from cmk.gui.form_specs.unstable.legacy_valuespec import LegacyValueSpec
 from cmk.gui.form_specs.unstable.single_choice_editable import SingleChoiceEditable
 from cmk.gui.mkeventd.config_domain import ConfigDomainEventConsole
@@ -64,6 +56,7 @@ from cmk.gui.watolib.sites import SitesConfigFile
 from cmk.rulesets.v1 import Title
 from cmk.rulesets.v1.form_specs import BooleanChoice, FormSpec, Integer, Password
 from cmk.shared_typing.configuration_entity import ConfigEntityType
+from tests.testlib.unit.gui.customer import customer_api_of_local_site, SiteOfACustomer
 from tests.testlib.unit.gui.distributed_setup import running_on_a_remote_site
 from tests.testlib.unit.gui.web_test_app import SetConfig
 from tests.testlib.unit.rest_api_client import ClientRegistry
@@ -182,36 +175,6 @@ def fixture_user_without_executables_permission(clients: ClientRegistry) -> None
         auth_option={"auth_type": "password", "password": "supersecretish"},
     )
     clients.GlobalSetting.set_credentials("no_executables", "supersecretish")
-
-
-class _SiteOfACustomer(CustomerAPIStub):
-    """Multi-tenancy as an edition with customers implements it."""
-
-    @classmethod
-    @override
-    def current_customer(cls, config: Config) -> CustomerIdOrGlobal:
-        return "customer_a"
-
-    @classmethod
-    @override
-    def is_global(cls, customer_id: CustomerIdOrGlobal) -> bool:
-        return customer_id is SCOPE_GLOBAL
-
-    @classmethod
-    @override
-    def is_provider(cls, customer_id: CustomerIdOrGlobal) -> bool:
-        return customer_id == "provider"
-
-
-@contextmanager
-def _site_of_a_customer(local_edition: Edition) -> Iterator[None]:
-    ident = str(local_edition)
-    previous = customer_api_registry[ident]
-    customer_api_registry.register(_SiteOfACustomer(ident))
-    try:
-        yield
-    finally:
-        customer_api_registry.register(previous)
 
 
 def _register_variable(
@@ -789,7 +752,7 @@ def test_a_disabled_setup_refuses_the_site_scope(
 def test_the_site_of_a_customer_refuses_the_central_scope(
     clients: ClientRegistry, test_edition: Edition
 ) -> None:
-    with _site_of_a_customer(test_edition):
+    with customer_api_of_local_site(SiteOfACustomer, test_edition):
         clients.GlobalSetting.get(INT_VAR, expect_ok=False).assert_status_code(HTTPStatus.FORBIDDEN)
         clients.GlobalSetting.update(INT_VAR, 42, expect_ok=False).assert_status_code(
             HTTPStatus.FORBIDDEN
@@ -802,7 +765,7 @@ def test_the_site_of_a_customer_refuses_the_central_scope(
 def test_the_site_of_a_customer_refuses_the_site_scope(
     clients: ClientRegistry, remote_site: str, test_edition: Edition
 ) -> None:
-    with _site_of_a_customer(test_edition):
+    with customer_api_of_local_site(SiteOfACustomer, test_edition):
         clients.GlobalSetting.get_site(remote_site, INT_VAR, expect_ok=False).assert_status_code(
             HTTPStatus.FORBIDDEN
         )

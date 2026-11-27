@@ -27,6 +27,7 @@ py_library(
         "//cmk/gui:app",
         "//cmk/gui:config",
         "//cmk/gui:core_toolkit",
+        "//cmk/gui:customer",
         "//cmk/gui/background_job/job",
         "//cmk/gui/background_job/process",
         "//cmk/gui/graphing",

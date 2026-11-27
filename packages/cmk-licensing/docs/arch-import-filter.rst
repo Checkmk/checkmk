@@ -1,14 +1,14 @@
-===========================================
-License-based import filter (sitecustomize)
-===========================================
+==========================================================
+Site import filter: license options and feature flags
+==========================================================
 
 TL;DR
 =====
 
-Checkmk is heading towards a single enterprise build whose features are switched on and off by the applied license.
-To prepare for that, modules belonging to a disabled feature are simply not importable in the site.
-Which files belong to which feature is declared once per wheel on bazel side.
-Which features are enabled comes from the license options, which today are still derived purely from the edition.
+Modules of a wheel whose *gates* are closed are not importable in the site.
+A wheel declares its gates once, as entry-point groups in its ``py_wheel``:
+the license options it belongs to (``cmk.license_options.<option>``) and the feature flags it is hidden behind (``cmk.flags.<flag>``).
+At the start of every site Python process, ``sitecustomize.py`` decides which options and flags are disabled and installs the filter.
 
 Introduction and goals
 ======================
@@ -20,11 +20,14 @@ The goal is to get away from that.
 Eventually we want to ship **a single enterprise build** and let the applied license alone decide which features a site is entitled to:
 the same installed package would behave as Ultimate, Pro or Community, and features such as the bakery, telemetry, the OTel collector, the relay, the extended cloud plugin families or agent registration could be switched on and off individually.
 We are not there yet.
-Editions are still separate packages, and the license-derived *feature options* are currently derived from the edition alone.
-The import filter is a preparatory step: it puts the enforcement mechanism in place now, so that code is already gated per feature by the time the license becomes the source of truth.
+Editions are still separate packages, and the license options are currently derived from the edition alone.
+The import filter is a preparatory step: it puts the enforcement mechanism in place now, so that code is already gated per option by the time the license becomes the source of truth.
+
+The same mechanism serves a second, unrelated purpose:
+unfinished work that lives in its own wheel can be merged and shipped while staying invisible, until a developer switches on its :doc:`feature flag <dev-experimental-flags>`.
 
 The filter works at the lowest possible layer, the Python import system.
-Code that belongs exclusively to a disabled feature is **not importable** in that site, so it cannot register GUI pages, plugins, check functions, REST endpoints or cron jobs.
+Code that belongs exclusively to a closed gate is **not importable** in that site, so it cannot register GUI pages, plugins, check functions, REST endpoints or cron jobs.
 Ideally, this is the *only* gate a feature needs: when a feature's code is discovered rather than imported explicitly, a missing module is simply not there, and no runtime check is required anywhere.
 Runtime checks remain for code shared between features (see `Interfaces`_), but a feature that needs them for its own code is a sign that it is not yet fully discoverable.
 
@@ -32,9 +35,13 @@ Requirements overview
 ---------------------
 
 * One build, several entitlements: an Ultimate package must be able to run as Pro (and a Pro package as Community) without re-packaging, once the license is consulted.
-* Fail closed by default: a feature that is disabled must not reach any registry (plugin discovery, GUI registration, entry points) just because the files are on disk.
-* No per-feature boilerplate: package owners declare *which feature their package belongs to* once, in the wheel, not in every module.
+* Fail closed by default: a wheel whose gate is closed must not reach any registry (plugin discovery, GUI registration, entry points) just because the files are on disk.
+  This includes a missing or broken ``release_flag.json``, which switches off all configurable flags.
+  A derived flag follows from them, so a negated flag is on in that case.
+* No per-feature boilerplate: package owners declare *which gates their wheel has* once, in the wheel, not in every module.
+* A typo in a gate, or a gate that outlives its flag, must never block a wheel: unknown names fail open (see `Risks and technical debts`_).
 * Do not break Python's own machinery (``importlib.metadata``, namespace packages, ``pip``-installed third party code in ``local/``).
+* Stay cheap: the filter runs in every site Python process, so it uses only the standard library, and reading its inputs imports no pydantic.
 
 Architecture
 ============
@@ -45,44 +52,34 @@ White-box overall system
 .. uml::
 
     package "Build time (Bazel)" {
-        [py_wheel\n(non-free/packages/<pkg>/BUILD)] as wheel
-        note right of wheel
-          entry_points = {
-            "cmk.license_options.<option>": [...]
-          }
-        end note
-        [package_wheel] as pkgwheel
-        [site-packages/<pkg>.dist-info\n(METADATA, RECORD, entry_points.txt)] as distinfo
-        wheel --> pkgwheel
-        pkgwheel --> distinfo
+        [Wheels, tagged with their gates\n(license options, flags)] as wheels
     }
 
-    package "Site start-up (every python process)" {
-        [sitecustomize.py] as sc
-        [install()] as apply
-        [get_license_options()] as opts
-        [files_to_block()] as files
-        [_FilterFinder\n(one per sys.meta_path entry)] as finder
-        sc --> apply
-        sc --> opts : edition(omd_root)\n(+ license, later)
-        sc --> files : disabled options + flags
-        files --> distinfo : importlib.metadata.distributions()
-        apply --> finder : sys.meta_path[:] = [...]
+    package "Python process start" {
+        [Disabled license options\nand flags of the site] as disabled
+        [Blocked files\n(all files of wheels\nwith a closed gate)] as blocked
+        [Import filter\n(in front of every finder)] as filter
+        wheels -[hidden]-> disabled
+        wheels --> blocked : installed wheel metadata
+        disabled --> blocked
+        blocked --> filter
     }
 
-    [import cmk.bakery] as imp
-    [check_catalog / cmk --man] as catalog
-    [blocked_files()] as blocked
-    imp ..> finder : find_spec()
-    catalog ..> blocked : same file set,\nby path
-    blocked ..> finder : reads the installed\nblock list
+    package "Business logic" {
+        [Imports and\nplug-in discovery] as imports
+        [Code that discovers files on disk\n(e.g. man pages, check catalog)] as ondisk
+    }
+
+    filter <.. imports : import
+    blocked <.. ondisk : same set, by path
 
 The mechanism has three parts:
 
 1. **Tagging (build time).**
-   A wheel that implements a license-gated feature carries an entry-point *group* ``cmk.license_options.<option>``, where ``<option>`` is a field of ``LicenseOptions`` (``packages/cmk-licensing/cmk/licensing/basics/options.py``).
-   The entry point's name and value are irrelevant; only the group is read.
-   Example from ``non-free/packages/cmk-bakery/BUILD``::
+   A wheel carries one entry-point *group* per gate.
+   Only the group is read; the entry point's name and value are irrelevant (by convention ``<distribution> = <top-level package>``).
+
+   License option, example from ``non-free/packages/cmk-bakery/BUILD``::
 
        py_wheel(
            name = "wheel",
@@ -93,24 +90,97 @@ The mechanism has three parts:
            ...
        )
 
+   Feature flag, the same way::
+
+       py_wheel(
+           name = "wheel",
+           distribution = "cmk-new-thing",
+           entry_points = {
+               "cmk.flags.exp_new_thing": ["cmk-new-thing = cmk.new_thing"],
+           },
+           ...
+       )
+
    ``package_wheel`` (``bazel/rules/package_wheel.bzl``) unpacks the wheel into the site's ``site-packages``, so the ``*.dist-info`` directory (with ``RECORD`` and ``entry_points.txt``) is available at runtime.
    The filter only looks at distributions whose name starts with ``cmk-``.
 
    This is the *fine-grained* layer.
    The *coarse* layer is still build time: ``edition_deps`` in ``omd/BUILD`` selects per ``--cmk_edition`` which non-free ``pkg_tar`` targets are shipped at all (Community gets none).
-   The import filter covers the remaining case: the wheel **is** installed, but the license does not enable its feature.
+   The import filter covers the remaining case: the wheel **is** installed, but its gate is closed.
 
 2. **Deciding (site start-up).**
-   ``get_license_options(...)``  returns a ``LicenseOptions`` with one ``LicenseFlag`` per option.
-   Today the result is derived from the edition alone.
-   The license verification response is wired in but deliberately not yet consulted.
-   Once this concept goes live a real license will downgrade an Ultimate install to Pro behavior.
-   ``LicenseOptions.disabled()`` yields the names of all disabled options.
+   ``sitecustomize.py`` composes the two inputs:
+
+   * ``get_license_options(...).disabled()`` -- the disabled license options.
+     Today the result is derived from the edition alone.
+     The license verification response is wired in but deliberately not yet consulted.
+     Once this concept goes live a real license will downgrade an Ultimate install to Pro behavior.
+   * ``cmk.flags.config.read(site_config_file(omd_root)).disabled()`` -- the declared flags not set to literal ``true`` in ``etc/check_mk/release_flag.json``, and the derived flags that are off.
+     A missing or broken file disables all configurable flags; a derived flag follows from them (e.g. a negation is on).
+
+   ``cmk.ccc.import_filter.files_to_block`` collects all files (from ``dist.files``, i.e. the wheel ``RECORD``) of every ``cmk-*`` distribution whose gates are closed (see `Gate rule`_).
 
 3. **Blocking (import time).**
-   We collect all files (from ``dist.files``, i.e. the wheel ``RECORD``) of every ``cmk-*`` distribution whose feature tags are **all** in the disabled set.
-   We then replaces each finder in ``sys.meta_path`` with a custom finder that delegates ``find_spec`` to the original and returns ``None`` (i.e. "not found")  whenever the resulting spec's ``origin`` is one of the blocked files.
+   ``cmk.ccc.import_filter.install`` replaces each finder in ``sys.meta_path`` with a wrapper that delegates ``find_spec`` to the original and returns ``None`` (i.e. "not found") whenever the resulting spec's ``origin`` is one of the blocked files.
    The importing code sees a plain ``ModuleNotFoundError``.
+
+Gate rule
+---------
+
+A ``cmk-*`` distribution is blocked if and only if
+
+* it has license options and **all** of them are disabled, **or**
+* **any** of its feature flags is disabled.
+
+Only gates known to be off block a wheel: the filter is handed the disabled names, so a name that is not among them counts as open.
+
+============================ ====================== =============== ==========
+License options of the wheel Flags of the wheel     Site            Importable
+============================ ====================== =============== ==========
+(none)                       (none)                 any             yes
+``bakery``                   (none)                 bakery disabled no
+``bakery``, ``relay``        (none)                 relay enabled   yes
+``bakery``, ``checkmk``      (none)                 bakery disabled yes
+(none)                       ``exp_x``              ``exp_x`` off   no
+(none)                       ``exp_x``, ``exp_y``   only ``exp_x``  no
+(none)                       ``exp_gone``           any             yes
+``bakery``                   ``exp_x``              ``exp_x`` on,   no
+                                                    bakery disabled
+============================ ====================== =============== ==========
+
+Rationale:
+
+* License options are *alternatives*: a wheel tagged with several options is needed by each of them, so any one keeps it.
+* Flags are *restrictions*: unfinished work stays hidden until every flag it depends on is on.
+  A flag can only take away; it never grants what the license forbids.
+* Unknown names fail open: when a flag is removed after its feature is finished, its wheels become importable everywhere, and the leftover tag is harmless.
+  The price is that a misspelled tag leaves the wheel ungated (see `Risks and technical debts`_).
+
+Naming conventions
+------------------
+
+* License option groups mirror the field names of the model that decides them: ``cmk.license_options.<field of LicenseOptions>``.
+* Flag groups are named after the package ``cmk.flags``: ``cmk.flags.<flag of ConfigurableFlags>``.
+  Renaming a group is safe: the dist-info is shipped with, and only read by, the same version (until 2026-11 the license group was ``cmk.features.<option>``).
+* Feature flags are named ``exp_<feature>`` (all flags so far follow this); the name is part of the wire contract of ``release_flag.json`` (see ``packages/cmk-flags/README.md``).
+* Wheel names (``distribution``) are not used for gating.
+  They are unique (two wheels of the same name cannot be installed side by side), but coupling gates to them would freeze wheel names into the flag wire contract, would not allow one flag to gate several wheels, and would silently gate any wheel whose name happens to match.
+  Tags are explicit instead.
+
+Where it lives
+--------------
+
+=========================================== =====================================================================
+``cmk.ccc.import_filter``                   The generic mechanism: gate rule, file selection, finder wrapper,
+                                            ``blocked_files()``. Knows the group names, nothing about licensing
+                                            or flags.
+``cmk.licensing.basics.options``            Which license options are disabled.
+``cmk.flags.config``                        Which flags exist and which are off. No pydantic.
+``omd/packages/Python/sitecustomize.py``    The composition, executed once per process.
+=========================================== =====================================================================
+
+The dependency closure of ``sitecustomize.py`` is pinned by ``//omd/packages/Python:sitecustomize_deps_test``.
+Anything added there is imported by every Python process in the site, and cannot itself be gated.
 
 Where it is installed
 ---------------------
@@ -118,40 +188,50 @@ Where it is installed
 ``omd/packages/Python/sitecustomize.py`` is installed into ``lib/python3.X/`` of the OMD Python (see ``omd/packages/Python/BUILD.Python.bazel``) and is therefore executed by **every** interpreter start in a site: the GUI's WSGI workers, ``cmk``, cron jobs, the agent receiver, ``omd`` in site context, ad-hoc ``python3`` in a site shell.
 The filter is only installed when ``OMD_ROOT`` is set; as root (``omd`` outside a site) nothing is filtered.
 
-Because ``sitecustomize.py`` runs before anything else, its imports must stay minimal: ``cmk.ccc.import_filter``, ``cmk.flags.config`` and ``cmk.licensing.basics`` (pinned by ``sitecustomize_deps_test``).
-Anything imported here is imported by every Python process in the site, and cannot itself be license-gated.
-
 Do not confuse this file with the ``sitecustomize.py`` that the root ``BUILD`` generates for the *development venv*: that one only prepends the repository's ``packages/*`` to ``sys.path`` and installs no filter.
-In a Git checkout nothing is blocked.
+In a Git checkout nothing is blocked, regardless of license or flags.
 
 Interfaces
 ----------
 
-* ``cmk.ccc.import_filter.install(meta_path, blocked)`` and ``files_to_block(...)`` -- used once, by ``sitecustomize.py``, which decides the disabled license options and feature flags.
-* ``cmk.ccc.import_filter.blocked_files()`` -- the files hidden by the filter installed in this process (empty if there is none), realpath-normalized, for code that walks the file system instead of importing: the man-page catalog in ``cmk --man`` / ``cmk -M`` (``cmk/plugins/checkmk/cli``) and the Setup check catalog (``cmk/gui/wato/pages/check_catalog.py``) pass it as ``blocked_paths`` to ``cmk.utils.man_pages``. Any new file-system based discovery of license-gated content must do the same, otherwise the GUI advertises checks the site cannot run.
-* ``cmk.licensing.registry.is_option_enabled(omd_root, option)`` and ``get_license_options(...)`` -- the *runtime* counterpart for code that is shared between features and must branch on a flag (REST API schema restrictions, GUI fields, ``cmk.gui.main_modules.register``, the agent receiver's relay switch).
-  Use these when a module is imported in all editions but only part of its behavior is licensed.
+* ``cmk.ccc.import_filter.install(meta_path, blocked)`` and ``files_to_block(...)`` -- used once, by ``sitecustomize.py``.
+* ``cmk.ccc.import_filter.blocked_files()`` -- the realpath-normalized files hidden by the filter installed in this process (empty if there is none), for code that walks the file system instead of importing: the man-page catalog in ``cmk --man`` / ``cmk -M`` (``cmk/plugins/checkmk/cli``) and the Setup check catalog (``cmk/gui/wato/pages/check_catalog.py``) pass it as ``blocked_paths`` to ``cmk.utils.man_pages``.
+  Any new file-system based discovery of gated content must do the same, otherwise the GUI advertises checks the site cannot run.
+* ``cmk.licensing.registry.is_option_enabled(omd_root, option)`` and ``get_license_options(...)`` -- the *runtime* counterpart for code that is shared between features and must branch on a license option (REST API schema restrictions, GUI fields, ``cmk.gui.main_modules.register``, the agent receiver's relay switch).
+* ``cmk.flags.config.read(path)`` -- the runtime counterpart for feature flags (see :doc:`dev-experimental-flags`).
 
-Rule of thumb: **whole packages** are gated by tagging the wheel; **code paths inside shared packages** are gated with ``is_option_enabled``.
+Rule of thumb: **whole wheels** are gated by tagging the wheel; **code paths inside shared wheels** are gated at runtime.
 
 Runtime view
 ============
 
-Adding a license-gated package
-------------------------------
+Gating a wheel by a license option
+----------------------------------
 
-1. Add the option to ``OptionName`` and ``LicenseOptions`` in ``options.py`` (including ``get_flag`` and each edition's defaults), or reuse an existing one.
-2. Tag the wheel: add ``"cmk.license_options.<option>": ["<dist> = <top pkg>"]`` to the ``entry_points`` of the package's ``py_wheel``.
+1. Add the option to ``OptionName`` and ``LicenseOptions`` in ``options.py`` (including ``get_flag`` and each edition's defaults) or reuse an existing one.
+2. Tag the wheel: add ``"cmk.license_options.<option>": ["<dist> = <top pkg>"]`` to the ``entry_points`` of its ``py_wheel``.
 3. If several wheels are delivered under one option, tag them all with that option (see ``_FEATURE_BY_FAMILY`` in ``non-free/packages/cmk-plugins-nonfree/BUILD``: both Azure extended families carry ``cmk.license_options.azure_extended``).
    An untagged wheel is never blocked and silently leaks into lower editions.
-4. Make sure the code that *uses* the package tolerates its absence: either it lives behind ``is_option_enabled``, or it is discovered dynamically (plugin families, GUI registration) and copes with a missing module.
+4. Make sure the code that *uses* the wheel tolerates its absence: either it lives behind ``is_option_enabled``, or it is discovered dynamically (plugin families, GUI registration) and copes with a missing module.
+
+Gating a wheel by a feature flag
+--------------------------------
+
+1. Declare the flag in ``ConfigurableFlags`` and ``FlagConfig`` (``packages/cmk-flags/cmk/flags/config.py``) and describe it in ``FlagDescriptions`` (``packages/cmk-flags/cmk/flags/gui/descriptions.py``).
+2. Put the unfinished code into **its own wheel**.
+   Code in a shared wheel (e.g. the main ``checkmk`` wheel) cannot be gated by the filter; use a runtime check there.
+3. Tag the wheel: add ``"cmk.flags.<flag>": ["<dist> = <top pkg>"]`` to the ``entry_points`` of its ``py_wheel``.
+4. As for license options, the code that uses the wheel must tolerate its absence.
+5. Test the gate.
+   Nothing checks the names in the tags, so a misspelled flag leaves the wheel importable for everybody.
+   Whoever gates a wheel is responsible for a test that its modules are not importable in a site while the flag is off.
+6. When the feature is finished, remove the flag from these classes; the wheel becomes importable everywhere. Remove the tag from the wheel as well.
+
+Changing a flag restarts the whole site on activation, so every process picks up the new set of blocked files.
 
 Semantics worth knowing
 -----------------------
 
-* **All tags must be disabled for a file to be blocked.**
-  A wheel tagged with ``bakery`` and ``reporting`` stays importable as long as either feature is enabled.
-  Tag a wheel with several features only if its code is genuinely needed by each of them; otherwise split the wheel.
 * **Namespace packages are never blocked.**
   A spec without ``origin`` (``cmk``, ``cmk.plugins``, ``cmk.gui.nonfree`` ...) is passed through, because several wheels contribute to it and it carries no functionality.
   Blocking happens at the first real file.
@@ -159,16 +239,20 @@ Semantics worth knowing
   Raising inside ``find_spec`` would abort plugin discovery for everybody; returning ``None`` lets ``importlib`` continue with the next finder and finally raise a normal ``ModuleNotFoundError`` in the importer.
 * **``find_distributions`` is forwarded.**
   The wrapper copies the wrapped finder's ``find_distributions`` so that ``importlib.metadata`` (``version()``, ``entry_points()``) keeps working.
+  Consequently the entry points of a blocked wheel are still listed; code that loads entry points must cope with the import failing.
 * **Only finders present at start-up are wrapped.**
   A finder appended to ``sys.meta_path`` later (e.g. by a third-party import hook) is not filtered.
 * **Only ``cmk-*`` distributions are considered.**
-  Third-party wheels and everything under ``$OMD_ROOT/local/lib/python3`` are never blocked, even though the path finder that serves them is wrapped.
+  Third-party wheels are never blocked, even though the path finder that serves them is wrapped.
+  A ``cmk-*`` distribution installed under ``$OMD_ROOT/local/lib/python3`` is subject to the filter like any other.
+* **Decided once per process.**
+  The blocked files are computed at start-up. A flag change is picked up because activation restarts the site; a process that is not restarted keeps its view.
 * **Not a security boundary.**
   ``python3 -S``, a manually constructed ``PathFinder``, or reading the files from disk bypass the filter.
   It exists to make the *default* behavior of a site correct and consistent, not to protect the code.
 * **Edition detection falls back to Community.**
-  ``cmk.ccc.version.edition`` returns ``COMMUNITY`` when no ``omd version`` can be read (Git checkout, doctests, spec generation).
-  In such contexts the filter is not installed, so nothing is blocked.
+  ``cmk.ccc.version.edition`` returns ``COMMUNITY`` when no ``omd version`` can be read.
+  This only matters in a site whose version cannot be determined; in a Git checkout the filter is not installed at all.
 
 Debugging
 ---------
@@ -189,17 +273,23 @@ To check what is blocked:
 Deployment view
 ===============
 
-Nothing edition-specific is deployed for the filter itself: ``sitecustomize.py`` and ``cmk-licensing`` are part of every edition.
-The edition-specific input is (a) which tagged wheels the package contains and (b) the site's edition and, in the future, license.
+Nothing edition-specific is deployed for the filter itself: ``sitecustomize.py``, ``cmk-ccc``, ``cmk-flags`` and ``cmk-licensing`` are part of every edition.
+The site-specific inputs are (a) which tagged wheels the package contains, (b) the site's edition and, in the future, license, and (c) ``etc/check_mk/release_flag.json``.
+
+Feature flags are not synchronized to remote sites (``needs_sync = False`` in ``packages/cmk-flags/cmk/flags/gui/global_config.py``), so a flagged wheel stays hidden on remote sites unless their own file enables it.
 
 Risks and technical debts
 =========================
 
 * ``get_license_options`` ignores the license verification response; the "Ultimate installed, Pro licensed" case is not yet live.
-  The dependency is kept on purpose so the refactoring path stays open (see  ``options.py``).
-* Tagging is by convention.
-  Nothing verifies that a wheel under ``non-free/`` carries a ``cmk.license_options.*`` tag, or that the tag names an  existing ``OptionName``.
-  Today the two sides already disagree:
-  There are options without any tagged wheel (they are runtime-only flags), while some wheels carry tags that match no option and can therefore never be blocked (because they are part of all commercial editions).
-* Tests in ``packages/cmk-ccc/tests/test_import_filter.py`` cover the file selection but not ``_FilterFinder`` against real ``sys.meta_path`` finders; system tests exercise it only implicitly.
+  The dependency is kept on purpose so the refactoring path stays open (see ``options.py``).
+* Nothing verifies that a wheel under ``non-free/`` carries a ``cmk.license_options.*`` tag at all; an untagged wheel is never blocked.
+  Some options have no tagged wheel (they are runtime-only).
+* Nothing checks the names in the tags: a misspelled option or flag leaves the wheel ungated.
+  There is no central test for this; every consumer of the mechanism has to test that its own wheel is gated (see `Gating a wheel by a feature flag`_).
+  Families in ``non-free/packages/cmk-plugins-nonfree`` whose name is no license option (e.g. ``checkmk``) carry a tag that never matches.
+* Only code in its own wheel can be gated.
+  Much of the GUI still lives in the monolithic ``checkmk`` wheel; e.g. the AI assistant (``exp_ai_assistant``) is gated at runtime only.
+* The finder wrapper is unit tested against fake finders; system tests exercise it only implicitly.
+  The composition in ``sitecustomize.py`` (``files_to_block_in_site``) is unit tested with a fake site and fake wheels.
 * See also :doc:`arch-migrations` ("Packaging: non-free code out of the free module hierarchy") for the move of non-free code under ``non-free/`` that makes per-wheel tagging possible in the first place.

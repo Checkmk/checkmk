@@ -151,3 +151,28 @@ flag is off::
 
 Registration runs only once, when a GUI process starts. This is safe because a
 changed flag always restarts the whole site (see `Changing a flag`_).
+
+Gate a whole wheel
+~~~~~~~~~~~~~~~~~~
+
+If the feature lives in its own wheel, tag the wheel instead of checking the flag
+in code. The site import filter then makes the whole wheel unimportable while the
+flag is off, so its plugins are not even discovered::
+
+    py_wheel(
+        name = "wheel",
+        distribution = "cmk-new-monitoring-views",
+        entry_points = {
+            "cmk.flags.exp_new_monitoring_views": [
+                "cmk-new-monitoring-views = cmk.new_monitoring_views",
+            ],
+        },
+        ...
+    )
+
+Only declared flags can block a wheel; a misspelled or removed flag
+leaves it importable. Nothing checks the tag for you, so add a test that the
+wheel is not importable in a site while the flag is off. A missing or broken flag file switches off all configurable
+flags, but a derived flag follows from them: a negated flag is then on. Code that uses the wheel must cope with its absence.
+In a Git checkout nothing is filtered, so unit tests see the wheel regardless of
+the flag. See :doc:`arch-import-filter` for the exact semantics.

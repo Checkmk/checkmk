@@ -178,7 +178,7 @@ class Site:
     def enable_ai_assistant_flag(self) -> None:
         """Turn on Checkmk's experimental AI assistant flag if the version ships the AI assistant.
 
-        It replaces both experimental flags files, so call it only on a site that `omd create`
+        It replaces both feature flag files, so call it only on a site that `omd create`
         just made. Both files get the same content, so a first activation that moves the staged
         file over the active one finds no change and does not restart the site.
         """
@@ -190,7 +190,12 @@ class Site:
             )
             return
         flags_file_content = json.dumps({"exp_ai_assistant": True}, indent=2) + "\n"
-        for file_name in ("release_flag.json", "_pending_release_flag.json"):
+        file_names = (
+            ("feature_flags.json", "_pending_feature_flags.json")
+            if self.cmk_pkg.base_version >= BaseVersion(3, 0)
+            else ("release_flag.json", "_pending_release_flag.json")
+        )
+        for file_name in file_names:
             self._write_to_file(
                 Path("/omd/sites", self.name, "etc", "check_mk", file_name),
                 flags_file_content,

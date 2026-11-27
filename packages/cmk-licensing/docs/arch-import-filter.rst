@@ -36,7 +36,7 @@ Requirements overview
 
 * One build, several entitlements: an Ultimate package must be able to run as Pro (and a Pro package as Community) without re-packaging, once the license is consulted.
 * Fail closed by default: a wheel whose gate is closed must not reach any registry (plugin discovery, GUI registration, entry points) just because the files are on disk.
-  This includes a missing or broken ``release_flag.json``, which switches off all configurable flags.
+  This includes a missing or broken ``feature_flags.json``, which switches off all configurable flags.
   A derived flag follows from them, so a negated flag is on in that case.
 * No per-feature boilerplate: package owners declare *which gates their wheel has* once, in the wheel, not in every module.
 * A typo in a gate, or a gate that outlives its flag, must never block a wheel: unknown names fail open (see `Risks and technical debts`_).
@@ -115,7 +115,7 @@ The mechanism has three parts:
      Today the result is derived from the edition alone.
      The license verification response is wired in but deliberately not yet consulted.
      Once this concept goes live a real license will downgrade an Ultimate install to Pro behavior.
-   * ``cmk.flags.config.read(site_config_file(omd_root)).disabled()`` -- the declared flags not set to literal ``true`` in ``etc/check_mk/release_flag.json``, and the derived flags that are off.
+   * ``cmk.flags.config.read(site_config_file(omd_root)).disabled()`` -- the declared flags not set to literal ``true`` in ``etc/check_mk/feature_flags.json``, and the derived flags that are off.
      A missing or broken file disables all configurable flags; a derived flag follows from them (e.g. a negation is on).
 
    ``cmk.ccc.import_filter.files_to_block`` collects all files (from ``dist.files``, i.e. the wheel ``RECORD``) of every ``cmk-*`` distribution whose gates are closed (see `Gate rule`_).
@@ -162,7 +162,7 @@ Naming conventions
 * License option groups mirror the field names of the model that decides them: ``cmk.license_options.<field of LicenseOptions>``.
 * Flag groups are named after the package ``cmk.flags``: ``cmk.flags.<flag of ConfigurableFlags>``.
   Renaming a group is safe: the dist-info is shipped with, and only read by, the same version (until 2026-11 the license group was ``cmk.features.<option>``).
-* Feature flags are named ``exp_<feature>`` (all flags so far follow this); the name is part of the wire contract of ``release_flag.json`` (see ``packages/cmk-flags/README.md``).
+* Feature flags are named ``exp_<feature>`` (all flags so far follow this); the name is part of the wire contract of ``feature_flags.json`` (see ``packages/cmk-flags/README.md``).
 * Wheel names (``distribution``) are not used for gating.
   They are unique (two wheels of the same name cannot be installed side by side), but coupling gates to them would freeze wheel names into the flag wire contract, would not allow one flag to gate several wheels, and would silently gate any wheel whose name happens to match.
   Tags are explicit instead.
@@ -274,7 +274,7 @@ Deployment view
 ===============
 
 Nothing edition-specific is deployed for the filter itself: ``sitecustomize.py``, ``cmk-ccc``, ``cmk-flags`` and ``cmk-licensing`` are part of every edition.
-The site-specific inputs are (a) which tagged wheels the package contains, (b) the site's edition and, in the future, license, and (c) ``etc/check_mk/release_flag.json``.
+The site-specific inputs are (a) which tagged wheels the package contains, (b) the site's edition and, in the future, license, and (c) ``etc/check_mk/feature_flags.json``.
 
 Feature flags are not synchronized to remote sites (``needs_sync = False`` in ``packages/cmk-flags/cmk/flags/gui/global_config.py``), so a flagged wheel stays hidden on remote sites unless their own file enables it.
 

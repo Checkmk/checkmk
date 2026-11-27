@@ -6,7 +6,7 @@
 
 An experimental flag lets us merge unfinished work to the master and 2.5 branches
 without exposing it to users. Flags are persisted as JSON in
-``$OMD_ROOT/etc/check_mk/release_flag.json``.
+``$OMD_ROOT/etc/check_mk/feature_flags.json``.
 
 :class:`ConfigurableFlags` declares the flags, one abstract property each. Every
 view on the flags derives from it, so a flag that is missing in one of them
@@ -39,14 +39,9 @@ __all__ = [
     "write",
 ]
 
-# Kept as "release_flag.json" (not "experimental_flag.json"): this filename is
-# replicated verbatim to remote sites during activate_changes, and a mismatch
-# between a central and a remote site running different versions raises a hard
-# KeyError there. Renaming it requires a dual-registration alias spanning a
-# major version boundary; see CMK-38694 / the 2026-09-09 revert of #22265.
-CONFIG_FILENAME: Final = "release_flag.json"
+CONFIG_FILENAME: Final = "feature_flags.json"
 # The flags changed in the GUI but not yet activated
-STAGED_CONFIG_FILENAME: Final = "_pending_release_flag.json"
+STAGED_CONFIG_FILENAME: Final = "_pending_feature_flags.json"
 
 
 class ConfigurableFlags[T](ABC):
@@ -55,7 +50,7 @@ class ConfigurableFlags[T](ABC):
     Declare a flag as an abstract property here, then implement it in every
     subclass. ``T`` is what a subclass holds per flag, so type checking also
     catches an implementation of the wrong type. The name is part of the wire
-    contract of ``release_flag.json`` (see ``packages/cmk-flags/README.md``).
+    contract of ``feature_flags.json`` (see ``packages/cmk-flags/README.md``).
     """
 
     @property

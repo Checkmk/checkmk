@@ -10,7 +10,7 @@ ticket that tracks its removal.
 Design
 ======
 
-The flags are persisted as JSON in ``$OMD_ROOT/etc/check_mk/release_flag.json``.
+The flags are persisted as JSON in ``$OMD_ROOT/etc/check_mk/feature_flags.json``.
 ``cmk.flags.config`` (``packages/cmk-flags/cmk/flags/config.py``) declares them and
 imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so that
 ``sitecustomize.py`` can read them in every site Python process (see
@@ -34,8 +34,8 @@ a flag that is missing in one of them fails type checking and instantiation.
 
     [GUI: Global Settings] as gui
     [ConfigDomainExperimentalFlags] as domain
-    () "_pending_release_flag.json" as pending
-    () "release_flag.json" as file
+    () "_pending_feature_flags.json" as pending
+    () "feature_flags.json" as file
     [any reader] as reader
 
     gui ..> domain: writes via
@@ -44,7 +44,7 @@ a flag that is missing in one of them fails type checking and instantiation.
     reader ..> file: read()
 
 ``ConfigDomainExperimentalFlags`` (``packages/cmk-flags/cmk/flags/gui/global_config.py``) is
-the only writer of both files. Every other consumer only reads ``release_flag.json``,
+the only writer of both files. Every other consumer only reads ``feature_flags.json``,
 through ``cmk.flags.config.read``.
 
 Visibility
@@ -62,7 +62,7 @@ lifecycle stage of its feature, declared in ``FlagDescriptions``:
   user sees the toggle, so ``title`` and ``help`` are localizable
   ``cmk.rulesets.v1.Title`` and ``Help``.
 
-A hidden toggle is still registered, so flags already set in ``release_flag.json``
+A hidden toggle is still registered, so flags already set in ``feature_flags.json``
 stay in effect. On the Cloud edition the flags are exempt from the SaaS allow list
 of global settings, so an experimental feature is shown to SaaS users as well.
 
@@ -74,9 +74,9 @@ Changing a flag
 Setting a flag is a two-stage write that follows the usual activate-changes flow:
 
 1. Saving the setting in Global Settings writes the new state to
-   ``$OMD_ROOT/etc/check_mk/_pending_release_flag.json``. Nothing reads this file
+   ``$OMD_ROOT/etc/check_mk/_pending_feature_flags.json``. Nothing reads this file
    except ``ConfigDomainExperimentalFlags``, so the running site is unaffected.
-2. Activating changes moves that file to ``release_flag.json`` and then restarts
+2. Activating changes moves that file to ``feature_flags.json`` and then restarts
    the whole site.
 
 Flags are read in many processes, and many of them, like the GUI registration

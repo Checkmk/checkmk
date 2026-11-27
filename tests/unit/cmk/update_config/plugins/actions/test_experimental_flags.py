@@ -9,9 +9,14 @@ from pathlib import Path
 
 import pytest
 
+import cmk.utils.paths
 from cmk.flags.config import CONFIG_FILENAME, flag_names
 from cmk.flags.gui import global_config
-from cmk.update_config.plugins.actions import experimental_flags  # noqa: F401
+from cmk.update_config.plugins.actions import (  # noqa: F401
+    experimental_flags,
+    global_settings,
+    migrate_snmp_backend_values,
+)
 from cmk.update_config.registry import update_action_registry
 
 LOGGER = logging.getLogger("test")
@@ -56,3 +61,75 @@ def test_does_not_create_config_files_when_missing(tmp_path: Path) -> None:
     update_action_registry["experimental_flags"](LOGGER, debug=True)
 
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    ("old_name", "new_name"),
+    [
+        pytest.param("release_flag.json", CONFIG_FILENAME, id="active"),
+        pytest.param(
+            "_pending_release_flag.json",
+            global_config.EXPERIMENTAL_FLAGS_STAGED_FILENAME,
+            id="staged",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")
+def test_moves_pre_3_0_files_to_their_new_names(
+    tmp_path: Path, old_name: str, new_name: str
+) -> None:
+    (tmp_path / old_name).write_text('{"exp_ai_assistant": true}')
+
+    update_action_registry["experimental_flags"](LOGGER, debug=True)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == [new_name]
+    assert json.loads((tmp_path / new_name).read_text()) == {"exp_ai_assistant": True}
+
+
+@pytest.mark.parametrize(
+    ("old_name", "new_name"),
+    [
+        pytest.param("release_flag.json", CONFIG_FILENAME, id="active"),
+        pytest.param(
+            "_pending_release_flag.json",
+            global_config.EXPERIMENTAL_FLAGS_STAGED_FILENAME,
+            id="staged",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")
+def test_keeps_the_new_file_when_the_pre_3_0_file_also_exists(
+    tmp_path: Path, old_name: str, new_name: str
+) -> None:
+    (tmp_path / old_name).write_text('{"exp_ai_assistant": true}')
+    (tmp_path / new_name).write_text("{}")
+
+    update_action_registry["experimental_flags"](LOGGER, debug=True)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == [new_name]
+    assert json.loads((tmp_path / new_name).read_text()) == dict.fromkeys(flag_names(), False)
+
+
+@pytest.mark.usefixtures("request_context", "_experimental_flags_config_dir")
+def test_moved_files_survive_the_actions_resaving_all_config_domains(tmp_path: Path) -> None:
+    # A legacy value, so that migrate_snmp_backend_values re-saves all config domains
+    wato_dir = cmk.utils.paths.default_config_dir / "conf.d" / "wato"
+    wato_dir.mkdir(parents=True, exist_ok=True)
+    (wato_dir / "global.mk").write_text("snmp_backend_default = 'pysnmp'\n")
+    (tmp_path / "release_flag.json").write_text('{"exp_ai_assistant": true}')
+    (tmp_path / "_pending_release_flag.json").write_text('{"exp_ai_assistant": false}')
+    actions = sorted(
+        (
+            update_action_registry[name]
+            for name in ("migrate_snmp_backend_values", "global_settings", "experimental_flags")
+        ),
+        key=lambda action: action.sort_index,
+    )
+
+    for action in actions:
+        action(LOGGER, debug=True)
+
+    assert json.loads((tmp_path / CONFIG_FILENAME).read_text()) == {"exp_ai_assistant": True}
+    assert json.loads(
+        (tmp_path / global_config.EXPERIMENTAL_FLAGS_STAGED_FILENAME).read_text()
+    ) == {"exp_ai_assistant": False}

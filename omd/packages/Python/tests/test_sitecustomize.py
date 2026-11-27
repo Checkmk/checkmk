@@ -80,7 +80,7 @@ def test_a_flagged_wheel_is_open_once_the_site_switches_its_flag_on(
     files_to_block_in_site: _FilesToBlock, tmp_path: Path, flag: str
 ) -> None:
     (config_dir := tmp_path / "etc/check_mk").mkdir(parents=True)
-    (config_dir / "release_flag.json").write_text(json.dumps({flag: True}))
+    (config_dir / "feature_flags.json").write_text(json.dumps({flag: True}))
     wheel = _Wheel(groups=[f"{FEATURE_FLAG_GROUP_PREFIX}{flag}"])
 
     assert not files_to_block_in_site(tmp_path, [wheel])

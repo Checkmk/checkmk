@@ -236,20 +236,34 @@ def test_handle_site_creation_keeps_the_trial_mode_selection_on_request(
 
 
 @pytest.mark.parametrize(
-    ("ai_assistant_installed", "written_files"),
+    ("site", "ai_assistant_installed", "written_files"),
     [
-        pytest.param(True, ["release_flag.json", "_pending_release_flag.json"], id="installed"),
-        pytest.param(False, [], id="not-installed"),
+        pytest.param(
+            _ultimate_site(),
+            True,
+            ["feature_flags.json", "_pending_feature_flags.json"],
+            id="3.0-installed",
+        ),
+        pytest.param(
+            Site("v250", CMKPackage(BaseVersion(2, 5, 0), Edition.ULTIMATE)),
+            True,
+            ["release_flag.json", "_pending_release_flag.json"],
+            id="2.5-installed",
+        ),
+        pytest.param(_ultimate_site(), False, [], id="not-installed"),
     ],
 )
 def test_enable_ai_assistant_flag_writes_both_flag_files_only_with_the_ai_assistant(
-    monkeypatch: pytest.MonkeyPatch, ai_assistant_installed: bool, written_files: list[str]
+    monkeypatch: pytest.MonkeyPatch,
+    site: Site,
+    ai_assistant_installed: bool,
+    written_files: list[str],
 ) -> None:
     calls: list[tuple[list[str], object]] = []
 
     def init_script_exists(omd_version: str, service_name: str) -> bool:
         return ai_assistant_installed and (omd_version, service_name) == (
-            "3.0.0.ultimate",
+            site.cmk_pkg.omd_version,
             "ai-control-plane",
         )
 
@@ -259,11 +273,11 @@ def test_enable_ai_assistant_flag_writes_both_flag_files_only_with_the_ai_assist
     monkeypatch.setattr(cmk_dev_site_module, "omd_init_script_exists", init_script_exists)
     monkeypatch.setattr(cmk_dev_site_module, "run_command", record)
 
-    _ultimate_site().enable_ai_assistant_flag()
+    site.enable_ai_assistant_flag()
 
     assert calls == [
         (
-            ["sudo", "su", "-", "v300", "-c", f"tee /omd/sites/v300/etc/check_mk/{name}"],
+            ["sudo", "su", "-", site.name, "-c", f"tee /omd/sites/{site.name}/etc/check_mk/{name}"],
             {"exp_ai_assistant": True},
         )
         for name in written_files

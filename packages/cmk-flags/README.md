@@ -4,7 +4,7 @@ Experimental flags for Checkmk: site-wide, file-backed boolean feature toggles.
 
 An experimental flag lets developers merge unfinished work to the `master` and `2.5`
 branches without exposing it to users.
-The flags are persisted as JSON in `$OMD_ROOT/etc/check_mk/release_flag.json`.
+The flags are persisted as JSON in `$OMD_ROOT/etc/check_mk/feature_flags.json`.
 
 `cmk.flags.config` declares the flags and reads and writes their state. It imports no
 pydantic, only modules that `sitecustomize.py` loads anyway, so that
@@ -13,12 +13,6 @@ pydantic, only modules that `sitecustomize.py` loads anyway, so that
 The GUI integration (flag descriptions, config domain, generated global settings,
 backup domain) lives in `cmk.flags.gui`, a separate Bazel target that `cmk.gui`
 discovers as a `GuiFeaturePlugin`.
-
-> **Legacy naming:** flags used to be called "release flags". The code is now
-> named "experimental flags", but the file (`release_flag.json`) keeps the old
-> name on purpose. The `ConfigDomain` ident is `"feature_flags"` and still
-> accepts the old `"release_flags"`.
-> See [Version compatibility](#version-compatibility).
 
 ## Design
 
@@ -60,77 +54,62 @@ Who sees a flag in the global settings depends on the lifecycle stage of its
 feature in `FlagDescriptions`: an `UnfinishedFeature` is shown only on development
 sites (`is_development_site()` in `packages/cmk-flags/cmk/flags/gui/global_config.py`),
 an `ExperimentalFeature` (with localized title and help) to every user.
-Flags already set in `release_flag.json` stay in effect either way.
+Flags already set in `feature_flags.json` stay in effect either way.
 
 A changed flag takes effect only once it is activated, and discarding changes reverts it.
 
 The public API is `cmk.flags.config`: `FlagConfig`, `read`, `write`, `parse`,
-`flag_names`, `site_config_file` and `CONFIG_FILENAME` (still `"release_flag.json"`, see above).
+`flag_names`, `site_config_file` and `CONFIG_FILENAME`.
 
 ## Version compatibility
 
-The package was introduced in 2.5.0p8 and renamed later. In a distributed setup,
-the central site and the remote sites may run different versions: different 2.5.0
-patch releases, or 2.5.0 and 3.0.0 during an update. This section tracks which
-combinations work.
+The package was introduced in 2.5.0p8 and renamed since: "release flags"
+became "experimental flags" in 2.5.0p14 (UI) and 2.5.0p15 (Python API).
+In a distributed setup, the central site and the remote sites may run different
+versions. This section tracks which combinations work.
 
-### Wire contract
+### What crosses site boundaries
 
-These names cross site boundaries during `activate_changes`. A site must accept
-the names that the other versions send:
+The flag files are not synced: every site reads and writes its own
+`etc/check_mk/feature_flags.json`. Changing a flag on the central site only
+affects the central site. Update-config moves the files from their names up to
+2.5.0 (`release_flag.json`, `_pending_release_flag.json`) to the current ones.
 
-| Name                 | Value                                     | Where it is used                                  |
-| -------------------- | ----------------------------------------- | ------------------------------------------------- |
-| `ConfigDomain` ident | `feature_flags` (accepts `release_flags`) | Domain requests the central site sends to remotes |
-| Replicated file      | `release_flag.json`                       | Config sync, `etc/check_mk/release_flag.json`     |
-| Flag field names     | e.g. `exp_ai_assistant`                   | JSON keys in that file                            |
+The only name that crosses site boundaries is the `ConfigDomain` ident
+`feature_flags`. The central site sends it to the remote sites during
+`activate_changes`, and a remote site that does not know it fails the activation
+with a `KeyError`. Up to 2.5.0 the ident was `release_flags`.
+`ABCConfigDomain.previous_idents()` keeps accepting that old ident.
 
-Renaming the ident or the file makes remote sites on the other version fail the
-activation with a `KeyError`. Werk #22265 did that and was reverted before any
-release. A rename needs an alias that spans a major version (CMK-38694). On
-master, `ABCConfigDomain.previous_idents()` provides that alias for the ident
-(CMK-38543), so master renamed the ident to `feature_flags`; 2.5.0 does not have
-the alias.
-
-Renaming a flag is a removal plus a new flag: the old key is ignored and the new
-flag starts off.
+The flag field names are the JSON keys in the file. Renaming a flag is a removal
+plus a new flag: the old key is ignored and the new flag starts off.
 
 ### History
 
-| Version        | Change                                                                                                                                                           | Wire change    |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| 2.5.0p8        | Package, `release_flags` config domain, replication of `release_flag.json` (werk #19980). No flags yet.                                                          | New            |
-| 2.5.0p13       | Flag `exp_relay_active_checks`                                                                                                                                   | New key        |
-| 2.5.0p14       | Flag `exp_ai_assistant`. Settings section renamed to "Experimental flags (for testing only)". Werk #22265 (ident rename) added and reverted in the same release. | New key        |
-| 2.5.0p15       | Python API renamed from `release_*` to `experimental_*`                                                                                                          | None           |
-| 3.0.0 (master) | Has the package from the start, with the `experimental_*` API. Ident `feature_flags` (accepts `release_flags`).                                                  | Ident, aliased |
+| Version        | Change                                                                                                                                                           |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.5.0p8        | Package and `release_flags` config domain (werk #19980). No flags yet.                                                                                           |
+| 2.5.0p13       | Flag `exp_relay_active_checks`                                                                                                                                   |
+| 2.5.0p14       | Flag `exp_ai_assistant`. Settings section renamed to "Experimental flags (for testing only)". Werk #22265 (ident rename) added and reverted in the same release. |
+| 2.5.0p15       | Python API renamed from `release_*` to `experimental_*`                                                                                                          |
+| 2.5.0p18       | Flag `exp_relay_active_checks` removed                                                                                                                           |
+| 3.0.0 (master) | Ident `feature_flags` (accepts `release_flags`), files `feature_flags.json` (moved by update-config). Python API still `experimental_*`                          |
 
-2.5.0p15 and 3.0.0 are not released yet (state 2026-09-25).
+3.0.0 is not released yet (state 2026-11-27).
 
 ### Mixed versions
 
-| Central site               | Remote site                | Result                                                                                                                                                 |
-| -------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2.5.0p8 or newer, or 3.0.0 | 2.5.0p7 or older           | Breaks when a flag is changed: the remote site has no `release_flags` domain and fails the activation with a `KeyError`. Update the remote site first. |
-| 2.5.0p7 or older           | 2.5.0p8 or newer, or 3.0.0 | Works. The central site syncs no flags, so the remote site keeps its own file (no file: all flags off).                                                |
-| 2.5.0p8 or newer           | 3.0.0                      | Works. Flags that both versions declare are controlled by the central site.                                                                            |
-| 3.0.0                      | 2.5.0p8 or newer           | Works. Flags that both versions declare are controlled by the central site.                                                                            |
-
-In every working combination, each site only knows the flags its own version
-declares:
-
-- A key the site does not declare is ignored (on 2.5.0 `extra="ignore"`, on master
-  `parse()` drops it).
-- A flag the central site cannot set (because its version does not declare it) is
-  off on the remote site.
-
-Example: with a 2.5.0p12 remote site, `exp_relay_active_checks` stays off there,
-even if the central site enables it.
+| Central site     | Remote site      | Result                                                                                                                                              |
+| ---------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.5.0p8 or newer | 2.5.0p7 or older | Breaks when a flag is changed: the remote site has no flags config domain and fails the activation with a `KeyError`. Update the remote site first. |
+| 2.5.0p8 or newer | 3.0.0            | Works. The remote site accepts the old ident `release_flags`.                                                                                       |
+| 3.0.0            | 2.5.0            | Not supported. A changed flag fails the activation on the remote site with a `KeyError`, because 2.5.0 does not know the ident `feature_flags`.     |
 
 ### Backporting a flag
 
-Declare the flag with the same field name on master and 2.5.0, and add the
-release to the history table above on both branches. Import the API with the
-names of the target branch: `release_*` before 2.5.0p15, `experimental_*` from
-2.5.0p15. On master, flags are declared in `cmk.flags.config` and described in
-`cmk.flags.gui.descriptions` (see [Design](#design)).
+Declare the flag with the same field name on master and 2.5.0, so that it keeps its
+state over an update, and add the release to the history table above on both
+branches. Import the API with the names of the target branch: `release_*` before
+2.5.0p15, `experimental_*` from 2.5.0p15 and on master. On master, flags are
+declared in `cmk.flags.config` and described in `cmk.flags.gui.descriptions`
+(see [Design](#design)).

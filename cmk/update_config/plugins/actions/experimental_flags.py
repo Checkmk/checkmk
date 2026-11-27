@@ -4,26 +4,47 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from logging import Logger
-from typing import override
+from typing import Final, override
 
 from cmk.flags.gui.global_config import ConfigDomainExperimentalFlags
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
 from cmk.update_config.registry import update_action_registry
 
+# The file names up to 2.5.0
+_PRE_3_0_CONFIG_FILENAME: Final = "release_flag.json"
+_PRE_3_0_STAGED_FILENAME: Final = "_pending_release_flag.json"
+
+
+def _rename_pre_3_0_files(domain: ConfigDomainExperimentalFlags) -> None:
+    for old_file, new_file in (
+        (domain.config_dir() / _PRE_3_0_CONFIG_FILENAME, domain.active_config_file()),
+        (domain.config_dir() / _PRE_3_0_STAGED_FILENAME, domain.config_file(site_specific=False)),
+    ):
+        if not old_file.exists():
+            continue
+        if new_file.exists():
+            old_file.unlink()
+        else:
+            old_file.replace(new_file)
+
 
 class UpdateExperimentalFlags(UpdateAction):
-    """Drop flags that are no longer declared from the staged and the active file."""
+    """Move the flag files to their current names, and drop flags that are no longer declared."""
 
     @override
     def __call__(self, logger: Logger, *, debug: bool) -> None:
-        ConfigDomainExperimentalFlags().drop_undeclared_flags()
+        domain = ConfigDomainExperimentalFlags()
+        _rename_pre_3_0_files(domain)
+        domain.drop_undeclared_flags()
 
 
 update_action_registry.register(
     UpdateExperimentalFlags(
         name="experimental_flags",
-        title="Experimental flags: Remove flags that no longer exist",
-        sort_index=100,  # can run whenever
+        title="Experimental flags: Rename files and remove obsolete flags",
+        # Before every action that re-saves all config domains (the first is
+        # migrate_snmp_backend_values, 16): that would write an empty staged file.
+        sort_index=15,
         expiry_version=ExpiryVersion.NEVER,
     )
 )

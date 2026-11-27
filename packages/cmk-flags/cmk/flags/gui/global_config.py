@@ -56,7 +56,7 @@ def is_development_site(environ: Mapping[str, str] = os.environ) -> bool:
 class ConfigDomainExperimentalFlags(ABCConfigDomain):
     """Persists the experimental flags as JSON, not as a Python-literal ``.mk`` file.
 
-    ``release_flag.json`` is read by ``cmk.flags.config.read`` from
+    ``feature_flags.json`` is read by ``cmk.flags.config.read`` from
     both the GUI and ``sitecustomize.py``, so it has to be valid JSON. The base class
     would write Python literals and read them back via ``exec``; we override
     ``save`` and ``load_full_config`` to use JSON instead.

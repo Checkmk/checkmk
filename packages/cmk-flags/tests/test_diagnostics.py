@@ -27,8 +27,8 @@ def _make_context(tmp_path: Path) -> CollectContext:
 def test_collects_existing_flag_files(tmp_path: Path) -> None:
     config_dir = tmp_path / "etc/check_mk"
     config_dir.mkdir(parents=True)
-    (config_dir / "release_flag.json").write_text("{}")
+    (config_dir / "feature_flags.json").write_text("{}")
 
     items = list(diagnostics_plugin_experimental_flags.handler(_make_context(tmp_path)))
 
-    assert [i.path for i in items] == [PurePosixPath("etc/check_mk/release_flag.json")]
+    assert [i.path for i in items] == [PurePosixPath("etc/check_mk/feature_flags.json")]

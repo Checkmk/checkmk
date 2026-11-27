@@ -48,6 +48,13 @@ def _rate_limit(headers: Mapping[str, str]) -> RateLimitException:
     return RateLimitException("Rate limit exceeded", context=headers)
 
 
+@pytest.fixture
+def sleep(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    sleep = AsyncMock()
+    monkeypatch.setattr("cmk.plugins.azure_v2.special_agent.agent_azure_v2.asyncio.sleep", sleep)
+    return sleep
+
+
 _GROUP = AzureResourceGroup(
     {"type": "Microsoft.Resources/resourceGroups", "name": "rg"},
     TagsImportPatternOption.import_all,
@@ -95,6 +102,28 @@ async def test_costs_go_to_the_subscription_and_the_resource_group(
 
 @pytest.mark.usefixtures("storage_path")
 @pytest.mark.asyncio
+async def test_resource_group_name_is_matched_ignoring_case(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    await _process(_api_client(_cost_answer([[1.5, "virtualmachines", "RG"]])))
+
+    assert '"CostUSD": 1.5' in _usage_section(capsys.readouterr().out, _GROUP.piggytarget)
+
+
+@pytest.mark.usefixtures("storage_path")
+@pytest.mark.asyncio
+async def test_costs_of_an_unmonitored_group_go_to_the_subscription_only(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    await _process(_api_client(_cost_answer([[1.5, "virtualmachines", "other"]])))
+
+    output = capsys.readouterr().out
+    assert '"CostUSD": 1.5' in _usage_section(output, fake_azure_subscription().piggytarget)
+    assert _usage_header(_GROUP.piggytarget) not in output
+
+
+@pytest.mark.usefixtures("storage_path")
+@pytest.mark.asyncio
 async def test_costs_of_all_answer_pages_are_written(capsys: pytest.CaptureFixture[str]) -> None:
     api_client = _api_client(
         _cost_answer([[1.5, "virtualmachines", "rg"]], next_link="https://next"),
@@ -115,13 +144,25 @@ async def test_answer_without_costs_is_reported_in_agent_info(
 ) -> None:
     await _process(_api_client(_cost_answer([])))
 
-    assert "Usage client: Azure API did not return any usage details" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "Usage client: Azure API did not return any usage details" in output
+    assert "<<<azure_v2_usagedetails" not in output
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        pytest.param("Cost API is not supported for offer MS-AZR-0145P", id="first offer"),
+        pytest.param("Cost API is not supported for offer MS-AZR-0144P", id="last offer"),
+        pytest.param("Customer does not have the privilege to see the cost", id="no privilege"),
+    ],
+)
 @pytest.mark.usefixtures("storage_path")
 @pytest.mark.asyncio
-async def test_offer_without_cost_api_writes_nothing(capsys: pytest.CaptureFixture[str]) -> None:
-    await _process(_api_client(ApiError("Cost API is not supported for offer MS-AZR-0145P")))
+async def test_offer_without_cost_api_writes_nothing(
+    message: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    await _process(_api_client(ApiError(message)))
 
     assert capsys.readouterr().out == ""
 
@@ -143,41 +184,64 @@ async def test_failed_cost_query_writes_the_error_and_empty_sections(
     "headers",
     [
         pytest.param({_RETRY_AFTER: "60", _REMAINING: "DefaultQuota:5"}, id="long retry time"),
+        pytest.param({_RETRY_AFTER: "11", _REMAINING: "DefaultQuota:5"}, id="just too long"),
         pytest.param({_RETRY_AFTER: "1", _REMAINING: "DefaultQuota:0"}, id="no requests left"),
     ],
 )
 @pytest.mark.usefixtures("storage_path")
 @pytest.mark.asyncio
 async def test_cost_query_gives_up_on_a_hard_rate_limit(
-    headers: Mapping[str, str], capsys: pytest.CaptureFixture[str]
+    headers: Mapping[str, str], sleep: AsyncMock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     await _process(_api_client(_rate_limit(headers)))
 
+    sleep.assert_not_awaited()
     assert "Rate limit exceeded for Microsoft.CostManagement API" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param({}, id="no headers"),
+        pytest.param({_RETRY_AFTER: "1"}, id="retry time only"),
+        pytest.param({_REMAINING: "DefaultQuota:5"}, id="remaining requests only"),
+    ],
+)
 @pytest.mark.usefixtures("storage_path")
 @pytest.mark.asyncio
-async def test_rate_limit_without_headers_is_reported(capsys: pytest.CaptureFixture[str]) -> None:
-    await _process(_api_client(_rate_limit({})))
+async def test_rate_limit_without_headers_is_reported(
+    headers: Mapping[str, str], sleep: AsyncMock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    await _process(_api_client(_rate_limit(headers)))
 
+    sleep.assert_not_awaited()
     assert "Rate limit information not available" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    "retry_after, remaining, sleep_time",
+    [
+        pytest.param("0", "DefaultQuota:5", 1, id="no retry time"),
+        pytest.param("10", "DefaultQuota:5", 11, id="longest retry time"),
+        pytest.param("1", "DefaultQuota:1", 2, id="one request left"),
+    ],
+)
 @pytest.mark.usefixtures("storage_path")
 @pytest.mark.asyncio
 async def test_cost_query_is_retried_after_a_short_rate_limit(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    retry_after: str,
+    remaining: str,
+    sleep_time: int,
+    sleep: AsyncMock,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    sleep = AsyncMock()
-    monkeypatch.setattr("cmk.plugins.azure_v2.special_agent.agent_azure_v2.asyncio.sleep", sleep)
     api_client = _api_client(
-        _rate_limit({_RETRY_AFTER: "0", _REMAINING: "DefaultQuota:5"}),
+        _rate_limit({_RETRY_AFTER: retry_after, _REMAINING: remaining}),
         _cost_answer([[1.5, "virtualmachines", "rg"]]),
     )
 
     await _process(api_client)
 
-    sleep.assert_awaited_once_with(1)
+    sleep.assert_awaited_once_with(sleep_time)
     output = capsys.readouterr().out
     assert '"CostUSD": 1.5' in _usage_section(output, fake_azure_subscription().piggytarget)

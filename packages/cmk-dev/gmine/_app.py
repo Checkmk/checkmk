@@ -2725,7 +2725,10 @@ class GmineApp(App):
     @work
     async def _ws_attach(self, name: str) -> None:
         if name not in (await ws.windows() or set()):
-            self.notify(f"{name} runs no session")
+            if name in ws.ASSIGNED:
+                self.notify(f"{name} runs no session")
+            else:
+                self.notify(f"{name} is free: press e on a change to send it there")
             return
         await ws.select_window(name)
         if not await ws.show_terminal():

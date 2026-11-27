@@ -63,6 +63,19 @@ class DCD(CmkPage):
             "link", name="Edit this connection", exact=True
         )
 
+    def delete_connection_button(self, title: str) -> Locator:
+        return self.connection_row(title, exact=True).get_by_role(
+            "link", name="Delete this connection", exact=True
+        )
+
+    def delete_connection(self, title: str) -> None:
+        logger.info("Delete connection '%s'", title)
+        self.delete_connection_button(title).click()
+        self.main_area.get_confirmation_popup_button("Delete").click()
+        expect(
+            self.connection_row(title, exact=True), f"The connection {title!r} is still listed"
+        ).to_have_count(0)
+
 
 @dataclass(frozen=True)
 class AttributeCondition:

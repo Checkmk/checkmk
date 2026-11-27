@@ -193,6 +193,8 @@ def _by_version(
                 "subscription_recurrence_unit": payload.get("subscription_recurrence_unit"),
                 **_features_v3(payload.get("additional_features")),
             }
+        case "5.0":
+            raise ValueError("entitlements_from_old_response does not support protocol version 5.0")
 
 
 def _features_v2(raw: object) -> dict[str, object]:

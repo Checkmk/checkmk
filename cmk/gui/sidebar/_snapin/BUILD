@@ -63,11 +63,13 @@ py_library(
         "//cmk/gui/visuals",
         "//cmk/gui/watolib",
         "//cmk/gui/watolib:groups_io",
+        "//cmk/utils:redis",
         "//packages/cmk-ccc:exceptions",
         "//packages/cmk-ccc:site",
         "//packages/cmk-ccc:user",
         "//packages/cmk-livestatus-client",
         "//packages/cmk-shared-typing:cmk_shared_typing_py",
         "//packages/cmk-web/cmk/web/utils",
+        requirement("redis"),
     ],
 )

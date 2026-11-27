@@ -654,6 +654,15 @@ class GlobalSettingsAPI(BaseAPI):
         if response.status_code != HTTPStatus.NO_CONTENT:
             raise UnexpectedResponse.from_response(response)
 
+    def reset_site(self, site_id: str, varname: str, etag: str = "*") -> None:
+        response = self.session.delete(
+            f"/objects/site_connection/{site_id}/global_setting/{varname}",
+            api_version=APIVersion.INTERNAL,
+            headers={"If-Match": etag},
+        )
+        if response.status_code != HTTPStatus.NO_CONTENT:
+            raise UnexpectedResponse.from_response(response)
+
 
 class UsersAPI(BaseAPI):
     def create(

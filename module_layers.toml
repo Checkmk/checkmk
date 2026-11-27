@@ -1024,6 +1024,9 @@ allows = [
 [components."cmk.mcp"]
 allows = ["@ccc", "@trace", "@crash"]
 
+[components."cmk.mcp.tools._metric_reduction"]
+allows = []
+
 [components."cmk.mcp.gui"]
 allows = [
   "cmk.web.utils",

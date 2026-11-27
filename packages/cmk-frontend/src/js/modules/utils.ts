@@ -813,6 +813,7 @@ export function copy_to_clipboard(text: string, success_msg: string | null = nul
     }
   } catch (err) {
     Swal.fire({
+      heightAuto: false,
       icon: 'error',
       title: 'Unable to copy to clipboard',
       text: 'You can still copy it manually: ' + text
@@ -822,6 +823,7 @@ export function copy_to_clipboard(text: string, success_msg: string | null = nul
 
   if (success_msg == null) success_msg = 'Copied to clipboard'
   Swal.fire({
+    heightAuto: false,
     icon: 'success',
     title: success_msg,
     showConfirmButton: false,

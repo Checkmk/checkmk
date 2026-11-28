@@ -31,7 +31,7 @@ flowchart TD
             CVWMO["winagt-test-mk-oracle<br/>⇒ ORACLE-WIN-CI<br/>(network + run-on-VM)"]
             CVTCM["test-component-mk-oracle<br/>⇒ oracle-rocky-ci<br/>(SSH, runs on VM)"]
         end
-        TG -->|"on changes touching<br/>packages/mk-oracle"| CVORA
+        TG -->|"on changes touching<br/>packages/mk-oracle<br/>(and more, see below)"| CVORA
     end
 
     subgraph HEAVY["Post-submit heavy chain — several times a day"]
@@ -87,9 +87,12 @@ Since [CMK-38578](https://jira.lan.tribe29.com/browse/CMK-38578) the CV
 additionally triggers the three mk-oracle test jobs per change, guarded by
 `ONLY_WHEN_NOT_EMPTY: CHANGED_MK_ORACLE_FILES` (changes under
 `packages/mk-oracle/` or top-level `packages/` files; no reference-image or
-Rust-workspace trigger). Previously these ran only post-submit or via manual
-`start: <job>` comments. The stages reuse the existing job definitions
-unchanged — see the stage 2 / stage 3 tables for what they run:
+Rust-workspace trigger). The Windows stage also runs for changes to the Bazel
+setup of a Windows build or to `omd/packages/oci/`
+(`CHANGED_WINDOWS_BAZEL_FILES`), as they can break its build of the Oracle
+client. Previously these ran only post-submit or via manual `start: <job>`
+comments. The stages reuse the existing job definitions unchanged — see the
+stage 2 / stage 3 tables for what they run:
 
 | CV stage (`stages.yml`)                                   | Triggered job                       | Notes                                                                                                                                                                |
 | --------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

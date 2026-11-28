@@ -96,7 +96,7 @@ VARIABLES:
     - NAME: CHANGED_WINDOWS_BAZEL_FILES
       # The Bazel setup of a Windows build, and the one target this job builds on Windows:
       # //omd/packages/oci:oci_light_win_x64, for the Windows mk-oracle tests.
-      SH: "echo '${CHANGED_FILES_REL}' | grep -E '^(MODULE\\.bazel|\\.bazel(rc|version|iskrc|ignore)$|(bazel_downloader\\.cfg|bazel_variables\\.bzl|package_versions\\.bzl)$|bazel/(cmk|extensions|module|patches|platforms|rc|thirdparty|toolchains)/|bazel/rules/pkg\\.bzl$|omd/packages/oci/)' || true"
+      SH: "echo '${CHANGED_FILES_REL}' | grep -E '^(MODULE\\.bazel|\\.bazel(rc|version|ignore)$|(bazel_downloader\\.cfg|bazel_variables\\.bzl|package_versions\\.bzl)$|bazel/(cmk|extensions|module|patches|platforms|rc|thirdparty|toolchains)/|bazel/rules/pkg\\.bzl$|bazel/tools/multitool\\.lock\\.json$|omd/packages/oci/)' | grep -v '\\.md$' || true"
 
 STAGES:
     - NAME: "Bazel sanity check (guarded)"

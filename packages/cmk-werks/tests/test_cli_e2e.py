@@ -162,6 +162,38 @@ def test_create_werk_omits_the_version(tmp_path: Path) -> None:
     assert "version" not in werk_file
 
 
+def test_create_werk_commits_the_werks_folder_in_use(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    write_secret(home)
+    write_stash(home, [11111, 11112, 11113])
+
+    repo_path = tmp_path / "repo"
+    repo = initialize_werks_project(repo_path, first_free=11_111)
+    # A part of the repository with werks of its own
+    sub = repo_path / "sub"
+    (sub / ".werks").mkdir(parents=True)
+    (sub / ".werks/config").write_text((repo_path / ".werks/config").read_text())
+    (sub / "code.py").write_text("before\n")
+    repo.index.add(["sub/code.py"])
+    repo.index.commit("add code")
+    (sub / "code.py").write_text("after\n")
+
+    # The werk is committed together with the change it describes
+    with mock.patch.dict(os.environ, {"HOME": str(home), "EDITOR": "true"}):
+        subprocess.run(
+            [sys.executable, "-m", "cmk.werks.tool", "new", "code.py"],
+            input=b"some_title\nf\nc\nc\n1\nc\n",
+            capture_output=True,
+            cwd=sub,
+            check=True,
+            timeout=30,
+        )
+
+    assert latest_commit_subject(repo_path) == "11111 some_title"
+    assert set(repo.head.commit.stats.files) == {"sub/code.py", "sub/.werks/11111.md"}
+
+
 def test_create_werk_logs_the_consumed_id(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()

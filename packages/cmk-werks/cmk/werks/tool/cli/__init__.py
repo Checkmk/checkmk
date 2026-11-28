@@ -296,10 +296,13 @@ def werk_path_by_id(werk_id: WerkId) -> Path:
 
 
 BASE_DIR = ""
+# The .werks folder in use: the nearest one above the working directory, which is
+# not necessarily the one at the root of the repository
+WERKS_DIR = ""
 
 
 def goto_werksdir() -> None:
-    global BASE_DIR
+    global BASE_DIR, WERKS_DIR
     BASE_DIR = os.path.abspath(".")
     while not os.path.exists(".werks") and os.path.abspath(".") != "/":
         os.chdir("..")
@@ -309,6 +312,7 @@ def goto_werksdir() -> None:
     except OSError:
         sys.stderr.write("Cannot find directory .werks\n")
         sys.exit(1)
+    WERKS_DIR = os.path.abspath(".")
 
 
 def get_last_werk() -> WerkId:
@@ -433,7 +437,7 @@ def git_commit(ctx: Context, werk: Werk, custom_files: Sequence[str]) -> None:
     title = f"{werk.content.metadata['id'].rjust(5, '0')} {title}"
 
     if custom_files:
-        files_to_commit = [*custom_files, f"{git_top_level()}/.werks"]
+        files_to_commit = [*custom_files, WERKS_DIR]
 
         os.chdir(BASE_DIR)
         cmd = "git commit {} -m {}".format(
@@ -445,7 +449,7 @@ def git_commit(ctx: Context, werk: Werk, custom_files: Sequence[str]) -> None:
     else:
         if something_in_git_index():
             dash_a = ""
-            os.system(f"cd '{git_top_level()}' ; git add .werks")  # noqa: S605
+            os.system(f"git add '{WERKS_DIR}'")  # noqa: S605
         else:
             dash_a = "-a"
 
@@ -454,11 +458,6 @@ def git_commit(ctx: Context, werk: Werk, custom_files: Sequence[str]) -> None:
             shlex.quote(title + "\n\n" + werk.content.description),
         )
         os.system(cmd)  # noqa: S605
-
-
-def git_top_level() -> str:
-    with subprocess.Popen(["git", "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE) as info:
-        return info.communicate()[0].decode().split()[0]
 
 
 def something_in_git_index() -> bool:

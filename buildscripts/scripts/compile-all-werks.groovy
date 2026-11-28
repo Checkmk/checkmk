@@ -63,13 +63,16 @@ void main() {
                 sh("""
                     bazel run //packages/cmk-werks:utils-bin -- collect cmk ${WORKSPACE}/check_mk > cmk.json
                     bazel run //packages/cmk-werks:utils-bin -- collect cma ${WORKSPACE}/cma > cma.json
+                    # The REST API client of the appliance, with werks of its own in its directory
+                    bazel run //packages/cmk-werks:utils-bin -- collect cma_client ${WORKSPACE}/cma > cma_client.json
                     bazel run //packages/cmk-werks:utils-bin -- collect checkmk_kube_agent ${WORKSPACE}/checkmk_kube_agent > kube.json
 
-                    # jq -s '.[0] * .[1] * .[2]' cma.json cmk.json kube.json > all_werks.json
+                    # jq -s '.[0] * .[1] * .[2] * .[3]' cma.json cma_client.json cmk.json kube.json > all_werks.json
                     # no need to install jq!!!!!
                     python3 -c 'import json, sys; print(json.dumps({k: v for f in sys.argv[1:] for k, v in json.load(open(f)).items()}, indent=4))' \
                         cmk.json \
                         cma.json \
+                        cma_client.json \
                         kube.json \
                         > all_werks.json
                 """);

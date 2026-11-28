@@ -3,4 +3,4 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Only analysed, by //bazel/rules/rules_py_tests:py_test_stays_in_configuration_test."""
+"""Only analysed, by the tests in //bazel/rules/rules_py_tests."""

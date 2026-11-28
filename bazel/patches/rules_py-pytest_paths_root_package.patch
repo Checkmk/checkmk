@@ -1,0 +1,14 @@
+diff --git a/py/private/py_pytest_main.bzl b/py/private/py_pytest_main.bzl
+--- a/py/private/py_pytest_main.bzl
++++ b/py/private/py_pytest_main.bzl
+@@ -30,7 +30,9 @@
+         if "/" in p:
+             dirs[p.rsplit("/", 1)[0]] = True
+         else:
+-            dirs[""] = True
++            # The pytest main drops an empty line, but "." makes it search all of
++            # the main repository's runfiles.
++            dirs["."] = True
+     out = ctx.actions.declare_file(ctx.attr.name)
+     ctx.actions.write(out, "\n".join(sorted(dirs.keys())))
+     return [DefaultInfo(

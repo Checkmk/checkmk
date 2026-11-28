@@ -188,6 +188,9 @@ single_version_override(
         # Backport of upstream #1372 (2.x): without it, every build on Windows
         # fails while loading rules_py's toolchains.
         "//bazel/patches:rules_py-windows_host_platform.patch",
+        # srcs in the root package became an empty testpath, which the pytest main
+        # dropped, so a target with srcs there and elsewhere skipped the root's tests.
+        "//bazel/patches:rules_py-pytest_paths_root_package.patch",
     ],
     version = "1.13.0",
 )

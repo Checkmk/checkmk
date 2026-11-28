@@ -93,6 +93,11 @@ VARIABLES:
     - NAME: CHANGED_MK_ORACLE_FILES
       SH: "echo '${CHANGED_FILES_REL}' | grep '^packages/mk-oracle/\\|^packages/[^/]*$' | grep -v '\\.md$' || true"
 
+    - NAME: CHANGED_WINDOWS_BAZEL_FILES
+      # The Bazel setup of a Windows build, and the one target this job builds on Windows:
+      # //omd/packages/oci:oci_light_win_x64, for the Windows mk-oracle tests.
+      SH: "echo '${CHANGED_FILES_REL}' | grep -E '^(MODULE\\.bazel|\\.bazel(rc|version|iskrc|ignore)$|(bazel_downloader\\.cfg|bazel_variables\\.bzl|package_versions\\.bzl)$|bazel/(cmk|extensions|module|patches|platforms|rc|thirdparty|toolchains)/|bazel/rules/pkg\\.bzl$|omd/packages/oci/)' || true"
+
 STAGES:
     - NAME: "Bazel sanity check (guarded)"
       ONLY_WHEN_NOT_EMPTY: CHANGED_BAZEL_FILES
@@ -290,9 +295,9 @@ STAGES:
       JENKINS_TEST_RESULT_PATH: "testReport/"
 
     - NAME: "Windows on-VM component tests for mk-oracle"
-      ONLY_WHEN_NOT_EMPTY: CHANGED_MK_ORACLE_FILES
+      ONLY_WHEN_NOT_EMPTY: CHANGED_MK_ORACLE_FILES,CHANGED_WINDOWS_BAZEL_FILES
       COMMAND: echo "Just have this line here, task is handled in test-gerrit.groovy"
-      TEXT_ON_SKIP: "No mk-oracle files changed"
+      TEXT_ON_SKIP: "No mk-oracle or Windows Bazel files changed"
       RESULT_CHECK_FILE_PATTERN: "mk-oracle-win.txt"
 
     - NAME: "Linux/Solaris/AIX on-VM component tests for mk-oracle"

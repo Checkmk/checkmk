@@ -1148,14 +1148,15 @@ def get_werk_file_version() -> WerkVersion:
     """
     as long as there is a single markdown file,
     we assume we should create and pick markdown Werks.
+    Only a folder with nothing but v1 Werks keeps creating v1 Werks: a folder
+    without Werks, e.g. with nothing but its config, starts with markdown.
     """
-    for path in Path(".").iterdir():
-        if path.name.endswith(".md") and path.name.removesuffix(".md").isdigit():
-            return "markdown"
-    if {p.name for p in Path(".").iterdir()} == {"config", "first_free"}:
-        # folder is empty, there are only mandatory files
+    names = [path.name for path in Path(".").iterdir()]
+    if any(name.endswith(".md") and name.removesuffix(".md").isdigit() for name in names):
         return "markdown"
-    return "v1"
+    if any(name.isdigit() for name in names):
+        return "v1"
+    return "markdown"
 
 
 def get_werk_filename(werk_id: WerkId, werk_version: WerkVersion) -> Path:

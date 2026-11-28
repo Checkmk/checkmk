@@ -10,9 +10,11 @@ import sys
 from pathlib import Path
 from unittest import mock
 
+import pytest
 from git.repo import Repo
 
 from cmk.werks.tool import parse_werk
+from cmk.werks.tool.cli import get_werk_file_version
 from cmk.werks.tool.cli.stash import Stash
 from cmk.werks.tool.parse import WerkV2ParseResult, WerkV3ParseResult
 
@@ -473,3 +475,22 @@ def test_list_rejects_a_werk_with_an_unknown_edition(tmp_path: Path) -> None:
     returncode, _output = call_output("list", "community", home=home, cwd=repo_path)
 
     assert returncode == 1
+
+
+@pytest.mark.parametrize(
+    "files, version",
+    [
+        pytest.param(["config"], "markdown", id="config-only"),
+        pytest.param(["config", "first_free"], "markdown", id="empty"),
+        pytest.param(["config", "1234"], "v1", id="v1-werks"),
+        pytest.param(["config", "1234", "1235.md"], "markdown", id="mixed"),
+    ],
+)
+def test_the_format_of_new_werks_follows_the_existing_ones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: list[str], version: str
+) -> None:
+    for name in files:
+        (tmp_path / name).write_text("")
+    monkeypatch.chdir(tmp_path)
+
+    assert get_werk_file_version() == version

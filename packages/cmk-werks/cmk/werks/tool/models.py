@@ -81,7 +81,7 @@ class WebsiteWerkV2(WebsiteWerkV2Base):
     """
 
     versions: dict[str, str]
-    product: Literal["cmk", "cma", "checkmk_kube_agent", "cloudmk"]
+    product: Literal["cmk", "cma", "cma_client", "checkmk_kube_agent", "cloudmk"]
 
 
 class WebsiteWerkV3(WebsiteWerkV3Base):
@@ -93,7 +93,7 @@ class WebsiteWerkV3(WebsiteWerkV3Base):
     """
 
     versions: dict[str, str]
-    product: Literal["cmk", "cma", "checkmk_kube_agent", "cloudmk"]
+    product: Literal["cmk", "cma", "cma_client", "checkmk_kube_agent", "cloudmk"]
 
 
 # ATTENTION! If you change this model, you have to inform

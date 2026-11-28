@@ -79,6 +79,14 @@ class Flavor(Protocol):
         """Whether the tag is a published release of the branch"""
         ...
 
+    @property
+    def werks_parent(self) -> str:
+        """The directory holding the .werks folder, relative to the repository root
+
+        Empty for the repository root. The current version is read relative to it.
+        """
+        ...
+
     def load_werk(self, *, file_content: str, file_name: str) -> WerkLike: ...
 
     def read_current_version(self, repo: RepoFiles) -> str | None:

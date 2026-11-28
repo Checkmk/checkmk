@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from git.objects.commit import Commit
+from git.objects.tree import Tree
 from git.repo import Repo
 
 from cmk.werks.tool import parse_werk
@@ -121,6 +122,19 @@ def main(flavor: Flavor, repo_path: Path, branches: Mapping[str, str]) -> None:
     r = Repo(repo_path)
     for branch_name, ref in _get_branches(r, c, branches):
         tree = r.tree(ref)
+        if c.werks_parent:
+            # The werks of some flavors live in a subdirectory of the repository
+            try:
+                subtree = tree[c.werks_parent]
+            except KeyError:
+                subtree = None
+            if not isinstance(subtree, Tree):
+                logger.warning(
+                    "no directory %(parent)s in branch %(branch)s",
+                    {"parent": c.werks_parent, "branch": branch_name},
+                )
+                continue
+            tree = subtree
 
         version = flavor.read_current_version(tree)
         if version is None:

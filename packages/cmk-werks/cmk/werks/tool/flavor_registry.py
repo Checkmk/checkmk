@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import get_args, Literal
 
+from cmk.werks.flavor.cma_client import CmaClientFlavor
 from cmk.werks.flavor.cmk import CmkFlavor, load_werk, V1_DEFAULTS
 from cmk.werks.flavor.cmk.config import CmkConfig
 from cmk.werks.flavor.cmk.models import WerkV3
@@ -29,6 +30,7 @@ class _LegacyFlavor:
     tag_belongs_to_branch: Callable[[str, str], bool]
     version_regex: str = VERSION_REGEX
     config_model: type[BaseConfig] = CmkConfig
+    werks_parent: str = ""
 
     @property
     def v1_defaults(self) -> Mapping[str, str]:
@@ -73,7 +75,7 @@ def _no_tag_belongs_to_branch(tag_name: str, branch_name: str) -> bool:  # noqa:
     return False
 
 
-FlavorName = Literal["cmk", "cma", "checkmk_kube_agent", "cloudmk"]
+FlavorName = Literal["cmk", "cma", "cma_client", "checkmk_kube_agent", "cloudmk"]
 FLAVOR_NAMES = sorted(get_args(FlavorName))
 
 
@@ -85,6 +87,8 @@ def get_flavor(name: str) -> Flavor:
             return _LegacyFlavor(
                 "cma", r"^(master$|\d+\.\d+$)", _read_cma_version, _cma_tag_belongs_to_branch
             )
+        case "cma_client":
+            return CmaClientFlavor()
         case "checkmk_kube_agent":
             return _LegacyFlavor(
                 "checkmk_kube_agent",

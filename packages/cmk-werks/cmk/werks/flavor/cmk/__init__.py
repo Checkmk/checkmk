@@ -28,6 +28,7 @@ def load_werk(*, file_content: str, file_name: str) -> WerkV3:
 class CmkFlavor:
     name: Literal["cmk"] = "cmk"
     config_model = CmkConfig
+    werks_parent = ""
     v1_defaults = V1_DEFAULTS
     branch_regex = collect.BRANCH_REGEX
     version_regex = version.VERSION_REGEX

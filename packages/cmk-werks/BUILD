@@ -80,6 +80,16 @@ py_library(
 )
 
 py_library(
+    name = "flavor_cma_client",
+    srcs = ["cmk/werks/flavor/cma_client.py"],
+    imports = ["."],
+    deps = [
+        ":core",
+        requirement("pydantic"),
+    ],
+)
+
+py_library(
     name = "tool",
     srcs = [
         # compatibility shim for venv entry points
@@ -106,6 +116,7 @@ py_library(
     ],
     deps = [
         ":core",
+        ":flavor_cma_client",
         ":flavor_cmk",
         "//packages/cmk-ccc:log",
         requirement("pydantic"),
@@ -119,6 +130,7 @@ py_doc_test(
     size = "small",
     srcs = [
         ":core",
+        ":flavor_cma_client",
         ":flavor_cmk",
         ":tool",
     ],

@@ -43,8 +43,9 @@ export default [
       // The rule walks src itself rather than the linted file list, through an
       // ESLint API that flat config no longer feeds, so it takes its ignore
       // patterns from the .eslintrc.json next to the sources. The entry points
-      // are skipped because they hang their exports on window, and the modules
-      // they pull in wholesale are guarded by tests/code_quality instead.
+      // are skipped because they hang their exports on window. The rule counts
+      // a namespace import as using every export, so it checks none of the
+      // exports of the modules they import that way.
       'import-x/no-unused-modules': [
         'error',
         {

@@ -180,6 +180,11 @@ if __name__ == "__main__":
     # bazel test --test_filter=<expression>, as rules_py's pytest main handles it
     if (test_filter := os.environ.get("TESTBRIDGE_TEST_ONLY")) is not None:
         args.append(f"-k={{test_filter}}")
+    # One test case per check in Bazel's test.xml, as rules_py's pytest main writes it
+    if (junit_xml := os.environ.get("XML_OUTPUT_FILE")) is not None:
+        args.append(f"--junitxml={{junit_xml}}")
+        if suite_name := os.environ.get("BAZEL_TARGET"):
+            args.extend(["-o", f"junit_suite_name={{suite_name}}"])
     sys.exit(pytest.main([*args, *sys.argv[1:]]))
 '''
 

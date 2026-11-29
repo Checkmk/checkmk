@@ -7,9 +7,13 @@
 implemented** — 539 cases across the GUI, REST and multisite-system suites plus 12 added to the
 check-engine suite, of which 40 are strict-xfail quarantine tests carrying a ticket each. Tier 4
 (remote-site parity) needs two real sites, so it runs through `run_tests.sh` rather than Bazel, and
-only its reserved row T4.8 is outstanding. §1–§6 are descriptive (current behaviour, verified) with
-two exceptions: §6.3 and §11 are **prescriptive** — §6.3 states what follows for the rewrite from
-§6's mechanics, §11 states the intended per-state semantics. Both are for review.
+only its reserved row T4.8 is outstanding. Several §10 tickets have been fixed since (§10.3, §10.4,
+§10.5, §10.10, §10.13 and §10.14, each noted there), and their fixes replaced quarantine tests, so the
+counts here are those of the analysed code. Since werk 22416 (§10.13), `clustered_ignored` is produced
+again; where the text below calls the value unreachable, it describes the analysed code. §1–§6 are
+descriptive (current behaviour, verified) with two exceptions: §6.3 and §11 are **prescriptive** —
+§6.3 states what follows for the rewrite from §6's mechanics, §11 states the intended per-state
+semantics. Both are for review.
 
 **Scope:** `cmk/gui/watolib/services.py` + the automation boundary in
 `cmk/gui/watolib/check_mk_automations.py`. The AJAX transport (`ModeAjaxServiceDiscovery`,
@@ -143,11 +147,13 @@ plus `"manual"` for enforced services, plus `active`/`ignored_active`
   services - located on cluster host"_ with `show_bulk_actions=False`
   (`wato/pages/services.py:DiscoveryPageRenderer._ordered_table_groups`, translated in 8 locales), the `Transition` literal, the
   `DiscoveryReport.clustered_ignored` counter, `_case_clustered`'s match arm — and werk **19806.md:22**
-  still asserts the transition's behaviour _"is unchanged"_, describing something that cannot occur.
+  asserted the transition's behaviour _"is unchanged"_, describing something that could not occur (now
+  corrected).
 
   It is a **user-visible misclassification**, not just dead code: a disabled clustered service is
   filed on the node under the generic "Disabled services" group **with bulk actions enabled**, and is
-  shown on the cluster as `vanished` or (after werks 19800/19806) not at all. Ticket in §10.13.
+  shown on the cluster as `vanished` or (after werks 19800/19806) not at all. Ticket in §10.13,
+  fixed by werk 22416.
 
 **A third instance of the same failure mode — already fixed, and worth citing as precedent.**
 ✅ _verified against the commits and the werk_
@@ -170,11 +176,11 @@ from the page"_.
 
 **Why this belongs in the document rather than only in a changelog.** It is the _third_ value in this
 family whose producer and consumer disagreed for years with nothing failing — `clustered_ignored`
-(2021 → open), `ignored_active` / `ignored_custom` (2021 → 2025), and the `legacy` pair below. Three
-instances is a pattern, and it is the strongest available argument for §10.12: the agreement is a bare
-string comparison across a component boundary, invisible to mypy because both sides are `str`, and
-untested because no test constructs a disabled active or custom check. It is also the reason §10.15 went
-unreported for six years. Recorded as C-F2 in §8; no ticket, it is fixed.
+(2021 → 2026, werk 22416), `ignored_active` / `ignored_custom` (2021 → 2025), and the `legacy` pair
+below. Three instances is a pattern, and it is the strongest available argument for §10.12: the
+agreement is a bare string comparison across a component boundary, invisible to mypy because both
+sides are `str`, and untested because no test constructs a disabled active or custom check. It is also
+the reason §10.15 went unreported for six years. Recorded as C-F2 in §8; no ticket, it is fixed.
 
 **Two phantom values exist outside `DiscoveryState` entirely:** `SERVICE_DISCOVERY_PHASES`
 (`api_endpoints/service_discovery/_utils.py:95-96`) maps `"legacy"` and `"legacy_ignored"` to
@@ -307,7 +313,7 @@ autochecks file"); and **`removed` is not a state at all but an operation** — 
 has no producer (§2.1).
 
 **The space is 22 cells, covered by 13 of the 14 candidate names** (`clustered_ignored` is the
-fourteenth and reaches no cell at all — §2.1):
+fourteenth and reached no cell at all until werk 22416 — §2.1):
 
 | origin                                               |  cells |                                                      names |
 | ---------------------------------------------------- | -----: | ---------------------------------------------------------: |
@@ -324,7 +330,7 @@ Nine cells are therefore lost to **collapses**, and each collapse causes a speci
 | collapse                                        | where                                                                              | causes                                                                                                                                                                                     |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ignored` erases `lifecycle`                    | `_autodiscovery.py:766-769, 773-776`                                               | **A2-F2, A2-F3** — the code cannot tell whether an `ignored` service is currently in autochecks, so `ignored → *` has to guess. Also why CMK-33299 needed the `saved_services` workaround. |
-| `ignored` erases `effective_host`               | `_autodiscovery.py:772-776`, under its own `# TODO: this does not make much sense` | **`clustered_ignored` unreachable** (§2.1)                                                                                                                                                 |
+| `ignored` erases `effective_host`               | `_autodiscovery.py:772-776`, under its own `# TODO: this does not make much sense` | **`clustered_ignored` unreachable** (§2.1, fixed by werk 22416)                                                                                                                            |
 | `clustered_old` erases `unchanged` vs `changed` | `_autodiscovery.py:780-781`                                                        | a _changed_ clustered service is invisible on the node page — structural sibling of A3-F1                                                                                                  |
 | `vanished` wins over `disabled`                 | the `check_source != "vanished"` guard                                             | the `vanished`-row asymmetries, and A2-F2's late symptom                                                                                                                                   |
 | no `ignored_manual` name exists                 | `preview.py:216-229` adds `manual` unconditionally                                 | a disabled enforced service is indistinguishable from an enabled one                                                                                                                       |
@@ -1664,11 +1670,11 @@ fields (which survive the rewrite), never on `_get_table_target` or other privat
 > unreachability is a property of the _classifier_, not of the transition. In
 > `packages/cmk-check-engine/tests/cmk/checkengine/discovery/test__autodiscovery.py`:
 >
-> - `test_node_service_source_emits_exactly_eight_of_the_nine_transitions` — drives
->   `_node_service_source` over its whole input space and asserts the emitted set. This is
->   **1b-style characterization**, and it carries the strict-xfail partner
->   `test_disabled_clustered_service_is_classified_as_clustered_ignored` plus its plain
->   counterpart, so §10.13's fix trips the tripwire instead of producing an unexplained red.
+> - `test_node_service_source_emits_every_transition` — drives `_node_service_source` over its
+>   whole input space and asserts the emitted set. Until §10.13's fix (werk 22416) it pinned eight
+>   of the nine transitions as **1b-style characterization**, with the strict-xfail partner
+>   `test_disabled_clustered_service_is_classified_as_clustered_ignored` and its plain
+>   counterpart; the fix replaced both with regression tests for the three rule scopes.
 > - `test_clustered_service_is_only_disabled_by_a_rule_matching_the_cluster` — the node row
 >   consults the rule on the **cluster**. Surprising, correct, and preserved by §10.13's fix, so
 >   plain conformance.
@@ -2088,6 +2094,12 @@ which belongs in its docstring so that it is not read as covering the supported 
 | 3    | extend 1 (+ 2 client helpers)           | 14             | 59, no `xfail`                           | medium — real requests, **implemented**         |
 | 4    | 1 new                                   | 7 (+ reserved) | 16, no `xfail`                           | slow, real sites — **implemented**              |
 
+The counts are those of when the tiers were implemented. Fixed tickets have replaced quarantine tests
+with regression tests since (§10.3, §10.4, §10.10, §10.13). Werk 22416, for example, removed the three
+strict-xfails in the check-engine suite and their three characterization cases, and as
+`clustered_ignored` is now an ineligible source, Tier 1b gained a strict-xfail case and its
+characterization case for it.
+
 Tier 1 totals 367 cases across the three test files — 334 passing and 33 strict-xfail — running
 in under five seconds. Tier 2 adds 97, Tier 3 another 59 and Tier 4 sixteen, so the suite comes to
 539 cases. The first three tiers run under Bazel; Tier 4 needs two real sites and so runs through
@@ -2194,7 +2206,7 @@ Everything else has been resolved. What remains:
 
 | ID                          | Outcome                                                                                                                                                                                                                                                     |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `clustered_ignored`         | **Dead by accident.** Regression datable to `692c918bf86` (2021-02-05), which turned a mutate-then-prefix into an early return and silently reverted werk 7128. Live user-visible misclassification. **Must be fixed, not deleted.** → §10.13               |
+| `clustered_ignored`         | **Dead by accident.** Regression datable to `692c918bf86` (2021-02-05), which turned a mutate-then-prefix into an early return and silently reverted werk 7128. Was a live user-visible misclassification. **Fixed by werk 22416, not deleted.** → §10.13   |
 | `legacy` / `legacy_ignored` | **Confirmed unproducible.** Display phases for `legacy_checks`, removed from base by werk 7342 (1.6.0b1) and from `DiscoveryState` by `e7d3d548913` (2023); the REST mapping was never cleaned and the 2026 framework migration re-published them. → §10.14 |
 | `_lookup_phase_name`        | **Total** over all 13 reachable sources; no 500-on-GET. Not enforced by types, so worth a test.                                                                                                                                                             |
 
@@ -2343,6 +2355,8 @@ parametrization until a review caught it. The three non-commands that _do_ deman
 
 ### 10.3 REST `update_discovery_phase`: 13 of 17 `target_phase` values silently delete services
 
+**Status:** fixed by werk 22134, which replaced the quarantine tests of T1b.11 with regression tests.
+
 **Verified:** all three `Discovery` construction sites enumerated; end-to-end trace; no test coverage
 exists (`grep target_phase tests/` → nothing). Source finding: A2-F1.
 
@@ -2366,6 +2380,8 @@ Fix: narrow the accepted set to the four meaningful phases (in `unstable`/v2, or
 **Pinned as T3.2**, 34 cases over all 17 phases and the two sources `unchanged` and `vanished`. Every phase is accepted with `204`. Fifteen of them delete the service when its source is `unchanged` and keep it when its source is `vanished` — the same `target_phase`, two opposite effects, chosen by a source the caller never sent. That is A2-F6 made concrete, and the reason the fix has to reject the _pair_ and not the value.
 
 ### 10.4 REST `update_discovery_phase` bypasses `wato.services` and `wato.edit`
+
+**Status:** fixed by werk 22135, which replaced the quarantine test T2.12 with a regression test.
 
 **Verified:** `may_edit_ruleset` definition; endpoint permission surface; framework validation order.
 Source findings: P-F1, A2-F5. Quarantined as T2.12 in
@@ -2397,6 +2413,8 @@ to use. That test is characterization, not a second tripwire: T2.12 owns the tri
 declared set is the one observation point no fix can avoid changing.
 
 ### 10.5 "Update service labels" / "Update discovery parameters" retarget every service on the host
+
+**Status:** fixed by werk 22396, and T3.1c now pins the fixed behaviour.
 
 **Verified:** empirically, by running `compute_discovery_transition` over all 13 sources; plus werk
 and git archaeology. Source finding: A1-F2.
@@ -2516,6 +2534,8 @@ endpoint through the context manager.
 
 ### 10.10 Quick setup applies discovery to the central site for remote-site hosts
 
+**Status:** fixed by werk 22451, which replaced the quarantine test T2.15 with a regression test.
+
 **Verified:** read the call site; `site_id` comes from an explicit user selection and the surrounding
 code handles remote sites explicitly. Quarantined as T2.15 in
 `tests/unit/cmk/gui/watolib/test_services_dispatch.py`.
@@ -2624,13 +2644,13 @@ the R-F1 row in §9.2.
 inconsistencies in §4. See §2.4.
 
 Only 4 of 15 values are honest members of both the source and target vocabularies: 8 are source-only,
-`removed` is target-only, `clustered_ignored` is dead, and `changed`/`clustered_old`/`clustered_new`
-are half-wired — accepted as targets by `_verify_permissions` and `_get_autochecks_values`, then
-silently dropped by `_apply_state_change`. The sharpest demonstration is `unchanged → changed`
-(reachable via REST): the permission is demanded, the new parameters and labels are computed, and then
-`_case_monitored` discards them and deletes the service, because `changed` is not in its write list.
-Two of three `match` statements say `changed` is a valid target; the third disagrees, and the third
-decides.
+`removed` is target-only, `clustered_ignored` was dead until werk 22416, and
+`changed`/`clustered_old`/`clustered_new` are half-wired — accepted as targets by
+`_verify_permissions` and `_get_autochecks_values`, then silently dropped by `_apply_state_change`.
+The sharpest demonstration is `unchanged → changed` (reachable via REST until werk 22134): the
+permission is demanded, the new parameters and labels are computed, and then `_case_monitored`
+discards them and deletes the service, because `changed` is not in its write list. Two of three
+`match` statements say `changed` is a valid target; the third disagrees, and the third decides.
 
 Because `_apply_state_change` has no `case _`, a source-only value used as a target silently means
 "delete from autochecks, demand no permission". The merge also forces `table_target: str`, which is why
@@ -2645,6 +2665,10 @@ four: `forget` and `delete` write the same thing and differ only in an observati
 change, so they are one command whose label the row decides.
 
 ### 10.13 Disabled clustered services are misclassified — `clustered_ignored` lost its producer in 2021
+
+**Status:** fixed by werk 22416 (CMK-38591), which replaced the quarantine tests below with the
+regression tests the fix asks for, so `test__autodiscovery.py` carries no xfail any more. Werk
+19806's claim is corrected too.
 
 **Verified:** the regression commit's diff, werk 7128's introducing commit, and the surviving GUI group.
 Source finding: §2.1 / C-F1.
@@ -2700,6 +2724,10 @@ service out of the cluster's `current` list. Note the asymmetry that makes the c
 only the node). Also correct werk 19806's claim about this transition.
 
 ### 10.14 Remove the `legacy` / `legacy_ignored` REST phases
+
+**Status:** done by werk 22134 along with §10.3: both phases are gone from `SERVICE_DISCOVERY_PHASES`,
+v1 refuses every value but the four commands with `400`, and the unstable version accepts only those
+four. Narrowing the v1 enum itself is still open.
 
 **Verified:** origin, removal commits, the compatibility policy text, and an existing precedent.
 Source finding: §2.1 / L-F1. Overlaps §10.3 — implement them together.
@@ -2946,9 +2974,9 @@ model calls Gate 0 — a rejection carrying a redirect to the effective host. Co
 `_apply_state_change` reject `clustered_*` sources instead of dispatching to `_case_clustered`; drop
 `clustered_new`/`clustered_old` from `_verify_permissions`' target arms (§10.12 types the target and
 makes the matches exhaustive, which surfaces them); and have `update_service_phase` answer `400` for a
-clustered row. Note the interaction with §10.13: while `clustered_ignored` has no producer, disabled
-clustered services are misclassified as plain `ignored` and reach `_case_ignored`, so §10.13 must land
-for this rejection to cover them.
+clustered row. Note the interaction with §10.13: while `clustered_ignored` had no producer, disabled
+clustered services were misclassified as plain `ignored` and reached `_case_ignored`, so §10.13 had to
+land for this rejection to cover them, as werk 22416 did.
 
 **Do not implement this by copying the GUI.** The GUI's correctness here is not code that can be
 moved: it consists of three _absences_ — four `show_bulk_actions=False` arguments, three groups left

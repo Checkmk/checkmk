@@ -199,7 +199,7 @@ today's behaviour precisely.
 **Delivered** on branch `cmk-34150`: two documents rather than one — the diff is only meaningful
 against a stated target, so the matrix records today's behaviour and DM records the target — and
 four test tiers, 539 cases plus 12 in the check-engine suite, 40 of them strict-xfail quarantine
-tests carrying a ticket each (matrix §7).
+tests carrying a ticket each (matrix §7). Fixed tickets have replaced several of them since.
 
 **Exit criteria: met.** One qualification worth carrying forward: tier 4 first ran 2026-09-03 and
 corrected a §10 severity claim that had been derived by reading — §10.17's `ignored` cell is a
@@ -466,18 +466,20 @@ fixed on their own.
 Off the critical path except CMK-38599 (D15), with one caveat: the swap is master-only, so **a
 backport un-subsumes**. Any **✅** ticket a customer needs in a released branch is fixed twice — on
 the branch, and preserved through the swap. CMK-38599 is the live case and the template. Land the
-**—** rows before the swap so its verification is not confounded; CMK-38591 and CMK-38596 are cheap
-and sit in files it never touches. CMK-38597 (§10.15) belongs to the Nagios config writer and should
-be re-parented off this epic.
+**—** rows before the swap so its verification is not confounded; CMK-38591 and CMK-38596 were cheap
+and have landed since (werks 22416 and 22451), as have CMK-38599 (werk 22396) and §10.3 and §10.4
+(werks 22134 and 22135). Werk 22416 changed `_get_table_target` and `_case_clustered` in
+`services.py`, so the swap has to keep its handling of `clustered_ignored`. CMK-38597 (§10.15) belongs
+to the Nagios config writer and should be re-parented off this epic.
 
-Ten own a strict-xfail guardrail, deleted with the fix when a ticket is fixed on its own — the
-conformance test beside it already pins the result. **When one change clears several at once, flip
-instead of delete**: drop the `xfail` mark, delete the paired `test_current_outcome`, keep
-`test_intended_outcome` as a plain assertion. Both halves of a pair go red on the swap, so the
-quarantine file changes in that commit either way; flipping makes it gain guardrails instead of
-shedding ten. The Jira label `discovery-quarantine` finds the ones that forgot, and is the only part
-of that mechanism living outside the repo, the guardrails themselves being self-enforcing. One
-literal is shared by CMK-38589 and CMK-38593, so it clears only once both land.
+Ten owned a strict-xfail guardrail when this plan was written, deleted with the fix when a ticket is
+fixed on its own — the conformance test beside it already pins the result. **When one change clears
+several at once, flip instead of delete**: drop the `xfail` mark, delete the paired
+`test_current_outcome`, keep `test_intended_outcome` as a plain assertion. Both halves of a pair go
+red on the swap, so the quarantine file changes in that commit either way; flipping makes it gain
+guardrails instead of shedding ten. The Jira label `discovery-quarantine` finds the ones that forgot,
+and is the only part of that mechanism living outside the repo, the guardrails themselves being
+self-enforcing. One literal is shared by CMK-38589 and CMK-38593, so it clears only once both land.
 
 Five **✅** tickets are five separately observable behaviour changes, and werks are searched by
 symptom — so the swap needs five werks, not one.

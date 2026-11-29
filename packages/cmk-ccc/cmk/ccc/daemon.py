@@ -5,12 +5,40 @@
 
 import os
 import sys
-from collections.abc import Generator
+from collections import deque
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
+from types import FrameType
+from typing import final
 
 from cmk.ccc import store
 from cmk.ccc.exceptions import MKGeneralException
+
+
+@final
+class SignalRecorder:
+    """Signal handler that only records the signals, for the main loop to act on them
+
+    Python runs a handler between two bytecodes of the main thread, which may hold a lock then,
+    e.g. the one of a threading.Event in its wait(). Setting the event, logging or writing a file
+    in the handler could deadlock, appending to a deque can't.
+    """
+
+    def __init__(self) -> None:
+        self._signals: deque[int] = deque()
+
+    def __call__(self, signum: int, frame: FrameType | None) -> None:  # noqa: ARG002
+        self._signals.append(signum)
+
+    def take(self) -> Iterator[int]:
+        """Yields the recorded signals, oldest first, each once, to a single consumer"""
+        while self._signals:
+            yield self._signals.popleft()
+
+    def recorded(self) -> tuple[int, ...]:
+        """The recorded signals not taken yet, oldest first, without taking them"""
+        return tuple(self._signals.copy())  # A copy in one go, as a signal could come meanwhile
 
 
 def daemonize() -> None:

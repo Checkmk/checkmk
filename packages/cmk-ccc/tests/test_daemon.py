@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import signal
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -40,3 +41,31 @@ def test_pid_file_lock_context_manager_exception(tmp_path: Path) -> None:
     except MKGeneralException:
         pass
     assert not store.have_lock(pid_file)
+
+
+def test_signal_recorder_hands_out_each_signal_once_in_order() -> None:
+    recorder = daemon.SignalRecorder()
+    recorder(signal.SIGHUP, None)
+    recorder(signal.SIGTERM, None)
+
+    assert list(recorder.take()) == [signal.SIGHUP, signal.SIGTERM]
+    assert not list(recorder.take())
+
+
+def test_signal_recorder_keeps_the_signals_not_taken_yet() -> None:
+    recorder = daemon.SignalRecorder()
+    recorder(signal.SIGUSR2, None)
+    recorder(signal.SIGTERM, None)
+
+    next(recorder.take())
+
+    assert list(recorder.take()) == [signal.SIGTERM]
+
+
+def test_signal_recorder_shows_the_signals_without_taking_them() -> None:
+    recorder = daemon.SignalRecorder()
+    recorder(signal.SIGHUP, None)
+    recorder(signal.SIGTERM, None)
+
+    assert recorder.recorded() == (signal.SIGHUP, signal.SIGTERM)
+    assert list(recorder.take()) == [signal.SIGHUP, signal.SIGTERM]

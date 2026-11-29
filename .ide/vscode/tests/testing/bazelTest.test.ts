@@ -18,6 +18,7 @@ import {
   registerBazelTestRunner,
   runFileTests,
   srcsPattern,
+  testAtLine,
   testTargetOrNotify
 } from '../../src/testing/bazelTest'
 
@@ -688,6 +689,283 @@ describe('bazelTestCommand', () => {
   })
 })
 
+describe('testAtLine', () => {
+  it('finds the test function around a line', () => {
+    const lines = ['def test_a() -> None:', '    x = 1', '    assert x']
+
+    expect(testAtLine(lines, 2)).toEqual(['test_a'])
+  })
+
+  it('names the test classes of a test method', () => {
+    const lines = [
+      'class TestA:',
+      '    class TestB:',
+      '        def test_c(self) -> None:',
+      '            pass'
+    ]
+
+    expect(testAtLine(lines, 3)).toEqual(['TestA', 'TestB', 'test_c'])
+  })
+
+  it('takes the test that a nested function belongs to', () => {
+    const lines = ['def test_a() -> None:', '    def inner() -> int:', '        return 1']
+
+    expect(testAtLine(lines, 2)).toEqual(['test_a'])
+  })
+
+  it('finds no test in a helper below a test', () => {
+    const lines = ['def test_a() -> None:', '    pass', '', 'def helper() -> int:', '    return 1']
+
+    expect(testAtLine(lines, 4)).toBeUndefined()
+  })
+
+  it('finds the test whose signature spans the line', () => {
+    const lines = ['def test_a(', '    x: int,', ') -> None:', '    pass']
+
+    expect(testAtLine(lines, 1)).toEqual(['test_a'])
+  })
+
+  it('finds the test whose signature ends at the line', () => {
+    const lines = ['def test_a(', '    x: int,', ') -> None:', '    pass']
+
+    expect(testAtLine(lines, 2)).toEqual(['test_a'])
+  })
+
+  it('finds the test that starts at the line', () => {
+    const lines = ['class TestA:', '    async def test_b(self) -> None:', '        pass']
+
+    expect(testAtLine(lines, 1)).toEqual(['TestA', 'test_b'])
+  })
+
+  it('finds no test at a class line', () => {
+    const lines = ['class TestA:', '    def test_b(self) -> None:', '        pass']
+
+    expect(testAtLine(lines, 0)).toBeUndefined()
+  })
+
+  it('finds no test in a statement below a test', () => {
+    const lines = ['def test_a() -> None:', '    pass', '', 'CASES = [', '    1,', ']']
+
+    expect(testAtLine(lines, 4)).toBeUndefined()
+  })
+
+  it('finds no test in a class attribute below a test method', () => {
+    const lines = [
+      'class TestA:',
+      '    def test_b(self) -> None:',
+      '        pass',
+      '',
+      '    data = {',
+      '        "k": 1,',
+      '    }'
+    ]
+
+    expect(testAtLine(lines, 5)).toBeUndefined()
+  })
+
+  it('takes the test below a decorator', () => {
+    const lines = [
+      'def test_a() -> None:',
+      '    pass',
+      '',
+      '@pytest.mark.parametrize(',
+      '    "x", [1, 2]',
+      ')',
+      'def test_b(x: int) -> None:',
+      '    pass'
+    ]
+
+    expect(testAtLine(lines, 3)).toEqual(['test_b'])
+  })
+
+  it('takes the test below a decorator whose arguments span the line', () => {
+    const lines = [
+      'def test_a() -> None:',
+      '    pass',
+      '',
+      '@pytest.mark.parametrize(',
+      '    "x", [1, 2]',
+      ')',
+      'def test_b(x: int) -> None:',
+      '    pass'
+    ]
+
+    expect(testAtLine(lines, 4)).toEqual(['test_b'])
+    expect(testAtLine(lines, 5)).toEqual(['test_b'])
+  })
+
+  it('takes the test method below a decorator whose nested arguments span the line', () => {
+    const lines = [
+      'class TestX:',
+      '    @pytest.mark.parametrize(',
+      '        "x",',
+      '        [',
+      '            1,',
+      '        ],',
+      '    )',
+      '    def test_y(self, x: int) -> None:',
+      '        pass'
+    ]
+
+    expect(testAtLine(lines, 4)).toEqual(['TestX', 'test_y'])
+  })
+
+  it('takes the test below a decorator with several bracketed arguments', () => {
+    const lines = [
+      '@pytest.mark.parametrize(',
+      '    "x",',
+      '    [',
+      '        1,',
+      '    ],',
+      '    ids=[',
+      '        "one",',
+      '    ],',
+      ')',
+      'def test_b(x: int) -> None:',
+      '    pass'
+    ]
+
+    expect(testAtLine(lines, 0)).toEqual(['test_b'])
+  })
+
+  it('finds no test in a string with an @ line indented less than the test', () => {
+    const lines = [
+      'def test_css() -> None:',
+      '    css = """',
+      '@media print {',
+      '  body { color: black; }',
+      '}"""',
+      '    assert render(css)',
+      '',
+      '',
+      'def test_other() -> None:',
+      '    pass'
+    ]
+
+    expect(testAtLine(lines, 2)).toBeUndefined()
+    expect(testAtLine(lines, 5)).toBeUndefined()
+  })
+
+  it('finds no test in a string with an @ line before more indented lines', () => {
+    const lines = [
+      'def test_css() -> None:',
+      '    css = """',
+      '@media print {',
+      '    body { color: black; }',
+      '    }',
+      '    """',
+      '    assert render(css)',
+      '',
+      '',
+      '@pytest.mark.slow',
+      'def test_other() -> None:',
+      '    pass'
+    ]
+
+    expect(testAtLine(lines, 2)).toBeUndefined()
+    expect(testAtLine(lines, 6)).toBeUndefined()
+  })
+
+  it('takes the test below a decorator whose arguments close and open brackets on one line', () => {
+    const lines = [
+      '@pytest.mark.parametrize(',
+      '    "config",',
+      '    [',
+      '        {',
+      '            Location(',
+      '                "a",',
+      '            ): Config(',
+      '                name="b",',
+      '            ),',
+      '        },',
+      '    ],',
+      ')',
+      'def test_b(config: dict[Location, Config]) -> None:',
+      '    pass'
+    ]
+
+    expect(testAtLine(lines, 0)).toEqual(['test_b'])
+    expect(testAtLine(lines, 7)).toEqual(['test_b'])
+  })
+
+  it('takes the test below a decorator with a line separator in its arguments', () => {
+    const lines = [
+      '@pytest.mark.parametrize("c", ["\u2028"])',
+      'def test_b(c: str) -> None:',
+      '    pass'
+    ]
+
+    expect(testAtLine(lines, 0)).toEqual(['test_b'])
+  })
+
+  it('finds no test below a class attribute indented less than its methods', () => {
+    const lines = [
+      'class TestA:',
+      '    KEY = """',
+      '-----BEGIN KEY-----',
+      '"""',
+      '',
+      '    def test_b(self) -> None:',
+      '        pass'
+    ]
+
+    expect(testAtLine(lines, 6)).toBeUndefined()
+  })
+
+  it('takes a test whose name has letters beyond ASCII', () => {
+    expect(testAtLine(['def test_größe() -> None:', '    pass'], 1)).toEqual(['test_größe'])
+  })
+
+  it('skips a comment indented less than the test', () => {
+    const lines = ['def test_a() -> None:', '    x = 1', '# y = 2', '    assert x']
+
+    expect(testAtLine(lines, 3)).toEqual(['test_a'])
+  })
+
+  it('takes the test below stacked decorators', () => {
+    const lines = [
+      'def test_a() -> None:',
+      '    pass',
+      '',
+      '@a',
+      '@b',
+      'def test_b() -> None:',
+      '    pass'
+    ]
+
+    expect(testAtLine(lines, 3)).toEqual(['test_b'])
+  })
+
+  it('finds the test whose signature closes a list', () => {
+    const lines = ['def test_a(x: list[int] = [', '    1,', ']) -> None:', '    pass']
+
+    expect(testAtLine(lines, 3)).toEqual(['test_a'])
+  })
+
+  it('finds the test whose signature closes a dict', () => {
+    const lines = ['def test_a(x: dict[str, int] = {', '    "k": 1,', '}) -> None:', '    pass']
+
+    expect(testAtLine(lines, 3)).toEqual(['test_a'])
+  })
+
+  it('takes an @ line in a docstring for no decorator', () => {
+    const lines = [
+      'class TestA:',
+      '    def test_b(self) -> None:',
+      '        """Does b.',
+      '',
+      '        @param x: nothing',
+      '        """',
+      '',
+      '    def test_c(self) -> None:',
+      '        def helper() -> None:',
+      '            pass'
+    ]
+
+    expect(testAtLine(lines, 4)).toEqual(['TestA', 'test_b'])
+  })
+})
+
 describe('runFileTests', () => {
   function unitTest(): BazelQuery {
     return fakeQuery({
@@ -804,7 +1082,11 @@ describe('the test commands', () => {
   ): void {
     const file = write(relPath, lines.join('\n'))
     const editor = {
-      document: { uri: { fsPath: file }, lineAt: (i: number) => ({ text: lines[i] }) },
+      document: {
+        uri: { fsPath: file },
+        lineCount: lines.length,
+        lineAt: (i: number) => ({ text: lines[i] })
+      },
       selection: { active: { line: cursorLine } }
     }
     Object.defineProperty(vscode.window, 'activeTextEditor', { value: editor, configurable: true })
@@ -869,10 +1151,8 @@ describe('the test commands', () => {
 
     expect(runs).toEqual([
       {
-        name: 'Test: test_y',
-        command: expect.stringMatching(
-          / --test_arg='pkg\/test_x\.py' --test_arg='-k' --test_arg='test_y'$/
-        ),
+        name: 'Test: TestX::test_y',
+        command: expect.stringMatching(/ --test_arg='pkg\/test_x\.py::TestX::test_y'$/),
         cwd: wsPath
       }
     ])
@@ -891,14 +1171,54 @@ describe('the test commands', () => {
     expect(runs).toEqual([])
   })
 
-  it('warns if no test function is at or above the cursor', async () => {
+  it('warns if no test function is at the cursor', async () => {
     const showWarning = vi.spyOn(vscode.window, 'showWarningMessage')
     editing('pkg/test_x.py', ['import os', 'def test_y() -> None:'], 0)
 
     await registered()['cmk.bazelTestFunction']()
 
-    expect(showWarning).toHaveBeenCalledWith('CMK: No test function found at or above cursor.')
+    expect(showWarning).toHaveBeenCalledWith('CMK: No test function at the cursor.')
     expect(runs).toEqual([])
+  })
+
+  it('warns about a test in a class that pytest collects no tests of', async () => {
+    const showWarning = vi.spyOn(vscode.window, 'showWarningMessage')
+    editing(
+      'pkg/test_x.py',
+      ['class ABCTestX:', '    def test_y(self) -> None:', '        pass'],
+      2
+    )
+
+    await registered()['cmk.bazelTestFunction']()
+
+    expect(showWarning).toHaveBeenCalledWith(
+      "CMK: pytest collects no tests from class ABCTestX, as its name doesn't start with Test and its bases name no TestCase."
+    )
+    expect(runs).toEqual([])
+  })
+
+  it('runs a test of a TestCase subclass whatever its name', async () => {
+    editing(
+      'pkg/test_x.py',
+      [
+        'class XTests(',
+        '    unittest.TestCase,',
+        '):',
+        '    def test_y(self) -> None:',
+        '        pass'
+      ],
+      4
+    )
+
+    await registered()['cmk.bazelTestFunction']()
+
+    expect(runs).toEqual([
+      {
+        name: 'Test: XTests::test_y',
+        command: expect.stringMatching(/ --test_arg='pkg\/test_x\.py::XTests::test_y'$/),
+        cwd: wsPath
+      }
+    ])
   })
 
   it('warns about a file that is no Python file', async () => {

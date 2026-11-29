@@ -268,20 +268,92 @@ export function bazelTestCommand(target: string, bazelArgs: string[], testArgs: 
   ].join(' ')
 }
 
-/** Runs the tests of a file, narrowed by more test args such as `-k <test function>`. */
+function indentOf(line: string): number {
+  return line.length - line.trimStart().length
+}
+
+/**
+ * The pytest names of the test function around a line, e.g. ['TestX', 'test_y'], found by
+ * indentation: the line if it starts a def or class, and each def or class above it that is
+ * indented less than every line in between. Blank lines, comments and lines that close a bracket
+ * don't count, but a multi-line string indented less hides the test. A decorator, @ and a dotted
+ * name, also a line of its arguments, belongs to the def or class below it. pytest collects the
+ * outermost def, inside test classes.
+ */
+export function testAtLine(lines: readonly string[], line: number): string[] | undefined {
+  const header = /^(\s*)(class|(?:async\s+)?def)\s+([\p{L}\p{M}\p{N}\p{Pc}]+)/u
+  const decorator = /^\s*@[\w.]+\s*(\(.*|#.*)?$/s
+  const tellsNoBlock = (text: string): boolean => /^\s*([)\]}#]|$)/.test(text)
+  // A line in the arguments of a decorator counts as the decorator: the first decorator or header
+  // above the line that is indented less than every line in between tells.
+  let floor = tellsNoBlock(lines[line] ?? '') ? Infinity : indentOf(lines[line])
+  for (let i = line - 1; i >= 0 && floor > 0; i--) {
+    const text = lines[i]
+    if (tellsNoBlock(text) || indentOf(text) >= floor) continue
+    if (decorator.test(text)) line = i
+    if (decorator.test(text) || header.test(text)) break
+    floor = indentOf(text)
+  }
+  if (decorator.test(lines[line] ?? '')) {
+    const depth = indentOf(lines[line])
+    for (let i = line + 1; i < lines.length; i++) {
+      const text = lines[i]
+      if (tellsNoBlock(text) || indentOf(text) > depth || decorator.test(text)) continue
+      if (indentOf(text) === depth && header.test(text)) line = i
+      break
+    }
+  }
+  const enclosing: { isClass: boolean; name: string }[] = []
+  let depth = Infinity
+  for (let i = line; i >= 0; i--) {
+    const text = lines[i]
+    const match = text.match(header)
+    if (match && (i === line || match[1].length < depth)) {
+      enclosing.unshift({ isClass: match[2] === 'class', name: match[3] })
+      depth = match[1].length
+    } else if (!tellsNoBlock(text)) {
+      // Above a def, a line indented less that opens no block is in a string, which hides the test.
+      const opensBlock = /[:([{]\s*(#.*)?$/.test(text)
+      if (indentOf(text) < depth && !opensBlock && enclosing.some((block) => !block.isClass)) {
+        return undefined
+      }
+      depth = Math.min(depth, indentOf(text))
+    }
+  }
+  const outermostDef = enclosing.findIndex((block) => !block.isClass)
+  if (outermostDef < 0 || !enclosing[outermostDef].name.startsWith('test')) return undefined
+  return enclosing.slice(0, outermostDef + 1).map((block) => block.name)
+}
+
+/** Whether the bases of the file's class of that name name a TestCase, e.g. unittest.TestCase. */
+function derivesFromTestCase(lines: readonly string[], name: string): boolean {
+  const header = new RegExp(`^\\s*class\\s+${name}\\s*\\(([^)]*)\\)`)
+  // The bases can span lines.
+  return lines.some((_, i) =>
+    /TestCase\b/.test(
+      lines
+        .slice(i, i + 10)
+        .join(' ')
+        .match(header)?.[1] ?? ''
+    )
+  )
+}
+
+/** Runs the tests of a file, or the test the given names lead to within it. */
 export async function runFileTests(
   filePath: string,
   wsPath: string,
   label: string,
-  moreTestArgs: string[],
+  testPath: string[],
   makeQuery?: (signal: AbortSignal) => BazelQuery
 ): Promise<void> {
   const target = await testTargetOrNotify(filePath, wsPath, makeQuery)
   if (!target) return
 
-  const relPath = toBazelPath(path.relative(wsPath, filePath))
+  // A pytest node ID, e.g. pkg/test_x.py::TestX::test_y, selects exactly that test.
+  const nodeId = [toBazelPath(path.relative(wsPath, filePath)), ...testPath].join('::')
   const edition = editionArgs(effectiveEdition(wsPath), wsPath)
-  const cmd = bazelTestCommand(target, edition, [relPath, ...moreTestArgs])
+  const cmd = bazelTestCommand(target, edition, [nodeId])
 
   const started = runCommand(`Test: ${label}`, cmd, { cwd: wsPath })
   if (!started) return
@@ -350,30 +422,26 @@ export function registerBazelTestRunner(
       if (!located) return
       const { filePath, wsPath } = located
 
-      const line = editor.selection.active.line
       const doc = editor.document
-      let testName: string | null = null
-
-      for (let i = line; i >= 0; i--) {
-        const text = doc.lineAt(i).text
-        const match = text.match(/^(?:async\s+)?def\s+(test_\w+)/)
-        if (match) {
-          testName = match[1]
-          break
-        }
-        const classMatch = text.match(/^\s+(?:async\s+)?def\s+(test_\w+)/)
-        if (classMatch) {
-          testName = classMatch[1]
-          break
-        }
+      const lines = Array.from({ length: doc.lineCount }, (_, i) => doc.lineAt(i).text)
+      const test = testAtLine(lines, editor.selection.active.line)
+      if (!test) {
+        notifyWarn('CMK: No test function at the cursor.')
+        return
       }
-
-      if (!testName) {
-        notifyWarn('CMK: No test function found at or above cursor.')
+      // pytest collects tests only from classes named Test... and from unittest.TestCase subclasses,
+      // the others through subclasses.
+      const uncollected = test
+        .slice(0, -1)
+        .find((name) => !name.startsWith('Test') && !derivesFromTestCase(lines, name))
+      if (uncollected) {
+        notifyWarn(
+          `CMK: pytest collects no tests from class ${uncollected}, as its name doesn't start with Test and its bases name no TestCase.`
+        )
         return
       }
 
-      await runFileTests(filePath, wsPath, testName, ['-k', testName], makeQuery)
+      await runFileTests(filePath, wsPath, test.join('::'), test, makeQuery)
     })
   )
 

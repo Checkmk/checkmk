@@ -26,4 +26,5 @@ sh_library(
         "teardown_postfix.sh",
         "verify_test_python_files.sh",
     ],
+    visibility = ["//tests/unit-shell/tests/scripts:__pkg__"],
 )

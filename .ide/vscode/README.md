@@ -325,7 +325,7 @@ Run Bazel tests for every supported language directly from the Test Explorer —
 | `CMK ▸ Test: Run File (Bazel)`               | Run all tests in the current file            |
 | `CMK ▸ Test: Run Function at Cursor (Bazel)` | Run the test function at the cursor position |
 
-The test runner asks `bazel query` which test targets run the file, including the ones below the file's top-level directory that get it through a filegroup or library in their srcs, and lets you choose if there are several. It runs them with the edition of the Test Explorer (see below). Results stream live into the terminal panel (`--test_output=streamed`). Only available when the Python profile is active.
+The test runner asks `bazel query` which test targets run the file, including the ones below the file's top-level directory that get it through a filegroup or library in their srcs, and lets you choose if there are several. It runs them with the edition of the Test Explorer (see below), in the file's Bazel workspace: the nearest directory above the file with a `MODULE.bazel`, `REPO.bazel`, `WORKSPACE.bazel` or `WORKSPACE` file, in any of the open folders. Results stream live into the terminal panel (`--test_output=streamed`). Only available when the Python profile is active.
 
 #### CMK Tests Test Explorer group
 

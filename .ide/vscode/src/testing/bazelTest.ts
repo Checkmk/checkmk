@@ -29,8 +29,59 @@ export type BazelQuery = (
   keepGoing?: boolean
 ) => Promise<string[] | undefined>
 
-function getWorkspacePath(): string | undefined {
-  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
+/** The real path of a file, or, if it is gone, the one its directory gives it. */
+function realPath(file: string): string {
+  try {
+    return fs.realpathSync(file)
+  } catch {
+    const dir = path.dirname(file)
+    return dir === file ? file : path.join(realPath(dir), path.basename(file))
+  }
+}
+
+function isWithin(file: string, dir: string): boolean {
+  return file === dir || file.startsWith(dir + path.sep)
+}
+
+const WORKSPACE_FILES = ['MODULE.bazel', 'REPO.bazel', 'WORKSPACE.bazel', 'WORKSPACE']
+
+/**
+ * A file and its Bazel workspace, which, as for Bazel, is the nearest directory above it with one
+ * of the WORKSPACE_FILES, within the open folders. The file keeps the path it was opened with, as
+ * Bazel names a symlinked source by its own path, if its directory and the workspace really lie
+ * in an open folder. Otherwise its real path decides: Bazel's execroot links the checkout's
+ * MODULE.bazel and looks like a workspace of its own, and runfiles lie outside the checkout.
+ */
+export function locateInWorkspace(
+  filePath: string,
+  folders: readonly string[]
+): { filePath: string; wsPath: string } | undefined {
+  const opened = locateWithin(filePath, folders)
+  if (opened) {
+    const realWorkspace = realPath(opened.wsPath)
+    if (
+      isWithin(realPath(path.dirname(opened.filePath)), realWorkspace) &&
+      folders.some((folder) => isWithin(realWorkspace, realPath(folder)))
+    ) {
+      return opened
+    }
+  }
+  return locateWithin(realPath(filePath), folders.map(realPath))
+}
+
+function locateWithin(
+  file: string,
+  folders: readonly string[]
+): { filePath: string; wsPath: string } | undefined {
+  const outermost = folders
+    .filter((folder) => file.startsWith(folder + path.sep))
+    .sort((a, b) => a.length - b.length)[0]
+  if (outermost === undefined) return undefined
+  for (let dir = path.dirname(file); isWithin(dir, outermost); dir = path.dirname(dir)) {
+    if (hasFile(dir, WORKSPACE_FILES)) return { filePath: file, wsPath: dir }
+    if (dir === outermost) break
+  }
+  return undefined
 }
 
 /** Bazel separates the parts of labels and test paths with slashes on every platform. */
@@ -232,7 +283,7 @@ export async function runFileTests(
   const edition = editionArgs(effectiveEdition(wsPath), wsPath)
   const cmd = bazelTestCommand(target, edition, [relPath, ...moreTestArgs])
 
-  const execution = await runCommand(`Test: ${label}`, cmd)
+  const execution = await runCommand(`Test: ${label}`, cmd, { cwd: wsPath })
   if (!execution) return
 
   const exitCode = await waitForTask(execution)
@@ -241,6 +292,15 @@ export async function runFileTests(
   } else {
     notifyError(`CMK: Tests failed for ${label}`, `${target} — exit code ${exitCode}`)
   }
+}
+
+function locateOrNotify(uri: vscode.Uri): { filePath: string; wsPath: string } | undefined {
+  const folders = vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ?? []
+  const located = locateInWorkspace(uri.fsPath, folders)
+  if (!located) {
+    notifyError(`CMK: ${path.basename(uri.fsPath)} is in no Bazel workspace of the open folders.`)
+  }
+  return located
 }
 
 export function registerBazelTestRunner(
@@ -256,14 +316,14 @@ export function registerBazelTestRunner(
         return
       }
 
-      const filePath = editor.document.uri.fsPath
-      if (!filePath.endsWith('.py')) {
+      if (!editor.document.uri.fsPath.endsWith('.py')) {
         notifyWarn('CMK: Not a Python file.')
         return
       }
 
-      const wsPath = getWorkspacePath()
-      if (!wsPath) return
+      const located = locateOrNotify(editor.document.uri)
+      if (!located) return
+      const { filePath, wsPath } = located
 
       await runFileTests(filePath, wsPath, path.basename(filePath), [], makeQuery)
     })
@@ -277,14 +337,14 @@ export function registerBazelTestRunner(
         return
       }
 
-      const filePath = editor.document.uri.fsPath
-      if (!filePath.endsWith('.py')) {
+      if (!editor.document.uri.fsPath.endsWith('.py')) {
         notifyWarn('CMK: Not a Python file.')
         return
       }
 
-      const wsPath = getWorkspacePath()
-      if (!wsPath) return
+      const located = locateOrNotify(editor.document.uri)
+      if (!located) return
+      const { filePath, wsPath } = located
 
       const line = editor.selection.active.line
       const doc = editor.document

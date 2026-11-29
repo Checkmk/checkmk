@@ -14,6 +14,7 @@ import {
   bazelQuery,
   bazelTestCommand,
   findTestTargets,
+  locateInWorkspace,
   registerBazelTestRunner,
   runFileTests,
   srcsPattern,
@@ -23,7 +24,8 @@ import {
 let wsPath: string
 
 beforeEach(() => {
-  wsPath = fs.mkdtempSync(path.join(os.tmpdir(), 'cmk-bazel-test-'))
+  // The real path, as the extension resolves symlinks, e.g. of macOS's /var.
+  wsPath = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cmk-bazel-test-')))
 })
 
 afterEach(() => {
@@ -41,6 +43,7 @@ function write(relPath: string, content = ''): string {
 interface Run {
   name: string
   command?: string
+  cwd?: string
 }
 
 /** Collects the tasks that run, each of which ends with the exit code right after it started. */
@@ -53,7 +56,8 @@ function runningTasks(exitCode = 0): Run[] {
     return { dispose: () => {} }
   }) as never)
   vi.spyOn(vscode.tasks, 'executeTask').mockImplementation(async (task: vscode.Task) => {
-    runs.push({ name: task.name, command: (task.execution as vscode.ShellExecution).commandLine })
+    const shell = task.execution as vscode.ShellExecution
+    runs.push({ name: task.name, command: shell.commandLine, cwd: shell.options?.cwd })
     const execution = { task } as vscode.TaskExecution
     setTimeout(() => ended({ execution, exitCode }), 0)
     return execution
@@ -195,6 +199,185 @@ describe('findTestTargets', () => {
     } finally {
       fs.rmSync(sibling, { recursive: true, force: true })
     }
+  })
+})
+
+describe('locateInWorkspace', () => {
+  it('finds the workspace of a file in any of the open folders', () => {
+    const other = path.join(wsPath, 'other')
+    write('first/MODULE.bazel')
+    write('other/MODULE.bazel')
+    const file = write('other/pkg/test_x.py')
+
+    expect(locateInWorkspace(file, [path.join(wsPath, 'first'), other])).toEqual({
+      filePath: file,
+      wsPath: other
+    })
+  })
+
+  it('finds the file through a symlinked workspace folder', () => {
+    write('checkout/MODULE.bazel')
+    const file = write('checkout/pkg/test_x.py')
+    const link = path.join(wsPath, 'link')
+    fs.symlinkSync(path.join(wsPath, 'checkout'), link)
+
+    expect(locateInWorkspace(file, [link])).toEqual({
+      filePath: file,
+      wsPath: path.join(wsPath, 'checkout')
+    })
+  })
+
+  it('finds the file opened through a symlink, e.g. in the runfiles', () => {
+    write('checkout/MODULE.bazel')
+    const file = write('checkout/pkg/test_x.py')
+    const runfile = path.join(wsPath, 'runfiles_test_x.py')
+    fs.symlinkSync(file, runfile)
+
+    expect(locateInWorkspace(runfile, [path.join(wsPath, 'checkout')])).toEqual({
+      filePath: file,
+      wsPath: path.join(wsPath, 'checkout')
+    })
+  })
+
+  it('looks past a subdirectory opened as a folder of its own', () => {
+    write('checkout/MODULE.bazel')
+    const file = write('checkout/sub/pkg/test_x.py')
+    const checkout = path.join(wsPath, 'checkout')
+
+    expect(locateInWorkspace(file, [path.join(checkout, 'sub'), checkout])?.wsPath).toBe(checkout)
+  })
+
+  it('takes the nearest workspace above the file, as Bazel does', () => {
+    write('checkout/MODULE.bazel')
+    write('checkout/worktree/MODULE.bazel')
+    const file = write('checkout/worktree/pkg/test_x.py')
+
+    expect(locateInWorkspace(file, [path.join(wsPath, 'checkout')])?.wsPath).toBe(
+      path.join(wsPath, 'checkout', 'worktree')
+    )
+  })
+
+  it('also takes a workspace without a MODULE.bazel', () => {
+    write('checkout/WORKSPACE')
+    const file = write('checkout/pkg/test_x.py')
+
+    expect(locateInWorkspace(file, [path.join(wsPath, 'checkout')])?.wsPath).toBe(
+      path.join(wsPath, 'checkout')
+    )
+  })
+
+  it('keeps the paths of a folder opened through a symlink', () => {
+    write('checkout/MODULE.bazel')
+    write('checkout/pkg/test_x.py')
+    const link = path.join(wsPath, 'link')
+    fs.symlinkSync(path.join(wsPath, 'checkout'), link)
+    const file = path.join(link, 'pkg', 'test_x.py')
+
+    expect(locateInWorkspace(file, [link])).toEqual({ filePath: file, wsPath: link })
+  })
+
+  it('keeps the path of a symlinked source, which Bazel names by it', () => {
+    write('checkout/MODULE.bazel')
+    write('checkout/pkg/target.py')
+    const source = path.join(wsPath, 'checkout', 'pkg', 'test_x.py')
+    fs.symlinkSync('target.py', source)
+
+    expect(locateInWorkspace(source, [path.join(wsPath, 'checkout')])?.filePath).toBe(source)
+  })
+
+  it('finds a deleted file through a symlinked folder', () => {
+    write('checkout/MODULE.bazel')
+    write('checkout/pkg/BUILD')
+    const link = path.join(wsPath, 'link')
+    fs.symlinkSync(path.join(wsPath, 'checkout'), link)
+
+    expect(locateInWorkspace(path.join(wsPath, 'checkout', 'pkg', 'gone.py'), [link])).toEqual({
+      filePath: path.join(wsPath, 'checkout', 'pkg', 'gone.py'),
+      wsPath: path.join(wsPath, 'checkout')
+    })
+  })
+
+  it("takes the checkout for a file opened through Bazel's execroot", () => {
+    write('checkout/MODULE.bazel')
+    const file = write('checkout/tests/test_x.py')
+    const checkout = path.join(wsPath, 'checkout')
+    // The execroot links the checkout's top-level entries, also MODULE.bazel.
+    fs.mkdirSync(path.join(wsPath, 'execroot'))
+    fs.symlinkSync(
+      path.join(checkout, 'MODULE.bazel'),
+      path.join(wsPath, 'execroot', 'MODULE.bazel')
+    )
+    fs.symlinkSync(path.join(checkout, 'tests'), path.join(wsPath, 'execroot', 'tests'))
+    fs.symlinkSync(path.join(wsPath, 'execroot'), path.join(checkout, 'bazel-checkout'))
+    const opened = path.join(checkout, 'bazel-checkout', 'tests', 'test_x.py')
+
+    expect(locateInWorkspace(opened, [checkout])).toEqual({ filePath: file, wsPath: checkout })
+  })
+
+  it("takes the checkout for a file in the runfiles below Bazel's execroot", () => {
+    write('checkout/MODULE.bazel')
+    const file = write('checkout/tests/test_x.py')
+    const checkout = path.join(wsPath, 'checkout')
+    // The execroot holds bazel-out as a real directory, next to its links into the checkout.
+    const runfiles = path.join(wsPath, 'execroot', 'bazel-out', 't.runfiles', '_main', 'tests')
+    fs.mkdirSync(runfiles, { recursive: true })
+    fs.symlinkSync(file, path.join(runfiles, 'test_x.py'))
+    fs.symlinkSync(
+      path.join(checkout, 'MODULE.bazel'),
+      path.join(wsPath, 'execroot', 'MODULE.bazel')
+    )
+    fs.symlinkSync(path.join(wsPath, 'execroot'), path.join(checkout, 'bazel-checkout'))
+    const opened = path.join(
+      checkout,
+      'bazel-checkout',
+      'bazel-out',
+      't.runfiles',
+      '_main',
+      'tests',
+      'test_x.py'
+    )
+
+    expect(locateInWorkspace(opened, [checkout])).toEqual({ filePath: file, wsPath: checkout })
+  })
+
+  it("takes the source for a file opened from Bazel's runfiles", () => {
+    write('checkout/MODULE.bazel')
+    const file = write('checkout/tests/test_x.py')
+    const checkout = path.join(wsPath, 'checkout')
+    const runfiles = path.join(wsPath, 'bin', 't.runfiles', '_main', 'tests')
+    fs.mkdirSync(runfiles, { recursive: true })
+    fs.symlinkSync(file, path.join(runfiles, 'test_x.py'))
+    fs.symlinkSync(path.join(wsPath, 'bin'), path.join(checkout, 'bazel-bin'))
+    const opened = path.join(checkout, 'bazel-bin', 't.runfiles', '_main', 'tests', 'test_x.py')
+
+    expect(locateInWorkspace(opened, [checkout])).toEqual({ filePath: file, wsPath: checkout })
+  })
+
+  it('skips a workspace file it cannot read, e.g. a symlink loop', () => {
+    write('checkout/MODULE.bazel')
+    const file = write('checkout/pkg/test_x.py')
+    fs.symlinkSync('MODULE.bazel', path.join(wsPath, 'checkout', 'pkg', 'MODULE.bazel'))
+
+    expect(locateInWorkspace(file, [path.join(wsPath, 'checkout')])?.wsPath).toBe(
+      path.join(wsPath, 'checkout')
+    )
+  })
+
+  it('finds no workspace above the open folders', () => {
+    write('checkout/MODULE.bazel')
+    const file = write('checkout/sub/pkg/test_x.py')
+
+    expect(locateInWorkspace(file, [path.join(wsPath, 'checkout', 'sub')])).toBeUndefined()
+  })
+
+  it('finds no workspace for a file outside them', () => {
+    write('checkout/MODULE.bazel')
+    write('plain/README.md')
+    const file = write('plain/test_x.py')
+
+    expect(
+      locateInWorkspace(file, [path.join(wsPath, 'checkout'), path.join(wsPath, 'plain')])
+    ).toBeUndefined()
   })
 })
 
@@ -533,7 +716,8 @@ describe('runFileTests', () => {
       {
         name: 'Test: test_x.py',
         command:
-          "bazel test '//pkg:unit' --cmk_edition=pro --test_output=streamed --test_arg='pkg/test_x.py'"
+          "bazel test '//pkg:unit' --cmk_edition=pro --test_output=streamed --test_arg='pkg/test_x.py'",
+        cwd: wsPath
       }
     ])
   })
@@ -582,7 +766,12 @@ describe('the test commands', () => {
     return handlers
   }
 
-  function editing(relPath: string, lines: string[], cursorLine: number): void {
+  function editing(
+    relPath: string,
+    lines: string[],
+    cursorLine: number,
+    openFolders: string[] = [wsPath]
+  ): void {
     const file = write(relPath, lines.join('\n'))
     const editor = {
       document: { uri: { fsPath: file }, lineAt: (i: number) => ({ text: lines[i] }) },
@@ -590,7 +779,7 @@ describe('the test commands', () => {
     }
     Object.defineProperty(vscode.window, 'activeTextEditor', { value: editor, configurable: true })
     Object.defineProperty(vscode.workspace, 'workspaceFolders', {
-      value: [{ uri: { fsPath: wsPath }, name: 'ws', index: 0 }],
+      value: openFolders.map((folder, index) => ({ uri: { fsPath: folder }, name: 'ws', index })),
       configurable: true
     })
   }
@@ -599,6 +788,7 @@ describe('the test commands', () => {
 
   beforeEach(() => {
     runs = runningTasks()
+    write('MODULE.bazel')
     write('pkg/BUILD')
   })
 
@@ -619,8 +809,27 @@ describe('the test commands', () => {
     await registered()['cmk.bazelTestFile']()
 
     expect(runs).toEqual([
-      { name: 'Test: test_x.py', command: expect.stringMatching(/ --test_arg='pkg\/test_x\.py'$/) }
+      {
+        name: 'Test: test_x.py',
+        command: expect.stringMatching(/ --test_arg='pkg\/test_x\.py'$/),
+        cwd: wsPath
+      }
     ])
+  })
+
+  it('runs the tests in the open folder that holds the file', async () => {
+    const otherCheckout = path.join(wsPath, '..', `${path.basename(wsPath)}-other`)
+    fs.mkdirSync(otherCheckout)
+    fs.writeFileSync(path.join(otherCheckout, 'MODULE.bazel'), '')
+    try {
+      editing('pkg/test_x.py', ['def test_y() -> None:'], 0, [otherCheckout, wsPath])
+
+      await registered()['cmk.bazelTestFile']()
+
+      expect(runs).toEqual([expect.objectContaining({ cwd: wsPath })])
+    } finally {
+      fs.rmSync(otherCheckout, { recursive: true, force: true })
+    }
   })
 
   it('runs the test function at the cursor', async () => {
@@ -633,9 +842,23 @@ describe('the test commands', () => {
         name: 'Test: test_y',
         command: expect.stringMatching(
           / --test_arg='pkg\/test_x\.py' --test_arg='-k' --test_arg='test_y'$/
-        )
+        ),
+        cwd: wsPath
       }
     ])
+  })
+
+  it('reports a file in no Bazel workspace', async () => {
+    const showError = vi.spyOn(vscode.window, 'showErrorMessage')
+    fs.rmSync(path.join(wsPath, 'MODULE.bazel'))
+    editing('pkg/test_x.py', ['def test_y() -> None:'], 0)
+
+    await registered()['cmk.bazelTestFile']()
+
+    expect(showError).toHaveBeenCalledWith(
+      'CMK: test_x.py is in no Bazel workspace of the open folders.'
+    )
+    expect(runs).toEqual([])
   })
 
   it('warns if no test function is at or above the cursor', async () => {

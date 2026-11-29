@@ -44,6 +44,8 @@ export interface RunCommandOptions {
   // terminated first so a fresh run always launches in place. Without this,
   // commands keep VS Code's default shared-panel behaviour.
   force?: boolean
+  // The working directory, by default the first workspace folder.
+  cwd?: string
 }
 
 export function runCommand(
@@ -75,7 +77,7 @@ export function runCommand(
     name,
     'CMK',
     new vscode.ShellExecution(command, {
-      cwd: workspaceFolder,
+      cwd: options.cwd ?? workspaceFolder,
       env: { PATH: getExtendedPath() }
     })
   )

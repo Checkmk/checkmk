@@ -3,18 +3,10 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # NOTE:
-# This check runs as a Bazel aspect, so it only covers files declared in
-# Bazel target srcs. Files not in any Bazel target (e.g. doc/treasures/, ad-hoc
-# scripts) are not checked.
-#
-# This is acceptable because all production-deployed files go through Bazel
-# (see //omd:BUILD deps_packages). Additionally, the "Bazel sanity check"
-# (scripts/in_bazel.sh) ensures that all .py files are in py_* Bazel targets.
-#
-# So the only gap is extensionless Python files outside the build graph.
-#
-# If repo-wide coverage is ever needed, a complementary filesystem-level check
-# would be required.
+# As a Bazel aspect, this check only covers the srcs of the rules it visits.
+# tests/code_quality/test_python_extensions.py runs it on every file git tracks,
+# so it also covers files in no Bazel target, except for KNOWN_VIOLATIONS below,
+# e.g. doc/treasures/.
 import ast
 import codecs
 import json

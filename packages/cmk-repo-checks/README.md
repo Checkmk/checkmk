@@ -55,7 +55,8 @@ Like the other checkers it surfaces through `bazel lint` and materializes report
 
 Flags Python source files that lack a `.py` extension, so they get picked up by formatters, linters, and type checking.
 It is implemented as a Bazel aspect (`lint_python_extensions.bzl`) driving `cmk/repo_checks/python_extension_checker.py`, which parses each declared src and reports extension-less files whose content is Python.
-Because it runs as an aspect over Bazel `srcs`, it only covers files that are part of a `py_*` target; a target opts out with `tags = ["no-python-extension-checker"]`.
+As an aspect it covers the `srcs` of every rule it visits; a target opts out with `tags = ["no-python-extension-checker"]`.
+`tests/code_quality/test_python_extensions.py` runs the same check on every tracked file except `KNOWN_VIOLATIONS`, so it also covers files in no Bazel target.
 
 ## bazel-lint-coverage
 

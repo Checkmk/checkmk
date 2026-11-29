@@ -46,7 +46,7 @@ binary a given host can run:
 
 ## Running the tests
 
-By default both flows connect **over the network** to the shared Rocky-Linux CI DB. The dedicated Windows job runs the suite on the Windows Oracle host instead (see below).
+By default both flows connect **over the network** to the shared Rocky-Linux CI DB. The dedicated Windows job runs the component tests `test_ora_no_db`, `test_ora_discovery` and `test_ora_with_db` on the Windows Oracle host instead (see below).
 How the target databases are selected is described in [`docs/endpoints.md`](docs/endpoints.md).
 
 **Linux** — via Bazel:
@@ -63,7 +63,7 @@ The component tests need the Oracle Instant Client staged under `runtimes/`; the
 
 **Windows** — `run.ps1 --component-tests` builds the `x86_64-pc-windows-msvc` target and runs the suite.
 By default it constructs `CI_ORA2_DB_TEST` for the Rocky DB from `CI_ORA_TEST_PASSWORD`, exactly as on Linux.
-The `winagt-test-mk-oracle` job runs `run.ps1 --remote-host` instead, which executes the suite on `oracle-win-ci.lan.checkmk.net` against that host's own DB (see [`docs/windows-local-testing.md`](docs/windows-local-testing.md)), while the shared build jobs keep using Rocky.
+The `winagt-test-mk-oracle` job runs `run.ps1 --remote-host` instead, which executes the component tests `test_ora_no_db`, `test_ora_discovery` and `test_ora_with_db` on `oracle-win-ci.lan.checkmk.net` against that host's own DB (see [`docs/windows-local-testing.md`](docs/windows-local-testing.md)), while the shared build jobs keep using Rocky.
 
 **Windows in a VM** — `bazel test --config=qemu //packages/mk-oracle:mk-oracle-tests-qemu` runs the cross-compiled lib, component and binary tests inside a real-Windows QEMU VM (`agents/wnx/test-vm`), against the database in `CI_ORA2_DB_TEST` (required) and `CI_ORA1_DB_TEST` (optional), taken from the environment.
 A `localhost` endpoint is rewritten to the host as the guest sees it, so the local Docker database works: start `tests/files/docker/run-db.sh -v 23` and export `CI_ORA2_DB_TEST=localhost:sys:oracle:1521:_:sysdba:FREE:FREE:_:`.

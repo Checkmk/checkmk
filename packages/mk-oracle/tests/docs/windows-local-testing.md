@@ -1,11 +1,11 @@
 # Validating the Windows binary against a local Oracle host
 
 Testing over the network (build node → DB host over TCP, see the [README](../README.md)) never touches the host-local paths a co-located agent uses: local `sysdba`/bequeath connections and registry-based instance discovery (`HKLM\SOFTWARE\ORACLE`).
-To cover those, run the Windows test binary **on** a Windows Oracle host and point it at the host's own DB — by host name, not `localhost` (see below).
+To cover those, run the Windows test binaries **on** a Windows Oracle host and point them at the host's own DB — by host name, not `localhost` (see below).
 
 ## Automated: `run.ps1 --remote-host`
 
-`run.ps1 --remote-host` (also `-R`) builds the test binary on the current Windows node, ships it plus `tests/files/` to the Oracle host over SSH, and runs it there against the host's own DB, using the installed client via `ORACLE_HOME`.
+`run.ps1 --remote-host` (also `-R`) builds the test binaries on the current Windows node, ships the component tests `test_ora_no_db`, `test_ora_discovery` and `test_ora_with_db` plus `tests/files/` and `runtimes/` to the Oracle host over SSH, and runs them there against the host's own DB, using the installed client via `ORACLE_HOME`.
 `CI_ORA2` (mandatory reference endpoint) connects as `system`; `CI_ORA1` (optional second endpoint) connects as `sys` with the `sysdba` role. The endpoint-iterating tests run against both; the explicit-sysdba test requires the second one. The registry-discovery tests need no endpoint — they run whenever a local Oracle installation is detected on the machine.
 
 Endpoints use the DB **host name**, not `localhost`: the listeners bind the host address rather than loopback, so a `localhost` connection is refused (ORA-12541).
@@ -17,7 +17,7 @@ It is driven entirely by environment variables (all optional; defaults describe 
 | Variable                   | Default                         | Meaning                                                         |
 | -------------------------- | ------------------------------- | --------------------------------------------------------------- |
 | `CI_ORA_WIN_TEST_PASSWORD` | —                               | DB password for `system`/`sys` (required).                      |
-| `CI_ORA_WIN_REMOTE_HOST`   | `oracle-win-ci.lan.checkmk.net` | Host to SSH into and run the binary on.                         |
+| `CI_ORA_WIN_REMOTE_HOST`   | `oracle-win-ci.lan.checkmk.net` | Host to SSH into and run the binaries on.                       |
 | `CI_ORA_WIN_DB_HOST`       | `oracle-win-ci`                 | DB host used in the connection strings (as resolved on the VM). |
 | `CI_ORA_WIN_REMOTE_USER`   | `administrator`                 | SSH user on that host.                                          |
 | `CI_ORA_WIN_REMOTE_DIR`    | `C:\ci\mk-oracle-test`          | Working directory created (and removed) on the host.            |

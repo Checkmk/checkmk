@@ -5,9 +5,9 @@
 """Generate per-version changelog files from git log.
 
 Walks the git history of `.ide/vscode/`, parses commits that follow the
-conventional commit format documented in CLAUDE.md
-(`<type>(vscode): <summary>` on line 1, `v<X.Y.Z>` on line 2,
-optional `CMK-<NNN>` on line 3), groups them by version and writes
+conventional commit format documented in CLAUDE.md (`<type>(vscode): <summary>`
+as the title, then lines `v<X.Y.Z>` and, optionally, `CMK-<NNN>`; the first
+ones found count), groups them by version and writes
 `.ide/vscode/changelog/v<version>.md`.
 
 Only the file for the version currently in `.ide/vscode/package.json` is

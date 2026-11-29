@@ -410,15 +410,19 @@ changelog files drive the in-extension "What's New" markdown preview shown to
 users on version upgrade (see `src/whatsNew.ts`).
 
 Use conventional commit format with `(vscode)` scope. First line must be **≤ 50 chars**.
-Second line is the new extension version. Third line is the Jira ticket ID.
-Body follows after a blank line.
+After a blank line come the new extension version and the Jira ticket ID, if there is one,
+each on a line of its own, then the body and, with a ticket, the `Jira-Ref:` trailer, each after
+a blank line. Without the first blank line, git takes all three lines for the subject.
 
 ```text
 <type>(vscode): <short summary>
+
 v<extension-version>
 <JIRA-TICKET-ID>
 
 <optional detailed description>
+
+Jira-Ref: <JIRA-TICKET-ID>
 ```
 
 **Types**: `feat`, `fix`, `refactor`, `style`, `test`, `docs`, `chore`, `perf`
@@ -427,9 +431,12 @@ Example:
 
 ```text
 feat(vscode): add per-button spinner
+
 v0.1.43
 CMK-33200
 
 Replace whole-section loading with per-button spinners
 for async actions like OMD start/stop and settings apply.
+
+Jira-Ref: CMK-33200
 ```

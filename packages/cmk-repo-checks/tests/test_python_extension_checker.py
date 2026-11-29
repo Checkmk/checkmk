@@ -42,6 +42,27 @@ def test_is_text_file(tmp_path: Path) -> None:
     assert is_text_file(binary) is False
 
 
+def test_a_character_across_the_block_end_is_text(tmp_path: Path) -> None:
+    text = tmp_path / "text"
+    text.write_text("#" * 511 + "ä\n", encoding="utf-8")
+
+    assert is_text_file(text, blocksize=512) is True
+
+
+def test_invalid_utf8_in_a_full_block_is_no_text(tmp_path: Path) -> None:
+    binary = tmp_path / "binary"
+    binary.write_bytes(b"\xff" + b"#" * 600)
+
+    assert is_text_file(binary, blocksize=512) is False
+
+
+def test_a_file_ending_within_a_character_is_no_text(tmp_path: Path) -> None:
+    cut = tmp_path / "cut"
+    cut.write_bytes("#ä".encode()[:-1])
+
+    assert is_text_file(cut, blocksize=512) is False
+
+
 def test_is_executable_wrapper() -> None:
     wrapper = (
         "#!/usr/bin/env python3\n"

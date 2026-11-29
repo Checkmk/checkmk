@@ -16,6 +16,7 @@
 # If repo-wide coverage is ever needed, a complementary filesystem-level check
 # would be required.
 import ast
+import codecs
 import json
 import re
 import sys
@@ -27,7 +28,8 @@ def is_text_file(file_path: Path, blocksize: int = 512) -> bool:
     try:
         with file_path.open("rb") as f:
             block = f.read(blocksize)
-        block.decode("utf-8")
+        # The block may end within a character, which an incremental decoder keeps for later.
+        codecs.getincrementaldecoder("utf-8")().decode(block, final=len(block) < blocksize)
         return True
     except UnicodeDecodeError:
         return False

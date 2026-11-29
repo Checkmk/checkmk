@@ -228,10 +228,7 @@
       "editor.formatOnSave": true,
       "git.branchProtection": ["master", "main"],
       "files.watcherExclude": {
-        "**/bazel-bin/**": true,
-        "**/bazel-out/**": true,
-        "**/bazel-testlogs/**": true,
-        "**/bazel-master/**": true,
+        "**/bazel-*/**": true,
         "**/.venv/**": true,
         "**/node_modules/**": true,
         "**/.git/objects/**": true,
@@ -243,10 +240,7 @@
         "**/tracevenv/**": true
       },
       "search.exclude": {
-        "**/bazel-bin": true,
-        "**/bazel-out": true,
-        "**/bazel-testlogs": true,
-        "**/bazel-master": true,
+        "**/bazel-*": true,
         "**/.venv": true,
         "**/node_modules": true,
         "**/container_shadow_workspace_local": true,

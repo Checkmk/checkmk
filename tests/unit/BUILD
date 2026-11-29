@@ -55,6 +55,13 @@ py_cmk_test(
 )
 
 py_cmk_test(
+    name = "pytest_config",
+    size = "small",
+    srcs = ["test_pytest_config.py"],
+    use_project_pytest_config = True,
+)
+
+py_cmk_test(
     name = "repo_community",
     size = "small",
     timeout = "moderate",

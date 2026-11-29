@@ -26,11 +26,12 @@ def py_cmk_test(
     Args:
         name: Name of the test target.
         use_project_pytest_config: If True, wires in the root pyproject.toml
-            (addopts, filterwarnings, marker registrations). Leave False for
-            standalone packages that ship as separate wheels and must remain
-            usable outside the monorepo: they get an empty configuration, so
-            that pytest takes none from the parent directories of the runfiles,
-            e.g. the repository's pyproject.toml outside the sandbox.
+            (addopts, filterwarnings, marker registrations, strict xfail).
+            Leave False for standalone packages that ship as separate wheels
+            and must remain usable outside the monorepo: they get an empty
+            configuration, so that pytest takes none from the parent
+            directories of the runfiles, e.g. the repository's pyproject.toml
+            outside the sandbox.
         args: Additional pytest arguments (appended after the defaults).
         data: Additional data files. rules_py's py_test needs plain lists for data
             and deps, so put a select() into a filegroup or py_library and list that.

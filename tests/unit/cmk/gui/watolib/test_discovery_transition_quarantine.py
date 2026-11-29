@@ -18,10 +18,9 @@ Neither test asserts that today's behaviour is *correct*: the pair, read togethe
 what happens, this is what should happen, here is the ticket". When a ticket lands, delete its row
 -- both tests go with it.
 
-``strict=True`` is spelled out on purpose. ``pyproject.toml`` sets ``xfail_strict`` in a bare
-``[pytest]`` table, which pytest does not read from ``pyproject.toml`` (it reads
-``[tool.pytest.ini_options]``), so the repository default is non-strict and an XPASS would pass
-silently -- defeating the entire mechanism.
+``strict=True`` is spelled out on purpose. ``pyproject.toml``'s ``xfail_strict`` only applies to
+tests with the repository's pytest configuration, and without it an XPASS would pass silently --
+defeating the entire mechanism.
 """
 
 import dataclasses

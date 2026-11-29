@@ -4,7 +4,6 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import logging
-import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -17,10 +16,6 @@ logger = logging.getLogger(__name__)
 
 
 @pytest.mark.skip_if_edition("cloud")
-@pytest.mark.xfail(
-    condition=os.getenv("DISTRO") in ("almalinux-9", "almalinux-10"),
-    reason="May fail on EL* systems, investigating.",
-)
 def test_automatic_host_removal(
     central_site: Site,
     remote_site: Site,

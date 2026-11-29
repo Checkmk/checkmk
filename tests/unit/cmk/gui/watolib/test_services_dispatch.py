@@ -29,9 +29,9 @@ the local/remote branch this tier exists to pin, because that helper hard-codes
 The file has two sections. Everything above ``Quarantine`` pins behaviour that is correct today and
 must stay correct through the rewrite. The quarantine section holds the §10 divergences that live
 in this layer; each is one ``xfail(strict=True)`` test for the intended behaviour plus one plain
-test for today's, under Tier 1b's rule: ``strict`` is spelled out because the repository default is
-non-strict, the ``reason=`` names the §10 section, and both halves are deleted together when the
-ticket lands.
+test for today's, under Tier 1b's rule: ``strict`` is spelled out because the repository default
+only applies with the repository's pytest configuration, the ``reason=`` names the §10 section, and
+both halves are deleted together when the ticket lands.
 """
 
 import ast

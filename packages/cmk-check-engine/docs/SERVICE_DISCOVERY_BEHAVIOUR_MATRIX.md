@@ -1692,14 +1692,10 @@ obstacle to the very refactoring it exists to protect. Instead:
   asserting the _current_ one. The first is a tripwire that fires when the behaviour is fixed; the second
   is the guardrail that holds until then. Both are deleted together when the ticket lands.
 
-The `xfail` must carry `strict=True` **explicitly**. `pyproject.toml:15-16` does set
-`xfail_strict = true`, but in a bare `[pytest]` table, which pytest does not read from `pyproject.toml` —
-it reads only `[tool.pytest.ini_options]` (line 317), where the setting is absent. So the repo default is
-non-strict and an XPASS would pass silently, defeating the whole mechanism. The single existing strict
-xfail in the tree (`tests/unit/cmk/gui/monitor/hosts/test_sorting.py:203`) spells it out for the same
-reason. Filing the dead-config cleanup separately is worthwhile, but it must not be assumed: switching
-`xfail_strict` on globally changes the verdict of the other twelve `mark.xfail` uses in `tests/`, so this
-tier depends on the explicit flag, not on the fix.
+The `xfail` carries `strict=True` **explicitly**. `pyproject.toml` sets `xfail_strict = true` in
+`[tool.pytest.ini_options]`, but only tests with the repository's pytest configuration get it, so this tier
+depends on the explicit flag, not on that default. Without either, an XPASS would pass silently, defeating
+the whole mechanism.
 
 #### Tier 1a — conformance (must pass)
 
@@ -1799,9 +1795,9 @@ scaffolding but no fixtures. Tier 2 has no data table: every test is a bespoke s
 transport fixtures, so the same split would mean either duplicating those fixtures or inventing a
 shared module plus fixture re-export for five tests. The quarantine tests therefore live in a marked
 section at the end of the same file, under Tier 1b's rule: one `xfail(strict=True)` test for the
-intended behaviour, one plain test for today's, `strict` spelled out (the repository default is
-non-strict — see Tier 1b), a `reason=` naming the §10 section, and both halves deleted together when
-the ticket lands.
+intended behaviour, one plain test for today's, `strict` spelled out (the repository default only
+applies with the repository's pytest configuration — see Tier 1b), a `reason=` naming the §10
+section, and both halves deleted together when the ticket lands.
 
 > **Status: implemented**, 29 test functions / 97 cases (4 strict-xfail) in
 > `tests/unit/cmk/gui/watolib/test_services_dispatch.py`, running in about six seconds. Preview

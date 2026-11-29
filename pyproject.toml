@@ -7,9 +7,6 @@ skips = [
   # "B415",  # pyghmi is needed by our core
 ]
 
-[pytest]
-xfail_strict = true
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # tests.system and tests.packaging span their non-free counterparts below non-free/tests/
@@ -17,6 +14,8 @@ testpaths = ["tests"]
 # repository for both trees.
 pythonpath = ["."]
 consider_namespace_packages = true
+# An xfail test that passes fails, so that the mark goes once the test works.
+xfail_strict = true
 addopts = [
   # Live logs initially look like a good idea to pin down problems in the tests
   # quickly, but with the current state of our tests it's simply too much noise.

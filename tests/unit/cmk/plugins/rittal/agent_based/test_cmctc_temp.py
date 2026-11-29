@@ -44,7 +44,6 @@ _INF = float("-inf")
                 "4.1": Sensor(status=4, reading=21, levels=(35.0, 65.0), levels_lower=(10.0, _INF)),
                 "5.4": Sensor(status=4, reading=24, levels=(55.0, 65.0), levels_lower=(10.0, _INF)),
             },
-            marks=pytest.mark.xfail,
         ),
     ],
 )

@@ -99,11 +99,21 @@ filter_for_python_files() {
 
     # only output unique python files
     {
-        # Files with Python shebang
-        xargs -r -0 grep --binary-files=without-match --files-with-matches '^#!.*python3\( -P\)\?' <"$tmpfile" || true
+        # Files with a Python shebang, which only counts in the first line, read as bytes. grep
+        # exits with 1 for files without one, and with 2 on errors, which stop xargs with 124.
+        # shellcheck disable=SC2016
+        LC_ALL=C xargs -r -0 sh -c '
+            pattern=$1
+            shift
+            grep --binary-files=without-match --directories=skip --with-filename --line-number \
+                --max-count=1 -e "$pattern" -- "$@"
+            [ $? -le 1 ] || exit 255
+        ' sh '^#!.*python3\( -P\)\?' <"$tmpfile" | LC_ALL=C sed -n 's/:1:#!.*$//p'
+        [ "${PIPESTATUS[0]}" -eq 0 ] || exit 1
         # Also output all .py files
         xargs -r -0 printf '%s\n' <"$tmpfile" | grep '\.py$' || true
     } | sort -u
+    [ "${PIPESTATUS[0]}" -eq 0 ]
 }
 
 main() {
@@ -129,8 +139,7 @@ main() {
 
     # Execute based on mode
     if [ "$filter_mode" = "true" ]; then
-        # in the filtering case, no match by grep is OK!
-        get_candidates_from_stdin | filter_for_python_files "$with_packages" || true
+        get_candidates_from_stdin | filter_for_python_files "$with_packages"
     else
         get_candidates_from_filesystem "$with_packages" | filter_for_python_files "$with_packages"
     fi

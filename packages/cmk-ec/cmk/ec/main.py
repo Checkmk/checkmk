@@ -16,7 +16,6 @@
 import abc
 import array
 import ast
-import collections
 import contextlib
 import errno
 import fcntl
@@ -50,6 +49,7 @@ from setproctitle import setthreadtitle
 import cmk.ccc.daemon
 import cmk.ccc.profile
 import cmk.ccc.store
+from cmk.ccc.daemon import SignalRecorder
 from cmk.ccc.hostaddress import HostAddress, HostName
 from cmk.ccc.log import CMKFormatter, VERBOSE, verbosity_to_log_level
 from cmk.ccc.site import omd_site, SiteId
@@ -529,18 +529,15 @@ class SignalHandler:
 
     def __init__(self, logger: Logger) -> None:
         self._logger = logger
-        # Appending and popping are atomic, so no signal gets lost while take() runs.
-        self._received: collections.deque[int] = collections.deque()
+        self._recorder = SignalRecorder()
 
-    def __call__(self, signum: int, stack_frame: FrameType | None) -> None:  # noqa: ARG002
-        # Not logged: The handler can interrupt the main thread while that logs.
-        self._received.append(signum)
+    def __call__(self, signum: int, stack_frame: FrameType | None) -> None:
+        self._recorder(signum, stack_frame)
 
     def take(self) -> int | None:
         """Returns the signal to act on and forgets the others, terminating before reloading"""
         signum: int | None = None
-        while self._received:
-            received = self._received.popleft()
+        for received in self._recorder.take():
             self._logger.log(VERBOSE, "Got signal %(signum)d.", {"signum": received})
             if signum is None or signum == signal.SIGHUP:
                 signum = received
@@ -548,8 +545,7 @@ class SignalHandler:
 
     def terminating(self) -> bool:
         """Tells whether a signal to terminate arrived, without forgetting it like take() does"""
-        # Of an atomic copy, as a signal could change the deque meanwhile
-        return any(signum != signal.SIGHUP for signum in list(self._received))
+        return any(signum != signal.SIGHUP for signum in self._recorder.recorded())
 
 
 @dataclass(frozen=True, kw_only=True)

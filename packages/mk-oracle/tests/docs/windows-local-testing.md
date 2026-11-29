@@ -1,6 +1,6 @@
 # Validating the Windows binary against a local Oracle host
 
-The network model (the default `winagt-test-mk-oracle` stage: build node → `oracle-win-ci.lan.checkmk.net` over TCP, see the [README](../README.md)) never touches the host-local paths a co-located agent uses: local `sysdba`/bequeath connections and registry-based instance discovery (`HKLM\SOFTWARE\ORACLE`).
+Testing over the network (build node → DB host over TCP, see the [README](../README.md)) never touches the host-local paths a co-located agent uses: local `sysdba`/bequeath connections and registry-based instance discovery (`HKLM\SOFTWARE\ORACLE`).
 To cover those, run the Windows test binary **on** a Windows Oracle host and point it at the host's own DB — by host name, not `localhost` (see below).
 
 ## Automated: `run.ps1 --remote-host`
@@ -10,7 +10,7 @@ To cover those, run the Windows test binary **on** a Windows Oracle host and poi
 
 Endpoints use the DB **host name**, not `localhost`: the listeners bind the host address rather than loopback, so a `localhost` connection is refused (ORA-12541).
 
-The Jenkins job `winagt-test-mk-oracle.groovy` runs this as a second stage after the network tests. It requires the VM and credentials below; provision them before enabling the job so the stage can authenticate.
+The Jenkins job `winagt-test-mk-oracle.groovy` runs this. It requires the VM and credentials below.
 
 It is driven entirely by environment variables (all optional; defaults describe the ORACLE-WIN-CI VM):
 

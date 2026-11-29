@@ -28,7 +28,7 @@ flowchart TD
         subgraph CVORA[" "]
             PKG["'Package mk-oracle' stage<br/>build-cmk-package<br/>⇒ oracle-rocky-ci"]
             CVTSM["test-system-mk-oracle<br/>⇒ Docker Oracle Free"]
-            CVWMO["winagt-test-mk-oracle<br/>⇒ ORACLE-WIN-CI<br/>(network + run-on-VM)"]
+            CVWMO["winagt-test-mk-oracle<br/>⇒ ORACLE-WIN-CI<br/>(run-on-VM)"]
             CVTCM["test-component-mk-oracle<br/>⇒ oracle-rocky-ci<br/>(SSH, runs on VM)"]
         end
         TG -->|"on changes touching<br/>packages/mk-oracle<br/>(and more, see below)"| CVORA
@@ -106,10 +106,10 @@ stage 2 / stage 3 tables for what they run:
 run with the heavy chain — observed several times a day (post-submit, not
 nightly).
 
-| Job                           | Definition                     | Runs                                                                                                                                                                                                   | System                                                                                                              | Credentials                                              |
-| ----------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `heavy/winagt-test-mk-oracle` | `winagt-test-mk-oracle.groovy` | `run.cmd --component-tests` on a Windows build node                                                                                                                                                    | ORACLE-WIN-CI: network stage (23ai Free over TCP) + run-on-VM local stage (test binary executed on the VM over SSH) | `CI_ORA_WIN_TEST_PASSWORD`, `jenkins-oracle-win-ssh-key` |
-| `heavy/test-system-mk-oracle` | `test-system-mk-oracle.groovy` | `make test-system-mk-oracle` — the pytest suite in `tests/system/mk_oracle/` incl. the legacy-vs-new comparison test; builds the `//packages/mk-oracle` binary hermetically in its own build container | Docker Oracle Free (ephemeral, Docker-in-Docker)                                                                    | none (DB credentials are container-local)                |
+| Job                           | Definition                     | Runs                                                                                                                                                                                                   | System                                                             | Credentials                                              |
+| ----------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------- |
+| `heavy/winagt-test-mk-oracle` | `winagt-test-mk-oracle.groovy` | `run.cmd --remote-host` on a Windows build node                                                                                                                                                        | ORACLE-WIN-CI: run-on-VM (test binary executed on the VM over SSH) | `CI_ORA_WIN_TEST_PASSWORD`, `jenkins-oracle-win-ssh-key` |
+| `heavy/test-system-mk-oracle` | `test-system-mk-oracle.groovy` | `make test-system-mk-oracle` — the pytest suite in `tests/system/mk_oracle/` incl. the legacy-vs-new comparison test; builds the `//packages/mk-oracle` binary hermetically in its own build container | Docker Oracle Free (ephemeral, Docker-in-Docker)                   | none (DB credentials are container-local)                |
 
 ## Stage 3 — nightly / weekly build chain (per edition)
 
@@ -142,7 +142,7 @@ cover:
   locally started Docker Oracle container
   ([`../files/docker/run-db.sh`](../files/docker/run-db.sh)).
 - [`windows-local-testing.md`](windows-local-testing.md) — the run-on-VM model
-  (`run.ps1 --remote-host`, also part of `winagt-test-mk-oracle`) plus its
+  (`run.ps1 --remote-host`, which `winagt-test-mk-oracle` runs) plus its
   ad-hoc manual variant for debugging outside CI.
 - `mk-oracle-tests-qemu` ([`../README.md`](../README.md#running-the-tests))
   — the cross-compiled Windows tests in a real-Windows QEMU VM against

@@ -41,7 +41,6 @@ flowchart LR
     LNode -- "SSH (build)" --> AIX
     LNode -- "SSH (build)" --> SOL
     WNode -- "SQL*Net :1521<br/>(shared build jobs)" --> Rocky
-    WNode -- "SQL*Net :1521<br/>(winagt-test-mk-oracle)" --> WinCI
     WNode -- "SSH run-on-VM<br/>(winagt-test-mk-oracle)" --> WinCI
 ```
 
@@ -87,11 +86,10 @@ flowchart LR
     re-verify after a reset. Wiki:
     [Win — Oracle Test Environment with OracleDB 19c and 23AI](https://checkmk-int.atlassian.net/wiki/x/6IJlD).
 - **Provisioning**: persistent, IT-managed (Ansible).
-- **CI status**: both stages of the `winagt-test-mk-oracle` job are active —
-  the **network model** (connects to the 23ai Free instance over TCP) and the
-  **run-on-VM local model** (`run.ps1 --remote-host`: test binary shipped to
-  and executed on the VM over SSH, covering local `sysdba` and registry
-  discovery). Details and the ad-hoc manual variant:
+- **CI status**: the `winagt-test-mk-oracle` job runs the **run-on-VM local
+  model** (`run.ps1 --remote-host`: test binary shipped to and executed on the
+  VM over SSH, covering local `sysdba` and registry discovery). Details and the
+  ad-hoc manual variant:
   [`windows-local-testing.md`](windows-local-testing.md). CI-side provisioning
   was tracked in [CMK-36383](https://jira.lan.tribe29.com/browse/CMK-36383).
 - **Credentials**: Jenkins secrets `CI_ORA_WIN_TEST_PASSWORD` (DB password)

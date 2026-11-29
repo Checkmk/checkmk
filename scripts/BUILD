@@ -54,6 +54,7 @@ sh_library(
         "run-unittests",
         "run-uvenv",
     ],
+    visibility = ["//tests/unit-shell/scripts:__pkg__"],
 )
 
 py_binary(

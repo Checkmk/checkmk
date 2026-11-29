@@ -75,7 +75,7 @@ Scope them to your change and leave `//...` to CI.
 | Run doctests                       | `bazel test --test_tag_filters=doctest //<pkg>/...`      |
 | Run the frontend unit tests        | `bazel test //packages/cmk-frontend-vue:unit-test`       |
 | Run the jest tests of cmk-frontend | `bazel test //packages/cmk-frontend:jest`                |
-| Run the shell unit tests           | `bazel test //tests/unit-shell/agents:all`               |
+| Run the shell unit tests           | `bazel test //tests/unit-shell/...`                      |
 | Run the agent plugin tests         | `bazel test //tests/agent-plugin-unit:agent-plugin-unit` |
 | … with an old Python, e.g. 3.4     | `tests/run_tests.sh test-agent-plugin-unit-py3.4-docker` |
 | Run the integration tests          | `bazel test //tests/integration/...`                     |

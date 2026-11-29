@@ -63,6 +63,8 @@ filterwarnings = [
   'ignore:pkg_resources:DeprecationWarning:.*opentelemetry.*',
   # ignore pysnmp warnings
   'ignore:^(smiV1Relaxed|getReadersFromUrls) is deprecated:DeprecationWarning:pysnmp\.smi\..*:0',
+  # Only pytest-asyncio knows asyncio_default_fixture_loop_scope below, pytest warns without it.
+  'ignore:Unknown config option. asyncio_default_fixture_loop_scope:pytest.PytestConfigWarning',
 ]
 # When writing a junit.xml, also write the output of a test to the junit
 # file in addition to the console.

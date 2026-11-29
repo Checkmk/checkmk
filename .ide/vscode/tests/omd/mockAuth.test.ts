@@ -72,6 +72,14 @@ describe('ensureMockAuthRunning', () => {
     expect(vi.mocked(waitForHttp).mock.calls[0][0]).toBe('http://127.0.0.1:8089/healthz')
   })
 
+  it('gives up at once on a server that cannot start', async () => {
+    vi.mocked(probeHttp).mockResolvedValue(false)
+    vi.mocked(runCommand).mockReturnValueOnce(Promise.reject(new Error('no shell')))
+
+    await expect(ensureMockAuthRunning()).resolves.toBe(false)
+    expect(waitForHttp).not.toHaveBeenCalled()
+  })
+
   it('reports failure when the server never comes up', async () => {
     vi.mocked(probeHttp).mockResolvedValue(false)
     vi.mocked(waitForHttp).mockResolvedValue(false)

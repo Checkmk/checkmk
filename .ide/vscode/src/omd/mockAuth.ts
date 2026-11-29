@@ -43,6 +43,12 @@ export async function startMockAuth(): Promise<boolean> {
   log(`OMD mock auth: starting ${MOCK_AUTH_COMMAND}`)
   const exec = runCommand(TASK_NAME, MOCK_AUTH_COMMAND, { force: true })
   if (!exec) return false
+  try {
+    await exec
+  } catch (err: unknown) {
+    warn(`OMD mock auth: could not start ${MOCK_AUTH_COMMAND}: ${String(err)}`)
+    return false
+  }
   const up = await waitForHttp(HEALTH_URL, 60000)
   if (up) {
     log(`OMD mock auth: listening on ${HEALTH_URL}`)

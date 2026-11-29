@@ -92,7 +92,8 @@ export async function rebuildExtension(context: vscode.ExtensionContext): Promis
   const exec = runCommand('CMK Extension Update', cmd)
   if (!exec) return
 
-  const exitCode = await waitForTask(exec)
+  // A cold Bazel build can take longer than any fixed limit.
+  const exitCode = await waitForTask(exec, null)
   if (exitCode !== 0) {
     notifyError(
       'CMK Extension install failed',

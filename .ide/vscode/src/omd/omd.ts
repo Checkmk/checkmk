@@ -98,8 +98,7 @@ export async function runOmdSudo(
   if (bridged) return { exitCode: bridged.exitCode, output: bridged.output }
   const exec = runCommand(label, sudoSh(inner))
   if (!exec) return { exitCode: -1, output: '' }
-  const execution = await (exec as unknown as Promise<vscode.TaskExecution>)
-  const rc = await waitForTask(execution)
+  const rc = await waitForTask(exec)
   return { exitCode: rc ?? -1, output: '' }
 }
 
@@ -336,7 +335,8 @@ export async function createSite(): Promise<void> {
   )
   const exec = runCommand(`Create Site: ${version} (${edition.label})`, cmd)
   if (exec) {
-    await waitForTask(exec)
+    // Creating a site can take longer than any fixed limit.
+    await waitForTask(exec, null)
     triggerOmdRefresh()
   }
 }

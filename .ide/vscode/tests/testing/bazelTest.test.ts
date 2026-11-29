@@ -46,8 +46,8 @@ interface Run {
   cwd?: string
 }
 
-/** Collects the tasks that run, each of which ends with the exit code right after it started. */
-function runningTasks(exitCode = 0): Run[] {
+/** Collects the tasks that run, each of which ends with the exit code after it ran for a while. */
+function runningTasks(exitCode = 0, runningMs = 0): Run[] {
   const runs: Run[] = []
   type Listener = (event: { execution: vscode.TaskExecution; exitCode?: number }) => void
   let ended: Listener = () => {}
@@ -59,7 +59,7 @@ function runningTasks(exitCode = 0): Run[] {
     const shell = task.execution as vscode.ShellExecution
     runs.push({ name: task.name, command: shell.commandLine, cwd: shell.options?.cwd })
     const execution = { task } as vscode.TaskExecution
-    setTimeout(() => ended({ execution, exitCode }), 0)
+    setTimeout(() => ended({ execution, exitCode }), runningMs)
     return execution
   })
   return runs
@@ -741,6 +741,36 @@ describe('runFileTests', () => {
     expect(showError).toHaveBeenCalledWith('CMK: Tests failed for test_x.py', {
       detail: '//pkg:unit — exit code 1'
     })
+  })
+
+  it('reports tests that could not start once', async () => {
+    vi.spyOn(vscode.tasks, 'executeTask').mockRejectedValue(new Error('no shell'))
+    const showError = vi.spyOn(vscode.window, 'showErrorMessage')
+
+    await runFileTests(testFile(), wsPath, 'test_x.py', [], unitTest)
+
+    expect(showError).toHaveBeenCalledOnce()
+    expect(showError).toHaveBeenCalledWith('CMK: Tests for test_x.py did not run to the end', {
+      detail: '//pkg:unit'
+    })
+  })
+
+  it('waits for the tests as long as they run', async () => {
+    vi.useFakeTimers()
+    try {
+      runningTasks(0, 2 * 60 * 60 * 1000)
+      const showInfo = vi.spyOn(vscode.window, 'showInformationMessage')
+
+      const running = runFileTests(testFile(), wsPath, 'test_x.py', [], unitTest)
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000)
+      await running
+
+      expect(showInfo).toHaveBeenCalledWith('CMK: Tests passed for test_x.py', {
+        detail: '//pkg:unit'
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

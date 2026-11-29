@@ -3,9 +3,15 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as vscode from 'vscode'
 
-import { type SettingsEntry, buildEffectiveSettings } from '../../src/build/settings'
+import { devBrowser } from '../../src/build/devBrowser'
+import {
+  type SettingsEntry,
+  buildEffectiveSettings,
+  registerBuildCommands
+} from '../../src/build/settings'
 import * as profileManager from '../../src/profiles/profileManager'
 
 vi.mock('../../src/profiles/profileManager', () => ({
@@ -100,5 +106,97 @@ describe('buildEffectiveSettings', () => {
     expect(result.folderSettings).toEqual({})
     expect(result.workspaceSettings).toEqual({})
     expect(result.userSettings).toEqual({})
+  })
+})
+
+describe('the build commands', () => {
+  type Listener = (event: { execution: vscode.TaskExecution; exitCode?: number }) => void
+  type Entry = { name: string; command: string; postAction?: string; openBrowser?: string }
+  const execution = {} as vscode.TaskExecution
+  let endProcess: Listener = () => {}
+
+  function registered(entry: Entry): () => Promise<void> {
+    let handler: () => Promise<void> = async () => {}
+    vi.spyOn(vscode.commands, 'registerCommand').mockImplementation(((
+      _id: string,
+      registeredHandler: () => Promise<void>
+    ) => {
+      handler = registeredHandler
+      return { dispose: () => {} }
+    }) as never)
+    registerBuildCommands({ subscriptions: [] } as never, { 'cmk.build': entry })
+    return handler
+  }
+
+  beforeEach(() => {
+    vi.spyOn(vscode.tasks, 'executeTask').mockResolvedValue(execution)
+    vi.spyOn(vscode.tasks, 'onDidEndTaskProcess').mockImplementation(((listener: Listener) => {
+      endProcess = listener
+      return { dispose: () => {} }
+    }) as never)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('runs the post action of a build that ends while the browser opens', async () => {
+    vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({
+      get: (_key: string, fallback?: unknown) => fallback
+    } as never)
+    vi.spyOn(devBrowser, 'show').mockImplementation(async (_url, shownExecution) => {
+      if (shownExecution) endProcess({ execution, exitCode: 0 })
+    })
+    const executeCommand = vi.spyOn(vscode.commands, 'executeCommand')
+
+    await registered({
+      name: 'Dev server',
+      command: 'true',
+      postAction: 'cmk.after',
+      openBrowser: 'http://localhost:5173'
+    })()
+
+    expect(executeCommand).toHaveBeenCalledWith('cmk.after')
+  })
+
+  it('reports a build that cannot start', async () => {
+    vi.spyOn(vscode.tasks, 'executeTask').mockRejectedValue(new Error('no shell'))
+    const showError = vi.spyOn(vscode.window, 'showErrorMessage')
+
+    await registered({ name: 'Build venv', command: 'true', postAction: 'cmk.after' })()
+
+    expect(showError).toHaveBeenCalledOnce()
+    expect(showError).toHaveBeenCalledWith('CMK: "Build venv" could not start', {
+      detail: 'Error: no shell'
+    })
+  })
+
+  it('reports a failed build instead of running its post action', async () => {
+    const executeCommand = vi.spyOn(vscode.commands, 'executeCommand')
+    const showError = vi.spyOn(vscode.window, 'showErrorMessage')
+
+    const running = registered({ name: 'Build venv', command: 'false', postAction: 'cmk.after' })()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    endProcess({ execution, exitCode: 1 })
+    await running
+
+    expect(showError).toHaveBeenCalledWith('CMK: "Build venv" failed (exit code 1)')
+    expect(executeCommand).not.toHaveBeenCalled()
+  })
+
+  it('waits for a build as long as it runs', async () => {
+    vi.useFakeTimers()
+    try {
+      const executeCommand = vi.spyOn(vscode.commands, 'executeCommand')
+
+      const running = registered({ name: 'Build venv', command: 'true', postAction: 'cmk.after' })()
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000)
+      endProcess({ execution, exitCode: 0 })
+      await running
+
+      expect(executeCommand).toHaveBeenCalledWith('cmk.after')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -360,8 +360,8 @@ clearing the spinner. `showSectionLoading()` is reserved for destructive or full
 
 - **`safeExecAsync(cmd, opts)` / `shellExecAsync(cmd, opts)`** (`core/shell.ts`): Awaitable subprocess helpers. Return trimmed stdout, or empty string on failure / timeout. **Always prefer these over the sync variants.**
 - **`safeExec` / `shellExec`** (`core/shell.ts`): Sync `execSync` wrappers. Legacy — do not introduce new call sites. Each one blocks the extension host's event loop (which is shared with `vscode.git` and every other extension) for the duration of the subprocess. See "No new blocking sync calls" below.
-- **`runCommand(name, cmd)`**: Creates a VS Code `ShellExecution` task shown in the terminal panel
-- **`waitForTask(exec)`**: Returns a promise that resolves with the exit code when the task finishes
+- **`runCommand(name, cmd, options)`**: Creates a VS Code `ShellExecution` task shown in the terminal panel and returns `vscode.tasks.executeTask`'s Thenable, or `undefined` without a workspace folder
+- **`waitForTask(started, timeoutMs = 600000)`**: Resolves with the exit code when the task finishes, or `undefined` if it didn't start, had no process or outlived the timeout. It only logs why a task didn't start, so the caller reports the failure. Hand it `runCommand`'s result right away, so that waiting starts with the task; pass `null` for tasks that can run longer than 10 minutes
 - **`refreshAll()`**: Refreshes state cache + all section providers. Exported from `sidebar.ts` and passed to `registerOmd()` as callback.
 - **Context keys**: Set via `vscode.commands.executeCommand('setContext', key, value)` to control `when` clauses in `package.json`
 - **CSP**: Webviews use nonce-based Content-Security-Policy. All inline styles and scripts must carry the nonce. External resources require explicit CSP directives (e.g. `font-src` for codicons). CSS is imported as text at build time and injected into the `<style>` tag with nonce.

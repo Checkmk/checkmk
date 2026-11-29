@@ -8,7 +8,7 @@ import * as os from 'os'
 import * as path from 'path'
 import * as vscode from 'vscode'
 
-import { notifyError } from './log'
+import { notifyError, warn } from './log'
 
 export function getExtendedPath(): string {
   const home = os.homedir()
@@ -48,11 +48,12 @@ export interface RunCommandOptions {
   cwd?: string
 }
 
+/** Starts a command as a task; waitForTask takes what it returns, also before it resolves. */
 export function runCommand(
   name: string,
   command: string,
   options: RunCommandOptions = {}
-): vscode.TaskExecution | undefined {
+): Thenable<vscode.TaskExecution> | undefined {
   const workspaceFolder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
   if (!workspaceFolder) {
     notifyError('No workspace folder found')
@@ -88,37 +89,48 @@ export function runCommand(
     ...(options.force ? { panel: vscode.TaskPanelKind.Dedicated } : {})
   }
 
-  // vscode.tasks.executeTask returns a Thenable<TaskExecution>,
-  // but callers treat the return as the execution itself.
-  // We keep the same contract: return is used as a truthy check + passed to waitForTask.
-  return vscode.tasks.executeTask(task) as unknown as vscode.TaskExecution
+  return vscode.tasks.executeTask(task)
 }
 
+/**
+ * The exit code of a task, or undefined if it didn't start, had no process or outlived timeoutMs;
+ * null waits as long as the task runs.
+ */
 export function waitForTask(
-  execution: vscode.TaskExecution,
-  timeoutMs = 600000
+  execution: vscode.TaskExecution | Thenable<vscode.TaskExecution>,
+  timeoutMs: number | null = 600000
 ): Promise<number | undefined> {
   return new Promise((resolve) => {
-    const disposable = vscode.tasks.onDidEndTaskProcess((e) => {
-      if (e.execution === execution) {
-        cleanup()
-        resolve(e.exitCode)
+    // Listening before the execution is known, so that a quick task can't end unseen.
+    const ended = new Map<vscode.TaskExecution, number | undefined>()
+    let started: vscode.TaskExecution | undefined
+    const onEnd = (ending: vscode.TaskExecution, exitCode: number | undefined): void => {
+      if (started === undefined) {
+        // The end of the process comes first, with the exit code.
+        if (!ended.has(ending)) ended.set(ending, exitCode)
+      } else if (ending === started) {
+        finish(exitCode)
       }
-    })
-    const fallback = vscode.tasks.onDidEndTask((e) => {
-      if (e.execution === execution) {
-        cleanup()
-        resolve(undefined)
-      }
-    })
-    const timer = setTimeout(() => {
-      cleanup()
-      resolve(undefined)
-    }, timeoutMs)
-    function cleanup() {
+    }
+    const disposable = vscode.tasks.onDidEndTaskProcess((e) => onEnd(e.execution, e.exitCode))
+    const fallback = vscode.tasks.onDidEndTask((e) => onEnd(e.execution, undefined))
+    const timer = timeoutMs === null ? undefined : setTimeout(() => finish(undefined), timeoutMs)
+    function finish(exitCode: number | undefined): void {
       disposable.dispose()
       fallback.dispose()
       clearTimeout(timer)
+      resolve(exitCode)
     }
+    Promise.resolve(execution).then(
+      (known) => {
+        started = known
+        if (ended.has(known)) finish(ended.get(known))
+      },
+      (reason: unknown) => {
+        // The caller reports the missing exit code in its own words.
+        warn(`Task could not start: ${String(reason)}`)
+        finish(undefined)
+      }
+    )
   })
 }

@@ -13,7 +13,7 @@ import {
   getExtensionIds,
   resolveVariables
 } from '../core/config'
-import { log } from '../core/log'
+import { log, notifyError } from '../core/log'
 import { runCommand, waitForTask } from '../core/tasks'
 import * as profileManager from '../profiles/profileManager'
 import { devBrowser } from './devBrowser'
@@ -393,15 +393,25 @@ export function registerBuildCommands(
           ? await openBrowser(entry.name, entry.openBrowser)
           : false
 
-        const execution = await runCommand(entry.name, entry.command, { force: entry.force })
-        if (!execution) return
+        const started = runCommand(entry.name, entry.command, { force: entry.force })
+        if (!started) return
+        // Waiting starts with the task, so that it can't end unseen while the browser opens.
+        // A build such as a cold venv can take longer than any fixed limit.
+        const ended = entry.postAction ? waitForTask(started, null) : undefined
+        let execution: vscode.TaskExecution
+        try {
+          execution = await started
+        } catch (err: unknown) {
+          notifyError(`CMK: "${entry.name}" could not start`, String(err))
+          return
+        }
 
         if (entry.openBrowser && builtinBrowser) {
           await devBrowser.show(entry.openBrowser, execution)
         }
 
         if (entry.postAction) {
-          const exitCode = await waitForTask(execution)
+          const exitCode = await ended
           if (exitCode === 0) {
             vscode.commands.executeCommand(entry.postAction)
             vscode.window.showInformationMessage(`CMK: ${entry.name} complete.`)

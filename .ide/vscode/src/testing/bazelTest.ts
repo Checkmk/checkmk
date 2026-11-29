@@ -283,12 +283,16 @@ export async function runFileTests(
   const edition = editionArgs(effectiveEdition(wsPath), wsPath)
   const cmd = bazelTestCommand(target, edition, [relPath, ...moreTestArgs])
 
-  const execution = await runCommand(`Test: ${label}`, cmd, { cwd: wsPath })
-  if (!execution) return
+  const started = runCommand(`Test: ${label}`, cmd, { cwd: wsPath })
+  if (!started) return
 
-  const exitCode = await waitForTask(execution)
+  // Waiting starts with the task, and tests can take longer than any fixed limit.
+  const exitCode = await waitForTask(started, null)
   if (exitCode === 0) {
     notifyInfo(`CMK: Tests passed for ${label}`, target)
+  } else if (exitCode === undefined) {
+    // The task didn't start, or it ended without an exit code, e.g. when its terminal was killed.
+    notifyError(`CMK: Tests for ${label} did not run to the end`, target)
   } else {
     notifyError(`CMK: Tests failed for ${label}`, `${target} — exit code ${exitCode}`)
   }

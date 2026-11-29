@@ -5,7 +5,7 @@
  */
 import * as vscode from 'vscode'
 
-import { log } from '../core/log'
+import { log, notifyError } from '../core/log'
 import { runCommand, waitForTask } from '../core/tasks'
 import { triggerOmdRefresh } from './omd'
 
@@ -58,7 +58,12 @@ export async function deployToSite(siteName: string): Promise<void> {
   if (!exec) return
 
   // --watch runs until the user kills the terminal; don't block on it.
-  if (pick.mode === 'watch') return
+  if (pick.mode === 'watch') {
+    void Promise.resolve(exec).catch((err: unknown) =>
+      notifyError(`CMK: Deployment to ${siteName} could not start`, String(err))
+    )
+    return
+  }
   await waitForTask(exec)
   triggerOmdRefresh()
 }

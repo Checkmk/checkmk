@@ -109,9 +109,10 @@ filter_for_python_files() {
                 --max-count=1 -e "$pattern" -- "$@"
             [ $? -le 1 ] || exit 255
         ' sh '^#!.*python3\( -P\)\?' <"$tmpfile" | LC_ALL=C sed -n 's/:1:#!.*$//p'
-        [ "${PIPESTATUS[0]}" -eq 0 ] || exit 1
-        # Also output all .py files
+        local shebang_search=${PIPESTATUS[0]}
+        # Also output all .py files, even if the shebang search failed, before failing.
         xargs -r -0 printf '%s\n' <"$tmpfile" | grep '\.py$' || true
+        [ "${shebang_search}" -eq 0 ]
     } | sort -u
     [ "${PIPESTATUS[0]}" -eq 0 ]
 }

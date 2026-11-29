@@ -249,7 +249,7 @@ def find_nosecs(src_root: Path, excluded: Sequence[str]) -> Sequence[Nosec]:
 
     run_find_files = "./scripts/find-python-files"
     files = _format_output(
-        subprocess.run(run_find_files, cwd=src_root, check=False, capture_output=True).stdout
+        subprocess.run(run_find_files, cwd=src_root, check=True, stdout=subprocess.PIPE).stdout
     )  # returns absolute paths
 
     # Search for packages separately, as because find-python-files script ignores it.

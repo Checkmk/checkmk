@@ -62,8 +62,12 @@ async function save() {
   backendValidation.value = []
 
   saving.value = true
-  const result: SetDataResult<Result> = await props.api.setData(props.objectId, toRaw(data.value))
-  saving.value = false
+  let result: SetDataResult<Result>
+  try {
+    result = await props.api.setData(props.objectId, toRaw(data.value))
+  } finally {
+    saving.value = false
+  }
 
   if (result.type === 'success') {
     emit('submitted', result.entity)
@@ -135,7 +139,7 @@ const { CmkErrorBoundary } = useCmkErrorBoundary()
         "
       />
       <div class="form-edit-async__buttons">
-        <CmkButton variant="secondary" @click="save">
+        <CmkButton variant="secondary" :disabled="saving" @click="save">
           <CmkIcon variant="inline" name="save" />
           {{
             objectId === undefined

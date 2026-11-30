@@ -3,6 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import userEvent from '@testing-library/user-event'
 import { render, screen } from '@testing-library/vue'
 // eslint-disable-next-line no-restricted-imports -- TODO: migrate to @testing-library/vue, see https://checkmk-int.atlassian.net/wiki/x/no9lD
 import { flushPromises } from '@vue/test-utils'
@@ -75,6 +76,77 @@ test('FormSingleChoiceEditableEditAsync renders form', async () => {
 
   // data of form is visible in form
   expect(stringInput.value).toBe('some_data null')
+})
+
+type Data = Record<string, unknown>
+
+async function renderWithPendingSave() {
+  let finishSaving: (result: SetDataResult<Data>) => void = () => {}
+  const setData = vi.fn(
+    () =>
+      new Promise<SetDataResult<Data>>((resolve) => {
+        finishSaving = resolve
+      })
+  )
+
+  render(FormSingleChoiceEditableEditAsync<string, Data>, {
+    props: {
+      objectId: null,
+      api: {
+        getSchema: async (): Promise<FormSpec> =>
+          ({
+            type: 'dictionary',
+            no_elements_text: '',
+            additional_static_elements: [],
+            title: '',
+            validators: [],
+            help: '',
+            elements: [],
+            groups: []
+          }) as Dictionary,
+        getData: async (): Promise<Data> => ({}),
+        setData
+      }
+    }
+  })
+  const saveButton = await screen.findByRole('button', { name: /Save/ })
+  return {
+    setData,
+    saveButton,
+    finishSaving: (result: SetDataResult<Data>) => finishSaving(result)
+  }
+}
+
+test('save button is disabled while saving', async () => {
+  const user = userEvent.setup()
+  const { setData, saveButton, finishSaving } = await renderWithPendingSave()
+
+  await user.click(saveButton)
+  await user.click(saveButton)
+
+  expect(setData).toHaveBeenCalledTimes(1)
+  expect(saveButton).toBeDisabled()
+
+  finishSaving({ type: 'success', entity: {} })
+  await flushPromises()
+
+  expect(saveButton).toBeEnabled()
+})
+
+test('save button can be used again after saving fails validation', async () => {
+  const user = userEvent.setup()
+  const { setData, saveButton, finishSaving } = await renderWithPendingSave()
+
+  await user.click(saveButton)
+  finishSaving({
+    type: 'error',
+    validationMessages: [{ location: [], message: 'Invalid value', replacement_value: null }]
+  })
+  await flushPromises()
+
+  expect(saveButton).toBeEnabled()
+  await user.click(saveButton)
+  expect(setData).toHaveBeenCalledTimes(2)
 })
 
 // When fetch is aborted (component unmounted mid-flight), the real fetch() call rejects with a

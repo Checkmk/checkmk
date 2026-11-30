@@ -183,3 +183,16 @@ def test_basic_auth_failing_in_a_connector_counts_towards_the_login_timeout(
             pass
 
     assert LoginTimeoutStore().timeout_status(user_id, None, datetime.now())
+
+
+def test_basic_auth_of_a_timed_out_user_is_refused_even_with_the_correct_password(
+    with_user: tuple[UserId, str], flask_app: flask.Flask
+) -> None:
+    user_id, password = with_user
+    for _ in range(USER_ATTEMPT_LIMIT):
+        LoginTimeoutStore().record_and_get_failed_login_status(user_id, None, datetime.now())
+
+    with flask_app.test_request_context(
+        "/", method="GET", headers={"Authorization": _basic_auth(user_id, password)}
+    ):
+        assert isinstance(session.user, LoggedInNobody)

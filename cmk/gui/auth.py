@@ -43,6 +43,7 @@ from cmk.gui.userdb import (
     UserAttribute,
 )
 from cmk.gui.userdb.session import generate_auth_hash
+from cmk.gui.utils import roles
 from cmk.gui.utils.htpasswd import Htpasswd
 from cmk.gui.utils.security_log_events import AuthenticationFailureEvent
 from cmk.utils.local_secrets import SiteInternalSecret
@@ -569,6 +570,8 @@ def _verify_automation_login(user_id: UserId, secret: str) -> bool:
     Returns:
         True if user_id is an automation user and the secret matches.
     """
+    if not roles.is_automation_user(user_id):
+        return False
 
     htpwd_entries = Htpasswd(cmk.utils.paths.htpasswd_file).load(allow_missing_file=True)
     password_hash = htpwd_entries.get(user_id)

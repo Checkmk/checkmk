@@ -314,7 +314,7 @@ def _update_auth_options(
         internal_attrs.pop("store_automation_secret", None)
         internal_attrs.pop("password", None)
         internal_attrs["is_automation_user"] = False
-        internal_attrs["serial"] = 1
+        internal_attrs["serial"] = internal_attrs.get("serial", 0) + 1
     else:
         internal_auth_attrs = _auth_options_to_internal_format(auth_options, password_policy)
         if new_user and "password" not in internal_auth_attrs:
@@ -329,11 +329,12 @@ def _update_auth_options(
             #       it will be ignored for automation users.
             internal_attrs.update(internal_auth_attrs)
 
-            if internal_auth_attrs.get("enforce_password_change"):
-                internal_attrs["serial"] = 1
-
-            if "password" in auth_options or "secret" in auth_options:
-                internal_attrs["serial"] = 1
+            if (
+                internal_auth_attrs.get("enforce_password_change")
+                or "password" in auth_options
+                or "secret" in auth_options
+            ):
+                internal_attrs["serial"] = internal_attrs.get("serial", 0) + 1
 
         internal_attrs["connector"] = ConnectorType.HTPASSWD
     return internal_attrs

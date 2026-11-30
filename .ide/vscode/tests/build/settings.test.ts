@@ -184,6 +184,24 @@ describe('the build commands', () => {
     expect(executeCommand).not.toHaveBeenCalled()
   })
 
+  it('reports a build that ends without an exit code instead of running its post action', async () => {
+    let endTask: Listener = () => {}
+    vi.spyOn(vscode.tasks, 'onDidEndTask').mockImplementation(((listener: Listener) => {
+      endTask = listener
+      return { dispose: () => {} }
+    }) as never)
+    const executeCommand = vi.spyOn(vscode.commands, 'executeCommand')
+    const showError = vi.spyOn(vscode.window, 'showErrorMessage')
+
+    const running = registered({ name: 'Build venv', command: 'true', postAction: 'cmk.after' })()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    endTask({ execution })
+    await running
+
+    expect(showError).toHaveBeenCalledWith('CMK: "Build venv" did not run to the end')
+    expect(executeCommand).not.toHaveBeenCalled()
+  })
+
   it('waits for a build as long as it runs', async () => {
     vi.useFakeTimers()
     try {

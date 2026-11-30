@@ -415,6 +415,9 @@ export function registerBuildCommands(
           if (exitCode === 0) {
             vscode.commands.executeCommand(entry.postAction)
             vscode.window.showInformationMessage(`CMK: ${entry.name} complete.`)
+          } else if (exitCode === undefined) {
+            // It ended without an exit code, e.g. when its terminal was killed.
+            vscode.window.showErrorMessage(`CMK: "${entry.name}" did not run to the end`)
           } else {
             vscode.window.showErrorMessage(`CMK: "${entry.name}" failed (exit code ${exitCode})`)
           }

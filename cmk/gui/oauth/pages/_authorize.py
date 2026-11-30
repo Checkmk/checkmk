@@ -18,6 +18,7 @@ from cmk.gui.log import logger
 from cmk.gui.logged_in import user
 from cmk.gui.oauth.store._auth_code_store import AuthCodeRecord, AuthCodeStore
 from cmk.gui.oauth.store.client_store import get_client_store
+from cmk.gui.oauth.token.active_token import load_serial
 from cmk.gui.pages import Page, PageContext, PageResult
 from cmk.gui.scopes import (
     DEFAULT_SCOPE,
@@ -279,6 +280,7 @@ class OAuthAuthorizePage(Page):
             scope=format_scopes(selected_scopes),
             resource=request.var("resource"),
             code_challenge=code_challenge,
+            serial=load_serial(user.id),
         )
         try:
             AuthCodeStore().store(code, record)

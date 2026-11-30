@@ -21,6 +21,8 @@ class AuthCodeRecord(BaseModel):
     user_id is the server-side session user that approved the request, never
     a client-supplied value. code_challenge is the RFC 7636 S256 challenge
     the token endpoint later verifies the client's code_verifier against.
+    serial is the user's serial when they approved; the token endpoint
+    refuses the code once it has changed.
     """
 
     user_id: str
@@ -29,6 +31,8 @@ class AuthCodeRecord(BaseModel):
     scope: str
     resource: str | None
     code_challenge: str
+    # None in codes stored before this field existed, so that they still load.
+    serial: int | None = None
 
 
 class AuthCodeStore:

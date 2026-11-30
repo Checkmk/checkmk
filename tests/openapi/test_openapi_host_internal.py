@@ -74,6 +74,7 @@ def test_openapi_host_register_with_read_scoped_token_reports_insufficient_scope
     with get_token_store() as tokens:
         token = tokens.issue_delegated_token(
             with_admin[0],
+            serial=0,
             expires_at=datetime.now(UTC) + timedelta(minutes=5),
             resource=None,
             scope=frozenset({ScopeId.READ}),

@@ -6,7 +6,7 @@
 import hashlib
 import secrets
 import sqlite3
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, UTC
@@ -145,6 +145,7 @@ class TokenStore:
         self,
         user_id: UserId,
         *,
+        serial: int,
         resource: str | None,
         scope: frozenset[ScopeId],
         client_id: str,
@@ -156,7 +157,8 @@ class TokenStore:
         UnknownClient if client_id is not a registered client.
 
         expires_at ends the grant. The tokens end at their own expiry, or
-        with the grant if that comes first.
+        with the grant if that comes first. serial is the user's current
+        serial; once it changes, revoke_grants_of_old_serials ends the grant.
         """
         _require_grant_arguments(user_id, client_id, scope)
         now = int(_utc_now().timestamp())
@@ -171,6 +173,7 @@ class TokenStore:
         with write_transaction(self._connection):
             inserted = self._insert_grant(
                 user_id,
+                serial=serial,
                 client_id=client_id,
                 resource=resource,
                 scope=scope,
@@ -192,6 +195,7 @@ class TokenStore:
         self,
         user_id: UserId,
         *,
+        serial: int,
         resource: str | None,
         scope: frozenset[ScopeId],
         client_id: str,
@@ -200,11 +204,11 @@ class TokenStore:
         """An access token for a grant of the user without refresh tokens, or
         UnknownClient if client_id is not a registered client.
 
-        A live grant of the same user, client, resource and scope is reused and
-        extended to expires_at, and the access token expires then. Repeated
-        requests keep extending the grant, so an expires_at a fixed time after
-        each request acts as an idle timeout. Otherwise a new grant starts.
-        Grants with refresh tokens are never reused.
+        A live grant of the same user, serial, client, resource and scope is
+        reused and extended to expires_at, and the access token expires then.
+        Repeated requests keep extending the grant, so an expires_at a fixed
+        time after each request acts as an idle timeout. Otherwise a new grant
+        starts. Grants with refresh tokens are never reused.
         """
         _require_grant_arguments(user_id, client_id, scope)
         now = int(_utc_now().timestamp())
@@ -216,7 +220,8 @@ class TokenStore:
             reused = self._connection.execute(
                 """
                 SELECT grant_id FROM grants
-                WHERE user_id = :user_id AND client_id = :client_id
+                WHERE user_id = :user_id AND serial = :serial
+                    AND client_id = :client_id
                     AND resource IS :resource AND scope = :scope
                     AND expires_at > :now
                     AND NOT EXISTS (
@@ -228,6 +233,7 @@ class TokenStore:
                 """,
                 {
                     "user_id": user_id,
+                    "serial": serial,
                     "client_id": client_id,
                     "resource": resource,
                     "scope": stored_scope,
@@ -243,6 +249,7 @@ class TokenStore:
             else:
                 inserted = self._insert_grant(
                     user_id,
+                    serial=serial,
                     client_id=client_id,
                     resource=resource,
                     scope=scope,
@@ -409,6 +416,26 @@ class TokenStore:
         self.revoke_grants_of_users(removed)
         return removed
 
+    def revoke_grants_of_old_serials(self, serials: Mapping[UserId, int]) -> set[UserId]:
+        """End each user's grants started under a serial other than the current
+        one, and return those users."""
+        # Take the write lock only when there is something to end.
+        old = [
+            (row["user_id"], row["serial"])
+            for row in self._connection.execute("SELECT DISTINCT user_id, serial FROM grants")
+            if (current := serials.get(UserId(row["user_id"]))) is not None
+            and row["serial"] != current
+        ]
+        if not old:
+            return set()
+
+        with write_transaction(self._connection):
+            # IS, not =, so that the grants without a serial match too.
+            self._connection.executemany(
+                "DELETE FROM grants WHERE user_id = ? AND serial IS ?", old
+            )
+        return {UserId(user_id) for user_id, _serial in old}
+
     def get_refresh_token(self, refresh_token: str) -> RefreshTokenRecord | None:
         try:
             token_hash = _refresh_token_hash(refresh_token)
@@ -444,6 +471,7 @@ class TokenStore:
         self,
         user_id: UserId,
         *,
+        serial: int,
         client_id: str,
         resource: str | None,
         scope: frozenset[ScopeId],
@@ -455,11 +483,22 @@ class TokenStore:
         try:
             self._connection.execute(
                 """
-                INSERT INTO grants
-                    (grant_id, user_id, client_id, resource, scope, created_at, expires_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO grants (
+                    grant_id, user_id, serial, client_id, resource, scope,
+                    created_at, expires_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (grant_id, user_id, client_id, resource, format_scopes(scope), now, expires_at),
+                (
+                    grant_id,
+                    user_id,
+                    serial,
+                    client_id,
+                    resource,
+                    format_scopes(scope),
+                    now,
+                    expires_at,
+                ),
             )
         except sqlite3.IntegrityError:
             # _require_grant_arguments leaves the client_id foreign key as the

@@ -195,6 +195,7 @@ def _oauth_access_token(username: UserId, *, scope: frozenset[ScopeId] = DEFAULT
     with get_token_store() as tokens:
         token = tokens.issue_delegated_token(
             username,
+            serial=0,
             expires_at=datetime.now(UTC) + timedelta(minutes=5),
             resource=None,
             scope=scope,

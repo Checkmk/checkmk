@@ -17,6 +17,7 @@ from pytest_mock import MockerFixture
 
 from cmk.ccc.exceptions import MKTimeout
 from cmk.ccc.user import UserId
+from cmk.gui import hooks
 from cmk.gui.config import Config
 from cmk.gui.http import request, response
 from cmk.gui.oauth.pages._token import OAuthTokenPage
@@ -26,6 +27,8 @@ from cmk.gui.oauth.token.token_store import get_token_store, IssuedTokens, Refre
 from cmk.gui.pages import PageContext
 from cmk.gui.permissions import all_permissions
 from cmk.gui.scopes import format_scopes, ScopeId
+from cmk.gui.userdb import get_user_attributes
+from cmk.gui.userdb.store import load_users, save_users
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.utils.session import session
 from cmk.gui.utils.transaction_manager import transactions
@@ -56,6 +59,7 @@ def _stored_record(
     resource: str | None = "https://host/mysite/check_mk/mcp",
     client_id: str = "test-client",
     user_id: str = "alice",
+    serial: int = 0,
 ) -> AuthCodeRecord:
     return AuthCodeRecord(
         user_id=user_id,
@@ -64,6 +68,7 @@ def _stored_record(
         scope="read",
         resource=resource,
         code_challenge=code_challenge,
+        serial=serial,
     )
 
 
@@ -942,6 +947,7 @@ def _start_grant(client_id: str = "test-client", user_id: UserId = UserId("alice
     with get_token_store() as store:
         started = store.start_grant(
             user_id,
+            serial=0,
             resource="https://host/mysite/check_mk/mcp",
             scope=frozenset({ScopeId.READ, ScopeId.WRITE}),
             client_id=client_id,
@@ -1136,8 +1142,8 @@ def _sessions(
     )
 
 
-def _redeem(flask_app: Flask, config: Config) -> dict[str, object]:
-    AuthCodeStore().store(_VALID_FORM["code"], _stored_record())
+def _redeem(flask_app: Flask, config: Config, serial: int = 0) -> dict[str, object]:
+    AuthCodeStore().store(_VALID_FORM["code"], _stored_record(serial=serial))
     with flask_app.test_request_context(method="POST", data=_VALID_FORM):
         flask_app.preprocess_request()
         OAuthTokenPage().handle_page(
@@ -1202,3 +1208,51 @@ class TestOAuthSessionSettings:
             stored = _stored_refresh_token(body)
         assert stored.expires_at == _NOW + timedelta(days=2)
         assert body["expires_in"] == 2 * 3600
+
+
+def _change_serial(user_id: UserId, serial: int) -> None:
+    """Set the user's serial as a password change does, without the OAuth cleanup."""
+    users = load_users(lock=True)
+    users[user_id]["serial"] = serial
+    save_users(
+        users,
+        get_user_attributes([]),
+        [],
+        now=datetime.now(),
+        pprint_value=False,
+        call_users_saved_hook=False,
+    )
+
+
+@pytest.mark.usefixtures("request_context", "clean_redis", "alice")
+def test_a_grant_approved_after_a_password_change_survives_later_user_saves(
+    flask_app: Flask,
+) -> None:
+    _change_serial(UserId("alice"), 2)
+    body = _redeem(flask_app, Config(), serial=2)
+
+    hooks.call("users-saved", load_users())
+
+    with get_token_store() as store:
+        assert store.get_refresh_token(str(body["refresh_token"])) is not None
+
+
+@pytest.mark.usefixtures("request_context", "clean_redis", "alice")
+def test_rejects_a_code_approved_before_a_password_change(flask_app: Flask) -> None:
+    AuthCodeStore().store(_VALID_FORM["code"], _stored_record(serial=0))
+    _change_serial(UserId("alice"), 1)
+
+    with flask_app.test_request_context(method="POST", data=_VALID_FORM):
+        flask_app.preprocess_request()
+        OAuthTokenPage().handle_page(
+            PageContext(
+                config=Config(),
+                request=request,
+                transactions=transactions,
+                session=session,
+                user_permissions=UserPermissions.from_config(Config(), all_permissions()),
+            )
+        )
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert response.json == {"error": "invalid_grant"}

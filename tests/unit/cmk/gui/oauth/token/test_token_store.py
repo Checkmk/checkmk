@@ -153,12 +153,14 @@ def _start_grant(
     store: TokenStore,
     *,
     user_id: UserId = _USER,
+    serial: int = 0,
     grant_lifetime: timedelta = _GRANT_LIFETIME,
     idle_timeout: timedelta = _IDLE_TIMEOUT,
 ) -> IssuedTokens:
     now = datetime.now(UTC)
     issued = store.start_grant(
         user_id,
+        serial=serial,
         resource=_RESOURCE,
         scope=DEFAULT_SCOPE,
         client_id=_CLIENT,
@@ -212,12 +214,14 @@ def _delegate(
     store: TokenStore,
     *,
     user_id: UserId = _USER,
+    serial: int = 0,
     resource: str | None = _RESOURCE,
     scope: frozenset[ScopeId] = DEFAULT_SCOPE,
     client_id: str = _CLIENT,
 ) -> IssuedAccessToken:
     issued = store.issue_delegated_token(
         user_id,
+        serial=serial,
         resource=resource,
         scope=scope,
         client_id=client_id,
@@ -373,9 +377,20 @@ def test_a_delegated_request_does_not_reuse_a_grant_with_refresh_tokens(
     assert _grant_of(store, issued.access) != _grant_id(store, started.refresh)
 
 
+def test_a_delegated_request_after_a_serial_change_starts_a_new_grant(
+    store: TokenStore,
+) -> None:
+    first = _delegate(store, serial=3)
+
+    second = _delegate(store, serial=4)
+
+    assert _grant_of(store, second.access) != _grant_of(store, first.access)
+
+
 def _start_grant_with(store: TokenStore, arguments: _Arguments) -> object:
     return store.start_grant(
         arguments.user_id,
+        serial=0,
         resource=arguments.resource,
         scope=arguments.scope,
         client_id=arguments.client_id,
@@ -388,6 +403,7 @@ def _start_grant_with(store: TokenStore, arguments: _Arguments) -> object:
 def _delegate_with(store: TokenStore, arguments: _Arguments) -> object:
     return store.issue_delegated_token(
         arguments.user_id,
+        serial=0,
         resource=arguments.resource,
         scope=arguments.scope,
         client_id=arguments.client_id,
@@ -467,6 +483,7 @@ def test_issuing_a_delegated_token_deletes_the_expired_access_tokens_of_every_cl
 def test_issuing_a_delegated_token_refuses_an_unregistered_client(store: TokenStore) -> None:
     issued = store.issue_delegated_token(
         _USER,
+        serial=0,
         resource=None,
         scope=DEFAULT_SCOPE,
         client_id="never-registered",
@@ -503,6 +520,7 @@ def test_start_grant_rejects_an_unregistered_client(store: TokenStore) -> None:
     now = datetime.now(UTC)
     issued = store.start_grant(
         _USER,
+        serial=0,
         resource=None,
         scope=DEFAULT_SCOPE,
         client_id="never-registered",
@@ -643,6 +661,7 @@ def test_a_grant_is_purged_only_once_neither_refresh_nor_access_tokens_remain(
     with time_machine.travel(started_at, tick=False):
         long_lived = store.start_grant(
             _USER,
+            serial=0,
             resource=None,
             scope=DEFAULT_SCOPE,
             client_id=_CLIENT,
@@ -887,3 +906,49 @@ def test_revoking_for_users_not_given_returns_the_users_whose_grants_ended(
     revoked = store.revoke_grants_of_users_not_in([_USER])
 
     assert revoked == {"removed", "also-removed"}
+
+
+# TokenStore.revoke_grants_of_old_serials
+
+
+def test_revoking_grants_of_old_serials_ends_the_refresh_and_access_tokens_of_one(
+    store: TokenStore,
+) -> None:
+    started = _start_grant(store, serial=3)
+
+    store.revoke_grants_of_old_serials({_USER: 4})
+
+    assert store.get_refresh_token(started.refresh) is None
+    assert store.get_by_token(started.access) is None
+
+
+def test_revoking_grants_of_old_serials_keeps_the_grants_of_the_current_serial(
+    store: TokenStore,
+) -> None:
+    started = _start_grant(store, serial=3)
+
+    store.revoke_grants_of_old_serials({_USER: 3})
+
+    assert store.get_refresh_token(started.refresh) is not None
+
+
+def test_revoking_grants_of_old_serials_keeps_the_grants_of_users_not_given(
+    store: TokenStore,
+) -> None:
+    started = _start_grant(store, user_id=UserId("other"), serial=3)
+
+    store.revoke_grants_of_old_serials({_USER: 4})
+
+    assert store.get_refresh_token(started.refresh) is not None
+
+
+def test_revoking_grants_of_old_serials_returns_the_users_whose_grants_ended(
+    store: TokenStore,
+) -> None:
+    _start_grant(store, serial=3)
+    _delegate(store, user_id=UserId("other"), serial=3)
+    _start_grant(store, user_id=UserId("kept"), serial=3)
+
+    revoked = store.revoke_grants_of_old_serials({_USER: 4, UserId("other"): 4, UserId("kept"): 3})
+
+    assert revoked == {_USER, "other"}

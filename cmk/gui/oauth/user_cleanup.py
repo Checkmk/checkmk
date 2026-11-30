@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""End the OAuth grants of deleted users."""
+"""End the OAuth grants of deleted users and of users whose serial changed."""
 
 from collections.abc import Sequence
 
@@ -12,14 +12,19 @@ from cmk.gui import hooks
 from cmk.gui.log import logger
 from cmk.gui.oauth.token.backend import StoreUnavailableError
 from cmk.gui.oauth.token.token_store import get_token_store
+from cmk.gui.type_defs import Users
 from cmk.gui.userdb.store import load_users_uncached
 
 
 def register() -> None:
     hooks.register_builtin("users-deleted", _revoke_grants_of_deleted_users)
+    hooks.register_builtin("users-saved", _revoke_grants_of_old_serials)
     # A remote site gets its users with the config sync, which deletes no
     # user on its own, so compare the grants with the synced users.
     hooks.register_builtin("snapshot-pushed", _revoke_grants_of_users_not_synced)
+    hooks.register_builtin(
+        "snapshot-pushed", lambda: _revoke_grants_of_old_serials(load_users_uncached())
+    )
 
 
 def _revoke_grants_of_deleted_users(user_ids: Sequence[UserId]) -> None:
@@ -59,5 +64,24 @@ def _revoke_grants_of_users_not_synced() -> None:
     if revoked:
         logger.info(
             "Revoked the OAuth grants of users removed by the config sync: %(users)s",
+            {"users": ", ".join(sorted(revoked))},
+        )
+
+
+def _revoke_grants_of_old_serials(users: Users) -> None:
+    # The serial changes with the password, the automation secret, a lock and
+    # more; each change ends the web sessions, and here the OAuth grants.
+    serials = {user_id: user.get("serial", 0) for user_id, user in users.items()}
+    try:
+        with get_token_store() as store:
+            revoked = store.revoke_grants_of_old_serials(serials)
+    except StoreUnavailableError:
+        # The OAuth database can't be opened; web.log has the reason. The
+        # users are saved at this point, so don't report the save as failed.
+        return
+
+    if revoked:
+        logger.info(
+            "Revoked the OAuth grants of users whose serial changed: %(users)s",
             {"users": ", ".join(sorted(revoked))},
         )

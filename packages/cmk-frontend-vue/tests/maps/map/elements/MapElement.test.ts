@@ -145,6 +145,41 @@ describe('MapElement image', () => {
 
     expect(screen.getByTitle('Asset missing: gone.png')).toBeInTheDocument()
   })
+
+  async function loadedImage(width: number, height: number): Promise<CSSStyleDeclaration> {
+    const image = anObject({
+      id: 'shape',
+      type: 'image',
+      image_src: 'small.svg',
+      display: { mode: 'icon', image_size: 120 }
+    })
+    const img = renderElement(image, 'PENDING').querySelector('img')!
+    Object.defineProperties(img, {
+      naturalWidth: { value: width },
+      naturalHeight: { value: height }
+    })
+    await fireEvent.load(img)
+    return img.style
+  }
+
+  it('scales a wide image up to a size of its own by its width', async () => {
+    const style = await loadedImage(24, 12)
+
+    expect([style.width, style.height]).toEqual(['30px', ''])
+  })
+
+  it('scales a tall image up to a size of its own by its height', async () => {
+    const style = await loadedImage(12, 24)
+
+    expect([style.width, style.height]).toEqual(['', '30px'])
+  })
+
+  it('only bounds an image by the icon size without a size of its own', () => {
+    const image = anObject({ id: 'shape', type: 'image', image_src: 'small.svg' })
+    const style = renderElement(image, 'PENDING').querySelector('img')!.style
+
+    expect([style.width, style.maxWidth, style.maxHeight]).toEqual(['', '30px', '30px'])
+  })
 })
 
 describe('MapElement textbox', () => {

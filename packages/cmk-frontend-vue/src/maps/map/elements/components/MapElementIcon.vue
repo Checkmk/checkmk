@@ -45,6 +45,14 @@ const emit = defineEmits<{
 }>()
 
 const imageLoadFailed = ref(false)
+// Whether the loaded image is at least as wide as it is high.
+const imageWide = ref<boolean | null>(null)
+
+function onImageLoad(event: Event): void {
+  if (event.target instanceof HTMLImageElement && event.target.naturalHeight > 0) {
+    imageWide.value = event.target.naturalWidth >= event.target.naturalHeight
+  }
+}
 
 const image = computed(() => props.object.display?.image ?? props.object.image_src)
 const imageSize = computed(() => props.object.display?.image_size ?? props.iconSize)
@@ -56,8 +64,9 @@ const ring = useUtilizationRing({
 })
 
 /**
- * A pure image object carries no status, so it never gets the state ring — and
- * ``iconSize`` bounds it rather than forcing it square, so it keeps its aspect.
+ * A pure image object carries no status, so it never gets the state ring. It
+ * keeps its aspect: the map's icon size only bounds it, while a size of its own
+ * sets its longer side, scaling a small image up.
  */
 const stateful = computed(
   () => props.object.type !== 'image' && !UNLIT_STATES.has(props.state?.state ?? 'PENDING')
@@ -67,11 +76,20 @@ const pulsing = computed(() => stateful.value && callsForPulse(props.state))
 
 const stateColor = computed(() => stateColorVar(props.state?.state))
 
+const imageBox = computed(() => {
+  const size = `${props.iconSize}px`
+  if (props.object.type !== 'image') {
+    return { width: size, height: size }
+  }
+  if ((props.object.display?.image_size ?? null) === null || imageWide.value === null) {
+    return { maxWidth: size, maxHeight: size }
+  }
+  return imageWide.value ? { width: size } : { height: size }
+})
+
 const imageStyle = computed(() => ({
   '--maps-map-element-icon-state': stateColor.value,
-  ...(props.object.type === 'image'
-    ? { maxWidth: `${props.iconSize}px`, maxHeight: `${props.iconSize}px` }
-    : { width: `${props.iconSize}px`, height: `${props.iconSize}px` })
+  ...imageBox.value
 }))
 </script>
 
@@ -90,6 +108,7 @@ const imageStyle = computed(() => ({
         'maps-map-element-icon__image--stateful': stateful,
         'maps-map-element-icon__image--selected': selected
       }"
+      @load="onImageLoad"
       @error="imageLoadFailed = true"
     />
     <MapElementBrokenImage

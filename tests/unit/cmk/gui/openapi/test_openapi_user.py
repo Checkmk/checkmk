@@ -397,6 +397,38 @@ def test_update_user_auth_options(
     assert serial_count_after == expected_serial_count
 
 
+@pytest.mark.parametrize(
+    "auth_option",
+    [
+        pytest.param({"auth_type": "password", "password": "newpassword1"}, id="password"),
+        pytest.param(
+            {
+                "auth_type": "password",
+                "password": "newpassword1",
+                "enforce_password_change": True,
+            },
+            id="password_and_enforce_change",
+        ),
+        pytest.param({"auth_type": "automation", "secret": "DEYQEQQPYCFFBYH@AVMC"}, id="secret"),
+        pytest.param({"auth_type": "remove"}, id="remove"),
+    ],
+)
+def test_auth_change_of_user_with_serial_increases_serial(
+    clients: ClientRegistry, auth_option: dict[str, str | bool]
+) -> None:
+    name = _random_string(10)
+    clients.User.create(
+        username=name,
+        fullname="KPECYCq79E",
+        auth_option={"auth_type": "password", "password": "firstpassword1"},
+    )
+    serial_before = _load_user(UserId(name))["serial"]
+
+    clients.User.edit(username=name, auth_option=auth_option)
+
+    assert _load_user(UserId(name))["serial"] == serial_before + 1
+
+
 @managedtest
 def test_openapi_user_edit_auth(clients: ClientRegistry, monkeypatch: MonkeyPatch) -> None:
     name = "foo"

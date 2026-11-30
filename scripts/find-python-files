@@ -80,11 +80,13 @@ filter_for_python_files() {
     local repo_path
     repo_path="$(dirname "$(dirname "$(realpath "$0")")")"
     local with_packages="$1"
+    # grep and sort take file names as bytes then, also ones that aren't valid in the
+    # caller's locale.
+    local -x LC_ALL=C
     local tmpfile
     tmpfile=$(mktemp)
     trap 'rm -f "$tmpfile"' EXIT
 
-    # use "-r" over "--no-run-if-empty" and "-0" over "--null" to work on alpine
     # Exclude files below packages: The package specific jobs deal with them (unless --with-packages is given)
     # Don't look into .werks folder: werks may contain a python shebang for documentation and should not be linted of course
     if [ "$with_packages" = "true" ]; then
@@ -102,13 +104,13 @@ filter_for_python_files() {
         # Files with a Python shebang, which only counts in the first line, read as bytes. grep
         # exits with 1 for files without one, and with 2 on errors, which stop xargs with 124.
         # shellcheck disable=SC2016
-        LC_ALL=C xargs -r -0 sh -c '
+        xargs -r -0 sh -c '
             pattern=$1
             shift
             grep --binary-files=without-match --directories=skip --with-filename --line-number \
                 --max-count=1 -e "$pattern" -- "$@"
             [ $? -le 1 ] || exit 255
-        ' sh '^#!.*python3\( -P\)\?' <"$tmpfile" | LC_ALL=C sed -n 's/:1:#!.*$//p'
+        ' sh '^#!.*python3\( -P\)\?' <"$tmpfile" | sed -n 's/:1:#!.*$//p'
         local shebang_search=${PIPESTATUS[0]}
         # Also output all .py files, even if the shebang search failed, before failing.
         xargs -r -0 printf '%s\n' <"$tmpfile" | grep '\.py$' || true
@@ -143,6 +145,10 @@ main() {
         get_candidates_from_stdin | filter_for_python_files "$with_packages"
     else
         get_candidates_from_filesystem "$with_packages" | filter_for_python_files "$with_packages"
+        # A find error, e.g. on an unreadable directory, leaves files out, so fail after listing
+        # the others.
+        local statuses=("${PIPESTATUS[@]}")
+        [ "${statuses[0]}" -eq 0 ] && [ "${statuses[1]}" -eq 0 ]
     fi
 }
 

@@ -15,7 +15,9 @@ Call with --help for usage.
 """
 
 import argparse
+import io
 import logging
+import os
 import random
 import re
 import subprocess
@@ -245,7 +247,9 @@ def find_nosecs(src_root: Path, excluded: Sequence[str]) -> Sequence[Nosec]:
         )
 
     def _format_output(output: bytes) -> list[str]:
-        return output.strip().decode("utf-8").split("\n")
+        # Decoded as file names are, as neither the names nor the lines grep finds need to be
+        # valid UTF-8
+        return os.fsdecode(output.strip()).split("\n")
 
     run_find_files = "./scripts/find-python-files"
     files = _format_output(
@@ -270,7 +274,8 @@ def find_nosecs(src_root: Path, excluded: Sequence[str]) -> Sequence[Nosec]:
         if any(substr in f for substr in excluded):
             continue
         matches = subprocess.run(
-            ["grep", "-n", NOSEC_PATTERN, f],
+            # -a: also the lines that aren't valid in the locale, which grep would only mention
+            ["grep", "-a", "-n", NOSEC_PATTERN, f],
             check=False,  # grep will fail for files w/o nosec
             capture_output=True,
         )
@@ -295,7 +300,7 @@ def find_nosecs_rg(src_root: Path) -> Sequence[Nosec]:
         return []
 
     result = []
-    for line in matches.stdout.strip().decode("utf-8").split(str(src_root) + "/")[1:]:
+    for line in os.fsdecode(matches.stdout.strip()).split(str(src_root) + "/")[1:]:
         filename, l_num, l_txt = line.split(":", maxsplit=2)
         result.append(Nosec(src_root / filename, int(l_num), l_txt))
     return result
@@ -401,5 +406,9 @@ def cmd_find(args: argparse.Namespace) -> None:
 
 
 if __name__ == "__main__":
+    # Names of files print as they are, also those that aren't valid in the locale, and also
+    # outside of Python's UTF-8 mode
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="surrogateescape")
     args = parse_args()
     args.run(args)

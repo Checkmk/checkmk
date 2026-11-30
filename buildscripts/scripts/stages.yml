@@ -187,6 +187,8 @@ STAGES:
         BAZEL_TEST_LOGS_DEST: "../results/unit"
         BAZEL_EXTRA_TAG_FILTERS: "-cpp,-requires-git,-too-slow-for-cv"
       DIR: "tests"
+      # Sorting the execution log ran the Bazel server out of heap. Its only
+      # reader, bazel_execution_log_parser.sh, does not depend on the order.
       COMMAND: |
           make_rc=0
           ../buildscripts/scripts/bazel_test_ci.sh \
@@ -194,6 +196,7 @@ STAGES:
               --test_env=TZ='America/Chicago' \
               --cmk_edition=ultimate \
               --execution_log_json_file="$PWD/../bazel_execution_log_unit_tests.json" \
+              --noexecution_log_sort \
               -- \
               //... || make_rc=$?
           ../buildscripts/scripts/bazel_test_post_archive_xunit.sh || :

@@ -4,17 +4,18 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { fireEvent, render, screen } from '@testing-library/vue'
+import { useMswServer } from 'cmk-ui-library/vitest.msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { type PropType, nextTick, ref } from 'vue'
+import { type PropType, nextTick } from 'vue'
 
 import CreateDashboardWizard from '@/dashboard/components/Wizard/wizards/create-dashboard/CreateDashboardWizard.vue'
 import { DashboardLayout } from '@/dashboard/types/dashboard'
 
+import { dashboardMetadataListHandler } from '@tests/dashboard/apiHandlers'
+
 import { flushPromises, wrapInSuspense } from '../../utils.ts'
 
 const visibilityPropertiesStub = { template: '<div data-testid="visibility-properties-stub" />' }
-
-const generalPropertiesStub = { template: '<div data-testid="general-properties-stub" />' }
 
 const dashboardTypeSelectorStub = {
   props: { dashboardType: { type: String, required: true } },
@@ -41,38 +42,7 @@ const dashboardLayoutSelectorStub = {
   template: '<div data-testid="dashboard-layout-selector-stub" />'
 }
 
-const mockValidateGeneralSettings = vi.hoisted(() => vi.fn().mockResolvedValue(true))
-const mockBuildSettings = vi.hoisted(() =>
-  vi.fn().mockReturnValue({
-    title: { text: 'My Dashboard', render: true, include_context: false },
-    menu: { topic: 'other', sort_index: 99, is_show_more: false, search_terms: [] },
-    visibility: { hide_in_monitor_menu: true, hide_in_drop_down_menus: false, share: 'no' }
-  })
-)
-
-vi.mock(
-  '@/dashboard/components/Wizard/components/DashboardSettings/composables/useDashboardGeneralSettings',
-  () => ({
-    useDashboardGeneralSettings: vi.fn(() =>
-      Promise.resolve({
-        name: ref('My Dashboard'),
-        nameErrors: ref([]),
-        createUniqueId: ref(true),
-        uniqueId: ref('my_dashboard'),
-        uniqueIdErrors: ref([]),
-        dashboardIcon: ref(null),
-        dashboardEmblem: ref(null),
-        showInMonitorMenu: ref(false),
-        monitorMenuTopic: ref(''),
-        sortIndex: ref(99),
-        sortIndexError: ref([]),
-        addFilterSuffix: ref(false),
-        validateGeneralSettings: mockValidateGeneralSettings,
-        buildSettings: mockBuildSettings
-      })
-    )
-  })
-)
+useMswServer(dashboardMetadataListHandler([], { allOwners: true }))
 
 const defaultProps = {
   availableLayouts: [DashboardLayout.RESPONSIVE_GRID, DashboardLayout.RELATIVE_GRID],
@@ -92,7 +62,7 @@ async function renderWizard(
     global: {
       stubs: {
         VisibilityProperties: visibilityPropertiesStub,
-        GeneralProperties: generalPropertiesStub,
+        IconSelector: true,
         DashboardTypeSelector: dashboardTypeSelectorStub,
         DashboardScope: dashboardScopeStub,
         DashboardLayoutSelector: dashboardLayoutSelectorStub
@@ -102,14 +72,15 @@ async function renderWizard(
   await flushPromises()
 }
 
+async function enterDashboardName(): Promise<void> {
+  await fireEvent.update(screen.getByRole('textbox', { name: 'Enter name' }), 'My Dashboard')
+  await vi.runAllTimersAsync()
+  await screen.findByRole('checkbox', { name: 'Automatically create unique ID: my_dashboard' })
+}
+
 describe('CreateDashboard', () => {
   beforeEach(() => {
-    mockValidateGeneralSettings.mockResolvedValue(true)
-    mockBuildSettings.mockReturnValue({
-      title: { text: 'My Dashboard', render: true, include_context: false },
-      menu: { topic: 'other', sort_index: 99, is_show_more: false, search_terms: [] },
-      visibility: { hide_in_monitor_menu: true, hide_in_drop_down_menus: false, share: 'no' }
-    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
 
     // Catch output from Suspense component informing its unstable nature
     vi.spyOn(console, 'info').mockImplementation(() => {})
@@ -136,9 +107,9 @@ describe('CreateDashboard', () => {
       expect(await screen.findByTestId('dashboard-type-selector-stub')).toBeInTheDocument()
     })
 
-    it('should render the GeneralProperties component', async () => {
+    it('should render the name field of the general properties', async () => {
       await renderWizard()
-      expect(await screen.findByTestId('general-properties-stub')).toBeInTheDocument()
+      expect(await screen.findByRole('textbox', { name: 'Enter name' })).toBeInTheDocument()
     })
 
     it('should render the VisibilityProperties component', async () => {
@@ -202,6 +173,7 @@ describe('CreateDashboard', () => {
     it('should emit "create-dashboard" with correct payload when Create is clicked with valid data', async () => {
       const onCreateDashboard = vi.fn()
       await renderWizard({}, { onCreateDashboard })
+      await enterDashboardName()
       await fireEvent.click(screen.getByRole('button', { name: 'Create' }))
       await flushPromises()
 
@@ -213,19 +185,22 @@ describe('CreateDashboard', () => {
       expect(scopeIds).toEqual([])
     })
 
-    it('should not emit "create-dashboard" when general settings validation fails', async () => {
-      mockValidateGeneralSettings.mockResolvedValue(false)
+    it('should not emit "create-dashboard" when the name is empty', async () => {
       const onCreateDashboard = vi.fn()
       await renderWizard({}, { onCreateDashboard })
-      await fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-      await flushPromises()
+      await enterDashboardName()
+      await fireEvent.update(screen.getByRole('textbox', { name: 'Enter name' }), '')
 
+      await fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+      expect(await screen.findByText('Name is required.')).toBeInTheDocument()
       expect(onCreateDashboard).not.toHaveBeenCalled()
     })
 
     it('should not emit "create-dashboard" when CUSTOM type has no scope selected', async () => {
       const onCreateDashboard = vi.fn()
       await renderWizard({}, { onCreateDashboard })
+      await enterDashboardName()
 
       await fireEvent.click(screen.getByTestId('type-custom'))
       await nextTick()
@@ -244,6 +219,7 @@ describe('CreateDashboard', () => {
         { availableLayouts: [DashboardLayout.RESPONSIVE_GRID, DashboardLayout.RELATIVE_GRID] },
         { onCreateDashboard }
       )
+      await enterDashboardName()
       await fireEvent.click(screen.getByRole('button', { name: 'Create' }))
       await flushPromises()
 
@@ -257,6 +233,7 @@ describe('CreateDashboard', () => {
         { availableLayouts: [DashboardLayout.RELATIVE_GRID] },
         { onCreateDashboard }
       )
+      await enterDashboardName()
       await fireEvent.click(screen.getByRole('button', { name: 'Create' }))
       await flushPromises()
 
@@ -269,6 +246,7 @@ describe('CreateDashboard', () => {
     it('should emit scopeIds as ["host"] when type is SPECIFIC_HOST', async () => {
       const onCreateDashboard = vi.fn()
       await renderWizard({}, { onCreateDashboard })
+      await enterDashboardName()
 
       await fireEvent.click(screen.getByTestId('type-specific-host'))
       await nextTick()
@@ -283,6 +261,7 @@ describe('CreateDashboard', () => {
     it('should emit empty scopeIds when type is UNRESTRICTED', async () => {
       const onCreateDashboard = vi.fn()
       await renderWizard({}, { onCreateDashboard })
+      await enterDashboardName()
       await fireEvent.click(screen.getByRole('button', { name: 'Create' }))
       await flushPromises()
 
@@ -293,6 +272,7 @@ describe('CreateDashboard', () => {
     it('should emit selected scopeIds when type is CUSTOM and scope is selected', async () => {
       const onCreateDashboard = vi.fn()
       await renderWizard({}, { onCreateDashboard })
+      await enterDashboardName()
 
       await fireEvent.click(screen.getByTestId('type-custom'))
       await nextTick()
@@ -309,6 +289,7 @@ describe('CreateDashboard', () => {
     it('should emit ["host"] for SPECIFIC_HOST even if scopeIds were previously set by CUSTOM', async () => {
       const onCreateDashboard = vi.fn()
       await renderWizard({}, { onCreateDashboard })
+      await enterDashboardName()
 
       // Set CUSTOM type and add a scope
       await fireEvent.click(screen.getByTestId('type-custom'))

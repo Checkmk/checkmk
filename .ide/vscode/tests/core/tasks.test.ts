@@ -3,6 +3,8 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import { readFileSync } from 'fs'
+import * as path from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as vscode from 'vscode'
 
@@ -15,6 +17,37 @@ afterEach(() => {
 
 function executedTask(): vscode.Task {
   return vi.mocked(vscode.tasks.executeTask).mock.calls[0][0]
+}
+
+type EndListener = (event: { execution: vscode.TaskExecution; exitCode?: number }) => void
+
+/** Runs tasks as VS Code does in one respect: starting a task whose definition equals that of a
+ *  running one hands back the running one. */
+function fakeTaskSystem(): {
+  end: (which: (shell: vscode.ShellExecution) => boolean, exitCode: number) => void
+} {
+  const running = new Map<string, vscode.TaskExecution>()
+  const listeners: EndListener[] = []
+  vi.spyOn(vscode.tasks, 'onDidEndTaskProcess').mockImplementation(((listener: EndListener) => {
+    listeners.push(listener)
+    return { dispose: () => listeners.splice(listeners.indexOf(listener), 1) }
+  }) as never)
+  vi.spyOn(vscode.tasks, 'executeTask').mockImplementation(async (task: vscode.Task) => {
+    const key = JSON.stringify(task.definition)
+    const execution = running.get(key) ?? ({ task } as vscode.TaskExecution)
+    running.set(key, execution)
+    return execution
+  })
+  return {
+    end: (which, exitCode) => {
+      for (const [key, execution] of running) {
+        if (which(execution.task.execution as vscode.ShellExecution)) {
+          running.delete(key)
+          for (const listener of [...listeners]) listener({ execution, exitCode })
+        }
+      }
+    }
+  }
 }
 
 describe('runCommand', () => {
@@ -32,6 +65,53 @@ describe('runCommand', () => {
     runCommand('Test', 'true', { cwd: '/other/checkout' })
 
     expect((executedTask().execution as vscode.ShellExecution).options?.cwd).toBe('/other/checkout')
+  })
+
+  it('reports the result of each of two commands with the same name', async () => {
+    const tasks = fakeTaskSystem()
+
+    const first = waitForTask(runCommand('Test: test_utils.py', 'bazel test //a:test_utils')!, 5000)
+    const second = waitForTask(
+      runCommand('Test: test_utils.py', 'bazel test //b:test_utils')!,
+      5000
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    tasks.end((shell) => shell.commandLine === 'bazel test //b:test_utils', 1)
+    tasks.end((shell) => shell.commandLine === 'bazel test //a:test_utils', 0)
+
+    expect([await first, await second]).toEqual([0, 1])
+  })
+
+  it('reports the result of each of two runs of a command in different directories', async () => {
+    const tasks = fakeTaskSystem()
+
+    const first = waitForTask(runCommand('Test: test_utils.py', 'bazel test //a:test_utils')!, 5000)
+    const second = waitForTask(
+      runCommand('Test: test_utils.py', 'bazel test //a:test_utils', { cwd: '/other/checkout' })!,
+      5000
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    tasks.end((shell) => shell.options?.cwd === '/other/checkout', 1)
+    tasks.end((shell) => shell.options?.cwd === '/mock/workspace', 0)
+
+    expect([await first, await second]).toEqual([0, 1])
+  })
+
+  it('takes a command that runs already for the running one', async () => {
+    fakeTaskSystem()
+
+    const first = await runCommand('Dev server', 'pnpm dev')
+    const second = await runCommand('Dev server', 'pnpm dev')
+
+    expect(second).toBe(first)
+  })
+
+  it('declares no cmk task type, which would drop the command from the identity of a task', () => {
+    const pkg = JSON.parse(readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8'))
+
+    const declared = (pkg.contributes.taskDefinitions ?? []) as { type: string }[]
+
+    expect(declared.map((definition) => definition.type)).not.toContain('cmk')
   })
 })
 

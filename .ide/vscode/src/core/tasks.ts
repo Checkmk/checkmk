@@ -61,10 +61,9 @@ export function runCommand(
   }
 
   if (options.force) {
-    // VS Code dedupes tasks by identity, so an already-active task would
-    // otherwise be terminated without a fresh one launching. Explicitly
-    // terminate any live instance first, so the executeTask() below always
-    // starts a clean new run.
+    // A forced task restarts: end its live runs, matched by name, so also those of another
+    // command or directory, which VS Code would keep running beside the new one. An active run of
+    // the same task would also keep executeTask() below from starting a new one.
     for (const active of vscode.tasks.taskExecutions) {
       if (active.task.source === 'CMK' && active.task.name === name) {
         active.terminate()
@@ -72,15 +71,17 @@ export function runCommand(
     }
   }
 
+  const cwd = options.cwd ?? workspaceFolder
+  // VS Code takes tasks with equal definitions for one and the same, so the command and its
+  // directory belong in it: the tests of two test_utils.py files must not share a task. That holds
+  // as long as package.json declares no task type `cmk`, whose identity would then consist of the
+  // declared properties only.
   const task = new vscode.Task(
-    { type: 'cmk', task: name },
+    { type: 'cmk', task: name, command, cwd },
     vscode.TaskScope.Workspace,
     name,
     'CMK',
-    new vscode.ShellExecution(command, {
-      cwd: options.cwd ?? workspaceFolder,
-      env: { PATH: getExtendedPath() }
-    })
+    new vscode.ShellExecution(command, { cwd, env: { PATH: getExtendedPath() } })
   )
   // Dedicated panel: the command reuses its own terminal across runs, so a
   // restart replaces the previous output in place instead of leaking terminals.

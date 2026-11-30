@@ -6,7 +6,12 @@
 import { describe, expect, it } from 'vitest'
 
 import type { MapElement } from '@/maps/types/api'
-import { objectMatchesFilter, problemObjects } from '@/maps/utils/objectFilter'
+import {
+  objectMatchesFilter,
+  objectMatchesTerms,
+  parseFilterTerms,
+  problemObjects
+} from '@/maps/utils/objectFilter'
 
 import { aState, anObject } from '../support/fixtures'
 
@@ -122,6 +127,40 @@ describe('objectMatchesFilter', () => {
       expect(objectMatchesFilter(svc, 'H:web')).toBe(false)
       expect(objectMatchesFilter(hg, 'hg:linux')).toBe(true)
       expect(objectMatchesFilter(hg, 'HG:linux')).toBe(false)
+    })
+
+    it('keeps the case of a label or tag, which Livestatus matches exactly', () => {
+      expect(parseFilterTerms('hl:OS:Linux sl:Tier:Gold tg:Prod H:x')).toEqual([
+        { field: 'hostlabel', needle: 'OS:Linux' },
+        { field: 'servicelabel', needle: 'Tier:Gold' },
+        { field: 'hosttag', needle: 'Prod' },
+        { field: 'any', needle: 'h:x' }
+      ])
+    })
+
+    it('leaves a label or tag to what Livestatus matched', () => {
+      const asked: unknown[] = []
+      const terms = parseFilterTerms('h:web hl:os:linux sl:tier:gold')
+      const matched = objectMatchesTerms(svc, terms, (term, host, service) => {
+        asked.push([term.field, host, service])
+        return true
+      })
+      expect(matched).toBe(true)
+      expect(asked).toEqual([
+        ['hostlabel', 'web-srv-01', 'HTTP Check'],
+        ['servicelabel', 'web-srv-01', 'HTTP Check']
+      ])
+      expect(objectMatchesTerms(svc, terms, () => false)).toBe(false)
+    })
+
+    it('hg: also matches a host Livestatus puts in the group', () => {
+      const host = obj({ host_name: 'web-srv-01' })
+      const [term] = parseFilterTerms('hg:linux')
+      expect(
+        objectMatchesTerms(host, [term!], (asked, name) => asked === term && name === 'web-srv-01')
+      ).toBe(true)
+      expect(objectMatchesTerms(hg, [term!], () => false)).toBe(true)
+      expect(objectMatchesTerms(host, [term!], () => false)).toBe(false)
     })
   })
 })

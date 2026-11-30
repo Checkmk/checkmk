@@ -36,10 +36,15 @@ from cmk.maps.gui._object_queries import (
     host_members,
     Member,
     perf_metrics,
+    search_matches,
+    SearchTerm,
     site_choices,
 )
 from cmk.maps.rest_api.internal.endpoint_family import MAPS_INTERNAL_FAMILY
-from cmk.maps.rest_api.internal.models.request_models import MapsHostMembersRequest
+from cmk.maps.rest_api.internal.models.request_models import (
+    MapsHostMembersRequest,
+    MapsSearchRequest,
+)
 from cmk.maps.rest_api.internal.models.response_models import (
     MapsFolder,
     MapsFoldersResponse,
@@ -48,6 +53,9 @@ from cmk.maps.rest_api.internal.models.response_models import (
     MapsMember,
     MapsMembersResponse,
     MapsPerfMetricsResponse,
+    MapsSearchMatch,
+    MapsSearchResponse,
+    MapsSearchService,
     MapsSite,
     MapsSitesResponse,
 )
@@ -157,6 +165,26 @@ def show_host_members_v1(body: MapsHostMembersRequest) -> MapsMembersResponse:
     return _members_response(host_members(body.host_names))
 
 
+def search_v1(body: MapsSearchRequest) -> MapsSearchResponse:
+    """Match a map's hosts and services by labels, tags or groups"""
+    user.need_permission("maps.use")
+    matches = search_matches(
+        [SearchTerm(kind=term.kind, value=term.value) for term in body.terms], body.host_names
+    )
+    return MapsSearchResponse(
+        matches=[
+            MapsSearchMatch(
+                hosts=match.hosts,
+                services=[
+                    MapsSearchService(host=host, service=service)
+                    for host, service in match.services
+                ],
+            )
+            for match in matches
+        ]
+    )
+
+
 def list_folders_v1(api_context: ApiContext) -> MapsFoldersResponse:
     """Show the Setup folders"""
     user.need_permission("maps.use")
@@ -237,6 +265,19 @@ ENDPOINT_SHOW_HOST_MEMBERS = VersionedEndpoint(
     doc=EndpointDoc(family=MAPS_INTERNAL_FAMILY.name),
     behavior=NO_CONFIG_CHANGE,
     versions={APIVersion.INTERNAL: EndpointHandler(handler=show_host_members_v1)},
+)
+
+# POST on a read: the hosts of a large map do not fit a query string.
+ENDPOINT_SEARCH = VersionedEndpoint(
+    metadata=EndpointMetadata(
+        path=domain_type_action_href("maps_member", "search"),
+        link_relation="cmk/search_maps_members",
+        method="post",
+    ),
+    permissions=EndpointPermissions(required=_LIVESTATUS_LOOKUP_PERMISSIONS),
+    doc=EndpointDoc(family=MAPS_INTERNAL_FAMILY.name),
+    behavior=NO_CONFIG_CHANGE,
+    versions={APIVersion.INTERNAL: EndpointHandler(handler=search_v1)},
 )
 
 ENDPOINT_LIST_FOLDERS = VersionedEndpoint(

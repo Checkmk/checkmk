@@ -84,6 +84,9 @@ const operators = computed(() => {
     { prefix: 's', label: _t('Service') },
     { prefix: 'hg', label: _t('Host group') },
     { prefix: 'sg', label: _t('Service group') },
+    { prefix: 'hl', label: _t('Host label') },
+    { prefix: 'sl', label: _t('Service label') },
+    { prefix: 'tg', label: _t('Host tag') },
     { prefix: 'id', label: _t('Object ID') }
   ]
   return all.filter((op) => !props.excludePrefixes?.includes(op.prefix))

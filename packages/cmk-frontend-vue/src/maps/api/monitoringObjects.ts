@@ -18,7 +18,9 @@ import type {
   AggregationInfo,
   AggregationNode,
   GroupMember,
-  PerfMetricsSource
+  PerfMetricsSource,
+  SearchMatch,
+  SearchTermRequest
 } from '@/maps/types/api'
 
 export class MonitoringObjectsApi {
@@ -91,6 +93,19 @@ export class MonitoringObjectsApi {
         body: { host_names: hostNames }
       })
     ).members
+  }
+
+  /** What each search term matches among the given hosts, in the order of the terms. */
+  public async searchMembers(
+    terms: SearchTermRequest[],
+    hostNames: string[]
+  ): Promise<SearchMatch[]> {
+    return unwrap(
+      await client.POST('/domain-types/maps_member/actions/search/invoke', {
+        params: { header: { 'Content-Type': 'application/json' } },
+        body: { terms, host_names: hostNames }
+      })
+    ).matches
   }
 
   /**

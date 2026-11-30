@@ -14,7 +14,13 @@
 import { type ComputedRef, computed } from 'vue'
 
 import type { MapConfig, MapElement, ObjectState } from '@/maps/types/api'
-import { dimmedStyle, objectMatchesFilter, problemObjects } from '@/maps/utils/objectFilter'
+import {
+  type LivestatusMatcher,
+  dimmedStyle,
+  objectMatchesTerms,
+  parseFilterTerms,
+  problemObjects
+} from '@/maps/utils/objectFilter'
 import { sameValues, stableRecords } from '@/maps/utils/stableRecords'
 
 /** Stacking order of the object under the pointer, above everything placed. */
@@ -58,6 +64,8 @@ export function useCanvasLayout(source: {
   width: () => number
   height: () => number
   filterNeedle: () => string | undefined
+  /** What Livestatus matched for the label, tag and group terms of the search. */
+  livestatus: LivestatusMatcher
   problemsOnly: () => boolean | undefined
   editMode: () => boolean
   /** The NagVis-compatible renderer, which anchors top-left, not centred. */
@@ -115,8 +123,11 @@ export function useCanvasLayout(source: {
 
   const filtering = computed(() => (source.filterNeedle() ?? '').trim() !== '')
 
+  // Parsed once per needle rather than once per object.
+  const terms = computed(() => parseFilterTerms(source.filterNeedle() ?? ''))
+
   function matches(object: MapElement): boolean {
-    return objectMatchesFilter(object, source.filterNeedle() ?? '')
+    return objectMatchesTerms(object, terms.value, source.livestatus)
   }
 
   /** What the search leaves out fades rather than vanishing, so the map's

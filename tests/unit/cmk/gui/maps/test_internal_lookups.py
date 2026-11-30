@@ -15,7 +15,10 @@ import pytest
 
 from cmk.livestatus_client.testing import MockLiveStatusConnection
 from cmk.maps.rest_api.internal.metrics import resolve_each
-from cmk.maps.rest_api.internal.models.request_models import MAX_METRIC_INFO_ENTRIES
+from cmk.maps.rest_api.internal.models.request_models import (
+    MAX_METRIC_INFO_ENTRIES,
+    SEARCH_TERMS_MAX,
+)
 from cmk.maps.rest_api.internal.models.response_models import MapsMetricInfoResponse
 from cmk.maps.shared.map_payload import MAP_OBJECTS_MAX
 from cmk.maps.shared.perfdata import MAX_PERF_DATA_LENGTH
@@ -84,6 +87,26 @@ def test_host_members_refuse_what_is_no_host_name(clients: ClientRegistry) -> No
     clients.Maps.show_host_members(["web 01"], expect_ok=False).assert_status_code(
         HTTPStatus.BAD_REQUEST
     )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_search_members(clients: ClientRegistry, mock_livestatus: MockLiveStatusConnection) -> None:
+    mock_livestatus.expect_query(
+        "GET hosts\nColumns: name\nFilter: labels = 'os' 'linux'\nFilter: name = heute"
+    )
+    with mock_livestatus:
+        response = clients.Maps.search_members(
+            [{"kind": "hostlabel", "value": "os:linux"}], ["heute"]
+        )
+    assert len(response.json["matches"]) == 1
+
+
+def test_search_members_refuses_more_terms_than_a_search_holds(clients: ClientRegistry) -> None:
+    clients.Maps.search_members(
+        [{"kind": "hostlabel", "value": "os:linux"}] * (SEARCH_TERMS_MAX + 1),
+        ["heute"],
+        expect_ok=False,
+    ).assert_status_code(HTTPStatus.BAD_REQUEST)
 
 
 def test_folders(clients: ClientRegistry) -> None:

@@ -2330,6 +2330,15 @@ class MapsClient(RestApiClient):
             expect_ok,
         )
 
+    def search_members(
+        self, terms: list[dict[str, str]], host_names: list[str], expect_ok: bool = True
+    ) -> Response:
+        return self._internal_post(
+            "/domain-types/maps_member/actions/search/invoke",
+            {"terms": terms, "host_names": host_names},
+            expect_ok,
+        )
+
     def get_folders(self, expect_ok: bool = True) -> Response:
         return self._internal_get("/domain-types/maps_folder/collections/all", None, expect_ok)
 

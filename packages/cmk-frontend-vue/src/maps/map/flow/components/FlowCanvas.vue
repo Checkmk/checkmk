@@ -36,6 +36,7 @@ import { useD3Cleanup } from '@/maps/map/composables/useD3Cleanup'
 import { useHoverGrace } from '@/maps/map/composables/useHoverGrace'
 import { useMapMotion } from '@/maps/map/composables/useMapMotion'
 import type { HoverAnchorRect } from '@/maps/map/composables/useObjectHoverMenu'
+import { useSearchMatches } from '@/maps/map/composables/useSearchMatches'
 import MapElementPulse from '@/maps/map/elements/components/MapElementPulse.vue'
 import { ATTENTIONS, type Attention, pressingIn } from '@/maps/map/flow/attention'
 import FlowGroupHoverCard, {
@@ -78,6 +79,7 @@ import {
 } from '@/maps/map/flow/paint'
 import type { HostLayout, MapElement, ServiceLayout, TopologyNode } from '@/maps/types/api'
 import { objectAriaLabel, stateWordFromToken } from '@/maps/utils/objectAria'
+import { parseFilterTerms } from '@/maps/utils/objectFilter'
 import { MAX_PULSES } from '@/maps/utils/problemState'
 import { sameValues } from '@/maps/utils/stableRecords'
 import { stateColorVar } from '@/maps/utils/stateColors'
@@ -169,12 +171,17 @@ const graph = createFlowGraph({
   describeTruncation: (count) => _tn('%{n} more service', '%{n} more services', count, { n: count })
 })
 
+const searched = useSearchMatches({
+  terms: () => parseFilterTerms(props.filterNeedle),
+  hostNames: () => props.topology.map((topo) => topo.name)
+})
 const filter = useFlowFilter({
   svgEl,
   needle: () => props.filterNeedle,
   problemsOnly: () => props.problemsOnly,
   worstServiceState: props.model.worstServiceState,
-  found: () => found
+  found: () => found,
+  livestatus: searched
 })
 
 const marquee = props.selection.marquee
@@ -1276,7 +1283,7 @@ watch(
 // the view returns to where it was, unless the operator has moved it since.
 const FOCUS_HITS = 20
 let focusedHits = new Set<string>()
-watch(useDebounceRef(toRef(props, 'filterNeedle')), () => {
+watch([useDebounceRef(toRef(props, 'filterNeedle')), searched.answered], () => {
   const hits = filter.foundHosts(props.topology)
   markHit(null)
   if (!hits.size) {

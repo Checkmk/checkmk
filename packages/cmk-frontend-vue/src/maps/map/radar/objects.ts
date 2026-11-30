@@ -14,7 +14,12 @@
  */
 import type { MapElement, ObjectState } from '@/maps/types/api'
 import { newMonitoringElement, splitMonitoringObjectId } from '@/maps/utils/model'
-import { type FilterField, type FilterTerm, matchesFilterTerms } from '@/maps/utils/objectFilter'
+import {
+  type FilterField,
+  type FilterTerm,
+  type LivestatusMatcher,
+  matchesFilterTerms
+} from '@/maps/utils/objectFilter'
 import { isProblemState } from '@/maps/utils/problemState'
 import { stateRank } from '@/maps/utils/stateColors'
 
@@ -38,13 +43,6 @@ export function radarMapElement(state: ObjectState): MapElement {
   return newMonitoringElement(host, service)
 }
 
-/**
- * A radar map holds only hosts and services, so the group-scoped operators have
- * nothing to match here -- the same narrowing the flow map applies. The search
- * box is told not to offer them, rather than dropping them silently.
- */
-export const RADAR_UNSUPPORTED_PREFIXES = ['hg', 'sg'] as const
-
 function radarFieldValues(state: ObjectState, field: FilterField): string[] {
   const { host, service } = radarTarget(state)
   switch (field) {
@@ -58,6 +56,9 @@ function radarFieldValues(state: ObjectState, field: FilterField): string[] {
       return [state.object_id, host, service ?? '', state.alias ?? '']
     case 'hostgroup':
     case 'servicegroup':
+    case 'hostlabel':
+    case 'servicelabel':
+    case 'hosttag':
       return []
   }
 }
@@ -65,10 +66,26 @@ function radarFieldValues(state: ObjectState, field: FilterField): string[] {
 interface RadarFilter {
   terms: FilterTerm[]
   problemsOnly: boolean
+  /** What Livestatus matched for the label, tag and group terms. */
+  livestatus: LivestatusMatcher
+}
+
+/** The hosts a radar map shows, the ones a Livestatus search asks about. */
+export function radarHostNames(states: Record<string, ObjectState>): string[] {
+  return [...new Set(Object.values(states).map((state) => radarTarget(state).host))]
 }
 
 function passes(state: ObjectState, filter: RadarFilter): boolean {
-  if (!matchesFilterTerms(filter.terms, (field) => radarFieldValues(state, field))) {
+  if (
+    !matchesFilterTerms(
+      filter.terms,
+      (field) => radarFieldValues(state, field),
+      (term) => {
+        const { host, service } = radarTarget(state)
+        return filter.livestatus(term, host, service)
+      }
+    )
+  ) {
     return false
   }
   return !filter.problemsOnly || isProblemState(state.state)

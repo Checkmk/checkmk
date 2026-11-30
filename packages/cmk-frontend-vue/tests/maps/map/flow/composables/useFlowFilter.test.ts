@@ -7,14 +7,21 @@ import { select } from 'd3-selection'
 import { describe, expect, it } from 'vitest'
 import { ref } from 'vue'
 
+import type { SearchMatches } from '@/maps/map/composables/useSearchMatches'
 import { PATH_OPACITY, useFlowFilter } from '@/maps/map/flow/composables/useFlowFilter'
 import type { FLink, FNode } from '@/maps/map/flow/nodes'
 import { flowClass } from '@/maps/map/flow/paint'
-import { DIMMED_OPACITY } from '@/maps/utils/objectFilter'
+import { DIMMED_OPACITY, type LivestatusMatcher } from '@/maps/utils/objectFilter'
 
 import { aTopologyNode } from '../../../support/fixtures'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
+
+function answering(matches: LivestatusMatcher): SearchMatches {
+  return { matches, answered: ref(0) }
+}
+
+const NOTHING_ASKED = answering(() => false)
 
 function aNode(id: string, nodeType: FNode['nodeType'] = 'host'): FNode {
   return { id, nodeType, state: 'UP', output: '', bfsLevel: 0 }
@@ -52,7 +59,8 @@ describe('useFlowFilter', () => {
       needle: () => 'app01',
       problemsOnly: () => false,
       worstServiceState: () => null,
-      found: () => new Set()
+      found: () => new Set(),
+      livestatus: NOTHING_ASKED
     })
     filter.apply()
     expect(['site:heute', 'router', 'app01'].map((id) => opacityOf(svg, id))).toEqual([
@@ -70,7 +78,8 @@ describe('useFlowFilter', () => {
       needle: () => 'app01',
       problemsOnly: () => false,
       worstServiceState: () => null,
-      found: () => new Set()
+      found: () => new Set(),
+      livestatus: NOTHING_ASKED
     })
     filter.apply()
     expect(opacityOf(svg, 'router')).toBe(String(PATH_OPACITY))
@@ -82,7 +91,8 @@ describe('useFlowFilter', () => {
       needle: () => 's:ntp',
       problemsOnly: () => false,
       worstServiceState: () => null,
-      found: () => new Set()
+      found: () => new Set(),
+      livestatus: NOTHING_ASKED
     })
     const topology = [
       aTopologyNode({
@@ -117,10 +127,38 @@ describe('useFlowFilter', () => {
       needle: () => 'app*',
       problemsOnly: () => false,
       worstServiceState: () => null,
-      found: () => new Set(['app01'])
+      found: () => new Set(['app01']),
+      livestatus: NOTHING_ASKED
     })
     filter.apply()
     expect(opacityOf(svg, 'fold:router')).toBe('1')
     expect(opacityOf(svg, 'web01')).toBe(String(DIMMED_OPACITY))
+  })
+
+  it('finds the hosts and services Livestatus puts in a group', () => {
+    const filter = useFlowFilter({
+      svgEl: ref(null),
+      needle: () => 'hg:web sg:ntp',
+      problemsOnly: () => false,
+      worstServiceState: () => null,
+      found: () => new Set(),
+      livestatus: answering((term, host, service) =>
+        term.field === 'hostgroup' ? host === 'app01' || host === 'db01' : service === 'NTP Time'
+      )
+    })
+    const ntp = {
+      name: 'NTP Time',
+      state: 'OK',
+      output: '',
+      acknowledged: false,
+      in_downtime: false,
+      notifications_enabled: true
+    }
+    const topology = [
+      aTopologyNode({ name: 'app01', services: [ntp] }),
+      aTopologyNode({ name: 'db01' }),
+      aTopologyNode({ name: 'web01', services: [ntp] })
+    ]
+    expect([...filter.foundHosts(topology)]).toEqual(['app01'])
   })
 })

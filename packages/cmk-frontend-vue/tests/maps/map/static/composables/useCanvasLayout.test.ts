@@ -24,6 +24,7 @@ function layoutOf(
     width: () => 1000,
     height: () => 1000,
     filterNeedle: () => undefined,
+    livestatus: () => false,
     problemsOnly: () => problemsOnly,
     editMode: () => false,
     classic: () => false,

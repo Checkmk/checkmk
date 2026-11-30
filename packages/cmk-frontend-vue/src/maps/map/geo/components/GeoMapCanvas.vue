@@ -29,6 +29,7 @@ import { useMapPalette } from '@/maps/map/composables/useMapPalette'
 import type { HoverAnchorRect } from '@/maps/map/composables/useObjectHoverMenu'
 import { type Centering, useObjectResize } from '@/maps/map/composables/useObjectResize'
 import { useRovingFocus } from '@/maps/map/composables/useRovingFocus'
+import { useSearchMatches } from '@/maps/map/composables/useSearchMatches'
 import MapElementLabel from '@/maps/map/elements/components/MapElementLabel.vue'
 import { providePulseCount } from '@/maps/map/elements/composables/pulseCount'
 import { type LineEndpoint, useGeoMapLines } from '@/maps/map/geo/composables/useGeoMapLines'
@@ -42,6 +43,7 @@ import type { MapConfig, MapElement, ObjectState } from '@/maps/types/api'
 import { objectDisplayName } from '@/maps/utils/dropdownOptions'
 import {
   dimmedStyle,
+  hostNamesOf,
   objectMatchesTerms,
   parseFilterTerms,
   problemObjects
@@ -138,8 +140,13 @@ const shownObjects = computed(() =>
 // is matched against the same query.
 const filterTerms = computed(() => parseFilterTerms(props.filterNeedle))
 
+const found = useSearchMatches({
+  terms: () => filterTerms.value,
+  hostNames: () => hostNamesOf(props.config.objects)
+})
+
 function matches(object: MapElement): boolean {
-  return objectMatchesTerms(object, filterTerms.value)
+  return objectMatchesTerms(object, filterTerms.value, found.matches)
 }
 
 function iconSizeOf(object: MapElement): number {

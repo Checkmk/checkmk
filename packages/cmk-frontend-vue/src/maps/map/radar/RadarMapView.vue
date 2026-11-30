@@ -22,6 +22,7 @@ import MapSearch from '@/maps/map/components/MapSearch.vue'
 import MapStateAlert from '@/maps/map/components/MapStateAlert.vue'
 import ProblemsOnlyToggle from '@/maps/map/components/ProblemsOnlyToggle.vue'
 import { deadSiteHostsOf } from '@/maps/map/components/deadSites'
+import { useSearchMatches } from '@/maps/map/composables/useSearchMatches'
 import { useStates } from '@/maps/services/context'
 import type { MapConfig, MapElement } from '@/maps/types/api'
 import { stateWordFromToken } from '@/maps/utils/objectAria'
@@ -30,7 +31,7 @@ import { stateColorVar } from '@/maps/utils/stateColors'
 
 import RadarCard from './components/RadarCard.vue'
 import {
-  RADAR_UNSUPPORTED_PREFIXES,
+  radarHostNames,
   radarMapElement,
   radarName,
   radarStateCounts,
@@ -80,10 +81,16 @@ const loading = computed(
 // snapshot is up the banner below reports the same thing without losing it.
 const unreachable = computed(() => (awaitingSnapshot.value ? statesStore.loadError.value : null))
 
+const terms = computed(() => parseFilterTerms(props.filterNeedle))
+const found = useSearchMatches({
+  terms: () => terms.value,
+  hostNames: () => radarHostNames(statesStore.states.value)
+})
 const matching = computed(() =>
   radarStates(statesStore.states.value, {
-    terms: parseFilterTerms(props.filterNeedle),
-    problemsOnly: props.problemsOnly
+    terms: terms.value,
+    problemsOnly: props.problemsOnly,
+    livestatus: found.matches
   })
 )
 const shown = computed(() => matching.value.slice(0, props.preview ? PREVIEW_LIMIT : RENDER_LIMIT))
@@ -169,7 +176,6 @@ const counts = computed(() => radarStateCounts(matching.value))
       <MapSearch
         v-if="!preview"
         :model-value="filterNeedle"
-        :exclude-prefixes="RADAR_UNSUPPORTED_PREFIXES"
         @update:model-value="emit('update:filterNeedle', $event)"
       >
         <template #trailing>

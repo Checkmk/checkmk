@@ -284,6 +284,8 @@ export interface UserRead {
 }
 
 export type GroupMember = Schemas['MapsMember']
+export type SearchTermRequest = Schemas['MapsSearchTerm']
+export type SearchMatch = Schemas['MapsSearchMatch']
 
 export type ConnectionConfig = Daemon['ConnectionListEntry']
 

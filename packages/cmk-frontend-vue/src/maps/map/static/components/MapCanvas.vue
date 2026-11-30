@@ -26,6 +26,7 @@ import { useMapObjectMenus } from '@/maps/map/composables/useMapObjectMenus'
 import type { HoverAnchorRect } from '@/maps/map/composables/useObjectHoverMenu'
 import { useObjectResize } from '@/maps/map/composables/useObjectResize'
 import { useRovingFocus } from '@/maps/map/composables/useRovingFocus'
+import { useSearchMatches } from '@/maps/map/composables/useSearchMatches'
 import { providePulseCount } from '@/maps/map/elements/composables/pulseCount'
 import { objectIconSize } from '@/maps/map/objectIconSize'
 import { backgroundLayout, isCentered, spaceFillingPane } from '@/maps/map/static/canvasSpace'
@@ -43,6 +44,7 @@ import { editTargetOf, gridLabelWidths, memberLabelWidth } from '@/maps/map/stat
 import { useSettings } from '@/maps/services/context'
 import type { MapConfig, MapElement, ObjectState } from '@/maps/types/api'
 import { objectDisplayName } from '@/maps/utils/dropdownOptions'
+import { hostNamesOf, parseFilterTerms } from '@/maps/utils/objectFilter'
 
 import MapCanvasGrid from './MapCanvasGrid.vue'
 import MapCanvasObject from './MapCanvasObject.vue'
@@ -291,12 +293,18 @@ function onContextProperties(): void {
   withContextObject((object) => emit('object-properties', object))
 }
 
+const found = useSearchMatches({
+  terms: () => parseFilterTerms(props.filterNeedle ?? ''),
+  hostNames: () => hostNamesOf(props.config.objects)
+})
+
 const layout = useCanvasLayout({
   config: () => props.config,
   states: () => props.states,
   width: () => space.value.width,
   height: () => space.value.height,
   filterNeedle: () => props.filterNeedle,
+  livestatus: found.matches,
   problemsOnly: () => props.problemsOnly,
   editMode: () => props.editMode,
   classic: () => classic.value,

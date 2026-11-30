@@ -237,6 +237,7 @@ CmkEndpointName = Literal[
     "cmk/resolve_maps_link_targets",
     "cmk/resolve_services",
     "cmk/run_maps_command",
+    "cmk/search_maps_members",
     "cmk/show",
     "cmk/show_dashboard_relative_grid",
     "cmk/show_maps_aggregation_states",

@@ -26,9 +26,10 @@ from cmk.gui.openapi.framework.model.converter import (
 from cmk.maps.gui._cfg_import import MAX_CFG_BYTES
 from cmk.maps.gui._commands import MapCommandVerb
 from cmk.maps.gui._images import MAX_BACKGROUND_BYTES, MAX_ICON_BYTES
+from cmk.maps.gui._object_queries import SearchKind
 from cmk.maps.shared.map_links import CACHED_MAP_REFS_MAX, LINKED_MAPS_MAX
 from cmk.maps.shared.map_name import MAP_NAME_MAX_LENGTH, MAP_NAME_PATTERN
-from cmk.maps.shared.map_payload import BUNDLE_HOSTS_MAX, MAP_OBJECTS_MAX
+from cmk.maps.shared.map_payload import BUNDLE_HOSTS_MAX, MAP_BUNDLE_HOSTS_MAX, MAP_OBJECTS_MAX
 
 # A site the caller may see. ``should_be_authorized`` rather than ``should_exist``
 # so a restricted user cannot enumerate the sites they may not see (werks 18993,
@@ -118,6 +119,35 @@ class MapsAggregationTreeRequest:
 class MapsHostMembersRequest:
     host_names: Annotated[list[AnnotatedHostName], Field(max_length=BUNDLE_HOSTS_MAX)] = api_field(
         description="The hosts of a geo map bundle.", example=["heute"]
+    )
+
+
+# More than a map's search would ever hold: the bar searches by typing.
+SEARCH_TERMS_MAX = 5
+
+
+@api_model
+class MapsSearchTerm:
+    kind: SearchKind = api_field(
+        description="What the term searches: a host or service label, a host tag, or a group.",
+        example="hostlabel",
+    )
+    value: Annotated[str, Field(min_length=1, max_length=256)] = api_field(
+        description=(
+            "A label as 'key:value', a tag as 'group:tag' or its ID, a group name as part of "
+            "one with '*' for any characters."
+        ),
+        example="os:linux",
+    )
+
+
+@api_model
+class MapsSearchRequest:
+    terms: Annotated[list[MapsSearchTerm], Field(min_length=1, max_length=SEARCH_TERMS_MAX)] = (
+        api_field(description="The search terms, each answered on its own.")
+    )
+    host_names: Annotated[list[AnnotatedHostName], Field(max_length=MAP_BUNDLE_HOSTS_MAX)] = (
+        api_field(description="The hosts on the map to search among.", example=["heute"])
     )
 
 

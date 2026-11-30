@@ -92,6 +92,29 @@ class MapsMembersResponse:
 
 
 @api_model
+class MapsSearchService:
+    host: str = api_field(description="The service's host name.", example="heute")
+    service: str = api_field(description="The service description.", example="CPU load")
+
+
+@api_model
+class MapsSearchMatch:
+    hosts: list[str] = api_field(
+        description="The hosts a host term matches, auth-scoped to the caller.", example=["heute"]
+    )
+    services: list[MapsSearchService] = api_field(
+        description="The services a service term matches, auth-scoped to the caller.", example=[]
+    )
+
+
+@api_model
+class MapsSearchResponse:
+    matches: list[MapsSearchMatch] = api_field(
+        description="What each term matches, in the order of the request.", example=[]
+    )
+
+
+@api_model
 class MapsFolder:
     path: str = api_field(description="The folder's path.", example="net/dc1")
     title: str = api_field(description="The folder's display title.", example="Data center 1")

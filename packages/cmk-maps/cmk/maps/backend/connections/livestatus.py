@@ -9,7 +9,6 @@ import contextlib
 import hashlib
 import logging
 import math
-import re
 import ssl
 import threading
 import time
@@ -77,7 +76,7 @@ from cmk.maps.backend.schemas.state import (
     ServicesSummary,
 )
 from cmk.maps.shared.config_vars import MAX_STATE_REFRESH_INTERVAL
-from cmk.maps.shared.filters import excluded_members_filter, one_of
+from cmk.maps.shared.filters import excluded_members_filter, one_of, wildcard_pattern
 from cmk.maps.shared.geo import LAT_LABEL, LAT_VAR, LNG_LABEL, LNG_VAR, resolve_host_coords
 from cmk.maps.shared.map_payload import GridObjectType
 from cmk.maps.shared.perfdata import parse_perf_metrics
@@ -1280,18 +1279,14 @@ class LivestatusConnection(ConnectionBase):
         # or, with an unbalanced ``(``/``+``, make Livestatus reject the query.
         # Livestatus combines bare Filter lines with AND by default; each bare term
         # collapses its two columns with ``Or: 2`` first, then a trailing ``And:``
-        # ANDs all the resulting conditions together. A ``*`` stands for any run of
-        # characters, as in the map search.
-        def _rx(needle: str) -> str:
-            return ".*".join(re.escape(lqencode(part)) for part in needle.split("*"))
-
+        # ANDs all the resulting conditions together.
         filters = ""
         for t in service_terms:
-            filters += f"Filter: description ~~ {_rx(t)}\n"
+            filters += f"Filter: description ~~ {wildcard_pattern(t)}\n"
         for t in host_terms:
-            filters += f"Filter: host_name ~~ {_rx(t)}\n"
+            filters += f"Filter: host_name ~~ {wildcard_pattern(t)}\n"
         for t in any_terms:
-            filters += f"Filter: host_name ~~ {_rx(t)}\nFilter: description ~~ {_rx(t)}\nOr: 2\n"
+            filters += f"Filter: host_name ~~ {wildcard_pattern(t)}\nFilter: description ~~ {wildcard_pattern(t)}\nOr: 2\n"
         if conds > 1:
             filters += f"And: {conds}\n"
         # limit + 1 so the caller can distinguish a full page from a truncated one.

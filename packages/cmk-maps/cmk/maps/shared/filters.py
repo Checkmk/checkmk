@@ -185,6 +185,13 @@ def one_of(column: str, names: Collection[str]) -> str:
     return lines + (f"Or: {len(chunks)}\n" if len(chunks) > 1 else "")
 
 
+def wildcard_pattern(needle: str) -> str:
+    """The regular expression for *needle* as the map search reads it: literal,
+    except that ``*`` stands for any run of characters."""
+    # A newline would end the filter line, as ``lqencode`` knows.
+    return ".*".join(re.escape(part.replace("\n", "")) for part in needle.split("*"))
+
+
 def excluded_members_filter(members: ExcludedMembers, pattern: str) -> str:
     """The Livestatus filter lines NagVis adds to leave out members matching *pattern*.
 

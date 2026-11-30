@@ -11,13 +11,11 @@
  * would restart the force simulation and rearrange the whole map on every
  * keystroke — the operator would lose the picture they were reading. Only a
  * hit folded away is worth that: the map then draws it, once typing pauses.
- *
- * The group operators the other map types accept are dropped: a flow map's
- * nodes are only ever hosts and services, so a group term could never match.
  */
 import { select } from 'd3-selection'
 import { type Ref, computed, shallowRef, watch } from 'vue'
 
+import type { SearchMatches } from '@/maps/map/composables/useSearchMatches'
 import { HEALTHY_HOST_STATES } from '@/maps/map/flow/geometry'
 import { KIND_TRAITS, serviceNameOf, serviceNodeId } from '@/maps/map/flow/nodeIds'
 import type { FLink, FNode } from '@/maps/map/flow/nodes'
@@ -33,8 +31,6 @@ import {
 
 export const PATH_OPACITY = 0.6
 
-const UNSUPPORTED_FIELDS: ReadonlySet<FilterField> = new Set(['hostgroup', 'servicegroup'])
-
 interface FlowFilterOptions {
   svgEl: Readonly<Ref<SVGSVGElement | null>>
   /** What the operator typed into the map's search. */
@@ -43,16 +39,16 @@ interface FlowFilterOptions {
   worstServiceState: (node: FNode) => string | null
   /** The hosts the search names, folded away or not. */
   found: () => ReadonlySet<string>
+  /** What Livestatus matched for the group, label and tag terms of the search. */
+  livestatus: SearchMatches
 }
 
 export function useFlowFilter(options: FlowFilterOptions) {
-  const { svgEl, needle, problemsOnly, worstServiceState, found } = options
+  const { svgEl, needle, problemsOnly, worstServiceState, found, livestatus } = options
 
   // Parsed once per keystroke rather than once per node: the match runs inside
   // three loops over every node the map draws.
-  const terms = computed(() =>
-    parseFilterTerms(needle()).filter((term) => !UNSUPPORTED_FIELDS.has(term.field))
-  )
+  const terms = computed(() => parseFilterTerms(needle()))
   const isActive = computed(() => problemsOnly() || terms.value.length > 0)
 
   function hasProblem(node: FNode): boolean {
@@ -62,10 +58,22 @@ export function useFlowFilter(options: FlowFilterOptions) {
     return node.state !== 'OK' && node.state !== 'PENDING'
   }
 
+  function hostNameOf(node: FNode): string {
+    return node.nodeType === 'service' || node.nodeType === 'more' ? (node.hostId ?? '') : node.id
+  }
+
+  function named(node: FNode): boolean {
+    const service = node.nodeType === 'service' ? serviceNameOf(node.id) : null
+    return matchesFilterTerms(
+      terms.value,
+      (field) => fieldValue(node, field),
+      (term) => livestatus.matches(term, hostNameOf(node), service)
+    )
+  }
+
   function fieldValue(node: FNode, field: FilterField): string[] {
     const serviceName = node.nodeType === 'service' ? serviceNameOf(node.id) : ''
-    const hostName =
-      node.nodeType === 'service' || node.nodeType === 'more' ? (node.hostId ?? '') : node.id
+    const hostName = hostNameOf(node)
     switch (field) {
       case 'host':
         return [hostName, node.topo?.alias ?? node.parentTopo?.alias ?? '']
@@ -83,6 +91,9 @@ export function useFlowFilter(options: FlowFilterOptions) {
         ]
       case 'hostgroup':
       case 'servicegroup':
+      case 'hostlabel':
+      case 'servicelabel':
+      case 'hosttag':
         return []
     }
   }
@@ -96,7 +107,7 @@ export function useFlowFilter(options: FlowFilterOptions) {
       const hits = found()
       return node.foldMembers.some((host) => hits.has(host))
     }
-    return matchesFilterTerms(terms.value, (field) => fieldValue(node, field))
+    return named(node)
   }
 
   /**
@@ -107,8 +118,6 @@ export function useFlowFilter(options: FlowFilterOptions) {
     if (!terms.value.length) {
       return new Set()
     }
-    const named = (node: FNode): boolean =>
-      matchesFilterTerms(terms.value, (field) => fieldValue(node, field))
     return new Set(
       topology
         .filter(
@@ -221,7 +230,7 @@ export function useFlowFilter(options: FlowFilterOptions) {
     return shown
   }
 
-  watch([terms, problemsOnly], () => apply())
+  watch([terms, problemsOnly, livestatus.answered], () => apply())
 
   return { apply, foundHosts, undimmed }
 }

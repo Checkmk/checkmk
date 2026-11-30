@@ -550,7 +550,6 @@ watch(resetKey, () => {
         <MapSearch
           v-if="!drawerObject && !preview"
           :model-value="filterNeedle"
-          :exclude-prefixes="['hg', 'sg']"
           :hits="searchMatches"
           @update:model-value="emit('update:filterNeedle', $event)"
           @step="stepHit"

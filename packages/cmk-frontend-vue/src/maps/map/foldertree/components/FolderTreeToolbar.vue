@@ -135,7 +135,7 @@ function selectMode(value: string): void {
         inline
         :model-value="filterNeedle"
         :placeholder="_t('Search folders, hosts, services…')"
-        :exclude-prefixes="['hg', 'sg', 'id']"
+        :exclude-prefixes="['hg', 'sg', 'hl', 'sl', 'tg', 'id']"
         @update:model-value="emit('update:filterNeedle', $event)"
       />
       <ProblemsOnlyToggle

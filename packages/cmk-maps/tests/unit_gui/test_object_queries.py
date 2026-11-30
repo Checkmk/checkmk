@@ -10,7 +10,14 @@ import pytest
 
 from cmk.gui.exceptions import MKUserError
 from cmk.maps.gui import _object_queries
-from cmk.maps.gui._object_queries import GeoCoordinates, Member, PerfMetricsSource
+from cmk.maps.gui._object_queries import (
+    GeoCoordinates,
+    Member,
+    PerfMetricsSource,
+    search_filter,
+    SearchMatch,
+    SearchTerm,
+)
 
 
 class _FakeLive:
@@ -162,3 +169,57 @@ def test_dyngroup_members_rejects_unsafe_filter() -> None:
 
 def test_dyngroup_members_normalizes_safe_filter() -> None:
     assert _object_queries._checked_object_filter("Filter: state = 1") == "Filter: state = 1\n"  # noqa: SLF001
+
+
+@pytest.mark.parametrize(
+    ("term", "line"),
+    [
+        (SearchTerm(kind="hostlabel", value="os:linux"), "Filter: labels = 'os' 'linux'"),
+        (SearchTerm(kind="servicelabel", value="team:db"), "Filter: labels = 'team' 'db'"),
+        (
+            SearchTerm(kind="hosttag", value="criticality:prod"),
+            "Filter: tags = 'criticality' 'prod'",
+        ),
+        (SearchTerm(kind="hosttag", value="prod"), "Filter: tag_values >= prod"),
+        (SearchTerm(kind="hostgroup", value="lin*x"), "Filter: groups ~~ lin.*x"),
+        (SearchTerm(kind="servicegroup", value="db.prod"), "Filter: groups ~~ db\\.prod"),
+    ],
+)
+def test_search_filter(term: SearchTerm, line: str) -> None:
+    assert search_filter(term) == line
+
+
+@pytest.mark.parametrize(
+    "term",
+    [
+        SearchTerm(kind="hostlabel", value="os"),
+        SearchTerm(kind="hostlabel", value=":linux"),
+        SearchTerm(kind="hosttag", value="criticality:"),
+    ],
+)
+def test_search_filter_of_an_incomplete_term_matches_nothing(term: SearchTerm) -> None:
+    assert search_filter(term) is None
+
+
+def test_search_filter_keeps_a_term_on_one_line() -> None:
+    line = search_filter(SearchTerm(kind="hostlabel", value="os:linux\nColumns: alias"))
+    assert line is not None and "\n" not in line
+
+
+def test_search_matches_services_by_their_host_and_description(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    live = _patch_live(monkeypatch, [["web01", "CPU load"]])
+    matches = _object_queries.search_matches(
+        [SearchTerm(kind="servicelabel", value="team:db")], ["web01"]
+    )
+    assert matches == [SearchMatch(hosts=[], services=[("web01", "CPU load")])]
+    assert live.queries[0].startswith("GET services\nColumns: host_name description\n")
+
+
+def test_search_matches_asks_nothing_without_hosts(monkeypatch: pytest.MonkeyPatch) -> None:
+    live = _patch_live(monkeypatch, [])
+    assert _object_queries.search_matches([SearchTerm(kind="hostlabel", value="os:linux")], []) == [
+        SearchMatch(hosts=[], services=[])
+    ]
+    assert live.queries == []

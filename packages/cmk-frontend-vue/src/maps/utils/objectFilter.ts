@@ -14,23 +14,45 @@ import { STATEFUL_OBJECT_TYPES, isProblemState } from './problemState'
  *
  *   h:srv     host_name contains "srv"
  *   s:cpu     service_description contains "cpu"
- *   hg:linux  host group name contains "linux"
- *   sg:db     service group name contains "db"
+ *   hg:linux  a host group whose name contains "linux", or a host in one and its services
+ *   sg:db     a service group whose name contains "db", or a service in one
  *   id:foo    object id contains "foo"
+ *   hl:os:linux   host label os:linux
+ *   sl:k:v        service label k:v
+ *   tg:criticality:prod   host tag, or tg:prod by its ID
+ *
+ * Labels, tags and group members are matched by Livestatus (see
+ * useSearchMatches); labels and tags as the Checkmk search does, so their
+ * values keep their case.
  *
  * Bare tokens (no prefix) match any of the searchable fields. Multiple
  * space-separated tokens are AND-combined.
  */
 
-export type FilterField = 'host' | 'service' | 'hostgroup' | 'servicegroup' | 'id' | 'any'
+export type FilterField =
+  | 'host'
+  | 'service'
+  | 'hostgroup'
+  | 'servicegroup'
+  | 'hostlabel'
+  | 'servicelabel'
+  | 'hosttag'
+  | 'id'
+  | 'any'
 
 const PREFIX_MAP: Record<string, FilterField> = {
   h: 'host',
   s: 'service',
   hg: 'hostgroup',
   sg: 'servicegroup',
+  hl: 'hostlabel',
+  sl: 'servicelabel',
+  tg: 'hosttag',
   id: 'id'
 }
+
+/** Matched exactly by Livestatus, as the Checkmk search does. */
+const CASED_FIELDS: ReadonlySet<FilterField> = new Set(['hostlabel', 'servicelabel', 'hosttag'])
 
 export interface FilterTerm {
   field: FilterField
@@ -77,7 +99,7 @@ export function parseFilterTerms(query: string): FilterTerm[] {
       const value = raw.slice(colon + 1)
       const field = PREFIX_MAP[prefix]
       if (field && value) {
-        terms.push(termOf(field, value.toLowerCase()))
+        terms.push(termOf(field, CASED_FIELDS.has(field) ? value : value.toLowerCase()))
         continue
       }
     }
@@ -93,12 +115,16 @@ export function parseFilterTerms(query: string): FilterTerm[] {
  */
 export function matchesFilterTerms(
   terms: FilterTerm[],
-  getValues: (field: FilterField) => string[]
+  getValues: (field: FilterField) => string[],
+  /** Whether Livestatus matched the entity, e.g. as a member of the group a term names. */
+  livestatus: (term: FilterTerm) => boolean = () => false
 ): boolean {
   if (terms.length === 0) {
     return true
   }
-  return terms.every((term) => getValues(term.field).some((value) => termMatches(term, value)))
+  return terms.every(
+    (term) => getValues(term.field).some((value) => termMatches(term, value)) || livestatus(term)
+  )
 }
 
 /** Whether ``value`` holds what ``term`` asks for, regardless of case. */
@@ -117,6 +143,10 @@ function mapElementFieldValue(obj: MapElement, field: FilterField): string[] {
       return getEffectiveObjectType(obj) === 'hostgroup' ? [obj.group_name ?? ''] : []
     case 'servicegroup':
       return getEffectiveObjectType(obj) === 'servicegroup' ? [obj.group_name ?? ''] : []
+    case 'hostlabel':
+    case 'servicelabel':
+    case 'hosttag':
+      return []
     case 'id':
       return [obj.id]
     case 'any':
@@ -133,15 +163,40 @@ function mapElementFieldValue(obj: MapElement, field: FilterField): string[] {
 }
 
 export function objectMatchesFilter(obj: MapElement, query: string): boolean {
-  return objectMatchesTerms(obj, parseFilterTerms(query))
+  return objectMatchesTerms(obj, parseFilterTerms(query), () => false)
 }
 
 /**
  * Matching against already-parsed terms, for a renderer that tests many objects
  * against one query — parsing it per object is the same work over and over.
  */
-export function objectMatchesTerms(obj: MapElement, terms: FilterTerm[]): boolean {
-  return matchesFilterTerms(terms, (field) => mapElementFieldValue(obj, field))
+export function objectMatchesTerms(
+  obj: MapElement,
+  terms: FilterTerm[],
+  /** What Livestatus matched for the terms the map cannot answer itself. */
+  livestatus: LivestatusMatcher
+): boolean {
+  return matchesFilterTerms(
+    terms,
+    (field) => mapElementFieldValue(obj, field),
+    (term) =>
+      livestatus(
+        term,
+        obj.host_name,
+        getEffectiveObjectType(obj) === 'service' ? obj.service_description : null
+      )
+  )
+}
+
+export type LivestatusMatcher = (
+  term: FilterTerm,
+  host: string | null | undefined,
+  service: string | null | undefined
+) => boolean
+
+/** The hosts a map's objects name, the ones a Livestatus search asks about. */
+export function hostNamesOf(objects: readonly MapElement[]): string[] {
+  return [...new Set(objects.flatMap((object) => (object.host_name ? [object.host_name] : [])))]
 }
 
 // Non-matches are desaturated too, not just faded, so matches read by colour on

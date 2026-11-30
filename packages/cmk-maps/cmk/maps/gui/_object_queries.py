@@ -17,20 +17,28 @@ The results are plain frozen dataclasses; :mod:`cmk.maps.rest_api.internal` maps
 them onto the wire models its endpoints publish.
 """
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.i18n import _
 from cmk.gui.logged_in import user
 from cmk.gui.sites import live
 from cmk.gui.user_sites import get_configured_site_choices
+from cmk.gui.utils.labels import encode_label_for_livestatus, Label
 from cmk.gui.watolib.hosts_and_folders import FolderTree
+from cmk.livestatus_client import lqencode, quote_dict
 from cmk.livestatus_client.expressions import And
 from cmk.livestatus_client.queries import Query, ResultRow
 from cmk.livestatus_client.tables.hosts import Hosts
 from cmk.livestatus_client.tables.services import Services
-from cmk.maps.shared.filters import normalize_object_filter, OBJECT_FILTER_MAX_BYTES, one_of
+from cmk.maps.shared.filters import (
+    normalize_object_filter,
+    OBJECT_FILTER_MAX_BYTES,
+    one_of,
+    wildcard_pattern,
+)
 from cmk.maps.shared.geo import resolve_host_coords
 from cmk.maps.shared.perfdata import parse_perf_metrics
 from cmk.maps.shared.states import HOST_STATE_MAP, SERVICE_STATE_MAP, state_token
@@ -263,6 +271,84 @@ def dyngroup_members(object_types: str, object_filter: str) -> list[Member]:
     if object_types == "service":
         return _service_members(Query(_SVC_MEMBER_COLUMNS, extra_headers=headers).fetchall(live()))
     return _host_members(Query(_HOST_MEMBER_COLUMNS, extra_headers=headers).fetchall(live()))
+
+
+# ---------------------------------------------------------------------------
+# Search terms only Livestatus can answer (map search)
+# ---------------------------------------------------------------------------
+
+SearchKind = Literal["hostlabel", "servicelabel", "hosttag", "hostgroup", "servicegroup"]
+
+_SERVICE_KINDS: frozenset[SearchKind] = frozenset({"servicelabel", "servicegroup"})
+
+
+@dataclass(frozen=True, kw_only=True)
+class SearchTerm:
+    """One term of a map search the SPA cannot match from what the map holds.
+
+    Labels and tags compare as the Checkmk search does: ``key:value`` exactly, a
+    tag as ``group:tag`` or by its ID alone. A group name matches by containment,
+    regardless of case, ``*`` standing for any characters, as the map search
+    matches names."""
+
+    kind: SearchKind
+    value: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class SearchMatch:
+    """What one term matched among the asked hosts: hosts for a host term,
+    ``(host, service)`` pairs for a service term."""
+
+    hosts: list[str]
+    services: list[tuple[str, str]]
+
+
+def _label(value: str) -> Label | None:
+    key, sep, label_value = value.partition(":")
+    return Label(key, label_value, False) if sep and key and label_value else None
+
+
+def search_filter(term: SearchTerm) -> str | None:
+    """The Livestatus filter line for *term*, or ``None`` if nothing can match it."""
+    match term.kind:
+        case "hostlabel" | "servicelabel":
+            label = _label(term.value)
+            return None if label is None else encode_label_for_livestatus("labels", label)
+        case "hosttag":
+            group, sep, tag = term.value.partition(":")
+            if not sep:
+                return f"Filter: tag_values >= {lqencode(term.value)}" if term.value else None
+            if not (group and tag):
+                return None
+            return f"Filter: tags = {lqencode(quote_dict(group))} {lqencode(quote_dict(tag))}"
+        case "hostgroup" | "servicegroup":
+            return f"Filter: groups ~~ {wildcard_pattern(term.value)}" if term.value else None
+
+
+def search_matches(terms: Sequence[SearchTerm], host_names: Collection[str]) -> list[SearchMatch]:
+    """What each of *terms* matches among *host_names*, one entry per term."""
+    if not host_names:
+        return [SearchMatch(hosts=[], services=[]) for _term in terms]
+    hosts = one_of("name", host_names)
+    service_hosts = one_of("host_name", host_names)
+    return [_search_match(term, hosts, service_hosts) for term in terms]
+
+
+def _search_match(term: SearchTerm, hosts: str, service_hosts: str) -> SearchMatch:
+    line = search_filter(term)
+    if line is None:
+        return SearchMatch(hosts=[], services=[])
+    if term.kind in _SERVICE_KINDS:
+        rows = Query(
+            [Services.host_name, Services.description], extra_headers=[line, service_hosts]
+        ).fetchall(live())
+        return SearchMatch(
+            hosts=[],
+            services=[(str(row["host_name"]), str(row["description"])) for row in rows],
+        )
+    rows = Query([Hosts.name], extra_headers=[line, hosts]).fetchall(live())
+    return SearchMatch(hosts=[str(row["name"]) for row in rows], services=[])
 
 
 # ---------------------------------------------------------------------------

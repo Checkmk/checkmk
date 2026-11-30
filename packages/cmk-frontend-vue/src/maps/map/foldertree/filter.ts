@@ -38,9 +38,8 @@ export interface FolderQuery {
 }
 
 // The foldertree only ever holds hosts and services, so only the `h:`/`s:`
-// operators (and bare text) are meaningful here -- hg:/sg:/id: are dropped,
-// mirroring how the flow map drops the fields its objects can't carry. The
-// MapSearch UI already hides those operators via `:exclude-prefixes`.
+// operators (and bare text) are meaningful here -- the others are dropped.
+// The MapSearch UI already hides those operators via `:exclude-prefixes`.
 const FOLDER_FIELDS = new Set<FilterField>(['host', 'service', 'any'])
 
 /** Parse the MapSearch string with the shared quicksearch grammar, keeping

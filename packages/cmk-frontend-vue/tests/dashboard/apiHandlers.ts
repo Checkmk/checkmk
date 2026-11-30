@@ -184,8 +184,10 @@ export function useRequestLog(server: ReturnType<typeof useMswServer>): LoggedRe
   return log
 }
 
-/** Waits after each test until every request that the test started has an answer. */
-export function useAnsweredRequestsAfterEach(server: ReturnType<typeof useMswServer>): void {
+/** Waits after each test until every started request has an answer; returns the open requests. */
+export function useAnsweredRequestsAfterEach(
+  server: ReturnType<typeof useMswServer>
+): ReadonlyMap<string, string> {
   const unanswered = new Map<string, string>()
   server.events.on('request:start', ({ request, requestId }) => {
     unanswered.set(requestId, `${request.method} ${new URL(request.url).pathname}`)
@@ -197,6 +199,7 @@ export function useAnsweredRequestsAfterEach(server: ReturnType<typeof useMswSer
     unanswered.clear()
   })
   afterEach(() => vi.waitFor(() => expect([...unanswered.values()]).toEqual([])))
+  return unanswered
 }
 
 /** A list of request records that is empty at the start of each test. */

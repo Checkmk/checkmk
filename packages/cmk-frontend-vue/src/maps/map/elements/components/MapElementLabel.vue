@@ -58,7 +58,7 @@ const configuredStyle = computed(() => {
     color: label?.color ?? undefined,
     background: background && background !== 'transparent' ? background : undefined,
     width: width ? `${width}px` : undefined,
-    whiteSpace: width ? 'normal' : undefined,
+    whiteSpace: width ? 'pre-wrap' : undefined,
     wordBreak: width ? ('break-word' as const) : undefined,
     // An outline, so a border does not grow the layout the label sits in.
     outline: props.object.label_border ? `1px solid ${props.object.label_border}` : undefined,
@@ -92,7 +92,9 @@ const configuredStyle = computed(() => {
 .maps-map-element-label {
   font-weight: var(--font-weight-medium);
   color: var(--maps-map-view-label-ink);
-  white-space: nowrap;
+
+  /* A label may run over several lines, as NagVis' <br> did. */
+  white-space: pre;
   pointer-events: none;
   background: var(--maps-map-view-label-bg);
   outline: 1px solid var(--border-color-hairline);

@@ -21,6 +21,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, get_args, Literal, TypedDict
+from urllib.parse import quote
 
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.i18n import _, ungettext
@@ -302,7 +303,7 @@ class _PendingRef:
     offset: int
 
 
-_Dropped = Literal["custom_gadget", "custom_iconset", "html_textbox", "line_cut"]
+_Dropped = Literal["custom_gadget", "custom_iconset", "html_textbox", "line_cut", "nagvis_link"]
 
 
 @dataclass
@@ -541,7 +542,7 @@ def _label(
     left = _label_x(p.get("label_x"), object_x)
     label: MapLabel = {
         "show": _bool(p.get("label_show"), show_default),
-        "text": p.get("label_text") or None,
+        "text": _html_text(text) or None if (text := p.get("label_text")) else None,
         "x": left or 0,
         "y": _label_y(p.get("label_y"), object_y, icon_size),
         "size": _int(p.get("label_size"), 11),
@@ -995,6 +996,16 @@ def _loses_html(text: str) -> bool:
     return False
 
 
+def _html_text(text: str) -> str:
+    """NagVis draws a label or a text box as HTML; Maps as text, where a ``<br>``
+    becomes a line break."""
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    # Only a tag: NagVis shows "<->" or "<80%>" as text.
+    text = re.sub(r"<\s*/?\s*[a-zA-Z][^<>]*>", "", text)
+    # NagVis label text treats &nbsp; as a plain space (not U+00A0).
+    return html.unescape(text).replace("\xa0", " ")
+
+
 def _handle_textbox(p: dict[str, str], raw_id: str) -> _ImportObject:
     raw_text = p.get("text") or None
     html_style: _HtmlStyle = {}
@@ -1002,10 +1013,7 @@ def _handle_textbox(p: dict[str, str], raw_id: str) -> _ImportObject:
     if raw_text:
         loses_html = _loses_html(raw_text)
         html_style = _extract_html_style(raw_text)
-        raw_text = re.sub(r"<br\s*/?>", "\n", raw_text, flags=re.IGNORECASE)
-        raw_text = re.sub(r"<[^<>]+>", "", raw_text)
-        # NagVis label text treats &nbsp; as a plain space (not U+00A0).
-        raw_text = html.unescape(raw_text).replace("\xa0", " ")
+        raw_text = _html_text(raw_text)
     width = (
         _int(p.get("w"), 200) if (p.get("w") or "").strip().lower() not in {"auto", ""} else None
     )
@@ -1199,13 +1207,47 @@ _NAME_PLACEHOLDERS = {
 _MACRO_RE = re.compile(r"\[(\w+)\]")
 
 
+def _fill_macros(text: str, values: Mapping[str, str]) -> str:
+    """Fill in the known macros; NagVis leaves any other one as it is."""
+    return _MACRO_RE.sub(lambda m: values.get(m.group(1), m.group(0)), text)
+
+
+_LINK_KEYS: tuple[Literal["url", "hover_url"], ...] = ("url", "hover_url")
+
+
+def _fill_link_macros(obj: _ImportObject, block_type: str, p: Mapping[str, str]) -> None:
+    """Fill in the macros NagVis fills into the links of an object
+    (NagVisStatefulObject.js, ElementHover.js): its name, a service's description
+    and the path of the GUI, relative to the Maps page so the link holds on every
+    site the map is synced to, unless the cfg names a GUI path of its own.
+
+    A link into NagVis itself (``[htmlbase]``) is left out: it would open the
+    NagVis map, not the migrated one."""
+    payload = obj.payload
+    for key in _LINK_KEYS:
+        if "[htmlbase]" in (payload.get(key) or ""):
+            del payload[key]
+            obj.dropped["nagvis_link"] = ""
+    if not any(payload.get(key) for key in _LINK_KEYS):
+        return
+    name_macro = "host_name" if block_type == "service" else f"{block_type}_name"
+    values = {"htmlcgi": p.get("htmlcgi", "").rstrip("/") or "."}
+    if name := p.get(name_macro) or p.get("name"):
+        values[name_macro] = quote(name, safe="")
+    if block_type == "service" and (service := p.get("service_description")):
+        values["service_description"] = quote(service, safe="")
+    for key in _LINK_KEYS:
+        if link := payload.get(key):
+            payload[key] = _fill_macros(link, values)
+
+
 def _translate_macros(label: MapLabel, block_type: str) -> None:
     if not (text := label.get("text")):
         return
     macros = {**_LABEL_MACROS, "name": _NAME_PLACEHOLDERS.get(block_type, "{{name}}")}
     if block_type == "map":
         macros["alias"] = "{{name}}"
-    label["text"] = _MACRO_RE.sub(lambda m: macros.get(m.group(1), m.group(0)), text)
+    label["text"] = _fill_macros(text, macros)
 
 
 def _drawn_as_line(block_type: str, p: Mapping[str, str]) -> bool:
@@ -1533,8 +1575,10 @@ class _Inherited:
         # monitor handler sets it (and only when the cfg gave a target). Give
         # everything else NagVis' default so the map round-trips on save.
         obj.payload.setdefault("url_target", "_self")
-        if block_type in _MONITOR_OBJECT_TYPES and (label := obj.payload.get("label")):
-            _translate_macros(label, block_type)
+        if block_type in _MONITOR_OBJECT_TYPES:
+            _fill_link_macros(obj, block_type, effective)
+            if label := obj.payload.get("label"):
+                _translate_macros(label, block_type)
         # NagVis allows backend_id per object so one map can mix monitoring
         # sources; the daemon honours that (it groups the state fetch by
         # connection). Kept raw here and resolved against the configured
@@ -2098,11 +2142,13 @@ class _Features:
         self.dropped.update(obj.dropped.keys())
         if iconset := obj.dropped.get("custom_iconset"):
             self.iconsets.add(iconset)
-        self.hover_urls += bool((url := p.get("hover_url")) and coerce_user_url(url) is not None)
+        self.hover_urls += bool(
+            (url := obj.payload.get("hover_url")) and coerce_user_url(url) is not None
+        )
         self.macro_links += sum(
             bool(_MACRO_RE.search(link)) and coerce_user_url(link) is not None
-            for key in ("url", "hover_url")
-            if (link := p.get(key))
+            for key in _LINK_KEYS
+            if (link := obj.payload.get(key))
         )
         if block_type not in _MONITOR_OBJECT_TYPES:
             return
@@ -2138,6 +2184,17 @@ class _Features:
                 )
                 % {"count": count}
             )
+        if count := self.dropped["nagvis_link"]:
+            warnings.append(
+                ungettext(
+                    "%(count)d link led to NagVis and was left out. A click on the object "
+                    "opens its own details or map instead.",
+                    "%(count)d links led to NagVis and were left out. A click on the object "
+                    "opens its own details or map instead.",
+                    count,
+                )
+                % {"count": count}
+            )
         if count := self.hover_urls:
             warnings.append(
                 ungettext(
@@ -2152,10 +2209,10 @@ class _Features:
         if count := self.macro_links:
             warnings.append(
                 ungettext(
-                    "%(count)d link uses NagVis macros such as [name], which Maps does not fill "
-                    "in. Write the link without macros.",
-                    "%(count)d links use NagVis macros such as [name], which Maps does not fill "
-                    "in. Write the links without macros.",
+                    "%(count)d link uses NagVis macros that Maps does not fill in. "
+                    "Write the link without them.",
+                    "%(count)d links use NagVis macros that Maps does not fill in. "
+                    "Write the links without them.",
                     count,
                 )
                 % {"count": count}

@@ -12,7 +12,7 @@ import { CmkCollapsibleTitle } from 'cmk-ui-library/components/CmkCollapsible'
 import CmkCheckbox from 'cmk-ui-library/components/user-input/CmkCheckbox.vue'
 import CmkInput from 'cmk-ui-library/components/user-input/CmkInput.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import PropertyInline from '@/maps/map/edit/properties/PropertyInline.vue'
 import PropertyInlineInput from '@/maps/map/edit/properties/PropertyInlineInput.vue'
@@ -20,6 +20,7 @@ import PropertyRow from '@/maps/map/edit/properties/PropertyRow.vue'
 import PropertySection from '@/maps/map/edit/properties/PropertySection.vue'
 import type { ObjectForm } from '@/maps/map/edit/properties/objectForm'
 import MapsColorInput from '@/maps/shared/components/MapsColorInput.vue'
+import MapsTextArea from '@/maps/shared/components/MapsTextArea.vue'
 import type { MapElement } from '@/maps/types/api'
 
 const props = defineProps<{ object: MapElement }>()
@@ -30,6 +31,11 @@ const form = defineModel<ObjectForm>('form', { required: true })
 const emit = defineEmits<{ shown: []; hidden: [] }>()
 
 const { _t } = usei18n()
+
+// As many rows as the label has lines, so one line looks like any other field;
+// a longer text scrolls rather than stretching the dialog.
+const MAX_TEXT_ROWS = 6
+const textRows = computed(() => Math.min(form.value.label.text.split('\n').length, MAX_TEXT_ROWS))
 
 const showAdvanced = ref(false)
 // Another object starts over with the disclosure closed.
@@ -55,11 +61,11 @@ watch(
       labels-control
       :label="_t('Text')"
     >
-      <CmkInput
+      <MapsTextArea
         :id="id"
         v-model="form.label.text"
+        :rows="textRows"
         :placeholder="_t('(auto from object)')"
-        field-size="fill"
       />
     </PropertyRow>
     <PropertyRow v-slot="{ id }" labels-control :label="_t('Font size')">

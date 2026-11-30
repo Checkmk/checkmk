@@ -452,6 +452,18 @@ describe('ObjectPropertiesModal – save payload', () => {
     expect(label.text).toBe('Rack A – core switches')
   })
 
+  it('keeps the line breaks of an object label', async () => {
+    const user = userEvent.setup()
+    const { emitted } = renderModal(obj({ type: 'host', host_name: 'web01' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Show label' }))
+
+    await user.type(screen.getByRole('textbox', { name: 'Text' }), 'Core{Enter}Rack 4')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    const payload = (emitted().save as unknown[][])[0]![0] as Record<string, unknown>
+    expect((payload.label as Record<string, unknown>).text).toBe('Core\nRack 4')
+  })
+
   it('blocks the save and shows an error when weather coloring has no metric', async () => {
     const user = userEvent.setup()
     const { emitted } = renderModal(

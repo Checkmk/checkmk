@@ -467,9 +467,52 @@ def test_cfg_to_map_keeps_a_label_macro_nagvis_does_not_fill_in() -> None:
     )
 
 
-def test_cfg_to_map_keeps_the_macros_of_a_link() -> None:
-    content = "define host {\n    host_name = web01\n    url = status.cgi?host=[host_name]\n}\n"
-    assert _first_obj(cfg_to_map(content, "test")).get("url") == "status.cgi?host=[host_name]"
+def test_cfg_to_map_fills_in_the_link_macros_nagvis_fills_in() -> None:
+    content = (
+        "define service {\n    host_name = web 01\n    service_description = CPU/load\n"
+        "    url = [htmlcgi]/view.py?host=[host_name]&service=[service_description]\n}\n"
+    )
+    assert _first_obj(cfg_to_map(content, "test")).get("url") == (
+        "./view.py?host=web%2001&service=CPU%2Fload"
+    )
+
+
+def test_cfg_to_map_leaves_out_a_link_into_nagvis() -> None:
+    content = (
+        "define map {\n    map_name = dc\n"
+        "    url = [htmlbase]/index.php?mod=Map&act=view&show=[map_name]\n}\n"
+    )
+    assert "url" not in _first_obj(cfg_to_map(content, "test"))
+
+
+def test_cfg_to_map_fills_in_only_the_name_of_the_objects_own_type() -> None:
+    content = (
+        "define hostgroup {\n    hostgroup_name = web\n"
+        "    url = view.py?hostgroup=[hostgroup_name]&host=[host_name]&b=[backend_id]\n}\n"
+    )
+    assert _first_obj(cfg_to_map(content, "test")).get("url") == (
+        "view.py?hostgroup=web&host=[host_name]&b=[backend_id]"
+    )
+
+
+def test_cfg_to_map_takes_the_gui_path_the_object_names() -> None:
+    content = (
+        "define host {\n    host_name = web01\n    htmlcgi = https://central.example.com/c/check_mk/\n"
+        "    url = [htmlcgi]/view.py?host=[host_name]\n}\n"
+    )
+    assert _first_obj(cfg_to_map(content, "test")).get("url") == (
+        "https://central.example.com/c/check_mk/view.py?host=web01"
+    )
+
+
+def test_cfg_to_map_breaks_a_label_where_nagvis_does() -> None:
+    content = (
+        "define host {\n    host_name = web01\n"
+        "    label_text = <b>[name]</b><br>Rack&nbsp;4 &amp; 5 <-> core\n}\n"
+    )
+    assert _first_obj(cfg_to_map(content, "test"))["label"].get("text") == (
+        "{{host}}\nRack 4 & 5 <-> core"
+    )
 
 
 def test_cfg_to_map_labels_a_map_by_its_title() -> None:
@@ -2346,13 +2389,18 @@ def test_resolve_does_not_report_a_default_the_site_lacks() -> None:
             id="html-textbox-style",
         ),
         pytest.param(
+            "define map {\n map_name=dc\n url=[htmlbase]/index.php?show=[map_name]\n}\n",
+            "1 link led to NagVis and was left out.",
+            id="nagvis-link",
+        ),
+        pytest.param(
             "define host {\n host_name=h1\n hover_url=https://example.com/info\n}\n",
             "1 object has a hover URL. Maps keeps it, but does not show it on hover.",
             id="hover-url",
         ),
         pytest.param(
-            "define host {\n host_name=h1\n url=[htmlcgi]/status.cgi?host=[name]\n}\n",
-            "1 link uses NagVis macros such as [name]",
+            "define host {\n host_name=h1\n url=status.cgi?host=[name]&backend=[backend_id]\n}\n",
+            "1 link uses NagVis macros that Maps does not fill in.",
             id="macros-in-links",
         ),
         pytest.param(

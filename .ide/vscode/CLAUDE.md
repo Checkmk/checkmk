@@ -245,7 +245,12 @@ OMD commands require `sudo`. Due to `tty_tickets`, sudo credentials cached in a 
 are not visible to Node.js `execSync`. The workaround:
 
 1. **Auth command** (`cmk.omdAuth`): Opens a terminal running `sudo -v`, then dumps
-   `omd status --bare <site>` output to temp files in `/tmp/cmk-omd-status/`
+   `omd status --bare <site>` output to files in `cmk-omd-status-<uid>/` in
+   `$XDG_RUNTIME_DIR`, if that is the user's own and private, or else in the temp
+   directory. Root opens no file there or in the other `cmk-omd-*-<uid>/` directories:
+   only commands like `omd` and `find` run under `sudo`, and the user's shell writes
+   their output, into directories that `ensurePrivateDir()` (`src/omd/privateDir.ts`)
+   has found to be the user's own and closed to others.
 2. **Sudo keepalive**: After successful auth, a background interval runs `sudo -n -v`
    every 4 minutes for up to 1 hour, also refreshing the status files.
 3. **`getOmdStatus()`**: Reads cached status files (valid for 10 min), falls back to

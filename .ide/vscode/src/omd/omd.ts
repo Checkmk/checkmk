@@ -4,7 +4,6 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import * as fs from 'fs'
-import * as os from 'os'
 import * as path from 'path'
 import * as vscode from 'vscode'
 
@@ -14,6 +13,7 @@ import { error, log, notifyError } from '../core/log'
 import { safeExecAsync } from '../core/shell'
 import { runCommand, waitForTask } from '../core/tasks'
 import { ensureMockAuthRunning } from './mockAuth'
+import { ensurePrivateDir, privateDirPath, privateDirProblem, usablePrivateDir } from './privateDir'
 import { promptSocketProxy, registerProxyCleanup } from './proxy'
 import {
   BRIDGE_DIR,
@@ -44,6 +44,8 @@ export interface OmdService {
 export interface OmdStatus {
   overall: number // 0=running, 1=stopped, 2=partial, 3=disabled, -1=unknown
   services: OmdService[]
+  // Why the status is unknown, if no sudo authentication helps
+  unavailable?: string
 }
 
 export interface OmdSiteWithStatus extends OmdSite {
@@ -52,7 +54,7 @@ export interface OmdSiteWithStatus extends OmdSite {
 
 // ── Helpers ──
 
-const STATUS_DIR = path.join(os.tmpdir(), 'cmk-omd-status')
+const STATUS_DIR = privateDirPath('cmk-omd-status')
 
 /** Dedicated output channel for OMD action output (start/stop/restart/rm/…).
  *  Bridge-tunneled actions capture their stdout/stderr to sentinel files; we
@@ -78,8 +80,8 @@ function sudoSh(inner: string): string {
 }
 
 /**
- * Run a sudo-requiring OMD command through the authenticated keepalive
- * terminal. If no keepalive session is active, auto-prompts the user to
+ * Run a sudo-requiring OMD command, and then `after` as the user, through the authenticated
+ * keepalive terminal. If no keepalive session is active, auto-prompts the user to
  * authenticate first. Falls back to a dedicated task terminal only if the
  * bridge times out. Returns the exit code plus any captured output, or
  * exit code -1 if the command could not be launched (or the user declined
@@ -88,18 +90,27 @@ function sudoSh(inner: string): string {
  */
 export async function runOmdSudo(
   label: string,
-  inner: string
-): Promise<{ exitCode: number; output: string }> {
+  inner: string,
+  after = ''
+): Promise<{ exitCode: number; output: string; ran: boolean }> {
   if (!hasKeepalive()) {
     const authed = await ensureKeepaliveAuth()
-    if (!authed) return { exitCode: -1, output: '' }
+    if (!authed) return { exitCode: -1, output: '', ran: false }
   }
-  const bridged = await runInKeepaliveTerminal(inner, 300_000)
-  if (bridged) return { exitCode: bridged.exitCode, output: bridged.output }
-  const exec = runCommand(label, sudoSh(inner))
-  if (!exec) return { exitCode: -1, output: '' }
+  const bridged = await runInKeepaliveTerminal(inner, 300_000, after)
+  if (bridged) return { exitCode: bridged.exitCode, output: bridged.output, ran: true }
+  // `after` runs as the user. The exit code stays that of `inner`, so that a failed action isn't
+  // masked (CMK-35579).
+  const command = after ? `${sudoSh(inner)}; __rc=$?; ${after}; exit $__rc` : sudoSh(inner)
+  const exec = runCommand(label, inShell(command))
+  if (!exec) return { exitCode: -1, output: '', ran: false }
   const rc = await waitForTask(exec)
-  return { exitCode: rc ?? -1, output: '' }
+  return { exitCode: rc ?? -1, output: '', ran: true }
+}
+
+/** A task runs its command in the user's shell, which needn't understand sh's syntax, e.g. fish. */
+function inShell(command: string): string {
+  return `sh -c ${shellEscape(command)}`
 }
 
 // ── Site discovery (no sudo required) ──
@@ -210,14 +221,18 @@ export function setOmdStatusRefreshCallback(cb: () => void): void {
 
 export function getOmdStatus(siteName: string): OmdStatus {
   const statusFile = path.join(STATUS_DIR, `${siteName}.status`)
-  try {
-    const stat = fs.statSync(statusFile)
-    if (Date.now() - stat.mtimeMs < 10 * 60 * 1000) {
-      const raw = fs.readFileSync(statusFile, 'utf-8').trim()
-      if (raw) return parseOmdStatusBare(raw)
+  // Only from a directory of the user's own: in another user's, a file could say anything.
+  const problem = privateDirProblem(STATUS_DIR)
+  if (problem === undefined) {
+    try {
+      const stat = fs.statSync(statusFile)
+      if (Date.now() - stat.mtimeMs < 10 * 60 * 1000) {
+        const raw = fs.readFileSync(statusFile, 'utf-8').trim()
+        if (raw) return parseOmdStatusBare(raw)
+      }
+    } catch {
+      /* ignore */
     }
-  } catch {
-    /* ignore */
   }
 
   const cached = _sudoStatusCache.get(siteName)
@@ -225,7 +240,10 @@ export function getOmdStatus(siteName: string): OmdStatus {
     return cached.status
   }
   void scheduleSudoStatusRefresh(siteName)
-  return cached?.status ?? UNKNOWN_STATUS
+  const status = cached?.status ?? UNKNOWN_STATUS
+  return problem !== undefined && status.overall === -1
+    ? { ...status, unavailable: problem }
+    : status
 }
 
 async function scheduleSudoStatusRefresh(siteName: string): Promise<void> {
@@ -250,22 +268,37 @@ async function scheduleSudoStatusRefresh(siteName: string): Promise<void> {
   return promise
 }
 
+/**
+ * A command for the user's shell that writes the status of the sites into STATUS_DIR. Only `omd
+ * status` runs as root: the shell writes the files, after checking that the directory is still the
+ * user's own, which the hour-long keepalive loop needs, and that sudo works, so that no error of
+ * sudo itself ends up as a status. `>|` overwrites also where the shell has noclobber set.
+ */
+export function statusDumpCommand(
+  sites: string[],
+  sudo: 'sudo' | 'sudo -n',
+  statusDir = STATUS_DIR
+): string {
+  if (sites.length === 0) return 'true'
+  const dir = shellEscape(statusDir)
+  const sudoWorks = sudo === 'sudo' ? 'sudo true' : 'sudo -n true 2>/dev/null'
+  const dumps = sites.map((site) => {
+    const file = shellEscape(path.join(statusDir, `${site}.status`))
+    return `${sudo} omd status --bare ${site} >| ${file} 2>&1`
+  })
+  const checks = `[ -O ${dir} ] && [ ! -L ${dir} ] && ${sudoWorks}`
+  return `{ if ${checks}; then ${dumps.join('; ')}; fi; true; }`
+}
+
 export async function forceRefreshOmdStatusFiles(): Promise<void> {
-  const sites = detectOmdSites()
-  if (sites.length === 0) return
+  const sites = detectOmdSites().map((s) => s.name)
+  if (sites.length === 0 || !usablePrivateDir(STATUS_DIR)) return
 
-  const statusInner = sites
-    .map(
-      (s) =>
-        `omd status --bare ${s.name} > ${path.join(STATUS_DIR, `${s.name}.status`)} 2>&1 || true`
-    )
-    .join(' ; ')
-
-  // Prefer the keepalive bridge — no new TTY, no re-prompt.
-  const bridged = await runInKeepaliveTerminal(statusInner, 10_000)
+  // Prefer the keepalive bridge — no new TTY, no re-prompt. Nothing else runs as root.
+  const bridged = await runInKeepaliveTerminal('true', 10_000, statusDumpCommand(sites, 'sudo -n'))
   if (bridged) return
 
-  const exec = runCommand('OMD Status Refresh', sudoSh(statusInner))
+  const exec = runCommand('OMD Status Refresh', inShell(statusDumpCommand(sites, 'sudo')))
   if (exec) await waitForTask(exec)
 }
 
@@ -389,12 +422,6 @@ export function registerOmd(
   registerProxyCleanup(context, onRefresh)
   context.subscriptions.push(_omdOut)
 
-  try {
-    fs.mkdirSync(STATUS_DIR, { recursive: true })
-  } catch {
-    /* ignore */
-  }
-
   const cmds: [string, string][] = [
     ['cmk.omdStart', 'start'],
     ['cmk.omdStop', 'stop'],
@@ -417,16 +444,16 @@ export function registerOmd(
     )
   }
 
-  try {
-    fs.mkdirSync(BRIDGE_DIR, { recursive: true })
-  } catch {
-    /* ignore */
-  }
-
   let _keepaliveTerm: vscode.Terminal | null = null
   context.subscriptions.push(
-    vscode.commands.registerCommand('cmk.omdAuth', () => {
+    vscode.commands.registerCommand('cmk.omdAuth', (): boolean => {
       log('OMD sudo authenticate')
+      try {
+        ensurePrivateDir(BRIDGE_DIR)
+      } catch (err) {
+        notifyError(`CMK: OMD authentication not started: ${(err as Error).message}`)
+        return false
+      }
       clearKeepaliveReady()
       if (_keepaliveTerm) {
         try {
@@ -441,14 +468,13 @@ export function registerOmd(
       setKeepaliveTerminal(term)
       term.show()
 
-      const sites = detectOmdSites()
-      const statusInner = sites
-        .map(
-          (s) =>
-            `omd status --bare ${s.name} > ${path.join(STATUS_DIR, `${s.name}.status`)} 2>&1 || true`
-        )
-        .join(' ; ')
-      const statusCmds = sudoSh(statusInner)
+      // Status files only in a directory of the user's own
+      const statusCmds = usablePrivateDir(STATUS_DIR)
+        ? statusDumpCommand(
+            detectOmdSites().map((s) => s.name),
+            'sudo -n'
+          )
+        : 'true'
 
       // Background the refresh loop so the foreground shell returns to an
       // interactive prompt — sendText() can then drive sudo commands without
@@ -477,6 +503,7 @@ export function registerOmd(
         }
       })
       context.subscriptions.push(disposable)
+      return true
     })
   )
 
@@ -553,16 +580,11 @@ export async function omdServiceCommand(
   } else {
     omdAction = `omd ${action} ${siteName}`
   }
-  const statusFile = path.join(STATUS_DIR, `${siteName}.status`)
-  // Preserve the action's own exit status: capture it before the status
-  // refresh, then make the command group exit with it. Otherwise the trailing
-  // `omd status … || true` would always report success and mask a failed
-  // action (CMK-35579).
-  const inner =
-    `${omdAction}; __rc=$?; ` +
-    `omd status --bare ${siteName} > ${statusFile} 2>&1 || true; ` +
-    `(exit $__rc)`
-  const { exitCode, output } = await runOmdSudo(label, inner)
+  // The new status goes to the status file at once, if there is a directory of the user's own.
+  const after = usablePrivateDir(STATUS_DIR) ? statusDumpCommand([siteName], 'sudo -n') : ''
+  const { exitCode, output, ran } = await runOmdSudo(label, omdAction, after)
+  // Nothing ran: the user declined to authenticate, or was told why it failed.
+  if (!ran) return -1
 
   if (output.trim() || exitCode !== 0) recordOmdOutput(label, output, exitCode)
 

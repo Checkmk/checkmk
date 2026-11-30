@@ -301,6 +301,27 @@ describe('enumerateIssues', () => {
     expect(issues[0].severity).toBe('warning')
   })
 
+  it('flags an unavailable OMD status instead of asking for authentication', () => {
+    const issues = enumerateIssues(
+      emptyState({
+        omdSites: [
+          {
+            name: 's',
+            dir: '/d',
+            version: '',
+            port: '',
+            core: '',
+            edition: '',
+            status: { overall: -1, services: [], unavailable: 'planted' }
+          }
+        ]
+      })
+    )
+    expect(issues.filter((issue) => issue.domain === 'omd').map((issue) => issue.id)).toEqual([
+      'omd:unavailable'
+    ])
+  })
+
   it('flags OMD stopped sites as warning when no auth needed', () => {
     const issues = enumerateIssues(
       emptyState({

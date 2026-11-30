@@ -12,19 +12,21 @@
  *    after auth (keepalive runs as a backgrounded subshell).
  * 2. We send commands via `Terminal.sendText()`. The shell reads them as if
  *    typed by the user — no new TTY, no new sudo prompt.
- * 3. Output can't be captured directly from a VS Code terminal, so each
- *    command writes stdout/stderr + exit code to sentinel files in
- *    `/tmp/cmk-omd-bridge/`. We poll for `<id>.done` and read the files.
+ * 3. Output can't be captured directly from a VS Code terminal, so the shell
+ *    writes each command's stdout/stderr + exit code to files in the bridge
+ *    directory (see `privateDirPath`). Only the command itself runs as root, the
+ *    files are the user's. We poll for `<id>.done` and read the files.
  */
 import * as crypto from 'crypto'
 import * as fs from 'fs'
-import * as os from 'os'
 import * as path from 'path'
 import * as vscode from 'vscode'
 
-import { log } from '../core/log'
+import { shellEscape } from '../core/config'
+import { log, notifyError } from '../core/log'
+import { privateDirPath, usablePrivateDir } from './privateDir'
 
-export const BRIDGE_DIR = path.join(os.tmpdir(), 'cmk-omd-bridge')
+export const BRIDGE_DIR = privateDirPath('cmk-omd-bridge')
 export const KEEPALIVE_READY = path.join(BRIDGE_DIR, 'keepalive.ready')
 
 let _keepaliveTerm: vscode.Terminal | null = null
@@ -57,8 +59,9 @@ export function hasKeepalive(): boolean {
 }
 
 /**
- * Send `inner` (executed as `sudo sh -c "…"`) to the keepalive terminal.
- * Waits for completion via a sentinel file; returns captured output + rc.
+ * Send `inner` (executed as `sudo sh -c "…"`) to the keepalive terminal, and
+ * then `after`, which runs as the user, e.g. to write a file.
+ * Waits for completion via a sentinel file; returns captured output + rc of `inner`.
  * Returns null if there's no keepalive or the command times out.
  *
  * Bridge commands are serialized: each call is chained onto the previous one
@@ -67,9 +70,10 @@ export function hasKeepalive(): boolean {
  */
 export function runInKeepaliveTerminal(
   inner: string,
-  timeoutMs = 30_000
+  timeoutMs = 30_000,
+  after = ''
 ): Promise<{ output: string; exitCode: number } | null> {
-  const result = _bridgeChain.then(() => dispatchBridgeCommand(inner, timeoutMs))
+  const result = _bridgeChain.then(() => dispatchBridgeCommand(inner, timeoutMs, after))
   // Keep the chain alive even if this command rejects, so a single failure
   // doesn't wedge every subsequent bridge command.
   _bridgeChain = result.catch(() => undefined)
@@ -78,27 +82,28 @@ export function runInKeepaliveTerminal(
 
 async function dispatchBridgeCommand(
   inner: string,
-  timeoutMs: number
+  timeoutMs: number,
+  after: string
 ): Promise<{ output: string; exitCode: number } | null> {
   const term = _keepaliveTerm
   if (!term) return null
   if (!fs.existsSync(KEEPALIVE_READY)) return null
 
-  try {
-    fs.mkdirSync(BRIDGE_DIR, { recursive: true })
-  } catch {
-    /* ignore */
-  }
+  if (!usablePrivateDir(BRIDGE_DIR)) return null
   const id = crypto.randomUUID()
   const outPath = path.join(BRIDGE_DIR, `${id}.out`)
   const rcPath = path.join(BRIDGE_DIR, `${id}.rc`)
   const donePath = path.join(BRIDGE_DIR, `${id}.done`)
 
-  // Escape for inclusion inside `sudo sh -c "…"`
+  // Escape for inclusion inside `sudo sh -c "…"`. Only that part runs as root: the user's shell
+  // writes the files, so that root opens none in a directory that could be another user's.
   const escaped = inner.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$')
-  const wrapped =
-    `sudo sh -c "{ ${escaped}; } > ${outPath} 2>&1; ` +
-    `echo \\$? > ${rcPath}; chmod 644 ${outPath} ${rcPath}; touch ${donePath}"`
+  const wrapped = [
+    `sudo sh -c "{ ${escaped}; }" > ${shellEscape(outPath)} 2>&1`,
+    `echo $? > ${shellEscape(rcPath)}`,
+    ...(after ? [after] : []),
+    `touch ${shellEscape(donePath)}`
+  ].join('; ')
   term.sendText(wrapped)
 
   const deadline = Date.now() + timeoutMs
@@ -142,17 +147,13 @@ async function dispatchInteractiveCommand(command: string): Promise<number | nul
   if (!term) return null
   if (!fs.existsSync(KEEPALIVE_READY)) return null
 
-  try {
-    fs.mkdirSync(BRIDGE_DIR, { recursive: true })
-  } catch {
-    /* ignore */
-  }
+  if (!usablePrivateDir(BRIDGE_DIR)) return null
   const id = crypto.randomUUID()
   const rcPath = path.join(BRIDGE_DIR, `${id}.rc`)
   const donePath = path.join(BRIDGE_DIR, `${id}.done`)
 
   term.show()
-  term.sendText(`${command}; echo $? > ${rcPath}; touch ${donePath}`)
+  term.sendText(`${command}; echo $? > ${shellEscape(rcPath)}; touch ${shellEscape(donePath)}`)
 
   while (_keepaliveTerm === term) {
     if (fs.existsSync(donePath)) {
@@ -188,7 +189,8 @@ export async function waitForKeepaliveReady(timeoutMs = 60_000): Promise<boolean
 
 /**
  * Ensure the keepalive is active. If not, trigger cmk.omdAuth and wait for
- * the ready sentinel. Returns true if a usable bridge is available afterwards.
+ * the ready sentinel. Returns true if a usable bridge is available afterwards,
+ * and otherwise says why, unless the user declined to authenticate.
  */
 export async function ensureKeepaliveAuth(): Promise<boolean> {
   if (hasKeepalive()) return true
@@ -197,8 +199,12 @@ export async function ensureKeepaliveAuth(): Promise<boolean> {
     'Authenticate'
   )
   if (pick !== 'Authenticate') return false
-  await vscode.commands.executeCommand('cmk.omdAuth')
-  return waitForKeepaliveReady()
+  // cmk.omdAuth says whether it started the keepalive, and if not, why: not without a directory of
+  // its own.
+  if (!(await vscode.commands.executeCommand<boolean>('cmk.omdAuth'))) return false
+  if (await waitForKeepaliveReady()) return true
+  void notifyError('CMK: The sudo authentication did not complete within a minute, so nothing ran.')
+  return false
 }
 
 /** Clear the ready sentinel. Called when the keepalive terminal closes or a new auth starts. */

@@ -139,13 +139,19 @@ export function render(state: StateCache, codiconUri?: vscode.Uri, cspSource?: s
     )
   }
 
+  // No authentication helps where the status is unavailable for another reason.
+  const unavailable = omdSites.find((s) => s.status.unavailable)?.status.unavailable
   const needsAuth = omdSites.some((s) => s.status.overall === -1)
-  const authBanner = needsAuth
+  const authBanner = unavailable
     ? `<div class="banner banner-warn">
+        <span>Service status unavailable: ${esc(unavailable)}</span>
+       </div>`
+    : needsAuth
+      ? `<div class="banner banner-warn">
         <span>sudo credentials not cached — service status unavailable.</span>
         <button class="btn btn-small" data-action="omd-auth"><span class="codicon codicon-shield"></span> Authenticate (sudo)</button>
        </div>`
-    : ''
+      : ''
 
   const statusLabel = (o: number) =>
     o === 0

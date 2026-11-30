@@ -485,8 +485,20 @@ export function enumerateIssues(state: StateCache): Issue[] {
 
   // OMD: auth required or any stopped site (without needing auth) → warning.
   if (omdSites && omdSites.length > 0) {
+    // No authentication helps where the status is unavailable for another reason.
+    const unavailable = omdSites.find((s) => s.status.unavailable)?.status.unavailable
     const needsAuth = omdSites.some((s) => s.status.overall === -1)
-    if (needsAuth) {
+    if (unavailable) {
+      out.push({
+        id: 'omd:unavailable',
+        domain: 'omd',
+        severity: 'warning',
+        label: 'OMD status',
+        description: 'unavailable',
+        tooltip: unavailable,
+        icon: 'warning'
+      })
+    } else if (needsAuth) {
       out.push({
         id: 'omd:auth',
         domain: 'omd',
@@ -600,10 +612,14 @@ export function getDomainSummary(state: StateCache): DomainSummary {
   // OMD — kept for Issues consumers; cockpit renderer ignores it.
   const omdSites = state.omdSites || []
   const auth = issues.find((i) => i.id === 'omd:auth')
+  const unavailableIssue = issues.find((i) => i.id === 'omd:unavailable')
   const stoppedIssue = issues.find((i) => i.id === 'omd:stopped')
   let omdSeverity: Severity = 'ok'
   let omdBadge: string
-  if (auth) {
+  if (unavailableIssue) {
+    omdSeverity = 'warning'
+    omdBadge = 'status unavailable'
+  } else if (auth) {
     omdSeverity = 'warning'
     omdBadge = 'sudo required'
   } else if (stoppedIssue) {

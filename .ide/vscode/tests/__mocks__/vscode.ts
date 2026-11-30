@@ -64,6 +64,7 @@ export const window = {
     show: () => {},
     dispose: () => {}
   }),
+  onDidCloseTerminal: () => ({ dispose: () => {} }),
   createQuickPick: () => ({
     show: () => {},
     hide: () => {},

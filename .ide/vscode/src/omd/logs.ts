@@ -4,7 +4,6 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import * as fs from 'fs'
-import * as os from 'os'
 import * as path from 'path'
 import * as vscode from 'vscode'
 
@@ -12,9 +11,10 @@ import { shellEscape } from '../core/config'
 import { log } from '../core/log'
 import { safeExecAsync } from '../core/shell'
 import { runCommand, waitForTask } from '../core/tasks'
+import { ensurePrivateDir, privateDirPath } from './privateDir'
 import { ensureKeepaliveAuth, hasKeepalive, runInKeepaliveTerminal } from './sudoBridge'
 
-const LOG_LIST_DIR = path.join(os.tmpdir(), 'cmk-omd-logs')
+const LOG_LIST_DIR = privateDirPath('cmk-omd-logs')
 
 function sudoSh(inner: string): string {
   return `sudo sh -c "${inner.replace(/"/g, '\\"')}"`
@@ -121,6 +121,8 @@ interface SiteLogListing {
   files: string[]
   /** True when neither direct nor sudo enumeration produced any output. */
   failed: boolean
+  /** Why, if not because sudo or its task failed */
+  reason?: string
 }
 
 /**
@@ -142,7 +144,7 @@ async function listAllSiteLogFiles(site: string): Promise<SiteLogListing> {
   // Prefer the keepalive bridge. If no session is active, auto-prompt auth.
   if (!hasKeepalive()) {
     const authed = await ensureKeepaliveAuth()
-    if (!authed) return { files: [], failed: true }
+    if (!authed) return { files: [], failed: true, reason: 'OMD authentication did not complete.' }
   }
   const bridged = await runInKeepaliveTerminal(findCmd)
   if (bridged) {
@@ -151,14 +153,22 @@ async function listAllSiteLogFiles(site: string): Promise<SiteLogListing> {
   }
 
   // Bridge unavailable / timed out → fall back to a dedicated task terminal.
-  fs.mkdirSync(LOG_LIST_DIR, { recursive: true })
+  try {
+    ensurePrivateDir(LOG_LIST_DIR)
+  } catch (err) {
+    log(`OMD ${site}: no logs listed: ${String(err)}`)
+    return { files: [], failed: true, reason: (err as Error).message }
+  }
   const listFile = path.join(LOG_LIST_DIR, `${site}.list`)
-  const inner =
-    `find ${shellEscape(baseDir)} -type f -print > ${shellEscape(listFile)} 2>&1 ; ` +
-    `chmod 644 ${shellEscape(listFile)}`
-  const execMaybe = runCommand(`OMD ${site}: discover logs`, sudoSh(inner))
+  // Only find runs as root: the shell writes the list, sh rather than the user's, which needn't
+  // understand sh's syntax.
+  const find = `find ${shellEscape(baseDir)} -type f -print 2>/dev/null; exit 0`
+  const execMaybe = runCommand(
+    `OMD ${site}: discover logs`,
+    `sh -c ${shellEscape(`${sudoSh(find)} > ${shellEscape(listFile)}`)}`
+  )
   if (!execMaybe) return { files: [], failed: true }
-  // Without sudo, the list of an earlier run stays.
+  // A failed sudo leaves an empty list.
   if ((await waitForTask(execMaybe)) !== 0) return { files: [], failed: true }
   try {
     const content = fs.readFileSync(listFile, 'utf-8')
@@ -203,8 +213,9 @@ function globToRegex(glob: string): RegExp {
 export async function resolveLogsForSite(site: string): Promise<{
   logs: ResolvedLog[]
   failed: boolean
+  reason?: string
 }> {
-  const { files, failed } = await listAllSiteLogFiles(site)
+  const { files, failed, reason } = await listAllSiteLogFiles(site)
   const out: ResolvedLog[] = []
   for (const entry of LOG_CATALOG) {
     const re = globToRegex(applySite(entry.path, site))
@@ -214,15 +225,15 @@ export async function resolveLogsForSite(site: string): Promise<{
       }
     }
   }
-  return { logs: out, failed }
+  return { logs: out, failed, reason }
 }
 
 /** Logs that belong to a specific OMD service. */
 export async function resolveLogsForService(
   site: string,
   service: string
-): Promise<{ logs: ResolvedLog[]; failed: boolean }> {
-  const { files, failed } = await listAllSiteLogFiles(site)
+): Promise<{ logs: ResolvedLog[]; failed: boolean; reason?: string }> {
+  const { files, failed, reason } = await listAllSiteLogFiles(site)
   const out: ResolvedLog[] = []
   for (const entry of LOG_CATALOG) {
     if (entry.service !== service) continue
@@ -233,7 +244,7 @@ export async function resolveLogsForService(
       }
     }
   }
-  return { logs: out, failed }
+  return { logs: out, failed, reason }
 }
 
 /** Open the log via `sudo tail -F` in a new VS Code terminal so new lines
@@ -264,14 +275,17 @@ async function pickLog(logs: ResolvedLog[], placeHolder: string): Promise<Resolv
   return picked?.log
 }
 
+function cannotReadLogs(site: string, reason: string | undefined): string {
+  const why = reason ?? 'The sudo task was cancelled or failed.'
+  return `Could not read /omd/sites/${site}/var/log. ${why}`
+}
+
 /** Open the picker for all logs of a site. */
 export async function showSiteLogs(site: string): Promise<void> {
   log(`OMD logs: site ${site}`)
-  const { logs, failed } = await resolveLogsForSite(site)
+  const { logs, failed, reason } = await resolveLogsForSite(site)
   if (failed) {
-    vscode.window.showErrorMessage(
-      `Could not read /omd/sites/${site}/var/log. The sudo task was cancelled or failed.`
-    )
+    vscode.window.showErrorMessage(cannotReadLogs(site, reason))
     return
   }
   if (logs.length === 0) {
@@ -285,11 +299,9 @@ export async function showSiteLogs(site: string): Promise<void> {
 /** Open the picker scoped to one service. Single log → opens directly. */
 export async function showServiceLogs(site: string, service: string): Promise<void> {
   log(`OMD logs: ${site}/${service}`)
-  const { logs, failed } = await resolveLogsForService(site, service)
+  const { logs, failed, reason } = await resolveLogsForService(site, service)
   if (failed) {
-    vscode.window.showErrorMessage(
-      `Could not read /omd/sites/${site}/var/log. The sudo task was cancelled or failed.`
-    )
+    vscode.window.showErrorMessage(cannotReadLogs(site, reason))
     return
   }
   if (logs.length === 0) {

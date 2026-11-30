@@ -30,10 +30,13 @@ vi.mock('@internationalized/date', async (importOriginal) => {
 
 const SAVE_ENDPOINT = '*/ajax_save_trial_mode_selection.py'
 const VERIFICATION_ENDPOINT = '*/ajax_send_trial_mode_request.py'
+const PING_URL = 'https://trial.example.com/trial/ping'
+const PING_ID = 'ed89e678-7bdd-47a5-8fdd-6013b02dc5a8'
 
 type WithCsrfToken<T> = T & { _csrf_token: string }
 type SaveRequest = WithCsrfToken<TrialModeSelectionRequest>
 type VerificationRequest = WithCsrfToken<TrialModeVerificationRequest>
+type Ping = { caller: string; ping_id: string; checkmk_omd_version: string }
 
 /**
  * What the dialog sent to the site, per endpoint and in order.
@@ -43,9 +46,10 @@ type VerificationRequest = WithCsrfToken<TrialModeVerificationRequest>
  * long enough for a request to arrive; dropping that pause (`delay: null`) would let them
  * pass without noticing a stray save.
  */
-const received: { save: SaveRequest[]; verification: VerificationRequest[] } = {
+const received: { save: SaveRequest[]; verification: VerificationRequest[]; ping: Ping[] } = {
   save: [],
-  verification: []
+  verification: [],
+  ping: []
 }
 
 /** The JSON body of an AJAX request, as the page handler on the site reads it. */
@@ -75,6 +79,14 @@ function onVerification(answer: (sent: VerificationRequest) => Response | Promis
   })
 }
 
+/** Records every ping to the trial service before answering it. */
+function onPing(answer: () => Response) {
+  return untypedHttp.post(PING_URL, async ({ request }) => {
+    received.ping.push(JSON.parse(await request.text()) as Ping)
+    return answer()
+  })
+}
+
 /**
  * Answers as the site does: a salt only for a sent code, and null for what its
  * response has no value for.
@@ -89,7 +101,8 @@ function answerLikeTheSite(sent: VerificationRequest) {
 
 const server = useMswServer(
   onSave(() => ajaxResult({})),
-  onVerification(answerLikeTheSite)
+  onVerification(answerLikeTheSite),
+  onPing(() => HttpResponse.json({ status: 'ok' }))
 )
 
 /** The site rejects the save, as its page handler does for an invalid one. */
@@ -162,6 +175,9 @@ function renderApp(overrides: Partial<TrialModeSelectionProps> = {}) {
       verification_domain: 'analytics.checkmk.com',
       license_verification_reprompt_hours: 168,
       unverified_trial_reprompt_hours: 48,
+      ping_url: PING_URL,
+      ping_id: PING_ID,
+      checkmk_omd_version: '2.5.0p12.pro',
       ...overrides
     }
   })
@@ -273,6 +289,7 @@ describe('TrialModeSelectionApp', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
     received.save = []
     received.verification = []
+    received.ping = []
     mockLocationAssign.mockClear()
     sessionStorage.clear()
     document.head.innerHTML = '<meta name="cmk-csrf-token" content="the-csrf-token">'
@@ -332,6 +349,60 @@ describe('TrialModeSelectionApp', () => {
 
     await waitFor(() => {
       expect(card('Start a trial')).toHaveFocus()
+    })
+  })
+
+  describe('ping to the trial service', () => {
+    it('pings with the ID the site pings with', async () => {
+      renderApp()
+
+      await waitFor(() =>
+        expect(received.ping).toEqual([
+          { caller: 'frontend', ping_id: PING_ID, checkmk_omd_version: '2.5.0p12.pro' }
+        ])
+      )
+    })
+
+    /** The ping as fetch sends it, with the options its body does not show. */
+    function capturePing(): Promise<Request> {
+      return new Promise((resolve) => {
+        server.use(
+          untypedHttp.post(PING_URL, ({ request }) => {
+            resolve(request)
+            return HttpResponse.json({ status: 'ok' })
+          })
+        )
+      })
+    }
+
+    it('pings as plain text, which needs no CORS preflight', async () => {
+      const ping = capturePing()
+
+      renderApp()
+
+      expect((await ping).headers.get('content-type')).toBe('text/plain;charset=UTF-8')
+    })
+
+    it('pings without cookies, referrer or access to the answer', async () => {
+      const ping = capturePing()
+
+      renderApp()
+
+      const { mode, credentials, referrerPolicy } = await ping
+      expect({ mode, credentials, referrerPolicy }).toEqual({
+        mode: 'no-cors',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer'
+      })
+    })
+
+    it('shows the dialog as usual when the ping does not get through', async () => {
+      server.use(onPing(() => HttpResponse.error()))
+
+      renderApp()
+      await waitFor(() => expect(received.ping).toHaveLength(1))
+
+      expect(card('Start a trial')).toBeInTheDocument()
     })
   })
 

@@ -9,6 +9,7 @@ import { type TrialModeSelectionProps } from 'cmk-shared-typing/typescript/trial
 import CmkAlert from 'cmk-ui-library/components/CmkAlert.vue'
 import CmkParagraph from 'cmk-ui-library/components/typography/CmkParagraph.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
+import { onMounted } from 'vue'
 
 import TrialModeSelectionCodeEntry from './screens/TrialModeSelectionCodeEntry.vue'
 import TrialModeSelectionEmailEntry from './screens/TrialModeSelectionEmailEntry.vue'
@@ -18,6 +19,7 @@ import TrialModeSelectionLicensePending from './screens/TrialModeSelectionLicens
 import TrialModeSelectionLicenseVerification from './screens/TrialModeSelectionLicenseVerification.vue'
 import TrialModeSelectionTrialVerified from './screens/TrialModeSelectionTrialVerified.vue'
 import TrialModeSelectionUnverifiedTrial from './screens/TrialModeSelectionUnverifiedTrial.vue'
+import { sendTrialPing } from './trialPing'
 import { useTrialModeSelection } from './useTrialModeSelection'
 
 const { _t } = usei18n()
@@ -43,6 +45,8 @@ const {
   verifyNow,
   verifyLater
 } = useTrialModeSelection(props)
+
+onMounted(() => sendTrialPing(props.ping_url, props.ping_id, props.checkmk_omd_version))
 </script>
 
 <template>

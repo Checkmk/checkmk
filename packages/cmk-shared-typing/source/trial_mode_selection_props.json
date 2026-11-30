@@ -46,6 +46,18 @@
     "offline": {
       "type": "boolean",
       "description": "The site cannot reach the Checkmk servers."
+    },
+    "ping_url": {
+      "type": "string",
+      "description": "Trial service endpoint the browser pings."
+    },
+    "ping_id": {
+      "type": "string",
+      "description": "UUID of this page view, sent by both the site's and the browser's ping."
+    },
+    "checkmk_omd_version": {
+      "type": "string",
+      "description": "Checkmk OMD version of the site, with the edition suffix, e.g. \"2.5.0p12.pro\"."
     }
   },
   "required": [
@@ -63,6 +75,9 @@
     "free_services_limit",
     "verification_domain",
     "license_verification_reprompt_hours",
-    "unverified_trial_reprompt_hours"
+    "unverified_trial_reprompt_hours",
+    "ping_url",
+    "ping_id",
+    "checkmk_omd_version"
   ]
 }

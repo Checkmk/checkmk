@@ -40,6 +40,7 @@ def main() {
     );
 
     def cross_edition_target = params.CROSS_EDITION_TARGET ?: "";
+    def result_files_expected = [];
 
     print(
         """
@@ -109,6 +110,7 @@ def main() {
                 condition: run_condition && build_instance,
                 raiseOnError: false,
             ) {
+                result_files_expected += true;
                 copyArtifacts(
                     projectName: relative_job_name,
                     selector: specific(build_instance.getId()), // buildNumber shall be a string
@@ -123,7 +125,11 @@ def main() {
         currentBuild.result = parallel(test_stages).values().every { it } ? "SUCCESS" : "FAILURE";
     }
 
-    stage("Archive / process test reports") {
+    smart_stage(
+        name: "Archive / process test reports",
+        condition: result_files_expected.length() > 0 && result_files_expected.any { it },
+        raiseOnError: true,
+    ) {
         dir("${checkout_dir}") {
             show_duration("archiveArtifacts") {
                 archiveArtifacts(allowEmptyArchive: true, artifacts: "test-results/**");

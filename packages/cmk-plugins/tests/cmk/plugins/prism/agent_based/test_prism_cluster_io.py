@@ -77,15 +77,30 @@ def test_discovery_prism_cluster_io(
 IO_PARAMS = {"io": (500.0, 1000.0), "iops": (10000, 20000), "iolat": (500.0, 1000.0)}
 
 
-def test_check_prism_cluster_io() -> None:
+def test_legacy_cluster_io_is_in_the_units_of_prism() -> None:
     assert list(check_prism_cluster_io(params=IO_PARAMS, section=SECTION)) == [
-        Result(state=State.OK, summary="I/O Bandwidth: 3.33 MB/s"),
-        Metric("prism_cluster_iobw", 3.3307, levels=(500.0, 1000.0)),
-        Result(state=State.OK, summary="IOPS: 0.04"),
-        Metric("prism_cluster_iops", 0.0438, levels=(10000.0, 20000.0)),
-        Result(state=State.OK, summary="I/O Latency: 1.2 ms"),
-        Metric("prism_cluster_iolatency", 1.246, levels=(500.0, 1000.0)),
+        Result(state=State.OK, summary="I/O Bandwidth: 33.3 MB/s"),
+        Metric("prism_cluster_iobw", 33307000.0, levels=(500000000.0, 1000000000.0)),
+        Result(state=State.OK, summary="IOPS: 438"),
+        Metric("prism_cluster_iops", 438.0, levels=(10000.0, 20000.0)),
+        Result(state=State.OK, summary="I/O Latency: 1 millisecond"),
+        Metric("prism_cluster_iolatency", 0.001246, levels=(0.5, 1.0)),
     ]
+
+
+def test_levels_apply_to_the_iops_of_prism() -> None:
+    section = {"stats": {"controller_num_iops": "12000"}}
+
+    assert list(check_prism_cluster_io(params=IO_PARAMS, section=section)) == [
+        Result(state=State.WARN, summary="IOPS: 12000 (warn/crit at 10000/20000)"),
+        Metric("prism_cluster_iops", 12000.0, levels=(10000.0, 20000.0)),
+    ]
+
+
+def test_legacy_value_without_data_is_not_shown() -> None:
+    section = {"stats": {"controller_num_iops": "-1"}}
+
+    assert not list(check_prism_cluster_io(params=IO_PARAMS, section=section))
 
 
 def test_v4_cluster_io_is_its_newest_samples(
@@ -94,21 +109,32 @@ def test_v4_cluster_io_is_its_newest_samples(
     section = parse_prism_info_v4(v4_cluster_section("cluster-a"))
 
     assert list(check_prism_cluster_io(params=IO_PARAMS, section=section)) == [
-        Result(state=State.OK, summary="I/O Bandwidth: 0.96 MB/s"),
-        Metric("prism_cluster_iobw", 0.9594, levels=(500.0, 1000.0)),
-        Result(state=State.OK, summary="IOPS: 0.02"),
-        Metric("prism_cluster_iops", 0.0237, levels=(10000.0, 20000.0)),
-        Result(state=State.OK, summary="I/O Latency: 1.0 ms"),
-        Metric("prism_cluster_iolatency", 1.009, levels=(500.0, 1000.0)),
+        Result(state=State.OK, summary="I/O Bandwidth: 9.59 MB/s"),
+        Metric("prism_cluster_iobw", 9594000.0, levels=(500000000.0, 1000000000.0)),
+        Result(state=State.OK, summary="IOPS: 237"),
+        Metric("prism_cluster_iops", 237.0, levels=(10000.0, 20000.0)),
+        Result(state=State.OK, summary="I/O Latency: 1 millisecond"),
+        Metric("prism_cluster_iolatency", 0.001009, levels=(0.5, 1.0)),
     ]
 
 
-def test_v4_idle_cluster_shows_its_io_bandwidth_like_the_legacy_api() -> None:
-    idle = {"stats": {"ioBandwidthKbps": [{"value": 0, "timestamp": "2026-10-28T15:00:00Z"}]}}
+def test_v4_idle_cluster_shows_zero_io() -> None:
+    sample = [{"value": 0, "timestamp": "2026-10-28T15:00:00Z"}]
+    idle = {
+        "stats": {
+            "ioBandwidthKbps": sample,
+            "controllerNumIops": sample,
+            "controllerAvgIoLatencyUsecs": sample,
+        }
+    }
 
     section = parse_prism_info_v4([[json.dumps(idle)]])
 
     assert list(check_prism_cluster_io(params=IO_PARAMS, section=section)) == [
-        Result(state=State.OK, summary="I/O Bandwidth: 0.00 MB/s"),
-        Metric("prism_cluster_iobw", 0.0, levels=(500.0, 1000.0)),
+        Result(state=State.OK, summary="I/O Bandwidth: 0.00 B/s"),
+        Metric("prism_cluster_iobw", 0.0, levels=(500000000.0, 1000000000.0)),
+        Result(state=State.OK, summary="IOPS: 0"),
+        Metric("prism_cluster_iops", 0.0, levels=(10000.0, 20000.0)),
+        Result(state=State.OK, summary="I/O Latency: 0 seconds"),
+        Metric("prism_cluster_iolatency", 0.0, levels=(0.5, 1.0)),
     ]

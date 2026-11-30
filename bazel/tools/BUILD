@@ -104,6 +104,7 @@ bazel_env(
     name = "bazel_env",
     toolchains = {},
     tools = {
+        "buildbarn-login": "//bazel/tools/buildbarn:credential_helper",
         "clang-format": "@multitool_hub//tools/clang-format",
         "clang-tidy": "@multitool_hub//tools/clang-tidy",
         "msibuild": "@msitools//:msibuild",

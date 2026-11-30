@@ -139,6 +139,7 @@ explicit_package_bases = true
 mypy_path = """\
     $MYPY_CONFIG_FILE_DIR/agents/modules/windows:\
     $MYPY_CONFIG_FILE_DIR/agents/wnx/tests/qemu:\
+    $MYPY_CONFIG_FILE_DIR/bazel/tools/buildbarn:\
     $MYPY_CONFIG_FILE_DIR/bazel/tools/windows_vm:\
     $MYPY_CONFIG_FILE_DIR/non-free/packages/cmk-otel-collector:\
     $MYPY_CONFIG_FILE_DIR/non-free/packages/cmk-update-agent:\

@@ -64,15 +64,42 @@ then ignores the resource tags. In CI the tiers need `--config=qemu` (see
 `--config=qemu-remote` (`bazel/rc/qemu-remote.rc`) runs the VMs on a remote executor
 with KVM instead of on this machine: the tests and the saved state go there, everything
 else still builds here. This machine then needs neither KVM nor a Windows licence. The
-executor's address goes into `user.bazelrc`:
+executor is the Buildbarn of the CI cluster, reachable from the company network. Log
+in to Harbor once, with your LDAP account:
 
 ```
-common:qemu-remote --remote_executor=grpcs://...
-```
-
-```
+docker login int-registry.lan.checkmk.net
 bazel test --config=qemu-remote //agents/wnx:watest-qemu
 ```
+
+That login is the login for the executor. Bazel runs `buildbarn-login`
+(`bazel/tools/buildbarn`), which asks Harbor for a registry token with it. The helper is
+a tool of `bazel_env`, like `winvm` below: without `bazel run //bazel/tools:bazel_env`
+and its directory on `PATH`, Bazel does not find it. `.envrc` does both in a new
+checkout only: where `bazel_env` was built before the helper existed, run that command
+once. The executor lets in whoever that token allows to pull from the Harbor project
+`ci-qemu`, where the VM images are. Harbor checks the password on every request and a
+token is good for half an hour, so nothing has to be renewed by hand. When the helper
+cannot get a token it says why:
+
+- "no login for int-registry.lan.checkmk.net found" or "did not accept the login": run
+  the `docker login` above (again after a changed LDAP password).
+- "is a robot account": the stored login is a robot account's. Run the `docker login`
+  above with your own account.
+- "may not pull from the Harbor project ci-qemu": ask Team CI for access to it.
+- "no token from https://int-registry.lan.checkmk.net" or "did not answer in time":
+  Harbor is not reachable. Connect to the company network or the VPN.
+- "Docker's credential store ... did not answer" or "failed": the store that Docker keeps
+  logins in, such as a locked keyring, not the login itself.
+- Bazel itself says it cannot run `buildbarn-login`: the helper is not on `PATH`, as in
+  a shell without direnv or a Bazel started by an IDE. See above.
+
+The helper reads Docker's configuration only: a `podman login` is not found.
+
+After a login Harbor did not accept, the helper asks again five minutes later, or at
+once after a new `docker login`. Access to the project counts from the next build.
+
+What differs from a run on this machine:
 
 - Every test of the invocation runs remotely: use it for the QEMU tiers only.
 - The executor's workers match the platform the VM actions carry

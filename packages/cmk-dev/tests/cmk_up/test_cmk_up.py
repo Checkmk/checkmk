@@ -3921,3 +3921,16 @@ def test_a_spinner_says_which_git_runs(tmp_path: Path, monkeypatch: pytest.Monke
         line[:1] in trickkiste_widgets.SPINNER and line.endswith(" sleep 1 …") for line in busy
     )
     assert busy[-1] == ""
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        '<meta name="cmk-csrf-token" content="t0k3n">',  # 3.0
+        '<script>var global_csrf_token = "t0k3n";</script>',  # 2.5
+    ],
+)
+def test_the_trial_gate_finds_the_csrf_token_of_2_5_and_3_0(page: str) -> None:
+    """2.5 has no meta tag: the gate stayed undecided there (2026-11-27)."""
+    token = cmk_up.CSRF_TOKEN.search(page)
+    assert token and (token[1] or token[2]) == "t0k3n"

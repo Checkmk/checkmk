@@ -474,11 +474,11 @@ pointer moves, types and clicks in it.
 - These always go through REST and are only shown afterwards: folders, roles, global
   settings and clusters. So is BI where the mode leaves it to REST: its pages show each
   new pack, rule and aggregation.
-- A new 3.0 site sends its admins to the trial mode selection ("Welcome to your new
-  Checkmk site") before any other page. Every run but `--verify-only`, `--demo` or
-  not, decides it right after reaching the site, as the page does when offline (the
-  trial goes on unverified; the page asks again after 7 days, and then the browser
-  decides it). It is a decision on the site, and the revert leaves it.
+- A new 2.5 or 3.0 site sends its admins to the trial mode selection ("Welcome to
+  your new Checkmk site") before any other page. Every run but `--verify-only`,
+  `--demo` or not, decides it right after reaching the site: a trial, which the
+  page never asks again (Checkmk's own test sites store the same). It is a decision
+  on the site, and the revert leaves it.
 - Two cases get no browser, only the transcript:
   - a cloud site, which logs in through OIDC;
   - a user the GUI won't log in, such as an automation user.

@@ -1970,10 +1970,11 @@ _TOAST_JS = """text => {
   setTimeout(() => { t.style.opacity = '0' }, 3500);
   setTimeout(() => t.remove(), 4200);
 }"""
-# the trial mode selection (3.0 dailies), decided as its page does when offline: the trial
-# goes on unverified, and the page asks again after 7 days
+# the trial mode selection (2.5 and 3.0 since 2026-11), decided as a trial (unverified, as
+# Checkmk's test sites do), which it never asks again; "offline" came back after 7 days
 _TRIAL_JS = """async (decision) => {
-  const token = document.head.querySelector('meta[name="cmk-csrf-token"]').content;
+  const token = document.head.querySelector('meta[name="cmk-csrf-token"]')?.content
+    ?? globalThis.global_csrf_token;
   const request = {...decision, _csrf_token: token};
   const answer = await fetch('ajax_save_trial_mode_selection.py', {
     method: 'POST',
@@ -1983,8 +1984,9 @@ _TRIAL_JS = """async (decision) => {
   return answer.ok ? (await answer.json()).result_code : answer.status;
 }"""
 TRIAL_GATE: Final = "trial_mode_selection.py"
-TRIAL_DECISION: Final = {"selection": "unverified_trial", "unverified_reason": "offline"}
-_CSRF_META = re.compile(r'name="cmk-csrf-token" content="([^"]+)"')
+TRIAL_DECISION: Final = {"selection": "trial"}
+# 3.0: a meta tag; 2.5: a script variable
+CSRF_TOKEN = re.compile(r'name="cmk-csrf-token" content="([^"]+)"|global_csrf_token = "([^"]+)"')
 _HIGHLIGHT_JS = "e => { e.style.outline = '3px solid #ffc800'; e.style.outlineOffset = '2px' }"
 DEMO_BROWSER_ARGS = ["--start-maximized"]
 DEMO_TIMEOUT = 5  # seconds the GUI may take to show what a step looks for; then REST does it
@@ -2081,15 +2083,12 @@ class DemoTab:
 
     def pass_trial_gate(self) -> None:
         """A new site shows its admins the trial mode selection before any other page:
-        decided once per site, as the page does when offline."""
+        decided once per site, as a trial, which it never asks again."""
         self.log.complain("trial_gate")
-        self.log.demo("▸ the trial mode selection: go on with the trial, unverified", "gui")
+        self.log.demo("▸ the trial mode selection: go on with the trial", "gui")
         if (code := self.page.evaluate(_TRIAL_JS, TRIAL_DECISION)) != 0:
             raise DemoError(f"the trial mode selection did not take the decision ({code})")
-        self.log.info(
-            "--demo: decided the site's trial mode selection (unverified trial, as when "
-            "offline); its page asks again in 7 days"
-        )
+        self.log.info("--demo: decided the site's trial mode selection (trial, never asked again)")
 
     def login_as(self, user: str, password: str) -> None:
         """Log in as `user`, unless that is who is logged in already."""
@@ -7877,8 +7876,8 @@ class SiteRunner:
 
     def decide_trial_gate(self) -> None:
         """A new site sends its admins to the trial mode selection before any other page:
-        decided once per site as the page does offline (it asks again in 7 days), over
-        plain HTTP, so a GUI without --demo starts at once too. Never reverted."""
+        decided once per site as a trial (never asked again), over plain HTTP, so a GUI
+        without --demo starts at once too. Never reverted."""
         if self.opts.dry_run or self.opts.verify_only or self.edition in CLOUD_EDITIONS:
             return
         base = site_url(self.spec) + "check_mk/"
@@ -7889,11 +7888,15 @@ class SiteRunner:
                 if TRIAL_GATE not in page.url:
                     return
                 self.log.complain("trial_gate")
-                if not (token := _CSRF_META.search(page.text)):
+                if not (token := CSRF_TOKEN.search(page.text)):
                     raise SiteError("no CSRF token on the page")  # noqa: TRY301
                 answer = http.post(
                     f"{base}ajax_save_trial_mode_selection.py",
-                    data={"request": json.dumps({**TRIAL_DECISION, "_csrf_token": token[1]})},
+                    data={
+                        "request": json.dumps(
+                            {**TRIAL_DECISION, "_csrf_token": token[1] or token[2]}
+                        )
+                    },
                     timeout=30,
                 )
                 if answer.json().get("result_code") != 0:
@@ -7902,7 +7905,7 @@ class SiteRunner:
         except (requests.RequestException, ValueError, SiteError) as exc:
             self.log.warning(f"the trial mode selection stays undecided: {first_line(exc)}")
             return
-        self.log.info("decided the trial mode selection: unverified trial, as when offline")
+        self.log.info("decided the trial mode selection: trial, never asked again")
 
     def apply_roles(self) -> None:
         for role_id, given in self.spec.roles.items():

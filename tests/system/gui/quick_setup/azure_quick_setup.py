@@ -46,18 +46,23 @@ def fake_azure_agent(site: Site) -> Iterator[None]:
 
 
 @contextmanager
-def open_azure_qs_config_page(page: Page, site: Site) -> Iterator[AzureAddNewConfiguration]:
+def open_azure_qs_config_page[TConfigPage: AzureAddNewConfiguration](
+    page: Page, site: Site, page_type: type[TConfigPage]
+) -> Iterator[TConfigPage]:
     """Navigate to the Azure Quick setup page and add new configuration page.
 
     On exit, delete the configuration and its folder, if the test created them.
+
+    Args:
+        page_type: The page object to create: 'AzureAddNewConfiguration' or a subclass.
     """
     configuration_name = "my_azure_account"
-    folder_details = AzureAddNewConfiguration.FolderDetails(
+    folder_details = page_type.FolderDetails(
         name="azure_folder",
         parent="Main",
         create_new=True,
     )
-    config_page = AzureAddNewConfiguration(
+    config_page = page_type(
         page,
         configuration_name=configuration_name,
         folder_details=folder_details,

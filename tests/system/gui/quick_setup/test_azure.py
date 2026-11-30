@@ -43,7 +43,9 @@ def fixture_azure_qs_config_page(
     dashboard_page: MainDashboard,
     test_site: Site,
 ) -> Iterator[AzureAddNewConfiguration]:
-    with open_azure_qs_config_page(dashboard_page.page, test_site) as config_page:
+    with open_azure_qs_config_page(
+        dashboard_page.page, test_site, AzureAddNewConfiguration
+    ) as config_page:
         yield config_page
 
 

@@ -2528,10 +2528,18 @@ class ModeBackupRestore(WatoMode[object]):
     def page(self, config: Config) -> None:
         if self._restore_was_started():
             self._show_restore_progress(config)
+            return
 
-        elif self._target:
+        if self._edition is not Edition.COMMUNITY:
+            html.show_info(
+                _(
+                    "A restore keeps the current data stored in the data backend, as backups "
+                    "do not contain it."
+                )
+            )
+
+        if self._target:
             self._show_backup_list(table_row_limit=config.table_row_limit)
-
         else:
             self._show_target_list(table_row_limit=config.table_row_limit)
 

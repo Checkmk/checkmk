@@ -14,7 +14,7 @@ import time_machine
 
 import cmk.utils.paths
 from cmk.backup.gui.handler import BackupConfig, BackupTargetLocal, Job, ModeEditBackupJob
-from cmk.backup.gui.pages import ModeBackupEditKey
+from cmk.backup.gui.pages import ModeBackupEditKey, ModeBackupRestore
 from cmk.backup.utils.config import CMASystemConfig, Config, SiteConfig
 from cmk.backup.utils.job import JobConfig, JobState
 from cmk.backup.utils.targets import TargetId
@@ -28,6 +28,7 @@ from cmk.gui.http import request
 from cmk.gui.logged_in import user
 from cmk.gui.pages import PageContext
 from cmk.gui.permissions import all_permissions
+from cmk.gui.utils.output_funnel import output_funnel
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.utils.session import session
 from cmk.gui.utils.transaction_manager import transactions
@@ -165,3 +166,29 @@ def test_local_target_without_search_permission_reports_write_error(tmp_path: Pa
             BackupTargetLocal({"path": str(target_dir), "is_mountpoint": False}).validate()
     finally:
         target_dir.chmod(0o700)
+
+
+@pytest.mark.usefixtures("request_context")
+@pytest.mark.parametrize(
+    "edition, mentions_data_backend", [(Edition.PRO, True), (Edition.COMMUNITY, False)]
+)
+def test_site_restore_page_mentions_data_backend_outside_community(
+    edition: Edition, mentions_data_backend: bool
+) -> None:
+    config = GUIConfig()
+    mode = ModeBackupRestore(
+        edition,
+        PageContext(
+            config=config,
+            request=request,
+            transactions=transactions,
+            session=session,
+            user_permissions=UserPermissions.from_config(config, all_permissions()),
+        ),
+    )
+
+    with output_funnel.plugged():
+        mode.page(config)
+        page = output_funnel.drain()
+
+    assert ("data backend" in page) is mentions_data_backend

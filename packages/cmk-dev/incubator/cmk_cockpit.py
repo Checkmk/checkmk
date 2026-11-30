@@ -2001,6 +2001,9 @@ class Cockpit(FramedApp, TuiBaseApp):
         self.component_lists: Mapping[str, Sequence[str]] | None = None
         self.jira_session: JiraClient | None = None
         self.jira_myself: Mapping[str, Any] | None = None
+        self.offline: set[str] = set()  # "Gerrit", "Jira": the last look failed
+        self.log_unfolded_offline = False  # unfolded by retry_later's warnings only
+        self.network_alerts = 0  # retry_later's warnings whose LogAlert is still to come
         self.gerrit_me: int | None = None  # your Gerrit account id
         self.review_states: dict[str, ChangeState] = {}  # last look at each watched change
         # each change as it was when you last clicked it: its news are what changed since
@@ -2324,13 +2327,28 @@ class Cockpit(FramedApp, TuiBaseApp):
 
     @on(Collapsible.Toggled, "#log-box")
     def log_folded(self) -> None:
-        """Folded or not, it is kept"""
+        """Folded or not, it is kept; folded, it is no longer ours to fold"""
+        box = self.query_one("#log-box", Collapsible)
+        self.log_unfolded_offline &= not box.collapsed
         self.persist_log_state()
 
     @on(LogAlert)
     def log_alerted(self, _event: LogAlert) -> None:
-        """A warning or an error: the Log unfolds to show it"""
-        self.query_one("#log-box", Collapsible).collapsed = False
+        """A warning or an error: the Log unfolds to show it, remembering whether only
+        warnings about Gerrit or Jira being unreachable did that; any other keeps it open"""
+        box = self.query_one("#log-box", Collapsible)
+        network = self.network_alerts > 0
+        self.network_alerts -= network
+        self.log_unfolded_offline = network and (box.collapsed or self.log_unfolded_offline)
+        box.collapsed = False
+
+    def reached(self, what: str) -> None:
+        """@what answered: once nothing is offline, a Log unfolded meanwhile folds again"""
+        if what in self.offline:
+            self.offline.discard(what)
+            log().info("%s: reachable again", what)
+        if not self.offline and self.log_unfolded_offline:
+            self.query_one("#log-box", Collapsible).collapsed = True
 
     @on(Splitter.Dragged, "#log-split")
     def persist_log_state(self) -> None:
@@ -2396,6 +2414,8 @@ class Cockpit(FramedApp, TuiBaseApp):
     async def retry_later(self, table: SortableTable, what: str, exc: BaseException) -> None:
         """A look at @what failed with @exc: one warning line (no traceback: no connection is
         no bug), the startup notification, then a pause before the next try"""
+        self.offline.add(what)
+        self.network_alerts += 1
         log().warning("%s: %s - trying again in %d s", what, trouble(exc), RETRY_SECONDS)
         self.no_data_yet(table, what, trouble(exc), final=False)
         await asyncio.sleep(RETRY_SECONDS)
@@ -2605,6 +2625,7 @@ class Cockpit(FramedApp, TuiBaseApp):
                         except NETWORK_ERRORS as exc:
                             await self.retry_later(self.changes_table, "Gerrit", exc)
                             continue
+                        self.reached("Gerrit")
 
                         await self.wait_for_next_update(
                             self.force_review_update, self.cli_args.review_update_interval
@@ -2628,12 +2649,14 @@ class Cockpit(FramedApp, TuiBaseApp):
                         except NETWORK_ERRORS as exc:
                             await self.retry_later(self.tickets_table, "Jira", exc)
                             continue
+                        self.reached("Jira")
 
                         await self.wait_for_next_update(
                             self.force_ticket_update, self.cli_args.ticket_update_interval
                         )
 
             except CredentialsError as exc:
+                self.offline.discard("Jira")  # no more tries: not offline, just gone
                 log().error("%s", exc)
                 self.no_data_yet(self.tickets_table, "Jira", exc, final=True)
                 return

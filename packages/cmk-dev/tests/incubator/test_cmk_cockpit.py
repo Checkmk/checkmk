@@ -1362,6 +1362,46 @@ def test_a_warning_unfolds_the_log_and_stands_out(
     assert warning_bg == {"#3a1f1f"}
 
 
+def test_a_log_unfolded_while_offline_folds_once_everything_answers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A warning about Gerrit and Jira being unreachable unfolds the Log; it folds again once
+    both answer, not before; another warning meanwhile keeps it open"""
+
+    async def scenario() -> list[bool]:
+        app = _app(tmp_path, monkeypatch)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            with_alerts()
+            box = app.query_one("#log-box", Collapsible)
+            states = []
+
+            async def look() -> None:
+                await pilot.pause()
+                states.append(box.collapsed)
+
+            async def unreachable(*services: str) -> None:
+                monkeypatch.setattr(cockpit, "RETRY_SECONDS", 0)
+                for what in services:
+                    await app.retry_later(app.changes_table, what, OSError("no route"))
+
+            box.collapsed = True
+            await unreachable("Gerrit", "Jira")
+            await look()  # unfolded
+            app.reached("Gerrit")
+            await look()  # Jira still offline
+            app.reached("Jira")
+            await look()  # folded again
+            await unreachable("Jira")
+            cockpit.log().warning("something else")
+            await look()
+            app.reached("Jira")
+            await look()  # stays open for the other warning
+            return states
+
+    assert asyncio.run(scenario()) == [False, False, True, False, False]
+
+
 def test_the_config_file_of_cmk_devboard_moves_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

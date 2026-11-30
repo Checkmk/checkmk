@@ -5,11 +5,13 @@
  */
 import userEvent from '@testing-library/user-event'
 import { fireEvent, render, screen } from '@testing-library/vue'
+import { useMswServer } from 'cmk-ui-library/vitest.msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
 
 import CloneDashboardWizard from '@/dashboard/components/Wizard/wizards/dashboard-clone/CloneDashboardWizard.vue'
 import { DashboardLayout, DashboardOwnerType } from '@/dashboard/types/dashboard'
+
+import { dashboardMetadata, dashboardMetadataListHandler } from '@tests/dashboard/apiHandlers'
 
 import { flushPromises, wrapInSuspense } from '../../utils.ts'
 
@@ -17,38 +19,16 @@ const visibilityPropertiesStub = { template: '<div data-testid="visibility-prope
 
 const generalPropertiesStub = { template: '<div data-testid="general-properties-stub" />' }
 
-const mockValidateGeneralSettings = vi.hoisted(() => vi.fn().mockResolvedValue(true))
-const mockBuildSettings = vi.hoisted(() =>
-  vi.fn().mockReturnValue({
-    title: { text: 'My Dashboard', render: true, include_context: false },
-    menu: { topic: 'other', sort_index: 99, is_show_more: false, search_terms: [] },
-    visibility: { hide_in_monitor_menu: true, hide_in_drop_down_menus: false, share: 'no' }
-  })
-)
+const server = useMswServer(dashboardMetadataListHandler([], { allOwners: true }))
 
-vi.mock(
-  '@/dashboard/components/Wizard/components/DashboardSettings/composables/useDashboardGeneralSettings',
-  () => ({
-    useDashboardGeneralSettings: vi.fn(() =>
-      Promise.resolve({
-        name: ref('My Dashboard'),
-        nameErrors: ref([]),
-        createUniqueId: ref(true),
-        uniqueId: ref('my_dashboard'),
-        uniqueIdErrors: ref([]),
-        dashboardIcon: ref(null),
-        dashboardEmblem: ref(null),
-        showInMonitorMenu: ref(false),
-        monitorMenuTopic: ref(''),
-        sortIndex: ref(99),
-        sortIndexError: ref([]),
-        addFilterSuffix: ref(false),
-        validateGeneralSettings: mockValidateGeneralSettings,
-        buildSettings: mockBuildSettings
-      })
+function serveDashboardsOfAdmin(...names: string[]): void {
+  server.use(
+    dashboardMetadataListHandler(
+      names.map((name) => dashboardMetadata(name, name, 'admin')),
+      { allOwners: true }
     )
-  })
-)
+  )
+}
 
 const defaultGeneralSettings = {
   title: { text: 'My Dashboard', render: true, include_context: false },
@@ -96,13 +76,6 @@ async function renderWizard(
 
 describe('CloneDashboardWizard', () => {
   beforeEach(() => {
-    mockValidateGeneralSettings.mockResolvedValue(true)
-    mockBuildSettings.mockReturnValue({
-      title: { text: 'My Dashboard', render: true, include_context: false },
-      menu: { topic: 'other', sort_index: 99, is_show_more: false, search_terms: [] },
-      visibility: { hide_in_monitor_menu: true, hide_in_drop_down_menus: false, share: 'no' }
-    })
-
     // Catch output from Suspense component informing its unstable nature
     vi.spyOn(console, 'info').mockImplementation(() => {})
   })
@@ -179,8 +152,8 @@ describe('CloneDashboardWizard', () => {
       expect(layout).toBe(DashboardLayout.RESPONSIVE_GRID)
     })
 
-    it('should not emit "clone-dashboard" when general settings validation fails', async () => {
-      mockValidateGeneralSettings.mockResolvedValue(false)
+    it('should not emit "clone-dashboard" when the unique ID is in use', async () => {
+      serveDashboardsOfAdmin('my_dashboard')
       const onCloneDashboard = vi.fn()
       await renderWizard({}, { onCloneDashboard })
       await fireEvent.click(screen.getByRole('button', { name: 'Clone' }))
@@ -191,34 +164,49 @@ describe('CloneDashboardWizard', () => {
   })
 
   describe('Dashboard naming based on owner type', () => {
-    it('should call useDashboardGeneralSettings with original id for BUILT_IN dashboards', async () => {
-      const { useDashboardGeneralSettings } =
-        await import('@/dashboard/components/Wizard/components/DashboardSettings/composables/useDashboardGeneralSettings')
-      await renderWizard({
-        referenceDashboardId: 'built_in_dash',
-        referenceDashboardType: DashboardOwnerType.BUILT_IN
-      })
-      expect(useDashboardGeneralSettings).toHaveBeenCalledWith(
-        'admin',
-        expect.objectContaining({ title: expect.objectContaining({ text: 'My Dashboard' }) }),
-        'built_in_dash',
-        false
+    it('keeps the ID and the name of a built-in dashboard', async () => {
+      const onCloneDashboard = vi.fn()
+      await renderWizard(
+        {
+          referenceDashboardId: 'built_in_dash',
+          referenceDashboardType: DashboardOwnerType.BUILT_IN
+        },
+        { onCloneDashboard }
       )
+      await fireEvent.click(screen.getByRole('button', { name: 'Clone' }))
+      await flushPromises()
+
+      const [dashboardId, settings] = onCloneDashboard.mock.calls[0]!
+      expect(dashboardId).toBe('built_in_dash')
+      expect(settings).toMatchObject({ title: { text: 'My Dashboard' } })
     })
 
-    it('should call useDashboardGeneralSettings with _clone suffix id for CUSTOM dashboards', async () => {
-      const { useDashboardGeneralSettings } =
-        await import('@/dashboard/components/Wizard/components/DashboardSettings/composables/useDashboardGeneralSettings')
-      await renderWizard({
-        referenceDashboardId: 'custom_dash',
-        referenceDashboardType: DashboardOwnerType.CUSTOM
-      })
-      expect(useDashboardGeneralSettings).toHaveBeenCalledWith(
-        'admin',
-        expect.objectContaining({ title: expect.objectContaining({ text: 'My Dashboard_clone' }) }),
-        'custom_dash_clone',
-        true
+    it('adds the _clone suffix to the ID and the name of a custom dashboard', async () => {
+      const onCloneDashboard = vi.fn()
+      await renderWizard(
+        { referenceDashboardId: 'custom_dash', referenceDashboardType: DashboardOwnerType.CUSTOM },
+        { onCloneDashboard }
       )
+      await fireEvent.click(screen.getByRole('button', { name: 'Clone' }))
+      await flushPromises()
+
+      const [dashboardId, settings] = onCloneDashboard.mock.calls[0]!
+      expect(dashboardId).toBe('custom_dash_clone')
+      expect(settings).toMatchObject({ title: { text: 'My Dashboard_clone' } })
+    })
+
+    it('counts up the ID of a custom dashboard whose clone ID is in use', async () => {
+      serveDashboardsOfAdmin('custom_dash_clone')
+      const onCloneDashboard = vi.fn()
+      await renderWizard(
+        { referenceDashboardId: 'custom_dash', referenceDashboardType: DashboardOwnerType.CUSTOM },
+        { onCloneDashboard }
+      )
+      await fireEvent.click(screen.getByRole('button', { name: 'Clone' }))
+      await flushPromises()
+
+      const [dashboardId] = onCloneDashboard.mock.calls[0]!
+      expect(dashboardId).toBe('custom_dash_clone_1')
     })
 
     it('leaves the title of the reference dashboard untouched', async () => {

@@ -96,7 +96,7 @@ function askAfterEditing(): void {
 }
 
 async function askForImpliedChanges(question: number): Promise<void> {
-  const scope = props.spec.edited_scope
+  const scope = props.spec.value_scope
   if (scope === null) {
     return
   }

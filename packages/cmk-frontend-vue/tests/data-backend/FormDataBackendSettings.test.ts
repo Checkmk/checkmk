@@ -85,10 +85,10 @@ const spec: FormSpec.DataBackendSettings = {
   additional_static_elements: null,
   central_location: CENTRAL,
   connection_test_site_id: null,
-  edited_scope: null
+  value_scope: null
 }
 const remoteSpec: FormSpec.DataBackendSettings = { ...spec, connection_test_site_id: 'remote1' }
-const globalSpec: FormSpec.DataBackendSettings = { ...spec, edited_scope: { type: 'global' } }
+const globalSpec: FormSpec.DataBackendSettings = { ...spec, value_scope: { type: 'global' } }
 
 function renderSettings(
   backendValidation: FormSpec.ValidationMessage[],
@@ -311,7 +311,7 @@ describe('while the admin edits', () => {
     expect(screen.queryByText('New')).toBeNull()
   })
 
-  test('the box shows the implied changes of the edited value in the edited scope', async () => {
+  test('the box shows the implied changes of the edited value in the value scope', async () => {
     server.use(
       restApiHttp.post(SHOW_IMPLIED_CHANGES, async ({ request, response }) => {
         const { scope, value } = await request.json()
@@ -324,7 +324,7 @@ describe('while the admin edits', () => {
         })
       })
     )
-    const siteSpec = { ...spec, edited_scope: { type: 'site', site_id: 'remote1' } } as const
+    const siteSpec = { ...spec, value_scope: { type: 'site', site_id: 'remote1' } } as const
     await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])], siteSpec, CENTRAL)
 
     await userEvent.type(screen.getByRole('textbox', { name: ADDRESS_TITLE }), '10.0.0.2')
@@ -553,7 +553,7 @@ describe('while the admin edits', () => {
 
   test.each([
     { trigger: 'on load', formSpec: globalSpec, act: async () => {} },
-    { trigger: 'without an edited scope', formSpec: spec, act: () => locateTelemetry('Disabled') },
+    { trigger: 'without a value scope', formSpec: spec, act: () => locateTelemetry('Disabled') },
     { trigger: 'for a check', formSpec: globalSpec, act: () => userEvent.click(makeTheseChanges()) }
   ])('the box stays as the refused save left it $trigger', async ({ formSpec, act }) => {
     answering([DISABLED_TELEMETRY_OF_REMOTE2])

@@ -1037,7 +1037,7 @@
             "connection_test_site_id": {
               "type": ["string", "null"]
             },
-            "edited_scope": {
+            "value_scope": {
               "description": "Whether the form edits the global value or the value of a site, as the scope of the data backend REST action showing the implied changes of an edit. Null if the form saves no value.",
               "oneOf": [
                 {
@@ -1060,7 +1060,7 @@
             "groups",
             "central_location",
             "connection_test_site_id",
-            "edited_scope"
+            "value_scope"
           ]
         }
       ]

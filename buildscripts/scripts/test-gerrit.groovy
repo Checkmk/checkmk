@@ -345,7 +345,7 @@ def main_sequential() {
             dir("${checkout_dir}") {
                 xunit([
                     Custom(
-                        customXSL: "$JENKINS_HOME/userContent/xunit/JUnit/0.1/pytest-xunit.xsl",
+                        customXSL: "${checkout_dir}/buildscripts/scripts/schema/pytest-xunit.xsl",
                         deleteOutputFiles: false,
                         failIfNotNew: true,
                         pattern: "results/*junit.xml",

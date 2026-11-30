@@ -140,7 +140,7 @@ def archive_and_process_reports(Map args) {
         archiveArtifacts(args.test_results);
     }
     xunit([Custom(
-        customXSL: "$JENKINS_HOME/userContent/xunit/JUnit/0.1/pytest-xunit.xsl",
+        customXSL: "${checkout_dir}/buildscripts/scripts/schema/pytest-xunit.xsl",
         deleteOutputFiles: true,
         failIfNotNew: true,
         pattern: "**/junit.xml",

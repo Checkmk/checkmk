@@ -100,6 +100,9 @@ class MapDisplay(TypedDict):
     image_size: NotRequired[int | None]
     gadget_type: NotRequired[GadgetType]
     gadget_metric: NotRequired[str | None]
+    text_color: NotRequired[str | None]
+    state_border: NotRequired[bool]
+    state_background: NotRequired[bool]
 
 
 MapViewType = Literal[

@@ -146,6 +146,16 @@ class DisplayConfig(BaseModel):
     image_size: int | None = None
     gadget_type: Literal["gauge", "bar", "trafficlight", "value"] | None = None
     gadget_metric: str | None = None
+    # Text only: a fixed text color, else the state's. Not the label color,
+    # which every label carries and which would hide the state.
+    text_color: str | None = None
+    state_border: bool = False
+    state_background: bool = False
+
+    @field_validator("text_color")
+    @classmethod
+    def _validate_text_color(cls, v: str | None) -> str | None:
+        return validate_color(v) or None
 
 
 class StaticView(BaseModel):

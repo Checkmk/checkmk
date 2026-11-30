@@ -294,6 +294,32 @@ describe('updatesFromForm', () => {
     const asGadget = updatesFromForm(form, object, 'static').display as Record<string, unknown>
     expect(asGadget).toMatchObject({ gadget_metric: 'load1', gadget_type: 'gauge' })
   })
+
+  it('carries the text options only while the object renders as text', () => {
+    const object = obj({ type: 'host', host_name: 'web01' })
+    const form = formOf(object)
+    Object.assign(form.display, { text_color: '#000000', state_border: true })
+
+    const asIcon = updatesFromForm(form, object, 'static').display as Record<string, unknown>
+    expect(asIcon).toMatchObject({ text_color: null, state_border: false })
+
+    form.display.mode = 'text'
+    const asText = updatesFromForm(form, object, 'static').display as Record<string, unknown>
+    expect(asText).toMatchObject({ text_color: '#000000', state_border: true })
+  })
+
+  it('drops the icon and its size of an object that renders as text', () => {
+    const object = obj({ type: 'host', host_name: 'web01' })
+    const form = formOf(object)
+    Object.assign(form.display, { image: 'logo.png', image_size: 64 })
+
+    const asIcon = updatesFromForm(form, object, 'static').display as Record<string, unknown>
+    expect(asIcon).toMatchObject({ image: 'logo.png', image_size: 64 })
+
+    form.display.mode = 'text'
+    const asText = updatesFromForm(form, object, 'static').display as Record<string, unknown>
+    expect(asText).toMatchObject({ image: null, image_size: null })
+  })
 })
 
 describe('weatherColorNeedsMetric', () => {

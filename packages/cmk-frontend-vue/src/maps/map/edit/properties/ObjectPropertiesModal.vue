@@ -139,7 +139,9 @@ function onLabelShown(): void {
     display: {
       ...props.object.display,
       mode: display.mode,
-      image_size: optionalNumber(display.image_size)
+      image_size: optionalNumber(display.image_size),
+      state_border: display.state_border,
+      state_background: display.state_background
     }
   }
   const iconSize = objectIconSize(shown, {

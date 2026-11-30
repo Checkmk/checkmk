@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 
 import MapElement from '@/maps/map/elements/MapElement.vue'
 import type { MapElement as MapObject, ObjectState } from '@/maps/types/api'
+import { onStateColorVar, stateColorVar } from '@/maps/utils/stateColors'
 
 import { aState, anObject } from '../../support/fixtures'
 import { mapsGlobal } from '../../support/services'
@@ -151,7 +152,7 @@ describe('MapElement image', () => {
       id: 'shape',
       type: 'image',
       image_src: 'small.svg',
-      display: { mode: 'icon', image_size: 120 }
+      display: { mode: 'icon', image_size: 120, state_border: false, state_background: false }
     })
     const img = renderElement(image, 'PENDING').querySelector('img')!
     Object.defineProperties(img, {
@@ -179,6 +180,56 @@ describe('MapElement image', () => {
     const style = renderElement(image, 'PENDING').querySelector('img')!.style
 
     expect([style.width, style.maxWidth, style.maxHeight]).toEqual(['', '30px', '30px'])
+  })
+})
+
+describe('MapElement text only', () => {
+  it('colors its text by state, whatever the label color', () => {
+    const host = aHost({
+      display: { mode: 'text', state_border: false, state_background: false },
+      label: { show: true, x: 0, y: 0, size: 11, color: '#000000', background: 'transparent' }
+    })
+    renderElement(host, 'DOWN')
+
+    expect(screen.getByText('web01').style.color).toBe(stateColorVar('DOWN'))
+  })
+
+  it('keeps a fixed text color of its own', () => {
+    renderElement(
+      aHost({
+        display: {
+          mode: 'text',
+          text_color: '#000000',
+          state_border: false,
+          state_background: false
+        }
+      }),
+      'DOWN'
+    )
+
+    expect(screen.getByText('web01').style.color).toBe('rgb(0, 0, 0)')
+  })
+
+  it('fills its background with the state, its text then readable on it', () => {
+    renderElement(
+      aHost({ display: { mode: 'text', state_border: false, state_background: true } }),
+      'DOWN'
+    )
+    const style = screen.getByText('web01').getAttribute('style')
+
+    expect(style).toContain(`background: ${stateColorVar('DOWN')}`)
+    expect(style).toContain(`color: ${onStateColorVar('DOWN')}`)
+  })
+
+  it('frames its text in the state', () => {
+    renderElement(
+      aHost({ display: { mode: 'text', state_border: true, state_background: false } }),
+      'DOWN'
+    )
+
+    expect(screen.getByText('web01').getAttribute('style')).toContain(
+      `outline: 2px solid ${stateColorVar('DOWN')}`
+    )
   })
 })
 

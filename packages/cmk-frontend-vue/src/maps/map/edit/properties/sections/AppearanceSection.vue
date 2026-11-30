@@ -5,10 +5,12 @@ conditions defined in the file COPYING, which is part of this source code packag
 -->
 <!--
 How the object is drawn: as an icon, as plain text, or as a gadget reading one
-of its metrics.
+of its metrics. Plain text shows the state through its color, its border or
+its background.
 -->
 <script setup lang="ts">
 import CmkDropdown from 'cmk-ui-library/components/CmkDropdown/CmkDropdown.vue'
+import CmkCheckbox from 'cmk-ui-library/components/user-input/CmkCheckbox.vue'
 import CmkInput from 'cmk-ui-library/components/user-input/CmkInput.vue'
 import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
 import { computed } from 'vue'
@@ -18,6 +20,7 @@ import type { ObjectMetrics } from '@/maps/map/edit/composables/useObjectMetrics
 import PropertyRow from '@/maps/map/edit/properties/PropertyRow.vue'
 import PropertySection from '@/maps/map/edit/properties/PropertySection.vue'
 import type { ObjectForm } from '@/maps/map/edit/properties/objectForm'
+import MapsColorInput from '@/maps/shared/components/MapsColorInput.vue'
 import MapsSuggestionField from '@/maps/shared/components/MapsSuggestionField.vue'
 import { GADGET_DEFAULT_SIZE } from '@/maps/utils/gadget'
 
@@ -53,6 +56,7 @@ const gadgetTypeOptions = computed(() => ({
 }))
 
 const isGadget = computed(() => form.value.display.mode === 'gadget')
+const isText = computed(() => form.value.display.mode === 'text')
 
 const inheritedSize = computed(() => (isGadget.value ? GADGET_DEFAULT_SIZE : props.mapIconSize))
 const sizePlaceholder = computed(() =>
@@ -79,51 +83,74 @@ const sizeInherited = computed(
         @update:model-value="form.display.mode = ($event ?? 'icon') as typeof form.display.mode"
       />
     </PropertyRow>
-    <PropertyRow v-slot="{ id }" labels-control :label="_t('Size')">
-      <CmkInput
-        :id="id"
-        v-model="form.display.image_size"
-        type="number"
-        min="1"
-        max="4096"
-        unit="px"
-        :placeholder="sizePlaceholder"
-      />
-      <span v-if="sizeInherited" class="maps-appearance-section__note">
-        {{ isGadget ? _t('Gadget default') : _t('Map default') }}
-      </span>
-    </PropertyRow>
-
-    <template v-if="isGadget">
-      <PropertyRow :label="_t('Gadget type')">
-        <CmkDropdown
-          floating
-          :model-value="form.display.gadget_type"
-          :options="gadgetTypeOptions"
-          :label="_t('Gadget type')"
-          width="fill"
-          @update:model-value="form.display.gadget_type = $event ?? ''"
+    <template v-if="isText">
+      <PropertyRow v-slot="{ id, label }" labels-control :label="_t('Text color')">
+        <MapsColorInput
+          v-model="form.display.text_color"
+          :label="label"
+          :input-id="id"
+          :enable-label="_t('Fixed color')"
+          default-color="#ffffff"
         />
       </PropertyRow>
-      <PropertyRow :label="_t('Metric')">
-        <MapsSuggestionField
-          v-model="form.display.gadget_metric"
-          :label="_t('Metric')"
-          :list="metrics.metrics"
-          :placeholder="_t('first metric')"
-          :empty-hint="_t('No metrics available')"
-        />
+      <PropertyRow :label="_t('Show state as')">
+        <div class="maps-appearance-section__checks">
+          <CmkCheckbox v-model="form.display.state_border" :label="_t('Border')" />
+          <CmkCheckbox v-model="form.display.state_background" :label="_t('Background')" />
+        </div>
       </PropertyRow>
+      <p class="maps-appearance-section__note">
+        {{ _t('Without a fixed color, the text shows the state.') }}
+      </p>
     </template>
 
-    <PropertyRow v-else :label="_t('Custom icon')" tall>
-      <div class="maps-appearance-section__icon">
-        <ImagePicker v-model="form.display.image" />
-        <p v-if="stateful" class="maps-appearance-section__note">
-          {{ _t('Replaces the state icon. The state is then shown as a ring around it.') }}
-        </p>
-      </div>
-    </PropertyRow>
+    <template v-else>
+      <PropertyRow v-slot="{ id }" labels-control :label="_t('Size')">
+        <CmkInput
+          :id="id"
+          v-model="form.display.image_size"
+          type="number"
+          min="1"
+          max="4096"
+          unit="px"
+          :placeholder="sizePlaceholder"
+        />
+        <span v-if="sizeInherited" class="maps-appearance-section__note">
+          {{ isGadget ? _t('Gadget default') : _t('Map default') }}
+        </span>
+      </PropertyRow>
+
+      <template v-if="isGadget">
+        <PropertyRow :label="_t('Gadget type')">
+          <CmkDropdown
+            floating
+            :model-value="form.display.gadget_type"
+            :options="gadgetTypeOptions"
+            :label="_t('Gadget type')"
+            width="fill"
+            @update:model-value="form.display.gadget_type = $event ?? ''"
+          />
+        </PropertyRow>
+        <PropertyRow :label="_t('Metric')">
+          <MapsSuggestionField
+            v-model="form.display.gadget_metric"
+            :label="_t('Metric')"
+            :list="metrics.metrics"
+            :placeholder="_t('first metric')"
+            :empty-hint="_t('No metrics available')"
+          />
+        </PropertyRow>
+      </template>
+
+      <PropertyRow v-else :label="_t('Custom icon')" tall>
+        <div class="maps-appearance-section__icon">
+          <ImagePicker v-model="form.display.image" />
+          <p v-if="stateful" class="maps-appearance-section__note">
+            {{ _t('Replaces the state icon. The state is then shown as a ring around it.') }}
+          </p>
+        </div>
+      </PropertyRow>
+    </template>
   </PropertySection>
 </template>
 
@@ -134,6 +161,12 @@ const sizeInherited = computed(
   flex-direction: column;
   gap: var(--dimension-3);
   min-width: 0;
+}
+
+.maps-appearance-section__checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dimension-5);
 }
 
 .maps-appearance-section__note {

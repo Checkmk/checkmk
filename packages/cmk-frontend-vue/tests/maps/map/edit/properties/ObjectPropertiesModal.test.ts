@@ -259,6 +259,21 @@ describe('ObjectPropertiesModal – field names', () => {
 
     expect(screen.getByLabelText('Font size')).toBeInTheDocument()
   })
+
+  it('shows the label settings of a text-only object, which is its label', () => {
+    renderModal(
+      obj({
+        type: 'host',
+        host_name: 'web01',
+        display: { mode: 'text', state_border: false, state_background: false }
+      })
+    )
+
+    expect(screen.getByLabelText('Font size')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Show label' })).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Border' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Background' })).toBeInTheDocument()
+  })
 })
 
 describe('ObjectPropertiesModal – grid labels', () => {
@@ -337,7 +352,13 @@ describe('ObjectPropertiesModal – grid labels', () => {
         type: 'grid',
         grid_offset_x: 45,
         grid_offset_y: 45,
-        display: { mode: 'icon', image: null, image_size: 20 },
+        display: {
+          mode: 'icon',
+          image: null,
+          image_size: 20,
+          state_border: false,
+          state_background: false
+        },
         label: { show: false, x: 0, y: 0, size: 11, color: '#fff', background: 'transparent' }
       }),
       { mapIconSize: 60 }

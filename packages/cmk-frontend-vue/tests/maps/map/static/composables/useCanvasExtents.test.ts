@@ -107,7 +107,9 @@ describe('useCanvasExtents', () => {
   })
 
   it('grows by the image size an object sets', () => {
-    const host = hostAt(560, 400, { display: { mode: 'icon', image_size: 128 } })
+    const host = hostAt(560, 400, {
+      display: { mode: 'icon', image_size: 128, state_border: false, state_background: false }
+    })
     expect(extentsOf(mapOf(host), BACKGROUND)).toEqual({ w: 688, h: 528 })
   })
 

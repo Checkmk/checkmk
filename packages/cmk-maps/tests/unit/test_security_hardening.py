@@ -376,6 +376,13 @@ def test_label_config_rejects_css_injection_colors(field: str) -> None:
         )
 
 
+def test_display_config_rejects_a_css_injection_text_color() -> None:
+    with pytest.raises(ValidationError):
+        MapElement.model_validate(
+            {"id": "o1", "type": "host", "display": {"mode": "text", "text_color": "red;x:y"}}
+        )
+
+
 @pytest.mark.parametrize("color", ["#fff", "#ffffff", "#ffffffff", "red", "transparent"])
 def test_map_element_accepts_safe_colors(color: str) -> None:
     MapElement.model_validate({"id": "o1", "type": "image", "line_color": color})

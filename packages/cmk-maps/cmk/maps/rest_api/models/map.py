@@ -980,6 +980,21 @@ class MapObjectDisplay:
     gadget_metric: str | None | ApiOmitted = api_field(
         description="Metric name for the gadget.", example="load1", default_factory=ApiOmitted
     )
+    text_color: _Color | None | ApiOmitted = api_field(
+        description="Fixed text color when mode is 'text'; unset colors the text by state.",
+        example="#ffffff",
+        default_factory=ApiOmitted,
+    )
+    state_border: bool | ApiOmitted = api_field(
+        description="Frame the text in its state color when mode is 'text'.",
+        example=False,
+        default_factory=ApiOmitted,
+    )
+    state_background: bool | ApiOmitted = api_field(
+        description="Fill the text background with its state color when mode is 'text'.",
+        example=False,
+        default_factory=ApiOmitted,
+    )
 
 
 @api_model

@@ -4,7 +4,8 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <!--
-A monitored object shown as its name alone, coloured by its state.
+A monitored object shown as its name alone, its state in the color of the
+text, or of its border or background where the object asks for that.
 
 Chosen where an icon would only add noise — a rack of hosts on a photo of the
 rack, say, where the position already says which host it is and only the state
@@ -16,7 +17,7 @@ import { computed } from 'vue'
 
 import type { MapElement, ObjectState } from '@/maps/types/api'
 import { objectCaption } from '@/maps/utils/dropdownOptions'
-import { stateColorVar } from '@/maps/utils/stateColors'
+import { onStateColorVar, stateColorVar } from '@/maps/utils/stateColors'
 
 const { _t } = usei18n()
 
@@ -29,17 +30,22 @@ const props = defineProps<{
 
 const configuredStyle = computed(() => {
   const label = props.object.label
-  const background = label?.background
-  const border = props.object.label_border
+  const display = props.object.display
+  const stateColor = stateColorVar(props.state?.state)
+  const background = display?.state_background ? stateColor : label?.background
+  const border = display?.state_border ? stateColor : props.object.label_border
   const x = label?.x ?? 0
   const y = label?.y ?? 0
   return {
     // Without a configured size the pill scales with the icon size the map is
     // set to, so a text object sits at the same visual weight as its neighbours.
     fontSize: `${label?.size ?? Math.max(12, Math.round(props.iconSize * 0.4))}px`,
-    color: label?.color ?? stateColorVar(props.state?.state),
+    // Not the label color: every label carries one, so it would hide the state.
+    color:
+      display?.text_color ??
+      (display?.state_background ? onStateColorVar(props.state?.state) : stateColor),
     background: background && background !== 'transparent' ? background : undefined,
-    outline: border ? `1px solid ${border}` : undefined,
+    outline: border ? `${display?.state_border ? 2 : 1}px solid ${border}` : undefined,
     transform: x || y ? `translate(${x}px, ${y}px)` : undefined
   }
 })

@@ -5,7 +5,8 @@ conditions defined in the file COPYING, which is part of this source code packag
 -->
 <!--
 The caption drawn next to the object. Background, border and length limit are
-behind a disclosure: most maps never touch them.
+behind a disclosure: most maps never touch them. A text-only object is its
+caption, so it is always shown, and its color is set under Appearance.
 -->
 <script setup lang="ts">
 import { CmkCollapsibleTitle } from 'cmk-ui-library/components/CmkCollapsible'
@@ -37,6 +38,8 @@ const { _t } = usei18n()
 const MAX_TEXT_ROWS = 6
 const textRows = computed(() => Math.min(form.value.label.text.split('\n').length, MAX_TEXT_ROWS))
 
+const textOnly = computed(() => form.value.display.mode === 'text')
+
 const showAdvanced = ref(false)
 // Another object starts over with the disclosure closed.
 watch(
@@ -46,8 +49,8 @@ watch(
 </script>
 
 <template>
-  <PropertySection :title="_t('Label')" :empty="!form.label.show">
-    <template #title-control>
+  <PropertySection :title="_t('Label')" :empty="!form.label.show && !textOnly">
+    <template v-if="!textOnly" #title-control>
       <CmkCheckbox
         v-model="form.label.show"
         :aria-label="_t('Show label')"
@@ -79,7 +82,7 @@ watch(
         @update:model-value="form.label.show && emit('shown')"
       />
     </PropertyRow>
-    <PropertyRow v-slot="{ id, label }" labels-control :label="_t('Color')">
+    <PropertyRow v-if="!textOnly" v-slot="{ id, label }" labels-control :label="_t('Color')">
       <MapsColorInput
         v-model="form.label.color"
         :label="label"
@@ -100,7 +103,12 @@ watch(
       @toggle-open="showAdvanced = !showAdvanced"
     />
     <template v-if="showAdvanced">
-      <PropertyRow v-slot="{ id, label }" labels-control :label="_t('Background')">
+      <PropertyRow
+        v-if="!(textOnly && form.display.state_background)"
+        v-slot="{ id, label }"
+        labels-control
+        :label="_t('Background')"
+      >
         <MapsColorInput
           v-model="form.label.background"
           :label="label"
@@ -110,7 +118,12 @@ watch(
           default-color="#000000"
         />
       </PropertyRow>
-      <PropertyRow v-slot="{ id, label }" labels-control :label="_t('Border color')">
+      <PropertyRow
+        v-if="!(textOnly && form.display.state_border)"
+        v-slot="{ id, label }"
+        labels-control
+        :label="_t('Border color')"
+      >
         <MapsColorInput
           v-model="form.label_border"
           :label="label"

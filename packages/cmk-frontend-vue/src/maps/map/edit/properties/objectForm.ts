@@ -91,6 +91,9 @@ export interface ObjectForm {
     image_size: number | undefined
     gadget_type: string
     gadget_metric: string
+    text_color: string | null
+    state_border: boolean
+    state_background: boolean
   }
   weathermap_metric: string
   weathermap_metric_out: string
@@ -204,7 +207,10 @@ export function formFromObject(object: MapElement, defaults: ObjectFormDefaults)
       image: object.display?.image ?? '',
       image_size: object.display?.image_size ?? undefined,
       gadget_type: object.display?.gadget_type ?? 'gauge',
-      gadget_metric: object.display?.gadget_metric ?? ''
+      gadget_metric: object.display?.gadget_metric ?? '',
+      text_color: object.display?.text_color ?? null,
+      state_border: object.display?.state_border ?? false,
+      state_background: object.display?.state_background ?? false
     },
     weathermap_metric: object.weathermap_metric ?? '',
     weathermap_metric_out: object.weathermap_metric_out ?? '',
@@ -281,11 +287,16 @@ export function updatesFromForm(
         ? null
         : {
             mode: form.display.mode,
-            image: form.display.image || null,
-            image_size: optionalNumber(form.display.image_size),
+            // Text only draws neither, and keeps no field to change them in.
+            image: form.display.mode === 'text' ? null : form.display.image || null,
+            image_size:
+              form.display.mode === 'text' ? null : optionalNumber(form.display.image_size),
             gadget_type: form.display.mode === 'gadget' ? form.display.gadget_type : null,
             gadget_metric:
-              form.display.mode === 'gadget' ? form.display.gadget_metric || null : null
+              form.display.mode === 'gadget' ? form.display.gadget_metric || null : null,
+            text_color: form.display.mode === 'text' ? form.display.text_color || null : null,
+            state_border: form.display.mode === 'text' && form.display.state_border,
+            state_background: form.display.mode === 'text' && form.display.state_background
           },
     label: {
       show: form.label.show,

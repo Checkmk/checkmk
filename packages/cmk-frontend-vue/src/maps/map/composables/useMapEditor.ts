@@ -802,7 +802,9 @@ export function useMapEditor() {
       display: {
         mode: s.view_type as 'icon' | 'text' | 'gadget',
         image: draft.image_src || null,
-        image_size: null
+        image_size: null,
+        state_border: false,
+        state_background: false
       },
       // As in NagVis, a map link moves on in the same tab unless told otherwise.
       url_target: draft.type === 'map' ? '_self' : s.url_target,
@@ -1132,7 +1134,13 @@ export function useMapEditor() {
         color: s.label_color,
         background: s.label_background
       },
-      display: { mode: 'icon', image: null, image_size: null },
+      display: {
+        mode: 'icon',
+        image: null,
+        image_size: null,
+        state_border: false,
+        state_background: false
+      },
       url_target: s.url_target,
       z: s.z
     })

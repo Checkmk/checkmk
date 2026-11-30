@@ -44,7 +44,7 @@ const sampleConfig: MapConfig = aMap({
         color: '#ffffff',
         background: 'transparent'
       },
-      display: { mode: 'icon' },
+      display: { mode: 'icon', state_border: false, state_background: false },
       z: 1
     })
   ]
@@ -252,7 +252,14 @@ describe('MapCanvas – smoke with real MapElement', () => {
       config: aMap({
         ...sampleConfig,
         objects: ids.map((id, i) =>
-          anObject({ id, type: 'host', x: i, y: 0, host_name: id, display: { mode: 'icon' } })
+          anObject({
+            id,
+            type: 'host',
+            x: i,
+            y: 0,
+            host_name: id,
+            display: { mode: 'icon', state_border: false, state_background: false }
+          })
         )
       }),
       states: Object.fromEntries(

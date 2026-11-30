@@ -15,13 +15,17 @@ describe('objectIconSize', () => {
     const object = newMapElement({
       id: '1',
       type: 'host',
-      display: { mode: 'icon', image_size: 90 }
+      display: { mode: 'icon', image_size: 90, state_border: false, state_background: false }
     })
     expect(objectIconSize(object, SIZES)).toBe(90)
   })
 
   it('gives a gadget the room an instrument needs to be readable', () => {
-    const object = newMapElement({ id: '1', type: 'host', display: { mode: 'gadget' } })
+    const object = newMapElement({
+      id: '1',
+      type: 'host',
+      display: { mode: 'gadget', state_border: false, state_background: false }
+    })
     expect(objectIconSize(object, SIZES)).toBeGreaterThan(SIZES.map)
   })
 

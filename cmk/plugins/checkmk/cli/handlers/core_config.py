@@ -5,14 +5,11 @@
 
 import itertools
 import sys
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-import cmk.ccc.site
 import cmk.utils.password_store
-import cmk.utils.paths
 from cmk.base import config
 from cmk.base.app import make_app
 from cmk.base.configlib.servicename import make_final_service_name_config
@@ -120,32 +117,6 @@ def _dump_nagios_config(request: CoreConfigRequest, *, omd_root: Path, debug: bo
     )
 
 
-def _make_configured_notify_relay(
-    relays_present: bool,
-) -> Callable[[Callable[[str], object]], None]:
-    noop = lambda *a, **kw: None  # noqa: ARG005
-
-    if not relays_present:
-        return noop
-
-    try:
-        from cmk.relay_fetcher_trigger.relay_client import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
-            Client,
-            ClientConfig,
-        )
-    except ImportError:
-        return noop
-
-    config = cmk.ccc.site.get_omd_config(cmk.utils.paths.omd_root)
-    return Client(  # type: ignore[no-any-return, unused-ignore]
-        ClientConfig(
-            agent_receiver_port=int(config["CONFIG_AGENT_RECEIVER_PORT"]),
-            site_name=cmk.ccc.site.omd_site(),
-            omd_root=cmk.utils.paths.omd_root,
-        )
-    ).publish_new_config
-
-
 class _Update(Protocol):
     def __call__(self, fake_dns: HostAddress | None, *, omd_root: Path, debug: bool) -> bool: ...
 
@@ -214,7 +185,6 @@ def _update(fake_dns: HostAddress | None, *, omd_root: Path, debug: bool) -> boo
                         )
                     )
                 ),
-                notify_relay=_make_configured_notify_relay(bool(loaded_config.relays)),
                 licensing_handler_factory=app.licensing_handler_factory,
                 edition=app.edition,
                 loaded_config=loaded_config,
@@ -320,7 +290,6 @@ class _Activation:
                     )
                 )
             ),
-            notify_relay=_make_configured_notify_relay(bool(loaded_config.relays)),
             licensing_handler_factory=app.licensing_handler_factory,
             edition=app.edition,
             loaded_config=loaded_config,

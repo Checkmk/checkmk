@@ -75,7 +75,6 @@ def build_and_activate_monitoring_config(
     service_depends_on: Callable[[HostAddress, ServiceName], Sequence[ServiceName]],
     locking_mode: LockingMode,
     duplicates: Sequence[HostName],
-    notify_relay: Callable[[config_warnings.IssueConfigWarning], None],
     licensing_handler_factory: LicensingHandlerFactory,
     edition: Edition,
     loaded_config: BaseConfig,
@@ -102,7 +101,6 @@ def build_and_activate_monitoring_config(
                 hosts_to_update=hosts_to_update,
                 service_depends_on=service_depends_on,
                 duplicates=duplicates,
-                notify_relay=notify_relay,
                 licensing_handler_factory=licensing_handler_factory,
                 edition=edition,
                 loaded_config=loaded_config,
@@ -142,7 +140,6 @@ def do_create_config(
     *,
     config_builders: Sequence[MonitoringConfigBuilder],
     duplicates: Collection[HostName],
-    notify_relay: Callable[[config_warnings.IssueConfigWarning], None],
     licensing_handler_factory: LicensingHandlerFactory,
     edition: Edition,
     loaded_config: BaseConfig,
@@ -196,9 +193,6 @@ def do_create_config(
         if debug:
             raise
         raise MKGeneralException("Error creating configuration: %s" % e)
-
-    with tracer.span("announce_new_serial"):
-        notify_relay(config_warnings.warn)
 
 
 @contextmanager

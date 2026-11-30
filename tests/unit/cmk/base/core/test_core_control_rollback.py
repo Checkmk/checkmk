@@ -123,7 +123,6 @@ def _activate(
         service_depends_on=lambda *a: [],  # noqa: ARG005
         locking_mode=None,
         duplicates=[],
-        notify_relay=lambda *a, **kw: None,  # noqa: ARG005
         licensing_handler_factory=app.licensing_handler_factory,
         edition=app.edition,
         loaded_config=loaded_config,

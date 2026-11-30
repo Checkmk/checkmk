@@ -27,7 +27,6 @@ py_library(
         "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:import-filter",
-        "//packages/cmk-ccc:site",
         "//packages/cmk-ccc:timeout",
         "//packages/cmk-ccc:tty",
         "//packages/cmk-ccc:version",

@@ -56,6 +56,7 @@ from cmk.relay_protocols.relays import (
 )
 from cmk.relay_protocols.tasks import (
     FetchAdHocTask,
+    HEADERS,
     TaskCreateRequest,
     TaskCreateResponse,
     TaskListResponse,
@@ -2957,10 +2958,18 @@ class AgentReceiverRelayAPI(ARBaseAPI):
             raise UnexpectedResponse.from_response(response)
         return TaskCreateResponse.model_validate(response.json())
 
-    def get_tasks(self, relay_id: str, cert: tuple[str, str] | None) -> list[TaskResponse]:
+    def get_tasks(
+        self, relay_id: str, cert: tuple[str, str] | None, serial: int | None = None
+    ) -> list[TaskResponse]:
+        """List the relay's tasks.
+
+        With *serial*, poll like a relay running that config: a serial other than the
+        site's current one queues a config task. Without it, only list the existing tasks.
+        """
         response = self.session.get(
             url=urllib.parse.urljoin(self.base_url, f"relays/{relay_id}/tasks"),
             cert=cert,
+            headers={} if serial is None else {HEADERS.SERIAL: str(serial)},
         )
         if response.status_code != HTTPStatus.OK:
             raise UnexpectedResponse.from_response(response)

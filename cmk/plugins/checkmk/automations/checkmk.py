@@ -1079,32 +1079,6 @@ def _automation_autodiscovery(
     )
 
 
-def _make_configured_notify_relay(
-    relays_present: bool,
-) -> Callable[[Callable[[str], object]], None]:
-    noop = lambda *a, **kw: None  # noqa: ARG005
-
-    if not relays_present:
-        return noop
-
-    try:
-        from cmk.relay_fetcher_trigger.relay_client import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
-            Client,
-            ClientConfig,
-        )
-    except ImportError:
-        return noop
-
-    config = cmk.ccc.site.get_omd_config(omd_root)
-    return Client(  # type: ignore[no-any-return, unused-ignore]
-        ClientConfig(
-            agent_receiver_port=int(config["CONFIG_AGENT_RECEIVER_PORT"]),
-            site_name=cmk.ccc.site.omd_site(),
-            omd_root=cmk.utils.paths.omd_root,
-        )
-    ).publish_new_config
-
-
 def _execute_autodiscovery(
     app: CheckmkBaseApp,
     loading_result: config.LoadingResult,
@@ -1374,7 +1348,6 @@ def _execute_autodiscovery(
     core, core_client = app.create_core(env.loaded_config)
 
     hosts_config = env.hosts_config
-    notify_relay = _make_configured_notify_relay(bool(env.loaded_config.relays))
     core_objects_config = config.CoreObjectsConfig(
         env.loaded_config, env.ruleset_matcher, env.label_manager
     )
@@ -1407,7 +1380,6 @@ def _execute_autodiscovery(
                 lambda hn: env.config_cache.is_active(hn) and env.config_cache.is_online(hn)
             ),
         ),
-        notify_relay=notify_relay,
         licensing_handler_factory=app.licensing_handler_factory,
         edition=app.edition,
         loaded_config=env.loaded_config,
@@ -1605,7 +1577,6 @@ class AutomationRenameHosts:
                             service_dependencies=env.loaded_config.service_dependencies,
                             debug=state.debug,
                         ),
-                        notify_relay=_make_configured_notify_relay(bool(env.loaded_config.relays)),
                         licensing_handler_factory=state.app.licensing_handler_factory,
                     ),
                     action=CoreAction.START,
@@ -2567,7 +2538,6 @@ class AutomationRestart:
                 service_dependencies=env.loaded_config.service_dependencies,
                 debug=state.debug,
             ),
-            notify_relay=_make_configured_notify_relay(bool(env.loaded_config.relays)),
             licensing_handler_factory=state.app.licensing_handler_factory,
         )
 
@@ -2640,7 +2610,6 @@ class RestartContext:
     ip_address_of: ip_lookup.ConfiguredIPLookup[ip_lookup.CollectFailedHosts]
     ip_address_of_mgmt: ip_lookup.IPLookupOptional
     service_depends_on: Callable[[HostName, ServiceName], Sequence[ServiceName]]
-    notify_relay: Callable[[Callable[[str], object]], None]
     licensing_handler_factory: LicensingHandlerFactory
 
 
@@ -2682,7 +2651,6 @@ def _execute_silently(
                     lambda hn: config_cache.is_active(hn) and config_cache.is_online(hn)
                 )
             ),
-            notify_relay=rctx.notify_relay,
             licensing_handler_factory=rctx.licensing_handler_factory,
             edition=env.app.edition,
             loaded_config=env.loaded_config,

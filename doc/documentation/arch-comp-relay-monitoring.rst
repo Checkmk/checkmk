@@ -59,8 +59,7 @@ Config generation
 #. Activate changes runs the ``restart`` or ``reload`` automation, which generates the config.
 #. It writes ``config.pb`` and ``helper_config/<serial>/``, with one ``relays/<relay id>/`` directory per relay inside.
 #. The CMC reloads ``config.pb``; its fetcher helpers read ``helper_config/`` by serial.
-#. Config generation posts to the agent receiver's ``activate-config`` endpoint.
-#. The agent receiver tars each relay's directory into a ``RelayConfigTask`` in its task store.
+#. When a relay polls with a different serial, the agent receiver tars that relay's directory into a ``RelayConfigTask`` in its task store.
 
 In ``config.pb``, Check_MK, Check_MK Discovery and HW/SW Inventory carry their helper mode, and a relay host's active checks carry a ``check_on_relay`` command line, which the CMC runs only when someone forces the check.
 
@@ -233,11 +232,9 @@ A relay gets its configuration as a task it polls for, never as a push: activati
    - ``secrets/key`` and ``secrets/active_secrets``: only the passwords this relay's hosts reference.
    - ``ssl/ca-certificates.crt``: the trusted CAs.
 
-#. **Notify the agent receiver.**
-   ``notify_relay`` posts to ``/relays/activate-config``, only when relays are configured.
 #. **Create a config task per relay.**
-   The agent receiver tars each relay's directory into a ``RelayConfigTask(serial, tar)`` and keeps it in memory.
-   It also creates one at its own startup, and whenever a relay polls with a serial (``X-CMK-SERIAL`` header) that differs from ``latest``.
+   Whenever a relay polls with a serial (``X-CMK-SERIAL`` header) that differs from ``latest``, the agent receiver tars the relay's directory into a ``RelayConfigTask(serial, tar)`` and keeps it in memory.
+   It also creates one for every relay at its own startup.
    It never queues two tasks for the same serial.
 #. **The relay polls** ``GET /relays/<id>/tasks?status=PENDING`` every 0.5 s.
    When several config tasks are pending, it applies the newest and answers the others with an error, "Outdated config update task".

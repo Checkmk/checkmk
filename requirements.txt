@@ -4401,7 +4401,6 @@ pydantic==2.14.4 \
     #   -r non-free/packages/cmk-bakery/requirements.in
     #   -r non-free/packages/cmk-check-engine-nonfree/requirements.in
     #   -r non-free/packages/cmk-cloud/requirements.in
-    #   -r non-free/packages/cmk-core-helpers/requirements.in
     #   -r non-free/packages/cmk-data-backend/requirements.in
     #   -r non-free/packages/cmk-dcd/requirements.in
     #   -r non-free/packages/cmk-dev-ai/requirements.in

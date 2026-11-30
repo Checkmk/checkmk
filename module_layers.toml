@@ -1589,6 +1589,16 @@ allows = ["@plugin_apis"]
 [components."cmk.plugins.data_backend"]
 allows = ["@plugin_apis", "@data_backend"]
 
+# The rename action is an entry point: it finds the paths and the license of the site.
+[components."cmk.plugins.data_backend.post_rename_site"]
+allows = [
+  "@plugin_apis",
+  "@data_backend",
+  "@ccc",
+  "cmk.licensing.basics",
+  "cmk.utils.paths",
+]
+
 [components."cmk.profiling.backend"]
 allows = ["cmk.ccc.store", "cmk.profiling.shared_typing"]
 

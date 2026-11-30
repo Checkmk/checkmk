@@ -228,12 +228,14 @@ def run_python(
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [python, *args],
-        # No proxy variables: requests would send the loopback queries through them.
+        # requests must not send the loopback queries to a proxy from the environment
+        # or from the Windows registry.
         env={
             "SYSTEMROOT": os.environ["SYSTEMROOT"],
             "MK_CONFDIR": str(conf_dir),
             "MK_VARDIR": str(conf_dir),
             "TEMP": str(conf_dir),
+            "NO_PROXY": "127.0.0.1",
             **(extra_env or {}),
         },
         capture_output=True,

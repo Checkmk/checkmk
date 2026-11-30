@@ -3,6 +3,13 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_python//python:packaging.bzl", "py_wheel")
 load("//bazel/rules:package_wheel.bzl", "package_wheel")
 load("//bazel/rules:py_requirements_test.bzl", "py_requirements_test")
+load("//doc/documentation:defs.bzl", "package_docs")
+
+package_docs(
+    name = "docs",
+    index = "docs/arch-comp-feature-flags.rst",
+    visibility = ["//doc/documentation:__pkg__"],
+)
 
 exports_files([
     "dev-requirements.in",

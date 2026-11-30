@@ -36,7 +36,7 @@ type checking and instantiation.
 
 Declare a flag in `ConfigurableFlags` and `FlagConfig` (`cmk/flags/config.py`) and
 describe it in `FlagDescriptions` (`cmk/flags/gui/descriptions.py`);
-`doc/documentation/dev-feature-flags.rst` shows an example.
+[`docs/arch-comp-feature-flags.rst`](docs/arch-comp-feature-flags.rst) shows an example.
 
 Read flags at runtime — a missing file yields an all-off config:
 

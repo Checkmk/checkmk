@@ -38,6 +38,7 @@ doc_srcs(
         "//packages/cmk-backup:docs",
         "//packages/cmk-ccc:docs",
         "//packages/cmk-check-engine:docs",
+        "//packages/cmk-flags:docs",
         "//packages/cmk-livestatus-client:docs",
         "//packages/cmk-maps:docs",
         "//packages/cmk-plugins/cmk/plugins/kube:docs",

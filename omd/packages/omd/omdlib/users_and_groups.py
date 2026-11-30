@@ -8,7 +8,7 @@ import os
 import pwd
 import shlex
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import IO, Literal, overload, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -37,6 +37,10 @@ from cmk.ccc.exceptions import MKTerminate
 KEEP = ["TERM", "CMK_CONTAINERIZED"]
 
 
+class UserDeletionError(Exception):
+    """The system user or group of a site could not be deleted."""
+
+
 def find_processes_of_user(username: str) -> list[str]:
     try:
         completed_process = subprocess.run(
@@ -52,24 +56,30 @@ def find_processes_of_user(username: str) -> list[str]:
         return []
 
 
-def groupdel(groupname: str) -> None:
+def _run_quietly(command: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        close_fds=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+
+def groupdel(
+    groupname: str,
+    run: Callable[[Sequence[str]], subprocess.CompletedProcess[str]] = _run_quietly,
+) -> None:
+    """Raises UserDeletionError if the group cannot be deleted."""
     try:
-        completed_process = subprocess.run(
-            ["groupdel", groupname],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            close_fds=True,
-            encoding="utf-8",
-            check=False,
-        )
+        completed_process = run(["groupdel", groupname])
     except OSError as e:
-        raise MKTerminate("\n" + tty.error + f": Failed to delete group '{groupname}': {e}")
+        raise UserDeletionError(f"Failed to delete group '{groupname}': {e}") from e
 
     if completed_process.returncode:
-        raise MKTerminate(
-            "\n" + tty.error + f": Failed to delete group '{groupname}': {completed_process.stderr}"
-        )
+        raise UserDeletionError(f"Failed to delete group '{groupname}': {completed_process.stderr}")
 
 
 # TODO: Cleanup: Change uid/gid to int
@@ -116,30 +126,24 @@ def _add_user_to_group(version_info: VersionInfo, user: str, group: str) -> bool
     return subprocess.call(shlex.split(cmd), stdout=subprocess.DEVNULL) == 0
 
 
-def userdel(name: str) -> None:
+def userdel(
+    name: str,
+    run: Callable[[Sequence[str]], subprocess.CompletedProcess[str]] = _run_quietly,
+) -> None:
+    """Raises UserDeletionError if the user or its group cannot be deleted."""
     if user_exists(name):
         try:
-            completed_process = subprocess.run(
-                ["userdel", "-r", name],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                close_fds=True,
-                encoding="utf-8",
-                check=False,
-            )
+            completed_process = run(["userdel", "-r", name])
         except OSError as e:
-            raise MKTerminate("\n" + tty.error + f": Failed to delete user '{name}': {e}")
+            raise UserDeletionError(f"Failed to delete user '{name}': {e}") from e
 
         if completed_process.returncode:
-            raise MKTerminate(
-                "\n" + tty.error + f": Failed to delete user '{name}': {completed_process.stderr}"
-            )
+            raise UserDeletionError(f"Failed to delete user '{name}': {completed_process.stderr}")
 
     # On some OSes (e.g. debian) the group is automatically removed if
     # it bears the same name as the user. So first check for the group.
     if group_exists(name):
-        groupdel(name)
+        groupdel(name, run)
 
 
 def user_id(name: str) -> bool | int:

@@ -140,6 +140,7 @@ from omdlib.users_and_groups import (
     user_verify,
     useradd,
     userdel,
+    UserDeletionError,
 )
 from omdlib.utils import (
     chown_tree,
@@ -2089,7 +2090,12 @@ def _main_rm(
         remove_from_fstab(site.name, site.tmp_dir)
         sys.stdout.write("Deleting user and group %s..." % site.name)
         os.chdir("/")  # Site directory not longer existant after userdel
-        userdel(site.name)
+        try:
+            userdel(site.name)
+        except UserDeletionError as e:
+            sys.stdout.write("\n")
+            sys.stdout.flush()
+            sys.exit(f"{tty.error}: {e}")
         ok()
 
     if os.path.exists(site_home):  # should be done by userdel
@@ -3357,6 +3363,8 @@ def _run_command(
                 pass  # TODO: Hmmmm...
     except MKTerminate as e:
         sys.exit(str(e))
+    except UserDeletionError as e:
+        sys.exit(f"{tty.error}: {e}")
     except KeyboardInterrupt:
         sys.exit(tty.normal + "Aborted.")
 

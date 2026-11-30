@@ -334,11 +334,26 @@ export async function createSite(): Promise<void> {
     `Create OMD site: ${version} ${edition.label}${name ? ` name=${name}` : ''}${dist.label !== '0' ? ` dist=${dist.label}` : ''}`
   )
   const exec = runCommand(`Create Site: ${version} (${edition.label})`, cmd)
-  if (exec) {
-    // Creating a site can take longer than any fixed limit.
-    await waitForTask(exec, null)
-    triggerOmdRefresh()
+  if (!exec) return
+  // Creating a site can take longer than any fixed limit.
+  const ended = waitForTask(exec, null)
+  const details = [version, edition.label, ...(dist.label !== '0' ? [`${dist.label} remote`] : [])]
+  // Named, as several creations can run side by side
+  const site = `${name ? `site ${name}` : 'a site'} (${details.join(', ')})`
+  try {
+    await exec
+  } catch (err: unknown) {
+    notifyError(`CMK: Creating ${site} could not start`, String(err))
+    return
   }
+  const exitCode = await ended
+  if (exitCode === undefined) {
+    // The task ended without an exit code, e.g. when its terminal was killed.
+    notifyError(`CMK: Creating ${site} did not run to the end`)
+  } else if (exitCode !== 0) {
+    notifyError(`CMK: Creating ${site} failed (exit code ${exitCode})`)
+  }
+  triggerOmdRefresh()
 }
 
 async function detectBranchVersion(): Promise<string> {

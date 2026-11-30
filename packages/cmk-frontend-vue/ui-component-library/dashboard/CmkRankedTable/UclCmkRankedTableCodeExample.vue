@@ -23,5 +23,5 @@ const rows: RankedTableRow[] = [
 </script>
 
 <template>
-  <CmkRankedTable :columns="columns" :rows="rows" label="Top 3: Flows" show-rank />
+  <CmkRankedTable :columns="columns" :rows="rows" label="Top 3: Flows" show-rank rank-by="flows" />
 </template>

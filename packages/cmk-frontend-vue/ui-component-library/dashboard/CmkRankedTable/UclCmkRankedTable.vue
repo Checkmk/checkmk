@@ -102,6 +102,12 @@ export const panelConfig = {
     help: 'Gives each value a `unit`, shown quietly after it.',
     initialState: true
   },
+  tiedValues: {
+    type: 'boolean' as const,
+    title: 'Tied values',
+    help: 'Gives the second to fourth row the same value: they share rank 2 and the next rank is 5.',
+    initialState: false
+  },
   zeroAndTinyValues: {
     type: 'boolean' as const,
     title: 'Zero and tiny values',
@@ -134,9 +140,10 @@ export const panelConfig = {
   }
 } satisfies PanelConfigFor<
   typeof CmkRankedTable,
-  'rows' | 'columns' | 'placeholder' | 'busy' | 'rowKey'
+  'rows' | 'columns' | 'placeholder' | 'busy' | 'rowKey' | 'rankBy'
 > & {
   units: BoolPropDef
+  tiedValues: BoolPropDef
   zeroAndTinyValues: BoolPropDef
   tableState: ListPropDef<TableState>
   lastSuccessMinutes: NumberPropDef
@@ -182,7 +189,7 @@ defineProps<{ screenshotMode: boolean }>()
 
 const propState = new PanelStateCreator<
   typeof CmkRankedTable,
-  'rows' | 'columns' | 'placeholder' | 'busy' | 'rowKey'
+  'rows' | 'columns' | 'placeholder' | 'busy' | 'rowKey' | 'rankBy'
 >().createRef(panelConfig)
 
 // Pre-ranked sample data; the panel decides how many of these rows are shown.
@@ -289,7 +296,11 @@ function hostOf(row: RankedTableRow): string {
 }
 
 const rows = computed<RankedTableRow[]>(() => {
-  const ranked = HOSTS.slice(0, Math.max(0, propState.value.rowCount))
+  const ranked = HOSTS.slice(0, Math.max(0, propState.value.rowCount)).map((entry, index) =>
+    propState.value.tiedValues && index >= 2 && index <= 3
+      ? { ...entry, flows: HOSTS[1]!.flows }
+      : entry
+  )
   const named = [...ranked, ...(propState.value.zeroAndTinyValues ? ZERO_AND_TINY : [])].map(
     (entry, index) => ({
       ...entry,
@@ -332,6 +343,7 @@ const rows = computed<RankedTableRow[]>(() => {
           :placeholder="placeholder"
           :busy="propState.tableState === 'refreshing'"
           :show-rank="propState.showRank"
+          rank-by="flows"
           :label="propState.label"
           :row-key="hostOf"
         >

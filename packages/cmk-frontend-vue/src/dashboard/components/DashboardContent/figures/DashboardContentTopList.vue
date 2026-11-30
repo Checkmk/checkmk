@@ -244,6 +244,7 @@ function errorRows(topList: ComputedTopList): RankedTableRow[] {
             :row-key="entryKey"
             :busy="fetching"
             :show-rank="showRank(contentOf(value))"
+            rank-by="value"
             :label="effectiveTitle"
           />
           <CmkRankedTable

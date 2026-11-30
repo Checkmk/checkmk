@@ -69,8 +69,10 @@ export interface CmkRankedTableProps {
   placeholder?: RankedTablePlaceholder | undefined
   /** Whether newer rows are being fetched, which assistive tech is told. */
   busy?: boolean
-  /** Prepends each row's position, starting at 1. */
+  /** Prepends each row's rank, starting at 1. */
   showRank?: boolean
+  /** Key of the column the rows are ranked by: rows with equal values in it share a rank. */
+  rankBy?: string | undefined
   /** Accessible name of the table, e.g. the widget title. */
   label?: string | undefined
   /**

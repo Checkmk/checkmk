@@ -26,6 +26,7 @@ const {
   placeholder,
   busy = false,
   showRank = false,
+  rankBy,
   label,
   rowKey = (_row, index) => String(index)
 } = defineProps<CmkRankedTableProps>()
@@ -55,6 +56,29 @@ const columnMax = computed<Record<string, number>>(() => {
 function cell(column: RankedTableColumn, row: RankedTableRow): RankedTableCell {
   const value = row[column.key]
   return typeof value === 'object' ? value : { value: value ?? '' }
+}
+
+// Rows come sorted, so equal values are neighbours: a tie shares the rank of its first row,
+// and the rank after it is skipped (1, 2, 2, 4).
+const ranks = computed<number[]>(() => {
+  const result: number[] = []
+  rows.forEach((row, index) => {
+    const tied =
+      index > 0 &&
+      rankBy !== undefined &&
+      rankValue(row, rankBy) === rankValue(rows[index - 1]!, rankBy)
+    result.push(tied ? result[index - 1]! : index + 1)
+  })
+  return result
+})
+
+function rankValue(row: RankedTableRow, key: string): string | number {
+  const value = row[key]
+  return typeof value === 'object' ? value.value : (value ?? '')
+}
+
+function tiedWithPrevious(index: number): boolean {
+  return index > 0 && ranks.value[index] === ranks.value[index - 1]
 }
 
 function isNumeric(column: RankedTableColumn): boolean {
@@ -324,12 +348,13 @@ const gridTemplateColumns = computed(() => {
           v-for="(row, index) in rows"
           :key="rowKey(row, index)"
           class="db-cmk-ranked-table__row db-cmk-ranked-table__row--body"
+          :class="{ 'db-cmk-ranked-table__row--tied': showRank && tiedWithPrevious(index) }"
           role="row"
-          :aria-label="showRank ? _t('Rank %{rank}', { rank: `${index + 1}` }) : undefined"
+          :aria-label="showRank ? _t('Rank %{rank}', { rank: `${ranks[index]}` }) : undefined"
           :data-row-key="rowKey(row, index)"
         >
           <td v-if="showRank" class="db-cmk-ranked-table__td db-cmk-ranked-table__rank" role="cell">
-            {{ index + 1 }}
+            {{ tiedWithPrevious(index) ? '' : ranks[index] }}
           </td>
           <template v-for="column in columns" :key="column.key">
             <td v-if="column.bar" class="db-cmk-ranked-table__td" aria-hidden="true">
@@ -460,6 +485,11 @@ const gridTemplateColumns = computed(() => {
 
 .db-cmk-ranked-table__row--body + .db-cmk-ranked-table__row--body {
   border-top: 1px solid var(--border-color-separator);
+}
+
+/* Tied rows read as one group under their shared rank. */
+.db-cmk-ranked-table__row--body + .db-cmk-ranked-table__row--tied {
+  border-top: none;
 }
 
 .db-cmk-ranked-table__row--body:is(:hover, :focus-within) {

@@ -304,6 +304,46 @@ test('names each row of a ranked table by its rank', () => {
   ).toEqual(['Rank 1', 'Rank 2', 'Rank 3'])
 })
 
+describe('with tied values', () => {
+  const TIED: RankedTableRow[] = [
+    { host: 'A', services: 1, problems: 10 },
+    { host: 'B', services: 1, problems: 7 },
+    { host: 'C', services: 1, problems: 7 },
+    { host: 'D', services: 1, problems: 3 }
+  ]
+
+  function bodyRows(rankBy?: string) {
+    const { getAllByRole } = render(CmkRankedTable, {
+      props: { columns: COLUMNS, rows: TIED, showRank: true, rankBy }
+    })
+    return getAllByRole('row').slice(1)
+  }
+
+  test('numbers only the first of the tied rows, and skips the ranks they share', () => {
+    expect(bodyRows('problems').map((row) => row.querySelector('td')?.textContent?.trim())).toEqual(
+      ['1', '2', '', '4']
+    )
+  })
+
+  test('names every tied row by the rank it shares', () => {
+    expect(bodyRows('problems').map((row) => row.getAttribute('aria-label'))).toEqual([
+      'Rank 1',
+      'Rank 2',
+      'Rank 2',
+      'Rank 4'
+    ])
+  })
+
+  test('ranks every row on its own without a column to rank by', () => {
+    expect(bodyRows().map((row) => row.getAttribute('aria-label'))).toEqual([
+      'Rank 1',
+      'Rank 2',
+      'Rank 3',
+      'Rank 4'
+    ])
+  })
+})
+
 test('leaves the rows of an unranked table to be named by their cells', () => {
   const { getAllByRole } = renderTable()
 

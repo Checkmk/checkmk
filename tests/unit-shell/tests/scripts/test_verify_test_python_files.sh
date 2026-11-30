@@ -51,10 +51,33 @@ done
 EOF
     chmod +x "${bin}/bazel"
 
-    output=$(PATH="${bin}:${PATH}" "${repo}/tests/scripts/verify_test_python_files.sh")
+    # GIT_DIR as in git rebase -x or a hook of a linked worktree
+    output=$(GIT_DIR="${repo}/.git" PATH="${bin}:${PATH}" "${repo}/tests/scripts/verify_test_python_files.sh")
 
     assertEquals "exit code" 0 $?
     assertContains "${output}" "Command 2 (scripts/find-python-files ...): 1 files"
+}
+
+test_finds_its_checkout_with_git_dir_set() {
+    # As in git rebase -x or a hook of a linked worktree
+    local repo
+    repo=$(repo_with_the_script)
+
+    output=$(GIT_DIR="${repo}/.git" MK_SOURCE_ONLY=true bash -c \
+        '. "$1/tests/scripts/verify_test_python_files.sh" && checkout_top' _ "${repo}")
+
+    assertEquals "$(cd "${repo}" && pwd -P)" "${output}"
+}
+
+test_finds_its_checkout_when_reached_through_a_symlink() {
+    local repo link
+    repo=$(repo_with_the_script)
+    link=$(mktemp -d "${SHUNIT_TMPDIR}/link.XXXXXX")/verify_test_python_files.sh
+    ln -s "${repo}/tests/scripts/verify_test_python_files.sh" "${link}"
+
+    output=$(MK_SOURCE_ONLY=true bash -c '. "$1" && checkout_top' _ "${link}")
+
+    assertEquals "$(cd "${repo}" && pwd -P)" "${output}"
 }
 
 # shellcheck disable=SC1090

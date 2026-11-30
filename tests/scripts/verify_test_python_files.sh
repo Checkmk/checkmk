@@ -17,9 +17,16 @@ relative_paths() {
     done
 }
 
+checkout_top() {
+    # The checkout this script lives in, two levels up. Git is asked from there, because with
+    # GIT_DIR set, e.g. in git rebase -x or a hook of a linked worktree, it takes the directory it
+    # runs in for the top.
+    git -C "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." rev-parse --show-toplevel
+}
+
 main() {
     set -e
-    top=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+    top=$(checkout_top)
     cd "$top"
     echo "verification of tests/code_quality/test_python_extensions.py and scripts/find-python-files"
 

@@ -5,8 +5,8 @@
 """GUI integration for feature flags.
 
 This module exposes the file-backed feature flags (defined in the ``cmk-flags``
-package) in the global settings UI. Changed flags are visible to consumer after
-all changes are activated.
+package) in the global settings UI. Changed flags take effect once the changes
+are activated.
 
 The config variables are generated from
 :data:`cmk.flags.gui.descriptions.FLAG_DESCRIPTIONS`, so declaring and describing a

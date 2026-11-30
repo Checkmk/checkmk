@@ -2,33 +2,31 @@
 Feature flags
 =============
 
-A feature flag is a site-wide, file-backed boolean that lets developers merge
-unfinished work into the development and stable branches without exposing it to
-users. Unlike a config option, it does not live forever: every flag names the
-ticket that tracks its removal.
+A feature flag is a site-wide, file-backed boolean that lets developers merge unfinished work into the development and stable branches without exposing it to users.
+Unlike a config option, it does not live forever: every flag names the ticket that tracks its removal.
 
 Design
 ======
 
 The flags are persisted as JSON in ``$OMD_ROOT/etc/check_mk/feature_flags.json``.
-``cmk.flags.config`` (``packages/cmk-flags/cmk/flags/config.py``) declares them and
-imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so that
-``sitecustomize.py`` can read them in every site Python process (see
-:doc:`arch-import-filter`). Importing pydantic there would slow down every process
-start.
+``cmk.flags.config`` (``packages/cmk-flags/cmk/flags/config.py``) declares them and reads and writes their state.
+It imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so that ``sitecustomize.py`` can read the flags in every site Python process (see :doc:`arch-import-filter`).
 
-* ``ConfigurableFlags`` declares each flag as an abstract property. It is the
-  single source of truth for which flags exist.
-* ``FlagConfig`` is a frozen dataclass with one ``bool`` per flag, off by
-  default. ``write()`` stores it, ``read()`` loads it; ``disabled()`` names the flags
-  that are not on. It may also hold derived flags, e.g. the negation of another
-  flag, which are computed and never stored.
-* ``FlagDescriptions`` (``packages/cmk-flags/cmk/flags/gui/descriptions.py``)
-  describes each flag for the GUI: what it gates and the ticket tracking its
-  removal.
+* ``ConfigurableFlags`` declares each flag as an abstract property.
+  It is the single source of truth for which flags exist.
+* ``FlagConfig`` is a frozen dataclass with one ``bool`` per flag, off by default.
+  A flag that is not set and one that is switched off are the same.
+  ``read()`` loads it, ``write()`` stores all declared flags, and ``disabled()`` names the flags that are not on.
+  Only a literal ``true`` switches a flag on, and names of flags that are not declared (any more) are dropped.
+  A missing or broken file switches all flags off.
+  ``FlagConfig`` may also hold derived flags, e.g. the negation of another flag, which are computed and never stored.
+* ``FlagDescriptions`` (``packages/cmk-flags/cmk/flags/gui/descriptions.py``) describes each flag for the GUI: what it gates and the ticket tracking its removal.
+  Responsibility for the removal follows that ticket (assignee and component).
 
-Both ``FlagConfig`` and ``FlagDescriptions`` derive from ``ConfigurableFlags``, so
-a flag that is missing in one of them fails type checking and instantiation.
+Both ``FlagConfig`` and ``FlagDescriptions`` derive from ``ConfigurableFlags``, so a flag that is missing in one of them fails type checking and instantiation.
+
+The GUI integration lives in ``cmk.flags.gui``, a separate Bazel target that ``cmk.gui`` discovers as a ``GuiFeaturePlugin``.
+It registers the config domain, generates one global setting per described flag, and registers a backup domain for the staged file.
 
 .. uml::
 
@@ -43,61 +41,61 @@ a flag that is missing in one of them fails type checking and instantiation.
     domain ..> file: create_artifacts()
     reader ..> file: read()
 
-``ConfigDomainFeatureFlags`` (``packages/cmk-flags/cmk/flags/gui/global_config.py``) is
-the only writer of both files. Every other consumer only reads ``feature_flags.json``,
-through ``cmk.flags.config.read``.
+``ConfigDomainFeatureFlags`` (``packages/cmk-flags/cmk/flags/gui/global_config.py``) is the only writer of both files.
+Every other consumer only reads ``feature_flags.json``, through ``cmk.flags.config.read``.
 
 Visibility
 ----------
 
-Who sees a flag in the "Experimental features" group of Global Settings depends on the
-lifecycle stage of its feature, declared in ``FlagDescriptions``:
+Who sees a flag in the "Experimental features" group of Global Settings depends on the lifecycle stage of its feature, declared in ``FlagDescriptions``:
 
-* ``UnfinishedFeature(ticket, description)`` -- work in progress. The toggle appears
-  only on development sites, i.e. sites with the environment variable CMK_DEV=true
-  (default: false). ``cmk-dev-install`` sets it (see the ``cmk-dev-site``
-  repository), and so does the SaaS entrypoint on sites of Checkmk employees. The
-  title is the flag name and the description is plain text; neither is localized.
-* ``ExperimentalFeature(ticket, title, help)`` -- ready for users to try out. Every
-  user sees the toggle, so ``title`` and ``help`` are localizable
-  ``cmk.rulesets.v1.Title`` and ``Help``.
+* ``UnfinishedFeature(ticket, description)`` -- work in progress.
+  The toggle appears only on development sites, i.e. sites with the environment variable ``CMK_DEV=true``.
+  ``cmk-dev-site`` (``packages/cmk-dev``) writes it to the site's ``etc/environment``, and so does the SaaS entrypoint on sites of Checkmk employees.
+  The title is the flag name and the description is plain text; neither is localized.
+* ``ExperimentalFeature(ticket, title, help)`` -- ready for users to try out.
+  Every user sees the toggle, so ``title`` and ``help`` are localizable ``cmk.rulesets.v1.Title`` and ``Help``.
 
-A hidden toggle is still registered, so flags already set in ``feature_flags.json``
-stay in effect. On the Cloud edition the flags are exempt from the SaaS allow list
-of global settings, so an experimental feature is shown to SaaS users as well.
-
-Changing a flag still restarts the whole site, whatever its stage.
+A hidden toggle is still registered, so flags already set in ``feature_flags.json`` stay in effect.
+On the Cloud edition the flags are exempt from the SaaS allow list of global settings, so an experimental feature is shown to SaaS users as well.
 
 Changing a flag
 ---------------
 
 Setting a flag is a two-stage write that follows the usual activate-changes flow:
 
-1. Saving the setting in Global Settings writes the new state to
-   ``$OMD_ROOT/etc/check_mk/_pending_feature_flags.json``. Nothing reads this file
-   except ``ConfigDomainFeatureFlags``, so the running site is unaffected.
-2. Activating changes moves that file to ``feature_flags.json`` (in
-   ``create_artifacts()``) and then, if the active flags changed, restarts the
-   whole site.
+1. Saving the setting in Global Settings writes the new state to ``$OMD_ROOT/etc/check_mk/_pending_feature_flags.json``.
+   Nothing reads this file except ``ConfigDomainFeatureFlags``, so the running site is unaffected.
+   Discarding the pending changes reverts this file.
+2. Activating changes moves that file to ``feature_flags.json`` (in ``create_artifacts()``) and then, if the active flags changed, restarts the whole site.
 
-Flags are read in many processes, and many of them, like the GUI registration
-below, read a flag only once at startup. That is why a changed flag restarts the
-whole site.
+Flags are read in many processes, and many of them, like the GUI registration below, read a flag only once at startup.
+That is why a changed flag restarts the whole site, whatever the stage of its feature.
 
 Distributed setups
 ------------------
 
-Distributed setups are not supported yet. The flags are not synced: each site
-keeps its own flag files, and changing a flag on the central site only affects the
-central site.
+Distributed setups are not supported yet.
+The flags are not synced: each site keeps its own flag files, and changing a flag on the central site only affects the central site.
+
+Compatibility
+-------------
+
+* The flag names are the keys in ``feature_flags.json``, so a flag keeps its state over an update.
+  Renaming a flag is a removal plus a new flag: the old key is dropped and the new flag starts off.
+  A flag that exists on several branches must have the same name on all of them.
+* The ident of the config domain, ``feature_flags``, is the only name that crosses site boundaries:
+  the central site sends it to the remote sites during activation, and a remote site that does not know it fails the activation.
+  Renaming it needs ``ABCConfigDomain.previous_idents()``.
 
 Usage
 =====
 
 Declaring a flag
------------------
+----------------
 
-A flag is declared in three places. Type checking reports any of them you miss.
+Name the flag ``exp_<feature>``.
+A flag is declared in three places, and type checking reports any of them you miss.
 
 In ``packages/cmk-flags/cmk/flags/config.py``::
 
@@ -118,13 +116,11 @@ In ``packages/cmk-flags/cmk/flags/gui/descriptions.py``::
             description="Enable the experimental new monitoring views.",
         )
 
-The description makes the flag appear in the "Experimental features" group of
-Global Settings on sites installed with ``cmk-dev-install``. To let users
-try the feature, describe it as an ``ExperimentalFeature`` instead (see
-`Visibility`_).
+The description makes the flag appear in the "Experimental features" group of Global Settings on development sites.
+To let users try the feature, describe it as an ``ExperimentalFeature`` instead (see `Visibility`_).
 
 Reading a flag
----------------
+--------------
 
 ::
 
@@ -136,21 +132,17 @@ Reading a flag
     ).exp_new_monitoring_views:
         ...
 
-A missing config file yields an all-off config, so it is safe to call before a site
-has ever touched the setting. Call it fresh wherever the current state matters:
-``FlagConfig`` is frozen per instance, but the backing file can change
-between two calls.
+A missing config file yields an all-off config, so it is safe to call before a site has ever touched the setting.
+Call it fresh wherever the current state matters: ``FlagConfig`` is frozen, but the file can change between two calls.
 
-Proven strategies for gating code
------------------------------------
+Gating code
+-----------
 
 Gate registration in the GUI
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-In the GUI, check the flag where the feature registers its pages, config variables
-and other plugins, and skip the registration when the flag is off. Import the
-feature module inside the gated branch, so that none of its code is loaded while the
-flag is off::
+In the GUI, check the flag where the feature registers its pages, config variables and other plugins, and skip the registration when the flag is off.
+Import the feature module inside the gated branch, so that none of its code is loaded while the flag is off::
 
     def register(page_registry: PageRegistry) -> None:
         ...
@@ -161,15 +153,14 @@ flag is off::
 
             new_monitoring_views.register(page_registry)
 
-Registration runs only once, when a GUI process starts. This is safe because a
-changed flag always restarts the whole site (see `Changing a flag`_).
+Registration runs only once, when a GUI process starts.
+This is safe because a changed flag always restarts the whole site (see `Changing a flag`_).
 
 Gate a whole wheel
 ~~~~~~~~~~~~~~~~~~
 
-If the feature lives in its own wheel, tag the wheel instead of checking the flag
-in code. The site import filter then makes the whole wheel unimportable while the
-flag is off, so its plugins are not even discovered::
+If the feature lives in its own wheel, tag the wheel instead of checking the flag in code.
+The site import filter then makes the whole wheel unimportable while the flag is off, so its plugins are not even discovered::
 
     py_wheel(
         name = "wheel",
@@ -182,9 +173,13 @@ flag is off, so its plugins are not even discovered::
         ...
     )
 
-Only declared flags can block a wheel; a misspelled or removed flag
-leaves it importable. Nothing checks the tag for you, so add a test that the
-wheel is not importable in a site while the flag is off. A missing or broken flag file switches off all configurable
-flags, but a derived flag follows from them: a negated flag is then on. Code that uses the wheel must cope with its absence.
-In a Git checkout nothing is filtered, so unit tests see the wheel regardless of
-the flag. See :doc:`arch-import-filter` for the exact semantics.
+Nothing checks the tag: a misspelled flag leaves the wheel importable, so test that the wheel is not importable in a site while the flag is off.
+Code that uses the wheel must cope with its absence.
+See :doc:`arch-import-filter` for the exact semantics.
+
+Removing a flag
+---------------
+
+When the feature is finished (or dropped), remove the flag from ``ConfigurableFlags``, ``FlagConfig`` and ``FlagDescriptions``, together with the code paths that check it and any ``cmk.flags.<flag>`` tag of a wheel.
+Close the ticket of the flag.
+On update, the ``feature_flags`` update action (``cmk/update_config/plugins/actions/feature_flags.py``) drops the key from the flag files of existing sites.

@@ -160,11 +160,11 @@ Naming conventions
 ------------------
 
 * License option groups mirror the field names of the model that decides them: ``cmk.license_options.<field of LicenseOptions>``.
-* Flag groups are named after the package ``cmk.flags``: ``cmk.flags.<flag of ConfigurableFlags>``.
-  Renaming a group is safe: the dist-info is shipped with, and only read by, the same version (until 2026-11 the license group was ``cmk.features.<option>``).
-* Feature flags are named ``exp_<feature>`` (all flags so far follow this); the name is part of the wire contract of ``feature_flags.json`` (see ``packages/cmk-flags/README.md``).
+* Flag groups are named after the package ``cmk.flags``: ``cmk.flags.<flag of ConfigurableFlags>``, e.g. ``cmk.flags.exp_new_thing``.
+  The flags themselves are named ``exp_<feature>`` (see :doc:`arch-comp-feature-flags`).
+  Renaming a group is safe: the dist-info is shipped with, and only read by, the same version.
 * Wheel names (``distribution``) are not used for gating.
-  They are unique (two wheels of the same name cannot be installed side by side), but coupling gates to them would freeze wheel names into the flag wire contract, would not allow one flag to gate several wheels, and would silently gate any wheel whose name happens to match.
+  They are unique (two wheels of the same name cannot be installed side by side), but coupling gates to them would tie wheel names to flag names, would not allow one flag to gate several wheels, and would silently gate any wheel whose name happens to match.
   Tags are explicit instead.
 
 Where it lives
@@ -217,7 +217,7 @@ Gating a wheel by a license option
 Gating a wheel by a feature flag
 --------------------------------
 
-1. Declare the flag in ``ConfigurableFlags`` and ``FlagConfig`` (``packages/cmk-flags/cmk/flags/config.py``) and describe it in ``FlagDescriptions`` (``packages/cmk-flags/cmk/flags/gui/descriptions.py``).
+1. Declare the flag (see "Declaring a flag" in :doc:`arch-comp-feature-flags`).
 2. Put the unfinished code into **its own wheel**.
    Code in a shared wheel (e.g. the main ``checkmk`` wheel) cannot be gated by the filter; use a runtime check there.
 3. Tag the wheel: add ``"cmk.flags.<flag>": ["<dist> = <top pkg>"]`` to the ``entry_points`` of its ``py_wheel``.
@@ -225,7 +225,8 @@ Gating a wheel by a feature flag
 5. Test the gate.
    Nothing checks the names in the tags, so a misspelled flag leaves the wheel importable for everybody.
    Whoever gates a wheel is responsible for a test that its modules are not importable in a site while the flag is off.
-6. When the feature is finished, remove the flag from these classes; the wheel becomes importable everywhere. Remove the tag from the wheel as well.
+6. When the feature is finished, remove the flag and the tag (see "Removing a flag" in :doc:`arch-comp-feature-flags`).
+   Until the tag is removed, it is harmless: the wheel becomes importable everywhere once the flag is gone.
 
 Changing a flag restarts the whole site on activation, so every process picks up the new set of blocked files.
 

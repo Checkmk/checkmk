@@ -21,8 +21,8 @@ def register(
     config_domain_registry.register(global_config.ConfigDomainFeatureFlags())
 
     # The group and its config variables are generated from the flag descriptions
-    # (cmk.flags.gui.descriptions). When no flags are declared (e.g. on master) there is
-    # nothing to show, so we skip registering an empty settings group.
+    # (cmk.flags.gui.descriptions). When no flags are declared there is nothing to show,
+    # so we skip registering an empty settings group.
     config_variables = global_config.feature_flag_config_variables(features(), dev_site=dev_site)
     if config_variables:
         config_variable_group_registry.register(global_config.ConfigVariableGroupFeatureFlags)

@@ -4,8 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """The feature flags: which ones exist, their state, and where it is stored.
 
-A feature flag lets us merge unfinished work to the master and 2.5 branches
-without exposing it to users. Flags are persisted as JSON in
+A feature flag lets us merge unfinished work without exposing it to users. Flags are persisted as JSON in
 ``$OMD_ROOT/etc/check_mk/feature_flags.json``.
 
 :class:`ConfigurableFlags` declares the flags, one abstract property each. Every
@@ -49,8 +48,9 @@ class ConfigurableFlags[T](ABC):
 
     Declare a flag as an abstract property here, then implement it in every
     subclass. ``T`` is what a subclass holds per flag, so type checking also
-    catches an implementation of the wrong type. The name is part of the wire
-    contract of ``feature_flags.json`` (see ``packages/cmk-flags/README.md``).
+    catches an implementation of the wrong type. The name is the key in
+    ``feature_flags.json``, so renaming a flag drops its state (see
+    ``packages/cmk-flags/docs/arch-comp-feature-flags.rst``).
     """
 
     @property

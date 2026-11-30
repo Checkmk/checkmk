@@ -128,6 +128,7 @@ def update_site(
     target_package: CMKPackageInfo,
     interactive: bool,
     license_ca_certificate: Certificate | None = None,
+    conflict_mode: str = "keepold",
 ) -> Site:
     """
     Update the given site to the target package, either in interactive or non-interactive mode.
@@ -141,6 +142,7 @@ def update_site(
         license_ca_certificate: The CA certificate to use for licensing: it will be replaced in the
                                 target package during the update process so that the site can use
                                 the mocked CA certificate for license validation.
+        conflict_mode:          The conflict resolution passed to 'omd update --conflict'.
     """
     site_factory = _get_site_factory(target_package)
     min_version = get_min_version()
@@ -150,6 +152,7 @@ def update_site(
             base_site,
             target_package,
             min_version=min_version,
+            conflict_mode=conflict_mode,
             timeout=60,
             license_ca_certificate=license_ca_certificate,
         )
@@ -158,6 +161,7 @@ def update_site(
             base_site,
             target_package,
             min_version=min_version,
+            conflict_mode=conflict_mode,
             license_ca_certificate=license_ca_certificate,
         )
 

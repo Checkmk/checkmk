@@ -40,15 +40,15 @@ listed in the order in which fixing them unlocks the next.
 | 4   | **Domain operations** with **job control**                                                                            | `DiscoveryAction` holds `NONE`, `STOP`, `REFRESH`, `TABULA_RASA` next to `SINGLE_UPDATE` and `BULK_UPDATE`                                                              |
 | 5   | **Read model** with **job status**                                                                                    | `DiscoveryResult.job_status: dict` + `is_active()` next to `check_table` and the label sets                                                                             |
 
-Conflation 2 is the expensive one. It is _not_ wrong for one type to describe both
-a current and a desired state — that is what a state type is for. It is wrong for
-an **observation** to be usable as a **command**. "This service vanished" is a fact
-about the world; it cannot be an instruction. Because `DiscoveryState` is used in
-both positions, the declared pair space is 15 × 15 = 225. What a client can
-actually request is a different and larger grid — 13 reachable sources × 17 accepted
-target phases = 221 pairs, less the 13 diagonals, leaving **208** off-diagonal
-(the 17 phases include `legacy` and `legacy_ignored`, which are not states, so the
-two grids are not nested) — against 10 that mean anything.
+Conflation 2 is the expensive one. It is _not_ wrong for one type to describe both a
+current and a desired state — that is what a state type is for. It is wrong for an
+**observation** to be usable as a **command**. "This service vanished" is a fact about
+the world; it cannot be an instruction. Because `DiscoveryState` is used in both
+positions, the declared pair space is 15 × 15 = 225. What a client could request until
+werk 22134 was a different and larger grid — 13 reachable sources × 17 accepted target
+phases = 221 pairs, less the 13 diagonals, leaving **208** off-diagonal (the 17 phases
+include `legacy` and `legacy_ignored`, which are not states, so the two grids are not
+nested) — against 10 that mean anything.
 
 ---
 
@@ -304,7 +304,7 @@ unrepresentable:
 
 The 15-name enum was a flattening of `DiscoveryStatus × origin × excluded ×
 effective_host`. Flattening a product type into names is exactly why the value set
-is both incomplete (no `clustered_changed`) and over-large (208 reachable pairs).
+is both incomplete (no `clustered_changed`) and over-large (208 pairs reachable until werk 22134).
 The missing name is not hypothetical: `_node_service_source` emits `clustered_old`
 for both `changed` and `unchanged`, so CMK-38599's scope gate cannot tell a drifted
 clustered service from an undrifted one and must act on both.
@@ -348,7 +348,7 @@ For `origin = Discovered` and `effective_host = host`:
 
 ✓ meaningful · – accepted as a no-op · ✗ rejected
 
-**10 meaningful (state, intent) pairs.** Against 208 reachable today. The count
+**10 meaningful (state, intent) pairs.** Against 208 reachable until werk 22134. The count
 matches §11 of the behaviour matrix, reached from a different decomposition.
 
 `Changed → Monitor` with `adopt = ∅` is the deliberate "keep monitoring, keep the
@@ -403,14 +403,14 @@ The behaviour matrix states the same specification as **four** rules (§11.2a) w
 this document states **five** classes. The counts differ for one reason worth
 understanding, because it is the point of the model:
 
-| behaviour matrix §11.2a                               | here                                                      | note                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. the target is not one of the three commands        | _(absent)_                                                | **Enforced by the type, not by a check.** The matrix needs this rule because `table_target` is a `str` holding any of 17 phase names. Here `ServiceIntent` has three values, so a non-command cannot be constructed. This is the single largest reduction — it removes 169 of the 221 pairs — and in the target model it is not a validation rule at all. |
-| 2. `origin ≠ discovered`                              | §6.3 item 1 (Gate 0)                                      | same rule                                                                                                                                                                                                                                                                                                                                                 |
-| 3. `effective_host_is_self = no`                      | §6.3 item 2 (Gate 0)                                      | same rule                                                                                                                                                                                                                                                                                                                                                 |
-| 4. source is `vanished` and the command is not `drop` | §6.3 items 3 + 4                                          | one rule, stated as two rejections because the matrix records two distinct current behaviours                                                                                                                                                                                                                                                             |
-| _(absent)_                                            | §6.3 item 5 — `Monitor(adopt ≠ ∅)` on a non-`Changed` row | no counterpart: the matrix carries the adoption set (§11.1, and §11.2's `changed` cell) and states that it is meaningful only for `changed`, but does not turn that into a rejection rule                                                                                                                                                                 |
-| _(absent)_                                            | §6.3 item 6 — stale `against_table_version` (409)         | no counterpart: the matrix has no table-version precondition                                                                                                                                                                                                                                                                                              |
+| behaviour matrix §11.2a                               | here                                                      | note                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. the target is not one of the three commands        | _(absent)_                                                | **Enforced by the type, not by a check.** The matrix needs this rule because `table_target` is a `str`, which held any of 17 phase names until werk 22134 had `Discovery` refuse all but the commands. Here `ServiceIntent` has three values, so a non-command cannot be constructed. This is the single largest reduction — it removes 169 of the 221 pairs — and in the target model it is not a validation rule at all. |
+| 2. `origin ≠ discovered`                              | §6.3 item 1 (Gate 0)                                      | same rule                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 3. `effective_host_is_self = no`                      | §6.3 item 2 (Gate 0)                                      | same rule                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 4. source is `vanished` and the command is not `drop` | §6.3 items 3 + 4                                          | one rule, stated as two rejections because the matrix records two distinct current behaviours                                                                                                                                                                                                                                                                                                                              |
+| _(absent)_                                            | §6.3 item 5 — `Monitor(adopt ≠ ∅)` on a non-`Changed` row | no counterpart: the matrix carries the adoption set (§11.1, and §11.2's `changed` cell) and states that it is meaningful only for `changed`, but does not turn that into a rejection rule                                                                                                                                                                                                                                  |
+| _(absent)_                                            | §6.3 item 6 — stale `against_table_version` (409)         | no counterpart: the matrix has no table-version precondition                                                                                                                                                                                                                                                                                                                                                               |
 
 **Vocabulary mapping.** The two documents name the third command differently; they
 are the same operation:
@@ -620,13 +620,13 @@ or page acting on a table it read minutes ago.
 
 Gate 0 and the §6.2 table are evaluated in context D, once, for every caller. This is
 worth stating as a boundary rule because today the same knowledge exists in two
-places with different content:
+places, mostly with different content:
 
-| rule                                            | front end                                                            | backend                                                                                            |
-| ----------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| clustered and non-discovered rows admit nothing | GUI renders no affordance — correct                                  | accepts and acts (behaviour matrix A2-F7)                                                          |
-| the target must be one of the three commands    | GUI is type-constrained to four `UpdateType` values — nearly correct | takes `update_target: str \| None`; REST maps 17 phase names to raw strings (matrix §10.3, §10.12) |
-| a `Vanished` row admits only `Unmonitor`        | GUI **offers** `ignored` — wrong (matrix A2-F6)                      | falls through and keeps the service                                                                |
+| rule                                            | front end                                                            | backend                                                                                                                                                                                                            |
+| ----------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| clustered and non-discovered rows admit nothing | GUI renders no affordance — correct                                  | accepts and acts (behaviour matrix A2-F7)                                                                                                                                                                          |
+| the target must be one of the three commands    | GUI is type-constrained to four `UpdateType` values — nearly correct | takes `update_target: str \| None`, and since werk 22134 refuses a target that is not one of the same four values; only REST v1 still lists 17 phase names, answering the others with a 400 (matrix §10.3, §10.12) |
+| a `Vanished` row admits only `Unmonitor`        | GUI **offers** `ignored` — wrong (matrix A2-F6)                      | falls through and keeps the service                                                                                                                                                                                |
 
 Two consequences for the refactor. First, the front end's version of these rules is
 not a specification that can be relocated: for the clustered case it consists of
@@ -664,7 +664,8 @@ Three properties the current code lacks:
    inside the per-service loop, so a partially-permitted bulk action can fail
    mid-rebuild.
 2. **Total.** Three `match` statements over bare `str` currently have no default
-   arm, so an unknown target silently means "no permission required".
+   arm, so an unknown target would silently mean "no permission required"; since
+   werk 22134, only `Discovery`'s check up front keeps one out.
 3. **One authority.** The GUI and the REST endpoints derive their gates from the
    same `intent → permission` function; there is no second list. Today
    `update_service_phase.py` demands all four discovery permissions unconditionally

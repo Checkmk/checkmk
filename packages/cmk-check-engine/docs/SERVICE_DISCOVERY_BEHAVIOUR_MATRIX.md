@@ -182,10 +182,11 @@ agreement is a bare string comparison across a component boundary, invisible to 
 sides are `str`, and untested because no test constructs a disabled active or custom check. It is also
 the reason §10.15 went unreported for six years. Recorded as C-F2 in §8; no ticket, it is fixed.
 
-**Two phantom values exist outside `DiscoveryState` entirely:** `SERVICE_DISCOVERY_PHASES`
-(`api_endpoints/service_discovery/_utils.py:95-96`) maps `"legacy"` and `"legacy_ignored"` to
-themselves. They are not `DiscoveryState` members and are never produced — but they _are_ accepted
-as `target_phase` by the `update_service_phase` REST endpoint (§5.2). ⚠️
+**Two phantom values existed outside `DiscoveryState` entirely:** `SERVICE_DISCOVERY_PHASES`
+(`api_endpoints/service_discovery/_utils.py`) mapped `"legacy"` and `"legacy_ignored"` to
+themselves. They are not `DiscoveryState` members and are never produced — but they _were_ accepted as
+`target_phase` by the `update_service_phase` REST endpoint (§5.2), until werk 22134 dropped them from
+the map. The v1 `target_phase` `Literal` still lists them, and the endpoint answers them with a `400`. ⚠️
 
 **Origin and removal history, fully established.** ✅ _verified_
 
@@ -203,10 +204,10 @@ whose deleted lines carried their own expiry note:
 -    LEGACY_IGNORED = "legacy_ignored"
 ```
 
-The REST mapping was never cleaned up and the recent framework migration (`990c069f2bd`, 2026-05-28)
-re-published them as members of the new Pydantic `Literal`. They cannot be produced by any preview, and
-no remote can supply them either — version skew allows at most the previous major, i.e. 2.5, three
-majors newer than the last version that had them. Removal path in §10.14.
+The REST mapping was not cleaned up until werk 22134, and the framework migration (`990c069f2bd`,
+2026-05-28) had re-published them as members of the new Pydantic `Literal`. They cannot be produced by
+any preview, and no remote can supply them either — version skew allows at most the previous major,
+i.e. 2.5, three majors newer than the last version that had them. Removal path in §10.14.
 
 **One piece of good news while checking this:** `_lookup_phase_name`'s reverse lookup over
 `SERVICE_DISCOVERY_PHASES` is **total** over all 13 reachable `check_source` values — including the two
@@ -254,11 +255,11 @@ nothing: it re-fetches from the host and recomputes the preview, its pre-gate is
 `table_target` is _computed_ (`_get_table_target`), not supplied per service. Two very different
 target vocabularies feed it:
 
-| Caller                                                 | `update_target` vocabulary                                                                               |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| GUI (`AjaxDiscoveryRequest.update_target: UpdateType`) | 4 values: `new`, `unchanged`, `ignored`, `removed`                                                       |
-| REST `execute_service_discovery`                       | hard-coded per mode: `unchanged` or `removed`                                                            |
-| REST `update_service_phase` (`target_phase`)           | **all 17** phase names, incl. `manual`, `active`, `custom`, `legacy`, `legacy_ignored`, `clustered_*` ⚠️ |
+| Caller                                                 | `update_target` vocabulary                                                                                                                                      |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GUI (`AjaxDiscoveryRequest.update_target: UpdateType`) | 4 values: `new`, `unchanged`, `ignored`, `removed`                                                                                                              |
+| REST `execute_service_discovery`                       | hard-coded per mode: `unchanged` or `removed`                                                                                                                   |
+| REST `update_service_phase` (`target_phase`)           | **all 17** phase names, incl. `manual`, `active`, `custom`, `legacy`, `legacy_ignored`, `clustered_*` ⚠️; since werk 22134, all but the four commands get a 400 |
 
 ### 2.4 What the 15 values actually conflate — the axes, corrected
 
@@ -592,14 +593,17 @@ is removed — see the Tier 1a / 1b split in §7.
 
 **"other"** = every target name not otherwise listed: `manual`, `active`, `custom`,
 `ignored_active`, `ignored_custom`, `clustered_vanished`, `legacy`, `legacy_ignored`
-(reachable only via REST `update_service_phase`). All behave identically, and **none demands a
-permission**.
+(reachable only via REST `update_service_phase`, until werk 22134 had `Discovery` refuse them). All
+behave identically, and **none demands a permission**.
 
 ### Findings from A2
 
 **A2-F1 — "drop" is the default cell: an unrecognised target silently deletes the service. The data
 loss is real; the accompanying permission hole is latent rather than exploitable today.**
 ✅ _verified against the code_
+
+**Status:** fixed by werk 22134 (§10.3): REST answers all but the four commands with a 400, and
+`Discovery` refuses a target that is not a command before any handler runs.
 
 Every `—`/`drop` cell deletes the service from autochecks, because `set_autochecks_v2` is a full
 replace for the effective host (`_autochecks.py:202-222`: _"Set all services of an effective host,
@@ -736,7 +740,7 @@ informational, and the correct response to any operation on them is a rejection 
 | GUI row buttons                     | `_show_check_row`'s `match entry.check_source` has **no** `clustered_*` arm, so no per-row icon is emitted                                                                                                                                       |
 | `_verify_permissions`               | accepts `clustered_new` / `clustered_old` as targets (`to_monitored` arm)                                                                                                                                                                        |
 | `_apply_state_change`               | dispatches to `_case_clustered`, which **acts** rather than rejecting                                                                                                                                                                            |
-| REST `update_service_phase`         | accepts any of the 17 `target_phase` values on a clustered row                                                                                                                                                                                   |
+| REST `update_service_phase`         | accepted any of the 17 `target_phase` values on a clustered row until werk 22134, now the four commands                                                                                                                                          |
 | `FIX_ALL` / `UPDATE_SERVICE_LABELS` | retarget clustered rows along with everything else (A1-F1, A1-F2)                                                                                                                                                                                |
 
 **What `_case_clustered` does** (`services.py`) — its default is to preserve, which is the
@@ -850,7 +854,7 @@ value-identical, so nothing is corrupted).
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GUI bulk action **"Disable vanished services"**  | `BulkEntry(VANISHED, IGNORED, …)` at `wato/pages/services.py:_page_menu_selected_services_entries` → `PageMenuEntry(name="bulk_vanished_ignored")`                           | enabled by `_toggle_bulk_action_page_menu_entries`, `case DiscoveryState.VANISHED` (`DiscoveryPageRenderer._toggle_bulk_action_page_menu_entries`), for any user holding `to_ignored`. `is_shortcut=False, is_show_more=True`, so it renders under "Show more" |
 | GUI per-row **"Move to disabled services"** icon | `case DiscoveryState.VANISHED` → `_icon_button(VANISHED, …, IGNORED, "disabled", …)` (`DiscoveryPageRenderer._show_actions`, helper at `DiscoveryPageRenderer._icon_button`) | `has_modification_specific_permissions(UpdateType.IGNORED)`                                                                                                                                                                                                    |
-| REST `update_service_phase`                      | `target_phase` ∈ `{ignored, undecided, monitored, …}` — 13 of 17 values (§10.3)                                                                                              | the four blanket `to_*` permissions (P-F1)                                                                                                                                                                                                                     |
+| REST `update_service_phase`                      | `target_phase` ∈ `{ignored, undecided, monitored}` — 3 of the 4 accepted values, 13 of 17 until werk 22134 (§10.3)                                                           | the four blanket `to_*` permissions (P-F1)                                                                                                                                                                                                                     |
 | indirectly, `UPDATE_SERVICE_LABELS`              | assigns `update_target=unchanged` to _every_ row including vanished (A1-F2)                                                                                                  | `wato.services`                                                                                                                                                                                                                                                |
 
 The GUI does **not** offer `vanished → new` per row; `_icon_button`'s VANISHED arm emits only `removed`
@@ -1146,12 +1150,16 @@ both of them (P-F1 and this).
 
 ### 5.2 REST `update_service_phase` accepts 17 target phases
 
-`UpdateDiscoveryPhaseModel.target_phase` is a `Literal` of all 17 `SERVICE_DISCOVERY_PHASES` keys.
-Only 4 (`monitored`, `undecided`, `ignored`, `removed`) correspond to the GUI's `UpdateType`. The
-other 13 route into the `other` column of §4 — mostly "drop the service, demand nothing". The
-endpoint's four blanket `need_permission` calls mean a caller must hold all four
+**Status:** since werk 22134 (§10.3), the endpoint answers the 13 other phases with a 400, and
+`Discovery` itself refuses a target that is not a command.
+
+`UpdateDiscoveryPhaseModel.target_phase` is a `Literal` of 17 phase names, all the keys of
+`SERVICE_DISCOVERY_PHASES` until werk 22134 dropped `legacy` and `legacy_ignored` from the map. Only
+4 (`monitored`, `undecided`, `ignored`, `removed`) correspond to the GUI's `UpdateType`. The other 13
+routed into the `other` column of §4 — mostly "drop the service, demand nothing" — until they got a
+`400`. The endpoint's four blanket `need_permission` calls mean a caller must hold all four
 `wato.service_discovery_to_*` permissions, which masks A2-F1 for this endpoint specifically, but the
-`Discovery` class itself provides no protection. ⚠️
+`Discovery` class itself provided no protection until werk 22134. ⚠️
 
 **The honest target count is 3, and narrowing the enum is necessary but not sufficient.** `undecided`
 and `removed` are two labels for one command (`drop`, §11.1), so the vocabulary is
@@ -1656,7 +1664,7 @@ it. Two competing matrices for the same function would be worse than one.
 it is a pure function over a hand-built `DiscoveryResult`. Assertions are on `DiscoveryTransition`
 fields (which survive the rewrite), never on `_get_table_target` or other privates.
 
-> **Status: implemented**, 314 passing cases plus 27 strict-xfails, in four files under
+> **Status: implemented**, with 334 passing cases plus 33 strict-xfails at the time, in four files under
 > `tests/unit/cmk/gui/watolib/`:
 >
 > | file                                      | tier | what it holds                                                      |
@@ -1713,13 +1721,16 @@ the whole mechanism.
 | T1a.10 | `test_has_discovery_action_specific_permissions`                                                                                                                               | 12 actions × permission sets                                                                                               | §5.1 pre-gate table; total via the existing `assert_never`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | T1a.11 | `test_bulk_update_reaches_exactly_the_rows_of_its_update_source`, `test_an_unselected_row_is_left_alone`, `test_a_whole_table_value_update_leaves_a_disabled_service_disabled` | 4 + 4 + 2                                                                                                                  | §5, the **selector**: which rows an action reaches at all, as opposed to what happens to a row it reaches. Three filters, each with a case the action must leave alone — a filter that stops filtering is invisible to a table whose every row it admits. (a) `BULK_UPDATE`'s `update_source` filter, including the `changed ⊂ unchanged` carve-out **and its one-directionality**; (b) the four actions that honour `selected_services` — `FIX_ALL` and the two `UPDATE_*` value actions are absent because ignoring the selection is intended for them (A1-F2: the host-wide scope is the design, the missing `update_source` filter is the defect, §10.5); (c) werk 17711 / CMK-22272's `IGNORED` carve-out in both value-update branches, whose entire diff it is — without it, "Update service labels" re-accepts every disabled service on the host. Added after a review found all three unpinned: mutating any one of them left the whole tier green. |
 
-> **Where the implementation departed from the names above.** T1a.3 is not a separate test:
-> the demanded permission is a field of `Outcome`, so every cell test asserts it, including the
-> cells that must demand nothing — a permission that silently disappears fails the cell it belongs
-> to rather than a distant test. T1a.4, T1a.7, T1a.9 and T1a.10 each became several named tests
-> instead of one parametrized one, because their scenarios do not share a shape. T1a.5 became two
-> (`test_every_discovery_state_has_a_verdict`, `test_every_discovery_action_has_a_verdict`) plus a
-> parametrized check that the five host/job actions really do leave every service alone.
+> **Where the implementation departed from the names above.** T1a.3 is not a separate test: the
+> demanded permission is a field of `Outcome`, so every cell test asserts it, including the cells that
+> must demand nothing — a permission that silently disappears fails the cell it belongs to rather than
+> a distant test. T1a.4 became `test_removed_is_not_a_source_state` alone, because
+> `clustered_ignored`'s unreachability was the classifier's and was pinned in the check-engine package
+> until werk 22416 (see above). T1a.7, T1a.9 and T1a.10 each became several named tests instead of one
+> parametrized one, because their scenarios do not share a shape. T1a.5 became two
+> (`test_every_discovery_state_has_a_verdict`,
+> `test_every_discovery_action_is_on_one_side_of_the_transition_boundary`) plus a parametrized check
+> that the five host/job actions really do leave every service alone.
 
 #### Tier 1b — quarantine (each row yields one strict-xfail + one characterization test)
 
@@ -1756,7 +1767,8 @@ A single `_expect` helper generating both tests from one row keeps this at one e
 > `test_current_outcome` from each. T1b.7, T1b.9, T1b.10 and T1b.11 are not single cells — they
 > quantify over a _set_ of sources or targets — so each has its own pair of parametrized tests,
 > written to the same rule: the xfail states the intended rejection, the plain test states what
-> happens today. The intended outcome of a rejection is spelled `pytest.raises(Exception)`,
+> happens today. Werk 22134 later replaced T1b.11's pair with regression tests (§10.3). The intended
+> outcome of a rejection is spelled `pytest.raises(Exception)`,
 > deliberately loose: which exception type the rejection uses is a Phase 2 decision (§10.12), and
 > pinning it now would make the test fail for the wrong reason.
 >
@@ -1954,6 +1966,10 @@ observable per row.
 | T3.5  | `test_refresh_and_tabula_rasa_redirect`                                         | 2     | `303` to `wait-for-completion` instead of a result body, and no write from the request itself.                                                                                                                                                                                                                                                                                                                                  |
 | T3.6  | `test_update_service_phase_during_active_job`                                   | 1     | **§10.18 / CMK-38598**: `204` and no write while a job is active — the asymmetry against T3.4's `409`. Characterization only: the fix answers `409` for a request carrying a `check_table_created` precondition, a field the model does not have yet, so an xfail written now could only send a request without it and would go on failing silently after a correct fix. The status code here is the assertion the fix changes. |
 
+**Status:** werk 22134 changed T3.2 to expect `204` for the four command phases and `400` for the
+other thirteen, and replaced T3.2a by `test_the_v1_model_still_advertises_all_seventeen_phases`, which
+pins that v1 still lists all 17 phases and that the map lacks only `legacy` and `legacy_ignored`.
+
 **Mutation-checked**, as Tier 2 was: 15 mutants — 5 tripwire ("does a correct fix redden this?"),
 9 regression ("does a broken guard get caught?"), 1 not-a-fix ("is a silently dropped write
 misreported as success?") — all behaving as expected. Two of them found real weaknesses the tests
@@ -2125,7 +2141,7 @@ The **Status** column reflects the 2026-08-14 review; see §9 for detail.
 | A1-F2 | `UPDATE_SERVICE_LABELS` / `UPDATE_DISCOVERY_PARAMETERS` ignore **`update_source`** (not `selected_services` — host-wide scope is intended)                                                                                                              | Accepts every undecided service on the host; unfixed remainder of werk 17711                                                                                                                                                                                               | ✅ **confirmed defect** → §10.5                                                  |
 | A1-F3 | `FIX_ALL` ≠ `UPDATE_SERVICES` (adoption + disabled-rule arithmetic)                                                                                                                                                                                     | Two "accept" semantics; batch-apply must pick one                                                                                                                                                                                                                          | open                                                                             |
 | A1-F4 | The alias is correct and disclosed ("including changed" in both titles); `changed` really is a subset of monitored                                                                                                                                      | Alias is fine; the asymmetry surfaces as dead `bulk_changed_*` enables                                                                                                                                                                                                     | ✅ **not a defect**; separate bug → §10.7                                        |
-| A2-F1 | Permission half is **not exploitable today** (the only caller demands all four); data-loss half is **real** — 13 of 17 `target_phase` values delete a service and return `204`, and 10 of the 17 demand no permission                                   | Latent authz hole that goes live with a second caller                                                                                                                                                                                                                      | ✅ **verified, split verdict** → §10.3                                           |
+| A2-F1 | Permission half is **not exploitable today** (the only caller demands all four); data-loss half is **real** — 13 of 17 `target_phase` values delete a service and return `204`, and 10 of the 17 demand no permission; fixed by werk 22134              | Latent authz hole that goes live with a second caller                                                                                                                                                                                                                      | ✅ **verified, split verdict** → §10.3                                           |
 | A2-F2 | **werk 19800 gap:** `unchanged`/`changed` → `ignored` still write the service to autochecks; only the `ignored` and `clustered_*` sources were fixed                                                                                                    | Autochecks residue — entries for services a "Disabled services" rule matches — accumulating on hosts with volatile services                                                                                                                                                | ✅ **confirmed defect** → §10.1                                                  |
 | A2-F3 | **No inconsistency exists** — `unchanged` is the only source for which `undecided` is a valid target; the two apparent disagreements (`vanished`, `clustered_*`) are invalid transitions                                                                | An apparent inconsistency in a transition table is a symptom of cells that should be rejections                                                                                                                                                                            | ✅ **verified — not a defect**; splits into A2-F6 / A2-F7                        |
 | A2-F4 | `_case_vanished`'s `else` keeps the service for every unlisted target, so `removed` is the only target that cleans up                                                                                                                                   | **No data harm** — the write is value-identical (`older is newer` for vanished rows), so nothing is resurrected; the effect is a failure to clean up                                                                                                                       | ✅ **verified — not a defect**                                                   |
@@ -2150,7 +2166,7 @@ The **Status** column reflects the 2026-08-14 review; see §9 for detail.
 | B-F4  | Rule matching (`analyze-service-rule-matches`) is central by design, not a missed parameter — it rests on the remote host being in the central site's `all_hosts`; the `processed_hosts()` scope narrowing is a safe-either-way fallback, not a premise | Tier 2's dispatch assertion must carve it out; the residual discovered-label freshness gap is adjudicated                                                                                                                                                                  | ✅ **verified — not an asymmetry**; §6.1, §9.1                                   |
 | B-F5  | Builtin host labels are per-site, never synced, and win the `labels_of_host` merge, so the central site reads `cmk/site = <central>` for a remote host                                                                                                  | Any GUI-side rule analysis for a host the site does not monitor mis-evaluates a `cmk/site` label condition — permanent, not a freshness window                                                                                                                             | ✅ **verified**; accepted risk, no ticket → §9.1                                 |
 | T3-F1 | `update_discovery_phase` never checks that the `ServiceID` it was given is in the check table, while the same request's `host_name` is validated by `HostConverter`                                                                                     | A phase change for a service that does not exist is answered `204` with nothing written — the endpoint treats "does not exist" as an error for one of its two identifiers and as success for the other                                                                     | ✅ **confirmed defect** → §10.19, low priority                                   |
-| §2.1  | `removed` is target-only (alive, required); `clustered_ignored` is unreachable; `legacy` / `legacy_ignored` aren't `DiscoveryState` members but are accepted by REST                                                                                    | `DiscoveryState` mixes one verb with 14 nouns; evidence for splitting source from target (Phase 3)                                                                                                                                                                         | `removed` **closed**; rest investigating                                         |
+| §2.1  | `removed` is target-only (alive, required); `clustered_ignored` is unreachable; `legacy` / `legacy_ignored` aren't `DiscoveryState` members but were accepted by REST until werk 22134                                                                  | `DiscoveryState` mixes one verb with 14 nouns; evidence for splitting source from target (Phase 3)                                                                                                                                                                         | `removed` **closed**; rest investigating                                         |
 
 ---
 
@@ -2648,17 +2664,18 @@ permission is demanded, the new parameters and labels are computed, and then `_c
 discards them and deletes the service, because `changed` is not in its write list. Two of three
 `match` statements say `changed` is a valid target; the third disagrees, and the third decides.
 
-Because `_apply_state_change` has no `case _`, a source-only value used as a target silently means
-"delete from autochecks, demand no permission". The merge also forces `table_target: str`, which is why
-the file carries a blanket `# mypy: disable-error-code="exhaustive-match"` — and note the stated reason
-for `DiscoveryState` not being an enum (_"Enum is not serializable"_) is obsolete and refuted by
-`DiscoveryAction`, a `StrEnum` twelve lines below with the docstring _"This is exported to javascript,
-so it has to be json serializable"_. A `StrEnum` alone would still not suffice, because `table_target`
-must currently hold `legacy` and `legacy_ignored`, which are not members at all. Modelling the target
-as a **3**-element command enum — `monitor`, `disable`, `drop` (§11.1) — makes all three `match`
-statements exhaustive and lets the Tier-1 matrix assert a total `source × command` table. Three, not
-four: `forget` and `delete` write the same thing and differ only in an observation the caller cannot
-change, so they are one command whose label the row decides.
+Because `_apply_state_change` has no `case _`, a source-only value used as a target silently meant
+"delete from autochecks, demand no permission", until werk 22134 had `Discovery` refuse a target that
+is not a command before any handler runs. The merge also forces `table_target: str`, which is why its
+`match` statements carry `# type: ignore[exhaustive-match]` — and note the stated reason for
+`DiscoveryState` not being an enum (_"Enum is not serializable"_) is obsolete and refuted by
+`DiscoveryAction`, a `StrEnum` further down with the docstring _"This is exported to javascript, so it
+has to be json serializable"_. A `StrEnum` alone would not have sufficed either, because
+`table_target` had to hold `legacy` and `legacy_ignored`, which are not members at all, until werk
+22134 dropped them. Modelling the target as a **3**-element command enum — `monitor`, `disable`,
+`drop` (§11.1) — makes all three `match` statements exhaustive and lets the Tier-1 matrix assert a
+total `source × command` table. Three, not four: `forget` and `delete` write the same thing and differ
+only in an observation the caller cannot change, so they are one command whose label the row decides.
 
 ### 10.13 Disabled clustered services are misclassified — `clustered_ignored` lost its producer in 2021
 
@@ -3217,11 +3234,12 @@ excluded from the table by the eligibility gate rather than given rows of `✗` 
 | **`vanished`** <br>¬found, stored, ¬ruled         | ✗                                 | ✗           | ✓                       | **X only**  | X → gone                                                                                                    |
 
 **Fifteen cells: 10 meaningful, 3 no-op, 2 rejections.** Against **208** off-diagonal
-`(source, target)` combinations reachable today via `update_service_phase`: 13 reachable sources × 17
-accepted target phases = 221 pairs, less the 13 diagonals — one per source, since every reachable
-source has a matching phase key. (Note this is a _different_ grid from the 15 × 15 = 225 declared pair
-space of §2.1: the 17 phases include `legacy` and `legacy_ignored`, which are not states at all.)
-That ratio is the case for validating the _pair_, not merely narrowing the target vocabulary.
+`(source, target)` combinations that `update_service_phase` accepted until werk 22134 restricted it to
+the four commands: 13 reachable sources × 17 accepted target phases = 221 pairs, less the 13 diagonals
+— one per source, since every reachable source has a matching phase key. (Note this is a _different_
+grid from the 15 × 15 = 225 declared pair space of §2.1: the 17 phases include `legacy` and
+`legacy_ignored`, which are not states at all.) That ratio is the case for validating the _pair_, not
+merely narrowing the target vocabulary.
 
 **`changed` + `monitor` is the one cell whose verdict depends on the command's parameter**, and the
 only place `adopt` is meaningful at all (§11.1, §5). With `adopt ≠ ∅` it is a real operation and is
@@ -3367,9 +3385,9 @@ What _is_ a defect is that the `adopt=∅` case is executed as a change rather t
 | 3   | `vanished + drop` drops the entry, whichever label the caller used                 | only the `removed` label drops; `new` and `unchanged` keep it                                                                                               | A2-F6, §10.16                     |
 | 4   | `monitor` with `adopt`=∅ on a `changed` row writes nothing — it is a no-op         | executed as a change: value-identical write, `to_monitored` demanded, pending change, host-wide autochecks rebuild                                          | A3-F1 residue, §10.8 family       |
 | 5   | `{unchanged, changed} + disable` → absent from autochecks                          | writes it                                                                                                                                                   | §10.1                             |
-| 6   | non-autocheck origins reject everything                                            | `FIX_ALL` retargets them to `monitored`; REST admits every target                                                                                           | §10.8, §10.3, DM §12.8            |
+| 6   | non-autocheck origins reject everything                                            | `FIX_ALL` retargets them to `monitored`; REST admitted every target until werk 22134                                                                        | §10.8, §10.3, DM §12.8            |
 | 7   | clustered sources reject everything on the node                                    | every target is accepted and none takes effect: all but `ignored` rewrite the entry, `ignored` drops it from the transition and the write path puts it back | A2-F7, §10.17                     |
 | 8   | `ignored + drop` removes the disabled rule                                         | the `removed` label leaves the rule in place — the one `drop` cell `_case_ignored` treats differently                                                       | §11.3, §10.3                      |
 | 9   | the `removed` label is rejected on any still-discovered source                     | accepted and handled as `drop`, with a different permission                                                                                                 | §11.3                             |
-| 10  | only 10 pairs accepted, under 4 rules                                              | 208 reachable via `update_service_phase`                                                                                                                    | §10.3, §10.14                     |
+| 10  | only 10 pairs accepted, under 4 rules                                              | 208 reachable via `update_service_phase` until werk 22134                                                                                                   | §10.3, §10.14                     |
 | 11  | a batch accept issues no `disable` command, so it writes no disabled-services rule | every whole-table save re-writes a rule for each already-disabled service, and on a shared description disables the service it just accepted                | R-F1, §10.11                      |

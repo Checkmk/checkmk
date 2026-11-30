@@ -138,7 +138,7 @@ land it there, where the new core is written job-free and the old read is delete
 | D12 | Accepting host labels does **not** attempt to recompute which services are discovered                                                                             | Label-based rule matching can change discovery; requiring an explicit rescan is acceptable, as today                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | D13 | PM/UX are **not yet involved but must not be excluded**                                                                                                           | See Phase 4 and risk R3                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | D14 | Feature-flag toggles are used during implementation — **frontend only**                                                                                           | Enables incremental landing and a controlled cutover of the page. The backend gets none: D16                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| D15 | **CMK-38599 (§10.5) is fixed before Phase 1 starts**                                                                                                              | The only confirmed divergence that changes data on every use and has no guardrail in any tier                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| D15 | **CMK-38599 (§10.5) is fixed before Phase 1 starts** — done, werk 22396                                                                                           | The only confirmed divergence that changes data on every use and has no guardrail in any tier                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | D16 | The backend is **replaced by a module swap, not gated by a runtime flag**                                                                                         | A central-site toggle cannot reach the remote site's automations (D7's skew envelope), and an activated write is not undone by flipping it back. If a parallel implementation is wanted, the seam is D5's internal endpoints — versioned and opt-in per caller — not site config. See Phase 3                                                                                                                                                                                                                                                |
 | D17 | **UI track is parked** (2026-10-08 PM sync): the Vue rewrite needs PM/UX + roadmap capacity, which is unavailable. Phases 4–5 are blocked until it resumes        | Supersedes the implied Phase 2→4 synchronisation urgency and D2's ordering (see "Sequencing" in Two tracks). Backend track (Phases 2–3) proceeds; Phase 3 becomes the priority (no frontend to unblock). D5's validation step (the UI exercising the endpoints before they are made public) has no validator while the UI track is parked. So Phase 2 stays on internal/experimental endpoints and no public contract is committed (R2). This resolves §6 open question 2 for the parked period: internal-first. See "Two tracks", R1 and R2 |
 
@@ -329,8 +329,8 @@ below describes; the other, the D7-frozen automation wire format, is permanent r
   That conflation is why the `_case_*` handlers are unreadable. Replace with orthogonal axes plus
   one explicit, **total** transition table, exhaustively unit-tested against the Phase 0 matrix —
   **generated** from DM §6.2 rather than transcribed (matrix §11.4 item 5). The target is five
-  states × three commands — 15 cells, 10 of them meaningful, against the 208 pairs reachable
-  through `update_service_phase` today — plus two row-level gates. That ratio is why this is the
+  states × three commands — 15 cells, 10 of them meaningful, against the 208 pairs reachable through
+  `update_service_phase` until werk 22134 — plus two row-level gates. That ratio is why this is the
   single largest simplification available.
 - **Real enums — internally only, and bounded by two serialization boundaries that outlive the
   page.** The decomposed model can use real enums _inside_ the core, but it must still serialize to
@@ -426,24 +426,24 @@ Then, as separate work: **CMK-35050** (faithful source failures — reopens D7),
 
 ## 4. Ticket disposition
 
-| Ticket                            | Role                                                                                                                                          |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| CMK-37497                         | Phase 3. Absorbed into the core swap; A→C→B read-side seam, D dead                                                                            |
-| CMK-34150                         | Phase 0. Promoted to prerequisite. **Done**                                                                                                   |
-| CMK-38599 (§10.5)                 | **Before Phase 1** (D15). Ships a slice of DM §6.1 Gate 0 — clustered rows stop being retargeted — so the Gate 0 werk must not re-announce it |
-| CMK-38587 … CMK-38598             | The other 12 divergence tickets — indexed below                                                                                               |
-| CMK-38679                         | **Not this epic.** Matcher-owned, spun out of the tier-2/4 review                                                                             |
-| CMK-32562                         | Phase 2. Critical path — batch apply needs a canonical key                                                                                    |
-| Story F1 (audit log)              | Phase 2. Settled once, in the batch-apply design                                                                                              |
-| Story F2 (TABULA_RASA dedup)      | Phase 3. Nearly free after Phase 1                                                                                                            |
-| Story F3 (rename)                 | Phase 3 backend half; new wording ships in Phase 4                                                                                            |
-| CMK-29094 (ReDoc descriptions)    | Phase 2, partially                                                                                                                            |
-| CMK-19765 (OWASP false positive)  | Phase 5. Closed by deleting HTML-over-the-wire                                                                                                |
-| CMK-35050                         | Follow-on. Contract reserves its fields (D6); may reopen D7                                                                                   |
-| CMK-32560                         | Follow-on. Independent performance change                                                                                                     |
-| CMK-37187                         | Out of scope (D9)                                                                                                                             |
-| CMK-28034 (no progress indicator) | **Not planned.** Probably a transient issue left open; keep in mind while building the new page                                               |
-| CMK-31896                         | Already fixed; informs the cold-cache split                                                                                                   |
+| Ticket                            | Role                                                                                                                                                              |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CMK-37497                         | Phase 3. Absorbed into the core swap; A→C→B read-side seam, D dead                                                                                                |
+| CMK-34150                         | Phase 0. Promoted to prerequisite. **Done**                                                                                                                       |
+| CMK-38599 (§10.5)                 | **Before Phase 1** (D15), done by werk 22396. Ships a slice of DM §6.1 Gate 0 — clustered rows stop being retargeted — so the Gate 0 werk must not re-announce it |
+| CMK-38587 … CMK-38598             | The other 12 divergence tickets — indexed below                                                                                                                   |
+| CMK-38679                         | **Not this epic.** Matcher-owned, spun out of the tier-2/4 review                                                                                                 |
+| CMK-32562                         | Phase 2. Critical path — batch apply needs a canonical key                                                                                                        |
+| Story F1 (audit log)              | Phase 2. Settled once, in the batch-apply design                                                                                                                  |
+| Story F2 (TABULA_RASA dedup)      | Phase 3. Nearly free after Phase 1                                                                                                                                |
+| Story F3 (rename)                 | Phase 3 backend half; new wording ships in Phase 4                                                                                                                |
+| CMK-29094 (ReDoc descriptions)    | Phase 2, partially                                                                                                                                                |
+| CMK-19765 (OWASP false positive)  | Phase 5. Closed by deleting HTML-over-the-wire                                                                                                                    |
+| CMK-35050                         | Follow-on. Contract reserves its fields (D6); may reopen D7                                                                                                       |
+| CMK-32560                         | Follow-on. Independent performance change                                                                                                                         |
+| CMK-37187                         | Out of scope (D9)                                                                                                                                                 |
+| CMK-28034 (no progress indicator) | **Not planned.** Probably a transient issue left open; keep in mind while building the new page                                                                   |
+| CMK-31896                         | Already fixed; informs the cold-cache split                                                                                                                       |
 
 ### The divergence tickets from Phase 0
 
@@ -485,11 +485,11 @@ Five **✅** tickets are five separately observable behaviour changes, and werks
 symptom — so the swap needs five werks, not one.
 
 **The §10 items that own no ticket.** §10.2 is resolved as not-a-defect. §10.19 is left unticketed
-as low priority — Phase 2 disposes of it. §10.6, §10.7, §10.12 and §10.14 step 3 are requirements of
-this epic rather than tickets; §10.12 is Phase 3's first bullet, §10.14 step 3 is an API-ownership
-call for Phase 2, and §10.6 and §10.7 are settled by the contract's permission model and the new
-board. §10.7 is a defect of the legacy page, which D10 leaves unfixed, so it waits with the UI
-track.
+as low priority — Phase 2 disposes of it. §10.6, §10.7, §10.12 and what werk 22134 left of §10.14
+step 3, narrowing the v1 enum as it did the unstable one, are requirements of this epic rather than
+tickets; §10.12 is Phase 3's first bullet, the v1 enum is an API-ownership call for Phase 2, and
+§10.6 and §10.7 are settled by the contract's permission model and the new board. §10.7 is a defect
+of the legacy page, which D10 leaves unfixed, so it waits with the UI track.
 
 ---
 

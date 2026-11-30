@@ -3,10 +3,8 @@
 # this host. Only the test VMs go there (TestRunner, WindowsVmState for the
 # saved state they resume from, and QemuCpuFingerprint for the CPU it is saved
 # for); everything else still builds here.
-# - The executor's address is not here: set it where its credentials live,
-#   e.g. in user.bazelrc:
-#     common:qemu-remote --remote_executor=grpcs://...
-#   CI jobs use --config=qemu-remote-ci (below) instead.
+# What --config=qemu-remote (developers) and --config=qemu-remote-ci (CI jobs)
+# share: neither the executor nor a login is here.
 # - The executor's workers match the platform these actions carry
 #   (TEST_VM_EXEC_PROPERTIES in agents/wnx/test-vm/image.bzl).
 # - The executor's own CAS and action cache serve these actions: an inherited
@@ -21,26 +19,45 @@
 #   the inputs of the remote ones: the executor caches only what it ran.
 # - Every test of the invocation runs remotely: use it for the QEMU tiers only.
 # It includes --config=qemu.
-# Example: bazel test --config=qemu-remote //agents/wnx:watest-qemu
 ################################################################################
-common:qemu-remote --config=qemu
-common:qemu-remote --remote_cache=
+common:qemu-remote-common --config=qemu
+common:qemu-remote-common --remote_cache=
 # Buildbarn stores blobs uncompressed: cache.rc turns compression on.
-common:qemu-remote --noremote_cache_compression
-common:qemu-remote --spawn_strategy=worker,sandboxed,local
-common:qemu-remote --strategy=TestRunner=remote
-common:qemu-remote --strategy=WindowsVmState=remote
-common:qemu-remote --strategy=QemuCpuFingerprint=remote
-common:qemu-remote --noremote_local_fallback
-common:qemu-remote --noremote_upload_local_results
-common:qemu-remote --remote_download_minimal
+common:qemu-remote-common --noremote_cache_compression
+common:qemu-remote-common --spawn_strategy=worker,sandboxed,local
+common:qemu-remote-common --strategy=TestRunner=remote
+common:qemu-remote-common --strategy=WindowsVmState=remote
+common:qemu-remote-common --strategy=QemuCpuFingerprint=remote
+common:qemu-remote-common --noremote_local_fallback
+common:qemu-remote-common --remote_download_minimal
 # The test logs and test.xml all the same, with what a tier collects from the guest.
-common:qemu-remote --remote_download_regex=.*/testlogs/.*
+common:qemu-remote-common --remote_download_regex=.*/testlogs/.*
 # The workers' CPU, not this host's: the saved state's cache key.
-common:qemu-remote --//agents/wnx/test-vm:remote
+common:qemu-remote-common --//agents/wnx/test-vm:remote
+# One call may be the upload of the 4.9 GB VM image, or a whole test tier:
+# for developers and, on purpose, for CI jobs as well.
+common:qemu-remote-common --remote_timeout=3600
 
 ################################################################################
-# --config=qemu-remote for CI jobs, on the Buildbarn of the CI cluster.
+# --config=qemu-remote for developers, on the Buildbarn of the CI cluster
+# (agents/wnx/test-vm/README.md, "On a remote executor").
+# - The login is a registry token of Harbor, which the credential helper
+#   fetches with what `docker login int-registry.lan.checkmk.net` stored.
+#   Bazel finds the helper on PATH: it is a tool of bazel_env
+#   (bazel run //bazel/tools:bazel_env), bazel/tools/buildbarn.
+# - The server's certificate is from Team CI's own CA. Bazel takes the path
+#   as it is, relative to the workspace, where its server runs.
+# Example: bazel test --config=qemu-remote //agents/wnx:watest-qemu
+################################################################################
+common:qemu-remote --config=qemu-remote-common
+# Buildbarn's action cache takes no results from clients, only from workers.
+common:qemu-remote --noremote_upload_local_results
+common:qemu-remote --remote_executor=grpcs://buildbarn.ci-k8s.lan.checkmk.net:443
+common:qemu-remote --tls_certificate=bazel/tools/buildbarn/ca.pem
+common:qemu-remote --credential_helper=buildbarn.ci-k8s.lan.checkmk.net=buildbarn-login
+
+################################################################################
+# The same for CI jobs, from inside the CI cluster.
 # - The job adds --remote_instance_name=ci/<branch> for the branch it builds:
 #   this file is the same on every branch. That name makes the branch's
 #   regular remote cache the executor's store. So one invocation has both:
@@ -51,6 +68,6 @@ common:qemu-remote --//agents/wnx/test-vm:remote
 # Example: bazel test --config=qemu-remote-ci --remote_instance_name=ci/master
 #   //agents/wnx:watest-qemu
 ################################################################################
-common:qemu-remote-ci --config=qemu-remote
+common:qemu-remote-ci --config=qemu-remote-common
 common:qemu-remote-ci --remote_executor=grpc://frontend.buildbarn.svc.cluster.local:8980
 common:qemu-remote-ci --remote_upload_local_results

@@ -188,6 +188,7 @@ bazel_env(
     toolchains = {},
     tools = {
         "bandit": ":bandit",
+        "buildbarn-login": "//bazel/tools/buildbarn:credential_helper",
         "clang-format": "@multitool_hub//tools/clang-format",
         "clang-tidy": "@multitool_hub//tools/clang-tidy",
         "genhtml": "@lcov//:genhtml",

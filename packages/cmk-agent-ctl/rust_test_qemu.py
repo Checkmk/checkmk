@@ -6,8 +6,8 @@
 Windows test VM.
 
 The tests that need an elevated token (test_pull, test_status_ok, most of
-test_cli) skip themselves under Wine; the guest's elevated session runs
-them.
+test_cli, all of test_update) skip themselves under Wine; the guest's
+elevated session runs them.
 
 The guest gets qemu_tests_stage (BUILD) and runs run-rust-tests.cmd; see
 qemu_windows/tier.py for how.

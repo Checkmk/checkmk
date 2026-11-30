@@ -17,6 +17,20 @@ package_docs(
     visibility = ["//doc/documentation:__pkg__"],
 )
 
+# The external (integration) tests, one crate each under tests/.
+_EXTERNAL_TESTS = [
+    "test_cli",
+    "test_pull",
+    "test_status",
+    "test_update",
+]
+
+# Every Windows test binary, for both the Wine and the QEMU tier.
+_WINDOWS_TEST_BINARIES = [":cmk-agent-ctl-lib-internal-windows"] + [
+    ":%s-windows" % t
+    for t in _EXTERNAL_TESTS
+]
+
 file_from_flag(
     name = "version.rs",
     out = "src/version.rs",
@@ -98,7 +112,8 @@ rust_test(
 
 # The lib tests compiled for Windows (cfg(windows) code paths: mailslot
 # transport, monitoring_data/win, Windows setup). Not directly runnable
-# on Linux; executed under Wine by :cmk-agent-ctl-tests-wine.
+# on Linux; run under Wine by :cmk-agent-ctl-tests-wine and elevated in
+# the QEMU guest by :cmk-agent-ctl-tests-qemu (see _WINDOWS_TEST_BINARIES).
 rust_test(
     name = "cmk-agent-ctl-lib-internal-windows",
     crate = ":cmk-agent-ctl-lib",
@@ -115,8 +130,7 @@ rust_test(
 )
 
 # The external (integration) tests compiled for Windows, spawning the
-# cross-built controller. Executed under Wine by :cmk-agent-ctl-tests-wine
-# alongside the lib tests.
+# cross-built controller. Run alongside the lib tests, like them.
 [
     rust_test(
         name = "%s-windows" % t,
@@ -135,26 +149,17 @@ rust_test(
             "@host_crates//:tempfile",
         ],
     )
-    for t in [
-        "test_cli",
-        "test_pull",
-        "test_status",
-        "test_update",
-    ]
+    for t in _EXTERNAL_TESTS
 ]
 
-# Runs the Windows test binaries (lib + external) under the pinned Wine —
-# the Linux stand-in for `cargo test --target x86_64-pc-windows-msvc`
-# (non-elevated subset; see wine-skipped-tests.txt).
+# Runs the Windows test binaries (lib + external) under the pinned Wine,
+# the Linux stand-in for `cargo test --target x86_64-pc-windows-msvc`.
+# Wine has no elevated token, so the tests that need one skip themselves
+# and pass; :cmk-agent-ctl-tests-qemu runs them. wine-skipped-tests.txt
+# lists tests that fail under Wine.
 rust_wine_test(
     name = "cmk-agent-ctl-tests-wine",
-    binaries = [
-        ":cmk-agent-ctl-lib-internal-windows",
-        ":test_cli-windows",
-        ":test_pull-windows",
-        ":test_status-windows",
-        ":test_update-windows",
-    ],
+    binaries = _WINDOWS_TEST_BINARIES,
     data = [":cmk-agent-ctl-windows"],
     prepare = "wine-prepare.sh",
     prepare_args = ["$(rootpath :cmk-agent-ctl-windows)"],
@@ -175,12 +180,7 @@ pkg_files(
 pkg_files(
     name = "qemu_tests_bin",
     testonly = True,
-    srcs = [
-        ":cmk-agent-ctl-lib-internal-windows",
-        ":test_cli-windows",
-        ":test_pull-windows",
-        ":test_status-windows",
-    ],
+    srcs = _WINDOWS_TEST_BINARIES,
     tags = ["manual"],
 )
 
@@ -233,12 +233,7 @@ rust_library(
 
 rust_test_suite(
     name = "cmk-agent-ctl-lib-external",
-    srcs = [
-        "tests/test_cli.rs",
-        "tests/test_pull.rs",
-        "tests/test_status.rs",
-        "tests/test_update.rs",
-    ],
+    srcs = ["tests/%s.rs" % t for t in _EXTERNAL_TESTS],
     crate_features = ["build_system_bazel"],
     env = {
         "CMK_AGENT_CTL_PATH": "$(execpaths :cmk-agent-ctl)",

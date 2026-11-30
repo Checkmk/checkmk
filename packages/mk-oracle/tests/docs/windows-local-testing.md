@@ -5,30 +5,30 @@ To cover those, run the Windows test binaries **on** a Windows Oracle host and p
 
 ## Automated: `run.ps1 --remote-host`
 
-`run.ps1 --remote-host` (also `-R`) builds the test binaries on the current Windows node, ships the component tests `test_ora_no_db`, `test_ora_discovery` and `test_ora_with_db` plus `tests/files/` and `runtimes/` to the Oracle host over SSH, and runs them there against the host's own DB, using the installed client via `ORACLE_HOME`.
+`run.ps1 --remote-host` (also `-R`) builds the test binaries on the current Windows node, ships the component tests `test_ora_no_db`, `test_ora_discovery` and `test_ora_with_db` plus `tests/files/` and `runtimes/` to the Oracle host over SSH, and runs them there against the host's own DB. The script it generates for the host puts the client installed in `ORACLE_HOME` on the `PATH`, but the DB tests put the shipped Instant Client from `runtimes/` before it.
 `CI_ORA2` (mandatory reference endpoint) connects as `system`; `CI_ORA1` (optional second endpoint) connects as `sys` with the `sysdba` role. The endpoint-iterating tests run against both; the explicit-sysdba test requires the second one. The registry-discovery tests need no endpoint — they run whenever a local Oracle installation is detected on the machine.
 
 Endpoints use the DB **host name**, not `localhost`: the listeners bind the host address rather than loopback, so a `localhost` connection is refused (ORA-12541).
 
 The Jenkins job `winagt-test-mk-oracle.groovy` runs this. It requires the VM and credentials below.
 
-It is driven entirely by environment variables (all optional; defaults describe the ORACLE-WIN-CI VM):
+It is driven entirely by environment variables. Only the password is always required, and the defaults describe the ORACLE-WIN-CI VM:
 
-| Variable                   | Default                         | Meaning                                                         |
-| -------------------------- | ------------------------------- | --------------------------------------------------------------- |
-| `CI_ORA_WIN_TEST_PASSWORD` | —                               | DB password for `system`/`sys` (required).                      |
-| `CI_ORA_WIN_REMOTE_HOST`   | `oracle-win-ci.lan.checkmk.net` | Host to SSH into and run the binaries on.                       |
-| `CI_ORA_WIN_DB_HOST`       | `oracle-win-ci`                 | DB host used in the connection strings (as resolved on the VM). |
-| `CI_ORA_WIN_REMOTE_USER`   | `administrator`                 | SSH user on that host.                                          |
-| `CI_ORA_WIN_REMOTE_DIR`    | `C:\ci\mk-oracle-test`          | Working directory created (and removed) on the host.            |
-| `CI_ORA_WIN_ORACLE_HOME`   | `C:\oracle\26ai\dbhomeFree`     | Installed Oracle client used on the host.                       |
-| `CI_ORA_WIN_SSH_KEYFILE`   | —                               | Private key for non-interactive SSH; required in CI.            |
+| Variable                   | Default                         | Meaning                                                                     |
+| -------------------------- | ------------------------------- | --------------------------------------------------------------------------- |
+| `CI_ORA_WIN_TEST_PASSWORD` | —                               | DB password for `system`/`sys` (required).                                  |
+| `CI_ORA_WIN_REMOTE_HOST`   | `oracle-win-ci.lan.checkmk.net` | Host to SSH into and run the binaries on.                                   |
+| `CI_ORA_WIN_DB_HOST`       | `oracle-win-ci`                 | DB host used in the connection strings (as resolved on the VM).             |
+| `CI_ORA_WIN_REMOTE_USER`   | `administrator`                 | SSH user on that host.                                                      |
+| `CI_ORA_WIN_REMOTE_DIR`    | `C:\ci\mk-oracle-test`          | Working directory created (and removed) on the host.                        |
+| `CI_ORA_WIN_ORACLE_HOME`   | `C:\oracle\26ai\dbhomeFree`     | Oracle home on the host; `test_ora_with_db` loads the shipped client first. |
+| `CI_ORA_WIN_SSH_KEYFILE`   | —                               | Private key for non-interactive SSH; required in CI only.                   |
 
 CI prerequisites on the Oracle host: `sshd` running with port 22 open, and (because Windows OpenSSH ignores per-user `authorized_keys` for administrators) the job's public key installed in `C:\ProgramData\ssh\administrators_authorized_keys` with its ACL restricted to `Administrators` and `SYSTEM`. The matching private key is the Jenkins credential `jenkins-oracle-win-ssh-key`. `sys` must be reachable with the `sysdba` role (`sqlplus sys/<pw>@<db-host>:1521/FREE as sysdba`).
 
 ## Manual (ad-hoc)
 
-The steps below do the same thing by hand — useful when debugging outside CI.
+The steps below run `test_ora_with_db` by hand — useful when debugging outside CI. Its DB tests load the shipped Instant Client from `runtimes/` when that is staged, as in the automated run; without it, they use the client installed in `ORACLE_HOME`.
 
 ### 1. SSH to the host without leaving a key behind
 
@@ -74,7 +74,7 @@ Copy the executable and the `tests/files/` tree (the binary resolves fixtures re
 
 ### 4. Run against the local instances
 
-Point both endpoints at the DB **host name** (the listeners refuse `localhost`, see above) and use the installed Oracle client via `ORACLE_HOME`. `CI_ORA1_DB_TEST` must connect as `sys` with the `sysdba` role, mirroring the automated flow:
+Point both endpoints at the DB **host name** (the listeners refuse `localhost`, see above) and use the installed Oracle client via `ORACLE_HOME`. As in the automated flow, `CI_ORA1_DB_TEST` must connect as `sys` with the `sysdba` role:
 
 ```powershell
 $pw = "<db-password>"

@@ -48,8 +48,8 @@ flowchart LR
 
 - **Purpose**: the shared reference database for all default component-test
   flows (Linux and Windows build nodes connect over the network), and the host
-  the nightly Linux component-test job copies the test binary onto and runs it
-  locally (covers the local-execution path on Linux).
+  on which the nightly Linux component-test job runs its three component test
+  binaries locally (covers the local-execution path on Linux).
 - **Setup**: Rocky Linux VM with a native Oracle 23ai Free install.
   `ORACLE_HOME=/opt/oracle23/u01/app/oracle/dbhome1`. Connection constants
   (host, port `1521`, service `dbtest23`, SID `SID23`, user `system`) live in

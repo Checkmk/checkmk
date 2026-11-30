@@ -14,9 +14,9 @@ void main() {
                     usernameVariable: "CI_ORA_WIN_REMOTE_USER"),
         ]) {
             stage("Run mk-oracle component tests (local, on Oracle host)") {
-                // Ship the test binary to the Oracle host and run it there
-                // against its local DB, covering host-local paths. The
-                // remote dir is unique per build so overlapping runs on
+                // Ship the component test binaries to the Oracle host and run
+                // them there against its local DB, covering host-local paths.
+                // The remote dir is unique per build so overlapping runs on
                 // the shared host cannot clobber each other's staging.
                 try {
                     // Capture the output into an artifact so the CV result

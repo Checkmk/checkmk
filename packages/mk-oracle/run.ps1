@@ -64,10 +64,11 @@ function Resolve-TestDbEndpoint {
 }
 
 # Remote host for the local-connection component tests (--remote-host).
-# The test binary is shipped to this Windows Oracle host and run there against
-# localhost, exercising local sysdba connections and registry-based instance
-# discovery that the network model never touches. All overridable from CI;
-# defaults describe the ORACLE-WIN-CI VM (see tests/README.md).
+# The component test binaries are shipped to this Windows Oracle host and run
+# there against its own DB, by host name, exercising local sysdba connections
+# and registry-based instance discovery that the network model never touches.
+# All overridable from CI; defaults describe the ORACLE-WIN-CI VM (see
+# tests/README.md).
 $remote_host = if ($env:CI_ORA_WIN_REMOTE_HOST) { $env:CI_ORA_WIN_REMOTE_HOST } else { "oracle-win-ci.lan.checkmk.net" }
 $remote_user = if ($env:CI_ORA_WIN_REMOTE_USER) { $env:CI_ORA_WIN_REMOTE_USER } else { "administrator" }
 $remote_dir = if ($env:CI_ORA_WIN_REMOTE_DIR) { $env:CI_ORA_WIN_REMOTE_DIR } else { "C:\ci\mk-oracle-test" }
@@ -116,7 +117,7 @@ function Write-Help() {
     Write-Host "  -F, --check-format   check for  $package_name correct formatting"
     Write-Host "  -B, --build          build binary $package_name"
     Write-Host "  -T, --component-tests execute  $package_name component tests"
-    Write-Host "  -R, --remote-host    run component tests on the remote Oracle host (localhost DB)"
+    Write-Host "  -R, --remote-host    run component tests on the remote Oracle host (its own DB)"
     Write-Host "  -O, --oci            repackage Oracle Instant Client"
     Write-Host "  --shorten link path  change dir from current using link"
     Write-Host ""
@@ -272,7 +273,8 @@ function Invoke-RemoteComponentTest {
     $exe_list = ($test_exes | ForEach-Object { "'$($_.Name)'" }) -join ", "
 
     # 2. Generate the remote runner. Endpoints resolve to the co-located DB via
-    #    $remote_db_host, using the installed Oracle client via ORACLE_HOME; the
+    #    $remote_db_host. The client installed in ORACLE_HOME goes on the PATH,
+    #    but the DB tests put the shipped one from runtimes/ before it. The
     #    binaries resolve fixtures and TNS_ADMIN relative to their working dir.
     #    CI_ORA2 connects as system, CI_ORA1 as sys/sysdba.
     #    Field order: host:user:pass:port:instance:role:service:sid:_:_

@@ -67,7 +67,8 @@ void main() {
                     // SSH_USER comes from the jenkins-oracle-ssh-key credential;
                     // run pairs it with the host and DB endpoint from
                     // packages/mk-oracle/test-db-endpoints.conf and stages the
-                    // test binary in a unique remote directory it creates itself.
+                    // test binaries in a unique remote directory it creates
+                    // itself.
                     sh("""
                         set -o pipefail
                         mkdir -p ${checkout_dir}/${result_dir}

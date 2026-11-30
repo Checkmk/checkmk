@@ -3,8 +3,12 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Nutanix Prism special agent on the v4 API (Prism Central only)"""
+"""agent_prism_v4
 
+Checkmk special agent for monitoring Nutanix Prism Central through the v4 API.
+"""
+
+import argparse
 import json
 import logging
 import sys
@@ -20,6 +24,7 @@ from typing import Literal, NamedTuple, Protocol, Self, TextIO
 
 from pydantic import BaseModel, ValidationError
 
+from cmk.plugins.prism.special_agent import arguments
 from cmk.plugins.prism.special_agent.session import base_url
 from cmk.plugins.prism.special_agent.v4_client import (
     JsonObject,
@@ -60,7 +65,14 @@ from cmk.plugins.prism.v4_models import (
     VmReplication,
     VmWithHostName,
 )
-from cmk.server_side_programs.v1 import AgentMessages, Storage
+from cmk.server_side_programs.v1 import (
+    AgentMessages,
+    configure_logging,
+    report_agent_crashes,
+    Storage,
+)
+
+__version__ = "3.0.0b1"
 
 LOGGER = logging.getLogger(__name__)
 
@@ -1122,29 +1134,22 @@ def _write_section(section: Section, stream: TextIO) -> None:
     stream.write(f"<<<{section.name}:sep(0){persist}>>>\n{json.dumps(section.payload)}\n")
 
 
-def agent_prism_v4_main(
-    *,
-    server: str,
-    port: int,
-    username: str,
-    password: str,
-    timeout: int,
-    cert_check: bool | str,
-    hostname: str,
-    debug: bool,
-    stream: TextIO,
-) -> int:
+def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
+    return arguments.parse_arguments(argv, __doc__)
+
+
+def agent_prism_v4_main(args: argparse.Namespace) -> int:
     client = PrismV4Client(
-        base_url(server, port),
-        username,
-        password,
-        cert_check,
-        timeout=timeout,
+        base_url(args.server, args.port),
+        args.username,
+        arguments.password(args),
+        arguments.cert_check(args),
+        timeout=args.timeout,
     )
     try:
         clusters = client.list_all(CLUSTERS_PATH)
     except PrismV4Error as e:
-        if debug:
+        if args.debug:
             raise
         sys.stderr.write(f"Could not fetch the clusters from Prism Central: {e}\n")
         return 1
@@ -1154,14 +1159,14 @@ def agent_prism_v4_main(
         # No $select: it drops hypervisor/acropolisConnectionState (Prism Central 7.5)
         hosts = client.list_all(HOSTS_PATH)
     except PrismV4Error as e:
-        if debug:
+        if args.debug:
             raise
         hosts = e
 
     messages = AgentMessages()
     schedule = FetchSchedule(
-        Storage(program_ident="agent_prism", host=hostname),
-        key_prefix=f"{port}-{username}",
+        Storage(program_ident="agent_prism", host=args.hostname or args.server),
+        key_prefix=f"{args.port}-{args.username}",
         clock=time.time,
     )
     result = run_fetchers(
@@ -1169,10 +1174,21 @@ def agent_prism_v4_main(
         SECTION_FETCHERS,
         schedule,
         messages,
-        debug,
+        args.debug,
     )
-    write_sections(result.sections, stream, messages)
-    stream.write(messages.render())
-    stream.flush()
+    write_sections(result.sections, sys.stdout, messages)
+    sys.stdout.write(messages.render())
+    sys.stdout.flush()
     schedule.record(result.succeeded)
     return 0
+
+
+@report_agent_crashes("prism_v4", __version__)
+def main() -> int:
+    args = parse_arguments(sys.argv[1:])
+    configure_logging({0: logging.WARNING, 1: logging.INFO}.get(args.verbose, logging.DEBUG))
+    return agent_prism_v4_main(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

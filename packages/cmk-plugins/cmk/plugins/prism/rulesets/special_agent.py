@@ -15,8 +15,6 @@ from cmk.rulesets.v1.form_specs import (
     Integer,
     migrate_to_password,
     Password,
-    SingleChoice,
-    SingleChoiceElement,
     String,
     TimeMagnitude,
     TimeSpan,
@@ -28,40 +26,15 @@ from cmk.rulesets.v1.rule_specs import SpecialAgent, Topic
 def _migrate(values: object) -> dict[str, object]:
     assert isinstance(values, dict)
     values.setdefault("no_cert_check", False)
-    values.setdefault("api_version", "legacy")
+    values.pop("api_version", None)
     return values
 
 
-def _form_spec() -> Dictionary:
+def _form_spec(help_text: Help) -> Dictionary:
     return Dictionary(
-        help_text=Help(
-            "Note: Simultaneous monitoring of both Nutanix Prism Element "
-            "and Nutanix Prism Central is not supported. "
-            "Doing so may cause conflicting piggyback data."
-        ),
+        help_text=help_text,
         migrate=_migrate,
         elements={
-            "api_version": DictElement(
-                parameter_form=SingleChoice(
-                    title=Title("API version"),
-                    help_text=Help(
-                        "API v4 requires Prism Central 7.3 or later managing clusters "
-                        "running AOS 7.3 or later. Assign this rule to the Prism Central host."
-                    ),
-                    elements=[
-                        SingleChoiceElement(
-                            name="v4",
-                            title=Title("Use API v4 (Prism Central only)"),
-                        ),
-                        SingleChoiceElement(
-                            name="legacy",
-                            title=Title("Use legacy API v1/v2 (Prism Element or Prism Central)"),
-                        ),
-                    ],
-                    prefill=DefaultValue("v4"),
-                ),
-                required=True,
-            ),
             "port": DictElement(
                 parameter_form=Integer(
                     title=Title("TCP port for connection"),
@@ -100,9 +73,44 @@ def _form_spec() -> Dictionary:
     )
 
 
+def _form_spec_legacy() -> Dictionary:
+    return _form_spec(
+        Help(
+            "Monitors Nutanix through the legacy Prism v1/v2 APIs. "
+            "Assign this rule to a Prism Element or a Prism Central host. "
+            "Nutanix is deprecating these APIs: for Prism Central 7.3 or later managing "
+            "clusters running AOS 7.3 or later, use the rule "
+            '"Nutanix Prism (v4 API)" instead. '
+            "Note: Simultaneous monitoring of both Nutanix Prism Element "
+            "and Nutanix Prism Central is not supported. "
+            "Doing so may cause conflicting piggyback data."
+        )
+    )
+
+
+def _form_spec_v4() -> Dictionary:
+    return _form_spec(
+        Help(
+            "Monitors Nutanix through the Prism Central v4 APIs. "
+            "API v4 requires Prism Central 7.3 or later managing clusters "
+            "running AOS 7.3 or later. Assign this rule to the Prism Central host. "
+            "Prism Element is not supported: for Prism Element, or for older versions, "
+            'use the rule "Nutanix Prism (v1/v2 API)". '
+            "Do not assign both Nutanix Prism rules to the same host."
+        )
+    )
+
+
 rule_spec_special_agent_prism = SpecialAgent(
     topic=Topic.OPERATING_SYSTEM,
     name="prism",
-    title=Title("Nutanix Prism"),
-    parameter_form=_form_spec,
+    title=Title("Nutanix Prism (v1/v2 API)"),
+    parameter_form=_form_spec_legacy,
+)
+
+rule_spec_special_agent_prism_v4 = SpecialAgent(
+    topic=Topic.OPERATING_SYSTEM,
+    name="prism_v4",
+    title=Title("Nutanix Prism (v4 API)"),
+    parameter_form=_form_spec_v4,
 )

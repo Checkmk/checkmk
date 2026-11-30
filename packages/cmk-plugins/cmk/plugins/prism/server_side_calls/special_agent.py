@@ -29,8 +29,6 @@ def generate_prism_command(
         str(params["username"]),
         "--password-id",
         secret,
-        "--api-version",
-        str(params["api_version"]),
     ]
 
     if "port" in params:
@@ -49,6 +47,12 @@ def generate_prism_command(
 
 special_agent_prism = SpecialAgentConfig(
     name="prism",
+    parameter_parser=noop_parser,
+    commands_function=generate_prism_command,
+)
+
+special_agent_prism_v4 = SpecialAgentConfig(
+    name="prism_v4",
     parameter_parser=noop_parser,
     commands_function=generate_prism_command,
 )

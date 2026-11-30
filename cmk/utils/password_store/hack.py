@@ -64,6 +64,7 @@ HACK_AGENTS = {
     "netapp_ontap": False,
     "otel": False,  # needs no secret
     "prism": False,
+    "prism_v4": False,
     "prometheus": False,
     "proxmox_ve": False,
     "pure_storage_fa": False,

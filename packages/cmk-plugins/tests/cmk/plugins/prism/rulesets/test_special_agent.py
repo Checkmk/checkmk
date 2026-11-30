@@ -15,34 +15,13 @@ from cmk.plugins.prism.rulesets.special_agent import _migrate
     [
         pytest.param(
             {"username": "user"},
-            {
-                "username": "user",
-                "no_cert_check": False,
-                "api_version": "legacy",
-            },
-            id="pre 2.4 rules get cert check and legacy API",
+            {"username": "user", "no_cert_check": False},
+            id="pre 2.4 rules get cert check",
         ),
         pytest.param(
+            {"username": "user", "no_cert_check": True, "api_version": "legacy"},
             {"username": "user", "no_cert_check": True},
-            {
-                "username": "user",
-                "no_cert_check": True,
-                "api_version": "legacy",
-            },
-            id="pre 3.0 rules get legacy API",
-        ),
-        pytest.param(
-            {
-                "username": "user",
-                "no_cert_check": False,
-                "api_version": "v4",
-            },
-            {
-                "username": "user",
-                "no_cert_check": False,
-                "api_version": "v4",
-            },
-            id="rules with API version remain unchanged",
+            id="API version is dropped",
         ),
     ],
 )

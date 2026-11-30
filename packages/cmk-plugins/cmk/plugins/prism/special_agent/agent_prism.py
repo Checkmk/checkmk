@@ -22,20 +22,16 @@ from typing import Any, NotRequired, TypedDict
 
 import requests
 
-from cmk.password_store.v1 import parser_add_secret_option, resolve_secret_option
-from cmk.plugins.prism.special_agent.agent_prism_v4 import agent_prism_v4_main
+from cmk.plugins.prism.special_agent import arguments
 from cmk.plugins.prism.special_agent.session import base_url, new_session
 from cmk.server_side_programs.v1 import (
     configure_logging,
     report_agent_crashes,
-    vcrtrace,
 )
 
 __version__ = "3.0.0b1"
 
 AGENT = "prism"
-
-PASSWORD_OPTION = "password"
 
 LOGGING = logging.getLogger(f"agent_{AGENT}")
 
@@ -80,64 +76,7 @@ def _is_ahv_exclusive(hosts_obj: Mapping[str, Iterable[Mapping[str, str]]]) -> b
 
 
 def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
-    prog, description = __doc__.split("\n\n", maxsplit=1)
-    parser = argparse.ArgumentParser(
-        prog=prog, description=description, formatter_class=argparse.RawTextHelpFormatter
-    )
-    parser.add_argument(
-        "--debug",
-        "-d",
-        action="store_true",
-        help="Enable debug mode (keep some exceptions unhandled)",
-    )
-    parser.add_argument("--verbose", "-v", action="count", default=0)
-    parser.add_argument(
-        "--vcrtrace",
-        "--tracefile",
-        default=False,
-        action=vcrtrace(
-            # This is the result of a refactoring.
-            # I did not check if it makes sense for this special agent.
-            filter_headers=[("authorization", "****"), ("cookie", "****")],
-        ),
-    )
-    parser.add_argument(
-        "--timeout",
-        type=int,
-        default=10,
-        help="Timeout in seconds for network connects (default=10)",
-    )
-    parser.add_argument(
-        "--server", type=str, required=True, metavar="ADDRESS", help="host to connect to"
-    )
-    parser.add_argument("--port", type=int, metavar="PORT", default=9440)
-    parser.add_argument(
-        "--hostname",
-        metavar="HOST",
-        help="Checkmk host this agent runs for, to keep its state apart (default=--server)",
-    )
-    parser.add_argument(
-        "--username", type=str, required=True, metavar="USER", help="user account on prism"
-    )
-    parser_add_secret_option(
-        parser, long=f"--{PASSWORD_OPTION}", required=True, help="password for that account"
-    )
-    parser.add_argument(
-        "--api-version",
-        choices=("v4", "legacy"),
-        default="legacy",
-        help="Nutanix API to query: v4 (Prism Central only) or legacy v1/v2 (default=legacy)",
-    )
-    cert_args = parser.add_mutually_exclusive_group()
-    cert_args.add_argument(
-        "--no-cert-check", action="store_true", help="Do not verify TLS certificate"
-    )
-    cert_args.add_argument(
-        "--cert-server-name",
-        help="Expect this as the servers name in the ssl certificate. Overrides '--no-cert-check'.",
-    )
-
-    return parser.parse_args(argv)
+    return arguments.parse_arguments(argv, __doc__)
 
 
 def fetch_ha(
@@ -242,20 +181,8 @@ def output_entities(entities: dict[str, Any], target_name: str) -> None:
 def agent_prism_main(args: argparse.Namespace) -> int:
     """Establish a connection to a Prism server and process containers, alerts, clusters and
     storage_pools"""
-    password = resolve_secret_option(args, PASSWORD_OPTION).reveal()
-    cert_check = args.cert_server_name or not args.no_cert_check
-    if args.api_version == "v4":
-        return agent_prism_v4_main(
-            server=args.server,
-            port=args.port,
-            username=args.username,
-            password=password,
-            timeout=args.timeout,
-            cert_check=cert_check,
-            hostname=args.hostname or args.server,
-            debug=args.debug,
-            stream=sys.stdout,
-        )
+    password = arguments.password(args)
+    cert_check = arguments.cert_check(args)
 
     try:
         gateway_objs = fetch_from_gateway(

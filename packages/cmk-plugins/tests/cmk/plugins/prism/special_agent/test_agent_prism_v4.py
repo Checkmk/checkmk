@@ -16,8 +16,8 @@ import responses
 from pydantic import ValidationError
 from responses import matchers
 
-from cmk.plugins.prism.special_agent.agent_prism import agent_prism_main, parse_arguments
 from cmk.plugins.prism.special_agent.agent_prism_v4 import (
+    agent_prism_v4_main,
     AHV_VM_SELECT,
     AHV_VM_STATS_PATH,
     AHV_VMS_PATH,
@@ -47,6 +47,7 @@ from cmk.plugins.prism.special_agent.agent_prism_v4 import (
     FetchSchedule,
     HOST_NICS_PATH,
     HOSTS_PATH,
+    parse_arguments,
     PROTECTED_RESOURCES_PATH,
     PROTECTION_POLICIES_PATH,
     RECOVERY_POINTS_PATH,
@@ -365,8 +366,6 @@ def _v4_args() -> list[str]:
         USERNAME,
         "--password",
         PASSWORD,
-        "--api-version",
-        "v4",
     ]
 
 
@@ -727,7 +726,7 @@ def test_v4_agent_queries_only_the_v4_api(api: responses.RequestsMock) -> None:
     _serve_cluster_stats(api)
     _serve_recorded_protection_policies(api)
 
-    agent_prism_main(parse_arguments(_v4_args()))
+    agent_prism_v4_main(parse_arguments(_v4_args()))
 
     assert sorted(call.request.path_url.split("?")[0] for call in api.calls) == sorted(
         f"/api/{path}"
@@ -1171,7 +1170,7 @@ def test_v4_agent_reports_unreachable_cluster_list_in_one_line(
         json=LOGIN_REJECTED,
     )
 
-    exit_code = agent_prism_main(parse_arguments(_v4_args()))
+    exit_code = agent_prism_v4_main(parse_arguments(_v4_args()))
 
     assert (exit_code, capsys.readouterr().err) == (
         1,

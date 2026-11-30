@@ -24,7 +24,6 @@ HOST_CONFIG = HostConfig(
                 "username": "",
                 "password": Secret(12),
                 "no_cert_check": False,
-                "api_version": "legacy",
             },
             [
                 "--server",
@@ -35,8 +34,6 @@ HOST_CONFIG = HostConfig(
                 "",
                 "--password-id",
                 Secret(12),
-                "--api-version",
-                "legacy",
                 "--cert-server-name",
                 "host name",
             ],
@@ -48,7 +45,6 @@ HOST_CONFIG = HostConfig(
                 "password": Secret(23),
                 "no_cert_check": False,
                 "port": 9440,
-                "api_version": "legacy",
             },
             [
                 "--server",
@@ -59,8 +55,6 @@ HOST_CONFIG = HostConfig(
                 "userid",
                 "--password-id",
                 Secret(23),
-                "--api-version",
-                "legacy",
                 "--port",
                 "9440",
                 "--cert-server-name",
@@ -74,7 +68,6 @@ HOST_CONFIG = HostConfig(
                 "password": Secret(42),
                 "no_cert_check": True,
                 "port": 9440,
-                "api_version": "v4",
             },
             [
                 "--server",
@@ -85,13 +78,11 @@ HOST_CONFIG = HostConfig(
                 "userid",
                 "--password-id",
                 Secret(42),
-                "--api-version",
-                "v4",
                 "--port",
                 "9440",
                 "--no-cert-check",
             ],
-            id="password from store, port and API v4",
+            id="password from store and port",
         ),
         pytest.param(
             {
@@ -99,7 +90,6 @@ HOST_CONFIG = HostConfig(
                 "password": Secret(42),
                 "no_cert_check": False,
                 "timeout": 300.0,
-                "api_version": "legacy",
             },
             [
                 "--server",
@@ -110,8 +100,6 @@ HOST_CONFIG = HostConfig(
                 "userid",
                 "--password-id",
                 Secret(42),
-                "--api-version",
-                "legacy",
                 "--cert-server-name",
                 "host name",
                 "--timeout",

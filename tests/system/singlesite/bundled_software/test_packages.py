@@ -187,6 +187,7 @@ SPECIAL_AGENTS = [
     SpecialAgent("agent_mqtt"),
     SpecialAgent("agent_netapp_ontap"),
     SpecialAgent("agent_prism"),
+    SpecialAgent("agent_prism_v4"),
     SpecialAgent("agent_prometheus"),
     SpecialAgent("agent_proxmox_ve"),
     SpecialAgent("agent_pure_storage_fa"),

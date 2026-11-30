@@ -194,6 +194,8 @@ With \fB--reuse\fP, which reuses the existing site user of NEWNAME, the site is
 copied and SITE is removed afterwards.
 The copy does not include the data stored in the \fBdata backend\fP,
 so the renamed site starts without it, and the data is deleted together with SITE.
+If \fBvar/clickhouse-server\fP of SITE is a symbolic link, the copy gets the same
+link instead, so the renamed site keeps the data the link points to.
 
 The following options can be used:
 
@@ -217,6 +219,9 @@ NEWSITE in the sites configuration files.
 
 The new site starts without the data stored in the \fBdata backend\fP,
 while SITE keeps it.
+If \fBvar/clickhouse-server\fP of SITE is a symbolic link, the new site gets the
+same link instead, so both sites use the same data.
+Replace the link in the new site with an empty directory before you start it.
 
 The following options can be used:
 
@@ -487,6 +492,9 @@ up files.
 A restore never restores the data stored in the \fBdata backend\fP,
 because backups do not contain it (see \fBomd backup\fP).
 A restore into a new site starts without that data.
+If \fBvar/clickhouse-server\fP of the backed up site was a symbolic link, the
+backup contains the link instead, and a restore into a new site uses the data
+the link points to.
 A restore into an existing site keeps the data the existing site stored in the
 \fBdata backend\fP.
 

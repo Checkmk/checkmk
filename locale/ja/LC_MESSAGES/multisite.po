@@ -4,9 +4,9 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Checkmk user interface translation 0.1\n"
-"Report-Msgid-Bugs-To: feedback@checkmk.com\n"
+"Report-Msgid-Bugs-To: martin.hirschvogel@checkmk.com\n"
 "POT-Creation-Date: 2011-05-13 09:42+0200\n"
-"PO-Revision-Date: 2026-11-27 01:02+0000\n"
+"PO-Revision-Date: 2026-11-30 13:32+0000\n"
 "Language-Team: Japanese <https://translate.checkmk.com/projects/checkmk/dev/"
 "ja/>\n"
 "Language: ja\n"
@@ -96116,7 +96116,7 @@ msgid "folder has to be omitted for agent_type=vanilla."
 msgstr "folder は agent_type=vanilla の場合省略する必要があります。"
 
 msgid "for"
-msgstr "ために"
+msgstr "for"
 
 #, fuzzy, python-format
 msgid "for %(date_range)s, resolution: %(resolution)s"
@@ -96945,7 +96945,7 @@ msgid "optional"
 msgstr "オプション"
 
 msgid "or"
-msgstr "ために"
+msgstr "または"
 
 msgid "or "
 msgstr "または "

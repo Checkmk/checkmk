@@ -80,7 +80,7 @@ editions:
         daily_tests: []
         fips: []
         # Don't test the update process for internal distros, they are not public anyway
-        daily_update_tests: []
+        daily_update_tests: ["ubuntu-22.04"]
         weekly: *common
         testbuild: []
 

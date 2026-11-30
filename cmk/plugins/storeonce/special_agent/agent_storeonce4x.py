@@ -33,7 +33,7 @@ from cmk.server_side_programs.v1 import report_agent_crashes, vcrtrace
 AnyGenerator = Generator[Any]
 ResultFn = Callable[..., AnyGenerator]
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 AGENT = "storeonce4x"
 

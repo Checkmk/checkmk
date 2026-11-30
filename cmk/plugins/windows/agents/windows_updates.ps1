@@ -16,10 +16,10 @@ Uses COM objects to interact with Windows Update.
 Requires administrative privileges to run.
 
 Date: 2025-02-19
-Version: 3.0.0b1
+Version: 3.0.0-beta.1
 #>
 
-$CMK_VERSION = "3.0.0b1"
+$CMK_VERSION = "3.0.0-beta.1"
 
 # Output UTF-16 BOM
 [Console]::OutputEncoding = [System.Text.Encoding]::Unicode

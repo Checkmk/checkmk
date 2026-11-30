@@ -39,7 +39,7 @@ from cmk.utils.paths import omd_root, tmp_dir
 
 Tags = Sequence[str]
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 AGENT = "datadog"
 

@@ -20,7 +20,7 @@ from cmk.password_store.v1 import parser_add_secret_option, resolve_secret_optio
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 USER_AGENT = f"checkmk-special-splunk-{__version__}"
 

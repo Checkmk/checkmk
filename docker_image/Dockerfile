@@ -91,7 +91,7 @@ RUN set -e \
     && if getent passwd ubuntu >/dev/null; then userdel --remove ubuntu; fi
 
 # Pure build time variable declarations (docker build --build-arg KEY=val)
-ARG CMK_VERSION="3.0.0b1"
+ARG CMK_VERSION="3.0.0-beta.1"
 ARG CMK_EDITION
 # Distro codename is used to find the corresponding .deb package
 ARG DISTRO_CODENAME="resolute"

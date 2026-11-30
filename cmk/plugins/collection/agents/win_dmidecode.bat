@@ -1,5 +1,5 @@
 @echo off
-set CMK_VERSION="3.0.0b1"
+set CMK_VERSION="3.0.0-beta.1"
 
 REM ***
 REM * To be able to run this plugin you need to install dmidecode

@@ -6,7 +6,7 @@
 # mypy: disable-error-code="no-untyped-call"
 # mypy: disable-error-code="no-untyped-def"
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 # Monitor leases if ISC-DHCPD
 import calendar

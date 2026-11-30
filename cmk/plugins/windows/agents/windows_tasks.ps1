@@ -1,4 +1,4 @@
-$CMK_VERSION = "3.0.0b1"
+$CMK_VERSION = "3.0.0-beta.1"
 
 Write-Host "<<<windows_tasks:sep(58):encoding(cp437)>>>"
 $oldPreference = $ErrorActionPreference

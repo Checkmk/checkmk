@@ -5,7 +5,7 @@
 # This agent plugin is meant to be used on a windows server which
 # is running one or multiple MySQL server instances locally.
 
-$CMK_VERSION = "3.0.0b1"
+$CMK_VERSION = "3.0.0-beta.1"
 
 # Entries which assumed as safe during testing security permission check
 # ----------------------------------------------------------------------

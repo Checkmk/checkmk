@@ -5,7 +5,7 @@
 
 # mypy: disable-error-code="explicit-any"
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 # This plugin was sponsored by BenV. Thanks!
 # https://notes.benv.junerules.com/mtr/

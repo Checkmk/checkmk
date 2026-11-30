@@ -58,7 +58,7 @@ from .job_pool import JobPool
 from .runner import AWSSectionsGeneric, AWSSectionsUSEast
 from .sections.s3 import ResultDistributorS3Limits
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 # How many account regions the agent queries at the same time.
 PARALLEL_JOBS = 8

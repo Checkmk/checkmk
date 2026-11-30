@@ -1,5 +1,5 @@
 @echo off
-set CMK_VERSION="3.0.0b1"
+set CMK_VERSION="3.0.0-beta.1"
 
 REM ***
 REM * Following information concerns only Windows Server <2012R2

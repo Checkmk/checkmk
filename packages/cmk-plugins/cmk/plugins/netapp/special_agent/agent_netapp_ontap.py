@@ -36,7 +36,7 @@ from cmk.server_side_programs.v1 import (
     vcrtrace,
 )
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 AGENT = "netapp-ontap"
 

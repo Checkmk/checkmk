@@ -5,7 +5,7 @@
 
 # mypy: disable-error-code="type-arg"
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 import argparse
 import configparser

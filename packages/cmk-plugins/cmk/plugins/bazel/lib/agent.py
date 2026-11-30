@@ -26,7 +26,7 @@ from cmk.server_side_programs.v1 import report_agent_crashes, Storage, vcrtrace
 
 from .semantic_version import SemanticVersion
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 AGENT = "bazel_cache"
 LOGGER = logging.getLogger(f"agent_{AGENT}")

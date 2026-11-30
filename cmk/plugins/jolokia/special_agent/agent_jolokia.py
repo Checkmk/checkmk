@@ -16,7 +16,7 @@ from cmk.password_store.v1 import parser_add_secret_option, resolve_secret_optio
 from cmk.plugins.jolokia.agents import mk_jolokia
 from cmk.server_side_programs.v1 import vcrtrace
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 USER_AGENT = "checkmk-special-jolokia-" + __version__
 

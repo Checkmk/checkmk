@@ -24,7 +24,7 @@ MYPY = False  # mypy treats this like typing.TYPE_CHECKING, but it works without
 if MYPY:
     from rados import Rados  # type: ignore[import-not-found]  # noqa: F401
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 
 def _bail_out_missing_dependency():

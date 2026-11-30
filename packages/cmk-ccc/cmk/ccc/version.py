@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 import dataclasses
 import enum

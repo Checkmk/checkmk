@@ -24,7 +24,7 @@ Installation options:
 This plugin it will be called by the agent without any arguments.
 """
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 # NOTE: docker is available for python versions from 2.6 / 3.3
 

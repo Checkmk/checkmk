@@ -31,7 +31,7 @@ except ImportError:
     # We need typing only for testing
     pass
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 USER_AGENT = "checkmk-agent-nginx_status-" + __version__
 

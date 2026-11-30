@@ -45,7 +45,7 @@ from cmk.server_side_programs.v1 import configure_logging, vcrtrace
 
 LOGGER = logging.getLogger(__name__)
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 USER_AGENT = f"checkmk-special-fritzbox-{__version__}"
 

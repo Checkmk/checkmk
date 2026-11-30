@@ -77,7 +77,7 @@ from cmk.plugins.kube.prometheus_api import ResponseSuccess
 from cmk.plugins.kube.schemata import api, section
 from cmk.server_side_programs.v1 import configure_logging, report_agent_crashes, vcrtrace
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 AGENT_NAME = "kube"
 

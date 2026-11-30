@@ -35,14 +35,14 @@
     PVSD_STD_CCS    42 0
 
 .NOTES
-    Version: 3.0.0b1
+    Version: 3.0.0-beta.1
     Date: 04.03.2025
     Requires: Citrix Licensing Server installed on the machine.
     If "root\CitrixLicensing" is missing, Citrix Licensing might not be installed.
 
 #>
 
-$CMK_VERSION = "3.0.0b1"
+$CMK_VERSION = "3.0.0-beta.1"
 
 $computer = "."
 

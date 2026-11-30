@@ -29,10 +29,21 @@ current_offenders() {
 known_offenders() {
     # Deliberate exceptions that are allowed to keep using py_test directly.
     # New targets must use py_cmk_test instead of being added here.
-    while [ "$1" == "--known-offender" ]; do
-        echo "$2"
-        shift 2
+    local offenders=()
+    while [ $# -gt 0 ]; do
+        if [ "$1" != "--known-offender" ]; then
+            echo "Unknown argument: $1"
+        elif [ $# -lt 2 ]; then
+            echo "Missing BUILD file after --known-offender"
+        else
+            offenders+=("$2")
+            shift 2
+            continue
+        fi
+        echo "usage: $(basename "$0") [--known-offender <BUILD file>]..."
+        return 1
     done
+    printf '%s\n' "${offenders[@]}"
 }
 
 main() {
@@ -47,8 +58,16 @@ main() {
     local top
     top=$(git -C "$(dirname "$(readlink -f "$0")")/.." rev-parse --show-toplevel) || exit 1
     cd "${top}" || exit 1
-    current=$(current_offenders) || exit 1
-    expected=$(known_offenders "$@" | sort)
+    # From here on, messages go to stdout, as the findings do, because CI collects only that.
+    if ! expected=$(known_offenders "$@"); then
+        echo "${expected}"
+        exit 1
+    fi
+    expected=$(sort -u <<<"${expected}")
+    if ! current=$(current_offenders); then
+        echo "Could not search the BUILD files for py_test, git grep failed."
+        exit 1
+    fi
 
     fixed=$(comm -13 <(echo "${current}") <(echo "${expected}"))
     broken=$(comm -23 <(echo "${current}") <(echo "${expected}"))

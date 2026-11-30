@@ -155,13 +155,41 @@ test_checks_the_whole_repository_with_git_dir_set() {
     assertContains "${output}" "a/BUILD"
 }
 
-test_fails_without_lists_when_git_grep_fails() {
+test_reports_a_failing_git_grep_instead_of_lists() {
     add_file a/BUILD 'py_test(name = "a")\n'
     printf 'garbage' >"${REPO}/.git/index"
 
     output=$("${REPO}/scripts/check_no_py_test.sh" --known-offender a/BUILD 2>/dev/null)
 
     assertEquals "exit code" 1 $?
+    assertEquals "Could not search the BUILD files for py_test, git grep failed." "${output}"
+}
+
+test_rejects_an_unknown_argument_after_a_known_offender() {
+    add_file a/BUILD 'py_test(name = "a")\n'
+    add_file b/BUILD 'py_test(name = "b")\n'
+
+    output=$("${REPO}/scripts/check_no_py_test.sh" --known-offender a/BUILD --known-ofender b/BUILD)
+
+    assertEquals "exit code" 1 $?
+    assertEquals "$(printf '%s\n' 'Unknown argument: --known-ofender' 'usage: check_no_py_test.sh [--known-offender <BUILD file>]...')" "${output}"
+}
+
+test_rejects_a_known_offender_option_without_a_file() {
+    add_file a/BUILD 'py_test(name = "a")\n'
+
+    output=$(timeout 10 "${REPO}/scripts/check_no_py_test.sh" --known-offender a/BUILD --known-offender)
+
+    assertEquals "exit code" 1 $?
+    assertEquals "$(printf '%s\n' 'Missing BUILD file after --known-offender' 'usage: check_no_py_test.sh [--known-offender <BUILD file>]...')" "${output}"
+}
+
+test_accepts_a_known_offender_listed_twice() {
+    add_file a/BUILD 'py_test(name = "a")\n'
+
+    output=$("${REPO}/scripts/check_no_py_test.sh" --known-offender a/BUILD --known-offender a/BUILD)
+
+    assertEquals "exit code" 0 $?
     assertEquals "" "${output}"
 }
 

@@ -8,13 +8,14 @@ name = "pypi"
 [packages]
 colorama = "==0.4.6"    # Windows has to have some color output
 pyyaml = "==6.0.1"      # to support the agent config
-certifi= "==2026.10.19" # jolokia
+certifi= "==2026.11.20" # jolokia
 chardet = "==5.2.0"     # jolokia
-idna = "==3.7"          # jolokia
-requests = {extras = ["socks"], version = "2.32.4"}   # jolokia cmk_update_agent
-urllib3 = "==2.5.0"     # jolokia
-cryptography = "==43.0.3"    # cmk_update_agent
+idna = "==3.20"         # jolokia
+requests = {extras = ["socks"], version = "2.34.2"}   # jolokia cmk_update_agent
+urllib3 = "==2.8.0"     # jolokia
+cryptography = "==48.0.1"    # cmk_update_agent; last release with 32-bit Windows wheels
 pywin32 = "==311"       # logwatch
+pip = "==26.3"          # the venv's own pip
 
 [requires]
 python_version = "3.13"

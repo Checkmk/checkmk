@@ -19,12 +19,12 @@ def _register(ctx: RegistrationContext) -> None:
         ctx.config_domain_registry,
         ctx.config_variable_registry,
         ctx.config_variable_group_registry,
-        show_in_global_settings=is_development_site(),
+        dev_site=is_development_site(),
     )
     # Snapshots the staged flags, so that discarding changes reverts them.
     backup_domains["experimental_flags"] = {
         "group": _("Configuration"),
-        "title": _("Experimental flags"),
+        "title": _("Experimental features"),
         "prefix": EXPERIMENTAL_FLAGS_CONFIG_DIR,
         "paths": [("file", EXPERIMENTAL_FLAGS_STAGED_FILENAME)],
         "default": True,

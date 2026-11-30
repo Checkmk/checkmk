@@ -50,13 +50,23 @@ through ``cmk.flags.config.read``.
 Visibility
 ----------
 
-Flags are a developer tool, not a user-facing setting. The "Experimental flags"
-group in Global Settings appears only on development sites, i.e. sites with the
-environment variable CMK_DEV=true (default: false). ``cmk-dev-install`` sets it (see
-the ``cmk-dev-site`` repository), and so does the SaaS entrypoint on sites of Checkmk
-employees. On the Cloud edition the flags are exempt from the SaaS allow list of
-global settings, so CMK_DEV alone decides there too. On every other site the group
-is only registered but not shown, so users cannot change a flag from the GUI.
+Who sees a flag in the "Experimental features" group of Global Settings depends on the
+lifecycle stage of its feature, declared in ``FlagDescriptions``:
+
+* ``UnfinishedFeature(ticket, description)`` -- work in progress. The toggle appears
+  only on development sites, i.e. sites with the environment variable CMK_DEV=true
+  (default: false). ``cmk-dev-install`` sets it (see the ``cmk-dev-site``
+  repository), and so does the SaaS entrypoint on sites of Checkmk employees. The
+  title is the flag name and the description is plain text; neither is localized.
+* ``ExperimentalFeature(ticket, title, help)`` -- ready for users to try out. Every
+  user sees the toggle, so ``title`` and ``help`` are localizable
+  ``cmk.rulesets.v1.Title`` and ``Help``.
+
+A hidden toggle is still registered, so flags already set in ``release_flag.json``
+stay in effect. On the Cloud edition the flags are exempt from the SaaS allow list
+of global settings, so an experimental feature is shown to SaaS users as well.
+
+Changing a flag still restarts the whole site, whatever its stage.
 
 Changing a flag
 ---------------
@@ -107,8 +117,9 @@ In ``packages/cmk-flags/cmk/flags/gui/descriptions.py``::
             description="Enable the experimental new monitoring views.",
         )
 
-The description makes the flag appear as an "Experimental flags (for testing only)"
-setting in Global Settings on sites installed with ``cmk-dev-install`` (see
+The description makes the flag appear in the "Experimental features" group of
+Global Settings on sites installed with ``cmk-dev-install``. To let users
+try the feature, describe it as an ``ExperimentalFeature`` instead (see
 `Visibility`_).
 
 Reading a flag

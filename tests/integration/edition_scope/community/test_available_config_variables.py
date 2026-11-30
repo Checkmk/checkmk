@@ -181,7 +181,7 @@ def test_registered_configvar_groups() -> None:
         "Support",
         "Developer tools",
         "Product usage analytics",
-        "Experimental flags (for testing only)",
+        "Experimental features",
     ]
 
     registered = sorted(config_variable_group_registry.keys())

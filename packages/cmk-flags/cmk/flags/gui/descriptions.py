@@ -4,6 +4,12 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """What the GUI shows for each experimental flag.
 
+The stage of a feature in its lifecycle decides who sees its toggle in the
+global settings:
+
+* :class:`UnfinishedFeature` -- only developers, on development sites.
+* :class:`ExperimentalFeature` -- every user.
+
 Every flag carries the metadata that keeps it from rotting: a description and
 the ticket tracking its removal. Responsibility for the removal follows that
 ticket (assignee and component).
@@ -14,6 +20,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from cmk.flags.config import ConfigurableFlags, flag_names
+from cmk.rulesets.v1 import Help, Title
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -27,8 +34,20 @@ class UnfinishedFeature:
     description: str
 
 
-# More lifecycle stages (experimental, deprecated, ...) will follow.
-Feature = UnfinishedFeature
+@dataclass(frozen=True, kw_only=True)
+class ExperimentalFeature:
+    """Ready for users to try out.
+
+    Every user sees the toggle, so title and help are localized.
+    """
+
+    ticket: str
+    title: Title
+    help: Help
+
+
+# More lifecycle stages (e.g. deprecated) will follow.
+Feature = UnfinishedFeature | ExperimentalFeature
 
 
 class FlagDescriptions(ConfigurableFlags[Feature]):

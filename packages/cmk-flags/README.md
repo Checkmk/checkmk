@@ -55,8 +55,10 @@ if flags.exp_new_monitoring_views:
     ...
 ```
 
-The GUI shows the flags in the global settings only on development sites, as
-defined by `is_development_site()` in `packages/cmk-flags/cmk/flags/gui/global_config.py`.
+Who sees a flag in the global settings depends on the lifecycle stage of its
+feature in `FlagDescriptions`: an `UnfinishedFeature` is shown only on development
+sites (`is_development_site()` in `packages/cmk-flags/cmk/flags/gui/global_config.py`),
+an `ExperimentalFeature` (with localized title and help) to every user.
 Flags already set in `release_flag.json` stay in effect either way.
 
 A changed flag takes effect only once it is activated, and discarding changes reverts it.

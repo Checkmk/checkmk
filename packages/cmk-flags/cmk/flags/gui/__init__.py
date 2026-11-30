@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 from cmk.flags.gui import global_config
+from cmk.flags.gui.descriptions import features
 from cmk.gui.watolib.config_domain_name import (
     ConfigDomainRegistry,
     ConfigVariableGroupRegistry,
@@ -15,7 +16,7 @@ def register(
     config_variable_registry: ConfigVariableRegistry,
     config_variable_group_registry: ConfigVariableGroupRegistry,
     *,
-    show_in_global_settings: bool,
+    dev_site: bool,
 ) -> None:
     config_domain_registry.register(global_config.ConfigDomainExperimentalFlags())
 
@@ -23,7 +24,7 @@ def register(
     # (cmk.flags.gui.descriptions). When no flags are declared (e.g. on master) there is
     # nothing to show, so we skip registering an empty settings group.
     config_variables = global_config.experimental_flag_config_variables(
-        in_global_settings=show_in_global_settings
+        features(), dev_site=dev_site
     )
     if config_variables:
         config_variable_group_registry.register(global_config.ConfigVariableGroupExperimentalFlags)

@@ -12,7 +12,9 @@ The config variables are generated from
 :data:`cmk.flags.gui.descriptions.FLAG_DESCRIPTIONS`, so declaring and describing a
 flag is enough to make it appear in the UI -- no per-flag boilerplate here.
 
-The flags are only shown on development sites, see :func:`is_development_site`.
+Who sees a flag depends on the lifecycle stage of its feature: unfinished
+features only on development sites (see :func:`is_development_site`),
+experimental features for every user.
 """
 
 import os
@@ -23,7 +25,7 @@ from typing import Final, override
 
 from cmk.flags.config import CONFIG_FILENAME as EXPERIMENTAL_FLAGS_CONFIG_FILENAME
 from cmk.flags.config import flag_names, FlagConfig, read, STAGED_CONFIG_FILENAME, write
-from cmk.flags.gui.descriptions import Feature, features
+from cmk.flags.gui.descriptions import ExperimentalFeature, Feature, UnfinishedFeature
 from cmk.gui.i18n import _, _l
 from cmk.gui.type_defs import GlobalSettings
 from cmk.gui.watolib.config_domain_name import (
@@ -75,9 +77,8 @@ class ConfigDomainExperimentalFlags(ABCConfigDomain):
     def hint(cls) -> HTML:
         return HTML.without_escaping(
             _(
-                "This is an experimental flag for testing only. It may change or be removed "
-                "without notice and must not be relied on for permanent configuration. "
-                "Changing it restarts the whole site during activate changes."
+                "Experimental features may change or be removed without notice. "
+                "Changing one restarts the whole site during activate changes."
             )
         )
 
@@ -171,36 +172,60 @@ class ConfigDomainExperimentalFlags(ABCConfigDomain):
 
 
 ConfigVariableGroupExperimentalFlags = ConfigVariableGroup(
-    title=_l("Experimental flags (for testing only)"),
+    title=_l("Experimental features"),
     sort_index=200,
     icon=IconNames.experiment,
-    description=_l("Configures temporary auto-generated flags tied to features"),
+    description=_l(
+        "Try out features that are not finished yet. They may change or be removed in a "
+        "future version."
+    ),
 )
 
 
-def _make_flag_config_variable(
-    name: str, feature: Feature, *, in_global_settings: bool
-) -> ConfigVariable:
-    help_text = Help(
-        "%(description)s<br><br>This is a temporary experimental flag. It will be "
-        "removed in a future version and must not be relied on for permanent "
-        "configuration."
-    ) % {"description": feature.description}
+_HELP_WITH_DISCLAIMER: Final = Help(
+    "%(description)s<br><br>This feature is experimental. It may change or be "
+    "removed in a future version and must not be relied on for permanent "
+    "configuration."
+)
+
+
+def _title_and_help(name: str, feature: Feature) -> tuple[Title, Help]:
+    match feature:
+        case UnfinishedFeature(description=description):
+            # For developers only, so neither is localized.
+            title = Title(name)  # astrein: disable=localization
+            return title, _HELP_WITH_DISCLAIMER % {"description": description}
+        case ExperimentalFeature(title=title, help=help_text):
+            return title, _HELP_WITH_DISCLAIMER % {"description": help_text}
+
+
+def _is_shown(feature: Feature, *, dev_site: bool) -> bool:
+    match feature:
+        case UnfinishedFeature():
+            return dev_site
+        case ExperimentalFeature():
+            return True
+
+
+def _make_flag_config_variable(name: str, feature: Feature, *, dev_site: bool) -> ConfigVariable:
+    title, help_text = _title_and_help(name, feature)
     return ConfigVariable(
         group=ConfigVariableGroupExperimentalFlags,
         primary_domain=ConfigDomainExperimentalFlags,
         ident=name,
         form_spec=lambda context: fs.BooleanChoice(  # noqa: ARG005
-            title=Title(name),  # astrein: disable=localization
+            title=title,
             label=Label("Enabled"),
             help_text=help_text,
         ),
-        in_global_settings=in_global_settings,
+        in_global_settings=_is_shown(feature, dev_site=dev_site),
     )
 
 
-def experimental_flag_config_variables(*, in_global_settings: bool) -> list[ConfigVariable]:
+def experimental_flag_config_variables(
+    flag_features: Mapping[str, Feature], *, dev_site: bool
+) -> list[ConfigVariable]:
     return [
-        _make_flag_config_variable(name, feature, in_global_settings=in_global_settings)
-        for name, feature in features().items()
+        _make_flag_config_variable(name, feature, dev_site=dev_site)
+        for name, feature in flag_features.items()
     ]

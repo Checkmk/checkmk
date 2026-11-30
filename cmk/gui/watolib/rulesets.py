@@ -2300,7 +2300,7 @@ def may_edit_ruleset(varname: str) -> bool:
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
 class RuleIdentifier:
-    id: str
+    id: str | None
     name: str
 
 
@@ -2373,12 +2373,18 @@ def _create_rule_properties_catalog_topic(
             ),
             required=True,
         ),
-        "id": TopicElement(
-            parameter_form=FixedValueAPI(
-                title=Title("Rule ID"),
-                value=rule_identifier.id,
-            ),
-            required=True,
+        **(
+            {}
+            if rule_identifier.id is None
+            else {
+                "id": TopicElement(
+                    parameter_form=FixedValueAPI(
+                        title=Title("Rule ID"),
+                        value=rule_identifier.id,
+                    ),
+                    required=True,
+                )
+            }
         ),
         "_name": TopicElement(
             parameter_form=FixedValueAPI(

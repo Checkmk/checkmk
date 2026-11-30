@@ -22,7 +22,7 @@ from cmk.gui.watolib.configuration_entity._rule_form_spec import (
 )
 from cmk.gui.watolib.hosts_and_folders import FolderTree
 from cmk.gui.watolib.pending_changes import NoopPendingChangesStore, PendingChanges
-from cmk.gui.watolib.rulesets import FolderRulesets
+from cmk.gui.watolib.rulesets import FolderRulesets, Rule
 from cmk.livestatus_client import SiteConfigurations
 
 RULESET_NAME = "only_hosts"
@@ -46,37 +46,52 @@ def _noop_pending_changes() -> PendingChanges:
             id="no properties",
         ),
         pytest.param(
-            {"properties": {}},
-            id="no rule ID",
-        ),
-        pytest.param(
             {"properties": "x"},
             id="properties not a dictionary",
         ),
-        pytest.param({"properties": {"id": 5}}, id="rule ID not a string"),
-        pytest.param({"properties": {"id": ""}}, id="empty rule ID"),
     ],
 )
 @pytest.mark.usefixtures("with_admin_login")
-def test_rule_data_without_a_rule_id_is_a_validation_error(
+def test_rule_data_without_properties_is_a_validation_error(
     tree: FolderTree, rule_data: Mapping[str, object]
 ) -> None:
     with pytest.raises(FormSpecValidationError) as excinfo:
-        save_rule_form_spec_from_slidein_schema(
-            RULESET_NAME,
-            RawFrontendData(dict(rule_data)),
-            tree,
-            LoggedInSuperUser(),
-            pending_changes=_noop_pending_changes(),
-            pprint_value=False,
-            debug=False,
-        )
+        _save(tree, dict(rule_data))
 
-    assert [message.location for message in excinfo.value.messages] == [["properties", "id"]]
+    assert [message.location for message in excinfo.value.messages] == [["properties"]]
 
 
 @pytest.mark.usefixtures("with_admin_login")
-def test_valid_rule_data_saves_the_rule_with_its_rule_id(tree: FolderTree) -> None:
+def test_rule_is_saved_under_a_server_generated_rule_id(tree: FolderTree) -> None:
+    _save(tree, _valid_rule_data(tree, client_rule_id="client-chosen-id"))
+
+    (rule,) = _saved_rules(tree)
+    assert rule.id != "client-chosen-id"
+
+
+@pytest.mark.usefixtures("with_admin_login")
+def test_saving_the_same_rule_data_twice_saves_two_rules(tree: FolderTree) -> None:
+    data = _valid_rule_data(tree, client_rule_id="client-chosen-id")
+
+    _save(tree, data)
+    _save(tree, data)
+
+    first, second = _saved_rules(tree)
+    assert first.id != second.id
+
+
+@pytest.mark.usefixtures("with_admin_login")
+def test_slidein_shows_no_rule_id(tree: FolderTree) -> None:
+    assert "id" not in _slidein_data(tree)["properties"]
+
+
+def _valid_rule_data(tree: FolderTree, *, client_rule_id: str) -> object:
+    data = _slidein_data(tree)
+    data["properties"]["id"] = client_rule_id
+    return data
+
+
+def _slidein_data(tree: FolderTree) -> dict[str, dict[str, object]]:
     visitor = get_visitor(
         get_rule_form_spec_slidein_schema(RULESET_NAME, tree, LoggedInSuperUser()),
         VisitorOptions(migrate_values=True, mask_values=False),
@@ -96,8 +111,10 @@ def test_valid_rule_data_saves_the_rule_with_its_rule_id(tree: FolderTree) -> No
         )
     )
     assert isinstance(data, dict)
-    rule_id = data["properties"]["id"]
+    return data
 
+
+def _save(tree: FolderTree, data: object) -> None:
     save_rule_form_spec_from_slidein_schema(
         RULESET_NAME,
         RawFrontendData(data),
@@ -108,5 +125,7 @@ def test_valid_rule_data_saves_the_rule_with_its_rule_id(tree: FolderTree) -> No
         debug=False,
     )
 
+
+def _saved_rules(tree: FolderTree) -> list[Rule]:
     ruleset = FolderRulesets.load_folder_rulesets(tree.root_folder()).get(RULESET_NAME)
-    assert ruleset.get_rule_by_id(rule_id).id == rule_id
+    return ruleset.get_folder_rules(tree.root_folder())

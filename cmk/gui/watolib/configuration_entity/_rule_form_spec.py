@@ -7,7 +7,6 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from http import HTTPStatus
 
 from cmk.gui.exceptions import MKAuthException, MKUserError
 from cmk.gui.form_specs import (
@@ -19,7 +18,6 @@ from cmk.gui.form_specs import (
 )
 from cmk.gui.i18n import _
 from cmk.gui.logged_in import LoggedInUser
-from cmk.gui.openapi.utils import RestAPIRequestGeneralException
 from cmk.gui.utils.misc import gen_id
 from cmk.gui.watolib.hosts_and_folders import FolderTree
 from cmk.gui.watolib.pending_changes import PendingChanges
@@ -110,23 +108,19 @@ def save_rule_form_spec_from_slidein_schema(
     if not isinstance(data.value, dict):
         raise TypeError(data.value)
 
-    properties = data.value.get("properties")
-    if (
-        not isinstance(properties, dict)
-        or not isinstance(rule_id := properties.get("id"), str)
-        or not rule_id
-    ):
+    if not isinstance(data.value.get("properties"), dict):
         raise FormSpecValidationError(
             [
                 shared_type_defs.ValidationMessage(
-                    location=["properties", "id"],
-                    message=_("The rule data must contain the rule properties with a rule ID."),
+                    location=["properties"],
+                    message=_("The rule data must contain the rule properties."),
                     replacement_value="",
                 )
             ]
         )
+
     rule_spec, form_spec = _get_rule_spec_and_form_spec(
-        RuleIdentifier(id=rule_id, name=name), tree, user
+        RuleIdentifier(id=None, name=name), tree, user
     )
 
     visitor = get_visitor(form_spec, VisitorOptions(migrate_values=True, mask_values=False))
@@ -142,19 +136,8 @@ def save_rule_form_spec_from_slidein_schema(
 
     rulesets = FolderRulesets.load_folder_rulesets(folder)
     ruleset = rulesets.get(name)
-    try:
-        ruleset.get_rule_by_id(rule_id)
-    except KeyError:
-        pass
-    else:
-        raise RestAPIRequestGeneralException(
-            status=HTTPStatus.CONFLICT,
-            title="Rule ID conflict",
-            detail=f"Cannot overwrite the existing rule {rule_id!r}",
-        )
-
     rule = Rule(
-        rule_id,
+        gen_id(),
         folder,
         ruleset,
         rule_conditions,
@@ -174,7 +157,7 @@ def save_rule_form_spec_from_slidein_schema(
 def get_rule_form_spec_slidein_schema(name: str, tree: FolderTree, user: LoggedInUser) -> FormSpec:
     _check_edit_permissions(name, user)
     _rule_spec, form_spec = _get_rule_spec_and_form_spec(
-        RuleIdentifier(id=gen_id(), name=name), tree, user
+        RuleIdentifier(id=None, name=name), tree, user
     )
     return form_spec
 

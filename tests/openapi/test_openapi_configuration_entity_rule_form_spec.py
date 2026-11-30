@@ -254,7 +254,7 @@ def test_create_rule_form_spec_without_perm(
         }
 
 
-def test_create_rule_form_spec_cannot_overwrite_existing(
+def test_create_rule_form_spec_with_a_taken_rule_id_saves_a_new_rule(
     mock_livestatus: MockLiveStatusConnection, clients: ClientRegistry
 ) -> None:
     mock_livestatus.set_sites(["NO_SITE"])
@@ -326,37 +326,33 @@ def test_create_rule_form_spec_cannot_overwrite_existing(
         }
     )
 
-    with pytest.raises(RestApiException) as excinfo:
-        clients.ConfigurationEntity.create_configuration_entity(
-            {
-                "entity_type": ConfigEntityType.rule_form_spec.value,
-                "entity_type_specifier": "special_agents:elasticsearch",
-                "data": {
-                    "properties": {
-                        "description": "",
-                        "comment": "",
-                        "docu_url": "",
-                        "disabled": False,
-                        "id": rule_id,
-                        "_name": "special_agents:elasticsearch",
-                    },
-                    "value": {
-                        "value": {
-                            "hosts": ["my_host_2"],
-                            "protocol": protocol,
-                            "port": 9200,
-                            "cluster_health": False,
-                            "nodes": False,
-                        }
-                    },
-                    "conditions": {"type": ["explicit", {"folder_path": folder_path}]},
+    clients.ConfigurationEntity.create_configuration_entity(
+        {
+            "entity_type": ConfigEntityType.rule_form_spec.value,
+            "entity_type_specifier": "special_agents:elasticsearch",
+            "data": {
+                "properties": {
+                    "description": "",
+                    "comment": "",
+                    "docu_url": "",
+                    "disabled": False,
+                    "id": rule_id,
+                    "_name": "special_agents:elasticsearch",
                 },
-            }
-        )
-
-    assert excinfo.value.response.status_code == HTTPStatus.CONFLICT
-    assert excinfo.value.response.json["title"] == "Rule ID conflict"
-    assert excinfo.value.response.json["detail"].startswith("Cannot overwrite the existing rule")
+                "value": {
+                    "value": {
+                        "hosts": ["my_host_2"],
+                        "protocol": protocol,
+                        "port": 9200,
+                        "cluster_health": False,
+                        "nodes": False,
+                    }
+                },
+                "conditions": {"type": ["explicit", {"folder_path": folder_path}]},
+            },
+        }
+    )
+    assert clients.Ruleset.list().json["value"][0]["extensions"]["number_of_rules"] == 2
 
 
 def test_create_rule_form_spec_twice(

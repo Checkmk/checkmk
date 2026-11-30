@@ -66,6 +66,10 @@ function normalize(relativePath) {
     .replace(/^\.\.\/cmk-ui-library\/tests\//, 'tests/')
     .replace(/^\.\.\/cmk-ui-library\//, 'src/')
     .replace(/^\.\.\/cmk-profiling\/frontend\//, 'src/profiling/')
+    .replace(
+      /^\.\.\/\.\.\/non-free\/packages\/cmk-support-service-webapp\/src\//,
+      'src/support-service/'
+    )
 }
 
 function getPrefix(relativePath) {

@@ -98,7 +98,7 @@ describe('WidgetInteraction', () => {
     it('are shown when a handler is bound', () => {
       renderWithContextualLink()
 
-      expect(screen.getByText('Links to views and dashboards')).toBeInTheDocument()
+      expect(screen.getByText('Contextual drilldown')).toBeInTheDocument()
     })
 
     it('pass on what the default link carries', () => {
@@ -112,7 +112,7 @@ describe('WidgetInteraction', () => {
     it('are hidden when no handler is bound', () => {
       render(WidgetInteraction, { props: controlsProps })
 
-      expect(screen.queryByText('Links to views and dashboards')).not.toBeInTheDocument()
+      expect(screen.queryByText('Contextual drilldown')).not.toBeInTheDocument()
     })
   })
 })

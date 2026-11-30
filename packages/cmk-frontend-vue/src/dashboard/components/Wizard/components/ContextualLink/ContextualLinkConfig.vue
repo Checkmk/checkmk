@@ -29,6 +29,7 @@ import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 import { computed, ref, watch } from 'vue'
 
 import ContextualLinkTargetPicker from './ContextualLinkTargetPicker.vue'
+import DeleteContextualLinkPopup from './DeleteContextualLinkPopup.vue'
 import type {
   ConfigurableMode,
   FilterKeyOption,
@@ -185,6 +186,15 @@ function toggleLink(id: number) {
     closedLinks.value.add(id)
   }
 }
+
+const pendingDelete = ref<number | null>(null)
+
+function confirmDelete() {
+  if (pendingDelete.value !== null) {
+    handler.value.removeCustomLink(pendingDelete.value)
+  }
+  pendingDelete.value = null
+}
 </script>
 
 <template>
@@ -273,7 +283,7 @@ function toggleLink(id: number) {
                   : _t('Delete link')
               "
               :disabled="handler.customLinks.value.length === 1"
-              @click="handler.removeCustomLink(index)"
+              @click="pendingDelete = index"
             />
           </span>
         </div>
@@ -367,6 +377,13 @@ function toggleLink(id: number) {
       <CmkInlineButton class="db-contextual-link-config__add-link" @click="handler.addCustomLink()">
         {{ _t('Add another link') }}
       </CmkInlineButton>
+      <DeleteContextualLinkPopup
+        v-if="pendingDelete !== null"
+        open
+        :link-number="pendingDelete + 1"
+        @confirm="confirmDelete"
+        @close="pendingDelete = null"
+      />
     </div>
 
     <CmkInlineValidation
@@ -426,6 +443,12 @@ function toggleLink(id: number) {
   align-items: center;
   justify-content: space-between;
   gap: var(--dimension-4);
+  padding: var(--dimension-2) var(--dimension-3);
+  border-radius: var(--border-radius);
+
+  &:hover {
+    background-color: var(--input-hover-bg-color);
+  }
 }
 
 .db-contextual-link-config__link-actions {

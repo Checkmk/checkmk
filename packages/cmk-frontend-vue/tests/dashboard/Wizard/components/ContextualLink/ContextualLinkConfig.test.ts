@@ -392,12 +392,34 @@ describe('ContextualLinkConfig', () => {
     expect(screen.getByRole('button', { name: 'At least one link is needed' })).toBeDisabled()
   })
 
-  it('deletes a link at once', async () => {
+  it('keeps a link when the deletion is cancelled', async () => {
     const handler = renderCustomConfig()
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Add another link' }))
 
     await user.click(screen.getAllByRole('button', { name: 'Delete link' })[0]!)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(handler.customLinks.value).toHaveLength(2)
+  })
+
+  it('asks whether to delete the link by its number', async () => {
+    renderCustomConfig()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Add another link' }))
+
+    await user.click(screen.getAllByRole('button', { name: 'Delete link' })[1]!)
+
+    expect(screen.getByRole('dialog', { name: 'Delete link 2?' })).toBeInTheDocument()
+  })
+
+  it('deletes a link once the deletion is confirmed', async () => {
+    const handler = renderCustomConfig()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Add another link' }))
+
+    await user.click(screen.getAllByRole('button', { name: 'Delete link' })[0]!)
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
 
     expect(handler.customLinks.value).toHaveLength(1)
   })

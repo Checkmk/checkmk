@@ -96,7 +96,7 @@ const { contextualLinkDefaultTarget, contextualLinkDefaultCarries, contextualLin
     </TableFormRow>
 
     <TableFormRow v-if="contextualLink !== undefined">
-      <FieldDescription>{{ _t('Links to views and dashboards') }}</FieldDescription>
+      <FieldDescription>{{ _t('Contextual drilldown') }}</FieldDescription>
       <FieldComponent>
         <ContextualLinkConfig
           v-model:handler="contextualLink"

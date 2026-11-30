@@ -20,7 +20,7 @@ is decided by the caller (``omd/packages/Python/sitecustomize.py``).
 Since it runs at the start of every site Python process, it must only use
 the standard library.
 
-See ``packages/cmk-licensing/docs/arch-import-filter.rst``.
+See ``packages/cmk-ccc/docs/arch-import-filter.rst``.
 """
 
 import os

@@ -9,7 +9,7 @@ The flags are persisted as JSON in `$OMD_ROOT/etc/check_mk/feature_flags.json`.
 `cmk.flags.config` declares the flags and reads and writes their state. It imports no
 pydantic, only modules that `sitecustomize.py` loads anyway, so that
 `sitecustomize.py` can read the flags in every site Python process
-(see `packages/cmk-licensing/docs/arch-import-filter.rst`).
+(see `packages/cmk-ccc/docs/arch-import-filter.rst`).
 The GUI integration (flag descriptions, config domain, generated global settings,
 backup domain) lives in `cmk.flags.gui`, a separate Bazel target that `cmk.gui`
 discovers as a `GuiFeaturePlugin`.

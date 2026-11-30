@@ -20,7 +20,7 @@ def files_to_block_in_site(omd_root: Path, dists: Iterable[Distribution]) -> fro
 
     These are the files of the wheels that are not licensed for the site or are
     hidden behind a disabled feature flag.
-    See packages/cmk-licensing/docs/arch-import-filter.rst for the rationale.
+    See packages/cmk-ccc/docs/arch-import-filter.rst for the rationale.
     """
     from cmk.ccc import import_filter  # ruff: ignore[import-outside-top-level]
     from cmk.ccc.version import edition  # ruff: ignore[import-outside-top-level]

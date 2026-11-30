@@ -74,15 +74,8 @@ _ContactgroupName = str
 
 
 def register(host_attribute_topic_registry_: HostAttributeTopicRegistry) -> None:
-    host_attribute_topic_registry_.register(HOST_ATTRIBUTE_TOPIC_BASIC_SETTINGS)
-    host_attribute_topic_registry_.register(HOST_ATTRIBUTE_TOPIC_NETWORK_ADDRESS)
-    host_attribute_topic_registry_.register(HOST_ATTRIBUTE_TOPIC_MONITORING_DATASOURCES)
-    host_attribute_topic_registry_.register(HOST_ATTRIBUTE_TOPIC_HOST_TAGS)
-    host_attribute_topic_registry_.register(HOST_ATTRIBUTE_TOPIC_NETWORK_SCAN)
-    host_attribute_topic_registry_.register(HOST_ATTRIBUTE_TOPIC_MANAGEMENT_BOARD)
-    host_attribute_topic_registry_.register(HOST_ATTRIBUTE_TOPIC_RELATIONS)
-    host_attribute_topic_registry_.register(HOST_ATTRIBUTE_TOPIC_CUSTOM_ATTRIBUTES)
-    host_attribute_topic_registry_.register(HOST_ATTRIBUTE_TOPIC_META_DATA)
+    for topic in BUILTIN_HOST_ATTRIBUTE_TOPICS:
+        host_attribute_topic_registry_.register(topic)
 
 
 # Keep in sync with cmk.fetchers.ipmi.IPMICredentials
@@ -338,6 +331,18 @@ HOST_ATTRIBUTE_TOPIC_META_DATA = HostAttributeTopic(
     ident="meta_data",
     title=_("Creation / Locking"),
     sort_index=60,
+)
+
+BUILTIN_HOST_ATTRIBUTE_TOPICS: Final = (
+    HOST_ATTRIBUTE_TOPIC_BASIC_SETTINGS,
+    HOST_ATTRIBUTE_TOPIC_NETWORK_ADDRESS,
+    HOST_ATTRIBUTE_TOPIC_MONITORING_DATASOURCES,
+    HOST_ATTRIBUTE_TOPIC_HOST_TAGS,
+    HOST_ATTRIBUTE_TOPIC_NETWORK_SCAN,
+    HOST_ATTRIBUTE_TOPIC_MANAGEMENT_BOARD,
+    HOST_ATTRIBUTE_TOPIC_RELATIONS,
+    HOST_ATTRIBUTE_TOPIC_CUSTOM_ATTRIBUTES,
+    HOST_ATTRIBUTE_TOPIC_META_DATA,
 )
 
 
@@ -700,7 +705,7 @@ def sorted_host_attributes_by_topic(
         sorted_host_attributes(list(host_attributes.values())),
         key=functools.cmp_to_key(sort_host_attributes),
     ):
-        if attr.topic().ident == host_attribute_topic_registry[topic_id].ident:
+        if attr.topic().ident == topic_id:
             sorted_attributes.append(attr)
     return sorted_attributes
 
@@ -737,7 +742,7 @@ def declare_host_attribute(
 
     if topic is None or isinstance(topic, str):
         ident = str(topic).replace(" ", "_").lower() if topic else None
-        attrs["_topic"] = _declare_host_attribute_topic(ident, str(topic))
+        attrs["_topic"] = _register_host_attribute_topic(ident, str(topic))
     elif isinstance(topic, HostAttributeTopic):
         attrs["_topic"] = topic
     else:
@@ -779,22 +784,24 @@ def declare_host_attribute(
     host_attribute_registry.register(final_class)
 
 
-def _declare_host_attribute_topic(ident: str | None, topic_title: str) -> HostAttributeTopic:
+def _register_host_attribute_topic(ident: str | None, topic_title: str) -> HostAttributeTopic:
     """We get the "topic title" here. Create a topic class dynamically and
     returns a reference to this class"""
     if ident is None:
         return HOST_ATTRIBUTE_TOPIC_BASIC_SETTINGS
 
-    if ident in host_attribute_topic_registry:
-        return host_attribute_topic_registry[ident]
-
-    topic = HostAttributeTopic(
-        ident=ident,
-        title=topic_title,
-        sort_index=80,
-    )
+    topic = _host_attribute_topic(ident, topic_title)
     host_attribute_topic_registry.register(topic)
     return topic
+
+
+def _host_attribute_topic(ident: str, topic_title: str) -> HostAttributeTopic:
+    """The registered topic, or else an unregistered one.
+
+    Topics from config must not go into the registry: it is per process and outlives the config."""
+    if ident in host_attribute_topic_registry:
+        return host_attribute_topic_registry[ident]
+    return HostAttributeTopic(ident=ident, title=topic_title, sort_index=80)
 
 
 @request_memoize()
@@ -804,15 +811,7 @@ def config_based_tag_group_attributes(
     attributes: dict[str, ABCHostAttribute] = {}
     for topic_spec, tag_groups in hashable_tag_groups_by_topic.tag_groups_by_topic:
         for tag_group in tag_groups:
-            # Try to translate the title to a built-in topic ID. In case this is not possible mangle the given
-            # custom topic to an internal ID and create the topic on demand.
-            # TODO: We need to adapt the tag data structure to contain topic IDs
-            topic_id = transform_attribute_topic_title_to_id(topic_spec)
-
-            # Build an internal ID from the given topic
-            if topic_id is None:
-                topic_id = str(re.sub(r"[^A-Za-z0-9_]+", "_", topic_spec)).lower()
-
+            topic_id = tag_group_topic_id(topic_spec)
             attribute = type(
                 "HostAttributeTag%s" % str(tag_group.id).title(),
                 (
@@ -825,11 +824,7 @@ def config_based_tag_group_attributes(
                 {
                     "_tag_group": tag_group,
                     "help": lambda self: self._tag_group.help,
-                    "_topic": (
-                        _declare_host_attribute_topic(topic_id, topic_spec)
-                        if topic_id not in host_attribute_topic_registry
-                        else host_attribute_topic_registry[topic_id]
-                    ),
+                    "_topic": _host_attribute_topic(topic_id, topic_spec),
                     "topic": lambda self: self._topic,
                     "show_in_table": lambda self: False,  # noqa: ARG005
                     "show_in_folder": lambda self: True,  # noqa: ARG005
@@ -848,6 +843,36 @@ def config_based_tag_group_attributes(
 
             attributes[attribute.name()] = attribute
     return attributes
+
+
+def tag_group_topic_id(topic_title: str) -> str:
+    """Translate a tag group's topic title to a built-in topic ID, or else mangle it to one.
+
+    TODO: We need to adapt the tag data structure to contain topic IDs"""
+    if (topic_id := transform_attribute_topic_title_to_id(topic_title)) is not None:
+        return topic_id
+    return str(re.sub(r"[^A-Za-z0-9_]+", "_", topic_title)).lower()
+
+
+def _topic_title_from_id(topic_id: str) -> str:
+    """Title of a topic whose original title is gone, e.g. "custom_topic" -> "Custom topic"."""
+    return topic_id.replace("_", " ").capitalize()
+
+
+def custom_host_attribute_topic_choices(
+    tag_groups_by_topic: Sequence[tuple[str, Sequence[TagGroup]]],
+    custom_host_attrs: Sequence[CustomHostAttrSpec],
+) -> list[Choice]:
+    """The registered topics, then those of the configured tag groups and custom host attributes.
+
+    A custom host attribute's topic is kept even if no tag group holds it anymore, so that saving
+    does not change it."""
+    choices = dict(host_attribute_topic_registry.get_choices())
+    for topic_title, _tag_groups in tag_groups_by_topic:
+        choices.setdefault(tag_group_topic_id(topic_title), topic_title)
+    for attr in custom_host_attrs:
+        choices.setdefault(attr["topic"], _topic_title_from_id(attr["topic"]))
+    return list(choices.items())
 
 
 def host_attribute_matches(crit: str, value: str) -> bool:
@@ -956,7 +981,7 @@ def config_based_custom_host_attribute_sync_plugins(
                 # it's the internal ID of the topic. Because referenced topics may
                 # have been removed, be compatible and dynamically create a topic
                 # in case one is missing.
-                "_topic": _declare_host_attribute_topic(attr["topic"], attr["topic"].title()),
+                "_topic": _host_attribute_topic(attr["topic"], _topic_title_from_id(attr["topic"])),
                 "topic": lambda self: self._topic,
                 "_show_in_table": attr["show_in_table"] or False,
                 "show_in_table": lambda self: self._show_in_table,

@@ -47,7 +47,7 @@ from cmk.gui.watolib.custom_attributes import (
     update_host_custom_attrs,
     update_user_custom_attrs,
 )
-from cmk.gui.watolib.host_attributes import host_attribute_topic_registry
+from cmk.gui.watolib.host_attributes import custom_host_attribute_topic_choices
 from cmk.gui.watolib.hosts_and_folders import (
     FolderTree,
     make_folder_tree,
@@ -112,9 +112,8 @@ class ModeEditCustomAttr[T: CustomAttrSpec](WatoMode):
     @abc.abstractmethod
     def _attrs(self) -> list[T]: ...
 
-    @property
     @abc.abstractmethod
-    def _topics(self) -> list[Choice]:
+    def _topics(self, config: Config) -> list[Choice]:
         raise NotImplementedError
 
     @property
@@ -286,7 +285,7 @@ class ModeEditCustomAttr[T: CustomAttrSpec](WatoMode):
 
             forms.section(_("Topic"))
             html.help(_("The attribute is added to this section in the edit dialog."))
-            html.dropdown("topic", self._topics, deflt=self._attr["topic"])
+            html.dropdown("topic", self._topics(config), deflt=self._attr["topic"])
 
             forms.section(_("Help text") + "<sup>*</sup>")
             html.help(_("You might want to add some helpful description for the attribute."))
@@ -341,9 +340,8 @@ class ModeEditCustomUserAttr(ModeEditCustomAttr[CustomUserAttrSpec]):
     def _attrs(self) -> list[CustomUserAttrSpec]:
         return self._all_attrs["user"]
 
-    @property
     @override
-    def _topics(self) -> list[Choice]:
+    def _topics(self, config: Config) -> list[Choice]:
         return [
             ("ident", _("Identity")),
             ("security", _("Security")),
@@ -448,10 +446,11 @@ class ModeEditCustomHostAttr(ModeEditCustomAttr[CustomHostAttrSpec]):
     def _attrs(self) -> list[CustomHostAttrSpec]:
         return self._all_attrs["host"]
 
-    @property
     @override
-    def _topics(self) -> list[Choice]:
-        return host_attribute_topic_registry.get_choices()
+    def _topics(self, config: Config) -> list[Choice]:
+        return custom_host_attribute_topic_choices(
+            config.tags.get_tag_groups_by_topic(), self._attrs
+        )
 
     @property
     @override

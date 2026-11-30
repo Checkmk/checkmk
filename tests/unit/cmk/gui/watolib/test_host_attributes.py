@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 
 import pytest
 
@@ -491,3 +491,100 @@ def test_tag_checkbox_fixes_the_visibility_by_click_action() -> None:
     code = _rendered_tag_attribute([("a", "A")])
 
     assert click_handling(code, "input[type=checkbox]") == (None, "wato_fix_visibility", None)
+
+
+def _tag_group(group_id: str) -> TagGroup:
+    return TagGroup.from_config(
+        {
+            "id": TagGroupID(group_id),
+            "title": group_id,
+            "tags": [{"id": TagID(f"{group_id}_tag"), "title": "Tag", "aux_tags": []}],
+        }
+    )
+
+
+def _custom_host_attr(topic: str) -> CustomHostAttrSpec:
+    return CustomHostAttrSpec(
+        type="TextAscii",
+        name="cha",
+        title="CHA",
+        help="",
+        topic=topic,
+        add_custom_macro=False,
+        show_in_table=None,
+    )
+
+
+@pytest.fixture(name="plugin_topic")
+def fixture_plugin_topic() -> Iterator[attrs.HostAttributeTopic]:
+    topic = attrs.HostAttributeTopic(ident="plugin_topic", title="Plugin topic", sort_index=80)
+    attrs.host_attribute_topic_registry.register(topic)
+    yield topic
+    attrs.host_attribute_topic_registry.unregister(topic.ident)
+
+
+def test_custom_host_attribute_topic_choices_offer_a_tag_group_topic_by_its_topic_id() -> None:
+    choices = attrs.custom_host_attribute_topic_choices([("TG Topic", [_tag_group("tg")])], [])
+
+    assert ("tg_topic", "TG Topic") in choices
+
+
+def test_custom_host_attribute_topic_choices_offer_registered_topics_first(
+    plugin_topic: attrs.HostAttributeTopic,
+) -> None:
+    choices = attrs.custom_host_attribute_topic_choices([("TG Topic", [_tag_group("tg")])], [])
+
+    registered = attrs.host_attribute_topic_registry.get_choices()
+    assert (plugin_topic.ident, plugin_topic.title) in registered
+    assert choices[: len(registered)] == registered
+
+
+@pytest.mark.parametrize(
+    "topic_title, topic_id",
+    [
+        pytest.param("Network scan", "network_scan", id="builtin title"),
+        pytest.param("Tags", "custom_attributes", id="title mapped to a builtin"),
+    ],
+)
+def test_custom_host_attribute_topic_choices_lists_a_builtin_topic_once(
+    topic_title: str, topic_id: str
+) -> None:
+    choices = attrs.custom_host_attribute_topic_choices([(topic_title, [_tag_group("tg")])], [])
+
+    assert [ident for ident, _title in choices].count(topic_id) == 1
+
+
+def test_custom_host_attribute_topic_choices_leave_out_a_topic_no_longer_configured() -> None:
+    all_host_attributes(
+        [_custom_host_attr("gone_cha_topic")], [("Gone Topic", [_tag_group("gone")])]
+    )
+
+    choices = attrs.custom_host_attribute_topic_choices([], [])
+
+    assert not {"gone_topic", "gone_cha_topic"} & {ident for ident, _title in choices}
+
+
+def test_custom_host_attribute_topic_choices_keep_a_topic_no_tag_group_holds() -> None:
+    choices = attrs.custom_host_attribute_topic_choices([], [_custom_host_attr("gone_topic")])
+
+    assert ("gone_topic", "Gone topic") in choices
+
+
+def test_custom_host_attribute_of_a_topic_no_tag_group_holds_titles_it_from_the_id() -> None:
+    attr = all_host_attributes([_custom_host_attr("gone_topic")], [])["cha"]
+
+    assert attr.topic().title == "Gone topic"
+
+
+def test_custom_host_attribute_topic_choices_keep_the_title_of_a_builtin_topic() -> None:
+    choices = attrs.custom_host_attribute_topic_choices([], [_custom_host_attr("network_scan")])
+
+    assert ("network_scan", attrs.HOST_ATTRIBUTE_TOPIC_NETWORK_SCAN.title) in choices
+
+
+def test_custom_host_attribute_topic_choices_keep_the_title_of_a_tag_group_topic() -> None:
+    choices = attrs.custom_host_attribute_topic_choices(
+        [("TG Topic", [_tag_group("tg")])], [_custom_host_attr("tg_topic")]
+    )
+
+    assert ("tg_topic", "TG Topic") in choices

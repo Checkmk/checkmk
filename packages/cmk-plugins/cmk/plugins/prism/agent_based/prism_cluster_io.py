@@ -11,6 +11,7 @@ from cmk.agent_based.v2 import (
     CheckPlugin,
     CheckResult,
     DiscoveryResult,
+    render,
     Service,
 )
 
@@ -28,9 +29,14 @@ def _stats(section: Section) -> Mapping[str, object]:
 
 
 def _stat(section: Section, key: str) -> float | None:
-    if (raw := _stats(section).get(key)) is None:
+    # The legacy API reports -1 if it has no data
+    if (raw := _stats(section).get(key)) is None or (value := float(str(raw))) < 0:
         return None
-    return float(str(raw))
+    return value
+
+
+def _scaled(levels: tuple[float, float], factor: float) -> tuple[float, float]:
+    return levels[0] * factor, levels[1] * factor
 
 
 def discovery_prism_cluster_io(section: Section) -> DiscoveryResult:
@@ -41,28 +47,29 @@ def discovery_prism_cluster_io(section: Section) -> DiscoveryResult:
 def check_prism_cluster_io(params: Params, section: Section) -> CheckResult:
     if (bandwidth_kbps := _stat(section, _BANDWIDTH)) is not None:
         yield from check_levels(
-            bandwidth_kbps / 10000,
-            levels_upper=("fixed", params["io"]),
+            bandwidth_kbps * 1000,
+            levels_upper=("fixed", _scaled(params["io"], 1000**2)),
             metric_name="prism_cluster_iobw",
             label="I/O Bandwidth",
-            render_func=lambda d: f"{d:.2f} MB/s",
+            render_func=render.iobandwidth,
         )
 
     if (iops := _stat(section, _IOPS)) is not None:
         yield from check_levels(
-            iops / 10000,
+            iops,
             levels_upper=("fixed", params["iops"]),
             metric_name="prism_cluster_iops",
             label="IOPS",
+            render_func=lambda v: f"{v:.0f}",
         )
 
     if (latency_usecs := _stat(section, _LATENCY)) is not None:
         yield from check_levels(
-            latency_usecs / 1000,
-            levels_upper=("fixed", params["iolat"]),
+            latency_usecs / 1000**2,
+            levels_upper=("fixed", _scaled(params["iolat"], 1 / 1000)),
             metric_name="prism_cluster_iolatency",
             label="I/O Latency",
-            render_func=lambda d: f"{d:.1f} ms",
+            render_func=render.timespan,
         )
 
 

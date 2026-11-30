@@ -18,7 +18,7 @@ from cmk.gui.http import request, response
 from cmk.gui.log import logger
 from cmk.gui.oauth.pages._models import OAuthTokenErrorResponse, OAuthTokenResponse
 from cmk.gui.oauth.store._auth_code_store import AuthCodeStore
-from cmk.gui.oauth.token.active_token import user_can_authenticate
+from cmk.gui.oauth.token.active_token import load_serial, user_can_authenticate
 from cmk.gui.oauth.token.token_store import get_token_store, UnknownClient
 from cmk.gui.pages import Page, PageContext, PageResult
 from cmk.gui.scopes import format_scopes, parse_scopes
@@ -230,6 +230,13 @@ def _redeem_authorization_code(
         _error("invalid_grant")
         return
 
+    # A password change (or lock, ...) since the user approved ends the code
+    # too. Otherwise the grant would start under the new serial and survive.
+    serial = load_serial(UserId(record.user_id))
+    if record.serial != serial:
+        _error("invalid_grant")
+        return
+
     # We assume that parse_scopes will be fine here, as we serialized the previously parsed
     # scopes into the AuthCodeStore ourselves. If it still goes wrong it's not a user error.
     granted_scopes = parse_scopes(record.scope)
@@ -238,6 +245,7 @@ def _redeem_authorization_code(
     with get_token_store() as store:
         match store.start_grant(
             UserId(record.user_id),
+            serial=serial,
             resource=record.resource,
             scope=granted_scopes,
             client_id=record.client_id,

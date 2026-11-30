@@ -15,6 +15,7 @@ def _start_grant(user_id: UserId, client_id: str) -> IssuedTokens:
     with get_token_store() as store:
         issued = store.start_grant(
             user_id,
+            serial=0,
             resource=None,
             scope=DEFAULT_SCOPE,
             client_id=client_id,

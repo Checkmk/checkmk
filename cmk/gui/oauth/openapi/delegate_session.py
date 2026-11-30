@@ -10,6 +10,7 @@ from typing import Final
 
 from cmk.ccc.user import UserId
 from cmk.gui.oauth.store.client_store import ClientId, get_client_store
+from cmk.gui.oauth.token.active_token import load_serial
 from cmk.gui.oauth.token.token_store import get_token_store, IssuedAccessToken
 from cmk.gui.openapi.framework import (
     ApiContext,
@@ -77,6 +78,7 @@ def _issue_token(
     with get_token_store() as tokens:
         issued = tokens.issue_delegated_token(
             user_id,
+            serial=load_serial(user_id),
             resource=resource,
             scope=scopes,
             client_id=_AI_CONTROL_PLANE_CLIENT_ID,

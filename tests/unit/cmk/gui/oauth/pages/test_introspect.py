@@ -35,6 +35,7 @@ def _issue_token(user_id: UserId, client_id: str, expires_at: datetime) -> str:
     with get_token_store() as store:
         result = store.issue_delegated_token(
             user_id,
+            serial=0,
             expires_at=expires_at,
             resource=None,
             scope=DEFAULT_SCOPE,

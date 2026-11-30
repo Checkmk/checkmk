@@ -36,6 +36,7 @@ def test_a_damaged_database_does_not_authenticate_anyone(
     with get_token_store() as tokens:
         token = tokens.issue_delegated_token(
             username,
+            serial=0,
             expires_at=datetime.now(UTC) + timedelta(minutes=5),
             resource=None,
             scope=DEFAULT_SCOPE,

@@ -120,6 +120,7 @@ def test_oauth_token_exempt_from_2fa_check(
     with get_token_store() as token_store:
         issued = token_store.issue_delegated_token(
             user_id,
+            serial=0,
             expires_at=datetime.now(UTC) + timedelta(minutes=5),
             resource=None,
             scope=DEFAULT_SCOPE,

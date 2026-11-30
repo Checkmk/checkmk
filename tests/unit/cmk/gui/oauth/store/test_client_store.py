@@ -153,6 +153,7 @@ def test_delete_revokes_the_deleted_clients_tokens(store: ClientStore) -> None:
     token_store = TokenStore(store._connection)
     token = token_store.issue_delegated_token(
         UserId("cmkadmin"),
+        serial=0,
         expires_at=datetime.now(UTC) + timedelta(minutes=5),
         resource=None,
         scope=DEFAULT_SCOPE,
@@ -162,6 +163,7 @@ def test_delete_revokes_the_deleted_clients_tokens(store: ClientStore) -> None:
     now = datetime.now(UTC)
     grant = token_store.start_grant(
         UserId("cmkadmin"),
+        serial=0,
         resource=None,
         scope=DEFAULT_SCOPE,
         client_id=registered.ok.client_id,

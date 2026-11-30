@@ -183,6 +183,7 @@ def _issue_read_scoped_token(user_id: UserId) -> str:
     with get_token_store() as tokens:
         return tokens.issue_delegated_token(
             user_id,
+            serial=0,
             expires_at=datetime.now(UTC) + timedelta(minutes=5),
             resource=None,
             scope=frozenset({ScopeId.READ}),

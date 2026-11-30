@@ -677,6 +677,7 @@ class TestOAuthAuthorizePage:
             scope="read",
             resource="https://host/mysite/check_mk/mcp",
             code_challenge="foobar",
+            serial=0,
         )
 
     @pytest.mark.usefixtures("clean_redis", "valid_transaction", "valid_csrf_token")

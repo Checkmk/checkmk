@@ -14,10 +14,13 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
+import requests
+
 from cmk.ccc import store
 from cmk.ccc.site import omd_site, SiteId
 from cmk.gui.config import Config
 from cmk.gui.cron import CronJob, CronJobRegistry
+from cmk.gui.exceptions import MKUserError
 from cmk.gui.http import Request
 from cmk.gui.log import logger
 from cmk.gui.site_config import is_distributed_setup_remote_site, sites_ready_for_remote_automation
@@ -25,6 +28,7 @@ from cmk.gui.watolib.audit_log import AuditLogStore
 from cmk.gui.watolib.automation_commands import AutomationCommand, AutomationCommandRegistry
 from cmk.gui.watolib.automations import (
     do_remote_automation,
+    MKAutomationException,
     remote_automation_config_from_site_config,
 )
 from cmk.gui.watolib.paths import wato_var_dir
@@ -35,6 +39,9 @@ AuditLogs = Sequence[AuditLogStore.Entry]
 SiteChangeSequence = Sequence[ChangeSpec]
 LastAuditLogs = Mapping[SiteId, AuditLogs]
 LastSiteChanges = Mapping[SiteId, SiteChangeSequence]
+
+# Smaller than the default apache request timeout
+_REMOTE_AUTOMATION_TIMEOUT = 100
 
 
 def register(
@@ -251,6 +258,7 @@ class SyncRemoteSitesJob:
                     "sync-remote-site",
                     [("last_audit_log_timestamp", str(last_audit_log_timestamp))],
                     debug=debug,
+                    timeout=_REMOTE_AUTOMATION_TIMEOUT,
                 )
             )
         )
@@ -289,12 +297,20 @@ class SyncRemoteSitesJob:
     ) -> None:
         automation_configs = dict(sites)
         for site_id, site_changes in last_site_changes.items():
-            if site_changes:
+            if not site_changes:
+                continue
+            try:
                 do_remote_automation(
                     automation_configs[site_id],
                     "clear-site-changes",
                     [("last_change_id", str(site_changes[-1]["id"]))],
                     debug=debug,
+                    timeout=_REMOTE_AUTOMATION_TIMEOUT,
+                )
+            except (MKUserError, MKAutomationException, requests.RequestException) as e:
+                logger.error(
+                    "Failed to clear site changes on site %(site_id)s: %(error)s",
+                    {"site_id": site_id, "error": e},
                 )
 
     def _get_result_message(

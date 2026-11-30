@@ -292,7 +292,7 @@ class QueryDataTimeSeries:
 @dataclass(frozen=True, kw_only=True)
 class QueryDataLimit:
     max_series_per_query: int
-    num_series_per_query: int
+    reached: bool
 
 
 @dataclass(frozen=True)

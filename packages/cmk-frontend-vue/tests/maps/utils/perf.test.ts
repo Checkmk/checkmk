@@ -37,6 +37,13 @@ describe('parsePerfData', () => {
     expect(result[1]!.label).toBe('load5')
   })
 
+  it('leaves out a level given as a range, which is no single number', () => {
+    expect(parsePerfData('temp=25;~:30;@40:50 x=5;10:20;30')).toMatchObject([
+      { label: 'temp', warn: null, crit: null },
+      { label: 'x', warn: null, crit: 30 }
+    ])
+  })
+
   it('handles missing warn/crit as null', () => {
     const result = parsePerfData('mem=500MB')
     expect(result[0]!.warn).toBeNull()

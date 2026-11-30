@@ -45,7 +45,12 @@ export function parsePerfData(raw: string): PerfMetric[] {
     if (num === undefined) {
       continue
     }
-    const toNum = (s?: string) => (s !== undefined && s !== '' ? parseFloat(s) : null)
+    // A Nagios range such as "10:20" or "@10:20" is no single level: left out
+    // rather than read as its first number.
+    const toNum = (s?: string): number | null => {
+      const n = s ? Number(s) : NaN
+      return Number.isFinite(n) ? n : null
+    }
     metrics.push({
       label,
       value: parseFloat(num),

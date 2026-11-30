@@ -57,15 +57,6 @@ export class SidebarService extends ServiceBase {
     })
   }
 
-  public getSnapinByName(name: string): SidebarSnapin | null {
-    for (const s of this.snapins) {
-      if ((s.name = name)) {
-        return s
-      }
-    }
-    return null
-  }
-
   public async getAvailableSnapins(): Promise<SidebarSnapin[]> {
     const snapins = await this.api.getAvailableSidebarSnapins()
 
@@ -138,14 +129,6 @@ export class SidebarService extends ServiceBase {
     }
   }
 
-  public refreshesOnRestart(name: string): boolean {
-    return this.getSnapinByName(name)?.refresh_on_restart === true
-  }
-
-  public refreshesRegularly(name: string): boolean {
-    return this.getSnapinByName(name)?.refresh_regularly === true
-  }
-
   public static toggle(): void {
     active.value = !active.value
     cmk.sidebar.toggle_sidebar()
@@ -193,14 +176,13 @@ export class SidebarService extends ServiceBase {
     this.restart_since = Math.floor(new Date().getTime() / 1000)
 
     for (const key of Object.keys(contents)) {
-      if (this.snapinContents[key]) {
-        if (typeof contents[key] === 'string') {
-          if (contents[key] === '' || this.refreshesOnRestart(key)) {
-            delete contents[key]
-            continue
-          }
-          this.snapinContents[key] = contents[key]
-        }
+      const content = contents[key]
+      if (content === '') {
+        delete contents[key]
+        continue
+      }
+      if (typeof content === 'string') {
+        this.snapinContents[key] = content
       }
     }
     this.dispatchCallback('update-snapin-content', contents)

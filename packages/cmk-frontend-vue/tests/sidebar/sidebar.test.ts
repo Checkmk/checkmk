@@ -8,6 +8,7 @@ import { KeyShortcutService } from 'cmk-ui-library/lib/keyShortcuts'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 
 import { SidebarService } from '@/sidebar/lib/sidebar'
+import type { SidebarSnapinContents } from '@/sidebar/lib/type-defs'
 
 const getSidebarSnapinContentsMock = vi.hoisted(() => vi.fn())
 
@@ -80,6 +81,95 @@ describe('SidebarService.snapinHasFocus', () => {
     focusSnapinInput('quicksearch')
     const service = createService(['quicksearch'])
     expect(service.snapinHasFocus('quicksearch')).toBe(true)
+  })
+})
+
+describe('SidebarService restart snapins', () => {
+  function restartSnapin(name: string): SidebarSnapin {
+    return { name, title: name, refresh_regularly: false, refresh_on_restart: true }
+  }
+
+  function serviceWithRestartSnapinFirst(): SidebarService {
+    return new SidebarService(
+      [restartSnapin('hostgroups'), makeSnapin('hosts')],
+      30,
+      shortCutServiceStub
+    )
+  }
+
+  async function refreshAfterServerAnswered(
+    service: SidebarService,
+    name: string,
+    answer: SidebarSnapinContents,
+    shownBefore: string | null = 'shown before'
+  ): Promise<SidebarSnapinContents[]> {
+    if (shownBefore !== null) {
+      window.dispatchEvent(
+        new CustomEvent('sidebar-new-snapin-content', { detail: { name, content: shownBefore } })
+      )
+    }
+    const updates: SidebarSnapinContents[] = []
+    service.onUpdateSnapinContent((contents) => updates.push(contents))
+    getSidebarSnapinContentsMock.mockResolvedValue(answer)
+
+    await service.updateSnapinContent([name])
+
+    return updates
+  }
+
+  test('updates a regular snapin listed after a restart snapin', async () => {
+    const updates = await refreshAfterServerAnswered(serviceWithRestartSnapinFirst(), 'hosts', {
+      hosts: 'fresh'
+    })
+
+    expect(updates).toContainEqual({ hosts: 'fresh' })
+  })
+
+  test('keeps the name of a restart snapin at the top of the list', async () => {
+    const service = serviceWithRestartSnapinFirst()
+
+    await refreshAfterServerAnswered(service, 'hosts', { hosts: 'fresh' })
+
+    expect(service.snapinsRef.value[0]?.name).toBe('hostgroups')
+  })
+
+  test('shows the fresh content of a restart snapin after a core restart', async () => {
+    const updates = await refreshAfterServerAnswered(
+      serviceWithRestartSnapinFirst(),
+      'hostgroups',
+      { hostgroups: 'after the restart' }
+    )
+
+    expect(updates).toContainEqual({ hostgroups: 'after the restart' })
+  })
+
+  test('keeps the content of a restart snapin when the core did not restart', async () => {
+    const updates = await refreshAfterServerAnswered(
+      serviceWithRestartSnapinFirst(),
+      'hostgroups',
+      { hostgroups: '' }
+    )
+
+    expect(updates.some((contents) => 'hostgroups' in contents)).toBe(false)
+  })
+
+  test('keeps the page-load content of a restart snapin when the core did not restart', async () => {
+    const updates = await refreshAfterServerAnswered(
+      serviceWithRestartSnapinFirst(),
+      'hostgroups',
+      { hostgroups: '' },
+      null
+    )
+
+    expect(updates.some((contents) => 'hostgroups' in contents)).toBe(false)
+  })
+
+  test('remembers fresh content of a snapin whose content was not known yet', async () => {
+    const service = serviceWithRestartSnapinFirst()
+
+    await refreshAfterServerAnswered(service, 'hosts', { hosts: 'fresh' }, null)
+
+    expect(await service.getSnapinContent('hosts')).toBe('fresh')
   })
 })
 

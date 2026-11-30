@@ -126,6 +126,33 @@ def test_config_update_triggered_by_old_serial_twice_in_a_row(
     assert_config_tar(config_c, relay_id_1, new_task_config.spec.tar_data)
 
 
+def test_relay_still_on_outdated_serial_after_answering_gets_config_again(
+    site: SiteMock,
+    test_client: TestClient,
+) -> None:
+    """Verify that a relay that answered its config task but still runs the old serial gets a new config task.
+
+    Test steps:
+    1. Request tasks with outdated serial and fail the config task
+    2. Request tasks with the same outdated serial again
+    3. Verify a new config task with the current serial is created
+    """
+    relay_id = str(uuid.uuid4())
+    site.set_scenario([relay_id])
+    relay = RelayClient(test_client, site.site_name, relay_id)
+    relay.apply_config(site.push_config([relay_id]))
+    new_config = site.push_config([relay_id])
+    (first,) = _get_relay_tasks(relay, status="PENDING").tasks
+    response = relay.update_task(first.id, "ERROR", "Applying failed")
+    assert response.status_code == HTTPStatus.ACCEPTED, response.text
+
+    (retry,) = _get_relay_tasks(relay, status="PENDING").tasks
+
+    assert retry.id != first.id
+    assert isinstance(retry.spec, RelayConfigTask)
+    assert retry.spec.serial == new_config.serial.value
+
+
 def _get_relay_tasks(relay: RelayClient, status: str | None = None) -> TaskListResponse:
     """Get relay tasks using the relay client."""
     response = relay.get_tasks(status=status)

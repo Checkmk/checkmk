@@ -13,7 +13,6 @@ import fastapi
 from cmk.agent_receiver.lib.log import bound_contextvars
 from cmk.agent_receiver.lib.mtls_auth_validator import ExpectedCA, mtls_authorization_dependency
 from cmk.agent_receiver.relay.api.routers.tasks.dependencies import (
-    get_activate_config_handler,
     get_create_task_handler,
     get_relay_task_handler,
     get_relay_tasks_handler,
@@ -22,7 +21,6 @@ from cmk.agent_receiver.relay.api.routers.tasks.dependencies import (
     site_cn_authorization,
 )
 from cmk.agent_receiver.relay.api.routers.tasks.handlers import (
-    ActivateConfigHandler,
     CreateTaskHandler,
     GetRelayTaskHandler,
     GetRelayTasksHandler,
@@ -277,38 +275,3 @@ async def get_task_endpoint(
         task = handler.process(RelayID(relay_id), TaskID(task_id))
 
     return TaskResponseSerializer.serialize(task)
-
-
-@router.post(
-    "/activate-config",
-    dependencies=[
-        fastapi.Depends(validate_localhost_authorization),
-        fastapi.Depends(site_cn_authorization),
-    ],
-)
-async def create_relay_config_tasks(
-    handler: Annotated[ActivateConfigHandler, fastapi.Depends(get_activate_config_handler)],
-    response: fastapi.Response,
-) -> tasks_protocol.UpdateConfigResponse:
-    """
-    Create a relay configuration task for every registered relay.
-
-    The received RelayConfigTask payload is used to create and persist an individual task per relay
-    so that each relay can load its configuration independently.
-
-    Args:
-        payload: RelayConfigTask containing the configuration data template.
-
-    Returns:
-        UpdateConfigResponse containing the lists of relays for which the config task creation
-        succeeded, is already pending or failed respectively.
-    """
-    response_content = await handler.process()
-
-    response.status_code = (
-        fastapi.status.HTTP_500_INTERNAL_SERVER_ERROR
-        if response_content.failed
-        else fastapi.status.HTTP_200_OK
-    )
-
-    return response_content

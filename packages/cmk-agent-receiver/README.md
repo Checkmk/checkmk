@@ -12,10 +12,10 @@ It is started automatically by `omd start` and served via
 The package exposes a single main app (`cmk.agent_receiver.main:main_app`)
 that mounts two independent FastAPI sub-applications:
 
-| Sub-app            | Mount path               | Purpose                                                                                                       |
-| ------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| **agent-receiver** | `/<site>/agent-receiver` | Agent registration, certificate signing / renewal, monitoring-data upload, agent updates                      |
-| **relay**          | `/<site>/relays`         | Relay registration, mTLS certificate exchange, task management, config activation, monitoring-data forwarding |
+| Sub-app            | Mount path               | Purpose                                                                                    |
+| ------------------ | ------------------------ | ------------------------------------------------------------------------------------------ |
+| **agent-receiver** | `/<site>/agent-receiver` | Agent registration, certificate signing / renewal, monitoring-data upload, agent updates   |
+| **relay**          | `/<site>/relays`         | Relay registration, mTLS certificate exchange, task management, monitoring-data forwarding |
 
 Shared functionality (configuration, authentication, certificates, logging,
 B3 trace-ID middleware) lives in `cmk/agent_receiver/lib/`.
@@ -42,7 +42,7 @@ On a site without agent updates, the value is the same reason.
 Otherwise the receiver reads it from the file that the site writes for the UUID in `var/agent-receiver/registrations/`: `authorized`, `not_permitted`, or `unavailable` when the file is missing or holds no result.
 All endpoints that operate on a specific agent UUID require mTLS — the client certificate CN is validated against the UUID in the URL path, and the certificate must have been issued by the agent CA.
 
-The **relay** sub-app covers relay registration, certificate exchange, task management (create / fetch / update), config activation, and forwarding of monitoring data to CMC.
+The **relay** sub-app covers relay registration, certificate exchange, task management (create / fetch / update), and forwarding of monitoring data to CMC.
 Relay tasks are stored in-memory with a configurable TTL and a bounded per-relay queue depth.
 At startup the service schedules an asynchronous background task to push an initial relay config task — startup is not blocked while this completes.
 
@@ -78,7 +78,7 @@ uvicorn cmk.agent_receiver.main:main_app
 <!-- CONTEXT
 The main FastAPI app (main.py) mounts two distinct sub-apps:
   - agent-receiver (/<site>/agent-receiver) — handles agent registration, certificate renewal, and monitoring-data ingestion from Checkmk agents.
-  - relay (/<site>/relays) — manages relay registration, task distribution, configuration activation, and forwarding of monitoring data from relays.
+  - relay (/<site>/relays) — manages relay registration, task distribution, and forwarding of monitoring data from relays.
 Both sub-apps share common library code under lib/.
 The relay lifespan (startup logic) is defined on the main app because FastAPI does not propagate lifespan events to mounted sub-apps.
 -->

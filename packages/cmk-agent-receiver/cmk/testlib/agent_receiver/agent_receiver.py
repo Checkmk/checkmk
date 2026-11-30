@@ -221,15 +221,6 @@ class AgentReceiverClient:
             headers={INJECTED_UUID_HEADER: site_cn},
         )
 
-    def activate_config(self, site_cn: str) -> httpx2.Response:
-        headers = {
-            INJECTED_UUID_HEADER: site_cn,
-        }
-        return self.client.post(
-            f"/{self.site_name}/relays/activate-config",
-            headers=headers,
-        )
-
     def forward_monitoring_data(
         self, *, relay_id: str, monitoring_data: MonitoringData
     ) -> httpx2.Response:

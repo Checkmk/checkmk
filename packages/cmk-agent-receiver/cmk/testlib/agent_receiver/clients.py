@@ -225,13 +225,6 @@ class SiteClient:
                 headers={INJECTED_UUID_HEADER: self.cn},
             )
 
-    def activate_config(self) -> httpx2.Response:
-        with _with_client_ip(self.fastAPI_client, self.source_ip):
-            return self.fastAPI_client.post(
-                f"/{self.site_name}/relays/activate-config",
-                headers={INJECTED_UUID_HEADER: self.cn},
-            )
-
     def add_tasks(self, count: int, relay_id: str) -> list[TaskID]:
         """Add FetchAdHocTasks for a relay. Returns list of task IDs."""
         return [

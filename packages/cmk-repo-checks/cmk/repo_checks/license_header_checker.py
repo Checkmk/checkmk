@@ -59,7 +59,6 @@ ignored_files = [
     "packages/cmk-agent-receiver/cmk/agent_receiver/relay/api/__init__.py",
     "packages/cmk-agent-receiver/cmk/agent_receiver/relay/api/routers/relays/handlers/cert_retriever.py",
     "packages/cmk-agent-receiver/cmk/testlib/agent_receiver/schema.py",
-    "packages/cmk-agent-receiver/tests/component/relay/test_activate_config.py",
     "packages/cmk-agent-receiver/tests/component/relay/test_cert_refresh.py",
     "packages/cmk-agent-receiver/tests/component/relay/test_create_task_unknown_relay.py",
     "packages/cmk-agent-receiver/tests/component/relay/test_forward_monitoring_data.py",

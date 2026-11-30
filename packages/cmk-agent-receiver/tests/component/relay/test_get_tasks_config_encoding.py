@@ -14,7 +14,7 @@ from cmk.relay_protocols.tasks import (
     TaskListResponse,
     TaskResponse,
 )
-from cmk.testlib.agent_receiver.clients import RelayClient, SiteClient
+from cmk.testlib.agent_receiver.clients import RelayClient
 from cmk.testlib.agent_receiver.relay_config_generator import assert_config_tar
 from cmk.testlib.agent_receiver.site_mock import SiteMock
 
@@ -35,9 +35,9 @@ def test_relay_accepting_gzip_gets_compressed_config(
 ) -> None:
     relay_id = str(uuid.uuid4())
     site.set_scenario([relay_id])
-    config = site.push_config([relay_id])
-    SiteClient(test_client, site.site_name).activate_config()
     relay = RelayClient(test_client, site.site_name, relay_id)
+    relay.apply_config(site.push_config([relay_id]))
+    config = site.push_config([relay_id])
 
     response = relay.get_tasks(status="PENDING", config_encoding=config_encoding)
 
@@ -53,9 +53,9 @@ def test_relay_predating_the_header_gets_uncompressed_config(
 ) -> None:
     relay_id = str(uuid.uuid4())
     site.set_scenario([relay_id])
-    config = site.push_config([relay_id])
-    SiteClient(test_client, site.site_name).activate_config()
     relay = RelayClient(test_client, site.site_name, relay_id)
+    relay.apply_config(site.push_config([relay_id]))
+    config = site.push_config([relay_id])
 
     response = relay.get_tasks(status="PENDING", config_encoding=None)
 
@@ -71,9 +71,9 @@ def test_relay_announcing_only_unsupported_encodings_gets_uncompressed_config(
 ) -> None:
     relay_id = str(uuid.uuid4())
     site.set_scenario([relay_id])
-    config = site.push_config([relay_id])
-    SiteClient(test_client, site.site_name).activate_config()
     relay = RelayClient(test_client, site.site_name, relay_id)
+    relay.apply_config(site.push_config([relay_id]))
+    config = site.push_config([relay_id])
 
     response = relay.get_tasks(status="PENDING", config_encoding="zstd")
 
@@ -98,9 +98,9 @@ def test_relay_sending_malformed_header_gets_uncompressed_config(
 ) -> None:
     relay_id = str(uuid.uuid4())
     site.set_scenario([relay_id])
-    config = site.push_config([relay_id])
-    SiteClient(test_client, site.site_name).activate_config()
     relay = RelayClient(test_client, site.site_name, relay_id)
+    relay.apply_config(site.push_config([relay_id]))
+    config = site.push_config([relay_id])
 
     response = relay.get_tasks(status="PENDING", config_encoding=config_encoding)
 
@@ -116,9 +116,9 @@ def test_etag_of_gzip_config_does_not_match_uncompressed_config(
 ) -> None:
     relay_id = str(uuid.uuid4())
     site.set_scenario([relay_id])
-    site.push_config([relay_id])
-    SiteClient(test_client, site.site_name).activate_config()
     relay = RelayClient(test_client, site.site_name, relay_id)
+    relay.apply_config(site.push_config([relay_id]))
+    site.push_config([relay_id])
     gzip_etag = relay.get_tasks(status="PENDING", config_encoding="gzip").headers["ETag"]
 
     # Act as a relay predating the header.
@@ -134,9 +134,9 @@ def test_relay_accepting_gzip_gets_compressed_config_when_reporting_result(
 ) -> None:
     relay_id = str(uuid.uuid4())
     site.set_scenario([relay_id])
-    config = site.push_config([relay_id])
-    SiteClient(test_client, site.site_name).activate_config()
     relay = RelayClient(test_client, site.site_name, relay_id)
+    relay.apply_config(site.push_config([relay_id]))
+    config = site.push_config([relay_id])
     (task,) = relay.get_task_list(status="PENDING").tasks
 
     response = relay.update_task(task.id, "OK", "", config_encoding="gzip")

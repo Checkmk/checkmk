@@ -23,7 +23,6 @@ from cmk.relay_protocols.tasks import (
     FetchAdHocTask,
     ResultType,
     TaskCreateResponse,
-    TaskListResponse,
     TaskResponse,
     TaskStatus,
 )
@@ -64,23 +63,6 @@ def relay_in_pending_deletion(
 
     relay = RelayClient(test_client, site.site_name, relay_id)
     relay.apply_config(serial_folder)
-
-    # Activate config - relay is operating normally
-    site_op = SiteClient(test_client, site.site_name)
-    resp = site_op.activate_config()
-    assert resp.status_code == HTTPStatus.OK, resp.text
-
-    # Relay completes its config task (fully operational)
-    tasks_resp = relay.get_tasks(status="PENDING")
-    assert tasks_resp.status_code == HTTPStatus.OK, tasks_resp.text
-    pending = TaskListResponse.model_validate(tasks_resp.json())
-    assert len(pending.tasks) == 1
-    resp = relay.update_task(
-        task_id=pending.tasks[0].id,
-        result_type="OK",
-        result_payload="Config applied",
-    )
-    assert resp.status_code < 400, resp.text
 
     # Delete relay from site without activating the deletion change
     site.delete_relay(relay_id)

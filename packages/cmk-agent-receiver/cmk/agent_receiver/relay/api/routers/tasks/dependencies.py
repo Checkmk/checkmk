@@ -14,7 +14,6 @@ from cmk.agent_receiver.relay.api.dependencies.relay_config_repository import (
     get_relay_config_repository,
 )
 from cmk.agent_receiver.relay.api.routers.tasks.handlers import (
-    ActivateConfigHandler,
     CreateTaskHandler,
     GetRelayTaskHandler,
     GetRelayTasksHandler,
@@ -82,14 +81,6 @@ async def get_update_task_handler(
 ) -> UpdateTaskHandler:
     return UpdateTaskHandler(
         tasks_repository=tasks_repository,
-    )
-
-
-async def get_activate_config_handler(
-    config_task_factory: Annotated[ConfigTaskFactory, fastapi.Depends(get_config_task_factory)],
-) -> ActivateConfigHandler:
-    return ActivateConfigHandler(
-        config_task_factory=config_task_factory,
     )
 
 

@@ -98,7 +98,7 @@ def test_create_task_cn_check_without_localhost(
 
     Steps:
     1. Start AR with configured relays
-    2. Send activate-config from non-localhost IP with correct CN
+    2. Send create-task from non-localhost IP with correct CN
     3. Verify request is rejected (localhost validation fails first)
     """
     # Setup: Create relays

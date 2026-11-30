@@ -13,8 +13,8 @@ from cmk.agent_receiver.lib.config import get_config
 def test_log_lines_of_a_request_carry_its_trace_id(site_name: str, test_client: TestClient) -> None:
     trace_id = "test-logging-integration-12345"
 
-    response = test_client.post(
-        f"/{site_name}/relays/activate-config",
+    response = test_client.get(
+        f"/{site_name}/relays/some-relay/tasks/some-task",
         headers={"x-trace-id": trace_id},
     )
 
@@ -23,6 +23,6 @@ def test_log_lines_of_a_request_carry_its_trace_id(site_name: str, test_client: 
         handler.flush()
     # The rejection of the non-local client is logged; other lines may stem from the startup.
     assert any(
-        "activate-config" in line and trace_id in line
+        "/relays/some-relay/tasks/some-task" in line and trace_id in line
         for line in get_config().log_path.read_text().splitlines()
     )

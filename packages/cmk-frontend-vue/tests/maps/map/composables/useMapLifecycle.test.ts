@@ -9,7 +9,7 @@ import { type Ref, nextTick, ref } from 'vue'
 import { useMapLifecycle } from '@/maps/map/composables/useMapLifecycle'
 import type { MapElement } from '@/maps/types/api'
 
-import { aMap, aMapAccess, anObject } from '../../support/fixtures'
+import { aMap, aMapAccess, aState, anObject } from '../../support/fixtures'
 import { fakeMapsServices, mountWithServices } from '../../support/services'
 
 let services: ReturnType<typeof fakeMapsServices>
@@ -175,6 +175,90 @@ describe('useMapLifecycle', () => {
     await settle()
 
     expect(error).toHaveBeenCalledWith('Map not found')
+  })
+
+  describe('when the stream brings another auto-source host', () => {
+    const host = (id: string) => aState({ object_id: id, type: 'host', state: 'UP' })
+
+    async function showingOne(): Promise<void> {
+      vi.spyOn(services.maps, 'fetchMap').mockResolvedValue(undefined)
+      services.maps.currentMap.value = aMap({
+        name: 'world',
+        objects: [anObject({ id: 'auto:a', type: 'host' })]
+      })
+      services.maps.autoObjects.value = 'loaded'
+      services.states.states.value = { 'auto:a': host('auto:a') }
+      mountLifecycle(ref('world'))
+      await settle()
+      vi.mocked(services.maps.loadAutoObjects).mockClear()
+    }
+
+    it('loads them again', async () => {
+      await showingOne()
+
+      services.states.states.value['auto:b'] = host('auto:b')
+      await nextTick()
+
+      expect(services.maps.loadAutoObjects).toHaveBeenCalledExactlyOnceWith('world', true)
+    })
+
+    it('does not load them again for states of other objects', async () => {
+      await showingOne()
+
+      services.states.states.value['auto:a'] = { ...host('auto:a'), state: 'DOWN' }
+      services.states.states.value['auto:grid:g:h'] = host('auto:grid:g:h')
+      services.states.states.value['o1'] = host('o1')
+      await nextTick()
+
+      expect(services.maps.loadAutoObjects).not.toHaveBeenCalled()
+    })
+
+    // A failed geo query or a dead site drops them from the states only.
+    it('keeps the ones that leave the stream', async () => {
+      await showingOne()
+
+      delete services.states.states.value['auto:a']
+      await nextTick()
+
+      expect(services.maps.loadAutoObjects).not.toHaveBeenCalled()
+    })
+
+    it('asks for a host the load did not return only once', async () => {
+      await showingOne()
+
+      services.states.states.value['auto:b'] = host('auto:b')
+      await nextTick()
+      services.maps.autoObjects.value = 'loading'
+      await nextTick()
+      services.maps.autoObjects.value = 'loaded'
+      await nextTick()
+
+      expect(services.maps.loadAutoObjects).toHaveBeenCalledOnce()
+    })
+
+    it('waits for the ones still loading', async () => {
+      await showingOne()
+      services.maps.autoObjects.value = 'loading'
+
+      services.states.states.value['auto:b'] = host('auto:b')
+      await nextTick()
+      expect(services.maps.loadAutoObjects).not.toHaveBeenCalled()
+      services.maps.autoObjects.value = 'loaded'
+      await nextTick()
+
+      expect(services.maps.loadAutoObjects).toHaveBeenCalledExactlyOnceWith('world', true)
+    })
+
+    it('tries again with the next host after a failed load', async () => {
+      await showingOne()
+      services.maps.autoObjects.value = 'failed'
+      await nextTick()
+
+      services.states.states.value['auto:b'] = host('auto:b')
+      await nextTick()
+
+      expect(services.maps.loadAutoObjects).toHaveBeenCalledExactlyOnceWith('world', true)
+    })
   })
 
   it('does not re-register the map for its auto-source hosts', async () => {

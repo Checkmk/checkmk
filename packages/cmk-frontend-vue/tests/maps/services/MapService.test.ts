@@ -837,6 +837,26 @@ describe('MapService.loadAutoObjects()', () => {
 
     expect(store.currentMap.value!.objects).toEqual([])
   })
+
+  it('keeps the hosts of the latest load when an earlier one answers last', async () => {
+    let answerEarlier: (objects: MapConfig['objects']) => void = () => {}
+    const fetchAutoObjects = vi
+      .fn()
+      .mockReturnValueOnce(new Promise((resolve) => (answerEarlier = resolve)))
+      .mockResolvedValueOnce([anObject({ id: 'auto:db02', type: 'host' })])
+    const store = new MapService(new MapConfigApi(), { fetchAutoObjects })
+    store.currentMap.value = world()
+
+    const earlier = store.loadAutoObjects('world', true)
+    await store.loadAutoObjects('world', true)
+    answerEarlier([anObject({ id: 'auto:db01', type: 'host' })])
+    await earlier
+
+    expect(store.currentMap.value!.objects.map((object) => object.id)).toEqual([
+      'core',
+      'auto:db02'
+    ])
+  })
 })
 
 describe('MapService.showGridMembers()', () => {

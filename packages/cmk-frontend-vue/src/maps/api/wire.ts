@@ -58,6 +58,11 @@ export function isGridMemberId(id: string): boolean {
   return id.startsWith(GRID_MEMBER_ID_PREFIX)
 }
 
+/** A host a geo map's auto source placed, as opposed to a grid member. */
+export function isAutoSourceHostId(id: string): boolean {
+  return isAutoObjectId(id) && !isGridMemberId(id)
+}
+
 /** The grid a member's id names; a grid's own id carries no colon. */
 export function gridIdOfMember(id: string): string | null {
   const end = id.indexOf(':', GRID_MEMBER_ID_PREFIX.length)

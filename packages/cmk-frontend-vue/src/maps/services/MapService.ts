@@ -10,7 +10,7 @@ import { type Ref, type ShallowRef, reactive, ref, shallowRef, toRaw } from 'vue
 
 import type { MapConfigApi, SignedBytes, SignedMap } from '@/maps/api/mapConfig'
 import type { MapStatesApi } from '@/maps/api/mapStates'
-import { isAutoObjectId, isGridMemberId } from '@/maps/api/wire'
+import { isAutoObjectId, isAutoSourceHostId, isGridMemberId } from '@/maps/api/wire'
 import { isConflict, saveFailureText } from '@/maps/shared/errorText'
 import type {
   CfgImport,
@@ -37,12 +37,8 @@ const SAVE_DEBOUNCE_MS = 400
 const SHOW_SAVED_DELAY_MS = 2000
 const SHOW_SAVED_SPREAD_MS = 1000
 
-function isGeoMapAutoObject(object: MapElement): boolean {
-  return isAutoObjectId(object.id) && !isGridMemberId(object.id)
-}
-
-function withoutGeoMapAutoObjects(objects: MapConfig['objects']): MapConfig['objects'] {
-  return objects.filter((object) => !isGeoMapAutoObject(object))
+function withoutAutoSourceHosts(objects: MapConfig['objects']): MapConfig['objects'] {
+  return objects.filter((object) => !isAutoSourceHostId(object.id))
 }
 
 /**
@@ -129,6 +125,7 @@ export class MapService {
    * a rapid switch. The view is reused across maps rather than remounted.
    */
   private fetchSeq = 0
+  private autoObjectsSeq = 0
   private prefetched: { name: string; signed: Promise<SignedMap> } | null = null
   /** The signature of the saved version the open map shows. */
   private shownSig: string | null = null
@@ -322,14 +319,16 @@ export class MapService {
    * than adding to it, and drops it from a map whose auto source was removed.
    */
   public async loadAutoObjects(name: string, registered: boolean): Promise<void> {
+    // Only the latest load is merged: an earlier one may answer last.
+    const seq = ++this.autoObjectsSeq
     const current = this.currentMap.value
     if (current?.name !== name) {
       return
     }
     if (!hasAutoSource(current.view)) {
       // Left alone without any: a new array would redraw the canvas for nothing.
-      if (current.objects.some(isGeoMapAutoObject)) {
-        current.objects = withoutGeoMapAutoObjects(current.objects)
+      if (current.objects.some((object) => isAutoSourceHostId(object.id))) {
+        current.objects = withoutAutoSourceHosts(current.objects)
       }
       this.autoObjects.value = 'none'
       return
@@ -342,13 +341,13 @@ export class MapService {
     try {
       const auto = await this.statesApi.fetchAutoObjects(name)
       const map = this.currentMap.value
-      if (map?.name !== name) {
+      if (seq !== this.autoObjectsSeq || map?.name !== name) {
         return
       }
-      map.objects = [...withoutGeoMapAutoObjects(map.objects), ...auto]
+      map.objects = [...withoutAutoSourceHosts(map.objects), ...auto]
       this.autoObjects.value = 'loaded'
     } catch (error: unknown) {
-      if (this.currentMap.value?.name === name) {
+      if (seq === this.autoObjectsSeq && this.currentMap.value?.name === name) {
         this.autoObjects.value = 'failed'
       }
       throw error

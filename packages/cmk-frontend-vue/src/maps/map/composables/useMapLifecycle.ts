@@ -16,7 +16,7 @@
 import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
 import { onUnmounted, toRaw, watch, watchEffect } from 'vue'
 
-import { isAutoObjectId } from '@/maps/api/wire'
+import { isAutoObjectId, isAutoSourceHostId } from '@/maps/api/wire'
 import { useMaps, useStates, useToast } from '@/maps/services/context'
 import type { MapConfig, MapElement } from '@/maps/types/api'
 
@@ -78,6 +78,9 @@ export function useMapLifecycle(source: {
   }
 
   let openedMap: string | null = null
+  // Hosts a load was already asked for: one the load does not return, or a
+  // load that failed, is not asked for again on every change.
+  let askedFor = new Set<string>()
   watchEffect((onCleanup) => {
     const name = source.mapName()
     source.rotation.stop()
@@ -87,6 +90,7 @@ export function useMapLifecycle(source: {
     if (name !== openedMap) {
       states.disconnect()
       openedMap = name
+      askedFor = new Set()
     }
 
     // A slow fetch followed by a fast one would otherwise resume last and open
@@ -213,6 +217,45 @@ export function useMapLifecycle(source: {
       maps.cancelShowSaved()
     }
   })
+
+  /**
+   * The daemon looks for the auto-source hosts again on every tick, but the map
+   * shows the ones it loaded. A host the stream brings that is not shown has
+   * them loaded again, which also drops the ones gone since. A host that only
+   * leaves the stream does not: a failed geo query or a dead site drops hosts
+   * from the states, not from monitoring. A failed load is retried with the
+   * next host the stream brings.
+   */
+  function followAutoSourceHosts(): void {
+    const map = maps.currentMap.value
+    const loaded = maps.autoObjects.value
+    if (!map || (loaded !== 'loaded' && loaded !== 'failed')) {
+      return
+    }
+    const shown = new Set(
+      toRaw(map.objects)
+        .map((object) => object.id)
+        .filter(isAutoSourceHostId)
+    )
+    const added = Object.keys(toRaw(states.states.value)).filter(
+      (id) => isAutoSourceHostId(id) && !shown.has(id) && !askedFor.has(id)
+    )
+    if (added.length === 0) {
+      return
+    }
+    askedFor = new Set([...askedFor, ...added])
+    maps.loadAutoObjects(map.name, true).catch((error: unknown) => {
+      report(error, 'Failed to load the automatically placed hosts')
+    })
+  }
+  // Reads the states' keys only, so a tick that just updates states does not run it.
+  watch(
+    [
+      () => Object.keys(states.states.value).filter(isAutoSourceHostId).join('\n'),
+      maps.autoObjects
+    ],
+    followAutoSourceHosts
+  )
 
   const stopHandingOverSaves = maps.onSaved((name, signed, restored) => {
     states.registerSaved(name, signed, { restored }).catch((error: unknown) => {

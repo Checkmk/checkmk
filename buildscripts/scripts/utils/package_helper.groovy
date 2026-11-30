@@ -142,27 +142,9 @@ void provide_agent_binaries(Map args) {
                 cp test_ora_no_db_test.aix test_ora_no_db_test.solaris ${checkout_dir}/packages/mk-oracle/
                 """.stripIndent(),
         ],
-        "winagt-build": [
-            // NOTE: We're stripping of "Testing/..." if present, because
-            //       Windows can't handle long folder names so we take the absolute
-            //       (production) jobs to build our upstream stuff (both Linux and
-            //       Windows for consistency).
-            //       As 'soon' as this problem does not exist anymore we could run
-            //       relatively from 'builders/..'
-            // Superseded by winagt-build-linux, whose artifacts end up in the
-            // packages. Still triggered, so that a change breaking the Windows
-            // build fails here. Never downloaded: its outputs carry the same
-            // file names as winagt-build-linux's.
-            relative_job_name: "${branch_base_folder(false)}/winagt-build",
-            dependency_paths_hash: all_dependency_paths_hashes["winagt-build"],
-            condition: ! test_binaries_only,
-            retry: 3,
-            additional_build_params: [],
-            fetch_artifacts: false,
-        ],
         "winagt-build-linux": [
             // Cross builds the Windows agent artifacts on Linux.
-            // Keyed on winagt-build's dependency paths for now, so that it is
+            // Keyed on the "winagt-build" dependency paths for now, so that it is
             // only rebuilt (and signed via Azure) when those change. Its Bazel
             // inputs reach further (toolchains under bazel/, MODULE.bazel.lock,
             // the plugin scripts under cmk/plugins/*/agents the MSI embeds), a

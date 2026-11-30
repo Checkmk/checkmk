@@ -17,7 +17,7 @@ void main() {
             archiveArtifacts("bandit_results.xml");
         }
         xunit([Custom(
-            customXSL: "$JENKINS_HOME/userContent/xunit/JUnit/0.1/bandit-xunit.xsl",
+            customXSL: "${checkout_dir}/buildscripts/scripts/schema/bandit-xunit.xsl",
             deleteOutputFiles: true,
             failIfNotNew: true,
             pattern: "bandit_results.xml",

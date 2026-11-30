@@ -111,6 +111,7 @@ py_library(
         ":paths",
         ":store",
         "//packages/cmk-ccc:hostaddress",
+        "//packages/cmk-ccc:log",
         "//packages/cmk-ccc:store",
     ],
 )

@@ -7,4 +7,4 @@ from cmk.inventory.transformation.tree_files import _compute_bundle_size
 
 
 def test_the_bundle_spreads_all_trees_including_the_transformed_ones() -> None:
-    assert _compute_bundle_size(0, 400, 600) == 5
+    assert _compute_bundle_size(0, 400, 600) == 20

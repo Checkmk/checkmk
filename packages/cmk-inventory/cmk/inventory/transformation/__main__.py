@@ -13,6 +13,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Protocol
 
+from cmk.ccc.log import CMKFormatter
+
 from .tree_files import show_transformation_results, transform_inventory_trees
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,12 @@ def _parse_arguments(argv: Sequence[str]) -> Namespace:
         help="Show results",
     )
     parser.add_argument(
+        "--details",
+        action="store_true",
+        default=False,
+        help="Show the result of every transformed tree. Only applies with --show-results.",
+    )
+    parser.add_argument(
         "--bundle-length",
         type=int,
         default=0,
@@ -47,23 +55,19 @@ def _parse_arguments(argv: Sequence[str]) -> Namespace:
     return parser.parse_args(args=argv[1:])
 
 
-def _collect_hosts(logger: logging.Logger) -> Sequence[str]:
-    try:
-        return list(
-            set(
-                subprocess.check_output(
-                    ["check_mk", "--list-hosts", "--all-sites", "--include-offline"],
-                    encoding="utf-8",
-                ).splitlines()
-            )
+def _collect_hosts() -> Sequence[str]:
+    return list(
+        set(
+            subprocess.check_output(
+                ["check_mk", "--list-hosts", "--all-sites", "--include-offline"],
+                encoding="utf-8",
+            ).splitlines()
         )
-    except subprocess.CalledProcessError:
-        logger.exception("Failed to collect all host names")
-        return []
+    )
 
 
 class HostNamesCollector(Protocol):
-    def __call__(self, logger: logging.Logger, /) -> Sequence[str]: ...
+    def __call__(self) -> Sequence[str]: ...
 
 
 def run(
@@ -75,19 +79,23 @@ def run(
     collect_host_names: HostNamesCollector = _collect_hosts,
 ) -> int:
     args = _parse_arguments(argv)
-    try:
-        if args.show_results:
+    if args.show_results:
+        try:
             return show_transformation_results(
                 omd_root=omd_root,
-                filter_host_names=args.host_name,
-                all_host_names=collect_host_names(logger),
+                all_host_names=collect_host_names(),
+                show_details=args.details,
             )
+        except Exception:
+            logger.exception("Failed to show the inventory tree transformation results")
+            return 1
+    try:
         return transform_inventory_trees(
             logger=logger,
             omd_root=omd_root,
             bundle_length=args.bundle_length,
             filter_host_names=args.host_name,
-            all_host_names=collect_host_names(logger),
+            all_host_names=collect_host_names(),
             clock=clock,
         )
     except Exception:
@@ -96,6 +104,10 @@ def run(
 
 
 def main() -> int:
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(CMKFormatter())
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
     return run(
         sys.argv,
         omd_root=Path(os.environ.get("OMD_ROOT", "")),

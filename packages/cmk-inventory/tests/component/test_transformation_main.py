@@ -8,6 +8,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import pytest
+
 import cmk.ccc.store
 from cmk.inventory.transformation.__main__ import run
 
@@ -19,7 +21,7 @@ from ._logger import null_logger
 class FakeCollectHosts:
     host_names: Sequence[str]
 
-    def __call__(self, _logger: logging.Logger, /) -> Sequence[str]:
+    def __call__(self) -> Sequence[str]:
         return self.host_names
 
 
@@ -73,8 +75,7 @@ def test_run_only_shows_the_results(tmp_path: Path) -> None:
 
 
 def test_run_exits_with_1_when_the_transformation_fails(tmp_path: Path) -> None:
-    (tmp_path / "var/check_mk").mkdir(parents=True)
-    (tmp_path / "var/check_mk/inventory").touch()
+    (tmp_path / "var/check_mk/inventory_transformation_results").mkdir(parents=True)
 
     assert (
         run(
@@ -86,3 +87,20 @@ def test_run_exits_with_1_when_the_transformation_fails(tmp_path: Path) -> None:
         )
         == 1
     )
+
+
+def _fail_to_collect_hosts() -> Sequence[str]:
+    raise RuntimeError("no hosts")
+
+
+def test_run_reports_a_failure_to_show_the_results(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.ERROR):
+        run(
+            ["cmk-transform-inventory-trees", "--show-results"],
+            omd_root=Path("/site"),
+            logger=logging.getLogger("test"),
+            clock=lambda: 0.0,
+            collect_host_names=_fail_to_collect_hosts,
+        )
+
+    assert "Failed to show the inventory tree transformation results" in caplog.text

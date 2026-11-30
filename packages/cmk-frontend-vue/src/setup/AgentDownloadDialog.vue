@@ -212,7 +212,8 @@ const triggerRescan = () => {
 <style>
 /* Unscoped, portal -> body */
 .setup-agent-download-dialog__tooltip-content {
-  z-index: var(--z-index-modal);
+  /* Above the isolated #main_page_content, below the page heading and the menus */
+  z-index: var(--z-index-base);
   max-width: var(--reka-tooltip-content-available-width);
 }
 </style>

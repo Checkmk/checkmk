@@ -14,12 +14,19 @@ def validate_id(
     mode: str,
     existing_entries: Mapping[str, object],
     reserved_unique_ids: list[str] | None = None,
+    *,
+    edited_name: str | None = None,
 ) -> Callable[[Mapping[str, object], str], None]:
-    """Validate ID of newly created or cloned pagetype or visual"""
+    """Validate ID of newly created, cloned or renamed pagetype or visual
+
+    In edit mode the ID is only validated when edited_name is given and the
+    ID differs from it, i.e. when the entry is renamed.
+    """
 
     def _validate(properties: Mapping[str, object], varprefix: str) -> None:
         name = str(properties["name"])
-        if mode in ["create", "clone"]:
+        is_renamed = mode == "edit" and edited_name is not None and name != edited_name
+        if mode in ["create", "clone"] or is_renamed:
             if existing_entries.get(name):
                 raise MKUserError(
                     varprefix + "_p_name",

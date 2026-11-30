@@ -1376,11 +1376,12 @@ class EditPage[T_OverridableConfig: OverridableConfig, T: Overridable](Page):
             validate=validate_id(
                 mode,
                 {
-                    p.name(): p
-                    for p in instances.permitted_instances_sorted(ctx.user_permissions)
-                    if p.is_mine()
+                    name: p
+                    for (page_owner, name), p in instances.instances_dict().items()
+                    if page_owner == owner_id
                 },
                 self._type.reserved_unique_ids(),
+                edited_name=page_name,
             ),
         )
 
@@ -1416,6 +1417,9 @@ class EditPage[T_OverridableConfig: OverridableConfig, T: Overridable](Page):
                 new_page = self._type.deserialize(page_dict)
 
                 instances.add_page(new_page)
+                if mode == "edit" and page_name != new_page.name():
+                    # The ID was changed: the page was renamed, not copied
+                    instances.remove_instance((owner_id, page_name))
                 self._type.save_user_instances(instances, ctx.user_permissions, owner_id)
                 if request.var("save_and_view"):
                     redirect_url = new_page.after_create_url() or makeuri_contextless(

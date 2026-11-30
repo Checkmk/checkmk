@@ -65,7 +65,7 @@ from cmk.web.utils.urls import file_name_and_query_vars_from_url, HTTPVariable, 
 
 from ._breadcrumb import visual_page_breadcrumb
 from ._filter_valuespecs import VisualFilterList
-from ._store import available, delete_local_file, move_visual_to_local, save, TVisual
+from ._store import delete_local_file, move_visual_to_local, save, TVisual
 
 
 def page_edit_visual(
@@ -239,6 +239,7 @@ def page_edit_visual(
             )
         )
 
+    assert owner_user_id is not None
     vs_general = _vs_general(
         single_infos,
         unique_default_name_suggestion(
@@ -249,8 +250,9 @@ def page_edit_visual(
         visibility_elements,
         all_visuals,
         mode,
-        what,
         user_permissions,
+        owner=owner_user_id,
+        edited_name=oldname,
     )
     context_specs = get_context_specs(
         [] if mode == "clone" else visual["single_infos"],
@@ -337,7 +339,6 @@ def page_edit_visual(
                     )
 
                 if transactions.check_transaction(request):
-                    assert owner_user_id is not None
                     # Since we have no way to parse the raw dictionary and Dictionary is also not
                     # typable, we need to hope here that page_dict fits with TVisual. On the mission to at
                     # least add some typing here, we take this shortcut for now. There are way
@@ -561,8 +562,10 @@ def _vs_general(
     visibility_elements: list[tuple[str, ValueSpec]],
     all_visuals: dict[tuple[UserId, VisualName], TVisual],
     mode: str,
-    what: VisualTypeName,
     user_permissions: UserPermissions,
+    *,
+    owner: UserId,
+    edited_name: VisualName,
 ) -> Dictionary:
     return Dictionary(
         title=_("General properties"),
@@ -679,11 +682,8 @@ def _vs_general(
         ],
         validate=validate_id(
             mode,
-            {
-                k: v
-                for k, v in available(what, all_visuals, user_permissions).items()
-                if v["owner"] == user.id
-            },
+            {name: v for (owner_id, name), v in all_visuals.items() if owner_id == owner},
+            edited_name=edited_name,
         ),
     )
 

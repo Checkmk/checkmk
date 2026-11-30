@@ -472,6 +472,7 @@ py_cmk_test(
     srcs = glob([
         "test_*.py",
         "htmllib/**/*.py",
+        "pagetypes/**/*.py",
         "theme/**/*.py",
         "user_message/**/*.py",
         "utils/**/*.py",
@@ -501,6 +502,7 @@ py_cmk_test(
         "//cmk/gui/dashboard",
         "//cmk/gui/graphing",
         "//cmk/gui/oauth",
+        "//cmk/gui/pagetypes",
         "//cmk/gui/userdb",
         "//cmk/gui/utils",
         "//cmk/gui/utils:base",

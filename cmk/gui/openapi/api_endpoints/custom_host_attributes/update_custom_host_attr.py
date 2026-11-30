@@ -27,7 +27,14 @@ from cmk.gui.watolib.custom_attributes import (
 )
 
 from ._family import CUSTOM_HOST_ATTR_FAMILY
-from ._utils import attr_etag, DOMAIN_TYPE, find_attr_or_raise, RW_PERMISSIONS, serialize_attr
+from ._utils import (
+    attr_etag,
+    DOMAIN_TYPE,
+    find_attr_or_raise,
+    RW_PERMISSIONS,
+    serialize_attr,
+    validate_topic,
+)
 from .models.request_models import UpdateCustomHostAttrModel
 from .models.response_models import CustomHostAttrObject
 
@@ -52,6 +59,7 @@ def update_custom_host_attr_v1(
     if body.title is not None:
         attr["title"] = body.title
     if body.topic is not None:
+        validate_topic(body.topic, api_context.config.tags, all_attrs["host"])
         attr["topic"] = body.topic
     if body.help is not None:
         attr["help"] = body.help

@@ -28,7 +28,13 @@ from cmk.gui.watolib.custom_attributes import (
 )
 
 from ._family import CUSTOM_HOST_ATTR_FAMILY
-from ._utils import attr_etag, DOMAIN_TYPE, RW_PERMISSIONS, serialize_attr
+from ._utils import (
+    attr_etag,
+    DOMAIN_TYPE,
+    RW_PERMISSIONS,
+    serialize_attr,
+    validate_topic,
+)
 from .models.request_models import CreateCustomHostAttrModel
 from .models.response_models import CustomHostAttrObject
 
@@ -50,6 +56,7 @@ def create_custom_host_attr_v1(
                 {"body.name": {"msg": f"Name {body.name!r} is already in use", "input": body.name}}
             ),
         )
+    validate_topic(body.topic, api_context.config.tags, all_attrs["host"])
     new_attr = CustomHostAttrSpec(
         type=body.data_type,
         name=body.name,

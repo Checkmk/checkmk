@@ -24,14 +24,14 @@ def test_create_with_all_fields(clients: ClientRegistry) -> None:
     resp = clients.CustomHostAttr.create(
         name="location",
         title="Location",
-        topic="My Topic",
+        topic="network_scan",
         help_text="Where the host lives.",
         show_in_table=True,
         add_custom_macro=True,
     )
     resp.assert_status_code(HTTPStatus.OK)
     ext = resp.json["extensions"]
-    assert ext["topic"] == "My Topic"
+    assert ext["topic"] == "network_scan"
     assert ext["help"] == "Where the host lives."
     assert ext["show_in_table"] is True
     assert ext["add_custom_macro"] is True
@@ -74,13 +74,13 @@ def test_update(clients: ClientRegistry) -> None:
 
 def test_update_partial(clients: ClientRegistry) -> None:
     clients.CustomHostAttr.create(
-        name="myattr", title="Title", topic="Original Topic", show_in_table=False
+        name="myattr", title="Title", topic="address", show_in_table=False
     )
     clients.CustomHostAttr.edit(name="myattr", show_in_table=True)
 
     resp = clients.CustomHostAttr.get("myattr")
     assert resp.json["extensions"]["show_in_table"] is True
-    assert resp.json["extensions"]["topic"] == "Original Topic"
+    assert resp.json["extensions"]["topic"] == "address"
 
 
 def test_delete(clients: ClientRegistry) -> None:
@@ -160,3 +160,65 @@ def test_create_invalid_name_fails(clients: ClientRegistry, invalid_name: str) -
     clients.CustomHostAttr.create(name=invalid_name, title="X", expect_ok=False).assert_status_code(
         HTTPStatus.BAD_REQUEST
     )
+
+
+def _create_tag_group_with_topic(clients: ClientRegistry, topic: str) -> None:
+    clients.HostTagGroup.create(
+        ident="tg",
+        title="TG",
+        topic=topic,
+        tags=[{"id": "tg_tag", "title": "Tag", "aux_tags": []}],
+    )
+
+
+def test_create_with_a_tag_group_topic(clients: ClientRegistry) -> None:
+    _create_tag_group_with_topic(clients, "TG Topic")
+
+    resp = clients.CustomHostAttr.create(name="myattr", title="X", topic="tg_topic")
+
+    assert resp.json["extensions"]["topic"] == "tg_topic"
+
+
+def test_create_with_unknown_topic_fails(clients: ClientRegistry) -> None:
+    clients.CustomHostAttr.create(
+        name="myattr", title="X", topic="My Topic", expect_ok=False
+    ).assert_status_code(HTTPStatus.BAD_REQUEST)
+
+
+def test_unknown_topic_error_lists_the_valid_topics(clients: ClientRegistry) -> None:
+    _create_tag_group_with_topic(clients, "TG Topic")
+
+    resp = clients.CustomHostAttr.create(
+        name="myattr", title="X", topic="My Topic", expect_ok=False
+    )
+
+    assert "'custom_attributes'" in resp.json["detail"]
+    assert "'tg_topic'" in resp.json["detail"]
+
+
+def test_update_with_unknown_topic_fails(clients: ClientRegistry) -> None:
+    clients.CustomHostAttr.create(name="myattr", title="X")
+
+    clients.CustomHostAttr.edit(
+        name="myattr", topic="My Topic", expect_ok=False
+    ).assert_status_code(HTTPStatus.BAD_REQUEST)
+
+
+def test_update_keeps_a_topic_no_tag_group_holds_anymore(clients: ClientRegistry) -> None:
+    _create_tag_group_with_topic(clients, "TG Topic")
+    clients.CustomHostAttr.create(name="myattr", title="X", topic="tg_topic")
+    clients.HostTagGroup.delete("tg")
+
+    resp = clients.CustomHostAttr.edit(name="myattr", topic="tg_topic")
+
+    assert resp.json["extensions"]["topic"] == "tg_topic"
+
+
+def test_create_with_the_topic_of_another_attribute(clients: ClientRegistry) -> None:
+    _create_tag_group_with_topic(clients, "TG Topic")
+    clients.CustomHostAttr.create(name="other", title="Other", topic="tg_topic")
+    clients.HostTagGroup.delete("tg")
+
+    resp = clients.CustomHostAttr.create(name="myattr", title="X", topic="tg_topic")
+
+    assert resp.json["extensions"]["topic"] == "tg_topic"

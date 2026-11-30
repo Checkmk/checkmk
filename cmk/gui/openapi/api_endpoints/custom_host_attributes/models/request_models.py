@@ -7,6 +7,16 @@
 from typing import Literal
 
 from cmk.gui.openapi.framework.model import api_field, api_model
+from cmk.gui.watolib.host_attributes import BUILTIN_HOST_ATTRIBUTE_TOPICS
+
+_TOPIC_DESCRIPTION = (
+    "The internal ID of the section this attribute appears in when editing a host. "
+    "Built-in topics: "
+    + ", ".join(f"`{topic.ident}`" for topic in BUILTIN_HOST_ATTRIBUTE_TOPICS)
+    + ". Topics of host tag groups, which can be custom ones created in the Setup UI, "
+    "are also available. A request with an unknown topic is answered with the full list "
+    "of available topics."
+)
 
 
 @api_model
@@ -26,7 +36,7 @@ class CreateCustomHostAttrModel:
         default="TextAscii",
     )
     topic: str = api_field(
-        description="The internal ID of the section this attribute appears in when editing a host.",
+        description=_TOPIC_DESCRIPTION,
         example="custom_attributes",
         default="custom_attributes",
     )
@@ -58,7 +68,7 @@ class UpdateCustomHostAttrModel:
         default=None,
     )
     topic: str | None = api_field(
-        description="The internal ID of the section this attribute appears in when editing a host.",
+        description=_TOPIC_DESCRIPTION,
         example="custom_attributes",
         default=None,
     )

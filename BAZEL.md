@@ -81,6 +81,10 @@ Scope them to your change and leave `//...` to CI.
 | Run the integration tests          | `bazel test //tests/integration/...`                     |
 | Run the system tests               | `tests/run_tests.sh test-system-singlesite`              |
 
+- The relay engine keeps its shell unit tests outside `//tests/unit-shell`.
+  Run them with
+  `bazel test //non-free/packages/cmk-relay-engine/tests/unit-shell/...`.
+
 ### Selecting tests and test output
 
 | I want to …                       | Command                                                                                 |

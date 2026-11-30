@@ -4,7 +4,7 @@
 ///
 /// Builds the relay's Windows installer MSI on Linux and signs it via Azure
 /// Artifact Signing, the counterpart of relay-msi.groovy on the Windows nodes.
-/// The package build still takes the MSI from relay-msi.
+/// The package build takes the MSI from this job.
 
 void main() {
     check_job_parameters([

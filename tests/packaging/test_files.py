@@ -764,7 +764,7 @@ def test_relay_install_script_file(package_path: str) -> None:
 
 
 # The relay MSI is embedded only in these editions (see relay_install_pkg in omd/BUILD)
-# and signed by default in the distro build (relay-msi.groovy: should_sign). CMK-34188
+# and signed via Azure in the distro build (relay-msi-linux.groovy). CMK-34188
 RELAY_MSI_EDITIONS = ("cloud", "ultimate", "ultimatemt")
 RELAY_MSI_PATH = "share/check_mk/relays/CheckmkRelayInstaller.msi"
 
@@ -1124,7 +1124,7 @@ def test_windows_artifacts_are_signed(
                     )
 
         # check the embedded relay MSI - shipped only for cloud/ultimate/ultimatemt and
-        # signed by default in the distro build (relay-msi.groovy: should_sign). CMK-34188
+        # signed via Azure in the distro build (relay-msi-linux.groovy). CMK-34188
         if _edition_from_pkg_path(package_path) in RELAY_MSI_EDITIONS:
             with NamedTemporaryFile(suffix=".msi") as relay_msi_file:
                 relay_msi_file.write(_get_file_from_package(package_path, RELAY_MSI_PATH))

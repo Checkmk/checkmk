@@ -50,7 +50,7 @@ static LinkedHashMap<String, List> dependency_paths_mapping() {
             "third_party/simpleini",
             "third_party/yaml-cpp",
         ],
-        "relay-msi": [
+        "relay-msi-linux": [
             // The MSI is built from the WiX installer sources and bundles
             // script/install_relay.sh (see RelayProduct.wxs), so a change in either
             // must rebuild the MSI.
@@ -160,21 +160,24 @@ void provide_agent_binaries(Map args) {
                 )
                 """.stripIndent(),
         ],
-        "relay-msi": [
-            // Windows-built relay MSI. Only the cloud/ultimate/ultimatemt editions ship
-            // it (see relay_install_pkg gating in omd/BUILD), so skip the fetch for any
-            // other edition. The MSI binary is identical across editions, so EDITION is
-            // kept out of the cache identity (see additional_build_params_no_check below)
-            // and a single artifact is shared across the gated editions.
+        "relay-msi-linux": [
+            // Builds the relay MSI on Linux with Bazel and signs it via Azure.
+            // Only the cloud/ultimate/ultimatemt editions ship it (see
+            // relay_install_pkg gating in omd/BUILD), so skip it for any other
+            // edition.
+            // Keyed on the installer's dependency paths for now, so that it is
+            // only rebuilt (and signed) when those change. Its Bazel inputs
+            // reach further (the shared WiX/wine toolchain), a change only
+            // there reuses the last artifact.
             // The job is registered directly under the branch folder, mirroring
-            // winagt-build (checkmk/<branch>/winagt-build) - NOT under builders/.
-            relative_job_name: "${branch_base_folder(false)}/relay-msi",
-            dependency_paths_hash: all_dependency_paths_hashes["relay-msi"],
+            // winagt-build-linux - NOT under builders/.
+            relative_job_name: "${branch_base_folder(false)}/relay-msi-linux",
+            dependency_paths_hash: all_dependency_paths_hashes["relay-msi-linux"],
             skip: test_binaries_only || fake_artifacts || skip_relay_msi,
             retry: 3,
             additional_build_params: [],
-            // Forward the edition so the relay-msi job's edition guard can validate
-            // it. Passed via the no-check channel on purpose: the MSI is identical
+            // Forward the edition so the job's edition guard can validate it.
+            // Passed via the no-check channel on purpose: the MSI is identical
             // across editions, so EDITION must NOT enter the cache identity - that
             // keeps a single artifact shared across the gated editions.
             additional_build_params_no_check: [EDITION: args.edition],
@@ -183,21 +186,6 @@ void provide_agent_binaries(Map args) {
                     CheckmkRelayInstaller.msi \
                     ${checkout_dir}/non-free/packages/cmk-relay-engine/
                 """.stripIndent(),
-        ],
-        "relay-msi-linux": [
-            // Builds the relay MSI on Linux with Bazel. Nothing consumes its
-            // output yet (it is unsigned), it runs alongside relay-msi only so
-            // that a change breaking the Linux build fails here. Keyed on the git
-            // ref: its Bazel inputs include the shared WiX/wine toolchain. Never
-            // downloaded: its MSI carries the same file name as relay-msi's.
-            relative_job_name: "${branch_base_folder(false)}/relay-msi-linux",
-            skip: test_binaries_only || fake_artifacts || skip_relay_msi,
-            retry: 1,
-            additional_build_params: [],
-            // Like relay-msi: for the edition guard, kept out of the cache
-            // identity as the MSI is the same across the gated editions.
-            additional_build_params_no_check: [EDITION: args.edition],
-            fetch_artifacts: false,
         ],
         "winagt-build-modules-linux": [
             // The deb/rpm/cma package build no longer needs this: it builds
@@ -224,8 +212,6 @@ void provide_agent_binaries(Map args) {
     def stages = upstream_job_details.collectEntries { job_name, details ->
         [("${job_name}".toString()) : {
             def skip = details["skip"];
-            // download and move this job's artifacts unless specified differently
-            def fetch_artifacts = details.fetch_artifacts == null ? true : details.fetch_artifacts.asBoolean();
             def build_instance = null;
 
             if (skip) {
@@ -277,7 +263,7 @@ void provide_agent_binaries(Map args) {
                     ]
                 }
 
-                if (move_artifacts && fetch_artifacts) {
+                if (move_artifacts) {
                     // specify to download artifacts to desired destination
                     this_parameters += [
                         download: true,
@@ -290,7 +276,7 @@ void provide_agent_binaries(Map args) {
 
             smart_stage(
                 name: "Move artifacts around",
-                condition: ! skip && build_instance && move_artifacts && fetch_artifacts,
+                condition: ! skip && build_instance && move_artifacts,
                 raiseOnError: true,
             ) {
                 // prevent "_tmp" directories created by the Jenkins groovy dir() command

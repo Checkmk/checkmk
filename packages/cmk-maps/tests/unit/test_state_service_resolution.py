@@ -41,6 +41,7 @@ from cmk.maps.backend.schemas.map import (
     GeoView,
     MapConfig,
     MapElement,
+    RadarView,
     StaticView,
 )
 from cmk.maps.backend.schemas.presentation import (
@@ -2553,6 +2554,56 @@ def test_a_map_link_counts_the_shown_members_of_a_grid_leaving_some_out(
 
     assert {s.object_id: s.state for s in result.states}["link"] == "DOWN"
     mock_connection.get_dyngroup_state.assert_not_awaited()
+
+
+def _link_to(view: RadarView | PresentationView) -> MapStates:
+    linked = MapConfig(name="linked", alias="Linked", connection_id="mock", view=view, objects=[])
+    map_service.register_map("alice", linked)
+    overview = _map([_obj("link", "map", map_name="linked")], name="overview")
+    return asyncio.run(get_map_states(overview, map_owner="alice", links=FakeLinkGui()))
+
+
+@pytest.mark.parametrize("radar_filter", ["all_hosts", "all_services"])
+def test_a_map_link_to_a_radar_of_everything_shows_its_worst_state(
+    mock_connection: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    radar_filter: Literal["all_hosts", "all_services"],
+) -> None:
+    monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
+    mock_connection.get_dyngroup_state = AsyncMock(
+        return_value=ObjectState(object_id="", type="dyngroup", state="CRITICAL")
+    )
+
+    result = _link_to(RadarView(filter=radar_filter))
+
+    assert {s.object_id: s.state for s in result.states}["link"] == "CRITICAL"
+
+
+def test_a_map_link_to_a_group_radar_shows_the_state_of_the_group(
+    mock_connection: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
+    mock_connection.get_hostgroup_states = AsyncMock(
+        return_value=ObjectState(object_id="", type="hostgroup", state="DOWN")
+    )
+
+    result = _link_to(RadarView(filter="hostgroup", filter_value="web"))
+
+    assert {s.object_id: s.state for s in result.states}["link"] == "DOWN"
+    assert mock_connection.get_hostgroup_states.await_args.args == ("web",)
+
+
+def test_a_map_link_to_a_presentation_shows_the_worst_state_of_its_elements(
+    mock_connection: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
+    mock_connection.get_hosts_states = AsyncMock(
+        return_value={"web-1": ObjectState(object_id="", type="host", state="DOWN")}
+    )
+
+    result = _link_to(PresentationView(elements=[DataElement(id="tile", host_name="web-1")]))
+
+    assert {s.object_id: s.state for s in result.states}["link"] == "DOWN"
 
 
 @pytest.mark.parametrize(

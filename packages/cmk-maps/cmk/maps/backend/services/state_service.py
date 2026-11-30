@@ -246,7 +246,7 @@ async def _execute_map_states(
         return await _get_folder_tree_states(cfg, connection)
 
     if cfg.view.type == "presentation":
-        return await _get_presentation_states(cfg, connection, restricted=restricted)
+        return await _get_presentation_states(cfg, connection, scope, restricted=restricted)
 
     # Inflate geo map automap-source hosts into transient map objects so
     # the rest of the pipeline (state fetch, stream diffing, frontend
@@ -433,6 +433,12 @@ _shown_grids: TtlCache[_ShownKey, dict[str, ObjectState]] = TtlCache(
     maxweight=_GRID_CACHE_MEMBERS,
     expire_after=_GRID_STALE_FOR,
 )
+# The primary host of a connection as a scope sees it. It hardly ever changes, and
+# every map linking to a presentation asks for it on each refresh.
+_PRIMARY_HOST_SHARED_FOR = 60.0
+_primary_hosts: TtlCache[tuple[str, MonitoringScope], str] = TtlCache(
+    maxsize=_GRID_CACHE_KEYS, expire_after=_PRIMARY_HOST_SHARED_FOR
+)
 # Fetches running, which a grid asking the same joins rather than repeats.
 _grid_fetches: SingleFlight[tuple[_GridKey, int], dict[GridMemberKey, ObjectState]] = SingleFlight()
 
@@ -574,7 +580,11 @@ type _GridQuery = Callable[
 
 
 async def _per_grid(
-    cfg: MapConfig, default: ConnectionBase | None, scope: MonitoringScope, query: _GridQuery
+    cfg: MapConfig,
+    grids: list[MapElement],
+    default: ConnectionBase | None,
+    scope: MonitoringScope,
+    query: _GridQuery,
 ) -> list[ObjectState]:
     async def ask(grid: MapElement) -> list[ObjectState]:
         connection = _grid_connection(cfg, grid, default)
@@ -584,7 +594,7 @@ async def _per_grid(
         async with connection.with_monitoring_scope(scope):
             return await query(cfg, grid, connection, scope)
 
-    per_grid = await asyncio.gather(*(ask(grid) for grid in _grids(cfg)))
+    per_grid = await asyncio.gather(*(ask(grid) for grid in grids))
     return [state for states in per_grid for state in states]
 
 
@@ -592,7 +602,7 @@ async def grid_states(
     cfg: MapConfig, connection: ConnectionBase | None, scope: MonitoringScope
 ) -> list[ObjectState]:
     """The states of a static map's grids: each grid's own and its members'."""
-    return await _per_grid(cfg, connection, scope, _grid_states)
+    return await _per_grid(cfg, _grids(cfg), connection, scope, _grid_states)
 
 
 async def _grid_states(
@@ -1123,17 +1133,53 @@ def _log_link_failure(exc: Exception) -> None:
     logger.debug("Nested map-link state aggregation failed: %(error)s", {"error": exc})
 
 
+@dataclass(frozen=True)
+class _RollupSources:
+    objects: list[MapElement]
+    grids: list[MapElement]
+
+
+async def _rollup_sources(
+    cfg: MapConfig, connection: ConnectionBase, scope: MonitoringScope
+) -> _RollupSources:
+    """What a link to ``cfg`` asks for that map's own state.
+
+    Radar and presentation maps keep their members in the view, not in
+    ``objects``. A radar of all hosts or services counts as the grid that
+    matches them, so it shares that grid's roll-up.
+    """
+    match cfg.view:
+        case PresentationView():
+            return _RollupSources(await _presentation_objects(cfg.view, connection, scope), [])
+        case RadarView(filter="all_hosts"):
+            return _RollupSources([], [MapElement(id="radar", type="grid", object_types="host")])
+        case RadarView(filter="all_services"):
+            return _RollupSources([], [MapElement(id="radar", type="grid", object_types="service")])
+        case RadarView(filter="hostgroup" | "servicegroup" as group_type, filter_value=group) if (
+            group
+        ):
+            return _RollupSources([MapElement(id="radar", type=group_type, group_name=group)], [])
+        case RadarView():
+            return _RollupSources([], [])
+        case _:
+            objects = [
+                o for o in cfg.objects if o.type != "grid" and not _is_link(_as_state_source(o))
+            ]
+            return _RollupSources(objects, _grids(cfg))
+
+
 async def _linked_map_summaries(
     graph: dict[tuple[str, str], _LinkedMap], scope: MonitoringScope, *, restricted: bool
 ) -> dict[tuple[str, str], _MapSummary]:
     """Asks the own objects of all linked maps in one round per connection."""
     keys: dict[str, tuple[str, str]] = {}
     by_connection: dict[str, tuple[ConnectionBase, list[MapElement]]] = {}
-    for index, (key, linked) in enumerate(graph.items()):
+    sources = await asyncio.gather(
+        *(_rollup_sources(linked.cfg, linked.connection, scope) for linked in graph.values())
+    )
+    for index, ((key, linked), source) in enumerate(zip(graph.items(), sources, strict=True)):
         _, objects = by_connection.setdefault(linked.cfg.connection_id, (linked.connection, []))
-        for obj in linked.cfg.objects:
-            if obj.type == "grid" or _is_link(_as_state_source(obj)):
-                continue
+        for obj in source.objects:
             # Object ids are unique within a map only.
             object_id = f"{index}/{obj.id}"
             keys[object_id] = key
@@ -1153,16 +1199,21 @@ async def _linked_map_summaries(
             _log_link_failure(exc)
             return {}
 
-    async def rollups(linked: _LinkedMap) -> list[ObjectState]:
+    async def rollups(linked: _LinkedMap, grids: list[MapElement]) -> list[ObjectState]:
         try:
-            return await _grid_rollups(linked.cfg, linked.connection, scope)
+            return await _grid_rollups(linked.cfg, grids, linked.connection, scope)
         except Exception as exc:
             _log_link_failure(exc)
             return []
 
     per_connection, rollups_per_map = await asyncio.gather(
         asyncio.gather(*(own(cid, *asked) for cid, asked in by_connection.items())),
-        asyncio.gather(*(rollups(linked) for linked in graph.values())),
+        asyncio.gather(
+            *(
+                rollups(linked, source.grids)
+                for linked, source in zip(graph.values(), sources, strict=True)
+            )
+        ),
     )
     states: dict[tuple[str, str], list[ObjectState]] = {key: [] for key in graph}
     for asked in per_connection:
@@ -1240,9 +1291,9 @@ async def _map_link_states(
 
 
 async def _grid_rollups(
-    cfg: MapConfig, connection: ConnectionBase, scope: MonitoringScope
+    cfg: MapConfig, grids: list[MapElement], connection: ConnectionBase, scope: MonitoringScope
 ) -> list[ObjectState]:
-    return await _per_grid(cfg, connection, scope, _grid_rollup)
+    return await _per_grid(cfg, grids, connection, scope, _grid_rollup)
 
 
 async def _grid_rollup(
@@ -1370,7 +1421,7 @@ async def _dyngroup_state(
     return state
 
 
-async def _resolve_primary_host(connection: ConnectionBase) -> str | None:
+async def _resolve_primary_host(connection: ConnectionBase, scope: MonitoringScope) -> str | None:
     """Pick the connection's primary host for auto-host bindings.
 
     Prefers the Checkmk server's own host (named like the site, else
@@ -1378,34 +1429,70 @@ async def _resolve_primary_host(connection: ConnectionBase) -> str | None:
     fresh install; falls back to the first host alphabetically. Returns ``None``
     on an empty site (the tiles then stay unbound placeholders).
     """
+    key = (connection.connection_id, scope)
+    if (cached := _primary_hosts.get(key, ttl=_PRIMARY_HOST_SHARED_FOR)) is not None:
+        return cached
+    preferred = [name for name in (settings.checkmk_site, "localhost") if name]
     try:
-        hosts = await connection.get_all_hosts_states()
+        # Asked by name first: the full host list is only needed on a site
+        # without either.
+        found = await connection.get_hosts_states(preferred)
+        if (primary := next((name for name in preferred if name in found), None)) is None:
+            primary = min(await connection.get_all_hosts_states(), default=None)
     except Exception:
         logger.warning("primary-host resolution failed", exc_info=True)
         return None
-    if not hosts:
-        return None
-    for preferred in (settings.checkmk_site, "localhost"):
-        if preferred and preferred in hosts:
-            return preferred
-    return sorted(hosts)[0]
+    if primary is not None:
+        _primary_hosts.set(key, primary)
+    return primary
 
 
 async def _get_presentation_states(
     cfg: MapConfig,
     connection: ConnectionBase,
+    scope: MonitoringScope,
     *,
     restricted: bool,
 ) -> MapStates:
     """Resolve live states for the bound data elements of a presentation map.
 
-    Bound elements are adapted to transient ``MapElement``s and run through the
-    shared ``_states_for_objects`` pipeline so per-connection batching, auth
-    scoping and ``ObjectState`` shaping are reused. Results key by element id, so
-    the frontend states store lights up the matching element with no extra wiring.
+    Bound elements run through the shared ``_states_for_objects`` pipeline so
+    per-connection batching, auth scoping and ``ObjectState`` shaping are reused.
+    Results key by element id, so the frontend states store lights up the
+    matching element with no extra wiring.
     """
     pv = cfg.view if isinstance(cfg.view, PresentationView) else PresentationView()
-    bindable = [el for el in pv.elements if isinstance(el, DataElement | ShapeElement)]
+    objects = await _presentation_objects(pv, connection, scope)
+    state_map = await _states_for_objects(
+        objects,
+        default_connection=connection,
+        default_connection_id=cfg.connection_id,
+        restricted=restricted,
+    )
+    # A host's state does not name it, and only the daemon knows which host an
+    # auto-host tile shows.
+    for obj in objects:
+        if obj.host_name and (state := state_map.get(obj.id)) and state.host_name != obj.host_name:
+            state_map[obj.id] = state.model_copy(update={"host_name": obj.host_name})
+    states = list(state_map.values())
+
+    connection_ok = await _derive_connection_ok(states, connection)
+
+    return MapStates(
+        map_name=cfg.name,
+        states=states,
+        generated_at=time.time(),
+        connection_ok=connection_ok,
+        dead_sites=connection.dead_sites(),
+        runtime=get_daemon_runtime(),
+    )
+
+
+async def _presentation_objects(
+    view: PresentationView, connection: ConnectionBase, scope: MonitoringScope
+) -> list[MapElement]:
+    """The bound elements of a presentation map as transient ``MapElement``s."""
+    bindable = [el for el in view.elements if isinstance(el, DataElement | ShapeElement)]
 
     # Auto-host tiles (shipped/template maps) bind to the connection's primary
     # host, resolved once here, so they light up on a fresh install without a
@@ -1413,7 +1500,7 @@ async def _get_presentation_states(
     needs_primary = any(
         el.auto_host and not (el.host_name or el.group_name or el.aggregation_id) for el in bindable
     )
-    primary_host = await _resolve_primary_host(connection) if needs_primary else None
+    primary_host = await _resolve_primary_host(connection, scope) if needs_primary else None
 
     def _host_of(el: DataElement | ShapeElement) -> str | None:
         if el.host_name:
@@ -1434,7 +1521,7 @@ async def _get_presentation_states(
             return "aggregation"
         return "service" if el.service_description else "host"
 
-    objects = [
+    return [
         MapElement(
             id=el.id,
             type=_object_type(el),
@@ -1447,28 +1534,6 @@ async def _get_presentation_states(
         )
         for el in bound
     ]
-
-    state_map = await _states_for_objects(
-        objects,
-        default_connection=connection,
-        default_connection_id=cfg.connection_id,
-        restricted=restricted,
-    )
-    for el in bound:
-        if not el.host_name and (state := state_map.get(el.id)) and (host := _host_of(el)):
-            state_map[el.id] = state.model_copy(update={"host_name": host})
-    states = list(state_map.values())
-
-    connection_ok = await _derive_connection_ok(states, connection)
-
-    return MapStates(
-        map_name=cfg.name,
-        states=states,
-        generated_at=time.time(),
-        connection_ok=connection_ok,
-        dead_sites=connection.dead_sites(),
-        runtime=get_daemon_runtime(),
-    )
 
 
 async def _get_radar_states(cfg: MapConfig, connection: ConnectionBase) -> MapStates:

@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from cmk.maps.backend.connections.base import ConnectionBase
+from cmk.maps.backend.connections.base import ConnectionBase, MonitoringScope, UNSCOPED
 from cmk.maps.backend.core.config import settings
 from cmk.maps.backend.schemas.state import FolderHostService, ServicesSummary
 from cmk.maps.backend.services import state_service
@@ -25,6 +25,9 @@ from cmk.maps.backend.services import state_service
 
 def _connection(hosts: dict[str, object]) -> ConnectionBase:
     conn = AsyncMock()
+    conn.get_hosts_states = AsyncMock(
+        side_effect=lambda names: {name: hosts[name] for name in names if name in hosts}
+    )
     conn.get_all_hosts_states = AsyncMock(return_value=hosts)
     return cast(ConnectionBase, conn)
 
@@ -32,13 +35,31 @@ def _connection(hosts: dict[str, object]) -> ConnectionBase:
 def test_resolve_primary_host_prefers_site_host(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "checkmk_site", "mysite")
     conn = _connection({"alpha": object(), "mysite": object(), "localhost": object()})
-    assert asyncio.run(state_service._resolve_primary_host(conn)) == "mysite"  # noqa: SLF001
+    assert asyncio.run(state_service._resolve_primary_host(conn, UNSCOPED)) == "mysite"  # noqa: SLF001
+
+
+def test_resolve_primary_host_asks_for_the_site_host_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "checkmk_site", "mysite")
+    conn = _connection({"mysite": object()})
+    asyncio.run(state_service._resolve_primary_host(conn, UNSCOPED))  # noqa: SLF001
+    cast(AsyncMock, conn.get_all_hosts_states).assert_not_awaited()
+
+
+def test_resolve_primary_host_is_asked_once_per_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "checkmk_site", "mysite")
+    conn = _connection({"mysite": object()})
+    viewer = MonitoringScope(auth_user="viewer")
+    for scope in (UNSCOPED, UNSCOPED, viewer):
+        asyncio.run(state_service._resolve_primary_host(conn, scope))  # noqa: SLF001
+    assert cast(AsyncMock, conn.get_hosts_states).await_count == 2
 
 
 def test_resolve_primary_host_falls_back_to_localhost(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "checkmk_site", "absent")
     conn = _connection({"zeta": object(), "localhost": object(), "alpha": object()})
-    assert asyncio.run(state_service._resolve_primary_host(conn)) == "localhost"  # noqa: SLF001
+    assert asyncio.run(state_service._resolve_primary_host(conn, UNSCOPED)) == "localhost"  # noqa: SLF001
 
 
 def test_resolve_primary_host_falls_back_to_first_alphabetical(
@@ -46,18 +67,19 @@ def test_resolve_primary_host_falls_back_to_first_alphabetical(
 ) -> None:
     monkeypatch.setattr(settings, "checkmk_site", "absent")
     conn = _connection({"zeta": object(), "beta": object(), "alpha": object()})
-    assert asyncio.run(state_service._resolve_primary_host(conn)) == "alpha"  # noqa: SLF001
+    assert asyncio.run(state_service._resolve_primary_host(conn, UNSCOPED)) == "alpha"  # noqa: SLF001
 
 
 def test_resolve_primary_host_empty_site_returns_none() -> None:
     conn = _connection({})
-    assert asyncio.run(state_service._resolve_primary_host(conn)) is None  # noqa: SLF001
+    assert asyncio.run(state_service._resolve_primary_host(conn, UNSCOPED)) is None  # noqa: SLF001
 
 
 def test_resolve_primary_host_swallows_connection_error() -> None:
     conn = AsyncMock()
     conn.get_all_hosts_states = AsyncMock(side_effect=RuntimeError("livestatus down"))
-    assert asyncio.run(state_service._resolve_primary_host(cast(ConnectionBase, conn))) is None  # noqa: SLF001
+    primary = state_service._resolve_primary_host(cast(ConnectionBase, conn), UNSCOPED)  # noqa: SLF001
+    assert asyncio.run(primary) is None
 
 
 def test_combined_state_takes_worst_of_host_and_services() -> None:

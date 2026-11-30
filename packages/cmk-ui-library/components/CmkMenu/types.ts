@@ -8,6 +8,10 @@ import type { SimpleIcons } from 'cmk-ui-library/components/CmkIcon'
 export interface CmkMenuLink {
   title: string
   url: string
+  /** Follows the title after a dot. */
+  description?: string | undefined
+  /** Muted lines below the title. */
+  details?: string[] | undefined
 }
 
 export interface CmkMenuLabelPart {

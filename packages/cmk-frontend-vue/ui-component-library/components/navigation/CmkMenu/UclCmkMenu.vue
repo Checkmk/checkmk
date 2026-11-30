@@ -197,6 +197,12 @@ export const panelConfig = {
     title: 'Search placeholder',
     initialState: ''
   },
+  linksHeading: {
+    type: 'string' as const,
+    title: 'Links heading',
+    initialState: '',
+    help: 'Heads the submenu of links; with it, an item opens its submenu for one link too.'
+  },
   itemCount: {
     type: 'list' as const,
     title: 'Items',
@@ -262,6 +268,7 @@ const selected = ref<string | null>(null)
           :trigger-variant="propState.triggerVariant"
           :categories="categorised ? DEMO_CATEGORIES : undefined"
           :search-placeholder="propState.searchPlaceholder || undefined"
+          :links-heading="propState.linksHeading || undefined"
           @select="(value) => (selected = value)"
         />
         <p v-if="pickValues">Selected: {{ selected ?? '–' }}</p>

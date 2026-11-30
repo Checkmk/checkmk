@@ -47,7 +47,8 @@ const {
   triggerText,
   triggerVariant = 'button',
   searchPlaceholder,
-  categories
+  categories,
+  linksHeading
 } = defineProps<{
   items: CmkMenuItem[]
   /**
@@ -69,6 +70,11 @@ const {
   searchPlaceholder?: string | undefined
   /** Offers a toggle below the search that narrows the items to one category, and heads them. */
   categories?: CmkMenuCategory[] | undefined
+  /**
+   * Heads the submenu of an item's links. With it, an item opens its submenu for a single link
+   * too, so the link shows before it is followed.
+   */
+  linksHeading?: string | undefined
 }>()
 
 const emit = defineEmits<{
@@ -279,7 +285,10 @@ function onItemFocus(key: number, event: FocusEvent): void {
                     aria-hidden="true"
                   />
                 </DropdownMenuItem>
-                <DropdownMenuItem v-else-if="entry.item.links.length === 1" as-child>
+                <DropdownMenuItem
+                  v-else-if="entry.item.links.length === 1 && !linksHeading"
+                  as-child
+                >
                   <a
                     class="cmk-menu__item"
                     :href="entry.item.links[0].url"
@@ -350,12 +359,32 @@ function onItemFocus(key: number, event: FocusEvent): void {
                       :class="{ 'cmk-menu--two-line': twoLine }"
                       :side-offset="1"
                     >
+                      <DropdownMenuLabel v-if="linksHeading" class="cmk-menu__links-heading">
+                        {{ linksHeading }}
+                      </DropdownMenuLabel>
                       <DropdownMenuItem
                         v-for="(link, index) in entry.item.links"
                         :key="index"
                         as-child
                       >
-                        <a class="cmk-menu__item cmk-menu__link" :href="link.url">{{
+                        <a
+                          v-if="link.description || link.details?.length"
+                          class="cmk-menu__item cmk-menu__described-link"
+                          :href="link.url"
+                        >
+                          <span>
+                            <span class="cmk-menu__link-title">{{ link.title }}</span>
+                            <template v-if="link.description"> · {{ link.description }}</template>
+                          </span>
+                          <span
+                            v-for="detail in link.details ?? []"
+                            :key="detail"
+                            class="cmk-menu__link-detail"
+                          >
+                            {{ detail }}
+                          </span>
+                        </a>
+                        <a v-else class="cmk-menu__item cmk-menu__link" :href="link.url">{{
                           link.title
                         }}</a>
                       </DropdownMenuItem>
@@ -513,6 +542,33 @@ function onItemFocus(key: number, event: FocusEvent): void {
   overflow: hidden;
   line-height: var(--dimension-9);
   text-overflow: ellipsis;
+}
+
+.cmk-menu--submenu:has(.cmk-menu__described-link) {
+  max-width: 400px;
+}
+
+.cmk-menu__links-heading {
+  padding: var(--dimension-4) var(--dimension-5) var(--dimension-3);
+  color: var(--font-color-dimmed);
+}
+
+/* Described links need more than the fixed row height, also in two-line menus. */
+.cmk-menu .cmk-menu__item.cmk-menu__described-link {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--dimension-1);
+  height: auto;
+  padding: var(--dimension-3) var(--dimension-5);
+  white-space: normal;
+}
+
+.cmk-menu__link-title {
+  font-weight: var(--font-weight-bold);
+}
+
+.cmk-menu__link-detail {
+  color: var(--font-color-dimmed);
 }
 
 .cmk-menu--two-line {

@@ -4,7 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import client, { unwrap } from 'cmk-ui-library/lib/rest-api-client/client'
-import { type InjectionKey, type Ref, inject, provide, ref } from 'vue'
+import { type ComputedRef, type InjectionKey, type Ref, computed, inject, provide, ref } from 'vue'
 
 import type { FilterDefinitions, FilterGroups } from './types.ts'
 
@@ -68,6 +68,12 @@ export function useFilterDefinitions(): FilterDefinitions {
     throw new Error('Filter definitions are not available yet')
   }
   return filterDefinitions.value
+}
+
+/** The filter definitions, or null where nothing provides them or they are not loaded yet. */
+export function useOptionalFilterDefinitions(): ComputedRef<FilterDefinitions | null> {
+  const filterDefinitions = inject(filterDefinitionsKey, null)
+  return computed(() => filterDefinitions?.value ?? null)
 }
 
 export function useFilterGroups(): FilterGroups {

@@ -113,6 +113,60 @@ test('an item with several links opens a submenu of those links', async () => {
   )
 })
 
+test('with a links heading, an item with one link opens a submenu under that heading', async () => {
+  render(CmkMenu, {
+    props: {
+      items: [anItem('web01', [{ title: 'Host', url: '/host?name=web01' }])],
+      label: 'Contextual links',
+      linksHeading: 'Connected to'
+    }
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Contextual links' }))
+
+  await userEvent.click(
+    await screen.findByRole('menuitem', { name: 'web01 – CPU load – Load average 1' })
+  )
+
+  expect(await screen.findByText('Connected to')).toBeInTheDocument()
+  expect(screen.getByRole('menuitem', { name: 'Host' })).toHaveAttribute('href', '/host?name=web01')
+})
+
+test('with an empty links heading, an item with one link stays that link', async () => {
+  render(CmkMenu, {
+    props: {
+      items: [anItem('web01', [{ title: 'Host', url: '/host?name=web01' }])],
+      label: 'Contextual links',
+      linksHeading: ''
+    }
+  })
+
+  await userEvent.click(screen.getByRole('button', { name: 'Contextual links' }))
+
+  expect(
+    await screen.findByRole('menuitem', { name: 'web01 – CPU load – Load average 1' })
+  ).toHaveAttribute('href', '/host?name=web01')
+})
+
+test('a submenu link shows its description after its title and its details below', async () => {
+  await openMenu([
+    anItem('web01', [
+      {
+        title: 'Linux hosts',
+        url: '/linux',
+        description: 'Same OS',
+        details: ['Filters from web01: Host labels']
+      },
+      { title: 'Service', url: '/service?name=web01' }
+    ])
+  ])
+
+  await userEvent.click(screen.getByRole('menuitem', { name: 'web01 – CPU load – Load average 1' }))
+
+  expect(await screen.findByRole('menuitem', { name: /^Linux hosts · Same OS/ })).toHaveTextContent(
+    'Filters from web01: Host labels'
+  )
+})
+
 test('an open submenu follows reordered links, even when two share a URL', async () => {
   const links = [
     { title: 'Host', url: '/host' },

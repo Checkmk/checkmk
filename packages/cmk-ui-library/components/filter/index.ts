@@ -20,6 +20,7 @@ export { type Filters, useFilters } from './useFilters.ts'
 export {
   useFilterDefinitions,
   useFilterGroups,
+  useOptionalFilterDefinitions,
   useProvideFilterDefinitions
 } from './useFilterDefinitions.ts'
 export { configuredFilters, parseFilterTypes, unconfiguredFilters } from './utils.ts'

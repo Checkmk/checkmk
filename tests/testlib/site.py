@@ -2326,7 +2326,9 @@ class SiteFactory:
 
         if prepare_for_tests:
             with (
-                cse_openid_oauth_provider(f"http://localhost:{site.apache_port}")
+                cse_openid_oauth_provider(
+                    f"{site.http_proto}://{site.http_address}:{site.apache_port}"
+                )
                 if self.edition.is_cloud_edition()
                 else nullcontext()
             ):
@@ -2885,7 +2887,9 @@ class SiteFactory:
                 f" [{description}]" if description else "",
             )
             with (
-                cse_openid_oauth_provider(f"http://localhost:{site.apache_port}")
+                cse_openid_oauth_provider(
+                    f"{site.http_proto}://{site.http_address}:{site.apache_port}"
+                )
                 if self.edition.is_cloud_edition()
                 else nullcontext()
             ):

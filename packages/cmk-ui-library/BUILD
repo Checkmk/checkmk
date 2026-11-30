@@ -83,7 +83,10 @@ filegroup(
 js_library(
     name = "vitest_shared_setup",
     srcs = ["vitest.shared-setup.ts"],
-    visibility = ["//packages:__subpackages__"],
+    visibility = [
+        "//non-free/packages/cmk-support-service-webapp:__pkg__",
+        "//packages:__subpackages__",
+    ],
     deps = [
         ":node_modules/@testing-library",
         "//:node_modules/vitest",

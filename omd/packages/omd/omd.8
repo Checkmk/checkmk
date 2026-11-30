@@ -188,6 +188,13 @@ This command was introduced with Checkmk 2.1.0p4.
 Rename a site. The site must be stopped. the NEWNAME must be a valid
 site name as described in "omd create". Root permissions are needed.
 
+The renamed site keeps the data stored in the \fBdata backend\fP
+unless the \fB--reuse\fP option is used.
+With \fB--reuse\fP, which reuses the existing site user of NEWNAME, the site is
+copied and SITE is removed afterwards.
+The copy does not include the data stored in the \fBdata backend\fP,
+so the renamed site starts without it, and the data is deleted together with SITE.
+
 The following options can be used:
 
 \fB-u UID\fP Force a specific user id for the new user
@@ -207,6 +214,9 @@ maximum size of the tmpfs can be changed.
 Make a copy of a site. A new site with the name NEWSITE will be created
 as an exact copy of SITE. All occurrences of SITE will be replaced by
 NEWSITE in the sites configuration files.
+
+The new site starts without the data stored in the \fBdata backend\fP,
+while SITE keeps it.
 
 The following options can be used:
 
@@ -473,6 +483,12 @@ restored within the site directory.
 When executed as root, you can use the command to either create a new site while
 restoring the backup or use and existing site which is then replaced with the backed
 up files.
+
+A restore never restores the data stored in the \fBdata backend\fP,
+because backups do not contain it (see \fBomd backup\fP).
+A restore into a new site starts without that data.
+A restore into an existing site keeps the data the existing site stored in the
+\fBdata backend\fP.
 
 You need to provide either a path where the backup tarball is located or specify \fB-\fP
 for reading the tarball from stdin.

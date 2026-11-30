@@ -158,7 +158,8 @@ async function listAllSiteLogFiles(site: string): Promise<SiteLogListing> {
     `chmod 644 ${shellEscape(listFile)}`
   const execMaybe = runCommand(`OMD ${site}: discover logs`, sudoSh(inner))
   if (!execMaybe) return { files: [], failed: true }
-  await waitForTask(execMaybe)
+  // Without sudo, the list of an earlier run stays.
+  if ((await waitForTask(execMaybe)) !== 0) return { files: [], failed: true }
   try {
     const content = fs.readFileSync(listFile, 'utf-8')
     const files = content.split('\n').filter((l) => l.startsWith('/'))

@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-from cmk.rulesets.v1 import Title
+from cmk.rulesets.v1 import Help, Title
 from cmk.rulesets.v1.form_specs import (
     DictElement,
     Dictionary,
@@ -18,6 +18,10 @@ from cmk.rulesets.v1.rule_specs import SpecialAgent, Topic
 def _paramater_form() -> Dictionary:
     return Dictionary(
         title=Title("VNX quotas and file systems"),
+        help_text=Help(
+            "This special agent is deprecated and will be removed in Checkmk 3.1, see "
+            '<a href="https://checkmk.com/werk/22251" target="_blank">Werk #22251</a>. '
+        ),
         elements={
             "user": DictElement(
                 required=True,
@@ -47,4 +51,5 @@ rule_spec_special_agent_vnx_quotas = SpecialAgent(
     title=Title("VNX quotas and file systems"),
     topic=Topic.STORAGE,
     parameter_form=_paramater_form,
+    is_deprecated=True,
 )

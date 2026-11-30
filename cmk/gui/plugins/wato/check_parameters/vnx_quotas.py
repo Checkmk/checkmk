@@ -61,5 +61,6 @@ rulespec_registry.register(
         match_type="dict",
         name=RuleGroup.DiscoveryParameters("discovery_rules_vnx_quotas"),
         valuespec=_valuespec_discovery_rules_vnx_quotas,
+        is_deprecated=True,
     )
 )

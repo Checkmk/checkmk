@@ -3,6 +3,9 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as vscode from 'vscode'
 
@@ -46,6 +49,32 @@ describe('rebuildExtension', () => {
       )
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  it('passes the profile name to the shell as it is', async () => {
+    const end = startingTask()
+    const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cmk-profile-'))
+    try {
+      fs.mkdirSync(path.join(userDir, 'globalStorage'))
+      fs.writeFileSync(
+        path.join(userDir, 'globalStorage', 'storage.json'),
+        JSON.stringify({ userDataProfiles: [{ location: 'p1', name: `Joe's "$(x)\` $HOME` }] })
+      )
+      const globalStorage = path.join(userDir, 'profiles', 'p1', 'globalStorage', 'cmk')
+      const context = { globalStorageUri: { fsPath: globalStorage } }
+
+      const rebuilding = rebuildExtension(context as vscode.ExtensionContext)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      end(1)
+      await rebuilding
+
+      const task = vi.mocked(vscode.tasks.executeTask).mock.calls[0][0]
+      expect((task.execution as vscode.ShellExecution).commandLine).toContain(
+        `code --profile 'Joe'\\''s "$(x)\` $HOME' --install-extension`
+      )
+    } finally {
+      fs.rmSync(userDir, { recursive: true, force: true })
     }
   })
 })

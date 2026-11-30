@@ -7,6 +7,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import * as vscode from 'vscode'
 
+import { shellEscape } from './config'
 import { notifyError, notifyInfo } from './log'
 import { runCommand, waitForTask } from './tasks'
 import { versionNewer } from './version'
@@ -87,7 +88,7 @@ export async function rebuildExtension(context: vscode.ExtensionContext): Promis
   const profile = resolveActiveProfile(context)
   const cmd =
     `bazel build ${BAZEL_TARGET} && ` +
-    `code --profile "${profile}" --install-extension ${VSIX_PATH} --force`
+    `code --profile ${shellEscape(profile)} --install-extension ${VSIX_PATH} --force`
 
   const exec = runCommand('CMK Extension Update', cmd)
   if (!exec) return

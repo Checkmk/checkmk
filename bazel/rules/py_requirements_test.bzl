@@ -41,7 +41,8 @@ _KNOWN_UNUSED: set[str] = set([{known_unused}])
 
 @pytest.fixture(scope="module")
 def runtime_imports() -> set[str]:
-    \"\"\"Third-party imports the shipped sources need at runtime (without `if TYPE_CHECKING:`)\"\"\"
+    \"\"\"Third-party imports the shipped sources need at runtime, i.e. outside the body of
+    `if TYPE_CHECKING:` blocks\"\"\"
     return collect_third_party_imports(_SOURCE_FILES, runtime_only=True)
 
 
@@ -211,7 +212,9 @@ def _gen_runner_impl(ctx):
         source_files = "\n".join(['    "%s",' % f.short_path for f in source_files]),
         dev_source_files = "\n".join(['    "%s",' % f.short_path for f in dev_source_files]),
         requirements_in = ctx.file.requirements_in.short_path,
-        dev_requirements_in = '"%s"' % dev_requirements_in.short_path if dev_requirements_in else "None",
+        dev_requirements_in = (
+            '"%s"' % dev_requirements_in.short_path if dev_requirements_in else "None"
+        ),
         known_undeclared = ", ".join(['"%s"' % x for x in ctx.attr.known_undeclared]),
         known_unused = ", ".join(['"%s"' % x for x in ctx.attr.known_unused]),
     )
@@ -244,10 +247,10 @@ def py_requirements_test(
 
     Args:
         name: Name of the test target.
-        libs: A py_library target or list of py_library targets whose sources and dependencies are scanned.
-            These are the sources shipped with the product.
-        requirements_in: Label or path to the requirements.in file (default: "requirements.in").
-            Its packages are shipped with the product.
+        libs: A py_library target or list of py_library targets whose sources and dependencies
+            are scanned. These are the sources shipped with the product.
+        requirements_in: Label or path to the requirements.in file. Its packages are shipped with
+            the product.
         dev_libs: py_library targets only used at build or test time (e.g. code generators).
             Their imports may be declared in dev_requirements_in.
         dev_requirements_in: Label or path to the dev requirements file. Imports of dev_libs and

@@ -612,7 +612,7 @@ def _get_vs_link_or_tooltip_elements(
             )
             if drilldown_choices is None
             else CascadingDropdown(
-                title=_("Link to dashboard or view"),
+                title=_("Contextual drilldown"),
                 choices=drilldown_choices,
                 sorted=False,
                 show_title_of_choices=True,
@@ -992,20 +992,19 @@ def _drilldown_target(user_permissions: UserPermissions) -> tuple[str, ValueSpec
             choices=[
                 (
                     "views",
-                    _("Link to view") + ":",
+                    _("Link to view"),
                     DropdownChoice(
                         choices=_drilldown_targets("views", user_permissions), sorted=True
                     ),
                 ),
                 (
                     "dashboards",
-                    _("Link to dashboard") + ":",
+                    _("Link to dashboard"),
                     DropdownChoice(
                         choices=_drilldown_targets("dashboards", user_permissions), sorted=True
                     ),
                 ),
             ],
-            orientation="horizontal",
         ),
     )
 

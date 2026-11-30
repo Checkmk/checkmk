@@ -367,6 +367,12 @@ select.vlof_filter {
   width: 312px;
 }
 
+/* Long view and dashboard titles would stretch a column's drill-down target list. */
+select[id*='_p_link_spec_'][id*='_p_target_'] + span.select2-container,
+.select2-dropdown:has(ul[id*='_p_link_spec_'][id*='_p_target_']) {
+  max-width: 656px;
+}
+
 table.nform table.valuespec_listof {
   border-spacing: 0;
 

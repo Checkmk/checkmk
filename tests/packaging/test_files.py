@@ -1059,7 +1059,7 @@ def test_windows_artifacts_are_signed(
                     )
 
         # check the embedded relay MSI - shipped only for cloud/ultimate/ultimatemt and
-        # signed by default in the distro build (relay-msi.groovy: should_sign). CMK-34188
+        # signed via Azure in the distro build (relay-msi-linux.groovy). CMK-34188
         if _edition_from_pkg_path(package_path) in ("cloud", "ultimate", "ultimatemt"):
             relay_msi_path = "share/check_mk/relays/CheckmkRelayInstaller.msi"
             with NamedTemporaryFile(suffix=".msi") as relay_msi_file:

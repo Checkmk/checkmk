@@ -346,6 +346,23 @@ def test_cached_content_is_served_before_its_ttl_ends() -> None:
     assert content == "old"
 
 
+def test_cached_returns_the_content_without_rendering() -> None:
+    store = RedisSnapinCacheStore(_redis())
+    _cache(store).render("performance", _renderer("stored"), use_cached=False)
+
+    assert _cache(store).cached("performance") == "stored"
+
+
+def test_cached_is_none_while_redis_cannot_be_reached() -> None:
+    server = FakeServer()
+    _cache(RedisSnapinCacheStore(_redis(server))).render(
+        "performance", _renderer("cached"), use_cached=False
+    )
+    server.connected = False
+
+    assert _cache(RedisSnapinCacheStore(_redis(server))).cached("performance") is None
+
+
 def test_redis_store_keeps_a_value_that_another_request_replaced() -> None:
     store = RedisSnapinCacheStore(_redis())
     store.set("lock", "other-request", 60)

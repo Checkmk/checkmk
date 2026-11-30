@@ -240,6 +240,47 @@ describe('SidebarService cached snapin content', () => {
   })
 })
 
+describe('SidebarService embedded snapin content', () => {
+  function snapinWithContent(name: string, content: string): SidebarSnapin {
+    return { ...makeSnapin(name), content }
+  }
+
+  test('shows embedded content right after the page load', () => {
+    const service = new SidebarService(
+      [snapinWithContent('hosts', 'embedded')],
+      30,
+      shortCutServiceStub
+    )
+    const updates: SidebarSnapinContents[] = []
+    service.onUpdateSnapinContent((contents) => updates.push(contents))
+
+    vi.runOnlyPendingTimers()
+
+    expect(updates).toContainEqual({ hosts: 'embedded' })
+  })
+
+  test('asks the server only for snapins without embedded content', () => {
+    new SidebarService(
+      [snapinWithContent('hosts', 'embedded'), makeSnapin('services')],
+      30,
+      shortCutServiceStub
+    )
+
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledTimes(1)
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledWith(
+      ['services'],
+      expect.any(Number),
+      true
+    )
+  })
+
+  test('does not ask the server on page load when every snapin has embedded content', () => {
+    new SidebarService([snapinWithContent('hosts', 'embedded')], 30, shortCutServiceStub)
+
+    expect(getSidebarSnapinContentsMock).not.toHaveBeenCalled()
+  })
+})
+
 describe('SidebarService periodic refresh', () => {
   let hidden = false
 

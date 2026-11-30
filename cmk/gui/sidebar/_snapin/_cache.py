@@ -19,7 +19,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from redis import Redis
+from redis import Redis, RedisError
 
 from cmk.gui.config import active_config, Config
 from cmk.gui.http import Request
@@ -139,6 +139,14 @@ class SnapinCache:
             sidebar_update_interval=config.sidebar_update_interval,
         )
 
+    @classmethod
+    def for_page_of_logged_in_user(cls, config: Config) -> SnapinCache | None:
+        """Cache to embed content into a page from, or None while Redis is explicitly disabled
+
+        Embedding only saves a request, so a page renders without it, e.g. during update-config.
+        """
+        return cls.for_logged_in_user(config) if redis_enabled() else None
+
     def render(
         self,
         snapin_id: str,
@@ -169,6 +177,17 @@ class SnapinCache:
             return self._render(suffix, renderer)
         finally:
             self._store.delete_if_equal(self._lock_key(suffix), token)
+
+    def cached(self, snapin_id: str, variant: str = "") -> str | None:
+        """The cached content of the snap-in, without rendering it
+
+        None as well while Redis cannot be reached: embedding only saves a request, so a page
+        must not fail over it. The snap-in request that follows reports the Redis error.
+        """
+        try:
+            return self._store.get(self._key(self._suffix(snapin_id, variant)))
+        except RedisError:
+            return None
 
     def invalidate_user(self) -> None:
         """Drop all cached content of this user, e.g. after the user changed the site selection"""

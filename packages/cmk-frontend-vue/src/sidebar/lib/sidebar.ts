@@ -234,8 +234,12 @@ export class SidebarService extends ServiceBase {
 
   private init() {
     this.setSnapinsRef()
+    const embeddedContents: SidebarSnapinContents = {}
     for (const s of this.snapins) {
-      this.snapinContents[s.name] = null
+      this.snapinContents[s.name] = s.content ?? null
+      if (s.content) {
+        embeddedContents[s.name] = s.content
+      }
 
       if (s.has_show_more_items) {
         this.showMoreActive[s.name] = ref<boolean>(s.show_more_active || false)
@@ -259,7 +263,12 @@ export class SidebarService extends ServiceBase {
 
     this.enableShortCuts()
 
-    void this.updateSnapinContent(this.snapins.map((s) => s.name))
+    if (Object.keys(embeddedContents).length > 0) {
+      setTimeout(() => {
+        this.dispatchCallback('update-snapin-content', embeddedContents)
+      })
+    }
+    void this.updateSnapinContent(this.snapins.filter((s) => !s.content).map((s) => s.name))
     this.initPeriodically()
     this.initEventListener()
   }

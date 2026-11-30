@@ -10,6 +10,7 @@
 import dataclasses
 import json
 from collections.abc import Iterator
+from html import unescape
 from pathlib import Path
 from typing import Any, override
 
@@ -29,6 +30,7 @@ from cmk.gui.sidebar import (
     SidebarRenderer,
     SidebarSnapin,
     SnapinVisibility,
+    UserSidebarConfig,
     UserSidebarSnapin,
 )
 from cmk.gui.sidebar._snapin import RenderedSnapin, SnapinCache
@@ -37,6 +39,7 @@ from cmk.gui.utils.output_funnel import output_funnel
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.utils.session import session
 from cmk.gui.utils.transaction_manager import transactions
+from cmk.utils.redis import disable_redis
 
 USER_PERMISSIONS = UserPermissions({}, {}, {}, [])
 
@@ -131,6 +134,21 @@ class OtherCachedSnapin(CachedSnapin):
         html.write_text_permissive("other body")
 
 
+class VariantCachedSnapin(CachedSnapin):
+    """A cached snap-in whose content depends on user state, like the fold state of Master control"""
+
+    variant = "open"
+
+    @classmethod
+    @override
+    def type_name(cls) -> str:
+        return "variant_cached"
+
+    @override
+    def cache_variant(self) -> str:
+        return self.variant
+
+
 @pytest.fixture(name="permissive_user", autouse=True)  # ruff: ignore[pytest-fixture-autouse]
 def fixture_permissive_user(
     request_context: None,
@@ -145,12 +163,18 @@ def fixture_permissive_user(
 @pytest.fixture(name="extra_snapins")
 def fixture_extra_snapins() -> Iterator[None]:
     """Registers the local test snap-ins and removes them again, including permissions."""
-    for snapin in (NoisySnapin, QuietSnapin, CachedSnapin, OtherCachedSnapin):
+    for snapin in (NoisySnapin, QuietSnapin, CachedSnapin, OtherCachedSnapin, VariantCachedSnapin):
         sidebar.snapin_registry.register(snapin)
     try:
         yield
     finally:
-        for snapin in (NoisySnapin, QuietSnapin, CachedSnapin, OtherCachedSnapin):
+        for snapin in (
+            NoisySnapin,
+            QuietSnapin,
+            CachedSnapin,
+            OtherCachedSnapin,
+            VariantCachedSnapin,
+        ):
             sidebar.snapin_registry.unregister(snapin.type_name())
             permission_registry.unregister(snapin.permission_name())
 
@@ -254,7 +278,9 @@ def test_vue_snapin_config_carries_the_refresh_behaviour(
 ) -> None:
     with monkeypatch.context() as m:
         m.setattr(user, "get_show_more_setting", lambda more_id: True)  # noqa: ARG005
-        config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(_user_snapin(QuietSnapin))  # noqa: SLF001
+        config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
+            _user_snapin(QuietSnapin), None
+        )
 
     assert config.name == "quiet"
     assert config.title == "Quiet"
@@ -266,10 +292,116 @@ def test_vue_snapin_config_carries_the_refresh_behaviour(
 @pytest.mark.usefixtures("extra_snapins")
 def test_vue_snapin_config_of_a_closed_snapin() -> None:
     config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
-        _user_snapin(QuietSnapin, SnapinVisibility.CLOSED)
+        _user_snapin(QuietSnapin, SnapinVisibility.CLOSED), None
     )
 
     assert config.open is False
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_vue_snapin_config_embeds_the_cached_content(load_config: Config) -> None:
+    _seed_cached_snapin(load_config)
+
+    config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
+        _user_snapin(CachedSnapin), SnapinCache.for_logged_in_user(load_config)
+    )
+
+    assert config.content == "cached body"
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_vue_snapin_config_without_cached_content_leaves_it_to_the_client(
+    load_config: Config,
+) -> None:
+    config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
+        _user_snapin(CachedSnapin), SnapinCache.for_logged_in_user(load_config)
+    )
+
+    assert config.content is None
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_vue_snapin_config_never_embeds_content_of_a_snapin_that_is_not_cached(
+    load_config: Config,
+) -> None:
+    SnapinCache.for_logged_in_user(load_config).render(
+        "quiet", lambda: RenderedSnapin(content="stored anyway", failed=False), use_cached=False
+    )
+
+    config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
+        _user_snapin(QuietSnapin), SnapinCache.for_logged_in_user(load_config)
+    )
+
+    assert config.content is None
+
+
+def _seed_variant_cached_snapin(config: Config, variant: str) -> None:
+    SnapinCache.for_logged_in_user(config).render(
+        "variant_cached",
+        lambda: RenderedSnapin(content=f"{variant} body", failed=False),
+        use_cached=False,
+        variant=variant,
+    )
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_vue_snapin_config_embeds_the_content_cached_for_the_current_variant(
+    load_config: Config,
+) -> None:
+    _seed_variant_cached_snapin(load_config, "open")
+
+    config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
+        _user_snapin(VariantCachedSnapin), SnapinCache.for_logged_in_user(load_config)
+    )
+
+    assert config.content == "open body"
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_vue_snapin_config_never_embeds_content_cached_for_another_variant(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    _seed_variant_cached_snapin(load_config, "open")
+    monkeypatch.setattr(VariantCachedSnapin, "variant", "folded")
+
+    config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
+        _user_snapin(VariantCachedSnapin), SnapinCache.for_logged_in_user(load_config)
+    )
+
+    assert config.content is None
+
+
+def _sidebar_payload(rendered: str) -> dict[str, Any]:
+    start = rendered.index("<cmk-sidebar")
+    tag = rendered[start : rendered.index(">", start)]
+    payload: dict[str, Any] = json.loads(unescape(tag.split('data="', 1)[1].rsplit('"', 1)[0]))
+    return payload
+
+
+@pytest.mark.usefixtures("extra_snapins", "snapin_cache_store")
+def test_snapin_bar_embeds_the_cached_content_of_the_page(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    _seed_cached_snapin(load_config)
+    monkeypatch.setattr(
+        UserSidebarConfig,
+        "_user_config",
+        lambda self: {"fold": False, "snapins": [("cached", "open"), ("quiet", "open")]},  # noqa: ARG005
+    )
+    user_config = UserSidebarConfig(
+        user, load_config.sidebar, UserPermissions.from_config(load_config, all_permissions())
+    )
+
+    with output_funnel.plugged():
+        SidebarRenderer()._show_snapin_bar(  # noqa: SLF001
+            load_config, user_config, show_scrollbar=False, sidebar_update_interval=30.0
+        )
+        rendered = output_funnel.drain()
+
+    assert {s["name"]: s["content"] for s in _sidebar_payload(rendered)["snapins"]} == {
+        "cached": "cached body",
+        "quiet": None,
+    }
 
 
 def test_icon_path_is_none_without_a_custom_logo(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -901,3 +1033,8 @@ def test_page_with_navigation_is_titled_after_the_configured_page_heading(
         rendered = output_funnel.drain()
 
     assert f"<title>Monitoring {site_alias}</title>" in rendered
+
+
+def test_pages_embed_no_snapin_content_while_redis_is_disabled(load_config: Config) -> None:
+    with disable_redis():
+        assert SnapinCache.for_page_of_logged_in_user(load_config) is None

@@ -609,7 +609,7 @@ class SidebarRenderer:
         html.close_div()
 
     def _migrate_to_vue_sidbar_snapin_config(
-        self, snapin: UserSidebarSnapin
+        self, snapin: UserSidebarSnapin, cache: SnapinCache | None
     ) -> SidebarSnapinConfig:
         name = snapin.snapin_type.type_name()
         more_id = "sidebar_snapin_%s" % name
@@ -624,23 +624,36 @@ class SidebarRenderer:
             has_show_more_items=snapin.snapin_type.has_show_more_items(),
             show_more_active=show_more_active,
             open=snapin.visible == SnapinVisibility.OPEN,
+            content=self._cached_content(snapin, cache),
         )
+
+    def _cached_content(self, snapin: UserSidebarSnapin, cache: SnapinCache | None) -> str | None:
+        if cache is None or not snapin.snapin_type.cache_rendered_content():
+            return None
+        snapin_instance = snapin.snapin_type()
+        return cache.cached(snapin_instance.type_name(), snapin_instance.cache_variant())
 
     def _show_snapin_bar(
         self,
-        config: Config,  # noqa: ARG002
+        config: Config,
         user_config: UserSidebarConfig,
         *,
         show_scrollbar: bool,  # noqa: ARG002
         sidebar_update_interval: float,
     ) -> None:
+        cache = (
+            SnapinCache.for_page_of_logged_in_user(config)
+            if any(s.snapin_type.cache_rendered_content() for s in user_config.snapins)
+            else None
+        )
         html.vue_component(
             component_name="cmk-sidebar",
             data=asdict(
                 SidebarConfig(
                     update_interval=sidebar_update_interval,
                     snapins=[
-                        self._migrate_to_vue_sidbar_snapin_config(s) for s in user_config.snapins
+                        self._migrate_to_vue_sidbar_snapin_config(s, cache)
+                        for s in user_config.snapins
                     ],
                 )
             ),

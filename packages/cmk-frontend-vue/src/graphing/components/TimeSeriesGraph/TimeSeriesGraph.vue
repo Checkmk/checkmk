@@ -44,6 +44,7 @@ import {
   createM4CacheStore,
   hasMirroredMetric
 } from './render/composeSeries'
+import { fadeTowardsPast } from './render/fade'
 import { drawHorizontalLines } from './render/horizontalLines'
 import { drawShadedRegions } from './render/shadedRegions'
 import type { PinPayload, TimeRange, TimeSeriesGraphProps, ZoomMode, ZoomPayload } from './types'
@@ -362,6 +363,7 @@ function draw(): void {
     },
     highlightedMetricNames.value
   )
+  fadeTowardsPast(ctx, plotWidth.value, plotHeight.value)
 
   drawValueGrid()
   drawTimeAxis(xTicks, { showLabels: props.showTimeAxis })

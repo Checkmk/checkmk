@@ -34,6 +34,7 @@ let filledRects: Array<[number, number, number, number]> = []
 // mounts and runs its real draw path instead of throwing.
 function createCanvasContextStub(): CanvasRenderingContext2D {
   const state: Record<string | symbol, unknown> = {}
+  const savedStates: Array<Record<string | symbol, unknown>> = []
   const liftPenAndMoveTo = (x: number, y: number): void => {
     drawnPoints.push([x, y])
     drawnStrokes.push([[x, y]])
@@ -51,8 +52,29 @@ function createCanvasContextStub(): CanvasRenderingContext2D {
         return drawLineTo
       }
       if (prop === 'fillRect') {
-        return (x: number, y: number, width: number, height: number) =>
-          filledRects.push([x, y, width, height])
+        return (x: number, y: number, width: number, height: number) => {
+          if ((target['globalCompositeOperation'] ?? 'source-over') === 'source-over') {
+            filledRects.push([x, y, width, height])
+          }
+        }
+      }
+      if (prop === 'createLinearGradient') {
+        return () => ({ addColorStop: () => undefined })
+      }
+      if (prop === 'save') {
+        return () => savedStates.push({ ...target })
+      }
+      if (prop === 'restore') {
+        return () => {
+          const saved = savedStates.pop()
+          if (saved === undefined) {
+            return
+          }
+          for (const key of Reflect.ownKeys(target)) {
+            delete target[key]
+          }
+          Object.assign(target, saved)
+        }
       }
       return prop in target ? target[prop] : () => undefined
     },

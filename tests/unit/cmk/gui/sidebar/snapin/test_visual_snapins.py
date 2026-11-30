@@ -176,6 +176,78 @@ def test_view_menu_offers_all_hosts_of_the_default_monitoring_views(
     assert not_shown not in entry_ids
 
 
+@pytest.mark.parametrize(
+    ("default_views", "shown", "not_shown"),
+    [
+        pytest.param("new", "monitor_all_services", "allservices", id="new"),
+        pytest.param("classic", "allservices", "monitor_all_services", id="classic"),
+    ],
+)
+def test_view_menu_offers_all_services_of_the_default_monitoring_views(
+    monkeypatch: pytest.MonkeyPatch,
+    set_config: SetConfig,
+    default_views: MonitoringViews,
+    shown: str,
+    not_shown: str,
+) -> None:
+    """The classic view is hidden by default, so an unhidden copy shows that the new page
+    takes its place rather than adding a second "All services" entry."""
+    with monkeypatch.context() as m, set_config(default_monitoring_views=default_views):
+        m.setattr(
+            "cmk.gui.sidebar._snapin._views.get_permitted_views",
+            lambda: {"allservices": _visual("allservices", "All services")},
+        )
+        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
+        topics = default_view_menu_topics(USER_PERMISSIONS)
+
+    entry_ids = {entry.id for topic in topics for entry in topic.entries}
+    assert shown in entry_ids
+    assert not_shown not in entry_ids
+
+
+def test_view_menu_keeps_the_hidden_all_services_view_hidden_with_classic_views(
+    monkeypatch: pytest.MonkeyPatch, set_config: SetConfig
+) -> None:
+    with monkeypatch.context() as m, set_config(default_monitoring_views="classic"):
+        m.setattr(
+            "cmk.gui.sidebar._snapin._views.get_permitted_views",
+            lambda: {"allservices": builtin_views["allservices"]},
+        )
+        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
+        topics = default_view_menu_topics(USER_PERMISSIONS)
+
+    entry_ids = {entry.id for topic in topics for entry in topic.entries}
+    assert not {"allservices", "monitor_all_services"} & entry_ids
+
+
+def test_view_menu_skips_all_services_without_the_permission(
+    monkeypatch: pytest.MonkeyPatch, set_config: SetConfig
+) -> None:
+    with monkeypatch.context() as m, set_config(default_monitoring_views="new"):
+        m.setattr(user, "may", lambda x: x != "view.allservices")
+        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_views", dict)
+        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
+        topics = default_view_menu_topics(USER_PERMISSIONS)
+
+    assert "monitor_all_services" not in {entry.id for topic in topics for entry in topic.entries}
+
+
+def test_view_menu_lists_all_services_right_below_all_hosts(
+    monkeypatch: pytest.MonkeyPatch, set_config: SetConfig
+) -> None:
+    with monkeypatch.context() as m, set_config(default_monitoring_views="new"):
+        m.setattr(
+            "cmk.gui.sidebar._snapin._views.get_permitted_views",
+            lambda: {"searchhost": builtin_views["searchhost"]},
+        )
+        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
+        topics = default_view_menu_topics(USER_PERMISSIONS)
+
+    overview = next(topic for topic in topics if topic.id == "overview")
+    entry_ids = [entry.id for entry in overview.entries]
+    assert entry_ids.index("monitor_all_services") == entry_ids.index("monitor_all_hosts") + 1
+
+
 @pytest.mark.usefixtures("patch_theme")
 def test_views_snapin_offers_the_edit_link(
     monkeypatch: pytest.MonkeyPatch, load_config: Config

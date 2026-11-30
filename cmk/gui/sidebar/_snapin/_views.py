@@ -18,6 +18,9 @@ from cmk.gui.main_menu import MainMenuRegistry
 from cmk.gui.main_menu_pages import main_menu_page_registry
 from cmk.gui.main_menu_types import MainMenuItem
 from cmk.gui.monitor.hosts._pages._monitor_all_hosts import monitor_all_hosts_visual_spec
+from cmk.gui.monitor.services._pages._monitor_all_services import (
+    monitor_all_services_visual_spec,
+)
 from cmk.gui.nodevis.topology import ParentChildTopologyPage
 from cmk.gui.pages import PageContext, PageEndpoint, PageRegistry
 from cmk.gui.permissions import all_permissions
@@ -146,14 +149,20 @@ def view_menu_items(user_permissions: UserPermissions) -> list[VisualMenuItem]:
         network_topology_visual_spec = ParentChildTopologyPage.visual_spec()
         pages_to_show.append((network_topology_visual_spec["name"], network_topology_visual_spec))
 
-    # TODO: The sidebar should not know the All hosts page, its permission or the default
-    # monitoring views setting. Goal: the page replaces the allhosts view through the main
-    # menu page registry, which cannot replace views yet.
+    # TODO: The sidebar should not know the All hosts and All services pages, their
+    # permissions or the default monitoring views setting. Goal: the pages replace the
+    # allhosts and allservices views through the main menu page registry, which cannot
+    # replace views yet.
     views = get_permitted_views()
-    if active_config.default_monitoring_views == "new" and user.may("view.allhosts"):
-        all_hosts_visual_spec = monitor_all_hosts_visual_spec()
-        pages_to_show.append((all_hosts_visual_spec["name"], all_hosts_visual_spec))
-        views = {name: view for name, view in views.items() if name != "allhosts"}
+    if active_config.default_monitoring_views == "new":
+        if user.may("view.allhosts"):
+            all_hosts_visual_spec = monitor_all_hosts_visual_spec()
+            pages_to_show.append((all_hosts_visual_spec["name"], all_hosts_visual_spec))
+            views = {name: view for name, view in views.items() if name != "allhosts"}
+        if user.may("view.allservices"):
+            all_services_visual_spec = monitor_all_services_visual_spec()
+            pages_to_show.append((all_services_visual_spec["name"], all_services_visual_spec))
+            views = {name: view for name, view in views.items() if name != "allservices"}
 
     # Pages a feature plugin registered, rather than hardcoded above: this module is
     # edition-independent and must not import the non-free plugins themselves.

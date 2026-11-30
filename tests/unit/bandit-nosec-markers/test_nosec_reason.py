@@ -49,3 +49,13 @@ def test_stops_with_the_error_of_find_python_files(tmp_path: Path) -> None:
 
     assert result.returncode != 0
     assert "grep: x.py: Permission denied" in result.stderr
+
+
+def test_stops_with_the_error_of_find_below_packages(tmp_path: Path) -> None:
+    checkout = _checkout(tmp_path, 'echo "$PWD/packages/module.py"')
+    (checkout / "packages" / "loop").symlink_to(".")
+
+    result = _local_check(checkout)
+
+    assert result.returncode != 0
+    assert "packages/loop" in result.stderr

@@ -256,12 +256,11 @@ def find_nosecs(src_root: Path, excluded: Sequence[str]) -> Sequence[Nosec]:
     packages_search = subprocess.run(
         ["find", "-L", "packages", "-type", "f", "-name", "*.py"],
         cwd=src_root,
-        check=False,
-        capture_output=True,
+        check=True,
+        stdout=subprocess.PIPE,
     )  # returns relative paths
-    if packages_search.returncode == 0:
-        # convert to absolute paths
-        files.extend([str(src_root / f) for f in _format_output(packages_search.stdout)])
+    # convert to absolute paths
+    files.extend([str(src_root / f) for f in _format_output(packages_search.stdout)])
 
     exclusion = " excluding paths containing '%s'." % ", ".join(excluded) if excluded else ""
     LOGGER.info("Checking %d python files in '%s'%s", len(files), src_root, exclusion)

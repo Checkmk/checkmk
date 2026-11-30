@@ -3,11 +3,8 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-# mypy: disable-error-code="explicit-any"
-
 import json
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any
 
 import pytest
 
@@ -70,52 +67,25 @@ SECTION = {
         ),
     ],
 )
-def test_discovery_prism_host_stats(  # type: ignore[misc]
-    section: Mapping[str, Any],
+def test_discovery_prism_cluster_io(
+    section: Mapping[str, object],
     expected_discovery_result: Sequence[Service],
 ) -> None:
     assert list(discovery_prism_cluster_io(section)) == expected_discovery_result
 
 
-@pytest.mark.parametrize(
-    ["params", "section", "expected_check_result"],
-    [
-        pytest.param(
-            {
-                "io": (500.0, 1000.0),
-                "iops": (10000, 20000),
-                "iolat": (500.0, 1000.0),
-            },
-            SECTION,
-            [
-                Result(state=State.OK, summary="I/O Bandwidth: 3.33 MB/s"),
-                Metric("prism_cluster_iobw", 3.3307, levels=(500.0, 1000.0)),
-                Result(state=State.OK, summary="IOPS: 0.04"),
-                Metric("prism_cluster_iops", 0.0438, levels=(10000.0, 20000.0)),
-                Result(state=State.OK, summary="I/O Latency: 1.2 ms"),
-                Metric("prism_cluster_iolatency", 1.246, levels=(500.0, 1000.0)),
-            ],
-            id="If the cluster memory usage is outside the warning threshold, the check result is WARN.",
-        ),
-    ],
-)
-def test_check_prism_cluster_io(  # type: ignore[misc]
-    params: Mapping[str, Any],
-    section: Mapping[str, Any],
-    expected_check_result: Sequence[Result],
-) -> None:
-    assert (
-        list(
-            check_prism_cluster_io(
-                params=params,
-                section=section,
-            )
-        )
-        == expected_check_result
-    )
-
-
 IO_PARAMS = {"io": (500.0, 1000.0), "iops": (10000, 20000), "iolat": (500.0, 1000.0)}
+
+
+def test_check_prism_cluster_io() -> None:
+    assert list(check_prism_cluster_io(params=IO_PARAMS, section=SECTION)) == [
+        Result(state=State.OK, summary="I/O Bandwidth: 3.33 MB/s"),
+        Metric("prism_cluster_iobw", 3.3307, levels=(500.0, 1000.0)),
+        Result(state=State.OK, summary="IOPS: 0.04"),
+        Metric("prism_cluster_iops", 0.0438, levels=(10000.0, 20000.0)),
+        Result(state=State.OK, summary="I/O Latency: 1.2 ms"),
+        Metric("prism_cluster_iolatency", 1.246, levels=(500.0, 1000.0)),
+    ]
 
 
 def test_v4_cluster_io_is_its_newest_samples(

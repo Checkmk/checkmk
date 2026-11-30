@@ -4,56 +4,62 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 # ported by (c) Andreas Doehler <andreas.doehler@bechtle.com/andreas.doehler@gmail.com>
 
-# mypy: disable-error-code="explicit-any"
-
 from collections.abc import Mapping
-from typing import Any
 
-from cmk.agent_based.v1 import check_levels as check_levels_v1
-from cmk.agent_based.v2 import CheckPlugin, CheckResult, DiscoveryResult, Service
+from cmk.agent_based.v2 import (
+    check_levels,
+    CheckPlugin,
+    CheckResult,
+    DiscoveryResult,
+    Service,
+)
 
-Section = Mapping[str, Mapping[str, Any]]
+Section = Mapping[str, object]
+Params = Mapping[str, tuple[float, float]]
+
+_BANDWIDTH = "controller_io_bandwidth_kBps"
+_IOPS = "controller_num_iops"
+_LATENCY = "controller_avg_io_latency_usecs"
+
+
+def _stats(section: Section) -> Mapping[str, object]:
+    stats = section.get("stats")
+    return stats if isinstance(stats, Mapping) else {}
+
+
+def _stat(section: Section, key: str) -> float | None:
+    if (raw := _stats(section).get(key)) is None:
+        return None
+    return float(str(raw))
 
 
 def discovery_prism_cluster_io(section: Section) -> DiscoveryResult:
-    stat_keys = (
-        "controller_io_bandwidth_kBps",
-        "controller_num_iops",
-        "controller_avg_io_latency_usecs",
-    )
-    if {*stat_keys} <= section.get("stats", {}).keys():
+    if {_BANDWIDTH, _IOPS, _LATENCY} <= _stats(section).keys():
         yield Service()
 
 
-def check_prism_cluster_io(params: Mapping[str, Any], section: Section) -> CheckResult:
-    iobw_used = section.get("stats", {}).get("controller_io_bandwidth_kBps")
-    if iobw_used:
-        iobw_usage = int(iobw_used) / 10000
-        yield from check_levels_v1(
-            iobw_usage,
-            levels_upper=params["io"],
+def check_prism_cluster_io(params: Params, section: Section) -> CheckResult:
+    if (bandwidth_kbps := _stat(section, _BANDWIDTH)) is not None:
+        yield from check_levels(
+            bandwidth_kbps / 10000,
+            levels_upper=("fixed", params["io"]),
             metric_name="prism_cluster_iobw",
             label="I/O Bandwidth",
             render_func=lambda d: f"{d:.2f} MB/s",
         )
 
-    iops_used = section.get("stats", {}).get("controller_num_iops")
-    if iops_used:
-        iops_usage = int(iops_used) / 10000
-        yield from check_levels_v1(
-            iops_usage,
-            levels_upper=params["iops"],
+    if (iops := _stat(section, _IOPS)) is not None:
+        yield from check_levels(
+            iops / 10000,
+            levels_upper=("fixed", params["iops"]),
             metric_name="prism_cluster_iops",
             label="IOPS",
         )
 
-    iolatency_raw = section.get("stats", {}).get("controller_avg_io_latency_usecs")
-    if iolatency_raw:
-        iolatency = int(iolatency_raw) / 1000
-
-        yield from check_levels_v1(
-            iolatency,
-            levels_upper=params["iolat"],
+    if (latency_usecs := _stat(section, _LATENCY)) is not None:
+        yield from check_levels(
+            latency_usecs / 1000,
+            levels_upper=("fixed", params["iolat"]),
             metric_name="prism_cluster_iolatency",
             label="I/O Latency",
             render_func=lambda d: f"{d:.1f} ms",

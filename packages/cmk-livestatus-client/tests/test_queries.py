@@ -87,3 +87,20 @@ def test_typed_query_without_blob_columns_asks_for_json() -> None:
     assert {line for query in sent for line in query.splitlines() if "OutputFormat" in line} == {
         "OutputFormat: json"
     }
+
+
+def test_typed_query_with_a_blob_column_is_not_sent_as_json() -> None:
+    with (
+        expect_single_query(
+            "GET hosts\nColumns: mk_inventory_gz",
+            tables={"hosts": [{"name": "heute", "mk_inventory_gz": b"\x1f\x8b"}]},
+        ) as live,
+        intercept_queries() as sent,
+    ):
+        result = Query([Hosts.mk_inventory_gz]).fetch_values(live)
+
+    assert not live.deadsites
+    assert result == [[b"\x1f\x8b"]]
+    assert {line for query in sent for line in query.splitlines() if "OutputFormat" in line} == {
+        "OutputFormat: python3"
+    }

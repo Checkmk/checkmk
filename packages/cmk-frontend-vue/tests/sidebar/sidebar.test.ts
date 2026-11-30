@@ -214,6 +214,85 @@ describe('SidebarService.updateSnapinContent', () => {
   })
 })
 
+describe('SidebarService periodic refresh', () => {
+  let hidden = false
+
+  function setTabHidden(value: boolean): void {
+    hidden = value
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  beforeEach(() => {
+    hidden = false
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+  })
+
+  afterEach(() => {
+    setTabHidden(false)
+    vi.restoreAllMocks()
+  })
+
+  test('refreshes the snapins of a visible tab', () => {
+    createService(['hosts'])
+
+    vi.advanceTimersByTime(30_000)
+
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('skips the refresh while the tab is hidden', () => {
+    createService(['hosts'])
+    setTabHidden(true)
+
+    vi.advanceTimersByTime(90_000)
+
+    expect(getSidebarSnapinContentsMock).not.toHaveBeenCalled()
+  })
+
+  test('catches up once when a hidden tab that missed a refresh becomes visible', () => {
+    createService(['hosts'])
+    setTabHidden(true)
+    vi.advanceTimersByTime(90_000)
+
+    setTabHidden(false)
+
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('waits a full interval after the catch-up before the next refresh', () => {
+    createService(['hosts'])
+    setTabHidden(true)
+    vi.advanceTimersByTime(45_000)
+    setTabHidden(false)
+    getSidebarSnapinContentsMock.mockClear()
+
+    vi.advanceTimersByTime(29_000)
+
+    expect(getSidebarSnapinContentsMock).not.toHaveBeenCalled()
+  })
+
+  test('refreshes again one interval after the catch-up', () => {
+    createService(['hosts'])
+    setTabHidden(true)
+    vi.advanceTimersByTime(45_000)
+    setTabHidden(false)
+    getSidebarSnapinContentsMock.mockClear()
+
+    vi.advanceTimersByTime(30_000)
+
+    expect(getSidebarSnapinContentsMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('does not refresh when a tab becomes visible before it missed a refresh', () => {
+    createService(['hosts'])
+    setTabHidden(true)
+
+    setTabHidden(false)
+
+    expect(getSidebarSnapinContentsMock).not.toHaveBeenCalled()
+  })
+})
+
 describe('SidebarService toggle shortcut', () => {
   function pressSlash(modifiers: KeyboardEventInit): boolean {
     const toggle = vi.spyOn(SidebarService, 'toggle').mockImplementation(() => {})

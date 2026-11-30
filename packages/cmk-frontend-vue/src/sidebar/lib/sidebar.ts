@@ -25,6 +25,8 @@ export class SidebarService extends ServiceBase {
   protected showMoreActive: { [key: string]: Ref<boolean> } = {}
   protected api = new SidebarApiClient()
   protected restart_since: number = 0
+  private refreshMissedWhileHidden = false
+  private refreshTimer: ReturnType<typeof setInterval> | undefined
 
   public constructor(
     protected snapins: SidebarSnapin[],
@@ -250,10 +252,31 @@ export class SidebarService extends ServiceBase {
   }
 
   private initPeriodically() {
-    setInterval(() => {
-      void this.updateSnapinContent(
-        this.snapins.filter((s) => s.refresh_regularly || s.refresh_on_restart).map((s) => s.name)
-      )
+    this.startRefreshTimer()
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.refreshMissedWhileHidden) {
+        this.refreshMissedWhileHidden = false
+        this.refreshPeriodically()
+        this.startRefreshTimer()
+      }
+    })
+  }
+
+  private startRefreshTimer() {
+    clearInterval(this.refreshTimer)
+    this.refreshTimer = setInterval(() => {
+      if (document.hidden) {
+        this.refreshMissedWhileHidden = true
+        return
+      }
+      this.refreshPeriodically()
     }, this.updateInterval * 1000)
+  }
+
+  private refreshPeriodically() {
+    void this.updateSnapinContent(
+      this.snapins.filter((s) => s.refresh_regularly || s.refresh_on_restart).map((s) => s.name)
+    )
   }
 }

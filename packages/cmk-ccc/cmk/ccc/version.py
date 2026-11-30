@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-__version__ = "2.5.0p23"
+__version__ = "2.5.0p24"
 
 import enum
 import functools

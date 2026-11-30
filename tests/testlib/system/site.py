@@ -3086,10 +3086,11 @@ class SiteFactory:
 
         cmd = [
             "omd",
-            "-f",
             "-V",
             target_package.version_directory(),
             "update",
+            "--confirm-version",
+            "--confirm-edition",
             f"--conflict={conflict_mode}",
         ]
 

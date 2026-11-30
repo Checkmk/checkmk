@@ -100,6 +100,9 @@ Scope them to your change and leave `//...` to CI.
   package for vitest.
 - `--test_filter` becomes pytest's `-k`. A target without a matching test
   fails, so pass `--test_arg` and `--test_filter` to a single target.
+- For doctests, `--test_filter` is a name pattern, as for unittest's `-k`:
+  `halve` selects the doctests whose names contain it, `*.halve` those whose
+  names end with `.halve`.
 
 ### What CI runs
 

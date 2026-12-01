@@ -1836,15 +1836,15 @@ class RawInventoryStore:
     def save_meta_and_raw_inventory_tree(
         self, *, host_name: HostName, meta_and_raw_tree: SDMetaAndRawTree, timestamp: int
     ) -> None:
-        tree_path = self.inv_paths.inventory_tree(host_name)
-        _save_raw_tree(tree_path, meta_and_raw_tree["raw_tree"])
-        tree_path.legacy.unlink(missing_ok=True)
-        os.utime(tree_path.path, (timestamp, timestamp))
-
         tree_path_gz = self.inv_paths.inventory_tree_gz(host_name)
         _save_raw_tree_gz(tree_path_gz, meta_and_raw_tree)
         tree_path_gz.legacy.unlink(missing_ok=True)
         os.utime(tree_path_gz.path, (timestamp, timestamp))
+
+        tree_path = self.inv_paths.inventory_tree(host_name)
+        _save_raw_tree(tree_path, meta_and_raw_tree["raw_tree"])
+        tree_path.legacy.unlink(missing_ok=True)
+        os.utime(tree_path.path, (timestamp, timestamp))
 
     def archive_inventory_tree(self, *, host_name: HostName) -> None:
         _archive_inventory_tree(self.inv_paths, host_name)
@@ -1862,13 +1862,13 @@ class InventoryStore:
     ) -> None:
         raw_tree = serialize_tree(tree)
 
-        tree_path = self.inv_paths.inventory_tree(host_name)
-        _save_raw_tree(tree_path, raw_tree)
-        tree_path.legacy.unlink(missing_ok=True)
-
         tree_path_gz = self.inv_paths.inventory_tree_gz(host_name)
         _save_raw_tree_gz(tree_path_gz, SDMetaAndRawTree(meta=meta, raw_tree=raw_tree))
         tree_path_gz.legacy.unlink(missing_ok=True)
+
+        tree_path = self.inv_paths.inventory_tree(host_name)
+        _save_raw_tree(tree_path, raw_tree)
+        tree_path.legacy.unlink(missing_ok=True)
 
         # Inform Livestatus about the latest inventory update
         self.inv_paths.inventory_marker_file.touch()

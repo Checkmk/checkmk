@@ -8,6 +8,8 @@ import io
 import json
 from pathlib import Path
 
+import pytest
+
 import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.structured_data import (
@@ -24,6 +26,7 @@ from cmk.inventory.structured_data import (
     SDMetaAndRawTree,
     SDNodeName,
     SDRawTree,
+    serialize_tree,
 )
 
 
@@ -412,4 +415,35 @@ def test_save_meta_and_raw_inventory_tree_keeps_the_table_retentions_of_a_legacy
         .load_inventory_tree(host_name=HostName("hostname"))
         .table.retentions
         == _TABLE_RETENTIONS
+    )
+
+
+def test_save_inventory_tree_writes_the_gzipped_tree_before_the_tree(tmp_path: Path) -> None:
+    (tmp_path / "var/check_mk/inventory/hostname.json").mkdir(parents=True)
+    tree = deserialize_tree(_raw_tree("new"))
+
+    with pytest.raises(OSError):
+        InventoryStore(tmp_path).save_inventory_tree(
+            host_name=HostName("hostname"), tree=tree, meta=make_meta(do_archive=False)
+        )
+
+    assert parse_from_gzipped(
+        (tmp_path / "var/check_mk/inventory/hostname.json.gz").read_bytes()
+    ) == SDMetaAndRawTree(meta=make_meta(do_archive=False), raw_tree=serialize_tree(tree))
+
+
+def test_save_meta_and_raw_inventory_tree_writes_the_gzipped_tree_before_the_tree(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "var/check_mk/inventory/hostname.json").mkdir(parents=True)
+    meta_and_raw_tree = SDMetaAndRawTree(meta=make_meta(do_archive=True), raw_tree=_raw_tree("new"))
+
+    with pytest.raises(OSError):
+        RawInventoryStore(tmp_path).save_meta_and_raw_inventory_tree(
+            host_name=HostName("hostname"), meta_and_raw_tree=meta_and_raw_tree, timestamp=123456
+        )
+
+    assert (
+        parse_from_gzipped((tmp_path / "var/check_mk/inventory/hostname.json.gz").read_bytes())
+        == meta_and_raw_tree
     )

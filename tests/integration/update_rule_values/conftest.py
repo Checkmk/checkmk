@@ -5,7 +5,8 @@
 """What the in-process update needs: a fake site in a temporary directory, the
 edition's plug-ins registered, a request context, and the check information
 the enforced services' forms ask an automation for. The pieces are in
-common/site_stand_in.py, shared with the dataset generator."""
+tests/testlib/integration/site_stand_in.py, shared with the dataset
+generator."""
 
 # ruff: noqa: ARG001  # Unused fixtures are needed for setup side effects
 
@@ -16,7 +17,7 @@ import pytest
 from cmk.ccc.version import Edition
 from cmk.checkengine.plugin_backend import load_all_plugins
 from cmk.checkengine.plugins import AgentBasedPlugins
-from tests.integration.update_rule_values.common import site_stand_in
+from tests.testlib.integration import site_stand_in
 from tests.testlib.unit import fake_site
 lazy from cmk.gui.config import Config
 

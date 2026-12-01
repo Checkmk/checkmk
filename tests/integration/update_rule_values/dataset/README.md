@@ -12,8 +12,8 @@ datasets are a different story, see the end.
 
 The generator runs on a checkout of the release, with the release's own
 copy of this package: the same stand-in for a site the test runs in
-(`common/site_stand_in.py`), with that checkout's plug-ins and forms, so the
-values are exactly what that release writes. No package, no site, no sudo.
+(`tests/testlib/integration/site_stand_in.py`), with that checkout's
+plug-ins and forms, so the values are exactly what that release writes. No package, no site, no sudo.
 Nothing in the result is edited by hand: the run writes the dataset, or it
 exits non-zero.
 
@@ -42,10 +42,11 @@ exits non-zero.
    sha256, the `pins.bzl` entry, the `use_repo` name and the upload
    command. It fails if the enumeration cannot handle a form of the release
    (a form spec class it knows only the default value of, a crash on a
-   model). That is a defect of `value_enumeration.py`, not of the release:
+   model). That is a defect of
+   `tests/testlib/integration/value_enumeration.py`, not of the release:
    `test_generation.py` runs the enumeration on every checkout's own
-   rulesets in the edition's test target, so the branch is red before its
-   release when this can happen. Fix it on master, backport, run again. It
+   rulesets in the edition's test target, so the branch is red before
+   its release when this can happen. Fix it on master, backport, run again. It
    also fails for a ruleset the enumeration finds no value for, unless
    `NO_VALUES` in `make_dataset.py` names it with the reason; that one
    `test_generation.py` cannot find (without leaf variants hundreds of

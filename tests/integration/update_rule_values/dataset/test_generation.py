@@ -15,7 +15,7 @@ enumeration is minutes faster without them.
 
 import pytest
 
-from tests.integration.update_rule_values.dataset.value_enumeration import (
+from tests.testlib.integration.value_enumeration import (
     enumerate_registry,
     Report,
 )

@@ -14,7 +14,7 @@ py_library(
         "//packages/cmk-ccc:version",
         "//packages/cmk-check-engine/cmk/checkengine/plugin_backend",
         "//packages/cmk-check-engine/cmk/checkengine/plugins",
-        "//tests/integration/update_rule_values/common",
+        "//tests/testlib/integration",
         "//tests/testlib/unit",
         requirement("pytest"),
     ],

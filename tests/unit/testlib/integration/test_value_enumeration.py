@@ -23,7 +23,7 @@ from cmk.rulesets.v1.form_specs import (
     String,
     validators,
 )
-from tests.integration.update_rule_values.dataset.value_enumeration import (
+from tests.testlib.integration.value_enumeration import (
     enumerate_values,
     MACRO,
     Report,

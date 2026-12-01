@@ -20,9 +20,10 @@ loses, usually silently (a value changed silently is another matter, see
 - A dataset (`common/dataset.py`, `pins.bzl`) is what
   `dataset/make_dataset.py` enumerated on a checkout of the base version,
   with that release's plug-ins and forms, through
-  `dataset/value_enumeration.py`: every candidate migrated and
-  validated by the base release's own definition, so the values are exactly
-  what that release writes, with two exceptions the generator makes:
+  `tests/testlib/integration/value_enumeration.py`: every candidate
+  migrated and validated by the base release's own definition, so the
+  values are exactly what that release writes, with two exceptions the
+  generator makes:
   enforced services with an empty item get a real one (the update rejects
   an empty item by design, werk 22507) and enforced service rulesets that
   mirror a check parameter ruleset keep one value;
@@ -135,19 +136,17 @@ raises, vanishes, is left as unknown ruleset, or changes again on a second
 run; a value changed silently is not a finding here. It covers more of the
 rest: the exact exception per rule and stage, idempotency, where each rule
 ended up. The one patch it needs is the check information the forms of
-the enforced services ask an automation for; `common/site_stand_in.py`
-feeds it from the loaded check plug-ins, for the test and the generator
-alike.
+the enforced services ask an automation for;
+`tests/testlib/integration/site_stand_in.py` feeds it from the loaded
+check plug-ins, for the test and the generator alike.
 
 ## Where this can go
 
-- The value enumeration (`dataset/value_enumeration.py`) is a module of
-  the dataset tool, but nothing in it is about the update. The same values
-  can be fed to whatever consumes rule values: the bakery (every
-  `agent_config` value through its bakelet, see
-  `tests/system/singlesite/.../bakery/test_bakery_rule_values.py`), the
-  special agent command builders, notification plug-ins. The second
-  consumer moves it into the testlib.
+- The value enumeration (`tests/testlib/integration/value_enumeration.py`)
+  has nothing in it about the update. The same values can be fed to
+  whatever consumes rule values: the bakery (every `agent_config` value
+  through its bakelet), the special agent command builders, notification
+  plug-ins.
 - The enumeration covers structure, and of content a fixed list of shapes
   users store: macros, empty, padded and non-ASCII strings, IPv6, Windows
   paths, regex syntax, zero and out-of-range numbers, stored passwords

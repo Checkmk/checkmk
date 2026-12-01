@@ -2,9 +2,8 @@ load("@aspect_rules_py//py:defs.bzl", "py_library")
 load("@cmk_requirements//:requirements.bzl", "requirement")
 load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 
-# The check, the test module and the stand-in for a site, shared by the
-# edition targets; the dataset module and the stand-in also serve the
-# dataset tool.
+# The check and the test module, shared by the edition targets; the
+# dataset module also serves the dataset tool.
 py_library(
     name = "common",
     testonly = True,
@@ -24,11 +23,8 @@ py_library(
         "//cmk/utils:redis",
         "//packages/cmk-ccc:site",
         "//packages/cmk-ccc:version",
-        "//packages/cmk-check-engine/cmk/checkengine/plugin_backend",
-        "//packages/cmk-check-engine/cmk/checkengine/plugins",
         "//packages/cmk-ruleset-matcher",
         "//tests/testlib/common",
-        "//tests/testlib/unit",
         requirement("pytest"),
     ],
 )

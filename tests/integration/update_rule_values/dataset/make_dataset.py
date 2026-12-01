@@ -5,10 +5,11 @@
 """Make the rule value dataset of this checkout's version, for one edition. See README.md.
 
 Enumerates the values of every registered ruleset of the edition
-(value_enumeration.py next to this module, with its leaf variants: macros, empty
-and non-ASCII strings, IPv6, paths, out of range numbers, each as far as the
-release's own validator takes it) in the same stand-in for a site the test
-runs in, with the plug-ins of this checkout, and writes the dataset. Run from a
+(tests/testlib/integration/value_enumeration.py, with its leaf variants:
+macros, empty and non-ASCII strings, IPv6, paths, out of range numbers, each
+as far as the release's own validator takes it) in the same stand-in for a
+site the test runs in, with the plug-ins of this checkout, and writes the
+dataset. Run from a
 checkout of the release, the edition chosen by the flag:
 
     bazel run --cmk_edition=pro //tests/integration/update_rule_values/dataset:generate -- \\
@@ -33,7 +34,8 @@ from typing import Final
 
 from cmk.ccc import version as cmk_version
 from cmk.ccc.version import Edition
-from tests.integration.update_rule_values.common import dataset, site_stand_in
+from tests.integration.update_rule_values.common import dataset
+from tests.testlib.integration import site_stand_in
 
 logger = logging.getLogger("make_dataset")
 
@@ -88,7 +90,7 @@ def enumerate_rulesets(
     """
     with site_stand_in.stand_in(edition):
         # Imported here: the stand-in binds the site's paths before the GUI loads.
-        from tests.integration.update_rule_values.dataset.value_enumeration import (  # ruff: ignore[import-outside-top-level]
+        from tests.testlib.integration.value_enumeration import (  # ruff: ignore[import-outside-top-level]
             enumerate_registry,
             Report,
         )

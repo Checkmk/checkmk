@@ -14,12 +14,14 @@ macros, empty and non-ASCII strings, IPv6, paths, regex syntax, zero and out of
 range numbers. Every candidate is migrated and validated by the model itself,
 so the result is exactly what the release writes.
 
-The dataset tool (make_dataset.py) runs this on a checkout of the base
-release, with that checkout's copy of this package, so the enumeration sees
-exactly the forms of the release. enumerate_registry does it for every
-registered ruleset; the test of the enumeration (test_generation.py, in the
-test targets of every edition) runs it on this checkout, so what the tool
-cannot enumerate on this release is found before the release.
+The rule value dataset tool
+(tests/integration/update_rule_values/dataset/make_dataset.py) runs this on
+a checkout of the base release, with that checkout's copy of this module, so
+the enumeration sees exactly the forms of the release. enumerate_registry
+does it for every registered ruleset; the dataset tool's test
+(test_generation.py there, in the test targets of every edition) runs it on
+this checkout, so what the tool cannot enumerate on this release is found
+before the release.
 """
 
 # mypy: disable-error-code="explicit-any"
@@ -212,7 +214,7 @@ def enumerate_registry(report: Report, *, leaf_variants: bool) -> dict[str, Valu
     """The values of every ruleset in the registry, by name
 
     Needs the edition's plug-ins registered and a request context: the
-    stand-in site (common/site_stand_in.py) or the test's fixtures. A ruleset
+    stand-in site (site_stand_in.py) or the test's fixtures. A ruleset
     whose model cannot be built or enumerated gets no values and a failure
     in the report.
     """
@@ -716,7 +718,7 @@ def _valuespec_candidates(vs: valuespec.ValueSpec[Any], report: Report) -> Value
         )
     if isinstance(vs, valuespec.IconSelector):
         # An icon name, or an icon with an emblem: the ones the seeded site offers
-        # (common/site_stand_in.py), the stand-in's theme directory holds nothing else.
+        # (site_stand_in.py), the stand-in's theme directory holds nothing else.
         return _validated_valuespec_values(
             vs, [*_defaults(vs), None, "checkmark", {"icon": "checkmark", "emblem": "search"}]
         )

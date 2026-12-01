@@ -11,6 +11,8 @@ import pytest
 
 import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
+from cmk.inventory.archive_store import ArchiveStore
+from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.history import HistoryStore
 from cmk.inventory.store import InventoryStore
 from cmk.inventory.transformation.tree_files import (
@@ -140,7 +142,14 @@ def test_transform_delta_cache_tree_keeps_the_delta(tmp_path: Path) -> None:
     _transform_all_trees_of_hostname(tmp_path)
     assert [
         (e.new, e.changed, e.removed)
-        for e in HistoryStore(tmp_path).load(HostName("hostname"), delta_tree_filters=None).entries
+        for e in HistoryStore(
+            tmp_path,
+            archive_store=ArchiveStore(tmp_path),
+            delta_cache_store=DeltaCacheStore(tmp_path),
+            inventory_store=InventoryStore(tmp_path),
+        )
+        .load(HostName("hostname"), delta_tree_filters=None)
+        .entries
     ] == [(1, 0, 0)]
 
 

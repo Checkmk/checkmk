@@ -12,7 +12,7 @@ from cmk.ccc.hostaddress import HostName
 from .archive_store import ArchiveStore
 from .filtering import filter_tree, SDFilterChoice
 from .merging import merge_trees
-from .paths import InventoryPaths, parse_archive_timestamp, TreePath
+from .paths import InventoryPaths, parse_archive_timestamp, tree_mtime, TreePath
 from .raw_store import (
     load_tree_from_tree_path,
     save_raw_tree,
@@ -73,6 +73,9 @@ class InventoryStore:
 
     def load_inventory_tree(self, *, host_name: HostName) -> ImmutableTree:
         return load_tree_from_tree_path(self.inv_paths.inventory_tree(host_name))
+
+    def inventory_tree_mtime(self, *, host_name: HostName) -> int | None:
+        return tree_mtime(self.inv_paths.inventory_tree(host_name))
 
     def save_inventory_tree(
         self, *, host_name: HostName, tree: MutableTree | ImmutableTree, meta: SDMeta

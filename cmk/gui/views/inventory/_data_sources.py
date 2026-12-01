@@ -23,8 +23,11 @@ from cmk.gui.type_defs import ColumnName, Row, Rows, SingleInfos, VisualContext
 from cmk.gui.utils.user_errors import user_errors
 from cmk.gui.visuals import get_livestatus_filter_headers
 from cmk.gui.visuals.filter import Filter
+from cmk.inventory.archive_store import ArchiveStore
+from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.history import HistoryStore
 from cmk.inventory.raw_paths import InventoryPath
+from cmk.inventory.store import InventoryStore
 from cmk.livestatus_client import LivestatusResponse, OnlySites
 
 
@@ -142,8 +145,14 @@ class RowTableInventoryHistory(ABCRowTable):
     @override
     def _get_rows(self, hostrow: Row) -> Sequence[Row] | None:
         hostname = HostName(hostrow["host_name"])
+        omd_root = cmk.utils.paths.omd_root
         history, corrupted_history_files = get_history(
-            HistoryStore(cmk.utils.paths.omd_root),
+            HistoryStore(
+                omd_root,
+                archive_store=ArchiveStore(omd_root),
+                delta_cache_store=DeltaCacheStore(omd_root),
+                inventory_store=InventoryStore(omd_root),
+            ),
             hostname,
         )
         if corrupted_history_files:

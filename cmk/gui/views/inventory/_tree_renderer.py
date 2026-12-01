@@ -27,14 +27,17 @@ from cmk.gui.pages import PageContext
 from cmk.gui.theme import Theme
 from cmk.gui.theme.current_theme import theme as gui_theme
 from cmk.gui.utils.user_errors import user_errors
+from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.delta import (
     ImmutableDeltaAttributes,
     ImmutableDeltaTable,
     ImmutableDeltaTree,
     SDDeltaValue,
 )
+from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.history import HistoryStore
 from cmk.inventory.raw_paths import parse_internal_raw_path
+from cmk.inventory.store import InventoryStore
 from cmk.inventory.trees import (
     ImmutableAttributes,
     ImmutableTable,
@@ -475,8 +478,14 @@ def _load_tree_to_render(
     site_id: SiteId, host_name: HostName, tree_id: str, debug: bool
 ) -> ImmutableTree | ImmutableDeltaTree | None:
     if tree_id:
+        omd_root = cmk.utils.paths.omd_root
         tree, corrupted_history_files = inventory.load_delta_tree(
-            HistoryStore(cmk.utils.paths.omd_root),
+            HistoryStore(
+                omd_root,
+                archive_store=ArchiveStore(omd_root),
+                delta_cache_store=DeltaCacheStore(omd_root),
+                inventory_store=InventoryStore(omd_root),
+            ),
             host_name,
             int(tree_id),
         )

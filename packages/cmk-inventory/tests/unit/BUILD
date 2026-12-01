@@ -6,6 +6,7 @@ py_cmk_test(
     srcs = glob(["**/*.py"]),
     deps = [
         "//packages/cmk-ccc:hostaddress",
+        "//packages/cmk-ccc:resulttype",
         "//packages/cmk-inventory:inventory",
     ],
 )

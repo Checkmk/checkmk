@@ -6,22 +6,47 @@
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.resulttype import Error, OK, Result
 
-from .archive_store import ArchiveStore
 from .delta import compare_trees, ImmutableDeltaTree
-from .delta_cache_store import DeltaCacheStore
 from .filtering import filter_delta_tree, SDFilterChoice
-from .paths import ArchivedTree, HistoryDeltaPath, InventoryPaths, tree_mtime, TreePath
-from .raw_store import load_tree_from_tree_path
+from .paths import ArchivedTree, HistoryDeltaPath, InventoryPaths, TreePath
 from .serialization import (
     deserialize_delta_cache_entry,
     SDRawDeltaCacheEntry,
     serialize_delta_cache_entry,
 )
 from .trees import ImmutableTree
+
+
+class _ArchiveStoreProtocol(Protocol):
+    def collect(self, *, host_name: HostName) -> Sequence[Result[ArchivedTree, Path]]: ...
+
+    def load(self, archived_tree: ArchivedTree) -> ImmutableTree: ...
+
+
+class _DeltaCacheStoreProtocol(Protocol):
+    def collect(self, *, host_name: HostName) -> Sequence[Result[HistoryDeltaPath, Path]]: ...
+
+    def load(self, delta_path: HistoryDeltaPath) -> Result[SDRawDeltaCacheEntry, Path]: ...
+
+    def save(
+        self,
+        *,
+        host_name: HostName,
+        previous_timestamp: int,
+        current_timestamp: int,
+        raw_entry: SDRawDeltaCacheEntry,
+    ) -> None: ...
+
+
+class _InventoryStoreProtocol(Protocol):
+    def load_inventory_tree(self, *, host_name: HostName) -> ImmutableTree: ...
+
+    def inventory_tree_mtime(self, *, host_name: HostName) -> int | None: ...
 
 
 @dataclass(frozen=True)
@@ -89,6 +114,10 @@ class HistoryEntry:
             delta_tree=delta_tree,
         )
 
+    @property
+    def has_changes(self) -> bool:
+        return bool(self.new or self.changed or self.removed)
+
 
 @dataclass(frozen=True)
 class History:
@@ -102,67 +131,98 @@ def _sort_corrupted_history_files(
     return sorted(str(fp.relative_to(archive_dir.parent)) for fp in corrupted_history_files)
 
 
+def _pair_history_paths(
+    delta_paths: Sequence[HistoryDeltaPath], trees: Sequence[ArchivedTree | _InventoryTree]
+) -> Sequence[HistoryDeltaPath | HistoryArchivePath]:
+    known_paths: dict[tuple[int, int], HistoryDeltaPath | HistoryArchivePath] = {
+        (p.previous_timestamp, p.current_timestamp): p for p in delta_paths
+    }
+    sorted_trees = sorted(trees, key=lambda t: t.timestamp)
+    previous_trees: Sequence[ArchivedTree | _InventoryTree | None] = [None, *sorted_trees]
+    for previous, current in zip(previous_trees, sorted_trees):
+        path = HistoryArchivePath(previous=previous, current=current)
+        known_paths.setdefault((path.previous_timestamp, path.current_timestamp), path)
+    return [known_paths[key] for key in sorted(known_paths, key=lambda k: k[1])]
+
+
+def _save_history_entry(
+    delta_cache_store: _DeltaCacheStoreProtocol, host_name: HostName, history_entry: HistoryEntry
+) -> None:
+    delta_cache_store.save(
+        host_name=host_name,
+        previous_timestamp=history_entry.previous_timestamp,
+        current_timestamp=history_entry.current_timestamp,
+        raw_entry=serialize_delta_cache_entry(
+            new=history_entry.new,
+            changed=history_entry.changed,
+            removed=history_entry.removed,
+            delta_tree=history_entry.delta_tree,
+        ),
+    )
+
+
 class HistoryStore:
-    def __init__(self, omd_root: Path) -> None:
+    def __init__(
+        self,
+        omd_root: Path,
+        *,
+        archive_store: _ArchiveStoreProtocol,
+        delta_cache_store: _DeltaCacheStoreProtocol,
+        inventory_store: _InventoryStoreProtocol,
+    ) -> None:
         self.inv_paths = InventoryPaths(omd_root)
-        self._archive_store = ArchiveStore(omd_root)
-        self._delta_cache_store = DeltaCacheStore(omd_root)
+        self._archive_store = archive_store
+        self._delta_cache_store = delta_cache_store
+        self._inventory_store = inventory_store
         self._lookup: dict[tuple[Path, Path], ImmutableTree] = {}
 
     def _collect_paths_from_archive(
         self, host_name: HostName
     ) -> Iterator[Result[ArchivedTree | _InventoryTree, Path]]:
-        if not self.inv_paths.archive_host(host_name).exists():
+        if not (results := self._archive_store.collect(host_name=host_name)):
             return
 
-        yield from self._archive_store.collect(host_name=host_name)
+        yield from results
 
-        tree_path = self.inv_paths.inventory_tree(host_name)
-        if (timestamp := tree_mtime(tree_path)) is not None:
-            yield OK(_InventoryTree(tree_path=tree_path, timestamp=timestamp))
+        if (
+            timestamp := self._inventory_store.inventory_tree_mtime(host_name=host_name)
+        ) is not None:
+            yield OK(
+                _InventoryTree(
+                    tree_path=self.inv_paths.inventory_tree(host_name), timestamp=timestamp
+                )
+            )
 
-    def _collect_history_paths(
-        self, *, host_name: HostName
-    ) -> Iterator[Result[HistoryDeltaPath | HistoryArchivePath, Path]]:
-        known_paths: dict[tuple[int, int], HistoryDeltaPath | HistoryArchivePath] = {}
-        for result_from_delta_cache in self._delta_cache_store.collect(host_name=host_name):
-            if result_from_delta_cache.is_ok():
-                known_paths[
-                    (
-                        result_from_delta_cache.ok.previous_timestamp,
-                        result_from_delta_cache.ok.current_timestamp,
-                    )
-                ] = result_from_delta_cache.ok
-            else:
-                yield result_from_delta_cache
-
-        results_from_archive = list(self._collect_paths_from_archive(host_name))
-        sorted_paths_from_archive = sorted(
-            [r.ok for r in results_from_archive if r.is_ok()], key=lambda p: p.timestamp
+    def _collect_paths(
+        self, host_name: HostName
+    ) -> tuple[Sequence[HistoryDeltaPath | HistoryArchivePath], set[Path]]:
+        delta_results = self._delta_cache_store.collect(host_name=host_name)
+        tree_results = list(self._collect_paths_from_archive(host_name))
+        corrupted = {r.error for r in delta_results if r.is_error()}
+        corrupted.update(r.error for r in tree_results if r.is_error())
+        return (
+            _pair_history_paths(
+                [r.ok for r in delta_results if r.is_ok()],
+                [r.ok for r in tree_results if r.is_ok()],
+            ),
+            corrupted,
         )
-        previous_paths: Sequence[ArchivedTree | _InventoryTree | None] = [
-            None,
-            *sorted_paths_from_archive,
-        ]
-        for previous, current in zip(previous_paths, sorted_paths_from_archive):
-            previous_timestamp = -1 if previous is None else previous.timestamp
-            if (key := (previous_timestamp, current.timestamp)) not in known_paths:
-                known_paths[key] = HistoryArchivePath(previous=previous, current=current)
 
-        for key in sorted(known_paths, key=lambda k: k[1]):
-            yield OK(known_paths[key])
-
-        for result_from_archive in results_from_archive:
-            if result_from_archive.is_error():
-                yield Error(result_from_archive.error)
-
-    def _lookup_tree(self, path: ArchivedTree | _InventoryTree | None) -> ImmutableTree:
+    def _lookup_tree(
+        self, host_name: HostName, path: ArchivedTree | _InventoryTree | None
+    ) -> ImmutableTree:
         if path is None:
             return ImmutableTree()
 
         key = (path.tree_path.path, path.tree_path.legacy)
         if key not in self._lookup:
-            self._lookup[key] = load_tree_from_tree_path(path.tree_path)
+            match path:
+                case ArchivedTree():
+                    self._lookup[key] = self._archive_store.load(path)
+                case _InventoryTree():
+                    self._lookup[key] = self._inventory_store.load_inventory_tree(
+                        host_name=host_name
+                    )
         return self._lookup[key]
 
     def _load_history_entry(
@@ -186,14 +246,14 @@ class HistoryStore:
                     previous_timestamp=path.previous_timestamp,
                     current_timestamp=path.current_timestamp,
                     delta_tree=compare_trees(
-                        self._lookup_tree(path.current),
-                        self._lookup_tree(path.previous),
+                        self._lookup_tree(host_name, path.current),
+                        self._lookup_tree(host_name, path.previous),
                     ),
                 )
 
-                if entry.new or entry.changed or entry.removed:
-                    if path.current.tree_path != self.inv_paths.inventory_tree(host_name):
-                        self._save_history_entry(host_name=host_name, history_entry=entry)
+                if entry.has_changes:
+                    if isinstance(path.current, ArchivedTree):
+                        _save_history_entry(self._delta_cache_store, host_name, entry)
                     return OK(entry)
 
                 return Error(
@@ -204,31 +264,6 @@ class HistoryStore:
                         path.current.tree_path.legacy,
                     ]
                 )
-
-    def _save_history_entry(self, *, host_name: HostName, history_entry: HistoryEntry) -> None:
-        self._delta_cache_store.save(
-            host_name=host_name,
-            previous_timestamp=history_entry.previous_timestamp,
-            current_timestamp=history_entry.current_timestamp,
-            raw_entry=serialize_delta_cache_entry(
-                new=history_entry.new,
-                changed=history_entry.changed,
-                removed=history_entry.removed,
-                delta_tree=history_entry.delta_tree,
-            ),
-        )
-
-    def _collect_paths(
-        self, host_name: HostName
-    ) -> tuple[Sequence[HistoryDeltaPath | HistoryArchivePath], set[Path]]:
-        paths = []
-        corrupted: set[Path] = set()
-        for path_result in self._collect_history_paths(host_name=host_name):
-            if path_result.is_ok():
-                paths.append(path_result.ok)
-            else:
-                corrupted.add(path_result.error)
-        return paths, corrupted
 
     def _load_entries(
         self,

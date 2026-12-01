@@ -31,8 +31,11 @@ from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.valuespec import Hostname
 from cmk.gui.views.store import get_all_views, get_permitted_views
 from cmk.gui.visuals.type import VisualType
+from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.delta import ImmutableDeltaTree
+from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.history import HistoryStore
+from cmk.inventory.store import InventoryStore
 from cmk.inventory.trees import ImmutableTree, SDPath
 from cmk.web.utils.request_cache import RequestCache
 from cmk.web.utils.urls import HTTPVariable
@@ -162,8 +165,17 @@ def _get_inventory_tree(
     if cache_id in tree_cache:
         return tree_cache[cache_id]
 
+    omd_root = cmk.utils.paths.omd_root
     tree: ImmutableTree | ImmutableDeltaTree = (
-        load_latest_delta_tree(HistoryStore(cmk.utils.paths.omd_root), hostname)
+        load_latest_delta_tree(
+            HistoryStore(
+                omd_root,
+                archive_store=ArchiveStore(omd_root),
+                delta_cache_store=DeltaCacheStore(omd_root),
+                inventory_store=InventoryStore(omd_root),
+            ),
+            hostname,
+        )
         if is_history
         else load_tree(
             host_name=hostname,

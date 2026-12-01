@@ -9,10 +9,13 @@ from pathlib import Path
 
 import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
+from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.delta import SDDeltaValue
+from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.filtering import SDFilterChoice
 from cmk.inventory.history import History, HistoryStore
 from cmk.inventory.serialization import SDRawDeltaTree, SDRawTree
+from cmk.inventory.store import InventoryStore
 from cmk.inventory.trees import SDKey, SDNodeName
 
 from ._fixtures import gzipped_repr, raw_tree
@@ -33,7 +36,12 @@ def _save_legacy_archive_and_current_tree(tmp_path: Path) -> None:
 def test_load_history_of_legacy_files_lists_every_entry(tmp_path: Path) -> None:
     _save_legacy_archive_and_current_tree(tmp_path)
 
-    history = HistoryStore(tmp_path).load(HostName("hostname"), delta_tree_filters=None)
+    history = HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert (len(history.entries), history.corrupted) == (6, [])
 
@@ -41,7 +49,12 @@ def test_load_history_of_legacy_files_lists_every_entry(tmp_path: Path) -> None:
 def test_load_history_leaves_the_legacy_files_in_place(tmp_path: Path) -> None:
     _save_legacy_archive_and_current_tree(tmp_path)
 
-    HistoryStore(tmp_path).load(HostName("hostname"), delta_tree_filters=None)
+    HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert (
         sorted(p.name for p in (tmp_path / "var/check_mk/inventory").iterdir()),
@@ -52,7 +65,12 @@ def test_load_history_leaves_the_legacy_files_in_place(tmp_path: Path) -> None:
 def test_load_history_caches_the_deltas_as_json(tmp_path: Path) -> None:
     _save_legacy_archive_and_current_tree(tmp_path)
 
-    HistoryStore(tmp_path).load(HostName("hostname"), delta_tree_filters=None)
+    HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert {
         p.suffix for p in (tmp_path / "var/check_mk/inventory_delta_cache/hostname").iterdir()
@@ -65,7 +83,12 @@ def test_load_history_only_from_archive_files(tmp_path: Path) -> None:
             tmp_path / f"var/check_mk/inventory_archive/hostname/{idx}", raw_tree(f"val-{idx}")
         )
 
-    history = HistoryStore(tmp_path).load(HostName("hostname"), delta_tree_filters=None)
+    history = HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert (len(history.entries), history.corrupted) == (3, [])
 
@@ -85,7 +108,12 @@ def test_load_history_reads_the_counts_from_the_delta_cache(tmp_path: Path) -> N
         ),
     )
 
-    history = HistoryStore(tmp_path).load(
+    history = HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(
         HostName("hostname"),
         delta_tree_filters=None,
     )
@@ -97,7 +125,12 @@ def test_load_history_reports_a_delta_cache_file_with_an_unknown_name(tmp_path: 
     file_path = tmp_path / "var/check_mk/inventory_delta_cache/hostname/not-a-timestamp.json"
     cmk.ccc.store.save_text_to_file(file_path, "{}")
 
-    history = HistoryStore(tmp_path).load(
+    history = HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(
         HostName("hostname"),
         delta_tree_filters=None,
     )
@@ -109,7 +142,12 @@ def test_load_history_reports_an_unreadable_delta_cache_file(tmp_path: Path) -> 
     file_path = tmp_path / "var/check_mk/inventory_delta_cache/hostname/1_2.json"
     file_path.mkdir(parents=True)
 
-    history = HistoryStore(tmp_path).load(
+    history = HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(
         HostName("hostname"),
         delta_tree_filters=None,
     )
@@ -122,7 +160,12 @@ def test_load_history_reports_an_empty_legacy_delta_cache_file(tmp_path: Path) -
     file_path.parent.mkdir(parents=True)
     file_path.touch()
 
-    history = HistoryStore(tmp_path).load(
+    history = HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(
         HostName("hostname"),
         delta_tree_filters=None,
     )
@@ -152,7 +195,12 @@ def test_load_history_drops_the_entries_without_filtered_changes(tmp_path: Path)
             json.dumps(_raw_tree_with_other_node(f"val-{idx}")),
         )
 
-    history = HistoryStore(tmp_path).load(
+    history = HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(
         HostName("hostname"),
         delta_tree_filters=[
             SDFilterChoice(path=(SDNodeName("node"),), pairs="all", columns="all", nodes="all")
@@ -172,25 +220,36 @@ def _save_archive(tmp_path: Path, count: int) -> None:
 def test_load_latest_delta_tree_is_the_one_of_the_newest_entry(tmp_path: Path) -> None:
     _save_archive(tmp_path, 3)
 
-    assert HistoryStore(tmp_path).load_latest_delta_tree(
-        HostName("hostname"), delta_tree_filters=None
-    ).attributes.pairs == {SDKey("key"): SDDeltaValue(old="val-1", new="val-2")}
+    assert HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load_latest_delta_tree(HostName("hostname"), delta_tree_filters=None).attributes.pairs == {
+        SDKey("key"): SDDeltaValue(old="val-1", new="val-2")
+    }
 
 
 def test_load_latest_delta_tree_without_an_archive_is_empty(tmp_path: Path) -> None:
     cmk.ccc.store.save_object_to_file(tmp_path / "var/check_mk/inventory/hostname", raw_tree("val"))
 
-    assert not HistoryStore(tmp_path).load_latest_delta_tree(
-        HostName("hostname"), delta_tree_filters=None
-    )
+    assert not HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load_latest_delta_tree(HostName("hostname"), delta_tree_filters=None)
 
 
 def test_load_delta_tree_at_a_timestamp_loads_its_entry(tmp_path: Path) -> None:
     _save_archive(tmp_path, 3)
 
-    found = HistoryStore(tmp_path).load_delta_tree_at(
-        HostName("hostname"), 1, delta_tree_filters=None
-    )
+    found = HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load_delta_tree_at(HostName("hostname"), 1, delta_tree_filters=None)
 
     assert found is not None and (found[0].attributes.pairs, found[1]) == (
         {SDKey("key"): SDDeltaValue(old="val-0", new="val-1")},
@@ -202,15 +261,23 @@ def test_load_delta_tree_at_an_unknown_timestamp_finds_nothing(tmp_path: Path) -
     _save_archive(tmp_path, 3)
 
     assert (
-        HistoryStore(tmp_path).load_delta_tree_at(HostName("hostname"), 5, delta_tree_filters=None)
+        HistoryStore(
+            tmp_path,
+            archive_store=ArchiveStore(tmp_path),
+            delta_cache_store=DeltaCacheStore(tmp_path),
+            inventory_store=InventoryStore(tmp_path),
+        ).load_delta_tree_at(HostName("hostname"), 5, delta_tree_filters=None)
         is None
     )
 
 
 def test_load_history_of_a_host_without_history(tmp_path: Path) -> None:
-    assert HistoryStore(tmp_path).load(HostName("hostname"), delta_tree_filters=None) == History(
-        entries=[], corrupted=[]
-    )
+    assert HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(HostName("hostname"), delta_tree_filters=None) == History(entries=[], corrupted=[])
 
 
 def _save_archive_and_current_tree(tmp_path: Path) -> None:
@@ -228,7 +295,12 @@ def _save_archive_and_current_tree(tmp_path: Path) -> None:
 def test_load_history_counts_the_changes(tmp_path: Path) -> None:
     _save_archive_and_current_tree(tmp_path)
 
-    history = HistoryStore(tmp_path).load(HostName("hostname"), delta_tree_filters=None)
+    history = HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert [(e.new, e.changed, e.removed) for e in history.entries] == [
         (1, 0, 0),
@@ -242,7 +314,12 @@ def test_load_history_counts_the_changes(tmp_path: Path) -> None:
 def test_load_history_caches_the_deltas_between_archived_trees(tmp_path: Path) -> None:
     _save_archive_and_current_tree(tmp_path)
 
-    HistoryStore(tmp_path).load(HostName("hostname"), delta_tree_filters=None)
+    HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert sorted(
         fp.name for fp in (tmp_path / "var/check_mk/inventory_delta_cache/hostname").iterdir()
@@ -254,6 +331,11 @@ def test_load_history_reports_an_archive_file_with_an_unknown_name(tmp_path: Pat
     archive_dir.mkdir(parents=True)
     (archive_dir / "foo").touch()
 
-    history = HistoryStore(tmp_path).load(HostName("hostname"), delta_tree_filters=None)
+    history = HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert history.corrupted == ["inventory_archive/hostname/foo"]

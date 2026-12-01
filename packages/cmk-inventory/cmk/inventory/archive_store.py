@@ -18,8 +18,9 @@ from .paths import (
     tree_mtime,
     TreePath,
 )
-from .raw_store import save_raw_tree
+from .raw_store import load_tree_from_tree_path, save_raw_tree
 from .serialization import normalize_raw_tree
+from .trees import ImmutableTree
 
 
 class ArchiveStore:
@@ -62,3 +63,6 @@ class ArchiveStore:
             except ValueError:
                 results.append(Error(file_path))
         return results
+
+    def load(self, archived_tree: ArchivedTree) -> ImmutableTree:
+        return load_tree_from_tree_path(archived_tree.tree_path)

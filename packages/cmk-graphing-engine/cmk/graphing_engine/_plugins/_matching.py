@@ -110,10 +110,8 @@ def threshold_rules(
 ) -> Sequence[Rule]:
     return [
         Rule(
-            curve=Curve(
-                quantity=ScalarOf(metric=metric, scalar_kind=scalar_kind),
-                attributes=scalar_attributes(attributes, scalar_kind, localizer),
-            ),
+            quantity=ScalarOf(metric=metric, scalar_kind=scalar_kind),
+            attributes=scalar_attributes(attributes, scalar_kind, localizer),
             inverse=False,
         )
         for scalar_kind in _THRESHOLD_KINDS

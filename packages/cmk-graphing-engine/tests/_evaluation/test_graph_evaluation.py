@@ -138,18 +138,14 @@ def test_evaluate_graph_builds_rules_from_thresholds_and_constants() -> None:
         rules=[
             # A threshold rule: the title and colour are carried by the rule's curve attributes.
             Rule(
-                curve=Curve(
-                    quantity=ScalarOf(metric=a, scalar_kind=ScalarKind.WARNING),
-                    attributes=CurveAttributes(title="Warning", unit=_UNIT, color="#ff0000"),
-                ),
+                quantity=ScalarOf(metric=a, scalar_kind=ScalarKind.WARNING),
+                attributes=CurveAttributes(title="Warning", unit=_UNIT, color="#ff0000"),
                 inverse=False,
             ),
             # A constant is a scalar too, so it is a rule carrying its own title/colour/value.
             Rule(
-                curve=Curve(
-                    quantity=Constant(42.0),
-                    attributes=CurveAttributes(title="c", unit=_UNIT, color="#000000"),
-                ),
+                quantity=Constant(42.0),
+                attributes=CurveAttributes(title="c", unit=_UNIT, color="#000000"),
                 inverse=False,
             ),
         ],
@@ -180,18 +176,14 @@ def test_evaluate_graph_drops_rules_without_a_value() -> None:
         rules=[
             # The metric has no warn level (value None) ...
             Rule(
-                curve=Curve(
-                    quantity=ScalarOf(metric=a, scalar_kind=ScalarKind.WARNING),
-                    attributes=CurveAttributes(title="w", unit=_UNIT, color="#ff0000"),
-                ),
+                quantity=ScalarOf(metric=a, scalar_kind=ScalarKind.WARNING),
+                attributes=CurveAttributes(title="w", unit=_UNIT, color="#ff0000"),
                 inverse=False,
             ),
             # ... and "gone" has no data at all (not present).
             Rule(
-                curve=Curve(
-                    quantity=ScalarOf(metric=_metric("gone"), scalar_kind=ScalarKind.WARNING),
-                    attributes=CurveAttributes(title="w", unit=_UNIT, color="#ff0000"),
-                ),
+                quantity=ScalarOf(metric=_metric("gone"), scalar_kind=ScalarKind.WARNING),
+                attributes=CurveAttributes(title="w", unit=_UNIT, color="#ff0000"),
                 inverse=False,
             ),
         ],
@@ -293,43 +285,14 @@ def test_evaluate_graph_rule_id_reflects_the_scalar_and_metric() -> None:
         kind="test",
         rules=[
             Rule(
-                curve=Curve(
-                    quantity=ScalarOf(metric=a, scalar_kind=ScalarKind.WARNING),
-                    attributes=_attrs("Warning"),
-                ),
+                quantity=ScalarOf(metric=a, scalar_kind=ScalarKind.WARNING),
+                attributes=_attrs("Warning"),
                 inverse=False,
             )
         ],
     )
     result = _evaluate_graph(graph, _context({a: _data(value=1.0, warning=80.0)}, {}))
     assert result.rules[0].id == "scalar_of(warning,rrd_metric(h/svc/a))"
-
-
-def test_a_rule_without_a_value_still_counts_towards_later_ids() -> None:
-    a = _metric("a")
-    graph = Graph(
-        name="g",
-        title="g",
-        kind="test",
-        rules=[
-            Rule(
-                curve=Curve(
-                    quantity=ScalarOf(metric=a, scalar_kind=ScalarKind.WARNING),
-                    attributes=_attrs("Warning"),
-                    source_id="threshold",
-                ),
-                inverse=False,
-            ),
-            Rule(
-                curve=Curve(
-                    quantity=Constant(5.0), attributes=_attrs("Five"), source_id="threshold"
-                ),
-                inverse=False,
-            ),
-        ],
-    )
-    result = _evaluate_graph(graph, _context({a: _data(value=1.0)}, {}))
-    assert [rule.id for rule in result.rules] == ["threshold#2"]
 
 
 def test_evaluate_graph_preserves_ids_across_recalculation() -> None:

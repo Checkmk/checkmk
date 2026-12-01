@@ -105,9 +105,7 @@ def test_template_lifecycle_discover_and_update() -> None:
     ]
     [fallback] = [graph for graph in graphs if graph.name == _METRIC]
     assert [
-        rule.curve.quantity.scalar_kind
-        for rule in fallback.rules
-        if isinstance(rule.curve.quantity, ScalarOf)
+        rule.quantity.scalar_kind for rule in fallback.rules if isinstance(rule.quantity, ScalarOf)
     ] == [
         ScalarKind.WARNING,
         ScalarKind.CRITICAL,

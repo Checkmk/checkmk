@@ -380,8 +380,8 @@ class GraphCodec:
 
     def _region_to_json(self, region: Region) -> Mapping[str, object]:
         return {
-            "lower": None if region.lower is None else self._curve_to_json(region.lower),
-            "upper": None if region.upper is None else self._curve_to_json(region.upper),
+            "lower": None if region.lower is None else self._quantities.serialize(region.lower),
+            "upper": None if region.upper is None else self._quantities.serialize(region.upper),
             "attributes": _attributes_to_json(region.attributes),
         }
 
@@ -390,18 +390,24 @@ class GraphCodec:
         lower = data["lower"]
         upper = data["upper"]
         return Region(
-            lower=None if lower is None else self._curve_from_json(lower),
-            upper=None if upper is None else self._curve_from_json(upper),
+            lower=None if lower is None else self._quantities.deserialize(lower),
+            upper=None if upper is None else self._quantities.deserialize(upper),
             attributes=_attributes_from_json(data["attributes"]),
         )
 
     def _rule_to_json(self, rule: Rule) -> Mapping[str, object]:
-        return {"curve": self._curve_to_json(rule.curve), "inverse": rule.inverse}
+        return {
+            "quantity": self._quantities.serialize(rule.quantity),
+            "attributes": _attributes_to_json(rule.attributes),
+            "inverse": rule.inverse,
+        }
 
     def _rule_from_json(self, data: object) -> Rule:
         data = _as_mapping(data)
         return Rule(
-            curve=self._curve_from_json(data["curve"]), inverse=ensure_type(data["inverse"], bool)
+            quantity=self._quantities.deserialize(data["quantity"]),
+            attributes=_attributes_from_json(data["attributes"]),
+            inverse=ensure_type(data["inverse"], bool),
         )
 
     def serialize_graph(self, graph: Graph) -> Mapping[str, object]:

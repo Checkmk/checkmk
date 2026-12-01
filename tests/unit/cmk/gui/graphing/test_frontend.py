@@ -347,10 +347,8 @@ def test_data_attribute_internal_round_trips_to_the_same_graph() -> None:
         ],
         rules=[
             Rule(
-                curve=Curve(
-                    quantity=ScalarOf(metric=_RRD, scalar_kind=ScalarKind.WARNING),
-                    attributes=CurveAttributes(title="warn", unit=_UNIT, color="#w"),
-                ),
+                quantity=ScalarOf(metric=_RRD, scalar_kind=ScalarKind.WARNING),
+                attributes=CurveAttributes(title="warn", unit=_UNIT, color="#w"),
                 inverse=False,
             )
         ],

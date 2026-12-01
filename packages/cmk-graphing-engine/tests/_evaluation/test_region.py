@@ -5,8 +5,6 @@
 
 from cmk.graphing_engine import (
     AutoPrecision,
-    Constant,
-    Curve,
     CurveAttributes,
     DecimalNotation,
     evaluate_graphs,
@@ -21,10 +19,6 @@ from tests._fixtures import _FakeRRDFetchData, _metric, _time_series, _TR
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 _ATTRIBUTES = CurveAttributes(title="confidence interval", unit=_UNIT, color="#F4E750")
-
-
-def _curve(quantity: Constant | RRDMetric) -> Curve:
-    return Curve(quantity=quantity, attributes=_ATTRIBUTES)
 
 
 def _graph_of(region: Region) -> Graph:
@@ -54,9 +48,7 @@ def test_a_region_carries_the_series_of_both_bounds_it_declares() -> None:
         }
     )
 
-    evaluated = _evaluate(
-        Region(lower=_curve(lower), upper=_curve(upper), attributes=_ATTRIBUTES), fetched
-    )
+    evaluated = _evaluate(Region(lower=lower, upper=upper, attributes=_ATTRIBUTES), fetched)
 
     assert (evaluated.regions[0].lower, evaluated.regions[0].upper) == (
         _time_series(1.0, 2.0, 3.0),
@@ -68,7 +60,7 @@ def test_a_region_open_at_the_top_carries_no_upper_bound() -> None:
     lower = _metric("low")
 
     evaluated = _evaluate(
-        Region(lower=_curve(lower), upper=None, attributes=_ATTRIBUTES),
+        Region(lower=lower, upper=None, attributes=_ATTRIBUTES),
         _fetched(lower, 1.0, 2.0, 3.0),
     )
 
@@ -79,7 +71,7 @@ def test_a_region_open_at_the_bottom_carries_no_lower_bound() -> None:
     upper = _metric("high")
 
     evaluated = _evaluate(
-        Region(lower=None, upper=_curve(upper), attributes=_ATTRIBUTES),
+        Region(lower=None, upper=upper, attributes=_ATTRIBUTES),
         _fetched(upper, 1.0, 2.0, 3.0),
     )
 
@@ -88,7 +80,7 @@ def test_a_region_open_at_the_bottom_carries_no_lower_bound() -> None:
 
 def test_a_region_is_absent_when_a_bound_it_declares_is() -> None:
     evaluated = _evaluate(
-        Region(lower=_curve(_metric("low")), upper=_curve(_metric("high")), attributes=_ATTRIBUTES),
+        Region(lower=_metric("low"), upper=_metric("high"), attributes=_ATTRIBUTES),
         _FakeRRDFetchData(),
     )
 
@@ -98,8 +90,6 @@ def test_a_region_is_absent_when_a_bound_it_declares_is() -> None:
 def test_a_regions_bounds_are_fetched_like_any_other_drawn_curve() -> None:
     lower, upper = _metric("low"), _metric("high")
 
-    metrics = _graph_of(
-        Region(lower=_curve(lower), upper=_curve(upper), attributes=_ATTRIBUTES)
-    ).metrics()
+    metrics = _graph_of(Region(lower=lower, upper=upper, attributes=_ATTRIBUTES)).metrics()
 
     assert set(metrics) == {lower, upper}

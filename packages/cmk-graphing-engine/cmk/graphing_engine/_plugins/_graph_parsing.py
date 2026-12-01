@@ -120,7 +120,11 @@ def _parse_lines(
         ()
         if single_object is None
         else [
-            Rule(curve=_curve(q, parse_quantity(q, single_object)), inverse=inverse)
+            Rule(
+                quantity=parse_quantity(q, single_object),
+                attributes=attributes_of_quantity(q, context.localizer, context.registered_metrics),
+                inverse=inverse,
+            )
             for q in (*graph.compound_lines, *graph.simple_lines)
             if is_scalar(q)
         ]

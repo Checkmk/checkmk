@@ -58,20 +58,20 @@ class PredictionGraphContext:
     valid_until: int
     directions: Sequence[Direction]
 
-    def curve_of(self, curve_kind: PredictionCurveKind, attributes: CurveAttributes) -> Curve:
-        return Curve(
-            quantity=PredictionMetric(
-                site_id=self.site_id,
-                host_name=self.host_name,
-                service_name=self.service_name,
-                metric_name=self.metric_name,
-                period=self.period,
-                valid_from=self.valid_from,
-                valid_until=self.valid_until,
-                curve_kind=curve_kind,
-            ),
-            attributes=attributes,
+    def quantity_of(self, curve_kind: PredictionCurveKind) -> PredictionMetric:
+        return PredictionMetric(
+            site_id=self.site_id,
+            host_name=self.host_name,
+            service_name=self.service_name,
+            metric_name=self.metric_name,
+            period=self.period,
+            valid_from=self.valid_from,
+            valid_until=self.valid_until,
+            curve_kind=curve_kind,
         )
+
+    def curve_of(self, curve_kind: PredictionCurveKind, attributes: CurveAttributes) -> Curve:
+        return Curve(quantity=self.quantity_of(curve_kind), attributes=attributes)
 
 
 def _level_regions(
@@ -80,12 +80,9 @@ def _level_regions(
     has_upper = "upper" in context.directions
     has_lower = "lower" in context.directions
 
-    def curve(curve_kind: PredictionCurveKind) -> Curve:
-        return context.curve_of(
-            curve_kind, CurveAttributes(title="", unit=unit, color=_REFERENCE_COLOR)
-        )
-
-    def zone(lower: Curve | None, upper: Curve | None, title: str, color: str) -> Region:
+    def zone(
+        lower: PredictionMetric | None, upper: PredictionMetric | None, title: str, color: str
+    ) -> Region:
         return Region(
             lower=lower,
             upper=upper,
@@ -101,12 +98,12 @@ def _level_regions(
             else texts.lower_area % {"area": title}
         )
 
-    upper_warning = curve(PredictionCurveKind.UPPER_WARNING) if has_upper else None
-    lower_warning = curve(PredictionCurveKind.LOWER_WARNING) if has_lower else None
+    upper_warning = context.quantity_of(PredictionCurveKind.UPPER_WARNING) if has_upper else None
+    lower_warning = context.quantity_of(PredictionCurveKind.LOWER_WARNING) if has_lower else None
 
     regions = []
     if has_upper:
-        upper_critical = curve(PredictionCurveKind.UPPER_CRITICAL)
+        upper_critical = context.quantity_of(PredictionCurveKind.UPPER_CRITICAL)
         regions.append(
             zone(upper_critical, None, area(texts.critical_area, "upper"), _CRITICAL_COLOR)
         )
@@ -115,7 +112,7 @@ def _level_regions(
         )
     regions.append(zone(lower_warning, upper_warning, texts.ok_area, _OK_COLOR))
     if has_lower:
-        lower_critical = curve(PredictionCurveKind.LOWER_CRITICAL)
+        lower_critical = context.quantity_of(PredictionCurveKind.LOWER_CRITICAL)
         regions.append(
             zone(lower_critical, lower_warning, area(texts.warning_area, "lower"), _WARNING_COLOR)
         )

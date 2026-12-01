@@ -117,17 +117,13 @@ def _rich_graphs() -> Sequence[Graph]:
             ],
             rules=[
                 Rule(
-                    curve=Curve(
-                        quantity=ScalarOf(metric=_METRIC, scalar_kind=ScalarKind.WARNING),
-                        attributes=si,
-                    ),
+                    quantity=ScalarOf(metric=_METRIC, scalar_kind=ScalarKind.WARNING),
+                    attributes=si,
                     inverse=False,
                 ),
                 Rule(
-                    curve=Curve(
-                        quantity=ScalarOf(metric=_METRIC, scalar_kind=ScalarKind.MAXIMUM),
-                        attributes=iec,
-                    ),
+                    quantity=ScalarOf(metric=_METRIC, scalar_kind=ScalarKind.MAXIMUM),
+                    attributes=iec,
                     inverse=False,
                 ),
             ],
@@ -311,8 +307,8 @@ def test_a_codec_refuses_two_quantities_claiming_one_kind() -> None:
 def test_a_region_round_trips_both_of_its_bounds() -> None:
     codec = COMMUNITY_GRAPH_CODEC
     region = Region(
-        lower=Curve(quantity=Constant(1.0), attributes=_ROUND_TRIP_DISPLAY),
-        upper=Curve(quantity=Constant(2.0), attributes=_ROUND_TRIP_DISPLAY),
+        lower=Constant(1.0),
+        upper=Constant(2.0),
         attributes=_ROUND_TRIP_DISPLAY,
     )
     graph = Graph(name="n", title="t", kind="template", regions=[region])
@@ -325,7 +321,7 @@ def test_a_region_round_trips_both_of_its_bounds() -> None:
 def test_a_region_open_at_one_side_round_trips_as_open() -> None:
     codec = COMMUNITY_GRAPH_CODEC
     region = Region(
-        lower=Curve(quantity=Constant(1.0), attributes=_ROUND_TRIP_DISPLAY),
+        lower=Constant(1.0),
         upper=None,
         attributes=_ROUND_TRIP_DISPLAY,
     )

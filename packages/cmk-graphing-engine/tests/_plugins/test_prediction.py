@@ -10,7 +10,6 @@ import pytest
 from cmk.graphing_engine import (
     build_prediction_graph,
     ConsolidationFunction,
-    Curve,
     Direction,
     drawn_curves,
     Graph,
@@ -21,6 +20,7 @@ from cmk.graphing_engine import (
     PredictionGraphContext,
     PredictionMetric,
     PredictionTexts,
+    QuantityProtocol,
     RRDMetric,
     ServiceName,
     SiteID,
@@ -75,11 +75,11 @@ def _region_bounds(
     return bounds
 
 
-def _kind_of(bound: Curve | None) -> PredictionCurveKind | None:
+def _kind_of(bound: QuantityProtocol | None) -> PredictionCurveKind | None:
     if bound is None:
         return None
-    assert isinstance(bound.quantity, PredictionMetric)
-    return bound.quantity.curve_kind
+    assert isinstance(bound, PredictionMetric)
+    return bound.curve_kind
 
 
 def test_both_directions_shade_the_ok_zone_between_the_two_warning_levels() -> None:

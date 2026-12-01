@@ -119,11 +119,9 @@ def _fallback(name: MetricName) -> Graph:
         stacks=[_dstack(_rrd(name))],
         rules=[
             Rule(
-                curve=Curve(
-                    quantity=ScalarOf(metric=_rrd(name), scalar_kind=scalar_kind),
-                    attributes=scalar_attributes(
-                        metric_attributes(name, _id, _METRICS), scalar_kind, _id
-                    ),
+                quantity=ScalarOf(metric=_rrd(name), scalar_kind=scalar_kind),
+                attributes=scalar_attributes(
+                    metric_attributes(name, _id, _METRICS), scalar_kind, _id
                 ),
                 inverse=False,
             )
@@ -671,7 +669,7 @@ def test_build_matched_graphs_builds_threshold_rules_for_fallback_graphs() -> No
     # The fallback single-metric graph carries the four warn / crit (and lower) threshold rules as
     # ScalarOf quantities, their labels / colours resolved from the scalar type.
     [graph] = [g for g in graphs if g.name == cpu_user]
-    assert [rule.curve.quantity for rule in graph.rules] == [
+    assert [rule.quantity for rule in graph.rules] == [
         ScalarOf(metric=_rrd(cpu_user), scalar_kind=scalar_kind)
         for scalar_kind in _FALLBACK_RULE_TYPES
     ]
@@ -694,7 +692,7 @@ def test_build_matched_graphs_keeps_threshold_rules_when_adding_predictive_lines
     # Injecting the predictive companion line must not drop the fallback threshold rules.
     [graph] = [g for g in graphs if g.name == cpu_user]
     assert _dline(_rrd(predict)) in graph.lines
-    assert [rule.curve.quantity for rule in graph.rules] == [
+    assert [rule.quantity for rule in graph.rules] == [
         ScalarOf(metric=_rrd(cpu_user), scalar_kind=scalar_kind)
         for scalar_kind in _FALLBACK_RULE_TYPES
     ]
@@ -1058,10 +1056,8 @@ def test_threshold_rules_draw_the_warning_and_critical_levels_of_a_metric() -> N
 
     def rule(scalar_kind: ScalarKind, title: str, color: str) -> Rule:
         return Rule(
-            curve=Curve(
-                quantity=ScalarOf(metric=metric, scalar_kind=scalar_kind),
-                attributes=CurveAttributes(title=title, unit=FALLBACK_UNIT, color=color),
-            ),
+            quantity=ScalarOf(metric=metric, scalar_kind=scalar_kind),
+            attributes=CurveAttributes(title=title, unit=FALLBACK_UNIT, color=color),
             inverse=False,
         )
 

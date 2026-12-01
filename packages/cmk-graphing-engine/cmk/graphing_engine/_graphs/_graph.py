@@ -43,8 +43,8 @@ class Stack:
 
 @dataclass(frozen=True)
 class Region:
-    lower: Curve | None
-    upper: Curve | None
+    lower: QuantityProtocol | None
+    upper: QuantityProtocol | None
     attributes: CurveAttributes
 
 
@@ -54,9 +54,10 @@ class Line:
     inverse: bool
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Rule:
-    curve: Curve
+    quantity: QuantityProtocol
+    attributes: CurveAttributes
     inverse: bool
 
 
@@ -79,13 +80,13 @@ class Graph:
             if bound is not None and not isinstance(bound, int | float):
                 yield bound
 
-    def curves(self) -> Iterator[Curve]:
+    def quantities(self) -> Iterator[QuantityProtocol]:
         for stack in self.stacks:
-            yield from stack.members
+            yield from (member.quantity for member in stack.members)
         for line in self.lines:
-            yield line.curve
+            yield line.curve.quantity
         for rule in self.rules:
-            yield rule.curve
+            yield rule.quantity
         for region in self.regions:
             if region.lower is not None:
                 yield region.lower
@@ -96,10 +97,7 @@ class Graph:
         return list(
             dict.fromkeys(
                 metric
-                for quantity in itertools.chain(
-                    (curve.quantity for curve in self.curves()),
-                    self._bound_quantities(),
-                )
+                for quantity in itertools.chain(self.quantities(), self._bound_quantities())
                 for metric in fetch_leaves(quantity)
             )
         )

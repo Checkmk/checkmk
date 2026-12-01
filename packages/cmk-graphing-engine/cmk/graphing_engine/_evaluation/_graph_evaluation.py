@@ -25,7 +25,11 @@ from cmk.graphing_engine._graphs._graph import (
     Rule,
     VerticalRange,
 )
-from cmk.graphing_engine._quantities._quantity import EvaluationContext, first_value
+from cmk.graphing_engine._quantities._quantity import (
+    EvaluationContext,
+    first_value,
+    QuantityProtocol,
+)
 
 from ._fetch import FetchDataProtocol, fetched_time_range
 from ._title import evaluate_title, title_metrics
@@ -122,8 +126,8 @@ def _evaluate_vertical_range(
     )
 
 
-def _create_id(curve: Curve, *, inverse: bool, seen: Counter[str]) -> str:
-    base = ("-" if inverse else "") + (curve.source_id or curve.quantity.ident())
+def _create_id(ident: str, *, inverse: bool, seen: Counter[str]) -> str:
+    base = ("-" if inverse else "") + ident
     seen[base] += 1
     return base if seen[base] == 1 else f"{base}#{seen[base]}"
 
@@ -176,7 +180,7 @@ def _evaluate_curve(
     results = context.evaluate(curve.quantity)
     return [
         EvaluatedCurve(
-            id=_create_id(curve, inverse=inverse, seen=seen),
+            id=_create_id(curve.source_id or curve.quantity.ident(), inverse=inverse, seen=seen),
             attributes=_series_curve_attributes(
                 curve.attributes,
                 fanned=evaluated.fanned,
@@ -200,11 +204,11 @@ def _shown_curves(curves: Sequence[EvaluatedCurve], graph: Graph) -> Sequence[Ev
 
 
 def _evaluate_bound_series(
-    bound: Curve | None, context: EvaluationContext
+    bound: QuantityProtocol | None, context: EvaluationContext
 ) -> tuple[TimeSeries | None, bool]:
     if bound is None:
         return None, True
-    results = context.evaluate(bound.quantity)
+    results = context.evaluate(bound)
     if not results:
         return None, False
     return results[0].time_series, True
@@ -221,12 +225,12 @@ def _evaluate_region(
 
 
 def _evaluate_rule(rule: Rule, rule_id: str, context: EvaluationContext) -> EvaluatedRule | None:
-    value = first_value(context.evaluate(rule.curve.quantity))
+    value = first_value(context.evaluate(rule.quantity))
     if value is None:
         return None
     return EvaluatedRule(
         id=rule_id,
-        attributes=rule.curve.attributes,
+        attributes=rule.attributes,
         value=value,
         inverse=rule.inverse,
     )
@@ -309,7 +313,7 @@ def _evaluate_graph(graph: Graph, context: EvaluationContext) -> EvaluatedGraph:
     ]
     rules = []
     for rule in graph.rules:
-        rule_id = _create_id(rule.curve, inverse=rule.inverse, seen=seen)
+        rule_id = _create_id(rule.quantity.ident(), inverse=rule.inverse, seen=seen)
         if (evaluated := _evaluate_rule(rule, rule_id, context)) is not None:
             rules.append(evaluated)
     regions = tuple(

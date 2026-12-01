@@ -93,7 +93,7 @@ def _stack(*curves: Curve) -> Stack:
 
 
 def _rule(quantity: QuantityProtocol, attributes: CurveAttributes = _METRIC_ATTRS) -> Rule:
-    return Rule(curve=_curve(quantity, attributes), inverse=False)
+    return Rule(quantity=quantity, attributes=attributes, inverse=False)
 
 
 # --- parse_graph_from_api -> Graph (attributes resolved inline) ------------------------------
@@ -180,7 +180,7 @@ def test_parse_graph_from_api_routes_scalars_to_rules() -> None:
     )
     parsed = parse_graph_from_api(graph, [_SERVICE], _id, _METRICS, kind=_KIND)
     assert parsed.lines == []
-    assert [rule.curve.quantity for rule in parsed.rules] == [
+    assert [rule.quantity for rule in parsed.rules] == [
         ScalarOf(metric=_rrd("a"), scalar_kind=ScalarKind.WARNING),
         ScalarOf(metric=_rrd("a"), scalar_kind=ScalarKind.CRITICAL),
         ScalarOf(metric=_rrd("a"), scalar_kind=ScalarKind.MINIMUM),
@@ -223,7 +223,7 @@ def test_parse_graph_from_api_draws_an_operation_of_scalars_alone_as_a_rule() ->
         ],
     )
     parsed = parse_graph_from_api(graph, [_SERVICE], _id, _METRICS, kind=_KIND)
-    assert [rule.curve.quantity for rule in parsed.rules] == [
+    assert [rule.quantity for rule in parsed.rules] == [
         Sum(summands=(ScalarOf(metric=_rrd("a"), scalar_kind=ScalarKind.WARNING), Constant(1)))
     ]
 
@@ -238,7 +238,7 @@ def test_parse_graph_from_api_maps_lower_warning_and_critical() -> None:
         ],
     )
     parsed = parse_graph_from_api(graph, [_SERVICE], _id, _METRICS, kind=_KIND)
-    assert [rule.curve.quantity for rule in parsed.rules] == [
+    assert [rule.quantity for rule in parsed.rules] == [
         ScalarOf(metric=_rrd("a"), scalar_kind=ScalarKind.LOWER_WARNING),
         ScalarOf(metric=_rrd("a"), scalar_kind=ScalarKind.LOWER_CRITICAL),
     ]
@@ -484,7 +484,7 @@ def test_parse_resolves_localizes_rule_labels() -> None:
         _METRICS,
         kind=_KIND,
     )
-    assert [rule.curve.attributes.title for rule in graphs.rules] == ["<Warning of <Metric>>"]
+    assert [rule.attributes.title for rule in graphs.rules] == ["<Warning of <Metric>>"]
 
 
 def test_parse_resolves_uses_the_fallback_colour_for_an_undefined_metric() -> None:

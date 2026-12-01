@@ -78,10 +78,8 @@ def _comprehensive_graph() -> Graph:
         ],
         rules=[
             Rule(
-                curve=Curve(
-                    quantity=ScalarOf(metric=rrd, scalar_kind=ScalarKind.MAXIMUM),
-                    attributes=attrs,
-                ),
+                quantity=ScalarOf(metric=rrd, scalar_kind=ScalarKind.MAXIMUM),
+                attributes=attrs,
                 inverse=True,
             )
         ],

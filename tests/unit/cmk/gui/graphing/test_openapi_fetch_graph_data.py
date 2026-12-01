@@ -397,10 +397,8 @@ def test_evaluated_to_response_carries_the_lines_and_the_scalars() -> None:
         ],
         rules=[
             Rule(
-                curve=Curve(
-                    quantity=ScalarOf(metric=metric, scalar_kind=ScalarKind.WARNING),
-                    attributes=CurveAttributes(title="Warning", unit=unit, color="#ffcc00"),
-                ),
+                quantity=ScalarOf(metric=metric, scalar_kind=ScalarKind.WARNING),
+                attributes=CurveAttributes(title="Warning", unit=unit, color="#ffcc00"),
                 inverse=False,
             )
         ],
@@ -538,11 +536,9 @@ def test_evaluated_to_response_converts_the_values_to_the_users_temperature_unit
         ],
         rules=[
             Rule(
-                curve=Curve(
-                    quantity=ScalarOf(metric=metric, scalar_kind=ScalarKind.WARNING),
-                    attributes=CurveAttributes(
-                        title="Warning of Temperature", unit=unit, color="#ffcc00"
-                    ),
+                quantity=ScalarOf(metric=metric, scalar_kind=ScalarKind.WARNING),
+                attributes=CurveAttributes(
+                    title="Warning of Temperature", unit=unit, color="#ffcc00"
                 ),
                 inverse=False,
             )

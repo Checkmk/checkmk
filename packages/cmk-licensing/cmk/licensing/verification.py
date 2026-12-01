@@ -17,7 +17,7 @@ import pydantic
 from cmk.ccc.fileio import BytesSerializer, ObjectStore
 from cmk.crypto import MKCryptoException
 from cmk.crypto.certificate import Certificate, CertificatePEM
-from cmk.licensing.basics import entitlements, models
+from cmk.licensing import entitlements, models
 from cmk.licensing.basics.licensed_edition import CheckmkEdition as CheckmkEdition
 from cmk.licensing.basics.paths import get_verification_response_file_path
 

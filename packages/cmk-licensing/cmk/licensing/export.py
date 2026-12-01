@@ -14,7 +14,7 @@ from uuid import UUID
 
 from dateutil.relativedelta import relativedelta
 
-from cmk.licensing.basics.protocol_version import AllowedUsageHistoryVersions
+from cmk.licensing.protocol_version import AllowedUsageHistoryVersions
 
 
 class RawLicenseUsageReport(TypedDict):

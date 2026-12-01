@@ -113,7 +113,8 @@ The mechanism has three parts:
 
    * ``get_license_options(...).disabled()`` -- the disabled license options.
      Today the result is derived from the edition alone.
-     The license verification response is wired in but deliberately not yet consulted.
+     The licensed edition is wired in but deliberately not yet consulted.
+     It is read from ``var/check_mk/licensing/licensed_edition``, a summary written along with the license verification response, because parsing the full response needs pydantic and cryptography.
      Once this concept goes live a real license will downgrade an Ultimate install to Pro behavior.
    * ``cmk.flags.config.read(site_config_file(omd_root)).disabled()`` -- the declared flags not set to literal ``true`` in ``etc/check_mk/feature_flags.json``, and the derived flags that are off.
      A missing or broken file disables all configurable flags; a derived flag follows from them (e.g. a negation is on).
@@ -174,7 +175,8 @@ Where it lives
 ``cmk.ccc.import_filter``                   The generic mechanism: gate rule, file selection, finder wrapper,
                                             ``blocked_files()``. Knows the group names, nothing about licensing
                                             or flags.
-``cmk.licensing.basics.options``            Which license options are disabled.
+``cmk.licensing.basics.options``            Which license options are disabled. ``cmk.licensing.basics`` holds
+                                            only what this needs; no pydantic, no cryptography.
 ``cmk.flags.config``                        Which flags exist and which are off. No pydantic.
 ``omd/packages/Python/sitecustomize.py``    The composition, executed once per process.
 =========================================== =====================================================================
@@ -282,8 +284,9 @@ Feature flags are not synchronized to remote sites (``needs_sync = False`` in ``
 Risks and technical debts
 =========================
 
-* ``get_license_options`` ignores the license verification response; the "Ultimate installed, Pro licensed" case is not yet live.
+* ``get_license_options`` ignores the licensed edition; the "Ultimate installed, Pro licensed" case is not yet live.
   The dependency is kept on purpose so the refactoring path stays open (see ``options.py``).
+  Before it goes live, an update action has to create ``licensed_edition`` for sites that saved their verification response before the file existed.
 * Nothing verifies that a wheel under ``non-free/`` carries a ``cmk.license_options.*`` tag at all; an untagged wheel is never blocked.
   Some options have no tagged wheel (they are runtime-only).
 * Nothing checks the names in the tags: a misspelled option or flag leaves the wheel ungated.

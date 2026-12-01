@@ -30,10 +30,6 @@ from cmk.licensing.basics.paths import (
     get_licensing_dir,
     get_next_run_file_path,
 )
-from cmk.licensing.basics.protocol_version import (
-    CURRENT_USAGE_HISTORY_VERSION,
-    parse_usage_history_version,
-)
 from cmk.licensing.export import (
     LicenseUsageExtensions,
     LicenseUsageSample,
@@ -53,6 +49,10 @@ from cmk.licensing.internal import (
     LICENSE_LABEL_EXCLUDE,
     LICENSE_LABEL_NAME,
     LicenseUsageCounterName,
+)
+from cmk.licensing.protocol_version import (
+    CURRENT_USAGE_HISTORY_VERSION,
+    parse_usage_history_version,
 )
 from cmk.licensing.usage_counters import (
     collect_license_usage_counters,

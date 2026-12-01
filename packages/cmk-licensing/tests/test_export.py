@@ -13,7 +13,6 @@ from uuid import UUID
 
 import pytest
 
-from cmk.licensing.basics.protocol_version import AllowedUsageHistoryVersions
 from cmk.licensing.export import (
     _parse_extensions,
     LicenseUsageSample,
@@ -21,6 +20,7 @@ from cmk.licensing.export import (
     RawSubscriptionDetailsForAggregation,
     SubscriptionDetailsForAggregation,
 )
+from cmk.licensing.protocol_version import AllowedUsageHistoryVersions
 
 _GIVEN_INSTANCE_ID: Final = UUID("11111111-1111-1111-1111-111111111111")
 _SAMPLE_INSTANCE_ID: Final = UUID("22222222-2222-2222-2222-222222222222")

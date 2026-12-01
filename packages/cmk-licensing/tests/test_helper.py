@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from cmk.licensing.basics.logger import get_licensing_logger
 from cmk.licensing.basics.paths import get_licensing_log_file_path
 from cmk.licensing.helper import init_logging_if_missing
+from cmk.licensing.logger import get_licensing_logger
 
 
 @pytest.fixture(name="licensing_logger")

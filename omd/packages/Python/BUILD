@@ -317,7 +317,7 @@ py_cmk_test(
 # sitecustomize.py runs on startup of every site Python process, so its
 # first-party dependency closure has to stay small. This is exactly the set
 # of first-party Python libraries in that closure, sorted (data-only targets
-# like the py.typed marker of cmk-crypto are left out). The test below fails
+# like the py.typed marker of cmk-flags are left out). The test below fails
 # if the two differ in either direction. Adding a dependency means
 # deliberately extending this list in the same change.
 _SITECUSTOMIZE_DEPS = [
@@ -327,7 +327,6 @@ _SITECUSTOMIZE_DEPS = [
     "//packages/cmk-ccc:i18n",
     "//packages/cmk-ccc:import-filter",
     "//packages/cmk-ccc:version",
-    "//packages/cmk-crypto:cmk-crypto",
     "//packages/cmk-flags:cmk-flags",
     "//packages/cmk-licensing/cmk/licensing/basics:basics",
 ]
@@ -338,20 +337,7 @@ _SITECUSTOMIZE_DEPS = [
 # only has on some platforms is listed, too. Only the cmk_requirements hub
 # is covered: a dependency from any other external repository would go
 # unnoticed.
-_SITECUSTOMIZE_THIRD_PARTY_DEPS = [
-    "annotated_types",
-    "bcrypt",
-    "cffi",
-    "cryptography",
-    "pycparser",
-    "pydantic",
-    "pydantic_core",
-    "pyjwt",
-    "python_dateutil",
-    "six",
-    "typing_extensions",
-    "typing_inspection",
-]
+_SITECUSTOMIZE_THIRD_PARTY_DEPS = []
 
 genquery(
     name = "sitecustomize_deps",

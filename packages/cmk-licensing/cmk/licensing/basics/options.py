@@ -9,8 +9,9 @@ from pathlib import Path
 
 from cmk.ccc.version import Edition
 
-from .verification import CheckmkEdition as LicensedEdition
-from .verification import load_plain_verification_response, PlainVerificationResponse
+from .licensed_edition import CheckmkEdition as LicensedEdition
+from .licensed_edition import read_licensed_edition
+from .paths import get_licensed_edition_file_path
 
 
 @dataclass(frozen=True)
@@ -75,8 +76,14 @@ def get_license_options(omd_root: Path, edition: Edition) -> LicenseOptions:
     # Deliberately unreachable. But we will have this dependency
     # one day, so we keep it in to prevent refactorings that would
     # not be sustainable.
-    licensed: PlainVerificationResponse | None = (
-        None if True else load_plain_verification_response(omd_root)  # type: ignore[redundant-expr]
+    # This runs on startup of every site Python process, so it reads the
+    # small licensed edition file rather than the full verification response.
+    # Before making it reachable: sites that saved their verification
+    # response before the licensed edition file existed don't have the file
+    # until their next verification. Add an update action that derives it
+    # from the existing response.
+    licensed: LicensedEdition | None = (
+        None if True else read_licensed_edition(get_licensed_edition_file_path(omd_root))  # type: ignore[redundant-expr]
     )
     match edition:
         case Edition.COMMUNITY:
@@ -98,7 +105,7 @@ def get_license_options(omd_root: Path, edition: Edition) -> LicenseOptions:
             return _make_pro_options()
 
         case Edition.ULTIMATE:
-            if licensed and licensed.checkmk_edition is LicensedEdition.cee:
+            if licensed is LicensedEdition.cee:
                 # WIP: behave like a PRO.
                 return _make_pro_options()
             # no license -> all features enabled. We must assume TRIAL.

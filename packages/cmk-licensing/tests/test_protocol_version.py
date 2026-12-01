@@ -5,7 +5,7 @@
 
 import pytest
 
-from cmk.licensing.basics.protocol_version import (
+from cmk.licensing.protocol_version import (
     parse_usage_history_version,
     parse_verification_request_version,
     parse_verification_response_version,

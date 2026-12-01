@@ -19,7 +19,7 @@ from typing import Annotated, Literal
 
 import pydantic
 
-from cmk.licensing.basics import entitlements
+from cmk.licensing import entitlements
 
 type VerificationStatus = Literal["successful", "failed"]
 

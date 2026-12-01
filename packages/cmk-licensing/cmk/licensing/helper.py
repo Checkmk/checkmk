@@ -12,8 +12,8 @@ from uuid import UUID
 
 from cmk.ccc.log import CMKFormatter
 from cmk.ccc.site import SiteId
-from cmk.licensing.basics.logger import get_licensing_logger
 from cmk.licensing.basics.paths import get_licensing_log_file_path
+from cmk.licensing.logger import get_licensing_logger
 
 # Threads of one process, for example the jobs of the UI job scheduler, may set up the licensing
 # logger at the same time.

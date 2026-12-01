@@ -20,8 +20,8 @@ from pydantic import (
     ValidatorFunctionWrapHandler,
 )
 
-from cmk.licensing.basics.logger import get_licensing_logger
-from cmk.licensing.basics.protocol_version import (
+from cmk.licensing.logger import get_licensing_logger
+from cmk.licensing.protocol_version import (
     AllowedVerificationResponseVersions,
     parse_verification_response_version,
 )

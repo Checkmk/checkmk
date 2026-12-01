@@ -12,7 +12,7 @@ import uuid
 import pytest
 
 from cmk.crypto import certificate
-from cmk.licensing.basics import models, verification
+from cmk.licensing import models, verification
 
 STATIC_TEST_CERT_PEM = """-----BEGIN CERTIFICATE-----
 MIIDvDCCAyWgAwIBAgIUHMeaXj2awEj4ECme5CrxDYHzxxUwDQYJKoZIhvcNAQEN

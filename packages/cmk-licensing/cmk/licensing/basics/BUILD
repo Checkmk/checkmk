@@ -1,6 +1,8 @@
 load("@aspect_rules_py//py:defs.bzl", "py_library")
-load("@cmk_requirements//:requirements.bzl", "requirement")
 
+# The part of cmk.licensing that sitecustomize.py needs to decide the license
+# options on startup of every site Python process. Everything else lives in
+# //packages/cmk-licensing.
 py_library(
     name = "basics",
     srcs = glob(["**/*.py"]),
@@ -21,12 +23,10 @@ py_library(
         "//packages/cmk-licensing:__subpackages__",
     ],
     deps = [
-        # NOTE: since this is used in sitecustomize.py, keep the deps to a minimum.
+        # Keep this to the standard library and these: sitecustomize.py imports
+        # this package in every site Python process.
         # Enforced by //omd/packages/Python:sitecustomize_deps_test.
-        requirement("pydantic"),
         "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:version",
-        "//packages/cmk-crypto",
-        requirement("pyjwt"),
     ],
 )

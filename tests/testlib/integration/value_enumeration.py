@@ -14,11 +14,13 @@ macros, empty and non-ASCII strings, IPv6, paths, regex syntax, zero and out of
 range numbers. Every candidate is migrated and validated by the model itself,
 so the result is exactly what the release writes.
 
-The rule value dataset tool
+Two consumers: the rule value dataset tool
 (tests/integration/update_rule_values/dataset/make_dataset.py) runs this on
 a checkout of the base release, with that checkout's copy of this module, so
-the enumeration sees exactly the forms of the release. enumerate_registry
-does it for every registered ruleset; the dataset tool's test
+the enumeration sees exactly the forms of the release; the bakery rule value
+test (tests/integration/plugin_invariants/nonfree/bakery_rule_values/) feeds
+every agent_config value of this checkout to its bakelet.
+enumerate_registry does it for every registered ruleset; the dataset tool's test
 (test_generation.py there, in the test targets of every edition) runs it on
 this checkout, so what the tool cannot enumerate on this release is found
 before the release.

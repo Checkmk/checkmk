@@ -6,7 +6,7 @@
 edition's plug-ins registered, a request context, and the check information
 the enforced services' forms ask an automation for. The pieces are in
 tests/testlib/integration/site_stand_in.py, shared with the dataset
-generator."""
+generator and the bakery rule value test."""
 
 # ruff: noqa: ARG001  # Unused fixtures are needed for setup side effects
 

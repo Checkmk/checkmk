@@ -3,7 +3,8 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 """What the forms need of a site, in process: the pieces for the test's
-fixtures, and `stand_in` putting them together for the dataset generator.
+fixtures of the rule value update check, and `stand_in` putting them
+together for its dataset generator and the bakery rule value test.
 
 A fake site in a temporary directory, the edition's plug-ins registered, a
 request context, the sample config and the check information the enforced
@@ -141,7 +142,7 @@ def default_config() -> Config:
 
 @contextmanager
 def stand_in(edition: Edition) -> Iterator[None]:
-    """Everything above, for the dataset generator: the test's fixtures, in order"""
+    """Everything above, the update check's fixtures in their order"""
     fake_site.fake_paths()
     from tests.testlib.unit.gui.common_fixtures import (  # ruff: ignore[import-outside-top-level]
         create_flask_app,

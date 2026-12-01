@@ -144,9 +144,10 @@ check plug-ins, for the test and the generator alike.
 
 - The value enumeration (`tests/testlib/integration/value_enumeration.py`)
   has nothing in it about the update. The same values can be fed to
-  whatever consumes rule values: the bakery (every `agent_config` value
-  through its bakelet), the special agent command builders, notification
-  plug-ins.
+  whatever consumes rule values: the bakery does it already (every
+  `agent_config` value through its bakelet, in the same stand-in,
+  `tests/integration/plugin_invariants/nonfree/bakery_rule_values/`), the
+  special agent command builders, notification plug-ins.
 - The enumeration covers structure, and of content a fixed list of shapes
   users store: macros, empty, padded and non-ASCII strings, IPv6, Windows
   paths, regex syntax, zero and out-of-range numbers, stored passwords

@@ -191,3 +191,58 @@ def test_show_host_availability_needs_the_permission_to_see_it(
     )
 
     resp.assert_status_code(HTTPStatus.FORBIDDEN)
+
+
+@pytest.mark.usefixtures("request_context")
+def test_show_host_availability_identifies_the_host_by_its_site(
+    clients: ClientRegistry,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    expect_statehist(mock_livestatus, [span("my-host", START, END, 0)])
+
+    with mock_livestatus:
+        resp = clients.HostAvailability.get(
+            host_name="my-host", time_range_from=TIME_FROM, time_range_until=TIME_UNTIL
+        )
+
+    assert (resp.json["domainType"], resp.json["id"], resp.json["extensions"]["site"]) == (
+        "host_availability",
+        "NO_SITE~my-host",
+        "NO_SITE",
+    )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_show_host_availability_links_to_itself(
+    clients: ClientRegistry,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    expect_statehist(mock_livestatus, [span("my-host", START, END, 0)])
+
+    with mock_livestatus:
+        resp = clients.HostAvailability.get(
+            host_name="my-host", time_range_from=TIME_FROM, time_range_until=TIME_UNTIL
+        )
+
+    assert resp.json["links"][0]["href"].endswith(
+        "/objects/host_availability/my-host?site_id=NO_SITE"
+    )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_show_host_availability_reports_a_given_site_that_does_not_answer(
+    clients: ClientRegistry,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    mock_livestatus.make_site_unreachable("remote")
+
+    with mock_livestatus:
+        resp = clients.HostAvailability.get(
+            host_name="my-host",
+            site_id="remote",
+            time_range_from=TIME_FROM,
+            time_range_until=TIME_UNTIL,
+            expect_ok=False,
+        )
+
+    resp.assert_status_code(HTTPStatus.SERVICE_UNAVAILABLE)

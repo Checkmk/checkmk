@@ -4,6 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import datetime as dt
+from http import HTTPStatus
 from typing import Annotated
 
 from annotated_types import Ge
@@ -40,6 +41,7 @@ from ._utils import (
     PERMISSIONS,
     refuse_truncated_history,
     single_entry,
+    SITE_ID_DESCRIPTION,
 )
 from .endpoint_family import HOST_AVAILABILITY_FAMILY
 from .models.response_models import HostAvailabilityObject
@@ -73,7 +75,7 @@ def show_host_availability_v1(
     site_id: Annotated[
         SiteId | None,
         QueryParam(
-            description="Restrict the query to a specific site. Required when the same host name exists on multiple sites.",
+            description=SITE_ID_DESCRIPTION,
             example="mysite",
         ),
     ] = None,
@@ -120,5 +122,11 @@ ENDPOINT_SHOW_HOST_AVAILABILITY = VersionedEndpoint(
     ),
     permissions=EndpointPermissions(required=PERMISSIONS),
     doc=EndpointDoc(family=HOST_AVAILABILITY_FAMILY.name),
-    versions={APIVersion.UNSTABLE: EndpointHandler(handler=show_host_availability_v1)},
+    versions={
+        APIVersion.UNSTABLE: EndpointHandler(
+            handler=show_host_availability_v1,
+            status_descriptions={HTTPStatus.SERVICE_UNAVAILABLE: "The given site did not answer."},
+            additional_status_codes=[HTTPStatus.SERVICE_UNAVAILABLE],
+        )
+    },
 )

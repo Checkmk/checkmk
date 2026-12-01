@@ -92,6 +92,12 @@ def single_entry(
     A site that did not answer may hold the same host name, so without a site the answer of the
     other sites is not known to be the one asked for.
     """
+    if site_id is not None and site_id in unreachable_sites:
+        raise ProblemException(
+            title="Site did not answer",
+            detail=f"The site {site_id} did not answer. Try again later.",
+            status=HTTPStatus.SERVICE_UNAVAILABLE,
+        )
     if site_id is None and unreachable_sites:
         raise ProblemException(
             title="Site did not answer",
@@ -114,3 +120,9 @@ def single_entry(
             status=HTTPStatus.BAD_REQUEST,
         )
     return av_data[0]
+
+
+SITE_ID_DESCRIPTION = (
+    "Restrict the query to a specific site. Required when the same host name exists on multiple"
+    " sites or a site does not answer."
+)

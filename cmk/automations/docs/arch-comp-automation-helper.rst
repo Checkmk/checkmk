@@ -186,6 +186,15 @@ Risks and technical debts
    A long automation, e.g. the config generation of an activation, occupies one worker, and further requests wait.
 2. **cmk.base is not thread-safe.**
    This forces the process model, and every worker loads the configuration separately.
+3. **Requests can fail while the helper stops.**
+   ``HelperExecutor`` retries the connection for about 10 seconds, which covers the time while a restarting helper has no socket yet.
+   This does not cover the shutdown of the old helper process.
+   Its master process keeps the socket open and listening until it exits.
+   The kernel queues connections that arrive after the workers have stopped accepting new ones, and drops them when the master process exits.
+   Clients cannot safely retry such a request, because they cannot tell it apart from a request that the helper has already processed.
+   If no automation is running, this window is short.
+   A running automation can make it longer.
+   The graceful-shutdown timeout does not interrupt the automation.
 
 Related pages
 =============

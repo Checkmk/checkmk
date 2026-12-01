@@ -14,6 +14,7 @@ const RESOLUTION = {
   unmatched_host_names: [],
   hidden_match_count: 0,
   truncated: false,
+  sites_without_data: [],
   creatable_folders: [{ path: '/', title: 'Main' }],
   host_creation_refusal: null
 }
@@ -156,4 +157,17 @@ test('a refused template shows the reason', () => {
   })
 
   expect(screen.getByText('Host name template uses attributes the grouping drops')).toBeTruthy()
+})
+
+test('names the sites without data', () => {
+  renderMatches({
+    status: 'resolved',
+    resolution: { ...RESOLUTION, matching_hosts: [], sites_without_data: ['remote'] }
+  })
+
+  expect(
+    screen.getByText(
+      'No data from these sites: remote. They may hold no matching data or be unreachable.'
+    )
+  ).toBeInTheDocument()
 })

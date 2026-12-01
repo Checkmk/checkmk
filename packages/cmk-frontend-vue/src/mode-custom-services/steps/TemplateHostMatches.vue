@@ -75,6 +75,19 @@ function hostCreationRefused(
           _t('This template currently resolves to no host name, so the service cannot be saved.')
         "
       />
+      <CmkAlert
+        v-if="preview.resolution.sites_without_data.length > 0"
+        size="small"
+        variant="info"
+        :text="
+          _t(
+            'No data from these sites: %{sites}. They may hold no matching data or be unreachable.',
+            {
+              sites: preview.resolution.sites_without_data.join(', ')
+            }
+          )
+        "
+      />
       <template v-if="preview.resolution.matching_hosts.length > 0">
         <span
           >{{ _t('Target hosts:') }}

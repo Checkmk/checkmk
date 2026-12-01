@@ -871,6 +871,81 @@ describe('MapStatesService — opening a map', () => {
       folder: null
     })
   })
+
+  it('answers a tick of the stored radar with the members of its preview', async () => {
+    const fetchStates = vi.fn().mockResolvedValue({
+      ...emptyStates,
+      states: [aState({ object_id: 'preview', type: 'host', state: 'UP' })]
+    })
+    const store = newService(aMap({ name: 'b' }), {}, { fetchStates })
+    await store.connectToMap('b')
+    store.radarOverride.value = { filter: 'all_hosts', filterValue: '', objectFilter: '' }
+
+    FakeEventSource.instances[0]!.emit('state_update', {
+      type: 'state_update',
+      map: 'b',
+      full: true,
+      removed_ids: [],
+      timing: [],
+      states: {
+        ...emptyStates,
+        map_name: 'b',
+        states: [aState({ object_id: 'stored', type: 'host', state: 'UP' })]
+      }
+    })
+    await vi.waitFor(() => expect(Object.keys(store.states.value)).toEqual(['preview']))
+  })
+
+  it('lets a preview fetch slower than a tick answer', async () => {
+    let answerSlow: (states: MapStates) => void = () => {}
+    const fetchStates = vi.fn().mockResolvedValue(emptyStates)
+    const store = newService(aMap({ name: 'b' }), {}, { fetchStates })
+    await store.connectToMap('b')
+    store.radarOverride.value = { filter: 'all_hosts', filterValue: '', objectFilter: '' }
+    fetchStates.mockReturnValueOnce(new Promise<MapStates>((resolve) => (answerSlow = resolve)))
+    const tick = () =>
+      FakeEventSource.instances[0]!.emit('state_update', {
+        type: 'state_update',
+        map: 'b',
+        full: true,
+        removed_ids: [],
+        timing: [],
+        states: { ...emptyStates, map_name: 'b', states: [] }
+      })
+
+    tick()
+    tick()
+    answerSlow({
+      ...emptyStates,
+      states: [aState({ object_id: 'preview', type: 'host', state: 'UP' })]
+    })
+
+    await vi.waitFor(() => expect(Object.keys(store.states.value)).toEqual(['preview']))
+  })
+
+  it('shows the answer of the latest refresh only', async () => {
+    let answerFirst: (states: MapStates) => void = () => {}
+    const fetchStates = vi
+      .fn()
+      .mockResolvedValueOnce(emptyStates)
+      .mockReturnValueOnce(new Promise<MapStates>((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce({
+        ...emptyStates,
+        states: [aState({ object_id: 'latest', type: 'host', state: 'UP' })]
+      })
+    const store = newService(null, {}, { fetchStates })
+    await store.connectToMap('b')
+
+    const first = store.refresh()
+    await store.refresh()
+    answerFirst({
+      ...emptyStates,
+      states: [aState({ object_id: 'earlier', type: 'host', state: 'UP' })]
+    })
+    await first
+
+    expect(Object.keys(store.states.value)).toEqual(['latest'])
+  })
 })
 
 describe('MapStatesService — a daemon that lost the map', () => {

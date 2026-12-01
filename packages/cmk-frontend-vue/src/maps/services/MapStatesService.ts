@@ -266,6 +266,13 @@ export class MapStatesService {
    */
   private registration: (() => Promise<MapStates>) | null = null
   private handOverSeq = 0
+  /**
+   * Only the latest answer that replaces the states is shown: a preview
+   * refreshes per edit, and a hand-over answers with states of its own.
+   */
+  private statesSeq = 0
+  /** The fetch a stream tick started for the settings preview, while it runs. */
+  private previewTick: Promise<void> | null = null
   private savedRegistrations: Promise<void> = Promise.resolve()
   /** The map shown as stored once the daemon held a later version, until it takes one again. */
   private reloadedAsOlder: string | null = null
@@ -487,6 +494,7 @@ export class MapStatesService {
   ): Promise<void> {
     this.registration = later
     const handOver = ++this.handOverSeq
+    const answer = ++this.statesSeq
     let registered: MapStates | null = null
     try {
       registered = await registration()
@@ -505,7 +513,10 @@ export class MapStatesService {
     }
     this.handedOver.value++
     if (registered) {
-      this.applyStates(registered)
+      // A refresh started meanwhile answers for a later edit.
+      if (answer === this.statesSeq) {
+        this.applyStates(registered)
+      }
     } else {
       await this.refresh()
     }
@@ -573,13 +584,14 @@ export class MapStatesService {
     if (!mapAtStart) {
       return
     }
+    const refresh = ++this.statesSeq
     try {
       const data = await this.fetchStates(mapAtStart)
-      if (this.currentMap === mapAtStart) {
+      if (this.currentMap === mapAtStart && refresh === this.statesSeq) {
         this.applyStates(data)
       }
     } catch (e: unknown) {
-      if (this.currentMap !== mapAtStart) {
+      if (this.currentMap !== mapAtStart || refresh !== this.statesSeq) {
         return
       }
       this.connected.value = false
@@ -880,6 +892,16 @@ export class MapStatesService {
   }
 
   private applyStateUpdate(msg: MapEventData<'state_update'>): void {
+    // The stream sends the states of the stored radar, not of the filter the
+    // settings preview is editing: each tick asks for the preview's instead.
+    if (this.radarOverride.value) {
+      // Only an edit supersedes a running fetch: superseded by every tick, a
+      // fetch slower than the interval would never be shown.
+      this.previewTick ??= this.refresh().finally(() => {
+        this.previewTick = null
+      })
+      return
+    }
     for (const s of msg.states.states) {
       if (this.notificationsEnabled.value) {
         notifyStateChange(s, this.states.value[s.object_id])

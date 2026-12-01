@@ -333,6 +333,44 @@ _SITECUSTOMIZE_DEPS = [
     "//packages/cmk-trace:cmk-trace",
 ]
 
+# The same for third-party packages, by their pip hub name. Wheels pull in
+# their own dependencies through the hub as well, so this is the transitive
+# closure. Bazel query takes all select() branches, so a dependency a wheel
+# only has on some platforms is listed, too. Only the cmk_requirements hub
+# is covered: a dependency from any other external repository would go
+# unnoticed.
+_SITECUSTOMIZE_THIRD_PARTY_DEPS = [
+    "annotated_types",
+    "bcrypt",
+    "certifi",
+    "cffi",
+    "charset_normalizer",
+    "cryptography",
+    "googleapis_common_protos",
+    "grpcio",
+    "idna",
+    "opentelemetry_api",
+    "opentelemetry_exporter_http_transport",
+    "opentelemetry_exporter_otlp",
+    "opentelemetry_exporter_otlp_common",
+    "opentelemetry_exporter_otlp_proto_common",
+    "opentelemetry_exporter_otlp_proto_grpc",
+    "opentelemetry_exporter_otlp_proto_http",
+    "opentelemetry_proto",
+    "opentelemetry_sdk",
+    "opentelemetry_semantic_conventions",
+    "protobuf",
+    "pycparser",
+    "pydantic",
+    "pydantic_core",
+    "python_dateutil",
+    "requests",
+    "six",
+    "typing_extensions",
+    "typing_inspection",
+    "urllib3",
+]
+
 genquery(
     name = "sitecustomize_deps",
     expression = "kind(py_library, filter('^//', deps(//omd/packages/Python:sitecustomize_py)))",
@@ -352,7 +390,39 @@ write_file(
 
 diff_test(
     name = "sitecustomize_deps_test",
-    failure_message = "The first-party dependencies of sitecustomize.py differ from _SITECUSTOMIZE_DEPS",
+    failure_message = "The first-party dependencies of sitecustomize.py differ from _SITECUSTOMIZE_DEPS in omd/packages/Python/BUILD. Only extend the list if the new import cost at site Python startup is acceptable.",
     file1 = ":sitecustomize_deps",
     file2 = ":sitecustomize_expected_deps",
+)
+
+genquery(
+    name = "sitecustomize_third_party_deps_labels",
+    expression = "attr(name, '^pkg$', filter('cmk_requirements//', deps(//omd/packages/Python:sitecustomize_py)))",
+    opts = [
+        "--noimplicit_deps",
+        "--notool_deps",
+    ],
+    scope = [":sitecustomize_py"],
+)
+
+genrule(
+    name = "sitecustomize_third_party_deps",
+    srcs = [":sitecustomize_third_party_deps_labels"],
+    outs = ["sitecustomize_third_party_deps.txt"],
+    # Reduce the pip hub labels to plain package names, so the expected list
+    # does not depend on how Bazel spells the hub repository.
+    cmd = "sed -E 's|^.*cmk_requirements//([^:]+):pkg$$|\\1|' $< | LC_ALL=C sort > $@",
+)
+
+write_file(
+    name = "sitecustomize_expected_third_party_deps",
+    out = "sitecustomize_expected_third_party_deps.txt",
+    content = _SITECUSTOMIZE_THIRD_PARTY_DEPS + [""],
+)
+
+diff_test(
+    name = "sitecustomize_third_party_deps_test",
+    failure_message = "The third-party dependencies of sitecustomize.py differ from _SITECUSTOMIZE_THIRD_PARTY_DEPS in omd/packages/Python/BUILD. Only extend the list if the new import cost at site Python startup is acceptable.",
+    file1 = ":sitecustomize_third_party_deps",
+    file2 = ":sitecustomize_expected_third_party_deps",
 )

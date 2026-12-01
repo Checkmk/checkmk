@@ -5,7 +5,7 @@
 import importlib
 import pkgutil
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from cmk.ccc.version import Edition
 from cmk.discover_plugins import (
@@ -118,24 +118,7 @@ def load_api_v1_rule_specs(
             },
         )
 
-    return load_discovered_rule_specs(_drop_not_offered_in(edition, discovered_plugins))
-
-
-def _drop_not_offered_in(
-    edition: Edition, discovered_plugins: DiscoveredPlugins[RuleSpec]
-) -> DiscoveredPlugins[RuleSpec]:
-    if edition is not Edition.CLOUD:
-        return discovered_plugins
-    # The Cloud ships the Robotmk package, as its core uses it, but offers no Synthetic
-    # monitoring yet.
-    return replace(
-        discovered_plugins,
-        plugins={
-            location: plugin
-            for location, plugin in discovered_plugins.plugins.items()
-            if not location.module.startswith("cmk.plugins.robotmk.")
-        },
-    )
+    return load_discovered_rule_specs(discovered_plugins)
 
 
 def generate_additional_plugins(

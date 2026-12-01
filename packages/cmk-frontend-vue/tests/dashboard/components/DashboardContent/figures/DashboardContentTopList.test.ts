@@ -306,7 +306,7 @@ describe('DashboardContentTopList', () => {
       }
     })
 
-    await userEvent.click(screen.getByText('host-b'))
+    await userEvent.click(screen.getByRole('button', { name: 'host-b' }))
     await screen.findByRole('menu')
 
     expect(screen.getByRole('menuitem', { name: 'All hosts · Same OS' })).toHaveAttribute(
@@ -322,7 +322,7 @@ describe('DashboardContentTopList', () => {
   it('leaves hosts and services unlinked when the widget links nowhere', async () => {
     await renderWidget({ contextual_link: { type: 'none' } })
     expect(screen.queryAllByRole('link')).toHaveLength(0)
-    expect(screen.getByText('host-b')).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'host-b' })).toBeInTheDocument()
   })
 
   it('names the dashboard its built-in links leave', async () => {
@@ -339,7 +339,7 @@ describe('DashboardContentTopList', () => {
   it('suppresses the links on a public dashboard', async () => {
     await renderWidget({}, { isPublicDashboard: true })
     expect(screen.queryAllByRole('link')).toHaveLength(0)
-    expect(screen.getByText('host-b')).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'host-b' })).toBeInTheDocument()
   })
 
   it('grows automatic bars from zero by their size, also for negative values', async () => {
@@ -398,7 +398,7 @@ describe('DashboardContentTopList', () => {
   async function renderRefreshable() {
     const componentProps = shallowRef(props())
     render(defineComponent({ setup: () => () => h(DashboardContentTopList, componentProps.value) }))
-    await screen.findByText('host-a')
+    await screen.findByRole('cell', { name: 'host-a' })
     return componentProps
   }
 
@@ -428,7 +428,7 @@ describe('DashboardContentTopList', () => {
 
   it('keeps each entry in its row when a refresh swaps their ranks', async () => {
     const componentProps = await renderRefreshable()
-    const rowOfHostA = screen.getByText('host-a').closest('tr')
+    const rowOfHostA = screen.getByRole('cell', { name: 'host-a' }).closest('tr')
     const [first, second] = topList().entries
     endpoint.answerInThisTest(topList({ entries: [second!, first!] }))
 
@@ -471,13 +471,13 @@ describe('DashboardContentTopList', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
-    expect(await screen.findByText('host-a')).toBeInTheDocument()
+    expect(await screen.findByRole('cell', { name: 'host-a' })).toBeInTheDocument()
   })
 
   it('tells the age of the last data when a refresh fails', async () => {
     const componentProps = shallowRef(props())
     render(defineComponent({ setup: () => () => h(DashboardContentTopList, componentProps.value) }))
-    await screen.findByText('host-a')
+    await screen.findByRole('cell', { name: 'host-a' })
     endpoint.failInThisTest(503)
 
     componentProps.value = { ...componentProps.value, tick: 1 }

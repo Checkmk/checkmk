@@ -4,7 +4,8 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <script setup lang="ts">
-import usei18n from 'cmk-ui-library/lib/i18n'
+import CmkTruncateText from 'cmk-ui-library/components/CmkTruncateText.vue'
+import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
 import { computed, onBeforeUpdate, onUpdated, useTemplateRef } from 'vue'
 
 import type { ContextualLinkEntry } from '@/dashboard/lib/contextualLinkUrl'
@@ -420,8 +421,12 @@ const layoutColumns = computed<Record<string, string>>(() =>
                 :title="cellText(column, row)"
               >
                 <span class="db-contextual-link-anchor__text db-cmk-ranked-table__text"
-                  >{{ cellText(column, row)
-                  }}<span v-if="cell(column, row).unit" class="db-cmk-ranked-table__unit">{{
+                  ><CmkTruncateText
+                    v-if="column.segment !== undefined"
+                    :text="untranslated(cellText(column, row))"
+                    :segment="column.segment"
+                  /><template v-else>{{ cellText(column, row) }}</template
+                  ><span v-if="cell(column, row).unit" class="db-cmk-ranked-table__unit">{{
                     ` ${cell(column, row).unit}`
                   }}</span></span
                 >
@@ -433,7 +438,11 @@ const layoutColumns = computed<Record<string, string>>(() =>
                   ><span class="db-cmk-ranked-table__visually-hidden">{{
                     cellText(column, row)
                   }}</span></template
-                ><template v-else>{{ cellText(column, row) }}</template
+                ><CmkTruncateText
+                  v-else-if="column.segment !== undefined"
+                  :text="untranslated(cellText(column, row))"
+                  :segment="column.segment"
+                /><template v-else>{{ cellText(column, row) }}</template
                 ><span v-if="cell(column, row).unit" class="db-cmk-ranked-table__unit">{{
                   ` ${cell(column, row).unit}`
                 }}</span></span

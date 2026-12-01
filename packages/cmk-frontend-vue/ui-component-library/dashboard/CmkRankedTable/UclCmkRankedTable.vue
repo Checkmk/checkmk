@@ -215,10 +215,10 @@ const LONG_HOST_NAMES = [
   'app-redis-02.corp.meridian-retail.com',
   'db-postgres-01.corp.meridian-retail.com',
   'node_lab_i-0179408522d484ce3.eu-central-1.compute.internal',
-  'app-worker-02.corp.meridian-retail.com',
+  'app-worker-frankfurt-02',
   'payment-api-02.corp.meridian-retail.com',
   'backup-01.corp.meridian-retail.com',
-  'app-worker-01.corp.meridian-retail.com',
+  'app-worker-frankfurt-01',
   'db-postgres-02.corp.meridian-retail.com',
   'localhost'
 ]
@@ -235,7 +235,8 @@ const columns = computed<RankedTableColumn[]>(() => [
     key: 'host',
     title: propState.value.longColumnTitles ? 'Local host name' : 'Host',
     render: 'text',
-    bar: false
+    bar: false,
+    segment: { separator: '-', before: '.' }
   },
   ...(propState.value.serviceColumn
     ? [
@@ -244,7 +245,8 @@ const columns = computed<RankedTableColumn[]>(() => [
           title: propState.value.longColumnTitles ? 'Service description' : 'Service',
           render: 'text' as const,
           bar: false,
-          tone: 'secondary' as const
+          tone: 'secondary' as const,
+          segment: { separator: ' ' }
         }
       ]
     : []),
@@ -310,7 +312,7 @@ const rows = computed<RankedTableRow[]>(() => {
   return [...refreshed(named.slice(0, ranked.length)), ...named.slice(ranked.length)].map(
     (entry, index) => ({
       host: propState.value.linkedHosts ? { value: entry.host, href: '#' } : entry.host,
-      service: 'Interface 1',
+      service: `Interface GigabitEthernet0/${index + 1}`,
       flows: {
         value: entry.flows,
         ...(propState.value.preFormatted ? { formatted: `${entry.flows} flows` } : {}),

@@ -3,6 +3,8 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import type { TruncateTextSegment } from 'cmk-ui-library/components/CmkTruncateText.vue'
+
 import type { ContextualLinkEntry } from '@/dashboard/lib/contextualLinkUrl'
 
 /** How a cell turns into what the reader sees. */
@@ -15,6 +17,11 @@ export interface RankedTableColumn {
   bar: boolean
   /** `secondary` sets the column's text and links in a quieter style. */
   tone?: 'primary' | 'secondary'
+  /**
+   * Truncates names in the middle, keeping their last segment visible. For text columns without
+   * a unit: the name takes the full width of its cell.
+   */
+  segment?: TruncateTextSegment | undefined
   /**
    * Fixed `[minimum, maximum]` used to scale this column's bars, clamped to that range.
    * Defaults to `0..largest value in the column`. Only meaningful for bar columns.

@@ -148,20 +148,30 @@ function showRank(content: TopListContent): boolean {
   return content.columns.show_rank_numbers !== false
 }
 
+// Host names keep the part from their last "-" before the domain, services their last word.
+const HOST_COLUMN: RankedTableColumn = {
+  key: 'host',
+  title: _t('Host'),
+  render: 'text',
+  bar: false,
+  segment: { separator: '-', before: '.' }
+}
+
+const SERVICE_COLUMN: RankedTableColumn = {
+  key: 'service',
+  title: _t('Service'),
+  render: 'text',
+  bar: false,
+  tone: 'secondary',
+  segment: { separator: ' ' }
+}
+
 // Without a top list yet, the value column has no title and no range.
 function columns(content: TopListContent, topList?: ComputedTopList): RankedTableColumn[] {
   const showBar = content.columns.show_bar_visualization !== false
-  const result: RankedTableColumn[] = [
-    { key: 'host', title: _t('Host'), render: 'text', bar: false }
-  ]
+  const result: RankedTableColumn[] = [HOST_COLUMN]
   if (content.columns.show_service_description === true) {
-    result.push({
-      key: 'service',
-      title: _t('Service'),
-      render: 'text',
-      bar: false,
-      tone: 'secondary'
-    })
+    result.push(SERVICE_COLUMN)
   }
   const value: RankedTableColumn = {
     key: 'value',
@@ -206,8 +216,8 @@ function entryKey(row: RankedTableRow): string {
 }
 
 const errorColumns: RankedTableColumn[] = [
-  { key: 'host', title: _t('Host'), render: 'text', bar: false },
-  { key: 'service', title: _t('Service'), render: 'text', bar: false, tone: 'secondary' },
+  HOST_COLUMN,
+  SERVICE_COLUMN,
   { key: 'checkCommand', title: _t('Check command'), render: 'text', bar: false }
 ]
 

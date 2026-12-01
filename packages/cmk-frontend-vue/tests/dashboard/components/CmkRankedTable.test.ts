@@ -134,6 +134,19 @@ test('offers the full text of truncatable cells as a tooltip, but not of figures
   expect(queryByTitle('1234')).toBeNull()
 })
 
+test('keeps the last segment of a name apart, so that it stays visible when truncated', () => {
+  const columns: RankedTableColumn[] = [
+    { key: 'host', title: 'Host', render: 'text', bar: false, segment: { separator: '-' } }
+  ]
+
+  const { getByRole, getByText } = render(CmkRankedTable, {
+    props: { columns, rows: [{ host: { value: 'srv-app-03', href: 'view.py' } }] }
+  })
+
+  expect(getByRole('link', { name: 'srv-app-03' })).toBeInTheDocument()
+  expect(getByText('-03')).toBeInTheDocument()
+})
+
 test('offers several destinations of a cell through a menu', () => {
   const { getByRole } = renderTable([
     {

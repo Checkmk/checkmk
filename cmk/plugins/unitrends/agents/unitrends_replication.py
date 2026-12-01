@@ -38,7 +38,7 @@ if __name__ == "__main__":
         % (start, end, dpu)
     )
 
-    xml = urlopen(url)  # nosec B310 # BNS:28af27
+    xml = urlopen(url)  # noqa: S310
 
     sys.stdout.write("<<<unitrends_replication:sep(124)>>>\n")
     dom = minidom.parse(xml)

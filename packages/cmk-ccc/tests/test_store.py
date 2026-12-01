@@ -436,7 +436,7 @@ def test_save_to_mk_file_list_loads_without_preseeding(tmp_path: Path) -> None:
 def test_bootstrap_statement_defines_a_missing_variable() -> None:
     namespace: dict[str, object] = {}
 
-    exec(store.bootstrap_statement("x", "{}"), namespace, namespace)  # nosec B102
+    exec(store.bootstrap_statement("x", "{}"), namespace, namespace)
 
     assert namespace["x"] == {}
 
@@ -445,7 +445,7 @@ def test_bootstrap_statement_keeps_a_predefined_object() -> None:
     predefined: list[int] = [1]
     namespace: dict[str, object] = {"x": predefined}
 
-    exec(store.bootstrap_statement("x", "[]"), namespace, namespace)  # nosec B102
+    exec(store.bootstrap_statement("x", "[]"), namespace, namespace)
 
     assert namespace["x"] is predefined
 

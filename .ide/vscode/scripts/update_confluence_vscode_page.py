@@ -224,12 +224,12 @@ def _api_request(
     }
     body = json.dumps(data).encode() if data else None
 
-    req = Request(url, data=body, headers=headers, method=method)
+    req = Request(url, data=body, headers=headers, method=method)  # noqa: S310
     credentials = base64.b64encode(f"{email}:{token}".encode()).decode()
     req.add_header("Authorization", f"Basic {credentials}")
 
     try:
-        with urlopen(req) as resp:  # nosec B310 # scheme validated above
+        with urlopen(req) as resp:  # noqa: S310  # scheme validated above
             raw = resp.read()
             if not raw:
                 return {}

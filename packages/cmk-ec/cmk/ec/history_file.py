@@ -285,9 +285,9 @@ def parse_history_file(
     logger: Logger,
 ) -> list[Any]:
     entries: list[Any] = []
-    with subprocess.Popen(
+    with subprocess.Popen(  # noqa: S602
         cmd,
-        shell=True,  # nosec B602 # BNS:67522a
+        shell=True,
         close_fds=True,
         stdout=subprocess.PIPE,
     ) as grep:

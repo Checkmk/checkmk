@@ -348,7 +348,7 @@ def git_modified_files() -> set[WerkId]:
     # this is called from `werk list` via werk_is_modified
     # so we can assume, that this won't change during runtime of this script
     modified = set()
-    for line in os.popen("git status --porcelain"):  # type: ignore[deprecated]
+    for line in os.popen("git status --porcelain"):  # type: ignore[deprecated]  # noqa: S605
         if line[0] in "AM" and ".werks/" in line:
             try:
                 wid = line.rsplit("/", 1)[-1].strip().removesuffix(".md")
@@ -417,7 +417,7 @@ def _adapt_picked_werk(ctx: Context, werk_path: Path, werk_version: WerkVersion)
 
 
 def _git_add(werk_path: Path) -> None:
-    os.system(f"git add {werk_path}")  # nosec B605 # BNS:a52d7f
+    os.system(f"git add {werk_path}")  # noqa: S605
 
 
 def git_move(source: Path, destination: Path) -> None:
@@ -440,12 +440,12 @@ def git_commit(ctx: Context, werk: Werk, custom_files: Sequence[str]) -> None:
             " ".join(files_to_commit),
             shlex.quote(title + "\n\n" + werk.content.description),
         )
-        os.system(cmd)  # nosec B605 # BNS:a52d7f
+        os.system(cmd)  # noqa: S605
 
     else:
         if something_in_git_index():
             dash_a = ""
-            os.system(f"cd '{git_top_level()}' ; git add .werks")  # nosec B605 # BNS:a52d7f
+            os.system(f"cd '{git_top_level()}' ; git add .werks")  # noqa: S605
         else:
             dash_a = "-a"
 
@@ -453,7 +453,7 @@ def git_commit(ctx: Context, werk: Werk, custom_files: Sequence[str]) -> None:
             dash_a,
             shlex.quote(title + "\n\n" + werk.content.description),
         )
-        os.system(cmd)  # nosec B605 # BNS:a52d7f
+        os.system(cmd)  # noqa: S605
 
 
 def git_top_level() -> str:
@@ -881,7 +881,7 @@ def main_status(ctx: Context, args: argparse.Namespace) -> None:
 
 def main_blame(ctx: Context, args: argparse.Namespace) -> None:
     wid = get_werk_arg(ctx, None if args.id is None else WerkId(args.id))
-    os.system(f"git blame {werk_path_by_id(wid)}")  # nosec B605 # BNS:a52d7f
+    os.system(f"git blame {werk_path_by_id(wid)}")  # noqa: S605
 
 
 def main_url(ctx: Context, args: argparse.Namespace) -> None:
@@ -976,7 +976,7 @@ def _edit_until_loadable(ctx: Context, editor: str, werk_path: Path) -> Werk:
     number_of_lines_in_werk = initial_werk_text.count("\n")
 
     while True:
-        if os.system(f"bash -c '{editor} +{number_of_lines_in_werk} {werk_path}'") != 0:  # nosec B605 # BNS:a52d7f
+        if os.system(f"bash -c '{editor} +{number_of_lines_in_werk} {werk_path}'") != 0:  # noqa: S605
             bail_out("Editor returned error, something is very wrong!")
 
         try:

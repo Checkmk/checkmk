@@ -81,7 +81,7 @@ class PickleSerializer[TObject]:
         return pickle.dumps(data)
 
     def deserialize(self, raw: bytes) -> TObject:
-        obj: TObject = pickle.loads(raw)  # nosec B301 # BNS:9a7128
+        obj: TObject = pickle.loads(raw)  # noqa: S301
         return obj
 
 

@@ -189,7 +189,7 @@ def _grant_id(store: TokenStore, refresh_token: str) -> str:
 
 def _row_counts(connection: sqlite3.Connection) -> dict[str, int]:
     return {
-        table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # nosec B608
+        table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         for table in ("grants", "refresh_tokens", "tokens")
     }
 

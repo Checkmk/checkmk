@@ -28,5 +28,5 @@ def make_wato_dir() -> Iterator[Path]:
 def load_unseeded(path: Path) -> Mapping[str, object]:
     """Load a config file the way the base config loader will: into an empty namespace"""
     namespace: dict[str, object] = {}
-    exec(compile(path.read_text(), path, "exec"), namespace, namespace)  # nosec B102
+    exec(compile(path.read_text(), path, "exec"), namespace, namespace)
     return {k: v for k, v in namespace.items() if k != "__builtins__"}

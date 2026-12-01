@@ -155,7 +155,7 @@ def keep_repo_tag_alive(repo_tag: str) -> None:
         if credentials := basic_auth(registry):
             request.add_header("Authorization", f"Basic {credentials}")
 
-        with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310 # BNS:28af27
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
             response.read()
     except (ValueError, *REQUEST_ERRORS) as exception:
         # Don't fail a build over the keep alive request, but do be loud about it: if this

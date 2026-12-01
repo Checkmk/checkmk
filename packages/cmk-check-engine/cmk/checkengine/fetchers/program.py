@@ -86,7 +86,7 @@ class ProgramFetcher(Fetcher[AgentRawData, ProgramFetcherParams]):
         # group of the active check.
         start_new_session = self.is_cmc
 
-        self._process = subprocess.Popen(  # nosec 602 # BNS:b00359
+        self._process = subprocess.Popen(  # noqa: S602
             self.cmdline,
             shell=True,
             stdin=subprocess.PIPE if self.stdin else subprocess.DEVNULL,

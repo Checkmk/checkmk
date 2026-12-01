@@ -1,6 +1,5 @@
-"""Lint aspect definitions for mypy, bandit, ruff, clang-tidy, astrein, and groovy."""
+"""Lint aspect definitions for mypy, ruff, clang-tidy, astrein, and groovy."""
 
-load("@aspect_rules_lint//lint:bandit.bzl", "lint_bandit_aspect")
 load("@aspect_rules_lint//lint:clang_tidy.bzl", "DEFAULT_RULE_KINDS", "lint_clang_tidy_aspect")
 load("@aspect_rules_lint//lint:eslint.bzl", "lint_eslint_aspect")
 load("@aspect_rules_lint//lint:groovy.bzl", "lint_groovy_aspect")
@@ -70,12 +69,6 @@ mypy_aspect = _mypy_aspect(Label("@//:mypy.ini"))
 
 # The same with the config for the GPL code, which doesn't know about the non-free parts.
 mypy_gpl_aspect = _mypy_aspect(Label("@//:mypy-gpl.ini"))
-
-bandit = lint_bandit_aspect(
-    binary = Label(":bandit"),
-    config = Label("//:pyproject.toml"),
-    args = ["--severity-level=medium"],
-)
 
 ruff = lint_ruff_aspect(
     binary = Label("@multitool_hub//tools/ruff"),

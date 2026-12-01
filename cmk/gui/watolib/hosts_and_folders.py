@@ -754,7 +754,7 @@ class _RedisHelper:
         os.walk               -> 0.34 seconds
         find (+spawn process) -> 0.14 seconds
         """
-        result = subprocess.run(  # nosec B602 # BNS:248184
+        result = subprocess.run(  # noqa: S602
             f"find {BaseConfigurationMKFiles.from_omd_root(cmk.utils.paths.omd_root).conf_d / 'wato'} -type d -printf '%T@\n' -o -name .wato -printf '%T@\n' | sort -n | tail -6 | uniq",
             shell=True,
             capture_output=True,

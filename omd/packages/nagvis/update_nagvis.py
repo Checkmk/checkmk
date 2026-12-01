@@ -44,7 +44,7 @@ def fetch_latest_version() -> str:
     req = urllib.request.Request(
         GITHUB_API_LATEST, headers={"Accept": "application/vnd.github+json"}
     )
-    with urllib.request.urlopen(req) as fh:  # nosec B310 # BNS:28af27
+    with urllib.request.urlopen(req) as fh:  # noqa: S310
         data = json.load(fh)
     tag = str(data["tag_name"])  # e.g. "nagvis-1.10.4"
     return tag.removeprefix("nagvis-")
@@ -52,7 +52,7 @@ def fetch_latest_version() -> str:
 
 def fetch_sha256(url: str) -> str:
     sha = hashlib.sha256()
-    with urllib.request.urlopen(url) as fh:  # nosec B310 # BNS:28af27
+    with urllib.request.urlopen(url) as fh:  # noqa: S310
         for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             sha.update(chunk)
     return sha.hexdigest()

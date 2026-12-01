@@ -53,8 +53,8 @@ def _omd_socket_prefill() -> InputHint[str] | DefaultValue[str]:
     omd_root = os.environ.get("OMD_ROOT")
     if omd_root:
         # /tmp/run/live is the OMD Livestatus Unix-domain socket, not a
-        # temp-file path — bandit B108 is a false positive here.
-        return DefaultValue(f"{omd_root}/tmp/run/live")  # nosec B108 # BNS:7a2427
+        # temp-file path — S108 is a false positive here.
+        return DefaultValue(f"{omd_root}/tmp/run/live")  # noqa: S108
     return InputHint("/omd/sites/<site>/tmp/run/live")
 
 

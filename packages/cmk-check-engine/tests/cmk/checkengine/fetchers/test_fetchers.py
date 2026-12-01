@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, cast, NamedTuple, NoReturn, override, Self
 
 import pytest
-from pyghmi.exceptions import IpmiException  # type: ignore[import-untyped,unused-ignore]
+from pyghmi.exceptions import IpmiException  # type: ignore[import-untyped,unused-ignore]  # noqa: TID251
 from pytest import MonkeyPatch
 
 import cmk.ccc.resulttype as result

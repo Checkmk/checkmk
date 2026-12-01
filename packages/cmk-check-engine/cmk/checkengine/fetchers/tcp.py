@@ -210,7 +210,7 @@ class TCPFetcher(Fetcher[AgentRawData, TCPFetcherParams]):
     @override
     def open(self) -> None:
         ip_addr, _port = self.address
-        if ip_addr in ("0.0.0.0", "::"):  # nosec B104 # BNS:d61a82
+        if ip_addr in ("0.0.0.0", "::"):
             raise FetcherError("IP Address of the host %s is not known" % self.host_name)
 
         logger.debug(

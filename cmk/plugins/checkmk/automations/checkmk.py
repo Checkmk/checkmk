@@ -1720,11 +1720,11 @@ class AutomationRenameHosts:
         # Temporarily stop processing of performance data
         npcd_running = (omd_root / "tmp/pnp4nagios/run/npcd.pid").exists()
         if npcd_running:
-            os.system("omd stop npcd >/dev/null 2>&1 </dev/null")
+            os.system("omd stop npcd >/dev/null 2>&1 </dev/null")  # noqa: S605
 
         rrdcache_running = (omd_root / "tmp/run/rrdcached.sock").exists()
         if rrdcache_running:
-            os.system("omd stop rrdcached >/dev/null 2>&1 </dev/null")
+            os.system("omd stop rrdcached >/dev/null 2>&1 </dev/null")  # noqa: S605
 
         try:
             # Fix pathnames in XML files
@@ -1764,10 +1764,10 @@ class AutomationRenameHosts:
                 actions.append("pnpspool")
         finally:
             if rrdcache_running:
-                os.system("omd start rrdcached >/dev/null 2>&1 </dev/null")
+                os.system("omd start rrdcached >/dev/null 2>&1 </dev/null")  # noqa: S605
 
             if npcd_running:
-                os.system("omd start npcd >/dev/null 2>&1 </dev/null")
+                os.system("omd start npcd >/dev/null 2>&1 </dev/null")  # noqa: S605
 
         self._rename_host_in_remaining_core_history_files(oldname, newname)
 

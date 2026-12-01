@@ -385,7 +385,7 @@ class ABCHostsStorageLoader[THostsReadData](abc.ABC):
 class StandardStorageLoader(ABCHostsStorageLoader[str]):
     @override
     def apply(self, data: str, global_dict: dict[str, Any]) -> bool:
-        exec(data, global_dict, global_dict)  # nosec B102 # BNS:aee528
+        exec(data, global_dict, global_dict)  # noqa: S102
         return True
 
 

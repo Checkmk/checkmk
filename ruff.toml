@@ -7,8 +7,8 @@
 # changing pyproject.toml changed the ruff settings, 167 of them without touching mypy's or
 # bandit's (those changed in only 22 and 5 commits). Keeping ruff apart saved roughly 190-250
 # CPU-hours a year in CI, plus the rebuilds developers get after rebasing across such a commit.
-# mypy's settings have moved to mypy.ini since, for the same reason. bandit and the tests still
-# read pyproject.toml.
+# mypy's settings have moved to mypy.ini since, for the same reason, and ruff has replaced bandit.
+# The tests still read pyproject.toml.
 
 extend-exclude = ["doc/**/*.py"]
 target-version = "py315"
@@ -19,6 +19,13 @@ line-length = 100
 preview = true
 # ...but only the ones selected by exact name/code.
 explicit-preview-rules = true
+# The S rules (flake8-bandit) replace bandit: the checks it reported with medium or high severity.
+# Not S104 (hardcoded-bind-all-interfaces), for its many false positives (CMK-15199), nor S314 and
+# S318 (the ElementTree and minidom parsers), safe since Python 3.6 (CMK-15194). S411 and S415
+# miss imports of submodules such as `xmlrpc.client`, so the banned-API list below bans xmlrpc and
+# pyghmi in every import statement instead. Unlike bandit, ruff misses commands run by paramiko's
+# exec_command(), SQL behind another statement, and `shell=` set to an expression rather than a
+# constant (that is S603, which flags every subprocess call).
 select = [
   "A",                      # flake8: builtins
   "ARG",                    # flake8: unused args
@@ -54,6 +61,54 @@ select = [
   "RSE",                    # flake8: raise
   "RUF028",                 # ruff: invalid-formatter-suppression-comment
   "RUF100",                 # ruff: unused noqa
+  "S102",                   # flake8-bandit: exec-builtin
+  "S103",                   # flake8-bandit: bad-file-permissions
+  "S108",                   # flake8-bandit: hardcoded-temp-file
+  "S113",                   # flake8-bandit: request-without-timeout
+  "S201",                   # flake8-bandit: flask-debug-true
+  "S202",                   # flake8-bandit: tarfile-unsafe-members
+  "S301",                   # flake8-bandit: suspicious-pickle-usage
+  "S302",                   # flake8-bandit: suspicious-marshal-usage
+  "S303",                   # flake8-bandit: suspicious-insecure-hash-usage
+  "S304",                   # flake8-bandit: suspicious-insecure-cipher-usage
+  "S305",                   # flake8-bandit: suspicious-insecure-cipher-mode-usage
+  "S306",                   # flake8-bandit: suspicious-mktemp-usage
+  "S307",                   # flake8-bandit: suspicious-eval-usage
+  "S308",                   # flake8-bandit: suspicious-mark-safe-usage
+  "S310",                   # flake8-bandit: suspicious-url-open-usage
+  "S312",                   # flake8-bandit: suspicious-telnet-usage
+  "S313",                   # flake8-bandit: suspicious-xmlc-element-tree-usage
+  "S315",                   # flake8-bandit: suspicious-xml-expat-reader-usage
+  "S316",                   # flake8-bandit: suspicious-xml-expat-builder-usage
+  "S317",                   # flake8-bandit: suspicious-xml-sax-usage
+  "S319",                   # flake8-bandit: suspicious-xml-pull-dom-usage
+  "S321",                   # flake8-bandit: suspicious-ftp-lib-usage
+  "S323",                   # flake8-bandit: suspicious-unverified-context-usage
+  "S324",                   # flake8-bandit: hashlib-insecure-hash-function
+  "S401",                   # flake8-bandit: suspicious-telnetlib-import
+  "S402",                   # flake8-bandit: suspicious-ftplib-import
+  "S412",                   # flake8-bandit: suspicious-httpoxy-import
+  "S413",                   # flake8-bandit: suspicious-pycrypto-import
+  "S501",                   # flake8-bandit: request-with-no-cert-validation
+  "S502",                   # flake8-bandit: ssl-insecure-version
+  "S503",                   # flake8-bandit: ssl-with-bad-defaults
+  "S505",                   # flake8-bandit: weak-cryptographic-key
+  "S506",                   # flake8-bandit: unsafe-yaml-load
+  "S507",                   # flake8-bandit: ssh-no-host-key-verification
+  "S508",                   # flake8-bandit: snmp-insecure-version
+  "S509",                   # flake8-bandit: snmp-weak-cryptography
+  "S601",                   # flake8-bandit: paramiko-call
+  "S602",                   # flake8-bandit: subprocess-popen-with-shell-equals-true
+  "S604",                   # flake8-bandit: call-with-shell-equals-true
+  "S605",                   # flake8-bandit: start-process-with-a-shell
+  "S608",                   # flake8-bandit: hardcoded-sql-expression
+  "S609",                   # flake8-bandit: unix-command-wildcard-injection
+  "S610",                   # flake8-bandit: django-extra
+  "S611",                   # flake8-bandit: django-raw-sql
+  "S612",                   # flake8-bandit: logging-config-insecure-listen
+  "S701",                   # flake8-bandit: jinja2-autoescape-false
+  "S702",                   # flake8-bandit: mako-templates
+  "S704",                   # flake8-bandit: unsafe-markup-use
   "SIM",                    # flake8: simplify
   "SLF",                    # flake8: self
   "UP",                     # pyugrade
@@ -112,9 +167,17 @@ banned-module-level-imports = [
 "icalendar".msg = "It adds several MB to every process importing it, use cmk.gui.wato.pages.timeperiods_ical"
 "opentelemetry.exporter.otlp.proto.grpc".msg = "It adds several MB to every process importing it, use cmk.trace"
 "PIL".msg = "Use the images module at the correct layer, e.g. cmk.gui.utils.images"
+"pyghmi".msg = "IPMI is considered insecure, prefer another protocol"
 "pypdf".msg = "It adds several MB to every process importing it"
 "recurring_ical_events".msg = "It adds several MB to every process importing it, use cmk.gui.wato.pages.timeperiods_ical"
 "reportlab".msg = "It adds several MB to every process importing it, use cmk.gui.pdf"
+"xmlrpc".msg = "It is vulnerable to XML attacks"
+
+# Test code isn't checked for security problems.
+[lint.per-file-ignores]
+"**/tests/**" = ["S"]
+"agents/windows/unit_tests_ps1/**" = ["S"]
+"bazel/rules/*_tests/**" = ["S"]
 
 [lint.isort]
 # Same-package detection looks for __init__.py files next to the linted file.

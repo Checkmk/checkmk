@@ -125,7 +125,7 @@ def filters_to_sqlite_query(filters: Iterable[QueryFilter]) -> tuple[str, list[o
         query_arguments.extend(arguments)
 
     return (
-        f"SELECT * FROM history {'WHERE' if query_conditions else ''} {' AND '.join(query_conditions)}",  # nosec B608 # BNS:6b6392
+        f"SELECT * FROM history {'WHERE' if query_conditions else ''} {' AND '.join(query_conditions)}",  # noqa: S608
         query_arguments,
     )
 
@@ -214,7 +214,7 @@ def _list_filter_to_sqlite_filter(
     # Like for Livestatus, a last empty string is no element, see _list_elements() in
     # cmk.ec.query.
     elements = (
-        f"SELECT value FROM json_each({column})"  # nosec B608 # BNS:6b6392
+        f"SELECT value FROM json_each({column})"  # noqa: S608
         f" WHERE NOT (key = json_array_length({column}) - 1 AND value IS '')"
     )
     # The whole element ignoring case, like =~ for the other columns
@@ -266,9 +266,9 @@ def _unix_temp_file_dir(logger: Logger) -> Path | None:
     for path_candidate in [
         os.getenv("SQLITE_TMPDIR"),
         os.getenv("TMPDIR"),
-        "/var/tmp",  # nosec B108 # BNS:f9349e
+        "/var/tmp",  # noqa: S108
         "/usr/tmp",
-        "/tmp",  # nosec B108 # BNS:f9349e
+        "/tmp",  # noqa: S108
         ".",
     ]:
         try:
@@ -404,7 +404,7 @@ class SQLiteHistory(History):
             cur.execute(
                 f"""INSERT INTO
                     history ({", ".join(TABLE_COLUMNS[1:])})
-                        VALUES ({", ".join(itertools.repeat("?", len(TABLE_COLUMNS[1:])))});""",  # nosec B608 # BNS:6b6392
+                        VALUES ({", ".join(itertools.repeat("?", len(TABLE_COLUMNS[1:])))});""",  # noqa: S608
                 tuple(
                     itertools.chain(
                         (time.time(), what, who, addinfo),

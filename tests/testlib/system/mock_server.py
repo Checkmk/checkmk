@@ -221,7 +221,7 @@ class MockServer:
         host: str = "127.0.0.1",
         port: int = 0,  # port=0 → random free port
         https: bool = False,
-        cert_dir: Path = Path("/tmp"),  # nosec
+        cert_dir: Path = Path("/tmp"),
         ignore_query: bool = False,
     ) -> None:
         self.host = host

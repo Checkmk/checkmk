@@ -1136,7 +1136,7 @@ class Site:
         return output.strip().split("\n") if output else []
 
     def system_temp_dir(self) -> Iterator[str]:
-        stdout = self.check_output(["mktemp", "-d", "cmk-system-test-XXXXXXXXX", "-p", "/tmp"])  # nosec
+        stdout = self.check_output(["mktemp", "-d", "cmk-system-test-XXXXXXXXX", "-p", "/tmp"])
         path = stdout.strip()
 
         try:
@@ -1533,7 +1533,7 @@ class Site:
             logger.error("omd stop exit code: %(exit_code)d", {"exit_code": stop_exit_code})
 
         # logger.debug("= BEGIN PROCESSES AFTER STOP =======================================")
-        # os.system("ps -fwwu %s" % self.id)  # nosec
+        # os.system("ps -fwwu %s" % self.id)
         # logger.debug("= END PROCESSES AFTER STOP =======================================")
 
         # "omd stop" returns before all services have terminated, so the status is polled
@@ -2445,7 +2445,7 @@ class Site:
 
     def read_global_settings(self, relative_path: Path) -> dict[str, object]:
         global_settings: dict[str, object] = {}
-        exec(self.read_file(relative_path), {}, global_settings)  # nosec
+        exec(self.read_file(relative_path), {}, global_settings)
         return global_settings
 
     def write_global_settings(
@@ -2468,7 +2468,7 @@ class Site:
         self, relative_path: Path
     ) -> dict[str, dict[str, dict[str, object]]]:
         site_specific_settings: dict[str, dict[str, dict[str, object]]] = {"sites": {}}
-        exec(self.read_file(relative_path), {}, site_specific_settings)  # nosec
+        exec(self.read_file(relative_path), {}, site_specific_settings)
         return site_specific_settings
 
     def write_site_specific_settings(
@@ -2804,7 +2804,7 @@ class SiteFactory:
         target_package: CMKPackageInfo,
         min_version: CMKVersion,
         conflict_mode: str = "keepold",
-        logfile_path: str = "/tmp/sep.out",  # nosec
+        logfile_path: str = "/tmp/sep.out",
         timeout: int = 60,
         abort: bool = False,
         failed_precheck: bool = False,

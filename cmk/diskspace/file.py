@@ -48,7 +48,7 @@ def _load_plugin(plugin_base_dir: Path, plugin_file_name: str) -> _PluginData | 
     verbose(f"Loading plugin: {plugin_file}")
     plugin: dict[str, Any] = {}  # type: ignore[explicit-any]
     try:
-        exec(  # nosec B102 # BNS:aee528
+        exec(  # noqa: S102
             plugin_file.read_text(),
             plugin,
             plugin,

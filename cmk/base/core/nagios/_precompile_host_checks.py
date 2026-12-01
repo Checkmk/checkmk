@@ -93,7 +93,7 @@ class HostCheckStore:
                     dfile=str(compiled_filename),
                     doraise=True,
                 )
-                os.chmod(compiled_filename, 0o750)  # nosec B103 # BNS:c29b0e
+                os.chmod(compiled_filename, 0o750)  # noqa: S103
             case other:
                 assert_never(other)
 

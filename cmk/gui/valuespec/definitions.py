@@ -2058,7 +2058,7 @@ class Filename(TextInput):
     def __init__(
         self,
         *,
-        default: str = "/tmp/foo",  # nosec B108 # BNS:13b2c8
+        default: str = "/tmp/foo",  # noqa: S108
         trans_func: Callable[[str], str] | None = None,
         # TextInput
         label: str | None = None,

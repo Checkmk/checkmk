@@ -203,7 +203,7 @@ class ABCConfigDomain(abc.ABC):
 
         try:
             with filename.open("rb") as f:
-                exec(f.read(), {}, settings)  # nosec B102 # BNS:aee528
+                exec(f.read(), {}, settings)  # noqa: S102
 
             return settings
 

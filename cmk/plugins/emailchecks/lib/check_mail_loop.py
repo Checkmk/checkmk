@@ -80,7 +80,7 @@ def create_argument_parser() -> argparse.ArgumentParser:
         default=(
             Path(os.environ["OMD_ROOT"]) / "var/check_mk"
             if "OMD_ROOT" in os.environ
-            else Path("/tmp")  # nosec B108 # BNS:13b2c8
+            else Path("/tmp")  # noqa: S108
         ),
         help="This plug-in needs a file to store information about sent, received "
         "and expected mails. Defaults to either '/tmp/' or "

@@ -93,7 +93,7 @@ class KeypairStore:
 
         variables: dict[str, dict[str | int, dict[str, Any]]] = {self._attr: {}}  # type: ignore[explicit-any]
         with self._path.open("rb") as f:
-            exec(f.read(), variables, variables)  # nosec B102 # BNS:aee528
+            exec(f.read(), variables, variables)  # noqa: S102
         return self.parse(variables[self._attr])
 
     def save(self, keys: KeypairMap) -> None:

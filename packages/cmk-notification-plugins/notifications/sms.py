@@ -66,6 +66,6 @@ if __name__ == "__main__":
             b"To: %s\n\n%s" % (recipient.encode("utf-8"), quote_message(message).encode("utf-8")),
         )
         os.close(fd)
-        os.chmod(path, 0o660)  # nosec B103 # BNS:ce45cd
+        os.chmod(path, 0o660)  # noqa: S103
         filename = path.split("/")[-1]
         shutil.move(path, spool_dir + "/" + filename)

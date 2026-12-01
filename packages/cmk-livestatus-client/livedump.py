@@ -172,7 +172,7 @@ def connect(socket_path: str | None) -> SingleSiteConnection:
     if socket_path is not None:
         return SingleSiteConnection(socket_path)
     if omd_root := getenv("OMD_ROOT"):
-        return SingleSiteConnection(f"unix:{omd_root}/tmp/run/live")  # nosec # BNS:13b2c8
+        return SingleSiteConnection(f"unix:{omd_root}/tmp/run/live")  # noqa: S108
     bail_out("specify Livestatus socket or set OMD_ROOT")
 
 

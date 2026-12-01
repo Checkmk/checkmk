@@ -275,9 +275,9 @@ class PostgresBase:
         """Gets idle and open sessions"""
         condition = "%s = %s" % (row, idle)
 
-        sql_cmd = (
+        sql_cmd = (  # noqa: S608
             "SELECT %s, count(*) FROM pg_stat_activity WHERE %s IS NOT NULL GROUP BY (%s);"
-        ) % (condition, row, condition)  # nosec B608 # BNS:fa3c6c
+        ) % (condition, row, condition)
 
         out = self.run_sql_as_db_user(
             sql_cmd, quiet=False, extra_args="--variable ON_ERROR_STOP=1", field_sep=" "

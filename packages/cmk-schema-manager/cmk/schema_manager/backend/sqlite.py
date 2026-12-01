@@ -197,9 +197,9 @@ class Sqlite(Backend[Connection]):
                 revision.upgrade(context)
                 if violations_before is not None:
                     _check_no_new_foreign_key_violations(context, revision.id, violations_before)
-                context.execute(f"DELETE FROM {REVISION_TABLE}")  # nosec B608 # BNS:fa3c6c
+                context.execute(f"DELETE FROM {REVISION_TABLE}")  # noqa: S608
                 context.execute(
-                    f"INSERT INTO {REVISION_TABLE} (id) VALUES (?)",  # nosec B608 # BNS:fa3c6c
+                    f"INSERT INTO {REVISION_TABLE} (id) VALUES (?)",  # noqa: S608
                     (revision.id,),
                 )
 
@@ -215,7 +215,7 @@ class SqliteInMemory(Sqlite):
 def _current_position(connection: Connection, chain_ids: Sequence[str]) -> int:
     """-1 for a database no revision was applied to yet."""
     row = connection.execute(
-        f"SELECT id FROM {REVISION_TABLE}"  # nosec B608 # BNS:fa3c6c
+        f"SELECT id FROM {REVISION_TABLE}"  # noqa: S608
     ).fetchone()
     if row is None:
         return -1

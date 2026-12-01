@@ -52,7 +52,7 @@ def ttl_memoize[**P, R](ttl: int, connection_factory: RedisFactory) -> CacheDeco
         connection_factory: Callable that returns a Redis connection.
 
     """
-    encode, decode = marshal.dumps, marshal.loads
+    encode, decode = marshal.dumps, marshal.loads  # noqa: S302
 
     def decorator(func: Callable[P, R]) -> CacheWrapper[P, R]:
         func_name = _get_dotted_path(func)

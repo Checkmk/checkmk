@@ -139,11 +139,11 @@ def try_detect_servers(ssl_ports):
     utility (deprecated). If both network utilities are unavailable or nginx is not running on the
     machine, no statistics will be returned.
     """
-    iproute2_lines = os.popen("ss -tlnp 2>/dev/null").readlines()  # type: ignore[deprecated]
+    iproute2_lines = os.popen("ss -tlnp 2>/dev/null").readlines()  # type: ignore[deprecated]  # noqa: S605
     if iproute2_lines:
         return extract_stats_from_iproute2(iproute2_lines, ssl_ports)
 
-    netstat_lines = os.popen("netstat -tlnp 2>/dev/null").readlines()  # type: ignore[deprecated]
+    netstat_lines = os.popen("netstat -tlnp 2>/dev/null").readlines()  # type: ignore[deprecated]  # noqa: S605
     return extract_stats_from_netstat(netstat_lines, ssl_ports)
 
 
@@ -226,7 +226,7 @@ def main():
     if os.path.exists(config_file):
         with open(config_file) as open_config_file:
             config_src = open_config_file.read()
-            exec(config_src, globals(), config)  # nosec B102 # BNS:a29406
+            exec(config_src, globals(), config)  # noqa: S102
     # None or list of (proto, ipaddress, port) tuples.
     # proto is 'http' or 'https'
     try:
@@ -254,13 +254,13 @@ def main():
             url = _make_url(proto, address, port, page)
             # Try to fetch the status page for each server
             try:
-                request = Request(url, headers={"Accept": "text/plain", "User-Agent": USER_AGENT})
-                fd = urlopen(request)  # nosec B310 # BNS:6b61d9
+                request = Request(url, headers={"Accept": "text/plain", "User-Agent": USER_AGENT})  # noqa: S310
+                fd = urlopen(request)  # noqa: S310
             except URLError as e:
                 if "SSL23_GET_SERVER_HELLO:unknown protocol" in str(e):
                     # HACK: workaround misconfigurations where port 443 is used for
                     # serving non ssl secured http
-                    fd = urlopen(_make_url("http", address, port, page))  # nosec B310 # BNS:6b61d9
+                    fd = urlopen(_make_url("http", address, port, page))  # noqa: S310
                 else:
                     raise
 

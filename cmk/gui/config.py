@@ -171,7 +171,7 @@ def _load_config_file_to(path: str, raw_config: dict[str, Any]) -> None:
     """Load the given GUI configuration file"""
     try:
         with Path(path).open("rb") as f:
-            exec(compile(f.read(), path, "exec"), {}, raw_config)  # nosec B102 # BNS:aee528
+            exec(compile(f.read(), path, "exec"), {}, raw_config)  # noqa: S102
     except FileNotFoundError:
         pass
     except Exception as e:

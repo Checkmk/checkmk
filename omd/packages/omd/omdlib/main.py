@@ -491,7 +491,7 @@ def _patch_template_file(
     # existing - possibly user modified - file.
 
     new_site_home = SitePaths.from_site_name(new_site.name).home
-    result = os.system(  # nosec B605 # BNS:2b5952
+    result = os.system(  # noqa: S605
         f"diff -u {old_orig_path} {new_orig_path} | {new_site_home}/bin/patch --force --backup --forward --silent {dst}"
     )
 
@@ -544,15 +544,15 @@ def _patch_template_file(
                 ):
                     pass
             elif choice == "diff":
-                os.system(f"diff -u {old_orig_path} {new_orig_path}{pipe_pager()}")  # nosec B605 # BNS:2b5952
+                os.system(f"diff -u {old_orig_path} {new_orig_path}{pipe_pager()}")  # noqa: S605
             elif choice == "brute":
-                os.system(  # nosec B605 # BNS:2b5952
+                os.system(  # noqa: S605
                     f"sed 's@/{old_site_name}/@/{new_site.name}/@g' {dst}.orig > {dst}"
                 )
                 changed = len(
                     [
                         l
-                        for l in os.popen(f"diff {dst}.orig {dst}").readlines()  # type: ignore[deprecated]  # nosec B605 # BNS:2b5952
+                        for l in os.popen(f"diff {dst}.orig {dst}").readlines()  # type: ignore[deprecated]  # noqa: S605
                         if l.startswith(">")
                     ]
                 )
@@ -567,7 +567,7 @@ def _patch_template_file(
                         pass
                     break
             elif choice == "you":
-                os.system(f"pwd ; diff -u {old_orig_path} {dst}.orig{pipe_pager()}")  # nosec B605 # BNS:2b5952
+                os.system(f"pwd ; diff -u {old_orig_path} {dst}.orig{pipe_pager()}")  # noqa: S605
             elif choice == "restore":
                 os.rename(dst + ".orig", dst)
                 sys.stdout.write("Restored your version.\n")
@@ -592,7 +592,7 @@ def _patch_template_file(
 
                 sys.stdout.write("\n Starting BASH. Type CTRL-D to continue.\n\n")
                 thedir = "/".join(dst.split("/")[:-1])
-                os.system(f"su - {new_site.name} -c 'cd {thedir} ; bash -i'")  # nosec B605 # BNS:2b5952
+                os.system(f"su - {new_site.name} -c 'cd {thedir} ; bash -i'")  # noqa: S605
     # remove unnecessary files
     try:
         old_orig_path.unlink(missing_ok=True)
@@ -687,11 +687,11 @@ def merge_update_file(
             with subprocess.Popen([editor, user_path]):
                 pass
         elif choice == "diff":
-            os.system(f"diff -u {user_path}.orig {user_path}-{new_version}{pipe_pager()}")  # nosec B605 # BNS:2b5952
+            os.system(f"diff -u {user_path}.orig {user_path}-{new_version}{pipe_pager()}")  # noqa: S605
         elif choice == "you":
-            os.system(f"diff -u {user_path}-{old_version} {user_path}.orig{pipe_pager()}")  # nosec B605 # BNS:2b5952
+            os.system(f"diff -u {user_path}-{old_version} {user_path}.orig{pipe_pager()}")  # noqa: S605
         elif choice == "new":
-            os.system(  # nosec B605 # BNS:2b5952
+            os.system(  # noqa: S605
                 f"diff -u {user_path}-{old_version} {user_path}-{new_version}{pipe_pager()}"
             )
         elif choice == "missing":
@@ -714,7 +714,7 @@ def merge_update_file(
                 sys.stdout.write(" %-25s: changes that haven't been merged\n" % relname + ".rej")
 
             sys.stdout.write("\n Starting BASH. Type CTRL-D to continue.\n\n")
-            os.system("cd '%s' ; bash -i" % user_path.parent)  # nosec B605 # BNS:2b5952
+            os.system("cd '%s' ; bash -i" % user_path.parent)  # noqa: S605
         elif choice == "restore":
             Path(f"{user_path}.orig").rename(user_path)
             user_path.chmod(permissions)
@@ -819,12 +819,12 @@ def _try_merge(
             conflict_mode=conflict_mode,
         )
         Path(f"{user_path}-{version}").write_bytes(replace_tags(skel_content, replacements))
-    version_patch = os.popen(  # type: ignore[deprecated]  # nosec B605 # BNS:2b5952
+    version_patch = os.popen(  # type: ignore[deprecated]  # noqa: S605
         f"diff -u {user_path}-{old_version} {user_path}-{new_version}"
     ).read()
 
     # First try to merge the changes in the version into the users' file
-    f = os.popen(  # type: ignore[deprecated]  # nosec B605 # BNS:2b5952
+    f = os.popen(  # type: ignore[deprecated]  # noqa: S605
         f"{site_home}/bin/patch --force --backup --forward --silent --merge {user_path} >/dev/null",
         "w",
     )
@@ -2170,7 +2170,7 @@ def create_site_home(site_name: str) -> None:
             raise
     os.chown(site_home, user_id(site_name), group_id(site_name))
     # If the site_home is not world executable files in the site are all not readable/writeable
-    os.chmod(site_home, 0o751)  # nosec B103 # BNS:7e6b08
+    os.chmod(site_home, 0o751)  # noqa: S103
 
 
 def main_disable(
@@ -2517,7 +2517,7 @@ def print_diff(
                 source_content = file_contents(source_file, site.replacements())
                 diff = (
                     "colordiff"
-                    if os.system("which colordiff > /dev/null 2>&1") == 0  # nosec B605 # BNS:2b5952
+                    if os.system("which colordiff > /dev/null 2>&1") == 0  # noqa: S605
                     else "diff"
                 )
                 subprocess.run(

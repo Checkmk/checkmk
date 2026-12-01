@@ -469,7 +469,7 @@ def worst_service_state(*states: int, default: int) -> int:
 
 ### Automatic formatting with ruff
 
-The `ruff` configuration lives in the `ruff.toml` at the repository root, apart from `pyproject.toml`: bandit and the tests read the latter, so a ruff change there would re-run all of them.
+The `ruff` configuration lives in the `ruff.toml` at the repository root, apart from `pyproject.toml`: the tests read the latter, so a ruff change there would re-run all of them.
 Run `ruff` through Bazel as described in [Formatting](BAZEL.md#formatting) and [Linting](BAZEL.md#linting).
 
 #### Integration with CI

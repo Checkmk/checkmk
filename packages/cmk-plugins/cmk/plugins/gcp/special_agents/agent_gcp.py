@@ -132,7 +132,7 @@ class Client:
         # https://cloud.google.com/billing/docs/how-to/export-data-bigquery-tables/standard-usage#sum-costs-per-invoice
         # table id is similar to: <project_id>.<dataset_id>.gcp_billing_export_v1_<billing_account_id>
         query = (
-            "SELECT "  # nosec B608 # BNS:d840de
+            "SELECT "  # noqa: S608
             "project.name, "
             "project.id, "
             "(SUM(CAST(cost AS NUMERIC)) + SUM(IFNULL((SELECT SUM(CAST(c.amount AS NUMERIC)) FROM UNNEST(credits) c), 0))) AS cost, "

@@ -75,7 +75,7 @@ def install():
     #   `curl -s "https://download.tinkerforge.com/[new-version].zip | sha256sum`
     download_digest = "e735e0e53ad56e2c2919cf412f3ec28ec0997919eb556b20c27519a57fb7bad0"
 
-    response = urlopen(url)  # nosec B310 # BNS:28af27
+    response = urlopen(url)
     buf = BytesIO(response.read())
     check_digest(buf, download_digest)
 
@@ -276,7 +276,7 @@ def read_config(env):  # noqa: ARG001
 
     if os.path.isfile(cfg_path):
         with open(cfg_path) as opened_file:
-            exec(opened_file.read(), settings, settings)  # nosec B102 # BNS:a29406
+            exec(opened_file.read(), settings, settings)  # noqa: S102
     return settings
 
 

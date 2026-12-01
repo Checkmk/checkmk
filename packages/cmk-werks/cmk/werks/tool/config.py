@@ -59,6 +59,6 @@ class BaseConfig(BaseModel):
 
 def read_config(werk_config: Path) -> dict[str, object]:
     data: dict[str, object] = {}
-    exec(werk_config.read_text(encoding="utf-8"), data, data)  # nosec B102 # BNS:aee528
+    exec(werk_config.read_text(encoding="utf-8"), data, data)  # noqa: S102
     data.pop("__builtins__")
     return data

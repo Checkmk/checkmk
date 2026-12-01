@@ -38,7 +38,7 @@ INFO = [
     ["/var/log/syslog.1", "ok", "1235157", "1563259976"],
     ["/var/log/aptitude", "ok", "0", "1543826115"],
     ["/var/log/aptitude.2.gz", "ok", "3234", "1539086721"],
-    ["/tmp/20190716.txt", "ok", "1235157", "1563259976"],  # nosec
+    ["/tmp/20190716.txt", "ok", "1235157", "1563259976"],
 ]
 INFO_MISSING_TIME_SYSLOG = deepcopy(INFO)
 INFO_MISSING_TIME_SYSLOG[4][3] = ""
@@ -457,7 +457,7 @@ def test_check_fileinfo_group_patterns_get_host_values(
                         {
                             "group_name": "today",
                             "pattern_configs": {
-                                "include_pattern": "/tmp/$DATE:%Y%m%d$.txt",  # nosec
+                                "include_pattern": "/tmp/$DATE:%Y%m%d$.txt",
                                 "exclude_pattern": "",
                             },
                         },
@@ -822,7 +822,7 @@ def test_fileinfo_check(
                         {
                             "group_name": "today",
                             "pattern_configs": {
-                                "include_pattern": "/tmp/$DATE:%Y%m%d$.txt",  # nosec
+                                "include_pattern": "/tmp/$DATE:%Y%m%d$.txt",
                                 "exclude_pattern": "",
                             },
                         },
@@ -851,7 +851,7 @@ def test_fileinfo_check(
                     parameters={
                         "group_patterns": [
                             {
-                                "group_pattern_include": "/tmp/20190716.txt",  # nosec
+                                "group_pattern_include": "/tmp/20190716.txt",
                                 "group_pattern_exclude": "",
                             }
                         ]
@@ -878,7 +878,7 @@ def test_fileinfo_check(
                         {
                             "group_name": "today",
                             "pattern_configs": {
-                                "include_pattern": "/tmp/$DATE:%Y%m%d$.txt",  # nosec
+                                "include_pattern": "/tmp/$DATE:%Y%m%d$.txt",
                                 "exclude_pattern": "",
                             },
                         },
@@ -907,7 +907,7 @@ def test_fileinfo_check(
                     parameters={
                         "group_patterns": [
                             {
-                                "group_pattern_include": "/tmp/20190716.txt",  # nosec
+                                "group_pattern_include": "/tmp/20190716.txt",
                                 "group_pattern_exclude": "",
                             }
                         ]
@@ -1073,7 +1073,7 @@ def test_fileinfo_group_discovery(
             "today",
             {
                 "group_patterns": [
-                    {"group_pattern_include": "/tmp/$DATE:%Y%m%d$.txt", "group_pattern_exclude": ""}  # nosec
+                    {"group_pattern_include": "/tmp/$DATE:%Y%m%d$.txt", "group_pattern_exclude": ""}
                 ],
             },
             [

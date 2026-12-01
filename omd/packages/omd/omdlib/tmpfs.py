@@ -55,7 +55,7 @@ def prepare_tmpfs(site_name: str, tmp_dir: str, tmpfs_hook: str) -> None:
 
         try:
             os.mkdir(tmp_dir)
-            os.chmod(tmp_dir, 0o751)  # nosec B103 # BNS:7e6b08
+            os.chmod(tmp_dir, 0o751)  # noqa: S103
         except OSError as e:
             if e.errno != errno.EEXIST:  # File exists
                 raise
@@ -65,7 +65,7 @@ def prepare_tmpfs(site_name: str, tmp_dir: str, tmpfs_hook: str) -> None:
     sys.stdout.flush()
     if not os.path.exists(tmp_dir):
         os.mkdir(tmp_dir)
-        os.chmod(tmp_dir, 0o751)  # nosec B103 # BNS:7e6b08
+        os.chmod(tmp_dir, 0o751)  # noqa: S103
 
     completed_process = subprocess.run(
         ["mount", tmp_dir],
@@ -291,7 +291,7 @@ def _restore_tmpfs_dump(site_dir: str, site_tmp_dir: str) -> None:
         return
 
     with tar_archive.open_path_streaming(tmpfs_dump, compression="*") as archive:
-        archive.extractall(dest=site_tmp_dir)  # nosec B202 # BNS:481b41
+        archive.extractall(dest=site_tmp_dir)  # noqa: S202
     tmpfs_dump.unlink()
 
 

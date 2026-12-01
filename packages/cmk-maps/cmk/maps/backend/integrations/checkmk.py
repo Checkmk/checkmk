@@ -75,7 +75,7 @@ def exec_mk_file(path: Path, defaults: dict[str, Any]) -> dict[str, Any]:
     """
     ns: dict[str, Any] = dict(defaults)
     if path.is_file():
-        exec(compile(path.read_bytes(), str(path), "exec"), ns)  # nosec B102 # BNS:aee528
+        exec(compile(path.read_bytes(), str(path), "exec"), ns)  # noqa: S102
     return ns
 
 

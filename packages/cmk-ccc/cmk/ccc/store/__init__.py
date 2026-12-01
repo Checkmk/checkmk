@@ -149,7 +149,7 @@ def load_mk_file(path: Path, *, default: Mapping[str, object], lock: bool) -> Ma
             ) from e
 
         # Errors raised by the code of the file are bugs in that code: let them through.
-        exec(code, globals(), default)  # nosec B102 # BNS:aee528
+        exec(code, globals(), default)  # noqa: S102
         return default
 
 

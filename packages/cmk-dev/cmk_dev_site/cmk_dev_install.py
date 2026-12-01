@@ -66,7 +66,7 @@ CREDENTIALS_FILE = Path("~/.cmk-credentials").expanduser()
 CONFIG_PATH = Path("~/.config/jenkins_jobs/jenkins_jobs.ini").expanduser()
 TSBUILD_URL = "https://tstbuilds-artifacts.lan.tribe29.com"
 CMK_DOWNLOAD_URL = "https://download.checkmk.com/checkmk"
-DOWNLOAD_DIR = Path("/tmp")  # nosec B108
+DOWNLOAD_DIR = Path("/tmp")  # noqa: S108
 
 
 def find_cached_deb(pkg: CMKPackage, download_dir: Path = DOWNLOAD_DIR) -> Path | None:

@@ -42,7 +42,7 @@ def find_outdated_entries(config_file_paths: Sequence[Path]) -> Sequence[str]:
 
         context: dict[str, object] = {**get_legacy_default_base_config(), "FOLDER_PATH": None}
         try:
-            exec(compile(text, path, "exec"), context, context)  # nosec B102 # BNS:aee528
+            exec(compile(text, path, "exec"), context, context)  # noqa: S102
         except Exception as e:
             # Unreadable config file -- should never happen.
             issues.append(

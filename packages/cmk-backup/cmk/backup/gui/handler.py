@@ -2243,7 +2243,7 @@ class RestoreJob(MKBackupJob):
 
     @override
     def state_file_path(self) -> Path:
-        return Path("/tmp/restore-%s.state" % os.environ["OMD_SITE"])  # nosec B108 # BNS:13b2c8
+        return Path("/tmp/restore-%s.state" % os.environ["OMD_SITE"])  # noqa: S108
 
     def complete(self) -> None:
         self.cleanup()

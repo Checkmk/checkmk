@@ -14,7 +14,7 @@ __version__ = "3.0.0b1"
 import datetime
 import sys
 import time
-from ftplib import FTP  # nosec B402 # BNS:97f639
+from ftplib import FTP  # noqa: S402
 
 try:
     from typing import Any, Mapping  # noqa: UP035
@@ -94,7 +94,7 @@ def main():
                 output.append("%s 4" % domain)  # Backup nicht konfiguriert
                 continue
 
-            ftp = FTP(  # nosec B321 # BNS:97f639
+            ftp = FTP(  # noqa: S321
                 p["backup_ftp_settinghost"],
                 p["backup_ftp_settinglogin"],
                 p["backup_ftp_settingpassword"],

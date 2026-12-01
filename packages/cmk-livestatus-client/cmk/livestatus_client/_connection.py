@@ -1508,7 +1508,7 @@ class LocalConnection(SingleSiteConnection):
                 "OMD_SITE is not set. You are not running in OMD context."
             )
         super().__init__(
-            "unix:" + omd_root + "/tmp/run/live",  # nosec B108 # BNS:7a2427
+            "unix:" + omd_root + "/tmp/run/live",  # noqa: S108
             SiteId(omd_site),
             *args,
             **kwargs,

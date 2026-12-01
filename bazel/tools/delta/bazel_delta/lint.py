@@ -47,7 +47,7 @@ type CallCaptured = Callable[[Sequence[str]], tuple[int, str]]
 
 # The summary's languages with their linters: those of `bazel lint` in the order
 # of .aspect/cli/config.yaml, then buildifier.
-PYTHON = "Python (ruff, bandit, astrein, ...)"
+PYTHON = "Python (ruff, astrein, ...)"
 SHELL = "Shell (shellcheck)"
 JAVASCRIPT = "JavaScript/TypeScript (eslint)"
 CSS = "CSS (stylelint)"

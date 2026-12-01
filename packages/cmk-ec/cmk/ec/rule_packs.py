@@ -117,7 +117,7 @@ def _load_config(
     global_context["mkp_rule_packs"] = {}
     for path in config_files:
         with open(str(path), mode="rb") as file_object:
-            exec(compile(file_object.read(), path, "exec"), global_context)  # nosec B102 # BNS:aee528
+            exec(compile(file_object.read(), path, "exec"), global_context)  # noqa: S102
     assert isinstance(global_context["rule_packs"], Iterable)
     assert isinstance(global_context["mkp_rule_packs"], Mapping)
     global_context["rule_packs"] = _bind_to_rule_pack_proxies(

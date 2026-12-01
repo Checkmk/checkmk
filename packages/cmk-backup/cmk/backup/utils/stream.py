@@ -99,7 +99,7 @@ class MKBackupStream:
 
         variables: dict[str, dict[str, dict[str, bytes]]] = {"keys": {}}
         if path.exists():
-            exec(path.read_text(), variables, variables)  # nosec B102 # BNS:aee528
+            exec(path.read_text(), variables, variables)  # noqa: S102
         # TODO: Verify value of keys.
         return variables["keys"]
 

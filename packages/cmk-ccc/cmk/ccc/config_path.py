@@ -46,8 +46,8 @@ def detect_latest_config_path(base: Path) -> Path:
 class VersionedConfigPath:
     @classmethod
     def make_root_path(cls, base: Path) -> Path:
-        # Note - Security: This must remain hard-coded to a path not writable by others.
-        #                  See BNS:c3c5e9.
+        # Note - Security: This must remain hard-coded to a path not writable by others:
+        #                  files below it are unpickled, e.g. by PackedConfigStore.
         return base / "var/check_mk/core/helper_config"
 
     @classmethod

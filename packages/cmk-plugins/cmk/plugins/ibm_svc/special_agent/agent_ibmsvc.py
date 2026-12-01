@@ -224,7 +224,7 @@ def _execute_ssh_command(
     if opt_debug:
         sys.stderr.write(f"executing external command: {cmd}\n")
 
-    return subprocess.run(  # nosec B602 # BNS:67522a
+    return subprocess.run(  # noqa: S602
         cmd,
         shell=True,
         capture_output=True,

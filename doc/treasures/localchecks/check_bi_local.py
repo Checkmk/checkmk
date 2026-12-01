@@ -79,7 +79,7 @@ try:
         cert_option,
         url,
     )
-    output = os.popen(command).read()  # nosec
+    output = os.popen(command).read()
     data = eval(output)
 except Exception:
     sys.stderr.write("Invalid output from URL %s:\n" % url)

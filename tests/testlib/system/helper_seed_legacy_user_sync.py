@@ -43,7 +43,7 @@ def _load_sites() -> dict[str, SiteCfg]:
     ns: dict[str, Any] = {"sites": {}}
     path = _cfg_path()
     if path.exists():
-        exec(path.read_text(), ns)  # nosec B102 # the site's own config, written by us
+        exec(path.read_text(), ns)  # the site's own config, written by us
     return dict(ns.get("sites", {}))
 
 

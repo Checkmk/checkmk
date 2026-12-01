@@ -87,8 +87,8 @@ def test_bundled_accumulates_across_files_in_shared_context() -> None:
     )
 
     ctx: dict[str, object] = {}
-    exec(compile(content_a, "<test_a>", "exec"), ctx, ctx)  # nosec B102
-    exec(compile(content_b, "<test_b>", "exec"), ctx, ctx)  # nosec B102
+    exec(compile(content_a, "<test_a>", "exec"), ctx, ctx)
+    exec(compile(content_b, "<test_b>", "exec"), ctx, ctx)
 
     # rB prepended via `[<new>] + discovery_parameters['foo']`.
     discovery_parameters = ctx["discovery_parameters"]

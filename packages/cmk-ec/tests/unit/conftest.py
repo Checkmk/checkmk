@@ -76,7 +76,7 @@ def _compile_pysnmp_mibs_once(config: pytest.Config) -> None:
             "__package__": "",
             "__spec__": None,
         }
-        exec(compiled(Path(path_name).read_bytes(), path_name, "exec"), run_globals)  # nosec B102
+        exec(compiled(Path(path_name).read_bytes(), path_name, "exec"), run_globals)
         return run_globals
 
     patch = pytest.MonkeyPatch()

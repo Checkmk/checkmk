@@ -51,7 +51,7 @@ class Qemu:
         # as LocalSystem: socket files in a private directory, not abstract
         # sockets, which any local user could connect to. Under /tmp, not
         # $TMPDIR: socket paths end at 108 bytes.
-        socket_dir = Path(tempfile.mkdtemp(prefix="qwin.", dir="/tmp"))  # nosec B108 # BNS:13b2c8
+        socket_dir = Path(tempfile.mkdtemp(prefix="qwin.", dir="/tmp"))
         socket_path = socket_dir / "qmp"
         chardevs = [
             arg

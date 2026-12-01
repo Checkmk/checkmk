@@ -421,7 +421,7 @@ class TicketInterface:
 
 
 class InterfaceGLPI(TicketInterface):
-    from xmlrpc.client import Error, Fault, ProtocolError, ResponseError, ServerProxy  # nosec
+    from xmlrpc.client import Error, Fault, ProtocolError, ResponseError, ServerProxy
 
     urgency_map = {
         TicketInterface.Urgency.Low: 1,

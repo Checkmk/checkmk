@@ -482,7 +482,7 @@ def parse_int(value: str | None) -> int | None:
 @log()
 def download_and_install_agent(api: APIClient) -> None:
     """Download and install the Checkmk agent."""
-    download_path = Path("/tmp/cmk-agent.deb")  # nosec B108
+    download_path = Path("/tmp/cmk-agent.deb")  # noqa: S108
     api.download_agent(download_path)
 
     run_command(

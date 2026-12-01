@@ -55,9 +55,9 @@ def defaults_bold(text: str) -> str:
 
 @functools.lru_cache
 def _jinja_env() -> jinja2.Environment:
-    env = jinja2.Environment(  # nosec B701 # BNS:bbfc92
+    env = jinja2.Environment(
         extensions=["jinja2.ext.loopcontrols"],
-        autoescape=False,  # because copy-paste we don't want HTML entities in our code examples.
+        autoescape=False,  # because copy-paste we don't want HTML entities in our code examples.  # noqa: S701
         loader=jinja2.DictLoader(TEMPLATES),
     )
     env.filters.update(

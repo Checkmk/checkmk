@@ -39,7 +39,7 @@ def urlopen_(request, timeout=5, context=None):
     scheme = request.type
     if scheme not in ["http", "https"]:
         raise ValueError("Scheme '%s' is not allowed" % scheme)
-    return urlopen(  # nosec B310 # BNS:6b61d9
+    return urlopen(  # noqa: S310
         request, timeout=timeout, context=context
     )
 
@@ -62,7 +62,7 @@ def get_config():
     }
     if os.path.exists(config_file):
         with open(config_file) as config_file_obj:
-            exec(config_file_obj.read(), config)  # nosec B102 # BNS:a29406
+            exec(config_file_obj.read(), config)  # noqa: S102
     return config
 
 
@@ -88,7 +88,7 @@ def parse_address_and_port(address_and_port, ssl_ports):
     server_port = int(_server_port)
 
     # Use localhost when listening globally
-    if server_address == "0.0.0.0":  # nosec B104 # BNS:537c43
+    if server_address == "0.0.0.0":
         server_address = "127.0.0.1"
     elif server_address in ("::", "*", "[::]"):
         server_address = "[::1]"
@@ -123,7 +123,7 @@ def try_detect_servers(ssl_ports):
     #  capture content of last brackets (...))
     pattern = re.compile(r"users:.*\(([^\(\)]*?)\)\)$")
 
-    for ss_line in os.popen("ss -tlnp 2>/dev/null").readlines():  # type: ignore[deprecated]
+    for ss_line in os.popen("ss -tlnp 2>/dev/null").readlines():  # type: ignore[deprecated]  # noqa: S605
         parts = ss_line.split()
         # Skip lines with wrong format
         if len(parts) < 6 or "users:" not in parts[5]:
@@ -150,7 +150,7 @@ def try_detect_servers(ssl_ports):
         # (plugin silently fails without any section output,
         #  if neither netstat nor ss are installed.)
 
-        for netstat_line in os.popen("netstat -tlnp 2>/dev/null").readlines():  # type: ignore[deprecated]
+        for netstat_line in os.popen("netstat -tlnp 2>/dev/null").readlines():  # type: ignore[deprecated]  # noqa: S605
             parts = netstat_line.split()
             # Skip lines with wrong format
             if len(parts) < 7 or "/" not in parts[6]:
@@ -229,7 +229,7 @@ def urlopen_with_ssl(request, timeout):
 
 def get_response(proto, cafile, address, portspec, page):
     url = "%s://%s%s/%s?auto" % (proto, address, portspec, page)
-    request = Request(url, headers={"Accept": "text/plain", "User-Agent": USER_AGENT})
+    request = Request(url, headers={"Accept": "text/plain", "User-Agent": USER_AGENT})  # noqa: S310
     is_local = address in ("127.0.0.1", "[::1]", "localhost")
     # Try to fetch the status page for each server
     try:
@@ -255,7 +255,7 @@ def get_response_charset(response):
 def get_instance_name_map(cfg):
     instance_name_map = {"custom": cfg.get("CUSTOM_ADDRESS_OVERWRITE", {})}
     if cfg.get("ENABLE_OMD_SITE_DETECTION") and os.path.exists("/usr/bin/omd"):
-        for line in os.popen("omd sites").readlines():  # type: ignore[deprecated]
+        for line in os.popen("omd sites").readlines():  # type: ignore[deprecated]  # noqa: S605
             sitename = line.split()[0]
             path = "/opt/omd/sites/%s/etc/apache/listen-port.conf" % sitename
             instance_name_map.setdefault("omd_sites", {})

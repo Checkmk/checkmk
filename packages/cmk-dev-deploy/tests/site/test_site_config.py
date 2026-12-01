@@ -60,7 +60,7 @@ class TestMkContent:
 
     def test_is_valid_python(self) -> None:
         """_MK_CONTENT can be compiled and executed without error."""
-        exec(compile(_MK_CONTENT, "<test>", "exec"), {})  # nosec B102
+        exec(compile(_MK_CONTENT, "<test>", "exec"), {})
 
 
 # ---------------------------------------------------------------------------

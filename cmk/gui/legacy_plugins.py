@@ -33,13 +33,13 @@ def load_web_plugins(forwhat: str, globalvars: dict[str, object]) -> None:
             try:
                 if file_path.suffix == ".py" and not file_path.with_suffix(".pyc").exists():
                     with file_path.open(encoding="utf-8") as f:
-                        exec(compile(f.read(), file_path, "exec"), globalvars)  # nosec B102 # BNS:aee528
+                        exec(compile(f.read(), file_path, "exec"), globalvars)  # noqa: S102
 
                 elif file_path.suffix == ".pyc":
                     with file_path.open("rb") as pyc:
                         code_bytes = pyc.read()[8:]
-                    code = marshal.loads(code_bytes)  # nosec B302 # BNS:4607da
-                    exec(code, globalvars)  # nosec B102 # BNS:aee528
+                    code = marshal.loads(code_bytes)  # noqa: S302
+                    exec(code, globalvars)  # noqa: S102
 
             except Exception as e:
                 logger.exception(

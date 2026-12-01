@@ -193,5 +193,5 @@ class PackedConfigStore:
 
     def read(self) -> Mapping[str, object]:
         with self.path.open("rb") as f:
-            content = pickle.load(f)  # nosec B301 # BNS:c3c5e9
+            content = pickle.load(f)  # noqa: S301
         return cast(Mapping[str, object], content)

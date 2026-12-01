@@ -78,7 +78,7 @@ class LiveproxydConnection(SingleSiteConnection):
             raise ValueError("Script needs to be run in site context")
 
         super().__init__(
-            "unix:" + omd_root + "/tmp/run/liveproxy/" + site_id,  # nosec B108 # BNS:7a2427
+            "unix:" + omd_root + "/tmp/run/liveproxy/" + site_id,
             SiteId(site_id),
             *args,
             **kwargs,

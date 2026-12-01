@@ -37,7 +37,7 @@ class SiteContext:
 
     @property
     def real_tmp_dir(self) -> str:
-        return f"/opt{self._paths.home}/tmp"  # nosec B108 # BNS:7a2427
+        return f"/opt{self._paths.home}/tmp"  # noqa: S108
 
     @property
     def hook_dir(self) -> str | None:

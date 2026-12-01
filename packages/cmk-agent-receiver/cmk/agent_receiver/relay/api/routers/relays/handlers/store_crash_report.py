@@ -70,7 +70,7 @@ class StoreCrashReportHandler:
         try:
             try:
                 with tar_archive.open_bytes_streaming(archive, limits=_CRASH_LIMITS) as tar:
-                    tar.extractall(staging)  # nosec B202 # BNS:481b41
+                    tar.extractall(staging)  # noqa: S202
             # tar_archive raises ValueError subclasses; tarfile compression and filter
             # errors come through raw, as does its ord() TypeError on a gzip header cut
             # after the method byte.

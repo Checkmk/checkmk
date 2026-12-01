@@ -206,9 +206,7 @@ class ABCPackageManager(abc.ABC):
         hash_path = package_path.parent / f"{package_path.name}.hash"
         for url, path in [(package_url, package_path), (hash_url, hash_path)]:
             logger.info("Downloading from: %s to %s", url, path)
-            response = requests.get(  # nosec
-                url, auth=get_cmk_download_credentials(), verify=True
-            )
+            response = requests.get(url, auth=get_cmk_download_credentials(), verify=True)
             response.raise_for_status()
             with open(path, "wb") as f:
                 f.write(response.content)

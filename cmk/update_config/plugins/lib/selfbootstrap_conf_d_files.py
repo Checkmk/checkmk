@@ -70,7 +70,7 @@ def _loads_unseeded(path: Path) -> bool:
     """Whether `path` can be executed into a namespace that starts out empty"""
     namespace: dict[str, object] = {}
     try:
-        exec(compile(path.read_text(), path, "exec"), namespace, namespace)  # nosec B102 # BNS:aee528
+        exec(compile(path.read_text(), path, "exec"), namespace, namespace)  # noqa: S102
     except Exception:
         return False
     return True

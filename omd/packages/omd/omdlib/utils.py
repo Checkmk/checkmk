@@ -54,7 +54,7 @@ class SiteDistributedSetup(enum.StrEnum):
 def get_site_distributed_setup() -> SiteDistributedSetup:
     file_vars: dict[str, object] = {}
     if (distr_wato_filepath := Path("~/etc/omd/distributed.mk").expanduser()).exists():
-        exec(  # nosec B102 # BNS:aee528
+        exec(  # noqa: S102
             distr_wato_filepath.read_text(),
             file_vars,
             file_vars,

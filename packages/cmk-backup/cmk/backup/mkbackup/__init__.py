@@ -98,7 +98,7 @@ def backup_state(job: Job) -> State:
 
 
 def restore_state() -> State:
-    path = Path("/tmp")  # nosec B108 # BNS:13b2c8
+    path = Path("/tmp")  # noqa: S108
     name = f"restore-{current_site_id()}.state"
     return State(path / name)
 

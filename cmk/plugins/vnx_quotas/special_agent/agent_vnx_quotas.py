@@ -37,7 +37,7 @@ def get_ssh_client() -> paramiko.SSHClient:
     """Return a configured paramiko.SSHClient instance"""
 
     client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())  # nosec B507 # BNS:f159c1
+    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())  # noqa: S507
 
     _assure_known_hosts_file_exists()
     client.load_host_keys(str(_get_known_hosts_file_path()))
@@ -93,17 +93,13 @@ def main(args: list[str] | None = None) -> None:
     client = get_client_connection(parsed_args)
 
     sys.stdout.write("<<<vnx_version:sep(124)>>>\n")
-    stdin, stdout, stderr = client.exec_command(  # nosec B601 # BNS:2aa916
-        nas_db_env + "/nas/bin/nas_version"
-    )
+    stdin, stdout, stderr = client.exec_command(nas_db_env + "/nas/bin/nas_version")
     stdin.close()
     sys.stdout.write("Version|%s\n" % stdout)
     if opt_debug:
         sys.stderr.write("%s\n" % repr(stderr))
 
-    stdin, stdout, stderr = client.exec_command(  # nosec B601 # BNS:2aa916
-        nas_db_env + "/nas/sbin/model"
-    )
+    stdin, stdout, stderr = client.exec_command(nas_db_env + "/nas/sbin/model")
     stdin.close()
     sys.stdout.write("AgentOS|%s\n" % stdout)
     if opt_debug:
@@ -111,7 +107,7 @@ def main(args: list[str] | None = None) -> None:
 
     results: dict[str, dict[str, Any]] = {}
     for query_type, query in queries.items():
-        stdin, stdout, stderr = client.exec_command(query)  # nosec B601 # BNS:2aa916
+        stdin, stdout, stderr = client.exec_command(query)
         results.setdefault(
             query_type,
             {

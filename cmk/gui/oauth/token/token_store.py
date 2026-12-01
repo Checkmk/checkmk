@@ -352,7 +352,7 @@ class TokenStore:
                     )
                 )
             ORDER BY created_at DESC
-            """,  # nosec B608
+            """,  # noqa: S608
             {"now": int(_utc_now().timestamp())}
             | ({"user_id": user_id} if user_id is not None else {}),
         ).fetchall()

@@ -98,7 +98,7 @@ class ConfigFileLoadError(Exception):
 
 
 def _load_config_file(file_to_load: Path, into_dict: dict[str, object]) -> None:
-    exec(compile(file_to_load.read_text(), file_to_load, "exec"), into_dict, into_dict)  # nosec B102 # BNS:aee528
+    exec(compile(file_to_load.read_text(), file_to_load, "exec"), into_dict, into_dict)  # noqa: S102
 
 
 def load_raw_config(

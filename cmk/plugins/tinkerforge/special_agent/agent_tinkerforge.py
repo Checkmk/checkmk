@@ -254,7 +254,7 @@ def enumerate_callback(
 def read_config() -> dict[str, Any]:
     settings = DEFAULT_SETTINGS
     if (cfg_path := Path(os.getenv("MK_CONFDIR", "/etc/check_mk"), "tinkerforge.cfg")).is_file():
-        exec(cfg_path.read_text(), settings, settings)  # nosec B102 # BNS:aee528
+        exec(cfg_path.read_text(), settings, settings)  # noqa: S102
     return settings
 
 

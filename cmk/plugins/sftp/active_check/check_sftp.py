@@ -34,7 +34,7 @@ def get_ssh_client() -> paramiko.SSHClient:
     """Return a configured paramiko.SSHClient instance"""
 
     client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())  # nosec B507 # BNS:f159c1
+    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())  # noqa: S507
 
     _assure_known_hosts_file_exists()
     client.load_host_keys(str(_get_known_hosts_file_path()))

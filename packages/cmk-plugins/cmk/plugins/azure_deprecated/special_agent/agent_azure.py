@@ -664,7 +664,7 @@ class BaseApiClient:
 
     def _request_json_from_url(self, method, url, *, body=None, params=None):
         def get_response():
-            return requests.request(
+            return requests.request(  # noqa: S113  # CMK-43263: add a timeout
                 method,
                 url,
                 json=body,

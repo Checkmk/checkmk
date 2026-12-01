@@ -44,7 +44,7 @@ class RequriementsTxtParser:
                 continue
 
             # e.g. pyjwt[crypto], pydantic-ai-slim[anthropic, openai]
-            stripped_line = re.sub(r"\[[^\\]+\]", "", line.strip())
+            stripped_line = re.sub(r"\[[^\]]+\]", "", line.strip())
             name_version = stripped_line.replace(" @ git+", "==git+").split(maxsplit=1)[0]
             name, version = name_version.split("==", 1)
             info = Info(

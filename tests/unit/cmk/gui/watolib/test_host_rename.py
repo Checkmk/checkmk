@@ -279,6 +279,53 @@ def test_rename_host_rewrites_the_relations_pointing_at_it(kind: str, tree: Fold
 
 
 @pytest.mark.usefixtures("test_env")
+def test_rename_host_writes_the_folder_of_its_counterparts_once(
+    tree: FolderTree, saved_folders: list[frozenset[HostName]]
+) -> None:
+    """A host with many boards in one big folder must not have that folder rewritten once per
+    board."""
+    root = tree.root_folder()
+    root.create_hosts(
+        [(HostName("os1"), HostAttributes(), None)],
+        pprint_value=False,
+        pending_changes=_noop_pending_changes(),
+        acting_user=user,
+    )
+    boards = root.create_subfolder(
+        "boards",
+        "Boards",
+        HostAttributes(),
+        pprint_value=False,
+        pending_changes=_noop_pending_changes(),
+        acting_user=user,
+    )
+    boards.create_hosts(
+        [
+            (
+                HostName(f"board{index}"),
+                HostAttributes(
+                    {
+                        "relations": [
+                            {"kind": "management", "direction": "parent", "host": HostName("os1")}
+                        ]
+                    }
+                ),
+                None,
+            )
+            for index in range(1, 4)
+        ],
+        pprint_value=False,
+        pending_changes=_noop_pending_changes(),
+        acting_user=user,
+    )
+    saved_folders.clear()
+
+    _rename_os1_to_os2(tree)
+
+    assert saved_folders.count(frozenset(boards.hosts())) == 1
+
+
+@pytest.mark.usefixtures("test_env")
 def test_rename_host_exports_the_relations_before_the_core_restarts(
     monkeypatch: MonkeyPatch, tree: FolderTree
 ) -> None:

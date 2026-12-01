@@ -2058,9 +2058,7 @@ def test_rename_relation_rewrites_the_link(tree: FolderTree) -> None:
     assert board.rename_relation(
         HostName("os1"),
         HostName("os2"),
-        pprint_value=False,
         pending_changes=_noop_pending_changes(),
-        acting_user=_SUPERUSER,
     )
     assert board.attributes["relations"] == [
         {"kind": "management", "direction": "parent", "host": "os2"}
@@ -2081,9 +2079,7 @@ def test_rename_relation_leaves_an_unrelated_link_alone(tree: FolderTree) -> Non
     assert not board.rename_relation(
         HostName("other"),
         HostName("renamed"),
-        pprint_value=False,
         pending_changes=_noop_pending_changes(),
-        acting_user=_SUPERUSER,
     )
     assert board.attributes["relations"] == [
         {"kind": "management", "direction": "parent", "host": "os1"}
@@ -2629,6 +2625,69 @@ def test_delete_subfolder_removes_the_relation_from_a_counterpart_outside_it(
         HostName("os1"),
         HostName("board"),
     }
+
+
+def _boards_of_hosts_in_another_folder(tree: FolderTree) -> tuple[Folder, Folder]:
+    """Three boards in one folder, each related to its own host in another folder.
+
+    Returns the folder of the boards and the folder of the hosts.
+    """
+    boards = _subfolder(tree.root_folder(), "boards")
+    hosts = _subfolder(tree.root_folder(), "hosts")
+    for index in range(1, 4):
+        _create_host(hosts, f"os{index}")
+        _create_host(
+            boards,
+            f"board{index}",
+            HostAttributes(
+                {
+                    "relations": [
+                        {
+                            "kind": "management",
+                            "direction": "parent",
+                            "host": HostName(f"os{index}"),
+                        }
+                    ]
+                }
+            ),
+        )
+    return boards, hosts
+
+
+def test_delete_hosts_writes_the_folder_of_their_counterparts_once(
+    tree: FolderTree, monkeypatch: pytest.MonkeyPatch, saved_folders: list[frozenset[HostName]]
+) -> None:
+    """Deleting many boards whose hosts share a big folder must not rewrite it once per board."""
+    monkeypatch.setattr(hosts_and_folders.Folder, "_delete_host_files", lambda *_a, **_kw: None)
+    boards, hosts = _boards_of_hosts_in_another_folder(tree)
+    saved_folders.clear()
+
+    boards.delete_hosts(
+        [HostName("board1"), HostName("board2"), HostName("board3")],
+        automation=lambda *_args, **_kwargs: DeleteHostsResult(),
+        pprint_value=False,
+        debug=False,
+        pending_changes=_noop_pending_changes(),
+        acting_user=_SUPERUSER,
+    )
+
+    assert saved_folders.count(frozenset(hosts.hosts())) == 1
+
+
+def test_delete_subfolder_writes_the_folder_of_the_counterparts_once(
+    tree: FolderTree, saved_folders: list[frozenset[HostName]]
+) -> None:
+    _boards, hosts = _boards_of_hosts_in_another_folder(tree)
+    saved_folders.clear()
+
+    tree.root_folder().delete_subfolder(
+        "boards",
+        pprint_value=False,
+        pending_changes=_noop_pending_changes(),
+        acting_user=_SUPERUSER,
+    )
+
+    assert saved_folders.count(frozenset(hosts.hosts())) == 1
 
 
 def test_delete_subfolder_removes_a_row_the_user_may_not_write(tree: FolderTree) -> None:

@@ -358,18 +358,17 @@ def _rename_host_in_relations(
     Both halves of a relation are stored, but only one of them names the renamed host: the other
     half sits on the renamed host itself and names its counterpart, whose name did not change. So
     the pass stays the same as for parents - rewrite every link that mentions the old name.
+
+    Each folder is written once, however many of its hosts name the renamed one: a host with many
+    relations would otherwise have the same big folder written once per relation.
     """
     renamed = [
         host
         for host in relation_hosts
-        if host.rename_relation(
-            oldname,
-            newname,
-            pprint_value=pprint_value,
-            pending_changes=pending_changes,
-            acting_user=user,
-        )
+        if host.rename_relation(oldname, newname, pending_changes=pending_changes)
     ]
+    for folder in {host.folder().path(): host.folder() for host in renamed}.values():
+        folder.save_hosts(pprint_value=pprint_value, acting_user=user)
     return ["relations"] * len(renamed)
 
 

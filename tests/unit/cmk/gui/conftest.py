@@ -9,7 +9,7 @@
 
 
 import typing
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -23,7 +23,7 @@ import cmk.utils.paths
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.user import UserId
 from cmk.ccc.version import Edition
-from cmk.gui import http, login
+from cmk.gui import hooks, http, login
 from cmk.gui.config import Config
 from cmk.gui.permissions import all_permissions
 from cmk.gui.utils.roles import UserPermissions
@@ -324,6 +324,19 @@ def fixture_tree(config: Config) -> Iterator[FolderTree]:
         tree = make_folder_tree(config)
         Path(tree.get_root_dir()).mkdir(parents=True, exist_ok=True)
         yield tree
+
+
+@pytest.fixture(name="saved_folders")
+def fixture_saved_folders() -> Iterator[list[frozenset[HostName]]]:
+    """One entry per "hosts.mk" written: the hosts of that folder and of its subfolders."""
+    saved: list[frozenset[HostName]] = []
+
+    def record(hosts: Mapping[HostName, object]) -> None:
+        saved.append(frozenset(hosts))
+
+    hooks.register_builtin("hosts-changed", record)
+    yield saved
+    hooks.unregister("hosts-changed", record)
 
 
 @pytest.fixture()

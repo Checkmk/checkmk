@@ -1761,15 +1761,13 @@ class CheckedHostCreation:
 
 def _drop_relations_to(
     resolve_host: Callable[[HostName], Host | None],
-    gone: HostName,
-    links: Sequence[RelationLink],
+    gone: Mapping[HostName, Host],
     *,
     pprint_value: bool,
     pending_changes: PendingChanges,
-    deleted_with_it: Container[HostName] = (),
     skip_folder_paths: Container[PathWithoutSlash] = (),
-) -> Sequence[Host]:
-    """Remove the other half of every relation of a host that is going away.
+) -> Mapping[HostName, Sequence[Host]]:
+    """Remove the other half of every relation of the hosts that are going away.
 
     A host's own links name every host that has to be told. Unlike :func:`apply_relation_mirror`,
     this does not ask whether the user may edit the counterpart: deleting a host must neither
@@ -1783,37 +1781,51 @@ def _drop_relations_to(
     and the export drops. One held by Quick setup loses its row like any other: that stores
     nothing on it.
 
-    Returns the counterparts that exist, whether or not their row could be removed: the relation
-    is gone from this side either way, so their cores have to be refreshed.
+    Returns the counterparts of each host that exist, whether or not their row could be removed:
+    the relation is gone from this side either way, so their cores have to be refreshed.
 
-    Counterparts in ``deleted_with_it`` are left alone: they are being deleted in the same go, so
-    their row dies with their file and nothing has to be logged or activated about them. Folders
+    Counterparts that are going away themselves are left alone: their row dies with their file
+    and nothing has to be logged or activated about them. Each folder is written once, after all
+    rows are removed - many hosts deleted at once may name hosts of the same big folder. Folders
     in ``skip_folder_paths`` are mutated but not written; the caller saves them.
+
+    Keying the folders by path relies on :func:`counterpart_resolver`, see
+    :func:`relation_mirror_folders`.
     """
     # Not the user deleting the host: they are allowed to do that, so the row naming what they
     # deleted has to go even where they could not have written it themselves.
     cleanup_user = LoggedInSuperUser()
-    counterparts: list[Host] = []
-    for name in dict.fromkeys(link["host"] for link in links):
-        if name in deleted_with_it:
-            continue
-        if (counterpart := resolve_host(name)) is None:
-            continue
-        counterparts.append(counterpart)
-        if counterpart.stores_relations_about(gone, ()):
-            continue
-        with _refusal_of(name, gone, optional=True):
-            folder = counterpart.folder()
-            writes_folder = folder.path() not in skip_folder_paths
-            if writes_folder:
-                need_writable_folders([folder], acting_user=cleanup_user)
-            if (
-                edit := counterpart.set_relations_about(gone, (), acting_user=cleanup_user)
-            ) is None:
+    counterparts: dict[HostName, list[Host]] = {}
+    to_save: dict[PathWithoutSlash, Folder] = {}
+    edited: list[tuple[Host, HostEditResult, HostName]] = []
+    for gone_host, host in gone.items():
+        found: list[Host] = []
+        counterparts[gone_host] = found
+        links = relations_or_empty(host.attributes.get("relations", []))
+        for name in dict.fromkeys(link["host"] for link in links):
+            if name in gone:
                 continue
-            if writes_folder:
-                folder.save_hosts(pprint_value=pprint_value, acting_user=cleanup_user)
-            counterpart.add_relation_mirror_change(edit, gone, pending_changes=pending_changes)
+            if (counterpart := resolve_host(name)) is None:
+                continue
+            found.append(counterpart)
+            if counterpart.stores_relations_about(gone_host, ()):
+                continue
+            with _refusal_of(name, gone_host, optional=True):
+                folder = counterpart.folder()
+                writes_folder = folder.path() not in skip_folder_paths
+                if writes_folder and folder.path() not in to_save:
+                    need_writable_folders([folder], acting_user=cleanup_user)
+                if (
+                    edit := counterpart.set_relations_about(gone_host, (), acting_user=cleanup_user)
+                ) is None:
+                    continue
+                if writes_folder:
+                    to_save[folder.path()] = folder
+                edited.append((counterpart, edit, gone_host))
+    for folder in to_save.values():
+        folder.save_hosts(pprint_value=pprint_value, acting_user=cleanup_user)
+    for counterpart, edit, gone_host in edited:
+        counterpart.add_relation_mirror_change(edit, gone_host, pending_changes=pending_changes)
     return counterparts
 
 
@@ -3291,7 +3303,8 @@ class Folder:
             return
 
         # 2. Check if hosts can be deleted
-        self._validate_delete_hosts(subfolder.all_hosts_recursively().keys())
+        subtree = subfolder.all_hosts_recursively()
+        self._validate_delete_hosts(subtree.keys())
 
         # 3. Actual modification
         hooks.call("folder-deleted", subfolder)
@@ -3300,22 +3313,15 @@ class Folder:
         # stored outside this subtree. Best effort, see _drop_relations_to(), and after the hook
         # for the reason delete_hosts() does it after removing the files: a refusal must not leave
         # outside hosts stripped of relations to hosts that are still there.
-        subtree = subfolder.all_hosts_recursively()
-        counterparts: list[Host] = []
-        for host_name, host in subtree.items():
-            counterparts.extend(
-                _drop_relations_to(
-                    counterpart_resolver(host.folder()),
-                    host_name,
-                    relations_or_empty(host.attributes.get("relations", [])),
-                    pprint_value=pprint_value,
-                    pending_changes=pending_changes,
-                    # A pair inside the subtree needs nothing done to it: both halves are removed
-                    # wholesale in a moment, so a row dropped here would only be logged and
-                    # activated for a host that is gone by then.
-                    deleted_with_it=subtree.keys(),
-                )
-            )
+        counterparts_of = _drop_relations_to(
+            # Not through self: every counterpart outside the subtree is found through the tree,
+            # the same instance its relations were mirrored onto.
+            counterpart_resolver(subfolder),
+            subtree,
+            pprint_value=pprint_value,
+            pending_changes=pending_changes,
+        )
+        counterparts = [host for found in counterparts_of.values() for host in found]
 
         pending_changes.add(
             Change(
@@ -3674,22 +3680,19 @@ class Folder:
 
         # 3. Actual modification
         assert self._hosts is not None
-        deleted = frozenset(host_names)
+        # A deleted host takes the other half of its relations with it, whether or not the user
+        # may write where the counterpart lives - see _drop_relations_to().
+        counterparts_of = _drop_relations_to(
+            counterpart_resolver(self),
+            {host_name: self.hosts()[host_name] for host_name in host_names},
+            pprint_value=pprint_value,
+            pending_changes=pending_changes,
+            # Written below, after every host is gone.
+            skip_folder_paths={self.path()},
+        )
         for host_name in host_names:
             host = self.hosts()[host_name]
-            # A deleted host takes the other half of its relations with it, whether or not the
-            # user may write where the counterpart lives - see _drop_relations_to().
-            counterparts = _drop_relations_to(
-                counterpart_resolver(self),
-                host_name,
-                relations_or_empty(host.attributes.get("relations", [])),
-                pprint_value=pprint_value,
-                pending_changes=pending_changes,
-                # A pair deleted in the same call needs nothing done to it, and the counterparts
-                # that stay live in a folder that is written once, after every host is gone.
-                deleted_with_it=deleted,
-                skip_folder_paths={self.path()},
-            )
+            counterparts = counterparts_of[host_name]
             del self._hosts[host_name]
             self._num_hosts = len(self._hosts)
             pending_changes.add(
@@ -4976,11 +4979,10 @@ class Host:
         oldname: HostName,
         newname: HostName,
         *,
-        pprint_value: bool,
         pending_changes: PendingChanges,
-        acting_user: LoggedInUser,
     ) -> bool:
-        """Point this host's relations at a renamed host. Same as with rename_parent().
+        """Point this host's relations at a renamed host, in memory: unlike rename_parent(), the
+        caller saves the folder, once for all hosts of it that name the renamed one.
 
         And no ``hosts_to_update`` either, like rename_parent() and rename_cluster_node(): a
         rename rewrites the host wherever it is named and records a change rebuilding the core
@@ -5004,7 +5006,6 @@ class Host:
             ),
             ChangeScope.sites([self.site_id()]),
         )
-        self.folder().save_hosts(pprint_value=pprint_value, acting_user=acting_user)
         return True
 
     def need_relations_writable(self) -> None:

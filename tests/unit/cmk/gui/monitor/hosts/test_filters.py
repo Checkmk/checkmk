@@ -421,7 +421,6 @@ def test_query_builder_tag_any_value_matches_the_group_in_the_names_column() -> 
     [
         pytest.param("*", id="only-star"),
         pytest.param(":*", id="any-value-without-key"),
-        pytest.param("os:", id="key-without-value"),
     ],
 )
 def test_label_choice_condition_rejects_an_incomplete_pair(pair: str) -> None:
@@ -431,6 +430,20 @@ def test_label_choice_condition_rejects_an_incomplete_pair(pair: str) -> None:
         TypeAdapter(FilterNode).validate_python(  # astrein: disable=pydantic-type-adapter
             payload, strict=False
         )
+
+
+@pytest.mark.parametrize(
+    "pair, expected",
+    [
+        pytest.param("role:", "Filter: labels = 'role' ''", id="empty value"),
+        pytest.param("env:prod\\*", "Filter: labels = 'env' 'prod*'", id="value ending in star"),
+        pytest.param("env:\\*", "Filter: labels = 'env' '*'", id="value of just a star"),
+    ],
+)
+def test_query_builder_label_choice_matches_an_exact_value(pair: str, expected: str) -> None:
+    condition = LabelChoiceCondition(type="condition", field="labels", op="all_of", value=[pair])
+
+    assert parse_as_livestatus_filter(condition) == expected
 
 
 def test_query_builder_label_choice_prefix_is_a_literal_not_a_pattern() -> None:

@@ -431,7 +431,6 @@ def test_query_builder_tag_any_value_matches_the_group_in_the_names_column() -> 
     [
         pytest.param("*", id="only-star"),
         pytest.param(":*", id="any-value-without-key"),
-        pytest.param("os:", id="key-without-value"),
     ],
 )
 def test_label_choice_condition_rejects_an_incomplete_pair(pair: str) -> None:
@@ -797,6 +796,22 @@ def _literal_values(annotation: object) -> tuple[object, ...]:
     return get_args(annotation.__value__ if isinstance(annotation, TypeAliasType) else annotation)
 
 
+@pytest.mark.parametrize(
+    "pair, expected",
+    [
+        pytest.param("role:", "Filter: labels = 'role' ''", id="empty value"),
+        pytest.param("env:prod\\*", "Filter: labels = 'env' 'prod*'", id="value ending in star"),
+        pytest.param("env:\\*", "Filter: labels = 'env' '*'", id="value of just a star"),
+    ],
+)
+def test_query_builder_label_choice_matches_an_exact_value(pair: str, expected: str) -> None:
+    condition = ServiceLabelChoiceCondition(
+        type="condition", field="labels", op="all_of", value=[pair]
+    )
+
+    assert parse_as_livestatus_filter(condition) == expected
+
+
 # One value per form the query builder renders for that kind of condition.
 _VALUES_BY_CONDITION: Mapping[type[object], Sequence[object]] = {
     ServiceStringCondition: ["x"],
@@ -804,7 +819,7 @@ _VALUES_BY_CONDITION: Mapping[type[object], Sequence[object]] = {
     ServiceHostStateChoiceCondition: [list(_literal_values(HostStateLabel))],
     ServiceBooleanCondition: [True, False],
     ServiceTimestampCondition: [1],
-    ServiceLabelChoiceCondition: [["key:value", "key:val*", "key:*", "ke*"]],
+    ServiceLabelChoiceCondition: [["key:value", "key:", "key:val\\*", "key:val*", "key:*", "ke*"]],
     ServiceNameChoiceCondition: [["name", "na*"]],
 }
 

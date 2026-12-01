@@ -13,17 +13,16 @@ def validate_uniqueness[T](values: Sequence[T]) -> Sequence[T]:
 
 
 def validate_label_pairs(values: Sequence[str]) -> Sequence[str]:
-    """A pair, or a prefix of one: 'key:value', 'key:val*', 'key:*' or 'ke*'."""
+    """A pair, or a prefix of one: 'key:value', 'key:val*', 'key:*' or 'ke*'.
+
+    'key:' is the empty value, a trailing '\\*' a literal '*' ('key:val\\*' is 'val*').
+    """
     for value in values:
-        key, separator, label_value = value.partition(":")
+        key, separator, _value = value.partition(":")
         if not key:
             raise ValueError(f"Expected a 'key:value' pair, got {value!r}.")
-        if not separator:
-            if not key.endswith("*") or key == "*":
-                raise ValueError(f"Expected a 'key:value' pair or a 'key*' prefix, got {value!r}.")
-            continue
-        if not label_value:
-            raise ValueError(f"Expected a value or '*' after the colon, got {value!r}.")
+        if not separator and (not key.endswith("*") or key == "*"):
+            raise ValueError(f"Expected a 'key:value' pair or a 'key*' prefix, got {value!r}.")
     return values
 
 

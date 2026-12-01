@@ -41,6 +41,9 @@ _LABEL_SEPARATOR = ":"
 
 _WILDCARD = "*"
 
+# Ends a value that itself ends in "*": "key:val\*" is the value "val*".
+_LITERAL_WILDCARD = "\\*"
+
 # The names of a dict column live in a list column of their own, which is what a
 # key with no value has to be matched against.
 _LABEL_NAME_COLUMNS = {"labels": "label_names", "tags": "tag_names"}
@@ -180,7 +183,10 @@ class ServiceLabelChoiceCondition:
             "first colon separates the two halves, so a value may contain colons. A trailing "
             "'*' matches by prefix: 'key:va*' takes every value of that key starting with "
             "'va', 'key:*' any value of exactly that key, 'ke*' every key starting with 'ke', "
-            "whatever its value."
+            "whatever its value. "
+            "An empty value matches the empty value: 'key:'. A value that itself ends in "
+            "'*' is written with a backslash before it: 'key:va\\*' takes only the value "
+            "'va*'."
         ),
         example=["cmk/os_family:linux"],
     )
@@ -310,6 +316,9 @@ def _label_choice_filters(field: str, pairs: list[str]) -> list[str]:
         if not separator:
             column = _LABEL_NAME_COLUMNS[field]
             lines.append(f"Filter: {column} ~ {lqencode(_anchored(key.removesuffix(_WILDCARD)))}")
+        elif value.endswith(_LITERAL_WILDCARD):
+            literal = value.removesuffix(_LITERAL_WILDCARD) + _WILDCARD
+            lines.append(encode_label_for_livestatus(field, Label(key, literal, False)))
         elif value == _WILDCARD:
             lines.append(f"Filter: {_LABEL_NAME_COLUMNS[field]} >= {lqencode(key)}")
         elif value.endswith(_WILDCARD):

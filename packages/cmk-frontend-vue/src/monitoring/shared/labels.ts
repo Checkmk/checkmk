@@ -91,8 +91,14 @@ export function contactGroupCondition(item: LabelCellItem): FieldConditionMap['c
   }
 }
 
-/** Narrow the listing to what carries the label an entry shows. */
+/** A trailing `*` is a prefix match in the label filter, a backslash makes it a literal `*`. */
+function exactLabelValue(value: string): string {
+  return value.endsWith('*') ? `${value.slice(0, -1)}\\*` : value
+}
+
+/** Narrow the listing to what carries the label an entry shows, with exactly that value. */
 export function labelCondition(item: LabelCellItem): FieldConditionMap['labels'] {
-  const pair = 'keyValue' in item ? `${item.keyValue.key}:${item.keyValue.value}` : item.text
+  const pair =
+    'keyValue' in item ? `${item.keyValue.key}:${exactLabelValue(item.keyValue.value)}` : item.text
   return { type: 'condition', field: 'labels', op: 'all_of', value: [pair] }
 }

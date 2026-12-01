@@ -143,7 +143,7 @@ _VALUES_BY_CONDITION: Mapping[type[object], Sequence[object]] = {
     NumericCondition: [1],
     TimestampCondition: [1],
     BooleanCondition: [True, False],
-    LabelChoiceCondition: [["key:value", "key:val*", "key:*", "ke*"]],
+    LabelChoiceCondition: [["key:value", "key:", "key:val\\*", "key:val*", "key:*", "ke*"]],
     NameChoiceCondition: [["name", "na*"]],
 }
 

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { labelItemText } from '@/monitoring/shared/components/cell/labelCellItem'
 import {
   labelColor,
+  labelCondition,
   tagCondition,
   toLabelItems,
   toNameItems,
@@ -78,5 +79,26 @@ describe('tagCondition', () => {
     const [item] = toNameItems(['criticality: prod'])
 
     expect(() => tagCondition(item!)).toThrow()
+  })
+})
+
+describe('labelCondition', () => {
+  const valueOf = (value: string) => labelCondition({ keyValue: { key: 'env', value } }).value
+
+  it('asks for the clicked label as is', () => {
+    expect(valueOf('prod')).toEqual(['env:prod'])
+  })
+
+  /** A trailing `*` would match by prefix: `env:prod*` takes `prod` and `production`, too. */
+  it('asks for a value ending in * as a literal one', () => {
+    expect(valueOf('prod*')).toEqual(['env:prod\\*'])
+  })
+
+  it('asks for a value of just * as a literal one, not for any value', () => {
+    expect(valueOf('*')).toEqual(['env:\\*'])
+  })
+
+  it('asks for an empty value as an empty value', () => {
+    expect(valueOf('')).toEqual(['env:'])
   })
 })

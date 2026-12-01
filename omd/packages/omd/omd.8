@@ -495,6 +495,11 @@ A restore into a new site starts without that data.
 If \fBvar/clickhouse-server\fP of the backed up site was a symbolic link, the
 backup contains the link instead, and a restore into a new site uses the data
 the link points to.
+If the backed up site still uses that data, stop it before the restore, and
+replace the link in the new site with an empty directory before you start the
+new site.
+Only one site at a time can run its data backend on that data, and the restore
+may start the data backend of the new site.
 A restore into an existing site keeps the data the existing site stored in the
 \fBdata backend\fP.
 If \fBvar/clickhouse-server\fP is a symbolic link both in the backup and in the

@@ -6,6 +6,7 @@ py_cmk_test(
     srcs = glob(["**/*.py"]),
     deps = [
         "//packages/cmk-flags",
+        "//packages/cmk-flags:cli",
         "//packages/cmk-flags:plugins",
         "//packages/cmk-plugin-apis:diagnostics",
     ],

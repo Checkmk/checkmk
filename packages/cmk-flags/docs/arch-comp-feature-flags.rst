@@ -137,6 +137,21 @@ Reading a flag
 ``read()`` does not fail: should the file be missing, e.g. in a process that starts before the sample config is created, all flags are off.
 Call it fresh wherever the current state matters: ``FlagConfig`` is frozen, but the file can change between two calls.
 
+Reading a flag in a shell script
+--------------------------------
+
+Shell scripts, e.g. the init scripts in ``skel/etc/init.d``, use ``cmk-flags`` (``packages/cmk-flags/cmk/flags/cli.py``) instead of parsing the file themselves::
+
+    if "$OMD_ROOT/bin/cmk-flags" enabled exp_new_monitoring_views; then
+        ...
+    fi
+
+It exits with 0 if the flag is on and 1 if it is off.
+It exits with 2 on any error (a flag that is not declared, ``OMD_ROOT`` unset or empty, wrong usage) and names the problem on stderr.
+Test for 0 (``if cmk-flags enabled ...``), not for "not 1", so that an error, e.g. a misspelled or removed flag, counts as off.
+The command is the wheel's console script, so it runs ``read()`` in the site Python, and the parsing rules and the file name stay in ``cmk.flags.config``.
+``jq`` is not used: it is no dependency of the Checkmk package, so it may be missing on a customer system.
+
 Gating code
 -----------
 

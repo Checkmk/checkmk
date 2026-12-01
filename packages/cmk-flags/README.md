@@ -7,6 +7,7 @@ A feature flag lets developers merge unfinished work without exposing it to user
 The file always holds every declared flag, so other readers need not know the defaults.
 It is cheap to import, because `sitecustomize.py` reads the flags in every site Python process to gate wheels.
 `cmk.flags.gui` shows the flags in the global settings.
+`cmk-flags enabled <flag>` lets shell scripts, e.g. init scripts, query a flag.
 
 How to declare, read, gate and remove a flag, and how a changed flag takes effect, is described in [`docs/arch-comp-feature-flags.rst`](docs/arch-comp-feature-flags.rst).
 

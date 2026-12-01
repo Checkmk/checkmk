@@ -30,6 +30,15 @@ py_library(
     deps = ["//packages/cmk-ccc:store"],
 )
 
+# Not part of :cmk-flags, so that sitecustomize.py does not depend on it.
+py_library(
+    name = "cli",
+    srcs = ["cmk/flags/cli.py"],
+    imports = ["."],
+    visibility = ["//packages/cmk-flags:__subpackages__"],
+    deps = [":cmk-flags"],
+)
+
 py_library(
     name = "gui",
     srcs = glob(["cmk/flags/gui/**/*.py"]),
@@ -65,6 +74,7 @@ py_library(
 )
 
 _ALL = [
+    "cli",
     "cmk-flags",
     "plugins",
 ]
@@ -72,6 +82,7 @@ _ALL = [
 py_wheel(
     name = "wheel",
     distribution = "cmk-flags",
+    entry_points = {"console_scripts": ["cmk-flags = cmk.flags.cli:main"]},
     strip_path_prefixes = ["packages/cmk-flags"],
     version = "1.0.0",
     visibility = ["//visibility:public"],

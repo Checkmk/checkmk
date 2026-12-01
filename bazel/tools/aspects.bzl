@@ -1,4 +1,4 @@
-"""Lint aspect definitions for mypy, ruff, clang-tidy, astrein, and groovy."""
+"""The aspects of mypy and of the linters that `bazel lint` runs, see .aspect/cli/config.yaml."""
 
 load("@aspect_rules_lint//lint:clang_tidy.bzl", "DEFAULT_RULE_KINDS", "lint_clang_tidy_aspect")
 load("@aspect_rules_lint//lint:eslint.bzl", "lint_eslint_aspect")

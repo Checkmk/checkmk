@@ -4,6 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from copy import deepcopy
 
 import pytest
@@ -215,16 +216,21 @@ def test_deleting_the_bundle_deletes_the_additional_rules(
     assert not _additional_rules(bundle_tree)
 
 
-@pytest.fixture(name="normal_user_login")
-def fixture_normal_user_login(load_config: Config, with_user: tuple[UserId, str]) -> Iterator[None]:
+@contextmanager
+def _normal_user_login(config: Config, user_id: UserId) -> Iterator[None]:
     # A user who may edit all folders, but may not add executables.
-    user_id = UserId(with_user[0])
-    user_role = deepcopy(load_config.roles["user"])
+    user_role = deepcopy(config.roles["user"])
     user_role["permissions"]["wato.all_folders"] = True
-    roles = {**load_config.roles, "user": user_role}
+    roles = {**config.roles, "user": user_role}
     with login.TransactionIdContext(
         user_id, UserPermissions(roles, all_permissions(), {user_id: ["user"]}, [])
     ):
+        yield
+
+
+@pytest.fixture(name="normal_user_login")
+def fixture_normal_user_login(load_config: Config, with_user: tuple[UserId, str]) -> Iterator[None]:
+    with _normal_user_login(load_config, UserId(with_user[0])):
         yield
 
 
@@ -245,3 +251,76 @@ def test_bundle_with_a_rule_the_user_may_not_create_is_not_created(set_config: S
             )
 
     assert _BUNDLE_ID not in load_configuration_bundles()
+
+
+def _special_agent_rule(tree: FolderTree) -> Rule:
+    ruleset_name = "special_agents:azure_v2"
+    ruleset = SingleRulesetRecursively.load_single_ruleset_recursively(tree, ruleset_name).get(
+        ruleset_name
+    )
+    ((_folder, _index, rule),) = ruleset.get_rules()
+    return rule
+
+
+@pytest.mark.usefixtures("with_admin_login", "mock_password_file_regeneration")
+def test_rule_edit_that_needs_a_rule_the_user_may_not_create_is_refused_before_saving(
+    bundle_tree: FolderTree, load_config: Config, with_user: tuple[UserId, str]
+) -> None:
+    rule = _special_agent_rule(bundle_tree)
+
+    # Rules of this rule set need the permission "wato.add_or_modify_executables".
+    with (
+        _normal_user_login(load_config, UserId(with_user[0])),
+        pytest.raises(MKAuthException, match="custom_checks"),
+    ):
+        complete.prepare_special_agent_bundle_sync(
+            rule,
+            additional_rules=_additional_rules_of("custom_checks"),
+            owned_rulesets={"custom_checks"},
+            additional_dcd_host_attributes=lambda _params: (),
+            owned_dcd_host_attributes=(),
+            tree=bundle_tree,
+        )
+
+
+@pytest.mark.usefixtures("with_admin_login", "mock_password_file_regeneration")
+def test_rule_edit_that_needs_an_unknown_dcd_host_attribute_is_refused_before_saving(
+    bundle_tree: FolderTree,
+) -> None:
+    with pytest.raises(ValueError, match="no_such_attribute"):
+        complete.prepare_special_agent_bundle_sync(
+            _special_agent_rule(bundle_tree),
+            additional_rules=lambda _params, _bundle_id, _site_id, _folder: (),
+            owned_rulesets=(),
+            additional_dcd_host_attributes=lambda _params: [("no_such_attribute", "value")],
+            owned_dcd_host_attributes={"no_such_attribute"},
+            tree=bundle_tree,
+        )
+
+
+@pytest.mark.usefixtures("with_admin_login", "mock_password_file_regeneration")
+def test_rule_edit_that_no_longer_wants_the_additional_rule_deletes_it(
+    bundle_tree: FolderTree,
+) -> None:
+    sync_bundle = complete.prepare_special_agent_bundle_sync(
+        _special_agent_rule(bundle_tree),
+        additional_rules=lambda _params, _bundle_id, _site_id, _folder: (),
+        owned_rulesets={_ADDITIONAL_RULESET},
+        additional_dcd_host_attributes=lambda _params: (),
+        owned_dcd_host_attributes=(),
+        tree=bundle_tree,
+    )
+
+    sync_bundle(
+        pprint_value=False,
+        debug=False,
+        pending_changes=PendingChanges(
+            activation_sites=activation_sites(active_config.sites),
+            local_site=omd_site(),
+            acting_user=user.id,
+            store=PendingChangesStore(),
+            hooks=(),
+        ),
+    )
+
+    assert not _additional_rules(bundle_tree)

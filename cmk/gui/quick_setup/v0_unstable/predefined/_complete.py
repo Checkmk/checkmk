@@ -6,7 +6,7 @@
 # mypy: disable-error-code="type-arg"
 
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from copy import deepcopy
 from uuid import uuid4
 
@@ -54,6 +54,9 @@ from cmk.gui.watolib.configuration_bundles import (
     CreatePassword,
     CreateRule,
     delete_config_bundle,
+    no_bundle_sync,
+    prepare_bundle_objects_sync,
+    SyncBundle,
 )
 from cmk.gui.watolib.host_attributes import all_host_attributes, HostAttributes
 from cmk.gui.watolib.hosts_and_folders import (
@@ -70,7 +73,7 @@ from cmk.gui.watolib.pending_changes import (
     PendingChanges,
     PendingChangesStore,
 )
-from cmk.gui.watolib.rulesets import may_edit_ruleset
+from cmk.gui.watolib.rulesets import may_edit_ruleset, Rule
 from cmk.gui.watolib.services import (
     DiscoveryAction,
     DiscoveryResult,
@@ -276,6 +279,39 @@ def _with_host_attributes(
             attributes = {**dict(creation_rule["host_attributes"]), **dict(host_attributes)}
             creation_rule["host_attributes"] = list(attributes.items())
     return result
+
+
+def prepare_special_agent_bundle_sync(
+    rule: Rule,
+    *,
+    additional_rules: AdditionalRules,
+    owned_rulesets: Collection[str],
+    additional_dcd_host_attributes: AdditionalDCDHostAttributes,
+    owned_dcd_host_attributes: Collection[str],
+    tree: FolderTree,
+) -> SyncBundle:
+    """Prepare the sync after an edit of the special agent rule of a Quick Setup bundle.
+
+    On save, the Quick Setup makes additional rules and DCD host attributes from the value of the
+    special agent rule. The sync creates, deletes or changes them so that they agree with the new
+    value of the rule. For an edit of a different rule, there is nothing to sync."""
+    if not RuleGroup.is_special_agents_rule(rule.ruleset.name) or rule.locked_by is None:
+        return no_bundle_sync
+    dcd_host_attributes = additional_dcd_host_attributes(rule.value)
+    _ensure_known_host_attributes(dcd_host_attributes)
+    return prepare_bundle_objects_sync(
+        tree,
+        rule.locked_by,
+        target_rules=additional_rules(
+            rule.value,
+            BundleId(rule.locked_by["instance_id"]),
+            SiteId(rule.locked_by["site_id"]),
+            rule.folder,
+        ),
+        owned_rulesets=owned_rulesets,
+        target_dcd_host_attributes=dict(dcd_host_attributes),
+        owned_dcd_host_attributes=owned_dcd_host_attributes,
+    )
 
 
 def create_and_save_special_agent_bundle_custom_collect_params(

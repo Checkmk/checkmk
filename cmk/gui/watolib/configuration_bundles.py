@@ -6,6 +6,7 @@
 # mypy: disable-error-code="explicit-any"
 
 from collections.abc import Callable, Collection, Container, Iterable, Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass
 from itertools import groupby
 from operator import itemgetter
@@ -18,7 +19,7 @@ from cmk.ccc.user import UserId
 from cmk.gui.default_name import unique_default_name_suggestion
 from cmk.gui.exceptions import MKAuthException
 from cmk.gui.i18n import _
-from cmk.gui.logged_in import LoggedInUser
+from cmk.gui.logged_in import LoggedInUser, user
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.watolib import check_mk_automations
 from cmk.gui.watolib.configuration_bundle_store import (
@@ -32,7 +33,13 @@ from cmk.gui.watolib.hosts_and_folders import Folder, FolderTree, Host
 from cmk.gui.watolib.password_store import PasswordStore
 from cmk.gui.watolib.passwords import load_passwords, remove_password, save_password
 from cmk.gui.watolib.pending_changes import PendingChanges
-from cmk.gui.watolib.rulesets import AllRulesets, FolderRulesets, Rule, SingleRulesetRecursively
+from cmk.gui.watolib.rulesets import (
+    AllRulesets,
+    FolderRulesets,
+    may_edit_ruleset,
+    Rule,
+    SingleRulesetRecursively,
+)
 from cmk.ruleset_matcher.definition import RuleGroup, RuleGroupType
 from cmk.ruleset_matcher.matcher import RuleSpec
 from cmk.utils.agent_registration import HostAgentConnectionMode
@@ -369,6 +376,115 @@ def prepare_bundle_sync(rule: Rule, *, tree: FolderTree) -> SyncBundle:
     if (prepare := bundle_rule_edit_sync.get(bundle["group"])) is None:
         return no_bundle_sync
     return prepare(rule, tree=tree)
+
+
+def prepare_bundle_objects_sync(
+    tree: FolderTree,
+    bundle_ident: GlobalIdent,
+    *,
+    target_rules: Sequence[CreateRule],
+    owned_rulesets: Collection[str],
+    target_dcd_host_attributes: Mapping[str, object],
+    owned_dcd_host_attributes: Collection[str],
+) -> SyncBundle:
+    """Prepare the sync of the additional rules and the DCD host attributes of a bundle.
+
+    The target rules and the target host attributes are the state that the bundle must have
+    after the edit. The sync changes the bundle to this state.
+
+    The sync changes only the rules of the bundle in the owned rule sets, and loads only these rule
+    sets. All target rules must be in the owned rule sets. The edited rule is not in them, thus
+    the sync does not change it. For each owned rule set, the sync compares the target rule with
+    the rule of the bundle:
+    * A target rule, but the bundle has no rule: the sync creates the target rule.
+    * No target rule, but the bundle has a rule: the sync deletes the rule of the bundle.
+    * A target rule, and the bundle has a rule: the sync keeps the rule of the bundle as it is,
+      also if its parameters are different from the target rule.
+
+    In the creation rules of the DCD connections of the bundle, the sync changes only the owned
+    host attributes. All target host attributes must be owned. The sync sets each owned host
+    attribute that is in the target and removes each owned host attribute that is not in the
+    target. After the activation, the DCD applies the changed attributes to its hosts.
+
+    Raises ValueError if a target rule or a target host attribute is not owned. Raises
+    MKAuthException if the user may not create or delete one of these rules, or may not change
+    the DCD connections. The caller calls this function before it saves the edited rule, so then
+    nothing is saved."""
+    target_rulesets = {rule["ruleset"] for rule in target_rules}
+    if not_owned := target_rulesets.difference(owned_rulesets):
+        raise ValueError(f"Target rules are not in the owned rule sets: {sorted(not_owned)}")
+    if not_owned := set(target_dcd_host_attributes).difference(owned_dcd_host_attributes):
+        raise ValueError(f"Target host attributes are not owned: {sorted(not_owned)}")
+
+    finder = _prepare_id_finder(bundle_ident["program_id"], {bundle_ident["instance_id"]})
+    current_rules: list[Rule] = []
+    # No owned rule sets: there are no rules to sync. With an empty set, _iter_all_rules returns
+    # all rules of the site, and the sync would delete all rules of the bundle.
+    if owned_rulesets:
+        owned_ruleset_rules = _iter_all_rules(tree, set(owned_rulesets))
+        current_rules = [rule for _bundle_id, rule in _collect_rules(finder, owned_ruleset_rules)]
+    current_rulesets = {rule.ruleset.name for rule in current_rules}
+    rules_to_add = [rule for rule in target_rules if rule["ruleset"] not in current_rulesets]
+    rules_to_delete = [rule for rule in current_rules if rule.ruleset.name not in target_rulesets]
+
+    # All checks before the edited rule is saved, all changes in sync() after it
+    for ruleset_name in sorted(
+        {rule["ruleset"] for rule in rules_to_add} | {rule.ruleset.name for rule in rules_to_delete}
+    ):
+        if not may_edit_ruleset(ruleset_name):
+            raise MKAuthException(
+                _('You are not permitted to change rules of the rule set "%(ruleset)s".')
+                % {"ruleset": ruleset_name}
+            )
+
+    # In each creation rule of the bundle's DCD connections, set the owned host attributes to the
+    # target. Edit a connection only if this changes it.
+    dcd_connections_to_edit = []
+    for _bundle_id, (connection_id, spec) in _collect_dcd_connections(
+        finder, DCDConnectionHook.load_dcd_connections()
+    ):
+        new_spec = deepcopy(spec)
+        _connector_type, connector_spec = new_spec["connector"]
+        for creation_rule in connector_spec["creation_rules"]:
+            attributes = dict(creation_rule["host_attributes"])
+            for name in owned_dcd_host_attributes:
+                if name in target_dcd_host_attributes:
+                    attributes[name] = target_dcd_host_attributes[name]
+                else:
+                    attributes.pop(name, None)
+            creation_rule["host_attributes"] = list(attributes.items())
+        if new_spec != spec:
+            dcd_connections_to_edit.append((connection_id, new_spec))
+
+    # As the REST API of the DCD connections. "wato.edit" is checked by the rule edit.
+    if dcd_connections_to_edit and not user.may("wato.dcd_connections"):
+        raise MKAuthException(
+            _("You are not permitted to change the connections of the dynamic host management.")
+        )
+
+    def sync(*, pprint_value: bool, debug: bool, pending_changes: PendingChanges) -> None:
+        if rules_to_add:
+            _prepare_create_rules(
+                tree,
+                bundle_ident,
+                rules_to_add,
+                pprint_value=pprint_value,
+                debug=debug,
+                pending_changes=pending_changes,
+            )()
+        if rules_to_delete:
+            _delete_rules(
+                rules_to_delete,
+                pprint_value=pprint_value,
+                debug=debug,
+                pending_changes=pending_changes,
+            )
+        for connection_id, new_spec in dcd_connections_to_edit:
+            DCDConnectionHook.edit_dcd_connection(
+                connection_id, new_spec, pending_changes=pending_changes
+            )
+
+    return sync
 
 
 def _validate_and_prepare_create_calls(

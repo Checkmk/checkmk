@@ -25,6 +25,7 @@ from cmk.gui.openapi.utils import ProblemException
 from cmk.gui.watolib.configuration_bundle_store import is_locked_by_config_bundle
 from cmk.gui.watolib.configuration_bundles import prepare_bundle_sync
 from cmk.gui.watolib.password_store import trusted_explicit_password_ids
+from cmk.web.utils import permission_verification as permissions
 
 from ._family import RULE_FAMILY
 from ._utils import (
@@ -107,7 +108,16 @@ ENDPOINT_EDIT_RULE = VersionedEndpoint(
         link_relation=".../update",
         method="put",
     ),
-    permissions=EndpointPermissions(required=RW_PERMISSIONS),
+    permissions=EndpointPermissions(
+        required=permissions.AllPerm(
+            [
+                RW_PERMISSIONS,
+                # Checked if the edit changes the DCD connections of the rule's bundle. Only the
+                # editions with the DCD register this permission.
+                permissions.Optional(permissions.OkayToIgnorePerm("wato.dcd_connections")),
+            ]
+        )
+    ),
     doc=EndpointDoc(family=RULE_FAMILY.name),
     behavior=EndpointBehavior(etag="output"),
     versions={APIVersion.V1: EndpointHandler(handler=edit_rule_v1)},

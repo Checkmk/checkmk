@@ -497,6 +497,9 @@ backup contains the link instead, and a restore into a new site uses the data
 the link points to.
 A restore into an existing site keeps the data the existing site stored in the
 \fBdata backend\fP.
+If \fBvar/clickhouse-server\fP is a symbolic link both in the backup and in the
+existing site, the restore replaces the link of the existing site with the one
+from the backup, and the site then uses the data that link points to.
 
 You need to provide either a path where the backup tarball is located or specify \fB-\fP
 for reading the tarball from stdin.

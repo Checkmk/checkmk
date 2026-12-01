@@ -36,4 +36,56 @@ describe('CmkTruncateText', () => {
     expect(container.querySelector('.cmk-truncate-text__start')?.textContent).toBe('Disk IO ')
     expect(container.querySelector('.cmk-truncate-text__end')?.textContent).toBe('read')
   })
+
+  test('keeps the last segment from a separator visible', () => {
+    render(CmkTruncateText, {
+      props: { text: untranslated('srv-app-03'), segment: { separator: '-' } }
+    })
+
+    expect(screen.getByText('srv-app')).toBeInTheDocument()
+    expect(screen.getByText('-03')).toBeInTheDocument()
+  })
+
+  test('leaves a whitespace separator with the truncatable start', () => {
+    render(CmkTruncateText, {
+      props: { text: untranslated('Interface eth0'), segment: { separator: ' ' } }
+    })
+
+    expect(screen.getByText('Interface ', { normalizer: (text) => text })).toBeInTheDocument()
+    expect(screen.getByText('eth0')).toBeInTheDocument()
+  })
+
+  test('looks for the separator only before the given text, so that a domain is kept out', () => {
+    render(CmkTruncateText, {
+      props: {
+        text: untranslated('app-redis-02.corp.meridian-retail.com'),
+        segment: { separator: '-', before: '.' }
+      }
+    })
+
+    expect(screen.getByText('-02.corp.meridian-retail.com')).toBeInTheDocument()
+  })
+
+  test('looks for the separator in the whole text when the given text does not occur', () => {
+    render(CmkTruncateText, {
+      props: { text: untranslated('srv-app-03'), segment: { separator: '-', before: '.' } }
+    })
+
+    expect(screen.getByText('-03')).toBeInTheDocument()
+  })
+
+  test('truncates the whole text at the end without suffix characters to keep', () => {
+    render(CmkTruncateText, { props: { text: untranslated('Disk IO read'), suffixCount: 0 } })
+
+    expect(screen.getByTitle('Disk IO read').childElementCount).toBe(1)
+  })
+
+  test.each(['localhost', '-localhost', 'localhost-'])(
+    'truncates %s at the end, having no segment to keep',
+    (name) => {
+      render(CmkTruncateText, { props: { text: untranslated(name), segment: { separator: '-' } } })
+
+      expect(screen.getByTitle(name).childElementCount).toBe(1)
+    }
+  )
 })

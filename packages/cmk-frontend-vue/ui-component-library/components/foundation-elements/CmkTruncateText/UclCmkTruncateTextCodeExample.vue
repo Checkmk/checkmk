@@ -16,4 +16,8 @@ import { untranslated } from 'cmk-ui-library/lib/i18n'
       :suffix-count="9"
     />
   </div>
+  <!-- Host names keep the part from their last "-", service names the word after their last space. -->
+  <div style="width: 100px">
+    <CmkTruncateText :text="untranslated('srv-app-frankfurt-03')" :segment="{ separator: '-' }" />
+  </div>
 </template>

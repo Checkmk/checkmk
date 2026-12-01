@@ -5293,6 +5293,13 @@ class SyntheticMonitoringClient(RestApiClient):
             expect_ok=expect_ok,
         )
 
+    def list_labels(self, expect_ok: bool = True) -> Response:
+        return self.request(
+            "post",
+            url=f"/domain-types/{self.domain}/actions/list_labels/invoke",
+            expect_ok=expect_ok,
+        )
+
     def show_execution(
         self,
         execution_id: str,

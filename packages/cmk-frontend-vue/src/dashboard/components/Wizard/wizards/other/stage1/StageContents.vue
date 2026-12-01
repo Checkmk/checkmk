@@ -15,6 +15,7 @@ import SectionBlock from '@/dashboard/components/Wizard/components/SectionBlock.
 import StepsHeader from '@/dashboard/components/Wizard/components/StepsHeader.vue'
 import WidgetTiles from '@/dashboard/components/Wizard/components/WidgetSelection/WidgetTiles.vue'
 import type { WidgetItemList } from '@/dashboard/components/Wizard/components/WidgetSelection/types'
+import type { ConfiguredFilters } from '@/dashboard/components/filter/types'
 import type { DashboardKey } from '@/dashboard/types/dashboard'
 import type {
   WidgetContent,
@@ -33,6 +34,7 @@ const { _t } = usei18n()
 
 interface Stage1Props {
   dashboardKey: DashboardKey
+  dashboardFilters: ConfiguredFilters
   editWidgetSpec: WidgetSpec | null
 }
 
@@ -151,6 +153,7 @@ function gotoNextStage() {
     v-show="selectedWidget === OtherWidgetType.EMBEDDED_URL"
     ref="embeddedURLRef"
     :dashboard-key="dashboardKey"
+    :dashboard-filters="dashboardFilters"
     :edit-widget-spec="editWidgetSpec"
   />
 

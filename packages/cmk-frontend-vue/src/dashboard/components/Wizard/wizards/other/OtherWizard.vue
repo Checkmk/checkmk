@@ -4,6 +4,8 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import type { DashboardKey } from '@/dashboard/types/dashboard'
 import type { ContextFilters } from '@/dashboard/types/filter.ts'
 import type {
@@ -14,6 +16,7 @@ import type {
 } from '@/dashboard/types/widget'
 
 import CloseButton from '../../components/CloseButton.vue'
+import { parseContextConfiguredFilters } from '../../components/FiltersRecap/utils'
 import WizardContainer from '../../components/WizardContainer.vue'
 import WizardStageContainer from '../../components/WizardStageContainer.vue'
 import Stage1 from './stage1/StageContents.vue'
@@ -24,7 +27,9 @@ interface OtherWizardProps {
   editWidgetSpec?: WidgetSpec | null
 }
 
-defineProps<OtherWizardProps>()
+const props = defineProps<OtherWizardProps>()
+
+const dashboardFilters = computed(() => parseContextConfiguredFilters(props.contextFilters))
 
 defineEmits<{
   goBack: []
@@ -43,6 +48,7 @@ defineEmits<{
       <CloseButton @close="$emit('close')" />
       <Stage1
         :dashboard-key="dashboardKey"
+        :dashboard-filters="dashboardFilters"
         :edit-widget-spec="editWidgetSpec ?? null"
         @add-widget="
           (content, generalSettings, filterContext) =>

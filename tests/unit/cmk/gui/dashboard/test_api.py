@@ -17,6 +17,8 @@ from cmk.gui.dashboard.api.model.constants import RESPONSIVE_GRID_BREAKPOINTS
 from cmk.gui.dashboard.api.model.widget import RelativeGridWidgetResponse, WidgetTitle
 from cmk.gui.dashboard.api.model.widget_content import _CONTENT_TYPES, NotSupportedContent
 from cmk.gui.dashboard.api.model.widget_content._base import BaseWidgetContent
+from cmk.gui.dashboard.api.model.widget_content.url import URLContent
+from cmk.gui.dashboard.dashlet.dashlets.custom_url import URLDashletConfig
 from cmk.gui.openapi.framework.model import ApiOmitted
 from cmk.gui.role_types import BuiltInUserRole, CustomUserRole
 from cmk.gui.type_defs import ColumnSpec, DashboardEmbeddedViewSpec, SorterSpec, VisualLinkSpec
@@ -73,6 +75,13 @@ def test_stored_widget_of_an_unknown_type_is_not_supported() -> None:
         NotSupportedContent(type="not_supported", original_type="notification_analysis"),
         [],
     )
+
+
+def test_url_content_defaults_of_a_stored_widget() -> None:
+    """A URL widget stored before the filter option existed leaves the filters out."""
+    config: URLDashletConfig = {"type": "url", "url": "https://example.com"}
+    content = URLContent.from_internal(config)
+    assert content.include_context is False
 
 
 @pytest.mark.parametrize(
@@ -793,7 +802,37 @@ class TestURLContent:
             {
                 "type": "url",
                 "url": "https://example.com",
+                "include_context": False,
             },
+        )
+
+    def test_keeps_include_context(self, clients: ClientRegistry) -> None:
+        resp = clients.DashboardClient.create_relative_grid_dashboard(
+            _create_dashboard_payload(
+                "test_dashboard",
+                {
+                    "test_widget": _create_widget(
+                        {"type": "url", "url": "https://example.com", "include_context": True}
+                    )
+                },
+            )
+        )
+        widget = next(iter(resp.json["extensions"]["widgets"].values()))
+        assert widget["content"]["include_context"] is True
+
+    def test_requires_include_context(self, clients: ClientRegistry) -> None:
+        resp = clients.DashboardClient.create_relative_grid_dashboard(
+            _create_dashboard_payload(
+                "test_dashboard",
+                {"test_widget": _create_widget({"type": "url", "url": "https://example.com"})},
+            ),
+            expect_ok=False,
+        )
+
+        assert resp.status_code == 400, f"Expected 400, got {resp.status_code} {resp.body!r}"
+        assert (
+            resp.json["fields"]["body.widgets.test_widget.content.url.include_context"]["msg"]
+            == "Field required"
         )
 
     @pytest.mark.parametrize(
@@ -823,6 +862,7 @@ class TestURLContent:
                         {
                             "type": "url",
                             "url": url,
+                            "include_context": False,
                         }
                     )
                 },

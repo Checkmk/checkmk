@@ -4,9 +4,12 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <script setup lang="ts">
+import { toRef } from 'vue'
+
 import usei18n from '@/lib/i18n'
 
 import CmkCatalogPanel from '@/components/CmkCatalogPanel.vue'
+import CmkCheckbox from '@/components/user-input/CmkCheckbox.vue'
 import CmkInput from '@/components/user-input/CmkInput.vue'
 
 import ContentSpacer from '@/dashboard/components/ContentSpacer.vue'
@@ -15,16 +18,21 @@ import WidgetVisualization from '@/dashboard/components/Wizard/components/Widget
 import type { BaseWidgetProp, WidgetProps } from '@/dashboard/components/Wizard/types'
 import DataSettings from '@/dashboard/components/Wizard/wizards/other/stage1/DataSettings.vue'
 import type { GetValidWidgetProps } from '@/dashboard/components/Wizard/wizards/other/types'
+import type { ConfiguredFilters } from '@/dashboard/components/filter/types'
 import type { WidgetSpec } from '@/dashboard/types/widget'
 
 import { useEmbeddedURL } from './composables/useEmbeddedURL'
 
 const { _t } = usei18n()
 interface Props extends BaseWidgetProp {
+  dashboardFilters: ConfiguredFilters
   editWidgetSpec: WidgetSpec | null
 }
 const props = defineProps<Props>()
-const handler = useEmbeddedURL(props.editWidgetSpec)
+const handler = useEmbeddedURL(
+  props.editWidgetSpec,
+  toRef(() => props.dashboardFilters)
+)
 
 function getValidWidgetProps(): WidgetProps | null {
   if (handler.validate()) {
@@ -41,7 +49,7 @@ defineExpose<GetValidWidgetProps>({ getValidWidgetProps })
       widget_id="embedded-url-preview"
       :dashboard-key="dashboardKey"
       :general_settings="handler.widgetProps.value.general_settings!"
-      :content="handler.widgetProps.value.content!"
+      :content="handler.previewContent.value"
       :effective-title="handler.widgetProps.value!.effectiveTitle"
       :effective_filter_context="handler.widgetProps.value.effective_filter_context!"
     />
@@ -49,7 +57,18 @@ defineExpose<GetValidWidgetProps>({ getValidWidgetProps })
     <ContentSpacer />
 
     <DataSettings :label="_t('Enter URL to embed')">
-      <CmkInput v-model="handler.url.value" type="text" field-size="LARGE" />
+      <CmkInput
+        v-model="handler.url.value"
+        type="text"
+        field-size="LARGE"
+        :aria-label="_t('Enter URL to embed')"
+        :external-errors="handler.urlValidationErrors.value"
+      />
+      <ContentSpacer :dimension="4" />
+      <CmkCheckbox
+        v-model="handler.includeContext.value"
+        :label="_t('Include dashboard filters as query parameters')"
+      />
     </DataSettings>
 
     <ContentSpacer :dimension="6" />

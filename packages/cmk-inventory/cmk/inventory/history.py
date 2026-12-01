@@ -3,26 +3,18 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-import json
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from cmk.ccc import store
-from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.resulttype import Error, OK, Result
 
+from .archive_store import ArchiveStore
 from .delta import compare_trees, ImmutableDeltaTree
+from .delta_cache_store import DeltaCacheStore
 from .filtering import filter_delta_tree, SDFilterChoice
-from .paths import (
-    collect_files,
-    InventoryPaths,
-    parse_archive_timestamp,
-    parse_delta_cache_timestamps,
-    tree_mtime,
-    TreePath,
-)
+from .paths import ArchivedTree, HistoryDeltaPath, InventoryPaths, tree_mtime, TreePath
 from .raw_store import load_tree_from_tree_path
 from .serialization import (
     deserialize_delta_cache_entry,
@@ -33,22 +25,15 @@ from .trees import ImmutableTree
 
 
 @dataclass(frozen=True)
-class HistoryDeltaPath:
-    file_path: Path
-    previous_timestamp: int
-    current_timestamp: int
-
-
-@dataclass(frozen=True)
-class _HistoryPath:
+class _InventoryTree:
     tree_path: TreePath
     timestamp: int
 
 
 @dataclass(frozen=True, kw_only=True)
 class HistoryArchivePath:
-    previous: _HistoryPath | None
-    current: _HistoryPath
+    previous: ArchivedTree | _InventoryTree | None
+    current: ArchivedTree | _InventoryTree
 
     @property
     def previous_timestamp(self) -> int:
@@ -120,54 +105,27 @@ def _sort_corrupted_history_files(
 class HistoryStore:
     def __init__(self, omd_root: Path) -> None:
         self.inv_paths = InventoryPaths(omd_root)
+        self._archive_store = ArchiveStore(omd_root)
+        self._delta_cache_store = DeltaCacheStore(omd_root)
         self._lookup: dict[tuple[Path, Path], ImmutableTree] = {}
-
-    def _collect_paths_from_delta_cache(
-        self, host_name: HostName
-    ) -> Iterator[Result[HistoryDeltaPath, Path]]:
-        for file_path in collect_files(self.inv_paths.delta_cache_host(host_name)):
-            try:
-                previous_timestamp, current_timestamp = parse_delta_cache_timestamps(file_path)
-            except ValueError:
-                yield Error(file_path)
-                continue
-
-            yield OK(
-                HistoryDeltaPath(
-                    file_path=file_path,
-                    previous_timestamp=previous_timestamp,
-                    current_timestamp=current_timestamp,
-                )
-            )
 
     def _collect_paths_from_archive(
         self, host_name: HostName
-    ) -> Iterator[Result[_HistoryPath, Path]]:
-        try:
-            file_paths = list(self.inv_paths.archive_host(host_name).iterdir())
-        except FileNotFoundError:
+    ) -> Iterator[Result[ArchivedTree | _InventoryTree, Path]]:
+        if not self.inv_paths.archive_host(host_name).exists():
             return
 
-        for file_path in file_paths:
-            try:
-                yield OK(
-                    _HistoryPath(
-                        tree_path=TreePath.from_archive_or_delta_cache_file_path(file_path),
-                        timestamp=parse_archive_timestamp(file_path),
-                    )
-                )
-            except ValueError:
-                yield Error(file_path)
+        yield from self._archive_store.collect(host_name=host_name)
 
         tree_path = self.inv_paths.inventory_tree(host_name)
         if (timestamp := tree_mtime(tree_path)) is not None:
-            yield OK(_HistoryPath(tree_path=tree_path, timestamp=timestamp))
+            yield OK(_InventoryTree(tree_path=tree_path, timestamp=timestamp))
 
     def _collect_history_paths(
         self, *, host_name: HostName
     ) -> Iterator[Result[HistoryDeltaPath | HistoryArchivePath, Path]]:
         known_paths: dict[tuple[int, int], HistoryDeltaPath | HistoryArchivePath] = {}
-        for result_from_delta_cache in self._collect_paths_from_delta_cache(host_name):
+        for result_from_delta_cache in self._delta_cache_store.collect(host_name=host_name):
             if result_from_delta_cache.is_ok():
                 known_paths[
                     (
@@ -182,7 +140,10 @@ class HistoryStore:
         sorted_paths_from_archive = sorted(
             [r.ok for r in results_from_archive if r.is_ok()], key=lambda p: p.timestamp
         )
-        previous_paths: Sequence[_HistoryPath | None] = [None, *sorted_paths_from_archive]
+        previous_paths: Sequence[ArchivedTree | _InventoryTree | None] = [
+            None,
+            *sorted_paths_from_archive,
+        ]
         for previous, current in zip(previous_paths, sorted_paths_from_archive):
             previous_timestamp = -1 if previous is None else previous.timestamp
             if (key := (previous_timestamp, current.timestamp)) not in known_paths:
@@ -195,7 +156,7 @@ class HistoryStore:
             if result_from_archive.is_error():
                 yield Error(result_from_archive.error)
 
-    def _lookup_tree(self, path: _HistoryPath | None) -> ImmutableTree:
+    def _lookup_tree(self, path: ArchivedTree | _InventoryTree | None) -> ImmutableTree:
         if path is None:
             return ImmutableTree()
 
@@ -209,23 +170,14 @@ class HistoryStore:
     ) -> Result[HistoryEntry, Sequence[Path]]:
         match path:
             case HistoryDeltaPath():
-                try:
-                    raw = (
-                        json.loads(store.load_text_from_file(path.file_path))
-                        if path.file_path.suffix == ".json"
-                        else store.load_object_from_file(path.file_path, default=None, debug=False)
-                    )
-                except MKGeneralException:
-                    return Error([path.file_path])
-
-                if raw is None:
-                    return Error([path.file_path])
+                if (raw := self._delta_cache_store.load(path)).is_error():
+                    return Error([raw.error])
 
                 return OK(
                     HistoryEntry.from_raw(
                         previous_timestamp=path.previous_timestamp,
                         current_timestamp=path.current_timestamp,
-                        raw=raw,
+                        raw=raw.ok,
                     )
                 )
 
@@ -254,24 +206,17 @@ class HistoryStore:
                 )
 
     def _save_history_entry(self, *, host_name: HostName, history_entry: HistoryEntry) -> None:
-        delta_cache_tree = self.inv_paths.delta_cache_tree(
-            host_name,
-            history_entry.previous_timestamp,
-            history_entry.current_timestamp,
-        )
-        self.inv_paths.delta_cache_host(host_name).mkdir(parents=True, exist_ok=True)
-        store.save_text_to_file(
-            delta_cache_tree.path,
-            json.dumps(
-                serialize_delta_cache_entry(
-                    new=history_entry.new,
-                    changed=history_entry.changed,
-                    removed=history_entry.removed,
-                    delta_tree=history_entry.delta_tree,
-                )
+        self._delta_cache_store.save(
+            host_name=host_name,
+            previous_timestamp=history_entry.previous_timestamp,
+            current_timestamp=history_entry.current_timestamp,
+            raw_entry=serialize_delta_cache_entry(
+                new=history_entry.new,
+                changed=history_entry.changed,
+                removed=history_entry.removed,
+                delta_tree=history_entry.delta_tree,
             ),
         )
-        delta_cache_tree.legacy.unlink(missing_ok=True)
 
     def _collect_paths(
         self, host_name: HostName

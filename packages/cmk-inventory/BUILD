@@ -67,6 +67,8 @@ py_library(
 py_library(
     name = "store",
     srcs = [
+        "cmk/inventory/archive_store.py",
+        "cmk/inventory/delta_cache_store.py",
         "cmk/inventory/history.py",
         "cmk/inventory/raw_store.py",
         "cmk/inventory/store.py",

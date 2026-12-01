@@ -15,8 +15,8 @@ from typing import Literal
 from cmk.ccc import store
 from cmk.ccc.hostaddress import HostName
 
-from .paths import InventoryPaths, tree_mtime, TreePath, TreePathGz
-from .serialization import deserialize_tree, normalize_raw_tree, SDMetaAndRawTree, SDRawTree
+from .paths import InventoryPaths, TreePath, TreePathGz
+from .serialization import deserialize_tree, SDMetaAndRawTree, SDRawTree
 from .trees import ImmutableTree
 
 
@@ -76,28 +76,6 @@ def save_raw_tree_gz(tree_path_gz: TreePathGz, meta_and_raw_tree: SDMetaAndRawTr
     store.save_bytes_to_file(tree_path_gz.path, buf.getvalue())
 
 
-def archive_inventory_tree(inv_paths: InventoryPaths, host_name: HostName, *, debug: bool) -> None:
-    tree_path = inv_paths.inventory_tree(host_name)
-    if (mtime := tree_mtime(tree_path)) is None:
-        return
-
-    tree_path_gz = inv_paths.inventory_tree_gz(host_name)
-    archive_tree = inv_paths.archive_tree(host_name, mtime)
-
-    if tree_path.path.exists():
-        inv_paths.archive_host(host_name).mkdir(parents=True, exist_ok=True)
-        tree_path.path.rename(archive_tree.path)
-        tree_path_gz.path.unlink(missing_ok=True)
-        tree_path.legacy.unlink(missing_ok=True)
-        tree_path_gz.legacy.unlink(missing_ok=True)
-        return
-
-    if raw_tree := store.load_object_from_file(tree_path.legacy, default=None, debug=debug):
-        save_raw_tree(archive_tree, normalize_raw_tree(raw_tree))
-        tree_path.legacy.unlink(missing_ok=True)
-        tree_path_gz.legacy.unlink(missing_ok=True)
-
-
 class RawInventoryStore:
     def __init__(self, omd_root: Path) -> None:
         self.inv_paths = InventoryPaths(omd_root)
@@ -114,6 +92,3 @@ class RawInventoryStore:
         save_raw_tree(tree_path, meta_and_raw_tree["raw_tree"])
         tree_path.legacy.unlink(missing_ok=True)
         os.utime(tree_path.path, (timestamp, timestamp))
-
-    def archive_inventory_tree(self, *, host_name: HostName, debug: bool) -> None:
-        archive_inventory_tree(self.inv_paths, host_name, debug=debug)

@@ -31,6 +31,19 @@ class TreePath:
         )
 
 
+@dataclass(frozen=True)
+class ArchivedTree:
+    tree_path: TreePath
+    timestamp: int
+
+
+@dataclass(frozen=True)
+class HistoryDeltaPath:
+    file_path: Path
+    previous_timestamp: int
+    current_timestamp: int
+
+
 # TODO CMK-23408
 @dataclass(frozen=True, kw_only=True)
 class TreePathGz:

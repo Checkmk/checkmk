@@ -9,11 +9,11 @@ from pathlib import Path
 
 from cmk.ccc.hostaddress import HostName
 
+from .archive_store import ArchiveStore
 from .filtering import filter_tree, SDFilterChoice
 from .merging import merge_trees
 from .paths import InventoryPaths, parse_archive_timestamp, TreePath
 from .raw_store import (
-    archive_inventory_tree,
     load_tree_from_tree_path,
     save_raw_tree,
     save_raw_tree_gz,
@@ -69,6 +69,7 @@ def _get_save_tree_actions(
 class InventoryStore:
     def __init__(self, omd_root: Path) -> None:
         self.inv_paths = InventoryPaths(omd_root)
+        self._archive_store = ArchiveStore(omd_root)
 
     def load_inventory_tree(self, *, host_name: HostName) -> ImmutableTree:
         return load_tree_from_tree_path(self.inv_paths.inventory_tree(host_name))
@@ -158,7 +159,7 @@ class InventoryStore:
         messages = list(actions.messages)
         if actions.do_archive:
             messages.append("Archive current inventory tree.")
-            archive_inventory_tree(self.inv_paths, host_name, debug=False)
+            self._archive_store.archive_inventory_tree(host_name=host_name, debug=False)
         if actions.do_save:
             messages.append("Save new inventory tree.")
             self.save_inventory_tree(

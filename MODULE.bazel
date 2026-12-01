@@ -784,6 +784,24 @@ use_repo(multitool, "multitool", "multitool_hub")
 powershell_repos = use_extension("//bazel/tools:powershell_repositories.bzl", "repos")
 use_repo(powershell_repos, "converttosarif", "psscriptanalyzer", "pwsh")
 
+# The rule value datasets of the update check (tests/integration/update_rule_values):
+# one per edition and base version, pinned in that package's pins.bzl. Not build
+# dependencies, Nexus-only. Every dataset added there is listed here too.
+rule_values_repos = use_extension("//bazel/extensions:rule_values_repositories.bzl", "rule_values")
+use_repo(
+    rule_values_repos,
+    "rule_values_cloud_2_5_0",
+    "rule_values_cloud_2_5_0p17",
+    "rule_values_community_2_5_0",
+    "rule_values_community_2_5_0p17",
+    "rule_values_pro_2_5_0",
+    "rule_values_pro_2_5_0p17",
+    "rule_values_ultimate_2_5_0",
+    "rule_values_ultimate_2_5_0p17",
+    "rule_values_ultimatemt_2_5_0",
+    "rule_values_ultimatemt_2_5_0p17",
+)
+
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
 rust.toolchain(
     edition = "2021",

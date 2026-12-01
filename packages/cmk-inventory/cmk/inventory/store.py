@@ -78,13 +78,13 @@ class InventoryStore:
     ) -> None:
         raw_tree = serialize_tree(tree)
 
-        tree_path = self.inv_paths.inventory_tree(host_name)
-        save_raw_tree(tree_path, raw_tree)
-        tree_path.legacy.unlink(missing_ok=True)
-
         tree_path_gz = self.inv_paths.inventory_tree_gz(host_name)
         save_raw_tree_gz(tree_path_gz, SDMetaAndRawTree(meta=meta, raw_tree=raw_tree))
         tree_path_gz.legacy.unlink(missing_ok=True)
+
+        tree_path = self.inv_paths.inventory_tree(host_name)
+        save_raw_tree(tree_path, raw_tree)
+        tree_path.legacy.unlink(missing_ok=True)
 
         self.inv_paths.inventory_marker_file.touch()
 

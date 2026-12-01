@@ -161,6 +161,20 @@ def test_load_previous_inventory_tree(tmp_path: Path) -> None:
     ) == (deserialize_tree(tree), ["123"])
 
 
+def test_save_inventory_tree_writes_the_gzipped_tree_before_the_tree(tmp_path: Path) -> None:
+    (tmp_path / "var/check_mk/inventory/hostname.json").mkdir(parents=True)
+    tree = deserialize_tree(raw_tree("new"))
+
+    with pytest.raises(OSError):
+        InventoryStore(tmp_path).save_inventory_tree(
+            host_name=HostName("hostname"), tree=tree, meta=make_meta(do_archive=False)
+        )
+
+    assert parse_from_gzipped(
+        (tmp_path / "var/check_mk/inventory/hostname.json.gz").read_bytes()
+    ) == SDMetaAndRawTree(meta=make_meta(do_archive=False), raw_tree=serialize_tree(tree))
+
+
 @pytest.mark.parametrize(
     "do_archive",
     [

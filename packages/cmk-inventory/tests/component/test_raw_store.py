@@ -8,6 +8,8 @@ import os
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.raw_store import RawInventoryStore, rename
@@ -146,6 +148,19 @@ def test_save_meta_and_raw_inventory_tree_is_read_back_from_the_gzipped_tree(
         parse_from_gzipped((tmp_path / "var/check_mk/inventory/hostname.json.gz").read_bytes())
         == meta_and_raw_tree
     )
+
+
+def test_save_meta_and_raw_inventory_tree_writes_the_gzipped_tree_before_the_tree(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "var/check_mk/inventory/hostname.json").mkdir(parents=True)
+
+    with pytest.raises(OSError):
+        _save_meta_and_raw_inventory_tree(tmp_path, 123456)
+
+    assert parse_from_gzipped(
+        (tmp_path / "var/check_mk/inventory/hostname.json.gz").read_bytes()
+    ) == SDMetaAndRawTree(meta=make_meta(do_archive=True), raw_tree=raw_tree("val"))
 
 
 def test_rename_without_history_reports_only_the_renamed_trees(tmp_path: Path) -> None:

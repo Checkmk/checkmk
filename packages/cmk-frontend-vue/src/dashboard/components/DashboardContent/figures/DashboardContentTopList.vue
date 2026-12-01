@@ -8,6 +8,7 @@ import CmkAlertBoxDeprecated from 'cmk-ui-library/components/CmkAlertBoxDeprecat
 import CmkHeading from 'cmk-ui-library/components/typography/CmkHeading.vue'
 import CmkParagraph from 'cmk-ui-library/components/typography/CmkParagraph.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
+import { computed } from 'vue'
 
 import CmkRankedTable from '@/dashboard/components/CmkRankedTable'
 import type { RankedTableColumn, RankedTableRow } from '@/dashboard/components/CmkRankedTable'
@@ -55,6 +56,20 @@ const { state, retry, fetching, lastSuccessAt } = useComputedWidget(
     return response
   }
 )
+
+// The effective title names the configured count; only the fetched top list knows the actual one.
+const title = computed(() => {
+  const titled = props.effectiveTitle
+  if (
+    titled === undefined ||
+    !props.general_settings.title?.text?.includes('$DEFAULT_TITLE$') ||
+    state.value.kind !== 'data'
+  ) {
+    return titled
+  }
+  const { configured_default_title: configured, default_title: counted } = state.value.value
+  return titled.replace(configured, counted)
+})
 
 function contentOf(topList: ComputedTopList): TopListContent {
   return fetchedFor.get(topList)?.content ?? props.content
@@ -207,7 +222,7 @@ function errorRows(topList: ComputedTopList): RankedTableRow[] {
 
 <template>
   <WidgetFigureFrame
-    :effective-title="effectiveTitle"
+    :effective-title="title"
     :general_settings="general_settings"
     :state="state"
     @retry="retry"
@@ -220,7 +235,7 @@ function errorRows(topList: ComputedTopList): RankedTableRow[] {
             :rows="[]"
             :placeholder="{ kind: 'loading', rows: content.limit_to }"
             :show-rank="showRank(content)"
-            :label="effectiveTitle"
+            :label="title"
           />
         </div>
       </div>
@@ -245,7 +260,7 @@ function errorRows(topList: ComputedTopList): RankedTableRow[] {
             :busy="fetching"
             :show-rank="showRank(contentOf(value))"
             rank-by="value"
-            :label="effectiveTitle"
+            :label="title"
           />
           <CmkRankedTable
             v-else

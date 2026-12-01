@@ -219,7 +219,7 @@ def test_create_new_dashboard(dashboard_page: MainDashboard, linux_hosts: list[s
     )
 
     widget_metric = "CPU utilization"
-    widget_title = f"Top 10: {widget_metric}"
+    widget_title = f"{widget_metric}: Top 10"
 
     try:
         widget_wizard = custom_dashboard.open_add_widget_sidebar(MetricsAndGraphsWidgetWizard)

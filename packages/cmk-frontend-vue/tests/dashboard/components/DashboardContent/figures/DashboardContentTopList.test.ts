@@ -25,6 +25,8 @@ function topList(overrides: Partial<ComputedTopList> = {}): ComputedTopList {
   return {
     links: [],
     full_metric_name: 'CPU load',
+    configured_default_title: 'CPU load: Top 10',
+    default_title: 'CPU load: Top 2',
     value_range: { min_value: 0, max_value: 20 },
     entries: [
       {
@@ -61,7 +63,11 @@ function topList(overrides: Partial<ComputedTopList> = {}): ComputedTopList {
   }
 }
 
-function props(content: Partial<TopListContent> = {}, filters: VisualContext = {}) {
+function props(
+  content: Partial<TopListContent> = {},
+  filters: VisualContext = {},
+  title: string = 'Top list'
+) {
   return makeContentProps(
     {
       type: 'top_list' as const,
@@ -76,7 +82,7 @@ function props(content: Partial<TopListContent> = {}, filters: VisualContext = {
     {
       widget_id: 'w1',
       general_settings: {
-        title: { text: 'Top list', render_mode: 'with_background' },
+        title: { text: title, render_mode: 'with_background' },
         render_background: true
       },
       effectiveTitle: 'Top 10: CPU load',
@@ -101,10 +107,12 @@ async function renderWidget(
   {
     isPublicDashboard = false,
     filters = {} as VisualContext,
-    drillDownSource = null as string | null
+    drillDownSource = null as string | null,
+    title = 'Top list',
+    effectiveTitle = 'Top 10: CPU load'
   } = {}
 ) {
-  const componentProps = props(content, filters)
+  const componentProps = { ...props(content, filters, title), effectiveTitle }
   const wrapper = defineComponent({
     setup() {
       if (isPublicDashboard) {
@@ -186,6 +194,20 @@ describe('DashboardContentTopList', () => {
   it('names the table after the widget title', async () => {
     await renderWidget()
     expect(screen.getByRole('table', { name: 'Top 10: CPU load' })).toBeInTheDocument()
+  })
+
+  it('names the actual number of entries in a default title', async () => {
+    await renderWidget({}, { title: '$DEFAULT_TITLE$', effectiveTitle: 'CPU load: Top 10' })
+    expect(screen.getByRole('table', { name: 'CPU load: Top 2' })).toBeInTheDocument()
+    expect(screen.getByText('CPU load: Top 2')).toBeInTheDocument()
+  })
+
+  it('names the actual number of entries in a title that embeds the default title', async () => {
+    await renderWidget(
+      {},
+      { title: 'Linux: $DEFAULT_TITLE$', effectiveTitle: 'Linux: CPU load: Top 10' }
+    )
+    expect(screen.getByText('Linux: CPU load: Top 2')).toBeInTheDocument()
   })
 
   it('links hosts to Services of host and services to their monitoring view', async () => {

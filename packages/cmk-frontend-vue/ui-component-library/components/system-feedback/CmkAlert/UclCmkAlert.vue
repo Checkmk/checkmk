@@ -5,9 +5,15 @@ conditions defined in the file COPYING, which is part of this source code packag
 -->
 <script lang="ts">
 import { type PanelConfigFor, listOptions } from '@ucl/_ucl/components/detail-page'
-import { type Sizes, type Variants } from 'cmk-ui-library/components/CmkAlert.vue'
+import {
+  type Sizes,
+  type TextOverflows,
+  type Variants
+} from 'cmk-ui-library/components/CmkAlert.vue'
 
 import codeExample from './UclCmkAlertCodeExample.vue?raw'
+
+type TextOverflowOption = TextOverflows | 'sizeDefault'
 
 export const a11yData = [
   {
@@ -46,7 +52,7 @@ export const panelConfig = {
       small: 'Small'
     }),
     initialState: 'medium' as const,
-    help: 'Small is a single line without heading or buttons; long text is cut off and shown on hover.'
+    help: 'Small is a compact box without heading or buttons. By default its long text is cut off and shown on hover.'
   },
   heading: {
     type: 'string' as const,
@@ -77,6 +83,22 @@ export const panelConfig = {
     title: 'Optional Button',
     initialState: false,
     help: 'Medium size only.'
+  },
+  action: {
+    type: 'boolean' as const,
+    title: 'Action',
+    initialState: false,
+    help: 'A link style button such as Undo. It follows wrapping text and sits at the end of a single line; the close button stays.'
+  },
+  textOverflow: {
+    type: 'list' as const,
+    title: 'Text overflow',
+    options: listOptions<TextOverflowOption>({
+      sizeDefault: 'Size default',
+      wrap: 'Wrap'
+    }),
+    initialState: 'sizeDefault' as TextOverflowOption,
+    help: 'What happens to text that does not fit on one line. By default medium wraps it, and small cuts it off and shows it in full on hover.'
   }
 } satisfies PanelConfigFor<typeof CmkAlert>
 </script>
@@ -107,7 +129,11 @@ const alertBoxProps = computed(() => {
     variant: state.variant,
     text: state.text,
     autoDismiss: state.autoDismiss,
-    dismissible: state.dismissible
+    dismissible: state.dismissible,
+    textOverflow: state.textOverflow === 'sizeDefault' ? undefined : state.textOverflow,
+    ...(state.action && {
+      action: { title: 'Undo', onclick: () => console.log('Undo clicked') }
+    })
   }
   if (state.size === 'small') {
     return { ...message, size: 'small' } as CmkAlertProps

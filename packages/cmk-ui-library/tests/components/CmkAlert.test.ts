@@ -86,6 +86,65 @@ test('CmkAlert runs the main button action', async () => {
   expect(confirmed).toBe(true)
 })
 
+test.each(['small', 'medium'] as const)('CmkAlert %s size runs its action', async (size) => {
+  let undone = false
+  render(CmkAlert, {
+    props: {
+      size,
+      variant: 'success',
+      text: 'Deleted.',
+      action: {
+        title: 'Undo',
+        onclick: () => {
+          undone = true
+        }
+      }
+    }
+  })
+
+  await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+  expect(undone).toBe(true)
+})
+
+test('CmkAlert keeps the close button beside its action', async () => {
+  render(CmkAlert, {
+    props: {
+      size: 'small',
+      variant: 'success',
+      dismissible: true,
+      text: 'Deleted.',
+      action: { title: 'Undo', onclick: () => {} }
+    }
+  })
+
+  await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('CmkAlert small size that wraps runs the action that follows its text', async () => {
+  let overwritten = false
+  render(CmkAlert, {
+    props: {
+      size: 'small',
+      variant: 'warning',
+      textOverflow: 'wrap',
+      text: 'Name already in use.',
+      action: {
+        title: 'Overwrite',
+        onclick: () => {
+          overwritten = true
+        }
+      }
+    }
+  })
+
+  await userEvent.click(screen.getByRole('button', { name: 'Overwrite' }))
+
+  expect(overwritten).toBe(true)
+})
+
 test('CmkAlert auto-dismisses after 6s when autoDismiss is true from mount', async () => {
   vi.useFakeTimers()
   render(CmkAlert, { props: { autoDismiss: true, open: true, text: 'Saved.' } })

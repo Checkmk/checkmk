@@ -23,6 +23,10 @@ const propsCva = cva('', {
     size: {
       small: 'cmk-alert--small',
       medium: 'cmk-alert--medium'
+    },
+    wrap: {
+      true: 'cmk-alert--wrap',
+      false: 'cmk-alert--single-line'
     }
   },
   defaultVariants: {
@@ -32,6 +36,7 @@ const propsCva = cva('', {
 
 export type Variants = 'error' | 'warning' | 'success' | 'info' | 'loading'
 export type Sizes = 'small' | 'medium'
+export type TextOverflows = 'wrap'
 
 export type CmkAlertButton = { title: TranslatedString; onclick: () => void }
 export type CmkAlertOptionalButton = CmkAlertButton & { icon?: SimpleIcons }
@@ -50,6 +55,8 @@ const ALERT_TO_BUTTON_VARIANT = {
 type MessageProps = {
   text: TranslatedString
   autoDismiss?: boolean | undefined
+  action?: CmkAlertButton | undefined
+  textOverflow?: TextOverflows | undefined
 }
 
 type SizeProps =
@@ -103,6 +110,8 @@ onUnmounted(() => {
 
 const isSmall = computed(() => props.size === 'small')
 
+const wrapsText = computed(() => props.textOverflow === 'wrap' || !isSmall.value)
+
 const iconSize = computed(() => (isSmall.value ? 'small' : 'large'))
 
 const mainButtonVariant = computed(() => ALERT_TO_BUTTON_VARIANT[props.variant ?? 'info'])
@@ -138,7 +147,7 @@ const alertIconColor = computed(() => {
   <div
     v-if="open"
     class="cmk-alert"
-    :class="propsCva({ size })"
+    :class="propsCva({ size, wrap: wrapsText })"
     :style="{ background: `var(--cmk-alert-box-${variant ?? 'info'}-bg-color)` }"
     :role="variant === 'error' || variant === 'warning' ? 'alert' : 'status'"
   >
@@ -153,8 +162,16 @@ const alertIconColor = computed(() => {
     </div>
     <div class="cmk-alert__text">
       <CmkHeading v-if="heading" type="h4">{{ heading }}</CmkHeading>
-      <p class="cmk-alert__body" :title="isSmall ? text : undefined">
+      <p class="cmk-alert__body" :title="wrapsText ? undefined : text">
         {{ text }}
+        <button
+          v-if="action && wrapsText"
+          class="cmk-alert__action cmk-alert__action--inline"
+          type="button"
+          @click="action.onclick"
+        >
+          {{ action.title }}
+        </button>
       </p>
       <div v-if="mainButton || optionalButton" class="cmk-alert__actions">
         <CmkButton v-if="mainButton" :variant="mainButtonVariant" @click="mainButton.onclick">
@@ -166,6 +183,14 @@ const alertIconColor = computed(() => {
         </CmkButton>
       </div>
     </div>
+    <button
+      v-if="action && !wrapsText"
+      class="cmk-alert__action"
+      type="button"
+      @click="action.onclick"
+    >
+      {{ action.title }}
+    </button>
     <button
       v-if="showCloseButton"
       class="cmk-alert__close"
@@ -231,6 +256,28 @@ const alertIconColor = computed(() => {
   justify-content: center;
 }
 
+.cmk-alert__action {
+  flex-shrink: 0;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--cmk-alert-box-text-color);
+  font: inherit;
+  font-size: var(--font-size-normal);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: unset;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.cmk-alert__action--inline {
+  margin: 0 0 0 var(--dimension-3);
+}
+
 .cmk-alert__actions {
   display: flex;
   flex-wrap: wrap;
@@ -258,18 +305,31 @@ const alertIconColor = computed(() => {
   }
 
   .cmk-alert__body {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
     font-size: var(--font-size-normal);
     line-height: normal;
-    white-space: normal;
-    overflow: hidden;
   }
 
   .cmk-alert__close {
     margin-left: var(--dimension-5);
+  }
+}
+
+.cmk-alert--single-line .cmk-alert__body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  white-space: normal;
+  overflow: hidden;
+}
+
+.cmk-alert--small.cmk-alert--wrap {
+  align-items: flex-start;
+  height: auto;
+
+  .cmk-alert__icon {
+    height: 1lh;
+    align-items: center;
   }
 }
 </style>

@@ -138,17 +138,6 @@ py_stdlib_bytecode(
 )
 
 py_console_script_binary(
-    name = "bandit",
-    data = [":python_stdlib_bytecode"],
-    pkg = requirement("bandit"),
-    pyc_collection = "include_pyc",
-    tags = [
-        "manual",
-        "no-mypy",
-    ],
-)
-
-py_console_script_binary(
     name = "py-import-cycles",
     data = [":python_stdlib_bytecode"],
     pkg = requirement("py-import-cycles"),
@@ -187,7 +176,6 @@ bazel_env(
     name = "bazel_env",
     toolchains = {},
     tools = {
-        "bandit": ":bandit",
         "buildbarn-login": "//bazel/tools/buildbarn:credential_helper",
         "clang-format": "@multitool_hub//tools/clang-format",
         "clang-tidy": "@multitool_hub//tools/clang-tidy",

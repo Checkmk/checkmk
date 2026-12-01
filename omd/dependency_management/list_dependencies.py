@@ -168,7 +168,7 @@ class RequirementsTxtParser:
                 assert line.strip().startswith("--index-url")
                 continue
 
-            # e.g. pyjwt[crypto], bandit[sarif, toml]
+            # e.g. pyjwt[crypto], pydantic-ai-slim[anthropic, openai]
             line = re.sub(r"\[.+\]", "", line)
             name_version = line.replace(" @ git+", "==git+").split(maxsplit=1)[0]
             try:

@@ -1,4 +1,3 @@
-bandit.ini
 .py-import-cycles.txt
 **/docs/html/*
 **/*dummy_agent_dump*

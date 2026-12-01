@@ -70,6 +70,12 @@ class DeltaCacheStore:
         store.save_text_to_file(delta_cache_tree.path, json.dumps(raw_entry))
         delta_cache_tree.legacy.unlink(missing_ok=True)
 
+    def exists(self, *, host_name: HostName, first_timestamp: int, second_timestamp: int) -> bool:
+        delta_cache_tree = self._inv_paths.delta_cache_tree(
+            host_name, first_timestamp, second_timestamp
+        )
+        return delta_cache_tree.path.exists() or delta_cache_tree.legacy.exists()
+
     def list_files(self, *, host_name: HostName) -> Sequence[Path]:
         return collect_files(self._inv_paths.delta_cache_host(host_name))
 

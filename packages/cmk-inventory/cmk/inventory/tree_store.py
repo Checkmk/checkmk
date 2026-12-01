@@ -11,7 +11,9 @@ from pathlib import Path
 from cmk.ccc.hostaddress import HostName
 
 from .archive_store import ArchiveStore
+from .delta_cache_store import DeltaCacheStore
 from .filtering import filter_tree, SDFilterChoice
+from .history_store import cache_delta_of_newest_archived_trees
 from .merging import merge_trees
 from .paths import InventoryPaths, tree_mtime
 from .serialization import (
@@ -71,6 +73,7 @@ class TreeStore:
     def __init__(self, omd_root: Path) -> None:
         self._inv_paths = InventoryPaths(omd_root)
         self._archive_store = ArchiveStore(omd_root)
+        self._delta_cache_store = DeltaCacheStore(omd_root)
 
     def load_inventory_tree(self, *, host_name: HostName) -> ImmutableTree:
         return load_tree_from_tree_path(self._inv_paths.inventory_tree(host_name))
@@ -182,6 +185,15 @@ class TreeStore:
                 host_name=host_name,
                 tree=tree,
                 meta=make_meta(do_archive=actions.do_archive),
+            )
+        # Cache the delta only after saving the new tree, so that a failure while
+        # caching cannot prevent the new tree from being saved.
+        if actions.do_archive:
+            messages.extend(
+                f"Cannot cache the delta of the unreadable archived tree {t.path}."
+                for t in cache_delta_of_newest_archived_trees(
+                    self._archive_store, self._delta_cache_store, host_name=host_name
+                ).iter_error()
             )
         return messages
 

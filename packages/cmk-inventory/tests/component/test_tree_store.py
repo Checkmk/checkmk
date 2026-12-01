@@ -4,6 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import json
+import os
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -401,6 +402,88 @@ def test_save_if_changed_reports_the_update_results(tmp_path: Path) -> None:
         "Updated inventory tree:\n  Path '':\n    [Attributes] Keep until: key (60)",
         "Save new inventory tree.",
     ]
+
+
+def _save_tree_at(tmp_path: Path, tree: ImmutableTree, timestamp: int) -> None:
+    TreeStore(tmp_path).save_inventory_tree(
+        host_name=HostName("host"), tree=tree, meta=make_meta(do_archive=False)
+    )
+    os.utime(InventoryPaths(tmp_path).inventory_tree(HostName("host")).path, (timestamp, timestamp))
+
+
+def test_save_if_changed_caches_no_delta_of_the_first_archived_tree(tmp_path: Path) -> None:
+    _save_tree_at(tmp_path, _previous_tree("old"), 100)
+
+    TreeStore(tmp_path).save_if_changed(
+        host_name=HostName("host"), previous_tree=_previous_tree("old"), tree=_current_tree("new")
+    )
+
+    assert not InventoryPaths(tmp_path).delta_cache_host(HostName("host")).exists()
+
+
+def test_save_if_changed_caches_the_delta_to_the_previous_archived_tree(tmp_path: Path) -> None:
+    tree_store = TreeStore(tmp_path)
+    _save_tree_at(tmp_path, _previous_tree("older"), 50)
+    tree_store.save_if_changed(
+        host_name=HostName("host"),
+        previous_tree=_previous_tree("older"),
+        tree=_current_tree("old"),
+    )
+    _save_tree_at(tmp_path, _previous_tree("old"), 100)
+
+    tree_store.save_if_changed(
+        host_name=HostName("host"),
+        previous_tree=_previous_tree("old"),
+        tree=_current_tree("new"),
+    )
+
+    assert file_names(InventoryPaths(tmp_path).delta_cache_host(HostName("host"))) == [
+        "50_100.json"
+    ]
+
+
+def test_save_if_changed_keeps_an_already_cached_delta(tmp_path: Path) -> None:
+    tree_store = TreeStore(tmp_path)
+    _save_tree_at(tmp_path, _previous_tree("older"), 50)
+    tree_store.save_if_changed(
+        host_name=HostName("host"), previous_tree=_previous_tree("older"), tree=_current_tree("old")
+    )
+    _save_tree_at(tmp_path, _previous_tree("old"), 100)
+    cached_delta = InventoryPaths(tmp_path).delta_cache_tree(HostName("host"), 50, 100).path
+    cmk.ccc.store.save_text_to_file(cached_delta, "cached")
+
+    tree_store.save_if_changed(
+        host_name=HostName("host"), previous_tree=_previous_tree("old"), tree=_current_tree("new")
+    )
+
+    assert cached_delta.read_text() == "cached"
+
+
+def _save_new_tree_over_a_corrupt_archive(tree_store: TreeStore, tmp_path: Path) -> Sequence[str]:
+    cmk.ccc.store.save_text_to_file(tmp_path / "var/check_mk/inventory_archive/host/50.json", "{")
+    _save_tree_at(tmp_path, _previous_tree("old"), 100)
+    return tree_store.save_if_changed(
+        host_name=HostName("host"),
+        previous_tree=_previous_tree("old"),
+        tree=_current_tree("new"),
+    )
+
+
+def test_save_if_changed_saves_the_tree_despite_a_corrupt_archived_tree(tmp_path: Path) -> None:
+    tree_store = TreeStore(tmp_path)
+
+    _save_new_tree_over_a_corrupt_archive(tree_store, tmp_path)
+
+    assert tree_store.load_inventory_tree(host_name=HostName("host")).attributes.pairs == {
+        SDKey("key"): "new"
+    }
+
+
+def test_save_if_changed_reports_a_delta_it_cannot_cache(tmp_path: Path) -> None:
+    assert _save_new_tree_over_a_corrupt_archive(TreeStore(tmp_path), tmp_path)[-1] == (
+        "Cannot cache the delta of the unreadable archived tree"
+        f" {tmp_path}/var/check_mk/inventory_archive/host/50.json."
+    )
 
 
 def _save_synced_inventory_tree(tmp_path: Path, timestamp: int) -> SDMetaAndRawTree:

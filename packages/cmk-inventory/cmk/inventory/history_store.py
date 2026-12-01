@@ -42,6 +42,10 @@ class _DeltaCacheStoreProtocol(Protocol):
         raw_entry: SDRawDeltaCacheEntry,
     ) -> None: ...
 
+    def exists(
+        self, *, host_name: HostName, first_timestamp: int, second_timestamp: int
+    ) -> bool: ...
+
 
 class _TreeStoreProtocol(Protocol):
     def load_inventory_tree(self, *, host_name: HostName) -> ImmutableTree: ...
@@ -153,6 +157,42 @@ def _save_history_entry(
             delta_tree=history_entry.delta_tree,
         ),
     )
+
+
+def cache_delta_of_newest_archived_trees(
+    archive_store: _ArchiveStoreProtocol,
+    delta_cache_store: _DeltaCacheStoreProtocol,
+    *,
+    host_name: HostName,
+) -> Result[None, TreePath]:
+    archived_trees = sorted(
+        (r.ok for r in archive_store.collect(host_name=host_name) if r.is_ok()),
+        key=lambda t: t.timestamp,
+    )
+    if len(archived_trees) < 2:
+        return OK(None)
+
+    second_last, last = archived_trees[-2:]
+    if delta_cache_store.exists(
+        host_name=host_name,
+        first_timestamp=second_last.timestamp,
+        second_timestamp=last.timestamp,
+    ):
+        return OK(None)
+
+    second_last_tree = archive_store.load(second_last)
+    last_tree = archive_store.load(last)
+    if unreadable := [t for tree in (last_tree, second_last_tree) for t in tree.iter_error()]:
+        return Error(unreadable[0])
+
+    entry = HistoryEntry.from_delta_tree(
+        previous_timestamp=second_last.timestamp,
+        current_timestamp=last.timestamp,
+        delta_tree=compare_trees(last_tree.ok, second_last_tree.ok),
+    )
+    if entry.has_changes:
+        _save_history_entry(delta_cache_store, host_name, entry)
+    return OK(None)
 
 
 class HistoryStore:

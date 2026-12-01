@@ -8,7 +8,12 @@ from pathlib import Path
 
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.resulttype import Error, OK, Result
-from cmk.inventory.history_store import _pair_history_paths, HistoryArchivePath, HistoryStore
+from cmk.inventory.history_store import (
+    _pair_history_paths,
+    cache_delta_of_newest_archived_trees,
+    HistoryArchivePath,
+    HistoryStore,
+)
 from cmk.inventory.paths import ArchivedTree, HistoryDeltaPath, InventoryPaths, TreePath
 from cmk.inventory.serialization import SDRawDeltaCacheEntry, SDRawDeltaTree
 from cmk.inventory.trees import ImmutableAttributes, ImmutableTree, SDKey
@@ -89,6 +94,15 @@ class FakeDeltaCacheStore:
         raw_entry: SDRawDeltaCacheEntry,
     ) -> None:
         self.saved[(previous_timestamp, current_timestamp)] = raw_entry
+
+    def exists(
+        self,
+        *,
+        host_name: HostName,  # noqa: ARG002 - keyword of the protocol
+        first_timestamp: int,
+        second_timestamp: int,
+    ) -> bool:
+        return (first_timestamp, second_timestamp) in self._entries
 
 
 class FakeTreeStore:
@@ -229,3 +243,49 @@ def test_pair_history_paths_prefers_the_cached_delta(tmp_path: Path) -> None:
 
 def test_pair_history_paths_keeps_cached_deltas_without_trees(tmp_path: Path) -> None:
     assert _pair_history_paths([_delta_path(tmp_path, -1, 5)], []) == [_delta_path(tmp_path, -1, 5)]
+
+
+def _cache_delta(
+    root: Path,
+    trees: Mapping[int, ImmutableTree],
+    cached: Mapping[tuple[int, int], SDRawDeltaCacheEntry] | None = None,
+) -> FakeDeltaCacheStore:
+    delta_cache = FakeDeltaCacheStore(root, cached or {})
+    cache_delta_of_newest_archived_trees(
+        FakeArchiveStore(root, trees), delta_cache, host_name=_HOST_NAME
+    )
+    return delta_cache
+
+
+def test_cache_delta_of_a_single_tree_caches_nothing(tmp_path: Path) -> None:
+    assert not _cache_delta(tmp_path, {3: _tree("c")}).saved
+
+
+def test_cache_delta_compares_the_two_newest_trees(tmp_path: Path) -> None:
+    assert list(_cache_delta(tmp_path, {1: _tree("a"), 2: _tree("b"), 3: _tree("c")}).saved) == [
+        (2, 3)
+    ]
+
+
+def test_cache_delta_counts_the_changes(tmp_path: Path) -> None:
+    assert _cache_delta(tmp_path, {2: _tree("b"), 3: _tree("c")}).saved[(2, 3)][:3] == (0, 1, 0)
+
+
+def test_cache_delta_without_changes_caches_nothing(tmp_path: Path) -> None:
+    assert not _cache_delta(tmp_path, {2: _tree("b"), 3: _tree("b")}).saved
+
+
+def test_cache_delta_keeps_an_already_cached_delta(tmp_path: Path) -> None:
+    assert not _cache_delta(
+        tmp_path,
+        {2: _tree("b"), 3: _tree("c")},
+        {(2, 3): (0, 0, 0, SDRawDeltaTree(Attributes={}, Table={}, Nodes={}))},
+    ).saved
+
+
+def test_cache_delta_of_an_unreadable_previous_tree_fails(tmp_path: Path) -> None:
+    assert cache_delta_of_newest_archived_trees(
+        FakeArchiveStore(tmp_path, {3: _tree("c")}, unreadable=[2]),
+        FakeDeltaCacheStore(tmp_path, {}),
+        host_name=_HOST_NAME,
+    ) == Error(InventoryPaths(tmp_path).archive_tree(_HOST_NAME, 2))

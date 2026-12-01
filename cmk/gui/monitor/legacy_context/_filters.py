@@ -154,6 +154,26 @@ def name_list(var: str, *, separator: str | None = "|") -> LegacyFilter:
     return translate_name_list
 
 
+def setup_folders(var: str, *, separator: str | None = None) -> LegacyFilter:
+    """A legacy Setup folder filter: the host is in one of the folders it names by path, or in a
+    subfolder of one. A path ending in "/" names the folder without its subfolders. The root
+    folder, "" or "/", restricts nothing. A page rejects "*", the virtual host tree's wildcard, as
+    no folder name."""
+
+    def translate_setup_folders(value: FilterHTTPVariables, field: str) -> FilterJSON | None:
+        return any_of(
+            [
+                _condition(field, "eq", path.removesuffix("/"))
+                if path.endswith("/")
+                else _condition(field, "within", path)
+                for path in _names(value.get(var, ""), separator)
+                if path != "/"
+            ]
+        )
+
+    return translate_setup_folders
+
+
 def flag(var: str) -> LegacyFilter:
     """A legacy tri-state filter: "1" for yes, "0" for no, anything else for either."""
 

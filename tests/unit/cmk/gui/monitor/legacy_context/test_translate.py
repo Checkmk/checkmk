@@ -667,7 +667,7 @@ def test_nested_field_wraps_the_condition_in_its_node() -> None:
             id="ignored flag the page does not map",
         ),
         pytest.param(
-            {"wato_folder": {"wato_folder": "-1"}},
+            {"host_active_checks_enabled": {"is_host_active_checks_enabled": "-1"}},
             id="filter outside the catalog that reads like an ignored flag",
         ),
         pytest.param(
@@ -874,7 +874,10 @@ def test_inactive_context_translates_to_no_filter(context: VisualContext) -> Non
         pytest.param(
             {"host_num_services": {"host_num_services_from": "1.5"}}, id="bound not a number"
         ),
-        pytest.param({"wato_folder": {"wato_folder": "linux"}}, id="filter the page does not map"),
+        pytest.param(
+            {"host_check_command": {"host_check_command": "ping"}},
+            id="filter the page does not map",
+        ),
         pytest.param({"sites": {"sites": "a\nb"}}, id="line break in a site"),
     ],
 )
@@ -1059,14 +1062,14 @@ def test_page_mapping_a_filter_to_fields_that_do_not_fit_it_is_rejected(fields: 
 def test_unapplied_filters_are_reported_in_context_order() -> None:
     translation = _translate(
         {
-            "wato_folder": {"wato_folder": "linux"},
+            "host_check_command": {"host_check_command": "ping"},
             "hostregex": {"host_regex": "web"},
             "hostalias": {"hostalias": "(Web"},
         }
     )
 
     assert translation == ContextFilterTranslation(
-        filter=_condition("name", "contains", "web"), unapplied=["wato_folder", "hostalias"]
+        filter=_condition("name", "contains", "web"), unapplied=["host_check_command", "hostalias"]
     )
 
 

@@ -53,7 +53,9 @@ type _ServiceField = (
     ]
 )
 
-type _HostField = StringField | NameListField | BooleanField | NumericField | Literal["state"]
+type _HostField = (
+    StringField | NameListField | BooleanField | NumericField | Literal["folder_path", "state"]
+)
 
 type _HostNestedField = NestedField[Literal["host"], _HostField]
 
@@ -96,6 +98,8 @@ _FIELDS: Mapping[FilterName, _ServiceField | _HostNestedField] = {
     "hostregex": NestedField("host", "name"),
     "hostalias": NestedField("host", "alias"),
     "host_address": NestedField("host", "address"),
+    "wato_folder": NestedField("host", "folder_path"),
+    "wato_folders": NestedField("host", "folder_path"),
     "host_ctc": NestedField("host", "contacts"),
     "opthost_contactgroup": NestedField("host", "contact_groups"),
     "hoststate": NestedField("host", "state"),

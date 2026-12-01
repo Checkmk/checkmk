@@ -18,6 +18,7 @@ py_library(
         "//cmk/gui/utils",
         "//cmk/gui/utils:base",
         "//cmk/gui/views:components",
+        "//packages/cmk-ccc:regex",
         "//packages/cmk-ccc:site",
         "//packages/cmk-livestatus-client",
         "//packages/cmk-shared-typing:cmk_shared_typing_py",

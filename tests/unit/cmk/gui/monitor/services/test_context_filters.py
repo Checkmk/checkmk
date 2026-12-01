@@ -216,6 +216,19 @@ def _on_all_sites(node: ServiceFilterNode) -> SiteScopedFilter[ServiceFilterNode
             ]}),
             id="host service count range",
         ),
+        pytest.param(
+            {"wato_folder": {"wato_folder": "dc/muc"}},
+            _host_node({"type": "condition", "field": "folder_path", "op": "within", "value": "dc/muc"}),
+            id="host folder with its subfolders",
+        ),
+        pytest.param(
+            {"wato_folders": {"wato_folders": "dc/muc/|dc/ber"}},
+            _host_node({"type": "or", "children": [
+                {"type": "condition", "field": "folder_path", "op": "eq", "value": "dc/muc"},
+                {"type": "condition", "field": "folder_path", "op": "within", "value": "dc/ber"},
+            ]}),
+            id="host folders",
+        ),
     ],
 )  # fmt: skip
 def test_a_dashboard_filter_becomes_its_monitoring_page_condition(
@@ -235,6 +248,7 @@ def test_a_dashboard_filter_becomes_its_monitoring_page_condition(
             id="no group excluded",
         ),
         pytest.param({"service_is_flapping": {"is_service_is_flapping": "-1"}}, id="ignored flag"),
+        pytest.param({"wato_folder": {"wato_folder": ""}}, id="main folder"),
         pytest.param(
             {"svcstate": {"st0": "on", "st1": "on", "st2": "on", "st3": "on", "stp": "on"}},
             id="every state",

@@ -16,6 +16,7 @@ from cmk.gui.monitor.shared import (
     BooleanCondition,
     FILTER_NODE,
     FilterNode,
+    FolderPathCondition,
     LabelChoiceCondition,
     NameChoiceCondition,
     NotNode,
@@ -106,6 +107,24 @@ from cmk.gui.type_defs import FilterHTTPVariables, VisualContext
             id="address prefix",
         ),
         pytest.param(
+            {"wato_folder": {"wato_folder": "dc/muc"}},
+            FolderPathCondition(type="condition", field="folder_path", op="within", value="dc/muc"),
+            id="folder with its subfolders",
+        ),
+        pytest.param(
+            {"wato_folder": {"wato_folder": "dc/muc/"}},
+            FolderPathCondition(type="condition", field="folder_path", op="eq", value="dc/muc"),
+            id="folder without its subfolders",
+        ),
+        pytest.param(
+            {"wato_folders": {"wato_folders": "dc/muc|dc/ber"}},
+            OrNode(type="or", children=[
+                FolderPathCondition(type="condition", field="folder_path", op="within", value="dc/muc"),
+                FolderPathCondition(type="condition", field="folder_path", op="within", value="dc/ber"),
+            ]),
+            id="multiple folders",
+        ),
+        pytest.param(
             {"hoststate": {"hst0": "", "hst1": "on", "hst2": "on", "hstp": ""}},
             StateChoiceCondition(type="condition", field="state", op="one_of", value=["DOWN", "UNREACHABLE"]),
             id="host states",
@@ -184,6 +203,13 @@ def test_a_dashboard_filter_becomes_its_monitoring_page_condition(
     translation = translate_filters(context)
 
     assert translation.filter == SiteScopedFilter(node=expected, sites=None, exclude_sites=False)
+
+
+@pytest.mark.parametrize("path", ["", "/"])
+def test_a_dashboard_folder_filter_on_the_main_folder_restricts_nothing(path: str) -> None:
+    translation = translate_filters({"wato_folder": {"wato_folder": path}})
+
+    assert (translation.filter, translation.unapplied) == (None, [])
 
 
 @pytest.mark.parametrize(
@@ -354,6 +380,8 @@ def test_several_dashboard_filters_must_all_match() -> None:
     "context",
     [
         pytest.param({"hostregex": {"host_regex": "web\nGET status"}}, id="line break"),
+        pytest.param({"wato_folder": {"wato_folder": "dc/*"}}, id="folder wildcard"),
+        pytest.param({"wato_folders": {"wato_folders": "dc|/muc"}}, id="folder path from the root"),
         pytest.param(
             {"opthost_contactgroup": {"opthost_contact_group": "all|adm\nGET status"}},
             id="line break in a contact group",

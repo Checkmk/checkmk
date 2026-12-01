@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Select hosts by the title of the Setup folder they are configured in.
+"""Select hosts by the Setup folder they are configured in, by its path or by its title.
 
 Livestatus has no folder column: a host's folder is only implied by ``filename``, the ``hosts.mk``
 Setup writes per folder below ``/wato``. The titles are Setup's, so they are passed in.
@@ -13,6 +13,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 
 from cmk.gui.utils.setup_folder_files import folder_path_from_filename
+from cmk.livestatus_client import lqencode
 
 from ._text_search import contains_wildcard
 
@@ -41,6 +42,23 @@ def folder_matching_filters(value: str, titles: Mapping[str, str]) -> list[str]:
     if len(files) > 1:
         lines.append(f"Or: {len(files)}")
     return lines
+
+
+def folder_path_filter(path: str, *, with_subfolders: bool, column: str) -> str:
+    """The Livestatus filter line selecting the hosts in the folder at ``path`` by the file
+    ``column`` names, and with ``with_subfolders`` also the hosts in its subfolders.
+
+        >>> folder_path_filter("dc/muc", with_subfolders=True, column="filename")
+        'Filter: filename ~ ^/wato/dc/muc/'
+
+        >>> folder_path_filter("", with_subfolders=False, column="host_filename")
+        'Filter: host_filename = /wato/hosts.mk'
+    """
+    filename = _filename_of(path)
+    if with_subfolders:
+        directory = filename.removesuffix("hosts.mk")
+        return f"Filter: {column} ~ {lqencode(f'^{re.escape(directory)}')}"
+    return f"Filter: {column} = {lqencode(filename)}"
 
 
 def folder_files_matching(value: str, titles: Mapping[str, str]) -> list[str]:

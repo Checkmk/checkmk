@@ -25,6 +25,7 @@ from ._filters import (
     MultiFieldFilter,
     name_list,
     number_range,
+    setup_folders,
     site,
     site_ids,
     SiteIds,
@@ -75,6 +76,8 @@ _STATIC_FILTERS: Mapping[FilterName, LegacyFilter | MultiFieldFilter] = {
     "host_num_services": number_range("host_num_services"),
     "host_last_check": time_range("host_last_check"),
     "host_last_state_change": time_range("host_last_state_change"),
+    "wato_folder": setup_folders("wato_folder"),
+    "wato_folders": setup_folders("wato_folders", separator="|"),
     "host_auxtags": aux_tags("host_auxtags"),
     "host_labels": label_groups("host_labels"),
     **{

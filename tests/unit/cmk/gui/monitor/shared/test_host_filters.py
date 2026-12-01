@@ -3,10 +3,12 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import re
 from collections.abc import Iterator, Mapping, Sequence
-from typing import get_args, get_type_hints, TypeAliasType
+from typing import get_args, get_type_hints, Literal, TypeAliasType
 
 import pytest
+from pydantic import ValidationError
 
 from cmk.gui.monitor.shared import (
     AndNode,
@@ -15,6 +17,7 @@ from cmk.gui.monitor.shared import (
     FILTER_NODE,
     FilterNode,
     FolderCondition,
+    FolderPathCondition,
     HostStateLabel,
     LabelChoiceCondition,
     livestatus_filter_lines,
@@ -40,6 +43,10 @@ from cmk.livestatus_client.tables import Hosts, Services
         pytest.param(
             NumericCondition(type="condition", field="num_services", op="gt", value=0),
             id="numeric",
+        ),
+        pytest.param(
+            FolderPathCondition(type="condition", field="folder_path", op="within", value="dc"),
+            id="folder path",
         ),
         pytest.param(
             TimestampCondition(type="condition", field="last_check", op="gte", value=1752405510),
@@ -131,6 +138,59 @@ def test_folder_condition_does_not_render_with_a_column_prefix() -> None:
         )
 
 
+_FILES = [
+    "/wato/hosts.mk",
+    "/wato/dc/hosts.mk",
+    "/wato/dc/muc/hosts.mk",
+    "/wato/dc/muc/rack1/hosts.mk",
+    "/wato/dc/muc2/hosts.mk",
+    "/etc/check_mk/conf.d/hosts.mk",
+]
+
+
+def _selected_files(line: str) -> list[str]:
+    """The files of ``_FILES`` a filter line on the filename selects, compared as Livestatus does."""
+    match line.split(" ", 3):
+        case ["Filter:", "filename", "~", pattern]:
+            return [file for file in _FILES if re.search(pattern, file)]
+        case ["Filter:", "filename", "=", value]:
+            return [file for file in _FILES if file == value]
+        case _:
+            raise ValueError(line)
+
+
+@pytest.mark.parametrize(
+    "op, path, expected",
+    [
+        pytest.param(
+            "within",
+            "dc/muc",
+            ["/wato/dc/muc/hosts.mk", "/wato/dc/muc/rack1/hosts.mk"],
+            id="folder with its subfolders",
+        ),
+        pytest.param("eq", "dc/muc", ["/wato/dc/muc/hosts.mk"], id="folder alone"),
+        pytest.param("eq", "", ["/wato/hosts.mk"], id="main folder alone"),
+        pytest.param("within", "", _FILES[:-1], id="every Setup host"),
+    ],
+)
+def test_folder_path_condition_selects_the_hosts_in_the_folder(
+    op: Literal["eq", "within"], path: str, expected: list[str]
+) -> None:
+    node = FolderPathCondition(type="condition", field="folder_path", op=op, value=path)
+
+    [line] = livestatus_filter_lines(node)
+
+    assert _selected_files(line) == expected
+
+
+@pytest.mark.parametrize("path", ["/dc", "dc/", "dc//muc", "dc/*", "dc\nGET status"])
+def test_folder_path_condition_takes_only_a_path_of_folder_names(path: str) -> None:
+    with pytest.raises(ValidationError):
+        FILTER_NODE.validate_python(
+            {"type": "condition", "field": "folder_path", "op": "within", "value": path}
+        )
+
+
 def _literal_values(annotation: object) -> tuple[object, ...]:
     return get_args(annotation.__value__ if isinstance(annotation, TypeAliasType) else annotation)
 
@@ -139,6 +199,7 @@ def _literal_values(annotation: object) -> tuple[object, ...]:
 _VALUES_BY_CONDITION: Mapping[type[object], Sequence[object]] = {
     StringCondition: ["x"],
     FolderCondition: ["Munich", "Nowhere"],
+    FolderPathCondition: ["dc/muc", ""],
     StateChoiceCondition: [list(_literal_values(HostStateLabel))],
     NumericCondition: [1],
     TimestampCondition: [1],

@@ -33,7 +33,7 @@ type _HostField = (
     | BooleanField
     | NumericField
     | LabelField
-    | Literal["site_id", "state", "last_check", "last_state_change"]
+    | Literal["site_id", "folder_path", "state", "last_check", "last_state_change"]
 )
 
 _PAGE = PageFilterModel(tree=FILTER_NODE, check=scope_filter_by_site)
@@ -53,6 +53,8 @@ _FIELDS: Mapping[FilterName, _HostField | Mapping[str, _HostField]] = {
     "hostalias": "alias",
     "hostnameoralias": {"name": "name", "alias": "alias"},
     "host_address": "address",
+    "wato_folder": "folder_path",
+    "wato_folders": "folder_path",
     "opthostgroup": "groups",
     "host_ctc": "contacts",
     "host_ctc_regex": "contacts",

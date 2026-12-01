@@ -10,6 +10,7 @@ from typing import Annotated, assert_never, Final, Literal
 from annotated_types import MinLen
 from pydantic import AfterValidator, PlainValidator, StringConstraints, TypeAdapter
 
+from cmk.ccc.regex import WATO_FOLDER_PATH_NAME_CHARS
 from cmk.ccc.site import SiteId
 from cmk.gui.config import active_config
 from cmk.gui.openapi.framework.model import api_field, api_model
@@ -17,7 +18,7 @@ from cmk.gui.utils.labels import encode_label_for_livestatus, Label
 from cmk.livestatus_client import lqencode, quote_dict
 from cmk.livestatus_client.expressions import LqSafe
 
-from ._host_folders import folder_matching_filters
+from ._host_folders import folder_matching_filters, folder_path_filter
 from ._host_state import HostState, HostStateLabel
 from ._validators import validate_label_pairs, validate_uniqueness, validate_unix_timestamp
 
@@ -26,6 +27,8 @@ from ._validators import validate_label_pairs, validate_uniqueness, validate_uni
 # would be ideally passed in the respective endpoint definitions.
 
 _NO_NEWLINES_REGEX = r"^[^\n]*$"
+
+_FOLDER_PATH_REGEX = rf"^([{WATO_FOLDER_PATH_NAME_CHARS}]+(/[{WATO_FOLDER_PATH_NAME_CHARS}]+)*)?$"
 
 _LABEL_SEPARATOR = ":"
 
@@ -104,6 +107,32 @@ class FolderCondition:
         ),
         example="Data center Munich",
         pattern=_NO_NEWLINES_REGEX,
+    )
+
+
+@api_model
+class FolderPathCondition:
+    type: Literal["condition"] = api_field(
+        description="Node type discriminator", example="condition"
+    )
+    field: Literal["folder_path"] = api_field(
+        description="Path of the Setup folder the host is configured in", example="folder_path"
+    )
+    op: Literal["eq", "within"] = api_field(
+        description=(
+            "'eq' selects the hosts directly in the folder, 'within' also the hosts in its "
+            "subfolders"
+        ),
+        example="within",
+    )
+    value: str = api_field(
+        description=(
+            "Path of the folder as Setup names it: the folder names down to it, joined by '/', "
+            "e.g. 'datacenter/munich', and '' for the root folder. A host not managed via Setup "
+            "is in no folder and never selected."
+        ),
+        example="datacenter/munich",
+        pattern=_FOLDER_PATH_REGEX,
     )
 
 
@@ -237,6 +266,7 @@ class NameChoiceCondition:
 type ConditionNode = (
     StringCondition
     | FolderCondition
+    | FolderPathCondition
     | StateChoiceCondition
     | SiteChoiceCondition
     | NumericCondition
@@ -289,12 +319,13 @@ FILTER_NODE: Final = TypeAdapter[FilterNode](FilterNode)
 
 
 def validate_host_columns_only(node: FilterNode) -> FilterNode:
-    """Accept only the conditions that map 1:1 onto host columns, so that a new condition has to
-    be added here before another table's filter tree takes it. 'site_id' restricts which sites are
-    queried, and 'folder' is matched against Setup's folder titles."""
+    """Accept only the conditions Livestatus matches on host columns, so that a new condition has
+    to be added here before another table's filter tree takes it. 'site_id' restricts which sites
+    are queried, and 'folder' is matched against Setup's folder titles."""
     match node:
         case (
             StringCondition()
+            | FolderPathCondition()
             | StateChoiceCondition()
             | NumericCondition()
             | TimestampCondition()
@@ -413,6 +444,15 @@ def _accumulate_filters(
                 raise ValueError("A folder condition only filters the hosts table.")
             # A folder is not a Livestatus column; it is named by the host's config file.
             filters.extend(folder_matching_filters(node.value, setup_folders()))
+
+        case FolderPathCondition():
+            filters.append(
+                folder_path_filter(
+                    node.value,
+                    with_subfolders=node.op == "within",
+                    column=f"{column_prefix}filename",
+                )
+            )
 
         case NumericCondition():
             filters.append(

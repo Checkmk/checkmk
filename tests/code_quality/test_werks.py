@@ -190,6 +190,88 @@ def test_werk_versions_after_tagged(werks_loaded: dict[int, WerkV3]) -> None:
     )
 
 
+def test_released_werks_have_a_version(werks_loaded: dict[int, WerkV3]) -> None:
+    """Werks contained in a release of this branch must declare a version
+
+    The burn-werks job sets the version of all werks without one after the final
+    release tag has been created. A werk without a version which is already part
+    of such a tag was not burned, e.g. because the burn commit is missing on this
+    branch or the version got removed again.
+    """
+    _assert_git_tags_available()
+
+    first_release_of_werk: dict[int, str] = {}
+    for tag in _final_release_tags_of_branch():
+        for werk_file in _werks_in_git_tag(tag):
+            if (stem := Path(werk_file).stem).isdigit():
+                first_release_of_werk.setdefault(int(stem), tag)
+
+    list_of_offenders = sorted(
+        (werk_id, first_release_of_werk[werk_id])
+        for werk_id, werk in werks_loaded.items()
+        if werk.version is None and werk_id in first_release_of_werk
+    )
+
+    assert not list_of_offenders, (
+        "The following Werks are part of a release, but declare no version:\n%s\n"
+        "The burn-werks job sets the version after the release, "
+        "check whether its commit is missing on this branch."
+        % "\n".join(
+            "Werk #%d has no version, but is contained in %s" % entry for entry in list_of_offenders
+        )
+    )
+
+
+# Versions which were declared by werks back then, but never tagged
+_UNTAGGED_HISTORIC_VERSIONS = frozenset(
+    {"1.2.7i4", "1.4.0i4", "1.5.0i4", "1.6.0b12", "2.0.0i2", "2.0.0b9", "2.1.0b10"}
+)
+
+
+def test_werk_versions_are_released(werks_loaded: dict[int, WerkV3]) -> None:
+    """Werks may only declare the version of an official release
+
+    The burn-werks job sets the version after the final release tag has been
+    created, so a version without such a tag was not set by burn-werks. That the
+    werk is contained in that tag is checked by test_werk_versions_after_tagged.
+    """
+    _assert_git_tags_available()
+
+    list_of_offenders = sorted(
+        (werk_id, werk.version)
+        for werk_id, werk in werks_loaded.items()
+        if werk.version is not None
+        and werk.version not in _UNTAGGED_HISTORIC_VERSIONS
+        and not _git_tag_exists(f"v{werk.version}")
+    )
+
+    assert not list_of_offenders, (
+        "The following Werks declare a version which has not been released:\n%s\n"
+        "Remove the version, it is set automatically after the release."
+        % "\n".join("Werk #%d has version %s" % entry for entry in list_of_offenders)
+    )
+
+
+def _final_release_tags_of_branch() -> list[str]:
+    """Final release tags of the version of this branch, oldest first
+
+    Release candidates and the +security duplicates don't count, burn-werks
+    runs on the final release tag only.
+    """
+    branch_version = cmk_version.Version.from_str(cmk_version.__version__)
+    return sorted(
+        (
+            tag
+            for tag in subprocess.check_output(["git", "tag", "--list"], cwd=repo_path())
+            .decode()
+            .split()
+            if re.fullmatch(r"v\d+\.\d+\.\d+((b|p)\d+)?", tag)
+            and cmk_version.Version.from_str(tag[1:]).base == branch_version.base
+        ),
+        key=lambda tag: cmk_version.Version.from_str(tag[1:]),
+    )
+
+
 def test_werks_commit_message() -> None:
     repo = git.Repo(repo_path())
 

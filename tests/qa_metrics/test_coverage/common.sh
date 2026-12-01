@@ -111,6 +111,10 @@ instrumentation_filter() {
 #     data. Matched by tag; Bazel matches attr() against the stringified list, so
 #     the bracket/comma delimiters pin the whole tag -- a word boundary would also
 #     match a tag like no-requirements.
+#   * manual tests: run_coverage never runs them (--test_tag_filters=-manual), yet
+#     rdeps() loads the transitive closure of every target in the universe, and
+#     theirs can be costly to fetch -- the relay VM tests' data deps are VM images
+#     of several GB. Same tag matching as for requirements.
 #   * omd/dependency_management:test_licenses: its SBOM data dep builds the Rust
 #     agent controller, which fails to link under instrumentation.
 #   * from tests/, only what our test classification calls "package tests":
@@ -122,6 +126,7 @@ let all = kind("py_test", tests(//...)) in
 let t = $all
     except attr("srcs", "-doctest-runner\.py", $all)
     except attr("tags", "[\[ ]requirements[,\]]", $all)
+    except attr("tags", "[\[ ]manual[,\]]", $all)
     except //omd/dependency_management:test_licenses
     except (//tests/... except (//tests/openapi/... + //tests/agent-plugin-unit/... + //tests/unit/...))
 in

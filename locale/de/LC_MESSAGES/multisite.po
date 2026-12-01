@@ -4,11 +4,11 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Checkmk user interface translation 0.1\n"
-"Report-Msgid-Bugs-To: feedback@checkmk.com\n"
+"Report-Msgid-Bugs-To: martin.hirschvogel@checkmk.com\n"
 "POT-Creation-Date: 2011-05-13 09:42+0200\n"
-"PO-Revision-Date: 2026-11-17 21:32+0000\n"
-"Language-Team: German <https://translate.checkmk.com/projects/checkmk/dev/de/"
-">\n"
+"PO-Revision-Date: 2026-12-01 16:11+0000\n"
+"Language-Team: German <https://translate.checkmk.com/projects/checkmk/dev/"
+"de/>\n"
 "Language: de\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -48,9 +48,9 @@ msgstr " (Daten unvollständig, maximale Anzahl von Knoten erreicht)"
 msgid " (duration: %(duration)s)"
 msgstr " (Dauer: %(duration)s)"
 
-#, fuzzy, python-format
+#, python-format
 msgid " (duration: %(duration)s, %(size)s I/O: %(io_speed)s/s)"
-msgstr " (Dauer: %(duration)s, %(size)s E/A: %(io_speed)s/s)"
+msgstr " (Dauer: %(duration)s, %(size)s I/O: %(io_speed)s/s)"
 
 msgid " (in discards per second)"
 msgstr " (in Abweisungen pro Sekunde)"

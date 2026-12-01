@@ -16,7 +16,7 @@ fails type checking and instantiation:
 
 ``sitecustomize.py`` reads the flags at the start of every site Python process,
 so this module must stay cheap to import: no pydantic, only the standard library
-and modules that ``sitecustomize.py`` loads anyway (``cmk.ccc.store``).
+and modules that ``sitecustomize.py`` loads anyway (``cmk.ccc.fileio``).
 """
 
 import json
@@ -25,7 +25,7 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Final, Self
 
-from cmk.ccc import store
+from cmk.ccc.fileio import ObjectStore, TextSerializer
 
 __all__ = [
     "CONFIG_FILENAME",
@@ -113,7 +113,9 @@ def read(path: Path) -> FlagConfig:
 
 def write(config: FlagConfig, path: Path) -> None:
     """Store the flags in ``path``."""
-    store.save_text_to_file(
-        path,
-        json.dumps({name: getattr(config, name) for name in sorted(flag_names())}, indent=2) + "\n",
-    )
+    store = ObjectStore(path, serializer=TextSerializer())
+    with store.locked():
+        store.write_obj(
+            json.dumps({name: getattr(config, name) for name in sorted(flag_names())}, indent=2)
+            + "\n"
+        )

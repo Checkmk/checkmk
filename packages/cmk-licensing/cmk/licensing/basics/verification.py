@@ -14,7 +14,7 @@ from uuid import UUID
 import jwt
 import pydantic
 
-from cmk.ccc import store
+from cmk.ccc.fileio import BytesSerializer, ObjectStore
 from cmk.crypto import MKCryptoException
 from cmk.crypto.certificate import Certificate, CertificatePEM
 from cmk.licensing.basics import entitlements, models
@@ -124,11 +124,12 @@ class PlainVerificationResponse:
 
 
 def load_plain_verification_response(omd_root: Path) -> PlainVerificationResponse | None:
-    if not (
-        raw_dump := store.load_bytes_from_file(
-            get_verification_response_file_path(omd_root), default=b"", debug=False
-        )
-    ):
+    # No lock: writers replace the file atomically, so a reader never sees a
+    # partial response. Locking would also create the file if it is missing.
+    raw_dump = ObjectStore(
+        get_verification_response_file_path(omd_root), serializer=BytesSerializer()
+    ).read_obj(default=b"", debug=False)
+    if not raw_dump:
         return None
 
     try:

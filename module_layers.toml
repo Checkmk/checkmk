@@ -930,7 +930,7 @@ allows = [
 ]
 
 [components."cmk.flags"]
-allows = ["cmk.ccc.store"]
+allows = ["cmk.ccc.fileio"]
 
 # GUI integration for the feature flags. Lives in the cmk-flags package but
 # imports cmk.gui internals (like cmk.maps.gui).
@@ -2202,6 +2202,7 @@ allows = [
 allows = [
   "@crypto",
   "@livestatus_client",
+  "cmk.ccc.fileio",
   "cmk.ccc.log",
   "cmk.ccc.site",
   "cmk.ccc.store",

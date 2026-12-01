@@ -27,7 +27,7 @@ py_library(
     data = [":py_typed"],
     imports = ["."],
     visibility = ["//visibility:public"],
-    deps = ["//packages/cmk-ccc:store"],
+    deps = ["//packages/cmk-ccc:fileio"],
 )
 
 # Not part of :cmk-flags, so that sitecustomize.py does not depend on it.

@@ -24,7 +24,7 @@ py_library(
         # NOTE: since this is used in sitecustomize.py, keep the deps to a minimum.
         # Enforced by //omd/packages/Python:sitecustomize_deps_test.
         requirement("pydantic"),
-        "//packages/cmk-ccc:store",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:version",
         "//packages/cmk-crypto",
         requirement("pyjwt"),

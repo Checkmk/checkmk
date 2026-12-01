@@ -326,12 +326,10 @@ _SITECUSTOMIZE_DEPS = [
     "//packages/cmk-ccc:fileio",
     "//packages/cmk-ccc:i18n",
     "//packages/cmk-ccc:import-filter",
-    "//packages/cmk-ccc:store",
     "//packages/cmk-ccc:version",
     "//packages/cmk-crypto:cmk-crypto",
     "//packages/cmk-flags:cmk-flags",
     "//packages/cmk-licensing/cmk/licensing/basics:basics",
-    "//packages/cmk-trace:cmk-trace",
 ]
 
 # The same for third-party packages, by their pip hub name. Wheels pull in
@@ -343,34 +341,16 @@ _SITECUSTOMIZE_DEPS = [
 _SITECUSTOMIZE_THIRD_PARTY_DEPS = [
     "annotated_types",
     "bcrypt",
-    "certifi",
     "cffi",
-    "charset_normalizer",
     "cryptography",
-    "googleapis_common_protos",
-    "grpcio",
-    "idna",
-    "opentelemetry_api",
-    "opentelemetry_exporter_http_transport",
-    "opentelemetry_exporter_otlp",
-    "opentelemetry_exporter_otlp_common",
-    "opentelemetry_exporter_otlp_proto_common",
-    "opentelemetry_exporter_otlp_proto_grpc",
-    "opentelemetry_exporter_otlp_proto_http",
-    "opentelemetry_proto",
-    "opentelemetry_sdk",
-    "opentelemetry_semantic_conventions",
-    "protobuf",
     "pycparser",
     "pydantic",
     "pydantic_core",
     "pyjwt",
     "python_dateutil",
-    "requests",
     "six",
     "typing_extensions",
     "typing_inspection",
-    "urllib3",
 ]
 
 genquery(

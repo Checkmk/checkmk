@@ -13,6 +13,7 @@ from cmk.graphing_engine import (
     EvaluationContext,
     FetchedData,
     HostName,
+    LineLayout,
     MetricName,
     MetricProtocol,
     PredictionCurveKind,
@@ -51,7 +52,11 @@ def _context(
 
 
 def _curve(metric: PredictionMetric) -> Curve:
-    return Curve(quantity=metric, attributes=CurveAttributes(title="", unit=_UNIT, color="#000000"))
+    return Curve(
+        quantity=metric,
+        attributes=CurveAttributes(title="", unit=_UNIT, color="#000000"),
+        layout=LineLayout(inverse=False),
+    )
 
 
 def test_a_prediction_curve_is_absent_until_it_was_fetched() -> None:

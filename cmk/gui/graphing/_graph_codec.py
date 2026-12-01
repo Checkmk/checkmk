@@ -6,13 +6,16 @@
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import assert_never
 
 from cmk.graphing_engine import (
+    AreaLayout,
     AutoPrecision,
     ConsolidationFunction,
     Constant,
     Curve,
     CurveAttributes,
+    CurveLayout,
     DecimalNotation,
     Difference,
     EngineeringScientificNotation,
@@ -21,7 +24,7 @@ from cmk.graphing_engine import (
     Graph,
     HostName,
     IECNotation,
-    Line,
+    LineLayout,
     MetricName,
     MinimalRange,
     PredictionCurveKind,
@@ -36,7 +39,6 @@ from cmk.graphing_engine import (
     ServiceName,
     SINotation,
     SiteID,
-    Stack,
     StandardScientificNotation,
     StrictPrecision,
     Sum,
@@ -140,6 +142,29 @@ def _attributes_to_json(attributes: CurveAttributes) -> Mapping[str, object]:
         "color": attributes.color,
         **({} if attributes.short_title is None else {"short_title": attributes.short_title}),
     }
+
+
+def _layout_to_json(layout: CurveLayout) -> Mapping[str, object]:
+    match layout:
+        case LineLayout():
+            return {"kind": "line", "inverse": layout.inverse}
+        case AreaLayout():
+            return {"kind": "area", "base": layout.base, "inverse": layout.inverse}
+    assert_never(layout)
+
+
+def _layout_from_json(data: object) -> CurveLayout:
+    data = _as_mapping(data)
+    inverse = ensure_type(data["inverse"], bool)
+    match data["kind"], data.get("base"):
+        case "line", None:
+            return LineLayout(inverse=inverse)
+        case "area", "previous_area":
+            return AreaLayout(base="previous_area", inverse=inverse)
+        case "area", "zero_then_previous_area":
+            return AreaLayout(base="zero_then_previous_area", inverse=inverse)
+        case _:
+            raise ValueError(f"unknown curve layout: {data!r}")
 
 
 def _attributes_from_json(data: object) -> CurveAttributes:
@@ -344,6 +369,7 @@ class GraphCodec:
         return {
             "quantity": self._quantities.serialize(curve.quantity),
             "attributes": _attributes_to_json(curve.attributes),
+            "layout": _layout_to_json(curve.layout),
             "source_id": curve.source_id,
         }
 
@@ -353,29 +379,8 @@ class GraphCodec:
         return Curve(
             quantity=self._quantities.deserialize(data["quantity"]),
             attributes=_attributes_from_json(data["attributes"]),
+            layout=_layout_from_json(data["layout"]),
             source_id=None if source_id is None else ensure_type(source_id, str),
-        )
-
-    def _stack_to_json(self, stack: Stack) -> Mapping[str, object]:
-        return {
-            "members": [self._curve_to_json(member) for member in stack.members],
-            "inverse": stack.inverse,
-        }
-
-    def _stack_from_json(self, data: object) -> Stack:
-        data = _as_mapping(data)
-        return Stack(
-            members=[self._curve_from_json(member) for member in _as_list(data["members"])],
-            inverse=ensure_type(data["inverse"], bool),
-        )
-
-    def _line_to_json(self, line: Line) -> Mapping[str, object]:
-        return {"curve": self._curve_to_json(line.curve), "inverse": line.inverse}
-
-    def _line_from_json(self, data: object) -> Line:
-        data = _as_mapping(data)
-        return Line(
-            curve=self._curve_from_json(data["curve"]), inverse=ensure_type(data["inverse"], bool)
         )
 
     def _region_to_json(self, region: Region) -> Mapping[str, object]:
@@ -419,8 +424,7 @@ class GraphCodec:
                 None if graph.vertical_range is None else self._range_to_json(graph.vertical_range)
             ),
             "omit_zero_curves": graph.omit_zero_curves,
-            "stacks": [self._stack_to_json(stack) for stack in graph.stacks],
-            "lines": [self._line_to_json(line) for line in graph.lines],
+            "curves": [self._curve_to_json(curve) for curve in graph.curves],
             "rules": [self._rule_to_json(rule) for rule in graph.rules],
             "regions": [self._region_to_json(region) for region in graph.regions],
         }
@@ -436,8 +440,7 @@ class GraphCodec:
                 None if vertical_range is None else self._range_from_json(vertical_range)
             ),
             omit_zero_curves=ensure_type(data["omit_zero_curves"], bool),
-            stacks=[self._stack_from_json(stack) for stack in _as_list(data["stacks"])],
-            lines=[self._line_from_json(line) for line in _as_list(data["lines"])],
+            curves=[self._curve_from_json(curve) for curve in _as_list(data["curves"])],
             rules=[self._rule_from_json(rule) for rule in _as_list(data["rules"])],
             regions=tuple(self._region_from_json(region) for region in _as_list(data["regions"])),
         )

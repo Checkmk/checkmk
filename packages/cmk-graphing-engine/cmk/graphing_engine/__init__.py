@@ -63,22 +63,21 @@ from ._evaluation._graph_evaluation import (
     EvaluatedVerticalRange,
     VerticalRangeKind,
 )
-from ._graphs._drawn_curves import (
-    drawn_curves,
-    DrawnCurve,
-    DrawnLineType,
-)
 from ._graphs._graph import (
     Curve,
     FixedRange,
     Graph,
-    Line,
     MinimalRange,
     Region,
     Rule,
-    Stack,
     VerticalRange,
 )
+from ._layout._drawn_curves import (
+    drawn_curves,
+    DrawnCurve,
+    DrawnLineType,
+)
+from ._layout._layout import AreaLayout, CurveLayout, LineLayout
 from ._perfometers._evaluation import (
     evaluate_perfometer,
     EvaluatedBidirectional,
@@ -212,11 +211,13 @@ __all__ = [
     "ApiPerfometer",
     "FALLBACK_UNIT",
     "MACRO_SERIES_ID",
+    "AreaLayout",
     "AutoPrecision",
     "ConsolidationFunction",
     "Constant",
     "Curve",
     "CurveAttributes",
+    "CurveLayout",
     "DecimalNotation",
     "Difference",
     "EngineeringScientificNotation",
@@ -254,7 +255,7 @@ __all__ = [
     "Graph",
     "HostName",
     "IECNotation",
-    "Line",
+    "LineLayout",
     "MetricName",
     "MetricProtocol",
     "MinimalRange",
@@ -276,7 +277,6 @@ __all__ = [
     "Service",
     "ServiceName",
     "SiteID",
-    "Stack",
     "StandardScientificNotation",
     "StrictPrecision",
     "Sum",

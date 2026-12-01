@@ -83,7 +83,7 @@ from ._graph_templates import (
     TemplateGraphSpecification,
 )
 from ._legacy_graph_spec import empty_graph_spec, evaluated_to_graph_spec, GraphSpec
-from ._line_types import line_type_with_mirroring, LineType
+from ._line_types import LineType
 from ._metric_data import (
     evaluated_metrics,
     EvaluatedMetric,
@@ -258,7 +258,6 @@ __all__ = [
     "legacy_graph_id",
     "load_plugins",
     "metric_name_of",
-    "line_type_with_mirroring",
     "LineType",
     "LivestatusQueryFunc",
     "merge_rrd_columns",

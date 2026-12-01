@@ -11,7 +11,8 @@ from cmk.graphing.v1 import metrics as metrics_v1
 from cmk.graphing_engine._data._naming import HostName, MetricName, ServiceName, SiteID
 from cmk.graphing_engine._data._timeseries import TimeRange
 from cmk.graphing_engine._data._units import CurveAttributes, Unit
-from cmk.graphing_engine._graphs._graph import Curve, Graph, Line, Region
+from cmk.graphing_engine._graphs._graph import Curve, Graph, Region
+from cmk.graphing_engine._layout._layout import LineLayout
 from cmk.graphing_engine._rrd._metrics import (
     ConsolidationFunction,
     PredictionCurveKind,
@@ -70,9 +71,6 @@ class PredictionGraphContext:
             curve_kind=curve_kind,
         )
 
-    def curve_of(self, curve_kind: PredictionCurveKind, attributes: CurveAttributes) -> Curve:
-        return Curve(quantity=self.quantity_of(curve_kind), attributes=attributes)
-
 
 def _level_regions(
     context: PredictionGraphContext, unit: Unit, texts: PredictionTexts
@@ -124,15 +122,15 @@ def _level_regions(
 
 def _prediction_line(
     context: PredictionGraphContext, unit: Unit, texts: PredictionTexts
-) -> Line | None:
+) -> Curve | None:
     for direction, reference_kind in _REFERENCE_OF_DIRECTION:
         if direction in context.directions:
-            return Line(
-                curve=context.curve_of(
-                    reference_kind,
-                    CurveAttributes(title=texts.prediction, unit=unit, color=_REFERENCE_COLOR),
+            return Curve(
+                quantity=context.quantity_of(reference_kind),
+                attributes=CurveAttributes(
+                    title=texts.prediction, unit=unit, color=_REFERENCE_COLOR
                 ),
-                inverse=False,
+                layout=LineLayout(inverse=False),
             )
     return None
 
@@ -159,19 +157,20 @@ def build_prediction_graph(
         attributes=CurveAttributes(
             title=observed_attributes.title, unit=observed_attributes.unit, color=_OBSERVED_COLOR
         ),
+        layout=LineLayout(inverse=False),
     )
     return Graph(
         name=f"prediction_{context.metric_name}",
         title=title,
         kind=kind,
         regions=list(_level_regions(context, observed_attributes.unit, texts)),
-        lines=[
+        curves=[
             *(
                 [line]
                 if (line := _prediction_line(context, observed_attributes.unit, texts))
                 else []
             ),
-            Line(curve=observed_curve, inverse=False),
+            observed_curve,
         ],
     )
 

@@ -25,6 +25,7 @@ from cmk.graphing_engine._graphs._graph import (
     Rule,
     VerticalRange,
 )
+from cmk.graphing_engine._layout._layout import AreaLayout, LineLayout, stacks_of
 from cmk.graphing_engine._quantities._quantity import (
     EvaluationContext,
     first_value,
@@ -170,17 +171,14 @@ def _series_curve_attributes(
 
 
 def _evaluate_curve(
-    curve: Curve,
-    *,
-    inverse: bool,
-    seen: Counter[str],
-    series_colors: Iterator[str],
-    context: EvaluationContext,
+    curve: Curve, *, seen: Counter[str], series_colors: Iterator[str], context: EvaluationContext
 ) -> Sequence[EvaluatedCurve]:
     results = context.evaluate(curve.quantity)
     return [
         EvaluatedCurve(
-            id=_create_id(curve.source_id or curve.quantity.ident(), inverse=inverse, seen=seen),
+            id=_create_id(
+                curve.source_id or curve.quantity.ident(), inverse=curve.layout.inverse, seen=seen
+            ),
             attributes=_series_curve_attributes(
                 curve.attributes,
                 fanned=evaluated.fanned,
@@ -279,37 +277,25 @@ def _fitted_region(region: EvaluatedRegion, time_range: TimeRange) -> EvaluatedR
 def _evaluate_graph(graph: Graph, context: EvaluationContext) -> EvaluatedGraph:
     seen: Counter[str] = Counter()
     series_colors = map(distinct_color, itertools.count())
-    stacks = []
-    for group in graph.stacks:
-        members = _shown_curves(
-            [
-                member_curve
-                for member in group.members
-                for member_curve in _evaluate_curve(
-                    member,
-                    inverse=group.inverse,
-                    seen=seen,
-                    series_colors=series_colors,
-                    context=context,
-                )
-            ],
-            graph,
+
+    def shown_series(curve: Curve) -> Sequence[EvaluatedCurve]:
+        return _shown_curves(
+            _evaluate_curve(curve, seen=seen, series_colors=series_colors, context=context), graph
         )
-        if members:
-            stacks.append(EvaluatedStack(members=members, inverse=group.inverse))
+
+    areas = [
+        (curve.layout, shown_series(curve))
+        for curve in graph.curves
+        if isinstance(curve.layout, AreaLayout)
+    ]
+    stacks = [
+        EvaluatedStack(members=stack.members, inverse=stack.inverse) for stack in stacks_of(areas)
+    ]
     lines = [
-        EvaluatedLine(curve=line_curve, inverse=line.inverse)
-        for line in graph.lines
-        for line_curve in _shown_curves(
-            _evaluate_curve(
-                line.curve,
-                inverse=line.inverse,
-                seen=seen,
-                series_colors=series_colors,
-                context=context,
-            ),
-            graph,
-        )
+        EvaluatedLine(curve=series, inverse=curve.layout.inverse)
+        for curve in graph.curves
+        if isinstance(curve.layout, LineLayout)
+        for series in shown_series(curve)
     ]
     rules = []
     for rule in graph.rules:

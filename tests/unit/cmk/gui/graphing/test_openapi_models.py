@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+
 from cmk.graphing_engine import (
     AutoPrecision,
     Curve,
@@ -10,7 +11,7 @@ from cmk.graphing_engine import (
     DecimalNotation,
     Graph,
     HostName,
-    Line,
+    LineLayout,
     MetricName,
     MinimalRange,
     RRDMetric,
@@ -21,6 +22,9 @@ from cmk.gui.graphing import BuiltGraph
 from cmk.gui.graphing.openapi.models import ApiMinimalRange, ApiYAxis
 from cmk.gui.openapi.framework.model import ApiOmitted
 from cmk.gui.utils.temperature_unit import TemperatureUnit
+
+_LINE = LineLayout(inverse=False)
+
 
 _RRD = RRDMetric(
     host_name=HostName("h"), service_name=ServiceName("s"), metric_name=MetricName("m")
@@ -35,13 +39,11 @@ def _built_graph(vertical_range: MinimalRange, unit_symbol: str = "X") -> BuiltG
             title="My Graph",
             kind="template",
             vertical_range=vertical_range,
-            lines=[
-                Line(
-                    curve=Curve(
-                        quantity=_RRD,
-                        attributes=CurveAttributes(title="l", unit=unit, color="#l"),
-                    ),
-                    inverse=False,
+            curves=[
+                Curve(
+                    quantity=_RRD,
+                    attributes=CurveAttributes(title="l", unit=unit, color="#l"),
+                    layout=_LINE,
                 )
             ],
         ),

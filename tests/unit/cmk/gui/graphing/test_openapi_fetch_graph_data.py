@@ -30,7 +30,7 @@ from cmk.graphing_engine import (
     FetchedData,
     Graph,
     HostName,
-    Line,
+    LineLayout,
     MetricName,
     MetricProtocol,
     PerformanceData,
@@ -72,6 +72,8 @@ from cmk.gui.openapi.framework import ApiContext
 from cmk.gui.openapi.utils import ProblemException
 from cmk.gui.utils.temperature_unit import TemperatureUnit
 from tests.testlib.unit.gui.web_test_app import SetConfig, WebTestAppForCMK
+
+_LINE = LineLayout(inverse=False)
 
 
 @pytest.mark.parametrize(
@@ -386,13 +388,11 @@ def test_evaluated_to_response_carries_the_lines_and_the_scalars() -> None:
         name="g",
         title="My Graph",
         kind="template",
-        lines=[
-            Line(
-                curve=Curve(
-                    quantity=metric,
-                    attributes=CurveAttributes(title="Line", unit=unit, color="#0000ff"),
-                ),
-                inverse=False,
+        curves=[
+            Curve(
+                quantity=metric,
+                attributes=CurveAttributes(title="Line", unit=unit, color="#0000ff"),
+                layout=_LINE,
             )
         ],
         rules=[
@@ -468,13 +468,11 @@ def test_evaluated_to_response_keeps_a_metric_whose_rrd_holds_no_series() -> Non
         name="g",
         title="My Graph",
         kind="template",
-        lines=[
-            Line(
-                curve=Curve(
-                    quantity=metric,
-                    attributes=CurveAttributes(title="Line", unit=unit, color="#0000ff"),
-                ),
-                inverse=False,
+        curves=[
+            Curve(
+                quantity=metric,
+                attributes=CurveAttributes(title="Line", unit=unit, color="#0000ff"),
+                layout=_LINE,
             )
         ],
     )
@@ -525,13 +523,11 @@ def test_evaluated_to_response_converts_the_values_to_the_users_temperature_unit
         name="g",
         title="Temperature",
         kind="template",
-        lines=[
-            Line(
-                curve=Curve(
-                    quantity=metric,
-                    attributes=CurveAttributes(title="Temperature", unit=unit, color="#0000ff"),
-                ),
-                inverse=False,
+        curves=[
+            Curve(
+                quantity=metric,
+                attributes=CurveAttributes(title="Temperature", unit=unit, color="#0000ff"),
+                layout=_LINE,
             )
         ],
         rules=[
@@ -597,13 +593,11 @@ def test_evaluated_to_response_leaves_a_non_temperature_unit_alone() -> None:
         name="g",
         title="t",
         kind="template",
-        lines=[
-            Line(
-                curve=Curve(
-                    quantity=metric,
-                    attributes=CurveAttributes(title="Line", unit=unit, color="#0000ff"),
-                ),
-                inverse=False,
+        curves=[
+            Curve(
+                quantity=metric,
+                attributes=CurveAttributes(title="Line", unit=unit, color="#0000ff"),
+                layout=_LINE,
             )
         ],
     )

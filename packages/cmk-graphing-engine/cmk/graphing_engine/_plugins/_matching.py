@@ -13,8 +13,8 @@ from cmk.graphing.v2_unstable import graphs as graphs_v2_unstable
 from cmk.graphing_engine._data._fetched import ScalarKind
 from cmk.graphing_engine._data._naming import MetricName, Service
 from cmk.graphing_engine._data._units import CurveAttributes
-from cmk.graphing_engine._graphs._drawn_curves import drawn_curves
-from cmk.graphing_engine._graphs._graph import Curve, Graph, Line, Rule, Stack
+from cmk.graphing_engine._graphs._graph import Curve, Graph, Rule
+from cmk.graphing_engine._layout._layout import AreaLayout, LineLayout
 from cmk.graphing_engine._quantities._quantity import fetch_leaves
 from cmk.graphing_engine._rrd._fetch import FetchMetricNamesProtocol
 from cmk.graphing_engine._rrd._metrics import rrd_metric_of, RRDMetric, ScalarOf
@@ -63,24 +63,22 @@ def _with_predictive_lines(
     registered_metrics: Mapping[str, metrics_v1.Metric],
 ) -> Graph:
     inverse_by_metric: dict[MetricName, bool] = {}
-    for drawn in drawn_curves(graph.stacks, graph.lines):
-        for metric in fetch_leaves(drawn.curve.quantity):
+    for curve in graph.curves_in_draw_order():
+        for metric in fetch_leaves(curve.quantity):
             if isinstance(metric, RRDMetric):
-                inverse_by_metric.setdefault(metric.metric_name, drawn.inverse)
+                inverse_by_metric.setdefault(metric.metric_name, curve.layout.inverse)
 
-    added: dict[MetricName, Line] = {}
+    added: dict[MetricName, Curve] = {}
     for base, inverse in inverse_by_metric.items():
         for predictive in (
             MetricName(f"{PredictPrefix.UPPER}{base}"),
             MetricName(f"{PredictPrefix.LOWER}{base}"),
         ):
             if predictive in available and predictive not in added:
-                added[predictive] = Line(
-                    curve=Curve(
-                        quantity=rrd_metric_of(service, predictive),
-                        attributes=metric_attributes(predictive, localizer, registered_metrics),
-                    ),
-                    inverse=inverse,
+                added[predictive] = Curve(
+                    quantity=rrd_metric_of(service, predictive),
+                    attributes=metric_attributes(predictive, localizer, registered_metrics),
+                    layout=LineLayout(inverse=inverse),
                 )
     if not added:
         return graph
@@ -90,8 +88,7 @@ def _with_predictive_lines(
         kind=graph.kind,
         vertical_range=graph.vertical_range,
         omit_zero_curves=graph.omit_zero_curves,
-        stacks=graph.stacks,
-        lines=[*graph.lines, *added.values()],
+        curves=[*graph.curves, *added.values()],
         rules=graph.rules,
         regions=graph.regions,
     )
@@ -145,17 +142,11 @@ def _single_metric_graph(
         name=name,
         title=attributes.title,
         kind=kind,
-        stacks=[
-            Stack(
-                members=[
-                    Curve(
-                        quantity=quantity_builder(
-                            [rrd_metric_of(service, name) for service in services]
-                        ),
-                        attributes=attributes,
-                    )
-                ],
-                inverse=False,
+        curves=[
+            Curve(
+                quantity=quantity_builder([rrd_metric_of(service, name) for service in services]),
+                attributes=attributes,
+                layout=AreaLayout(base="previous_area", inverse=False),
             )
         ],
         rules=(

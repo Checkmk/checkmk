@@ -15,7 +15,7 @@ from cmk.graphing_engine import (
     DecimalNotation,
     Graph,
     HostName,
-    Line,
+    LineLayout,
     MetricName,
     RRDMetric,
     ServiceName,
@@ -23,6 +23,9 @@ from cmk.graphing_engine import (
 )
 from cmk.gui.graphing._graph_dispatch import serialize_graphs
 from tests.testlib.unit.rest_api_client import ClientRegistry
+
+_LINE = LineLayout(inverse=False)
+
 
 _TEMPLATE_SPEC = {
     "graph_type": "template",
@@ -42,23 +45,19 @@ def _serialized_graph() -> Mapping[str, object]:
                 name="cpu_load",
                 title="CPU load",
                 kind="template",
-                lines=[
-                    Line(
-                        curve=Curve(
-                            quantity=RRDMetric(
-                                host_name=HostName("my-host"),
-                                service_name=ServiceName("CPU load"),
-                                metric_name=MetricName("load1"),
-                            ),
-                            attributes=CurveAttributes(
-                                title="Load 1",
-                                unit=Unit(
-                                    notation=DecimalNotation("X"), precision=AutoPrecision(2)
-                                ),
-                                color="#123456",
-                            ),
+                curves=[
+                    Curve(
+                        quantity=RRDMetric(
+                            host_name=HostName("my-host"),
+                            service_name=ServiceName("CPU load"),
+                            metric_name=MetricName("load1"),
                         ),
-                        inverse=False,
+                        attributes=CurveAttributes(
+                            title="Load 1",
+                            unit=Unit(notation=DecimalNotation("X"), precision=AutoPrecision(2)),
+                            color="#123456",
+                        ),
+                        layout=_LINE,
                     )
                 ],
             )

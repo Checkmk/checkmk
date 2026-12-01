@@ -11,9 +11,9 @@ from cmk.graphing_engine import (
     build_prediction_graph,
     ConsolidationFunction,
     Direction,
-    drawn_curves,
     Graph,
     HostName,
+    LineLayout,
     MetricName,
     prediction_window_of,
     PredictionCurveKind,
@@ -111,10 +111,10 @@ def test_a_single_direction_shades_the_ok_zone_and_one_warning_and_critical_zone
 
 def test_the_prediction_is_drawn_once_even_when_both_directions_are_stored() -> None:
     references = [
-        line
-        for line in _graph("upper", "lower").lines
-        if isinstance(line.curve.quantity, PredictionMetric)
-        and line.curve.quantity.curve_kind
+        curve
+        for curve in _graph("upper", "lower").curves
+        if isinstance(curve.quantity, PredictionMetric)
+        and curve.quantity.curve_kind
         in (PredictionCurveKind.UPPER_REFERENCE, PredictionCurveKind.LOWER_REFERENCE)
     ]
 
@@ -123,9 +123,7 @@ def test_the_prediction_is_drawn_once_even_when_both_directions_are_stored() -> 
 
 def test_the_measurement_is_read_from_the_rrd_at_its_maximum() -> None:
     [observed] = [
-        line.curve.quantity
-        for line in _graph("upper").lines
-        if isinstance(line.curve.quantity, RRDMetric)
+        curve.quantity for curve in _graph("upper").curves if isinstance(curve.quantity, RRDMetric)
     ]
 
     assert observed.consolidation_function is ConsolidationFunction.MAX
@@ -134,7 +132,7 @@ def test_the_measurement_is_read_from_the_rrd_at_its_maximum() -> None:
 def test_every_drawn_curve_carries_the_unit_of_the_predicted_metric() -> None:
     graph = _graph("upper", "lower")
 
-    units = {drawn.curve.attributes.unit for drawn in drawn_curves(graph.stacks, graph.lines)}
+    units = {curve.attributes.unit for curve in graph.curves}
 
     assert len(units) == 1
 
@@ -154,11 +152,11 @@ def test_a_graph_without_a_prediction_has_no_window_of_its_own() -> None:
 def test_a_zone_shades_the_graph_without_adding_a_curve_to_it(
     directions: Sequence[Direction],
 ) -> None:
-    assert _graph(*directions).stacks == ()
+    assert all(isinstance(curve.layout, LineLayout) for curve in _graph(*directions).curves)
 
 
 def _line_titles(graph: Graph) -> Sequence[str]:
-    return [line.curve.attributes.title for line in graph.lines]
+    return [curve.attributes.title for curve in graph.curves]
 
 
 def test_only_the_prediction_and_the_measurement_are_drawn_as_curves() -> None:
@@ -167,9 +165,9 @@ def test_only_the_prediction_and_the_measurement_are_drawn_as_curves() -> None:
 
 def test_no_level_is_drawn_even_when_both_directions_are_stored() -> None:
     drawn = [
-        line.curve.quantity.curve_kind
-        for line in _graph("upper", "lower").lines
-        if isinstance(line.curve.quantity, PredictionMetric)
+        curve.quantity.curve_kind
+        for curve in _graph("upper", "lower").curves
+        if isinstance(curve.quantity, PredictionMetric)
     ]
 
     assert drawn == [PredictionCurveKind.UPPER_REFERENCE]

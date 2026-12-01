@@ -7,10 +7,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from cmk.graphing_engine import (
+    AreaLayout,
     AutoPrecision,
     Constant,
     Curve,
     CurveAttributes,
+    CurveLayout,
     DecimalNotation,
     distinct_color,
     evaluate_graphs,
@@ -24,7 +26,7 @@ from cmk.graphing_engine import (
     EvaluationContext,
     FixedRange,
     Graph,
-    Line,
+    LineLayout,
     MinimalRange,
     PerformanceData,
     QuantityProtocol,
@@ -33,7 +35,6 @@ from cmk.graphing_engine import (
     ScalarKind,
     ScalarOf,
     SeriesAttributes,
-    Stack,
     Sum,
     TimeRange,
     TimeSeries,
@@ -43,6 +44,10 @@ from cmk.graphing_engine import (
 from cmk.graphing_engine._evaluation._graph_evaluation import _evaluate_graph, _resolve_series_title
 from tests._fixtures import _data, _FakeRRDFetchData, _fetched, _metric, _time_series, _TR
 
+_STACKED = AreaLayout(base="previous_area", inverse=False)
+_STACKED_MIRRORED = AreaLayout(base="previous_area", inverse=True)
+_LINE = LineLayout(inverse=False)
+
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 
 
@@ -50,8 +55,10 @@ def _attrs(title: str, *, color: str = "#28a2f3") -> CurveAttributes:
     return CurveAttributes(title=title, unit=_UNIT, color=color)
 
 
-def _curve(quantity: QuantityProtocol, title: str, *, color: str = "#28a2f3") -> Curve:
-    return Curve(quantity=quantity, attributes=_attrs(title, color=color))
+def _curve(
+    quantity: QuantityProtocol, title: str, *, layout: CurveLayout, color: str = "#28a2f3"
+) -> Curve:
+    return Curve(quantity=quantity, attributes=_attrs(title, color=color), layout=layout)
 
 
 def _context(
@@ -71,8 +78,7 @@ def test_evaluate_graph_keeps_stacks_and_lines_with_their_direction() -> None:
         name="g",
         title="g",
         kind="test",
-        stacks=[Stack(members=[_curve(a, "a")], inverse=True)],
-        lines=[Line(curve=_curve(b, "b"), inverse=False)],
+        curves=[_curve(a, "a", layout=_STACKED_MIRRORED), _curve(b, "b", layout=_LINE)],
     )
     time_series = {a: _time_series(1.0, 2.0, 3.0), b: _time_series(4.0, 5.0, 6.0)}
     metric_data = {a: _data(value=3.0), b: _data(value=6.0)}
@@ -118,8 +124,7 @@ def test_evaluate_graph_drops_curves_of_missing_metrics() -> None:
         name="g",
         title="g",
         kind="test",
-        stacks=[Stack(members=[_curve(_metric("gone"), "gone")], inverse=False)],
-        lines=[Line(curve=_curve(a, "a"), inverse=False)],
+        curves=[_curve(_metric("gone"), "gone", layout=_STACKED), _curve(a, "a", layout=_LINE)],
     )
     # "gone" has no metric data, so its stack is dropped; only the line for "a" remains.
     result = _evaluate_graph(
@@ -244,10 +249,7 @@ def test_evaluate_graph_disambiguates_repeated_curves() -> None:
         name="g",
         title="g",
         kind="test",
-        lines=[
-            Line(curve=_curve(a, "a"), inverse=False),
-            Line(curve=_curve(a, "a"), inverse=False),
-        ],
+        curves=[_curve(a, "a", layout=_LINE), _curve(a, "a", layout=_LINE)],
     )
     result = _evaluate_graph(
         graph, _context({a: _data(value=1.0)}, {a: _time_series(1.0, 2.0, 3.0)})
@@ -265,8 +267,7 @@ def test_evaluate_graph_folds_direction_into_the_id() -> None:
         name="g",
         title="g",
         kind="test",
-        stacks=[Stack(members=[_curve(a, "a")], inverse=True)],
-        lines=[Line(curve=_curve(a, "a"), inverse=False)],
+        curves=[_curve(a, "a", layout=_STACKED_MIRRORED), _curve(a, "a", layout=_LINE)],
     )
     result = _evaluate_graph(
         graph, _context({a: _data(value=1.0)}, {a: _time_series(1.0, 2.0, 3.0)})
@@ -301,10 +302,7 @@ def test_evaluate_graph_preserves_ids_across_recalculation() -> None:
         name="g",
         title="g",
         kind="test",
-        lines=[
-            Line(curve=_curve(a, "a"), inverse=False),
-            Line(curve=_curve(b, "b"), inverse=False),
-        ],
+        curves=[_curve(a, "a", layout=_LINE), _curve(b, "b", layout=_LINE)],
     )
     first = _evaluate_graph(
         graph,
@@ -366,10 +364,10 @@ def test_evaluate_graph_carries_the_curve_source_id() -> None:
         name="g",
         title="g",
         kind="test",
-        stacks=[
-            Stack(members=[Curve(quantity=a, attributes=_attrs("a"), source_id="A")], inverse=False)
+        curves=[
+            Curve(quantity=a, attributes=_attrs("a"), source_id="A", layout=_STACKED),
+            _curve(b, "b", layout=_LINE),
         ],
-        lines=[Line(curve=_curve(b, "b"), inverse=False)],
     )
     result = _evaluate_graph(
         graph,
@@ -389,12 +387,7 @@ def test_evaluate_graph_ids_a_curve_by_its_source_id() -> None:
         name="g",
         title="g",
         kind="test",
-        lines=[
-            Line(
-                curve=Curve(quantity=metric, attributes=_attrs("a"), source_id="A"),
-                inverse=False,
-            )
-        ],
+        curves=[Curve(quantity=metric, attributes=_attrs("a"), source_id="A", layout=_LINE)],
     )
 
     result = _evaluate_graph(
@@ -410,12 +403,7 @@ def test_evaluate_graph_numbers_the_fanned_curves_of_one_source() -> None:
         name="g",
         title="g",
         kind="test",
-        lines=[
-            Line(
-                curve=Curve(quantity=fanned, attributes=_attrs("q"), source_id="A"),
-                inverse=False,
-            )
-        ],
+        curves=[Curve(quantity=fanned, attributes=_attrs("q"), source_id="A", layout=_LINE)],
     )
 
     result = _evaluate_graph(graph, _context({}, {}))
@@ -427,15 +415,11 @@ def test_evaluate_graph_colours_a_fan_out_apart_even_at_a_single_series() -> Non
     alone = _FannedQuantity(series=[("only", 1.0)])
     several = _FannedQuantity(series=[("first", 1.0), ("second", 2.0)])
     [line] = _evaluate_graph(
-        Graph(
-            name="g", title="g", kind="test", lines=[Line(curve=_curve(alone, ""), inverse=False)]
-        ),
+        Graph(name="g", title="g", kind="test", curves=[_curve(alone, "", layout=_LINE)]),
         _context({}, {}),
     ).lines
     [first, _second] = _evaluate_graph(
-        Graph(
-            name="g", title="g", kind="test", lines=[Line(curve=_curve(several, ""), inverse=False)]
-        ),
+        Graph(name="g", title="g", kind="test", curves=[_curve(several, "", layout=_LINE)]),
         _context({}, {}),
     ).lines
     assert line.curve.attributes.color != "#28a2f3"
@@ -445,9 +429,7 @@ def test_evaluate_graph_colours_a_fan_out_apart_even_at_a_single_series() -> Non
 def test_evaluate_graph_keeps_the_curve_colour_of_a_quantity_that_never_fans_out() -> None:
     plain = _metric("a")
     [line] = _evaluate_graph(
-        Graph(
-            name="g", title="g", kind="test", lines=[Line(curve=_curve(plain, "a"), inverse=False)]
-        ),
+        Graph(name="g", title="g", kind="test", curves=[_curve(plain, "a", layout=_LINE)]),
         _context({plain: _data(value=1.0)}, {plain: _time_series(1.0)}),
     ).lines
     assert line.curve.attributes.color == "#28a2f3"
@@ -459,9 +441,7 @@ def test_evaluate_graph_fanned_curves_share_their_source_id() -> None:
         name="g",
         title="g",
         kind="test",
-        lines=[
-            Line(curve=Curve(quantity=fan, attributes=_attrs("fan"), source_id="B"), inverse=False)
-        ],
+        curves=[Curve(quantity=fan, attributes=_attrs("fan"), source_id="B", layout=_LINE)],
     )
     result = _evaluate_graph(graph, _context({}, {}))
     # Every series a source fans out into is attributable to that source, while the series ids
@@ -474,20 +454,17 @@ def test_evaluate_graph_fanned_curves_share_their_source_id() -> None:
 # --- fanned series colours ----------------------------------------------------------------------
 
 
-def _fanned_curve(source_id: str, *, series: int = 1) -> Curve:
+def _fanned_curve(source_id: str, *, layout: CurveLayout, series: int = 1) -> Curve:
     return Curve(
         quantity=_FannedQuantity(series=[(f"h{index}", 1.0) for index in range(series)]),
         attributes=_attrs(source_id),
         source_id=source_id,
+        layout=layout,
     )
 
 
-def _fanned_line(source_id: str, *, series: int = 1) -> Line:
-    return Line(curve=_fanned_curve(source_id, series=series), inverse=False)
-
-
-def _graph(*, stacks: Sequence[Stack] = (), lines: Sequence[Line] = ()) -> Graph:
-    return Graph(name="g", title="g", kind="test", stacks=stacks, lines=lines)
+def _graph(*curves: Curve) -> Graph:
+    return Graph(name="g", title="g", kind="test", curves=curves)
 
 
 def _colours(graph: EvaluatedGraph) -> Sequence[str]:
@@ -498,7 +475,7 @@ def _colours(graph: EvaluatedGraph) -> Sequence[str]:
 
 
 def test_fanned_series_take_consecutive_palette_colours_across_rows() -> None:
-    graph = _graph(lines=[_fanned_line("A", series=2), _fanned_line("B")])
+    graph = _graph(_fanned_curve("A", layout=_LINE, series=2), _fanned_curve("B", layout=_LINE))
 
     [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=_FakeRRDFetchData())
 
@@ -506,9 +483,7 @@ def test_fanned_series_take_consecutive_palette_colours_across_rows() -> None:
 
 
 def test_fanned_lines_continue_the_palette_colours_of_fanned_stacks() -> None:
-    graph = _graph(
-        stacks=[Stack(members=[_fanned_curve("A")], inverse=False)], lines=[_fanned_line("B")]
-    )
+    graph = _graph(_fanned_curve("A", layout=_STACKED), _fanned_curve("B", layout=_LINE))
 
     [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=_FakeRRDFetchData())
 
@@ -516,8 +491,8 @@ def test_fanned_lines_continue_the_palette_colours_of_fanned_stacks() -> None:
 
 
 def test_a_curve_that_is_not_fanned_keeps_its_colour_between_fanned_rows() -> None:
-    plain = Line(curve=_curve(Constant(1.0), "plain", color="#123456"), inverse=False)
-    graph = _graph(lines=[_fanned_line("A"), plain, _fanned_line("B")])
+    plain = _curve(Constant(1.0), "plain", layout=_LINE, color="#123456")
+    graph = _graph(_fanned_curve("A", layout=_LINE), plain, _fanned_curve("B", layout=_LINE))
 
     [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=_FakeRRDFetchData())
 
@@ -525,7 +500,7 @@ def test_a_curve_that_is_not_fanned_keeps_its_colour_between_fanned_rows() -> No
 
 
 def test_each_graph_starts_again_at_the_first_palette_colour() -> None:
-    graphs = [_graph(lines=[_fanned_line("A")]), _graph(lines=[_fanned_line("B")])]
+    graphs = [_graph(_fanned_curve("A", layout=_LINE)), _graph(_fanned_curve("B", layout=_LINE))]
 
     evaluated = evaluate_graphs(time_range=_TR, graphs=graphs, fetch_data=_FakeRRDFetchData())
 
@@ -537,12 +512,7 @@ def test_each_graph_starts_again_at_the_first_palette_colour() -> None:
 
 def test_evaluate_graph_keeps_zero_curves_by_default() -> None:
     flat = _metric("flat")
-    graph = Graph(
-        name="g",
-        title="g",
-        kind="test",
-        lines=[Line(curve=_curve(flat, "flat"), inverse=False)],
-    )
+    graph = Graph(name="g", title="g", kind="test", curves=[_curve(flat, "flat", layout=_LINE)])
     result = _evaluate_graph(
         graph, _context({flat: _data(value=0.0)}, {flat: _time_series(0.0, 0.0, 0.0)})
     )
@@ -556,10 +526,10 @@ def test_evaluate_graph_omits_zero_and_dataless_curves() -> None:
         title="g",
         kind="test",
         omit_zero_curves=True,
-        stacks=[Stack(members=[_curve(flat, "flat")], inverse=False)],
-        lines=[
-            Line(curve=_curve(dataless, "dataless"), inverse=False),
-            Line(curve=_curve(live, "live"), inverse=False),
+        curves=[
+            _curve(flat, "flat", layout=_STACKED),
+            _curve(dataless, "dataless", layout=_LINE),
+            _curve(live, "live", layout=_LINE),
         ],
     )
     result = _evaluate_graph(
@@ -586,7 +556,7 @@ def test_evaluate_graph_omits_only_the_zero_series_of_a_fanned_curve() -> None:
         title="g",
         kind="test",
         omit_zero_curves=True,
-        lines=[Line(curve=_curve(fan, "$SERIES_ID$"), inverse=False)],
+        curves=[_curve(fan, "$SERIES_ID$", layout=_LINE)],
     )
     result = _evaluate_graph(graph, _context({}, {}))
     assert [line.curve.attributes.title for line in result.lines] == ["live"]
@@ -599,7 +569,7 @@ def test_evaluate_graph_resolves_the_short_title_per_fanned_series() -> None:
         name="g",
         title="g",
         kind="test",
-        lines=[Line(curve=Curve(quantity=fan, attributes=attributes), inverse=False)],
+        curves=[Curve(quantity=fan, attributes=attributes, layout=_LINE)],
     )
     result = _evaluate_graph(graph, _context({}, {}))
     assert [line.curve.attributes.short_title for line in result.lines] == ["h0/svc", "h1/svc"]
@@ -638,10 +608,7 @@ def test_evaluate_graph_carries_the_macros_of_an_operation_over_one_series() -> 
     # it is what gets drawn - so the macros still have to reach the curve's title.
     fan = _FannedQuantity(series=[("h0/svc", 4.0)])
     graph = Graph(
-        name="g",
-        title="g",
-        kind="test",
-        lines=[Line(curve=_curve(Sum((fan,)), "$SERIES_ID$"), inverse=False)],
+        name="g", title="g", kind="test", curves=[_curve(Sum((fan,)), "$SERIES_ID$", layout=_LINE)]
     )
 
     result = _evaluate_graph(graph, _context({}, {}))
@@ -657,7 +624,7 @@ def test_evaluate_graph_pads_an_operation_over_operands_of_different_lengths() -
         name="g",
         title="g",
         kind="test",
-        lines=[Line(curve=_curve(Sum((long_metric, short_metric)), "sum"), inverse=False)],
+        curves=[_curve(Sum((long_metric, short_metric)), "sum", layout=_LINE)],
     )
 
     result = _evaluate_graph(
@@ -682,12 +649,7 @@ def test_evaluate_graph_carries_the_attributes_of_every_fanned_series() -> None:
             "second": {"resource": {"host.name": "h1"}, "scope": {"name": "otel"}},
         },
     )
-    graph = Graph(
-        name="g",
-        title="g",
-        kind="test",
-        lines=[Line(curve=_curve(fan, "fan"), inverse=False)],
-    )
+    graph = Graph(name="g", title="g", kind="test", curves=[_curve(fan, "fan", layout=_LINE)])
 
     result = _evaluate_graph(graph, _context({}, {}))
 
@@ -704,10 +666,7 @@ def test_evaluate_graph_carries_the_attributes_of_an_operation_over_one_series()
         series=[("h0/svc", 4.0)], series_attributes={"h0/svc": {"resource": {"host.name": "h0"}}}
     )
     graph = Graph(
-        name="g",
-        title="g",
-        kind="test",
-        lines=[Line(curve=_curve(Sum((fan,)), "sum"), inverse=False)],
+        name="g", title="g", kind="test", curves=[_curve(Sum((fan,)), "sum", layout=_LINE)]
     )
 
     result = _evaluate_graph(graph, _context({}, {}))
@@ -719,12 +678,7 @@ def test_evaluate_graph_carries_the_attributes_of_an_operation_over_one_series()
 
 def test_evaluate_graph_leaves_an_rrd_curve_without_attributes() -> None:
     metric = _metric("a")
-    graph = Graph(
-        name="g",
-        title="g",
-        kind="test",
-        lines=[Line(curve=_curve(metric, "a"), inverse=False)],
-    )
+    graph = Graph(name="g", title="g", kind="test", curves=[_curve(metric, "a", layout=_LINE)])
 
     result = _evaluate_graph(
         graph, _context({metric: _data(value=1.0)}, {metric: _time_series(1.0)})
@@ -762,9 +716,9 @@ def test_evaluate_graph_evaluates_a_quantity_of_two_curves_once() -> None:
         name="g",
         title="g",
         kind="test",
-        lines=[
-            Line(curve=_curve(shared, "shared"), inverse=False),
-            Line(curve=_curve(Sum((shared, Constant(1.0))), "derived"), inverse=False),
+        curves=[
+            _curve(shared, "shared", layout=_LINE),
+            _curve(Sum((shared, Constant(1.0))), "derived", layout=_LINE),
         ],
     )
 

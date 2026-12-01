@@ -11,10 +11,12 @@ from cmk.graphing.v1 import Title
 from cmk.graphing.v2_unstable import graphs as graphs_v2_unstable
 from cmk.graphing.v2_unstable import metrics as metrics_v2_unstable
 from cmk.graphing_engine import (
+    AreaLayout,
     build_matched_graphs,
     Constant,
     Curve,
     CurveAttributes,
+    CurveLayout,
     Difference,
     evaluate_graphs,
     EvaluatedGraph,
@@ -23,7 +25,7 @@ from cmk.graphing_engine import (
     Graph,
     GraphRequest,
     HostName,
-    Line,
+    LineLayout,
     metric_attributes,
     MetricName,
     MetricProtocol,
@@ -38,7 +40,6 @@ from cmk.graphing_engine import (
     ScalarOf,
     Service,
     ServiceName,
-    Stack,
     Sum,
     threshold_rules,
     TimeRange,
@@ -85,19 +86,16 @@ def _rrd(name: MetricName) -> RRDMetric:
     )
 
 
-def _metric_curve(metric: RRDMetric) -> Curve:
+def _metric_curve(metric: RRDMetric, *, layout: CurveLayout) -> Curve:
     return Curve(
         quantity=metric,
         attributes=metric_attributes(metric.metric_name, _id, _METRICS),
+        layout=layout,
     )
 
 
-def _dstack(*metrics: RRDMetric) -> Stack:
-    return Stack(members=[_metric_curve(metric) for metric in metrics], inverse=False)
-
-
-def _dline(metric: RRDMetric) -> Line:
-    return Line(curve=_metric_curve(metric), inverse=False)
+_STACKED = AreaLayout(base="previous_area", inverse=False)
+_LINE = LineLayout(inverse=False)
 
 
 _FALLBACK_RULE_TYPES = (
@@ -116,7 +114,7 @@ def _fallback(name: MetricName) -> Graph:
         name=name,
         title=_TITLE.localize(_id),
         kind=_KIND,
-        stacks=[_dstack(_rrd(name))],
+        curves=[_metric_curve(_rrd(name), layout=_STACKED)],
         rules=[
             Rule(
                 quantity=ScalarOf(metric=_rrd(name), scalar_kind=scalar_kind),
@@ -623,7 +621,7 @@ def test_build_matched_graphs_adds_predictive_lines_to_a_matched_graph() -> None
 
     # The predictive metric is drawn alongside cpu_user, not as a graph of its own.
     assert len(discovered) == 1
-    assert _dline(_rrd(predict)) in discovered[0].lines
+    assert _metric_curve(_rrd(predict), layout=_LINE) in discovered[0].curves
     # cpu_user and its predictive companion are both drawn (neither dropped for missing data).
     assert len(_evaluate(discovered[0], fetch_data).lines) == 2
 
@@ -641,7 +639,7 @@ def test_build_matched_graphs_adds_predictive_lines_to_a_fallback_graph() -> Non
 
     # Only the cpu_user fallback graph is emitted; its predictive companion is added as a line.
     assert [d.name for d in discovered] == ["cpu_user"]
-    assert _dline(_rrd(predict)) in discovered[0].lines
+    assert _metric_curve(_rrd(predict), layout=_LINE) in discovered[0].curves
 
 
 def test_build_matched_graphs_ignores_a_predictive_metric_without_its_base() -> None:
@@ -691,7 +689,7 @@ def test_build_matched_graphs_keeps_threshold_rules_when_adding_predictive_lines
     )
     # Injecting the predictive companion line must not drop the fallback threshold rules.
     [graph] = [g for g in graphs if g.name == cpu_user]
-    assert _dline(_rrd(predict)) in graph.lines
+    assert _metric_curve(_rrd(predict), layout=_LINE) in graph.curves
     assert [rule.quantity for rule in graph.rules] == [
         ScalarOf(metric=_rrd(cpu_user), scalar_kind=scalar_kind)
         for scalar_kind in _FALLBACK_RULE_TYPES
@@ -752,8 +750,8 @@ def test_build_matched_graphs_aggregates_a_drawn_metric_across_services() -> Non
     [discovered] = _discover_combined([plugin], fetch_data=fetch_data)
 
     # The drawn metric is wrapped in the builder's aggregation over both services' RRDMetrics.
-    [line] = discovered.lines
-    assert line.curve.quantity == Sum(summands=(_rrd_on(h1, cpu_user), _rrd_on(h2, cpu_user)))
+    [line] = discovered.curves
+    assert line.quantity == Sum(summands=(_rrd_on(h1, cpu_user), _rrd_on(h2, cpu_user)))
     # Both services contribute; the evaluated value is their sum.
     assert [line.curve.value for line in _evaluate(discovered, fetch_data).lines] == [2.0]
 
@@ -785,8 +783,8 @@ def test_build_matched_graphs_builds_a_drawn_operation_per_service() -> None:
 
     # The builder combines one difference per service, rather than the difference taking two
     # cross-service quantities as its operands - which no operation can have.
-    [line] = discovered.lines
-    quantity = line.curve.quantity
+    [line] = discovered.curves
+    quantity = line.quantity
     assert isinstance(quantity, Sum)
     operands = []
     for summand in quantity.summands:
@@ -825,8 +823,8 @@ def test_build_matched_graphs_resolves_a_nested_scalar_per_service() -> None:
 
     # A threshold names the metric of the service its expression was built for, not of the first
     # matched one.
-    [line] = discovered.lines
-    quantity = line.curve.quantity
+    [line] = discovered.curves
+    quantity = line.quantity
     assert isinstance(quantity, Sum)
     thresholds = []
     for summand in quantity.summands:
@@ -871,7 +869,7 @@ def test_build_matched_graphs_falls_back_across_services() -> None:
     [discovered] = _discover_combined([], fetch_data=fetch_data)
 
     assert discovered.name == extra
-    [member] = discovered.stacks[0].members
+    [member] = discovered.curves
     assert member.quantity == Sum(summands=(_rrd_on(h1, extra), _rrd_on(h2, extra)))
     assert discovered.rules == ()
 

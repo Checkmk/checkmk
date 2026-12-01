@@ -19,6 +19,7 @@ from collections.abc import Iterator
 import pytest
 
 from cmk.graphing_engine import (
+    AreaLayout,
     AutoPrecision,
     Curve,
     CurveAttributes,
@@ -28,7 +29,6 @@ from cmk.graphing_engine import (
     MetricName,
     RRDMetric,
     ServiceName,
-    Stack,
     Unit,
 )
 from cmk.gui.graphing._graph_codec import COMMUNITY_GRAPH_CODEC
@@ -146,23 +146,19 @@ def test_graph_data_for_missing_rrd_returns_empty_not_error(site: Site) -> None:
         name="missing_rrd",
         title="Missing RRD",
         kind="template",
-        stacks=[
-            Stack(
-                members=[
-                    Curve(
-                        quantity=RRDMetric(
-                            host_name=HostName(_CUSTOM_CHECKS_HOST),
-                            service_name=ServiceName(_NO_METRICS_SERVICE),
-                            metric_name=MetricName(_NEVER_RECORDED_METRIC),
-                        ),
-                        attributes=CurveAttributes(
-                            title=_NEVER_RECORDED_METRIC,
-                            unit=Unit(notation=DecimalNotation(""), precision=AutoPrecision(2)),
-                            color="#ff0000",
-                        ),
-                    )
-                ],
-                inverse=False,
+        curves=[
+            Curve(
+                quantity=RRDMetric(
+                    host_name=HostName(_CUSTOM_CHECKS_HOST),
+                    service_name=ServiceName(_NO_METRICS_SERVICE),
+                    metric_name=MetricName(_NEVER_RECORDED_METRIC),
+                ),
+                attributes=CurveAttributes(
+                    title=_NEVER_RECORDED_METRIC,
+                    unit=Unit(notation=DecimalNotation(""), precision=AutoPrecision(2)),
+                    color="#ff0000",
+                ),
+                layout=AreaLayout(base="previous_area", inverse=False),
             )
         ],
     )

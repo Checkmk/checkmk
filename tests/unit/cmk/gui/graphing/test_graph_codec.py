@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 import pytest
 
 from cmk.graphing_engine import (
+    AreaLayout,
     AutoPrecision,
     ConsolidationFunction,
     Constant,
@@ -22,7 +23,7 @@ from cmk.graphing_engine import (
     Graph,
     HostName,
     IECNotation,
-    Line,
+    LineLayout,
     MetricName,
     MinimalRange,
     PredictionCurveKind,
@@ -37,7 +38,6 @@ from cmk.graphing_engine import (
     ServiceName,
     SINotation,
     SiteID,
-    Stack,
     StandardScientificNotation,
     StrictPrecision,
     Sum,
@@ -46,6 +46,12 @@ from cmk.graphing_engine import (
 )
 from cmk.gui.graphing import COMMUNITY_QUANTITY_SPECS, QuantityCodec, QuantitySpec
 from cmk.gui.graphing._graph_codec import COMMUNITY_GRAPH_CODEC
+
+_STACKED_MIRRORED = AreaLayout(base="previous_area", inverse=True)
+_OPENING = AreaLayout(base="zero_then_previous_area", inverse=False)
+_LINE = LineLayout(inverse=False)
+_LINE_MIRRORED = LineLayout(inverse=True)
+
 
 _METRIC = RRDMetric(
     host_name=HostName("h"), service_name=ServiceName("svc"), metric_name=MetricName("m")
@@ -90,29 +96,24 @@ def _rich_graphs() -> Sequence[Graph]:
             title="G1",
             kind="template",
             vertical_range=FixedRange(lower=0, upper=100),
-            stacks=[
-                Stack(
-                    members=[
-                        Curve(quantity=_METRIC, attributes=decimal, source_id="A"),
-                        Curve(quantity=Sum((_METRIC, _METRIC_CF)), attributes=decimal),
-                    ],
-                    inverse=True,
-                )
-            ],
-            lines=[
-                Line(
-                    curve=Curve(
-                        quantity=Fraction(dividend=_METRIC, divisor=Constant(2)),
-                        attributes=decimal,
-                    ),
-                    inverse=False,
+            curves=[
+                Curve(
+                    quantity=_METRIC, attributes=decimal, source_id="A", layout=_STACKED_MIRRORED
                 ),
-                Line(
-                    curve=Curve(
-                        quantity=Product((_METRIC, Constant(3.5))),
-                        attributes=scientific,
-                    ),
-                    inverse=True,
+                Curve(
+                    quantity=Sum((_METRIC, _METRIC_CF)),
+                    attributes=decimal,
+                    layout=_STACKED_MIRRORED,
+                ),
+                Curve(
+                    quantity=Fraction(dividend=_METRIC, divisor=Constant(2)),
+                    attributes=decimal,
+                    layout=_LINE,
+                ),
+                Curve(
+                    quantity=Product((_METRIC, Constant(3.5))),
+                    attributes=scientific,
+                    layout=_LINE_MIRRORED,
                 ),
             ],
             rules=[
@@ -131,29 +132,18 @@ def _rich_graphs() -> Sequence[Graph]:
         Graph(
             name="g2",
             title="G2",
-            kind="template",
-            # A Bound that is itself a quantity, plus the remaining notation / precision variants.
+            kind="template",  # A Bound that is itself a quantity, plus the remaining notation / precision variants.
             vertical_range=MinimalRange(lower=Constant(0), upper=_METRIC),
-            lines=[
-                Line(
-                    curve=Curve(
-                        quantity=Difference(minuend=_METRIC, subtrahend=_METRIC_CF),
-                        attributes=si,
-                    ),
-                    inverse=False,
+            curves=[
+                Curve(
+                    quantity=Difference(minuend=_METRIC, subtrahend=_METRIC_CF),
+                    attributes=si,
+                    layout=_LINE,
                 ),
-                Line(
-                    curve=Curve(quantity=Sum((_METRIC,)), attributes=iec),
-                    inverse=False,
-                ),
-                Line(
-                    curve=Curve(quantity=Constant(1), attributes=time),
-                    inverse=False,
-                ),
-                Line(
-                    curve=Curve(quantity=Constant(2), attributes=engineering),
-                    inverse=False,
-                ),
+                Curve(quantity=Sum((_METRIC,)), attributes=iec, layout=_LINE),
+                Curve(quantity=Constant(1), attributes=time, layout=_LINE),
+                Curve(quantity=Constant(2), attributes=engineering, layout=_LINE),
+                Curve(quantity=Constant(3), attributes=si, layout=_OPENING),
             ],
         ),
     ]
@@ -177,12 +167,12 @@ def test_rrd_metric_site_id_round_trips() -> None:
         name="g",
         title="G",
         kind="template",
-        lines=[Line(curve=Curve(quantity=metric, attributes=attributes), inverse=False)],
+        curves=[Curve(quantity=metric, attributes=attributes, layout=_LINE)],
     )
     codec = COMMUNITY_GRAPH_CODEC
     restored = codec.deserialize_graph(codec.serialize_graph(graph))
-    [line] = restored.lines
-    assert line.curve.quantity == metric
+    [curve] = restored.curves
+    assert curve.quantity == metric
 
 
 def test_curve_short_title_round_trips() -> None:
@@ -196,16 +186,11 @@ def test_curve_short_title_round_trips() -> None:
         name="g",
         title="G",
         kind="template",
-        lines=[
-            Line(
-                curve=Curve(quantity=_ROUND_TRIP_METRIC, attributes=attributes),
-                inverse=False,
-            )
-        ],
+        curves=[Curve(quantity=_ROUND_TRIP_METRIC, attributes=attributes, layout=_LINE)],
     )
     codec = COMMUNITY_GRAPH_CODEC
-    [line] = codec.deserialize_graph(codec.serialize_graph(graph)).lines
-    assert line.curve.attributes.short_title == "short"
+    [curve] = codec.deserialize_graph(codec.serialize_graph(graph)).curves
+    assert curve.attributes.short_title == "short"
 
 
 def test_omit_zero_curves_round_trips() -> None:
@@ -240,7 +225,7 @@ def test_source_ids_survive_the_round_trip() -> None:
     [restored, *_rest] = [
         COMMUNITY_GRAPH_CODEC.deserialize_graph(graph) for graph in _serialized_templates()
     ]
-    assert [member.source_id for member in restored.stacks[0].members[:2]] == ["A", None]
+    assert [curve.source_id for curve in restored.curves[:2]] == ["A", None]
 
 
 _ROUND_TRIP_METRIC = RRDMetric(

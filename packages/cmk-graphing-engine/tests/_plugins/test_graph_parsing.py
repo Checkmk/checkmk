@@ -9,17 +9,19 @@ from cmk.graphing.v1 import Title
 from cmk.graphing.v2_unstable import graphs as graphs_v2_unstable
 from cmk.graphing.v2_unstable import metrics as metrics_v2_unstable
 from cmk.graphing_engine import (
+    AreaLayout,
     AutoPrecision,
     Constant,
     Curve,
     CurveAttributes,
+    CurveLayout,
     DecimalNotation,
     Difference,
     Fraction,
     Graph,
     HostName,
     IECNotation,
-    Line,
+    LineLayout,
     MetricName,
     MinimalRange,
     Product,
@@ -31,7 +33,6 @@ from cmk.graphing_engine import (
     Service,
     ServiceName,
     SINotation,
-    Stack,
     StrictPrecision,
     Sum,
     TimeNotation,
@@ -80,16 +81,18 @@ def _rrd(name: str) -> RRDMetric:
 # --- Graph helpers (curves carry resolved attributes) -----------------------------------
 
 
-def _curve(quantity: QuantityProtocol, attributes: CurveAttributes = _METRIC_ATTRS) -> Curve:
-    return Curve(quantity=quantity, attributes=attributes)
+_STACKED = AreaLayout(base="previous_area", inverse=False)
+_STACKED_MIRRORED = AreaLayout(base="previous_area", inverse=True)
+_LINE = LineLayout(inverse=False)
 
 
-def _line(quantity: QuantityProtocol, attributes: CurveAttributes = _METRIC_ATTRS) -> Line:
-    return Line(curve=_curve(quantity, attributes), inverse=False)
-
-
-def _stack(*curves: Curve) -> Stack:
-    return Stack(members=list(curves), inverse=False)
+def _curve(
+    quantity: QuantityProtocol,
+    attributes: CurveAttributes = _METRIC_ATTRS,
+    *,
+    layout: CurveLayout,
+) -> Curve:
+    return Curve(quantity=quantity, attributes=attributes, layout=layout)
 
 
 def _rule(quantity: QuantityProtocol, attributes: CurveAttributes = _METRIC_ATTRS) -> Rule:
@@ -114,8 +117,11 @@ def test_parse_graph_from_api_collapses_compound_lines_into_single_stack_group()
         title="Title",
         kind=_KIND,
         vertical_range=MinimalRange(lower=0, upper=100),
-        stacks=[_stack(_curve(_rrd("a")), _curve(_rrd("b")))],
-        lines=[_line(_rrd("c"))],
+        curves=[
+            _curve(_rrd("a"), layout=_STACKED),
+            _curve(_rrd("b"), layout=_STACKED),
+            _curve(_rrd("c"), layout=_LINE),
+        ],
         # The scalar threshold becomes a horizontal rule, not a drawn line.
         rules=[_rule(ScalarOf(metric=_rrd("a"), scalar_kind=ScalarKind.WARNING), _WARN_ATTRS)],
     )
@@ -125,7 +131,7 @@ def test_parse_graph_from_api_without_compound_lines_yields_no_stacks() -> None:
     graph = graphs_v1.Graph(name="g", title=Title("t"), simple_lines=["a"])
     parsed = parse_graph_from_api(graph, [_SERVICE], _id, _METRICS, kind=_KIND)
     assert isinstance(parsed, Graph)
-    assert parsed.stacks == []
+    assert all(isinstance(curve.layout, LineLayout) for curve in parsed.curves)
     assert parsed.vertical_range is None
 
 
@@ -158,7 +164,7 @@ def test_parse_graph_from_api_builds_the_rrd_metric_of_a_curve() -> None:
         _METRICS,
         kind=_KIND,
     )
-    assert [line.curve.quantity for line in parsed.lines] == [
+    assert [curve.quantity for curve in parsed.curves] == [
         RRDMetric(
             host_name=HostName("my-host"),
             service_name=ServiceName("my-service"),
@@ -179,7 +185,7 @@ def test_parse_graph_from_api_routes_scalars_to_rules() -> None:
         ],
     )
     parsed = parse_graph_from_api(graph, [_SERVICE], _id, _METRICS, kind=_KIND)
-    assert parsed.lines == []
+    assert parsed.curves == []
     assert [rule.quantity for rule in parsed.rules] == [
         ScalarOf(metric=_rrd("a"), scalar_kind=ScalarKind.WARNING),
         ScalarOf(metric=_rrd("a"), scalar_kind=ScalarKind.CRITICAL),
@@ -197,7 +203,7 @@ def test_parse_graph_from_api_draws_an_operation_reading_a_metric_as_a_line() ->
         ],
     )
     parsed = parse_graph_from_api(graph, [_SERVICE], _id, _METRICS, kind=_KIND)
-    assert [line.curve.quantity for line in parsed.lines] == [
+    assert [curve.quantity for curve in parsed.curves] == [
         Sum(summands=(ScalarOf(metric=_rrd("a"), scalar_kind=ScalarKind.WARNING), _rrd("b")))
     ]
 
@@ -271,7 +277,7 @@ def test_parse_graph_from_api_constants_carry_their_intrinsic_attributes() -> No
     )
     parsed = parse_graph_from_api(graph, [_SERVICE], _id, _METRICS, kind=_KIND)
     # Constants are scalars, so they become horizontal rules; each carries its own intrinsic attributes.
-    assert parsed.lines == []
+    assert parsed.curves == []
     assert parsed.rules == [
         _rule(
             Constant(1),
@@ -323,22 +329,26 @@ def test_parse_graph_from_api_operations_carry_their_intrinsic_attributes() -> N
         ],
     )
     parsed = parse_graph_from_api(graph, [_SERVICE], _id, _METRICS, kind=_KIND)
-    assert parsed.lines == [
-        _line(
+    assert parsed.curves == [
+        _curve(
             Sum(summands=(_rrd("a"), _rrd("b"))),
             CurveAttributes(title="s", unit=_DECIMAL, color="#28a2f3"),
+            layout=_LINE,
         ),
-        _line(
+        _curve(
             Product(factors=(_rrd("x"), _rrd("y"))),
             CurveAttributes(title="p", unit=_DECIMAL, color="#ed3b3b"),
+            layout=_LINE,
         ),
-        _line(
+        _curve(
             Difference(minuend=_rrd("a"), subtrahend=_rrd("b")),
             CurveAttributes(title="d", unit=_DECIMAL, color="#15d1a0"),
+            layout=_LINE,
         ),
-        _line(
+        _curve(
             Fraction(dividend=_rrd("a"), divisor=_rrd("b")),
             CurveAttributes(title="f", unit=_DECIMAL, color="#ffd703"),
+            layout=_LINE,
         ),
     ]
 
@@ -359,10 +369,11 @@ def test_parse_graph_from_api_recurses_into_nested_quantities() -> None:
     )
     graph = graphs_v1.Graph(name="g", title=Title("t"), simple_lines=[nested])
     parsed = parse_graph_from_api(graph, [_SERVICE], _id, _METRICS, kind=_KIND)
-    assert parsed.lines == [
-        _line(
+    assert parsed.curves == [
+        _curve(
             Sum(summands=(_rrd("a"), Product(factors=(_rrd("b"), _rrd("c"))))),
             CurveAttributes(title="outer", unit=_DECIMAL, color="#28a2f3"),
+            layout=_LINE,
         ),
     ]
 
@@ -401,11 +412,10 @@ def test_parse_graph_from_api_collapses_bidirectional_into_one_graph() -> None:
         name="b",
         title="title",
         kind=_KIND,
-        stacks=[
-            Stack(members=[_curve(_rrd("b"))], inverse=False),
-            Stack(members=[_curve(_rrd("a"))], inverse=True),
+        curves=[
+            _curve(_rrd("b"), layout=_STACKED),
+            _curve(_rrd("a"), layout=_STACKED_MIRRORED),
         ],
-        lines=[],
         rules=[],
     )
 
@@ -430,8 +440,11 @@ def test_parse_resolves_resolves_metric_curves_from_the_registry() -> None:
         name="g",
         title="Title",
         kind=_KIND,
-        stacks=[_stack(_curve(_rrd("a")), _curve(_rrd("b")))],
-        lines=[_line(_rrd("c"))],
+        curves=[
+            _curve(_rrd("a"), layout=_STACKED),
+            _curve(_rrd("b"), layout=_STACKED),
+            _curve(_rrd("c"), layout=_LINE),
+        ],
         rules=[],
     )
 
@@ -518,10 +531,11 @@ def test_parse_resolves_reads_operation_display_from_the_quantity() -> None:
         kind=_KIND,
     )
     concrete = discovered
-    assert concrete.lines == [
-        _line(
+    assert concrete.curves == [
+        _curve(
             Sum(summands=(_rrd("a"), _rrd("b"))),
             CurveAttributes(title="s", unit=_DECIMAL, color="#28a2f3"),
+            layout=_LINE,
         )
     ]
 

@@ -11,6 +11,7 @@ from cmk.graphing_engine import (
     ConsolidationFunction,
     Curve,
     CurveAttributes,
+    CurveLayout,
     DecimalNotation,
     evaluate_graphs,
     EvaluatedGraph,
@@ -19,7 +20,7 @@ from cmk.graphing_engine import (
     FetchedData,
     Graph,
     HostName,
-    Line,
+    LineLayout,
     MetricName,
     PerformanceData,
     QuantityProtocol,
@@ -51,12 +52,16 @@ def _rrd(name: str) -> RRDMetric:
     )
 
 
-def _curve(quantity: QuantityProtocol) -> Curve:
-    return Curve(quantity=quantity, attributes=CurveAttributes(title="t", unit=_UNIT, color="#000"))
+_LINE = LineLayout(inverse=False)
+_LINE_MIRRORED = LineLayout(inverse=True)
 
 
-def _line(quantity: QuantityProtocol, *, inverse: bool = False) -> Line:
-    return Line(curve=_curve(quantity), inverse=inverse)
+def _curve(quantity: QuantityProtocol, *, layout: CurveLayout) -> Curve:
+    return Curve(
+        quantity=quantity,
+        attributes=CurveAttributes(title="t", unit=_UNIT, color="#000"),
+        layout=layout,
+    )
 
 
 def _ts(*values: float | None) -> TimeSeries:
@@ -90,7 +95,7 @@ def test_empty_graphs_returns_empty_list() -> None:
 
 def test_fetches_performance_data_and_time_series() -> None:
     cpu_user = _rrd("cpu_user")
-    graph = Graph(name="cpu", title="CPU", kind="test", lines=[_line(cpu_user)])
+    graph = Graph(name="cpu", title="CPU", kind="test", curves=[_curve(cpu_user, layout=_LINE)])
     series = _ts(1.0, 2.0, 3.0)
     fetch_data = _FakeRRDFetchData({cpu_user: _fetched(42.0, series)})
 
@@ -103,8 +108,8 @@ def test_fetches_performance_data_and_time_series() -> None:
 
 def test_returns_one_evaluated_graph_per_graph_in_order() -> None:
     x, y = _rrd("x"), _rrd("y")
-    graph_x = Graph(name="x", title="x", kind="test", lines=[_line(x)])
-    graph_y = Graph(name="y", title="y", kind="test", lines=[_line(y)])
+    graph_x = Graph(name="x", title="x", kind="test", curves=[_curve(x, layout=_LINE)])
+    graph_y = Graph(name="y", title="y", kind="test", curves=[_curve(y, layout=_LINE)])
     fetch_data = _FakeRRDFetchData({x: _fetched(1.0, _ts(1.0)), y: _fetched(2.0, _ts(2.0))})
 
     results = _update(graph_x, graph_y, fetch_data=fetch_data)
@@ -114,7 +119,7 @@ def test_returns_one_evaluated_graph_per_graph_in_order() -> None:
 
 def test_reports_the_time_range_the_fetched_series_sit_on() -> None:
     cpu_user = _rrd("cpu_user")
-    graph = Graph(name="cpu", title="CPU", kind="test", lines=[_line(cpu_user)])
+    graph = Graph(name="cpu", title="CPU", kind="test", curves=[_curve(cpu_user, layout=_LINE)])
     served = TimeRange(start=0, end=120, step=60)
     series = TimeSeries(time_range=served, values=[1.0, 2.0])
     fetch_data = _FakeRRDFetchData({cpu_user: _fetched(42.0, series)})
@@ -145,7 +150,12 @@ class _BeyondTheFetch:
 
 
 def test_reports_the_time_range_of_curves_computed_beyond_the_fetch() -> None:
-    graph = Graph(name="forecast", title="Forecast", kind="test", lines=[_line(_BeyondTheFetch())])
+    graph = Graph(
+        name="forecast",
+        title="Forecast",
+        kind="test",
+        curves=[_curve(_BeyondTheFetch(), layout=_LINE)],
+    )
 
     [evaluated] = _update(graph, fetch_data=_FakeRRDFetchData())
 
@@ -162,7 +172,9 @@ def test_reports_the_requested_time_range_without_fetched_series() -> None:
 
 def _fetched_on_the_grid_of_the_first(values: Sequence[float | None]) -> TimeSeries:
     x, y = _rrd("x"), _rrd("y")
-    graph = Graph(name="g", title="g", kind="test", lines=[_line(x), _line(y)])
+    graph = Graph(
+        name="g", title="g", kind="test", curves=[_curve(x, layout=_LINE), _curve(y, layout=_LINE)]
+    )
     grid = _ts(1.0, 2.0, 3.0).time_range
     fetch_data = _FakeRRDFetchData(
         {
@@ -190,7 +202,7 @@ def test_evaluates_lines_in_both_directions() -> None:
         name="if",
         title="Interface",
         kind="test",
-        lines=[_line(out), _line(in_, inverse=True)],
+        curves=[_curve(out, layout=_LINE), _curve(in_, layout=_LINE_MIRRORED)],
     )
     fetch_data = _FakeRRDFetchData({in_: _fetched(1.0, _ts(1.0)), out: _fetched(2.0, _ts(2.0))})
 
@@ -213,7 +225,7 @@ def test_resolves_a_title_expression_against_a_non_drawn_metric() -> None:
         name="g",
         title='Load - _EXPRESSION:{"metric": "cores", "scalar": "max"} cores',
         kind="test",
-        lines=[_line(load)],
+        curves=[_curve(load, layout=_LINE)],
     )
     fetch_data = _FakeRRDFetchData(
         {

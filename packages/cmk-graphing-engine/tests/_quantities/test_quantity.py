@@ -24,7 +24,7 @@ from cmk.graphing_engine import (
     FetchedData,
     Graph,
     HostName,
-    Line,
+    LineLayout,
     MetricName,
     MetricProtocol,
     PerformanceData,
@@ -37,6 +37,8 @@ from cmk.graphing_engine import (
     Unit,
 )
 from cmk.graphing_engine._evaluation._graph_evaluation import _evaluate_graph
+
+_LINE = LineLayout(inverse=False)
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 _TR = TimeRange(start=0, end=30, step=10)  # three data points
@@ -114,12 +116,7 @@ def test_engine_fans_out_a_quantity_into_labelled_curves() -> None:
         name="g",
         title="g",
         kind="test",
-        lines=[
-            Line(
-                curve=Curve(quantity=_FanOut(labels=["a", "b"]), attributes=attributes),
-                inverse=False,
-            )
-        ],
+        curves=[Curve(quantity=_FanOut(labels=["a", "b"]), attributes=attributes, layout=_LINE)],
     )
     result = _evaluate_graph(graph, EvaluationContext(time_range=_TR))
     # One line per fanned series: distinct ids and colours, and the per-series label folded into the
@@ -136,13 +133,11 @@ def test_engine_rejects_a_fan_out_quantity_as_an_operation_operand() -> None:
         name="g",
         title="g",
         kind="test",
-        lines=[
-            Line(
-                curve=Curve(
-                    quantity=Sum(summands=(_FanOut(labels=["a", "b"]),)),
-                    attributes=CurveAttributes(title="s", unit=_UNIT, color="#000000"),
-                ),
-                inverse=False,
+        curves=[
+            Curve(
+                quantity=Sum(summands=(_FanOut(labels=["a", "b"]),)),
+                attributes=CurveAttributes(title="s", unit=_UNIT, color="#000000"),
+                layout=_LINE,
             )
         ],
     )
@@ -164,9 +159,7 @@ def test_engine_evaluates_a_custom_quantity_without_engine_changes() -> None:
         name="g",
         title="g",
         kind="test",
-        lines=[
-            Line(curve=Curve(quantity=Negated(operand=a), attributes=attributes), inverse=False)
-        ],
+        curves=[Curve(quantity=Negated(operand=a), attributes=attributes, layout=_LINE)],
     )
     result = _evaluate_graph(
         graph,

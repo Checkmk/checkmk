@@ -8,7 +8,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from cmk.graphing_engine import (
-    drawn_curves,
     FixedRange,
     Graph,
     MinimalRange,
@@ -49,10 +48,7 @@ class BuiltGraph:
         if self.y_axis_unit is not None:
             return self.y_axis_unit
         return next(
-            (
-                drawn.curve.attributes.unit
-                for drawn in drawn_curves(self.graph.stacks, self.graph.lines)
-            ),
+            (curve.attributes.unit for curve in self.graph.curves_in_draw_order()),
             None,
         )
 

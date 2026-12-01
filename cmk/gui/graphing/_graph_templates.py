@@ -18,7 +18,6 @@ from cmk.graphing.v2_unstable import metrics as metrics_v2_unstable
 from cmk.graphing_engine import (
     ApiGraph,
     build_matched_graphs,
-    drawn_curves,
     FetchMetricNamesProtocol,
     Graph,
     HostName,
@@ -141,7 +140,7 @@ TEMPLATE_KIND: Final = "template"
 
 
 def _assert_uniform_unit(graph: Graph) -> None:
-    units = {drawn.curve.attributes.unit for drawn in drawn_curves(graph.stacks, graph.lines)}
+    units = {curve.attributes.unit for curve in graph.curves}
     if len(units) > 1:
         raise MKGraphMixedUnitsError(
             _("Cannot create graph with metrics of different units: %(units)s")

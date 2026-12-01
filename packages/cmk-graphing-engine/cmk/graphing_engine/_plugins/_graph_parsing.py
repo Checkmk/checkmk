@@ -11,7 +11,8 @@ from cmk.graphing.v1 import graphs as graphs_v1
 from cmk.graphing.v1 import metrics as metrics_v1
 from cmk.graphing.v2_unstable import graphs as graphs_v2_unstable
 from cmk.graphing_engine._data._naming import Service
-from cmk.graphing_engine._graphs._graph import Bound, Curve, Graph, Line, MinimalRange, Rule, Stack
+from cmk.graphing_engine._graphs._graph import Bound, Curve, Graph, MinimalRange, Rule
+from cmk.graphing_engine._layout._layout import AreaLayout, CurveLayout, LineLayout
 from cmk.graphing_engine._quantities._quantity import QuantityProtocol
 
 from ._quantity_parsing import attributes_of_quantity, parse_quantity
@@ -99,21 +100,23 @@ def _parse_lines(
     context: _ParseContext,
     *,
     inverse: bool,
-) -> tuple[Sequence[Stack], Sequence[Line], Sequence[Rule]]:
-    def _curve(api_quantity: ApiQuantity, quantity: QuantityProtocol) -> Curve:
+) -> tuple[Sequence[Curve], Sequence[Rule]]:
+    def _curve(api_quantity: ApiQuantity, layout: CurveLayout) -> Curve:
         return Curve(
-            quantity=quantity,
+            quantity=context.drawn(api_quantity),
             attributes=attributes_of_quantity(
                 api_quantity, context.localizer, context.registered_metrics
             ),
+            layout=layout,
         )
 
-    stack_members = [_curve(q, context.drawn(q)) for q in graph.compound_lines if not is_scalar(q)]
-    stacks = [Stack(members=stack_members, inverse=inverse)] if stack_members else []
-    lines = [
-        Line(curve=_curve(q, context.drawn(q)), inverse=inverse)
-        for q in graph.simple_lines
-        if not is_scalar(q)
+    curves = [
+        *(
+            _curve(q, AreaLayout(base="previous_area", inverse=inverse))
+            for q in graph.compound_lines
+            if not is_scalar(q)
+        ),
+        *(_curve(q, LineLayout(inverse=inverse)) for q in graph.simple_lines if not is_scalar(q)),
     ]
     single_object = context.single_object()
     rules: Sequence[Rule] = (
@@ -129,7 +132,7 @@ def _parse_lines(
             if is_scalar(q)
         ]
     )
-    return stacks, lines, rules
+    return curves, rules
 
 
 def parse_graph_from_api(
@@ -149,30 +152,24 @@ def parse_graph_from_api(
     )
     match graph:
         case graphs_v1.Graph() | graphs_v2_unstable.Graph():
-            stacks, lines, rules = _parse_lines(graph, context, inverse=False)
+            curves, rules = _parse_lines(graph, context, inverse=False)
             return Graph(
                 name=graph.name,
                 title=graph.title.localize(localizer),
                 kind=kind,
                 vertical_range=_parse_range(graph, context),
-                stacks=stacks,
-                lines=lines,
+                curves=curves,
                 rules=rules,
             )
         case graphs_v1.Bidirectional() | graphs_v2_unstable.Bidirectional():
-            upper_stacks, upper_lines, upper_rules = _parse_lines(
-                graph.upper, context, inverse=False
-            )
-            lower_stacks, lower_lines, lower_rules = _parse_lines(
-                graph.lower, context, inverse=True
-            )
+            upper_curves, upper_rules = _parse_lines(graph.upper, context, inverse=False)
+            lower_curves, lower_rules = _parse_lines(graph.lower, context, inverse=True)
             return Graph(
                 name=graph.name,
                 title=graph.title.localize(localizer),
                 kind=kind,
                 vertical_range=_bidirectional_range(graph, context),
-                stacks=[*upper_stacks, *lower_stacks],
-                lines=[*upper_lines, *lower_lines],
+                curves=[*upper_curves, *lower_curves],
                 rules=[*upper_rules, *lower_rules],
             )
         case _:

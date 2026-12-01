@@ -8,6 +8,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from cmk.graphing_engine._data._units import CurveAttributes
+from cmk.graphing_engine._layout._layout import AreaLayout, CurveLayout, LineLayout, stacks_of
 from cmk.graphing_engine._quantities._quantity import fetch_leaves, MetricProtocol, QuantityProtocol
 
 type Bound = int | float | QuantityProtocol
@@ -17,6 +18,7 @@ type Bound = int | float | QuantityProtocol
 class Curve:
     quantity: QuantityProtocol
     attributes: CurveAttributes
+    layout: CurveLayout
     source_id: str | None = None
 
 
@@ -36,22 +38,10 @@ type VerticalRange = MinimalRange | FixedRange
 
 
 @dataclass(frozen=True)
-class Stack:
-    members: Sequence[Curve]
-    inverse: bool
-
-
-@dataclass(frozen=True)
 class Region:
     lower: QuantityProtocol | None
     upper: QuantityProtocol | None
     attributes: CurveAttributes
-
-
-@dataclass(frozen=True)
-class Line:
-    curve: Curve
-    inverse: bool
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -68,8 +58,7 @@ class Graph:
     kind: str
     vertical_range: VerticalRange | None = None
     omit_zero_curves: bool = False
-    stacks: Sequence[Stack] = ()
-    lines: Sequence[Line] = ()
+    curves: Sequence[Curve] = ()
     rules: Sequence[Rule] = ()
     regions: Sequence[Region] = ()
 
@@ -80,11 +69,16 @@ class Graph:
             if bound is not None and not isinstance(bound, int | float):
                 yield bound
 
+    def curves_in_draw_order(self) -> Iterator[Curve]:
+        """The curves stack by stack, then the lines."""
+        for stack in stacks_of(
+            (curve.layout, [curve]) for curve in self.curves if isinstance(curve.layout, AreaLayout)
+        ):
+            yield from stack.members
+        yield from (curve for curve in self.curves if isinstance(curve.layout, LineLayout))
+
     def quantities(self) -> Iterator[QuantityProtocol]:
-        for stack in self.stacks:
-            yield from (member.quantity for member in stack.members)
-        for line in self.lines:
-            yield line.curve.quantity
+        yield from (curve.quantity for curve in self.curves_in_draw_order())
         for rule in self.rules:
             yield rule.quantity
         for region in self.regions:

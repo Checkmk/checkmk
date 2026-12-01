@@ -6,6 +6,7 @@
 from http import HTTPStatus
 
 from cmk.graphing_engine import (
+    AreaLayout,
     AutoPrecision,
     Constant,
     Curve,
@@ -14,20 +15,23 @@ from cmk.graphing_engine import (
     FixedRange,
     Graph,
     HostName,
-    Line,
+    LineLayout,
     MetricName,
     RRDMetric,
     Rule,
     ScalarKind,
     ScalarOf,
     ServiceName,
-    Stack,
     Sum,
     Unit,
 )
 from cmk.gui.graphing._graph_dispatch import serialize_graphs
 from cmk.livestatus_client.testing import MockLiveStatusConnection
 from tests.testlib.unit.rest_api_client import ClientRegistry
+
+_STACKED_MIRRORED = AreaLayout(base="previous_area", inverse=True)
+_LINE = LineLayout(inverse=False)
+
 
 _COARSEST_ARCHIVE_STEP = 6 * 60 * 60
 _RRD_RANGE_WITH_EDGE_NEIGHBOURS = (
@@ -36,9 +40,9 @@ _RRD_RANGE_WITH_EDGE_NEIGHBOURS = (
 
 
 def _comprehensive_graph() -> Graph:
-    # A graph exercising every serializable node type (FixedRange, Stack, Line, Rule, Sum, Constant,
-    # ScalarOf, RRDMetric), so the round-trip through the ``internal`` Json request field covers the
-    # full schema rather than just an empty envelope.
+    # A graph exercising every serializable node type (FixedRange, area and line curves, Rule, Sum,
+    # Constant, ScalarOf, RRDMetric), so the round-trip through the ``internal`` Json request field
+    # covers the full schema rather than just an empty envelope.
     unit = Unit(notation=DecimalNotation("X"), precision=AutoPrecision(2))
     rrd = RRDMetric(
         host_name=HostName("h"), service_name=ServiceName("s"), metric_name=MetricName("m")
@@ -51,30 +55,22 @@ def _comprehensive_graph() -> Graph:
         vertical_range=FixedRange(
             lower=0, upper=ScalarOf(metric=rrd, scalar_kind=ScalarKind.MAXIMUM)
         ),
-        stacks=[
-            Stack(
-                members=[
-                    Curve(
-                        quantity=Sum(
-                            summands=(
-                                rrd,
-                                Constant(2),
-                            )
-                        ),
-                        attributes=attrs,
+        curves=[
+            Curve(
+                quantity=Sum(
+                    summands=(
+                        rrd,
+                        Constant(2),
                     )
-                ],
-                inverse=True,
-            )
-        ],
-        lines=[
-            Line(
-                curve=Curve(
-                    quantity=ScalarOf(metric=rrd, scalar_kind=ScalarKind.WARNING),
-                    attributes=attrs,
                 ),
-                inverse=False,
-            )
+                attributes=attrs,
+                layout=_STACKED_MIRRORED,
+            ),
+            Curve(
+                quantity=ScalarOf(metric=rrd, scalar_kind=ScalarKind.WARNING),
+                attributes=attrs,
+                layout=_LINE,
+            ),
         ],
         rules=[
             Rule(

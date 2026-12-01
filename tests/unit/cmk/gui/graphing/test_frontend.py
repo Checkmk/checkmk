@@ -9,6 +9,7 @@ from collections.abc import Sequence
 import pytest
 
 from cmk.graphing_engine import (
+    AreaLayout,
     AutoPrecision,
     Curve,
     CurveAttributes,
@@ -22,7 +23,7 @@ from cmk.graphing_engine import (
     Graph,
     HostName,
     IECNotation,
-    Line,
+    LineLayout,
     MetricName,
     MinimalRange,
     NonConvertibleUnit,
@@ -32,7 +33,6 @@ from cmk.graphing_engine import (
     ScalarOf,
     ServiceName,
     SINotation,
-    Stack,
     StandardScientificNotation,
     StrictPrecision,
     TimeNotation,
@@ -79,6 +79,10 @@ from cmk.shared_typing.global_time_picker import (
     GlobalTimePickerRefresh,
 )
 
+_STACKED = AreaLayout(base="previous_area", inverse=False)
+_LINE = LineLayout(inverse=False)
+
+
 _Notation = (
     DecimalNotation
     | SINotation
@@ -102,14 +106,11 @@ def test_to_cmk_time_series_graph_shell() -> None:
         name="mygraph",
         title="My Graph",
         kind="template",
-        stacks=[
-            Stack(
-                members=[
-                    Curve(
-                        quantity=_RRD, attributes=CurveAttributes(title="m", unit=_UNIT, color="#m")
-                    )
-                ],
-                inverse=False,
+        curves=[
+            Curve(
+                quantity=_RRD,
+                attributes=CurveAttributes(title="m", unit=_UNIT, color="#m"),
+                layout=_STACKED,
             )
         ],
     )
@@ -327,23 +328,17 @@ def test_data_attribute_internal_round_trips_to_the_same_graph() -> None:
         name="mygraph",
         title="My Graph",
         kind="template",
-        stacks=[
-            Stack(
-                members=[
-                    Curve(
-                        quantity=_RRD, attributes=CurveAttributes(title="m", unit=_UNIT, color="#m")
-                    )
-                ],
-                inverse=False,
-            )
-        ],
-        lines=[
-            Line(
-                curve=Curve(
-                    quantity=_RRD, attributes=CurveAttributes(title="l", unit=_UNIT, color="#l")
-                ),
-                inverse=False,
-            )
+        curves=[
+            Curve(
+                quantity=_RRD,
+                attributes=CurveAttributes(title="m", unit=_UNIT, color="#m"),
+                layout=_STACKED,
+            ),
+            Curve(
+                quantity=_RRD,
+                attributes=CurveAttributes(title="l", unit=_UNIT, color="#l"),
+                layout=_LINE,
+            ),
         ],
         rules=[
             Rule(
@@ -398,12 +393,11 @@ def _one_curve_graph(*, vertical_range: VerticalRange | None = None) -> Graph:
         title="My Graph",
         kind="template",
         vertical_range=vertical_range,
-        lines=[
-            Line(
-                curve=Curve(
-                    quantity=_RRD, attributes=CurveAttributes(title="l", unit=_UNIT, color="#l")
-                ),
-                inverse=False,
+        curves=[
+            Curve(
+                quantity=_RRD,
+                attributes=CurveAttributes(title="l", unit=_UNIT, color="#l"),
+                layout=_LINE,
             )
         ],
     )
@@ -549,6 +543,17 @@ def test_the_curves_carry_their_title_colour_data_and_attributes() -> None:
             "rrddata": [1.0, None],
         }
     ]
+
+
+def test_a_mirrored_curve_reports_its_line_type_with_a_leading_minus() -> None:
+    spec = evaluated_to_graph_spec(
+        _graph(
+            stacks=[EvaluatedStack(members=[_curve("a"), _curve("b")], inverse=True)],
+            lines=[EvaluatedLine(curve=_curve("c"), inverse=True)],
+        ),
+    )
+
+    assert [curve["line_type"] for curve in spec["curves"]] == ["-area", "-stack", "-line"]
 
 
 def test_the_graph_spec_spans_the_time_range_of_the_evaluated_graph() -> None:

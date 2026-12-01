@@ -35,6 +35,7 @@ export interface KeyShortcut {
   scope?: TranslatedString | undefined
   /** Cheat sheet text; listed as undocumented if left out. */
   description?: TranslatedString | undefined
+  details?: TranslatedString | undefined
 }
 
 export interface KeyShortcutHandler extends KeyShortcutEnsured {
@@ -152,7 +153,8 @@ export class KeyShortcutService {
           kind: 'shortcut',
           scope: shortcut.scope ?? _t('Other'),
           combo: shortcutCombo(shortcut),
-          description: shortcut.description
+          description: shortcut.description,
+          details: shortcut.details
         }
       ])
     )

@@ -25,11 +25,13 @@ export interface KeyboardHelpEntry {
   combo: string[]
   /** Undefined: listed as undocumented. */
   description: TranslatedString | undefined
+  details?: TranslatedString | undefined
 }
 
 export interface WidgetKey {
   combo: string[]
   description: TranslatedString
+  details?: TranslatedString | undefined
 }
 
 const registrations = new Map<number, readonly KeyboardHelpEntry[]>()

@@ -105,6 +105,22 @@ test('a shortcut is on the cheat sheet from on() until remove()', () => {
   expect(entriesOf('Main menu')).toEqual([])
 })
 
+test('a shortcut hands its details on to the cheat sheet', () => {
+  const service = new KeyShortcutService(window)
+  const id = service.on(
+    {
+      key: ['Tab'],
+      scope: t('Views'),
+      description: t('Navigate through elements'),
+      details: t('Moves the focus to the next interactive element')
+    },
+    () => {}
+  )
+
+  expect(entriesOf('Views')[0]?.details).toBe('Moves the focus to the next interactive element')
+  service.remove([id])
+})
+
 test('a shortcut without scope and description is listed as undocumented under "Other"', () => {
   const service = new KeyShortcutService(window)
   const id = service.on({ key: ['Enter'], ctrl: true }, () => {})

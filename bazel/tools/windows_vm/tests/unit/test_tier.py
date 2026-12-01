@@ -5,7 +5,14 @@
 from pathlib import Path
 
 import pytest
-from qemu_windows.tier import cmd_literal, read_list, skip_args, wrapper
+from qemu_windows.tier import (
+    cmd_literal,
+    read_file_named_in,
+    read_list,
+    SecretFileError,
+    skip_args,
+    wrapper,
+)
 
 
 def test_calls_a_cmd_script_with_its_args() -> None:
@@ -70,3 +77,33 @@ def test_cmd_literal_doubles_the_percent_signs_cmd_exe_would_expand() -> None:
 def test_cmd_literal_refuses_a_double_quote() -> None:
     with pytest.raises(ValueError, match="double quote"):
         cmd_literal('pass"word')
+
+
+def test_cmd_literal_refuses_a_line_break() -> None:
+    with pytest.raises(ValueError, match="line break") as e:
+        cmd_literal("# comment\nh:u:p")
+
+    assert "h:u:p" not in str(e.value)
+
+
+def test_read_file_named_in_reads_the_named_file_before_the_default(tmp_path: Path) -> None:
+    (named := tmp_path / "named").write_text("  h:u:p\n")
+    (default := tmp_path / "default").write_text("localhost:u:p")
+
+    assert read_file_named_in({"S_FILE": str(named)}, "S_FILE", default) == "h:u:p"
+
+
+def test_read_file_named_in_reads_the_default_without_the_variable(tmp_path: Path) -> None:
+    (default := tmp_path / "default").write_text("localhost:u:p")
+
+    assert read_file_named_in({}, "S_FILE", default) == "localhost:u:p"
+
+
+def test_read_file_named_in_shows_nothing_of_a_file_that_is_not_utf8(tmp_path: Path) -> None:
+    (path := tmp_path / "secret").write_bytes(b"h:u:S\xe9CRET")
+
+    with pytest.raises(SecretFileError) as e:
+        read_file_named_in({"S_FILE": str(path)}, "S_FILE")
+
+    assert str(e.value) == f"S_FILE: {path} is not UTF-8 text"
+    assert e.value.__cause__ is None and e.value.__suppress_context__

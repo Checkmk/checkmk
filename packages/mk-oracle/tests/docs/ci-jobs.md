@@ -146,8 +146,10 @@ cover:
   ad-hoc manual variant for debugging outside CI.
 - `mk-oracle-tests-qemu` ([`../README.md`](../README.md#running-the-tests))
   — the cross-compiled Windows tests in a real-Windows QEMU VM against
-  `CI_ORA2_DB_TEST` (e.g. the Docker DB); a `manual` Bazel test that needs
-  `/dev/kvm`, no CI job yet.
+  the local Docker DB, the endpoint in the file that
+  `CI_ORA2_DB_TEST_FILE` names, or on the CI cluster's Buildbarn the CI
+  database, whose file the worker provides; a `manual` Bazel test that
+  needs `/dev/kvm`, no CI job yet.
 - [`../perf/`](../perf) — semi-automated performance comparison (Rust vs
   legacy) against a compose-managed Docker DB.
 

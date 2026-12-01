@@ -12,7 +12,7 @@ load(
 # Copies a payload's stage into the guest and runs it there.
 _TIER = "//bazel/tools/windows_vm:tier"
 
-def _qemu_test_impl(name, visibility, src, args, data, deps, env_inherit, stage, timeout):
+def _qemu_test_impl(name, visibility, src, args, data, deps, env_inherit, external, stage, timeout):
     # The runner on its own, compatible and not manual, so that `bazel lint`
     # and the repository's py-file checks see it.
     py_library(
@@ -45,7 +45,7 @@ def _qemu_test_impl(name, visibility, src, args, data, deps, env_inherit, stage,
             "resources:qemu_vm:1",
             "resources:cpu:%d" % WINDOWS_TEST_VM.cpus,
             "resources:memory:%d" % WINDOWS_TEST_VM.claim_mb,
-        ],
+        ] + (["external"] if external else []),
         # Incompatible without --config=test-vm (or qemu): whole-repo
         # sweeps skip the test instead of fetching its image.
         target_compatible_with = select({
@@ -78,6 +78,12 @@ targets in data.""",
         ),
         "env_inherit": attr.string_list(
             doc = "Host variables the runner reads.",
+            configurable = False,
+        ),
+        "external": attr.bool(
+            doc = """Depends on what Bazel does not track, such as a database or a
+file read by its path (qemu_windows.tier.read_file_named_in): tagged external, so
+that its result is never cached.""",
             configurable = False,
         ),
         "src": attr.label(

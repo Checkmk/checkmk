@@ -22,6 +22,7 @@ use crate::config::{
     tmp_path_for_atomical_save, write_restricted, JSONLoader, JSONLoaderMissingSafe, Registry,
     TOMLLoader, UpdaterRegistration,
 };
+use crate::configuration::write_lock::WriteLock;
 #[cfg(windows)]
 use crate::constants;
 use crate::environment::PathResolver;
@@ -33,9 +34,8 @@ use log::{log, Level};
 use serde::{Deserialize, Serialize};
 use serde_with::DisplayFromStr;
 use std::fs;
-use std::fs::File;
-use std::fs::TryLockError;
 use std::io;
+use std::num::NonZeroU32;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -48,7 +48,7 @@ const DEFAULT_INTERVAL: u64 = 3600;
 /// offers. Only a configuration edited by hand can ask for less.
 const MIN_INTERVAL: Duration = Duration::from_secs(60);
 
-const LOCK_ATTEMPTS: u32 = 10;
+const LOCK_ATTEMPTS: NonZeroU32 = NonZeroU32::new(10).unwrap();
 const LOCK_RETRY_DELAY: Duration = Duration::from_secs(1);
 
 /// Permissions of the state file: owner only, as for the connection registry.
@@ -696,7 +696,7 @@ enum PackageDownload {
 /// a user-run command and the daemonised version.
 pub struct WritableUpdater {
     updater: Updater,
-    _serialisation_lock: File,
+    _serialisation_lock: WriteLock,
 }
 
 impl std::ops::Deref for WritableUpdater {
@@ -1138,38 +1138,16 @@ impl Updater {
     /// Take `update.lock`, then load: the state is read only once no other
     /// process can change it.
     pub fn writable(paths: &PathResolver) -> AnyhowResult<WritableUpdater> {
-        let lock = Self::lock(paths, LOCK_ATTEMPTS, LOCK_RETRY_DELAY)?;
+        fs::create_dir_all(&paths.updater_package_dir)?;
+        let lock = WriteLock::acquire(
+            &paths.updater_package_dir.join("update.lock"),
+            LOCK_ATTEMPTS,
+            LOCK_RETRY_DELAY,
+        )?;
         Ok(WritableUpdater {
             updater: Self::new(paths),
             _serialisation_lock: lock,
         })
-    }
-
-    fn lock(paths: &PathResolver, attempts: u32, retry_delay: Duration) -> AnyhowResult<File> {
-        fs::create_dir_all(&paths.updater_package_dir)?;
-        let path = paths.updater_package_dir.join("update.lock");
-        let file = File::options()
-            .create(true)
-            .write(true)
-            .truncate(false)
-            .open(&path)?;
-
-        for attempt in 1..=attempts {
-            match file.try_lock() {
-                Ok(()) => return Ok(file),
-                Err(TryLockError::WouldBlock) => {
-                    log::warn!(
-                        "Could not lock {path:?} (attempt {attempt}/{attempts}), \
-                         another update run holds it"
-                    );
-                    if attempt < attempts {
-                        std::thread::sleep(retry_delay);
-                    }
-                }
-                Err(TryLockError::Error(e)) => return Err(e.into()),
-            }
-        }
-        bail!("Could not lock {path:?} after {attempts} attempts, another update run holds it")
     }
 
     /// Keeps the *first* error: the artifacts fail independently, so the first
@@ -1917,6 +1895,7 @@ mod tests {
     use crate::environment::SetupMode;
     use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
     use std::cell::RefCell;
+    use std::fs::File;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
@@ -2789,34 +2768,6 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
         assert!(File::open(&lock_path).unwrap().try_lock().is_ok());
     }
 
-    #[test]
-    fn test_lock_gives_up_while_another_handle_holds_it() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let paths = artifact_paths(&dir);
-        fs::create_dir_all(&paths.updater_package_dir).unwrap();
-        let held = File::create(paths.updater_package_dir.join("update.lock")).unwrap();
-        held.lock().unwrap();
-
-        assert!(Updater::lock(&paths, 3, Duration::ZERO).is_err());
-    }
-
-    #[test]
-    fn test_lock_takes_it_once_released_between_attempts() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let paths = artifact_paths(&dir);
-        fs::create_dir_all(&paths.updater_package_dir).unwrap();
-        let held = File::create(paths.updater_package_dir.join("update.lock")).unwrap();
-        held.lock().unwrap();
-
-        let releasing = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(10));
-            drop(held);
-        });
-
-        assert!(Updater::lock(&paths, 3, Duration::from_millis(50)).is_ok());
-        releasing.join().unwrap();
-    }
-
     /// The contract with `CheckForUpdateFile` in `agents/wnx`: the agent service
     /// installs whatever `check_mk_agent.msi` it finds in the update directory.
     #[cfg(windows)]
@@ -3213,12 +3164,16 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
         }
     }
 
-    /// [`updater_in`], allowed to write its state. The lock file is never
-    /// locked: nothing else runs against `dir`.
+    /// [`updater_in`], allowed to write its state.
     fn writable_in(dir: &tempfile::TempDir, state: UpdateState) -> WritableUpdater {
         WritableUpdater {
             updater: updater_in(dir, state),
-            _serialisation_lock: File::create(dir.path().join("update.lock")).unwrap(),
+            _serialisation_lock: WriteLock::acquire(
+                &dir.path().join("update.lock"),
+                NonZeroU32::MIN,
+                Duration::ZERO,
+            )
+            .unwrap(),
         }
     }
 

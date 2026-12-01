@@ -49,6 +49,7 @@ rust_library(
         "src/configuration.rs",
         "src/configuration/config.rs",
         "src/configuration/migrate.rs",
+        "src/configuration/write_lock.rs",
         "src/constants.rs",
         "src/environment.rs",
         "src/lib.rs",

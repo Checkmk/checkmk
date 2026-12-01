@@ -16,6 +16,7 @@ _NEXT_RUN_FILE = f"{_LICENSING_DIR}/next_run"
 _EXTENSIONS_FILE = f"{_LICENSING_DIR}/extensions.json"
 
 _VERIFICATION_RESPONSE_FILE = f"{_LICENSING_DIR}/verification_response"
+_LICENSED_EDITION_FILE = f"{_LICENSING_DIR}/licensed_edition"
 _OFFLINE_VERIFICATION_REQUESTS_DIR = f"{_LICENSING_DIR}/offline_verification_requests"
 _VERIFICATION_REQUEST_ID_FILE = f"{_LICENSING_DIR}/verification_request_id"
 _DISABLE_CHANGES_ACTIVATION_BLOCK_FILE = f"{_LICENSING_DIR}/disable_changes_activation_block"
@@ -65,6 +66,10 @@ def get_extensions_file_path(omd_root: Path) -> Path:
 
 def get_verification_response_file_path(omd_root: Path) -> Path:
     return omd_root / _VERIFICATION_RESPONSE_FILE
+
+
+def get_licensed_edition_file_path(omd_root: Path) -> Path:
+    return omd_root / _LICENSED_EDITION_FILE
 
 
 def get_offline_verification_requests_dir(omd_root: Path) -> Path:

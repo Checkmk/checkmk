@@ -18,6 +18,7 @@ from cmk.ccc.fileio import BytesSerializer, ObjectStore
 from cmk.crypto import MKCryptoException
 from cmk.crypto.certificate import Certificate, CertificatePEM
 from cmk.licensing.basics import entitlements, models
+from cmk.licensing.basics.licensed_edition import CheckmkEdition as CheckmkEdition
 from cmk.licensing.basics.paths import get_verification_response_file_path
 
 
@@ -35,13 +36,6 @@ class OperationalState(Enum):
     confirmed_renewal = auto()
     suspended = auto()
     in_termination = auto()
-
-
-class CheckmkEdition(Enum):
-    cee = auto()
-    cce = auto()
-    cme = auto()
-    cse = auto()
 
 
 class RawAdditionalFeature(TypedDict):

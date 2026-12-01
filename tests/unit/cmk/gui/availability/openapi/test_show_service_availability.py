@@ -90,6 +90,28 @@ def test_show_service_availability_finds_a_service_with_a_slash_in_its_name(
 
 
 @pytest.mark.usefixtures("request_context")
+def test_show_service_availability_links_to_itself(
+    clients: ClientRegistry,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    expect_statehist(
+        mock_livestatus, [span("my-host", START, END, 0, service_description="Filesystem /")]
+    )
+
+    with mock_livestatus:
+        resp = clients.ServiceAvailability.get(
+            host_name="my-host",
+            service_name="Filesystem /",
+            time_range_from=TIME_FROM,
+            time_range_until=TIME_UNTIL,
+        )
+
+    assert resp.json["links"][0]["href"].endswith(
+        "/objects/host/my-host/service_availability?service_name=Filesystem+%2F&site_id=NO_SITE"
+    )
+
+
+@pytest.mark.usefixtures("request_context")
 def test_show_service_availability_asks_for_the_site_of_a_host_on_several_sites(
     clients: ClientRegistry,
     mock_livestatus: MockLiveStatusConnection,

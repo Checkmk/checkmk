@@ -4,6 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from typing import Literal, Self
+from urllib.parse import urlencode
 
 from cmk.ccc.site import SiteId
 from cmk.gui.availability.type_defs import AVEntry, AVSpan, AVTimelineRow, AVTimelineStates
@@ -15,7 +16,7 @@ from cmk.gui.openapi.framework.model.base_models import (
     TitledDomainObjectModel,
 )
 from cmk.gui.openapi.framework.model.common_fields import AnnotatedHostName
-from cmk.gui.openapi.restful_objects.constructors import object_href, sub_object_href
+from cmk.gui.openapi.restful_objects.constructors import object_href
 from cmk.utils.servicename import ServiceName
 
 
@@ -280,7 +281,13 @@ class HostAvailabilityObject(TitledDomainObjectModel):
             id=f"{entry['site']}~{host_name}",
             title=host_name,
             extensions=HostAvailabilityExtension.from_internal(entry),
-            links=[LinkModel.create("self", object_href("host_availability", host_name))],
+            links=[
+                LinkModel.create(
+                    "self",
+                    f"{object_href('host_availability', host_name)}?"
+                    + urlencode({"site_id": entry["site"]}),
+                )
+            ],
         )
 
 
@@ -372,7 +379,8 @@ class ServiceAvailabilityObject(TitledDomainObjectModel):
             links=[
                 LinkModel.create(
                     "self",
-                    sub_object_href("service_availability", service, "host", host_name),
+                    f"{object_href('host', host_name)}/service_availability?"
+                    + urlencode({"service_name": service, "site_id": entry["site"]}),
                 )
             ],
         )

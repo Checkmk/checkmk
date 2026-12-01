@@ -130,13 +130,6 @@ test('handing the same shortcut object to on() twice keeps both entries apart', 
   expect(entriesOf('Sidebar')).toHaveLength(0)
 })
 
-test('getShortCutInfo spells out the modifiers', () => {
-  expect(KeyShortcutService.getShortCutInfo({ key: ['h'], alt: true })).toBe('Alt + H')
-  expect(KeyShortcutService.getShortCutInfo({ key: ['k'], ctrl: true, shift: true })).toBe(
-    'Ctrl + Shift + K'
-  )
-})
-
 test('a key held while the window loses focus counts as released', () => {
   const escape = on({ key: ['Escape'] })
   const button = element<HTMLButtonElement>('<button type="button"></button>')

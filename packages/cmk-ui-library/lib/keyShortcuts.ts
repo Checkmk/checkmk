@@ -5,7 +5,7 @@
  */
 import usei18n from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
-import { comboLabels, registerKeyboardHelp } from 'cmk-ui-library/lib/keyboardHelp'
+import { registerKeyboardHelp } from 'cmk-ui-library/lib/keyboardHelp'
 import { type Ref, ref } from 'vue'
 
 import { randomId } from './randomId'
@@ -177,14 +177,6 @@ export class KeyShortcutService {
 
   public setPropagateTo(propagateTo: HTMLCollectionOf<HTMLIFrameElement>): void {
     this.propagateTo = propagateTo
-  }
-
-  public static getShortCutCombo(shortcut: KeyShortcut): string[] {
-    return shortcutCombo(shortcut)
-  }
-
-  public static getShortCutInfo(shortcut: KeyShortcut): string {
-    return comboLabels(shortcutCombo(shortcut)).join(' + ')
   }
 
   private ensureShortcut(shortcut: KeyShortcut): KeyShortcutEnsured {

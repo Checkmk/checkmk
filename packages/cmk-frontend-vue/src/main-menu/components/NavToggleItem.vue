@@ -7,7 +7,6 @@ conditions defined in the file COPYING, which is part of this source code packag
 <script setup lang="ts">
 import type { NavToggleItem } from 'cmk-shared-typing/typescript/main_menu'
 import CmkIcon from 'cmk-ui-library/components/CmkIcon'
-import CmkKeyboardKey from 'cmk-ui-library/components/CmkKeyboardKey.vue'
 import { computed, onBeforeUnmount } from 'vue'
 
 import type { NavToggle } from '@/main-menu/lib/nav-toggles'
@@ -51,12 +50,6 @@ const altHint = computed(() => mainMenu.isAltHinted(props.item.shortcut))
       @click="navToggle.toggle()"
     >
       <CmkIcon :name="navToggle.icon" size="xxlarge" class="mm-nav-toggle-item__icon" />
-      <CmkKeyboardKey
-        v-if="mainMenu.showKeyHints.value"
-        :keyboard-key="mainMenu.getNavShortCutInfo(item.shortcut)"
-        size="small"
-        class="mm-nav-toggle-item__key-hint"
-      />
       <MnemonicTitle
         v-if="!hideItemTitle"
         :title="item.title"
@@ -110,13 +103,6 @@ const altHint = computed(() => mainMenu.isAltHinted(props.item.shortcut))
 
     .mm-nav-toggle-item__icon {
       margin-bottom: var(--dimension-4);
-    }
-
-    .mm-nav-toggle-item__key-hint {
-      position: absolute;
-      left: 35px;
-      white-space: nowrap;
-      z-index: +1;
     }
   }
 

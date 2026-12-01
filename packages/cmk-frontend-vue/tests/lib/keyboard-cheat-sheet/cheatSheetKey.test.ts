@@ -6,10 +6,8 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
 import {
-  isAnyCheatSheetVisible,
   isCheatSheetVisible,
   showCheatSheet,
-  subscribeAnyCheatSheetVisible,
   subscribeCheatSheetVisible
 } from '@/lib/keyboard-cheat-sheet/cheatSheetKey'
 
@@ -46,27 +44,4 @@ test('Alt+K no longer shows the sheet', () => {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', altKey: true }))
 
   expect(isCheatSheetVisible()).toBe(false)
-})
-
-test('a change is announced to the top window, for the key hints there', () => {
-  const seen: boolean[] = []
-  const unsubscribe = subscribeAnyCheatSheetVisible((visible) => seen.push(visible))
-
-  showCheatSheet(true)
-  expect(isAnyCheatSheetVisible()).toBe(true)
-  showCheatSheet(false)
-
-  expect(seen).toEqual([true, false])
-  unsubscribe()
-})
-
-test('a nested frame does not announce its sheet to the top window', () => {
-  vi.spyOn(window, 'parent', 'get').mockReturnValue({} as Window)
-  const seen: boolean[] = []
-  const unsubscribe = subscribeAnyCheatSheetVisible((visible) => seen.push(visible))
-
-  showCheatSheet(true)
-
-  expect(seen).toEqual([])
-  unsubscribe()
 })

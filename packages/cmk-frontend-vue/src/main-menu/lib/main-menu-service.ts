@@ -17,14 +17,9 @@ import type {
   NavToggleItem
 } from 'cmk-shared-typing/typescript/main_menu'
 import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
-import { type KeyShortcut, KeyShortcutService } from 'cmk-ui-library/lib/keyShortcuts'
+import type { KeyShortcut, KeyShortcutService } from 'cmk-ui-library/lib/keyShortcuts'
 import { ServiceBase } from 'cmk-ui-library/lib/service/base'
 import { type Ref, ref } from 'vue'
-
-import {
-  isAnyCheatSheetVisible,
-  subscribeAnyCheatSheetVisible
-} from '@/lib/keyboard-cheat-sheet/cheatSheetKey'
 
 import { MainMenuApiClient } from './main-menu-api-client'
 import type {
@@ -44,7 +39,6 @@ const { _t } = usei18n()
 
 export class MainMenuService extends ServiceBase {
   public currentItem: Ref<NavItem | null> = ref<NavItem | null>(null)
-  public showKeyHints: Ref<boolean> = ref<boolean>(isAnyCheatSheetVisible())
   protected showAllTopic = ref<{ id: string; topic: NavItemTopic } | null>(null)
   protected showMoreActive: { [key: string]: Ref<boolean> } = {}
   protected userMessageTrigger: Ref<UserHintMessages | null> = ref<UserHintMessages | null>(null)
@@ -65,18 +59,7 @@ export class MainMenuService extends ServiceBase {
     shortCutService: KeyShortcutService
   ) {
     super('main-menu-service', shortCutService)
-    subscribeAnyCheatSheetVisible((visible) => {
-      this.showKeyHints.value = visible
-    })
     this.init()
-  }
-
-  public getNavShortCutInfo(shortcut: NavItemShortcut): string {
-    return KeyShortcutService.getShortCutInfo(this.toKeyShortcut(shortcut))
-  }
-
-  public getNavShortCutCombo(shortcut: NavItemShortcut): string[] {
-    return KeyShortcutService.getShortCutCombo(this.toKeyShortcut(shortcut))
   }
 
   /** Alt is held and the shortcut is a plain Alt+key, like a desktop access key. */

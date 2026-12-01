@@ -6,13 +6,10 @@
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 import {
   type KeyboardHelpEntry,
-  comboKey,
   comboLabels,
   exposeKeyboardHelp,
   getKeyboardHelp,
   getPageKeyboardHelp,
-  highlightCombo,
-  highlightedCombo,
   registerKeyboardHelp,
   subscribeKeyboardHelp,
   subscribePageKeyboardHelp,
@@ -121,14 +118,6 @@ test('combo labels use the key cap symbols and short names', () => {
     ])
   ).toEqual(['Ctrl', 'Shift', 'Alt', 'arrow-down', 'enter', 'backspace', 'Space', 'Esc', 'PgUp'])
   expect(comboLabels(['k', '/', 'F5', 'Space'])).toEqual(['K', '/', 'F5', 'Space'])
-})
-
-test('the highlighted combination is kept in its label form, so hints and rows compare', () => {
-  highlightCombo(['ctrl', 'ArrowDown'])
-  expect(highlightedCombo.value).toBe(comboKey(['Ctrl', 'arrowdown']))
-
-  highlightCombo(null)
-  expect(highlightedCombo.value).toBeNull()
 })
 
 test('the page help lists the entries a frame exposes', () => {

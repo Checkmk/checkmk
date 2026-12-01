@@ -3,18 +3,14 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import { render, screen } from '@testing-library/vue'
+import { fireEvent, render, screen, within } from '@testing-library/vue'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
-import {
-  type KeyboardHelpEntry,
-  highlightCombo,
-  registerKeyboardHelp
-} from 'cmk-ui-library/lib/keyboardHelp'
+import { type KeyboardHelpEntry, registerKeyboardHelp } from 'cmk-ui-library/lib/keyboardHelp'
 import { afterEach, expect, test } from 'vitest'
 import { nextTick } from 'vue'
 
 import KeyboardCheatSheet from '@/lib/keyboard-cheat-sheet/KeyboardCheatSheet.vue'
-import { showCheatSheet } from '@/lib/keyboard-cheat-sheet/cheatSheetKey'
+import { isCheatSheetVisible, showCheatSheet } from '@/lib/keyboard-cheat-sheet/cheatSheetKey'
 
 function t(value: string): TranslatedString {
   return value as TranslatedString
@@ -22,7 +18,6 @@ function t(value: string): TranslatedString {
 
 const SCOPE = t('Test scope')
 const ALL_KINDS = ['shortcut', 'widget', 'hint'] as const
-const VISIBLE = 'lib-keyboard-cheat-sheet--visible'
 const ENTRY: KeyboardHelpEntry = {
   kind: 'shortcut',
   scope: SCOPE,
@@ -32,17 +27,12 @@ const ENTRY: KeyboardHelpEntry = {
 
 let unregister: (() => void) | null = null
 
-/** The tracker is a page-lifetime singleton. */
 afterEach(() => {
   unregister?.()
   unregister = null
-  highlightCombo(null)
   showCheatSheet(false)
+  document.querySelectorAll('iframe').forEach((frame) => frame.remove())
 })
-
-function sheet(): HTMLElement {
-  return document.querySelector('.lib-keyboard-cheat-sheet') as HTMLElement
-}
 
 async function show(
   entries: KeyboardHelpEntry[],
@@ -52,32 +42,108 @@ async function show(
   render(KeyboardCheatSheet, { props: { kinds } })
   showCheatSheet(true)
   await nextTick()
+  await nextTick()
 }
 
-test('lists a shortcut under its scope with one key cap per key', async () => {
+function rows(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('.lib-keyboard-cheat-sheet__row')]
+}
+
+test('is a dialog titled "Keyboard navigation" while it is shown', async () => {
   await show([ENTRY])
 
-  expect(sheet()).toHaveClass(VISIBLE)
-  expect(screen.getByText('Open search')).toBeInTheDocument()
-  expect(screen.getByText('Test scope')).toBeInTheDocument()
-  expect(screen.getByText('Ctrl')).toBeInTheDocument()
-  expect(screen.getByText('K')).toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: 'Keyboard navigation' })).toBeInTheDocument()
 })
 
-test('merges alternative combinations of the same action into one row', async () => {
+test('is not there while it is hidden', () => {
+  unregister = registerKeyboardHelp([ENTRY])
+  render(KeyboardCheatSheet, { props: { kinds: ALL_KINDS } })
+
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test('the X icon closes it', async () => {
+  await show([ENTRY])
+
+  const dialog = screen.getByRole('dialog')
+  await fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[0]!)
+
+  expect(isCheatSheetVisible()).toBe(false)
+})
+
+test('the Close button closes it', async () => {
+  await show([ENTRY])
+
+  const dialog = screen.getByRole('dialog')
+  await fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[1]!)
+
+  expect(isCheatSheetVisible()).toBe(false)
+})
+
+test('Esc closes it', async () => {
+  await show([ENTRY])
+
+  await fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+
+  expect(isCheatSheetVisible()).toBe(false)
+})
+
+test('follows the entries a frame registers while it is open', async () => {
+  let frameEntries: KeyboardHelpEntry[] = []
+  let frameChanged: () => void = () => {}
+  const frame = document.createElement('iframe')
+  document.body.appendChild(frame)
+  Object.assign(frame.contentWindow as Window, {
+    cmkKeyboardHelp: {
+      entries: () => frameEntries,
+      subscribe: (callback: () => void) => {
+        frameChanged = callback
+        return () => {}
+      }
+    }
+  })
+  await show([ENTRY])
+
+  frameEntries = [{ ...ENTRY, combo: ['Tab'], description: t('Navigate through elements') }]
+  frameChanged()
+  await nextTick()
+
+  expect(screen.getByText('Navigate through elements')).toBeInTheDocument()
+})
+
+test('a row shows the keys first and the explanation after them', async () => {
+  await show([ENTRY])
+
+  const [row] = rows()
+  expect(row).toHaveTextContent(/^\s*Ctrl\s*\+\s*K\s*Open search\s*$/)
+  expect(screen.getByText('Test scope')).toBeInTheDocument()
+})
+
+test('alternative combinations of the same action share one row', async () => {
   await show([
-    { kind: 'shortcut', scope: SCOPE, combo: ['Ctrl', '/'], description: t('Toggle sidebar') },
+    { kind: 'shortcut', scope: SCOPE, combo: ['ArrowDown'], description: t('Move focus') },
+    { kind: 'shortcut', scope: SCOPE, combo: ['ArrowUp'], description: t('Move focus') }
+  ])
+
+  expect(rows()).toHaveLength(1)
+  expect(rows()[0]).toHaveTextContent(/↓\s*\/\s*↑/)
+})
+
+test('a shortcut with details offers them behind an info icon', async () => {
+  await show([
     {
       kind: 'shortcut',
       scope: SCOPE,
-      combo: ['Ctrl', 'Shift', '/'],
-      description: t('Toggle sidebar')
-    }
+      combo: ['Tab'],
+      description: t('Navigate through elements'),
+      details: t('Moves the focus to the next interactive element')
+    },
+    ENTRY
   ])
 
-  expect(screen.getAllByText('Toggle sidebar')).toHaveLength(1)
-  expect(screen.getAllByText('Ctrl')).toHaveLength(2)
-  expect(screen.getByText('Shift')).toBeInTheDocument()
+  const [tab, search] = rows()
+  expect(tab!.querySelector('.cmk-help-text__icon')).not.toBeNull()
+  expect(search!.querySelector('.cmk-help-text__icon')).toBeNull()
 })
 
 test('marks a shortcut without description as undocumented', async () => {
@@ -108,80 +174,30 @@ test('shows only the kinds it was asked for', async () => {
   expect(screen.queryByText('Toggle')).not.toBeInTheDocument()
 })
 
-test('splits a combination into modifiers, the plus and the key, and leaves the modifiers of a single key empty', async () => {
+test('lists the main menu first, whatever registered first', async () => {
   await show([
-    ENTRY,
-    { kind: 'shortcut', scope: SCOPE, combo: ['Escape'], description: t('Close menu') }
+    { kind: 'shortcut', scope: t('Views'), combo: ['Tab'], description: t('Next element') },
+    { kind: 'shortcut', scope: t('Main menu'), combo: ['Alt', 'm'], description: t('Monitor') }
   ])
 
-  const modifiers = document.querySelectorAll('.lib-keyboard-cheat-sheet__modifiers')
-  const keys = document.querySelectorAll('.lib-keyboard-cheat-sheet__keys')
-  expect(modifiers[0]).toHaveTextContent('Ctrl')
-  expect(keys[0]).toHaveTextContent('K')
-  expect(modifiers[1]).toHaveTextContent('')
-  expect(keys[1]).toHaveTextContent('Esc')
-  expect(document.querySelectorAll('.lib-keyboard-cheat-sheet__plus')[0]).toHaveTextContent('+')
+  const scopes = [...document.querySelectorAll('.lib-keyboard-cheat-sheet__scope')].map((heading) =>
+    heading.textContent?.trim()
+  )
+  expect(scopes).toEqual(['Main menu', 'Views'])
 })
 
-test('gives a tall group a column of its own and leaves no column empty', async () => {
-  const tall: KeyboardHelpEntry[] = Array.from({ length: 12 }, (_unused, index) => ({
-    kind: 'shortcut',
-    scope: t('Tall'),
-    combo: [`${index}`],
-    description: t(`Row ${index}`)
-  }))
-  await show([
-    ...tall,
-    { kind: 'shortcut', scope: t('Short one'), combo: ['a'], description: t('One') },
-    { kind: 'shortcut', scope: t('Short two'), combo: ['b'], description: t('Two') }
-  ])
+test('fills the left column before the right one', async () => {
+  await show(
+    ['a', 'b', 'c', 'd', 'e'].map(
+      (key): KeyboardHelpEntry => ({
+        kind: 'shortcut',
+        scope: SCOPE,
+        combo: [key],
+        description: t(`Row ${key}`)
+      })
+    )
+  )
 
-  const columns = document.querySelectorAll('.lib-keyboard-cheat-sheet__column')
-  expect(columns).toHaveLength(3)
-  expect(columns[0]?.querySelectorAll('section')).toHaveLength(1)
-  expect(columns[0]).toHaveTextContent('Tall')
-})
-
-test('the main menu heads the first column, whatever its size', async () => {
-  const tall: KeyboardHelpEntry[] = Array.from({ length: 12 }, (_unused, index) => ({
-    kind: 'shortcut',
-    scope: t('Search'),
-    combo: [`${index}`],
-    description: t(`Row ${index}`)
-  }))
-  await show([
-    ...tall,
-    { kind: 'shortcut', scope: t('Main menu'), combo: ['Alt', 'm'], description: t('Monitor') },
-    { kind: 'shortcut', scope: t('Sidebar'), combo: ['Ctrl', '/'], description: t('Toggle') }
-  ])
-
-  const columns = document.querySelectorAll('.lib-keyboard-cheat-sheet__column')
-  expect(columns[0]?.querySelector('section')).toHaveTextContent('Main menu')
-})
-
-function row(description: string): HTMLElement {
-  return screen.getByText(description).closest('.lib-keyboard-cheat-sheet__row') as HTMLElement
-}
-
-test('a key hint under the pointer highlights its row', async () => {
-  await show([ENTRY])
-
-  highlightCombo(['Ctrl', 'k'])
-  await nextTick()
-
-  expect(row('Open search')).toHaveClass('lib-keyboard-cheat-sheet__row--highlighted')
-})
-
-test('goes away once it is no longer asked for', async () => {
-  await show([ENTRY])
-  showCheatSheet(false)
-  await nextTick()
-
-  expect(sheet()).not.toHaveClass(VISIBLE)
-})
-
-test('offers no pin', async () => {
-  await show([ENTRY])
-
-  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  const list = document.querySelector<HTMLElement>('.lib-keyboard-cheat-sheet__rows')
+  expect(list?.style.gridTemplateRows).toBe('repeat(3, auto)')
 })

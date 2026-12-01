@@ -71,6 +71,7 @@ import UclCmkIcon from './foundation-elements/CmkIcon/UclCmkIcon.vue'
 import UclCmkIconEmblem from './foundation-elements/CmkIcon/UclCmkIconEmblem.vue'
 import UclCmkMultitoneIcon from './foundation-elements/CmkIcon/UclCmkMultitoneIcon.vue'
 import UclCmkIndent from './foundation-elements/CmkIndent/UclCmkIndent.vue'
+import UclCmkKeyboardCombo from './foundation-elements/CmkKeyboardCombo/UclCmkKeyboardCombo.vue'
 import UclCmkKeyboardKey from './foundation-elements/CmkKeyboardKey/UclCmkKeyboardKey.vue'
 import UclCmkLabel from './foundation-elements/CmkLabel/UclCmkLabel.vue'
 import UclCmkLabelRequired from './foundation-elements/CmkLabelRequired/UclCmkLabelRequired.vue'
@@ -180,6 +181,7 @@ const foundationElementsPages = [
   new Page('CmkGhostWidth', UclCmkGhostWidth),
   new Page('CmkHtml', UclCmkHtml),
   new Page('CmkIndent', UclCmkIndent),
+  new Page('CmkKeyboardCombo', UclCmkKeyboardCombo),
   new Page('CmkKeyboardKey', UclCmkKeyboardKey),
   new Page('CmkLabel', UclCmkLabel),
   new Page('CmkLabelRequired', UclCmkLabelRequired),

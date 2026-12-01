@@ -39,6 +39,7 @@ import UclCmkIcon from '@ucl/components/foundation-elements/CmkIcon/UclCmkIcon.v
 import UclCmkIconEmblem from '@ucl/components/foundation-elements/CmkIcon/UclCmkIconEmblem.vue'
 import UclCmkMultitoneIcon from '@ucl/components/foundation-elements/CmkIcon/UclCmkMultitoneIcon.vue'
 import UclCmkIndent from '@ucl/components/foundation-elements/CmkIndent/UclCmkIndent.vue'
+import UclCmkKeyboardCombo from '@ucl/components/foundation-elements/CmkKeyboardCombo/UclCmkKeyboardCombo.vue'
 import UclCmkKeyboardKey from '@ucl/components/foundation-elements/CmkKeyboardKey/UclCmkKeyboardKey.vue'
 import UclCmkLabel from '@ucl/components/foundation-elements/CmkLabel/UclCmkLabel.vue'
 import UclCmkLabelRequired from '@ucl/components/foundation-elements/CmkLabelRequired/UclCmkLabelRequired.vue'
@@ -286,6 +287,11 @@ test('CmkHtml page renders its component', () => {
 test('CmkIndent page renders its component', () => {
   render(UclCmkIndent, { props: { screenshotMode: false } })
   within(componentPreview()).getByText('Top Level Content')
+})
+
+test('CmkKeyboardCombo page renders its component', () => {
+  render(UclCmkKeyboardCombo, { props: { screenshotMode: false } })
+  within(componentPreview()).getByText('Alt')
 })
 
 test('CmkKeyboardKey page renders', () => {

@@ -35,6 +35,7 @@ import UclCmkIconCodeExample from '@ucl/components/foundation-elements/CmkIcon/U
 import UclCmkIconEmblemCodeExample from '@ucl/components/foundation-elements/CmkIcon/UclCmkIconEmblemCodeExample.vue'
 import UclCmkMultitoneIconCodeExample from '@ucl/components/foundation-elements/CmkIcon/UclCmkMultitoneIconCodeExample.vue'
 import UclCmkIndentCodeExample from '@ucl/components/foundation-elements/CmkIndent/UclCmkIndentCodeExample.vue'
+import UclCmkKeyboardComboCodeExample from '@ucl/components/foundation-elements/CmkKeyboardCombo/UclCmkKeyboardComboCodeExample.vue'
 import UclCmkKeyboardKeyCodeExample from '@ucl/components/foundation-elements/CmkKeyboardKey/UclCmkKeyboardKeyCodeExample.vue'
 import UclCmkLabelCodeExample from '@ucl/components/foundation-elements/CmkLabel/UclCmkLabelCodeExample.vue'
 import UclCmkLabelRequiredCodeExample from '@ucl/components/foundation-elements/CmkLabelRequired/UclCmkLabelRequiredCodeExample.vue'
@@ -223,6 +224,11 @@ test('CmkMultitoneIcon code example renders without errors', () => {
 
 test('CmkIndent code example renders without errors', () => {
   const { container } = render(UclCmkIndentCodeExample)
+  expect(container.firstChild).toBeTruthy()
+})
+
+test('CmkKeyboardCombo code example renders without errors', () => {
+  const { container } = render(UclCmkKeyboardComboCodeExample)
   expect(container.firstChild).toBeTruthy()
 })
 

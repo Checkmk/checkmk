@@ -12,7 +12,7 @@
  */
 import usei18n from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
-import { type Ref, onScopeDispose, readonly, ref } from 'vue'
+import { onScopeDispose } from 'vue'
 
 const { _t } = usei18n()
 
@@ -162,19 +162,6 @@ export function useKeyboardHints(
       )
     )
   )
-}
-
-const highlighted = ref<string | null>(null)
-
-/** The combination under the pointer, on a key hint or a cheat sheet row, as `comboKey()` gives it. */
-export const highlightedCombo: Readonly<Ref<string | null>> = readonly(highlighted)
-
-export function comboKey(combo: readonly string[]): string {
-  return comboLabels(combo).join('+')
-}
-
-export function highlightCombo(combo: readonly string[] | null): void {
-  highlighted.value = combo ? comboKey(combo) : null
 }
 
 /** One `CmkKeyboardKey` label per key: its symbol names for the glyph keys, short names for the rest. */

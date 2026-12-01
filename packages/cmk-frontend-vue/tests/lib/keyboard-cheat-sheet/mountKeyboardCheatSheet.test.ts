@@ -3,9 +3,13 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 
 const ROOT_ID = 'lib-keyboard-cheat-sheet-root'
+
+beforeAll(async () => {
+  await import('@/lib/keyboard-cheat-sheet/KeyboardCheatSheet.vue')
+}, 60_000)
 
 beforeEach(() => {
   vi.resetModules()

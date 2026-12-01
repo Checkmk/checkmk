@@ -13,6 +13,7 @@
  */
 import { type ComputedRef, computed } from 'vue'
 
+import { textOffsetStyle } from '@/maps/map/elements/textOffset'
 import type { MapConfig, MapElement, ObjectState } from '@/maps/types/api'
 import {
   type LivestatusMatcher,
@@ -169,6 +170,7 @@ export function useCanvasLayout(source: {
       left: `${(position.x / width) * 100}%`,
       top: `${(position.y / height) * 100}%`,
       transform: source.classic() ? 'none' : 'translate(-50%, -50%)',
+      ...textOffsetStyle(object),
       cursor: cursorFor(object),
       zIndex: z,
       ...dimming(object)

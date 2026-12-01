@@ -40,8 +40,6 @@ const configuredStyle = computed(() => {
   const stateColor = stateColorVar(props.state?.state)
   const background = display?.state_background ? stateColor : label?.background
   const border = display?.state_border ? stateColor : props.object.label_border
-  const x = label?.x ?? 0
-  const y = label?.y ?? 0
   return {
     // Without a configured size the pill scales with the icon size the map is
     // set to, so a text object sits at the same visual weight as its neighbours.
@@ -51,8 +49,7 @@ const configuredStyle = computed(() => {
       display?.text_color ??
       (display?.state_background ? onStateColorVar(props.state?.state) : stateColor),
     background: background && background !== 'transparent' ? background : undefined,
-    outline: border ? `${display?.state_border ? 2 : 1}px solid ${border}` : undefined,
-    transform: x || y ? `translate(${x}px, ${y}px)` : undefined
+    outline: border ? `${display?.state_border ? 2 : 1}px solid ${border}` : undefined
   }
 })
 </script>
@@ -61,6 +58,7 @@ const configuredStyle = computed(() => {
   <div class="maps-map-element-text-pill">
     <div
       class="maps-map-element-text-pill__body"
+      data-object-icon
       :class="selected ? 'maps-map-element-text-pill__body--selected' : ''"
       :style="configuredStyle"
     >

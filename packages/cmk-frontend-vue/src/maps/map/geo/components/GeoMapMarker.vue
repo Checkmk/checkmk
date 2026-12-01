@@ -19,6 +19,8 @@ import { useTemplateRef } from 'vue'
 import type { HoverAnchorRect } from '@/maps/map/composables/useObjectHoverMenu'
 import type { Centering } from '@/maps/map/composables/useObjectResize'
 import MapElement from '@/maps/map/elements/MapElement.vue'
+import { textOffsetStyle } from '@/maps/map/elements/textOffset'
+import { sizesItself } from '@/maps/map/geo/geo'
 import type { MapElement as MapObject, ObjectState } from '@/maps/types/api'
 import { anchorRectOf } from '@/maps/utils/anchorRect'
 import { objectAriaLabel } from '@/maps/utils/objectAria'
@@ -88,11 +90,11 @@ function onResizeStart(event: PointerEvent): void {
     class="maps-geo-map-marker"
     :class="{
       'maps-geo-map-marker--selected': selected,
-      'maps-geo-map-marker--textbox': object.type === 'textbox',
+      'maps-geo-map-marker--own-size': sizesItself(object),
       'maps-geo-map-marker--centered-x': centering.x,
       'maps-geo-map-marker--centered-y': centering.y
     }"
-    :style="dimmedStyle(dimmed)"
+    :style="{ ...dimmedStyle(dimmed), ...textOffsetStyle(object) }"
     :data-object-id="object.id"
     :tabindex="!preview && tabStop ? 0 : -1"
     role="button"
@@ -124,9 +126,9 @@ function onResizeStart(event: PointerEvent): void {
 </template>
 
 <style scoped>
-/* Leaflet leaves the marker of a text box without a size, and the pane it sits
-   in has none either, so the box would break its text at every space. */
-.maps-geo-map-marker--textbox {
+/* Leaflet leaves the marker of a text without a size, and the pane it sits in
+   has none either, so the box would break its text at every space. */
+.maps-geo-map-marker--own-size {
   width: max-content;
 }
 

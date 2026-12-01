@@ -57,6 +57,30 @@ describe('useCanvasLayout', () => {
     expect(after).toMatchObject({ left: '30%', top: '20%' })
   })
 
+  // Its text is the object, so the box that takes the pointer goes along.
+  it('moves a text-only object by its label offset', () => {
+    const object = anObject({
+      id: 'web',
+      type: 'host',
+      host_name: 'web',
+      display: { mode: 'text', state_border: false, state_background: false },
+      label: { show: true, x: 0, y: 22, size: 11, color: '#000000', background: 'transparent' }
+    })
+
+    expect(layoutOf(object).objectStyle(object)).toMatchObject({ translate: '0px 22px' })
+  })
+
+  it('leaves an icon where it is placed, whatever its label offset', () => {
+    const object = anObject({
+      id: 'web',
+      type: 'host',
+      host_name: 'web',
+      label: { show: true, x: 0, y: 22, size: 11, color: '#000000', background: 'transparent' }
+    })
+
+    expect(layoutOf(object).objectStyle(object)).not.toHaveProperty('translate')
+  })
+
   // A state update that shows or hides nothing would otherwise redraw the canvas.
   it('keeps the list of objects shown while the same ones are shown', () => {
     const object = anObject({ id: 'web', type: 'host', x: 100, y: 200, host_name: 'web' })

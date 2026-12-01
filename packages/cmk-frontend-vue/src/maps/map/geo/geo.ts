@@ -35,6 +35,11 @@ export function objectLatLng(object: MapElement): LatLng | null {
   return pair(object.lat, object.lng)
 }
 
+/** A text box and a text-only object: its marker is as large as its text. */
+export function sizesItself(object: MapElement): boolean {
+  return object.type === 'textbox' || object.display?.mode === 'text'
+}
+
 /** Where a line's far end sits, or ``null`` when the line has no far end yet. */
 export function lineEndLatLng(object: MapElement): LatLng | null {
   return pair(object.lat2, object.lng2)

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { type ShallowRef, computed, nextTick, reactive, ref, shallowRef } from 'vue'
 
 import MapElementIcon from '@/maps/map/elements/components/MapElementIcon.vue'
+import MapElementTextPill from '@/maps/map/elements/components/MapElementTextPill.vue'
 import {
   type CanvasLineAnchors,
   edgePoint,
@@ -218,5 +219,53 @@ describe('useCanvasLineAnchors', () => {
     })
 
     expect(anchors.boundCoordsFor(line)).toEqual({})
+  })
+
+  it('aims a bound line at the text of a text-only object, moved off its position', () => {
+    const canvas = document.createElement('div')
+    document.body.append(canvas)
+    placeAt(canvas, 0, 0, 1000, 1000)
+    for (const [id, left] of [
+      ['a', 90],
+      ['b', 290]
+    ] as const) {
+      const wrapper = document.createElement('div')
+      wrapper.dataset['objectId'] = id
+      canvas.append(wrapper)
+      placeAt(wrapper, left, 90, 40, 20)
+      render(MapElementTextPill, {
+        props: {
+          object: anObject({ id, type: 'host', host_name: id }),
+          state: undefined,
+          iconSize: 20,
+          selected: false
+        },
+        container: wrapper,
+        global: mapsGlobal()
+      })
+      // The label offset draws the text 50 right of and 40 below the position.
+      placeAt(wrapper.querySelector('.maps-map-element-text-pill__body')!, left + 50, 130, 40, 20)
+    }
+    const line = anObject({ id: 'l', type: 'line', start_ref: 'a', end_ref: 'b' })
+    const config = aMap({
+      objects: [
+        anObject({ id: 'a', type: 'host', x: 110, y: 100 }),
+        anObject({ id: 'b', type: 'host', x: 310, y: 100 }),
+        line
+      ]
+    })
+    const anchors = useCanvasLineAnchors({
+      canvas: shallowRef(canvas),
+      config: () => config,
+      states: () => ({}),
+      dragPositions: () => ({}),
+      iconSizes: () => ({ map: 20, override: undefined, fallback: 20 }),
+      toMapCoords: (x, y) => ({ x, y }),
+      scale: () => ({ sx: 1, sy: 1 }),
+      displaySize: ref({ width: 1000, height: 1000 }),
+      classic: () => false
+    })
+
+    expect(anchors.boundCoordsFor(line)).toEqual({ x: 180, y: 140, x2: 340, y2: 140 })
   })
 })

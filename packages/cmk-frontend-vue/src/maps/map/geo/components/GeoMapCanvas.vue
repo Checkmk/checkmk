@@ -191,10 +191,14 @@ const menus = useMapObjectMenus({
 })
 
 /**
- * NagVis centers a text box on its coordinate by the width and the height it
- * was given, each on its own, so a map migrated from it keeps that.
+ * A text-only object is centered on its coordinate like an icon. NagVis centers
+ * a text box on its coordinate by the width and the height it was given, each
+ * on its own, so a map migrated from it keeps that.
  */
 function centeringOf(object: MapElement): Centering {
+  if (object.display?.mode === 'text' && object.type !== 'textbox') {
+    return { x: true, y: true }
+  }
   const nagvis = object.type === 'textbox' && props.config.render_mode === 'nagvis_classic'
   return { x: nagvis && !!object.textbox_width, y: nagvis && !!object.textbox_height }
 }

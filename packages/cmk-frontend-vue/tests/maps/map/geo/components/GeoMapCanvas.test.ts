@@ -275,7 +275,7 @@ describe('GeoMapCanvas', () => {
     expect((options as { icon: object }).icon).toHaveProperty('iconSize', undefined)
     await waitFor(() =>
       expect(document.querySelector('[data-object-id="t1"]')?.classList).toContain(
-        'maps-geo-map-marker--textbox'
+        'maps-geo-map-marker--own-size'
       )
     )
   })
@@ -309,6 +309,37 @@ describe('GeoMapCanvas', () => {
   // NagVis halves the width and the height it was given, each on its own.
   it('centers a migrated text box only along the axes NagVis gave it a size for', async () => {
     expect(await centeredAxes('nagvis_classic', { textbox_width: 120 })).toEqual(['x'])
+  })
+
+  // Its text is the object, so all of the text takes the pointer.
+  it('sizes the marker of a text-only object by its text, centered on its coordinate', async () => {
+    leaflet.L.marker.mockClear()
+    const host = anObject({
+      id: 'h1',
+      type: 'host',
+      host_name: 'web',
+      lat: 53.55,
+      lng: 9.99,
+      display: { mode: 'text', state_border: false, state_background: false }
+    })
+    render(GeoMapCanvas, {
+      global: mapsGlobal(),
+      props: { ...baseProps, config: aMap({ ...sampleConfig(), objects: [host] }) }
+    })
+    await waitFor(() => expect(leaflet.L.marker).toHaveBeenCalledTimes(1))
+    const [, options] = leaflet.L.marker.mock.calls[0]!
+    const marker = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>('[data-object-id="h1"]')
+      expect(element).not.toBeNull()
+      return element!
+    })
+
+    expect((options as { icon: object }).icon).toHaveProperty('iconSize', undefined)
+    expect(
+      ['x', 'y'].filter((axis) =>
+        marker.classList.contains(`maps-geo-map-marker--centered-${axis}`)
+      )
+    ).toEqual(['x', 'y'])
   })
 
   // Leaflet stacks markers by their screen row, so on a shared coordinate it

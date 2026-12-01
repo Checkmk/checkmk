@@ -15,7 +15,7 @@
 import L from 'leaflet'
 import { type ShallowRef, shallowRef } from 'vue'
 
-import { type LatLng, objectLatLng } from '@/maps/map/geo/geo'
+import { type LatLng, objectLatLng, sizesItself } from '@/maps/map/geo/geo'
 import type { MapElement } from '@/maps/types/api'
 import { type GroupMember, applyGroupDelta, collectGroupMembers } from '@/maps/utils/groupDrag'
 
@@ -110,12 +110,13 @@ export function useGeoMapMarkers(source: {
   }
 
   /**
-   * A text box is anchored by its top-left corner and sizes itself; everything
+   * A text box and a text-only object size themselves and are anchored by
+   * their top-left corner, where the marker centers what needs it; everything
    * else is centred on its coordinate, and the icon's footprint is the box
    * Leaflet hit-tests and the operator grabs.
    */
   function iconFor(object: MapElement, element: HTMLElement, size: number): L.DivIcon {
-    return object.type === 'textbox'
+    return sizesItself(object)
       ? L.divIcon({
           className: '',
           html: element,
@@ -134,7 +135,7 @@ export function useGeoMapMarkers(source: {
 
   /** What ``iconFor`` builds from, so a rebuild only happens when it changes. */
   function iconBoxOf(object: MapElement, size: number): string {
-    return `${object.type}|${size}`
+    return sizesItself(object) ? 'own' : `${size}`
   }
 
   function stackingOf(object: MapElement): number {

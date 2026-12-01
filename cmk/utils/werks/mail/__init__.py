@@ -437,6 +437,11 @@ def main(argparse_args: argparse.Namespace) -> None:
                     "change_type": change.__class__.__name__,
                 },
             )
+            if not isinstance(change, WerkAdded):
+                # Only new werks are announced. Modifications, e.g. burning the version after a
+                # release, would otherwise send a mail for every werk of that release again.
+                logger.info("Not sending a mail, only added werks are sent")
+                continue
             try:
                 werk = load_werk(file_content=change.file.content, file_name=change.file.name)
             except Exception:

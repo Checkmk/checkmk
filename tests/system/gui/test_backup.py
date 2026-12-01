@@ -25,7 +25,7 @@ def _create_backup_target(dashboard_page: Dashboard) -> None:
     dashboard_page.main_area.get_input("edit_target_p_ident").fill("mytarget")
     dashboard_page.main_area.get_input("edit_target_p_title").fill("My backup target")
     dashboard_page.main_area.get_input("edit_target_p_remote_0_p_path").fill("/tmp")
-    dashboard_page.main_area.get_text("Is mountpoint").uncheck()
+    dashboard_page.main_area.get_text("Require target below a mount point").uncheck()
 
     dashboard_page.main_area.get_suggestion("Save").click()
 

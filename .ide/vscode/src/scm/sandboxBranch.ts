@@ -222,7 +222,16 @@ async function runWorkon(base: string, topic: string, cwd: string): Promise<void
     runWorkonInTerminal(base, topic, cwd)
     return
   }
-  const exitCode = await waitForTask(execution)
+  const ended = waitForTask(execution)
+  const started = await Promise.resolve(execution).then(
+    () => true,
+    () => false
+  )
+  if (!started) {
+    runWorkonInTerminal(base, topic, cwd)
+    return
+  }
+  const exitCode = await ended
   if (exitCode === 0 || exitCode === undefined) await refreshScmView(cwd)
 }
 

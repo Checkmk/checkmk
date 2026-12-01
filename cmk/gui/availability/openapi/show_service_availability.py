@@ -28,7 +28,7 @@ from cmk.gui.openapi.framework import (
     VersionedEndpoint,
 )
 from cmk.gui.openapi.framework.model.common_fields import AnnotatedHostName
-from cmk.gui.openapi.restful_objects.constructors import sub_object_href
+from cmk.gui.openapi.restful_objects.constructors import object_href
 from cmk.gui.openapi.utils import ProblemException
 
 from ._utils import (
@@ -52,9 +52,9 @@ def show_service_availability_v1(
     ],
     service_name: Annotated[
         str,
-        PathParam(
-            description="The service name.",
-            example="CPU load",
+        QueryParam(
+            description="The service name. It is a query parameter because it can contain a slash.",
+            example="Filesystem /",
         ),
     ],
     time_range_from: Annotated[
@@ -112,7 +112,7 @@ def show_service_availability_v1(
 
 ENDPOINT_SHOW_SERVICE_AVAILABILITY = VersionedEndpoint(
     metadata=EndpointMetadata(
-        path=sub_object_href("service_availability", "{service_name}", "host", "{host_name}"),
+        path=f"{object_href('host', '{host_name}')}/service_availability",
         link_relation="cmk/show",
         method="get",
     ),

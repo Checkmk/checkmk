@@ -5814,9 +5814,10 @@ class ServiceAvailabilityClient(RestApiClient):
     ) -> Response:
         return self.request(
             "get",
-            url=f"/objects/host/{host_name}/service_availability/{service_name}",
+            url=f"/objects/host/{host_name}/service_availability",
             query_params=_only_set_keys(
                 {
+                    "service_name": service_name,
                     "time_range_from": time_range_from,
                     "time_range_until": time_range_until,
                     "site_id": site_id,

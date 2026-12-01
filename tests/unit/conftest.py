@@ -22,7 +22,7 @@ from cmk.livestatus_client.testing import (
     mock_livestatus_communication,
     MockLiveStatusConnection,
 )
-from tests.testlib.pytest_helpers import ide, registration
+from tests.testlib.pytest_helpers import bazel_shards, ide, registration
 from tests.testlib.unit import fake_site
 from tests.unit.mocks_and_helpers import DummyLicensingHandler
 
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 def pytest_addoption(parser: pytest.Parser, pluginmanager: pytest.PytestPluginManager) -> None:
-    registration.register_pytest_plugins(pluginmanager, ide)
+    registration.register_pytest_plugins(pluginmanager, ide, bazel_shards)
 
 
 # Cleanup temporary directory created above

@@ -127,7 +127,7 @@ def main() {
 
     smart_stage(
         name: "Archive / process test reports",
-        condition: result_files_expected.length() > 0 && result_files_expected.any { it },
+        condition: result_files_expected.size() > 0 && result_files_expected.any { it },
         raiseOnError: true,
     ) {
         dir("${checkout_dir}") {

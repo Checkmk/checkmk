@@ -9,6 +9,8 @@ Design
 ======
 
 The flags are persisted as JSON in ``$OMD_ROOT/etc/check_mk/feature_flags.json``.
+The file always holds every declared flag, so any reader can take the values as they are, without knowing the defaults:
+a new site gets it from the sample config, and on every update the ``feature_flags`` update action (``cmk/update_config/plugins/actions/feature_flags.py``) adds newly declared flags with their defaults and drops undeclared ones.
 ``cmk.flags.config`` (``packages/cmk-flags/cmk/flags/config.py``) declares them and reads and writes their state.
 It imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so that ``sitecustomize.py`` can read the flags in every site Python process (see :doc:`arch-import-filter`).
 
@@ -18,7 +20,7 @@ It imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so 
   A flag that is not set and one that is switched off are the same.
   ``read()`` loads it, ``write()`` stores all declared flags, and ``disabled()`` names the flags that are not on.
   Only a literal ``true`` switches a flag on, and names of flags that are not declared (any more) are dropped.
-  A missing or broken file switches all flags off.
+  As a fallback, a missing key, or a missing or broken file, switches the flags off.
   ``FlagConfig`` may also hold derived flags, e.g. the negation of another flag, which are computed and never stored.
 * ``FlagDescriptions`` (``packages/cmk-flags/cmk/flags/gui/descriptions.py``) describes each flag for the GUI: what it gates and the ticket tracking its removal.
   Responsibility for the removal follows that ticket (assignee and component).
@@ -132,7 +134,7 @@ Reading a flag
     ).exp_new_monitoring_views:
         ...
 
-A missing config file yields an all-off config, so it is safe to call before a site has ever touched the setting.
+``read()`` does not fail: should the file be missing, e.g. in a process that starts before the sample config is created, all flags are off.
 Call it fresh wherever the current state matters: ``FlagConfig`` is frozen, but the file can change between two calls.
 
 Gating code
@@ -182,4 +184,4 @@ Removing a flag
 
 When the feature is finished (or dropped), remove the flag from ``ConfigurableFlags``, ``FlagConfig`` and ``FlagDescriptions``, together with the code paths that check it and any ``cmk.flags.<flag>`` tag of a wheel.
 Close the ticket of the flag.
-On update, the ``feature_flags`` update action (``cmk/update_config/plugins/actions/feature_flags.py``) drops the key from the flag files of existing sites.
+On update, the ``feature_flags`` update action drops the key from the flag files of existing sites.

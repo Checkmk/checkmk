@@ -57,10 +57,22 @@ def test_resets_unreadable_config_file_to_defaults(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("request_context", "_feature_flags_config_dir")
-def test_does_not_create_config_files_when_missing(tmp_path: Path) -> None:
+def test_creates_the_active_file_with_all_flags(tmp_path: Path) -> None:
     update_action_registry["feature_flags"](LOGGER, debug=True)
 
-    assert not list(tmp_path.iterdir())
+    assert sorted(p.name for p in tmp_path.iterdir()) == [CONFIG_FILENAME]
+    assert json.loads((tmp_path / CONFIG_FILENAME).read_text()) == dict.fromkeys(
+        flag_names(), False
+    )
+
+
+@pytest.mark.usefixtures("request_context", "_feature_flags_config_dir")
+def test_adds_newly_declared_flags(tmp_path: Path) -> None:
+    (config_file := tmp_path / CONFIG_FILENAME).write_text("{}")
+
+    update_action_registry["feature_flags"](LOGGER, debug=True)
+
+    assert set(json.loads(config_file.read_text())) == flag_names()
 
 
 @pytest.mark.parametrize(
@@ -82,7 +94,7 @@ def test_moves_pre_3_0_files_to_their_new_names(
 
     update_action_registry["feature_flags"](LOGGER, debug=True)
 
-    assert sorted(p.name for p in tmp_path.iterdir()) == [new_name]
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted({new_name, CONFIG_FILENAME})
     assert json.loads((tmp_path / new_name).read_text()) == {
         **dict.fromkeys(flag_names(), False),
         "exp_ai_assistant": True,
@@ -109,7 +121,7 @@ def test_keeps_the_new_file_when_the_pre_3_0_file_also_exists(
 
     update_action_registry["feature_flags"](LOGGER, debug=True)
 
-    assert sorted(p.name for p in tmp_path.iterdir()) == [new_name]
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted({new_name, CONFIG_FILENAME})
     assert json.loads((tmp_path / new_name).read_text()) == dict.fromkeys(flag_names(), False)
 
 

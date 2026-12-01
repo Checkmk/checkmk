@@ -29,19 +29,19 @@ def _rename_pre_3_0_files(domain: ConfigDomainFeatureFlags) -> None:
 
 
 class UpdateFeatureFlags(UpdateAction):
-    """Move the flag files to their current names, and drop flags that are no longer declared."""
+    """Move the flag files to their current names, and store exactly the declared flags in them."""
 
     @override
     def __call__(self, logger: Logger, *, debug: bool) -> None:
         domain = ConfigDomainFeatureFlags()
         _rename_pre_3_0_files(domain)
-        domain.drop_undeclared_flags()
+        domain.store_all_declared_flags()
 
 
 update_action_registry.register(
     UpdateFeatureFlags(
         name="feature_flags",
-        title="Feature flags: Rename files and remove obsolete flags",
+        title="Feature flags: Rename files and store all declared flags",
         # Before every action that re-saves all config domains (the first is
         # migrate_snmp_backend_values, 16): that would write an empty staged file.
         sort_index=15,

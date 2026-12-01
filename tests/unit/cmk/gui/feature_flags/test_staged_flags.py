@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -12,9 +13,11 @@ from cmk.flags.config import CONFIG_FILENAME, flag_names, read, site_config_file
 from cmk.flags.gui import global_config
 from cmk.flags.gui.global_config import (
     ConfigDomainFeatureFlags,
+    ConfigGeneratorFeatureFlags,
     FEATURE_FLAGS_STAGED_FILENAME,
 )
 from cmk.gui.watolib.config_domain_name import ActivationContext
+from cmk.gui.watolib.hosts_and_folders import FolderTree
 from cmk.utils import paths
 
 
@@ -74,6 +77,17 @@ def test_settings_do_not_show_flags_that_are_off(config_dir: Path) -> None:
     (config_dir / CONFIG_FILENAME).write_text('{"exp_ai_assistant": false}')
 
     assert ConfigDomainFeatureFlags().load_full_config() == {}
+
+
+def test_a_new_site_stores_all_flags_with_their_defaults(
+    config_dir: Path, tree: FolderTree
+) -> None:
+    ConfigGeneratorFeatureFlags().generate(tree)
+
+    assert json.loads((config_dir / CONFIG_FILENAME).read_text()) == dict.fromkeys(
+        flag_names(), False
+    )
+    assert not (config_dir / FEATURE_FLAGS_STAGED_FILENAME).exists()
 
 
 class _RecordingRun:

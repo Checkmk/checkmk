@@ -17,6 +17,7 @@ def test_registered_generators() -> None:
         "create_initial_admin_user",
         "create_local_site_connection",
         "create_registration_automation_user",
+        "feature_flags",
         "builtin_host_labels",
         "ec_sample_rule_pack",
     ]

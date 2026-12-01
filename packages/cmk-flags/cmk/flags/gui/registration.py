@@ -5,6 +5,7 @@
 
 from cmk.flags import gui as feature_flags_gui
 from cmk.flags.gui.global_config import (
+    ConfigGeneratorFeatureFlags,
     FEATURE_FLAGS_CONFIG_DIR,
     FEATURE_FLAGS_STAGED_FILENAME,
     is_development_site,
@@ -21,6 +22,7 @@ def _register(ctx: RegistrationContext) -> None:
         ctx.config_variable_group_registry,
         dev_site=is_development_site(),
     )
+    ctx.sample_config_generator_registry.register(ConfigGeneratorFeatureFlags)
     # Snapshots the staged flags, so that discarding changes reverts them.
     backup_domains["feature_flags"] = {
         "group": _("Configuration"),

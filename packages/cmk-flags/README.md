@@ -4,6 +4,7 @@ Feature flags for Checkmk: site-wide, file-backed boolean toggles.
 A feature flag lets developers merge unfinished work without exposing it to users, until the ticket that tracks its removal is done.
 
 `cmk.flags.config` declares the flags and reads and writes their state in `$OMD_ROOT/etc/check_mk/feature_flags.json`.
+The file always holds every declared flag, so other readers need not know the defaults.
 It is cheap to import, because `sitecustomize.py` reads the flags in every site Python process to gate wheels.
 `cmk.flags.gui` shows the flags in the global settings.
 
@@ -11,7 +12,7 @@ How to declare, read, gate and remove a flag, and how a changed flag takes effec
 
 ## Usage
 
-Read a flag at runtime; a missing file switches all flags off:
+Read a flag at runtime:
 
 ```python
 from cmk.flags import config as flags_config

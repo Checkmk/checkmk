@@ -38,6 +38,8 @@ from cmk.gui.watolib.config_domain_name import (
     RemoveIn310,
     SerializedSettings,
 )
+from cmk.gui.watolib.hosts_and_folders import FolderTree
+from cmk.gui.watolib.sample_config import SampleConfigGenerator
 from cmk.rulesets.v1 import form_specs as fs
 from cmk.rulesets.v1 import Help, Label, Title
 from cmk.utils.paths import default_config_dir, omd_root
@@ -146,10 +148,17 @@ class ConfigDomainFeatureFlags(ABCConfigDomain):
             self._flags_changed = read(self.active_config_file()) != before
         return []
 
-    def drop_undeclared_flags(self) -> None:
-        for config_file in (self.config_file(site_specific=False), self.active_config_file()):
-            if config_file.exists():
-                write(read(config_file), config_file)
+    def store_all_declared_flags(self) -> None:
+        """Make the flag files hold exactly the declared flags.
+
+        Other readers of the active file take its values as they are, without knowing
+        the defaults, so it always holds every declared flag: newly declared flags are
+        added with their defaults, undeclared ones are dropped. The staged file is only
+        rewritten if it exists, as its existence means that there are pending changes.
+        """
+        write(read(active := self.active_config_file()), active)
+        if (staged := self.config_file(site_specific=False)).exists():
+            write(read(staged), staged)
 
     @override
     def activate(
@@ -175,6 +184,24 @@ class ConfigDomainFeatureFlags(ABCConfigDomain):
     @override
     def default_globals(self) -> GlobalSettings:
         return dict.fromkeys(flag_names(), False)
+
+
+class ConfigGeneratorFeatureFlags(SampleConfigGenerator):
+    """Stores the declared flags with their defaults in a new site."""
+
+    @classmethod
+    @override
+    def ident(cls) -> str:
+        return "feature_flags"
+
+    @classmethod
+    @override
+    def sort_index(cls) -> int:
+        return 80
+
+    @override
+    def generate(self, tree: FolderTree) -> None:
+        ConfigDomainFeatureFlags().store_all_declared_flags()
 
 
 ConfigVariableGroupFeatureFlags = ConfigVariableGroup(

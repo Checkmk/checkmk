@@ -37,7 +37,7 @@ from cmk.checkengine.specs.checkresults import ActiveCheckResult, SubmittableSer
 from cmk.checkengine.specs.exitspec import ExitSpec
 from cmk.checkengine.submitters import Submittee, Submitter
 from cmk.checkengine.summarize import SummarizerFunction
-from cmk.inventory.store import TreeStore
+from cmk.inventory.tree_store import TreeStore
 from cmk.utils.everythingtype import EVERYTHING
 from cmk.utils.servicename import ServiceName
 from cmk.utils.timeperiod import TimeperiodName

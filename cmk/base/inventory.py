@@ -32,7 +32,7 @@ from cmk.inventory.config import LabelPickerConfig, RawIntervalFromConfig
 from cmk.inventory.host_labels import InventorizedHostLabelsStore
 from cmk.inventory.label_picker import pick_labels
 from cmk.inventory.paths import InventoryPaths
-from cmk.inventory.store import TreeStore
+from cmk.inventory.tree_store import TreeStore
 from cmk.ruleset_matcher.labels import DiscoveredHostLabelsStore
 from cmk.utils.everythingtype import EVERYTHING
 from cmk.utils.log import console

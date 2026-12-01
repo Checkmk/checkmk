@@ -69,9 +69,9 @@ py_library(
     srcs = [
         "cmk/inventory/archive_store.py",
         "cmk/inventory/delta_cache_store.py",
-        "cmk/inventory/history.py",
-        "cmk/inventory/raw_store.py",
-        "cmk/inventory/store.py",
+        "cmk/inventory/history_store.py",
+        "cmk/inventory/tree_files.py",
+        "cmk/inventory/tree_store.py",
     ],
     imports = ["."],
     visibility = ["//visibility:public"],

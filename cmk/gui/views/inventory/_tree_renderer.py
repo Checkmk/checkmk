@@ -35,9 +35,9 @@ from cmk.inventory.delta import (
     SDDeltaValue,
 )
 from cmk.inventory.delta_cache_store import DeltaCacheStore
-from cmk.inventory.history import HistoryStore
+from cmk.inventory.history_store import HistoryStore
 from cmk.inventory.raw_paths import parse_internal_raw_path
-from cmk.inventory.store import TreeStore
+from cmk.inventory.tree_store import TreeStore
 from cmk.inventory.trees import (
     ImmutableAttributes,
     ImmutableTable,

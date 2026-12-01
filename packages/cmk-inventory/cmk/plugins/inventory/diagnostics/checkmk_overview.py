@@ -19,7 +19,7 @@ from cmk.diagnostics.internal import (
     Topic,
 )
 from cmk.inventory.serialization import serialize_tree
-from cmk.inventory.store import TreeStore
+from cmk.inventory.tree_store import TreeStore
 from cmk.inventory.trees import SDNodeName
 
 _TOPIC_GENERAL = Topic("General site information")

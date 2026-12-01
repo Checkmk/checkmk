@@ -20,8 +20,8 @@ from .paths import (
     tree_mtime,
     TreePath,
 )
-from .raw_store import save_raw_tree
 from .serialization import deserialize_tree, normalize_raw_tree
+from .tree_files import save_raw_tree
 from .trees import ImmutableTree
 
 

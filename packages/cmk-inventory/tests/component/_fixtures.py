@@ -14,7 +14,7 @@ from cmk.inventory.serialization import (
     SDMetaAndRawTree,
     SDRawTree,
 )
-from cmk.inventory.store import TreeStore
+from cmk.inventory.tree_store import TreeStore
 from cmk.inventory.trees import RetentionInterval, SDKey, SDNodeName
 
 

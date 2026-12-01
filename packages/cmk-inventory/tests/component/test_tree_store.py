@@ -25,7 +25,7 @@ from cmk.inventory.serialization import (
     SDRawTree,
     serialize_tree,
 )
-from cmk.inventory.store import TreeStore
+from cmk.inventory.tree_store import TreeStore
 from cmk.inventory.trees import (
     ImmutableAttributes,
     ImmutableTree,

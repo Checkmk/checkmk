@@ -25,9 +25,9 @@ from cmk.gui.visuals import get_livestatus_filter_headers
 from cmk.gui.visuals.filter import Filter
 from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.delta_cache_store import DeltaCacheStore
-from cmk.inventory.history import HistoryStore
+from cmk.inventory.history_store import HistoryStore
 from cmk.inventory.raw_paths import InventoryPath
-from cmk.inventory.store import TreeStore
+from cmk.inventory.tree_store import TreeStore
 from cmk.livestatus_client import LivestatusResponse, OnlySites
 
 

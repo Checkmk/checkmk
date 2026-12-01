@@ -15,9 +15,9 @@ from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.delta import SDDeltaValue
 from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.filtering import SDFilterChoice
-from cmk.inventory.history import History, HistoryStore
+from cmk.inventory.history_store import History, HistoryStore
 from cmk.inventory.serialization import SDRawDeltaTree, SDRawTree
-from cmk.inventory.store import TreeStore
+from cmk.inventory.tree_store import TreeStore
 from cmk.inventory.trees import SDKey, SDNodeName
 
 from ._fixtures import gzipped_repr, raw_tree

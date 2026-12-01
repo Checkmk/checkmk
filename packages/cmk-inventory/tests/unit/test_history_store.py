@@ -8,7 +8,7 @@ from pathlib import Path
 
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.resulttype import Error, OK, Result
-from cmk.inventory.history import _pair_history_paths, HistoryArchivePath, HistoryStore
+from cmk.inventory.history_store import _pair_history_paths, HistoryArchivePath, HistoryStore
 from cmk.inventory.paths import ArchivedTree, HistoryDeltaPath, InventoryPaths, TreePath
 from cmk.inventory.serialization import SDRawDeltaCacheEntry, SDRawDeltaTree
 from cmk.inventory.trees import ImmutableAttributes, ImmutableTree, SDKey

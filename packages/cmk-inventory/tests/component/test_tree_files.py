@@ -9,7 +9,7 @@ from pathlib import Path
 
 import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
-from cmk.inventory.raw_store import rename
+from cmk.inventory.tree_files import rename
 
 from ._fixtures import (
     gzipped_json,

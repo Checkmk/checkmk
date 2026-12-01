@@ -13,14 +13,14 @@ import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.delta_cache_store import DeltaCacheStore
-from cmk.inventory.history import HistoryStore
-from cmk.inventory.store import TreeStore
+from cmk.inventory.history_store import HistoryStore
 from cmk.inventory.transformation.tree_files import (
     show_transformation_results,
     transform_inventory_trees,
     TransformationResult,
     TransformationResultsStore,
 )
+from cmk.inventory.tree_store import TreeStore
 
 from ._fixtures import (
     file_names,

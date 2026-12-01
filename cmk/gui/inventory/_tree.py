@@ -26,8 +26,8 @@ from cmk.inventory.filtering import (
     make_filter_choices_from_contact_groups,
     SDFilterChoice,
 )
-from cmk.inventory.history import HistoryEntry, HistoryStore
-from cmk.inventory.store import TreeStore
+from cmk.inventory.history_store import HistoryEntry, HistoryStore
+from cmk.inventory.tree_store import TreeStore
 from cmk.inventory.trees import ImmutableTree
 
 

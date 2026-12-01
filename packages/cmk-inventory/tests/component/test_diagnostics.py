@@ -17,7 +17,7 @@ from cmk.diagnostics.internal import (
     GeneratedContent,
 )
 from cmk.inventory.serialization import deserialize_tree, make_meta
-from cmk.inventory.store import TreeStore
+from cmk.inventory.tree_store import TreeStore
 from cmk.plugins.inventory.diagnostics.checkmk_overview import (
     diagnostics_plugin_checkmk_overview,
 )

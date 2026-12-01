@@ -131,12 +131,12 @@ describe('monitoring table wizard', () => {
     expect(saved.map(([content]) => content)).toEqual([{ ...EDITED.content, read_only: true }])
   })
 
-  it('saves a new widget with the defaults of the chosen view', async () => {
+  it('saves a new widget with the defaults of the chosen data source', async () => {
     const user = userEvent.setup()
     const saved = renderWizard(null)
 
-    await user.click(screen.getByRole('combobox', { name: 'View' }))
-    await user.click(await screen.findByText('All hosts'))
+    await user.click(screen.getByRole('combobox', { name: 'Data source' }))
+    await user.click(await screen.findByText('Hosts'))
     await stepThrough('Add & place widget')
 
     expect(saved.map(([content, , filterContext]) => [content.type, filterContext])).toEqual([

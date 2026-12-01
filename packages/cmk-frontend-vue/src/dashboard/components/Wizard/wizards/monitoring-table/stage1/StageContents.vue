@@ -28,7 +28,7 @@ import type { MonitoringTableName } from '@/monitoring/table-widget/tableDescrip
 import CatalogPanelHeader from '../../../components/CatalogPanelHeader.vue'
 import SectionBlock from '../../../components/SectionBlock.vue'
 import Stage1Header from '../../../components/Stage1Header.vue'
-import { OFFERED_TABLES, monitoringTableViews } from '../monitoringTables'
+import { OFFERED_TABLES, monitoringTableDataSources } from '../monitoringTables'
 
 const { _t } = usei18n()
 
@@ -51,11 +51,11 @@ const emit = defineEmits<{
 
 const table = defineModel<MonitoringTableName | null>('table', { required: true })
 
-const views = monitoringTableViews()
+const dataSources = monitoringTableDataSources()
 const visualInfosById = useInjectVisualInfos()
 const filterDefinitions = useFilterDefinitions()
 
-const infos = computed(() => (table.value === null ? [] : views[table.value].infos))
+const infos = computed(() => (table.value === null ? [] : dataSources[table.value].infos))
 
 const configuredFiltersByObjectType = computed(() =>
   parseFilters(
@@ -70,24 +70,24 @@ const configuredFiltersByObjectType = computed(() =>
 <template>
   <Stage1Header :button-title="_t('Next step: Data configuration')" @click="emit('goNext')" />
 
-  <CmkCatalogPanel :title="_t('View selection')" variant="padded">
+  <CmkCatalogPanel :title="_t('Data selection')" variant="padded">
     <template #header>
-      <CatalogPanelHeader :title="_t('View selection')" />
+      <CatalogPanelHeader :title="_t('Data selection')" />
     </template>
     <TableForm>
       <TableFormRow>
-        <FieldDescription :help="_t('The monitoring page whose table the widget shows.')"
-          >{{ _t('View') }}<CmkLabelRequired space="before"
+        <FieldDescription :help="_t('The monitoring table whose data the widget shows.')"
+          >{{ _t('Data source') }}<CmkLabelRequired space="before"
         /></FieldDescription>
         <FieldComponent>
           <CmkInlineValidation :validation="validationError ? [validationError] : []" />
           <CmkDropdown
             :model-value="table"
-            :label="_t('View')"
-            :input-hint="_t('Select view')"
+            :label="_t('Data source')"
+            :input-hint="_t('Select data source')"
             :options="{
               type: 'fixed',
-              suggestions: OFFERED_TABLES.map((name) => ({ name, title: views[name].title }))
+              suggestions: OFFERED_TABLES.map((name) => ({ name, title: dataSources[name].title }))
             }"
             :form-validation="!!validationError"
             @update:model-value="(value) => (table = value as MonitoringTableName | null)"

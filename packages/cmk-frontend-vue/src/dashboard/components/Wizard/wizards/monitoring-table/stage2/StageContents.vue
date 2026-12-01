@@ -45,7 +45,7 @@ import {
 const { _t } = usei18n()
 
 const props = defineProps<{
-  viewTitle: TranslatedString
+  dataSourceTitle: TranslatedString
   catalog: MonitoringTableColumn[]
 }>()
 
@@ -161,8 +161,8 @@ function goNext() {
   <CmkCatalogPanel :title="_t('View properties')" variant="padded">
     <TableForm>
       <TableFormRow>
-        <FieldDescription>{{ _t('View') }}</FieldDescription>
-        <FieldComponent>{{ viewTitle }}</FieldComponent>
+        <FieldDescription>{{ _t('Data source') }}</FieldDescription>
+        <FieldComponent>{{ dataSourceTitle }}</FieldComponent>
       </TableFormRow>
       <TableFormRow>
         <FieldDescription>{{ _t('Row limit') }}</FieldDescription>

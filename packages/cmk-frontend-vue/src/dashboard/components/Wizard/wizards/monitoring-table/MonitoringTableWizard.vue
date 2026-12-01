@@ -43,7 +43,7 @@ import WizardStepsContainer from '../../components/WizardStepsContainer.vue'
 import {
   defaultMonitoringTableContent,
   filtersForeignTo,
-  monitoringTableViews
+  monitoringTableDataSources
 } from './monitoringTables'
 import Stage1 from './stage1/StageContents.vue'
 import Stage2 from './stage2/StageContents.vue'
@@ -73,7 +73,7 @@ const emit = defineEmits<{
   ]
 }>()
 
-const views = monitoringTableViews()
+const dataSources = monitoringTableDataSources()
 
 const content = ref<MonitoringTableContent | null>(
   props.editWidgetSpec?.content.type === 'monitoring_table'
@@ -81,7 +81,7 @@ const content = ref<MonitoringTableContent | null>(
     : null
 )
 const table = ref<MonitoringTableName | null>(content.value?.table ?? null)
-const infos = computed(() => (table.value === null ? [] : views[table.value].infos))
+const infos = computed(() => (table.value === null ? [] : dataSources[table.value].infos))
 
 const filterDefinitions = useFilterDefinitions()
 const widgetFilterManager = useWidgetFilterManager(
@@ -126,13 +126,13 @@ const currentFilterSelectionFocus = computed(() =>
 
 function stage1GoNext() {
   if (table.value === null) {
-    validationError.value = _t('Please select a view.')
+    validationError.value = _t('Please select a data source.')
     return
   }
   widgetFilterManager.closeSelectionMenu()
   wizardStages[0]!.recapContent = h(FiltersRecap, {
-    customValue: views[table.value].title,
-    customValueTitle: _t('View'),
+    customValue: dataSources[table.value].title,
+    customValueTitle: _t('Data source'),
     contextConfiguredFilters: parseContextConfiguredFilters(props.contextFilters),
     widgetFilters: extractConfiguredFilters(widgetFilterManager)
   })
@@ -219,7 +219,7 @@ function saveWidget(generalSettings: WidgetGeneralSettings) {
       <Stage2
         v-if="wizardHandler.stage.value === 1 && content && table"
         v-model:content="content"
-        :view-title="views[table].title"
+        :data-source-title="dataSources[table].title"
         :catalog="monitoringTableRegistry.descriptor(table).catalog()"
         @go-prev="wizardHandler.prev"
         @go-next="stage2GoNext"

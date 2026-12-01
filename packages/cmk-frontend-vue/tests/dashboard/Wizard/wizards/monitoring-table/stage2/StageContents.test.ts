@@ -39,7 +39,7 @@ function renderStage2(initial: Partial<MonitoringTableContent> = {}) {
         h(Stage2, {
           content: content.value,
           'onUpdate:content': (value: MonitoringTableContent) => (content.value = value),
-          viewTitle: 'All hosts' as TranslatedString,
+          dataSourceTitle: 'Hosts' as TranslatedString,
           catalog: CATALOG,
           onGoNext: () => goNext.push('next')
         })

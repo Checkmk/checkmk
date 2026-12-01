@@ -15,7 +15,7 @@ const { _t } = usei18n()
 
 export const DEFAULT_ROW_LIMIT = 1000
 
-export interface MonitoringTableView {
+export interface MonitoringTableDataSource {
   title: TranslatedString
   infos: string[]
 }
@@ -23,20 +23,23 @@ export interface MonitoringTableView {
 /** The tables the wizard lets the user choose from. */
 export const OFFERED_TABLES: readonly MonitoringTableName[] = ['hosts', 'services']
 
-export function monitoringTableViews(): Record<MonitoringTableName, MonitoringTableView> {
+export function monitoringTableDataSources(): Record<
+  MonitoringTableName,
+  MonitoringTableDataSource
+> {
   return {
-    hosts: { title: _t('All hosts'), infos: ['host'] },
-    services: { title: _t('All services'), infos: ['host', 'service'] }
+    hosts: { title: _t('Hosts'), infos: ['host'] },
+    services: { title: _t('Services'), infos: ['host', 'service'] }
   }
 }
 
-/** The active filters the view of `table` cannot apply, as they filter another object type. */
+/** The active filters the data source `table` cannot apply, as they filter another object type. */
 export function filtersForeignTo(
   table: MonitoringTableName,
   activeFilters: readonly string[],
   infoOf: (filterId: string) => string | undefined
 ): string[] {
-  const { infos } = monitoringTableViews()[table]
+  const { infos } = monitoringTableDataSources()[table]
   return activeFilters.filter((filterId) => !infos.includes(infoOf(filterId) ?? ''))
 }
 

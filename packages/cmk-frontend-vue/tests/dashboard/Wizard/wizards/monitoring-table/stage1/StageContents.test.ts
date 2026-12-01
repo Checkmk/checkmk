@@ -42,17 +42,17 @@ function renderStage1(initialTable: MonitoringTableName | null = null) {
 }
 
 describe('monitoring table data selection', () => {
-  it('asks for the required view in an open, collapsible panel', () => {
+  it('asks for the required data source in an open, collapsible panel', () => {
     renderStage1()
 
-    expect(screen.getByRole('button', { name: 'Toggle View selection' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Toggle Data selection' })).toHaveAttribute(
       'aria-expanded',
       'true'
     )
     expect(screen.getByText('(required)')).toBeInTheDocument()
   })
 
-  it('offers no filters before a view is chosen', () => {
+  it('offers no filters before a data source is chosen', () => {
     renderStage1()
 
     expect(screen.queryByRole('region', { name: 'Host' })).not.toBeInTheDocument()
@@ -62,8 +62,8 @@ describe('monitoring table data selection', () => {
     const user = userEvent.setup()
     const { table } = renderStage1()
 
-    await user.click(screen.getByRole('combobox', { name: 'View' }))
-    await user.click(await screen.findByText('All hosts'))
+    await user.click(screen.getByRole('combobox', { name: 'Data source' }))
+    await user.click(await screen.findByText('Hosts'))
 
     expect(table.value).toBe('hosts')
     expect(screen.getByRole('region', { name: 'Host' })).toBeInTheDocument()
@@ -73,8 +73,8 @@ describe('monitoring table data selection', () => {
     const user = userEvent.setup()
     const { table } = renderStage1()
 
-    await user.click(screen.getByRole('combobox', { name: 'View' }))
-    await user.click(await screen.findByText('All services'))
+    await user.click(screen.getByRole('combobox', { name: 'Data source' }))
+    await user.click(await screen.findByText('Services'))
 
     expect(table.value).toBe('services')
     expect(screen.getByRole('region', { name: 'Host' })).toBeInTheDocument()

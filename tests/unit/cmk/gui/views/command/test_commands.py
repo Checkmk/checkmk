@@ -332,6 +332,7 @@ HOST_ROW: Row = {"site": "local", "host_name": "myhost"}
 SERVICE_ROW: Row = {"site": "local", "host_name": "myhost", "service_description": "CPU load"}
 AGGREGATION_ROW: Row = {
     "aggr_id": "Hosts",
+    "aggr_hosts": [("local", "myhost"), ("remote", "otherhost")],
     "aggr_tree": {
         "type": 2,
         "nodes": [
@@ -919,6 +920,31 @@ class TestScheduleDowntimes:
                 ),
             ),
         ]
+
+    @pytest.mark.xfail(raises=KeyError, strict=True, reason="BI rows have no 'site' column")
+    @pytest.mark.usefixtures("request_context")
+    def test_an_aggregation_host_downtime_checks_visibility_on_each_leaf_site(
+        self, with_user: tuple[UserId, str], mock_livestatus: MockLiveStatusConnection
+    ) -> None:
+        """BI rows carry their sites in ``aggr_hosts`` only -- there is no ``site`` column."""
+        self._submit("_down_host")
+        other_aggregation: Row = {"aggr_hosts": [("remote", "otherhost"), ("NO_SITE", "thirdhost")]}
+        mock_livestatus.add_table("hosts", [{"name": "myhost"}], site="local")
+        mock_livestatus.add_table("hosts", [{"name": "otherhost"}], site="remote")
+        mock_livestatus.add_table("hosts", [{"name": "thirdhost"}], site="NO_SITE")
+        mock_livestatus.expect_query(
+            ["GET hosts", "Columns: name", f"AuthUser: {with_user[0]}"],
+            sites=["local", "remote", "NO_SITE"],
+        )
+
+        with mock_livestatus(), time_machine.travel(datetime(2029, 1, 1), tick=False):
+            _issue(
+                with_user[0],
+                ["action.downtimes"],
+                "aggr",
+                AGGREGATION_ROW,
+                [AGGREGATION_ROW, other_aggregation],
+            )
 
     @pytest.mark.usefixtures("request_context")
     def test_child_hosts_go_into_downtime_when_asked_for(

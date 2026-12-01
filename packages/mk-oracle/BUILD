@@ -387,16 +387,26 @@ pkg_tar(
 )
 
 # Runs the cross-built component tests inside the real-Windows QEMU VM
-# against the database in CI_ORA2_DB_TEST (and optionally CI_ORA1_DB_TEST),
-# taken from the environment.
+# against the database in the file CI_ORA2_DB_TEST_FILE names, else the
+# local Docker database (and optionally CI_ORA1_DB_TEST_FILE). Only the
+# paths are inherited, never the endpoints: their passwords would go into
+# the action and the caches (rust_test_qemu.py). Never cached: neither the
+# database nor those files are inputs.
 qemu_test(
     name = "mk-oracle-tests-qemu",
     src = "rust_test_qemu.py",
-    args = ["$(rootpath qemu-skipped-tests.txt)"],
-    data = ["qemu-skipped-tests.txt"],
-    env_inherit = [
-        "CI_ORA1_DB_TEST",
-        "CI_ORA2_DB_TEST",
+    args = [
+        "$(rootpath qemu-skipped-tests.txt)",
+        "$(rootpath tests/files/docker/endpoint)",
     ],
+    data = [
+        "qemu-skipped-tests.txt",
+        "tests/files/docker/endpoint",
+    ],
+    env_inherit = [
+        "CI_ORA1_DB_TEST_FILE",
+        "CI_ORA2_DB_TEST_FILE",
+    ],
+    external = True,
     stage = ":qemu_tests_stage",
 )

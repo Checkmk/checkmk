@@ -61,10 +61,13 @@ The component tests need the Oracle Instant Client staged under `runtimes/`; the
 By default it constructs `CI_ORA2_DB_TEST` for the Rocky DB from `CI_ORA_TEST_PASSWORD`, exactly as on Linux.
 The `winagt-test-mk-oracle` job overrides `CI_ORA2_DB_TEST` to the Windows-native Oracle 23ai Free on `oracle-win-ci.lan.checkmk.net`, using its `CI_ORA_WIN_TEST_PASSWORD` credential — so that job exercises the Windows agent against a Windows-hosted DB while the shared build jobs keep using Rocky.
 
-**Windows in a VM** — `bazel test --config=qemu //packages/mk-oracle:mk-oracle-tests-qemu` runs the cross-compiled lib, component and binary tests inside a real-Windows QEMU VM (`agents/wnx/test-vm`), against the database in `CI_ORA2_DB_TEST` (required) and `CI_ORA1_DB_TEST` (optional), taken from the environment.
-A `localhost` endpoint is rewritten to the host as the guest sees it, so the local Docker database works: start `tests/files/docker/run-db.sh -v 23` and export `CI_ORA2_DB_TEST=localhost:sys:oracle:1521:_:sysdba:FREE:FREE:_:`.
+**Windows in a VM** — `bazel test --config=qemu //packages/mk-oracle:mk-oracle-tests-qemu` runs the cross-compiled lib, component and binary tests inside a real-Windows QEMU VM (`agents/wnx/test-vm`), against the local Docker database by default: start `tests/files/docker/run-db.sh -v 23` and run the test, with nothing else to set (the endpoint is in `tests/files/docker/endpoint`).
+For another database, write its endpoint to a file, not under `/tmp`, which the sandbox hides, and export the file's absolute path as `CI_ORA2_DB_TEST_FILE` (and `CI_ORA1_DB_TEST_FILE` for the optional second endpoint).
+Bazel passes on only those paths, never an endpoint, whose password would go into the action and the caches.
+On the CI cluster's Buildbarn (`--config=qemu-remote`) the worker sets `CI_ORA2_DB_TEST_FILE` to a file of its own, the CI database; a path from your machine does not exist there, so leave it unset for remote runs.
+A `localhost` endpoint is rewritten to the host as the guest sees it.
 Tests that would pass without testing anything are skipped by name (`qemu-skipped-tests.txt`).
-The tier is `manual` and needs `/dev/kvm`; no CI job runs it yet.
+The tier is `manual`, never cached (`external`: Bazel tracks neither the database nor the files) and needs `/dev/kvm`; no CI job runs it yet.
 
 To exercise the host-local code paths on Windows (local `sysdba`/bequeath connections, registry discovery), see [`docs/windows-local-testing.md`](docs/windows-local-testing.md).
 

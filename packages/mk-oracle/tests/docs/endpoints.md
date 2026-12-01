@@ -27,6 +27,7 @@ host:user:password:port:instance_name:role:service_name:sid:_:_
 
 Point `CI_ORA2_DB_TEST` at any reachable database — no other file needs editing for a local run.
 CI delivers only a password, so `CI_ORA2_DB_TEST` is constructed from it in the run scripts and the Jenkins jobs.
+The Bazel QEMU tier (`mk-oracle-tests-qemu`) takes the endpoint from the file that `CI_ORA2_DB_TEST_FILE` names instead, by default the local Docker database's, so that the password stays out of Bazel's actions and caches (see [`../README.md`](../README.md#running-the-tests)).
 
 > Never commit a connection string containing credentials.
 > Build the string from a password held in an environment variable or a `0600` file outside the checkout.

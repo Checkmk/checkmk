@@ -42,6 +42,7 @@ import sys
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PureWindowsPath
+from typing import overload
 
 from python.runfiles import runfiles
 from qemu_windows import process, state
@@ -95,10 +96,59 @@ def run(
 def cmd_literal(value: str) -> str:
     """value for run()'s env that cmd.exe keeps literal, a credential, say:
     with % doubled, which cmd.exe would expand. A double quote would end
-    the quoting: ValueError."""
+    the quoting, a line break the set command: cmd.exe would run the rest
+    of the value as a command and show it in its error. Either is a
+    ValueError, whose message never holds the value."""
     if '"' in value:
         raise ValueError("a double quote cannot be passed to cmd.exe literally")
+    if "\r" in value or "\n" in value:
+        raise ValueError("a line break cannot be passed to cmd.exe literally")
     return value.replace("%", "%%")
+
+
+class SecretFileError(Exception):
+    """read_file_named_in() could not read its file. The message never
+    holds the file's content."""
+
+
+@overload
+def read_file_named_in(env: Mapping[str, str], name: str, default: Path) -> str: ...
+@overload
+def read_file_named_in(env: Mapping[str, str], name: str, default: None = None) -> str | None: ...
+def read_file_named_in(
+    env: Mapping[str, str], name: str, default: Path | None = None
+) -> str | None:
+    """The content of the file whose absolute path is in the variable name,
+    else of default, without surrounding whitespace; None without either.
+
+    For a secret, such as a database password, that must not go into a
+    Bazel action: the test inherits only the path (env_inherit), never the
+    content, which would go into the remote store and the cache key. A
+    remote executor sets the variable to a file of its own. Bazel does not
+    track the file: a test that reads one belongs tagged external.
+
+    SecretFileError for a path that is not absolute, and for a file that
+    cannot be read, is not UTF-8 or is empty."""
+    if value := env.get(name):
+        path = Path(value)
+        if not path.is_absolute():
+            raise SecretFileError(f"{name}: {path} is not an absolute path")
+    elif default is not None:
+        path = default
+    else:
+        return None
+    try:
+        content = path.read_text(encoding="utf-8-sig").strip()
+    except OSError as e:
+        raise SecretFileError(
+            f"{name}: cannot read {path} where the test runs ({e.strerror}):"
+            " not under /tmp, which the sandbox hides, and not on a remote executor"
+        ) from None
+    except UnicodeDecodeError:
+        raise SecretFileError(f"{name}: {path} is not UTF-8 text") from None
+    if not content:
+        raise SecretFileError(f"{name}: {path} is empty")
+    return content
 
 
 def payload_timeout(test_timeout: float, elapsed: float) -> float:

@@ -25,7 +25,7 @@ from cmk.graphing_engine._graphs._graph import (
     Rule,
     VerticalRange,
 )
-from cmk.graphing_engine._layout._layout import AreaLayout, LineLayout, stacks_of
+from cmk.graphing_engine._layout._layout import AreaLayout, AreaSeries, LineLayout, stacks_of
 from cmk.graphing_engine._quantities._quantity import (
     EvaluationContext,
     first_value,
@@ -284,7 +284,11 @@ def _evaluate_graph(graph: Graph, context: EvaluationContext) -> EvaluatedGraph:
         )
 
     areas = [
-        (curve.layout, shown_series(curve))
+        AreaSeries(
+            layout=curve.layout,
+            series=shown_series(curve),
+            fans_out=any(result.fanned for result in context.evaluate(curve.quantity)),
+        )
         for curve in graph.curves
         if isinstance(curve.layout, AreaLayout)
     ]

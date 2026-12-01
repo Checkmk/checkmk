@@ -6,6 +6,8 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+import pytest
+
 from cmk.graphing_engine import (
     AreaLayout,
     AutoPrecision,
@@ -32,6 +34,7 @@ class _Series:
     """A source that yields one series per given label, as a query over several services does."""
 
     labels: Sequence[str]
+    fanned: bool
 
     def kind(self) -> str:
         return "series"
@@ -48,7 +51,7 @@ class _Series:
                 value=1.0,
                 time_series=_time_series(1.0, 1.0, 1.0),
                 label_macros={"$SERIES_ID$": label},
-                fanned=True,
+                fanned=self.fanned,
             )
             for label in self.labels
         ]
@@ -56,8 +59,16 @@ class _Series:
 
 def _curve(layout: CurveLayout, *labels: str) -> Curve:
     return Curve(
-        quantity=_Series(labels),
+        quantity=_Series(labels, fanned=True),
         attributes=CurveAttributes(title="", unit=_UNIT, color="#000000"),
+        layout=layout,
+    )
+
+
+def _single_line_curve(layout: CurveLayout, label: str) -> Curve:
+    return Curve(
+        quantity=_Series((label,), fanned=False),
+        attributes=CurveAttributes(title=label, unit=_UNIT, color="#000000"),
         layout=layout,
     )
 
@@ -80,7 +91,7 @@ def _stacks(evaluated: EvaluatedGraph) -> list[tuple[list[str], bool]]:
 
 _ON_PREVIOUS = AreaLayout(base="previous_area", inverse=False)
 _ON_PREVIOUS_MIRRORED = AreaLayout(base="previous_area", inverse=True)
-_OPENING = AreaLayout(base="zero_then_previous_area", inverse=False)
+_FROM_ZERO = AreaLayout(base="zero", inverse=False)
 _LINE = LineLayout(inverse=False)
 
 
@@ -113,16 +124,35 @@ def test_a_line_is_never_the_base_of_an_area() -> None:
     assert [line.curve.attributes.title for line in evaluated.lines] == ["l"]
 
 
-def test_a_curve_that_starts_at_zero_opens_a_stack_its_series_build_on() -> None:
-    evaluated = _evaluated(_curve(_ON_PREVIOUS, "a"), _curve(_OPENING, "b1", "b2"))
+def test_each_series_of_a_curve_that_starts_at_zero_fills_from_zero() -> None:
+    evaluated = _evaluated(_curve(_ON_PREVIOUS, "a"), _curve(_FROM_ZERO, "b1", "b2"))
 
-    assert _stacks(evaluated) == [(["a"], False), (["b1", "b2"], False)]
+    assert _stacks(evaluated) == [(["a"], False), (["b1"], False), (["b2"], False)]
 
 
-def test_a_curve_that_starts_at_zero_opens_its_stack_even_without_series() -> None:
-    evaluated = _evaluated(_curve(_ON_PREVIOUS, "a"), _curve(_OPENING), _curve(_ON_PREVIOUS, "c"))
+@pytest.mark.parametrize(
+    "labels", [pytest.param(["a1"], id="one series"), pytest.param(["a1", "a2"], id="two series")]
+)
+def test_an_area_built_on_the_previous_area_starts_at_zero_after_a_fanned_out_area(
+    labels: Sequence[str],
+) -> None:
+    evaluated = _evaluated(
+        _curve(_FROM_ZERO, *labels), _curve(_ON_PREVIOUS, "b"), _curve(_ON_PREVIOUS, "c")
+    )
 
-    assert _stacks(evaluated) == [(["a"], False), (["c"], False)]
+    assert _stacks(evaluated) == [*(([label], False) for label in labels), (["b", "c"], False)]
+
+
+def test_an_area_built_on_the_previous_area_stacks_onto_a_single_line_area() -> None:
+    evaluated = _evaluated(_single_line_curve(_FROM_ZERO, "a"), _curve(_ON_PREVIOUS, "b"))
+
+    assert _stacks(evaluated) == [(["a", "b"], False)]
+
+
+def test_a_curve_without_series_leaves_the_previous_area_as_it_is() -> None:
+    evaluated = _evaluated(_curve(_ON_PREVIOUS, "a"), _curve(_FROM_ZERO), _curve(_ON_PREVIOUS, "c"))
+
+    assert _stacks(evaluated) == [(["a", "c"], False)]
 
 
 def test_the_stacks_keep_the_order_they_open_in() -> None:

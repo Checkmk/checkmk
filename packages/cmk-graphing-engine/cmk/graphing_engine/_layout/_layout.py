@@ -7,7 +7,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import assert_never, Literal
 
-type AreaBase = Literal["previous_area", "zero_then_previous_area"]
+type AreaBase = Literal["zero", "previous_area"]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -29,14 +29,21 @@ type CurveLayout = LineLayout | AreaLayout
 
 
 @dataclass(frozen=True, kw_only=True)
+class AreaSeries[SeriesT]:
+    """The series of an area curve, and whether its source fans out into one series per match."""
+
+    layout: AreaLayout
+    series: Sequence[SeriesT]
+    fans_out: bool
+
+
+@dataclass(frozen=True, kw_only=True)
 class StackOf[SeriesT]:
     members: Sequence[SeriesT]
     inverse: bool
 
 
-def stacks_of[SeriesT](
-    areas: Iterable[tuple[AreaLayout, Sequence[SeriesT]]],
-) -> Sequence[StackOf[SeriesT]]:
+def stacks_of[SeriesT](areas: Iterable[AreaSeries[SeriesT]]) -> Sequence[StackOf[SeriesT]]:
     """The series of the areas, grouped into stacks in the order the stacks open."""
     opened: list[tuple[list[SeriesT], bool]] = []
     open_on_side: dict[bool, list[SeriesT]] = {}
@@ -47,15 +54,21 @@ def stacks_of[SeriesT](
         open_on_side[inverse] = members
         return members
 
-    for layout, series in areas:
-        match layout.base:
+    for area in areas:
+        if not area.series:
+            continue
+        inverse = area.layout.inverse
+        match area.layout.base:
+            case "zero":
+                for one in area.series:
+                    open_stack(inverse).append(one)
+                if area.fans_out:
+                    del open_on_side[inverse]
             case "previous_area":
-                members = open_on_side.get(layout.inverse)
+                members = open_on_side.get(inverse)
                 if members is None:
-                    members = open_stack(layout.inverse)
-            case "zero_then_previous_area":
-                members = open_stack(layout.inverse)
+                    members = open_stack(inverse)
+                members.extend(area.series)
             case other:
                 assert_never(other)
-        members.extend(series)
-    return [StackOf(members=members, inverse=inverse) for members, inverse in opened if members]
+    return [StackOf(members=members, inverse=inverse) for members, inverse in opened]

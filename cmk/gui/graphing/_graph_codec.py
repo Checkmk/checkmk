@@ -161,8 +161,8 @@ def _layout_from_json(data: object) -> CurveLayout:
             return LineLayout(inverse=inverse)
         case "area", "previous_area":
             return AreaLayout(base="previous_area", inverse=inverse)
-        case "area", "zero_then_previous_area":
-            return AreaLayout(base="zero_then_previous_area", inverse=inverse)
+        case "area", "zero":
+            return AreaLayout(base="zero", inverse=inverse)
         case _:
             raise ValueError(f"unknown curve layout: {data!r}")
 

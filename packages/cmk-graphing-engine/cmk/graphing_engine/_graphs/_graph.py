@@ -8,7 +8,13 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from cmk.graphing_engine._data._units import CurveAttributes
-from cmk.graphing_engine._layout._layout import AreaLayout, CurveLayout, LineLayout, stacks_of
+from cmk.graphing_engine._layout._layout import (
+    AreaLayout,
+    AreaSeries,
+    CurveLayout,
+    LineLayout,
+    stacks_of,
+)
 from cmk.graphing_engine._quantities._quantity import fetch_leaves, MetricProtocol, QuantityProtocol
 
 type Bound = int | float | QuantityProtocol
@@ -72,7 +78,9 @@ class Graph:
     def curves_in_draw_order(self) -> Iterator[Curve]:
         """The curves stack by stack, then the lines."""
         for stack in stacks_of(
-            (curve.layout, [curve]) for curve in self.curves if isinstance(curve.layout, AreaLayout)
+            AreaSeries(layout=curve.layout, series=[curve], fans_out=False)
+            for curve in self.curves
+            if isinstance(curve.layout, AreaLayout)
         ):
             yield from stack.members
         yield from (curve for curve in self.curves if isinstance(curve.layout, LineLayout))

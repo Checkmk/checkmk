@@ -48,7 +48,7 @@ from cmk.gui.graphing import COMMUNITY_QUANTITY_SPECS, QuantityCodec, QuantitySp
 from cmk.gui.graphing._graph_codec import COMMUNITY_GRAPH_CODEC
 
 _STACKED_MIRRORED = AreaLayout(base="previous_area", inverse=True)
-_OPENING = AreaLayout(base="zero_then_previous_area", inverse=False)
+_FROM_ZERO = AreaLayout(base="zero", inverse=False)
 _LINE = LineLayout(inverse=False)
 _LINE_MIRRORED = LineLayout(inverse=True)
 
@@ -143,7 +143,7 @@ def _rich_graphs() -> Sequence[Graph]:
                 Curve(quantity=Sum((_METRIC,)), attributes=iec, layout=_LINE),
                 Curve(quantity=Constant(1), attributes=time, layout=_LINE),
                 Curve(quantity=Constant(2), attributes=engineering, layout=_LINE),
-                Curve(quantity=Constant(3), attributes=si, layout=_OPENING),
+                Curve(quantity=Constant(3), attributes=si, layout=_FROM_ZERO),
             ],
         ),
     ]

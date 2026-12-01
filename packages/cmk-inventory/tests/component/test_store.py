@@ -11,6 +11,7 @@ import pytest
 
 import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
+from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.config import RawIntervalFromConfig
 from cmk.inventory.filtering import SDFilterChoice
 from cmk.inventory.paths import has_archive, InventoryPaths
@@ -33,7 +34,15 @@ from cmk.inventory.trees import (
     SDNodeName,
 )
 
-from ._fixtures import file_names, gzipped_json, gzipped_repr, inventory_store, raw_tree
+from ._fixtures import (
+    file_names,
+    gzipped_json,
+    gzipped_repr,
+    inventory_store,
+    raw_tree,
+    TABLE_RETENTIONS,
+    tree_with_table_retentions,
+)
 
 
 def test_load_inventory_tree_legacy(tmp_path: Path) -> None:
@@ -376,3 +385,72 @@ def test_save_if_changed_reports_the_update_results(tmp_path: Path) -> None:
         "Updated inventory tree:\n  Path '':\n    [Attributes] Keep until: key (60)",
         "Save new inventory tree.",
     ]
+
+
+def _save_meta_and_raw_inventory_tree(tmp_path: Path, timestamp: int) -> SDMetaAndRawTree:
+    meta_and_raw_tree = SDMetaAndRawTree(meta=make_meta(do_archive=True), raw_tree=raw_tree("val"))
+    InventoryStore(tmp_path).save_meta_and_raw_inventory_tree(
+        host_name=HostName("hostname"),
+        meta_and_raw_tree=meta_and_raw_tree,
+        timestamp=timestamp,
+    )
+    return meta_and_raw_tree
+
+
+def test_save_meta_and_raw_inventory_tree_dates_the_tree(tmp_path: Path) -> None:
+    _save_meta_and_raw_inventory_tree(tmp_path, 123456)
+    assert (tmp_path / "var/check_mk/inventory/hostname.json").stat().st_mtime == 123456
+
+
+def test_save_meta_and_raw_inventory_tree_dates_the_gzipped_tree(tmp_path: Path) -> None:
+    _save_meta_and_raw_inventory_tree(tmp_path, 123456)
+    assert (tmp_path / "var/check_mk/inventory/hostname.json.gz").stat().st_mtime == 123456
+
+
+def test_save_meta_and_raw_inventory_tree_is_read_back_from_the_gzipped_tree(
+    tmp_path: Path,
+) -> None:
+    meta_and_raw_tree = _save_meta_and_raw_inventory_tree(tmp_path, 123456)
+    assert (
+        parse_from_gzipped((tmp_path / "var/check_mk/inventory/hostname.json.gz").read_bytes())
+        == meta_and_raw_tree
+    )
+
+
+def test_save_meta_and_raw_inventory_tree_writes_the_gzipped_tree_before_the_tree(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "var/check_mk/inventory/hostname.json").mkdir(parents=True)
+
+    with pytest.raises(OSError):
+        _save_meta_and_raw_inventory_tree(tmp_path, 123456)
+
+    assert parse_from_gzipped(
+        (tmp_path / "var/check_mk/inventory/hostname.json.gz").read_bytes()
+    ) == SDMetaAndRawTree(meta=make_meta(do_archive=True), raw_tree=raw_tree("val"))
+
+
+def test_raw_store_archives_the_tree_dated_by_its_remote_timestamp(tmp_path: Path) -> None:
+    _save_meta_and_raw_inventory_tree(tmp_path, 123)
+
+    ArchiveStore(tmp_path).archive_inventory_tree(host_name=HostName("hostname"), debug=False)
+
+    assert list((tmp_path / "var/check_mk/inventory_archive/hostname").iterdir()) == [
+        tmp_path / "var/check_mk/inventory_archive/hostname/123.json"
+    ]
+
+
+def test_save_meta_and_raw_inventory_tree_keeps_the_table_retentions_of_a_legacy_tree(
+    tmp_path: Path,
+) -> None:
+    InventoryStore(tmp_path).save_meta_and_raw_inventory_tree(
+        host_name=HostName("hostname"),
+        meta_and_raw_tree=parse_from_gzipped(gzipped_repr(tree_with_table_retentions())),
+        timestamp=123456,
+    )
+    assert (
+        InventoryStore(tmp_path)
+        .load_inventory_tree(host_name=HostName("hostname"))
+        .table.retentions
+        == TABLE_RETENTIONS
+    )

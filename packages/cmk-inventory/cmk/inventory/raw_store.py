@@ -6,7 +6,6 @@
 import gzip
 import io
 import json
-import os
 import shutil
 from collections.abc import Sequence
 from pathlib import Path
@@ -74,21 +73,3 @@ def save_raw_tree_gz(tree_path_gz: TreePathGz, meta_and_raw_tree: SDMetaAndRawTr
     with gzip.GzipFile(fileobj=buf, mode="wb") as f:
         f.write((json.dumps(meta_and_raw_tree) + "\n").encode("utf-8"))
     store.save_bytes_to_file(tree_path_gz.path, buf.getvalue())
-
-
-class RawInventoryStore:
-    def __init__(self, omd_root: Path) -> None:
-        self.inv_paths = InventoryPaths(omd_root)
-
-    def save_meta_and_raw_inventory_tree(
-        self, *, host_name: HostName, meta_and_raw_tree: SDMetaAndRawTree, timestamp: int
-    ) -> None:
-        tree_path_gz = self.inv_paths.inventory_tree_gz(host_name)
-        save_raw_tree_gz(tree_path_gz, meta_and_raw_tree)
-        tree_path_gz.legacy.unlink(missing_ok=True)
-        os.utime(tree_path_gz.path, (timestamp, timestamp))
-
-        tree_path = self.inv_paths.inventory_tree(host_name)
-        save_raw_tree(tree_path, meta_and_raw_tree["raw_tree"])
-        tree_path.legacy.unlink(missing_ok=True)
-        os.utime(tree_path.path, (timestamp, timestamp))

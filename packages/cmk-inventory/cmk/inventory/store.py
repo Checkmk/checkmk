@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -91,6 +92,19 @@ class InventoryStore:
         tree_path.legacy.unlink(missing_ok=True)
 
         self.inv_paths.inventory_marker_file.touch()
+
+    def save_meta_and_raw_inventory_tree(
+        self, *, host_name: HostName, meta_and_raw_tree: SDMetaAndRawTree, timestamp: int
+    ) -> None:
+        tree_path_gz = self.inv_paths.inventory_tree_gz(host_name)
+        save_raw_tree_gz(tree_path_gz, meta_and_raw_tree)
+        tree_path_gz.legacy.unlink(missing_ok=True)
+        os.utime(tree_path_gz.path, (timestamp, timestamp))
+
+        tree_path = self.inv_paths.inventory_tree(host_name)
+        save_raw_tree(tree_path, meta_and_raw_tree["raw_tree"])
+        tree_path.legacy.unlink(missing_ok=True)
+        os.utime(tree_path.path, (timestamp, timestamp))
 
     def remove_inventory_tree(self, *, host_name: HostName) -> None:
         tree_path = self.inv_paths.inventory_tree(host_name)

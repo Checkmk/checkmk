@@ -707,12 +707,6 @@ impl std::ops::Deref for WritableUpdater {
     }
 }
 
-impl std::ops::DerefMut for WritableUpdater {
-    fn deref_mut(&mut self) -> &mut Updater {
-        &mut self.updater
-    }
-}
-
 /// Whether the install step got [`install::INSTALL`], so that the next run
 /// settles what became of the package. A timeout counts: the step may still
 /// finish.
@@ -727,7 +721,7 @@ fn reached_the_installer(installed: &AnyhowResult<Option<install::InstallResult>
 impl WritableUpdater {
     /// Note `hash` before the hand-over: installing it may end this process.
     pub fn store_pending_hash(&mut self, hash: &AgentHash) -> AnyhowResult<()> {
-        self.state.pending_hash = Some(hash.to_string());
+        self.updater.state.pending_hash = Some(hash.to_string());
         self.state.save(&self.state_path)
     }
 
@@ -856,15 +850,17 @@ impl WritableUpdater {
         if !matches!(answer, SourceAnswer::Answered { .. }) {
             return Ok(());
         }
-        self.state.last_check = Some(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs());
+        self.updater.state.last_check =
+            Some(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs());
         self.state.save(&self.state_path)
     }
 
     /// The pending package runs: record when, and drop the error that preceded it.
     fn record_applied_update(&mut self) -> AnyhowResult<()> {
-        self.state.last_update = Some(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs());
-        self.state.pending_hash = None;
-        self.state.last_error = None;
+        self.updater.state.last_update =
+            Some(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs());
+        self.updater.state.pending_hash = None;
+        self.updater.state.last_error = None;
         self.state.save(&self.state_path)
     }
 
@@ -884,8 +880,8 @@ impl WritableUpdater {
             ),
         };
         log::warn!("{error}");
-        self.state.last_error = Some(error);
-        self.state.pending_hash = None;
+        self.updater.state.last_error = Some(error);
+        self.updater.state.pending_hash = None;
         self.state.save(&self.state_path)
     }
 
@@ -904,7 +900,7 @@ impl WritableUpdater {
     /// The site of the source stated that it serves no agent updates. No more
     /// requests go through it.
     pub fn record_source_unavailable(&mut self, reason: NoAgentUpdates) -> AnyhowResult<()> {
-        let Some(source) = self.state.source.as_mut() else {
+        let Some(source) = self.updater.state.source.as_mut() else {
             return Ok(());
         };
         if source.no_agent_updates.is_some() {
@@ -920,13 +916,13 @@ impl WritableUpdater {
 
     /// Keep `err` with its causes for the next status request to report.
     pub fn record_error(&mut self, err: &Error) -> AnyhowResult<()> {
-        self.state.last_error = Some(format!("{err:#}"));
+        self.updater.state.last_error = Some(format!("{err:#}"));
         self.state.save(&self.state_path)
     }
 
     /// The cycle ended with nothing left to do, so there is no error to report.
     pub fn clear_last_error(&mut self) -> AnyhowResult<()> {
-        if self.state.last_error.take().is_none() {
+        if self.updater.state.last_error.take().is_none() {
             return Ok(());
         }
         self.state.save(&self.state_path)
@@ -934,12 +930,12 @@ impl WritableUpdater {
 
     /// The hand-over did not happen, so nothing waits for installation.
     pub fn clear_pending_hash(&mut self) -> AnyhowResult<()> {
-        self.state.pending_hash = None;
+        self.updater.state.pending_hash = None;
         self.state.save(&self.state_path)
     }
 
     pub fn record_next_check(&mut self, due: SystemTime) -> AnyhowResult<()> {
-        self.state.next_check = Some(due);
+        self.updater.state.next_check = Some(due);
         self.state.save(&self.state_path)
     }
 
@@ -983,7 +979,7 @@ impl WritableUpdater {
                 selected.site_id,
                 source.uuid
             );
-            self.state.source = Some(source.clone());
+            self.updater.state.source = Some(source.clone());
             self.state.save(&self.state_path)?;
             return Ok(Some(source));
         }
@@ -1133,9 +1129,9 @@ impl Updater {
             source,
             updater.state.source
         );
-        updater.state.source = source;
+        updater.updater.state.source = source;
         // Without a source no cycle runs, so nothing else would drop the error of the earlier one.
-        updater.state.last_error = None;
+        updater.updater.state.last_error = None;
         updater.state.save(&updater.state_path)
     }
 
@@ -2325,7 +2321,7 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
             ..Default::default()
         };
         let mut updater = writable_in(&dir, state.clone());
-        updater.agent_info = None;
+        updater.updater.agent_info = None;
 
         updater.settle_pending_install().unwrap();
 

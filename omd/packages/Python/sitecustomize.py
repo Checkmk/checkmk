@@ -22,10 +22,10 @@ def files_to_block_in_site(omd_root: Path, dists: Iterable[Distribution]) -> fro
     hidden behind a disabled feature flag.
     See packages/cmk-licensing/docs/arch-import-filter.rst for the rationale.
     """
-    from cmk.ccc import import_filter
-    from cmk.ccc.version import edition
-    from cmk.flags import config as flags_config
-    from cmk.licensing.basics.options import get_license_options
+    from cmk.ccc import import_filter  # ruff: ignore[import-outside-top-level]
+    from cmk.ccc.version import edition  # ruff: ignore[import-outside-top-level]
+    from cmk.flags import config as flags_config  # ruff: ignore[import-outside-top-level]
+    from cmk.licensing.basics.options import get_license_options  # ruff: ignore[import-outside-top-level]
 
     return import_filter.files_to_block(
         dists,

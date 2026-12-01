@@ -199,9 +199,9 @@ def _run_deploy_cycle(
     prepare_elapsed: float = 0.0,
 ) -> DeployCycleResult:
     """Execute one deploy cycle: change detection through parallel execution."""
-    import time as _time
+    import time as _time  # ruff: ignore[import-outside-top-level]
 
-    from cmk.dev_deploy.manifest.staleness import ensure_manifest
+    from cmk.dev_deploy.manifest.staleness import ensure_manifest  # ruff: ignore[import-outside-top-level]
 
     _cycle_start = _time.monotonic()
 
@@ -617,20 +617,20 @@ def _setup_frontend_supervisor(
     site: SiteInfo,
 ) -> tuple[FrontendSupervisor, FrontendConfig, Path] | int:
     """Shared frontend setup: site check, stale cleanup, supervisor start, .mk override."""
-    from cmk.dev_deploy.errors import FrontendError
-    from cmk.dev_deploy.frontend.frontend_supervisor import (
+    from cmk.dev_deploy.errors import FrontendError  # ruff: ignore[import-outside-top-level]
+    from cmk.dev_deploy.frontend.frontend_supervisor import (  # ruff: ignore[import-outside-top-level]
         _pid_file,
         FrontendSupervisor,
         VITE_TARGET,
     )
-    from cmk.dev_deploy.site.site_config import (
+    from cmk.dev_deploy.site.site_config import (  # ruff: ignore[import-outside-top-level]
         check_site_running,
         is_stale_override,
         override_mk_path,
         remove_override,
         write_override,
     )
-    from cmk.dev_deploy.types import detect_frontend_project, FrontendConfig
+    from cmk.dev_deploy.types import detect_frontend_project, FrontendConfig  # ruff: ignore[import-outside-top-level]
 
     output.set_combined_mode(True)
 
@@ -676,10 +676,10 @@ def _setup_frontend_supervisor(
 
 def _run_frontend(repo_root: Path, site: SiteInfo) -> int:
     """Start the frontend supervisor as foreground blocking process."""
-    import time
+    import time  # ruff: ignore[import-outside-top-level]
 
-    from cmk.dev_deploy.errors import FrontendError
-    from cmk.dev_deploy.site.site_config import remove_override
+    from cmk.dev_deploy.errors import FrontendError  # ruff: ignore[import-outside-top-level]
+    from cmk.dev_deploy.site.site_config import remove_override  # ruff: ignore[import-outside-top-level]
 
     result = _setup_frontend_supervisor(repo_root, site)
     if isinstance(result, int):
@@ -720,8 +720,8 @@ def _run_frontend(repo_root: Path, site: SiteInfo) -> int:
 
 def _run_frontend_watch(args: argparse.Namespace, repo_root: Path, site: SiteInfo) -> int:
     """Combined --frontend --watch: deploy first, start the dev server, enter watch loop."""
-    from cmk.dev_deploy.errors import FrontendError
-    from cmk.dev_deploy.site.site_config import remove_override
+    from cmk.dev_deploy.errors import FrontendError  # ruff: ignore[import-outside-top-level]
+    from cmk.dev_deploy.site.site_config import remove_override  # ruff: ignore[import-outside-top-level]
 
     result = _setup_frontend_supervisor(repo_root, site)
     if isinstance(result, int):
@@ -752,7 +752,7 @@ def _run_frontend_watch(args: argparse.Namespace, repo_root: Path, site: SiteInf
 
 
 def _infer_phase(error: BaseException) -> str:
-    from cmk.dev_deploy.errors import (
+    from cmk.dev_deploy.errors import (  # ruff: ignore[import-outside-top-level]
         BazelBuildError,
         CloneError,
         ConfigDeployError,
@@ -819,8 +819,8 @@ def main(argv: list[str] | None = None) -> int:
     # --print-setup / --remove-setup only need the site name; they exit
     # before any manifest, sudo, or site preparation work.
     if args.print_setup or args.remove_setup:
-        from cmk.dev_deploy.site import sudoers
-        from cmk.dev_deploy.site.site_resolver import resolve_site_name
+        from cmk.dev_deploy.site import sudoers  # ruff: ignore[import-outside-top-level]
+        from cmk.dev_deploy.site.site_resolver import resolve_site_name  # ruff: ignore[import-outside-top-level]
 
         flag = "--print-setup" if args.print_setup else "--remove-setup"
         site_name = resolve_site_name(args.site, repo_root, Path.cwd())
@@ -845,7 +845,7 @@ def main(argv: list[str] | None = None) -> int:
     # fall back to the normal name resolution chain (.site file, $SITE,
     # omd sites), and finally scan the deploy data dirs for orphaned data.
     if args.purge:
-        from cmk.dev_deploy.site.site_resolver import find_site_root, resolve_site_name
+        from cmk.dev_deploy.site.site_resolver import find_site_root, resolve_site_name  # ruff: ignore[import-outside-top-level]
 
         site_name = resolve_site_name(args.site, repo_root, Path.cwd())
         site_root = find_site_root(site_name)
@@ -853,7 +853,7 @@ def main(argv: list[str] | None = None) -> int:
         # Last resort: scan the deploy data dirs for orphaned site data
         # (deploy state, version clones).
         if site_root is None:
-            from cmk.dev_deploy.site.sudoers import DEV_VERSIONS_DIR
+            from cmk.dev_deploy.site.sudoers import DEV_VERSIONS_DIR  # ruff: ignore[import-outside-top-level]
 
             candidates: set[str] = set()
             for base in (STATE_BASE, DEV_VERSIONS_DIR):
@@ -908,7 +908,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return _main_with_site(args, repo_root, site)
         except DeployError as e:
-            from cmk.dev_deploy.core.diagnostics import capture_diagnostic_bundle
+            from cmk.dev_deploy.core.diagnostics import capture_diagnostic_bundle  # ruff: ignore[import-outside-top-level]
 
             capture_diagnostic_bundle(
                 e,
@@ -921,7 +921,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _main_with_site(args: argparse.Namespace, repo_root: Path, site: SiteInfo) -> int:
-    import time as _time
+    import time as _time  # ruff: ignore[import-outside-top-level]
 
     if output.get_verbosity() >= output.Verbosity.VERBOSE:
         output.print_blank()

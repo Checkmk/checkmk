@@ -52,7 +52,7 @@ def _mk_docker():
     """
     _install_docker_stub()
 
-    import cmk.plugins.docker.agents.mk_docker
+    import cmk.plugins.docker.agents.mk_docker  # ruff: ignore[import-outside-top-level]
 
     return cmk.plugins.docker.agents.mk_docker
 
@@ -120,7 +120,7 @@ def test_time_it_propagates_exceptions():
 
 def test_main_reports_missing_docker_library(monkeypatch, capsys):
     # type: (pytest.MonkeyPatch, pytest.CaptureFixture[str]) -> None
-    import cmk.plugins.docker.agents
+    import cmk.plugins.docker.agents  # ruff: ignore[import-outside-top-level]
 
     # Import the stubbed plug-in first, so that monkeypatch restores it on
     # teardown. Then force a fresh import, during which "import docker" fails.

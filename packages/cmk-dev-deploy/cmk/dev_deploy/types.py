@@ -390,7 +390,7 @@ class FrontendConfig:
 
 def detect_frontend_project(repo_root: Path) -> Path:
     """Auto-detect the cmk-frontend-vue project path."""
-    from cmk.dev_deploy.errors import FrontendError
+    from cmk.dev_deploy.errors import FrontendError  # ruff: ignore[import-outside-top-level]
 
     default = repo_root / "packages" / "cmk-frontend-vue"
     if default.is_dir() and (default / "vite.config.ts").is_file():

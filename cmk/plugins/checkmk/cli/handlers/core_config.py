@@ -129,7 +129,7 @@ def _make_configured_notify_relay(
         return noop
 
     try:
-        from cmk.relay_fetcher_trigger.relay_client import (  # type: ignore[import-not-found, unused-ignore]
+        from cmk.relay_fetcher_trigger.relay_client import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
             Client,
             ClientConfig,
         )

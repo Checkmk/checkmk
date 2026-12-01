@@ -136,27 +136,27 @@ def register(edition: Edition, *, debug: bool) -> None:
 
     match edition:
         case Edition.PRO:
-            import cmk.gui.nonfree.pro.registration  # type: ignore[import-not-found, import-untyped, unused-ignore]
+            import cmk.gui.nonfree.pro.registration  # type: ignore[import-not-found, import-untyped, unused-ignore]  # ruff: ignore[import-outside-top-level]
 
             cmk.gui.nonfree.pro.registration.register(ctx)
 
         case Edition.ULTIMATEMT:
-            import cmk.gui.nonfree.ultimatemt.registration  # type: ignore[import-not-found, import-untyped, unused-ignore]
+            import cmk.gui.nonfree.ultimatemt.registration  # type: ignore[import-not-found, import-untyped, unused-ignore]  # ruff: ignore[import-outside-top-level]
 
             cmk.gui.nonfree.ultimatemt.registration.register(ctx)
 
         case Edition.ULTIMATE:
-            import cmk.gui.nonfree.ultimate.registration  # type: ignore[import-not-found, import-untyped, unused-ignore]
+            import cmk.gui.nonfree.ultimate.registration  # type: ignore[import-not-found, import-untyped, unused-ignore]  # ruff: ignore[import-outside-top-level]
 
             cmk.gui.nonfree.ultimate.registration.register(ctx)
 
         case Edition.CLOUD:
-            import cmk.gui.nonfree.cloud.registration  # type: ignore[import-not-found, import-untyped, unused-ignore]
+            import cmk.gui.nonfree.cloud.registration  # type: ignore[import-not-found, import-untyped, unused-ignore]  # ruff: ignore[import-outside-top-level]
 
             cmk.gui.nonfree.cloud.registration.register(ctx)
 
         case Edition.COMMUNITY:
-            import cmk.gui.community_registration
+            import cmk.gui.community_registration  # ruff: ignore[import-outside-top-level]
 
             cmk.gui.community_registration.register(ctx)
 

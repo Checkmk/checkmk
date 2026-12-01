@@ -409,6 +409,6 @@ def test_parse_lldp_cache_network_address_ipv4_as_ipv6_port_id() -> None:
 )
 def test_render_networkaddress_never_raises(raw_bytes: list[int]) -> None:
     """Malformed network-address payloads must render gracefully, not raise."""
-    from cmk.plugins.network.agent_based.lldp_cache import _render_networkaddress
+    from cmk.plugins.network.agent_based.lldp_cache import _render_networkaddress  # ruff: ignore[import-outside-top-level]
 
     assert isinstance(_render_networkaddress(raw_bytes), str)

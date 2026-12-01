@@ -132,7 +132,7 @@ def clear_caches_per_function() -> Generator[None]:
 @pytest.fixture(scope="session")
 def agent_based_plugins(tmp_path_factory: pytest.TempPathFactory) -> Generator[AgentBasedPlugins]:
     # Local import to have faster pytest initialization
-    from cmk.checkengine.plugin_backend import load_all_plugins
+    from cmk.checkengine.plugin_backend import load_all_plugins  # ruff: ignore[import-outside-top-level]
 
     plugins = load_all_plugins(raise_errors=False)
     assert not plugins.errors

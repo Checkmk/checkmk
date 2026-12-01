@@ -742,10 +742,10 @@ def rename_hosts_job_entry_point(
     job_interface: BackgroundProcessInterface,
     args: RenameHostsJobArgs,
 ) -> None:
-    from cmk.gui.i18n import ungettext
-    from cmk.gui.permissions import all_permissions
-    from cmk.gui.utils.roles import UserPermissions
-    from cmk.gui.watolib.activate_changes import ActivateChanges
+    from cmk.gui.i18n import ungettext  # ruff: ignore[import-outside-top-level]
+    from cmk.gui.permissions import all_permissions  # ruff: ignore[import-outside-top-level]
+    from cmk.gui.utils.roles import UserPermissions  # ruff: ignore[import-outside-top-level]
+    from cmk.gui.watolib.activate_changes import ActivateChanges  # ruff: ignore[import-outside-top-level]
 
     with job_interface.gui_context(
         UserPermissions.from_serialized_config(

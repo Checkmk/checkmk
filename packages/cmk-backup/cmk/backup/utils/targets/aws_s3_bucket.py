@@ -24,7 +24,7 @@ class S3Params(TypedDict):
 class S3Bucket:
     def __init__(self, params: S3Params) -> None:
         # Conditional import to only consume the necessary memory when the feature is used
-        import boto3
+        import boto3  # ruff: ignore[import-outside-top-level]
 
         if not (secret_extracted := extract(params["secret"])):
             raise MKGeneralException("Failed to retrieve secret")

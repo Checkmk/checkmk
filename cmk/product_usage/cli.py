@@ -58,7 +58,7 @@ def resolve_proxy_config(proxy_setting: ProxySetting) -> ProxyConfig:
     # its transitive `import livestatus`). It is only needed to read the configured HTTP proxies
     # for the upload, so we import it lazily and call this only on the upload path. This keeps
     # disabled and not-due runs cheap and free of cmk.base imports.
-    from cmk.base.config import load
+    from cmk.base.config import load  # ruff: ignore[import-outside-top-level]
 
     base_config = load(validate_hosts=True, omd_root=paths.omd_root, debug=False)
 
@@ -274,7 +274,7 @@ def is_cloud_trial(
 
 
 def _read_cloud_license_state() -> LicenseState:
-    from cmk.licensing.nonfree.registry import (  # type: ignore[import-not-found, import-untyped, unused-ignore]
+    from cmk.licensing.nonfree.registry import (  # type: ignore[import-not-found, import-untyped, unused-ignore]  # ruff: ignore[import-outside-top-level]
         get_available_licensing_handler_factory,
     )
 

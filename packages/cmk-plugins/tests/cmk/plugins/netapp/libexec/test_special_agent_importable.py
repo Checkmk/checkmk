@@ -5,6 +5,6 @@
 
 
 def test_special_agent_importable() -> None:
-    import cmk.plugins.netapp.special_agent.agent_netapp_ontap  # noqa: F401
+    import cmk.plugins.netapp.special_agent.agent_netapp_ontap  # noqa: F401  # ruff: ignore[import-outside-top-level]
 
     assert True

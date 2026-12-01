@@ -92,7 +92,7 @@ def _build_seed_manifest() -> dict[str, object]:
     Uses the real TOML and computation pipeline — only the install spec
     extensions are a test constant (Bazel is unavailable in tests).
     """
-    from cmk.dev_deploy.manifest.update import (
+    from cmk.dev_deploy.manifest.update import (  # ruff: ignore[import-outside-top-level]
         _compute_categorization_rules,
         _label_to_package_path,
         _load_specs_from_toml,

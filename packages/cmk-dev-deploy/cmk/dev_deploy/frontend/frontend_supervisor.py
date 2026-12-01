@@ -191,7 +191,7 @@ def _check_inotify_watches() -> None:
 
 
 def _print_frontend_line(line: str) -> None:
-    from cmk.dev_deploy.core.output import _print_locked, GREEN, RESET
+    from cmk.dev_deploy.core.output import _print_locked, GREEN, RESET  # ruff: ignore[import-outside-top-level]
 
     if stripped := line.rstrip("\n"):
         _print_locked(f"{GREEN}[frontend]{RESET} {stripped}")

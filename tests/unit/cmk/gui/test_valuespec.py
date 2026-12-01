@@ -404,7 +404,7 @@ def test_nvalid_hostnames_rejected(hostname: str) -> None:
 
 
 def _stack_imbalance_errors(html_fragment: str) -> list[str]:
-    from html.parser import HTMLParser
+    from html.parser import HTMLParser  # ruff: ignore[import-outside-top-level]
 
     void_elements = {
         "area",
@@ -453,7 +453,7 @@ def _stack_imbalance_errors(html_fragment: str) -> list[str]:
 
 @pytest.mark.usefixtures("request_context", "patch_theme")
 def test_dictionary_form_with_nested_form_part_renders_balanced_html() -> None:
-    from cmk.gui.utils.output_funnel import output_funnel
+    from cmk.gui.utils.output_funnel import output_funnel  # ruff: ignore[import-outside-top-level]
 
     inner = vs.Dictionary(
         elements=[

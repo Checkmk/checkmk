@@ -287,7 +287,7 @@ def _run_rotate(
     force: bool = False,
 ) -> None:
     # Pending changes need the config domains, remote automations the licensing handlers
-    from cmk.gui import main_modules
+    from cmk.gui import main_modules  # ruff: ignore[import-outside-top-level]
 
     main_modules.register(edition(omd_root), debug=False)
 

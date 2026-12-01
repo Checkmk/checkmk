@@ -52,7 +52,7 @@ def test_forward_to_ec_creates_spool_file_in_correct_folder(tmp_path: Path) -> N
             ["some_ut_message"],
         )
         assert result == (0, "Forwarded 1 messages to event console", [("messages", 1)])
-        import os
+        import os  # ruff: ignore[import-outside-top-level]
 
         found_files = []
         for root, _folders, files in os.walk(tmp_path):

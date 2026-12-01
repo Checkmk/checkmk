@@ -191,7 +191,7 @@ class IPMIFetcher(Fetcher[AgentRawData, IPMIFetcherParams]):
         )
 
         # Performance: See header.
-        import pyghmi.ipmi.command as ipmi_cmd  # type: ignore[import-untyped,unused-ignore] # nosec B415 # BNS:7c4e91
+        import pyghmi.ipmi.command as ipmi_cmd  # type: ignore[import-untyped,unused-ignore] # nosec B415 # BNS:7c4e91  # ruff: ignore[import-outside-top-level]
 
         try:
             self._command = ipmi_cmd.Command(
@@ -218,7 +218,7 @@ class IPMIFetcher(Fetcher[AgentRawData, IPMIFetcherParams]):
         # initialize a new session every cycle.
         # We also don't want to reuse sockets or other things from previous calls.
 
-        import pyghmi.ipmi.private.session as ipmi_session  # type: ignore[import-untyped,unused-ignore] # nosec B415 # BNS:7c4e91
+        import pyghmi.ipmi.private.session as ipmi_session  # type: ignore[import-untyped,unused-ignore] # nosec B415 # BNS:7c4e91  # ruff: ignore[import-outside-top-level]
 
         assert ipmi_session.iothread is not None
         ipmi_session.iothread.join()  # type: ignore[unreachable]
@@ -248,7 +248,7 @@ class IPMIFetcher(Fetcher[AgentRawData, IPMIFetcherParams]):
         logger.debug("Fetching sensor data via UDP from %(bmc)s:623", {"bmc": self._command.bmc})
 
         # Performance: See header.
-        import pyghmi.ipmi.sdr as ipmi_sdr  # type: ignore[import-untyped,unused-ignore] # nosec B415 # BNS:7c4e91
+        import pyghmi.ipmi.sdr as ipmi_sdr  # type: ignore[import-untyped,unused-ignore] # nosec B415 # BNS:7c4e91  # ruff: ignore[import-outside-top-level]
 
         try:
             sdr = ipmi_sdr.SDR(self._command)

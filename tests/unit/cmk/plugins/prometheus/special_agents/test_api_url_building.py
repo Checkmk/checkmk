@@ -100,7 +100,7 @@ def test_prometheus_version_queries_full_api_path(connection: str, expected_url:
 def test_leading_slash_would_have_dropped_the_subpath() -> None:
     """Documents the bug being fixed: a leading-slash endpoint resolves relative to the
     domain root, silently discarding '/api/v1/' and any reverse-proxy subpath."""
-    from urllib.parse import urljoin
+    from urllib.parse import urljoin  # ruff: ignore[import-outside-top-level]
 
     base_url = get_api_url("reverseproxy.example.com/prometheus", "https")
     assert base_url == "https://reverseproxy.example.com/prometheus/api/v1/"

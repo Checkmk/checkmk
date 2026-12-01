@@ -95,7 +95,7 @@ def resolve_services(
 
     Explicit specs always take precedence over convention defaults.
     """
-    from cmk.dev_deploy.manifest.reader import (
+    from cmk.dev_deploy.manifest.reader import (  # ruff: ignore[import-outside-top-level]
         get_config_specs,
         get_service_specs,
         get_wheel_prefixes,
@@ -229,7 +229,7 @@ def restart_services(
         try:
             result = _run_omd_command(site.name, action.value, service.value, timeout=timeout)
         except subprocess.TimeoutExpired:
-            from cmk.dev_deploy.core import output
+            from cmk.dev_deploy.core import output  # ruff: ignore[import-outside-top-level]
 
             output.warn(f"omd {action.value} {service.value}: timed out after {timeout}s")
             failed += 1
@@ -239,7 +239,7 @@ def restart_services(
         if result.returncode == 0:
             succeeded += 1
         else:
-            from cmk.dev_deploy.core import output
+            from cmk.dev_deploy.core import output  # ruff: ignore[import-outside-top-level]
 
             detail = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
             output.verbose(

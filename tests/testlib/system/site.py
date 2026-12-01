@@ -1998,7 +1998,7 @@ class Site:
         self._add_wato_test_config()
 
     def _skip_trial_mode_selection(self) -> None:
-        from tests.testlib.system.licensing.trial_mode import (  # type: ignore[import-untyped, unused-ignore, import-not-found]
+        from tests.testlib.system.licensing.trial_mode import (  # type: ignore[import-untyped, unused-ignore, import-not-found]  # ruff: ignore[import-outside-top-level]
             skip_trial_mode_selection,
         )
 

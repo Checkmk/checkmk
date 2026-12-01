@@ -23,31 +23,31 @@ from cmk.ccc.version import Edition
 def register(edition: Edition) -> None:
     match edition:
         case Edition.COMMUNITY:
-            from .community import (  # type: ignore[import-not-found, unused-ignore]
+            from .community import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
                 register_for_community,
             )
 
             register_for_community()
         case Edition.PRO:
-            from .nonfree.pro import (  # type: ignore[import-not-found, unused-ignore]
+            from .nonfree.pro import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
                 register_for_pro,
             )
 
             register_for_pro()
         case Edition.ULTIMATE:
-            from .nonfree.ultimate import (  # type: ignore[import-not-found, unused-ignore]
+            from .nonfree.ultimate import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
                 register_for_ultimate,
             )
 
             register_for_ultimate()
         case Edition.CLOUD:
-            from .nonfree.cloud import (  # type: ignore[import-not-found, unused-ignore]
+            from .nonfree.cloud import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
                 register_for_cloud,
             )
 
             register_for_cloud()
         case Edition.ULTIMATEMT:
-            from .nonfree.ultimatemt import (  # type: ignore[import-not-found, unused-ignore]
+            from .nonfree.ultimatemt import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
                 register_for_ultimatemt,
             )
 

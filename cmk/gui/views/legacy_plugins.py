@@ -114,23 +114,23 @@ def _register_pre_21_plugin_api() -> None:
     CMK-12228
     """
     # Needs to be a local import to not influence the regular plug-in loading order
-    import cmk.gui.painter.base as painter_base
-    import cmk.gui.painter.helpers as painter_helpers
-    import cmk.gui.painter.legacy as painter_legacy
-    import cmk.gui.painter.registry as gui_painter_registry
-    import cmk.gui.plugins.views as api_module  # astrein: disable=module-layers
-    from cmk.gui import (
+    import cmk.gui.painter.base as painter_base  # ruff: ignore[import-outside-top-level]
+    import cmk.gui.painter.helpers as painter_helpers  # ruff: ignore[import-outside-top-level]
+    import cmk.gui.painter.legacy as painter_legacy  # ruff: ignore[import-outside-top-level]
+    import cmk.gui.painter.registry as gui_painter_registry  # ruff: ignore[import-outside-top-level]
+    import cmk.gui.plugins.views as api_module  # astrein: disable=module-layers  # ruff: ignore[import-outside-top-level]
+    from cmk.gui import (  # ruff: ignore[import-outside-top-level]
         data_source,
         display_options,
         painter_options,
         view_utils,
         visual_link,
     )
-    from cmk.gui.plugins.views import (  # astrein: disable=module-layers
+    from cmk.gui.plugins.views import (  # astrein: disable=module-layers  # ruff: ignore[import-outside-top-level]
         icons,
     )
 
-    from . import command, exporter, layout, sorter, store
+    from . import command, exporter, layout, sorter, store  # ruff: ignore[import-outside-top-level]
 
     for name in (
         "ABCDataSource",

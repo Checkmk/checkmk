@@ -54,7 +54,7 @@ def _bi_searcher() -> Iterator[BISearcher]:
 def bi_searcher_with_sample_config(
     bi_searcher: BISearcher, fs: BIFileSystem
 ) -> Iterator[BISearcher]:
-    from .bi_test_data import sample_config
+    from .bi_test_data import sample_config  # ruff: ignore[import-outside-top-level]
 
     structure_fetcher = BIStructureFetcher(DUMMY_SITES_CALLBACK, fs)
     structure_fetcher.add_site_data(SiteId("heute"), sample_config.bi_structure_states)
@@ -89,6 +89,6 @@ def dummy_bi_rule() -> Iterator[BIRule]:
 
 @pytest.fixture(scope="function")
 def bi_packs_sample_config() -> Iterator[BIAggregationPacks]:
-    from .bi_test_data import sample_config
+    from .bi_test_data import sample_config  # ruff: ignore[import-outside-top-level]
 
     yield MockBIAggregationPack(sample_config.bi_sample_packs)

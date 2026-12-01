@@ -1655,7 +1655,7 @@ def test_folder_tree_delta_ignores_output_drift() -> None:
 
 
 def _folder_map(view_kwargs: dict[str, object] | None = None) -> MapConfig:
-    from cmk.maps.backend.schemas.map import FolderTreeView
+    from cmk.maps.backend.schemas.map import FolderTreeView  # ruff: ignore[import-outside-top-level]
 
     return MapConfig(
         name="ft",

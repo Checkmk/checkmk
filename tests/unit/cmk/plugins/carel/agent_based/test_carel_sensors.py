@@ -46,7 +46,7 @@ def test_carel_sensors_discovery() -> None:
 
 
 def test_carel_sensors_check_room_ok(monkeypatch: pytest.MonkeyPatch) -> None:
-    from cmk.plugins.carel.agent_based import carel_sensors
+    from cmk.plugins.carel.agent_based import carel_sensors  # ruff: ignore[import-outside-top-level]
 
     monkeypatch.setattr(carel_sensors, "get_value_store", dict)
 
@@ -59,7 +59,7 @@ def test_carel_sensors_check_room_ok(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_carel_sensors_check_missing_item(monkeypatch: pytest.MonkeyPatch) -> None:
-    from cmk.plugins.carel.agent_based import carel_sensors
+    from cmk.plugins.carel.agent_based import carel_sensors  # ruff: ignore[import-outside-top-level]
 
     monkeypatch.setattr(carel_sensors, "get_value_store", dict)
 

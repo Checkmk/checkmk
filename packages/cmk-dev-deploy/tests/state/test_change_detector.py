@@ -32,8 +32,8 @@ def _inject_computed_rules() -> None:
 
     This does NOT depend on deploy_manifest.json (gitignored).
     """
-    import cmk.dev_deploy.state.change_detector as _cd
-    from cmk.dev_deploy.manifest.reader import get_categorization_rules
+    import cmk.dev_deploy.state.change_detector as _cd  # ruff: ignore[import-outside-top-level]
+    from cmk.dev_deploy.manifest.reader import get_categorization_rules  # ruff: ignore[import-outside-top-level]
 
     # get_categorization_rules reads from the manifest cache, which is either
     # the real manifest (local dev) or the seed manifest (CI).  Both have

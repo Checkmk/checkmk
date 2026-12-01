@@ -18,7 +18,7 @@ def test_site_cn_validation_route(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test site CN authorization dependency with matching and mismatching CNs."""
     # Mock the get_local_site_cn function to return a known site CN
     # We need to patch it in the site_cn_authorization module where it's used
-    from cmk.agent_receiver.relay.api.routers.tasks.libs import site_cn_authorization as auth_lib
+    from cmk.agent_receiver.relay.api.routers.tasks.libs import site_cn_authorization as auth_lib  # ruff: ignore[import-outside-top-level]
 
     monkeypatch.setattr(auth_lib, "get_local_site_cn", lambda: "test-site-cn")
 

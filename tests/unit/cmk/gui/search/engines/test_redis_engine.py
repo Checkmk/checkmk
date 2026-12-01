@@ -521,7 +521,7 @@ class TestRealisticSearch:
 
     @pytest.fixture()
     def real_index_builder(self, clean_redis_client: Redis) -> IndexBuilder:
-        from cmk.gui.search.matchers import match_item_generator_registry
+        from cmk.gui.search.matchers import match_item_generator_registry  # ruff: ignore[import-outside-top-level]
 
         return IndexBuilder(match_item_generator_registry, clean_redis_client)
 

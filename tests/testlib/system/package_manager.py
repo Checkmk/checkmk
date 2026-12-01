@@ -427,7 +427,7 @@ class PackageManagerCMA(PackageManagerDEB):
 
 
 def package_info_from_path(package_path: Path) -> CMKPackageInfo:
-    from tests.testlib.common.version import CMKVersion
+    from tests.testlib.common.version import CMKVersion  # ruff: ignore[import-outside-top-level]
 
     if package_path.suffix != ".gz":
         pkg_manager = ABCPackageManager.from_package(package_path)

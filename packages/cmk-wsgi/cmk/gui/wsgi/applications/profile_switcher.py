@@ -293,12 +293,8 @@ class ProfilingMiddleware(abc.ABC):
         # Not gated by ``profiling_options.enabled``: cProfile already ran, so
         # dropping the capture here would only lose data (the flag gates the reader
         # side). ``active_config`` is not safely readable from middleware anyway.
-        from cmk.profiling.gui import (
-            ProfileStore,
-        )
-        from cmk.utils.paths import (
-            profiles_dir,
-        )
+        from cmk.profiling.gui import ProfileStore  # ruff: ignore[import-outside-top-level]
+        from cmk.utils.paths import profiles_dir  # ruff: ignore[import-outside-top-level]
 
         path_info = environ.get("PATH_INFO", "/")
         query_string = environ.get("QUERY_STRING", "")

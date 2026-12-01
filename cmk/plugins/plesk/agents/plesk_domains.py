@@ -15,7 +15,7 @@ import sys
 
 def main() -> None:
     try:
-        import MySQLdb  # type: ignore[import-untyped]
+        import MySQLdb  # type: ignore[import-untyped]  # ruff: ignore[import-outside-top-level]
     except ImportError as e:
         sys.stdout.write(
             "<<<plesk_domains>>>\n%s. Please install missing module via `pip install mysqlclient`.\n"

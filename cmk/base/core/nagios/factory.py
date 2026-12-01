@@ -14,7 +14,7 @@ from cmk.utils import paths
 def create_core(loaded_config: BaseConfig) -> tuple[MonitoringConfigBuilder, CoreClient]:
     match loaded_config.monitoring_core:
         case "nagios":
-            from cmk.base.core.nagios import make_nagios_config_builder
+            from cmk.base.core.nagios import make_nagios_config_builder  # ruff: ignore[import-outside-top-level]
 
             return (
                 make_nagios_config_builder(),

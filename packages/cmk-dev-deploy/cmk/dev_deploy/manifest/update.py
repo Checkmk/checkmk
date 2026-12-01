@@ -1227,7 +1227,7 @@ def main(spinner: Spinner | None = None) -> int:
             function only adds/removes labels.  When ``None`` a local
             spinner is created and managed here.
     """
-    import time as _time
+    import time as _time  # ruff: ignore[import-outside-top-level]
 
     total_start = _time.monotonic()
     repo_root = Path(__file__).resolve().parent.parent.parent.parent.parent.parent

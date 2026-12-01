@@ -48,7 +48,7 @@ class TestCollectEnvironment:
 
     def test_bazel_version_unavailable_on_timeout(self) -> None:
         """Bazel version shows 'unavailable' when bazel times out."""
-        from subprocess import TimeoutExpired
+        from subprocess import TimeoutExpired  # ruff: ignore[import-outside-top-level]
 
         def _side_effect(cmd: list[str], **_kwargs: object) -> object:
             if cmd[0] == "bazel":
@@ -113,7 +113,7 @@ class TestCollectBazelState:
 
     def test_handles_timeout(self, tmp_path: Path) -> None:
         """Bazel info timeout does not crash the collector."""
-        from subprocess import TimeoutExpired
+        from subprocess import TimeoutExpired  # ruff: ignore[import-outside-top-level]
 
         with patch(
             "cmk.dev_deploy.core.diagnostics.subprocess.run",

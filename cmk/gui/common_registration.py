@@ -438,7 +438,7 @@ def register(
 def _register_visuals_autocompleters(
     autocompleter_registry: AutocompleterRegistry,
 ) -> None:
-    from cmk.gui.visuals._autocompleters import (
+    from cmk.gui.visuals._autocompleters import (  # ruff: ignore[import-outside-top-level]
         check_command_autocompleter,
         kubernetes_labels_autocompleter,
         label_autocompleter,

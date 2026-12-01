@@ -155,7 +155,7 @@ def main():
         # we're importing this module for testing purposes.
         # I guess the right thing to do would be to add 'rados' as a dev
         # dependency and write *actual* tests.
-        from rados import Rados
+        from rados import Rados  # ruff: ignore[import-outside-top-level]
     except ImportError:
         return _bail_out_missing_dependency()
 

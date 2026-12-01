@@ -239,8 +239,8 @@ LDAPUserSpec = dict[str, list[str]]
 def _get_ad_locator() -> Any:
     # "unused-ignore" is needed because rules_mypy and the IDEs behave differently
     # See https://tribe29.slack.com/archives/C01EA6ZBG58/p1753888028549459
-    import activedirectory  # type: ignore[import-untyped,unused-ignore]
-    from activedirectory.protocol import (  # type: ignore[import-untyped,unused-ignore]
+    import activedirectory  # type: ignore[import-untyped,unused-ignore]  # ruff: ignore[import-outside-top-level]
+    from activedirectory.protocol import (  # type: ignore[import-untyped,unused-ignore]  # ruff: ignore[import-outside-top-level]
         netlogon,
     )
 

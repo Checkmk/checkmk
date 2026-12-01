@@ -579,7 +579,7 @@ def main():
     global state_file_changed
 
     try:
-        import pyrfc  # type: ignore[import-not-found]
+        import pyrfc  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
     except ImportError as e:
         if "No module named pyrfc" in str(e):
             sys.stderr.write("Missing the Python module pyrfc.\n")

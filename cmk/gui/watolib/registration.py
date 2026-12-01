@@ -261,7 +261,7 @@ def _register_form_specs() -> None:
 
 
 def _register_autocompleters(autocompleter_registry: AutocompleterRegistry) -> None:
-    from ._autocompleters import (
+    from ._autocompleters import (  # ruff: ignore[import-outside-top-level]
         aux_tag_autocompleter,
         check_types_autocompleter,
         hostgroup_autocompleter,

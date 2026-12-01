@@ -1089,7 +1089,7 @@ def _make_configured_notify_relay(
         return noop
 
     try:
-        from cmk.relay_fetcher_trigger.relay_client import (  # type: ignore[import-not-found, unused-ignore]
+        from cmk.relay_fetcher_trigger.relay_client import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
             Client,
             ClientConfig,
         )
@@ -3988,7 +3988,7 @@ class AutomationActiveCheck:
 
         # The relay runs ad-hoc active checks using the checkhelper runner
         # We need to parse this payload to extract the actual active check result
-        from cmk.check_helper_protocol import (  # type: ignore[import-not-found, unused-ignore]
+        from cmk.check_helper_protocol import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
             CheckhelperFrame,
         )
 
@@ -4005,7 +4005,7 @@ class AutomationActiveCheck:
         *,
         site_stores: AdHocSiteStores | None = None,
     ) -> TaskResult:
-        from cmk.relay_fetcher_trigger.relay_client import (  # type: ignore[import-not-found, unused-ignore]
+        from cmk.relay_fetcher_trigger.relay_client import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
             Client,
             ClientConfig,
         )

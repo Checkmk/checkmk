@@ -47,7 +47,7 @@ def load_all() -> list[ConnectionConfig]:
 
 def build_instance(cfg: ConnectionConfig) -> ConnectionBase:
     """Build a connection instance without registering it (e.g. for connection tests)."""
-    from cmk.maps.backend.connections.livestatus import LivestatusConnection
+    from cmk.maps.backend.connections.livestatus import LivestatusConnection  # ruff: ignore[import-outside-top-level]
 
     return LivestatusConnection(
         socket_path=cfg.socket_path or "/var/run/nagios/rw/live",

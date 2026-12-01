@@ -987,7 +987,7 @@ def main():
 
     mySSDP = None
     if ssdpStart:
-        from gevent import monkey
+        from gevent import monkey  # ruff: ignore[import-outside-top-level]
 
         monkey.patch_all()
         # construct path "mockdir/path/to/resource/<filename>"

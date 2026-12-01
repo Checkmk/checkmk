@@ -66,9 +66,9 @@ def install():
         sys.stdout.write("already installed\n")
         return 1
 
-    import shutil
-    from io import BytesIO
-    from zipfile import ZipFile
+    import shutil  # ruff: ignore[import-outside-top-level]
+    from io import BytesIO  # ruff: ignore[import-outside-top-level]
+    from zipfile import ZipFile  # ruff: ignore[import-outside-top-level]
 
     url = "https://download.tinkerforge.com/bindings/python/tinkerforge_python_bindings_2_1_30.zip"
     # sha256sum of the downloaded file. To update:
@@ -117,7 +117,7 @@ def print_generic(settings, sensor_type, ident, factor, unit, *values):
 
 
 def print_ambient_light(conn, settings, uid):
-    from tinkerforge.bricklet_ambient_light import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_ambient_light import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletAmbientLight,
     )
 
@@ -126,7 +126,7 @@ def print_ambient_light(conn, settings, uid):
 
 
 def print_ambient_light_v2(conn, settings, uid):
-    from tinkerforge.bricklet_ambient_light_v2 import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_ambient_light_v2 import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletAmbientLightV2,
     )
 
@@ -135,7 +135,7 @@ def print_ambient_light_v2(conn, settings, uid):
 
 
 def print_temperature(conn, settings, uid):
-    from tinkerforge.bricklet_temperature import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_temperature import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletTemperature,
     )
 
@@ -146,7 +146,7 @@ def print_temperature(conn, settings, uid):
 
 
 def print_temperature_ext(conn, settings, uid):
-    from tinkerforge.bricklet_ptc import BrickletPTC  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_ptc import BrickletPTC  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
 
     br = BrickletPTC(uid, conn)
     print_generic(
@@ -160,14 +160,14 @@ def print_temperature_ext(conn, settings, uid):
 
 
 def print_humidity(conn, settings, uid):
-    from tinkerforge.bricklet_humidity import BrickletHumidity  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_humidity import BrickletHumidity  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
 
     br = BrickletHumidity(uid, conn)
     print_generic(settings, "humidity", br.get_identity(), 0.1, "RH", br.get_humidity())
 
 
 def print_master(conn, settings, uid):
-    from tinkerforge.brick_master import BrickMaster  # type: ignore[import-not-found]
+    from tinkerforge.brick_master import BrickMaster  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
 
     br = BrickMaster(uid, conn)
     print_generic(
@@ -183,7 +183,7 @@ def print_master(conn, settings, uid):
 
 
 def print_motion_detector(conn, settings, uid):
-    from tinkerforge.bricklet_motion_detector import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_motion_detector import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletMotionDetector,
     )
 
@@ -220,7 +220,7 @@ def display_on_segment(conn, settings, text):
         "\N{DEGREE SIGN}": 0x63,
     }
 
-    from tinkerforge.bricklet_segment_display_4x7 import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_segment_display_4x7 import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletSegmentDisplay4x7,
     )
 
@@ -336,7 +336,7 @@ def main():
         return install()
 
     try:
-        from tinkerforge.ip_connection import IPConnection  # type: ignore[import-not-found]
+        from tinkerforge.ip_connection import IPConnection  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
     except ImportError:
         sys.stdout.write("<<<tinkerforge:sep(44)>>>\n")
         sys.stdout.write("master,0.0.0,tinkerforge api isn't installed\n")

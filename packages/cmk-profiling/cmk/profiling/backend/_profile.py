@@ -17,7 +17,7 @@ _start_time: float | None = None
 
 def enable() -> None:
     global _profile, _start_time
-    import cProfile
+    import cProfile  # ruff: ignore[import-outside-top-level]
 
     _profile = cProfile.Profile()
     _start_time = time.monotonic()

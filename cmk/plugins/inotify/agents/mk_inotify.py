@@ -441,7 +441,7 @@ def main(argv=None):
 
     monitor.update_watched_folders()
     if opt_foreground:
-        import pprint
+        import pprint  # ruff: ignore[import-outside-top-level]
 
         sys.stdout.write(pprint.pformat(folder_configs))
 

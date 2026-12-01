@@ -112,7 +112,7 @@ class TestInotifyCheck:
     """_check_inotify_watches warns when watches are below threshold."""
 
     def test_warns_below_threshold(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _check_inotify_watches
+        from cmk.dev_deploy.frontend.frontend_supervisor import _check_inotify_watches  # ruff: ignore[import-outside-top-level]
 
         with (
             patch(
@@ -130,7 +130,7 @@ class TestInotifyCheck:
             assert "/etc/sysctl.conf" in warn_msg
 
     def test_silent_above_threshold(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _check_inotify_watches
+        from cmk.dev_deploy.frontend.frontend_supervisor import _check_inotify_watches  # ruff: ignore[import-outside-top-level]
 
         with (
             patch(
@@ -143,7 +143,7 @@ class TestInotifyCheck:
             mock_output.warn.assert_not_called()
 
     def test_silent_on_exact_threshold(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _check_inotify_watches
+        from cmk.dev_deploy.frontend.frontend_supervisor import _check_inotify_watches  # ruff: ignore[import-outside-top-level]
 
         with (
             patch(
@@ -157,7 +157,7 @@ class TestInotifyCheck:
 
     def test_silent_on_file_not_found(self) -> None:
         """Non-Linux: /proc/sys/fs/inotify/max_user_watches does not exist."""
-        from cmk.dev_deploy.frontend.frontend_supervisor import _check_inotify_watches
+        from cmk.dev_deploy.frontend.frontend_supervisor import _check_inotify_watches  # ruff: ignore[import-outside-top-level]
 
         with (
             patch(
@@ -171,7 +171,7 @@ class TestInotifyCheck:
 
     def test_silent_on_invalid_content(self) -> None:
         """Handle non-numeric content gracefully."""
-        from cmk.dev_deploy.frontend.frontend_supervisor import _check_inotify_watches
+        from cmk.dev_deploy.frontend.frontend_supervisor import _check_inotify_watches  # ruff: ignore[import-outside-top-level]
 
         with (
             patch(
@@ -193,7 +193,7 @@ class TestPortCheck:
     """TCP port probe returns True/False based on connection result."""
 
     def test_returns_true_on_success(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _check_port
+        from cmk.dev_deploy.frontend.frontend_supervisor import _check_port  # ruff: ignore[import-outside-top-level]
 
         mock_conn = MagicMock()
         with patch("socket.create_connection", return_value=mock_conn):
@@ -201,19 +201,19 @@ class TestPortCheck:
             mock_conn.close.assert_called_once()
 
     def test_returns_false_on_refused(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _check_port
+        from cmk.dev_deploy.frontend.frontend_supervisor import _check_port  # ruff: ignore[import-outside-top-level]
 
         with patch("socket.create_connection", side_effect=ConnectionRefusedError):
             assert _check_port("127.0.0.1", 5173) is False
 
     def test_returns_false_on_timeout(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _check_port
+        from cmk.dev_deploy.frontend.frontend_supervisor import _check_port  # ruff: ignore[import-outside-top-level]
 
         with patch("socket.create_connection", side_effect=TimeoutError):
             assert _check_port("127.0.0.1", 5173) is False
 
     def test_returns_false_on_os_error(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _check_port
+        from cmk.dev_deploy.frontend.frontend_supervisor import _check_port  # ruff: ignore[import-outside-top-level]
 
         with patch("socket.create_connection", side_effect=OSError):
             assert _check_port("127.0.0.1", 5173) is False
@@ -228,7 +228,7 @@ class TestStderrCapture:
     """_StderrCapture stores lines in a ring buffer via background thread."""
 
     def test_captures_lines(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _StderrCapture
+        from cmk.dev_deploy.frontend.frontend_supervisor import _StderrCapture  # ruff: ignore[import-outside-top-level]
 
         # Simulate a pipe with io.StringIO (proper IO[str] type)
         pipe = io.StringIO("line1\nline2\nline3\n")
@@ -237,7 +237,7 @@ class TestStderrCapture:
         assert capture.get_lines() == ["line1", "line2", "line3"]
 
     def test_evicts_oldest_when_full(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _StderrCapture
+        from cmk.dev_deploy.frontend.frontend_supervisor import _StderrCapture  # ruff: ignore[import-outside-top-level]
 
         text = "".join(f"line{i}\n" for i in range(10))
         pipe = io.StringIO(text)
@@ -248,7 +248,7 @@ class TestStderrCapture:
         assert result == ["line7", "line8", "line9"]
 
     def test_empty_when_no_input(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _StderrCapture
+        from cmk.dev_deploy.frontend.frontend_supervisor import _StderrCapture  # ruff: ignore[import-outside-top-level]
 
         pipe = io.StringIO("")
         capture = _StderrCapture(pipe, maxlines=10)
@@ -265,7 +265,7 @@ class TestPidFileManagement:
     """PID file lifecycle: write, read, cleanup."""
 
     def test_write_pid_file(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         pid_file = tmp_path / "cache" / "frontend.pid"
         config = FrontendConfig()
@@ -279,7 +279,7 @@ class TestPidFileManagement:
             assert pid_file.read_text() == "12345"
 
     def test_remove_pid_file(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         pid_file = tmp_path / "frontend.pid"
         pid_file.write_text("12345")
@@ -294,7 +294,7 @@ class TestPidFileManagement:
             assert not pid_file.exists()
 
     def test_remove_pid_file_noop_when_missing(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         pid_file = tmp_path / "nonexistent.pid"
         config = FrontendConfig()
@@ -308,7 +308,7 @@ class TestPidFileManagement:
             supervisor._remove_pid_file()  # noqa: SLF001
 
     def test_write_pid_file_creates_parent_dir(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         pid_file = tmp_path / "deep" / "nested" / "dir" / "frontend.pid"
         config = FrontendConfig()
@@ -370,7 +370,7 @@ class TestOrphanDetection:
     """_cleanup_orphaned_server detects and kills stale dev server processes."""
 
     def test_noop_when_no_pid_file(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig()
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
@@ -444,7 +444,7 @@ class TestOrphanDetection:
         assert not [w for w in warnings if "still in use" in w]
 
     def test_ignores_dead_process(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         pid_file = tmp_path / "frontend.pid"
         pid_file.write_text("9999")
@@ -470,7 +470,7 @@ class TestOrphanDetection:
             assert not pid_file.exists()
 
     def test_ignores_process_other_than_dev_server(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         pid_file = tmp_path / "frontend.pid"
         pid_file.write_text("9999")
@@ -501,7 +501,7 @@ class TestOrphanDetection:
 
     def test_port_cleanup_fallback_when_no_pid_file(self, tmp_path: Path) -> None:
         """When no PID file exists but port is in use, _cleanup_orphaned_port is called."""
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig()
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
@@ -528,7 +528,7 @@ class TestCleanupOrphanedPort:
 
     def test_noop_when_port_free(self) -> None:
         """No kill attempted when port is not in use."""
-        from cmk.dev_deploy.frontend.frontend_supervisor import _cleanup_orphaned_port
+        from cmk.dev_deploy.frontend.frontend_supervisor import _cleanup_orphaned_port  # ruff: ignore[import-outside-top-level]
 
         with (
             patch(
@@ -542,7 +542,7 @@ class TestCleanupOrphanedPort:
 
     def test_kills_bazel_process_on_port(self) -> None:
         """Bazel process holding port is killed."""
-        from cmk.dev_deploy.frontend.frontend_supervisor import _cleanup_orphaned_port
+        from cmk.dev_deploy.frontend.frontend_supervisor import _cleanup_orphaned_port  # ruff: ignore[import-outside-top-level]
 
         # Mock /proc/net/tcp with our port (5173 = 0x1435)
         tcp_content = (
@@ -592,7 +592,7 @@ class TestCleanupOrphanedPort:
 
     def test_ignores_non_bazel_on_port(self) -> None:
         """Non-Bazel process on port is not killed."""
-        from cmk.dev_deploy.frontend.frontend_supervisor import _cleanup_orphaned_port
+        from cmk.dev_deploy.frontend.frontend_supervisor import _cleanup_orphaned_port  # ruff: ignore[import-outside-top-level]
 
         tcp_content = (
             "  sl  local_address rem_address   st tx_queue rx_queue "
@@ -650,7 +650,7 @@ class TestKillProcessGroup:
     """_kill_process_group sends SIGKILL to the process group."""
 
     def test_sigkill_via_process_group(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _kill_process_group
+        from cmk.dev_deploy.frontend.frontend_supervisor import _kill_process_group  # ruff: ignore[import-outside-top-level]
 
         with (
             patch("os.getpgid", return_value=1000),
@@ -660,14 +660,14 @@ class TestKillProcessGroup:
             mock_killpg.assert_called_once_with(1000, signal.SIGKILL)
 
     def test_handles_process_already_gone(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _kill_process_group
+        from cmk.dev_deploy.frontend.frontend_supervisor import _kill_process_group  # ruff: ignore[import-outside-top-level]
 
         with patch("os.getpgid", side_effect=ProcessLookupError):
             # Should not raise
             _kill_process_group(42)
 
     def test_handles_permission_error(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _kill_process_group
+        from cmk.dev_deploy.frontend.frontend_supervisor import _kill_process_group  # ruff: ignore[import-outside-top-level]
 
         with (
             patch("os.getpgid", return_value=1000),
@@ -861,7 +861,7 @@ class TestShutdownParity:
 
     def test_run_frontend_ctrl_c_calls_stop(self, tmp_path: Path) -> None:
         """Ctrl-C in _run_frontend calls supervisor.stop()."""
-        from cmk.dev_deploy.__main__ import _run_frontend
+        from cmk.dev_deploy.__main__ import _run_frontend  # ruff: ignore[import-outside-top-level]
 
         project = tmp_path / "packages" / "cmk-frontend-vue"
         project.mkdir(parents=True)
@@ -890,7 +890,7 @@ class TestShutdownParity:
 
     def test_run_frontend_crash_calls_stop(self, tmp_path: Path) -> None:
         """Crash path (while loop falls through) calls supervisor.stop()."""
-        from cmk.dev_deploy.__main__ import _run_frontend
+        from cmk.dev_deploy.__main__ import _run_frontend  # ruff: ignore[import-outside-top-level]
 
         project = tmp_path / "packages" / "cmk-frontend-vue"
         project.mkdir(parents=True)
@@ -921,7 +921,7 @@ class TestShutdownParity:
 
     def test_run_frontend_watch_ctrl_c_calls_stop(self, tmp_path: Path) -> None:
         """Ctrl-C in _run_frontend_watch calls supervisor.stop()."""
-        from cmk.dev_deploy.__main__ import _run_frontend_watch
+        from cmk.dev_deploy.__main__ import _run_frontend_watch  # ruff: ignore[import-outside-top-level]
 
         project = tmp_path / "packages" / "cmk-frontend-vue"
         project.mkdir(parents=True)
@@ -963,7 +963,7 @@ class TestWaitUntilReady:
     """_wait_until_ready polls port with timeout and crash detection."""
 
     def test_returns_true_when_port_available(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig(startup_timeout=5.0)
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
@@ -983,7 +983,7 @@ class TestWaitUntilReady:
             assert supervisor._wait_until_ready() is True  # noqa: SLF001
 
     def test_returns_false_on_timeout(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig(startup_timeout=2.0)
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
@@ -1004,7 +1004,7 @@ class TestWaitUntilReady:
 
     def test_returns_false_when_process_died(self, tmp_path: Path) -> None:
         """Race condition defense: port check succeeds but process has exited."""
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig(startup_timeout=5.0)
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
@@ -1083,14 +1083,14 @@ class TestFrontendSupervisorLifecycle:
     """FrontendSupervisor basic lifecycle operations."""
 
     def test_is_running_false_before_start(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig()
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
         assert supervisor.is_running() is False
 
     def test_stop_is_noop_when_not_started(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig()
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
@@ -1102,7 +1102,7 @@ class TestFrontendSupervisorLifecycle:
             supervisor.stop()
 
     def test_get_crash_report_empty_when_not_started(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig()
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
@@ -1118,7 +1118,7 @@ class TestStdoutPrefixer:
     """_StdoutPrefixer reads lines from a pipe and re-emits with [frontend] prefix."""
 
     def test_prefixes_lines_with_frontend(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _StdoutPrefixer
+        from cmk.dev_deploy.frontend.frontend_supervisor import _StdoutPrefixer  # ruff: ignore[import-outside-top-level]
 
         pipe = io.StringIO("VITE v5.2.0 ready\nhmr update /src/App.vue\n")
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
@@ -1133,7 +1133,7 @@ class TestStdoutPrefixer:
 
     def test_no_vue_prefix(self) -> None:
         """Output uses [frontend], NOT [vue]."""
-        from cmk.dev_deploy.frontend.frontend_supervisor import _StdoutPrefixer
+        from cmk.dev_deploy.frontend.frontend_supervisor import _StdoutPrefixer  # ruff: ignore[import-outside-top-level]
 
         pipe = io.StringIO("test line\n")
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
@@ -1144,7 +1144,7 @@ class TestStdoutPrefixer:
             assert "[vue]" not in output_text
 
     def test_skips_empty_lines(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _StdoutPrefixer
+        from cmk.dev_deploy.frontend.frontend_supervisor import _StdoutPrefixer  # ruff: ignore[import-outside-top-level]
 
         pipe = io.StringIO("line1\n\n\nline2\n")
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
@@ -1154,7 +1154,7 @@ class TestStdoutPrefixer:
             assert mock_print.call_count == 2
 
     def test_handles_empty_input(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import _StdoutPrefixer
+        from cmk.dev_deploy.frontend.frontend_supervisor import _StdoutPrefixer  # ruff: ignore[import-outside-top-level]
 
         pipe = io.StringIO("")
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
@@ -1172,7 +1172,7 @@ class TestPreFlightChecks:
     """Pre-flight checks validate port availability."""
 
     def test_port_in_use_raises(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig()
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
@@ -1193,7 +1193,7 @@ class TestSimplifiedPortError:
 
     def test_error_message_simple_no_pid(self, tmp_path: Path) -> None:
         """Port conflict error message is simple, no PID identification."""
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig()
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
@@ -1207,7 +1207,7 @@ class TestSimplifiedPortError:
 
     def test_error_recovery_mentions_stale(self, tmp_path: Path) -> None:
         """Recovery hint mentions stale cmk-dev-deploy instance."""
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig()
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
@@ -1220,7 +1220,7 @@ class TestSimplifiedPortError:
 
     def test_identify_port_holder_removed(self) -> None:
         """_identify_port_holder no longer exists in the module."""
-        import cmk.dev_deploy.frontend.frontend_supervisor as fs_mod
+        import cmk.dev_deploy.frontend.frontend_supervisor as fs_mod  # ruff: ignore[import-outside-top-level]
 
         assert not hasattr(fs_mod, "_identify_port_holder")
 
@@ -1242,7 +1242,7 @@ class TestRunFrontend:
 
     def test_run_frontend_missing_project(self, tmp_path: Path) -> None:
         """detect_frontend_project raises FrontendError -> returns 1."""
-        from cmk.dev_deploy.__main__ import _run_frontend
+        from cmk.dev_deploy.__main__ import _run_frontend  # ruff: ignore[import-outside-top-level]
 
         mock_site = self._make_mock_site(tmp_path)
         with (
@@ -1257,7 +1257,7 @@ class TestRunFrontend:
 
     def test_run_frontend_start_failure(self, tmp_path: Path) -> None:
         """FrontendSupervisor.start() raises FrontendError -> returns 1."""
-        from cmk.dev_deploy.__main__ import _run_frontend
+        from cmk.dev_deploy.__main__ import _run_frontend  # ruff: ignore[import-outside-top-level]
 
         project = tmp_path / "packages" / "cmk-frontend-vue"
         project.mkdir(parents=True)
@@ -1284,7 +1284,7 @@ class TestRunFrontend:
 
     def test_run_frontend_keyboard_interrupt(self, tmp_path: Path) -> None:
         """Ctrl-C calls stop() and returns 0 with 'stopped' message."""
-        from cmk.dev_deploy.__main__ import _run_frontend
+        from cmk.dev_deploy.__main__ import _run_frontend  # ruff: ignore[import-outside-top-level]
 
         project = tmp_path / "packages" / "cmk-frontend-vue"
         project.mkdir(parents=True)
@@ -1316,7 +1316,7 @@ class TestRunFrontend:
 
     def test_run_frontend_crash(self, tmp_path: Path) -> None:
         """Dev server crash (is_running returns False) -> returns 1 with crash report."""
-        from cmk.dev_deploy.__main__ import _run_frontend
+        from cmk.dev_deploy.__main__ import _run_frontend  # ruff: ignore[import-outside-top-level]
 
         project = tmp_path / "packages" / "cmk-frontend-vue"
         project.mkdir(parents=True)
@@ -1345,7 +1345,7 @@ class TestRunFrontend:
 
     def test_run_frontend_startup_banner(self, tmp_path: Path) -> None:
         """After successful start, startup banner with success+info is printed."""
-        from cmk.dev_deploy.__main__ import _run_frontend
+        from cmk.dev_deploy.__main__ import _run_frontend  # ruff: ignore[import-outside-top-level]
 
         project = tmp_path / "packages" / "cmk-frontend-vue"
         project.mkdir(parents=True)
@@ -1382,7 +1382,7 @@ class TestRunFrontend:
 
     def test_main_frontend_after_failed_deploy(self) -> None:
         """Deploy failure (exit_code=1) prevents _run_frontend from being called."""
-        from cmk.dev_deploy.types import DeployCycleResult
+        from cmk.dev_deploy.types import DeployCycleResult  # ruff: ignore[import-outside-top-level]
 
         # Test the guard condition used by main(): if result.exit_code != 0,
         # _run_frontend is never called.
@@ -1435,20 +1435,20 @@ class TestFrontendSupervisedRegistry:
     """Manifest-driven frontend_supervised flag validation."""
 
     def test_manifest_contains_frontend_vue(self) -> None:
-        from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes
+        from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes  # ruff: ignore[import-outside-top-level]
 
         prefixes = get_frontend_supervised_prefixes()
         assert "packages/cmk-frontend-vue/" in prefixes
 
     def test_input_packages_of_frontend_vue_are_supervised(self) -> None:
         """The vite target is rebuilt on changes to its transitive sources, so HMR covers them."""
-        from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes
+        from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes  # ruff: ignore[import-outside-top-level]
 
         prefixes = get_frontend_supervised_prefixes()
         assert "packages/cmk-ui-library/" in prefixes
 
     def test_prefixes_have_trailing_slash(self) -> None:
-        from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes
+        from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes  # ruff: ignore[import-outside-top-level]
 
         prefixes = get_frontend_supervised_prefixes()
         # All prefixes should end with /
@@ -1465,7 +1465,7 @@ class TestFilterFrontendSupervised:
     """filter_frontend_supervised() removes Vue specs when active."""
 
     def test_noop_when_false(self) -> None:
-        from cmk.dev_deploy.deployers.bazel_builder import filter_frontend_supervised
+        from cmk.dev_deploy.deployers.bazel_builder import filter_frontend_supervised  # ruff: ignore[import-outside-top-level]
 
         specs = (
             _make_install_spec("packages/cmk-frontend-vue", frontend_supervised=True),
@@ -1475,7 +1475,7 @@ class TestFilterFrontendSupervised:
         assert result == specs
 
     def test_filters_cmk_frontend_vue(self) -> None:
-        from cmk.dev_deploy.deployers.bazel_builder import filter_frontend_supervised
+        from cmk.dev_deploy.deployers.bazel_builder import filter_frontend_supervised  # ruff: ignore[import-outside-top-level]
 
         specs = (
             _make_install_spec("packages/cmk-frontend-vue", frontend_supervised=True),
@@ -1486,7 +1486,7 @@ class TestFilterFrontendSupervised:
         assert result[0].package == "packages/livestatus"
 
     def test_preserves_other_specs(self) -> None:
-        from cmk.dev_deploy.deployers.bazel_builder import filter_frontend_supervised
+        from cmk.dev_deploy.deployers.bazel_builder import filter_frontend_supervised  # ruff: ignore[import-outside-top-level]
 
         specs = (
             _make_install_spec("packages/cmk-shared-typing"),
@@ -1512,7 +1512,7 @@ class TestBazelQueryFiltering:
     """_get_bazel_queryable_files excludes frontend-supervised files."""
 
     def test_filters_vue_files_when_supervised(self) -> None:
-        from cmk.dev_deploy.execution.bazel_resolver import _get_bazel_queryable_files
+        from cmk.dev_deploy.execution.bazel_resolver import _get_bazel_queryable_files  # ruff: ignore[import-outside-top-level]
 
         changes = _make_changeset(
             categories={
@@ -1537,7 +1537,7 @@ class TestFrontendHint:
     """print_frontend_hint prints only when frontend-supervised Vue files present."""
 
     def test_hint_shown_for_frontend_vue_files(self) -> None:
-        from cmk.dev_deploy.core.output import print_frontend_hint
+        from cmk.dev_deploy.core.output import print_frontend_hint  # ruff: ignore[import-outside-top-level]
 
         changes = _make_changeset(
             categories={
@@ -1553,7 +1553,7 @@ class TestFrontendHint:
             assert "--frontend" in mock_print.call_args[0][0]
 
     def test_no_hint_when_no_vue_changes(self) -> None:
-        from cmk.dev_deploy.core.output import print_frontend_hint
+        from cmk.dev_deploy.core.output import print_frontend_hint  # ruff: ignore[import-outside-top-level]
 
         changes = _make_changeset(
             categories={
@@ -1574,7 +1574,7 @@ class TestVerboseChangesHmrAnnotation:
     """print_verbose_changes annotates frontend-supervised files with (Vite HMR)."""
 
     def test_annotates_vue_files_when_supervised(self) -> None:
-        from cmk.dev_deploy.core.output import (
+        from cmk.dev_deploy.core.output import (  # ruff: ignore[import-outside-top-level]
             print_verbose_changes,
             set_verbosity,
             Verbosity,
@@ -1601,7 +1601,7 @@ class TestVerboseChangesHmrAnnotation:
             set_verbosity(Verbosity.DEFAULT)
 
     def test_no_annotation_outside_supervised_prefixes(self) -> None:
-        from cmk.dev_deploy.core.output import (
+        from cmk.dev_deploy.core.output import (  # ruff: ignore[import-outside-top-level]
             print_verbose_changes,
             set_verbosity,
             Verbosity,
@@ -1625,7 +1625,7 @@ class TestVerboseChangesHmrAnnotation:
 
     def test_no_annotation_for_python_in_supervised_prefixes(self) -> None:
         """A feature package's Python goes to its wheel, not through Vite."""
-        from cmk.dev_deploy.core.output import (
+        from cmk.dev_deploy.core.output import (  # ruff: ignore[import-outside-top-level]
             print_verbose_changes,
             set_verbosity,
             Verbosity,
@@ -1687,7 +1687,7 @@ class TestWatchLoopSupervisor:
 
     def test_supervisor_crash_returns_1(self) -> None:
         """Supervisor crash before poll returns 1 with [frontend] prefix."""
-        from cmk.dev_deploy.watcher import watch_loop
+        from cmk.dev_deploy.watcher import watch_loop  # ruff: ignore[import-outside-top-level]
 
         supervisor = self._make_mock_supervisor(
             is_running=False,
@@ -1713,7 +1713,7 @@ class TestWatchLoopSupervisor:
 
     def test_deploy_failure_stops_supervisor(self) -> None:
         """Deploy failure in combined mode stops supervisor and returns 1."""
-        from cmk.dev_deploy.watcher import watch_loop
+        from cmk.dev_deploy.watcher import watch_loop  # ruff: ignore[import-outside-top-level]
 
         supervisor = self._make_mock_supervisor(is_running=True)
         site = self._make_site()
@@ -1745,7 +1745,7 @@ class TestWatchLoopSupervisor:
 
     def test_keyboard_interrupt_stops_supervisor(self) -> None:
         """Ctrl-C stops supervisor and returns 0."""
-        from cmk.dev_deploy.watcher import watch_loop
+        from cmk.dev_deploy.watcher import watch_loop  # ruff: ignore[import-outside-top-level]
 
         supervisor = self._make_mock_supervisor(is_running=True)
         site = self._make_site()
@@ -1770,7 +1770,7 @@ class TestWatchLoopSupervisor:
 
     def test_no_supervisor_preserves_behavior(self) -> None:
         """supervisor=None preserves existing watch behavior."""
-        from cmk.dev_deploy.watcher import watch_loop
+        from cmk.dev_deploy.watcher import watch_loop  # ruff: ignore[import-outside-top-level]
 
         site = self._make_site()
         deploy_result = self._make_deploy_result(exit_code=0)
@@ -1820,7 +1820,7 @@ class TestRunFrontendWatch:
 
     def test_combined_mode_starts_supervisor_and_watch(self, tmp_path: Path) -> None:
         """Combined mode starts the supervisor and calls watch_loop with it."""
-        from cmk.dev_deploy.__main__ import _run_frontend_watch
+        from cmk.dev_deploy.__main__ import _run_frontend_watch  # ruff: ignore[import-outside-top-level]
 
         project = tmp_path / "packages" / "cmk-frontend-vue"
         project.mkdir(parents=True)
@@ -1858,7 +1858,7 @@ class TestRunFrontendWatch:
 
     def test_combined_mode_missing_project(self, tmp_path: Path) -> None:
         """detect_frontend_project raises FrontendError -> returns 1."""
-        from cmk.dev_deploy.__main__ import _run_frontend_watch
+        from cmk.dev_deploy.__main__ import _run_frontend_watch  # ruff: ignore[import-outside-top-level]
 
         mock_args = MagicMock()
         mock_site = MagicMock()
@@ -1877,7 +1877,7 @@ class TestRunFrontendWatch:
 
     def test_combined_mode_supervisor_start_failure(self, tmp_path: Path) -> None:
         """supervisor.start() raises FrontendError -> returns 1."""
-        from cmk.dev_deploy.__main__ import _run_frontend_watch
+        from cmk.dev_deploy.__main__ import _run_frontend_watch  # ruff: ignore[import-outside-top-level]
 
         project = tmp_path / "packages" / "cmk-frontend-vue"
         project.mkdir(parents=True)
@@ -1917,7 +1917,7 @@ class TestMainCombinedMode:
 
     def _mock_output(self) -> MagicMock:
         """Create a mock output module with working verbosity comparison."""
-        from cmk.dev_deploy.core.output import Verbosity
+        from cmk.dev_deploy.core.output import Verbosity  # ruff: ignore[import-outside-top-level]
 
         mock = MagicMock()
         mock.get_verbosity.return_value = Verbosity.DEFAULT
@@ -1928,8 +1928,8 @@ class TestMainCombinedMode:
 
     def test_main_frontend_watch_deploy_failure(self) -> None:
         """Initial deploy failure prevents _run_frontend_watch from being called."""
-        from cmk.dev_deploy.__main__ import main
-        from cmk.dev_deploy.types import DeployCycleResult
+        from cmk.dev_deploy.__main__ import main  # ruff: ignore[import-outside-top-level]
+        from cmk.dev_deploy.types import DeployCycleResult  # ruff: ignore[import-outside-top-level]
 
         failed_result = DeployCycleResult(
             exit_code=1,
@@ -1964,8 +1964,8 @@ class TestMainCombinedMode:
 
     def test_main_frontend_watch_calls_combined(self) -> None:
         """Successful deploy calls _run_frontend_watch."""
-        from cmk.dev_deploy.__main__ import main
-        from cmk.dev_deploy.types import DeployCycleResult
+        from cmk.dev_deploy.__main__ import main  # ruff: ignore[import-outside-top-level]
+        from cmk.dev_deploy.types import DeployCycleResult  # ruff: ignore[import-outside-top-level]
 
         ok_result = DeployCycleResult(
             exit_code=0,
@@ -2008,32 +2008,32 @@ class TestFrontendFlag:
     """CLI --frontend flag parsing and mutual exclusion."""
 
     def test_frontend_flag_default(self) -> None:
-        from cmk.dev_deploy.cli import parse_args
+        from cmk.dev_deploy.cli import parse_args  # ruff: ignore[import-outside-top-level]
 
         args = parse_args([])
         assert args.frontend is False
 
     def test_frontend_flag_set(self) -> None:
-        from cmk.dev_deploy.cli import parse_args
+        from cmk.dev_deploy.cli import parse_args  # ruff: ignore[import-outside-top-level]
 
         args = parse_args(["--frontend"])
         assert args.frontend is True
 
     def test_frontend_dry_run_mutual_exclusion(self) -> None:
-        from cmk.dev_deploy.cli import parse_args
+        from cmk.dev_deploy.cli import parse_args  # ruff: ignore[import-outside-top-level]
 
         with pytest.raises(SystemExit):
             parse_args(["--frontend", "--dry-run"])
 
     def test_frontend_info_mutual_exclusion(self) -> None:
-        from cmk.dev_deploy.cli import parse_args
+        from cmk.dev_deploy.cli import parse_args  # ruff: ignore[import-outside-top-level]
 
         with pytest.raises(SystemExit):
             parse_args(["--frontend", "--info"])
 
     def test_frontend_watch_allowed(self) -> None:
         """--frontend --watch is now allowed (Phase 31)."""
-        from cmk.dev_deploy.cli import parse_args
+        from cmk.dev_deploy.cli import parse_args  # ruff: ignore[import-outside-top-level]
 
         args = parse_args(["--frontend", "--watch"])
         assert args.frontend is True
@@ -2049,36 +2049,36 @@ class TestV14CodeRemoval:
     """Verify v1.4 code (npx, node_modules, _spawn_vite) is gone."""
 
     def test_no_npx_references(self) -> None:
-        import cmk.dev_deploy.frontend.frontend_supervisor as fs_mod
+        import cmk.dev_deploy.frontend.frontend_supervisor as fs_mod  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(fs_mod)
         assert "npx" not in source
 
     def test_no_node_modules_references(self) -> None:
-        import cmk.dev_deploy.frontend.frontend_supervisor as fs_mod
+        import cmk.dev_deploy.frontend.frontend_supervisor as fs_mod  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(fs_mod)
         assert "node_modules" not in source
 
     def test_no_spawn_vite_method(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         assert not hasattr(FrontendSupervisor, "_spawn_vite")
 
     def test_no_check_prerequisites_method(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         assert not hasattr(FrontendSupervisor, "_check_prerequisites")
 
     def test_no_terminate_process_group(self) -> None:
         """_terminate_process_group replaced by _kill_process_group."""
-        import cmk.dev_deploy.frontend.frontend_supervisor as fs_mod
+        import cmk.dev_deploy.frontend.frontend_supervisor as fs_mod  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(fs_mod)
         assert "_terminate_process_group" not in source
 
     def test_no_shutil_import(self) -> None:
-        import cmk.dev_deploy.frontend.frontend_supervisor as fs_mod
+        import cmk.dev_deploy.frontend.frontend_supervisor as fs_mod  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(fs_mod)
         assert "shutil" not in source
@@ -2093,7 +2093,7 @@ class TestViteTarget:
     """VITE_TARGET constant is correctly defined."""
 
     def test_target_value(self) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import VITE_TARGET
+        from cmk.dev_deploy.frontend.frontend_supervisor import VITE_TARGET  # ruff: ignore[import-outside-top-level]
 
         assert VITE_TARGET == "//packages/cmk-frontend-vue:vite"
 
@@ -2107,7 +2107,7 @@ class TestCrashReport:
     """Crash report with stderr ring buffer from the dev server."""
 
     def test_crash_report_returns_stderr_lines(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import (
+        from cmk.dev_deploy.frontend.frontend_supervisor import (  # ruff: ignore[import-outside-top-level]
             _StderrCapture,
             FrontendSupervisor,
         )
@@ -2127,14 +2127,14 @@ class TestCrashReport:
         assert "Error: missing dependency" in report[1]
 
     def test_crash_report_empty_when_no_stderr(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
+        from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor  # ruff: ignore[import-outside-top-level]
 
         config = FrontendConfig()
         supervisor = FrontendSupervisor(config, repo_root=tmp_path, edition=Edition.COMMUNITY)
         assert supervisor.get_crash_report() == []
 
     def test_crash_report_ring_buffer_eviction(self, tmp_path: Path) -> None:
-        from cmk.dev_deploy.frontend.frontend_supervisor import (
+        from cmk.dev_deploy.frontend.frontend_supervisor import (  # ruff: ignore[import-outside-top-level]
             _StderrCapture,
             FrontendSupervisor,
         )
@@ -2169,7 +2169,7 @@ class TestSiteConfigIntegration:
 
     def test_run_frontend_signature_accepts_site(self) -> None:
         """_run_frontend accepts (repo_root, site) parameters."""
-        from cmk.dev_deploy.__main__ import _run_frontend
+        from cmk.dev_deploy.__main__ import _run_frontend  # ruff: ignore[import-outside-top-level]
 
         sig = inspect.signature(_run_frontend)
         param_names = list(sig.parameters.keys())
@@ -2178,56 +2178,56 @@ class TestSiteConfigIntegration:
 
     def test_setup_imports_site_config(self) -> None:
         """_setup_frontend_supervisor imports from site_config module."""
-        from cmk.dev_deploy.__main__ import _setup_frontend_supervisor
+        from cmk.dev_deploy.__main__ import _setup_frontend_supervisor  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(_setup_frontend_supervisor)
         assert "site_config" in source
 
     def test_run_frontend_imports_site_config(self) -> None:
         """_run_frontend imports from site_config module."""
-        from cmk.dev_deploy.__main__ import _run_frontend
+        from cmk.dev_deploy.__main__ import _run_frontend  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(_run_frontend)
         assert "site_config" in source
 
     def test_run_frontend_watch_imports_site_config(self) -> None:
         """_run_frontend_watch imports from site_config module."""
-        from cmk.dev_deploy.__main__ import _run_frontend_watch
+        from cmk.dev_deploy.__main__ import _run_frontend_watch  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(_run_frontend_watch)
         assert "site_config" in source
 
     def test_setup_has_site_running_check(self) -> None:
         """_setup_frontend_supervisor checks if the site is running."""
-        from cmk.dev_deploy.__main__ import _setup_frontend_supervisor
+        from cmk.dev_deploy.__main__ import _setup_frontend_supervisor  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(_setup_frontend_supervisor)
         assert "check_site_running" in source
 
     def test_setup_has_stale_cleanup(self) -> None:
         """_setup_frontend_supervisor detects and cleans stale overrides."""
-        from cmk.dev_deploy.__main__ import _setup_frontend_supervisor
+        from cmk.dev_deploy.__main__ import _setup_frontend_supervisor  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(_setup_frontend_supervisor)
         assert "is_stale_override" in source
 
     def test_setup_has_override_write(self) -> None:
         """_setup_frontend_supervisor writes the .mk override after Vite is ready."""
-        from cmk.dev_deploy.__main__ import _setup_frontend_supervisor
+        from cmk.dev_deploy.__main__ import _setup_frontend_supervisor  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(_setup_frontend_supervisor)
         assert "write_override" in source
 
     def test_run_frontend_has_override_remove(self) -> None:
         """_run_frontend removes the .mk override on shutdown."""
-        from cmk.dev_deploy.__main__ import _run_frontend
+        from cmk.dev_deploy.__main__ import _run_frontend  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(_run_frontend)
         assert "remove_override" in source
 
     def test_run_frontend_watch_has_override_remove(self) -> None:
         """_run_frontend_watch removes the .mk override on shutdown."""
-        from cmk.dev_deploy.__main__ import _run_frontend_watch
+        from cmk.dev_deploy.__main__ import _run_frontend_watch  # ruff: ignore[import-outside-top-level]
 
         source = inspect.getsource(_run_frontend_watch)
         assert "remove_override" in source

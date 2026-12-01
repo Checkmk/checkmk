@@ -531,7 +531,7 @@ def build_install_git_version(
     :param distro_id: The distro ID to build the version for.
     :return: The path to the built package.
     """
-    from cmk_dev.ci_artifacts import (  # pyright: ignore[reportMissingTypeStubs]
+    from cmk_dev.ci_artifacts import (  # pyright: ignore[reportMissingTypeStubs]  # ruff: ignore[import-outside-top-level]
         fetch_artifacts,
     )
 

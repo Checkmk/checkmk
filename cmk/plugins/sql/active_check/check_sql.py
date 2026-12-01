@@ -227,7 +227,7 @@ def _default_execute(
 
 
 def postgres_connect(host: str, port: int, db_name: str, user: str, pwd: str) -> Any:
-    import psycopg2
+    import psycopg2  # ruff: ignore[import-outside-top-level]
 
     return psycopg2.connect(host=host, port=port, database=db_name, user=user, password=pwd)
 
@@ -239,7 +239,7 @@ def postgres_execute(
 
 
 def mysql_connect(host: str, port: int, db_name: str, user: str, pwd: str) -> Any:
-    import pymysql
+    import pymysql  # ruff: ignore[import-outside-top-level]
 
     return pymysql.connect(host=host, port=port, db=db_name, user=user, passwd=pwd)  # type: ignore[deprecated]
 
@@ -251,7 +251,7 @@ def mysql_execute(
 
 
 def mssql_connect(host: str, port: int, db_name: str, user: str, pwd: str) -> Any:
-    import pymssql
+    import pymssql  # ruff: ignore[import-outside-top-level]
 
     return pymssql.connect(host=host, port=str(port), database=db_name, user=user, password=pwd)
 
@@ -274,7 +274,7 @@ def oracle_connect(host: str, port: int, db_name: str, user: str, pwd: str) -> A
     sys.path.append(
         f"/usr/lib/python{sys.version_info.major}.{sys.version_info.minor}/site-packages"
     )
-    import oracledb  # type: ignore[import-not-found]
+    import oracledb  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
 
     try:
         oracledb.init_oracle_client()
@@ -296,7 +296,7 @@ def oracle_connect(host: str, port: int, db_name: str, user: str, pwd: str) -> A
 def oracle_execute(
     cursor: Any, cmd: str, inpt: Sequence[str], procedure: bool
 ) -> list[tuple[Any, ...]]:
-    import oracledb
+    import oracledb  # ruff: ignore[import-outside-top-level]
 
     if procedure:
         LOG.info("SQL Procedure Name: %(cmd)s", {"cmd": cmd})
@@ -331,8 +331,8 @@ def oracle_execute(
 def db2_connect(host: str, port: int, db_name: str, user: str, pwd: str) -> Any:
     # IBM data server driver
     try:
-        import ibm_db  # type: ignore[import-untyped]
-        import ibm_db_dbi  # type: ignore[import-not-found]
+        import ibm_db  # type: ignore[import-untyped]  # ruff: ignore[import-outside-top-level]
+        import ibm_db_dbi  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
     except ImportError as exc:
         bail_out(3, "%s. Please install it via pip." % exc)
 
@@ -367,7 +367,7 @@ def sqlanywhere_connect(host: str, port: int, db_name: str, user: str, pwd: str)
         bail_out(3, message)
 
     try:
-        import sqlanydb  # type: ignore[import-not-found]
+        import sqlanydb  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
     except ImportError as exc:
         bail_out(3, f"{exc}. Please install via `omd[{site}]$ pip3 install sqlanydb`.")
 

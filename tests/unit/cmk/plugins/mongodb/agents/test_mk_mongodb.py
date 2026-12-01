@@ -28,7 +28,7 @@ def read_dataset(filename):
     :param filename: filename of the dataset
     :return: dataset as extended JSON
     """
-    from bson.json_util import loads
+    from bson.json_util import loads  # ruff: ignore[import-outside-top-level]
 
     dataset_file = os.path.abspath(
         os.path.join(os.path.dirname(__file__), "datasets", "mk_mongodb", filename)
@@ -648,7 +648,7 @@ def test_replication_info_without_oplog_size_is_empty(capsys):
 
 
 def test_replication_info_reports_oplog_size_and_time_window(capsys):
-    from bson.timestamp import Timestamp
+    from bson.timestamp import Timestamp  # ruff: ignore[import-outside-top-level]
 
     oplog = _FakeCollection(
         documents=[{"ts": Timestamp(1566895270, 1)}, {"ts": Timestamp(1566891670, 1)}]

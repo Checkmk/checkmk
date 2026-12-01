@@ -84,7 +84,7 @@ class LazyTracer:
     ) -> AbstractContextManager[object, bool | None]:
         with self._lock:
             if self._tracer is None:
-                from cmk.trace import get_tracer
+                from cmk.trace import get_tracer  # ruff: ignore[import-outside-top-level]
 
                 self._tracer = get_tracer()
         return self._tracer.span(name, attributes=attributes)  # type: ignore[no-any-return]

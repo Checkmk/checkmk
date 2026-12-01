@@ -195,7 +195,7 @@ def _unpack(config):
 
 
 def get_ssl_no_verify_context():
-    import ssl
+    import ssl  # ruff: ignore[import-outside-top-level]
 
     context = ssl.create_default_context()
     context.check_hostname = False
@@ -204,7 +204,7 @@ def get_ssl_no_verify_context():
 
 
 def get_ssl_cafile_context(cafile):
-    import ssl
+    import ssl  # ruff: ignore[import-outside-top-level]
 
     return ssl.create_default_context(cafile=cafile)
 

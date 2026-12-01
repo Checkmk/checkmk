@@ -378,7 +378,7 @@ def _patch_watchdog() -> None:
     change the code they replace, so constraints.txt holds watchdog back. Another version gets a
     warning instead, and the tests show whether it still needs them.
     """
-    import watchdog.version
+    import watchdog.version  # ruff: ignore[import-outside-top-level]
     from watchdog.observers.inotify import InotifyWatchGroup
 
     if watchdog.version.VERSION_STRING != "7.0.0":

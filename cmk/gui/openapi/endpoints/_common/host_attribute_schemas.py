@@ -81,7 +81,7 @@ class RelayField(fields.String):
 
         # FYI: The suppression was chosen to keep the logic of this method clear.
         # astrein: disable=module-layers
-        from cmk.gui.nonfree.ultimate.relay.watolib.relay_config import (  # type: ignore[import-not-found,unused-ignore]
+        from cmk.gui.nonfree.ultimate.relay.watolib.relay_config import (  # type: ignore[import-not-found,unused-ignore]  # ruff: ignore[import-outside-top-level]
             validate_relay_id,
         )
 

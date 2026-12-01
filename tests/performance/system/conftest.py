@@ -362,7 +362,7 @@ def _perftest_dist(
 
 def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
     """Print the monitoring-page comparison, if this run produced one."""
-    from tests.performance.system.monitoring_views.test_monitoring_views import REPORT
+    from tests.performance.system.monitoring_views.test_monitoring_views import REPORT  # ruff: ignore[import-outside-top-level]
 
     if not (lines := REPORT.lines()):
         return

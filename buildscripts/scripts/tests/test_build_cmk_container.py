@@ -113,7 +113,7 @@ def fixture_script(
     """The script connects to docker and creates its work dir on import, so it is loaded
     per test with the fake client in place and a fresh working directory."""
     monkeypatch.chdir(tmp_path)
-    import build_cmk_container  # the module has side effects on import, hence local
+    import build_cmk_container  # the module has side effects on import, hence local  # ruff: ignore[import-outside-top-level]
 
     module = importlib.reload(build_cmk_container)
     assert module.docker_client is docker_client

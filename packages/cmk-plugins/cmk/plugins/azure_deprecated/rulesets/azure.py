@@ -73,7 +73,7 @@ def _azure_service_name_to_valid_formspec(azure_service_name: str) -> str:
 
 def get_azure_services() -> Sequence[tuple[str, Title]]:
     try:
-        from cmk.plugins import (  # type: ignore[attr-defined]  # noqa: F401
+        from cmk.plugins import (  # type: ignore[attr-defined]  # noqa: F401  # ruff: ignore[import-outside-top-level]
             azure_deprecated_extended,
         )
     except ImportError:

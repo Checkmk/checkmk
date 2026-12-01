@@ -29,7 +29,7 @@ def make_request_context(app: Flask, environ: dict[str, object] | None = None) -
 @contextmanager
 def request_context(app: Flask, environ: dict[str, object] | None = None) -> Iterator[None]:
     with make_request_context(app, environ):
-        from cmk.gui.request_globals import set_global_vars
+        from cmk.gui.request_globals import set_global_vars  # ruff: ignore[import-outside-top-level]
 
         set_global_vars()
         yield

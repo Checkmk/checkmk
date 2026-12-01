@@ -61,7 +61,7 @@ class TestHasRevertedDirtyFiles:
             "cmk.dev_deploy.state.deploy_state.get_dirty_files",
             return_value=["b.cc"],  # a.cc was reverted
         ):
-            from cmk.dev_deploy.state.change_detector import has_reverted_dirty_files
+            from cmk.dev_deploy.state.change_detector import has_reverted_dirty_files  # ruff: ignore[import-outside-top-level]
 
             assert has_reverted_dirty_files(state, Path("/repo")) is True
 
@@ -76,7 +76,7 @@ class TestHasRevertedDirtyFiles:
             "cmk.dev_deploy.state.deploy_state.get_dirty_files",
             return_value=["a.cc", "b.cc", "c.cc"],
         ):
-            from cmk.dev_deploy.state.change_detector import has_reverted_dirty_files
+            from cmk.dev_deploy.state.change_detector import has_reverted_dirty_files  # ruff: ignore[import-outside-top-level]
 
             assert has_reverted_dirty_files(state, Path("/repo")) is False
 
@@ -87,7 +87,7 @@ class TestHasRevertedDirtyFiles:
                 "install_spec": _make_deployer(dirty={}),
             }
         )
-        from cmk.dev_deploy.state.change_detector import has_reverted_dirty_files
+        from cmk.dev_deploy.state.change_detector import has_reverted_dirty_files  # ruff: ignore[import-outside-top-level]
 
         assert has_reverted_dirty_files(state, Path("/repo")) is False
 
@@ -102,7 +102,7 @@ class TestHasRevertedDirtyFiles:
             "cmk.dev_deploy.state.deploy_state.get_dirty_files",
             return_value=[],
         ):
-            from cmk.dev_deploy.state.change_detector import has_reverted_dirty_files
+            from cmk.dev_deploy.state.change_detector import has_reverted_dirty_files  # ruff: ignore[import-outside-top-level]
 
             assert has_reverted_dirty_files(state, Path("/repo")) is True
 
@@ -119,6 +119,6 @@ class TestHasRevertedDirtyFiles:
             "cmk.dev_deploy.state.deploy_state.get_dirty_files",
             return_value=["a.cc"],
         ):
-            from cmk.dev_deploy.state.change_detector import has_reverted_dirty_files
+            from cmk.dev_deploy.state.change_detector import has_reverted_dirty_files  # ruff: ignore[import-outside-top-level]
 
             assert has_reverted_dirty_files(state, Path("/repo")) is True

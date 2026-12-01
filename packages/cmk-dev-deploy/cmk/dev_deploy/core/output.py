@@ -648,7 +648,7 @@ def print_verbose_changes(
     """Display a per-file listing of all detected changes."""
     _fs_prefixes: frozenset[str]
     if frontend_supervised:
-        from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes
+        from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes  # ruff: ignore[import-outside-top-level]
 
         _fs_prefixes = get_frontend_supervised_prefixes()
     else:
@@ -677,7 +677,7 @@ def print_frontend_hint(changes: ChangeSet) -> None:
     vue_files = changes.categories.get(ChangeCategory.VUE, ())
     if not vue_files:
         return
-    from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes
+    from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes  # ruff: ignore[import-outside-top-level]
 
     prefixes = get_frontend_supervised_prefixes()
     if any(f.startswith(p) for f in vue_files for p in prefixes):
@@ -705,7 +705,7 @@ def print_watch_waiting(site_name: str) -> None:
 
 def print_watch_cycle_header(cycle: int) -> None:
     """Display watch mode cycle start header."""
-    import datetime
+    import datetime  # ruff: ignore[import-outside-top-level]
 
     timestamp = datetime.datetime.now().strftime("%H:%M:%S")
     dp = _deploy_prefix()
@@ -811,7 +811,7 @@ def print_parallel_timeline(
         return
 
     # Determine display names
-    from cmk.dev_deploy.execution.step_registry import STEP_DISPLAY_NAMES as _display
+    from cmk.dev_deploy.execution.step_registry import STEP_DISPLAY_NAMES as _display  # ruff: ignore[import-outside-top-level]
 
     dp = _deploy_prefix()
     width = 40

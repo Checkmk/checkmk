@@ -31,7 +31,7 @@ def load_default_config() -> ProfileSetting:
 
 def load_actual_config() -> ProfileSetting:
     """Load the profiling global setting from the Setup GUI config"""
-    from cmk.gui import log, single_global_setting
+    from cmk.gui import log, single_global_setting  # ruff: ignore[import-outside-top-level]
 
     # Initialize logging as early as possible, before even importing most of the code.
     log.init_logging()

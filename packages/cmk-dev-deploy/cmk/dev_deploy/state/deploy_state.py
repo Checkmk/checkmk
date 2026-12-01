@@ -317,7 +317,7 @@ def build_and_save_state(
     state, diff base = site build commit): advancing to HEAD there would
     silently drop the failed deployer's changes forever.
     """
-    import time as _time
+    import time as _time  # ruff: ignore[import-outside-top-level]
 
     head = get_head_commit(repo_root)
     if not head:
@@ -379,7 +379,7 @@ def build_and_save_state(
     try:
         save_state(new_state, site_root, base_dir)
     except OSError:
-        import sys
+        import sys  # ruff: ignore[import-outside-top-level]
 
         print(  # noqa: T201 -- intentional fallback; output module not importable here
             "[warn] Failed to save deploy state (will retry on next deploy)",

@@ -50,10 +50,10 @@ def test_update(test_setup: tuple[Site, TypeCMKEdition, bool, str]) -> None:
         # the cross edition jobs run this test; a test of its own would install another
         # base site. The helpers are non-free, so they are imported only for a non-free
         # target edition.
-        from tests.testlib.system.licensing.license_management import (  # type: ignore[import-untyped, unused-ignore, import-not-found]
+        from tests.testlib.system.licensing.license_management import (  # type: ignore[import-untyped, unused-ignore, import-not-found]  # ruff: ignore[import-outside-top-level]
             read_license_state,
         )
-        from tests.testlib.system.licensing.trial_mode import (  # type: ignore[import-untyped, unused-ignore, import-not-found]
+        from tests.testlib.system.licensing.trial_mode import (  # type: ignore[import-untyped, unused-ignore, import-not-found]  # ruff: ignore[import-outside-top-level]
             read_trial_start,
         )
 

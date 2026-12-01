@@ -39,7 +39,7 @@ class BlobStorage:
     def __init__(self, params: BlobStorageParams) -> None:
         self.account_url: Final = f"https://{params['storage_account_name']}.blob.core.windows.net"
         # Conditional import to only consume the necessary memory when the feature is used
-        from azure.storage.blob import ContainerClient, LinearRetry
+        from azure.storage.blob import ContainerClient, LinearRetry  # ruff: ignore[import-outside-top-level]
 
         self.container_client: Final = ContainerClient(
             account_url=self.account_url,
@@ -97,7 +97,7 @@ class BlobStorage:
         configured_credentials: BlobStorageCredentials,
     ) -> str | ClientSecretCredential:
         # Conditional import to only consume the necessary memory when the feature is used
-        from azure.identity import ClientSecretCredential
+        from azure.identity import ClientSecretCredential  # ruff: ignore[import-outside-top-level]
 
         # a match statement would be perfect here but the type narrowing does not seem to work in
         # this particular case with a match statement :(

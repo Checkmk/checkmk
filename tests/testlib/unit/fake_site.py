@@ -91,7 +91,7 @@ def pop_crash_report_id(crash_type: str) -> str:
 
 def fake_paths() -> None:
     """Patch `cmk.utils.paths.*` into a temp directory so the tests run isolated"""
-    from pytest import MonkeyPatch
+    from pytest import MonkeyPatch  # ruff: ignore[import-outside-top-level]
 
     monkeypatch = MonkeyPatch()
     tmp_dir = tempfile.mkdtemp(prefix="pytest_cmk_")
@@ -111,7 +111,7 @@ def fake_paths() -> None:
 
     # patch `cmk.utils.paths` before `cmk.ccc.versions`
     logger.info("Patching `cmk.utils.paths`.")
-    import cmk.utils.paths
+    import cmk.utils.paths  # ruff: ignore[import-outside-top-level]
 
     # Unit test context: load all available modules
     original_omd_root = Path(cmk.utils.paths.omd_root)
@@ -304,7 +304,7 @@ sites.update(%r)
 def cleanup_cmk_tmp_dir() -> Iterator[None]:
     yield
 
-    import cmk.utils.paths
+    import cmk.utils.paths  # ruff: ignore[import-outside-top-level]
 
     if "pytest_cmk_" not in str(cmk.utils.paths.tmp_dir):
         return

@@ -105,8 +105,8 @@ def vcrtrace(
                     f"WARNING: VCR trace file '{filename}' present. Entering replay mode.\n"
                 )
 
-            import vcr
-            from vcr.request import Request
+            import vcr  # ruff: ignore[import-outside-top-level]
+            from vcr.request import Request  # ruff: ignore[import-outside-top-level]
 
             def before_record_request(request: Request) -> Request:
                 # vcrpy defines Request.body_bytes between the getter and the setter of

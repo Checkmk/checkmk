@@ -23,7 +23,7 @@ def expand_dependencies(changed_dirs: set[str]) -> set[str]:
         Expanded set including the original directories plus all transitive
         deploy dependencies.
     """
-    from cmk.dev_deploy.manifest.reader import get_deploy_deps
+    from cmk.dev_deploy.manifest.reader import get_deploy_deps  # ruff: ignore[import-outside-top-level]
 
     deploy_deps = get_deploy_deps()
 

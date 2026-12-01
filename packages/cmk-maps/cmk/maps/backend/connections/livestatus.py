@@ -450,7 +450,7 @@ def _lql_to_query(lql: str) -> Query:
     client. On anything unexpected (no GET line, repeated Columns) return the
     string query unchanged — correct, just slower.
     """
-    from cmk.livestatus_client import Query, QuerySpecification
+    from cmk.livestatus_client import Query, QuerySpecification  # ruff: ignore[import-outside-top-level]
 
     # At "\n" only, as Livestatus ends a line, so a value with another line break
     # stays in its header; strip("\n"), not strip(), as an empty filter value

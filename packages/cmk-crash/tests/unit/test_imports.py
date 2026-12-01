@@ -5,8 +5,8 @@
 
 
 def test_import_cmk_crash() -> None:
-    import cmk.crash  # noqa: F401
+    import cmk.crash  # noqa: F401  # ruff: ignore[import-outside-top-level]
 
 
 def test_import_cmk_crash_reporting() -> None:
-    import cmk.crash_reporting  # noqa: F401
+    import cmk.crash_reporting  # noqa: F401  # ruff: ignore[import-outside-top-level]

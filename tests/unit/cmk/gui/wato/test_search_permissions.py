@@ -111,7 +111,7 @@ class TestPermissionHandler:
         # folders code relies heavily on adapting the global request proxy. For now, we will just
         # import the global proxy here explicitly as it's implicitly shared by the
         # `created_host_url` fixture.
-        from cmk.gui.http import request
+        from cmk.gui.http import request  # ruff: ignore[import-outside-top-level]
 
         permissions_handler = SetupPermissionsHandler(
             test_edition,

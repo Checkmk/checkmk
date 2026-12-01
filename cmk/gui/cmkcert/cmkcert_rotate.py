@@ -254,7 +254,7 @@ def request_relay_certificate_rotation(
     omd_root: Path, relay_ids: Sequence[str], site_ca_cert: str
 ) -> dict[str, str | None]:
     # Non-free, so only importable once the caller checked the edition ships relays
-    from cmk.relay_fetcher_trigger.relay_client import (  # type: ignore[import-not-found, unused-ignore]
+    from cmk.relay_fetcher_trigger.relay_client import (  # type: ignore[import-not-found, unused-ignore]  # ruff: ignore[import-outside-top-level]
         Client,
         ClientConfig,
     )

@@ -347,7 +347,7 @@ def has_reverted_dirty_files(state: DeployState, repo_root: Path) -> bool:
     Detects the case where a user modified files, deployed, then reverted.
     The clean version needs to be redeployed.
     """
-    from cmk.dev_deploy.state.deploy_state import get_dirty_files
+    from cmk.dev_deploy.state.deploy_state import get_dirty_files  # ruff: ignore[import-outside-top-level]
 
     previously_dirty: set[str] = set()
     for ds in state.deployers.values():
@@ -368,7 +368,7 @@ def filter_stale_dirty(
     Dirty files that appear in ``git diff`` every run but have the same
     content hash as the last deploy are filtered out.
     """
-    from cmk.dev_deploy.state.deploy_state import compute_file_hash, get_dirty_files
+    from cmk.dev_deploy.state.deploy_state import compute_file_hash, get_dirty_files  # ruff: ignore[import-outside-top-level]
 
     # Reconstruct known dirty hashes from all deployers' state
     known_dirty: dict[str, str] = {}

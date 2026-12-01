@@ -441,7 +441,7 @@ def test_check_hyperv_vm_nic_empty_section() -> None:
 
 
 def test_check_hyperv_vm_nic_with_default_params() -> None:
-    from cmk.plugins.hyperv_cluster.agent_based.hyperv_vm_nic import hyperv_vm_nic_default_params
+    from cmk.plugins.hyperv_cluster.agent_based.hyperv_vm_nic import hyperv_vm_nic_default_params  # ruff: ignore[import-outside-top-level]
 
     section: Section = {
         "test-nic": {

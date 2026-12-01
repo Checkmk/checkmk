@@ -92,7 +92,7 @@ def print_generic(
 
 
 def print_ambient_light(conn: IPConnection, settings: Mapping[str, Any], uid: str) -> None:
-    from tinkerforge.bricklet_ambient_light import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_ambient_light import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletAmbientLight,
     )
 
@@ -101,7 +101,7 @@ def print_ambient_light(conn: IPConnection, settings: Mapping[str, Any], uid: st
 
 
 def print_ambient_light_v2(conn: IPConnection, settings: Mapping[str, Any], uid: str) -> None:
-    from tinkerforge.bricklet_ambient_light_v2 import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_ambient_light_v2 import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletAmbientLightV2,
     )
 
@@ -110,7 +110,7 @@ def print_ambient_light_v2(conn: IPConnection, settings: Mapping[str, Any], uid:
 
 
 def print_temperature(conn: IPConnection, settings: Mapping[str, Any], uid: str) -> None:
-    from tinkerforge.bricklet_temperature import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_temperature import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletTemperature,
     )
 
@@ -121,7 +121,7 @@ def print_temperature(conn: IPConnection, settings: Mapping[str, Any], uid: str)
 
 
 def print_temperature_ext(conn: IPConnection, settings: Mapping[str, Any], uid: str) -> None:
-    from tinkerforge.bricklet_ptc import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_ptc import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletPTC,
     )
 
@@ -137,7 +137,7 @@ def print_temperature_ext(conn: IPConnection, settings: Mapping[str, Any], uid: 
 
 
 def print_humidity(conn: IPConnection, settings: Mapping[str, Any], uid: str) -> None:
-    from tinkerforge.bricklet_humidity import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_humidity import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletHumidity,
     )
 
@@ -146,7 +146,7 @@ def print_humidity(conn: IPConnection, settings: Mapping[str, Any], uid: str) ->
 
 
 def print_master(conn: IPConnection, settings: Mapping[str, Any], uid: str) -> None:
-    from tinkerforge.brick_master import (  # type: ignore[import-not-found]
+    from tinkerforge.brick_master import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickMaster,
     )
 
@@ -164,7 +164,7 @@ def print_master(conn: IPConnection, settings: Mapping[str, Any], uid: str) -> N
 
 
 def print_motion_detector(conn: IPConnection, settings: Mapping[str, Any], uid: str) -> None:
-    from tinkerforge.bricklet_motion_detector import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_motion_detector import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletMotionDetector,
     )
 
@@ -201,7 +201,7 @@ def display_on_segment(conn: IPConnection, settings: Mapping[str, Any], text: st
         "\N{DEGREE SIGN}": 0x63,
     }
 
-    from tinkerforge.bricklet_segment_display_4x7 import (  # type: ignore[import-not-found]
+    from tinkerforge.bricklet_segment_display_4x7 import (  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
         BrickletSegmentDisplay4x7,
     )
 
@@ -307,7 +307,7 @@ def main() -> int | None:
     }
 
     try:
-        from tinkerforge.ip_connection import IPConnection
+        from tinkerforge.ip_connection import IPConnection  # ruff: ignore[import-outside-top-level]
     except ImportError:
         sys.stdout.write("<<<tinkerforge:sep(44)>>>\n")
         sys.stdout.write("master,0.0.0,tinkerforge api isn't installed\n")

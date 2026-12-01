@@ -26,7 +26,7 @@ def test_discover_vms_cpu(
 
 
 def test_check_vms_cpu(monkeypatch: pytest.MonkeyPatch) -> None:
-    from cmk.plugins.vms.agent_based import vms_cpu
+    from cmk.plugins.vms.agent_based import vms_cpu  # ruff: ignore[import-outside-top-level]
 
     value_store: dict[str, object] = {}
     monkeypatch.setattr(vms_cpu, "get_value_store", lambda: value_store)

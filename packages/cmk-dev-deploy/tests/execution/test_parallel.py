@@ -18,7 +18,7 @@ import pytest
 @pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
 def _reset_output_config() -> Iterator[None]:
     """Reset all output configuration before and after each test."""
-    from cmk.dev_deploy.core.output import reset
+    from cmk.dev_deploy.core.output import reset  # ruff: ignore[import-outside-top-level]
 
     reset()
     yield
@@ -35,14 +35,14 @@ class TestExecuteParallel:
 
     def test_empty_steps_returns_empty(self) -> None:
         """execute_parallel([]) returns an empty list."""
-        from cmk.dev_deploy.execution.parallel import execute_parallel
+        from cmk.dev_deploy.execution.parallel import execute_parallel  # ruff: ignore[import-outside-top-level]
 
         results = execute_parallel([])
         assert results == []
 
     def test_single_step_succeeds(self) -> None:
         """A single step that returns 'ok' produces a successful StepResult."""
-        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel
+        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel  # ruff: ignore[import-outside-top-level]
 
         step = DeployStep(name="only", action=lambda: "ok")
         results = execute_parallel([step])
@@ -53,7 +53,7 @@ class TestExecuteParallel:
 
     def test_dependency_ordering(self) -> None:
         """Step B depends on Step A; A must complete before B starts."""
-        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel
+        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel  # ruff: ignore[import-outside-top-level]
 
         order: list[str] = []
 
@@ -77,7 +77,7 @@ class TestExecuteParallel:
 
     def test_failed_step_cascades(self) -> None:
         """When Step A fails, Step B (which depends on A) is marked as failed."""
-        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel
+        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel  # ruff: ignore[import-outside-top-level]
 
         def action_a() -> str:
             raise RuntimeError("boom")
@@ -99,7 +99,7 @@ class TestExecuteParallel:
 
     def test_max_workers_1_sequential(self) -> None:
         """Three independent steps with max_workers=1 all complete."""
-        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel
+        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel  # ruff: ignore[import-outside-top-level]
 
         def make_action(idx: int) -> Callable[[], str]:
             def action() -> str:
@@ -129,13 +129,13 @@ class TestOutputOrdering:
         After execute_parallel(), we verify that all lines from each step
         appear in a contiguous subsequence (no other step's lines between them).
         """
-        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel
+        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel  # ruff: ignore[import-outside-top-level]
 
         printed_lines: list[str] = []
 
         def make_action(label: str) -> Callable[[], str]:
             def action() -> str:
-                from cmk.dev_deploy.core import output
+                from cmk.dev_deploy.core import output  # ruff: ignore[import-outside-top-level]
 
                 output.info(f"{label}-line-1")
                 time.sleep(0.05)
@@ -168,13 +168,13 @@ class TestOutputOrdering:
 
         Steps in wave 1 should produce output before wave 2 steps.
         """
-        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel
+        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel  # ruff: ignore[import-outside-top-level]
 
         printed_lines: list[str] = []
 
         def make_action(label: str) -> Callable[[], str]:
             def action() -> str:
-                from cmk.dev_deploy.core import output
+                from cmk.dev_deploy.core import output  # ruff: ignore[import-outside-top-level]
 
                 output.info(f"{label}-seq-line")
                 return f"{label}-done"
@@ -211,17 +211,17 @@ class TestStepResultCapturedOutput:
 
     def test_captured_output_field_exists(self) -> None:
         """StepResult has a captured_output field with default empty tuple."""
-        from cmk.dev_deploy.types import StepResult
+        from cmk.dev_deploy.types import StepResult  # ruff: ignore[import-outside-top-level]
 
         result = StepResult(name="test", success=True, message=None, elapsed=0.0)
         assert result.captured_output == ()
 
     def test_captured_output_populated_by_execution(self) -> None:
         """Running a step that calls output.info() populates captured_output."""
-        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel
+        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel  # ruff: ignore[import-outside-top-level]
 
         def action() -> str:
-            from cmk.dev_deploy.core import output
+            from cmk.dev_deploy.core import output  # ruff: ignore[import-outside-top-level]
 
             output.info("buffered")
             return "done"
@@ -254,13 +254,13 @@ class TestWaveFlushOrdering:
 
         Output from wave 1 steps must appear before wave 2 step output.
         """
-        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel
+        from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel  # ruff: ignore[import-outside-top-level]
 
         printed_lines: list[str] = []
 
         def make_action(label: str) -> Callable[[], str]:
             def action() -> str:
-                from cmk.dev_deploy.core import output
+                from cmk.dev_deploy.core import output  # ruff: ignore[import-outside-top-level]
 
                 output.info(f"wave-{label}-output")
                 time.sleep(0.05)

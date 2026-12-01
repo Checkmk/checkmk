@@ -135,14 +135,24 @@ void main() {
         currentBuild.result = parallel(stages).values().every { it } ? "SUCCESS" : "FAILURE";
     }
 
+    trigger_relay_vm_tests(
+        "ultimate" in editions_to_test,
+        safe_branch_name,
+        branch_base_folder,
+        force_build,
+        job_parameters_no_check,
+    );
+}
+
+void trigger_relay_vm_tests(ultimate_built, safe_branch_name, branch_base_folder, force_build, job_parameters_no_check) {
     /// The relay VM tests pull the ultimate daily image and the relay daily
     /// image from Docker Hub, so they run after both were built and pushed. The
-    /// stages above raise on errors, so this point is only reached when they
+    /// trigger stages in main() raise on errors, so this is only reached when they
     /// passed. The relay is part of the ultimate edition, so the job lives in
     /// its nightly folder and runs only when that edition was built (not in the
     /// high noon run).
     def relay_vm_tests_stepName = "Trigger relay VM tests";
-    def run_relay_vm_tests = "ultimate" in editions_to_test && currentBuild.result != "FAILURE";
+    def run_relay_vm_tests = ultimate_built && currentBuild.result != "FAILURE";
     if (! run_relay_vm_tests) {
         Utils.markStageSkippedForConditional(relay_vm_tests_stepName);
     }

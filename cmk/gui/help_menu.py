@@ -123,9 +123,9 @@ def default_learning_entries() -> list[NavItemTopicEntry]:
             icon=DefaultIcon(id=IconNames.sparkle),
         ),
         NavItemTopicEntry(
-            id="keyboard_shortcuts",
-            title=_("Keyboard shortcuts"),
-            reveals_keyboard_help=True,
+            id="keyboard_navigation",
+            title=_("Keyboard navigation"),
+            opens_keyboard_help=True,
             sort_index=80,
             icon=DefaultIcon(id=IconNames.help),
         ),

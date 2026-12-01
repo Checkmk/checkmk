@@ -8,7 +8,6 @@ conditions defined in the file COPYING, which is part of this source code packag
 import type { NavItemIdEnum, NavItemTopicEntry } from 'cmk-shared-typing/typescript/main_menu'
 import CmkDynamicIcon from 'cmk-ui-library/components/CmkIcon/CmkDynamicIcon/CmkDynamicIcon.vue'
 import CmkHeading from 'cmk-ui-library/components/typography/CmkHeading.vue'
-import { onBeforeUnmount } from 'vue'
 
 import { showCheatSheet } from '@/lib/keyboard-cheat-sheet/cheatSheetKey'
 
@@ -23,34 +22,10 @@ const props = defineProps<{
   navItemId: NavItemIdEnum
 }>()
 
-// Shown while the entry is hovered or focused; either may end while the other goes on.
-let hovered = false
-let focused = false
-
-function revealKeyboardHelp(): void {
-  if (props.entry.reveals_keyboard_help) {
-    showCheatSheet(hovered || focused)
-  }
-}
-
-function setHovered(next: boolean): void {
-  hovered = next
-  revealKeyboardHelp()
-}
-
-function setFocused(next: boolean): void {
-  focused = next
-  revealKeyboardHelp()
-}
-
-onBeforeUnmount(() => {
-  if (props.entry.reveals_keyboard_help) {
-    showCheatSheet(false)
-  }
-})
-
 function clickLi(entry: NavItemTopicEntry) {
-  if (entry.reveals_keyboard_help) {
+  if (entry.opens_keyboard_help) {
+    mainMenu.close()
+    showCheatSheet(true)
     return
   }
 
@@ -69,14 +44,7 @@ function clickLi(entry: NavItemTopicEntry) {
 </script>
 
 <template>
-  <li
-    :id="entry.id"
-    @click="clickLi(entry)"
-    @mouseenter="setHovered(true)"
-    @mouseleave="setHovered(false)"
-    @focusin="setFocused(true)"
-    @focusout="setFocused(false)"
-  >
+  <li :id="entry.id" @click="clickLi(entry)">
     <div v-if="entry.mode === 'indented'" class="mm-nav-item-topic-entry">
       <CmkHeading type="h4" class="mm-nav-item-topic-entry__indented-header">
         <span v-if="entry.icon" class="mm-nav-item-topic-entry__header-icon">

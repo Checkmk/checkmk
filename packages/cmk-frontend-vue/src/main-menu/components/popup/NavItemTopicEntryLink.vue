@@ -8,8 +8,11 @@ conditions defined in the file COPYING, which is part of this source code packag
 import type { NavItemIdEnum, NavItemTopicEntry } from 'cmk-shared-typing/typescript/main_menu'
 import CmkDynamicIcon from 'cmk-ui-library/components/CmkIcon/CmkDynamicIcon/CmkDynamicIcon.vue'
 import CmkIcon from 'cmk-ui-library/components/CmkIcon/CmkIcon.vue'
+import CmkKeyboardCombo from 'cmk-ui-library/components/CmkKeyboardCombo.vue'
 import CmkTag from 'cmk-ui-library/components/CmkTag.vue'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
+
+import { CHEAT_SHEET_COMBO } from '@/lib/keyboard-cheat-sheet/cheatSheetKey'
 
 import { getInjectedMainMenu } from '@/main-menu/provider/main-menu'
 
@@ -37,6 +40,11 @@ defineProps<{
       <CmkDynamicIcon :spec="entry.icon" />
     </span>
     <span>{{ entry.title }}</span>
+    <CmkKeyboardCombo
+      v-if="entry.opens_keyboard_help"
+      :combos="[CHEAT_SHEET_COMBO]"
+      class="mm-nav-item-topic-entry-link__key-hint"
+    />
 
     <span v-if="entry.mode === 'multilevel'" class="mm-nav-item-topic-entry-link__chevron" />
     <CmkIcon
@@ -105,6 +113,10 @@ a {
       bottom: -2px;
       right: -2px;
     }
+  }
+
+  .mm-nav-item-topic-entry-link__key-hint {
+    margin-left: var(--dimension-4);
   }
 
   .mm-nav-item-topic-entry-link__external-link {

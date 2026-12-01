@@ -32,10 +32,10 @@ useMswServer(
   )
 )
 
-const KEYBOARD_SHORTCUTS: Entry = {
-  id: 'keyboard_shortcuts',
-  title: 'Keyboard shortcuts',
-  reveals_keyboard_help: true,
+const KEYBOARD_NAVIGATION: Entry = {
+  id: 'keyboard_navigation',
+  title: 'Keyboard navigation',
+  opens_keyboard_help: true,
   sort_index: 80
 }
 
@@ -53,73 +53,41 @@ function renderEntry(entry: Entry) {
   return { close, ...view }
 }
 
-test('shows the keyboard help while the pointer is on the entry', async () => {
-  renderEntry(KEYBOARD_SHORTCUTS)
+test('shows Alt + K as its key hint', () => {
+  renderEntry(KEYBOARD_NAVIGATION)
 
-  await userEvent.hover(screen.getByText('Keyboard shortcuts'))
-  expect(isCheatSheetVisible()).toBe(true)
-
-  await userEvent.unhover(screen.getByText('Keyboard shortcuts'))
-  expect(isCheatSheetVisible()).toBe(false)
+  const entry = screen.getByRole('link', { name: /Keyboard navigation/ })
+  expect(entry).toHaveTextContent(/Keyboard navigation\s*Alt\s*\+\s*K/)
 })
 
-test('shows the keyboard help while the entry has the focus', async () => {
-  renderEntry(KEYBOARD_SHORTCUTS)
+test('a click opens the keyboard help and closes the menu', async () => {
+  const { close } = renderEntry(KEYBOARD_NAVIGATION)
 
-  await userEvent.tab()
-  expect(isCheatSheetVisible()).toBe(true)
-
-  await userEvent.tab()
-  expect(isCheatSheetVisible()).toBe(false)
-})
-
-test('keeps the keyboard help while the focus stays after the pointer left', async () => {
-  renderEntry(KEYBOARD_SHORTCUTS)
-
-  await userEvent.click(screen.getByText('Keyboard shortcuts'))
-  await userEvent.unhover(screen.getByText('Keyboard shortcuts'))
+  await userEvent.click(screen.getByText('Keyboard navigation'))
 
   expect(isCheatSheetVisible()).toBe(true)
-})
-
-test('keeps the keyboard help while the pointer stays after the focus left', async () => {
-  renderEntry(KEYBOARD_SHORTCUTS)
-
-  await userEvent.hover(screen.getByText('Keyboard shortcuts'))
-  await userEvent.tab()
-  await userEvent.tab()
-
-  expect(isCheatSheetVisible()).toBe(true)
-})
-
-test('a click on the entry neither closes the menu nor navigates', async () => {
-  const { close } = renderEntry(KEYBOARD_SHORTCUTS)
-
-  await userEvent.click(screen.getByText('Keyboard shortcuts'))
-
-  expect(close).not.toHaveBeenCalled()
+  expect(close).toHaveBeenCalled()
   expect(window.location.hash).toBe('')
 })
 
-test('hides the keyboard help when the menu closes under the pointer', async () => {
-  const { unmount } = renderEntry(KEYBOARD_SHORTCUTS)
-  await userEvent.hover(screen.getByText('Keyboard shortcuts'))
+test('pointing at the entry leaves the keyboard help closed', async () => {
+  renderEntry(KEYBOARD_NAVIGATION)
 
-  unmount()
+  await userEvent.hover(screen.getByText('Keyboard navigation'))
 
   expect(isCheatSheetVisible()).toBe(false)
 })
 
 test('an ordinary entry leaves the keyboard help alone', async () => {
-  const { close } = renderEntry({
+  renderEntry({
     id: 'user_manual',
     title: 'User Guide',
     url: 'x',
     sort_index: 30
   })
 
-  await userEvent.hover(screen.getByText('User Guide'))
+  await userEvent.click(screen.getByText('User Guide'))
 
   expect(isCheatSheetVisible()).toBe(false)
-  expect(close).not.toHaveBeenCalled()
+  expect(screen.queryByText('Alt')).not.toBeInTheDocument()
 })

@@ -4,7 +4,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Checkmk user interface translation 0.1\n"
-"Report-Msgid-Bugs-To: martin.hirschvogel@checkmk.com\n"
+"Report-Msgid-Bugs-To: feedback@checkmk.com\n"
 "POT-Creation-Date: 2011-05-13 09:42+0200\n"
 "PO-Revision-Date: 2026-11-30 13:32+0000\n"
 "Language-Team: Japanese <https://translate.checkmk.com/projects/checkmk/"
@@ -36122,6 +36122,10 @@ msgstr "無効なロールID文字 a-z AZ 0-9 _ および - のみが許可さ�
 msgid "Invalid rule <tt>%s</tt>"
 msgstr "無効なルール <tt>%s</tt>"
 
+#, fuzzy
+msgid "Invalid secret"
+msgstr "無効なレシート"
+
 msgid "Invalid selection"
 msgstr "無効な選択"
 
@@ -51611,6 +51615,10 @@ msgid ""
 msgstr ""
 "1つまたは複数のサイトを選択する場合は、選択したサイトから「すべてのサイト」と"
 "いうエントリーを削除してください。"
+
+#, fuzzy
+msgid "Please select"
+msgstr "(選んでください)"
 
 msgid "Please select a file."
 msgstr "ファイルを選択してください。"
@@ -71336,6 +71344,10 @@ msgstr "以下のアーカイブエントリーに問題があります：%s"
 msgid "There are no configured rules in this aggregation pack"
 msgstr "この集計パックには構成済みのルールはありません"
 
+#, fuzzy
+msgid "There are no custom graphs available yet."
+msgstr "まだ定義されている期間はありません。"
+
 msgid "There are no elements defined for this selection"
 msgstr "この選択にはエレメントが定義されていません"
 
@@ -71344,6 +71356,14 @@ msgstr "この選択にはまだ要素が定義されていません。"
 
 msgid "There are no elements for selection."
 msgstr "選択する要素はありません。"
+
+#, fuzzy
+msgid "There are no graph collections available yet."
+msgstr "まだ定義されている期間はありません。"
+
+#, fuzzy
+msgid "There are no images available yet."
+msgstr "まだ定義されている期間はありません。"
 
 #, python-format
 msgid ""
@@ -96338,6 +96358,10 @@ msgid "Cancelled"
 msgstr "キャンセル"
 
 #, fuzzy
+msgid "Interrupted"
+msgstr "割り込み"
+
+#, fuzzy
 msgid "Error: %{code}"
 msgstr "エラー: "
 
@@ -101099,9 +101123,6 @@ msgstr "試用期間満了"
 #, fuzzy
 #~ msgid "Set service visibility for contact groups"
 #~ msgstr "サービス連絡先グループ"
-
-#~ msgid "Invalid receipt"
-#~ msgstr "無効なレシート"
 
 #~ msgid "Monitor the collector"
 #~ msgstr "コレクターの監視"

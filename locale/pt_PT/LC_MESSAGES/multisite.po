@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Checkmk user interface translation 0.1\n"
 "Report-Msgid-Bugs-To: martin.hirschvogel@checkmk.com\n"
 "POT-Creation-Date: 2011-05-13 09:42+0200\n"
-"PO-Revision-Date: 2026-11-28 18:32+0000\n"
+"PO-Revision-Date: 2026-12-01 16:11+0000\n"
 "Language-Team: Portuguese (Portugal) <https://translate.checkmk.com/projects/"
 "checkmk/stable/pt_PT/>\n"
 "Language: pt_PT\n"
@@ -38220,6 +38220,10 @@ msgid "Invalid rule <tt>%s</tt>"
 msgstr "Regra inválida <tt>%s</tt>"
 
 #, fuzzy
+msgid "Invalid secret"
+msgstr "Relatório inválido"
+
+#, fuzzy
 msgid "Invalid selection"
 msgstr "Ação inválida"
 
@@ -54682,6 +54686,10 @@ msgid ""
 msgstr ""
 "Retire a entrada \"Todos os sítios\" dos sítios seleccionados, se pretender "
 "seleccionar um ou vários sítios."
+
+#, fuzzy
+msgid "Please select"
+msgstr "(por favor selecione)"
 
 msgid "Please select a file."
 msgstr "Por favor, selecione um arquivo."
@@ -75099,6 +75107,10 @@ msgstr "Chamada com os seguintes parâmetros:"
 msgid "There are no configured rules in this aggregation pack"
 msgstr "Não há regras configuradas neste pacote de agregação"
 
+#, fuzzy
+msgid "There are no custom graphs available yet."
+msgstr "Ainda não existem períodos de tempo definidos."
+
 msgid "There are no elements defined for this selection"
 msgstr "Não há elementos definidos para esta seleção"
 
@@ -75107,6 +75119,14 @@ msgstr "Ainda não há elementos definidos para esta seleção."
 
 msgid "There are no elements for selection."
 msgstr "Não há elementos para seleção."
+
+#, fuzzy
+msgid "There are no graph collections available yet."
+msgstr "Ainda não existem períodos de tempo definidos."
+
+#, fuzzy
+msgid "There are no images available yet."
+msgstr "Ainda não existem períodos de tempo definidos."
 
 #, fuzzy, python-format
 msgid ""
@@ -101219,6 +101239,10 @@ msgid "Cancelled"
 msgstr "Cancelado"
 
 #, fuzzy
+msgid "Interrupted"
+msgstr "Interromper"
+
+#, fuzzy
 msgid "Error: %{code}"
 msgstr "Erro: %s"
 
@@ -105556,10 +105580,6 @@ msgstr "O julgamento expirou"
 #, fuzzy
 #~ msgid "Set service visibility for contact groups"
 #~ msgstr "Grupos de contato de serviços"
-
-#, fuzzy
-#~ msgid "Invalid receipt"
-#~ msgstr "Relatório inválido"
 
 #, fuzzy
 #~ msgid "Monitor the collector"

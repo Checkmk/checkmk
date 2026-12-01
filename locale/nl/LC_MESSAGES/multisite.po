@@ -38201,6 +38201,10 @@ msgid "Invalid rule <tt>%s</tt>"
 msgstr "Ongeldige regel <tt>%s</tt>"
 
 #, fuzzy
+msgid "Invalid secret"
+msgstr "Ongeldig rapport"
+
+#, fuzzy
 msgid "Invalid selection"
 msgstr "Ongeldige actie"
 
@@ -54681,6 +54685,10 @@ msgid ""
 msgstr ""
 "Verwijder het item \"Alle sites\" van geselecteerde sites, als u één of "
 "meerdere sites wilt selecteren."
+
+#, fuzzy
+msgid "Please select"
+msgstr "(maak een selectie)"
 
 msgid "Please select a file."
 msgstr "Kies een bestand."
@@ -75112,6 +75120,10 @@ msgstr "Oproep met de volgende parameters:"
 msgid "There are no configured rules in this aggregation pack"
 msgstr "Er zijn geen geconfigureerde regels in dit aggregatiepakket"
 
+#, fuzzy
+msgid "There are no custom graphs available yet."
+msgstr "Er zijn nog geen termijnen vastgesteld."
+
 msgid "There are no elements defined for this selection"
 msgstr "Er zijn geen elementen gedefinieerd voor deze selectie"
 
@@ -75120,6 +75132,14 @@ msgstr "Er zijn nog geen elementen gedefinieerd voor deze selectie."
 
 msgid "There are no elements for selection."
 msgstr "Er zijn geen elementen voor selectie."
+
+#, fuzzy
+msgid "There are no graph collections available yet."
+msgstr "Er zijn nog geen termijnen vastgesteld."
+
+#, fuzzy
+msgid "There are no images available yet."
+msgstr "Er zijn nog geen termijnen vastgesteld."
 
 #, fuzzy, python-format
 msgid ""
@@ -101277,6 +101297,10 @@ msgid "Cancelled"
 msgstr "Geannuleerd"
 
 #, fuzzy
+msgid "Interrupted"
+msgstr "Onderbreek"
+
+#, fuzzy
 msgid "Error: %{code}"
 msgstr "Fout: %s"
 
@@ -105580,10 +105604,6 @@ msgstr "Proef vervallen"
 #, fuzzy
 #~ msgid "Set service visibility for contact groups"
 #~ msgstr "Dienstcontactgroepen"
-
-#, fuzzy
-#~ msgid "Invalid receipt"
-#~ msgstr "Ongeldig rapport"
 
 #, fuzzy
 #~ msgid "Monitor the collector"

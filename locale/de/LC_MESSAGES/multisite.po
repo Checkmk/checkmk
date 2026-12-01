@@ -36953,6 +36953,10 @@ msgstr ""
 msgid "Invalid rule <tt>%s</tt>"
 msgstr "Ungültige Regel <tt>%s</tt>"
 
+#, fuzzy
+msgid "Invalid secret"
+msgstr "Ungültiger Beleg"
+
 msgid "Invalid selection"
 msgstr "Ungültige Wahl"
 
@@ -52548,6 +52552,10 @@ msgid ""
 msgstr ""
 "Entfernen Sie den Eintrag \"Alle Instanzen\" aus der Auswahl, wenn Sie einen "
 "oder mehrere Instanzen auswählen möchten."
+
+#, fuzzy
+msgid "Please select"
+msgstr "(bitte wählen Sie)"
 
 msgid "Please select a file."
 msgstr "Bitte wählen Sie eine Datei."
@@ -72784,6 +72792,10 @@ msgstr "Es gibt Probleme mit den folgenden Archiveinträgen: %s"
 msgid "There are no configured rules in this aggregation pack"
 msgstr "Es sind keine Regeln in diesem Aggregationspaket konfiguriert"
 
+#, fuzzy
+msgid "There are no custom graphs available yet."
+msgstr "Bisher wurden noch keine Zeitperioden definiert."
+
 msgid "There are no elements defined for this selection"
 msgstr "Bisher wurden keine Elemente für diese Auswahl definiert"
 
@@ -72792,6 +72804,14 @@ msgstr "Bisher wurden noch keine Elemente für diese Auswahl definiert."
 
 msgid "There are no elements for selection."
 msgstr "Für diese Auswahlt gibt es keine Elemente."
+
+#, fuzzy
+msgid "There are no graph collections available yet."
+msgstr "Bisher wurden noch keine Zeitperioden definiert."
+
+#, fuzzy
+msgid "There are no images available yet."
+msgstr "Bisher wurden noch keine Zeitperioden definiert."
 
 #, python-format
 msgid ""
@@ -97904,6 +97924,10 @@ msgid "Cancelled"
 msgstr "Abgebrochen"
 
 #, fuzzy
+msgid "Interrupted"
+msgstr "Unterbrechung"
+
+#, fuzzy
 msgid "Error: %{code}"
 msgstr "Fehler: "
 
@@ -102668,9 +102692,6 @@ msgstr "Erkundete Themen"
 
 #~ msgid "Set service visibility for contact groups"
 #~ msgstr "Service-Sichtbarkeit für Kontaktgruppen festlegen"
-
-#~ msgid "Invalid receipt"
-#~ msgstr "Ungültiger Beleg"
 
 #~ msgid "Monitor the collector"
 #~ msgstr "Den Kollektor überwachen"

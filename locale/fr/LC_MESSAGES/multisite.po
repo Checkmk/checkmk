@@ -38529,6 +38529,10 @@ msgid "Invalid rule <tt>%s</tt>"
 msgstr "Règle non valide <tt>%s</tt>"
 
 #, fuzzy
+msgid "Invalid secret"
+msgstr "Rapport invalide"
+
+#, fuzzy
 msgid "Invalid selection"
 msgstr "Action non valide"
 
@@ -55116,6 +55120,10 @@ msgid ""
 msgstr ""
 "Veuillez supprimer l'entrée \"Tous les sites\" des sites sélectionnés, si "
 "vous souhaitez sélectionner un ou plusieurs sites."
+
+#, fuzzy
+msgid "Please select"
+msgstr "(veuillez choisir)"
 
 msgid "Please select a file."
 msgstr "Veuillez sélectionner un fichier."
@@ -75739,6 +75747,10 @@ msgstr "Appel avec les paramètres suivants :"
 msgid "There are no configured rules in this aggregation pack"
 msgstr "Il n'y a pas de règles configurées dans ce pack d'agrégation"
 
+#, fuzzy
+msgid "There are no custom graphs available yet."
+msgstr "Il n'y a pas encore de période définie."
+
 msgid "There are no elements defined for this selection"
 msgstr "Il n'y a pas d'éléments définis pour cette sélection"
 
@@ -75747,6 +75759,14 @@ msgstr "Il n'y a pas encore d'éléments définis pour cette sélection."
 
 msgid "There are no elements for selection."
 msgstr "Il n'y a pas d'éléments de sélection."
+
+#, fuzzy
+msgid "There are no graph collections available yet."
+msgstr "Il n'y a pas encore de période définie."
+
+#, fuzzy
+msgid "There are no images available yet."
+msgstr "Il n'y a pas encore de période définie."
 
 #, fuzzy, python-format
 msgid ""
@@ -102181,6 +102201,10 @@ msgid "Cancelled"
 msgstr "Annulé"
 
 #, fuzzy
+msgid "Interrupted"
+msgstr "Interruption"
+
+#, fuzzy
 msgid "Error: %{code}"
 msgstr "Erreur : %s"
 
@@ -106514,10 +106538,6 @@ msgstr "Essai expiré"
 #, fuzzy
 #~ msgid "Set service visibility for contact groups"
 #~ msgstr "Groupes de contact des services"
-
-#, fuzzy
-#~ msgid "Invalid receipt"
-#~ msgstr "Rapport invalide"
 
 #, fuzzy
 #~ msgid "Monitor the collector"

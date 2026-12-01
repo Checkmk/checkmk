@@ -38343,6 +38343,10 @@ msgid "Invalid rule <tt>%s</tt>"
 msgstr "Regulă invalidă <tt>%s</tt>"
 
 #, fuzzy
+msgid "Invalid secret"
+msgstr "Raport invalid"
+
+#, fuzzy
 msgid "Invalid selection"
 msgstr "Acțiune invalidă"
 
@@ -54810,6 +54814,10 @@ msgid ""
 msgstr ""
 "Vă rugăm să eliminați rubrica \"Toate site-urile\" din site-urile selectate, "
 "dacă doriți să selectați unul sau mai multe site-uri."
+
+#, fuzzy
+msgid "Please select"
+msgstr "(vă rugăm să selectați)"
 
 msgid "Please select a file."
 msgstr "Vă rugăm să selectați un fișier."
@@ -75369,6 +75377,10 @@ msgstr "Se apelează cu următorii parametri:"
 msgid "There are no configured rules in this aggregation pack"
 msgstr "Nu există reguli configurate în acest pachet de agregare"
 
+#, fuzzy
+msgid "There are no custom graphs available yet."
+msgstr "Nu există încă perioade de timp definite."
+
 msgid "There are no elements defined for this selection"
 msgstr "Nu există elemente definite pentru această selecție"
 
@@ -75377,6 +75389,14 @@ msgstr "Nu există încă elemente definite pentru această selecție."
 
 msgid "There are no elements for selection."
 msgstr "Nu există elemente de selecție."
+
+#, fuzzy
+msgid "There are no graph collections available yet."
+msgstr "Nu există încă perioade de timp definite."
+
+#, fuzzy
+msgid "There are no images available yet."
+msgstr "Nu există încă perioade de timp definite."
 
 #, fuzzy, python-format
 msgid ""
@@ -101813,6 +101833,10 @@ msgid "Cancelled"
 msgstr "Anulat"
 
 #, fuzzy
+msgid "Interrupted"
+msgstr "Întrerupeți"
+
+#, fuzzy
 msgid "Error: %{code}"
 msgstr "Eroare: %s"
 
@@ -106152,10 +106176,6 @@ msgstr "Procesul a expirat"
 #, fuzzy
 #~ msgid "Set service visibility for contact groups"
 #~ msgstr "Grupuri de contact pentru servicii"
-
-#, fuzzy
-#~ msgid "Invalid receipt"
-#~ msgstr "Raport invalid"
 
 #, fuzzy
 #~ msgid "Monitor the collector"

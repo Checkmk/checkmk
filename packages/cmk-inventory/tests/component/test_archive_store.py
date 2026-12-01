@@ -10,6 +10,7 @@ from pathlib import Path
 import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.archive_store import ArchiveStore
+from cmk.inventory.paths import ArchivedTree, TreePath
 from cmk.inventory.store import InventoryStore
 
 from ._fixtures import (
@@ -69,3 +70,38 @@ def test_archive_inventory_tree_keeps_the_table_retentions_of_a_legacy_tree(
         .table.retentions
         == TABLE_RETENTIONS
     )
+
+
+def _load_archived_tree(tmp_path: Path, content: str) -> bool:
+    archive_file_path = tmp_path / "var/check_mk/inventory_archive/hostname/123.json"
+    cmk.ccc.store.save_text_to_file(archive_file_path, content)
+    return (
+        ArchiveStore(tmp_path)
+        .load(
+            ArchivedTree(
+                tree_path=TreePath.from_archive_or_delta_cache_file_path(archive_file_path),
+                timestamp=123,
+            )
+        )
+        .is_ok()
+    )
+
+
+def test_load_archived_tree(tmp_path: Path) -> None:
+    assert _load_archived_tree(tmp_path, json.dumps(raw_tree("val")))
+
+
+def test_load_corrupt_archived_tree_fails(tmp_path: Path) -> None:
+    assert not _load_archived_tree(tmp_path, "{")
+
+
+def test_load_empty_archived_tree_file_fails(tmp_path: Path) -> None:
+    assert not _load_archived_tree(tmp_path, "")
+
+
+def test_load_archived_tree_of_null_fails(tmp_path: Path) -> None:
+    assert not _load_archived_tree(tmp_path, "null")
+
+
+def test_load_archived_tree_of_a_list_fails(tmp_path: Path) -> None:
+    assert not _load_archived_tree(tmp_path, "[]")

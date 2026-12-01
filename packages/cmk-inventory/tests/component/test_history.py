@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 
+import pytest
+
 import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.archive_store import ArchiveStore
@@ -339,3 +341,19 @@ def test_load_history_reports_an_archive_file_with_an_unknown_name(tmp_path: Pat
     ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert history.corrupted == ["inventory_archive/hostname/foo"]
+
+
+@pytest.mark.parametrize("content", ["{", "[]", "{}", "[1, 2]"])
+def test_load_history_reports_a_corrupt_delta_cache_file(tmp_path: Path, content: str) -> None:
+    cmk.ccc.store.save_text_to_file(
+        tmp_path / "var/check_mk/inventory_delta_cache/hostname/None_123.json", content
+    )
+
+    history = HistoryStore(
+        tmp_path,
+        archive_store=ArchiveStore(tmp_path),
+        delta_cache_store=DeltaCacheStore(tmp_path),
+        inventory_store=InventoryStore(tmp_path),
+    ).load(HostName("hostname"), delta_tree_filters=None)
+
+    assert history.corrupted == ["inventory_delta_cache/hostname/None_123.json"]

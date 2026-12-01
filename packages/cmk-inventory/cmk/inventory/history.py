@@ -25,7 +25,7 @@ from .trees import ImmutableTree
 class _ArchiveStoreProtocol(Protocol):
     def collect(self, *, host_name: HostName) -> Sequence[Result[ArchivedTree, Path]]: ...
 
-    def load(self, archived_tree: ArchivedTree) -> ImmutableTree: ...
+    def load(self, archived_tree: ArchivedTree) -> Result[ImmutableTree, TreePath]: ...
 
 
 class _DeltaCacheStoreProtocol(Protocol):
@@ -174,7 +174,7 @@ class HistoryStore:
         self._archive_store = archive_store
         self._delta_cache_store = delta_cache_store
         self._inventory_store = inventory_store
-        self._lookup: dict[tuple[Path, Path], ImmutableTree] = {}
+        self._lookup: dict[tuple[Path, Path], Result[ImmutableTree, TreePath]] = {}
 
     def _collect_paths_from_archive(
         self, host_name: HostName
@@ -210,9 +210,9 @@ class HistoryStore:
 
     def _lookup_tree(
         self, host_name: HostName, path: ArchivedTree | _InventoryTree | None
-    ) -> ImmutableTree:
+    ) -> Result[ImmutableTree, TreePath]:
         if path is None:
-            return ImmutableTree()
+            return OK(ImmutableTree())
 
         key = (path.tree_path.path, path.tree_path.legacy)
         if key not in self._lookup:
@@ -220,8 +220,8 @@ class HistoryStore:
                 case ArchivedTree():
                     self._lookup[key] = self._archive_store.load(path)
                 case _InventoryTree():
-                    self._lookup[key] = self._inventory_store.load_inventory_tree(
-                        host_name=host_name
+                    self._lookup[key] = OK(
+                        self._inventory_store.load_inventory_tree(host_name=host_name)
                     )
         return self._lookup[key]
 
@@ -242,13 +242,19 @@ class HistoryStore:
                 )
 
             case HistoryArchivePath():
+                current_tree = self._lookup_tree(host_name, path.current)
+                previous_tree = self._lookup_tree(host_name, path.previous)
+                if unreadable := [
+                    tree_path
+                    for tree in (current_tree, previous_tree)
+                    for tree_path in tree.iter_error()
+                ]:
+                    return Error([p for t in unreadable for p in (t.path, t.legacy)])
+
                 entry = HistoryEntry.from_delta_tree(
                     previous_timestamp=path.previous_timestamp,
                     current_timestamp=path.current_timestamp,
-                    delta_tree=compare_trees(
-                        self._lookup_tree(host_name, path.current),
-                        self._lookup_tree(host_name, path.previous),
-                    ),
+                    delta_tree=compare_trees(current_tree.ok, previous_tree.ok),
                 )
 
                 if entry.has_changes:

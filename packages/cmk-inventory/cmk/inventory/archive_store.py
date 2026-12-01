@@ -3,10 +3,12 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import json
 from collections.abc import Sequence
 from pathlib import Path
 
 from cmk.ccc import store
+from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.resulttype import Error, OK, Result
 
@@ -18,8 +20,8 @@ from .paths import (
     tree_mtime,
     TreePath,
 )
-from .raw_store import load_tree_from_tree_path, save_raw_tree
-from .serialization import normalize_raw_tree
+from .raw_store import save_raw_tree
+from .serialization import deserialize_tree, normalize_raw_tree
 from .trees import ImmutableTree
 
 
@@ -64,5 +66,14 @@ class ArchiveStore:
                 results.append(Error(file_path))
         return results
 
-    def load(self, archived_tree: ArchivedTree) -> ImmutableTree:
-        return load_tree_from_tree_path(archived_tree.tree_path)
+    def load(self, archived_tree: ArchivedTree) -> Result[ImmutableTree, TreePath]:
+        tree_path = archived_tree.tree_path
+        try:
+            raw_tree: object = (
+                json.loads(raw_text)
+                if (raw_text := store.load_text_from_file(tree_path.path))
+                else store.load_object_from_file(tree_path.legacy, default=None, debug=False)
+            )
+        except MKGeneralException, ValueError:
+            return Error(tree_path)
+        return OK(deserialize_tree(raw_tree)) if isinstance(raw_tree, dict) else Error(tree_path)

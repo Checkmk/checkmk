@@ -46,9 +46,13 @@ class DeltaCacheStore:
                 if delta_path.file_path.suffix == ".json"
                 else store.load_object_from_file(delta_path.file_path, default=None, debug=False)
             )
-        except MKGeneralException:
+        except MKGeneralException, ValueError:
             return Error(delta_path.file_path)
-        return Error(delta_path.file_path) if raw_entry is None else OK(raw_entry)
+        return (
+            OK(raw_entry)
+            if isinstance(raw_entry, (list, tuple)) and len(raw_entry) == 4
+            else Error(delta_path.file_path)
+        )
 
     def save(
         self,

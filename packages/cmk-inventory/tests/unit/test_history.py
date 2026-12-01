@@ -7,9 +7,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from cmk.ccc.hostaddress import HostName
-from cmk.ccc.resulttype import OK, Result
+from cmk.ccc.resulttype import Error, OK, Result
 from cmk.inventory.history import _pair_history_paths, HistoryArchivePath, HistoryStore
-from cmk.inventory.paths import ArchivedTree, HistoryDeltaPath, TreePath
+from cmk.inventory.paths import ArchivedTree, HistoryDeltaPath, InventoryPaths, TreePath
 from cmk.inventory.serialization import SDRawDeltaCacheEntry, SDRawDeltaTree
 from cmk.inventory.trees import ImmutableAttributes, ImmutableTree, SDKey
 
@@ -21,48 +21,64 @@ def _tree(value: str) -> ImmutableTree:
 
 
 class FakeArchiveStore:
-    def __init__(self, root: Path, trees: Mapping[int, ImmutableTree]) -> None:
-        self._root = root
+    def __init__(
+        self,
+        root: Path,
+        trees: Mapping[int, ImmutableTree],
+        *,
+        unreadable: Sequence[int] = (),
+    ) -> None:
+        self._inv_paths = InventoryPaths(root)
         self._trees = trees
+        self._unreadable = unreadable
 
     def collect(self, *, host_name: HostName) -> Sequence[Result[ArchivedTree, Path]]:
         return [
             OK(
                 ArchivedTree(
-                    tree_path=TreePath(
-                        path=self._root / f"archive/{host_name}/{timestamp}.json",
-                        legacy=self._root / f"archive/{host_name}/{timestamp}",
-                    ),
+                    tree_path=self._inv_paths.archive_tree(host_name, timestamp),
                     timestamp=timestamp,
                 )
             )
-            for timestamp in self._trees
+            for timestamp in [*self._trees, *self._unreadable]
         ]
 
-    def load(self, archived_tree: ArchivedTree) -> ImmutableTree:
-        return self._trees[archived_tree.timestamp]
+    def load(self, archived_tree: ArchivedTree) -> Result[ImmutableTree, TreePath]:
+        if archived_tree.timestamp in self._unreadable:
+            return Error(archived_tree.tree_path)
+        return OK(self._trees[archived_tree.timestamp])
 
 
 class FakeDeltaCacheStore:
-    def __init__(self, root: Path, entries: Mapping[tuple[int, int], SDRawDeltaCacheEntry]) -> None:
-        self._root = root
+    def __init__(
+        self,
+        root: Path,
+        entries: Mapping[tuple[int, int], SDRawDeltaCacheEntry],
+        *,
+        unreadable: Sequence[tuple[int, int]] = (),
+    ) -> None:
+        self._inv_paths = InventoryPaths(root)
         self._entries = entries
+        self._unreadable = unreadable
         self.saved: dict[tuple[int, int], SDRawDeltaCacheEntry] = {}
 
     def collect(self, *, host_name: HostName) -> Sequence[Result[HistoryDeltaPath, Path]]:
         return [
             OK(
                 HistoryDeltaPath(
-                    file_path=self._root / f"delta_cache/{host_name}/{previous}_{current}.json",
+                    file_path=self._inv_paths.delta_cache_tree(host_name, previous, current).path,
                     previous_timestamp=previous,
                     current_timestamp=current,
                 )
             )
-            for previous, current in self._entries
+            for previous, current in [*self._entries, *self._unreadable]
         ]
 
     def load(self, delta_path: HistoryDeltaPath) -> Result[SDRawDeltaCacheEntry, Path]:
-        return OK(self._entries[(delta_path.previous_timestamp, delta_path.current_timestamp)])
+        key = (delta_path.previous_timestamp, delta_path.current_timestamp)
+        if key in self._unreadable:
+            return Error(delta_path.file_path)
+        return OK(self._entries[key])
 
     def save(
         self,
@@ -149,6 +165,33 @@ def test_load_history_without_an_archive_ignores_the_inventory_tree(tmp_path: Pa
     )
 
     assert not history_store.load(_HOST_NAME, delta_tree_filters=None).entries
+
+
+def test_load_history_reports_an_unreadable_archived_tree(tmp_path: Path) -> None:
+    history_store = HistoryStore(
+        tmp_path,
+        archive_store=FakeArchiveStore(tmp_path, {1: _tree("a")}, unreadable=[2]),
+        delta_cache_store=FakeDeltaCacheStore(tmp_path, {}),
+        inventory_store=FakeInventoryStore(ImmutableTree(), None),
+    )
+
+    assert history_store.load(_HOST_NAME, delta_tree_filters=None).corrupted == [
+        "inventory_archive/host/2",
+        "inventory_archive/host/2.json",
+    ]
+
+
+def test_load_history_reports_an_unreadable_cached_delta(tmp_path: Path) -> None:
+    history_store = HistoryStore(
+        tmp_path,
+        archive_store=FakeArchiveStore(tmp_path, {}),
+        delta_cache_store=FakeDeltaCacheStore(tmp_path, {}, unreadable=[(-1, 1)]),
+        inventory_store=FakeInventoryStore(ImmutableTree(), None),
+    )
+
+    assert history_store.load(_HOST_NAME, delta_tree_filters=None).corrupted == [
+        "inventory_delta_cache/host/None_1.json"
+    ]
 
 
 def _archived(root: Path, timestamp: int) -> ArchivedTree:

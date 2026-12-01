@@ -4,7 +4,6 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import datetime as dt
-from http import HTTPStatus
 from typing import Annotated
 
 from annotated_types import Ge
@@ -30,7 +29,6 @@ from cmk.gui.openapi.framework import (
 )
 from cmk.gui.openapi.framework.model.common_fields import AnnotatedHostName
 from cmk.gui.openapi.restful_objects.constructors import object_href
-from cmk.gui.openapi.utils import ProblemException
 
 from ._utils import (
     build_avoptions,
@@ -40,6 +38,7 @@ from ._utils import (
     LOG_ROW_LIMIT_DESCRIPTION,
     PERMISSIONS,
     refuse_truncated_history,
+    single_entry,
 )
 from .endpoint_family import HOST_AVAILABILITY_FAMILY
 from .models.response_models import HostAvailabilityObject
@@ -102,14 +101,9 @@ def show_host_availability_v1(
     refuse_truncated_history(exceeded_log_row_limit, log_row_limit)
     av_data = compute_availability("host", raw_data, avoptions, load_annotations())
 
-    if not av_data:
-        raise ProblemException(
-            title="Object does not exist",
-            detail=f"No availability data found for host '{host_name}'.",
-            status=HTTPStatus.NOT_FOUND,
-        )
-
-    return HostAvailabilityObject.from_internal(av_data[0])
+    return HostAvailabilityObject.from_internal(
+        single_entry(av_data, f"No availability data found for host '{host_name}'.")
+    )
 
 
 ENDPOINT_SHOW_HOST_AVAILABILITY = VersionedEndpoint(

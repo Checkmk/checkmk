@@ -9,7 +9,7 @@ from http import HTTPStatus
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.site import SiteId
 from cmk.gui.availability.options import get_default_avoptions
-from cmk.gui.availability.type_defs import AVOptions
+from cmk.gui.availability.type_defs import AVData, AVEntry, AVOptions
 from cmk.gui.openapi.utils import ProblemException
 from cmk.livestatus_client import lqencode, OnlySites
 from cmk.web.utils import permission_verification as permissions
@@ -78,3 +78,20 @@ def build_service_filterheader(host_name: HostName, service_name: str) -> str:
         f"Filter: host_name = {lqencode(host_name)}\n"
         f"Filter: service_description = {lqencode(service_name)}\n"
     )
+
+
+def single_entry(av_data: AVData, not_found_detail: str) -> AVEntry:
+    """The entry of the one object asked for, which a host name on several sites makes ambiguous"""
+    if not av_data:
+        raise ProblemException(
+            title="Object does not exist",
+            detail=not_found_detail,
+            status=HTTPStatus.NOT_FOUND,
+        )
+    if len({entry["site"] for entry in av_data}) > 1:
+        raise ProblemException(
+            title="Host exists on several sites",
+            detail="The host name exists on more than one site. Select the site with site_id.",
+            status=HTTPStatus.BAD_REQUEST,
+        )
+    return av_data[0]

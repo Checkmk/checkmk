@@ -47,7 +47,8 @@ class _FakeSession:
 
 def _install_session(monkeypatch: pytest.MonkeyPatch, session: _FakeSession) -> None:
     monkeypatch.setattr(
-        "cmk.automations.backends.helper.make_unixsocket_session", lambda *_args: session
+        "cmk.automations.backends.helper.make_unixsocket_session",
+        lambda *_args, **_kwargs: session,
     )
 
 

@@ -28,6 +28,7 @@ from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.i18n import _
 from cmk.ccc.site import get_omd_config
 from cmk.utils import paths
+from cmk.utils.unixsocket_http import ConnectRetries
 from cmk.utils.unixsocket_http import make_session as make_unixsocket_session
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,10 @@ class AutomationHelperUnavailable(MKGeneralException):
 # arguments_with_timeout). The socket timeout of the request only frees the caller when the
 # helper cannot do that, e.g. because its process hangs, so it fires this much later.
 _RESPONSE_TIMEOUT_MARGIN: Final = 60
+
+# While the helper restarts, e.g. during an activation on a remote site, it cannot be reached
+# for a moment.
+_CONNECT_RETRIES: Final = ConnectRetries(count=10, interval=1.0)
 
 
 class HelperExecutor(AutomationExecutor):
@@ -64,6 +69,7 @@ class HelperExecutor(AutomationExecutor):
         session = make_unixsocket_session(
             self._SOCKET_PATH,
             self._BASE_URL,
+            connect_retries=_CONNECT_RETRIES,
         )
 
         payload = AutomationPayload(

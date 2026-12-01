@@ -52,6 +52,7 @@ doc_srcs(
             "//non-free/packages/cmk-mcp:docs",
             "//non-free/packages/cmk-mknotifyd:docs",
             "//non-free/packages/cmk-relay-engine:docs",
+            "//non-free/packages/cmk-telemetry:docs",
             "//non-free/packages/cmk-update-agent:docs",
         ],
     }),

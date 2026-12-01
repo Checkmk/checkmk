@@ -149,16 +149,28 @@ py_library(
 )
 
 py_library(
-    name = "store",
+    name = "fileio",
     srcs = [
-        "cmk/ccc/store/__init__.py",
-        "cmk/ccc/store/_file.py",
-        "cmk/ccc/store/_locks.py",
+        "cmk/ccc/fileio/__init__.py",
+        "cmk/ccc/fileio/_file.py",
+        "cmk/ccc/fileio/_locks.py",
     ],
     imports = ["."],
     visibility = ["//visibility:public"],
     deps = [
         "exceptions",
+        "i18n",
+    ],
+)
+
+py_library(
+    name = "store",
+    srcs = ["cmk/ccc/store.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        "exceptions",
+        "fileio",
         "i18n",
         "//packages/cmk-trace",
     ],
@@ -239,6 +251,7 @@ _ALL = [
     "cpu-tracking",
     "daemon",
     "exceptions",
+    "fileio",
     "hostaddress",
     "i18n",
     "import-filter",

@@ -20,29 +20,27 @@ from threading import Lock
 from typing import Any, cast, final, Literal, TYPE_CHECKING
 
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.ccc.i18n import _
-from cmk.ccc.store._file import (
+from cmk.ccc.fileio import (
+    acquire_lock,
     BytesSerializer,
+    cleanup_locks,
     DimSerializer,
     FileIo,
-    ObjectStore,
-    PickleSerializer,
-    RealIo,
-    Serializer,
-    TextSerializer,
-)
-from cmk.ccc.store._locks import (
-    acquire_lock,
-    cleanup_locks,
     have_lock,
     lock_checkmk_configuration,
     locked,
+    ObjectStore,
+    PickleSerializer,
+    RealIo,
     release_all_locks,
     release_lock,
+    Serializer,
+    TextSerializer,
     try_acquire_lock,
     try_locked,
 )
-from cmk.ccc.store._locks import leave_locked_unless_exception as _leave_locked_unless_exception
+from cmk.ccc.fileio import leave_locked_unless_exception as _leave_locked_unless_exception
+from cmk.ccc.i18n import _
 
 if TYPE_CHECKING:
     from cmk.trace import Tracer

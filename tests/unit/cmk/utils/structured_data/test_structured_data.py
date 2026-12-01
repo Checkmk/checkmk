@@ -970,6 +970,24 @@ def test_save_tree(tmp_path: Path) -> None:
     assert meta_and_raw_tree["raw_tree"]["Nodes"] == expected_raw_tree["Nodes"]
 
 
+def test_save_tree_writes_the_gzipped_tree_before_the_tree(tmp_path: Path) -> None:
+    host_name = HostName("heute")
+    (tmp_path / "inventory" / str(host_name)).mkdir(parents=True)
+    tree = MutableTree()
+    tree.add(path=(), pairs=[{SDKey("key"): "new"}])
+
+    with pytest.raises(OSError):
+        TreeStore(tmp_path / "inventory").save(
+            host_name=host_name, tree=tree, meta=make_meta(do_archive=False)
+        )
+
+    with gzip.open(tmp_path / "inventory" / "heute.gz", "rb") as f:
+        meta_and_raw_tree = parse_from_unzipped(ast.literal_eval(f.read().decode("utf-8")))
+    assert meta_and_raw_tree == SDMetaAndRawTree(
+        meta=make_meta(do_archive=False), raw_tree=serialize_tree(tree)
+    )
+
+
 @pytest.mark.parametrize(
     "raw, expected",
     [

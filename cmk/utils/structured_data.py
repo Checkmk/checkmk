@@ -1736,16 +1736,15 @@ class TreeStore:
     ) -> None:
         self._tree_dir.mkdir(parents=True, exist_ok=True)
 
-        tree_file = self._tree_file(host_name)
-
         raw_tree = serialize_tree(tree)
-        store.save_object_to_file(tree_file, raw_tree, pretty=pretty)
 
         if self._tree_dir.name == "inventory":
             buf = io.BytesIO()
             with gzip.GzipFile(fileobj=buf, mode="wb") as f:
                 f.write((repr(_make_meta_and_raw_tree(meta, raw_tree)) + "\n").encode("utf-8"))
             store.save_bytes_to_file(self._gz_file(host_name), buf.getvalue())
+
+        store.save_object_to_file(self._tree_file(host_name), raw_tree, pretty=pretty)
 
         # Inform Livestatus about the latest inventory update
         self._last_filepath.touch()

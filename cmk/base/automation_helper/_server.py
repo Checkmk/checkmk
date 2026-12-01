@@ -46,12 +46,12 @@ def run(
                 },
                 "handlers": {
                     "default": {
-                        "class": "logging.FileHandler",
+                        "class": "logging.handlers.WatchedFileHandler",
                         "filename": str(config.error_log),
                         "formatter": "default",
                     },
                     "access": {
-                        "class": "logging.FileHandler",
+                        "class": "logging.handlers.WatchedFileHandler",
                         "filename": str(config.access_log),
                         "formatter": "access",
                     },

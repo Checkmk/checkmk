@@ -293,10 +293,10 @@ class ProfilingMiddleware(abc.ABC):
         # Not gated by ``profiling_options.enabled``: cProfile already ran, so
         # dropping the capture here would only lose data (the flag gates the reader
         # side). ``active_config`` is not safely readable from middleware anyway.
-        from cmk.profiling.gui import (  # pylint: disable=import-outside-toplevel
+        from cmk.profiling.gui import (
             ProfileStore,
         )
-        from cmk.utils.paths import (  # pylint: disable=import-outside-toplevel
+        from cmk.utils.paths import (
             profiles_dir,
         )
 

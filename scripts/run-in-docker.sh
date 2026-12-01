@@ -144,7 +144,6 @@ docker run -a stdout -a stderr \
     -e SEMGREP_OUTPUT_ARGS \
     -e GROOVYLINT_OUTPUT_ARGS \
     -e JUNIT_XML \
-    -e PYLINT_ARGS \
     -e PYTEST_ADDOPTS \
     -e DOCKER_ADDOPTS \
     -e MYPY_ADDOPTS \

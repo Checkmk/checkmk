@@ -500,7 +500,7 @@ def _get_shards_information(client):
     return shard_dict
 
 
-def _count_chunks_per_shard(client, databases):  # pylint: disable=too-many-branches
+def _count_chunks_per_shard(client, databases):
     """
     count all chunks and jumbo chunks per shards
     :param client: mongodb client

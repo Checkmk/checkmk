@@ -58,7 +58,7 @@ def report_duration() -> Generator[None]:
     The report goes to stderr to keep stdout free for machine-readable output, and is
     skipped for runs shorter than a second (e.g. `--help`).
     """
-    global _duration_report_active  # pylint: disable=global-statement
+    global _duration_report_active
     if _duration_report_active:
         yield
         return

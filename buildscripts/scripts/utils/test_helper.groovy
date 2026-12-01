@@ -262,13 +262,6 @@ Object analyse_issues(result_check_type, result_check_file_pattern, as_stage=tru
                 )
             ));
             break;
-        case "PYLINT":
-            issues.add(scanForIssues(
-                tool: pyLint(
-                    pattern: "${result_check_file_pattern}"
-                )
-            ));
-            break;
         case "SARIF":
             issues.add(scanForIssues(
                 tool: sarif(

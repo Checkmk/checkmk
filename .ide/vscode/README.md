@@ -278,15 +278,15 @@ Settings are applied at three scopes: **folder** (`.vscode/settings.json`), **wo
 
 The configure command shows a QuickPick with all new/changed settings where you can select which ones to apply.
 
-| Family      | Key settings                                                                                                                                                                                                         |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Bazel**   | `bazel.buildifierExecutable` path                                                                                                                                                                                    |
-| **General** | `editor.formatOnSave`, `git.branchProtection` for master/main, `files.watcherExclude` / `search.exclude` for bazel-\*, .venv, node_modules, cache dirs                                                               |
-| **Python**  | Ruff (formatter/linter on save, workspace scope), Pylance (analysis excludes, auto-import), pytest config, mypy (dmypy with auto-generated `.mypy.ini`), djlint for HTML/Jinja, `pylint.enabled: false` (user scope) |
-| **UI**      | Prettier (TS/JS/Vue/JSON/CSS formatter, `prettier.configPath` points at `bazel/tools/prettier.config.cjs`), Stylelint, ESLint flat config, editor code actions on save                                               |
-| **Rust**    | rust-analyzer (linked projects for check-cert, check-http, cmk-agent-ctl, mk-oracle, mk-sql; clippy), format-on-save. Requires matching Rust toolchains installed via `rustup`.                                      |
-| **C++**     | clangd as default formatter for C/C++ files, `clangd.path` pointing at `bazel-bin/bazel/tools/bazel_env/bin/clangd`, clangd flags (`--background-index`, `--clang-tidy`, `--compile-commands-dir`)                   |
-| **cSpell**  | Spell checker with Checkmk-specific dictionary (`.vscode/.cspell/checkmk.dict.txt`), auto-copied on configure                                                                                                        |
+| Family      | Key settings                                                                                                                                                                                       |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bazel**   | `bazel.buildifierExecutable` path                                                                                                                                                                  |
+| **General** | `editor.formatOnSave`, `git.branchProtection` for master/main, `files.watcherExclude` / `search.exclude` for bazel-\*, .venv, node_modules, cache dirs                                             |
+| **Python**  | Ruff (formatter/linter on save, workspace scope), Pylance (analysis excludes, auto-import), pytest config, mypy (dmypy with auto-generated `.mypy.ini`), djlint for HTML/Jinja                     |
+| **UI**      | Prettier (TS/JS/Vue/JSON/CSS formatter, `prettier.configPath` points at `bazel/tools/prettier.config.cjs`), Stylelint, ESLint flat config, editor code actions on save                             |
+| **Rust**    | rust-analyzer (linked projects for check-cert, check-http, cmk-agent-ctl, mk-oracle, mk-sql; clippy), format-on-save. Requires matching Rust toolchains installed via `rustup`.                    |
+| **C++**     | clangd as default formatter for C/C++ files, `clangd.path` pointing at `bazel-bin/bazel/tools/bazel_env/bin/clangd`, clangd flags (`--background-index`, `--clang-tidy`, `--compile-commands-dir`) |
+| **cSpell**  | Spell checker with Checkmk-specific dictionary (`.vscode/.cspell/checkmk.dict.txt`), auto-copied on configure                                                                                      |
 
 ### 7. Code Snippets
 

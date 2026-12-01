@@ -689,7 +689,6 @@ class Endpoint:
             self._header_validation(header_schema, _params)
             self._request_data_validation(request_schema, _params, schema_context)
 
-            # make pylint happy
             assert callable(self.func)
 
             if self.tag_group == "Setup" and not active_config.wato_enabled:

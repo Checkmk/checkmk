@@ -95,7 +95,7 @@ def generate_log_decorator(
                 try:
                     result = func(*args, **kwargs)
 
-                except Exception:  # pylint: disable=broad-except
+                except Exception:
                     if logger.isEnabledFor(logging.DEBUG):
                         logger.debug(
                             "%(function)s Trace:", {"function": func.__name__}, exc_info=True

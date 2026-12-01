@@ -155,7 +155,7 @@ def check_for_update(
     outermost use checks, so nested commands don't warn twice. Set
     CMK_DEV_SITE_NO_UPDATE_CHECK to turn the check off.
     """
-    global _check_active  # pylint: disable=global-statement
+    global _check_active
     if _check_active or environ.get(OPT_OUT_VARIABLE) or current_version == _DEV_VERSION:
         yield
         return

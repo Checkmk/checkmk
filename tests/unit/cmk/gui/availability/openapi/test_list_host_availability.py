@@ -4,50 +4,63 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from http import HTTPStatus
-from unittest.mock import patch
 
 import pytest
 
-from cmk.gui.availability.type_defs import AVData, AVEntry
 from cmk.livestatus_client.testing import MockLiveStatusConnection
-from tests.testlib.unit.rest_api_client import ClientRegistry, Response
-from tests.unit.cmk.gui.availability.openapi.testlib import TIME_FROM, TIME_UNTIL
-
-_MODULE = "cmk.gui.availability.openapi.list_host_availability"
-
-
-def _list_all_with_patched_computation(
-    clients: ClientRegistry,
-    mock_livestatus: MockLiveStatusConnection,
-    *,
-    computed: AVData,
-) -> Response:
-    with (
-        patch(f"{_MODULE}.get_host_service_availability_rawdata", return_value=({}, False)),
-        patch(f"{_MODULE}.compute_availability", return_value=computed),
-        mock_livestatus,
-    ):
-        return clients.HostAvailability.list_all(
-            time_range_from=TIME_FROM,
-            time_range_until=TIME_UNTIL,
-        )
+from tests.testlib.unit.rest_api_client import ClientRegistry
+from tests.unit.cmk.gui.availability.openapi.testlib import (
+    END,
+    expect_statehist,
+    span,
+    START,
+    TIME_FROM,
+    TIME_UNTIL,
+)
 
 
 @pytest.mark.usefixtures("request_context")
-def test_list_host_availability_returns_collection(
+def test_list_host_availability_reports_every_host(
     clients: ClientRegistry,
-    host_av_entry: AVEntry,
     mock_livestatus: MockLiveStatusConnection,
 ) -> None:
-    resp = _list_all_with_patched_computation(clients, mock_livestatus, computed=[host_av_entry])
+    expect_statehist(
+        mock_livestatus, [span("up-host", START, END, 0), span("down-host", START, END, 1)]
+    )
 
-    assert resp.json["domainType"] == "host_availability"
-    assert len(resp.json["value"]) == 1
-    obj = resp.json["value"][0]
-    assert obj["domainType"] == "host_availability"
-    assert obj["extensions"]["host"] == "my-host"
-    assert obj["extensions"]["states"]["up"] == 3600
-    assert obj["extensions"]["states"]["down"] == 0
+    with mock_livestatus:
+        resp = clients.HostAvailability.list_all(
+            time_range_from=TIME_FROM, time_range_until=TIME_UNTIL
+        )
+
+    assert {
+        obj["extensions"]["host"]: (
+            obj["extensions"]["states"]["up"],
+            obj["extensions"]["states"]["down"],
+        )
+        for obj in resp.json["value"]
+    } == {"up-host": (86400, 0), "down-host": (0, 86400)}
+
+
+@pytest.mark.usefixtures("request_context")
+def test_list_host_availability_queries_only_the_given_site(
+    clients: ClientRegistry,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    mock_livestatus.add_table("statehist", [span("local-host", START, END, 0)], site="NO_SITE")
+    expect_statehist(
+        mock_livestatus,
+        [span("remote-host", START, END, 0)],
+        site="remote",
+        queried_sites=["remote"],
+    )
+
+    with mock_livestatus:
+        resp = clients.HostAvailability.list_all(
+            site_id="remote", time_range_from=TIME_FROM, time_range_until=TIME_UNTIL
+        )
+
+    assert [obj["extensions"]["host"] for obj in resp.json["value"]] == ["remote-host"]
 
 
 @pytest.mark.usefixtures("request_context")
@@ -55,7 +68,12 @@ def test_list_host_availability_returns_empty_collection(
     clients: ClientRegistry,
     mock_livestatus: MockLiveStatusConnection,
 ) -> None:
-    resp = _list_all_with_patched_computation(clients, mock_livestatus, computed=[])
+    expect_statehist(mock_livestatus, [])
+
+    with mock_livestatus:
+        resp = clients.HostAvailability.list_all(
+            time_range_from=TIME_FROM, time_range_until=TIME_UNTIL
+        )
 
     assert resp.json["value"] == []
 
@@ -66,8 +84,12 @@ def test_list_host_availability_names_a_site_that_does_not_answer(
     mock_livestatus: MockLiveStatusConnection,
 ) -> None:
     mock_livestatus.make_site_unreachable("remote")
+    expect_statehist(mock_livestatus, [])
 
-    resp = _list_all_with_patched_computation(clients, mock_livestatus, computed=[])
+    with mock_livestatus:
+        resp = clients.HostAvailability.list_all(
+            time_range_from=TIME_FROM, time_range_until=TIME_UNTIL
+        )
 
     assert resp.json["extensions"] == {"unreachable_sites": ["remote"], "incomplete": True}
 
@@ -76,8 +98,10 @@ def test_list_host_availability_names_a_site_that_does_not_answer(
 def test_list_host_availability_rejects_inverted_time_range(
     clients: ClientRegistry,
 ) -> None:
-    clients.HostAvailability.list_all(
+    resp = clients.HostAvailability.list_all(
         time_range_from=TIME_UNTIL,
         time_range_until=TIME_FROM,
         expect_ok=False,
-    ).assert_status_code(HTTPStatus.BAD_REQUEST)
+    )
+
+    resp.assert_status_code(HTTPStatus.BAD_REQUEST)

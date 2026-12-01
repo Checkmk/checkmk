@@ -4,55 +4,35 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from http import HTTPStatus
-from unittest.mock import patch
 
 import pytest
 
-from cmk.gui.availability.type_defs import AVEntry
 from cmk.livestatus_client.testing import MockLiveStatusConnection
 from tests.testlib.unit.rest_api_client import ClientRegistry
-from tests.unit.cmk.gui.availability.openapi.testlib import TIME_FROM, TIME_UNTIL
-
-_MODULE = "cmk.gui.availability.openapi.show_service_availability"
-
-
-@pytest.mark.usefixtures("request_context")
-def test_show_service_availability_returns_object(
-    clients: ClientRegistry,
-    service_av_entry: AVEntry,
-) -> None:
-    with (
-        patch(f"{_MODULE}.get_host_service_availability_rawdata", return_value=({}, False)),
-        patch(f"{_MODULE}.compute_availability", return_value=[service_av_entry]),
-    ):
-        resp = clients.ServiceAvailability.get(
-            host_name="my-host",
-            service_name="CPU load",
-            time_range_from=TIME_FROM,
-            time_range_until=TIME_UNTIL,
-        )
-
-    assert resp.json["domainType"] == "service_availability"
-    assert resp.json["extensions"]["host"] == "my-host"
-    assert resp.json["extensions"]["service"] == "CPU load"
-    assert resp.json["extensions"]["site"] == "NO_SITE"
-    assert resp.json["extensions"]["states"]["ok"] == 3600
-    assert resp.json["extensions"]["states"]["crit"] == 0
+from tests.unit.cmk.gui.availability.openapi.testlib import (
+    END,
+    expect_statehist,
+    span,
+    START,
+    TIME_FROM,
+    TIME_UNTIL,
+)
 
 
 @pytest.mark.usefixtures("request_context")
-def test_show_service_availability_declares_the_permissions_of_its_livestatus_query(
+def test_show_service_availability_reports_the_seconds_spent_in_each_state(
     clients: ClientRegistry,
-    service_av_entry: AVEntry,
     mock_livestatus: MockLiveStatusConnection,
 ) -> None:
-    mock_livestatus.add_table("statehist", [])
-    mock_livestatus.expect_query(["GET statehist"], match_type="loose")
-
-    with (
-        patch(f"{_MODULE}.compute_availability", return_value=[service_av_entry]),
+    expect_statehist(
         mock_livestatus,
-    ):
+        [
+            span("my-host", START, START + 3600, 2, service_description="CPU load"),
+            span("my-host", START + 3600, END, 0, service_description="CPU load"),
+        ],
+    )
+
+    with mock_livestatus:
         resp = clients.ServiceAvailability.get(
             host_name="my-host",
             service_name="CPU load",
@@ -60,21 +40,30 @@ def test_show_service_availability_declares_the_permissions_of_its_livestatus_qu
             time_range_until=TIME_UNTIL,
         )
 
-    assert resp.json["extensions"]["service"] == "CPU load"
+    extensions = resp.json["extensions"]
+    assert (extensions["service"], extensions["states"]["ok"], extensions["states"]["crit"]) == (
+        "CPU load",
+        82800,
+        3600,
+    )
 
 
 @pytest.mark.usefixtures("request_context")
-def test_show_service_availability_returns_404_when_not_found(
+def test_show_service_availability_returns_404_for_a_service_without_history(
     clients: ClientRegistry,
+    mock_livestatus: MockLiveStatusConnection,
 ) -> None:
-    with (
-        patch(f"{_MODULE}.get_host_service_availability_rawdata", return_value=({}, False)),
-        patch(f"{_MODULE}.compute_availability", return_value=[]),
-    ):
-        clients.ServiceAvailability.get(
-            host_name="unknown-host",
-            service_name="unknown-service",
+    expect_statehist(
+        mock_livestatus, [span("my-host", START, END, 0, service_description="Memory")]
+    )
+
+    with mock_livestatus:
+        resp = clients.ServiceAvailability.get(
+            host_name="my-host",
+            service_name="CPU load",
             time_range_from=TIME_FROM,
             time_range_until=TIME_UNTIL,
             expect_ok=False,
-        ).assert_status_code(HTTPStatus.NOT_FOUND)
+        )
+
+    resp.assert_status_code(HTTPStatus.NOT_FOUND)

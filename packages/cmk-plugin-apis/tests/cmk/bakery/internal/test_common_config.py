@@ -20,6 +20,20 @@ from cmk.bakery.internal import (
     UnixSingleDirectoryKeeper,
 )
 
+# The three layout rules besides "Customize agent package": "Use classic file deployment",
+# "Installation paths for agent files" and "Run agent as non-root user". Both tests of the
+# precedence start from them, so that rule is the only difference between the two.
+_THREE_LAYOUT_RULES: AgentConfig = {
+    "agent_paths": {
+        "bin": "/usr/bin",
+        "config": "/etc/check_mk",
+        "lib": "/usr/lib/check_mk_agent",
+        "var": "/custom/var",
+    },
+    "agent_user": {"user": "legacyuser"},
+    "classic_file_deployment": {},
+}
+
 
 @pytest.mark.parametrize("deployment_mode", ["auto", "systemd"])
 def test_agent_controller_is_deployed_with_systemd(deployment_mode: str) -> None:
@@ -287,6 +301,33 @@ def test_customize_agent_package_wins_over_classic_file_deployment_for_the_agent
     )
 
     assert provider.get_agent_user() == "root"
+
+
+def test_customize_agent_package_wins_over_all_other_layout_rules() -> None:
+    """CMK-40617, CMK-35119, TC-AU-096: all four layout rules on one host"""
+    agconf = {
+        **_THREE_LAYOUT_RULES,
+        "customize_agent_package": {"directory": {"installation_directory": "/custom/agent"}},
+    }
+
+    paths = TargetPathsProvider(agconf)
+    deployment = DeploymentModeProvider(agconf)
+
+    assert paths.get_installdir() == Path("/custom/agent/default")
+    assert paths.get_target_path_mapping()[LogicalPath.VAR] == Path("/custom/agent/default/runtime")
+    assert deployment.get_agent_user() == "root"
+    assert deployment.get_agent_controller_user() == "cmk-agent"
+
+
+def test_both_deprecated_rules_apply_to_classic_file_deployment() -> None:
+    """CMK-40617, CMK-35119, TC-AU-097: the same rules without Customize agent package"""
+    paths = TargetPathsProvider(_THREE_LAYOUT_RULES)
+    deployment = DeploymentModeProvider(_THREE_LAYOUT_RULES)
+
+    assert paths.get_installdir() is None
+    assert paths.get_target_path_mapping()[LogicalPath.VAR] == Path("/custom/var")
+    assert deployment.get_agent_user() == "legacyuser"
+    assert deployment.get_agent_controller_user() == "cmk-agent"
 
 
 def test_deployment_mode_provider_root_mode() -> None:

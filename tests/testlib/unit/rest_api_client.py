@@ -5344,6 +5344,11 @@ class SyntheticMonitoringExplorerPresetClient(RestApiClient):
             "put", url=f"/objects/{self.domain}/{preset_id}", body=dict(body), expect_ok=expect_ok
         )
 
+    def delete(self, preset_id: str, expect_ok: bool = True) -> Response:
+        return self.request(
+            "delete", url=f"/objects/{self.domain}/{preset_id}", expect_ok=expect_ok
+        )
+
 
 class CustomServiceClient(RestApiClient):
     domain: DomainType = "custom_service"

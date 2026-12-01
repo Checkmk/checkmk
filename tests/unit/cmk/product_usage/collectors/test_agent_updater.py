@@ -22,7 +22,6 @@ USAGE_URL = (
     "/check_mk/api/internal/domain-types/agent/actions/updater_usage/invoke"
 )
 COUNTS = {
-    "state": "ok",
     "count_hosts_no_updater": 3,
     "count_hosts_controller_only": 97,
     "count_hosts_legacy_only": 5,
@@ -39,7 +38,6 @@ def test_the_counts_of_the_site_are_collected(
     collected = agent_updater.collect(_site_dir(tmp_path), SITE_ID, _logger())
 
     assert collected == AgentUpdaterData(
-        state="ok",
         count_hosts_no_updater=3,
         count_hosts_controller_only=97,
         count_hosts_legacy_only=5,
@@ -89,7 +87,7 @@ def test_an_answer_that_is_not_the_counts_is_an_error(
     tmp_path: Path, site_api: responses.RequestsMock
 ) -> None:
     """Half the counts are no measurement, so the collection fails rather than inventing one"""
-    site_api.get(USAGE_URL, json={"state": "ok"})
+    site_api.get(USAGE_URL, json={"count_hosts_no_updater": 3})
 
     with pytest.raises(pydantic.ValidationError):
         agent_updater.collect(_site_dir(tmp_path), SITE_ID, _logger())

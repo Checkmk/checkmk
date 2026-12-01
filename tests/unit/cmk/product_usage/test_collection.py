@@ -38,7 +38,6 @@ NO_ENTRIES = AuditLogActorClass(entries=0, last_entry_at=None)
 APACHE_PORT = 5000
 UPDATER_USAGE_PATH = "/check_mk/api/internal/domain-types/agent/actions/updater_usage/invoke"
 UPDATER_USAGE_COUNTS = {
-    "state": "ok",
     "count_hosts_no_updater": 3,
     "count_hosts_controller_only": 97,
     "count_hosts_legacy_only": 5,
@@ -256,7 +255,6 @@ def test_payload_carries_the_agent_updater_usage_of_the_site(
     payload = _collect_product_usage(tmp_path, local_connection)
 
     assert payload.agent_updater == AgentUpdaterData(
-        state="ok",
         count_hosts_no_updater=3,
         count_hosts_controller_only=97,
         count_hosts_legacy_only=5,

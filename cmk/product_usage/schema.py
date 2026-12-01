@@ -164,13 +164,6 @@ class InventoryData(pydantic.BaseModel):
 
 
 class AgentUpdaterData(pydantic.BaseModel):
-    state: typing.Literal["ok", "warn"] = pydantic.Field(
-        description=(
-            'The state of the "Agent updater" item of the "Analyze configuration" page.'
-            ' It is "ok" as long as the legacy agent updater is supported.'
-        ),
-        examples=["ok"],
-    )
     count_hosts_no_updater: int = pydantic.Field(
         description=(
             "The number of hosts whose baked agent enables agent updates,"
@@ -511,7 +504,6 @@ class ProductUsageData(SiteInfo):
         ),
         examples=[
             {
-                "state": "ok",
                 "count_hosts_no_updater": 3,
                 "count_hosts_controller_only": 97,
                 "count_hosts_legacy_only": 5,

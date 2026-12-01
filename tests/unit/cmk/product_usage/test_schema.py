@@ -49,7 +49,6 @@ def _product_usage_data() -> dict[str, object]:
             "is_grafana_cloud": False,
         },
         "agent_updater": {
-            "state": "ok",
             "count_hosts_no_updater": 3,
             "count_hosts_controller_only": 97,
             "count_hosts_legacy_only": 5,

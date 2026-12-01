@@ -35,7 +35,7 @@ from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.delta import ImmutableDeltaTree
 from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.history import HistoryStore
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.inventory.trees import ImmutableTree, SDPath
 from cmk.web.utils.request_cache import RequestCache
 from cmk.web.utils.urls import HTTPVariable
@@ -172,7 +172,7 @@ def _get_inventory_tree(
                 omd_root,
                 archive_store=ArchiveStore(omd_root),
                 delta_cache_store=DeltaCacheStore(omd_root),
-                inventory_store=InventoryStore(omd_root),
+                tree_store=TreeStore(omd_root),
             ),
             hostname,
         )

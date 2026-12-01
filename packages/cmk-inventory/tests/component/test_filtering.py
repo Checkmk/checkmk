@@ -15,7 +15,7 @@ from cmk.inventory.filtering import (
 )
 from cmk.inventory.trees import ImmutableTree, SDKey, SDNodeName
 
-from ._fixtures import inventory_store
+from ._fixtures import sample_tree_store
 
 
 def _size(tree: ImmutableTree | ImmutableDeltaTree, *names: str) -> int:
@@ -54,7 +54,7 @@ def test_filter_real_tree_drops_the_unchosen_nodes(
     filters: Sequence[SDFilterChoice],
     unavail: Sequence[tuple[str, str]],
 ) -> None:
-    tree = inventory_store().load_inventory_tree(host_name=HostName("tree_new_interfaces"))
+    tree = sample_tree_store().load_inventory_tree(host_name=HostName("tree_new_interfaces"))
     filtered = filter_tree(tree, filters)
     assert (tree == filtered, [_size(filtered, *path) for path in unavail]) == (
         False,
@@ -161,7 +161,7 @@ def test_filter_networking_tree_keeps_only_networking(
     amount_if_entries: int,
 ) -> None:
     filtered = filter_tree(
-        inventory_store().load_inventory_tree(host_name=HostName("tree_new_interfaces")),
+        sample_tree_store().load_inventory_tree(host_name=HostName("tree_new_interfaces")),
         filters,
     )
     assert (
@@ -174,7 +174,7 @@ def test_filter_networking_tree_keeps_only_networking(
 
 def test_filter_networking_tree_with_nothing_chosen_is_empty() -> None:
     filtered = filter_tree(
-        inventory_store().load_inventory_tree(host_name=HostName("tree_new_interfaces")),
+        sample_tree_store().load_inventory_tree(host_name=HostName("tree_new_interfaces")),
         [
             SDFilterChoice(
                 path=(SDNodeName("networking"),),

@@ -91,7 +91,7 @@ class FakeDeltaCacheStore:
         self.saved[(previous_timestamp, current_timestamp)] = raw_entry
 
 
-class FakeInventoryStore:
+class FakeTreeStore:
     def __init__(self, tree: ImmutableTree, mtime: int | None) -> None:
         self._tree = tree
         self._mtime = mtime
@@ -116,7 +116,7 @@ def test_load_history_compares_each_tree_with_its_predecessor(tmp_path: Path) ->
         tmp_path,
         archive_store=FakeArchiveStore(tmp_path, {1: _tree("a"), 2: _tree("b")}),
         delta_cache_store=FakeDeltaCacheStore(tmp_path, {}),
-        inventory_store=FakeInventoryStore(_tree("c"), 3),
+        tree_store=FakeTreeStore(_tree("c"), 3),
     )
 
     history = history_store.load(_HOST_NAME, delta_tree_filters=None)
@@ -135,7 +135,7 @@ def test_load_history_caches_the_deltas_between_archived_trees_only(tmp_path: Pa
         tmp_path,
         archive_store=FakeArchiveStore(tmp_path, {1: _tree("a"), 2: _tree("b")}),
         delta_cache_store=delta_cache,
-        inventory_store=FakeInventoryStore(_tree("c"), 3),
+        tree_store=FakeTreeStore(_tree("c"), 3),
     ).load(_HOST_NAME, delta_tree_filters=None)
 
     assert set(delta_cache.saved) == {(-1, 1), (1, 2)}
@@ -148,7 +148,7 @@ def test_load_history_prefers_the_cached_delta(tmp_path: Path) -> None:
         delta_cache_store=FakeDeltaCacheStore(
             tmp_path, {(-1, 1): (7, 8, 9, SDRawDeltaTree(Attributes={}, Table={}, Nodes={}))}
         ),
-        inventory_store=FakeInventoryStore(ImmutableTree(), None),
+        tree_store=FakeTreeStore(ImmutableTree(), None),
     )
 
     history = history_store.load(_HOST_NAME, delta_tree_filters=None)
@@ -161,7 +161,7 @@ def test_load_history_without_an_archive_ignores_the_inventory_tree(tmp_path: Pa
         tmp_path,
         archive_store=FakeArchiveStore(tmp_path, {}),
         delta_cache_store=FakeDeltaCacheStore(tmp_path, {}),
-        inventory_store=FakeInventoryStore(_tree("c"), 3),
+        tree_store=FakeTreeStore(_tree("c"), 3),
     )
 
     assert not history_store.load(_HOST_NAME, delta_tree_filters=None).entries
@@ -172,7 +172,7 @@ def test_load_history_reports_an_unreadable_archived_tree(tmp_path: Path) -> Non
         tmp_path,
         archive_store=FakeArchiveStore(tmp_path, {1: _tree("a")}, unreadable=[2]),
         delta_cache_store=FakeDeltaCacheStore(tmp_path, {}),
-        inventory_store=FakeInventoryStore(ImmutableTree(), None),
+        tree_store=FakeTreeStore(ImmutableTree(), None),
     )
 
     assert history_store.load(_HOST_NAME, delta_tree_filters=None).corrupted == [
@@ -186,7 +186,7 @@ def test_load_history_reports_an_unreadable_cached_delta(tmp_path: Path) -> None
         tmp_path,
         archive_store=FakeArchiveStore(tmp_path, {}),
         delta_cache_store=FakeDeltaCacheStore(tmp_path, {}, unreadable=[(-1, 1)]),
-        inventory_store=FakeInventoryStore(ImmutableTree(), None),
+        tree_store=FakeTreeStore(ImmutableTree(), None),
     )
 
     assert history_store.load(_HOST_NAME, delta_tree_filters=None).corrupted == [

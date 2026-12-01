@@ -17,7 +17,7 @@ from cmk.diagnostics.internal import (
     GeneratedContent,
 )
 from cmk.inventory.serialization import deserialize_tree, make_meta
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.plugins.inventory.diagnostics.checkmk_overview import (
     diagnostics_plugin_checkmk_overview,
 )
@@ -55,7 +55,7 @@ def test_checkmk_overview_no_inventory_tree(tmp_path: Path) -> None:
 
 
 def test_checkmk_overview_no_checkmk_node(tmp_path: Path) -> None:
-    InventoryStore(tmp_path).save_inventory_tree(
+    TreeStore(tmp_path).save_inventory_tree(
         host_name=HostName("checkmk-server-name"),
         tree=deserialize_tree(
             {
@@ -80,7 +80,7 @@ def test_checkmk_overview_no_checkmk_node(tmp_path: Path) -> None:
 
 
 def _overview_items(tmp_path: Path) -> Sequence[DumpItem]:
-    InventoryStore(tmp_path).save_inventory_tree(
+    TreeStore(tmp_path).save_inventory_tree(
         host_name=HostName("checkmk-server-name"),
         tree=deserialize_tree(
             {

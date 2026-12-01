@@ -11,7 +11,7 @@ import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.paths import ArchivedTree, TreePath
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 
 from ._fixtures import (
     file_names,
@@ -65,7 +65,7 @@ def test_archive_inventory_tree_keeps_the_table_retentions_of_a_legacy_tree(
     )
     ArchiveStore(tmp_path).archive_inventory_tree(host_name=HostName("hostname"), debug=False)
     assert (
-        InventoryStore(tmp_path)
+        TreeStore(tmp_path)
         .load_previous_inventory_tree(host_name=HostName("hostname"))
         .table.retentions
         == TABLE_RETENTIONS

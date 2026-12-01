@@ -11,7 +11,7 @@ from cmk.ccc.hostaddress import HostName
 from cmk.inventory.merging import merge_trees
 from cmk.inventory.trees import ImmutableTree, SDNodeName
 
-from ._fixtures import inventory_store
+from ._fixtures import sample_tree_store
 
 
 def _is_filled(tree: ImmutableTree, kind: str, path: Sequence[str]) -> bool:
@@ -70,20 +70,20 @@ def _is_filled(tree: ImmutableTree, kind: str, path: Sequence[str]) -> bool:
 def test_merged_tree_keeps_the_content_of_the_right_tree(
     tree_name: HostName, filled: Sequence[tuple[str, Sequence[str]]]
 ) -> None:
-    inv_store = inventory_store()
+    tree_store = sample_tree_store()
     tree = merge_trees(
-        inv_store.load_inventory_tree(host_name=HostName("tree_old_addresses")),
-        inv_store.load_inventory_tree(host_name=tree_name),
+        tree_store.load_inventory_tree(host_name=HostName("tree_old_addresses")),
+        tree_store.load_inventory_tree(host_name=tree_name),
     )
     assert [(kind, path) for kind, path in filled if not _is_filled(tree, kind, path)] == []
 
 
 def test_merged_tree_contains_the_status_data_table() -> None:
-    inv_store = inventory_store()
+    tree_store = sample_tree_store()
     table = (
         merge_trees(
-            inv_store.load_inventory_tree(host_name=HostName("tree_inv")),
-            inv_store.load_inventory_tree(host_name=HostName("tree_status")),
+            tree_store.load_inventory_tree(host_name=HostName("tree_inv")),
+            tree_store.load_inventory_tree(host_name=HostName("tree_status")),
         )
         .get_tree((SDNodeName("foobar"),))
         .table

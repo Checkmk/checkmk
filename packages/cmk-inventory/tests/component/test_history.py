@@ -17,7 +17,7 @@ from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.filtering import SDFilterChoice
 from cmk.inventory.history import History, HistoryStore
 from cmk.inventory.serialization import SDRawDeltaTree, SDRawTree
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.inventory.trees import SDKey, SDNodeName
 
 from ._fixtures import gzipped_repr, raw_tree
@@ -42,7 +42,7 @@ def test_load_history_of_legacy_files_lists_every_entry(tmp_path: Path) -> None:
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert (len(history.entries), history.corrupted) == (6, [])
@@ -55,7 +55,7 @@ def test_load_history_leaves_the_legacy_files_in_place(tmp_path: Path) -> None:
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert (
@@ -71,7 +71,7 @@ def test_load_history_caches_the_deltas_as_json(tmp_path: Path) -> None:
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert {
@@ -89,7 +89,7 @@ def test_load_history_only_from_archive_files(tmp_path: Path) -> None:
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert (len(history.entries), history.corrupted) == (3, [])
@@ -114,7 +114,7 @@ def test_load_history_reads_the_counts_from_the_delta_cache(tmp_path: Path) -> N
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(
         HostName("hostname"),
         delta_tree_filters=None,
@@ -131,7 +131,7 @@ def test_load_history_reports_a_delta_cache_file_with_an_unknown_name(tmp_path: 
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(
         HostName("hostname"),
         delta_tree_filters=None,
@@ -148,7 +148,7 @@ def test_load_history_reports_an_unreadable_delta_cache_file(tmp_path: Path) -> 
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(
         HostName("hostname"),
         delta_tree_filters=None,
@@ -166,7 +166,7 @@ def test_load_history_reports_an_empty_legacy_delta_cache_file(tmp_path: Path) -
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(
         HostName("hostname"),
         delta_tree_filters=None,
@@ -201,7 +201,7 @@ def test_load_history_drops_the_entries_without_filtered_changes(tmp_path: Path)
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(
         HostName("hostname"),
         delta_tree_filters=[
@@ -226,7 +226,7 @@ def test_load_latest_delta_tree_is_the_one_of_the_newest_entry(tmp_path: Path) -
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load_latest_delta_tree(HostName("hostname"), delta_tree_filters=None).attributes.pairs == {
         SDKey("key"): SDDeltaValue(old="val-1", new="val-2")
     }
@@ -239,7 +239,7 @@ def test_load_latest_delta_tree_without_an_archive_is_empty(tmp_path: Path) -> N
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load_latest_delta_tree(HostName("hostname"), delta_tree_filters=None)
 
 
@@ -250,7 +250,7 @@ def test_load_delta_tree_at_a_timestamp_loads_its_entry(tmp_path: Path) -> None:
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load_delta_tree_at(HostName("hostname"), 1, delta_tree_filters=None)
 
     assert found is not None and (found[0].attributes.pairs, found[1]) == (
@@ -267,7 +267,7 @@ def test_load_delta_tree_at_an_unknown_timestamp_finds_nothing(tmp_path: Path) -
             tmp_path,
             archive_store=ArchiveStore(tmp_path),
             delta_cache_store=DeltaCacheStore(tmp_path),
-            inventory_store=InventoryStore(tmp_path),
+            tree_store=TreeStore(tmp_path),
         ).load_delta_tree_at(HostName("hostname"), 5, delta_tree_filters=None)
         is None
     )
@@ -278,7 +278,7 @@ def test_load_history_of_a_host_without_history(tmp_path: Path) -> None:
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(HostName("hostname"), delta_tree_filters=None) == History(entries=[], corrupted=[])
 
 
@@ -301,7 +301,7 @@ def test_load_history_counts_the_changes(tmp_path: Path) -> None:
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert [(e.new, e.changed, e.removed) for e in history.entries] == [
@@ -320,7 +320,7 @@ def test_load_history_caches_the_deltas_between_archived_trees(tmp_path: Path) -
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert sorted(
@@ -337,7 +337,7 @@ def test_load_history_reports_an_archive_file_with_an_unknown_name(tmp_path: Pat
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert history.corrupted == ["inventory_archive/hostname/foo"]
@@ -353,7 +353,7 @@ def test_load_history_reports_a_corrupt_delta_cache_file(tmp_path: Path, content
         tmp_path,
         archive_store=ArchiveStore(tmp_path),
         delta_cache_store=DeltaCacheStore(tmp_path),
-        inventory_store=InventoryStore(tmp_path),
+        tree_store=TreeStore(tmp_path),
     ).load(HostName("hostname"), delta_tree_filters=None)
 
     assert history.corrupted == ["inventory_delta_cache/hostname/None_123.json"]

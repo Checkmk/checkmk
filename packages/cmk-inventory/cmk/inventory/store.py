@@ -67,7 +67,7 @@ def _get_save_tree_actions(
     )
 
 
-class InventoryStore:
+class TreeStore:
     def __init__(self, omd_root: Path) -> None:
         self.inv_paths = InventoryPaths(omd_root)
         self._archive_store = ArchiveStore(omd_root)
@@ -93,7 +93,7 @@ class InventoryStore:
 
         self.inv_paths.inventory_marker_file.touch()
 
-    def save_meta_and_raw_inventory_tree(
+    def save_synced_inventory_tree(
         self, *, host_name: HostName, meta_and_raw_tree: SDMetaAndRawTree, timestamp: int
     ) -> None:
         tree_path_gz = self.inv_paths.inventory_tree_gz(host_name)

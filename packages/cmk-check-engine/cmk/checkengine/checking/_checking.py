@@ -37,7 +37,7 @@ from cmk.checkengine.specs.checkresults import ActiveCheckResult, SubmittableSer
 from cmk.checkengine.specs.exitspec import ExitSpec
 from cmk.checkengine.submitters import Submittee, Submitter
 from cmk.checkengine.summarize import SummarizerFunction
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.utils.everythingtype import EVERYTHING
 from cmk.utils.servicename import ServiceName
 from cmk.utils.timeperiod import TimeperiodName
@@ -140,11 +140,11 @@ def _do_inventory_actions_during_checking_for(
     providers: Mapping[HostKey, Provider],
     debug: bool,
 ) -> None:
-    inv_store = InventoryStore(omd_root)
+    tree_store = TreeStore(omd_root)
 
     if not params.status_data_inventory:
         # includes cluster case
-        inv_store.remove_status_data_tree(host_name=host_name)
+        tree_store.remove_status_data_tree(host_name=host_name)
         return  # nothing to do here
 
     status_data_tree = inventorize_status_data_of_real_host(
@@ -157,7 +157,7 @@ def _do_inventory_actions_during_checking_for(
     )
 
     if status_data_tree:
-        inv_store.save_status_data_tree(host_name=host_name, tree=status_data_tree)
+        tree_store.save_status_data_tree(host_name=host_name, tree=status_data_tree)
 
 
 class PluginState(NamedTuple):

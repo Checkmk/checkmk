@@ -44,7 +44,7 @@ from cmk.cli.internal import Context as CLIContext
 from cmk.cli.internal import ExitCode as CLIExitCode
 from cmk.cli.internal import Handler as CLIHandler
 from cmk.inventory.paths import InventoryPaths
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.plugins.checkmk.cli.inventory import (
     cli_command_inventorize_marked_hosts,
     cli_command_inventory,
@@ -198,7 +198,7 @@ def _inventorize(request: InventoryRequest, *, omd_root: Path, debug: bool) -> N
         section_plugins = SectionPluginMapper({**plugins.agent_sections, **plugins.snmp_sections})
         inventory_plugins = plugins.inventory_plugins
 
-        inv_store = InventoryStore(cmk.utils.paths.omd_root)
+        tree_store = TreeStore(cmk.utils.paths.omd_root)
 
         for hostname in hostnames:
 
@@ -226,7 +226,7 @@ def _inventorize(request: InventoryRequest, *, omd_root: Path, debug: bool) -> N
             section.section_begin(hostname)
             section.section_step("Inventorizing")
             try:
-                previous_tree = inv_store.load_previous_inventory_tree(host_name=hostname)
+                previous_tree = tree_store.load_previous_inventory_tree(host_name=hostname)
                 if hostname in hosts_config.clusters:
                     check_results = inventory.inventorize_cluster(
                         hosts_config.clusters[hostname],

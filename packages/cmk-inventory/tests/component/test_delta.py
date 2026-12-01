@@ -8,7 +8,7 @@ import pytest
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.delta import compare_trees
 
-from ._fixtures import inventory_store
+from ._fixtures import sample_tree_store
 
 
 @pytest.mark.parametrize(
@@ -49,8 +49,8 @@ from ._fixtures import inventory_store
 def test_compare_real_trees(
     tree_name_old: HostName, tree_name_new: HostName, result: tuple[int, int, int]
 ) -> None:
-    inv_store = inventory_store()
-    old_tree = inv_store.load_inventory_tree(host_name=tree_name_old)
-    new_tree = inv_store.load_inventory_tree(host_name=tree_name_new)
+    tree_store = sample_tree_store()
+    old_tree = tree_store.load_inventory_tree(host_name=tree_name_old)
+    new_tree = tree_store.load_inventory_tree(host_name=tree_name_new)
     stats = compare_trees(new_tree, old_tree).get_stats()
     assert (stats["new"], stats["changed"], stats["removed"]) == result

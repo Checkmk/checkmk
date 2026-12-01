@@ -25,7 +25,7 @@ from cmk.inventory.serialization import (
     SDRawTree,
     serialize_tree,
 )
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.inventory.trees import (
     ImmutableAttributes,
     ImmutableTree,
@@ -38,8 +38,8 @@ from ._fixtures import (
     file_names,
     gzipped_json,
     gzipped_repr,
-    inventory_store,
     raw_tree,
+    sample_tree_store,
     TABLE_RETENTIONS,
     tree_with_table_retentions,
 )
@@ -51,7 +51,7 @@ def test_load_inventory_tree_legacy(tmp_path: Path) -> None:
     cmk.ccc.store.save_object_to_file(tmp_path / "var/check_mk/inventory/hostname", tree)
 
     assert (
-        InventoryStore(tmp_path).load_inventory_tree(host_name=host_name),
+        TreeStore(tmp_path).load_inventory_tree(host_name=host_name),
         file_names(tmp_path / "var/check_mk/inventory"),
     ) == (deserialize_tree(tree), ["hostname"])
 
@@ -64,7 +64,7 @@ def test_load_inventory_tree(tmp_path: Path) -> None:
     )
 
     assert (
-        InventoryStore(tmp_path).load_inventory_tree(host_name=host_name),
+        TreeStore(tmp_path).load_inventory_tree(host_name=host_name),
         file_names(tmp_path / "var/check_mk/inventory"),
     ) == (deserialize_tree(tree), ["hostname.json"])
 
@@ -76,8 +76,8 @@ def test_save_inventory_tree(tmp_path: Path) -> None:
     cmk.ccc.store.save_object_to_file(tmp_path / "var/check_mk/inventory/hostname", tree)
     cmk.ccc.store.save_bytes_to_file(tmp_path / "var/check_mk/inventory/hostname.gz", gzipped)
 
-    inv_store = InventoryStore(tmp_path)
-    inv_store.save_inventory_tree(
+    tree_store = TreeStore(tmp_path)
+    tree_store.save_inventory_tree(
         host_name=host_name,
         tree=deserialize_tree(tree),
         meta=make_meta(do_archive=True),
@@ -105,8 +105,8 @@ def test_remove_inventory_tree(tmp_path: Path) -> None:
         tmp_path / "var/check_mk/inventory/hostname.json.gz", gzipped_as_json
     )
 
-    inv_store = InventoryStore(tmp_path)
-    inv_store.remove_inventory_tree(host_name=host_name)
+    tree_store = TreeStore(tmp_path)
+    tree_store.remove_inventory_tree(host_name=host_name)
     assert file_names(tmp_path / "var/check_mk/inventory") == []
 
 
@@ -116,7 +116,7 @@ def test_load_status_data_tree_legacy(tmp_path: Path) -> None:
     cmk.ccc.store.save_object_to_file(tmp_path / "tmp/check_mk/status_data/hostname", tree)
 
     assert (
-        InventoryStore(tmp_path).load_status_data_tree(host_name=host_name),
+        TreeStore(tmp_path).load_status_data_tree(host_name=host_name),
         file_names(tmp_path / "tmp/check_mk/status_data"),
     ) == (deserialize_tree(tree), ["hostname"])
 
@@ -129,7 +129,7 @@ def test_load_status_data_tree(tmp_path: Path) -> None:
     )
 
     assert (
-        InventoryStore(tmp_path).load_status_data_tree(host_name=host_name),
+        TreeStore(tmp_path).load_status_data_tree(host_name=host_name),
         file_names(tmp_path / "tmp/check_mk/status_data"),
     ) == (deserialize_tree(tree), ["hostname.json"])
 
@@ -139,8 +139,8 @@ def test_save_status_data_tree(tmp_path: Path) -> None:
     tree = raw_tree("val")
     cmk.ccc.store.save_object_to_file(tmp_path / "tmp/check_mk/status_data/hostname", tree)
 
-    inv_store = InventoryStore(tmp_path)
-    inv_store.save_status_data_tree(host_name=host_name, tree=deserialize_tree(tree))
+    tree_store = TreeStore(tmp_path)
+    tree_store.save_status_data_tree(host_name=host_name, tree=deserialize_tree(tree))
     assert file_names(tmp_path / "tmp/check_mk/status_data") == [".last", "hostname.json"]
 
 
@@ -152,8 +152,8 @@ def test_remove_status_data_tree(tmp_path: Path) -> None:
         tmp_path / "tmp/check_mk/status_data/hostname.json", json.dumps(tree)
     )
 
-    inv_store = InventoryStore(tmp_path)
-    inv_store.remove_status_data_tree(host_name=host_name)
+    tree_store = TreeStore(tmp_path)
+    tree_store.remove_status_data_tree(host_name=host_name)
     assert file_names(tmp_path / "tmp/check_mk/status_data") == []
 
 
@@ -165,7 +165,7 @@ def test_load_previous_inventory_tree(tmp_path: Path) -> None:
     )
 
     assert (
-        InventoryStore(tmp_path).load_previous_inventory_tree(host_name=host_name),
+        TreeStore(tmp_path).load_previous_inventory_tree(host_name=host_name),
         file_names(tmp_path / "var/check_mk/inventory_archive/hostname"),
     ) == (deserialize_tree(tree), ["123"])
 
@@ -175,7 +175,7 @@ def test_save_inventory_tree_writes_the_gzipped_tree_before_the_tree(tmp_path: P
     tree = deserialize_tree(raw_tree("new"))
 
     with pytest.raises(OSError):
-        InventoryStore(tmp_path).save_inventory_tree(
+        TreeStore(tmp_path).save_inventory_tree(
             host_name=HostName("hostname"), tree=tree, meta=make_meta(do_archive=False)
         )
 
@@ -197,8 +197,8 @@ def test_save_inventory_tree_writes_the_meta(tmp_path: Path, do_archive: bool) -
     tree.add(
         path=(SDNodeName("path-to"), SDNodeName("node")), pairs=[{SDKey("foo"): 1, SDKey("bär"): 2}]
     )
-    inv_store = InventoryStore(tmp_path)
-    inv_store.save_inventory_tree(
+    tree_store = TreeStore(tmp_path)
+    tree_store.save_inventory_tree(
         host_name=host_name,
         tree=tree,
         meta=make_meta(do_archive=do_archive),
@@ -236,14 +236,14 @@ def test_save_inventory_tree_writes_the_meta(tmp_path: Path, do_archive: bool) -
     ],
 )
 def test_save_and_load_real_tree(tree_name: HostName, tmp_path: Path) -> None:
-    orig_tree = inventory_store().load_inventory_tree(host_name=tree_name)
-    inv_store = InventoryStore(tmp_path)
-    inv_store.save_inventory_tree(
+    orig_tree = sample_tree_store().load_inventory_tree(host_name=tree_name)
+    tree_store = TreeStore(tmp_path)
+    tree_store.save_inventory_tree(
         host_name=HostName("foo"),
         tree=orig_tree,
         meta=make_meta(do_archive=False),
     )
-    assert inv_store.load_inventory_tree(host_name=HostName("foo")) == orig_tree
+    assert tree_store.load_inventory_tree(host_name=HostName("foo")) == orig_tree
 
 
 def test_load_previous_inventory_tree_prefers_the_current_tree(tmp_path: Path) -> None:
@@ -255,33 +255,35 @@ def test_load_previous_inventory_tree_prefers_the_current_tree(tmp_path: Path) -
         json.dumps(raw_tree("archived")),
     )
 
-    tree = InventoryStore(tmp_path).load_previous_inventory_tree(host_name=HostName("hostname"))
+    tree = TreeStore(tmp_path).load_previous_inventory_tree(host_name=HostName("hostname"))
 
     assert tree == deserialize_tree(raw_tree("current"))
 
 
 def test_load_previous_inventory_tree_without_any_tree_is_empty(tmp_path: Path) -> None:
-    assert not InventoryStore(tmp_path).load_previous_inventory_tree(host_name=HostName("hostname"))
+    assert not TreeStore(tmp_path).load_previous_inventory_tree(host_name=HostName("hostname"))
 
 
 def _tree_with(key: str, value: str) -> SDRawTree:
     return SDRawTree(Attributes={"Pairs": {SDKey(key): value}}, Table={}, Nodes={})
 
 
-def _save_inventory_and_status_data_trees(store: InventoryStore, host_name: HostName) -> None:
-    store.save_inventory_tree(
+def _save_inventory_and_status_data_trees(tree_store: TreeStore, host_name: HostName) -> None:
+    tree_store.save_inventory_tree(
         host_name=host_name,
         tree=deserialize_tree(_tree_with("inv", "1")),
         meta=make_meta(do_archive=False),
     )
-    store.save_status_data_tree(host_name=host_name, tree=deserialize_tree(_tree_with("file", "2")))
+    tree_store.save_status_data_tree(
+        host_name=host_name, tree=deserialize_tree(_tree_with("file", "2"))
+    )
 
 
 def test_load_merged_tree_merges_the_status_data_file(tmp_path: Path) -> None:
-    store = InventoryStore(tmp_path)
-    _save_inventory_and_status_data_trees(store, HostName("hostname"))
+    tree_store = TreeStore(tmp_path)
+    _save_inventory_and_status_data_trees(tree_store, HostName("hostname"))
 
-    assert store.load_merged_tree(
+    assert tree_store.load_merged_tree(
         host_name=HostName("hostname"), raw_status_data_tree=b"", tree_filters=None
     ) == deserialize_tree(
         SDRawTree(Attributes={"Pairs": {SDKey("inv"): "1", SDKey("file"): "2"}}, Table={}, Nodes={})
@@ -289,10 +291,10 @@ def test_load_merged_tree_merges_the_status_data_file(tmp_path: Path) -> None:
 
 
 def test_load_merged_tree_prefers_the_raw_status_data_to_the_file(tmp_path: Path) -> None:
-    store = InventoryStore(tmp_path)
-    _save_inventory_and_status_data_trees(store, HostName("hostname"))
+    tree_store = TreeStore(tmp_path)
+    _save_inventory_and_status_data_trees(tree_store, HostName("hostname"))
 
-    assert store.load_merged_tree(
+    assert tree_store.load_merged_tree(
         host_name=HostName("hostname"),
         raw_status_data_tree=json.dumps(_tree_with("raw", "3")).encode(),
         tree_filters=None,
@@ -302,10 +304,10 @@ def test_load_merged_tree_prefers_the_raw_status_data_to_the_file(tmp_path: Path
 
 
 def test_load_merged_tree_keeps_only_the_filtered_keys(tmp_path: Path) -> None:
-    store = InventoryStore(tmp_path)
-    _save_inventory_and_status_data_trees(store, HostName("hostname"))
+    tree_store = TreeStore(tmp_path)
+    _save_inventory_and_status_data_trees(tree_store, HostName("hostname"))
 
-    assert store.load_merged_tree(
+    assert tree_store.load_merged_tree(
         host_name=HostName("hostname"),
         raw_status_data_tree=b"",
         tree_filters=[
@@ -342,13 +344,15 @@ def _retained_tree(value: str) -> MutableTree:
 def _save_if_changed(
     tmp_path: Path, previous_tree: ImmutableTree, tree: MutableTree
 ) -> Sequence[str]:
-    store = InventoryStore(tmp_path)
+    tree_store = TreeStore(tmp_path)
     if previous_tree:
-        store.save_inventory_tree(
+        tree_store.save_inventory_tree(
             host_name=HostName("host"), tree=previous_tree, meta=make_meta(do_archive=False)
         )
-        store.inv_paths.inventory_marker_file.unlink()
-    return store.save_if_changed(host_name=HostName("host"), previous_tree=previous_tree, tree=tree)
+        tree_store.inv_paths.inventory_marker_file.unlink()
+    return tree_store.save_if_changed(
+        host_name=HostName("host"), previous_tree=previous_tree, tree=tree
+    )
 
 
 @pytest.mark.parametrize(
@@ -387,9 +391,9 @@ def test_save_if_changed_reports_the_update_results(tmp_path: Path) -> None:
     ]
 
 
-def _save_meta_and_raw_inventory_tree(tmp_path: Path, timestamp: int) -> SDMetaAndRawTree:
+def _save_synced_inventory_tree(tmp_path: Path, timestamp: int) -> SDMetaAndRawTree:
     meta_and_raw_tree = SDMetaAndRawTree(meta=make_meta(do_archive=True), raw_tree=raw_tree("val"))
-    InventoryStore(tmp_path).save_meta_and_raw_inventory_tree(
+    TreeStore(tmp_path).save_synced_inventory_tree(
         host_name=HostName("hostname"),
         meta_and_raw_tree=meta_and_raw_tree,
         timestamp=timestamp,
@@ -397,41 +401,41 @@ def _save_meta_and_raw_inventory_tree(tmp_path: Path, timestamp: int) -> SDMetaA
     return meta_and_raw_tree
 
 
-def test_save_meta_and_raw_inventory_tree_dates_the_tree(tmp_path: Path) -> None:
-    _save_meta_and_raw_inventory_tree(tmp_path, 123456)
+def test_save_synced_inventory_tree_dates_the_tree(tmp_path: Path) -> None:
+    _save_synced_inventory_tree(tmp_path, 123456)
     assert (tmp_path / "var/check_mk/inventory/hostname.json").stat().st_mtime == 123456
 
 
-def test_save_meta_and_raw_inventory_tree_dates_the_gzipped_tree(tmp_path: Path) -> None:
-    _save_meta_and_raw_inventory_tree(tmp_path, 123456)
+def test_save_synced_inventory_tree_dates_the_gzipped_tree(tmp_path: Path) -> None:
+    _save_synced_inventory_tree(tmp_path, 123456)
     assert (tmp_path / "var/check_mk/inventory/hostname.json.gz").stat().st_mtime == 123456
 
 
-def test_save_meta_and_raw_inventory_tree_is_read_back_from_the_gzipped_tree(
+def test_save_synced_inventory_tree_is_read_back_from_the_gzipped_tree(
     tmp_path: Path,
 ) -> None:
-    meta_and_raw_tree = _save_meta_and_raw_inventory_tree(tmp_path, 123456)
+    meta_and_raw_tree = _save_synced_inventory_tree(tmp_path, 123456)
     assert (
         parse_from_gzipped((tmp_path / "var/check_mk/inventory/hostname.json.gz").read_bytes())
         == meta_and_raw_tree
     )
 
 
-def test_save_meta_and_raw_inventory_tree_writes_the_gzipped_tree_before_the_tree(
+def test_save_synced_inventory_tree_writes_the_gzipped_tree_before_the_tree(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "var/check_mk/inventory/hostname.json").mkdir(parents=True)
 
     with pytest.raises(OSError):
-        _save_meta_and_raw_inventory_tree(tmp_path, 123456)
+        _save_synced_inventory_tree(tmp_path, 123456)
 
     assert parse_from_gzipped(
         (tmp_path / "var/check_mk/inventory/hostname.json.gz").read_bytes()
     ) == SDMetaAndRawTree(meta=make_meta(do_archive=True), raw_tree=raw_tree("val"))
 
 
-def test_raw_store_archives_the_tree_dated_by_its_remote_timestamp(tmp_path: Path) -> None:
-    _save_meta_and_raw_inventory_tree(tmp_path, 123)
+def test_synced_tree_is_archived_dated_by_its_remote_timestamp(tmp_path: Path) -> None:
+    _save_synced_inventory_tree(tmp_path, 123)
 
     ArchiveStore(tmp_path).archive_inventory_tree(host_name=HostName("hostname"), debug=False)
 
@@ -440,17 +444,15 @@ def test_raw_store_archives_the_tree_dated_by_its_remote_timestamp(tmp_path: Pat
     ]
 
 
-def test_save_meta_and_raw_inventory_tree_keeps_the_table_retentions_of_a_legacy_tree(
+def test_save_synced_inventory_tree_keeps_the_table_retentions_of_a_legacy_tree(
     tmp_path: Path,
 ) -> None:
-    InventoryStore(tmp_path).save_meta_and_raw_inventory_tree(
+    TreeStore(tmp_path).save_synced_inventory_tree(
         host_name=HostName("hostname"),
         meta_and_raw_tree=parse_from_gzipped(gzipped_repr(tree_with_table_retentions())),
         timestamp=123456,
     )
     assert (
-        InventoryStore(tmp_path)
-        .load_inventory_tree(host_name=HostName("hostname"))
-        .table.retentions
+        TreeStore(tmp_path).load_inventory_tree(host_name=HostName("hostname")).table.retentions
         == TABLE_RETENTIONS
     )

@@ -14,7 +14,7 @@ from cmk.inventory.serialization import (
     SDMetaAndRawTree,
     SDRawTree,
 )
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.inventory.trees import RetentionInterval, SDKey, SDNodeName
 
 
@@ -22,8 +22,8 @@ def file_names(directory: Path) -> Sequence[str]:
     return sorted(p.name for p in directory.iterdir())
 
 
-def inventory_store() -> InventoryStore:
-    return InventoryStore(Path(__file__).parent / "tree_test_data")
+def sample_tree_store() -> TreeStore:
+    return TreeStore(Path(__file__).parent / "tree_test_data")
 
 
 def raw_tree(value: str) -> SDRawTree:

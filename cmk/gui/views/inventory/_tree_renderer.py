@@ -37,7 +37,7 @@ from cmk.inventory.delta import (
 from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.history import HistoryStore
 from cmk.inventory.raw_paths import parse_internal_raw_path
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.inventory.trees import (
     ImmutableAttributes,
     ImmutableTable,
@@ -484,7 +484,7 @@ def _load_tree_to_render(
                 omd_root,
                 archive_store=ArchiveStore(omd_root),
                 delta_cache_store=DeltaCacheStore(omd_root),
-                inventory_store=InventoryStore(omd_root),
+                tree_store=TreeStore(omd_root),
             ),
             host_name,
             int(tree_id),

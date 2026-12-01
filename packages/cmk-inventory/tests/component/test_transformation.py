@@ -14,7 +14,7 @@ from cmk.ccc.hostaddress import HostName
 from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.history import HistoryStore
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.inventory.transformation.tree_files import (
     show_transformation_results,
     transform_inventory_trees,
@@ -127,7 +127,7 @@ def test_transform_archive_tree_keeps_the_table_retentions(tmp_path: Path) -> No
     )
     _transform_all_trees_of_hostname(tmp_path)
     assert (
-        InventoryStore(tmp_path)
+        TreeStore(tmp_path)
         .load_previous_inventory_tree(host_name=HostName("hostname"))
         .table.retentions
         == TABLE_RETENTIONS
@@ -146,7 +146,7 @@ def test_transform_delta_cache_tree_keeps_the_delta(tmp_path: Path) -> None:
             tmp_path,
             archive_store=ArchiveStore(tmp_path),
             delta_cache_store=DeltaCacheStore(tmp_path),
-            inventory_store=InventoryStore(tmp_path),
+            tree_store=TreeStore(tmp_path),
         )
         .load(HostName("hostname"), delta_tree_filters=None)
         .entries

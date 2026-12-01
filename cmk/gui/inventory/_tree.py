@@ -27,7 +27,7 @@ from cmk.inventory.filtering import (
     SDFilterChoice,
 )
 from cmk.inventory.history import HistoryEntry, HistoryStore
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.inventory.trees import ImmutableTree
 
 
@@ -77,7 +77,7 @@ def load_tree(*, host_name: HostName, raw_status_data_tree: bytes) -> ImmutableT
     if not host_name:
         return ImmutableTree()
 
-    return InventoryStore(cmk.utils.paths.omd_root).load_merged_tree(
+    return TreeStore(cmk.utils.paths.omd_root).load_merged_tree(
         host_name=host_name,
         raw_status_data_tree=raw_status_data_tree,
         tree_filters=_permitted_filter_choices(),

@@ -32,7 +32,7 @@ from cmk.inventory.config import LabelPickerConfig, RawIntervalFromConfig
 from cmk.inventory.host_labels import InventorizedHostLabelsStore
 from cmk.inventory.label_picker import pick_labels
 from cmk.inventory.paths import InventoryPaths
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.ruleset_matcher.labels import DiscoveredHostLabelsStore
 from cmk.utils.everythingtype import EVERYTHING
 from cmk.utils.log import console
@@ -69,8 +69,8 @@ def execute_active_check_inventory(
     autodiscovery_dir: Path,
     debug: bool,
 ) -> Sequence[ActiveCheckResult]:
-    inv_store = InventoryStore(cmk.utils.paths.omd_root)
-    previous_tree = inv_store.load_previous_inventory_tree(host_name=host_name)
+    tree_store = TreeStore(cmk.utils.paths.omd_root)
+    previous_tree = tree_store.load_previous_inventory_tree(host_name=host_name)
 
     if host_name in hosts_config.clusters:
         result = inventory.inventorize_cluster(
@@ -110,7 +110,7 @@ def execute_active_check_inventory(
         AutoQueue(inv_paths.auto_dir).remove(host_name)
 
     if not (result.processing_failed or result.no_data_or_files):
-        for message in inv_store.save_if_changed(
+        for message in tree_store.save_if_changed(
             host_name=host_name,
             previous_tree=previous_tree,
             tree=result.inventory_tree,

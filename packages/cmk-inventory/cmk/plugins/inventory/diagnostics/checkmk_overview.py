@@ -19,7 +19,7 @@ from cmk.diagnostics.internal import (
     Topic,
 )
 from cmk.inventory.serialization import serialize_tree
-from cmk.inventory.store import InventoryStore
+from cmk.inventory.store import TreeStore
 from cmk.inventory.trees import SDNodeName
 
 _TOPIC_GENERAL = Topic("General site information")
@@ -27,7 +27,7 @@ _TOPIC_GENERAL = Topic("General site information")
 
 def _collect_checkmk_overview(context: CollectContext) -> Iterable[DumpItem]:
     checkmk_server_host = HostName(context.resolve_checkmk_server_host())
-    tree = InventoryStore(context.omd_root).load_inventory_tree(host_name=checkmk_server_host)
+    tree = TreeStore(context.omd_root).load_inventory_tree(host_name=checkmk_server_host)
 
     if not (
         node := tree.get_tree(

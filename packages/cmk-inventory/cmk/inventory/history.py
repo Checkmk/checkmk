@@ -43,7 +43,7 @@ class _DeltaCacheStoreProtocol(Protocol):
     ) -> None: ...
 
 
-class _InventoryStoreProtocol(Protocol):
+class _TreeStoreProtocol(Protocol):
     def load_inventory_tree(self, *, host_name: HostName) -> ImmutableTree: ...
 
     def inventory_tree_mtime(self, *, host_name: HostName) -> int | None: ...
@@ -168,12 +168,12 @@ class HistoryStore:
         *,
         archive_store: _ArchiveStoreProtocol,
         delta_cache_store: _DeltaCacheStoreProtocol,
-        inventory_store: _InventoryStoreProtocol,
+        tree_store: _TreeStoreProtocol,
     ) -> None:
         self.inv_paths = InventoryPaths(omd_root)
         self._archive_store = archive_store
         self._delta_cache_store = delta_cache_store
-        self._inventory_store = inventory_store
+        self._tree_store = tree_store
         self._lookup: dict[tuple[Path, Path], Result[ImmutableTree, TreePath]] = {}
 
     def _collect_paths_from_archive(
@@ -184,9 +184,7 @@ class HistoryStore:
 
         yield from results
 
-        if (
-            timestamp := self._inventory_store.inventory_tree_mtime(host_name=host_name)
-        ) is not None:
+        if (timestamp := self._tree_store.inventory_tree_mtime(host_name=host_name)) is not None:
             yield OK(
                 _InventoryTree(
                     tree_path=self.inv_paths.inventory_tree(host_name), timestamp=timestamp
@@ -221,7 +219,7 @@ class HistoryStore:
                     self._lookup[key] = self._archive_store.load(path)
                 case _InventoryTree():
                     self._lookup[key] = OK(
-                        self._inventory_store.load_inventory_tree(host_name=host_name)
+                        self._tree_store.load_inventory_tree(host_name=host_name)
                     )
         return self._lookup[key]
 

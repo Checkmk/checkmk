@@ -97,7 +97,7 @@ export const globalSettingsPagePayload = {
                                 default_value: '',
                                 parameter_form: {
                                   title: 'Regular expression match',
-                                  help: 'The match is case sensitive. The text entered here is handled as a regular expression pattern. The pattern is matched from the beginning. Add a tailing <tt>$</tt> to change it to a whole text match. Read more about <a href="https://docs.checkmk.com/3.0.0/en/regexes.html?utm_campaign=inline_help&utm_content=unknown.htmllib.html&utm_medium=app&utm_source=checkmk&utm_term=3.0.0b1_community" target="_blank">regular expression matching in Checkmk</a> in our User Guide.',
+                                  help: 'The match is case sensitive. The text entered here is handled as a regular expression pattern. The pattern is matched from the beginning. Add a tailing <tt>$</tt> to change it to a whole text match. Read more about <a href="https://docs.checkmk.com/3.0.0/en/regexes.html?utm_campaign=inline_help&utm_content=unknown.htmllib.html&utm_medium=app&utm_source=checkmk&utm_term=3.0.0-beta.1_community" target="_blank">regular expression matching in Checkmk</a> in our User Guide.',
                                   validators: [],
                                   label: null,
                                   input_hint: '',

@@ -235,7 +235,7 @@ def test_no_werk_has_version_2_6_0b1(werks_loaded: dict[int, WerkV3]) -> None:
     for werk_id, werk in werks_loaded.items():
         assert werk.version != "2.6.0b1", (
             f"Werk #{werk_id} has version 2.6.0b1, which will never exists. "
-            "The major version after 2.5.0 will be 3.0.0b1."
+            "The major version after 2.5.0 will be 3.0.0-beta.1."
         )
 
 

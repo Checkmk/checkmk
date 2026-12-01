@@ -190,7 +190,7 @@ def test_werkv2_to_werkv3_maps_the_edition() -> None:
         levels=[],
         compatible=[],
         online_url="",
-        current_version="3.0.0b1",
+        current_version="3.0.0-beta.1",
         editions=[],
         edition_components={},
     )

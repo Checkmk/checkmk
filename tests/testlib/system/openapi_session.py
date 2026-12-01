@@ -2517,7 +2517,8 @@ class DataBackendAPI(BaseAPI):
     _PATCH_SINCE = CMKVersion("2.5.0p2")
     # The domain type was renamed from `metric_backend` to `data_backend` on master
     # only, so older sites still serve the old name and answer the new one with 404.
-    _DATA_BACKEND_DOMAIN_SINCE = CMKVersion("3.0.0b1")
+    # Compared with the branch base, so that 3.0 betas and dailies count as 3.0.
+    _DATA_BACKEND_DOMAIN_SINCE = CMKVersion("3.0.0")
 
     def _request(self, site_id: str, config: Mapping[str, object]) -> None:
         method = (
@@ -2527,7 +2528,7 @@ class DataBackendAPI(BaseAPI):
         )
         domain_type = (
             "data_backend"
-            if self.session.site_version >= self._DATA_BACKEND_DOMAIN_SINCE
+            if CMKVersion(self.session.site_version.semantic) >= self._DATA_BACKEND_DOMAIN_SINCE
             else "metric_backend"
         )
         response = method(

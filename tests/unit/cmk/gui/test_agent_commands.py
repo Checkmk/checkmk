@@ -82,7 +82,7 @@ def test_kubernetes_values_use_the_known_macros() -> None:
     "version, chart_range",
     [
         pytest.param("2.5.0p12", "~2.5.0", id="patch release"),
-        pytest.param("3.0.0b1", "~3.0.0", id="beta release"),
+        pytest.param("3.0.0-beta.1", "~3.0.0", id="beta release"),
     ],
 )
 def test_kubernetes_chart_takes_the_newest_patch_of_the_checkmk_major_minor(

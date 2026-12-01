@@ -71,7 +71,7 @@ burns the released version into the Werks: on top of the release tag, it runs
 the ``burn`` sub-command of ``bazel run //packages/cmk-werks:utils-bin``, which
 writes the released version into every Werk without a version. The job picks
 this commit onto the release branch and the version branch, and for the first
-release of a version branch (e.g. 3.0.0b1) also onto master, as master contains
+release of a version branch (e.g. 3.0.0-beta.1) also onto master, as master contains
 the same Werks.
 
 .. image:: arch-werk-burn.svg

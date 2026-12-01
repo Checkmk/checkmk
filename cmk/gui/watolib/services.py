@@ -186,12 +186,12 @@ class DiscoveryResult(NamedTuple):
                 str(host_name): [label.serialize() for label in host_labels]
                 for host_name, host_labels in self.labels_by_host.items()
             },
-            # Before 3.0.0b1 sources was a Mapping keyed by source ident. The ident
+            # Before 3.0 sources was a Mapping keyed by source ident. The ident
             # is no longer available here; emit synthetic keys so an older peer's
             # value-only consumers keep working.
             (
                 dict(enumerate(self.sources))
-                if for_cmk_version < Version.from_str("3.0.0b1")
+                if for_cmk_version.base is not None and for_cmk_version.base.major < 3
                 else self.sources
             ),
             self.config_warnings,
@@ -233,7 +233,7 @@ class DiscoveryResult(NamedTuple):
                 ]
                 for raw_host_name, raw_host_labels in raw_labels_by_host.items()
             },
-            # An older peer (< 3.0.0b1) sends a Mapping keyed by source ident; the
+            # An older peer (< 3.0) sends a Mapping keyed by source ident; the
             # key was never consumed, so we only keep the values.
             list(sources.values()) if isinstance(sources, dict) else sources,
             config_warnings,

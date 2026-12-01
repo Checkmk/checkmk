@@ -61,7 +61,7 @@ def test_update_from_before_the_permission(from_version: str) -> None:
     [
         pytest.param("2.5.0p20.ultimate", id="first 2.5.0 patch with the permission"),
         pytest.param("2.5.0p21.pro", id="later 2.5.0 patch"),
-        pytest.param("3.0.0b1.ultimate", id="3.0.0"),
+        pytest.param("3.0.0-beta.1.ultimate", id="3.0.0"),
     ],
 )
 def test_update_from_a_version_with_the_permission(from_version: str) -> None:

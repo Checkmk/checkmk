@@ -74,7 +74,7 @@ from cmk.server_side_programs.v1 import (
     Storage,
 )
 
-__version__ = "3.0.0b1"
+__version__ = "3.0.0-beta.1"
 
 LOGGER = logging.getLogger(__name__)
 

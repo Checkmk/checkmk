@@ -3603,7 +3603,7 @@ def remote_connection(
         if remote_site.version >= CMKVersion("2.4.0"):
             configuration_connection["message_broker_port"] = remote_site.message_broker_port
         # the site management endpoint only knows authentication_connections since CMK3.0.0
-        if central_site.version >= CMKVersion("3.0.0b1"):
+        if CMKVersion(central_site.version.semantic) >= CMKVersion("3.0.0"):
             configuration_connection["authentication_connections"] = {
                 "type": "all",
                 "connection_types": ["ldap", "saml"],

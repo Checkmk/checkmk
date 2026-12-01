@@ -9,6 +9,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import override
 
+import pytest
+
 from cmk.automations.internal import AutomationID, AutomationResult
 from cmk.automations.results import (
     DiagCmkAgentInput,
@@ -125,6 +127,17 @@ class TestTryDiscoveryResult:
         assert literal_eval(self.RESULT.serialize("2.4.0p1"))["source_results"] == {
             0: (0, "Success")
         }
+
+    @pytest.mark.parametrize(
+        "peer",
+        [
+            pytest.param("3.0.0-beta.1", id="beta"),
+            pytest.param("3.0.0-beta.1.daily.20261201", id="beta daily"),
+            pytest.param("2026.11.26", id="master daily without base"),
+        ],
+    )
+    def test_serialization_for_3_0_lists_source_results(self, peer: str) -> None:
+        assert literal_eval(self.RESULT.serialize(peer))["source_results"] == [(0, "Success")]
 
 
 class TestScanParentsResult:

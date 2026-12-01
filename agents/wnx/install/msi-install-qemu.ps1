@@ -46,7 +46,7 @@ function Show-MsiFailure($log) {
 # Runs the ICEs light.exe skips with -sval (WiX's darice.cub, which smoke.exe
 # loads from its own directory) on the final MSI, after build_msi.sh's
 # patch_agent_msi. ICE24 rejects the Checkmk version that sets as
-# ProductVersion (3.0.0b1, 2026.11.12), so a copy gets Product.wxs's
+# ProductVersion (3.0.0-beta.1, 3.0.0-beta.1.daily.20261112), so a copy gets Product.wxs's
 # placeholder back and is validated with every ICE. Errors fail, warnings
 # (SMOK1076) are only shown.
 function Assert-MsiValid {

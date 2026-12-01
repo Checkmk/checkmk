@@ -105,12 +105,12 @@ class ServiceDiscoveryPreviewResult(AutomationResult):
     @override
     def serialize(self, for_cmk_version: str) -> str:
         version = cmk_version.Version.from_str(for_cmk_version)
-        # Before 3.0.0b1 source_results was a Mapping keyed by source ident. The
+        # Before 3.0 source_results was a Mapping keyed by source ident. The
         # ident is no longer available here; emit synthetic keys so an older peer's
         # value-only consumers keep working.
         source_results: Mapping[int, SourceResult] | Sequence[SourceResult] = (
             dict(enumerate(self.source_results))
-            if version < cmk_version.Version.from_str("3.0.0b1")
+            if version.base is not None and version.base.major < 3
             else self.source_results
         )
         return repr(
@@ -145,7 +145,7 @@ class ServiceDiscoveryPreviewResult(AutomationResult):
                 ]
                 for raw_host_name, raw_host_labels in raw["labels_by_host"].items()
             },
-            # An older peer (< 3.0.0b1) sends a Mapping keyed by source ident; the
+            # An older peer (< 3.0) sends a Mapping keyed by source ident; the
             # key was never consumed, so we only keep the values.
             source_results=(
                 list(raw_source_results.values())

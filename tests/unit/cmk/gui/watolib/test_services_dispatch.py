@@ -902,7 +902,8 @@ _SOURCES_FIELD = DiscoveryResult._fields.index("sources")
         # config_warnings was added in 2.5.0b1 and is truncated for older peers.
         ("2.4.0", 10, dict),
         ("2.5.0b1", 11, dict),
-        ("3.0.0b1", 11, list),
+        ("3.0.0-beta.1", 11, list),
+        ("3.0.0-beta.1.daily.20261201", 11, list),
     ],
 )
 def test_discovery_result_wire_shape_per_peer(
@@ -923,7 +924,7 @@ def test_discovery_result_wire_shape_per_peer(
     assert isinstance(raw[_SOURCES_FIELD], sources_type)
 
 
-@pytest.mark.parametrize("peer_version", ["2.5.0b1", "3.0.0b1", __version__])
+@pytest.mark.parametrize("peer_version", ["2.5.0b1", "3.0.0-beta.1", __version__])
 def test_discovery_result_round_trips_for_peers_carrying_every_field(peer_version: str) -> None:
     """The deserializer accepts both ``sources`` shapes and restores the same result."""
     original = discovery_result([entry(DiscoveryState.UNDECIDED)])._replace(

@@ -13,10 +13,10 @@ from cmk.config_anonymizer.metadata import Metadata, write_metadata
 
 
 def test_metadata_file_names_the_edition_and_version_of_the_source_site(tmp_path: Path) -> None:
-    path = write_metadata(tmp_path, Metadata(edition=Edition.ULTIMATEMT, version="3.0.0b1"))
+    path = write_metadata(tmp_path, Metadata(edition=Edition.ULTIMATEMT, version="3.0.0-beta.1"))
 
     assert path == tmp_path / "metadata.json"
-    assert json.loads(path.read_text()) == {"edition": "ultimatemt", "version": "3.0.0b1"}
+    assert json.loads(path.read_text()) == {"edition": "ultimatemt", "version": "3.0.0-beta.1"}
 
 
 def test_metadata_file_is_written_into_a_target_directory_that_does_not_exist_yet(
@@ -24,6 +24,6 @@ def test_metadata_file_is_written_into_a_target_directory_that_does_not_exist_ye
 ) -> None:
     target_dir = tmp_path / "anonymized" / "anon1"
 
-    write_metadata(target_dir, Metadata(edition=Edition.COMMUNITY, version="3.0.0b1"))
+    write_metadata(target_dir, Metadata(edition=Edition.COMMUNITY, version="3.0.0-beta.1"))
 
     assert (target_dir / "metadata.json").is_file()

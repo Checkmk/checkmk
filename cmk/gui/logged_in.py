@@ -64,6 +64,7 @@ UserFileName = Literal[
     "simulated_event",
     "siteconfig",
     "start_url",
+    "synthetic_monitoring_explorer_presets",
     "tableoptions",
     "test_notification_display_options",
     "transids",

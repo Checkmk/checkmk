@@ -5320,6 +5320,24 @@ class SyntheticMonitoringClient(RestApiClient):
         )
 
 
+class SyntheticMonitoringExplorerPresetClient(RestApiClient):
+    domain: DomainType = "synthetic_monitoring_explorer_preset"
+    default_version = APIVersion.INTERNAL
+
+    def create(self, body: Mapping[str, object], expect_ok: bool = True) -> Response:
+        return self.request(
+            "post",
+            url=f"/domain-types/{self.domain}/collections/all",
+            body=dict(body),
+            expect_ok=expect_ok,
+        )
+
+    def get_all(self, expect_ok: bool = True) -> Response:
+        return self.request(
+            "get", url=f"/domain-types/{self.domain}/collections/all", expect_ok=expect_ok
+        )
+
+
 class CustomServiceClient(RestApiClient):
     domain: DomainType = "custom_service"
     default_version = APIVersion.UNSTABLE
@@ -6238,6 +6256,7 @@ class ClientRegistry:
     CustomService: CustomServiceClient
     Alert: AlertClient
     SyntheticMonitoring: SyntheticMonitoringClient
+    SyntheticMonitoringExplorerPreset: SyntheticMonitoringExplorerPresetClient
 
 
 def get_client_registry(request_handler: RequestHandler, url_prefix: str) -> ClientRegistry:
@@ -6317,4 +6336,7 @@ def get_client_registry(request_handler: RequestHandler, url_prefix: str) -> Cli
         CustomService=CustomServiceClient(request_handler, url_prefix),
         Alert=AlertClient(request_handler, url_prefix),
         SyntheticMonitoring=SyntheticMonitoringClient(request_handler, url_prefix),
+        SyntheticMonitoringExplorerPreset=SyntheticMonitoringExplorerPresetClient(
+            request_handler, url_prefix
+        ),
     )

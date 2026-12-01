@@ -55,6 +55,7 @@ def expected_items() -> dict[str, list[str]]:
             "tags",
             "host_groups",
             "host_attrs",
+            "host_relation_detection",
             "wato.py?group=inventory&mode=rulesets",
         ],
         "maintenance": [

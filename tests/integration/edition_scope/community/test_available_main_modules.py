@@ -28,6 +28,7 @@ def test_registered_main_modules() -> None:
         "global_settings.py",
         "host_attrs",
         "host_groups",
+        "host_relation_detection",
         "icons",
         "ldap_config",
         "microsoft_entra_id_connections",

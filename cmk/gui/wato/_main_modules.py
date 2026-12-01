@@ -46,6 +46,7 @@ def register(main_module_registry: MainModuleRegistry) -> None:
     main_module_registry.register(MainModuleCheckPlugins)
     main_module_registry.register(MainModuleHostGroups)
     main_module_registry.register(MainModuleHostCustomAttributes)
+    main_module_registry.register(MainModuleHostRelationDetection)
     main_module_registry.register(MainModuleServiceGroups)
     main_module_registry.register(MainModuleUsers)
     main_module_registry.register(MainModuleUserCustomAttributes)
@@ -656,6 +657,53 @@ class MainModuleHostCustomAttributes(ABCMainModule):
     @override
     def is_show_more(self) -> bool:
         return True
+
+
+class MainModuleHostRelationDetection(ABCMainModule):
+    @property
+    @override
+    def mode_or_url(self) -> str:
+        return "host_relation_detection"
+
+    @property
+    @override
+    def topic(self) -> MainModuleTopic:
+        return MainModuleTopicHosts
+
+    @property
+    @override
+    def title(self) -> str:
+        return _("Relation detection")
+
+    @property
+    @override
+    def icon(self) -> StaticIcon | DynamicIcon:
+        return StaticIcon(IconNames.link)
+
+    @property
+    @override
+    def permission(self) -> None | str:
+        return "edit_hosts"
+
+    @property
+    @override
+    def description(self) -> str:
+        return _("Find relations between hosts, such as management boards, and confirm them")
+
+    @property
+    @override
+    def sort_index(self) -> int:
+        return 57
+
+    @property
+    @override
+    def is_show_more(self) -> bool:
+        return True
+
+    @classmethod
+    @override
+    def main_menu_search_terms(cls) -> Sequence[str]:
+        return ["relations", "management board"]
 
 
 class MainModuleServiceGroups(ABCMainModule):

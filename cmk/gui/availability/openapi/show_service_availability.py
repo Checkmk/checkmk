@@ -10,6 +10,7 @@ from annotated_types import Ge
 from pydantic import AwareDatetime
 
 from cmk.ccc.site import SiteId
+from cmk.gui import sites
 from cmk.gui.availability.annotations import load_annotations
 from cmk.gui.availability.computation import (
     compute_availability,
@@ -112,6 +113,8 @@ def show_service_availability_v1(
         single_entry(
             av_data,
             f"No availability data found for service '{service_name}' on host '{host_name}'.",
+            site_id,
+            sites.unreachable_sites(only_sites),
         )
     )
 

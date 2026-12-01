@@ -4,6 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import datetime as dt
+from collections.abc import Sequence
 from http import HTTPStatus
 
 from cmk.ccc.hostaddress import HostName
@@ -80,8 +81,26 @@ def build_service_filterheader(host_name: HostName, service_name: str) -> str:
     )
 
 
-def single_entry(av_data: AVData, not_found_detail: str) -> AVEntry:
-    """The entry of the one object asked for, which a host name on several sites makes ambiguous"""
+def single_entry(
+    av_data: AVData,
+    not_found_detail: str,
+    site_id: SiteId | None,
+    unreachable_sites: Sequence[SiteId],
+) -> AVEntry:
+    """The entry of the one object asked for, which a host name on several sites makes ambiguous
+
+    A site that did not answer may hold the same host name, so without a site the answer of the
+    other sites is not known to be the one asked for.
+    """
+    if site_id is None and unreachable_sites:
+        raise ProblemException(
+            title="Site did not answer",
+            detail=(
+                f"The site(s) {', '.join(unreachable_sites)} did not answer and may hold the"
+                " same host name. Select the site with site_id."
+            ),
+            status=HTTPStatus.BAD_REQUEST,
+        )
     if not av_data:
         raise ProblemException(
             title="Object does not exist",

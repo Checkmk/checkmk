@@ -137,3 +137,25 @@ def test_show_service_availability_asks_for_the_site_of_a_host_on_several_sites(
         )
 
     resp.assert_status_code(HTTPStatus.BAD_REQUEST)
+
+
+@pytest.mark.usefixtures("request_context")
+def test_show_service_availability_asks_for_the_site_when_a_site_does_not_answer(
+    clients: ClientRegistry,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    mock_livestatus.make_site_unreachable("remote")
+    expect_statehist(
+        mock_livestatus, [span("my-host", START, END, 0, service_description="CPU load")]
+    )
+
+    with mock_livestatus:
+        resp = clients.ServiceAvailability.get(
+            host_name="my-host",
+            service_name="CPU load",
+            time_range_from=TIME_FROM,
+            time_range_until=TIME_UNTIL,
+            expect_ok=False,
+        )
+
+    resp.assert_status_code(HTTPStatus.BAD_REQUEST)

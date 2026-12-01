@@ -5,7 +5,8 @@ conditions defined in the file COPYING, which is part of this source code packag
 -->
 <script lang="ts">
 import { type PanelConfigFor, listOptions } from '@ucl/_ucl/components/detail-page'
-import { type inputSizes } from 'cmk-ui-library/components/user-input/sizes'
+import { type inputHeights, type inputSizes } from 'cmk-ui-library/components/user-input/sizes'
+import { type inputVariants } from 'cmk-ui-library/components/user-input/variants'
 
 import codeExample from './UclCmkInputCodeExample.vue?raw'
 
@@ -29,6 +30,8 @@ export const a11yData = [
 ]
 
 type InputType = 'text' | 'number' | 'date' | 'time' | 'password'
+type HeightOption = keyof typeof inputHeights | 'standard'
+type VariantOption = keyof typeof inputVariants | 'standard'
 
 export const panelConfig = {
   modelValue: {
@@ -59,6 +62,27 @@ export const panelConfig = {
       fill: 'Fill'
     }),
     initialState: 'small' as const
+  },
+  fieldHeight: {
+    type: 'list' as const,
+    title: 'Height',
+    help: 'Small and medium give the field the height of a small or medium CmkButton, for a field next to such a button. Standard keeps the regular form field.',
+    options: listOptions<HeightOption>({
+      standard: 'Standard',
+      small: 'Small',
+      medium: 'Medium'
+    }),
+    initialState: 'standard' as HeightOption
+  },
+  variant: {
+    type: 'list' as const,
+    title: 'Variant',
+    help: 'Outlined draws a border around the field, at any height. Standard keeps the filled field without a border.',
+    options: listOptions<VariantOption>({
+      standard: 'Standard',
+      outlined: 'Outlined'
+    }),
+    initialState: 'standard' as VariantOption
   },
   unit: {
     type: 'string' as const,
@@ -112,6 +136,8 @@ const propState = new PanelStateCreator<typeof CmkInput>().createRef(panelConfig
           v-model="propState.modelValue"
           :type="propState.type"
           :field-size="propState.fieldSize"
+          :field-height="propState.fieldHeight === 'standard' ? undefined : propState.fieldHeight"
+          :variant="propState.variant === 'standard' ? undefined : propState.variant"
           :unit="propState.unit"
           :inline="propState.inline"
           :external-errors="propState.externalErrors ? [propState.externalErrors] : []"

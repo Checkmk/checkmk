@@ -15,7 +15,8 @@ import useId from 'cmk-ui-library/lib/useId'
 import { immediateWatch } from 'cmk-ui-library/lib/watch'
 import { computed, ref, watch } from 'vue'
 
-import { inputSizes } from './sizes'
+import { inputHeights, inputSizes } from './sizes'
+import { inputVariants } from './variants'
 
 defineOptions({ inheritAttrs: false })
 
@@ -27,7 +28,9 @@ const propsCva = cva('cmk-input', {
       date: 'cmk-input--date',
       time: 'cmk-input--time',
       password: 'cmk-input--password'
-    }
+    },
+    fieldHeight: inputHeights,
+    variant: inputVariants
   }
 })
 
@@ -37,6 +40,8 @@ type InputDataType<TType extends InputType> = TType extends 'number' ? number | 
 const {
   type = 'text',
   fieldSize = 'small',
+  fieldHeight,
+  variant,
   unit,
   externalErrors,
   validators,
@@ -46,6 +51,8 @@ const {
 } = defineProps<{
   type?: T
   fieldSize?: keyof typeof inputSizes
+  fieldHeight?: keyof typeof inputHeights | undefined
+  variant?: keyof typeof inputVariants | undefined
   unit?: string
   externalErrors?: string[]
   validators?: ((value: InputDataType<T>) => string[])[]
@@ -102,13 +109,16 @@ immediateWatch(
 <template>
   <div class="cmk-input__wrapper" :style="wrapperStyle">
     <CmkInlineValidation v-if="showsValidation" :id="validationId" :validation="validation" />
-    <div class="cmk-input__input-unit-container">
+    <div
+      class="cmk-input__input-unit-container"
+      :class="{ 'cmk-input__input-unit-container--fixed-height': fieldHeight }"
+    >
       <input
         ref="inputRef"
         v-model="data"
         v-bind="$attrs"
         :class="[
-          propsCva({ type }),
+          propsCva({ type, fieldHeight, variant }),
           { 'cmk-input': true, 'cmk-input--error': validation.length > 0 }
         ]"
         :type="type"
@@ -138,6 +148,33 @@ immediateWatch(
 
 .cmk-input__unit {
   padding-bottom: 3px;
+}
+
+.cmk-input__input-unit-container--fixed-height {
+  align-items: center;
+}
+
+.cmk-input__input-unit-container--fixed-height .cmk-input__unit {
+  padding-bottom: 0;
+}
+
+.cmk-input--height-small,
+.cmk-input--height-medium {
+  padding-block: 0;
+  border: 1px solid transparent;
+}
+
+.cmk-input--height-small {
+  height: calc(var(--dimension-7) - 2px);
+}
+
+.cmk-input--height-medium {
+  height: calc(var(--dimension-10) - 2px);
+  padding-inline: var(--dimension-4);
+}
+
+.cmk-input--outlined {
+  border: 1px solid var(--default-form-element-border-color);
 }
 
 .cmk-input--error {

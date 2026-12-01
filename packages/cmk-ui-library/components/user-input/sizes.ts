@@ -10,3 +10,8 @@ export const inputSizes = {
   large: { width: '432px' },
   fill: { width: '100%' }
 }
+
+export const inputHeights = {
+  small: 'cmk-input--height-small',
+  medium: 'cmk-input--height-medium'
+}

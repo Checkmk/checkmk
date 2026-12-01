@@ -171,6 +171,39 @@ test('a key held while a listened-to iframe loses focus counts as released', asy
   expect(escape).toHaveBeenCalledTimes(1)
 })
 
+test('a shortcut fires from a frame nested inside a listened-to iframe', async () => {
+  const escape = on({ key: ['Escape'] })
+  const frame = element<HTMLIFrameElement>('<iframe></iframe>')
+  await Promise.resolve()
+  const nested = frame.contentDocument!.createElement('iframe')
+  frame.contentDocument!.body.appendChild(nested)
+  await Promise.resolve()
+
+  press(nested.contentDocument!.body, 'Escape')
+
+  expect(escape).toHaveBeenCalledOnce()
+})
+
+test('a shortcut ignoring repeats fires once while its key is held', () => {
+  const toggle = on({ key: ['k'], alt: true, ignoreRepeat: true })
+
+  document.body.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'k', altKey: true, bubbles: true })
+  )
+  press(document.body, 'k', { altKey: true, repeat: true })
+
+  expect(toggle).toHaveBeenCalledOnce()
+})
+
+test('a shortcut fires on every repeat unless told otherwise', () => {
+  const next = on({ key: ['ArrowDown'] })
+
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+  press(document.body, 'ArrowDown', { repeat: true })
+
+  expect(next).toHaveBeenCalledTimes(2)
+})
+
 test('matches a shortcut by the key the browser reports', () => {
   const toggle = on({ key: [' '], ctrl: true })
 

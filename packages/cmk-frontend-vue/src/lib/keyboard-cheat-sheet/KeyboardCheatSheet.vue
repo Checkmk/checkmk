@@ -10,9 +10,9 @@ import {
   type KeyboardHelpEntry,
   type KeyboardHelpKind,
   comboLabels,
-  getKeyboardHelp,
+  getPageKeyboardHelp,
   highlightedCombo,
-  subscribeKeyboardHelp
+  subscribePageKeyboardHelp
 } from 'cmk-ui-library/lib/keyboardHelp'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
@@ -90,7 +90,7 @@ const entries = ref<KeyboardHelpEntry[]>([])
 
 function refresh(): void {
   if (visible.value) {
-    entries.value = getKeyboardHelp()
+    entries.value = getPageKeyboardHelp()
   }
 }
 
@@ -190,7 +190,7 @@ watch(visible, (shown) => {
 })
 
 onMounted(() => {
-  unsubscribe = subscribeKeyboardHelp(refresh)
+  unsubscribe = subscribePageKeyboardHelp(refresh)
   refresh()
 })
 

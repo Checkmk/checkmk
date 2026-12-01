@@ -66,6 +66,84 @@ export function subscribeKeyboardHelp(callback: () => void): () => void {
   }
 }
 
+const FRAME_HELP_KEY = 'cmkKeyboardHelp'
+
+interface FrameKeyboardHelp {
+  entries: () => KeyboardHelpEntry[]
+  subscribe: (callback: () => void) => () => void
+}
+
+type HelpWindow = Window & { [FRAME_HELP_KEY]?: FrameKeyboardHelp }
+
+function frameKeyboardHelp(frame: HTMLIFrameElement): FrameKeyboardHelp | undefined {
+  try {
+    return (frame.contentWindow as HelpWindow | null)?.[FRAME_HELP_KEY]
+  } catch {
+    return undefined
+  }
+}
+
+function callSafely(callback: () => void): void {
+  try {
+    callback()
+  } catch {
+    return
+  }
+}
+
+/** Lets the window of a parent frame list and follow the entries of this one. */
+export function exposeKeyboardHelp(): void {
+  ;(window as HelpWindow)[FRAME_HELP_KEY] = {
+    entries: getPageKeyboardHelp,
+    subscribe: subscribePageKeyboardHelp
+  }
+}
+
+/** The entries of this window and of all same-origin frames below it. */
+export function getPageKeyboardHelp(): KeyboardHelpEntry[] {
+  return [
+    getKeyboardHelp(),
+    ...[...document.querySelectorAll('iframe')].map(
+      (frame) => frameKeyboardHelp(frame)?.entries() ?? []
+    )
+  ].flat()
+}
+
+/** Like `subscribeKeyboardHelp()`, also for the frames below and for each page they load. */
+export function subscribePageKeyboardHelp(callback: () => void): () => void {
+  const frameUnsubscribes = new Map<HTMLIFrameElement, () => void>()
+
+  function follow(frame: HTMLIFrameElement): void {
+    const previous = frameUnsubscribes.get(frame)
+    if (previous) {
+      callSafely(previous)
+    }
+    const unsubscribe = frameKeyboardHelp(frame)?.subscribe(callback)
+    if (unsubscribe) {
+      frameUnsubscribes.set(frame, unsubscribe)
+    } else {
+      frameUnsubscribes.delete(frame)
+    }
+  }
+
+  function onLoad(event: Event): void {
+    if (event.target instanceof HTMLIFrameElement) {
+      follow(event.target)
+      callback()
+    }
+  }
+
+  const unsubscribeOwn = subscribeKeyboardHelp(callback)
+  document.querySelectorAll('iframe').forEach(follow)
+  document.addEventListener('load', onLoad, true)
+  return () => {
+    unsubscribeOwn()
+    document.removeEventListener('load', onLoad, true)
+    frameUnsubscribes.forEach(callSafely)
+    frameUnsubscribes.clear()
+  }
+}
+
 export function useWidgetKeys(scope: TranslatedString, keys: readonly WidgetKey[]): void {
   onScopeDispose(
     registerKeyboardHelp(keys.map((key): KeyboardHelpEntry => ({ kind: 'widget', scope, ...key })))

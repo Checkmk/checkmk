@@ -20,6 +20,8 @@
 import { getKeyboardHelp } from 'cmk-ui-library/lib/keyboardHelp'
 import { type Ref, onBeforeUnmount, onMounted, readonly, ref } from 'vue'
 
+import { CHEAT_SHEET_COMBO } from '@/lib/keyboard-cheat-sheet/cheatSheetKey'
+
 import { INTERACTIVE_SELECTOR } from './interactiveSelector'
 import { isTextEntry } from './isTextEntry'
 
@@ -127,12 +129,16 @@ function comboOf(event: KeyboardEvent): string[] {
   return combo
 }
 
+function sameCombo(registered: readonly string[], combo: string[]): boolean {
+  return (
+    registered.length === combo.length &&
+    registered.every((key, position) => key.toLowerCase() === combo[position])
+  )
+}
+
 function isRegistered(combo: string[], kinds: readonly string[]): boolean {
   return getKeyboardHelp().some(
-    (entry) =>
-      kinds.includes(entry.kind) &&
-      entry.combo.length === combo.length &&
-      entry.combo.every((key, position) => key.toLowerCase() === combo[position])
+    (entry) => kinds.includes(entry.kind) && sameCombo(entry.combo, combo)
   )
 }
 
@@ -141,9 +147,10 @@ function isBoundKey(key: string): boolean {
   return isRegistered([key.toLowerCase()], ['shortcut', 'widget'])
 }
 
-/** A page shortcut with modifiers, like Alt+K. */
+/** A page shortcut with modifiers, like Alt+M. */
 function isPageShortcut(event: KeyboardEvent): boolean {
-  return isRegistered(comboOf(event), ['shortcut'])
+  const combo = comboOf(event)
+  return isRegistered(combo, ['shortcut']) && !sameCombo(CHEAT_SHEET_COMBO, combo)
 }
 
 /** Ours alone: nothing else on the page gets to see this key. */

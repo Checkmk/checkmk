@@ -8,20 +8,41 @@ import {
   type KeyboardHelpEntry,
   comboKey,
   comboLabels,
+  exposeKeyboardHelp,
   getKeyboardHelp,
+  getPageKeyboardHelp,
   highlightCombo,
   highlightedCombo,
   registerKeyboardHelp,
   subscribeKeyboardHelp,
+  subscribePageKeyboardHelp,
   useKeyboardHints,
   useWidgetKeys
 } from 'cmk-ui-library/lib/keyboardHelp'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { effectScope } from 'vue'
 
 function t(value: string): TranslatedString {
   return value as TranslatedString
 }
+
+const content: KeyboardHelpEntry = {
+  kind: 'shortcut',
+  scope: t('Views'),
+  combo: ['Tab'],
+  description: t('Navigate through elements')
+}
+
+function frameExposing(help: object): HTMLIFrameElement {
+  const frame = document.createElement('iframe')
+  document.body.appendChild(frame)
+  Object.assign(frame.contentWindow as Window, { cmkKeyboardHelp: help })
+  return frame
+}
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
 
 /** The registry is a page-lifetime singleton. */
 function entriesOf(scope: string): KeyboardHelpEntry[] {
@@ -108,4 +129,54 @@ test('the highlighted combination is kept in its label form, so hints and rows c
 
   highlightCombo(null)
   expect(highlightedCombo.value).toBeNull()
+})
+
+test('the page help lists the entries a frame exposes', () => {
+  const own: KeyboardHelpEntry = { ...content, scope: t('Main menu'), combo: ['Alt', 'm'] }
+  const unregister = registerKeyboardHelp([own])
+  frameExposing({ entries: () => [content], subscribe: () => () => {} })
+
+  expect(getPageKeyboardHelp()).toEqual(expect.arrayContaining([own, content]))
+  unregister()
+})
+
+test('a frame exposes the entries of the frames below it as well', () => {
+  frameExposing({ entries: () => [content], subscribe: () => () => {} })
+
+  exposeKeyboardHelp()
+  const exposed = (window as Window & { cmkKeyboardHelp?: { entries: () => KeyboardHelpEntry[] } })
+    .cmkKeyboardHelp
+
+  expect(exposed?.entries()).toContainEqual(content)
+})
+
+test('page help subscribers hear about changes in a frame until they unsubscribe', () => {
+  let frameCallback: () => void = () => {}
+  const frameUnsubscribe = vi.fn()
+  frameExposing({
+    entries: () => [],
+    subscribe: (callback: () => void) => {
+      frameCallback = callback
+      return frameUnsubscribe
+    }
+  })
+  const callback = vi.fn()
+
+  const unsubscribe = subscribePageKeyboardHelp(callback)
+  frameCallback()
+  unsubscribe()
+
+  expect(callback).toHaveBeenCalledOnce()
+  expect(frameUnsubscribe).toHaveBeenCalledOnce()
+})
+
+test('page help subscribers hear when a frame loads another page', () => {
+  const frame = frameExposing({ entries: () => [], subscribe: () => () => {} })
+  const callback = vi.fn()
+  const unsubscribe = subscribePageKeyboardHelp(callback)
+
+  frame.dispatchEvent(new Event('load'))
+  unsubscribe()
+
+  expect(callback).toHaveBeenCalledOnce()
 })

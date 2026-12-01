@@ -22,6 +22,7 @@ export interface KeyShortcutEnsured extends KeyShortcut {
   alt: boolean
   preventDefault: boolean
   propagate: boolean
+  ignoreRepeat: boolean
 }
 
 export interface KeyShortcut {
@@ -31,6 +32,8 @@ export interface KeyShortcut {
   alt?: boolean | undefined
   preventDefault?: boolean | undefined
   propagate?: boolean | undefined
+  /** Fires once per press, not again while the key is held. */
+  ignoreRepeat?: boolean | undefined
   /** Cheat sheet group; "Other" if left out. */
   scope?: TranslatedString | undefined
   /** Cheat sheet text; listed as undocumented if left out. */
@@ -125,7 +128,8 @@ export class KeyShortcutService {
   private readonly boundHandleKeyUp: (e: KeyboardEvent) => void
   private readonly boundReleaseKeys: () => void
   private readonly boundReleaseAltOnPointer: (e: MouseEvent) => void
-  private iframeObserver: MutationObserver | null = null
+  private listenedIframes = new WeakSet<HTMLIFrameElement>()
+  private frameObservers = new WeakMap<HTMLIFrameElement, MutationObserver>()
 
   constructor(
     private window: Window,
@@ -205,6 +209,9 @@ export class KeyShortcutService {
     if (!shortcut.propagate) {
       shortcut.propagate = false
     }
+    if (!shortcut.ignoreRepeat) {
+      shortcut.ignoreRepeat = false
+    }
 
     ;(shortcut as KeyShortcutEnsured).id = randomId()
 
@@ -231,34 +238,47 @@ export class KeyShortcutService {
     }
 
     const body = this.window.document.body
-    if (!body) {
-      return
+    if (body) {
+      this.watchForIframes(body)
     }
+  }
 
-    this.iframeObserver = new MutationObserver((mutations) => {
+  private watchForIframes(root: Node): MutationObserver {
+    const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
-          if (node instanceof HTMLIFrameElement) {
-            this.listenToIframe(node)
-          } else if (node instanceof HTMLElement) {
-            node.querySelectorAll('iframe').forEach((iframe) => this.listenToIframe(iframe))
-          }
+          this.listenToIframesIn(node)
         }
       }
     })
-    this.iframeObserver.observe(body, { childList: true, subtree: true })
+    observer.observe(root, { childList: true, subtree: true })
+    return observer
+  }
+
+  private listenToIframesIn(node: Node): void {
+    if (node.nodeName === 'IFRAME') {
+      this.listenToIframe(node as HTMLIFrameElement)
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      ;(node as Element).querySelectorAll('iframe').forEach((iframe) => this.listenToIframe(iframe))
+    }
   }
 
   private listenToIframe(iframe: HTMLIFrameElement): void {
-    this.attachKeyListeners(iframe.contentWindow)
+    if (this.listenedIframes.has(iframe)) {
+      return
+    }
+    this.listenedIframes.add(iframe)
+    this.followFrame(iframe)
     iframe.addEventListener('load', () => {
       // The Alt keyup may have gone to the document that was just replaced.
       this.altHeld.value = false
-      this.attachKeyListeners(iframe.contentWindow)
+      this.followFrame(iframe)
     })
   }
 
-  private attachKeyListeners(contentWindow: Window | null): void {
+  private followFrame(iframe: HTMLIFrameElement): void {
+    this.frameObservers.get(iframe)?.disconnect()
+    const contentWindow = iframe.contentWindow
     if (!contentWindow) {
       return
     }
@@ -267,6 +287,11 @@ export class KeyShortcutService {
       contentWindow.addEventListener('keyup', this.boundHandleKeyUp)
       contentWindow.addEventListener('blur', this.boundReleaseKeys)
       contentWindow.addEventListener('pointermove', this.boundReleaseAltOnPointer)
+      const frameDocument = contentWindow.document
+      this.frameObservers.set(iframe, this.watchForIframes(frameDocument))
+      if (frameDocument.documentElement) {
+        this.listenToIframesIn(frameDocument.documentElement)
+      }
     } catch {
       return
     }
@@ -331,7 +356,7 @@ export class KeyShortcutService {
   private callHandlers(e: KeyboardEvent): void {
     const typing = isTextEntry(e.target)
     for (const handler of this.handlers) {
-      if (typing && isBarePrintable(handler)) {
+      if ((typing && isBarePrintable(handler)) || (e.repeat && handler.ignoreRepeat)) {
         continue
       }
       if (

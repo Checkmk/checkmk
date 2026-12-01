@@ -6,7 +6,11 @@
 import { type KeyboardHelpKind } from 'cmk-ui-library/lib/keyboardHelp'
 import { createApp } from 'vue'
 
-import { isCheatSheetVisible, isNestedFrame, subscribeCheatSheetVisible } from './cheatSheetKey'
+import {
+  isCheatSheetHost,
+  listenForCheatSheetKeys,
+  subscribeCheatSheetVisible
+} from './cheatSheetKey'
 
 /** Drop `'widget'` to hide the keys of the focused widgets. */
 const KINDS: readonly KeyboardHelpKind[] = ['shortcut', 'widget', 'hint']
@@ -14,9 +18,6 @@ const KINDS: readonly KeyboardHelpKind[] = ['shortcut', 'widget', 'hint']
 let requested = false
 
 async function mount(): Promise<void> {
-  if (isNestedFrame()) {
-    return
-  }
   const { default: sheet } = await import('./KeyboardCheatSheet.vue')
   const container = document.createElement('div')
   container.id = 'lib-keyboard-cheat-sheet-root'
@@ -25,7 +26,7 @@ async function mount(): Promise<void> {
 }
 
 function mountOnce(): void {
-  if (requested) {
+  if (requested || !isCheatSheetHost()) {
     return
   }
   requested = true
@@ -36,12 +37,10 @@ function mountOnce(): void {
   }
 }
 
+listenForCheatSheetKeys()
+
 subscribeCheatSheetVisible((visible) => {
   if (visible) {
     mountOnce()
   }
 })
-
-if (isCheatSheetVisible()) {
-  mountOnce()
-}

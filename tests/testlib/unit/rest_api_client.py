@@ -3770,6 +3770,16 @@ class DcdTelemetryMetricsClient(RestApiClient):
             expect_ok=expect_ok,
         )
 
+    def validate_host_name_template(
+        self, host_name_template: str, expect_ok: bool = True
+    ) -> Response:
+        return self.request(
+            "post",
+            url=f"/domain-types/{self.domain}/actions/validate_host_name_template/invoke",
+            body={"host_name_template": host_name_template},
+            expect_ok=expect_ok,
+        )
+
     def _etag_header(
         self, dcd_id: str, etag: IF_MATCH_HEADER_OPTIONS | str
     ) -> Mapping[str, str] | None:

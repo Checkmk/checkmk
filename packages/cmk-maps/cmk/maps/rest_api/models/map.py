@@ -908,7 +908,7 @@ class MapObjectFilter:
 
 @api_model
 class MapObjectLink:
-    """Click-through and hover behaviour for the object."""
+    """Click-through and hover behavior for the object."""
 
     url_target: _UrlTarget = api_field(
         description="Link target for the object's click-through URL.", example="_blank"
@@ -1012,7 +1012,7 @@ class MapElement:
     id: str = api_field(description="Unique object id within the map.", example="o1")
     type: ObjectType = api_field(description="Object type.", example="host")
     position: MapObjectPosition = api_field(description="Where the object sits on the map.")
-    link: MapObjectLink = api_field(description="Click-through and hover behaviour.")
+    link: MapObjectLink = api_field(description="Click-through and hover behavior.")
     image_src: _AssetRef | ApiOmitted = api_field(
         description="Image filename (image objects).",
         example="logo.png",

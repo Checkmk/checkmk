@@ -398,9 +398,9 @@ class MapsAuthoringSettings:
     )
     label_show: bool = api_field(description="Whether new objects carry a label.", example=True)
     label_size: int = api_field(description="Label font size in pixels.", example=11)
-    label_color: str = api_field(description="Label text colour.", example="#ffffff")
+    label_color: str = api_field(description="Label text color.", example="#ffffff")
     label_background: str = api_field(
-        description="Label background colour, or ``transparent``.", example="transparent"
+        description="Label background color, or ``transparent``.", example="transparent"
     )
     label_visibility: LabelVisibility | None = api_field(
         description="Shows or hides the label of every object on maps without a "

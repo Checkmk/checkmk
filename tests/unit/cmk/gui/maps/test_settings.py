@@ -65,7 +65,7 @@ def test_flatten_non_geo_has_no_tile_url() -> None:
     assert g["default_tile_url"] is None
 
 
-def test_flatten_solid_colour_background() -> None:
+def test_flatten_solid_color_background() -> None:
     labels = ("shown", {"background": ("color", "#112233"), "color": "#ffffff", "size": 11})
     g = _settings._flatten(WATO_MAP_DEFAULTS, {**WATO_OBJECT_DEFAULTS, "labels": labels})  # noqa: SLF001
     assert g["label_background"] == "#112233"

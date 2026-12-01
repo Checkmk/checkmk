@@ -34,10 +34,10 @@ const sections = computed<{ title: string; entries: Entry[] }[]>(() => [
       {
         swatch: 'site',
         variant: 'site',
-        text: _t('Site; outlined in the colour of its worst problem')
+        text: _t('Site; outlined in the color of its worst problem')
       },
-      { swatch: 'host', variant: 'plain', text: _t('Host, in the colour of its state') },
-      { swatch: 'host', variant: 'quiet', text: _t('Grey host: up, while only problems show') },
+      { swatch: 'host', variant: 'plain', text: _t('Host, in the color of its state') },
+      { swatch: 'host', variant: 'quiet', text: _t('Gray host: up, while only problems show') },
       { swatch: 'group', variant: 'group', text: _t('Group of hosts folded under their parent') },
       { swatch: 'frame', variant: 'frame', text: _t('Opened group; its − button folds it again') }
     ]
@@ -55,7 +55,7 @@ const sections = computed<{ title: string; entries: Entry[] }[]>(() => [
       {
         swatch: 'group',
         variant: 'group-ring',
-        text: _t("Group ring: its hosts' states, handled problems grey")
+        text: _t("Group ring: its hosts' states, handled problems gray")
       },
       {
         swatch: 'badge',

@@ -332,10 +332,10 @@ def object_defaults_spec(title: Title = Title("Object defaults")) -> Dictionary:
                                                 ),
                                                 CascadingSingleChoiceElement(
                                                     name="color",
-                                                    title=Title("Solid colour"),
+                                                    title=Title("Solid color"),
                                                     parameter_form=LegacyValueSpec.wrap(
                                                         Color(
-                                                            title=_("Background colour"),
+                                                            title=_("Background color"),
                                                             default_value="#000000",
                                                         )
                                                     ),

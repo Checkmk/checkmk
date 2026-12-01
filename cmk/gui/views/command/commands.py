@@ -1175,7 +1175,7 @@ def command_acknowledge_action(
 
         dialog_options = command.confirm_dialog_options(cmdtag, row, action_rows)
 
-        if "aggr_tree" in row:  # BI mode
+        if _is_bi_aggregation_row(row):
             commands: list[CommandSpec] = []
             for site, host, service in _find_all_leaves(row["aggr_tree"]):
                 cmd = (
@@ -1265,7 +1265,7 @@ def command_remove_acknowledgements_action(
 
     dialog_options = command.confirm_dialog_options(cmdtag, row, action_rows)
 
-    if "aggr_tree" in row:  # BI mode
+    if _is_bi_aggregation_row(row):
         commands: list[CommandSpec] = []
         for site, host, service in _find_all_leaves(row["aggr_tree"]):
             cmd = (
@@ -1291,7 +1291,7 @@ def _number_of_acknowledgements(
     row: Row, action_rows: Rows, cmdtag: Literal["HOST", "SVC"]
 ) -> int | None:
     # TODO: Can we also find out the number of acknowledgments for BI aggregation rows?
-    if "aggr_tree" in row:  # BI mode
+    if _is_bi_aggregation_row(row):
         return None
 
     return len(
@@ -1840,7 +1840,7 @@ class CommandScheduleDowntimesForm:
             downtime = DowntimeSchedule(start_time, end_time, mode, delayed_duration, comment)
             cmdtag, specs, action_rows = self._downtime_specs(cmdtag, row, action_rows, spec)
             dialog_options = command.confirm_dialog_options(cmdtag, row, action_rows)
-            if "aggr_tree" in row:  # BI mode
+            if _is_bi_aggregation_row(row):
                 node: CompiledAggrTree = row["aggr_tree"]
                 dialog_options.affected = HTML.with_escaping(
                     _("Affected aggregations: %(count)d") % {"count": len(action_rows)}
@@ -2014,9 +2014,7 @@ class CommandScheduleDowntimesForm:
         included_from_html = vs_host_downtime.from_html_vars("_include_children")
         vs_host_downtime.validate_value(included_from_html, "_include_children")
 
-        # INFO: it's necessary to check if a downtime command originates from the "All aggregations"
-        # view in BI because its "Row" payload differs from that of the "Host" and "Service" views.
-        downtime_from_bi_aggregation = "aggr_hosts" in row
+        downtime_from_bi_aggregation = _is_bi_aggregation_row(row)
 
         if "_include_children" in included_from_html:  # only for hosts
             if (recurse := included_from_html.get("_include_children")) is not None:
@@ -2156,6 +2154,13 @@ def _bi_commands(downtime: DowntimeSchedule, node: CompiledAggrTree) -> Sequence
     return commands_aggr
 
 
+def _is_bi_aggregation_row(row: Row) -> bool:
+    """Identify whether a row belongs to a BI aggregation."""
+    # INFO: this is a legacy detection mechanism that was copy and pasted all over the place.
+    # Although the check is a bit hacky, it at least brings it to one place.
+    return "aggr_tree" in row
+
+
 def _find_all_leaves(
     node: CompiledAggrRule | CompiledAggrLeaf,
 ) -> list[tuple[SiteId | None, HostName, ServiceName | None]]:
@@ -2227,7 +2232,7 @@ def command_remove_downtime_action(
     if request.has_var("_remove_downtimes"):
         if "downtime_id" in row:
             return _rm_downtime_from_downtime_datasource(command, cmdtag, spec, row, action_rows)
-        if "aggr_tree" in row:  # BI mode
+        if _is_bi_aggregation_row(row):
             return _rm_downtime_from_bi_aggregation(command, row, action_rows)
         return _rm_downtime_from_hst_or_svc_datasource(command, cmdtag, row, action_rows)
     return None

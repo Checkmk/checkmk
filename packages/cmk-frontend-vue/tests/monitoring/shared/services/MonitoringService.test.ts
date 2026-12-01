@@ -49,6 +49,7 @@ describe('MonitoringService', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.useRealTimers()
   })
 
@@ -166,6 +167,25 @@ describe('MonitoringService', () => {
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
     expect(fetchBatch).toHaveBeenCalledTimes(3)
     expect(service.items.value).toEqual([{ id: 'c', value: 3 }])
+
+    service.stopPolling()
+  })
+
+  it('holds a due poll while the tab is hidden and fires it once the tab is shown', async () => {
+    let hidden = false
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+    const fetchBatch = vi.fn().mockResolvedValue(makeResponse([{ id: 'a', value: 1 }], 1, 10))
+    const service = new TestService(fetchBatch)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchBatch).toHaveBeenCalledTimes(1)
+
+    hidden = true
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3)
+    expect(fetchBatch).toHaveBeenCalledTimes(1)
+
+    hidden = false
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(fetchBatch).toHaveBeenCalledTimes(2)
 
     service.stopPolling()
   })

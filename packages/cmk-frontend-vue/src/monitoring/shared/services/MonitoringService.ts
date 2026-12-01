@@ -441,7 +441,10 @@ export abstract class MonitoringService<T> extends ServiceBase {
       return
     }
     if (this.secondsRemaining.value <= 1) {
-      void this.fetch('background')
+      // A hidden tab keeps the poll due and fires it on the first tick after it is shown again.
+      if (!document.hidden) {
+        void this.fetch('background')
+      }
     } else {
       this.secondsRemaining.value -= 1
     }

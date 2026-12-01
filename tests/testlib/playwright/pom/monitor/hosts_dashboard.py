@@ -56,11 +56,11 @@ class LinuxHostsDashboard(HostsDashboard):
     page_title = "Linux hosts"
 
     table_widgets = [
-        WidgetInfo("Top 10: CPU utilization"),
-        WidgetInfo("Top 10: Memory utilization"),
-        WidgetInfo("Top 10: Input bandwidth"),
-        WidgetInfo("Top 10: Output bandwidth"),
-        WidgetInfo("Top 10: Disk utilization"),
+        WidgetInfo("CPU utilization: Top 10"),
+        WidgetInfo("Memory utilization: Top 10"),
+        WidgetInfo("Input bandwidth: Top 10"),
+        WidgetInfo("Output bandwidth: Top 10"),
+        WidgetInfo("Disk utilization: Top 10"),
         WidgetInfo("Host information", iframed=True),
         WidgetInfo("Filesystems", iframed=True),
     ]
@@ -84,11 +84,11 @@ class WindowsHostsDashboard(HostsDashboard):
     page_title = "Windows hosts"
 
     table_widgets = [
-        WidgetInfo("Top 10: CPU utilization (Windows)"),
-        WidgetInfo("Top 10: Memory utilization"),
-        WidgetInfo("Top 10: Input bandwidth"),
-        WidgetInfo("Top 10: Output bandwidth"),
-        WidgetInfo("Top 10: Avg. disk write latency"),
+        WidgetInfo("CPU utilization (Windows): Top 10"),
+        WidgetInfo("Memory utilization: Top 10"),
+        WidgetInfo("Input bandwidth: Top 10"),
+        WidgetInfo("Output bandwidth: Top 10"),
+        WidgetInfo("Avg. disk write latency: Top 10"),
         WidgetInfo("Host information", iframed=True),
         WidgetInfo("Filesystems", iframed=True),
     ]

@@ -133,10 +133,10 @@ def test_main_dashboard_sanity_check(dashboard_page: MainDashboard) -> None:
                 "Host statistics": 0,
                 "Service statistics": 0,
                 "Total agent execution time": 0,
-                "Top 10: CPU utilization": 1,
-                "Top 10: Memory utilization": 1,
-                "Top 10: Input bandwidth": 2,
-                "Top 10: Output bandwidth": 2,
+                "CPU utilization: Top 10": 1,
+                "Memory utilization: Top 10": 1,
+                "Input bandwidth: Top 10": 2,
+                "Output bandwidth: Top 10": 2,
                 "Host information": 1,
                 "Filesystems": 4,
             },
@@ -149,7 +149,7 @@ def test_main_dashboard_sanity_check(dashboard_page: MainDashboard) -> None:
                 "Host statistics": 0,
                 "Service statistics": 0,
                 "Total agent execution time": 0,
-                "Top 10: Memory utilization": 1,
+                "Memory utilization: Top 10": 1,
                 "Filesystems": 1,
             },
             id="windows_dashboard",
@@ -299,13 +299,13 @@ def test_embed_url_widget_shows_its_page(
     "widget_title, expected_service_name, expected_metric",
     [
         pytest.param(
-            "Top 10: Memory utilization",
+            "Memory utilization: Top 10",
             "Memory",
             "RAM usage",
             id="memory_utilization",
         ),
         pytest.param(
-            "Top 10: Disk utilization",
+            "Disk utilization: Top 10",
             "Disk IO SUMMARY",
             "Disk utilization",
             id="disk_utilization",
@@ -328,7 +328,7 @@ def test_top_list_widgets_settings(
         1. Navigate to the 'Linux Hosts' dashboard page.
         2. Clone the built-in dashboard.
         3. Enter "edit widgets" mode.
-        4. Open settings of the 'Top 10: Memory utilization' or 'Top 10: Disk utilization' widget
+        4. Open settings of the 'Memory utilization: Top 10' or 'Disk utilization: Top 10' widget
            properties.
         5. Check that 'Service name (exact match)' filter contains expected service name.
         6. Check that 'Service metric' field contains expected metric name.
@@ -361,7 +361,7 @@ def test_top_list_widgets_settings(
 def test_widget_filters(
     linux_hosts: list[str], cloned_linux_hosts_dashboard: CustomDashboard
 ) -> None:
-    """Test that applying filters for 'Top 10: CPU utilization' widget works correctly.
+    """Test that applying filters for 'CPU utilization: Top 10' widget works correctly.
 
     Test that after applying 'Site', 'Host label' and both filters together in widget settings,
     the widget table contains all expected hosts. Changing the filters clears the selected
@@ -371,9 +371,9 @@ def test_widget_filters(
         1. Navigate to the 'Linux Hosts' dashboard page.
         2. Clone the built-in dashboard.
         3. Enter "edit widgets" mode.
-        4. Apply 'Site' filter for 'Top 10: CPU utilization' widget and select the metric again.
+        4. Apply 'Site' filter for 'CPU utilization: Top 10' widget and select the metric again.
         5. Check that widget contains all expected hosts.
-        6. Apply 'Host labels' filter for 'Top 10: CPU utilization' widget and select the metric
+        6. Apply 'Host labels' filter for 'CPU utilization: Top 10' widget and select the metric
            again.
         7. Check that widget contains all expected hosts.
         8. Delete 'Site' filter and select the metric again.
@@ -383,7 +383,7 @@ def test_widget_filters(
     """
     hosts_count = len(linux_hosts)
     metric = ServiceMetricDropdownOptions.CPU_UTILIZATION
-    widget_title = f"Top 10: {metric}"
+    widget_title = f"{metric}: Top 10"
 
     site_filter = "Site"
     host_name_filter = "Host name (exact match)"

@@ -194,7 +194,17 @@ class RadarView(BaseModel):
     type: Literal["radar"] = "radar"
     filter: Literal["hostgroup", "servicegroup", "all_hosts", "all_services"] = "hostgroup"
     filter_value: str = ""
+    # Narrows a radar of all hosts or all services, as NagVis'
+    # ``dynmap_object_filter`` does; a group radar shows its group.
+    object_filter: str | None = None
     problems_only: bool = False
+
+    @field_validator("object_filter")
+    @classmethod
+    def _validate_object_filter(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        return normalize_object_filter(v)
 
 
 class FlowNodePosition(BaseModel):

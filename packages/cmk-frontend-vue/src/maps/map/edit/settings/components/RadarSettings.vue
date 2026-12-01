@@ -14,9 +14,11 @@ import usei18n from 'cmk-ui-library/lib/i18n'
 import { computed, watch } from 'vue'
 
 import EditField from '@/maps/map/edit/components/EditField.vue'
+import { filterHelp, filterPlaceholder, filterProblems } from '@/maps/map/edit/filterText'
 import SettingsSection from '@/maps/map/edit/settings/components/SettingsSection.vue'
-import type { SettingsForm } from '@/maps/map/edit/settings/settingsForm'
+import { type SettingsForm, radarTakesFilter } from '@/maps/map/edit/settings/settingsForm'
 import MapsObjectField from '@/maps/shared/components/MapsObjectField.vue'
+import MapsTextArea from '@/maps/shared/components/MapsTextArea.vue'
 import type { RadarView } from '@/maps/types/api'
 
 const props = defineProps<{ saveAttempted: boolean }>()
@@ -42,6 +44,10 @@ const groupKind = computed(() =>
 )
 
 const groupNameMissing = computed(() => props.saveAttempted && !form.value.radar_filter_value)
+
+const filteredObjects = computed(() =>
+  form.value.radar_filter === 'all_services' ? 'service' : 'host'
+)
 
 // A group picked for the other kind of group must not survive the swap; a
 // detour over a choice without a group keeps it.
@@ -91,6 +97,22 @@ watch(groupKind, (kind) => {
         :label="_t('Group name')"
         :placeholder="_t('Group name')"
         :has-error="groupNameMissing"
+      />
+    </EditField>
+    <EditField
+      v-else-if="radarTakesFilter(form.radar_filter)"
+      v-slot="{ id }"
+      :label="_t('Livestatus filter')"
+      :help="filterHelp(_t, filteredObjects)"
+      labels-control
+    >
+      <CmkInlineValidation :validation="filterProblems(_t, form.radar_object_filter)" />
+      <MapsTextArea
+        :id="id"
+        v-model="form.radar_object_filter"
+        :rows="4"
+        monospace
+        :placeholder="filterPlaceholder(_t, true, filteredObjects)"
       />
     </EditField>
   </SettingsSection>

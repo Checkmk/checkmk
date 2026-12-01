@@ -1726,9 +1726,13 @@ class LivestatusConnection(ConnectionBase):
         )
 
     @override
-    async def get_all_hosts_states(self, only_hard: bool = False) -> dict[str, ObjectState]:
+    async def get_all_hosts_states(
+        self, only_hard: bool = False, object_filter: str | None = None
+    ) -> dict[str, ObjectState]:
         state_col = "last_hard_state" if only_hard else "state"
-        tagged = await self._query_with_site(_host_states_query(state_col))
+        tagged = await self._query_with_site(
+            f"{_host_states_query(state_col)}{object_filter or ''}"
+        )
         return _worst_state_dict(
             _parse_host_state_row(r, site_id=_default_site_id(sid)) for sid, r in tagged
         )
@@ -1920,10 +1924,12 @@ class LivestatusConnection(ConnectionBase):
 
     @override
     async def get_all_services_states(
-        self, only_hard: bool = False
+        self, only_hard: bool = False, object_filter: str | None = None
     ) -> dict[tuple[str, str], ObjectState]:
         state_col = "last_hard_state" if only_hard else "state"
-        tagged = await self._query_with_site(_service_states_query(state_col))
+        tagged = await self._query_with_site(
+            f"{_service_states_query(state_col)}{object_filter or ''}"
+        )
         return _worst_state_dict(
             _parse_service_state_row(r, site_id=_default_site_id(sid)) for sid, r in tagged
         )

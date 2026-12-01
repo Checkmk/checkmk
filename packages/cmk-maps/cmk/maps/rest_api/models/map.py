@@ -472,6 +472,11 @@ class MapRadarView:
         description="Radar membership source.", example="hostgroup"
     )
     filter_value: str = api_field(description="Group filter value.", example="linux")
+    object_filter: _ObjectFilter | None | ApiOmitted = api_field(
+        description="Livestatus filter lines narrowing a radar of all hosts or all services.",
+        example="Filter: name ~ ^web",
+        default_factory=ApiOmitted,
+    )
     problems_only: bool | ApiOmitted = api_field(
         description="Show only objects with problems.", example=False, default_factory=ApiOmitted
     )

@@ -432,6 +432,46 @@ def test_a_filter_the_map_already_had_is_not_checked_again(
     )
 
 
+def _radar_map(object_filter: str, *, alias: str = "Map1") -> dict[str, object]:
+    view = {
+        "type": "radar",
+        "filter": "all_services",
+        "filter_value": "",
+        "object_filter": object_filter,
+    }
+    return _map("map1", alias=alias, view=view)
+
+
+def test_a_radar_filter_is_checked_against_the_services_table(clients: ClientRegistry) -> None:
+    resp = clients.Maps.create(config=_radar_map("Filter: nme ~ web\n"), expect_ok=False)
+
+    resp.assert_status_code(HTTPStatus.BAD_REQUEST)
+    assert resp.json["fields"]["body.config.view.object_filter"]["msg"] == ("unknown column 'nme'")
+
+
+def test_a_radar_filter_the_map_already_had_is_not_checked_again(
+    clients: ClientRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clients.Maps.create(config=_radar_map("Filter: description ~ CPU\n"))
+
+    def _column_dropped(*_: object) -> None:
+        raise ValueError("unknown column 'description'")
+
+    # As if a later Checkmk version had dropped the column the stored filter names.
+    monkeypatch.setattr(utils, "check_object_filter", _column_dropped)
+
+    clients.Maps.edit(
+        "map1", config=_radar_map("Filter: description ~ CPU\n", alias="Moved"), etag="star"
+    )
+
+
+def test_a_blank_radar_filter_is_stored_as_none(clients: ClientRegistry) -> None:
+    clients.Maps.create(config=_radar_map("  \n"))
+
+    view = clients.Maps.get("map1").json["extensions"]["config"]["view"]
+    assert view.get("object_filter") is None
+
+
 def test_an_object_id_the_daemon_generates_is_refused(clients: ClientRegistry) -> None:
     map_spec = _map("map1", objects=[_host_object("auto:web-1")])
 

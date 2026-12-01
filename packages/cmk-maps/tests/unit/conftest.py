@@ -87,6 +87,7 @@ def _clear_map_caches() -> Iterator[None]:
     states._topologies.invalidate()  # noqa: SLF001
     state_service._shown_grids.invalidate()  # noqa: SLF001
     state_service._grid_rollup_states.invalidate()  # noqa: SLF001
+    state_service._warned_radars.invalidate()  # noqa: SLF001
     state_service._primary_hosts.invalidate()  # noqa: SLF001
     state_service._timing_snapshots.clear()  # noqa: SLF001
     state_service._folder_tree_snapshots.clear()  # noqa: SLF001

@@ -235,6 +235,7 @@ class RadarView(TypedDict):
     type: Literal["radar"]
     filter: RadarFilter
     filter_value: str
+    object_filter: NotRequired[str | None]
     problems_only: NotRequired[bool]
 
 

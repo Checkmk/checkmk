@@ -34,6 +34,7 @@ import FormEdit from '@/form/FormEdit.vue'
 import { initializeComponentRegistry } from '@/form/private/FormEditDispatcher/dispatch'
 
 import type { FormSchemaName } from '@/maps/api/formSchemas'
+import { isFilterWellFormed } from '@/maps/map/edit/filterText'
 import FolderTreeSettings from '@/maps/map/edit/settings/components/FolderTreeSettings.vue'
 import GeoMapSettings from '@/maps/map/edit/settings/components/GeoMapSettings.vue'
 import MapAccessTab from '@/maps/map/edit/settings/components/MapAccessTab.vue'
@@ -50,6 +51,7 @@ import {
   metadataFormData,
   metadataOverridesFrom,
   previewPatch,
+  radarTakesFilter,
   viewFromForm,
   withStoredFlowFields
 } from '@/maps/map/edit/settings/settingsForm'
@@ -140,7 +142,15 @@ const missingFields = computed<string[]>(() => {
 const geoViewInvalid = computed(
   () => mapType.value === 'geo' && geoViewOutOfRange(form.value).length > 0
 )
-const isComplete = computed(() => missingFields.value.length === 0 && !geoViewInvalid.value)
+const radarFilterInvalid = computed(
+  () =>
+    mapType.value === 'radar' &&
+    radarTakesFilter(form.value.radar_filter) &&
+    !isFilterWellFormed(form.value.radar_object_filter)
+)
+const isComplete = computed(
+  () => missingFields.value.length === 0 && !geoViewInvalid.value && !radarFilterInvalid.value
+)
 
 const errorMessages = computed<string[]>(() => {
   const messages = saveAttempted.value
@@ -148,6 +158,9 @@ const errorMessages = computed<string[]>(() => {
     : []
   if (saveAttempted.value && geoViewInvalid.value) {
     messages.push(_t('The map view is out of range.'))
+  }
+  if (saveAttempted.value && radarFilterInvalid.value) {
+    messages.push(_t('The Livestatus filter is not valid.'))
   }
   return saveError.value ? [...messages, saveError.value] : messages
 })

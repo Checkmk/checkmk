@@ -14,6 +14,7 @@
  */
 import { onMounted, onUnmounted, watch } from 'vue'
 
+import { isFilterComplete } from '@/maps/map/edit/filterText'
 import { useMaps, useStates } from '@/maps/services/context'
 import { PREVIEW_EDIT, PREVIEW_READY } from '@/maps/utils/previewBridge'
 
@@ -22,6 +23,7 @@ interface PreviewView {
   type?: string
   filter?: string
   filter_value?: string
+  object_filter?: string | null
   root_folder?: string
   show_empty_folders?: boolean
   only_hard_states?: boolean
@@ -32,6 +34,8 @@ export function usePreviewBridge(source: { preview: () => boolean }): void {
   const maps = useMaps()
   const states = useStates()
 
+  let radarObjectFilter = ''
+
   /**
    * A radar's and a folder tree's contents are resolved from the stored
    * configuration by the daemon, so the state stream cannot reflect a field the
@@ -40,7 +44,12 @@ export function usePreviewBridge(source: { preview: () => boolean }): void {
    */
   function applyStateOverride(view: PreviewView | undefined): void {
     if (view?.type === 'radar') {
-      states.setRadarOverride(view.filter ?? null, view.filter_value ?? '')
+      // A filter still being typed would only be refused, so the last complete one stays.
+      const typed = view.object_filter ?? ''
+      if (isFilterComplete(typed)) {
+        radarObjectFilter = typed
+      }
+      states.setRadarOverride(view.filter ?? null, view.filter_value ?? '', radarObjectFilter)
       states.setFolderTreeOverride(null)
       return
     }

@@ -711,9 +711,9 @@ export class MapStatesService {
     }, 1500)
   }
 
-  public setRadarOverride(filter: string | null, filterValue?: string): void {
+  public setRadarOverride(filter: string | null, filterValue?: string, objectFilter = ''): void {
     this.radarOverride.value =
-      filter && typeof filterValue === 'string' ? { filter, filterValue } : null
+      filter && typeof filterValue === 'string' ? { filter, filterValue, objectFilter } : null
     void this.refresh()
   }
 

@@ -342,7 +342,7 @@ describe('MapSettingsForm – save', () => {
     await waitFor(() => expect(saveMapMetadata).toHaveBeenCalledTimes(1))
     expect(saveMapMetadata).toHaveBeenCalledWith(
       'net-overview',
-      expect.objectContaining({ view: { ...radar, problems_only: false } }),
+      expect.objectContaining({ view: { ...radar, object_filter: null, problems_only: false } }),
       { public: false, hide_in_monitor_menu: false }
     )
   })

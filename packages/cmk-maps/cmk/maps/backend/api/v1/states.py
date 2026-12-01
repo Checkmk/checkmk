@@ -67,6 +67,7 @@ from cmk.maps.backend.schemas.topology import TopologyNode
 from cmk.maps.backend.services import map_service, settings_service, state_service
 from cmk.maps.backend.services.map_service import LinkSource
 from cmk.maps.shared.config_vars import MAX_STATE_REFRESH_INTERVAL
+from cmk.maps.shared.filters import normalize_object_filter
 
 logger = logging.getLogger(__name__)
 
@@ -602,6 +603,7 @@ class ViewPreview:
 
     radar_filter: str | None
     radar_filter_value: str | None
+    radar_object_filter: str | None
     ft_override: bool
     ft_root_folder: str
     ft_show_empty_folders: bool
@@ -629,6 +631,7 @@ class ViewPreview:
                             self.radar_filter,
                         ),
                         filter_value=self.radar_filter_value,
+                        object_filter=self.radar_object_filter,
                     )
                 }
             )
@@ -660,15 +663,26 @@ def view_preview(
     owner: Annotated[str | None, Depends(get_map_owner)],
     radar_filter: str | None = None,
     radar_filter_value: str | None = None,
+    radar_object_filter: str | None = None,
     ft_override: bool = False,
     ft_root_folder: str = "",
     ft_show_empty_folders: bool = True,
     ft_only_hard_states: bool = False,
     ft_sites: list[str] = Query(default_factory=list),
 ) -> ViewPreview:
+    try:
+        # Checked here, so a filter being typed is refused rather than failing the fetch.
+        object_filter = (
+            normalize_object_filter(radar_object_filter) if radar_object_filter else None
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
     preview = ViewPreview(
         radar_filter=radar_filter,
         radar_filter_value=radar_filter_value,
+        radar_object_filter=object_filter,
         ft_override=ft_override,
         ft_root_folder=ft_root_folder,
         ft_show_empty_folders=ft_show_empty_folders,

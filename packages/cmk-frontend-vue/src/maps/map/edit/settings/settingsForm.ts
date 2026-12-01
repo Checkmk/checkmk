@@ -60,6 +60,7 @@ export interface SettingsForm {
   geo_tile_saturate: number | undefined
   radar_filter: string
   radar_filter_value: string
+  radar_object_filter: string
   ft_root_folder: string
   ft_default_view: 'list' | 'map'
   ft_default_expand_depth: number
@@ -126,6 +127,7 @@ export function formFromMap(
     geo_tile_saturate: geoMap?.tile_saturate ?? undefined,
     radar_filter: radar?.filter ?? 'hostgroup',
     radar_filter_value: radar?.filter_value ?? '',
+    radar_object_filter: radar?.object_filter ?? '',
     ft_root_folder: folderTree?.root_folder ?? '',
     ft_default_view: folderTree?.default_view ?? 'list',
     ft_default_expand_depth: folderTree?.default_expand_depth ?? 1,
@@ -224,6 +226,9 @@ export function viewFromForm(
         type: 'radar',
         filter: form.radar_filter,
         filter_value: form.radar_filter_value,
+        object_filter: radarTakesFilter(form.radar_filter)
+          ? form.radar_object_filter || null
+          : null,
         problems_only: form.problems_only
       }
     case 'flow':
@@ -366,4 +371,9 @@ export function metadataOverridesFrom(values: Record<string, unknown>): Partial<
     context_template: null,
     ...metadataUpdatesFrom(values)
   }
+}
+
+/** Whether a radar of this kind takes a Livestatus filter: one of all hosts or all services. */
+export function radarTakesFilter(filter: string): boolean {
+  return filter === 'all_hosts' || filter === 'all_services'
 }

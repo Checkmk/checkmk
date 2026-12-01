@@ -431,7 +431,7 @@ def validate_object_filters(spec: Mapping[str, object], stored: Mapping[str, obj
     """
     kept = {(_normalized(f), t) for _, f, t in _object_filters(stored)}
     errors: list[ErrorDetails] = []
-    for index, object_filter, object_types in _object_filters(spec):
+    for loc, object_filter, object_types in _object_filters(spec):
         if (object_filter, object_types) in kept:
             continue
         try:
@@ -441,7 +441,7 @@ def validate_object_filters(spec: Mapping[str, object], stored: Mapping[str, obj
                 ErrorDetails(
                     type="value_error",
                     msg=str(e),
-                    loc=("body", "config", "objects", index, "binding", "object_filter"),
+                    loc=("body", "config", *loc, "object_filter"),
                     input=object_filter,
                 )
             )
@@ -457,12 +457,18 @@ def _normalized(object_filter: str) -> str:
         return object_filter
 
 
-def _object_filters(spec: Mapping[str, object]) -> Iterator[tuple[int, str, str | None]]:
-    """Each Livestatus filter of a flat ``map_spec``: its object's index, it, and what it queries."""
+def _object_filters(
+    spec: Mapping[str, object],
+) -> Iterator[tuple[tuple[str | int, ...], str, str | None]]:
+    """Each Livestatus filter of a flat ``map_spec``: where it sits, it, and what it queries."""
     objects = spec.get("objects")
     for index, obj in enumerate(map(_sub_mapping, objects if isinstance(objects, list) else [])):
         if isinstance(object_filter := obj.get("object_filter"), str):
-            yield index, object_filter, _opt_str(obj.get("object_types"))
+            yield ("objects", index, "binding"), object_filter, _opt_str(obj.get("object_types"))
+    view = _sub_mapping(spec.get("view"))
+    if view.get("type") == "radar" and isinstance(object_filter := view.get("object_filter"), str):
+        object_types = "service" if view.get("filter") == "all_services" else "host"
+        yield ("view",), object_filter, object_types
 
 
 def validate_visibility(visibility: MapVisibility) -> None:

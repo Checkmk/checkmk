@@ -862,12 +862,12 @@ describe('MapStatesService — opening a map', () => {
     const registerEdit = vi.fn().mockResolvedValue(emptyStates)
     const store = newService(aMap({ name: 'b' }), {}, { registerEdit })
     await store.connectToMap('b', { config_b64: 'x', sig: 'y' })
-    store.radarOverride.value = { filter: 'hostgroup', filterValue: 'web' }
+    store.radarOverride.value = { filter: 'hostgroup', filterValue: 'web', objectFilter: '' }
 
     await store.reregister(aMap({ name: 'b' }))
 
     expect(registerEdit).toHaveBeenCalledWith(expect.anything(), {
-      radar: { filter: 'hostgroup', filterValue: 'web' },
+      radar: { filter: 'hostgroup', filterValue: 'web', objectFilter: '' },
       folder: null
     })
   })

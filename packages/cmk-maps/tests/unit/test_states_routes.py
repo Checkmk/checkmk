@@ -838,6 +838,23 @@ def test_a_poll_with_unsaved_view_settings_leaves_the_registered_map_alone(
     assert registered.view == RadarView()
 
 
+def test_a_preview_refuses_a_radar_filter_livestatus_would_not_take(
+    client: TestClient, gui: _GUI
+) -> None:
+    gui.editors.add("alice")
+    map_service.register_map("alice", MapConfig(name="b1", view=RadarView()))
+    response = client.get(
+        "/api/v1/maps/b1/states",
+        params={
+            "radar_filter": "all_hosts",
+            "radar_filter_value": "",
+            "radar_object_filter": "GET services",
+        },
+        headers=_session("alice"),
+    )
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
 def _subscription(gui: _GUI, user: str) -> states.StreamSubscription:
     return states.StreamSubscription(
         subscriber=MagicMock(spec=Subscriber),

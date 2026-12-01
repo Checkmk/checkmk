@@ -137,6 +137,40 @@ def test_get_map_states_with_connection(
     assert result.states[0].object_id == "h1"
 
 
+@pytest.mark.parametrize("filter_", ["all_hosts", "all_services"])
+def test_a_radar_whose_query_fails_reports_no_connection(
+    mock_connection: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    filter_: Literal["all_hosts", "all_services"],
+) -> None:
+    monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
+    mock_connection.get_all_hosts_states = AsyncMock(side_effect=QueryRefusedError("refused"))
+    mock_connection.get_all_services_states = AsyncMock(side_effect=QueryRefusedError("refused"))
+    map_cfg = _map([]).model_copy(
+        update={"view": RadarView(filter=filter_, object_filter="Filter: no_such_column = x")}
+    )
+
+    result = asyncio.run(get_map_states(map_cfg, map_owner=""))
+
+    assert (result.states, result.connection_ok) == ([], False)
+
+
+def test_a_failing_radar_warns_once_per_stale_period(
+    mock_connection: MagicMock, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
+    mock_connection.get_all_hosts_states = AsyncMock(side_effect=TimeoutError("timed out"))
+    map_cfg = _map([]).model_copy(update={"view": RadarView(filter="all_hosts")})
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(3):
+            asyncio.run(get_map_states(map_cfg, map_owner=""))
+
+    assert [r.getMessage() for r in caplog.records].count(
+        "Failed to fetch the members of radar map test"
+    ) == 1
+
+
 @pytest.mark.parametrize(
     "scope, state",
     [
@@ -2577,6 +2611,37 @@ def test_a_map_link_to_a_radar_of_everything_shows_its_worst_state(
     result = _link_to(RadarView(filter=radar_filter))
 
     assert {s.object_id: s.state for s in result.states}["link"] == "CRITICAL"
+
+
+def test_a_map_link_to_a_filtered_radar_counts_what_the_filter_matches(
+    mock_connection: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
+    mock_connection.get_dyngroup_state = AsyncMock(
+        return_value=ObjectState(object_id="", type="dyngroup", state="DOWN")
+    )
+
+    _link_to(RadarView(filter="all_hosts", object_filter="Filter: name ~ ^web"))
+
+    assert mock_connection.get_dyngroup_state.await_args.args == ("host", "Filter: name ~ ^web\n")
+
+
+def test_a_filtered_radar_asks_for_what_the_filter_matches(
+    mock_connection: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
+    mock_connection.get_all_services_states = AsyncMock(return_value={})
+    radar = MapConfig(
+        name="radar",
+        connection_id="mock",
+        view=RadarView(filter="all_services", object_filter="Filter: description ~ ^CPU"),
+    )
+
+    asyncio.run(get_map_states(radar, map_owner=""))
+
+    assert mock_connection.get_all_services_states.await_args.kwargs == {
+        "object_filter": "Filter: description ~ ^CPU\n"
+    }
 
 
 def test_a_map_link_to_a_group_radar_shows_the_state_of_the_group(

@@ -53,6 +53,14 @@ export function isFilterWellFormed(filter: string): boolean {
   return filterLines(filter).every((line) => FILTER_LINE.test(line))
 }
 
+// What the server further asks of a line: an argument, a number for And: and Or:.
+const COMPLETE_LINE = /^(Filter:\s*\S|(And|Or):\s*[0-9]+$|Negate:)/
+
+/** Whether the server takes every line of a filter, so it is no longer being typed. */
+export function isFilterComplete(filter: string): boolean {
+  return filterLines(filter).every((line) => COMPLETE_LINE.test(line))
+}
+
 /** Whether a filter has a line at all, which a dynamic group needs. */
 export function hasFilterLines(filter: string): boolean {
   return filterLines(filter).length > 0

@@ -414,25 +414,35 @@ class ConnectionBase(ABC):
             )
         return results
 
-    async def get_all_hosts_states(self, only_hard: bool = False) -> dict[str, ObjectState]:
-        """Return states for ALL hosts on the connection.
+    async def get_all_hosts_states(
+        self, only_hard: bool = False, object_filter: str | None = None
+    ) -> dict[str, ObjectState]:
+        """Return states for ALL hosts on the connection, or those a Livestatus
+        ``object_filter`` matches.
 
         Default falls back to ``get_group_members`` + ``get_hosts_states``, which
         produces an O(n) Livestatus filter list for large setups. Connections with
-        direct support (Livestatus) override this with a single unfiltered query.
+        direct support (Livestatus) override this with a single unfiltered query;
+        only they can apply a filter.
         """
+        if object_filter:
+            raise NotImplementedError("This connection cannot apply a Livestatus filter.")
         hosts = await self.get_group_members("all_hosts", "")
         return await self.get_hosts_states(hosts, only_hard=only_hard)
 
     async def get_all_services_states(
-        self, only_hard: bool = False
+        self, only_hard: bool = False, object_filter: str | None = None
     ) -> dict[tuple[str, str], ObjectState]:
-        """Return states for ALL services on the connection.
+        """Return states for ALL services on the connection, or those a Livestatus
+        ``object_filter`` matches.
 
         Default falls back to ``get_group_members`` + ``get_services_states``;
         Livestatus overrides this with a single unfiltered query to avoid an
-        O(n) filter explosion at large scale (e.g. >10k services).
+        O(n) filter explosion at large scale (e.g. >10k services); only it can
+        apply a filter.
         """
+        if object_filter:
+            raise NotImplementedError("This connection cannot apply a Livestatus filter.")
         members = await self.get_group_members("all_services", "")
         pairs: list[tuple[str, str]] = []
         for m in members:

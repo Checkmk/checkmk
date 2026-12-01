@@ -157,6 +157,16 @@ describe('viewFromForm', () => {
     })
   })
 
+  it('keeps the Livestatus filter of a radar of all hosts only', () => {
+    const form = formFromMap(aMapRead({ view_type: 'radar', view: newMapView('radar') }), null)
+    form.radar_object_filter = 'Filter: name ~ ^web'
+
+    form.radar_filter = 'all_hosts'
+    expect(viewFromForm(form, {}).object_filter).toBe('Filter: name ~ ^web')
+    form.radar_filter = 'hostgroup'
+    expect(viewFromForm(form, {}).object_filter).toBeNull()
+  })
+
   it.each(['static', 'geo', 'radar', 'flow', 'foldertree'] as const)(
     'keeps the problems filter of a %s map',
     (type) => {

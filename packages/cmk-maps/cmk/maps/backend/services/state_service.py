@@ -433,6 +433,10 @@ _shown_grids: TtlCache[_ShownKey, dict[str, ObjectState]] = TtlCache(
     maxweight=_GRID_CACHE_MEMBERS,
     expire_after=_GRID_STALE_FOR,
 )
+# When a radar last warned about failing, keyed by map and filter.
+_warned_radars: TtlCache[tuple[str, str | None], float] = TtlCache(
+    maxsize=_GRID_CACHE_KEYS, expire_after=_GRID_STALE_FOR
+)
 # The primary host of a connection as a scope sees it. It hardly ever changes, and
 # every map linking to a presentation asks for it on each refresh.
 _PRIMARY_HOST_SHARED_FOR = 60.0
@@ -501,19 +505,30 @@ def _clear_failing(key: _GridKey) -> None:
 
 
 def _note_failing_grid(map_name: str, grid_id: str, key: _GridKey, error: Exception) -> None:
-    refused = isinstance(error, QueryRefusedError)
     now = time.monotonic()
-    _failing_grids.set(_refused_key(key) if refused else key, now, now=now)
-    if _warned_grids.get(key[:-1], ttl=_GRID_STALE_FOR, now=now) is not None:
-        return
-    _warned_grids.set(key[:-1], now, now=now)
-    # The connection logged a refused query already.
-    log = logger.debug if refused else logger.warning
-    log(
+    _failing_grids.set(
+        _refused_key(key) if isinstance(error, QueryRefusedError) else key, now, now=now
+    )
+    _log_failure_once(
+        _warned_grids,
+        key[:-1],
+        error,
         "Failed to fetch grid %(grid)s of map %(map)s and any other with its filter",
         {"grid": grid_id, "map": map_name},
-        exc_info=error,
     )
+
+
+def _log_failure_once[K](
+    warned: TtlCache[K, float], key: K, error: Exception, message: str, args: dict[str, str]
+) -> None:
+    """Logs a failing query once per stale period, as it is asked on every refresh."""
+    now = time.monotonic()
+    if warned.get(key, ttl=_GRID_STALE_FOR, now=now) is not None:
+        return
+    warned.set(key, now, now=now)
+    # The connection logged a refused query already.
+    log = logger.debug if isinstance(error, QueryRefusedError) else logger.warning
+    log(message, args, exc_info=error)
 
 
 def _kept(state: ObjectState) -> ObjectState:
@@ -1151,10 +1166,14 @@ async def _rollup_sources(
     match cfg.view:
         case PresentationView():
             return _RollupSources(await _presentation_objects(cfg.view, connection, scope), [])
-        case RadarView(filter="all_hosts"):
-            return _RollupSources([], [MapElement(id="radar", type="grid", object_types="host")])
-        case RadarView(filter="all_services"):
-            return _RollupSources([], [MapElement(id="radar", type="grid", object_types="service")])
+        case RadarView(filter="all_hosts" | "all_services" as members, object_filter=matching):
+            radar = MapElement(
+                id="radar",
+                type="grid",
+                object_types="host" if members == "all_hosts" else "service",
+                object_filter=matching,
+            )
+            return _RollupSources([], [radar])
         case RadarView(filter="hostgroup" | "servicegroup" as group_type, filter_value=group) if (
             group
         ):
@@ -1536,16 +1555,30 @@ async def _presentation_objects(
     ]
 
 
+def _log_radar_failure(map_name: str, object_filter: str | None, error: Exception) -> None:
+    _log_failure_once(
+        _warned_radars,
+        (map_name, object_filter),
+        error,
+        "Failed to fetch the members of radar map %(map)s",
+        {"map": map_name},
+    )
+
+
 async def _get_radar_states(cfg: MapConfig, connection: ConnectionBase) -> MapStates:
     """Fetch states for all dynamically resolved radar map members."""
     rv = cfg.view if isinstance(cfg.view, RadarView) else RadarView()
     states: list[ObjectState] = []
+    # An empty radar would read as "nothing matches", not as a failed query.
+    failed = False
 
     if rv.filter == "all_hosts":
         try:
-            host_batch = await connection.get_all_hosts_states()
-        except Exception:
+            host_batch = await connection.get_all_hosts_states(object_filter=rv.object_filter)
+        except Exception as exc:
+            _log_radar_failure(cfg.name, rv.object_filter, exc)
             host_batch = {}
+            failed = True
         # Operators expect to see the service-state breakdown when clicking a host
         # in the radar drawer — without this the chip row stays empty for radar
         # maps even though the data is one cheap query away.
@@ -1563,9 +1596,11 @@ async def _get_radar_states(cfg: MapConfig, connection: ConnectionBase) -> MapSt
             states.append(s)
     elif rv.filter == "all_services":
         try:
-            svc_batch_all = await connection.get_all_services_states()
-        except Exception:
+            svc_batch_all = await connection.get_all_services_states(object_filter=rv.object_filter)
+        except Exception as exc:
+            _log_radar_failure(cfg.name, rv.object_filter, exc)
             svc_batch_all = {}
+            failed = True
         for (host, svc), s in svc_batch_all.items():
             member_id = f"{host};{svc}"
             s.object_id = member_id
@@ -1618,7 +1653,7 @@ async def _get_radar_states(cfg: MapConfig, connection: ConnectionBase) -> MapSt
                 s.object_id = member_id
                 states.append(s)
 
-    connection_ok = await _derive_connection_ok(states, connection)
+    connection_ok = not failed and await _derive_connection_ok(states, connection)
     return MapStates(
         map_name=cfg.name,
         states=states,

@@ -31,6 +31,7 @@ import type {
 export interface RadarOverride {
   filter: string
   filterValue: string
+  objectFilter: string
 }
 
 /** Unsaved view settings the settings preview shows the states of. */
@@ -41,7 +42,11 @@ export interface ViewPreview {
 
 function previewQuery({ radar, folder }: ViewPreview) {
   return {
-    ...(radar && { radar_filter: radar.filter, radar_filter_value: radar.filterValue }),
+    ...(radar && {
+      radar_filter: radar.filter,
+      radar_filter_value: radar.filterValue,
+      ...(radar.objectFilter && { radar_object_filter: radar.objectFilter })
+    }),
     ...(folder && {
       ft_override: true,
       ft_root_folder: folder.rootFolder,

@@ -6,7 +6,7 @@
 import { untranslated } from 'cmk-ui-library/lib/i18n'
 import { describe, expect, it } from 'vitest'
 
-import { filterHelp, filterPlaceholder } from '@/maps/map/edit/filterText'
+import { filterHelp, filterPlaceholder, isFilterComplete } from '@/maps/map/edit/filterText'
 import type { TranslateFn } from '@/maps/utils/dropdownOptions'
 
 // Fills the placeholders in, as the real translation does.
@@ -32,5 +32,18 @@ describe('filterText', () => {
 
   it('says what a grid without a filter adds instead of giving an example', () => {
     expect(filterPlaceholder(t, true, 'service')).toBe('Empty: all services')
+  })
+})
+
+describe('isFilterComplete', () => {
+  it.each(['Filter: name ~ ^web', 'Filter: name = a\nFilter: name = b\nOr: 2', 'Negate:', ''])(
+    'takes %j',
+    (filter) => {
+      expect(isFilterComplete(filter)).toBe(true)
+    }
+  )
+
+  it.each(['Filter:', 'Or: ', 'And: two', 'Fil'])('leaves %j to be typed on', (filter) => {
+    expect(isFilterComplete(filter)).toBe(false)
   })
 })

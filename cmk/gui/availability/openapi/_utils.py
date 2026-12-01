@@ -31,7 +31,6 @@ PERMISSIONS = permissions.AllPerm(
 )
 
 
-DEFAULT_LOG_ROW_LIMIT = 5000
 LOG_ROW_LIMIT_DESCRIPTION = (
     "The maximum number of state history entries processed per site. A history beyond it is"
     " refused, as its figures would be incomplete. 0 processes the whole history."
@@ -59,8 +58,9 @@ def refuse_truncated_history(exceeded_log_row_limit: bool, log_row_limit: int) -
         raise ProblemException(
             title="Too much state history",
             detail=(
-                f"The time range holds more than {log_row_limit} state history entries on a site."
-                " Narrow the time range or the objects, or raise log_row_limit."
+                f"The time range holds more than {log_row_limit} state history entries on at"
+                " least one site. Narrow the time range, select fewer objects, or raise"
+                " log_row_limit (0 means no limit)."
             ),
             status=HTTPStatus.BAD_REQUEST,
         )

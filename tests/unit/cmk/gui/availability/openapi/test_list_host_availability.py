@@ -139,3 +139,29 @@ def test_list_host_availability_computes_the_whole_history_without_log_row_limit
         )
 
     assert resp.json["value"][0]["extensions"]["considered_duration"] == 50010
+
+
+@pytest.mark.usefixtures("request_context")
+def test_list_host_availability_computes_the_whole_history_within_a_raised_log_row_limit(
+    clients: ClientRegistry,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    expect_statehist(mock_livestatus, _flapping_history(5001))
+
+    with mock_livestatus:
+        resp = clients.HostAvailability.list_all(
+            time_range_from=TIME_FROM, time_range_until=TIME_UNTIL, log_row_limit=6000
+        )
+
+    assert resp.json["value"][0]["extensions"]["considered_duration"] == 50010
+
+
+@pytest.mark.usefixtures("request_context")
+def test_list_host_availability_rejects_a_negative_log_row_limit(
+    clients: ClientRegistry,
+) -> None:
+    resp = clients.HostAvailability.list_all(
+        time_range_from=TIME_FROM, time_range_until=TIME_UNTIL, log_row_limit=-1, expect_ok=False
+    )
+
+    resp.assert_status_code(HTTPStatus.BAD_REQUEST)

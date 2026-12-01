@@ -16,6 +16,7 @@ from cmk.gui.availability.computation import (
     compute_availability,
     get_host_service_availability_rawdata,
 )
+from cmk.gui.availability.options import DEFAULT_LOGROW_LIMIT
 from cmk.gui.logged_in import user
 from cmk.gui.openapi.framework import (
     ApiContext,
@@ -33,7 +34,6 @@ from cmk.gui.openapi.restful_objects.constructors import collection_href
 from ._utils import (
     build_avoptions,
     build_only_sites,
-    DEFAULT_LOG_ROW_LIMIT,
     LOG_ROW_LIMIT_DESCRIPTION,
     PERMISSIONS,
     refuse_truncated_history,
@@ -70,7 +70,7 @@ def list_host_availability_v1(
     log_row_limit: Annotated[
         Annotated[int, Ge(0)],
         QueryParam(description=LOG_ROW_LIMIT_DESCRIPTION, example="5000"),
-    ] = DEFAULT_LOG_ROW_LIMIT,
+    ] = DEFAULT_LOGROW_LIMIT,
 ) -> HostAvailabilityCollection:
     """List availability data for all hosts"""
     user.need_permission("general.see_availability")

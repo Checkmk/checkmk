@@ -42,6 +42,8 @@ from .type_defs import (
     AVTimeStamp,
 )
 
+DEFAULT_LOGROW_LIMIT = 5000
+
 
 def get_av_display_options(what: AVObjectType) -> AVOptionValueSpecs:
     if what == "bi":
@@ -524,7 +526,7 @@ def get_av_computation_options() -> AVOptionValueSpecs:
                 label=_("Process at most"),
                 unit=_("status entries"),
                 minvalue=0,
-                default_value=5000,
+                default_value=DEFAULT_LOGROW_LIMIT,
                 size=6,
             ),
         ),

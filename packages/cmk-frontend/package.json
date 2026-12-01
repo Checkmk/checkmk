@@ -92,6 +92,7 @@
     "jquery": "^3.7.1",
     "qrcode": "^1.5.4",
     "select2": "^4.0.13",
+    "swagger-ui-dist": "5.20.6",
     "sweetalert2": "^11.26.24"
   }
 }

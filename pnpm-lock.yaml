@@ -10,6 +10,7 @@ overrides:
   js-yaml: ^4.1.0
   uuid: ^14.0.0
   '@ranfdev/deepobj': ^1.0.3
+  '@scarf/scarf': '-'
 
 importers:
 
@@ -214,6 +215,9 @@ importers:
       select2:
         specifier: ^4.0.13
         version: 4.0.13
+      swagger-ui-dist:
+        specifier: 5.20.6
+        version: 5.20.6
       sweetalert2:
         specifier: ^11.26.24
         version: 11.26.24
@@ -7590,6 +7594,9 @@ packages:
 
   svg-tags@1.0.0:
     resolution: {integrity: sha512-ovssysQTa+luh7A5Weu3Rta6FJlFBBbInjOh722LIt6klpU2/HtdUbszju/G4devcvk8PGt7FCLv5wftu3THUA==}
+
+  swagger-ui-dist@5.20.6:
+    resolution: {integrity: sha512-q/1dwcCOQb+qsNkb+1VWRdGEEVdBtOTH4vv9rICjPwJXOwq/JSRkBbuEMjMe161Oxsp589+8Ff5nE4HTPLWIAw==}
 
   sweetalert2@11.26.24:
     resolution: {integrity: sha512-SLgukW4wicewpW5VOukSXY5Z6DL/z7HCOK2ODSjmQPiSphCN8gJAmh9npoceXOtBRNoDN0xIz+zHYthtfiHmjg==}
@@ -17061,6 +17068,8 @@ snapshots:
   supports-preserve-symlinks-flag@1.0.0: {}
 
   svg-tags@1.0.0: {}
+
+  swagger-ui-dist@5.20.6: {}
 
   sweetalert2@11.26.24: {}
 

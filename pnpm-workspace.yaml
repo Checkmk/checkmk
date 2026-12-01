@@ -15,3 +15,6 @@ overrides:
   "js-yaml": "^4.1.0" # "CMK-28103"
   "uuid": "^14.0.0" # CMK-34957
   "@ranfdev/deepobj": "^1.0.3" # CMK-34943
+  # Install-time telemetry pulled in by swagger-ui-dist. We never want it,
+  # so unlike the security overrides above, this one must stay.
+  "@scarf/scarf": "-"

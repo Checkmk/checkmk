@@ -2391,6 +2391,7 @@
   "pkg:npm/sucrase@3.35.0": "MIT",
   "pkg:npm/supports-color@10.2.2": "MIT",
   "pkg:npm/supports-preserve-symlinks-flag@1.0.0": "MIT",
+  "pkg:npm/swagger-ui-dist@5.20.6": "Apache-2.0",
   "pkg:npm/sweetalert2@11.23.0": "MIT",
   "pkg:npm/sweetalert2@11.26.24": "MIT",
   "pkg:npm/tailwindcss-animate@1.0.7": "MIT",

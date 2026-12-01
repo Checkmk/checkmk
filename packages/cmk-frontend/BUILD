@@ -1,5 +1,6 @@
 load("@aspect_bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@aspect_bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
+load("@aspect_bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@aspect_rules_ts//ts:defs.bzl", "ts_project")
 load("@aspect_rules_webpack//webpack:defs.bzl", "webpack_bundle")
@@ -67,6 +68,35 @@ copy_to_bin(
     package_metadata = [":redoc_dependency_info"],
 )
 
+copy_to_directory(
+    name = "swagger-ui-dist",
+    srcs = [":node_modules/swagger-ui-dist/dir"],
+    out = "swagger-ui-dist",
+    exclude_srcs_patterns = [
+        "README.md",
+        "absolute-path.js",
+        "index.html",
+        "index.js",
+        "package.json",
+        "swagger-initializer.js",
+    ],
+    root_paths = ["node_modules/.aspect_rules_js/swagger-ui-dist@*/node_modules/swagger-ui-dist"],
+)
+
+copy_to_directory(
+    name = "swagger-ui",
+    srcs = [
+        "src/swagger-ui/index.html",
+        "src/swagger-ui/swagger-initializer.js",
+        ":swagger-ui-dist",
+    ],
+    out = "src/openapi/swagger-ui",
+    root_paths = [
+        "packages/cmk-frontend/src/swagger-ui",
+        "packages/cmk-frontend/swagger-ui-dist",
+    ],
+)
+
 dependency_info(
     name = "colorpicker_dependency_info",
     package_name = "FlexiColorPicker",
@@ -100,9 +130,9 @@ SRCS = glob(
 ) + [
     ":colorpicker",
     ":redoc",
+    ":swagger-ui",
     "//packages/cmk-frontend/src/images:nuvola-icons",
     "//packages/cmk-frontend/src/jquery",
-    "//packages/cmk-frontend/src/openapi/swagger-ui-5.20.6:swagger-ui",
     "//packages/cmk-ui-library:theme_images",
 ]
 

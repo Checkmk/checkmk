@@ -20,6 +20,7 @@ from cmk.automations.helper_api import (
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.i18n import _
 from cmk.utils import paths
+from cmk.utils.unixsocket_http import ConnectRetries
 from cmk.utils.unixsocket_http import make_session as make_unixsocket_session
 
 from .automation_executor import arguments_with_timeout, AutomationExecutor, LocalAutomationResult
@@ -27,6 +28,11 @@ from .automation_executor import arguments_with_timeout, AutomationExecutor, Loc
 
 class AutomationHelperUnavailable(MKGeneralException):
     """Raised when the automation helper service cannot be reached."""
+
+
+# While the helper restarts, e.g. during an activation on a remote site, it cannot be reached
+# for a moment.
+_CONNECT_RETRIES: Final = ConnectRetries(count=10, interval=1.0)
 
 
 class HelperExecutor(AutomationExecutor):
@@ -44,6 +50,7 @@ class HelperExecutor(AutomationExecutor):
         session = make_unixsocket_session(
             self._SOCKET_PATH,
             self._BASE_URL,
+            connect_retries=_CONNECT_RETRIES,
         )
 
         payload = AutomationPayload(

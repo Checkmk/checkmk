@@ -5337,6 +5337,13 @@ class SyntheticMonitoringExplorerPresetClient(RestApiClient):
             "get", url=f"/domain-types/{self.domain}/collections/all", expect_ok=expect_ok
         )
 
+    def update(
+        self, preset_id: str, body: Mapping[str, object], expect_ok: bool = True
+    ) -> Response:
+        return self.request(
+            "put", url=f"/objects/{self.domain}/{preset_id}", body=dict(body), expect_ok=expect_ok
+        )
+
 
 class CustomServiceClient(RestApiClient):
     domain: DomainType = "custom_service"

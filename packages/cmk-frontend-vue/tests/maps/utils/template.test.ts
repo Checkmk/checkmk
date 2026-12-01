@@ -61,6 +61,7 @@ function makeState(
     acknowledged?: boolean
     in_downtime?: boolean
     stale?: boolean
+    labels?: Record<string, string>
   } = {}
 ): ObjectState {
   return aState({
@@ -71,7 +72,8 @@ function makeState(
     perf_data: fields.perf_data ?? '',
     acknowledged: fields.acknowledged ?? false,
     in_downtime: fields.in_downtime ?? false,
-    stale: fields.stale ?? false
+    stale: fields.stale ?? false,
+    labels: fields.labels ?? null
   })
 }
 
@@ -134,6 +136,24 @@ describe('interpolateTemplate', () => {
     const state = makeState({ perf_data: 'rta=0.5ms' })
     expect(interpolateTemplate('[{{metric:missing}}]', makeObject(), state)).toBe('[]')
   })
+
+  it('fills in all labels and a named one', () => {
+    const state = makeState({ labels: { rack: 'r-12', 'cmk/site': 'prod' } })
+
+    expect(interpolateTemplate('{{labels}}', makeObject(), state)).toBe(
+      'cmk/site: prod, rack: r-12'
+    )
+    expect(interpolateTemplate('{{label:cmk/site}}', makeObject(), state)).toBe('prod')
+  })
+
+  it.each(['missing', '__proto__', 'constructor'])(
+    'fills {{label:%s}} with nothing, as the object has no such label',
+    (key) => {
+      const state = makeState({ labels: { rack: 'r-12' } })
+
+      expect(interpolateTemplate(`[{{label:${key}}}]`, makeObject(), state)).toBe('[]')
+    }
+  )
 
   it('returns empty string for unknown placeholders and missing state', () => {
     expect(interpolateTemplate('[{{nope}}]', makeObject(), undefined)).toBe('[]')
@@ -228,6 +248,16 @@ describe('interpolateTemplate → sanitizeTemplateHtml pipeline', () => {
     expect(html).not.toContain('<img')
     expect(html).toContain('&lt;img')
     expect(html).toContain('marker')
+  })
+})
+
+describe('interpolateTemplate with labels', () => {
+  it('neutralises markup smuggled through a label value', () => {
+    const state = makeState({ labels: { note: '<img src=x onerror="alert(1)">' } })
+    const html = sanitizeTemplateHtml(interpolateTemplate('{{label:note}}', makeObject(), state))
+
+    expect(html).not.toContain('<img')
+    expect(html).toContain('&lt;img')
   })
 })
 

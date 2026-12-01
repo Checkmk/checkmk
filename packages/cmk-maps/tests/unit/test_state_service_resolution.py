@@ -20,6 +20,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 from unittest.mock import AsyncMock, MagicMock
 
@@ -37,6 +38,7 @@ from cmk.maps.backend.connections.base import (
     QueryTimeoutError,
     UNSCOPED,
 )
+from cmk.maps.backend.integrations import checkmk_globals
 from cmk.maps.backend.schemas.map import (
     GeoView,
     MapConfig,
@@ -169,6 +171,59 @@ def test_a_failing_radar_warns_once_per_stale_period(
     assert [r.getMessage() for r in caplog.records].count(
         "Failed to fetch the members of radar map test"
     ) == 1
+
+
+@pytest.mark.parametrize(
+    "global_mk, map_fields, object_fields, with_labels",
+    [
+        pytest.param("", {}, {"hover_template": "{{alias}}"}, False, id="no template shows them"),
+        pytest.param(
+            "", {"label_template": "{{label:cmk/site}}"}, {}, True, id="the map's template"
+        ),
+        pytest.param("", {}, {"hover_template": "{{labels}}"}, True, id="an object's template"),
+        pytest.param(
+            "maps_object_defaults = {'hover_template': '{{labels}}'}\n",
+            {},
+            {},
+            True,
+            id="a global template",
+        ),
+    ],
+)
+def test_states_carry_labels_only_where_a_template_shows_them(
+    mock_connection: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    global_mk: str,
+    map_fields: dict[str, object],
+    object_fields: dict[str, object],
+    with_labels: bool,
+) -> None:
+    (tmp_path / "global.mk").write_text(global_mk)
+    monkeypatch.setattr(checkmk_globals, "_maps_wato_dir", lambda: tmp_path)
+    monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
+    map_cfg = _map([_obj("h1", "host", host_name="srv1", **object_fields)]).model_copy(
+        update=map_fields
+    )
+
+    asyncio.run(get_map_states(map_cfg, map_owner=""))
+
+    assert mock_connection.get_hosts_states.await_args.kwargs["with_labels"] is with_labels
+
+
+def test_a_radar_carries_the_labels_its_hover_template_shows(
+    mock_connection: MagicMock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "global.mk").write_text("")
+    monkeypatch.setattr(checkmk_globals, "_maps_wato_dir", lambda: tmp_path)
+    monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
+    map_cfg = _map([]).model_copy(
+        update={"view": RadarView(filter="all_hosts"), "hover_template": "{{labels}}"}
+    )
+
+    asyncio.run(get_map_states(map_cfg, map_owner=""))
+
+    assert mock_connection.get_all_hosts_states.await_args.kwargs["with_labels"] is True
 
 
 @pytest.mark.parametrize(
@@ -1938,7 +1993,12 @@ def test_a_grid_adds_what_the_filter_matches_by_name(
         ("auto:grid:g:web-2", "DOWN", "g"),
     ]
     mock_connection.get_filter_members.assert_awaited_once_with(
-        "host", "Filter: name ~ ^web\n", only_hard=False, with_services=False, limit=1000
+        "host",
+        "Filter: name ~ ^web\n",
+        only_hard=False,
+        with_services=False,
+        with_labels=False,
+        limit=1000,
     )
 
 
@@ -2639,9 +2699,10 @@ def test_a_filtered_radar_asks_for_what_the_filter_matches(
 
     asyncio.run(get_map_states(radar, map_owner=""))
 
-    assert mock_connection.get_all_services_states.await_args.kwargs == {
-        "object_filter": "Filter: description ~ ^CPU\n"
-    }
+    assert (
+        mock_connection.get_all_services_states.await_args.kwargs["object_filter"]
+        == "Filter: description ~ ^CPU\n"
+    )
 
 
 def test_a_map_link_to_a_group_radar_shows_the_state_of_the_group(

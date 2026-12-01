@@ -51,6 +51,8 @@ class ObjectState(BaseModel):
     last_state_change: float | None = None
     # Set in distributed Checkmk setups to identify the originating site.
     site_id: str | None = None
+    # Only where a template of the map shows them: they can be many.
+    labels: dict[str, str] | None = None
     # What an ``auto_host`` presentation tile was bound to, or an object a grid
     # added stands for: only the daemon resolves them, and the name and commands
     # of the object need them.

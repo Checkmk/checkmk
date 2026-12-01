@@ -10,8 +10,9 @@ Maps config domain (``ConfigDomainMaps``, ident ``maps``): ``maps_connections``,
 daemon (liveproxyd, dcd, mkeventd), WATO writes them to the daemon's *own*
 directory ``etc/check_mk/maps.d/wato/`` — ``global.mk`` plus per-site
 ``sitespecific.mk`` — which a ReplicationPath ships to remote sites on Activate
-Changes. We never read the GUI's ``multisite.d``. Map/object authoring
-defaults are GUI-owned (a separate GUI-side config domain) and never read here.
+Changes. We never read the GUI's ``multisite.d``. Of the map/object authoring
+defaults, which the GUI keeps in the same files, only the object defaults'
+templates are read here: they tell whether states have to carry labels.
 
 Flask-free, the same direct ``exec`` pattern :mod:`checkmk_sites` uses for
 ``sites.mk``. ``sitespecific.mk`` is loaded *after* ``global.mk`` into the same
@@ -20,12 +21,14 @@ value.
 """
 
 import logging
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
 
 from cmk.maps.backend.core.config import settings
 from cmk.maps.backend.integrations import checkmk as _cmk_integration
 from cmk.maps.shared import config_vars as maps_config_vars
+from cmk.maps.shared.config_vars import ObjectDefaultTemplates
 
 log = logging.getLogger(__name__)
 
@@ -36,12 +39,13 @@ VAR_CONNECTIONS = maps_config_vars.VAR_CONNECTIONS
 VAR_LOG_LEVEL = maps_config_vars.VAR_LOG_LEVEL
 VAR_STATE_REFRESH_INTERVAL = maps_config_vars.VAR_STATE_REFRESH_INTERVAL
 
-# Map/object authoring defaults are GUI-owned (a separate GUI-side config
-# domain) and never read here — the daemon carries only its runtime knobs.
+VAR_OBJECT_DEFAULTS = maps_config_vars.VAR_OBJECT_DEFAULTS
+
 _MAPS_VARS = (
     VAR_CONNECTIONS,
     VAR_LOG_LEVEL,
     VAR_STATE_REFRESH_INTERVAL,
+    VAR_OBJECT_DEFAULTS,
 )
 
 # Unique marker for "not present in any .mk file" (distinct from a configured value).
@@ -93,3 +97,9 @@ def _read_maps_globals(wato_dir: Path, _mtimes: tuple[int | None, ...]) -> dict[
         except Exception:
             log.exception("Failed to parse %(path)s", {"path": path})
     return {var: (None if ns.get(var, _ABSENT) is _ABSENT else ns[var]) for var in _MAPS_VARS}
+
+
+def global_templates() -> ObjectDefaultTemplates:
+    """The templates every map and object without one of its own falls back to."""
+    defaults = load_maps_globals()[VAR_OBJECT_DEFAULTS]
+    return ObjectDefaultTemplates.model_validate(defaults if isinstance(defaults, Mapping) else {})

@@ -41,6 +41,8 @@ import { formatRelativeDuration, formatRelativeFuture, formatTimestamp } from '@
  *   {{metric}}           – value of first perf metric (or named one via {{metric:label}})
  *   {{metric_unit}}      – unit of first perf metric
  *   {{metric:LABEL}}     – value of the perf metric named LABEL
+ *   {{labels}}           – the Checkmk labels as 'key: value', sorted, comma separated
+ *   {{label:KEY}}        – value of the Checkmk label KEY; a service's own win over its host's
  */
 export function interpolateTemplate(
   template: string,
@@ -129,7 +131,13 @@ function fillPlaceholders(
       const first = metrics()[0]
       return first ? String(first.value) + first.unit : ''
     },
-    metric_unit: () => metrics()[0]?.unit ?? ''
+    metric_unit: () => metrics()[0]?.unit ?? '',
+    labels: () =>
+      // Sorted like the labels in the object's details.
+      Object.entries(state?.labels ?? {})
+        .map(([key, value]) => `${key}: ${value}`)
+        .sort((first, second) => first.localeCompare(second))
+        .join(', ')
   }
 
   return template.replace(new RegExp(PLACEHOLDER, 'g'), (_, key: string) => {
@@ -138,6 +146,11 @@ function fillPlaceholders(
       const label = key.slice(7)
       const m = metrics().find((x) => x.label === label)
       return m ? encode(String(m.value) + m.unit) : ''
+    }
+    if (key.startsWith('label:')) {
+      const labels = state?.labels ?? {}
+      const name = key.slice(6)
+      return Object.hasOwn(labels, name) ? encode(labels[name] ?? '') : ''
     }
     const value = Object.hasOwn(vars, key) ? vars[key] : undefined
     try {

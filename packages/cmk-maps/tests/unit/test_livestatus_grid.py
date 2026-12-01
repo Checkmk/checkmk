@@ -4,8 +4,10 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import asyncio
+from typing import Literal
 
 import pytest
+from livestatus_by_column import connection_by_column
 
 from cmk.livestatus_client import MKLivestatusSocketError
 from cmk.maps.backend.connections import livestatus
@@ -175,3 +177,26 @@ def test_a_problems_query_that_timed_out_is_not_sent_again_on_the_next_refresh(
     asyncio.run(conn.get_filter_members("host", None, limit=2))
 
     assert sum("Filter: state != 0" in query for query in queries) == 1
+
+
+@pytest.mark.parametrize(
+    "object_types, labels",
+    [("host", {"os": "linux"}), ("service", {"os": "linux", "app": "shop"})],
+)
+def test_members_carry_their_labels_where_asked_for(
+    monkeypatch: pytest.MonkeyPatch,
+    object_types: Literal["host", "service"],
+    labels: dict[str, str],
+) -> None:
+    conn = connection_by_column(
+        monkeypatch,
+        {
+            "hosts": [{"name": "web-1", "labels": {"os": "linux"}}],
+            "services": [{"host_name": "web-1", "description": "HTTP", "labels": {"app": "shop"}}],
+        },
+        [],
+    )
+
+    members = asyncio.run(conn.get_filter_members(object_types, None, with_labels=True, limit=10))
+
+    assert [state.labels for state in members.values()] == [labels]

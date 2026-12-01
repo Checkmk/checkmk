@@ -391,9 +391,12 @@ class ConnectionBase(ABC):
         return await self.get_service_state(host, service)
 
     async def get_hosts_states(
-        self, hostnames: list[str], only_hard: bool = False
+        self, hostnames: list[str], only_hard: bool = False, *, with_labels: bool = False
     ) -> dict[str, ObjectState]:
-        """Return states for multiple hosts. Result may be a partial dict (callers handle missing keys)."""
+        """Return states for multiple hosts. Result may be a partial dict (callers handle missing keys).
+
+        Only Livestatus supplies the Checkmk labels ``with_labels`` asks for.
+        """
         results: dict[str, ObjectState] = {}
         for h in hostnames:
             results[h] = await (
@@ -402,9 +405,12 @@ class ConnectionBase(ABC):
         return results
 
     async def get_services_states(
-        self, pairs: list[tuple[str, str]], only_hard: bool = False
+        self, pairs: list[tuple[str, str]], only_hard: bool = False, *, with_labels: bool = False
     ) -> dict[tuple[str, str], ObjectState]:
-        """Return states for multiple (host, service) pairs. Result may be a partial dict (callers handle missing keys)."""
+        """Return states for multiple (host, service) pairs. Result may be a partial dict (callers handle missing keys).
+
+        Only Livestatus supplies the Checkmk labels ``with_labels`` asks for.
+        """
         results: dict[tuple[str, str], ObjectState] = {}
         for host, svc in pairs:
             results[(host, svc)] = await (
@@ -415,7 +421,11 @@ class ConnectionBase(ABC):
         return results
 
     async def get_all_hosts_states(
-        self, only_hard: bool = False, object_filter: str | None = None
+        self,
+        only_hard: bool = False,
+        object_filter: str | None = None,
+        *,
+        with_labels: bool = False,
     ) -> dict[str, ObjectState]:
         """Return states for ALL hosts on the connection, or those a Livestatus
         ``object_filter`` matches.
@@ -428,10 +438,14 @@ class ConnectionBase(ABC):
         if object_filter:
             raise NotImplementedError("This connection cannot apply a Livestatus filter.")
         hosts = await self.get_group_members("all_hosts", "")
-        return await self.get_hosts_states(hosts, only_hard=only_hard)
+        return await self.get_hosts_states(hosts, only_hard=only_hard, with_labels=with_labels)
 
     async def get_all_services_states(
-        self, only_hard: bool = False, object_filter: str | None = None
+        self,
+        only_hard: bool = False,
+        object_filter: str | None = None,
+        *,
+        with_labels: bool = False,
     ) -> dict[tuple[str, str], ObjectState]:
         """Return states for ALL services on the connection, or those a Livestatus
         ``object_filter`` matches.
@@ -449,7 +463,7 @@ class ConnectionBase(ABC):
             if ";" in m:
                 host, svc = m.split(";", 1)
                 pairs.append((host, svc))
-        return await self.get_services_states(pairs, only_hard=only_hard)
+        return await self.get_services_states(pairs, only_hard=only_hard, with_labels=with_labels)
 
     async def get_filter_members(
         self,
@@ -458,6 +472,7 @@ class ConnectionBase(ABC):
         *,
         only_hard: bool = False,
         with_services: bool = False,
+        with_labels: bool = False,
         limit: int,
     ) -> dict[GridMemberKey, ObjectState]:
         """The hosts or services a grid shows, with their states.

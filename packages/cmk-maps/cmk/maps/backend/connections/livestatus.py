@@ -88,6 +88,7 @@ from cmk.maps.shared.rows import (
     row_int,
     row_list,
     row_str,
+    row_str_dict,
     row_strs,
 )
 from cmk.maps.shared.states import (
@@ -364,12 +365,22 @@ def _pairs_filter(pairs: Collection[tuple[str, str]]) -> str:
     return f"{candidates}{narrowed}Or: {len(by_hosts)}\n"
 
 
-def _service_states_query(state_col: str) -> str:
-    """The head of a query ``_parse_service_state_row`` reads; filters follow."""
+def _service_states_query(state_col: str, more_columns: str = "") -> str:
+    """The head of a query ``_parse_service_state_row`` reads; filters follow.
+    ``more_columns`` come after the ones it reads, from
+    :data:`_SERVICE_STATE_COLUMN_COUNT` on."""
     return (
         f"GET services\nColumns: host_name description {state_col} plugin_output perf_data "
-        f"acknowledged scheduled_downtime_depth {_SVC_EXTRA_COLS}\n"
+        f"acknowledged scheduled_downtime_depth {_SVC_EXTRA_COLS}{more_columns}\n"
     )
+
+
+_SERVICE_STATE_COLUMN_COUNT = 7 + len(_SVC_EXTRA_COLS.split())
+
+_HOST_LABEL_COLUMNS = " labels"
+# A service row carries its own labels only: its host's come in one query per
+# host, as every service row would repeat them (see _add_host_labels).
+_SERVICE_LABEL_COLUMNS = " labels"
 
 
 # Checkmk's default ``staleness_threshold`` (cmk.gui.general_config): from here
@@ -385,6 +396,8 @@ _GRID_PROBLEMS_HELD_FOR = 300.0
 _GRID_PROBLEMS_REUSED_FOR = 30.0
 # The members named that way, over all grids and viewers.
 _GRID_PROBLEM_MEMBERS_KEPT = 200_000
+# Hosts whose labels _add_host_labels keeps, over all scopes and host sets.
+_HOST_LABELS_KEPT = 200_000
 
 # Column lists for the on-demand object-details endpoint. Order matters —
 # _build_details indexes positionally.
@@ -493,9 +506,9 @@ def _build_state_from_row(
 
 
 def _parse_host_state_row(
-    row: LivestatusRow, *, site_id: str | None = None
+    row: LivestatusRow, *, site_id: str | None = None, with_labels: bool = False
 ) -> tuple[str, ObjectState]:
-    """Parse host row [name, state, output, perf_data, ack, downtime, ...extra]."""
+    """Parse host row [name, state, output, perf_data, ack, downtime, ...extra, labels?]."""
     state = ObjectState(
         object_id="",
         type="host",
@@ -505,14 +518,15 @@ def _parse_host_state_row(
         acknowledged=row_bool(row, 4, default=False),
         in_downtime=row_int(row, 5) > 0,
         site_id=site_id,
+        labels=row_str_dict(row, _HOST_STATE_COLUMN_COUNT) if with_labels else None,
     )
     return row_str(row, 0), _apply_extra(state, row, offset=6, include_address=True)
 
 
 def _parse_service_state_row(
-    row: LivestatusRow, *, site_id: str | None = None
+    row: LivestatusRow, *, site_id: str | None = None, with_labels: bool = False
 ) -> tuple[tuple[str, str], ObjectState]:
-    """Parse service row [host_name, description, state, output, perf_data, ack, downtime, ...extra]."""
+    """Parse service row [host_name, description, state, output, perf_data, ack, downtime, ...extra, labels?]."""
     state = ObjectState(
         object_id="",
         type="service",
@@ -522,33 +536,48 @@ def _parse_service_state_row(
         acknowledged=row_bool(row, 5, default=False),
         in_downtime=row_int(row, 6) > 0,
         site_id=site_id,
+        labels=row_str_dict(row, _SERVICE_STATE_COLUMN_COUNT) if with_labels else None,
     )
     return (row_str(row, 0), row_str(row, 1)), _apply_extra(state, row, offset=7)
 
 
+# A grid's host rows carry their labels after the five service counts.
+_HOST_MEMBER_LABELS_AT = _HOST_STATE_COLUMN_COUNT + 5
+
+
 def _host_member_rows(
-    tagged: Iterable[tuple[str | None, LivestatusRow]],
+    tagged: Iterable[tuple[str | None, LivestatusRow]], *, with_labels: bool
 ) -> Iterator[tuple[str, ObjectState]]:
     # Counted per row, so a host on several sites keeps the counts of the row
     # whose state it shows.
     for sid, r in tagged:
         host, state = _parse_host_state_row(r, site_id=_default_site_id(sid))
         summary = _services_summary_from_row(r, _HOST_STATE_COLUMN_COUNT)
-        yield host, state.model_copy(update={"host_name": host, "services_summary": summary})
+        labels = row_str_dict(r, _HOST_MEMBER_LABELS_AT) if with_labels else None
+        yield (
+            host,
+            state.model_copy(
+                update={"host_name": host, "services_summary": summary, "labels": labels}
+            ),
+        )
 
 
 def _grid_member_states(
-    object_types: GridObjectType, tagged: Iterable[tuple[str | None, LivestatusRow]]
+    object_types: GridObjectType,
+    tagged: Iterable[tuple[str | None, LivestatusRow]],
+    *,
+    with_labels: bool,
 ) -> dict[GridMemberKey, ObjectState]:
     if object_types == "service":
         services = _worst_state_dict(
-            _parse_service_state_row(r, site_id=_default_site_id(sid)) for sid, r in tagged
+            _parse_service_state_row(r, site_id=_default_site_id(sid), with_labels=with_labels)
+            for sid, r in tagged
         )
         return {
             (host, svc): state.model_copy(update={"host_name": host, "service_description": svc})
             for (host, svc), state in services.items()
         }
-    hosts = _worst_state_dict(_host_member_rows(tagged))
+    hosts = _worst_state_dict(_host_member_rows(tagged, with_labels=with_labels))
     return {(host, None): state for host, state in hosts.items()}
 
 
@@ -622,16 +651,15 @@ def _build_details(
         d.children = row_strs(row, common_count + 1)
         d.host_groups = row_strs(row, common_count + 2)
         d.contact_groups = row_strs(row, common_count + 3)
-        d.labels = {str(k): str(v) for k, v in row_dict(row, common_count + 4).items()}
-        sources = row_dict(row, common_count + 5)
+        d.labels = row_str_dict(row, common_count + 4)
+        d.label_sources = row_str_dict(row, common_count + 5)
     else:
         d.host_groups = row_strs(row, common_count)
         d.service_groups = row_strs(row, common_count + 1)
         d.contact_groups = row_strs(row, common_count + 2)
-        d.labels = {str(k): str(v) for k, v in row_dict(row, common_count + 3).items()}
+        d.labels = row_str_dict(row, common_count + 3)
         d.last_time_ok = row_float_or_none(row, common_count + 4)
-        sources = row_dict(row, common_count + 5)
-    d.label_sources = {str(k): str(v) for k, v in sources.items()}
+        d.label_sources = row_str_dict(row, common_count + 5)
 
     d.comments = [
         CommentInfo(
@@ -755,6 +783,16 @@ class LivestatusConnection(ConnectionBase):
         self._services_summary_cache: TtlCache[
             tuple[MonitoringScope, frozenset[str]], dict[str, ServicesSummary]
         ] = TtlCache(maxsize=32)
+        # _add_host_labels, keyed like the services summary; ``None`` for every host.
+        self._host_labels_cache: TtlCache[
+            tuple[MonitoringScope, frozenset[str] | None],
+            dict[tuple[str | None, str], dict[str, str]],
+        ] = TtlCache(
+            maxsize=32,
+            weigh=len,
+            maxweight=_HOST_LABELS_KEPT,
+            expire_after=self._HOST_LABELS_SHARED_FOR,
+        )
         # get_hosts_with_geo: the first states of a geo map and its auto-objects
         # fetch ask for the same hosts back to back, as do concurrent viewers.
         self._geo_hosts_cache: TtlCache[
@@ -1713,28 +1751,36 @@ class LivestatusConnection(ConnectionBase):
 
     @override
     async def get_hosts_states(
-        self, hostnames: list[str], only_hard: bool = False
+        self, hostnames: list[str], only_hard: bool = False, *, with_labels: bool = False
     ) -> dict[str, ObjectState]:
         if not hostnames:
             return {}
         state_col = "last_hard_state" if only_hard else "state"
+        more_columns = _HOST_LABEL_COLUMNS if with_labels else ""
         tagged = await self._query_with_site(
-            f"{_host_states_query(state_col)}{one_of('name', hostnames)}"
+            f"{_host_states_query(state_col, more_columns)}{one_of('name', hostnames)}"
         )
         return _worst_state_dict(
-            _parse_host_state_row(r, site_id=_default_site_id(sid)) for sid, r in tagged
+            _parse_host_state_row(r, site_id=_default_site_id(sid), with_labels=with_labels)
+            for sid, r in tagged
         )
 
     @override
     async def get_all_hosts_states(
-        self, only_hard: bool = False, object_filter: str | None = None
+        self,
+        only_hard: bool = False,
+        object_filter: str | None = None,
+        *,
+        with_labels: bool = False,
     ) -> dict[str, ObjectState]:
         state_col = "last_hard_state" if only_hard else "state"
+        more_columns = _HOST_LABEL_COLUMNS if with_labels else ""
         tagged = await self._query_with_site(
-            f"{_host_states_query(state_col)}{object_filter or ''}"
+            f"{_host_states_query(state_col, more_columns)}{object_filter or ''}"
         )
         return _worst_state_dict(
-            _parse_host_state_row(r, site_id=_default_site_id(sid)) for sid, r in tagged
+            _parse_host_state_row(r, site_id=_default_site_id(sid), with_labels=with_labels)
+            for sid, r in tagged
         )
 
     @override
@@ -1848,6 +1894,7 @@ class LivestatusConnection(ConnectionBase):
         *,
         only_hard: bool = False,
         with_services: bool = False,
+        with_labels: bool = False,
         limit: int,
     ) -> dict[GridMemberKey, ObjectState]:
         # The filter comes normalised from the map schema; the contact-group
@@ -1855,11 +1902,13 @@ class LivestatusConnection(ConnectionBase):
         state_col = "last_hard_state" if only_hard else "state"
         problems = f"Filter: {state_col} != 0\n"
         if object_types == "service":
-            query = f"{_service_states_query(state_col)}{object_filter or ''}"
+            more_columns = _SERVICE_LABEL_COLUMNS if with_labels else ""
+            query = f"{_service_states_query(state_col, more_columns)}{object_filter or ''}"
         else:
             # The services' counts come along, so the members cost no second query.
             counts = _host_state_columns(only_hard=only_hard, with_services=True)[2:]
-            query = f"{_host_states_query(state_col, ' ' + ' '.join(counts))}{object_filter or ''}"
+            more_columns = " " + " ".join(counts) + (_HOST_LABEL_COLUMNS if with_labels else "")
+            query = f"{_host_states_query(state_col, more_columns)}{object_filter or ''}"
             if with_services:
                 # The host then shows the worst state of its services, too.
                 worst_col = "worst_service_hard_state" if only_hard else "worst_service_state"
@@ -1868,7 +1917,10 @@ class LivestatusConnection(ConnectionBase):
         tagged = await self._query_with_site(f"{query}Limit: {limit + 1}\n")
         keyed = [(_grid_member_key(object_types, row), site, row) for site, row in tagged]
         if len({key for key, _site, _row in keyed}) <= limit:
-            return _grid_member_states(object_types, tagged)
+            members = _grid_member_states(object_types, tagged, with_labels=with_labels)
+            if with_labels and object_types == "service":
+                await self._add_host_labels(members)
+            return members
         # Cut by name alone, the members a site lists past the limit would hide
         # their problems; those come first instead.
         problems_query = f"{query}{problems}Limit: {limit + 1}\n"
@@ -1919,37 +1971,82 @@ class LivestatusConnection(ConnectionBase):
         states = _grid_member_states(
             object_types,
             ((site, row) for key, site, row in (*problems_keyed, *keyed) if key in wanted),
+            with_labels=with_labels,
         )
-        return {key: states[key] for key in kept}
+        members = {key: states[key] for key in kept}
+        if with_labels and object_types == "service":
+            await self._add_host_labels(members)
+        return members
 
     @override
     async def get_all_services_states(
-        self, only_hard: bool = False, object_filter: str | None = None
+        self,
+        only_hard: bool = False,
+        object_filter: str | None = None,
+        *,
+        with_labels: bool = False,
     ) -> dict[tuple[str, str], ObjectState]:
         state_col = "last_hard_state" if only_hard else "state"
+        more_columns = _SERVICE_LABEL_COLUMNS if with_labels else ""
         tagged = await self._query_with_site(
-            f"{_service_states_query(state_col)}{object_filter or ''}"
+            f"{_service_states_query(state_col, more_columns)}{object_filter or ''}"
         )
-        return _worst_state_dict(
-            _parse_service_state_row(r, site_id=_default_site_id(sid)) for sid, r in tagged
+        states = _worst_state_dict(
+            _parse_service_state_row(r, site_id=_default_site_id(sid), with_labels=with_labels)
+            for sid, r in tagged
         )
+        if with_labels:
+            await self._add_host_labels(states)
+        return states
 
     @override
     async def get_services_states(
-        self, pairs: list[tuple[str, str]], only_hard: bool = False
+        self, pairs: list[tuple[str, str]], only_hard: bool = False, *, with_labels: bool = False
     ) -> dict[tuple[str, str], ObjectState]:
         if not pairs:
             return {}
         state_col = "last_hard_state" if only_hard else "state"
+        more_columns = _SERVICE_LABEL_COLUMNS if with_labels else ""
         tagged = await self._query_with_site(
-            f"{_service_states_query(state_col)}{_pairs_filter(pairs)}"
+            f"{_service_states_query(state_col, more_columns)}{_pairs_filter(pairs)}"
         )
         wanted = set(pairs)
-        return _worst_state_dict(
-            _parse_service_state_row(r, site_id=_default_site_id(sid))
+        states = _worst_state_dict(
+            _parse_service_state_row(r, site_id=_default_site_id(sid), with_labels=with_labels)
             for sid, r in tagged
             if (row_str(r, 0), row_str(r, 1)) in wanted
         )
+        if with_labels:
+            await self._add_host_labels(states)
+        return states
+
+    async def _add_host_labels[K: tuple[str, str | None]](
+        self, services: Mapping[K, ObjectState]
+    ) -> None:
+        """Puts each service's host labels under its own, which win.
+
+        A rack or a location is mostly a label of the host. One row per host
+        carries them, where the ``host_labels`` of every service row would
+        repeat them: on a map of many services, they made most of the answer.
+        """
+        hostnames = sorted({host for host, _service in services})
+        if not hostnames:
+            return
+        # Past the threshold every host is asked, as for the services summary.
+        filtered = len(hostnames) <= self._SERVICES_SUMMARY_FILTER_THRESHOLD
+        cache_key = (_scope_ctx.get(), frozenset(hostnames) if filtered else None)
+        host_labels = self._host_labels_cache.get(cache_key, ttl=self._HOST_LABELS_SHARED_FOR)
+        if host_labels is None:
+            query = "GET hosts\nColumns: name labels\n"
+            if filtered:
+                query += one_of("name", hostnames)
+            host_labels = {
+                (_default_site_id(sid), row_str(r, 0)): row_str_dict(r, 1)
+                for sid, r in await self._query_with_site(query)
+            }
+            self._host_labels_cache.set(cache_key, host_labels)
+        for (host, _service), state in services.items():
+            state.labels = host_labels.get((state.site_id, host), {}) | (state.labels or {})
 
     # Above this host count we drop the per-host filter list and post-filter
     # in Python — mirrors cmk.gui.nodevis.topology._fetch_data: the core
@@ -1959,6 +2056,9 @@ class LivestatusConnection(ConnectionBase):
     # second concurrent refresh of the same map (multi-tab, multi-user) can
     # hit the cache.
     _SERVICES_SUMMARY_CACHE_TTL = 4.0
+    # Labels change with an activation of changes only, so the host labels of
+    # services are shared across refreshes, soft and hard batches and grids.
+    _HOST_LABELS_SHARED_FOR = 30.0
 
     @override
     async def get_services_summary(self, hostnames: list[str]) -> dict[str, ServicesSummary]:

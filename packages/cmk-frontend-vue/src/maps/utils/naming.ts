@@ -41,7 +41,7 @@ export function asBoundObject(object: MapElement): MapElement {
 }
 
 /** A placeholder ``interpolateTemplate`` fills in, such as ``{{host}}``. */
-export const PLACEHOLDER = /\{\{(\w+(?::\w+)?)\}\}/
+export const PLACEHOLDER = /\{\{(\w+(?::[^{}\s]+)?)\}\}/
 
 /**
  * Return the display name for a map object (label > host/service > host/group/map/aggregation).

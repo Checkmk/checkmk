@@ -30,7 +30,7 @@ const { _t } = usei18n()
 const placeholderHint = computed(() =>
   props.stateful
     ? _t(
-        'Available: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}, {{address}}, {{state_type}}, {{attempts}}, {{last_check}}, {{state_duration}}, {{acknowledged}}, {{in_downtime}}, {{stale}}'
+        'Available: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}, {{address}}, {{state_type}}, {{attempts}}, {{last_check}}, {{state_duration}}, {{acknowledged}}, {{in_downtime}}, {{stale}}, and {{labels}} or {{label:KEY}} for the host and service labels from Checkmk'
       )
     : _t('Available: {{name}}')
 )

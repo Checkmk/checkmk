@@ -4,11 +4,11 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """GUI↔daemon contract: the daemon reading its RUNTIME globals from its config dir.
 
-The daemon owns only its runtime knobs (``maps_connections``, ``maps_log_level``,
-``maps_state_refresh_interval``) in ``etc/check_mk/maps.d/wato/`` (``global.mk`` +
-per-site ``sitespecific.mk``). These tests pin the read + site-specific merge.
-Map/object authoring defaults are GUI-owned now (see the GUI-side
-``test_settings.py``), so their flatten is no longer tested here.
+The daemon reads its runtime knobs (``maps_connections``, ``maps_log_level``,
+``maps_state_refresh_interval``) and the object defaults' templates from
+``etc/check_mk/maps.d/wato/`` (``global.mk`` + per-site ``sitespecific.mk``). These
+tests pin the read + site-specific merge; the GUI-side flatten of the authoring
+defaults is tested GUI-side (``test_settings.py``).
 """
 
 import logging
@@ -24,6 +24,7 @@ from cmk.maps.backend.services import settings_service
 from cmk.maps.shared.config_vars import (
     VAR_CONNECTIONS,
     VAR_LOG_LEVEL,
+    VAR_OBJECT_DEFAULTS,
     VAR_STATE_REFRESH_INTERVAL,
 )
 
@@ -42,6 +43,7 @@ def test_load_maps_globals_absent(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         VAR_CONNECTIONS: None,
         VAR_LOG_LEVEL: None,
         VAR_STATE_REFRESH_INTERVAL: None,
+        VAR_OBJECT_DEFAULTS: None,
     }
 
 

@@ -87,6 +87,11 @@ def row_dict(row: Sequence[object], idx: int) -> dict[str, object]:
     return v if isinstance(v, dict) else {}
 
 
+def row_str_dict(row: Sequence[object], idx: int) -> dict[str, str]:
+    """Return a string mapping from a Livestatus dict-typed column, such as labels."""
+    return {str(k): str(v) for k, v in row_dict(row, idx).items()}
+
+
 def row_strs(row: Sequence[object], idx: int) -> list[str]:
     """Return a string list from a Livestatus list-typed column."""
     return [str(x) for x in row_list(row, idx) if x]

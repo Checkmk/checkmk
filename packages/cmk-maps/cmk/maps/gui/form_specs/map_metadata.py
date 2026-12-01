@@ -58,7 +58,9 @@ _TEMPLATES = MapsDictGroup(
     title=Title("Templates"),
     help_text=Help(
         "Per-map overrides for the global hover / context-menu fallback. "
-        "Placeholders: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}."
+        "Placeholders: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}, "
+        "and {{labels}} or {{label:KEY}} for the host and service labels from "
+        "Checkmk."
     ),
 )
 
@@ -286,7 +288,8 @@ def map_metadata_spec(
                         "(Settings → Object defaults). When enabled, overrides "
                         "the global default for this map only. "
                         "Placeholders: {{name}}, {{state}}, {{output}}, "
-                        "{{host}}, {{service}}. "
+                        "{{host}}, {{service}}, and {{labels}} or {{label:KEY}} "
+                        "for the host and service labels from Checkmk. "
                         "Example: '{{name}}: {{state}}' renders as 'db-prod-01: CRIT'."
                     ),
                     prefill=InputHint("e.g. {{name}} is {{state}}"),

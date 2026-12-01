@@ -509,10 +509,10 @@ class _AuthScopeSpyConnection(FakeConnection):
 
     @override
     async def get_hosts_states(
-        self, hostnames: list[str], only_hard: bool = False
+        self, hostnames: list[str], only_hard: bool = False, *, with_labels: bool = False
     ) -> dict[str, ObjectState]:
         self.hosts_query_auth_user = self._active_auth_user
-        return await super().get_hosts_states(hostnames, only_hard)
+        return await super().get_hosts_states(hostnames, only_hard, with_labels=with_labels)
 
 
 class _CountingConnection(FakeConnection):
@@ -523,10 +523,10 @@ class _CountingConnection(FakeConnection):
 
     @override
     async def get_hosts_states(
-        self, hostnames: list[str], only_hard: bool = False
+        self, hostnames: list[str], only_hard: bool = False, *, with_labels: bool = False
     ) -> dict[str, ObjectState]:
         self.host_queries += 1
-        return await super().get_hosts_states(hostnames, only_hard)
+        return await super().get_hosts_states(hostnames, only_hard, with_labels=with_labels)
 
 
 def test_a_poll_after_the_map_was_registered_anew_asks_livestatus_again(
@@ -570,13 +570,13 @@ class _HeldConnection(FakeConnection):
 
     @override
     async def get_hosts_states(
-        self, hostnames: list[str], only_hard: bool = False
+        self, hostnames: list[str], only_hard: bool = False, *, with_labels: bool = False
     ) -> dict[str, ObjectState]:
         if self.hold_next:
             self.hold_next = False
             self.held.set()
             await self.release.wait()
-        return await super().get_hosts_states(hostnames, only_hard)
+        return await super().get_hosts_states(hostnames, only_hard, with_labels=with_labels)
 
 
 def test_a_poll_after_the_map_was_registered_shows_it_although_an_older_poll_ended_later() -> None:

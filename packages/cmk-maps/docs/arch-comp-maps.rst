@@ -584,7 +584,10 @@ values). It holds:
 
 The directory is a registered replication path, so remote sites receive the
 same settings with Activate Changes. The daemon ignores the keys it does not
-use. It re-reads the refresh interval on every poll and the connections on
+use. A map's states carry the Checkmk labels only where a template of the
+map, of one of its objects or of the authoring defaults shows them, so of the
+authoring defaults the daemon reads the label, hover and context template. It
+re-reads the refresh interval on every poll and the connections on
 every lookup of one, once the file changed: a new or changed connection is set
 up, a removed one is closed. Of two connections with the same ID it uses the
 first; the GUI refuses to save such a list. The log level is set only at start

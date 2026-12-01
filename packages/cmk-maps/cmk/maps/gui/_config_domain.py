@@ -50,11 +50,11 @@ MAPS: Final[ConfigDomainName] = "maps"
 CONFIG_VAR_CONNECTIONS = maps_config_vars.VAR_CONNECTIONS
 CONFIG_VAR_LOG_LEVEL = maps_config_vars.VAR_LOG_LEVEL
 CONFIG_VAR_STATE_REFRESH_INTERVAL = maps_config_vars.VAR_STATE_REFRESH_INTERVAL
-# Authoring-defaults idents. GUI-only (the daemon never reads them), but kept in
-# this same domain so the feature owns all its config in one place (like dcd) —
-# the daemon just ignores these keys in maps.d.
+# Authoring-defaults idents, kept in this same domain so the feature owns all its
+# config in one place (like dcd). The daemon reads only the object defaults'
+# templates, to know whether states have to carry labels.
 CONFIG_VAR_MAP_DEFAULTS = "maps_map_defaults"
-CONFIG_VAR_OBJECT_DEFAULTS = "maps_object_defaults"
+CONFIG_VAR_OBJECT_DEFAULTS = maps_config_vars.VAR_OBJECT_DEFAULTS
 
 # Titles shown in the "Maps: …" global-settings groups (the groups already say
 # "Maps", so the individual settings are not prefixed).

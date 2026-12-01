@@ -32,6 +32,7 @@ from cmk.maps.gui._config_domain import (
     CONFIG_VAR_OBJECT_DEFAULTS,
     ConfigDomainMaps,
 )
+from cmk.maps.shared.config_vars import ObjectDefaultTemplates
 from cmk.maps.shared.map_payload import LabelVisibility, LineStyle
 from cmk.maps.shared.validators import label_visibility_of
 from cmk.utils import paths
@@ -216,9 +217,10 @@ def _flatten(
     out["url_target"] = str(object_form.get("url_target", out["url_target"]))
     out["line_style"] = _line_style(object_form.get("line_style"), out["line_style"])
     out["label_visibility"] = label_visibility_of(object_form.get("label_visibility"))
-    out["label_template"] = _optional_text(object_form.get("label_template"))
-    out["hover_template"] = _optional_text(object_form.get("hover_template"))
-    out["context_template"] = _optional_text(object_form.get("context_template"))
+    templates = ObjectDefaultTemplates.model_validate(object_form)
+    out["label_template"] = templates.label_template
+    out["hover_template"] = templates.hover_template
+    out["context_template"] = templates.context_template
 
     # ── New-map defaults ──
     out["default_backend_id"] = str(map_form.get("default_backend_id") or f"cmk_{omd_site()}")

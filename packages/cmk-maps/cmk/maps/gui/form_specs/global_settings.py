@@ -390,7 +390,15 @@ def object_defaults_spec(title: Title = Title("Object defaults")) -> Dictionary:
             "hover_template": DictElement(
                 parameter_form=MultilineText(
                     title=Title("Hover template"),
-                    help_text=Help("Shown on hover when a map has no template of its own."),
+                    help_text=Help(
+                        "Shown on hover when a map has no template of its own. "
+                        "Placeholders: {{name}}, {{state}}, {{output}}, {{host}}, "
+                        "{{service}}, and {{labels}} or {{label:KEY}} for the host "
+                        "and service labels from Checkmk. Such a label "
+                        "placeholder in any of these global templates makes "
+                        "every map fetch the labels of its objects with each "
+                        "state update, which slows down large maps."
+                    ),
                     prefill=InputHint("e.g. {{name}} is {{state}}"),
                 ),
             ),

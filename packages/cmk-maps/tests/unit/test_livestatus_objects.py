@@ -6,6 +6,7 @@
 import asyncio
 
 import pytest
+from livestatus_by_column import connection_by_column
 
 from cmk.maps.backend.connections import livestatus
 from cmk.maps.backend.integrations.checkmk_folders import FolderSkeleton
@@ -59,6 +60,73 @@ def test_services_are_asked_for_by_the_hosts_that_have_them(
         "Filter: host_name = web-02\nFilter: description = Disk\nAnd: 2\n"
         "Or: 2\n"
     )
+
+
+def test_a_service_shows_its_own_labels_over_its_hosts(monkeypatch: pytest.MonkeyPatch) -> None:
+    queries: list[str] = []
+    conn = connection_by_column(
+        monkeypatch,
+        {
+            "services": [
+                {
+                    "host_name": "web-01",
+                    "description": "CPU",
+                    "labels": {"rack": "r1", "os": "linux"},
+                }
+            ],
+            "hosts": [{"name": "web-01", "labels": {"rack": "r9", "site": "muc"}}],
+        },
+        queries,
+    )
+
+    states = asyncio.run(conn.get_services_states([("web-01", "CPU")], with_labels=True))
+
+    assert states[("web-01", "CPU")].labels == {"rack": "r1", "os": "linux", "site": "muc"}
+    # Once per host, not repeated in every service row.
+    assert not any("host_labels" in query for query in queries)
+
+
+def test_the_host_labels_of_services_are_shared_across_refreshes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    queries: list[str] = []
+    conn = connection_by_column(
+        monkeypatch,
+        {
+            "services": [{"host_name": "web-01", "description": "CPU", "labels": {}}],
+            "hosts": [{"name": "web-01", "labels": {"rack": "r9"}}],
+        },
+        queries,
+    )
+
+    asyncio.run(conn.get_services_states([("web-01", "CPU")], with_labels=True))
+    states = asyncio.run(conn.get_services_states([("web-01", "CPU")], with_labels=True))
+
+    assert states[("web-01", "CPU")].labels == {"rack": "r9"}
+    assert sum(query.startswith("GET hosts") for query in queries) == 1
+
+
+def test_states_leave_out_labels_unless_asked_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    queries: list[str] = []
+    conn = connection_by_column(
+        monkeypatch, {"hosts": [{"name": "web-01", "labels": {"os": "linux"}}]}, queries
+    )
+
+    states = asyncio.run(conn.get_hosts_states(["web-01"]))
+
+    assert states["web-01"].labels is None
+    assert " labels" not in queries[0]
+
+
+def test_a_host_shows_its_labels(monkeypatch: pytest.MonkeyPatch) -> None:
+    queries: list[str] = []
+    conn = connection_by_column(
+        monkeypatch, {"hosts": [{"name": "web-01", "labels": {"os": "linux"}}]}, queries
+    )
+
+    states = asyncio.run(conn.get_hosts_states(["web-01"], with_labels=True))
+
+    assert states["web-01"].labels == {"os": "linux"}
 
 
 def test_services_summary_counts_nothing_for_a_host_not_found(

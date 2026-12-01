@@ -28,6 +28,7 @@ from cmk.maps.backend.connections.base import (
 from cmk.maps.backend.core.config import settings
 from cmk.maps.backend.core.single_flight import SingleFlight
 from cmk.maps.backend.core.ttl_cache import TtlCache
+from cmk.maps.backend.integrations import checkmk_globals
 from cmk.maps.backend.integrations.checkmk import FolderScope
 from cmk.maps.backend.schemas.map import (
     FolderTreeView,
@@ -65,6 +66,7 @@ from cmk.maps.shared.map_payload import (
     ObjectType,
 )
 from cmk.maps.shared.states import CRITICAL_STATES, SEVERITY_RANK, severity_rank
+from cmk.maps.shared.templates import reads_labels
 
 _NUMBER_RUNS = re.compile(r"(\d+)")
 
@@ -254,13 +256,15 @@ async def _execute_map_states(
     # the MapConfig in map_service still holds only the user-curated set.
     objects = [o for o in await inflate_auto_objects(cfg, connection) if o.type != "grid"]
     link_objects = [o for o in map(_as_state_source, objects) if _is_link(o)]
+    with_labels = _reads_labels(cfg)
     grids, state_map, link_states = await asyncio.gather(
-        grid_states(cfg, connection, scope),
+        grid_states(cfg, connection, scope, with_labels=with_labels),
         _states_for_objects(
             [o for o in objects if not _is_link(_as_state_source(o))],
             default_connection=connection,
             default_connection_id=cfg.connection_id,
             restricted=restricted,
+            with_labels=with_labels,
         ),
         _map_link_states(
             link_objects,
@@ -281,6 +285,24 @@ async def _execute_map_states(
         connection_ok=connection_ok,
         dead_sites=connection.dead_sites(),
         runtime=get_daemon_runtime(),
+    )
+
+
+def _reads_labels(cfg: MapConfig) -> bool:
+    """Whether a template of the map shows Checkmk labels, so its states have to carry them.
+
+    The objects a geo map adds itself have no templates of their own.
+    """
+    return reads_labels(
+        [
+            *checkmk_globals.global_templates().texts(),
+            cfg.label_template,
+            cfg.hover_template,
+            cfg.context_template,
+            *(o.label.text for o in cfg.objects if o.label is not None),
+            *(o.hover_template for o in cfg.objects),
+            *(o.context_template for o in cfg.objects),
+        ]
     )
 
 
@@ -383,13 +405,13 @@ async def bundle_members(
 
 
 # Members of a grid, per (connection, objects, filter, hard states, services,
-# viewer): shared for a few seconds between grids and map links asking the same,
+# labels, viewer): shared for a few seconds between grids and map links asking the same,
 # and kept for a while to show stale when Livestatus fails. The viewer is the
 # explicit monitoring scope, not the context variable, so each viewer gets the
 # members fetched for them. Bounded by the members they hold together, as a grid holds
 # anything from one to a thousand. They come with the limit they were asked with:
 # a grid asks for one more for each member pinned out of it.
-type _GridKey = tuple[str, GridObjectType, bytes | None, bool, bool, MonitoringScope]
+type _GridKey = tuple[str, GridObjectType, bytes | None, bool, bool, bool, MonitoringScope]
 _GRID_SHARED_FOR = 4.0
 _GRID_STALE_FOR = 600.0
 _GRID_CACHE_KEYS = 512
@@ -407,12 +429,14 @@ _grid_members: TtlCache[_GridKey, tuple[int, dict[GridMemberKey, ObjectState]]] 
 # members are no longer shared. Livestatus refuses a filter for every viewer
 # alike, so a refusal holds the filter back for all; any other failure only for
 # the viewer it happened to.
-type _FailingKey = tuple[str, GridObjectType, bytes | None, bool, bool, MonitoringScope | None]
+type _FailingKey = tuple[
+    str, GridObjectType, bytes | None, bool, bool, bool, MonitoringScope | None
+]
 _failing_grids: TtlCache[_FailingKey, float] = TtlCache(
     maxsize=_GRID_CACHE_KEYS, expire_after=_GRID_SHARED_FOR
 )
 # When a filter last warned about failing: once per stale period, whoever views it.
-type _FilterKey = tuple[str, GridObjectType, bytes | None, bool, bool]
+type _FilterKey = tuple[str, GridObjectType, bytes | None, bool, bool, bool]
 _warned_grids: TtlCache[_FilterKey, float] = TtlCache(
     maxsize=_GRID_CACHE_KEYS, expire_after=_GRID_STALE_FOR
 )
@@ -472,7 +496,9 @@ def _grid_connection(
     return get_connection(grid.connection_id)
 
 
-def _grid_key(cfg: MapConfig, grid: MapElement, scope: MonitoringScope) -> _GridKey:
+def _grid_key(
+    cfg: MapConfig, grid: MapElement, scope: MonitoringScope, *, with_labels: bool
+) -> _GridKey:
     # By digest: a filter may be long, and the caches hold hundreds of keys.
     return (
         grid.connection_id or cfg.connection_id,
@@ -480,6 +506,7 @@ def _grid_key(cfg: MapConfig, grid: MapElement, scope: MonitoringScope) -> _Grid
         _filter_digest(grid.object_filter) if grid.object_filter else None,
         grid.only_hard_states,
         grid.recognize_services,
+        with_labels,
         scope,
     )
 
@@ -541,6 +568,8 @@ async def _fetch_grid_members(
     grid: MapElement,
     connection: ConnectionBase | None,
     limit: int,
+    *,
+    with_labels: bool,
 ) -> tuple[dict[GridMemberKey, ObjectState], bool, int] | None:
     """The grid's members, whether they are stale and the limit they were asked
     with, or ``None`` if unknown."""
@@ -561,6 +590,7 @@ async def _fetch_grid_members(
                     grid.object_filter,
                     only_hard=grid.only_hard_states,
                     with_services=grid.recognize_services,
+                    with_labels=with_labels,
                     limit=limit,
                 ),
             )
@@ -614,14 +644,29 @@ async def _per_grid(
 
 
 async def grid_states(
-    cfg: MapConfig, connection: ConnectionBase | None, scope: MonitoringScope
+    cfg: MapConfig,
+    connection: ConnectionBase | None,
+    scope: MonitoringScope,
+    *,
+    with_labels: bool = False,
 ) -> list[ObjectState]:
     """The states of a static map's grids: each grid's own and its members'."""
-    return await _per_grid(cfg, _grids(cfg), connection, scope, _grid_states)
+
+    async def query(
+        cfg: MapConfig, grid: MapElement, connection: ConnectionBase | None, scope: MonitoringScope
+    ) -> list[ObjectState]:
+        return await _grid_states(cfg, grid, connection, scope, with_labels=with_labels)
+
+    return await _per_grid(cfg, _grids(cfg), connection, scope, query)
 
 
 async def _grid_states(
-    cfg: MapConfig, grid: MapElement, connection: ConnectionBase | None, scope: MonitoringScope
+    cfg: MapConfig,
+    grid: MapElement,
+    connection: ConnectionBase | None,
+    scope: MonitoringScope,
+    *,
+    with_labels: bool = False,
 ) -> list[ObjectState]:
     """The grid's own state, then its members'.
 
@@ -635,10 +680,12 @@ async def _grid_states(
         for o in cfg.objects
         if o.grid_id == grid.id and o.type in ("host", "service") and o.host_name
     }
-    key = _grid_key(cfg, grid, scope)
+    key = _grid_key(cfg, grid, scope, with_labels=with_labels)
     # Bounded, so the pins a map gathers do not grow the query without end.
     limit = GRID_MEMBER_LIMIT + min(len(pinned), GRID_MEMBER_LIMIT)
-    fetched = await _fetch_grid_members(cfg.name, key, grid, connection, limit)
+    fetched = await _fetch_grid_members(
+        cfg.name, key, grid, connection, limit, with_labels=with_labels
+    )
     if fetched is None:
         return [ObjectState(object_id=grid.id, type="grid", state="PENDING", stale=True)]
     members, stale, asked = fetched
@@ -726,6 +773,7 @@ async def _states_for_objects(
     default_connection: ConnectionBase,
     default_connection_id: str,
     restricted: bool,
+    with_labels: bool = False,
 ) -> dict[str, ObjectState]:
     """Run the batched state fetch once per distinct connection, then merge.
 
@@ -747,7 +795,9 @@ async def _states_for_objects(
                 obj.id: ObjectState(object_id=obj.id, type=obj.type, state="PENDING", stale=True)
                 for obj in group_objs
             }
-        return await _get_map_states_batched(conn, group_objs, restricted=restricted)
+        return await _get_map_states_batched(
+            conn, group_objs, restricted=restricted, with_labels=with_labels
+        )
 
     if len(groups) == 1:
         cid, group_objs = next(iter(groups.items()))
@@ -816,6 +866,8 @@ async def _resolve_host_states(
     hosts_hard: list[MapElement],
     restricted: bool,
     results: dict[str, ObjectState],
+    *,
+    with_labels: bool,
 ) -> None:
     """Batch-fetch host states, then enrich with service summaries and
     ``recognize_services`` aggregation. Writes resolved states into *results*."""
@@ -827,6 +879,7 @@ async def _resolve_host_states(
             batch = await connection.get_hosts_states(
                 [o.host_name for o in host_group if o.host_name is not None],
                 only_hard=only_hard,
+                with_labels=with_labels,
             )
         except Exception:
             logger.warning(
@@ -982,6 +1035,8 @@ async def _resolve_service_states(
     svcs_hard: list[MapElement],
     restricted: bool,
     results: dict[str, ObjectState],
+    *,
+    with_labels: bool,
 ) -> None:
     """Batch-fetch service states (soft and hard groups) into *results*."""
     for svc_group, only_hard in [(svcs_soft, False), (svcs_hard, True)]:
@@ -994,7 +1049,9 @@ async def _resolve_service_states(
         ]
         batch_ok = True
         try:
-            svc_batch = await connection.get_services_states(pairs, only_hard=only_hard)
+            svc_batch = await connection.get_services_states(
+                pairs, only_hard=only_hard, with_labels=with_labels
+            )
         except Exception:
             logger.warning(
                 "Batch service state query failed (only_hard=%(only_hard)s)",
@@ -1332,7 +1389,7 @@ async def _grid_rollup(
     if grid.exclude_members or grid.exclude_member_states:
         own, *shown = await _grid_states(cfg, grid, connection, scope)
         return failed if own.stale else shown
-    key = _grid_key(cfg, grid, scope)
+    key = _grid_key(cfg, grid, scope, with_labels=False)
     # Held back like the members' query, so a filter Livestatus refuses is not
     # asked again on every refresh.
     if _is_failing(key):
@@ -1363,6 +1420,7 @@ async def _get_map_states_batched(
     objects: list[MapElement],
     *,
     restricted: bool,
+    with_labels: bool,
 ) -> dict[str, ObjectState]:
     """Fetch states for all map objects using batch queries where supported.
 
@@ -1374,8 +1432,12 @@ async def _get_map_states_batched(
     bins = _bin_map_elements(objects)
     results: dict[str, ObjectState] = {}
 
-    await _resolve_host_states(connection, bins.hosts_soft, bins.hosts_hard, restricted, results)
-    await _resolve_service_states(connection, bins.svcs_soft, bins.svcs_hard, restricted, results)
+    await _resolve_host_states(
+        connection, bins.hosts_soft, bins.hosts_hard, restricted, results, with_labels=with_labels
+    )
+    await _resolve_service_states(
+        connection, bins.svcs_soft, bins.svcs_hard, restricted, results, with_labels=with_labels
+    )
     await _resolve_individual_states(connection, bins.others, results)
 
     return results
@@ -1487,6 +1549,7 @@ async def _get_presentation_states(
         default_connection=connection,
         default_connection_id=cfg.connection_id,
         restricted=restricted,
+        with_labels=_reads_labels(cfg),
     )
     # A host's state does not name it, and only the daemon knows which host an
     # auto-host tile shows.
@@ -1568,13 +1631,16 @@ def _log_radar_failure(map_name: str, object_filter: str | None, error: Exceptio
 async def _get_radar_states(cfg: MapConfig, connection: ConnectionBase) -> MapStates:
     """Fetch states for all dynamically resolved radar map members."""
     rv = cfg.view if isinstance(cfg.view, RadarView) else RadarView()
+    with_labels = _reads_labels(cfg)
     states: list[ObjectState] = []
     # An empty radar would read as "nothing matches", not as a failed query.
     failed = False
 
     if rv.filter == "all_hosts":
         try:
-            host_batch = await connection.get_all_hosts_states(object_filter=rv.object_filter)
+            host_batch = await connection.get_all_hosts_states(
+                object_filter=rv.object_filter, with_labels=with_labels
+            )
         except Exception as exc:
             _log_radar_failure(cfg.name, rv.object_filter, exc)
             host_batch = {}
@@ -1596,7 +1662,9 @@ async def _get_radar_states(cfg: MapConfig, connection: ConnectionBase) -> MapSt
             states.append(s)
     elif rv.filter == "all_services":
         try:
-            svc_batch_all = await connection.get_all_services_states(object_filter=rv.object_filter)
+            svc_batch_all = await connection.get_all_services_states(
+                object_filter=rv.object_filter, with_labels=with_labels
+            )
         except Exception as exc:
             _log_radar_failure(cfg.name, rv.object_filter, exc)
             svc_batch_all = {}
@@ -1624,7 +1692,7 @@ async def _get_radar_states(cfg: MapConfig, connection: ConnectionBase) -> MapSt
 
         if host_members:
             try:
-                batch = await connection.get_hosts_states(host_members)
+                batch = await connection.get_hosts_states(host_members, with_labels=with_labels)
             except Exception:
                 batch = {}
             try:
@@ -1643,7 +1711,7 @@ async def _get_radar_states(cfg: MapConfig, connection: ConnectionBase) -> MapSt
         if svc_members:
             pairs = [(host, svc) for (_, host, svc) in svc_members]
             try:
-                svc_batch = await connection.get_services_states(pairs)
+                svc_batch = await connection.get_services_states(pairs, with_labels=with_labels)
             except Exception:
                 svc_batch = {}
             for member_id, host, svc in svc_members:
@@ -2186,7 +2254,8 @@ def _hash_object_state(s: ObjectState) -> int:
     ``perf_data`` *is* included because the frontend appends it to per-object
     metric history on every push — dropping it would freeze the live graphs.
     The member counts are included because they change while the worst state
-    stays the same — a second host of a group going down, say.
+    stays the same — a second host of a group going down, say. So are the labels,
+    which a state carries only where a template shows them.
     """
     # AggregationNode is recursive and not directly tuple-hashable. Pydantic
     # JSON dump is fast (Rust core) and only runs for aggregation objects.
@@ -2209,6 +2278,7 @@ def _hash_object_state(s: ObjectState) -> int:
             _summary_key(s.services_summary),
             _summary_key(s.hosts_summary),
             tree_repr,
+            tuple(sorted(s.labels.items())) if s.labels else (),
         )
     )
 

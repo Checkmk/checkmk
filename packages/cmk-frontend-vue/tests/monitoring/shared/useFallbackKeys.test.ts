@@ -4,6 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { render, screen } from '@testing-library/vue'
+import { getKeyboardHelp } from 'cmk-ui-library/lib/keyboardHelp'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
@@ -158,4 +159,27 @@ test('the outside is none of its business', () => {
   press('Escape')
 
   expect(button('outside')).toHaveFocus()
+})
+
+test('lists the keys it handles on the cheat sheet while it is mounted', () => {
+  const { unmount } = render(fixture)
+  const combos = () =>
+    getKeyboardHelp()
+      .filter((entry) => entry.scope === 'Views')
+      .map((entry) => entry.combo)
+
+  expect(combos()).toEqual(
+    expect.arrayContaining([['ArrowUp'], ['ArrowLeft'], ['PageDown'], ['Escape']])
+  )
+  unmount()
+  expect(combos()).toEqual([])
+})
+
+test('describes all four arrow keys the same way, so they share one row', () => {
+  render(fixture)
+  const arrows = getKeyboardHelp().filter((entry) => entry.combo[0]?.startsWith('Arrow'))
+
+  expect(new Set(arrows.map((entry) => entry.description))).toEqual(
+    new Set(['Move the focus to the nearest element'])
+  )
 })

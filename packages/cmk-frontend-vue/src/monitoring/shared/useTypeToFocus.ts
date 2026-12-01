@@ -17,13 +17,15 @@
  * placeholder, but only framed, not focused, so it doesn't take the keys meant for the
  * buffer; Enter focuses it.
  */
-import { getKeyboardHelp } from 'cmk-ui-library/lib/keyboardHelp'
+import usei18n from 'cmk-ui-library/lib/i18n'
+import { getKeyboardHelp, useKeyboardHints } from 'cmk-ui-library/lib/keyboardHelp'
 import { type Ref, onBeforeUnmount, onMounted, readonly, ref } from 'vue'
 
 import { CHEAT_SHEET_COMBO } from '@/lib/keyboard-cheat-sheet/cheatSheetKey'
 
 import { INTERACTIVE_SELECTOR } from './interactiveSelector'
 import { isTextEntry } from './isTextEntry'
+import { viewsHelpScope } from './keyboardHints'
 
 /** Framed by `TypeToFocusIndicator.vue`; the focused one keeps the ordinary focus ring. */
 export const MATCH_ATTRIBUTE = 'data-type-to-focus-match'
@@ -160,6 +162,13 @@ function claim(event: KeyboardEvent): void {
 }
 
 export function useTypeToFocus(scope: Readonly<Ref<HTMLElement | null>>): TypeToFocus {
+  const { _t } = usei18n()
+  useKeyboardHints(viewsHelpScope(), [
+    _t(
+      'Type letters to focus the first clickable text or field containing them, [Enter] to activate it, [Escape] to stop searching.'
+    )
+  ])
+
   const buffer = ref('')
   const index = ref(-1)
   const count = ref(0)

@@ -4,9 +4,12 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 /** The Menu key and Shift+F10 open the menu of the focused element or its row (CMK-38372). */
+import usei18n from 'cmk-ui-library/lib/i18n'
+import { useWidgetKeys } from 'cmk-ui-library/lib/keyboardHelp'
 import { type Ref, onBeforeUnmount, onMounted } from 'vue'
 
 import { isTextEntry } from './isTextEntry'
+import { viewsHelpScope } from './keyboardHints'
 
 const MENU_TRIGGER_SELECTOR = [
   '[aria-haspopup]:not([aria-haspopup="false"])',
@@ -41,6 +44,17 @@ function openMenu(trigger: HTMLElement): void {
 }
 
 export function useContextMenuKey(scope: Readonly<Ref<HTMLElement | null>>): void {
+  const { _t } = usei18n()
+  const openMenuText = _t('Open the menu of the element in focus')
+  useWidgetKeys(viewsHelpScope(), [
+    {
+      combo: ['ContextMenu'],
+      description: openMenuText,
+      details: _t("Opens the menu of the focused element or of its row, e.g. a host's … menu.")
+    },
+    { combo: ['Shift', 'F10'], description: openMenuText }
+  ])
+
   let cancelNextContextMenu = false
 
   function onKeyDown(event: KeyboardEvent): void {

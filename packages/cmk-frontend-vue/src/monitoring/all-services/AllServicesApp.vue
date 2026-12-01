@@ -8,7 +8,6 @@ import type { MonitoringAllServicesApp } from 'cmk-shared-typing/typescript/moni
 import { useCmkErrorBoundary } from 'cmk-ui-library/components/CmkErrorBoundary'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { getKeyShortcutServiceInstance } from 'cmk-ui-library/lib/keyShortcuts'
-import { useKeyboardHints } from 'cmk-ui-library/lib/keyboardHelp'
 import usePersistentRef from 'cmk-ui-library/lib/usePersistentRef'
 import { computed, onBeforeUnmount, onMounted, provide, ref, useTemplateRef } from 'vue'
 
@@ -59,7 +58,7 @@ import { useRowExport } from '@/monitoring/shared/export/useRowExport'
 import { buildFilterUrlSchema } from '@/monitoring/shared/filterState/schema'
 import { filterStateWriter, readFilterUrlState } from '@/monitoring/shared/filterState/urlState'
 import { HOST_TAB_OVERVIEW } from '@/monitoring/shared/hostSlideInTabs'
-import { tableKeyboardHints } from '@/monitoring/shared/keyboardHints'
+import { useTableKeyboardHelp } from '@/monitoring/shared/keyboardHints'
 import {
   hostRefOfService,
   refKey,
@@ -97,10 +96,7 @@ import { AllServicesService } from './services/AllServicesService'
 
 const { _t } = usei18n()
 
-useKeyboardHints(_t('All services'), [
-  ...tableKeyboardHints(),
-  _t('Press [Enter] on a service name to open its details')
-])
+useTableKeyboardHelp(_t('Open the details of the service in focus'))
 
 const props = defineProps<MonitoringAllServicesApp>()
 

@@ -14,9 +14,12 @@
  * - With nothing focused, PageUp/PageDown scroll the table by a page, Home and End to
  *   either end of it.
  */
+import usei18n from 'cmk-ui-library/lib/i18n'
+import { useWidgetKeys } from 'cmk-ui-library/lib/keyboardHelp'
 import { type Ref, onBeforeUnmount, onMounted } from 'vue'
 
 import { INTERACTIVE_SELECTOR } from './interactiveSelector'
+import { viewsHelpScope } from './keyboardHints'
 import { revealInTable } from './revealInTable'
 
 const SCROLL_STEP_PX = 33
@@ -89,6 +92,29 @@ export function useFallbackKeys(
   scope: Readonly<Ref<HTMLElement | null>>,
   container: () => HTMLElement | null | undefined
 ): void {
+  const { _t } = usei18n()
+  const moveFocusText = _t('Move the focus to the nearest element')
+  const scrollTableText = _t('Scroll through the table')
+  useWidgetKeys(viewsHelpScope(), [
+    {
+      combo: ['ArrowDown'],
+      description: moveFocusText,
+      details: _t(
+        'The arrow keys move the focus to the nearest clickable element in their direction as long as no menu or widget uses them. With nothing in focus, Up and Down scroll the table.'
+      )
+    },
+    { combo: ['ArrowUp'], description: moveFocusText },
+    { combo: ['ArrowLeft'], description: moveFocusText },
+    { combo: ['ArrowRight'], description: moveFocusText },
+    {
+      combo: ['PageUp'],
+      description: scrollTableText,
+      details: _t('Click into the table first. Home and End jump to its start and its end.')
+    },
+    { combo: ['PageDown'], description: scrollTableText },
+    { combo: ['Escape'], description: _t('Let go of the focus') }
+  ])
+
   /** Focused when Esc went down, before anyone handled it. */
   let focusedOnEscape: Element | null = null
 

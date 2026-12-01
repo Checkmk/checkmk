@@ -4,6 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { render, screen } from '@testing-library/vue'
+import { getKeyboardHelp } from 'cmk-ui-library/lib/keyboardHelp'
 import { expect, test, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
@@ -136,4 +137,16 @@ test('only the next browser menu is kept shut', () => {
   document.body.dispatchEvent(second)
 
   expect(second.defaultPrevented).toBe(false)
+})
+
+test('lists the Menu key and Shift+F10 on the cheat sheet while it is mounted', () => {
+  const { unmount } = render(fixture)
+  const combos = () =>
+    getKeyboardHelp()
+      .filter((entry) => entry.scope === 'Views')
+      .map((entry) => entry.combo)
+
+  expect(combos()).toEqual(expect.arrayContaining([['ContextMenu'], ['Shift', 'F10']]))
+  unmount()
+  expect(combos()).toEqual([])
 })

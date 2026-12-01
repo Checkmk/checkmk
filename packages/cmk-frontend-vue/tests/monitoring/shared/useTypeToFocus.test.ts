@@ -6,7 +6,7 @@
 import userEvent from '@testing-library/user-event'
 import { fireEvent, render, screen } from '@testing-library/vue'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
-import { registerKeyboardHelp } from 'cmk-ui-library/lib/keyboardHelp'
+import { getKeyboardHelp, registerKeyboardHelp } from 'cmk-ui-library/lib/keyboardHelp'
 import { afterEach, expect, test, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 
@@ -355,4 +355,13 @@ test('every match is marked while searching, and none once the search is over', 
 
   await userEvent.keyboard('{Escape}')
   expect(marked()).toHaveLength(0)
+})
+
+test('explains type to focus on the cheat sheet while it is mounted', () => {
+  const { unmount } = render(fixture)
+  const hints = () => getKeyboardHelp().filter((entry) => entry.kind === 'hint')
+
+  expect(hints()).toEqual([expect.objectContaining({ scope: 'Views', combo: [] })])
+  unmount()
+  expect(hints()).toEqual([])
 })

@@ -9,7 +9,6 @@ import { useCmkErrorBoundary } from 'cmk-ui-library/components/CmkErrorBoundary'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 import { getKeyShortcutServiceInstance } from 'cmk-ui-library/lib/keyShortcuts'
-import { useKeyboardHints } from 'cmk-ui-library/lib/keyboardHelp'
 import usePersistentRef from 'cmk-ui-library/lib/usePersistentRef'
 import { computed, onBeforeUnmount, onMounted, provide, ref, useTemplateRef } from 'vue'
 
@@ -58,7 +57,7 @@ import { InstantReport } from '../shared/export/instantReport'
 import { useRowExport } from '../shared/export/useRowExport'
 import { buildFilterUrlSchema } from '../shared/filterState/schema'
 import { filterStateWriter, readFilterUrlState } from '../shared/filterState/urlState'
-import { tableKeyboardHints } from '../shared/keyboardHints'
+import { useTableKeyboardHelp } from '../shared/keyboardHints'
 import {
   buildColumnStorageKey,
   buildDisplayOptionsStorageKey,
@@ -82,10 +81,7 @@ import { HostService } from './services/HostService'
 
 const { _t, _tn } = usei18n()
 
-useKeyboardHints(_t('All hosts'), [
-  ...tableKeyboardHints(),
-  _t('Press [Enter] on a host name to open its details')
-])
+useTableKeyboardHelp(_t('Open the details of the host in focus'))
 
 const props = defineProps<MonitoringAllHostsApp>()
 

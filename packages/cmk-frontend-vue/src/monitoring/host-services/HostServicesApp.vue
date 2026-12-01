@@ -8,7 +8,6 @@ import type { MonitoringHostServicesApp } from 'cmk-shared-typing/typescript/mon
 import { useCmkErrorBoundary } from 'cmk-ui-library/components/CmkErrorBoundary'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { getKeyShortcutServiceInstance } from 'cmk-ui-library/lib/keyShortcuts'
-import { useKeyboardHints } from 'cmk-ui-library/lib/keyboardHelp'
 import usePersistentRef from 'cmk-ui-library/lib/usePersistentRef'
 import { computed, onBeforeUnmount, onMounted, provide, ref, useTemplateRef } from 'vue'
 
@@ -65,7 +64,7 @@ import { InstantReport } from '../shared/export/instantReport'
 import { useRowExport } from '../shared/export/useRowExport'
 import { buildFilterUrlSchema } from '../shared/filterState/schema'
 import { filterStateWriter, readFilterUrlState } from '../shared/filterState/urlState'
-import { tableKeyboardHints } from '../shared/keyboardHints'
+import { useTableKeyboardHelp } from '../shared/keyboardHints'
 import {
   buildColumnStorageKey,
   buildDisplayOptionsStorageKey,
@@ -98,10 +97,7 @@ import { HostServicesService } from './services/HostServicesService'
 
 const { _t } = usei18n()
 
-useKeyboardHints(_t('Host services'), [
-  ...tableKeyboardHints(),
-  _t('Press [Enter] on a service name to open its details')
-])
+useTableKeyboardHelp(_t('Open the details of the service in focus'))
 
 const props = defineProps<MonitoringHostServicesApp>()
 

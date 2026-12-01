@@ -30,16 +30,39 @@ PERMISSIONS = permissions.AllPerm(
 )
 
 
-def build_avoptions(time_range_from: dt.datetime, time_range_until: dt.datetime) -> AVOptions:
+DEFAULT_LOG_ROW_LIMIT = 5000
+LOG_ROW_LIMIT_DESCRIPTION = (
+    "The maximum number of state history entries processed per site. A history beyond it is"
+    " refused, as its figures would be incomplete. 0 processes the whole history."
+)
+
+
+def build_avoptions(
+    time_range_from: dt.datetime, time_range_until: dt.datetime, log_row_limit: int
+) -> AVOptions:
     if time_range_from >= time_range_until:
         raise ProblemException(
             title="Invalid time range",
             detail="time_range_from must be before time_range_until.",
             status=HTTPStatus.BAD_REQUEST,
         )
-    return get_default_avoptions(
+    avoptions = get_default_avoptions(
         range_spec=(time_range_from.timestamp(), time_range_until.timestamp())
     )
+    avoptions["logrow_limit"] = log_row_limit
+    return avoptions
+
+
+def refuse_truncated_history(exceeded_log_row_limit: bool, log_row_limit: int) -> None:
+    if exceeded_log_row_limit:
+        raise ProblemException(
+            title="Too much state history",
+            detail=(
+                f"The time range holds more than {log_row_limit} state history entries on a site."
+                " Narrow the time range or the objects, or raise log_row_limit."
+            ),
+            status=HTTPStatus.BAD_REQUEST,
+        )
 
 
 def build_only_sites(site_id: SiteId | None) -> OnlySites:

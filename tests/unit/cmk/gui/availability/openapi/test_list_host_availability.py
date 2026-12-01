@@ -105,3 +105,37 @@ def test_list_host_availability_rejects_inverted_time_range(
     )
 
     resp.assert_status_code(HTTPStatus.BAD_REQUEST)
+
+
+def _flapping_history(spans: int) -> list[dict[str, object]]:
+    return [span("my-host", START + i * 10, START + (i + 1) * 10, i % 2) for i in range(spans)]
+
+
+@pytest.mark.usefixtures("request_context")
+def test_list_host_availability_refuses_a_history_beyond_the_log_row_limit(
+    clients: ClientRegistry,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    expect_statehist(mock_livestatus, _flapping_history(5001))
+
+    with mock_livestatus:
+        resp = clients.HostAvailability.list_all(
+            time_range_from=TIME_FROM, time_range_until=TIME_UNTIL, expect_ok=False
+        )
+
+    resp.assert_status_code(HTTPStatus.BAD_REQUEST)
+
+
+@pytest.mark.usefixtures("request_context")
+def test_list_host_availability_computes_the_whole_history_without_log_row_limit(
+    clients: ClientRegistry,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    expect_statehist(mock_livestatus, _flapping_history(5001))
+
+    with mock_livestatus:
+        resp = clients.HostAvailability.list_all(
+            time_range_from=TIME_FROM, time_range_until=TIME_UNTIL, log_row_limit=0
+        )
+
+    assert resp.json["value"][0]["extensions"]["considered_duration"] == 50010

@@ -7,6 +7,7 @@ import datetime as dt
 from http import HTTPStatus
 from typing import Annotated
 
+from annotated_types import Ge
 from pydantic import AwareDatetime
 
 from cmk.ccc.site import SiteId
@@ -35,7 +36,10 @@ from ._utils import (
     build_avoptions,
     build_only_sites,
     build_service_filterheader,
+    DEFAULT_LOG_ROW_LIMIT,
+    LOG_ROW_LIMIT_DESCRIPTION,
     PERMISSIONS,
+    refuse_truncated_history,
 )
 from .endpoint_family import SERVICE_AVAILABILITY_FAMILY
 from .models.response_models import ServiceAvailabilityObject
@@ -80,13 +84,17 @@ def show_service_availability_v1(
             example="mysite",
         ),
     ] = None,
+    log_row_limit: Annotated[
+        Annotated[int, Ge(0)],
+        QueryParam(description=LOG_ROW_LIMIT_DESCRIPTION, example="5000"),
+    ] = DEFAULT_LOG_ROW_LIMIT,
 ) -> ServiceAvailabilityObject:
     """Show availability data for a single service"""
     user.need_permission("general.see_availability")
-    avoptions = build_avoptions(time_range_from, time_range_until)
+    avoptions = build_avoptions(time_range_from, time_range_until, log_row_limit)
     only_sites = build_only_sites(site_id)
 
-    raw_data, _ = get_host_service_availability_rawdata(
+    raw_data, exceeded_log_row_limit = get_host_service_availability_rawdata(
         what="service",
         context={},
         filterheaders=build_service_filterheader(host_name, service_name),
@@ -98,6 +106,7 @@ def show_service_availability_v1(
         # This endpoint filters by host/service, not by a visual context
         active_filters=(),
     )
+    refuse_truncated_history(exceeded_log_row_limit, log_row_limit)
     av_data = compute_availability("service", raw_data, avoptions, load_annotations())
 
     if not av_data:

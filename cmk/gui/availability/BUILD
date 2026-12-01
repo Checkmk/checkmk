@@ -1,4 +1,5 @@
 load("@aspect_rules_py//py:defs.bzl", "py_library")
+load("@cmk_requirements//:requirements.bzl", "requirement")
 load("//bazel/rules:doctest.bzl", "py_doc_test")
 
 py_library(
@@ -33,6 +34,7 @@ py_library(
         "//packages/cmk-ccc:version",
         "//packages/cmk-livestatus-client",
         "//packages/cmk-web/cmk/web/utils",
+        requirement("annotated-types"),
     ],
 )
 

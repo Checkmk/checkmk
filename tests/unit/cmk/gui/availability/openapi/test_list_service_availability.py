@@ -85,22 +85,21 @@ def test_list_service_availability_names_a_site_that_does_not_answer(
 
 
 @pytest.mark.parametrize(
-    "missing",
-    [pytest.param("site_id", id="site_id"), pytest.param("host_name", id="host_name")],
+    "site_id, host_name",
+    [pytest.param(None, "my-host", id="site_id"), pytest.param("NO_SITE", None, id="host_name")],
 )
 @pytest.mark.usefixtures("request_context")
 def test_list_service_availability_requires_site_and_host(
     clients: ClientRegistry,
-    missing: str,
+    site_id: str | None,
+    host_name: str | None,
 ) -> None:
-    params = {"site_id": "NO_SITE", "host_name": "my-host"}
-    del params[missing]
-
     resp = clients.ServiceAvailability.list_all(
+        site_id=site_id,
+        host_name=host_name,
         time_range_from=TIME_FROM,
         time_range_until=TIME_UNTIL,
         expect_ok=False,
-        **params,
     )
 
     resp.assert_status_code(HTTPStatus.BAD_REQUEST)

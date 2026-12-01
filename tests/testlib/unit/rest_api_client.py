@@ -5740,6 +5740,7 @@ class HostAvailabilityClient(RestApiClient):
         time_range_from: str,
         time_range_until: str,
         site_id: str | None = None,
+        log_row_limit: int | None = None,
         expect_ok: bool = True,
     ) -> Response:
         return self.request(
@@ -5749,6 +5750,7 @@ class HostAvailabilityClient(RestApiClient):
                 {
                     "time_range_from": time_range_from,
                     "time_range_until": time_range_until,
+                    "log_row_limit": log_row_limit,
                     "site_id": site_id,
                 }
             ),
@@ -5761,6 +5763,7 @@ class HostAvailabilityClient(RestApiClient):
         time_range_from: str,
         time_range_until: str,
         site_id: str | None = None,
+        log_row_limit: int | None = None,
         expect_ok: bool = True,
     ) -> Response:
         return self.request(
@@ -5770,6 +5773,7 @@ class HostAvailabilityClient(RestApiClient):
                 {
                     "time_range_from": time_range_from,
                     "time_range_until": time_range_until,
+                    "log_row_limit": log_row_limit,
                     "site_id": site_id,
                 }
             ),
@@ -5787,6 +5791,7 @@ class ServiceAvailabilityClient(RestApiClient):
         time_range_until: str,
         site_id: str | None = None,
         host_name: str | None = None,
+        log_row_limit: int | None = None,
         expect_ok: bool = True,
     ) -> Response:
         return self.request(
@@ -5798,6 +5803,7 @@ class ServiceAvailabilityClient(RestApiClient):
                     "host_name": host_name,
                     "time_range_from": time_range_from,
                     "time_range_until": time_range_until,
+                    "log_row_limit": log_row_limit,
                 }
             ),
             expect_ok=expect_ok,
@@ -5810,6 +5816,7 @@ class ServiceAvailabilityClient(RestApiClient):
         time_range_from: str,
         time_range_until: str,
         site_id: str | None = None,
+        log_row_limit: int | None = None,
         expect_ok: bool = True,
     ) -> Response:
         return self.request(
@@ -5820,6 +5827,7 @@ class ServiceAvailabilityClient(RestApiClient):
                     "service_name": service_name,
                     "time_range_from": time_range_from,
                     "time_range_until": time_range_until,
+                    "log_row_limit": log_row_limit,
                     "site_id": site_id,
                 }
             ),

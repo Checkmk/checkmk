@@ -175,6 +175,7 @@ class CMKOpenApiSession(requests.Session):
         self.passwords = PasswordsAPI(self)
         self.license = LicenseAPI(self)
         self.downtimes = DowntimesAPI(self)
+        self.availability = AvailabilityAPI(self)
         self.otel_collector = OtelCollectorAPI(self)
         self.event_console = EventConsoleAPI(self)
         self.saml2 = Saml2API(self)
@@ -1891,6 +1892,22 @@ class LDAPConnectionAPI(BaseAPI):
 
 
 class DowntimesAPI(BaseAPI):
+    def create_for_host(
+        self, host_name: str, start_time: datetime, end_time: datetime, comment: str
+    ) -> None:
+        response = self.session.post(
+            "/domain-types/downtime/collections/host",
+            json={
+                "downtime_type": "host",
+                "host_name": host_name,
+                "start_time": start_time.isoformat(),
+                "end_time": end_time.isoformat(),
+                "comment": comment,
+            },
+        )
+        if response.status_code != HTTPStatus.NO_CONTENT:
+            raise UnexpectedResponse.from_response(response)
+
     def get_all(
         self, host_name: str | None = None, service_description: str | None = None
     ) -> list[dict[str, Any]]:
@@ -1919,6 +1936,72 @@ class DowntimesAPI(BaseAPI):
         response = self.session.post("/domain-types/downtime/actions/delete/invoke", json=body)
         if response.status_code != HTTPStatus.NO_CONTENT:
             raise UnexpectedResponse.from_response(response)
+
+
+class AvailabilityAPI(BaseAPI):
+    """Availability of hosts and services; only registered at ``APIVersion.UNSTABLE``."""
+
+    def _get(self, url: str, params: Mapping[str, str]) -> dict[str, Any]:
+        response = self.session.get(url, api_version=APIVersion.UNSTABLE, params=params)
+        if response.status_code != HTTPStatus.OK:
+            raise UnexpectedResponse.from_response(response)
+        value: dict[str, Any] = response.json()
+        return value
+
+    def list_hosts(
+        self, site_id: str, time_range_from: str, time_range_until: str
+    ) -> dict[str, Any]:
+        return self._get(
+            "/domain-types/host_availability/collections/all",
+            {
+                "site_id": site_id,
+                "time_range_from": time_range_from,
+                "time_range_until": time_range_until,
+            },
+        )
+
+    def show_host_response(
+        self, host_name: str, time_range_from: str, time_range_until: str
+    ) -> requests.Response:
+        return self.session.get(
+            f"/objects/host_availability/{host_name}",
+            api_version=APIVersion.UNSTABLE,
+            params={"time_range_from": time_range_from, "time_range_until": time_range_until},
+        )
+
+    def show_host(
+        self, host_name: str, time_range_from: str, time_range_until: str
+    ) -> dict[str, Any]:
+        response = self.show_host_response(host_name, time_range_from, time_range_until)
+        if response.status_code != HTTPStatus.OK:
+            raise UnexpectedResponse.from_response(response)
+        value: dict[str, Any] = response.json()
+        return value
+
+    def list_services(
+        self, site_id: str, host_name: str, time_range_from: str, time_range_until: str
+    ) -> dict[str, Any]:
+        return self._get(
+            "/domain-types/service_availability/collections/all",
+            {
+                "site_id": site_id,
+                "host_name": host_name,
+                "time_range_from": time_range_from,
+                "time_range_until": time_range_until,
+            },
+        )
+
+    def show_service(
+        self, host_name: str, service_name: str, time_range_from: str, time_range_until: str
+    ) -> dict[str, Any]:
+        return self._get(
+            f"/objects/host/{host_name}/service_availability",
+            {
+                "service_name": service_name,
+                "time_range_from": time_range_from,
+                "time_range_until": time_range_until,
+            },
+        )
 
 
 class PasswordsAPI(BaseAPI):

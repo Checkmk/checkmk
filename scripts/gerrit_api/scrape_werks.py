@@ -5,25 +5,26 @@
 
 """Scrape Werks from changes listed in Checkmk repository."""
 
+import csv
 import netrc
 import os
 import re
 from argparse import ArgumentParser, Namespace, RawTextHelpFormatter
-from dataclasses import dataclass, field, fields
+from collections.abc import Iterable
+from dataclasses import dataclass, field, fields, replace
 from functools import cache
 from pathlib import Path
-from typing import Final, override
+from typing import Final, TextIO
 
 from scripts.gerrit_api.client import GerritClient, PROJECT_NAME, TChangeStatus
 from scripts.gerrit_api.helper import change_has_tests, get_jira_ticket_in_change
-from scripts.gerrit_api.werks import werk_details, WerkImpact
+from scripts.gerrit_api.werks import werk_details, werk_version_on_branch, WerkImpact
 
 ENV_GERRIT_USER: Final = "GERRIT_USER"
 ENV_GERRIT_HTTP_CREDS: Final = "GERRIT_HTTP_CREDS"
 GERRIT_HOST: Final = "review.lan.tribe29.com"
 # TODO: improve detection of master branch's version.
 MASTER_BRANCH: Final = "3.0.0"
-CSV_DELIMITER: Final = ", "
 JIRA_URL_PREFIX: Final = "https://jira.lan.tribe29.com/browse"
 HEADER: Final = "header"
 
@@ -45,18 +46,16 @@ class CSVEntry:
     is_reviewed: bool | None = field(metadata={HEADER: "Peer reviewed"})
     tested: bool = field(metadata={HEADER: "Contains tests"})
     werk_id: str = field(metadata={HEADER: "Werk ID"})
+    werk_version: str | None = field(metadata={HEADER: "Werk version"})
     werk_summary: str = field(metadata={HEADER: "Werk summary"})
     werk_impact: WerkImpact = field(metadata={HEADER: "Impact"})
 
     @classmethod
-    def csv_header(cls) -> str:
-        return CSV_DELIMITER.join(data_field.metadata[HEADER] for data_field in fields(cls))
+    def csv_header(cls) -> list[str]:
+        return [data_field.metadata[HEADER] for data_field in fields(cls)]
 
-    @override
-    def __str__(self) -> str:
-        return CSV_DELIMITER.join(
-            str(getattr(self, data_field.name)) for data_field in fields(self)
-        )
+    def csv_row(self) -> list[str]:
+        return [str(getattr(self, data_field.name)) for data_field in fields(self)]
 
 
 @cache
@@ -208,6 +207,20 @@ def create_search_query(args: type[TCliArgs]) -> str:
     return "+".join([f'{key}:"{query[key]}"' for key in query if query[key]])
 
 
+def is_werk_listed(
+    cmk_version: str, change_status: TChangeStatus, werk_version: str | None
+) -> bool:
+    """Decide whether a werk belongs to the list of werks for `cmk_version`.
+
+    + Werks with a version are listed if it matches `cmk_version`, for open and merged changes.
+    + Werks without a version ('werk v3') are listed for merged changes only; they get their
+      version on release. The branch is already restricted by the search query.
+    """
+    if werk_version is None:
+        return change_status is TChangeStatus.MERGED
+    return werk_version == cmk_version
+
+
 def collect_changes_with_werks(args: type[TCliArgs], client: GerritClient) -> list[CSVEntry]:
     details = []
     reverted_changes = []
@@ -240,11 +253,22 @@ def collect_changes_with_werks(args: type[TCliArgs], client: GerritClient) -> li
             print(f"ERROR: Skipping werk in change '{change.change_id}': {exc}")  # noqa: T201
             continue
 
+        if change.status is TChangeStatus.MERGED:
+            # the version may have been set or changed by a later commit, e.g. on release.
+            try:
+                werk = replace(werk, VERSION=werk_version_on_branch(client, change.branch, werk))
+            except (FileNotFoundError, ValueError) as exc:
+                print(  # noqa: T201
+                    f"WARNING: Skipping werk {werk.ID} in change '{change.change_id}', "
+                    f"it is not valid on branch '{change.branch}' anymore: {exc}"
+                )
+                continue
+
         jira_urls = [
             f"{JIRA_URL_PREFIX}/{jira_id}" for jira_id in get_jira_ticket_in_change(client, change)
         ]
 
-        if args.cmk_version == werk.VERSION:
+        if is_werk_listed(args.cmk_version, change.status, werk.VERSION):
             details.append(
                 CSVEntry(
                     change_url=change.change_url,
@@ -253,11 +277,19 @@ def collect_changes_with_werks(args: type[TCliArgs], client: GerritClient) -> li
                     is_reviewed=change.is_reviewed_by_peer,
                     tested=change_has_tests(client, change),
                     werk_id=f"https://checkmk.com/werk/{werk.ID}",
+                    werk_version=werk.VERSION,
                     werk_summary=werk.SUMMARY,
                     werk_impact=werk.IMPACT,
                 )
             )
     return details
+
+
+def write_csv(file: TextIO, entries: Iterable[CSVEntry]) -> None:
+    """Write the entries as CSV; values containing a comma are quoted to keep the columns."""
+    writer = csv.writer(file)
+    writer.writerow(CSVEntry.csv_header())
+    writer.writerows(entry.csv_row() for entry in entries)
 
 
 def main() -> None:
@@ -267,10 +299,10 @@ def main() -> None:
     # parse changes
     csv_entries = collect_changes_with_werks(args, client)
     csv_entries = sorted(csv_entries, key=lambda _: _.werk_id)
-    with open(Path(args.dir_csv) / f"werks_{args.cmk_version}.csv", "w") as file:
-        print(CSVEntry.csv_header(), end="\n", file=file)
-        for entry in csv_entries:
-            print(str(entry), end="\n", file=file)
+    with open(
+        Path(args.dir_csv) / f"werks_{args.cmk_version}.csv", "w", encoding="utf-8", newline=""
+    ) as file:
+        write_csv(file, csv_entries)
 
 
 if __name__ == "__main__":

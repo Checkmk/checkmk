@@ -36,7 +36,10 @@ class WerkImpact(StrEnum):
 class WerkDetails:
     ID: int
     SUMMARY: str
-    VERSION: str
+    # 'werk v3' files carry no version; it is assigned when the werk is released.
+    VERSION: str | None
+    # path of the werk file, relative to the repository root
+    FILE: str = ""
     IMPACT: WerkImpact = WerkImpact.NORMAL
     PRIO: WerkImpact = WerkImpact.NORMAL
 
@@ -52,13 +55,17 @@ class WerksParser:
     def __init__(self, file_path: str, raw_werk: str) -> None:
         super().__init__()
         self._raw = raw_werk
+        self._file_path = file_path
         self._id = int(Path(file_path).stem)
 
     def _details(self) -> None:
         """Parse the contents of a werk and store the information."""
+        self._version: str | None = None
         for line in self._raw.split("\n"):
             if line.startswith("#"):
-                self._summary = line.split("#")[-1].strip()
+                # The title is the first top-level heading; '### ...' lines are sections.
+                if line.startswith("# ") and not hasattr(self, "_summary"):
+                    self._summary = line.removeprefix("# ").strip()
             elif WerksParser.DELIMITER in line:
                 # process Werk attributes
                 if "version" in line:
@@ -69,7 +76,7 @@ class WerksParser:
                     self._compatible = self._validate_line_format(line)
         missing = [
             attr.lstrip("_")
-            for attr in ("_version", "_summary", "_level", "_compatible")
+            for attr in ("_summary", "_level", "_compatible")
             if not hasattr(self, attr)
         ]
         if missing:
@@ -110,6 +117,7 @@ class WerksParser:
             ID=self._id,
             SUMMARY=self._summary,
             VERSION=self._version,
+            FILE=self._file_path,
             IMPACT=self._impact,
         )
 
@@ -132,3 +140,16 @@ def werk_details(client: GerritClient, change: ChangeDetails) -> WerkDetails:
 
     raw = client.changes_api.get_content_from_file(change, file := _werk_file(client, change))
     return WerksParser(raw_werk=raw, file_path=file).details
+
+
+def werk_version_on_branch(client: GerritClient, branch: str, werk: WerkDetails) -> str | None:
+    """Return the version the werk has now on the head of `branch`, `None` if it has none yet.
+
+    The version of a merged werk may be set or changed by a later commit, e.g. on release.
+
+    Raises:
+        FileNotFoundError: the werk no longer exists on the branch.
+        ValueError: the werk on the branch cannot be parsed.
+    """
+    raw = client.changes_api.get_content_from_branch(branch, werk.FILE)
+    return WerksParser(raw_werk=raw, file_path=werk.FILE).details.VERSION

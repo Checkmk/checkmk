@@ -34,6 +34,7 @@ class ChangeDetails(BaseModel):  # type: ignore[explicit-any]
     id: str
     subject: str
     change_id: str
+    branch: str
     status: TChangeStatus
     virtual_id_number: int
     work_in_progress: bool = False
@@ -170,6 +171,25 @@ class ChangesAPI:
             raise FileNotFoundError(
                 "Content not found! "
                 f"File '{file_path}' was deleted in change '{change.id}: {change.subject}'!"
+            ) from exc
+        return base64.b64decode(GerritClient.parse_gerrit_response(resp)).decode("utf-8")
+
+    def get_content_from_branch(self, branch: str, file_path: str) -> str:
+        """Return the current contents of a file on the head of a branch.
+
+        Raises:
+            FileNotFoundError: the file does not exist on the branch (anymore).
+        """
+        fpath = quote_plus(file_path)
+        url = (
+            f"{GerritClient.GERRIT_URL}/projects/{PROJECT_NAME}/branches/{quote_plus(branch)}"
+            f"/files/{fpath}/content"
+        )
+        try:
+            resp = self._client.get(url)
+        except httpx.HTTPStatusError as exc:
+            raise FileNotFoundError(
+                f"Content not found! File '{file_path}' does not exist on branch '{branch}'!"
             ) from exc
         return base64.b64decode(GerritClient.parse_gerrit_response(resp)).decode("utf-8")
 

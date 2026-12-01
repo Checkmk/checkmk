@@ -31,7 +31,6 @@ from cmk.werks.flavor.cmk import load_werk
 from cmk.werks.flavor.cmk.models import Class, WerkV3
 from cmk.werks.flavor.cmk.translator import WerkTranslator
 from cmk.werks.flavor.cmk.version import version_from_defines_make
-from cmk.werks.tool.models import Level
 
 logger = logging.getLogger(__name__)
 
@@ -67,23 +66,6 @@ class Args(NamedTuple):
 
 
 DOMAIN = "lists.checkmk.com"
-LEVEL1_ADDRESS = Address(
-    domain=DOMAIN,
-    username="checkmk-werks-lvl1",
-    display_name="Checkmk werks level 1",
-)
-
-LEVEL2_ADDRESS = Address(
-    domain=DOMAIN,
-    username="checkmk-werks-lvl2",
-    display_name="Checkmk werks level 2",
-)
-
-LEVEL3_ADDRESS = Address(
-    domain=DOMAIN,
-    username="checkmk-werks-lvl3",
-    display_name="Checkmk werks level 3",
-)
 SEC_ADDRESS = Address(
     domain=DOMAIN,
     username="checkmk-werks-sec",
@@ -92,23 +74,14 @@ SEC_ADDRESS = Address(
 
 
 def get_default_addresses(werk: WerkV3) -> list[Address]:
-    addresses = []
-    if werk.class_ == Class.SECURITY:
-        addresses.append(SEC_ADDRESS)
-    if werk.level == Level.LEVEL_1:
-        addresses.append(LEVEL1_ADDRESS)
-    if werk.level == Level.LEVEL_2:
-        addresses.extend([LEVEL1_ADDRESS, LEVEL2_ADDRESS])
-    if werk.level == Level.LEVEL_3:
-        addresses.extend([LEVEL1_ADDRESS, LEVEL2_ADDRESS, LEVEL3_ADDRESS])
-    assert addresses, f"Default address list cannot be empty! {werk.class_=}, {werk.level=}"
-    return addresses
+    """Only security werks are sent, the mailing lists of the werk levels are retired"""
+    return [SEC_ADDRESS] if werk.class_ == Class.SECURITY else []
 
 
 def replace_default_address(default: Address, mail: Address) -> Address:
     """
-    >>> str(replace_default_address(LEVEL1_ADDRESS, Address(addr_spec="timi@wf.com")))
-    'Checkmk werks level 1 <timi+checkmk-werks-lvl1%lists.checkmk.com@wf.com>'
+    >>> str(replace_default_address(SEC_ADDRESS, Address(addr_spec="timi@wf.com")))
+    'Checkmk werks security <timi+checkmk-werks-sec%lists.checkmk.com@wf.com>'
     """
     return Address(
         username=f"{mail.username}+{default.username}%{default.domain}",

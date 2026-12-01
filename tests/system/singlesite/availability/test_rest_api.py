@@ -9,7 +9,6 @@ history the core records for real state changes and downtimes reaches the API.
 """
 
 import datetime as dt
-import secrets
 import time
 from collections.abc import Iterator, Mapping
 from contextlib import suppress
@@ -26,9 +25,6 @@ _HOST = "av-api-host"
 _DOWN_HOST = "av-api-unreachable-host"
 _UNROUTED_ADDRESS = "192.0.2.1"
 _SERVICE = "PING"
-_ROLE = "av_api_no_availability"
-_USER = "av-api-no-availability"
-_PASSWORD = secrets.token_urlsafe(16)
 
 
 @pytest.fixture(name="monitored_hosts", scope="module")
@@ -49,8 +45,6 @@ def fixture_monitored_hosts(site: Site) -> Iterator[Mapping[str, str]]:
         yield {"up": _HOST, "down": _DOWN_HOST}
     finally:
         with suppress(UnexpectedResponse):
-            site.openapi.downtimes.delete_by_params(_HOST)
-        with suppress(UnexpectedResponse):
             site.openapi.hosts.bulk_delete([_HOST, _DOWN_HOST])
         site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
 
@@ -65,35 +59,11 @@ def fixture_unreachable_host(monitored_hosts: Mapping[str, str]) -> str:
     return monitored_hosts["down"]
 
 
-@pytest.fixture(name="user_without_availability", scope="module")
-def fixture_user_without_availability(site: Site) -> Iterator[tuple[str, str]]:
-    try:
-        site.openapi.user_role.create(base_role_id="user", new_role_id=_ROLE, new_alias=_ROLE)
-        site.openapi.user_role.edit_permissions(_ROLE, {"general.see_availability": "no"})
-        site.openapi.users.create(
-            username=_USER,
-            fullname=_USER,
-            password=_PASSWORD,
-            email="av-api@localhost",
-            contactgroups=["all"],
-            roles=[_ROLE],
-            is_automation_user=True,
-        )
-        site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
-        yield _USER, _PASSWORD
-    finally:
-        with suppress(UnexpectedResponse):
-            site.openapi.users.delete(_USER)
-        with suppress(UnexpectedResponse):
-            site.openapi.user_role.delete(_ROLE)
-        site.openapi.changes.activate_and_wait_for_completion(force_foreign_changes=True)
-
-
-def _since(start: dt.datetime) -> Mapping[str, str]:
+def _since(start: dt.datetime) -> Mapping[str, dt.datetime]:
     """A time range from start until a minute from now, which the history has not reached"""
     return {
-        "time_range_from": start.isoformat(),
-        "time_range_until": (dt.datetime.now(dt.UTC) + dt.timedelta(minutes=1)).isoformat(),
+        "time_range_from": start,
+        "time_range_until": dt.datetime.now(dt.UTC) + dt.timedelta(minutes=1),
     }
 
 
@@ -118,9 +88,11 @@ def _now() -> dt.datetime:
 def _has_down_time(site: Site, host: str, start: dt.datetime) -> bool:
     try:
         return _host_states(site, host, start)["down"] > 0
-    except UnexpectedResponse:
+    except UnexpectedResponse as e:
         # 404 until the core has recorded any history of the new host
-        return False
+        if e.status_code == HTTPStatus.NOT_FOUND:
+            return False
+        raise
 
 
 def test_host_outage_shows_up_as_down_time(site: Site, unreachable_host: str) -> None:
@@ -162,18 +134,27 @@ def test_service_problem_shows_up_as_crit_time(
     )
 
 
-def test_host_downtime_shows_up_as_time_in_downtime(site: Site, monitored_host: str) -> None:
+@pytest.fixture(name="downtime_start")
+def fixture_downtime_start(site: Site, monitored_host: str) -> Iterator[dt.datetime]:
+    """A downtime of the host, removed again so that later tests see the host out of it"""
     start = _now()
-
     site.openapi.downtimes.create_for_host(
         monitored_host,
         start_time=start,
         end_time=start + dt.timedelta(hours=1),
         comment="availability test",
     )
+    try:
+        yield start
+    finally:
+        site.openapi.downtimes.delete_by_params(monitored_host)
 
+
+def test_host_downtime_shows_up_as_time_in_downtime(
+    site: Site, monitored_host: str, downtime_start: dt.datetime
+) -> None:
     wait_until(
-        lambda: _host_states(site, monitored_host, start)["in_downtime"] > 0,
+        lambda: _host_states(site, monitored_host, downtime_start)["in_downtime"] > 0,
         timeout=60,
         interval=2,
         condition_name="host downtime reported by the availability API",
@@ -192,12 +173,3 @@ def test_service_list_contains_the_services_of_the_host(site: Site, monitored_ho
     )
 
     assert _SERVICE in {service["extensions"]["service"] for service in services["value"]}
-
-
-def test_availability_needs_the_permission_to_see_it(
-    site: Site, monitored_host: str, user_without_availability: tuple[str, str]
-) -> None:
-    with site.openapi.acting_as(*user_without_availability):
-        response = site.openapi.availability.show_host_response(monitored_host, **_since(_now()))
-
-    assert response.status_code == HTTPStatus.FORBIDDEN, response.text

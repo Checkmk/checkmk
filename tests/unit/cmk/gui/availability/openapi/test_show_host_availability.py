@@ -163,3 +163,31 @@ def test_show_host_availability_asks_for_the_site_when_a_site_does_not_answer(
         )
 
     resp.assert_status_code(HTTPStatus.BAD_REQUEST)
+
+
+@pytest.mark.usefixtures("request_context")
+def test_show_host_availability_needs_the_permission_to_see_it(
+    clients: ClientRegistry,
+) -> None:
+    clients.UserRole.clone(body={"role_id": "user", "new_role_id": "no_availability"})
+    clients.UserRole.edit(
+        role_id="no_availability",
+        body={"new_permissions": {"general.see_availability": "no"}},
+    )
+    clients.User.create(
+        username="no_availability_user",
+        fullname="no_availability_user",
+        customer=None,
+        auth_option={"auth_type": "password", "password": "supersecretish"},
+        roles=["no_availability"],
+    )
+    clients.HostAvailability.set_credentials("no_availability_user", "supersecretish")
+
+    resp = clients.HostAvailability.get(
+        host_name="my-host",
+        time_range_from=TIME_FROM,
+        time_range_until=TIME_UNTIL,
+        expect_ok=False,
+    )
+
+    resp.assert_status_code(HTTPStatus.FORBIDDEN)

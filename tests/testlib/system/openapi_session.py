@@ -1941,66 +1941,70 @@ class DowntimesAPI(BaseAPI):
 class AvailabilityAPI(BaseAPI):
     """Availability of hosts and services; only registered at ``APIVersion.UNSTABLE``."""
 
-    def _get(self, url: str, params: Mapping[str, str]) -> dict[str, Any]:
-        response = self.session.get(url, api_version=APIVersion.UNSTABLE, params=params)
+    def _get(
+        self,
+        url: str,
+        time_range_from: datetime,
+        time_range_until: datetime,
+        params: Mapping[str, str],
+    ) -> dict[str, Any]:
+        response = self.session.get(
+            url,
+            api_version=APIVersion.UNSTABLE,
+            params={
+                **params,
+                "time_range_from": time_range_from.isoformat(),
+                "time_range_until": time_range_until.isoformat(),
+            },
+        )
         if response.status_code != HTTPStatus.OK:
             raise UnexpectedResponse.from_response(response)
         value: dict[str, Any] = response.json()
         return value
 
     def list_hosts(
-        self, site_id: str, time_range_from: str, time_range_until: str
+        self, site_id: str, time_range_from: datetime, time_range_until: datetime
     ) -> dict[str, Any]:
         return self._get(
             "/domain-types/host_availability/collections/all",
-            {
-                "site_id": site_id,
-                "time_range_from": time_range_from,
-                "time_range_until": time_range_until,
-            },
-        )
-
-    def show_host_response(
-        self, host_name: str, time_range_from: str, time_range_until: str
-    ) -> requests.Response:
-        return self.session.get(
-            f"/objects/host_availability/{host_name}",
-            api_version=APIVersion.UNSTABLE,
-            params={"time_range_from": time_range_from, "time_range_until": time_range_until},
+            time_range_from,
+            time_range_until,
+            {"site_id": site_id},
         )
 
     def show_host(
-        self, host_name: str, time_range_from: str, time_range_until: str
+        self, host_name: str, time_range_from: datetime, time_range_until: datetime
     ) -> dict[str, Any]:
-        response = self.show_host_response(host_name, time_range_from, time_range_until)
-        if response.status_code != HTTPStatus.OK:
-            raise UnexpectedResponse.from_response(response)
-        value: dict[str, Any] = response.json()
-        return value
+        return self._get(
+            f"/objects/host_availability/{host_name}", time_range_from, time_range_until, {}
+        )
 
     def list_services(
-        self, site_id: str, host_name: str, time_range_from: str, time_range_until: str
+        self,
+        site_id: str,
+        host_name: str,
+        time_range_from: datetime,
+        time_range_until: datetime,
     ) -> dict[str, Any]:
         return self._get(
             "/domain-types/service_availability/collections/all",
-            {
-                "site_id": site_id,
-                "host_name": host_name,
-                "time_range_from": time_range_from,
-                "time_range_until": time_range_until,
-            },
+            time_range_from,
+            time_range_until,
+            {"site_id": site_id, "host_name": host_name},
         )
 
     def show_service(
-        self, host_name: str, service_name: str, time_range_from: str, time_range_until: str
+        self,
+        host_name: str,
+        service_name: str,
+        time_range_from: datetime,
+        time_range_until: datetime,
     ) -> dict[str, Any]:
         return self._get(
             f"/objects/host/{host_name}/service_availability",
-            {
-                "service_name": service_name,
-                "time_range_from": time_range_from,
-                "time_range_until": time_range_until,
-            },
+            time_range_from,
+            time_range_until,
+            {"service_name": service_name},
         )
 
 

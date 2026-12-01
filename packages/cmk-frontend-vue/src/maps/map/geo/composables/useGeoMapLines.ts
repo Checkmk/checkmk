@@ -121,6 +121,8 @@ export function useGeoMapLines(source: {
   objects: () => MapElement[]
   /** The line's colour, resolved: the operator's own, or its state's. */
   colorOf: (object: MapElement) => string
+  /** Whether a line shows a label. */
+  labelled: (object: MapElement) => boolean
   editMode: () => boolean
   isSelected: (id: string) => boolean
   /** Whether an object passes the map's search and problems-only filter. */
@@ -338,8 +340,7 @@ export function useGeoMapLines(source: {
       }
     }
 
-    const labelled = object.label?.show !== false && !!object.label?.text
-    entry.label = place(map, entry.label, labelled, midpoint(from, to), LABEL_SPEC)
+    entry.label = place(map, entry.label, source.labelled(object), midpoint(from, to), LABEL_SPEC)
     if (entry.label) {
       painted.labels.push({
         key: `${object.id}:label`,

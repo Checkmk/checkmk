@@ -6,6 +6,7 @@ conditions defined in the file COPYING, which is part of this source code packag
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 
+import { labelShown, labelTemplate, useMapLabels } from '@/maps/map/composables/useMapLabels'
 import { useMetricUnits } from '@/maps/map/composables/useMetricUnits'
 import { usePerfometer } from '@/maps/map/composables/usePerfometer'
 import { CANVAS_SCALE } from '@/maps/map/static/composables/useCanvasViewport'
@@ -13,7 +14,7 @@ import type { MapElement, ObjectState } from '@/maps/types/api'
 import { renderMetricValue } from '@/maps/utils/metricFormat'
 import { getMetric, parsePerfData, utilColor, utilPercent } from '@/maps/utils/perf'
 import { stateColorVar } from '@/maps/utils/stateColors'
-import { labelText } from '@/maps/utils/template'
+import { captionText } from '@/maps/utils/template'
 
 const props = defineProps<{
   object: MapElement
@@ -138,7 +139,12 @@ const handle2 = computed(() =>
 
 const state = computed(() => props.states[props.object.id])
 
-const caption = computed(() => labelText(props.object, state.value))
+const labels = useMapLabels()
+const caption = computed(() =>
+  labelShown(props.object, labels.value)
+    ? captionText(props.object, state.value, labelTemplate(props.object, labels.value))
+    : null
+)
 const lineColor = computed(() => props.object.line_color ?? stateColorVar(state.value?.state))
 const lineColorBorder = computed(() => props.object.line_color_border ?? null)
 
@@ -663,7 +669,7 @@ const wmLabelSingle = computed(() => {
     >
 
     <text
-      v-if="props.object.label?.show && caption"
+      v-if="caption"
       :x="midX"
       :y="midY - 10"
       text-anchor="middle"

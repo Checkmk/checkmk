@@ -62,6 +62,7 @@ from cmk.maps.shared.map_payload import (
     GridOrder,
     GridSort,
     IMAGE_SIZE_MAX,
+    LabelVisibility,
     LINE_HEIGHT_MAX,
     LINE_HEIGHT_MIN,
     LINE_WIDTH_MAX,
@@ -1147,6 +1148,18 @@ class MapConfig:
         example="{{ host_name }}",
         default_factory=ApiOmitted,
     )
+    label_visibility: LabelVisibility | None | ApiOmitted = api_field(
+        description="Shows or hides the label of every object and line, overriding each "
+        "object's own setting. Null inherits the global setting.",
+        example="always",
+        default_factory=ApiOmitted,
+    )
+    label_template: str | None | ApiOmitted = api_field(
+        description="Label of every object and line without a label text of its own. "
+        "Null inherits the global template.",
+        example="{{name}} ({{alias}})",
+        default_factory=ApiOmitted,
+    )
     background_image: _AssetRef | ApiOmitted = api_field(
         description="Background image filename.",
         example="floorplan.png",
@@ -1282,6 +1295,18 @@ class MapListEntry:
     context_template: str | None | ApiOmitted = api_field(
         description="Map-wide context template.",
         example="{{ host_name }}",
+        default_factory=ApiOmitted,
+    )
+    label_visibility: LabelVisibility | None | ApiOmitted = api_field(
+        description="Shows or hides the label of every object and line, overriding each "
+        "object's own setting. Null inherits the global setting.",
+        example="always",
+        default_factory=ApiOmitted,
+    )
+    label_template: str | None | ApiOmitted = api_field(
+        description="Label of every object and line without a label text of its own. "
+        "Null inherits the global template.",
+        example="{{name}} ({{alias}})",
         default_factory=ApiOmitted,
     )
     default_z: int | ApiOmitted = api_field(

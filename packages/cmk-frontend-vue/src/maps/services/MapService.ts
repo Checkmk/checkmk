@@ -531,6 +531,8 @@ export class MapService {
       hide_in_monitor_menu: false,
       hover_template: cfg.hover_template ?? null,
       context_template: cfg.context_template ?? null,
+      label_visibility: cfg.label_visibility ?? null,
+      label_template: cfg.label_template ?? null,
       render_mode: cfg.render_mode,
       // The creator owns the new map, so may edit and delete it.
       can_edit: true,
@@ -589,6 +591,8 @@ export class MapService {
       row.background_position = merged.background_position ?? 'top_left'
       row.hover_template = merged.hover_template ?? null
       row.context_template = merged.context_template ?? null
+      row.label_visibility = merged.label_visibility ?? null
+      row.label_template = merged.label_template ?? null
       row.view = merged.view
       row.view_type = merged.view.type
       Object.assign(row, access)

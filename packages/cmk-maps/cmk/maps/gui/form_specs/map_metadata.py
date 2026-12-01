@@ -140,6 +140,27 @@ def map_metadata_spec(
                     prefill=DefaultValue(30),
                 ),
             ),
+            "label_visibility": DictElement(
+                group=_DISPLAY,
+                parameter_form=SingleChoice(
+                    title=Title("Label visibility"),
+                    help_text=Help(
+                        "Shows or hides the label of every object on this map that "
+                        "shows a state; decorations keep their own setting. If not "
+                        "set, the global setting applies, and without one each object "
+                        "decides."
+                    ),
+                    elements=[
+                        SingleChoiceElement(
+                            name="always", title=Title("Show on every object with a state")
+                        ),
+                        SingleChoiceElement(
+                            name="never", title=Title("Hide on every object with a state")
+                        ),
+                    ],
+                    prefill=DefaultValue("always"),
+                ),
+            ),
             "default_z": DictElement(
                 required=True,
                 group=_DISPLAY,
@@ -269,6 +290,19 @@ def map_metadata_spec(
                         "Example: '{{name}}: {{state}}' renders as 'db-prod-01: CRIT'."
                     ),
                     prefill=InputHint("e.g. {{name}} is {{state}}"),
+                    field_size=FieldSize.LARGE,
+                ),
+            ),
+            "label_template": DictElement(
+                group=_TEMPLATES,
+                parameter_form=String(
+                    title=Title("Label template"),
+                    help_text=Help(
+                        "The label of every object without a label text of its "
+                        "own. Unchecked, the global template applies. Same "
+                        "placeholders as the hover template."
+                    ),
+                    prefill=InputHint("e.g. {{name}} ({{alias}})"),
                     field_size=FieldSize.LARGE,
                 ),
             ),

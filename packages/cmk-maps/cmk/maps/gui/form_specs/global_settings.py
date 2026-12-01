@@ -352,6 +352,37 @@ def object_defaults_spec(title: Title = Title("Object defaults")) -> Dictionary:
                 ),
             ),
             # ── Object defaults / Templates ──
+            "label_visibility": DictElement(
+                parameter_form=SingleChoice(
+                    title=Title("Label visibility"),
+                    help_text=Help(
+                        "Shows or hides the label of every object that shows a state, "
+                        "on maps that set no visibility of their own; decorations keep "
+                        "their own setting. If not set, each object decides."
+                    ),
+                    elements=[
+                        SingleChoiceElement(
+                            name="always", title=Title("Show on every object with a state")
+                        ),
+                        SingleChoiceElement(
+                            name="never", title=Title("Hide on every object with a state")
+                        ),
+                    ],
+                    prefill=DefaultValue("always"),
+                ),
+            ),
+            "label_template": DictElement(
+                parameter_form=String(
+                    title=Title("Label template"),
+                    help_text=Help(
+                        "The label of every object without a label text of its "
+                        "own, on maps that set no template of their own. Same "
+                        "placeholders as the hover template."
+                    ),
+                    prefill=InputHint("e.g. {{name}} ({{alias}})"),
+                    field_size=FieldSize.LARGE,
+                ),
+            ),
             # MultilineText (not String) because realistic templates run
             # several lines — HTML markup, multiple placeholders, leading
             # newline for layout. A single-line field forces operators to

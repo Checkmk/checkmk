@@ -17,7 +17,7 @@ import type {
 } from '@/maps/types/api'
 import { getEffectiveObjectType, getMapElementName, mapElementCaption } from '@/maps/utils/naming'
 import { LINE_STYLES } from '@/maps/utils/objectOptions'
-import { labelText } from '@/maps/utils/template'
+import { captionText } from '@/maps/utils/template'
 
 /**
  * The ``_t`` a component hands to a helper. Gettext extraction only sees literal
@@ -170,9 +170,13 @@ export function objectDeletedText(
 export function objectCaption(
   object: MapElement,
   state: ObjectState | undefined,
-  _t: TranslateFn
+  _t: TranslateFn,
+  template: string | null = null
 ): string {
-  return mapElementCaption(object, labelText(object, state)) ?? objectTypeLabel(object.type, _t)
+  return (
+    mapElementCaption(object, captionText(object, state, template)) ??
+    objectTypeLabel(object.type, _t)
+  )
 }
 
 /**

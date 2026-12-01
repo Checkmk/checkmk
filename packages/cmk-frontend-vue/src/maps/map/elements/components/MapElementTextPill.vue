@@ -15,11 +15,13 @@ is news.
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { computed } from 'vue'
 
+import { labelTemplate, useMapLabels } from '@/maps/map/composables/useMapLabels'
 import type { MapElement, ObjectState } from '@/maps/types/api'
 import { objectCaption } from '@/maps/utils/dropdownOptions'
 import { onStateColorVar, stateColorVar } from '@/maps/utils/stateColors'
 
 const { _t } = usei18n()
+const labels = useMapLabels()
 
 const props = defineProps<{
   object: MapElement
@@ -27,6 +29,10 @@ const props = defineProps<{
   iconSize: number
   selected?: boolean
 }>()
+
+const caption = computed(() =>
+  objectCaption(props.object, props.state, _t, labelTemplate(props.object, labels.value))
+)
 
 const configuredStyle = computed(() => {
   const label = props.object.label
@@ -58,7 +64,7 @@ const configuredStyle = computed(() => {
       :class="selected ? 'maps-map-element-text-pill__body--selected' : ''"
       :style="configuredStyle"
     >
-      {{ objectCaption(object, state, _t) }}
+      {{ caption }}
     </div>
   </div>
 </template>

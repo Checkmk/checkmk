@@ -16,6 +16,7 @@ once, on whichever presentation is showing.
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { computed } from 'vue'
 
+import { labelShown, labelTemplate, useMapLabels } from '@/maps/map/composables/useMapLabels'
 import type { MapElement, ObjectState } from '@/maps/types/api'
 import { objectCaption } from '@/maps/utils/dropdownOptions'
 
@@ -79,8 +80,12 @@ const stackStyle = computed(() => {
   return { width: `${size}px` }
 })
 
-const showsCaption = computed(
-  () => props.object.label?.show === true && props.state?.state !== 'NO_PERMISSION'
+const labels = useMapLabels()
+
+const caption = computed(() =>
+  labelShown(props.object, labels.value) && props.state?.state !== 'NO_PERMISSION'
+    ? objectCaption(props.object, props.state, _t, labelTemplate(props.object, labels.value))
+    : null
 )
 </script>
 
@@ -156,9 +161,9 @@ const showsCaption = computed(
       @subtree-leave="emit('subtree-leave')"
     />
     <MapElementLabel
-      v-if="showsCaption"
+      v-if="caption !== null"
       :object="object"
-      :text="objectCaption(object, state, _t)"
+      :text="caption"
       placement="stacked"
       :classic="classic"
       :max-width="captionWidth"

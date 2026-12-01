@@ -354,6 +354,8 @@ export function mapListObjectToRead(obj: MapListObjectWire): MapRead {
     click_action: s.click_action,
     hover_template: s.hover_template ?? null,
     context_template: s.context_template ?? null,
+    label_visibility: s.label_visibility ?? null,
+    label_template: s.label_template ?? null,
     default_z: s.default_z ?? 1,
     ...accessFromWire(ext)
   }

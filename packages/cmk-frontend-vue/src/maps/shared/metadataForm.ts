@@ -3,7 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import type { MapConfig, RenderMode } from '@/maps/types/api'
+import type { LabelVisibility, MapConfig, RenderMode } from '@/maps/types/api'
 
 /** The rotation interval in seconds, out of its cascading-choice shape. */
 function intervalFromChoice(value: unknown): number {
@@ -35,7 +35,11 @@ const METADATA_READERS: Record<string, (value: unknown) => Partial<MapConfig>> =
   render_mode: (value) => ({ render_mode: (value as RenderMode | undefined) ?? 'default' }),
   default_z: (value) => ({ default_z: (value as number | undefined) ?? 1 }),
   hover_template: (value) => ({ hover_template: ((value as string) ?? '') || null }),
-  context_template: (value) => ({ context_template: ((value as string) ?? '') || null })
+  context_template: (value) => ({ context_template: ((value as string) ?? '') || null }),
+  label_visibility: (value) => ({
+    label_visibility: (value as LabelVisibility | undefined) ?? null
+  }),
+  label_template: (value) => ({ label_template: ((value as string) ?? '') || null })
 }
 
 /**

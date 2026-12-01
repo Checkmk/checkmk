@@ -58,6 +58,8 @@ const sampleMaps: MapRead[] = [
     click_action: 'link',
     hover_template: null,
     context_template: null,
+    label_template: null,
+    label_visibility: null,
     default_z: 1,
     can_edit: true,
     can_delete: true,

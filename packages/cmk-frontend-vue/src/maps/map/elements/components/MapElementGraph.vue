@@ -15,9 +15,10 @@ of what fills the box.
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { computed } from 'vue'
 
+import { labelShown, labelTemplate, useMapLabels } from '@/maps/map/composables/useMapLabels'
 import { useMapElementChart } from '@/maps/map/elements/composables/useMapElementChart'
 import type { MapElement, ObjectState } from '@/maps/types/api'
-import { labelText } from '@/maps/utils/template'
+import { captionText } from '@/maps/utils/template'
 
 import MapElementChart from './MapElementChart.vue'
 import MapElementEmbeddedGraph from './MapElementEmbeddedGraph.vue'
@@ -45,7 +46,12 @@ const props = defineProps<{
 
 defineEmits<{ 'resize-start': [event: PointerEvent] }>()
 
-const caption = computed(() => labelText(props.object, props.state))
+const labels = useMapLabels()
+const caption = computed(() =>
+  labelShown(props.object, labels.value)
+    ? captionText(props.object, props.state, labelTemplate(props.object, labels.value))
+    : null
+)
 const forbidden = computed(() => props.state?.state === 'NO_PERMISSION')
 const native = computed(() => !!props.object.host_name)
 
@@ -92,7 +98,7 @@ const waitingMessage = computed(() =>
     <MapElementEmbeddedGraph v-else :object="object" />
 
     <MapElementLabel
-      v-if="object.label?.show && caption && !forbidden"
+      v-if="caption && !forbidden"
       :object="object"
       :text="caption"
       placement="caption"

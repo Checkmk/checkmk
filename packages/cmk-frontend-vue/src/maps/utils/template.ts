@@ -63,6 +63,22 @@ export function labelText(object: MapObject, state: ObjectState | undefined): st
   return text ? fillPlaceholders(text, { ...object, label: null }, state, (value) => value) : null
 }
 
+/**
+ * An object's label as drawn: its own text, else the map's label ``template``,
+ * either with the placeholders filled in. Its own text wins even where it fills
+ * in to nothing.
+ */
+export function captionText(
+  object: MapObject,
+  state: ObjectState | undefined,
+  template: string | null
+): string | null {
+  if (object.label?.text) {
+    return labelText(object, state) || null
+  }
+  return (template && fillPlaceholders(template, object, state, (value) => value)) || null
+}
+
 /** What an object is called: its label with the placeholders filled in, else its name. */
 export function objectName(object: MapObject, state: ObjectState | undefined): string {
   return labelText(object, state) || (getMapElementName(object) ?? '')

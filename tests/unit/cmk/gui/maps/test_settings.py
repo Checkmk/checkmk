@@ -76,6 +76,21 @@ def test_flatten_hidden_labels() -> None:
     assert g["label_show"] is False
 
 
+def test_flatten_reads_the_label_visibility_and_template() -> None:
+    object_form = {
+        **WATO_OBJECT_DEFAULTS,
+        "label_visibility": "never",
+        "label_template": "{{name}} ({{alias}})",
+    }
+    g = _settings._flatten(WATO_MAP_DEFAULTS, object_form)  # noqa: SLF001
+    assert (g["label_visibility"], g["label_template"]) == ("never", "{{name}} ({{alias}})")
+
+
+def test_flatten_leaves_the_labels_to_each_object_without_a_visibility() -> None:
+    g = _settings._flatten(WATO_MAP_DEFAULTS, WATO_OBJECT_DEFAULTS)  # noqa: SLF001
+    assert (g["label_visibility"], g["label_template"]) == (None, None)
+
+
 def test_flatten_tolerates_missing_forms() -> None:
     g = _settings._flatten(WATO_MAP_DEFAULTS, {})  # noqa: SLF001
     assert g["default_backend_id"] == "cmk_main"

@@ -47,6 +47,7 @@ from cmk.maps.shared.map_payload import (
     GRID_PER_ROW_MAX,
     GridOrder,
     GridSort,
+    LabelVisibility,
     LINE_WIDTH_MAX,
     LINE_WIDTH_MIN,
     LinePerfdataLabel,
@@ -451,6 +452,9 @@ class MapConfig(BaseModel):
     click_action: ClickAction = "link"
     hover_template: str | None = None
     context_template: str | None = None
+    # Over each object's own label switch and text; ``None`` inherits the global.
+    label_visibility: LabelVisibility | None = None
+    label_template: str | None = None
     background_image: _AssetRef = None
     background_color: str | None = None
     # How the image covers the map, in map coordinates; "nagvis_classic"

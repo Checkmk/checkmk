@@ -23,6 +23,7 @@ import { computed, onMounted, onUnmounted, useTemplateRef, watch } from 'vue'
 import ContextMenu from '@/maps/map/components/ContextMenu.vue'
 import HoverMenu from '@/maps/map/components/HoverMenu.vue'
 import MapMarqueeBox from '@/maps/map/components/MapMarqueeBox.vue'
+import { labelShown, labelTemplate, useMapLabels } from '@/maps/map/composables/useMapLabels'
 import { useMapMotion } from '@/maps/map/composables/useMapMotion'
 import { useMapObjectMenus } from '@/maps/map/composables/useMapObjectMenus'
 import { useMapPalette } from '@/maps/map/composables/useMapPalette'
@@ -49,7 +50,7 @@ import {
   problemObjects
 } from '@/maps/utils/objectFilter'
 import { stateRank } from '@/maps/utils/stateColors'
-import { labelText } from '@/maps/utils/template'
+import { captionText } from '@/maps/utils/template'
 
 import GeoMapLineArrow from './GeoMapLineArrow.vue'
 import GeoMapLineHandle from './GeoMapLineHandle.vue'
@@ -111,6 +112,19 @@ const emit = defineEmits<{
 const { _t } = usei18n()
 
 const settings = useSettings()
+const labels = useMapLabels()
+
+/** Whether a line shows a label; a geo line says nothing means it shows. */
+function lineLabelled(object: MapElement): boolean {
+  return labelShown(object, labels.value, true)
+}
+
+/** A line's label, where it shows one. */
+function lineCaption(object: MapElement): string | null {
+  return lineLabelled(object)
+    ? captionText(object, props.states[object.id], labelTemplate(object, labels.value))
+    : null
+}
 const palette = useMapPalette()
 
 const surface = useTemplateRef<HTMLElement>('surface')
@@ -275,6 +289,9 @@ const lines = useGeoMapLines({
   map: () => map,
   objects: () => shownObjects.value,
   colorOf,
+  // Placement follows the configuration, not the output a template fills in.
+  labelled: (object) =>
+    lineLabelled(object) && !!(object.label?.text || labelTemplate(object, labels.value)),
   editMode: () => props.editMode,
   isSelected,
   matches,
@@ -319,7 +336,7 @@ const roving = useRovingFocus({
 const labelViews = computed(() =>
   lines.decorations.value.labels.flatMap((label) => {
     const object = objectsById.value.get(label.lineId)
-    return object ? [{ label, object, text: labelText(object, props.states[object.id]) }] : []
+    return object ? [{ label, object, text: lineCaption(object) ?? '' }] : []
   })
 )
 
@@ -458,7 +475,8 @@ watch(
     props.selectedIds,
     props.editMode,
     props.filterNeedle,
-    props.problemsOnly
+    props.problemsOnly,
+    labels.value
   ],
   syncAll,
   { deep: true }

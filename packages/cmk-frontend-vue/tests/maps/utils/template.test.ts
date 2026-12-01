@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import type { MapElement, MonitoringState, ObjectState } from '@/maps/types/api'
 import { sanitizeTemplateHtml } from '@/maps/utils/sanitize'
 import {
+  captionText,
   formatHostsSummary,
   formatServicesSummary,
   interpolateTemplate,
@@ -175,6 +176,26 @@ describe('labelText', () => {
 
   it('has nothing to fill without a label', () => {
     expect(labelText(makeObject({ host_name: 'web01' }), undefined)).toBeNull()
+  })
+})
+
+describe('captionText', () => {
+  it('fills the map template in for an object without a label text', () => {
+    const object = makeObject({ host_name: 'web01' })
+
+    expect(captionText(object, makeState({ state: 'UP' }), '{{name}}: {{state}}')).toBe('web01: UP')
+  })
+
+  it('keeps the label text of the object over the template', () => {
+    const object = makeObject({ host_name: 'web01', label: label('Rack 4') })
+
+    expect(captionText(object, undefined, '{{name}}')).toBe('Rack 4')
+  })
+
+  it('keeps the label text of the object where it fills in to nothing', () => {
+    const object = makeObject({ host_name: 'web01', label: label('{{output}}') })
+
+    expect(captionText(object, makeState({ output: '' }), '{{name}}')).toBeNull()
   })
 })
 

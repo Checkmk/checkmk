@@ -11,6 +11,7 @@ import type {
   FolderTreeView,
   GeoView,
   HostLayout,
+  LabelVisibility,
   MapConfig,
   MapRead,
   RadarView
@@ -282,6 +283,8 @@ export function previewPatch(
     icon_size: (formSpec.icon_size as number | null | undefined) ?? null,
     hover_template: (formSpec.hover_template as string) ?? '',
     context_template: (formSpec.context_template as string) ?? '',
+    label_visibility: (formSpec.label_visibility as LabelVisibility | undefined) ?? null,
+    label_template: (formSpec.label_template as string | undefined) || null,
     background_color: form.background_color || null,
     background_style: form.background_style,
     background_position: form.background_position,
@@ -319,26 +322,37 @@ export function metadataFormData(map: MapRead): Record<string, unknown> {
   if (map.context_template) {
     data.context_template = map.context_template
   }
+  if (map.label_visibility) {
+    data.label_visibility = map.label_visibility
+  }
+  if (map.label_template) {
+    data.label_template = map.label_template
+  }
   return data
 }
+
+const LABEL_FIELDS = ['label_visibility', 'label_template']
 
 /**
  * Metadata fields that have no effect for a given map type, and are therefore
  * not offered: a radar or folder-tree map has no hover popups, and neither it
  * nor a presentation has coordinate-positioned icons for icon size, layer or
- * rendering mode to act on.
+ * rendering mode to act on. Only a static or geo map draws object labels.
  */
 export function hiddenMetadataFields(mapType: MapRead['view']['type']): Set<string> {
   switch (mapType) {
+    case 'flow':
+      return new Set(LABEL_FIELDS)
     case 'radar':
-      return new Set(['hover_template', 'context_template'])
+      return new Set(['hover_template', 'context_template', ...LABEL_FIELDS])
     case 'foldertree':
       return new Set([
         'icon_size',
         'default_z',
         'render_mode',
         'hover_template',
-        'context_template'
+        'context_template',
+        ...LABEL_FIELDS
       ])
     case 'presentation':
       // Slide design lives on the canvas; only identification, connection,
@@ -349,6 +363,7 @@ export function hiddenMetadataFields(mapType: MapRead['view']['type']): Set<stri
         'render_mode',
         'hover_template',
         'context_template',
+        ...LABEL_FIELDS,
         'click_action'
       ])
     default:
@@ -360,15 +375,17 @@ export function hiddenMetadataFields(mapType: MapRead['view']['type']): Set<stri
  * The same for the single-map form, which describes the whole map rather than a
  * selection of fields.
  *
- * Its optional fields — the icon-size override and the two templates — mean
- * "no override" when they are left unticked, so they are named as null instead
- * of being left out.
+ * Its optional fields — the icon-size override, the label visibility and the
+ * templates — mean "no override" when they are left unticked, so they are named
+ * as null instead of being left out.
  */
 export function metadataOverridesFrom(values: Record<string, unknown>): Partial<MapConfig> {
   return {
     icon_size: null,
     hover_template: null,
     context_template: null,
+    label_visibility: null,
+    label_template: null,
     ...metadataUpdatesFrom(values)
   }
 }

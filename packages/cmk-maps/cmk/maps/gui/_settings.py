@@ -32,7 +32,8 @@ from cmk.maps.gui._config_domain import (
     CONFIG_VAR_OBJECT_DEFAULTS,
     ConfigDomainMaps,
 )
-from cmk.maps.shared.map_payload import LineStyle
+from cmk.maps.shared.map_payload import LabelVisibility, LineStyle
+from cmk.maps.shared.validators import label_visibility_of
 from cmk.utils import paths
 
 # Clamped by the flatten below (an unknown stored value falls back), so these
@@ -59,6 +60,10 @@ class AuthoringDefaults(TypedDict):
     label_size: int
     label_color: str
     label_background: str
+    # Unlike ``label_show``, which only seeds new objects, these apply to every
+    # object of every map without a visibility or template of its own.
+    label_visibility: LabelVisibility | None
+    label_template: str | None
     hover_template: str | None
     context_template: str | None
     default_backend_id: str
@@ -83,6 +88,8 @@ _FLAT_DEFAULTS: AuthoringDefaults = {
     "label_size": 11,
     "label_color": "#ffffff",
     "label_background": "transparent",
+    "label_visibility": None,
+    "label_template": None,
     # Object templates
     "hover_template": None,
     "context_template": None,
@@ -208,6 +215,8 @@ def _flatten(
     out["view_type"] = str(object_form.get("view_type", out["view_type"]))
     out["url_target"] = str(object_form.get("url_target", out["url_target"]))
     out["line_style"] = _line_style(object_form.get("line_style"), out["line_style"])
+    out["label_visibility"] = label_visibility_of(object_form.get("label_visibility"))
+    out["label_template"] = _optional_text(object_form.get("label_template"))
     out["hover_template"] = _optional_text(object_form.get("hover_template"))
     out["context_template"] = _optional_text(object_form.get("context_template"))
 

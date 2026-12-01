@@ -30,6 +30,8 @@ export const SETTINGS_DEFAULTS: GlobalSettings = {
   default_render_mode: 'default',
   hover_template: null,
   context_template: null,
+  label_visibility: null,
+  label_template: null,
   map_list_view: 'cards'
 }
 

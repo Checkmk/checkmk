@@ -55,6 +55,7 @@ from cmk.maps.shared.map_payload import (
     MAP_CONFIG_MAX_BYTES,
     RenderMode,
 )
+from cmk.maps.shared.validators import label_visibility_of
 from cmk.web.utils import permission_verification as permissions
 
 # Resolving which maps the user may see checks for the other users' maps
@@ -704,6 +705,8 @@ def serialize_map_list_entry(page: MapPage, *, can_edit: bool, can_delete: bool)
         render_mode=_render_mode(payload.get("render_mode")),
         hover_template=_opt_str(payload.get("hover_template")),
         context_template=_opt_str(payload.get("context_template")),
+        label_visibility=label_visibility_of(payload.get("label_visibility")),
+        label_template=_opt_str(payload.get("label_template")),
         default_z=_int(payload.get("default_z"), 1),
     )
     return MapListObject(

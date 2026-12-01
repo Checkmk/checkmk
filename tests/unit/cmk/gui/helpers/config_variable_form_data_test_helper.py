@@ -887,6 +887,8 @@ REVEALED_DEFAULTS: Mapping[str, Mapping[str, object]] = {
     "maps_object_defaults": {
         "context_template": NoSaveableDefault(),
         "hover_template": NoSaveableDefault(),
+        "label_template": NoSaveableDefault(),
+        "label_visibility": "always",
         "labels.hidden": None,
         "labels.shown": {"size": 11},
         "labels.shown.background": ("transparent", None),

@@ -16,6 +16,7 @@ import usei18n from 'cmk-ui-library/lib/i18n'
 import { computed } from 'vue'
 
 import GadgetRenderer from '@/maps/map/components/GadgetRenderer.vue'
+import { labelShown, labelTemplate, useMapLabels } from '@/maps/map/composables/useMapLabels'
 import { useMetricUnits } from '@/maps/map/composables/useMetricUnits'
 import { usePerfometer } from '@/maps/map/composables/usePerfometer'
 import type { MapElement, ObjectState } from '@/maps/types/api'
@@ -24,6 +25,7 @@ import { objectCaption } from '@/maps/utils/dropdownOptions'
 import MapElementLabel from './MapElementLabel.vue'
 
 const { _t } = usei18n()
+const labels = useMapLabels()
 
 /**
  * Object kinds with a state but no metrics of their own. A gauge or a bar would
@@ -59,6 +61,12 @@ const binding = {
 const readsMetrics = () => gadgetType.value !== 'trafficlight'
 const perfometer = usePerfometer({ ...binding, enabled: readsMetrics })
 const metricUnits = useMetricUnits({ ...binding, enabled: readsMetrics })
+
+const caption = computed(() =>
+  labelShown(props.object, labels.value) && props.state?.state !== 'NO_PERMISSION'
+    ? objectCaption(props.object, props.state, _t, labelTemplate(props.object, labels.value))
+    : null
+)
 </script>
 
 <template>
@@ -74,9 +82,9 @@ const metricUnits = useMetricUnits({ ...binding, enabled: readsMetrics })
       />
     </div>
     <MapElementLabel
-      v-if="object.label?.show && state?.state !== 'NO_PERMISSION'"
+      v-if="caption !== null"
       :object="object"
-      :text="objectCaption(object, state, _t)"
+      :text="caption"
       placement="stacked"
       :classic="classic"
     />

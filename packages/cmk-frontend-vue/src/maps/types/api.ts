@@ -151,6 +151,7 @@ export type MapElement = Omit<Daemon['MapElement'], 'type'> & {
 export type ClickAction = Daemon['MapConfig']['click_action']
 
 export type RenderMode = Daemon['MapConfig']['render_mode']
+export type LabelVisibility = NonNullable<Daemon['MapConfig']['label_visibility']>
 export type BackgroundStyle = NonNullable<Daemon['MapConfig']['background_style']>
 export type BackgroundPosition = NonNullable<Daemon['MapConfig']['background_position']>
 
@@ -192,6 +193,8 @@ export interface MapRead {
   hide_in_monitor_menu?: boolean
   hover_template?: string | null
   context_template?: string | null
+  label_visibility?: LabelVisibility | null
+  label_template?: string | null
   render_mode?: RenderMode
   default_z?: number
   // Pagetype authorization for this exact instance: built-ins and unauthorized

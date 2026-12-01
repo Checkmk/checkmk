@@ -8,14 +8,14 @@ import re
 from collections.abc import Callable, Iterable
 from ipaddress import ip_address
 from posixpath import normpath
-from typing import Annotated, Final
+from typing import Annotated, Final, get_args
 from urllib.parse import unquote, urlsplit
 
 from pydantic import Field
 
 from cmk.ccc.hostaddress import HostName
 from cmk.maps.shared.map_name import MAP_NAME_MAX_LENGTH, MAP_NAME_PATTERN
-from cmk.maps.shared.map_payload import GRID_ID_PATTERN, GRID_MAX_PER_MAP
+from cmk.maps.shared.map_payload import GRID_ID_PATTERN, GRID_MAX_PER_MAP, LabelVisibility
 
 # Connections are referenced by this id from maps and stored as a file name part.
 CONNECTION_ID_PATTERN: Final = r"^[a-zA-Z0-9_\-]+$"
@@ -260,6 +260,11 @@ def coerce_asset_ref(value: object) -> object:
     if _CONTROL_CHARS.search(value) or set(value) & {"/", "\\", ":"} or ".." in value:
         return None
     return value
+
+
+def label_visibility_of(value: object) -> LabelVisibility | None:
+    """A stored label visibility, ``None`` (inherit) for anything else."""
+    return next((v for v in get_args(LabelVisibility) if v == value), None)
 
 
 def coerce_url_target(value: object) -> object:

@@ -244,8 +244,17 @@ describe('metadataOverridesFrom', () => {
 })
 
 describe('hiddenMetadataFields', () => {
-  it('hides the popups a radar map has no objects to show them on', () => {
-    expect([...hiddenMetadataFields('radar')]).toEqual(['hover_template', 'context_template'])
+  it('hides the popups and labels a radar map has no objects to show them on', () => {
+    expect([...hiddenMetadataFields('radar')]).toEqual([
+      'hover_template',
+      'context_template',
+      'label_visibility',
+      'label_template'
+    ])
+  })
+
+  it('hides the label settings of a flow map, which draws no object labels', () => {
+    expect([...hiddenMetadataFields('flow')]).toEqual(['label_visibility', 'label_template'])
   })
 
   it('hides everything about icons where nothing is placed by coordinate', () => {

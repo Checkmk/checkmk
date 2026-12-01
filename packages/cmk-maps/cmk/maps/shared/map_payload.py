@@ -74,6 +74,8 @@ ClickAction = Literal["link", "none"]
 
 RenderMode = Literal["default", "nagvis_classic"]
 
+LabelVisibility = Literal["always", "never"]
+
 BackgroundStyle = Literal["single", "zoom", "stretch", "tile"]
 
 BackgroundPosition = Literal["top_left", "center"]
@@ -347,6 +349,8 @@ class MapPayload(TypedDict):
     objects: list[MapObject]
     hover_template: NotRequired[str | None]
     context_template: NotRequired[str | None]
+    label_visibility: NotRequired[LabelVisibility | None]
+    label_template: NotRequired[str | None]
     background_image: NotRequired[str | None]
     background_color: NotRequired[str]
     background_style: NotRequired[BackgroundStyle]

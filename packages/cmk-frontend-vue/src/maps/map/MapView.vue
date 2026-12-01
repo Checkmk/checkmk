@@ -42,6 +42,7 @@ import MapViewTopbar from '@/maps/map/components/MapViewTopbar.vue'
 import { deadSiteHostsOf } from '@/maps/map/components/deadSites'
 import { useMapEditor } from '@/maps/map/composables/useMapEditor'
 import { useMapFullscreen } from '@/maps/map/composables/useMapFullscreen'
+import { mapLabels, provideMapLabels } from '@/maps/map/composables/useMapLabels'
 import { useMapLifecycle } from '@/maps/map/composables/useMapLifecycle'
 import { provideMapPalette } from '@/maps/map/composables/useMapPalette'
 import { useMapRotation } from '@/maps/map/composables/useMapRotation'
@@ -203,6 +204,7 @@ const { rotationCountdown, rotationPaused, stopRotation, scheduleRotation, toggl
 // Declared on the view root so everything below inherits the palette.
 const root = useTemplateRef<HTMLElement>('root')
 provideMapPalette(root)
+provideMapLabels(computed(() => mapLabels(mapConfig.value, settingsStore.settings.value)))
 
 const geoMapViewRef = useTemplateRef<InstanceType<typeof GeoMapViewType>>('geoMapViewRef')
 

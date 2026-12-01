@@ -15,7 +15,7 @@ from cmk.gui.openapi.framework.model import api_field, api_model, ApiOmitted
 from cmk.maps.gui._capabilities import CommandVerb
 from cmk.maps.gui._settings import MapListView, RenderMode
 from cmk.maps.rest_api.models.response_models import MapVisibility
-from cmk.maps.shared.map_payload import LineStyle
+from cmk.maps.shared.map_payload import LabelVisibility, LineStyle
 from cmk.maps.shared.states import BIStateName
 
 # Mirrors the ``UnitFormat`` enums in cmk-shared-typing, so the generated
@@ -401,6 +401,16 @@ class MapsAuthoringSettings:
     label_color: str = api_field(description="Label text colour.", example="#ffffff")
     label_background: str = api_field(
         description="Label background colour, or ``transparent``.", example="transparent"
+    )
+    label_visibility: LabelVisibility | None = api_field(
+        description="Shows or hides the label of every object on maps without a "
+        "visibility of their own. Null leaves it to each object.",
+        example=None,
+    )
+    label_template: str | None = api_field(
+        description="Label of objects without a label text of their own, on maps "
+        "without a template of their own. Null when unset.",
+        example=None,
     )
     hover_template: str | None = api_field(
         description="Template for an object's hover card. Null when unset.", example=None

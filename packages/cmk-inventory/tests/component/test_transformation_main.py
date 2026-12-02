@@ -60,6 +60,20 @@ def test_run_applies_the_bundle_length(tmp_path: Path) -> None:
     assert len(list((tmp_path / "var/check_mk/inventory").glob("*.json"))) == 2
 
 
+def test_run_transforms_all_trees_of_the_known_hosts(tmp_path: Path) -> None:
+    _save_legacy_inventory_trees(tmp_path, ["host1", "host2", "host3"])
+
+    run(
+        ["cmk-transform-inventory-trees", "--all"],
+        omd_root=tmp_path,
+        logger=null_logger(),
+        clock=lambda: 0.0,
+        collect_host_names=FakeCollectHosts(["host1", "host2", "host3"]),
+    )
+
+    assert len(list((tmp_path / "var/check_mk/inventory").glob("*.json"))) == 3
+
+
 def test_run_only_shows_the_results(tmp_path: Path) -> None:
     _save_legacy_inventory_trees(tmp_path, ["hostname"])
 

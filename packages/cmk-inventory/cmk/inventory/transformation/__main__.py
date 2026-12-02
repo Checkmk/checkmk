@@ -43,9 +43,16 @@ def _parse_arguments(argv: Sequence[str]) -> Namespace:
         "--bundle-length",
         type=int,
         default=0,
-        help="Specify the bundle length. Only applies if no host names are given.",
+        help="Specify the bundle length. Only applies without --all or --host-name.",
     )
-    parser.add_argument(
+    hosts = parser.add_mutually_exclusive_group()
+    hosts.add_argument(
+        "--all",
+        action="store_true",
+        default=False,
+        help="Transform all remaining inventory trees of known hosts",
+    )
+    hosts.add_argument(
         "--host-name",
         nargs="*",
         default=[],
@@ -74,12 +81,13 @@ def run(
             logger.exception("Failed to show the inventory tree transformation results")
             return 1
     try:
+        all_host_names = collect_host_names()
         return transform_inventory_trees(
             logger=logger,
             omd_root=omd_root,
             bundle_length=args.bundle_length,
-            filter_host_names=args.host_name,
-            all_host_names=collect_host_names(),
+            filter_host_names=all_host_names if args.all else args.host_name,
+            all_host_names=all_host_names,
             clock=clock,
         )
     except Exception:

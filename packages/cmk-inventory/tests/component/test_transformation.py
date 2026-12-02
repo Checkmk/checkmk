@@ -15,6 +15,7 @@ from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.history_store import HistoryStore
 from cmk.inventory.transformation.tree_files import (
+    count_legacy_trees,
     show_transformation_results,
     transform_inventory_trees,
     TransformationResult,
@@ -227,6 +228,21 @@ def test_without_a_bundle_length_at_least_one_tree_is_transformed(tmp_path: Path
     assert len(list((tmp_path / "var/check_mk/inventory").glob("*.json"))) == 1
 
 
+def test_transform_leaves_the_legacy_trees_of_removed_hosts(tmp_path: Path) -> None:
+    _save_legacy_inventory_trees(tmp_path, ["hostname", "removed"])
+
+    transform_inventory_trees(
+        logger=null_logger(),
+        omd_root=tmp_path,
+        bundle_length=2,
+        filter_host_names=[],
+        all_host_names=["hostname"],
+        clock=FakeClock(0.0),
+    )
+
+    assert file_names(tmp_path / "var/check_mk/inventory") == ["hostname.json", "removed"]
+
+
 def test_a_tree_failing_to_transform_leaves_its_slot_to_the_next_tree(tmp_path: Path) -> None:
     cmk.ccc.store.save_object_to_file(
         tmp_path / "var/check_mk/inventory/broken",
@@ -339,6 +355,14 @@ def test_show_transformation_results_renders_the_total_duration_without_float_no
     show_transformation_results(omd_root=tmp_path, all_host_names=[], show_details=False)
 
     assert "Total duration: 0.300000 seconds\n" in capsys.readouterr().out
+
+
+def test_show_transformation_results_renders_no_duration_without_results(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    show_transformation_results(omd_root=tmp_path, all_host_names=[], show_details=False)
+
+    assert "Total duration: -\n" in capsys.readouterr().out
 
 
 def test_transform_records_the_precise_duration(tmp_path: Path) -> None:
@@ -487,3 +511,12 @@ def test_show_transformation_results_shows_the_details_before_the_summary(
         "Total duration: 0.001234 seconds\n"
         "Average size: 2.00 KB\n"
     )
+
+
+def test_count_legacy_trees_skips_the_trees_of_removed_hosts(tmp_path: Path) -> None:
+    _save_legacy_inventory_trees(tmp_path, ["hostname", "removed"])
+    cmk.ccc.store.save_object_to_file(
+        tmp_path / "var/check_mk/inventory_archive/removed/100", raw_tree("val")
+    )
+
+    assert count_legacy_trees(omd_root=tmp_path, all_host_names=["hostname"]) == 1

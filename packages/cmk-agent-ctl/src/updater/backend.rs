@@ -3142,6 +3142,7 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
         assert!(!updater(some_config(), None).handle_update_cycle(&registry.registry));
     }
 
+    /// TC-AU-076: a deactivated updater skips the cycle instead of asking the site.
     #[test]
     fn test_maybe_update_agent_when_deactivated() {
         let registry = registry_with_one_connection();

@@ -347,3 +347,89 @@ agent_section_freebsd_mem = AgentSection(
     parse_function=parse_freebsd_mem,
     supersedes=["ucd_mem"],
 )
+
+
+_MACOS_SWAP_UNITS = {"K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}
+
+
+def _parse_macos_swap_value(value: str) -> int:
+    """
+    >>> _parse_macos_swap_value("1024.00M")
+    1073741824
+    >>> _parse_macos_swap_value("0.00M")
+    0
+    """
+    if value[-1:] in _MACOS_SWAP_UNITS:
+        return round(float(value[:-1]) * _MACOS_SWAP_UNITS[value[-1]])
+    return round(float(value))
+
+
+def parse_macos_mem(string_table: StringTable) -> SectionMemUsed | None:
+    """Parse the raw output of `sysctl hw.memsize vm.swapusage` and `vm_stat`
+
+    Free memory is counted as free, inactive and speculative pages.
+
+    >>> import pprint
+    >>> pprint.pprint(parse_macos_mem([
+    ...     ['hw.memsize:', '34359738368'],
+    ...     ['vm.swapusage:', 'total', '=', '2048.00M', 'used', '=', '1024.00M',
+    ...      'free', '=', '1024.00M', '(encrypted)'],
+    ...     ['Mach', 'Virtual', 'Memory', 'Statistics:', '(page', 'size', 'of', '16384', 'bytes)'],
+    ...     ['Pages', 'free:', '25724.'],
+    ...     ['Pages', 'inactive:', '889859.'],
+    ...     ['Pages', 'speculative:', '1331.'],
+    ...     ['Pages', 'tag-storage', 'free:', '67.'],
+    ... ]))
+    {'MemFree': 15022718976,
+     'MemTotal': 34359738368,
+     'SwapFree': 1073741824,
+     'SwapTotal': 2147483648}
+
+    """
+    page_size: int | None = None
+    pages: dict[str, int] = {}
+    swap: dict[str, int] = {}
+    mem_total: int | None = None
+
+    for line in string_table:
+        if not line:
+            continue
+        try:
+            if line[0] == "hw.memsize:":
+                mem_total = int(line[1])
+            elif line[0] == "vm.swapusage:":
+                fields = line[1:]
+                for index, word in enumerate(fields[:-2]):
+                    if fields[index + 1] == "=":
+                        swap[word] = _parse_macos_swap_value(fields[index + 2])
+            elif line[:4] == ["Mach", "Virtual", "Memory", "Statistics:"]:
+                page_size = int(line[line.index("of") + 1])
+            else:
+                pages[" ".join(line[:-1])] = int(line[-1].rstrip("."))
+        except (IndexError, ValueError):
+            continue
+
+    if mem_total is None or page_size is None:
+        return None
+
+    try:
+        free_pages = (
+            pages["Pages free:"]
+            + pages["Pages inactive:"]
+            + pages.get("Pages speculative:", 0)
+        )
+        return SectionMemUsed(
+            MemTotal=mem_total,
+            MemFree=free_pages * page_size,
+            SwapTotal=swap["total"],
+            SwapFree=swap["free"],
+        )
+    except KeyError:
+        return None
+
+
+agent_section_macos_mem = AgentSection(
+    name="macos_mem",
+    parsed_section_name="mem_used",
+    parse_function=parse_macos_mem,
+)

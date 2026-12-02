@@ -94,7 +94,10 @@ Even so, the cache halved the mypy action time of that closure with CI's
 sandbox setting. Over the whole repository, though, a full run took 1,826 s
 instead of 1,088 s (8 jobs). The large GUI targets stage and merge the caches of
 their whole closure and take three to six times as long, and the cache makes
-each mypy action wait for those of its dependencies.
+each mypy action wait for those of its dependencies. Runs after an edit lost,
+too, even when it left the module's interface alone: 1,404 s instead of 728 s
+and 54% more CPU time after one in `cmk.ccc.version`, 1,139 s instead of 513 s
+and 88% more after one in `cmk.gui.watolib.hosts_and_folders`.
 
 ## Bazel versions
 

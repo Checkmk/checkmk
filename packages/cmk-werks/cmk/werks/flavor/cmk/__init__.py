@@ -41,5 +41,8 @@ class CmkFlavor:
     def cleanup_branch_name(self, branch_name: str) -> str:
         return collect.cleanup_branch_name(branch_name)
 
+    def tag_belongs_to_branch(self, tag_name: str, branch_name: str) -> bool:
+        return collect.tag_belongs_to_branch(tag_name, branch_name)
+
     def adapt_werk_string(self, werk_string: str, werk_id: int) -> str:
         return collect.adapt_werk_string(werk_string, werk_id)

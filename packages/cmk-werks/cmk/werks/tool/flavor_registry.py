@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,7 @@ class _LegacyFlavor:
     name: str
     branch_regex: str
     read_current_version: Callable[[RepoFiles], str | None]
+    tag_belongs_to_branch: Callable[[str, str], bool]
     version_regex: str = VERSION_REGEX
     config_model: type[BaseConfig] = CmkConfig
 
@@ -57,6 +59,20 @@ def _read_kube_version(repo: RepoFiles) -> str | None:
     return first_line.split("=", 1)[1].strip('" ')
 
 
+def _cma_tag_belongs_to_branch(tag_name: str, branch_name: str) -> bool:
+    return re.fullmatch(rf"v{re.escape(branch_name)}\.\d+", tag_name) is not None
+
+
+def _kube_tag_belongs_to_branch(tag_name: str, branch_name: str) -> bool:
+    # the version branch 1.0.0 holds all releases 1.x.y
+    major_version = branch_name.split(".", maxsplit=1)[0]
+    return re.fullmatch(rf"v{re.escape(major_version)}\.\d+\.\d+", tag_name) is not None
+
+
+def _no_tag_belongs_to_branch(tag_name: str, branch_name: str) -> bool:  # noqa: ARG001
+    return False
+
+
 FlavorName = Literal["cmk", "cma", "checkmk_kube_agent", "cloudmk"]
 FLAVOR_NAMES = sorted(get_args(FlavorName))
 
@@ -66,13 +82,18 @@ def get_flavor(name: str) -> Flavor:
         case "cmk":
             return CmkFlavor()
         case "cma":
-            return _LegacyFlavor("cma", r"^(master$|\d+\.\d+$)", _read_cma_version)
+            return _LegacyFlavor(
+                "cma", r"^(master$|\d+\.\d+$)", _read_cma_version, _cma_tag_belongs_to_branch
+            )
         case "checkmk_kube_agent":
             return _LegacyFlavor(
-                "checkmk_kube_agent", r"^(main$|\d+\.\d+\.\d+)", _read_kube_version
+                "checkmk_kube_agent",
+                r"^(main$|\d+\.\d+\.\d+)",
+                _read_kube_version,
+                _kube_tag_belongs_to_branch,
             )
         case "cloudmk":
-            return _LegacyFlavor("cloudmk", r"^main$", read_cmk_version)
+            return _LegacyFlavor("cloudmk", r"^main$", read_cmk_version, _no_tag_belongs_to_branch)
         case _:
             raise ValueError(f"Unknown flavor {name!r}, expected one of {', '.join(FLAVOR_NAMES)}")
 

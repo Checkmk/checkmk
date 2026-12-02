@@ -75,6 +75,10 @@ class Flavor(Protocol):
         """Branches collected for the website"""
         ...
 
+    def tag_belongs_to_branch(self, tag_name: str, branch_name: str) -> bool:
+        """Whether the tag is a published release of the branch"""
+        ...
+
     def load_werk(self, *, file_content: str, file_name: str) -> WerkLike: ...
 
     def read_current_version(self, repo: RepoFiles) -> str | None:

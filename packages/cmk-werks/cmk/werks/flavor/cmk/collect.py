@@ -9,6 +9,10 @@ from collections.abc import Iterator
 BRANCH_REGEX = r"^master$|^\d+\.\d+\.\d+"
 
 
+def tag_belongs_to_branch(tag_name: str, branch_name: str) -> bool:
+    return re.fullmatch(rf"v{re.escape(branch_name)}([bip]\d+)?", tag_name) is not None
+
+
 def cleanup_branch_name(branch_name: str) -> str:
     """
     >>> cleanup_branch_name("1.5.0i3")

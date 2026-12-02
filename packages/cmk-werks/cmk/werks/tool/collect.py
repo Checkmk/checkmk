@@ -19,6 +19,7 @@ from cmk.werks.tool import parse_werk
 from .constants import NON_WERK_FILES_IN_WERK_FOLDER
 from .flavor import Flavor
 from .models import AllWerks, WebsiteWerkV2, WebsiteWerkV3
+from .parse import WerkV2ParseResult, WerkV3ParseResult
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,47 @@ def _get_branches(
         yield branch_name, ref.commit
 
 
+# TODO: Once every werk is created without a version, a security werk is
+# released exactly when its file has a version (burn-werks writes it after
+# the release). Then the tags are no longer needed here. Until then,
+# security werks created with a version are legit, so check the tags.
+def _released_werk_ids(r: Repo, c: Flavor, branch_name: str) -> set[int]:
+    werk_ids = set()
+    release_tags = [tag for tag in r.tags if c.tag_belongs_to_branch(tag.name, branch_name)]
+    if not release_tags and branch_name not in {"master", "main"}:
+        logger.warning(
+            "no release tag of branch %(branch)s, embargoing its security werks",
+            {"branch": branch_name},
+        )
+    for tag in release_tags:
+        try:
+            werks = tag.commit.tree[".werks"]
+        except KeyError:
+            continue
+        for werk_file in werks.blobs:
+            if (werk_id_str := werk_file.name.removesuffix(".md")).isdigit():
+                werk_ids.add(int(werk_id_str))
+    return werk_ids
+
+
+def _parse_werk(
+    c: Flavor, werk_id: int, branch: str, werk_file: WerkFile
+) -> tuple[str, WerkV2ParseResult | WerkV3ParseResult]:
+    werk_string = c.adapt_werk_string(werk_file.file_content.decode("utf-8"), werk_id)
+    try:
+        parsed = parse_werk(werk_string, werk_file.file_name, v1_defaults=c.v1_defaults)
+    except Exception as e:
+        raise RuntimeError(
+            f"could not parse werk {werk_file.file_name} from branch {branch} of flavor {c.name}"
+        ) from e
+    return werk_string, parsed
+
+
+def _is_security(c: Flavor, werk_id: int, branch: str, werk_file: WerkFile) -> bool:
+    _werk_string, parsed = _parse_werk(c, werk_id, branch, werk_file)
+    return parsed.metadata.get("class") == "security"
+
+
 def main(flavor: Flavor, repo_path: Path, branches: Mapping[str, str]) -> None:
     logging.basicConfig()
     c = flavor
@@ -96,6 +138,7 @@ def main(flavor: Flavor, repo_path: Path, branches: Mapping[str, str]) -> None:
             logger.warning("no .werks folder in branch %(branch)s", {"branch": branch_name})
             continue
 
+        released_werk_ids = _released_werk_ids(r, c, branch_name)
         for werk_file in werks.blobs:
             werk_id_str = werk_file.name.removesuffix(".md")
             try:
@@ -106,9 +149,14 @@ def main(flavor: Flavor, repo_path: Path, branches: Mapping[str, str]) -> None:
                 raise RuntimeError(
                     f"Found unexpected file {werk_file.name!r} in branch {branch_name!r}"
                 ) from e
-            werk_files_by_id_and_branch[werk_id][branch_name] = WerkFile(
+            branch_werk_file = WerkFile(
                 file_name=werk_file.name, file_content=werk_file.data_stream.read()
             )
+            if werk_id not in released_werk_ids and _is_security(
+                c, werk_id, branch_name, branch_werk_file
+            ):
+                continue
+            werk_files_by_id_and_branch[werk_id][branch_name] = branch_werk_file
 
     werk_string = None
     all_werks_by_id: dict[str, WebsiteWerkV2 | WebsiteWerkV3] = {}
@@ -119,18 +167,7 @@ def main(flavor: Flavor, repo_path: Path, branches: Mapping[str, str]) -> None:
         for branch, werk_file in sorted(
             werk_by_branch.items(), key=lambda i: branch_name_to_sort(i[0])
         ):
-            werk_string = werk_file.file_content.decode("utf-8")
-            werk_string = c.adapt_werk_string(werk_string, werk_id)
-
-            try:
-                parsed = parse_werk(
-                    werk_string, werk_file.file_name, v1_defaults=flavor.v1_defaults
-                )
-            except Exception as e:
-                raise RuntimeError(
-                    f"could not parse werk {werk_file.file_name} from "
-                    f"branch {branch} of flavor {flavor.name}"
-                ) from e
+            werk_string, parsed = _parse_werk(c, werk_id, branch, werk_file)
             if (werk_version := parsed.metadata.get("version")) is None:
                 # if there is no version in the werk itself,
                 # we assume the werk will be released with the next release

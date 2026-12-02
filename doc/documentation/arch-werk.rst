@@ -148,6 +148,10 @@ json dumps are joined to one big json dump.
 One Werk can be specified in multiple branches potentially with different content.
 Higher versions and finally the master branch will always overwrite others.
 Werks without a version get the current version of their branch, see `Burn the Werks`_.
+Security Werks are the exception: they disclose a vulnerability, so they appear
+for a version branch only once a final release tag of that branch (e.g.
+``v2.5.0p3`` for 2.5.0, not ``v2.5.0p3-rc1``) contains them. They never appear
+for master, and their text comes from the newest branch that released them.
 
 
 Mailing-lists

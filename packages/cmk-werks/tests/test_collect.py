@@ -321,3 +321,151 @@ def test_cloud_werks_are_collected_as_cloudmk_werks(
     collected = _collect(capsys, "cloudmk", repo, {"main": commit})
 
     assert collected["1234"]["product"] == "cloudmk"
+
+
+def test_a_security_werk_is_not_collected_before_its_release(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    commit = _commit(
+        repo,
+        {
+            "defines.make": "VERSION := 2.5.0\n",
+            ".werks/1234.md": werk_text(),
+            ".werks/1235.md": werk_text(werk_class="security"),
+        },
+    )
+
+    collected = _collect(capsys, "cmk", repo, {"2.5.0": commit})
+
+    assert list(collected) == ["1234"]
+
+
+def test_a_security_werk_is_collected_once_a_release_contains_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    commit = _commit(
+        repo,
+        {"defines.make": "VERSION := 2.5.0\n", ".werks/1234.md": werk_text(werk_class="security")},
+    )
+    repo.create_tag("v2.5.0", ref=commit)
+
+    collected = _collect(capsys, "cmk", repo, {"2.5.0": commit})
+
+    assert list(collected) == ["1234"]
+
+
+def test_a_release_candidate_does_not_release_a_security_werk(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    commit = _commit(
+        repo,
+        {
+            "defines.make": "VERSION := 2.5.0\n",
+            ".werks/1234.md": werk_text(),
+            ".werks/1235.md": werk_text(werk_class="security"),
+        },
+    )
+    repo.create_tag("v2.5.0-rc1", ref=commit)
+
+    collected = _collect(capsys, "cmk", repo, {"2.5.0": commit})
+
+    assert list(collected) == ["1234"]
+
+
+def test_a_security_duplicate_tag_does_not_release_a_security_werk(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    commit = _commit(
+        repo,
+        {
+            "defines.make": "VERSION := 2.5.0p21\n",
+            ".werks/1234.md": werk_text(),
+            ".werks/1235.md": werk_text(werk_class="security"),
+        },
+    )
+    repo.create_tag("v2.5.0p21+security", ref=commit)
+
+    collected = _collect(capsys, "cmk", repo, {"2.5.0": commit})
+
+    assert list(collected) == ["1234"]
+
+
+def test_an_appliance_security_werk_is_collected_once_a_release_contains_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    commit = _commit(
+        repo,
+        {"cma-defines": "VERSION=1.7.26\n", ".werks/1234.md": werk_text(werk_class="security")},
+    )
+    repo.create_tag("v1.7.26", ref=commit)
+
+    collected = _collect(capsys, "cma", repo, {"1.7": commit})
+
+    assert list(collected) == ["1234"]
+
+
+def test_a_security_werk_is_only_collected_for_the_version_branch_it_is_released_on(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    released = _commit(
+        repo,
+        {
+            "defines.make": "VERSION := 2.4.0p1\n",
+            ".werks/1234.md": werk_text(werk_class="security", version=None),
+        },
+    )
+    repo.create_tag("v2.4.0p1", ref=released)
+    unreleased = _commit(repo, {"defines.make": "VERSION := 2.5.0p2\n"})
+
+    collected = _collect(capsys, "cmk", repo, {"2.4.0": released, "2.5.0": unreleased})
+
+    assert collected["1234"]["versions"] == {"2.4.0": "2.4.0p1"}
+
+
+def test_a_security_werk_is_collected_with_the_text_of_its_release(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    released = _commit(
+        repo,
+        {
+            "defines.make": "VERSION := 2.4.0p1\n",
+            ".werks/1234.md": werk_text(werk_class="security", title="Released"),
+        },
+    )
+    repo.create_tag("v2.4.0p1", ref=released)
+    unreleased = _commit(
+        repo,
+        {
+            "defines.make": "VERSION := 2.5.0p2\n",
+            ".werks/1234.md": werk_text(werk_class="security", title="Unreleased"),
+        },
+    )
+
+    collected = _collect(capsys, "cmk", repo, {"2.4.0": released, "2.5.0": unreleased})
+
+    assert collected["1234"]["title"] == "Released"
+
+
+def test_a_kube_agent_security_werk_is_collected_once_a_release_of_its_major_version_contains_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    commit = _commit(
+        repo,
+        {
+            ".werks/config": 'current_version = "1.12.0"\n',
+            ".werks/1234.md": werk_text(werk_class="security", version="1.12.0"),
+        },
+    )
+    repo.create_tag("v1.12.0", ref=commit)
+
+    collected = _collect(capsys, "checkmk_kube_agent", repo, {"1.0.0": commit})
+
+    assert list(collected) == ["1234"]

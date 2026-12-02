@@ -24,7 +24,10 @@ from cmk.gui.watolib.config_domain_name import (
 )
 from cmk.gui.watolib.config_domains import ConfigDomainGUI
 from cmk.gui.watolib.config_variable_groups import ConfigVariableGroupSiteManagement
+from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.cleanup import InventoryCleanup
+from cmk.inventory.delta_cache_store import DeltaCacheStore
+from cmk.inventory.tree_store import TreeStore
 from cmk.rulesets.internal.form_specs import (
     ListExtended,
     SingleChoiceElementExtended,
@@ -249,7 +252,11 @@ def _collect_all_raw_host_names(*, is_distributed_setup_remote_site: bool) -> Se
 
 class InventoryCleanupJob:
     def __init__(self, omd_root: Path) -> None:
-        self._cleanup = InventoryCleanup(omd_root)
+        self._cleanup = InventoryCleanup(
+            tree_store=TreeStore(omd_root),
+            archive_store=ArchiveStore(omd_root),
+            delta_cache_store=DeltaCacheStore(omd_root),
+        )
 
     def __call__(self, config: Config) -> None:
         self._cleanup.run(

@@ -184,3 +184,21 @@ class TreeStore:
                 meta=make_meta(do_archive=actions.do_archive),
             )
         return messages
+
+    def host_files(self, *, host_name: HostName) -> Sequence[Path]:
+        return self._inv_paths.host_tree_files(host_name)
+
+    def list_all_files(self) -> Sequence[Path]:
+        return [
+            *self._inv_paths.inventory_dir.glob("[!.]*"),
+            *self._inv_paths.status_data_dir.glob("*"),
+        ]
+
+    def file_timestamp(self, file_path: Path) -> int | None:
+        try:
+            return int(file_path.stat().st_mtime)
+        except FileNotFoundError:
+            return None
+
+    def remove_file(self, file_path: Path) -> None:
+        file_path.unlink(missing_ok=True)

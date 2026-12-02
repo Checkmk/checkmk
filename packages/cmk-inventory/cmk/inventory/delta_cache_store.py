@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import contextlib
 import json
 from collections.abc import Sequence
 from pathlib import Path
@@ -68,3 +69,16 @@ class DeltaCacheStore:
         self._inv_paths.delta_cache_host(host_name).mkdir(parents=True, exist_ok=True)
         store.save_text_to_file(delta_cache_tree.path, json.dumps(raw_entry))
         delta_cache_tree.legacy.unlink(missing_ok=True)
+
+    def list_files(self, *, host_name: HostName) -> Sequence[Path]:
+        return collect_files(self._inv_paths.delta_cache_host(host_name))
+
+    def list_all_files(self) -> Sequence[Path]:
+        return list(self._inv_paths.delta_cache_dir.glob("*/*"))
+
+    def remove_file(self, file_path: Path) -> None:
+        file_path.unlink(missing_ok=True)
+
+    def remove_directory(self, directory: Path) -> None:
+        with contextlib.suppress(OSError):
+            directory.rmdir()

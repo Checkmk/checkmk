@@ -3,7 +3,6 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-import contextlib
 import logging
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -19,14 +18,7 @@ from .config import (
     InvCleanupParamsDefaultCombined,
     InvCleanupParamsOfHosts,
 )
-from .paths import (
-    collect_files,
-    InventoryPaths,
-    parse_archive_timestamp,
-    parse_delta_cache_timestamps,
-    tree_mtime,
-    TreePath,
-)
+from .paths import parse_archive_timestamp, parse_delta_cache_timestamps
 
 
 def matches(*, regex_or_name: str, host_name: HostName) -> bool:
@@ -186,19 +178,44 @@ def _compute_host_params(
     )
 
 
+class _TreeStoreProtocol(Protocol):
+    def inventory_tree_mtime(self, *, host_name: HostName) -> int | None: ...
+
+    def host_files(self, *, host_name: HostName) -> Sequence[Path]: ...
+
+    def list_all_files(self) -> Sequence[Path]: ...
+
+    def file_timestamp(self, file_path: Path) -> int | None: ...
+
+    def remove_file(self, file_path: Path) -> None: ...
+
+
+class _ArchiveStoreProtocol(Protocol):
+    def list_files(self, *, host_name: HostName) -> Sequence[Path]: ...
+
+    def list_all_files(self) -> Sequence[Path]: ...
+
+    def remove_file(self, file_path: Path) -> None: ...
+
+    def remove_directory(self, directory: Path) -> None: ...
+
+
+class _DeltaCacheStoreProtocol(Protocol):
+    def list_files(self, *, host_name: HostName) -> Sequence[Path]: ...
+
+    def list_all_files(self) -> Sequence[Path]: ...
+
+    def remove_file(self, file_path: Path) -> None: ...
+
+    def remove_directory(self, directory: Path) -> None: ...
+
+
 @dataclass(frozen=True, kw_only=True)
 class _FilePathsOfHost:
-    inventory_tree: TreePath
+    inventory_tree_timestamp: int | None
     tree_file_paths: Sequence[Path]
     archive_file_paths: Sequence[Path]
     delta_cache_file_paths: Sequence[Path]
-
-
-def _compute_timestamp_from_file_path(file_path: Path) -> int | None:
-    try:
-        return int(file_path.stat().st_mtime)
-    except FileNotFoundError:
-        return None
 
 
 def _compute_timestamp_from_archive_file_name(file_path: Path) -> int | None:
@@ -218,15 +235,17 @@ def _compute_timestamps_from_delta_cache_file_name(file_path: Path) -> tuple[int
 @dataclass(frozen=True, kw_only=True)
 class _AbandonedFilesOfHost:
     host_name: str
-    folders_and_files: Mapping[Path, Sequence[_File]]
+    archive_folders_and_files: Mapping[Path, Sequence[_File]]
+    delta_cache_folders_and_files: Mapping[Path, Sequence[_File]]
     files: Sequence[_File]
 
     def compute_youngest_timestamp(self) -> int | None:
-        timestamps: set[int] = set()
-        if self.files:
-            timestamps.update(f.timestamp for f in self.files)
-        if self.folders_and_files:
-            timestamps.update(f.timestamp for fs in self.folders_and_files.values() for f in fs)
+        timestamps: set[int] = {f.timestamp for f in self.files}
+        for folders_and_files in (
+            self.archive_folders_and_files,
+            self.delta_cache_folders_and_files,
+        ):
+            timestamps.update(f.timestamp for fs in folders_and_files.values() for f in fs)
         return max(timestamps) if timestamps else None
 
 
@@ -238,49 +257,58 @@ class _ClassifiedFilePaths:
 
 
 def _collect_file_paths_by_host(
-    inventory_paths: InventoryPaths, host_names: Sequence[HostName]
+    tree_store: _TreeStoreProtocol,
+    archive_store: _ArchiveStoreProtocol,
+    delta_cache_store: _DeltaCacheStoreProtocol,
+    host_names: Sequence[HostName],
 ) -> Mapping[HostName, _FilePathsOfHost]:
     return {
         h: _FilePathsOfHost(
-            inventory_tree=inventory_paths.inventory_tree(h),
-            tree_file_paths=inventory_paths.host_tree_files(h),
-            archive_file_paths=collect_files(inventory_paths.archive_host(h)),
-            delta_cache_file_paths=collect_files(inventory_paths.delta_cache_host(h)),
+            inventory_tree_timestamp=tree_store.inventory_tree_mtime(host_name=h),
+            tree_file_paths=tree_store.host_files(host_name=h),
+            archive_file_paths=archive_store.list_files(host_name=h),
+            delta_cache_file_paths=delta_cache_store.list_files(host_name=h),
         )
         for h in host_names
     }
 
 
-def _collect_abandoned_history_files_by_host(
-    inventory_paths: InventoryPaths, file_paths_by_host: Mapping[HostName, _FilePathsOfHost]
+def _collect_abandoned_archive_files_by_host(
+    archive_store: _ArchiveStoreProtocol, file_paths_by_host: Mapping[HostName, _FilePathsOfHost]
 ) -> Mapping[str, Mapping[Path, Sequence[_File]]]:
     abandoned_folders_and_files_by_host: dict[str, dict[Path, list[_File]]] = {}
-    for file_path in set(inventory_paths.archive_dir.glob("*/*")).difference(
+    for file_path in set(archive_store.list_all_files()).difference(
         fp for fps in file_paths_by_host.values() for fp in fps.archive_file_paths
     ):
         if (timestamp := _compute_timestamp_from_archive_file_name(file_path)) is not None:
             abandoned_folders_and_files_by_host.setdefault(file_path.parent.name, {}).setdefault(
                 file_path.parent, []
             ).append(_File(path=file_path, timestamp=timestamp))
+    return abandoned_folders_and_files_by_host
 
-    for file_path in set(inventory_paths.delta_cache_dir.glob("*/*")).difference(
+
+def _collect_abandoned_delta_cache_files_by_host(
+    delta_cache_store: _DeltaCacheStoreProtocol,
+    file_paths_by_host: Mapping[HostName, _FilePathsOfHost],
+) -> Mapping[str, Mapping[Path, Sequence[_File]]]:
+    abandoned_folders_and_files_by_host: dict[str, dict[Path, list[_File]]] = {}
+    for file_path in set(delta_cache_store.list_all_files()).difference(
         fp for fps in file_paths_by_host.values() for fp in fps.delta_cache_file_paths
     ):
         if (timestamps := _compute_timestamps_from_delta_cache_file_name(file_path)) is not None:
             abandoned_folders_and_files_by_host.setdefault(file_path.parent.name, {}).setdefault(
                 file_path.parent, []
             ).append(_File(path=file_path, timestamp=timestamps[-1]))
-
     return abandoned_folders_and_files_by_host
 
 
 def _collect_abandoned_tree_files_by_host(
-    inventory_paths: InventoryPaths, raw_host_names: Iterable[str]
+    tree_store: _TreeStoreProtocol, raw_host_names: Iterable[str]
 ) -> Mapping[str, Sequence[_File]]:
     abandoned_tree_files_by_host: dict[str, list[_File]] = {}
     for raw_host_name in raw_host_names:
-        for file_path in inventory_paths.host_tree_files(HostName(raw_host_name)):
-            if (timestamp := _compute_timestamp_from_file_path(file_path)) is not None:
+        for file_path in tree_store.host_files(host_name=HostName(raw_host_name)):
+            if (timestamp := tree_store.file_timestamp(file_path)) is not None:
                 abandoned_tree_files_by_host.setdefault(raw_host_name, []).append(
                     _File(path=file_path, timestamp=timestamp)
                 )
@@ -288,34 +316,49 @@ def _collect_abandoned_tree_files_by_host(
 
 
 def _collect_remaining_abandoned_files(
-    inventory_paths: InventoryPaths,
+    tree_store: _TreeStoreProtocol,
     file_paths_by_host: Mapping[HostName, _FilePathsOfHost],
     abandoned_tree_files_by_host: Mapping[str, Sequence[_File]],
 ) -> Sequence[_File]:
     return [
         _File(path=file_path, timestamp=timestamp)
         for file_path in (
-            set(inventory_paths.inventory_dir.glob("[!.]*"))
-            .union(inventory_paths.status_data_dir.glob("*"))
+            set(tree_store.list_all_files())
             .difference(fp for fps in file_paths_by_host.values() for fp in fps.tree_file_paths)
             .difference(f.path for fs in abandoned_tree_files_by_host.values() for f in fs)
         )
-        if (timestamp := _compute_timestamp_from_file_path(file_path)) is not None
+        if (timestamp := tree_store.file_timestamp(file_path)) is not None
     ]
 
 
 def _compute_classified_file_paths(
-    inventory_paths: InventoryPaths, host_names: Sequence[HostName]
+    tree_store: _TreeStoreProtocol,
+    archive_store: _ArchiveStoreProtocol,
+    delta_cache_store: _DeltaCacheStoreProtocol,
+    host_names: Sequence[HostName],
 ) -> _ClassifiedFilePaths:
     if not host_names:
         return _ClassifiedFilePaths(by_host={}, abandoned_files=[], abandoned_host_files=[])
 
-    file_paths_by_host = _collect_file_paths_by_host(inventory_paths, host_names)
-    abandoned_folders_and_files_by_host = _collect_abandoned_history_files_by_host(
-        inventory_paths, file_paths_by_host
+    file_paths_by_host = _collect_file_paths_by_host(
+        tree_store, archive_store, delta_cache_store, host_names
     )
+    abandoned_archive_files_by_host = _collect_abandoned_archive_files_by_host(
+        archive_store, file_paths_by_host
+    )
+    abandoned_delta_cache_files_by_host = _collect_abandoned_delta_cache_files_by_host(
+        delta_cache_store, file_paths_by_host
+    )
+    abandoned_host_names = [
+        *abandoned_archive_files_by_host,
+        *(
+            h
+            for h in abandoned_delta_cache_files_by_host
+            if h not in abandoned_archive_files_by_host
+        ),
+    ]
     abandoned_tree_files_by_host = _collect_abandoned_tree_files_by_host(
-        inventory_paths, abandoned_folders_and_files_by_host
+        tree_store, abandoned_host_names
     )
     return _ClassifiedFilePaths(
         by_host=file_paths_by_host,
@@ -323,12 +366,15 @@ def _compute_classified_file_paths(
             _AbandonedFilesOfHost(
                 host_name=host_name,
                 files=abandoned_tree_files_by_host.get(host_name, []),
-                folders_and_files=folders_and_files,
+                archive_folders_and_files=abandoned_archive_files_by_host.get(host_name, {}),
+                delta_cache_folders_and_files=abandoned_delta_cache_files_by_host.get(
+                    host_name, {}
+                ),
             )
-            for host_name, folders_and_files in abandoned_folders_and_files_by_host.items()
+            for host_name in abandoned_host_names
         ],
         abandoned_files=_collect_remaining_abandoned_files(
-            inventory_paths, file_paths_by_host, abandoned_tree_files_by_host
+            tree_store, file_paths_by_host, abandoned_tree_files_by_host
         ),
     )
 
@@ -342,11 +388,10 @@ class _ClassifiedHistoryFiles:
 
 def _compute_classified_history_files(
     *,
-    inventory_tree: TreePath,
+    inventory_tree_timestamp: int | None,
     archive_file_paths: Sequence[Path],
     delta_cache_file_paths: Sequence[Path],
 ) -> _ClassifiedHistoryFiles:
-    inventory_tree_ts = tree_mtime(inventory_tree)
     archive_file_paths_by_ts = {
         ts: fp
         for fp in archive_file_paths
@@ -362,7 +407,7 @@ def _compute_classified_history_files(
             continue
 
         previous_timestamp, current_timestamp = delta_cache_timestamps
-        if current_timestamp == inventory_tree_ts:
+        if current_timestamp == inventory_tree_timestamp:
             delta_cache_from_inventory_tree = file_path
         else:
             delta_cache_files_by_ts[(previous_timestamp, current_timestamp)] = _File(
@@ -393,40 +438,51 @@ def _compute_classified_history_files(
     )
 
 
-def _cleanup_bundle(bundle: _File | _ArchiveBundle, logger: logging.Logger) -> None:
-    match bundle:
-        case _File():
-            logger.warning("Remove single delta cache file %(path)r", {"path": bundle.path})
-            bundle.path.unlink(missing_ok=True)
-        case _ArchiveBundle():
-            logger.warning("Remove archive file %(path)r", {"path": bundle.previous})
-            # We never remove the current path because it may belong to the previous bundle
-            bundle.previous.unlink(missing_ok=True)
-            if bundle.delta_cache is not None:
-                logger.warning(
-                    "Remove delta cache file of bundle %(path)r", {"path": bundle.delta_cache.path}
-                )
-                bundle.delta_cache.path.unlink(missing_ok=True)
-
-
-def _cleanup_abandoned_files_of_host(
-    abandoned_files_of_host: _AbandonedFilesOfHost, logger: logging.Logger
-) -> None:
-    for folder, files in abandoned_files_of_host.folders_and_files.items():
-        for file in files:
-            logger.warning("Remove abandoned host file %(path)r", {"path": file.path})
-            file.path.unlink(missing_ok=True)
-        with contextlib.suppress(OSError):
-            folder.rmdir()
-
-    for file in abandoned_files_of_host.files:
-        logger.warning("Remove abandoned host file %(path)r", {"path": file.path})
-        file.path.unlink(missing_ok=True)
-
-
 class InventoryCleanup:
-    def __init__(self, omd_root: Path) -> None:
-        self.inv_paths = InventoryPaths(omd_root)
+    def __init__(
+        self,
+        *,
+        tree_store: _TreeStoreProtocol,
+        archive_store: _ArchiveStoreProtocol,
+        delta_cache_store: _DeltaCacheStoreProtocol,
+    ) -> None:
+        self._tree_store = tree_store
+        self._archive_store = archive_store
+        self._delta_cache_store = delta_cache_store
+
+    def _cleanup_bundle(self, bundle: _File | _ArchiveBundle, logger: logging.Logger) -> None:
+        match bundle:
+            case _File():
+                logger.warning("Remove single delta cache file %(path)r", {"path": bundle.path})
+                self._delta_cache_store.remove_file(bundle.path)
+            case _ArchiveBundle():
+                logger.warning("Remove archive file %(path)r", {"path": bundle.previous})
+                self._archive_store.remove_file(bundle.previous)
+                if bundle.delta_cache is not None:
+                    logger.warning(
+                        "Remove delta cache file of bundle %(path)r",
+                        {"path": bundle.delta_cache.path},
+                    )
+                    self._delta_cache_store.remove_file(bundle.delta_cache.path)
+
+    def _cleanup_abandoned_files_of_host(
+        self, abandoned_files_of_host: _AbandonedFilesOfHost, logger: logging.Logger
+    ) -> None:
+        for folder, files in abandoned_files_of_host.archive_folders_and_files.items():
+            for file in files:
+                logger.warning("Remove abandoned host file %(path)r", {"path": file.path})
+                self._archive_store.remove_file(file.path)
+            self._archive_store.remove_directory(folder)
+
+        for folder, files in abandoned_files_of_host.delta_cache_folders_and_files.items():
+            for file in files:
+                logger.warning("Remove abandoned host file %(path)r", {"path": file.path})
+                self._delta_cache_store.remove_file(file.path)
+            self._delta_cache_store.remove_directory(folder)
+
+        for file in abandoned_files_of_host.files:
+            logger.warning("Remove abandoned host file %(path)r", {"path": file.path})
+            self._tree_store.remove_file(file.path)
 
     def run(
         self,
@@ -440,38 +496,42 @@ class InventoryCleanup:
         default_params = cleanup_parameters["default"]
         abandoned_params = _ParamsFileAge(cleanup_parameters["abandoned_file_age"])
 
-        classified_file_paths = _compute_classified_file_paths(self.inv_paths, host_names)
+        classified_file_paths = _compute_classified_file_paths(
+            self._tree_store, self._archive_store, self._delta_cache_store, host_names
+        )
 
         for host_name, file_paths in classified_file_paths.by_host.items():
             if (params := _compute_host_params(hosts_params, default_params, host_name)) is None:
                 continue
 
             classified_history_files = _compute_classified_history_files(
-                inventory_tree=file_paths.inventory_tree,
+                inventory_tree_timestamp=file_paths.inventory_tree_timestamp,
                 archive_file_paths=file_paths.archive_file_paths,
                 delta_cache_file_paths=file_paths.delta_cache_file_paths,
             )
 
             if classified_history_files.delta_cache_from_inventory_tree is not None:
-                classified_history_files.delta_cache_from_inventory_tree.unlink(missing_ok=True)
+                self._delta_cache_store.remove_file(
+                    classified_history_files.delta_cache_from_inventory_tree
+                )
 
             for bundle in params.compute_removable_bundles(now, classified_history_files.bundles):
-                _cleanup_bundle(bundle, logger)
+                self._cleanup_bundle(bundle, logger)
 
             for archive_file in classified_history_files.single_archive_files:
                 if params.file_is_too_old(now, archive_file.timestamp):
                     logger.warning(
                         "Remove too old archive file %(path)r", {"path": archive_file.path}
                     )
-                    archive_file.path.unlink(missing_ok=True)
+                    self._archive_store.remove_file(archive_file.path)
 
         for abandoned_files_of_host in classified_file_paths.abandoned_host_files:
             if (
                 timestamp := abandoned_files_of_host.compute_youngest_timestamp()
             ) is not None and abandoned_params.file_is_too_old(now, timestamp):
-                _cleanup_abandoned_files_of_host(abandoned_files_of_host, logger)
+                self._cleanup_abandoned_files_of_host(abandoned_files_of_host, logger)
 
         for file in classified_file_paths.abandoned_files:
             if abandoned_params.file_is_too_old(now, file.timestamp):
                 logger.warning("Remove abandoned file %(path)r", {"path": file.path})
-                file.path.unlink(missing_ok=True)
+                self._tree_store.remove_file(file.path)

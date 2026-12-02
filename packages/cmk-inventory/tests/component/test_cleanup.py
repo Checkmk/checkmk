@@ -12,6 +12,7 @@ from typing import Literal
 import pytest
 
 from cmk.ccc.hostaddress import HostName
+from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.cleanup import InventoryCleanup
 from cmk.inventory.config import (
     InvCleanupParams,
@@ -19,7 +20,9 @@ from cmk.inventory.config import (
     InvCleanupParamsCombined,
     InvCleanupParamsOfHosts,
 )
+from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.paths import InventoryPaths, TreePath, TreePathGz
+from cmk.inventory.tree_store import TreeStore
 
 from ._logger import null_logger
 
@@ -65,7 +68,11 @@ def _combined(
 
 
 def _run(omd_root: Path, params: InvCleanupParams, *, host_names: Sequence[HostName]) -> None:
-    InventoryCleanup(omd_root).run(params, host_names=host_names, now=_NOW, logger=null_logger())
+    InventoryCleanup(
+        tree_store=TreeStore(omd_root),
+        archive_store=ArchiveStore(omd_root),
+        delta_cache_store=DeltaCacheStore(omd_root),
+    ).run(params, host_names=host_names, now=_NOW, logger=null_logger())
 
 
 def _create(file_path: Path) -> Path:

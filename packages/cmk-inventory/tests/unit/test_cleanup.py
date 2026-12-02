@@ -4,17 +4,25 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from collections.abc import Sequence
+from pathlib import Path
 
 import pytest
 
 from cmk.ccc.hostaddress import HostName
-from cmk.inventory.cleanup import filter_inventory_cleanup_parameters, matches
+from cmk.inventory.cleanup import (
+    filter_inventory_cleanup_parameters,
+    InventoryCleanup,
+    matches,
+)
 from cmk.inventory.config import (
     InvCleanupParams,
+    InvCleanupParamsChoice,
     InvCleanupParamsCombined,
     InvCleanupParamsDefaultCombined,
     InvCleanupParamsOfHosts,
 )
+
+from ._logger import null_logger
 
 
 def test_matches_the_host_name() -> None:
@@ -109,3 +117,100 @@ def test_filter_inventory_cleanup_parameters_keeps_the_matching_hosts(
         )
         == expected
     )
+
+
+class FakeTreeStore:
+    def inventory_tree_mtime(
+        self,
+        *,
+        host_name: HostName,  # noqa: ARG002 - keyword of the protocol
+    ) -> int | None:
+        return None
+
+    def host_files(
+        self,
+        *,
+        host_name: HostName,  # noqa: ARG002 - keyword of the protocol
+    ) -> Sequence[Path]:
+        return []
+
+    def list_all_files(self) -> Sequence[Path]:
+        return []
+
+    def file_timestamp(self, file_path: Path) -> int | None:
+        raise AssertionError(file_path)
+
+    def remove_file(self, file_path: Path) -> None:
+        raise AssertionError(file_path)
+
+
+class FakeArchiveStore:
+    def __init__(self, files_by_host: dict[str, Sequence[Path]]) -> None:
+        self._files_by_host = files_by_host
+        self.removed: list[Path] = []
+
+    def list_files(self, *, host_name: HostName) -> Sequence[Path]:
+        return self._files_by_host.get(host_name, [])
+
+    def list_all_files(self) -> Sequence[Path]:
+        return [f for files in self._files_by_host.values() for f in files]
+
+    def remove_file(self, file_path: Path) -> None:
+        self.removed.append(file_path)
+
+    def remove_directory(self, directory: Path) -> None:
+        self.removed.append(directory)
+
+
+class FakeDeltaCacheStore:
+    def list_files(
+        self,
+        *,
+        host_name: HostName,  # noqa: ARG002 - keyword of the protocol
+    ) -> Sequence[Path]:
+        return []
+
+    def list_all_files(self) -> Sequence[Path]:
+        return []
+
+    def remove_file(self, file_path: Path) -> None:
+        raise AssertionError(file_path)
+
+    def remove_directory(self, directory: Path) -> None:
+        raise AssertionError(directory)
+
+
+def _run_cleanup(
+    archive_store: FakeArchiveStore, parameters: InvCleanupParamsChoice
+) -> Sequence[Path]:
+    InventoryCleanup(
+        tree_store=FakeTreeStore(),
+        archive_store=archive_store,
+        delta_cache_store=FakeDeltaCacheStore(),
+    ).run(
+        InvCleanupParams(
+            for_hosts=[InvCleanupParamsOfHosts(regex_or_explicit=["host"], parameters=parameters)],
+            default=None,
+            abandoned_file_age=1,
+        ),
+        host_names=[HostName("host")],
+        now=101,
+        logger=null_logger(),
+    )
+    return archive_store.removed
+
+
+def test_run_removes_the_previous_archive_file_of_a_too_old_bundle(tmp_path: Path) -> None:
+    archive_dir = tmp_path / "inventory_archive/host"
+    assert _run_cleanup(
+        FakeArchiveStore({"host": [archive_dir / "1.json", archive_dir / "2.json"]}),
+        ("file_age", 10),
+    ) == [archive_dir / "1.json"]
+
+
+def test_run_removes_the_archive_of_an_abandoned_host(tmp_path: Path) -> None:
+    archive_dir = tmp_path / "inventory_archive/gone"
+    assert _run_cleanup(FakeArchiveStore({"gone": [archive_dir / "5.json"]}), ("file_age", 10)) == [
+        archive_dir / "5.json",
+        archive_dir,
+    ]

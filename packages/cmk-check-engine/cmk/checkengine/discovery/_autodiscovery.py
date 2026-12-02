@@ -242,47 +242,48 @@ def automation_discovery(
             # Rulesets for service discovery can match based on the hosts labels.
             clear_ruleset_matcher_caches()
 
-        # Compute current state of new and existing checks
-        services_by_host_name = get_host_services_by_host_name(
-            host,
-            existing_services={
-                n: AutochecksStore(n, autochecks_dir).read(debug=debug) for n in host.data_hosts
-            },
-            discovered_services=discovery_by_host(
-                host.data_hosts,
-                providers,
-                plugins,
-                on_error,
-                debug=debug,
-            ),
-            autochecks_config=autochecks_config,
-            enforced_services=enforced_services,
+        discovered_services = discovery_by_host(
+            host.data_hosts,
+            providers,
+            plugins,
+            on_error,
+            debug=debug,
         )
-
-        services = services_by_host_name[host_name]
-
-        # Create new list of checks
-        final_services = get_post_discovery_autocheck_services(
-            host_name,
-            services,
-            service_filters or ServiceFilters.accept_all(),
-            result,
-            autochecks_config.service_description,
-            settings,
-            keep_clustered_vanished_services,
-        )
+        services: ServicesByTransition
+        final_services: Mapping[ServiceID, AutocheckServiceWithNodes]
         match host:
             case RealHost():
+                services = get_host_services_by_host_name(
+                    host,
+                    existing_services={
+                        host_name: AutochecksStore(host_name, autochecks_dir).read(debug=debug)
+                    },
+                    discovered_services=discovered_services,
+                    autochecks_config=autochecks_config,
+                    enforced_services=enforced_services,
+                )[host_name]
+                final_services = get_post_discovery_autocheck_services(
+                    host_name,
+                    services,
+                    service_filters or ServiceFilters.accept_all(),
+                    result,
+                    autochecks_config.service_description,
+                    settings,
+                    keep_clustered_vanished_services,
+                )
                 set_autochecks_of_real_hosts(
                     host_name, list(final_services.values()), autochecks_dir, debug=debug
                 )
             case Cluster():
-                set_autochecks_following_cluster(
+                services, final_services = apply_cluster_discovery(
                     host,
-                    services_by_host_name=services_by_host_name,
-                    kept_on_cluster=final_services,
-                    effective_host=autochecks_config.effective_host,
+                    discovered_services=discovered_services,
+                    autochecks_config=autochecks_config,
+                    enforced_services=enforced_services,
+                    run_plugin_names=EVERYTHING,
                     settings=settings,
+                    service_filters=service_filters or ServiceFilters.accept_all(),
+                    report=result,
                     autochecks_dir=autochecks_dir,
                     debug=debug,
                 )
@@ -327,7 +328,65 @@ def automation_discovery(
     return result
 
 
-def set_autochecks_following_cluster(
+def apply_cluster_discovery(
+    cluster: Cluster,
+    *,
+    discovered_services: Mapping[HostName, Sequence[AutocheckEntry]],
+    autochecks_config: AutochecksConfig,
+    enforced_services: Container[ServiceID],
+    run_plugin_names: Container[CheckPluginName],
+    settings: DiscoverySettings,
+    service_filters: ServiceFilters,
+    report: DiscoveryReport,
+    autochecks_dir: Path,
+    debug: bool,
+) -> tuple[ServicesByTransition, Mapping[ServiceID, AutocheckServiceWithNodes]]:
+    """Decide about the services of a cluster and write them into the autochecks files of its nodes
+
+    A cluster has no autochecks file of its own. Its services are stored in the files of its
+    nodes, and the nodes' own services stay as they are.
+
+    The decision follows the given settings and service filters. `discovered_services` holds what
+    the plugins in `run_plugin_names` found on each node; services of other plugins stay as they
+    are. The report counts the cluster's services.
+
+    Returns the cluster's services by transition and the services the cluster has after the
+    discovery.
+    """
+    services_by_host_name = get_host_services_by_host_name(
+        cluster,
+        existing_services={
+            node: AutochecksStore(node, autochecks_dir).read(debug=debug) for node in cluster.nodes
+        },
+        discovered_services=discovered_services,
+        autochecks_config=autochecks_config,
+        enforced_services=enforced_services,
+        run_plugin_names=run_plugin_names,
+    )
+    services = services_by_host_name[cluster.name]
+    kept_on_cluster = get_post_discovery_autocheck_services(
+        cluster.name,
+        services,
+        service_filters,
+        report,
+        autochecks_config.service_description,
+        settings,
+        # The cluster's own table has no clustered services, so this has no effect.
+        keep_clustered_vanished_services=True,
+    )
+    _set_autochecks_following_cluster(
+        cluster,
+        services_by_host_name=services_by_host_name,
+        kept_on_cluster=kept_on_cluster,
+        effective_host=autochecks_config.effective_host,
+        settings=settings,
+        autochecks_dir=autochecks_dir,
+        debug=debug,
+    )
+    return services, kept_on_cluster
+
+
+def _set_autochecks_following_cluster(
     cluster: Cluster,
     *,
     services_by_host_name: Mapping[HostName, ServicesByTransition],

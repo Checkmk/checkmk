@@ -15,11 +15,11 @@ from cmk.ccc.exceptions import MKGeneralException, OnError
 from cmk.ccc.hostaddress import Cluster, HostName, MonitoredHost, RealHost
 from cmk.checkengine.discovery._autochecks import AutochecksConfig, AutochecksStore
 from cmk.checkengine.discovery._autodiscovery import (
+    apply_cluster_discovery,
     DiscoveryReport,
     get_host_services_by_host_name,
     get_post_discovery_autocheck_services,
     ServicesByTransition,
-    set_autochecks_following_cluster,
 )
 from cmk.checkengine.discovery._discover.host_labels import discover_host_labels, HostLabelPlugin
 from cmk.checkengine.discovery._discover.services import (
@@ -278,11 +278,9 @@ def _commandline_discovery_on_cluster(
 ) -> None:
     section.section_step("Analyse discovered services")
 
-    services_by_host_name = get_host_services_by_host_name(
+    discovery_report = DiscoveryReport()
+    services_by_transition, post_discovery_services = apply_cluster_discovery(
         cluster,
-        existing_services={
-            node: AutochecksStore(node, autochecks_dir).read(debug=debug) for node in cluster.nodes
-        },
         discovered_services=_discover_services(
             cluster.nodes,
             providers=providers,
@@ -294,33 +292,15 @@ def _commandline_discovery_on_cluster(
         autochecks_config=autochecks_config,
         enforced_services=enforced_services,
         run_plugin_names=run_plugin_names,
-    )
-    settings = _discovery_settings(only_new)
-    discovery_report = DiscoveryReport()
-    post_discovery_services = get_post_discovery_autocheck_services(
-        cluster.name,
-        services_by_host_name[cluster.name],
-        ServiceFilters.accept_all(),
-        discovery_report,
-        autochecks_config.service_description,
-        settings,
-        keep_clustered_vanished_services=True,
-    )
-    set_autochecks_following_cluster(
-        cluster,
-        services_by_host_name=services_by_host_name,
-        kept_on_cluster=post_discovery_services,
-        effective_host=autochecks_config.effective_host,
-        settings=settings,
+        settings=_discovery_settings(only_new),
+        service_filters=ServiceFilters.accept_all(),
+        report=discovery_report,
         autochecks_dir=autochecks_dir,
         debug=debug,
     )
 
     _report_services(
-        services_by_host_name[cluster.name],
-        discovery_report,
-        len(post_discovery_services),
-        only_new,
+        services_by_transition, discovery_report, len(post_discovery_services), only_new
     )
     _warn_about_parsing_errors(providers)
 

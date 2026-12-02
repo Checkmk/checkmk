@@ -336,6 +336,18 @@ describe('DashboardContentMonitoringTable', () => {
     ).toBeInTheDocument()
   })
 
+  it('names the sites that run an unsupported version', async () => {
+    value = { ...VALUE, unsupported_sites: ['remote_1'] }
+
+    await renderWidget()
+
+    expect(
+      await screen.findByText(
+        'Site remote_1 runs an older version than the central site and is not shown here. Update it to the version of the central site, or use the classic views, which still show it.'
+      )
+    ).toBeInTheDocument()
+  })
+
   it('names the dashboard filters it cannot apply', async () => {
     value = {
       ...VALUE,

@@ -83,12 +83,19 @@ const STUB_FORM = markRaw(
 )
 
 let unreachableSites: string[] = []
+let unsupportedSites: string[] = []
 
 class RowService extends MonitoringService<Row> {
   protected async fetchBatch(): Promise<PagedResponse<Row>> {
     return {
       items: [ROW],
-      meta: { limit: 1000, matched: 1, total: 1, unreachable_sites: unreachableSites }
+      meta: {
+        limit: 1000,
+        matched: 1,
+        total: 1,
+        unreachable_sites: unreachableSites,
+        unsupported_sites: unsupportedSites
+      }
     }
   }
 }
@@ -194,6 +201,7 @@ describe('MonitoringSplitPane', () => {
     service?.stopPolling()
     service = null
     unreachableSites = []
+    unsupportedSites = []
   })
 
   it('names the sites that cannot be reached', async () => {
@@ -204,6 +212,19 @@ describe('MonitoringSplitPane', () => {
     expect(screen.getByText('2 sites are not reachable')).toBeInTheDocument()
     expect(
       screen.getByText('No data could be retrieved from sites remote_1, remote_2.')
+    ).toBeInTheDocument()
+  })
+
+  it('names the sites that run an unsupported version', async () => {
+    unsupportedSites = ['remote_1']
+
+    await mountPaneWithLoadedRows(vi.fn())
+
+    expect(screen.getByText('1 site runs an unsupported version')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Site remote_1 runs an older version than the central site and is not shown here. Update it to the version of the central site, or use the classic views, which still show it.'
+      )
     ).toBeInTheDocument()
   })
 

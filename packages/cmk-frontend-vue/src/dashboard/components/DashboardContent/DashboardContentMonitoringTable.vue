@@ -19,6 +19,7 @@ import { ACTION_REFRESH_DELAY_MS } from '@/monitoring/shared/constants'
 import { ACTION_FEEDBACK_STACK } from '@/monitoring/shared/services/useActionFeedbackStack'
 import { DEFAULT_DISPLAY_OPTIONS } from '@/monitoring/shared/types'
 import { unreachableSitesHint } from '@/monitoring/shared/unreachableSites'
+import { unsupportedSitesHint } from '@/monitoring/shared/unsupportedSites'
 import MonitoringTableWidget from '@/monitoring/table-widget/MonitoringTableWidget.vue'
 import { WidgetTableState } from '@/monitoring/table-widget/WidgetTableState'
 import { monitoringTableRegistry } from '@/monitoring/table-widget/registry'
@@ -137,6 +138,12 @@ function truncatedHint(value: ComputedMonitoringTable): string {
           variant="warning"
           :text="unreachableSitesHint(value.unreachable_sites)"
         />
+        <CmkAlert
+          v-if="value.unsupported_sites.length > 0"
+          class="db-content-monitoring-table__unsupported"
+          variant="warning"
+          :text="unsupportedSitesHint(value.unsupported_sites)"
+        />
         <p
           v-if="value.unapplied_filters.length > 0"
           class="db-content-monitoring-table__unapplied"
@@ -175,6 +182,7 @@ function truncatedHint(value: ComputedMonitoringTable): string {
 }
 
 .db-content-monitoring-table__unreachable,
+.db-content-monitoring-table__unsupported,
 .db-content-monitoring-table__unapplied {
   margin: 0 0 var(--dimension-3);
 }

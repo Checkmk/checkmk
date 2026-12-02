@@ -35,6 +35,7 @@ import type { MonitoringService } from '@/monitoring/shared/services/MonitoringS
 import { useMonitoringActions } from '@/monitoring/shared/services/useMonitoringActions'
 import type { TextWrapping } from '@/monitoring/shared/types'
 import { unreachableSitesHeading, unreachableSitesHint } from '@/monitoring/shared/unreachableSites'
+import { unsupportedSitesHeading, unsupportedSitesHint } from '@/monitoring/shared/unsupportedSites'
 
 const props = withDefaults(
   defineProps<{
@@ -160,6 +161,14 @@ const unreachableSitesText = computed(() =>
   unreachableSitesHint(props.service.unreachableSites.value)
 )
 
+const hasUnsupportedSites = computed(() => props.service.unsupportedSites.value.length > 0)
+const unsupportedSitesTitle = computed(() =>
+  unsupportedSitesHeading(props.service.unsupportedSites.value)
+)
+const unsupportedSitesText = computed(() =>
+  unsupportedSitesHint(props.service.unsupportedSites.value)
+)
+
 function onFeedback(result: ActionOutcome): void {
   applyFeedback(result)
   emit('performed', result)
@@ -255,6 +264,13 @@ function onRightPaneCollapse(collapsed: boolean): void {
           variant="warning"
           :heading="unreachableSitesTitle"
           :text="unreachableSitesText"
+        />
+        <CmkAlert
+          v-if="hasUnsupportedSites"
+          class="monitoring-split-pane__unsupported-sites"
+          variant="warning"
+          :heading="unsupportedSitesTitle"
+          :text="unsupportedSitesText"
         />
         <CmkAlert
           v-if="confirmation"
@@ -387,7 +403,8 @@ function onRightPaneCollapse(collapsed: boolean): void {
 }
 
 .monitoring-split-pane__feedback,
-.monitoring-split-pane__unreachable-sites {
+.monitoring-split-pane__unreachable-sites,
+.monitoring-split-pane__unsupported-sites {
   flex: 0 0 auto;
   margin: 0 0 var(--spacing);
 }

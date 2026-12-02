@@ -38605,9 +38605,6 @@ msgstr "Este implicit"
 msgid "Is disabled"
 msgstr "Este dezactivat"
 
-msgid "Is mount point"
-msgstr "Este punctul de montare"
-
 #, python-format
 msgid "Is needed for seeing %s that are provided via extension packages."
 msgstr ""
@@ -57008,6 +57005,10 @@ msgstr ""
 msgid "Read"
 msgstr "Citește"
 
+#, python-format
+msgid "Read %s on how to prepare and how to set up the data again."
+msgstr ""
+
 #, fuzzy
 msgid "Read & write"
 msgstr "Citiți așteptați"
@@ -58973,6 +58974,10 @@ msgid "Require all failing components to be in a maintenance window"
 msgstr ""
 
 #, fuzzy
+msgid "Require target below a mount point"
+msgstr "Utilizați numele volumului ca punct de montare"
+
+#, fuzzy
 msgid "Required"
 msgstr "Port necesar"
 
@@ -59185,6 +59190,14 @@ msgstr "Numele resursei"
 
 #, fuzzy
 msgid "Resource attribute for host name lookup"
+msgstr "Note de rezoluție pentru cazurile gazdă"
+
+#, fuzzy
+msgid "Resource attribute for host name lookup (deprecated)"
+msgstr "Note de rezoluție pentru cazurile gazdă"
+
+#, fuzzy
+msgid "Resource attribute for host name lookup will be removed in Checkmk 3.0."
 msgstr "Note de rezoluție pentru cazurile gazdă"
 
 #, fuzzy
@@ -62042,6 +62055,14 @@ msgstr "Selectarea grupului de servicii"
 
 msgid "Selects how parallelizable scripts are executed"
 msgstr "Selectează modul în care sunt executate scripturile paralelizabile"
+
+#, python-format
+msgid ""
+"Selects the data whose value of this resource attribute equals the host "
+"name. Deprecated: Checkmk 3.0 removes this setting, and the update disables "
+"OpenTelemetry data where it is used. See %s on how to prepare and how to set "
+"up the data again."
+msgstr ""
 
 msgid "Send"
 msgstr "Trimiteți"
@@ -75065,6 +75086,10 @@ msgstr "Tipul timestamp-ului trebuie să fie int sau float, dar este %s."
 msgid "The unpacked size of the uploaded ZIP file exceeds the limit: %s > %s"
 msgstr ""
 
+msgid ""
+"The update to 3.0 disables OpenTelemetry data where this setting is used."
+msgstr ""
+
 #, fuzzy
 msgid "The uploaded file is not a valid ZIP file."
 msgstr "Fișierul nu pare a fi un fișier cheie valid."
@@ -76643,10 +76668,12 @@ msgid ""
 "path is used to specify this directory, for example \"C:\\robot\"."
 msgstr ""
 
+#, fuzzy
 msgid ""
 "This directory will be used for temporarily storing backups before uploading "
-"and after downloading. You can for example use the <tt>/tmp</tt> directory. "
-"Please note that Checkmk will not clean up this directory."
+"and after downloading. If you want to use a directory on the local disk, for "
+"example <tt>/tmp</tt>, disable the mount point option below. Please note "
+"that Checkmk will not clean up this directory."
 msgstr ""
 "Acest director va fi utilizat pentru stocarea temporară a copiilor de "
 "rezervă înainte de încărcare și după descărcare. Puteți utiliza, de exemplu, "
@@ -90927,6 +90954,14 @@ msgstr ""
 "performanța generală a interfeței grafice de configurare va scădea."
 
 msgid ""
+"When enabled, the backup checks before each run that the target path is the "
+"mount point, or a directory below one. The root filesystem and the site's "
+"filesystem are not allowed. If the path resolves to one of them, for example "
+"because a network share is not mounted, the backup fails instead of writing "
+"to the local disk."
+msgstr ""
+
+msgid ""
 "When enabled, the headline of each page also displays the date in addition "
 "the time."
 msgstr ""
@@ -91392,17 +91427,6 @@ msgstr ""
 "invalidate, iar utilizatorul trebuie să se conecteze din nou. În mod "
 "implicit, acest câmp utilizează câmpurile care conțin ora ultimei modificări "
 "a parolei utilizatorului."
-
-#, fuzzy
-msgid ""
-"When this is checked, the backup ensures that the configured path is a mount "
-"point. If there is no active mount on the path, the backup fails with an "
-"error message."
-msgstr ""
-"Atunci când această opțiune este bifată, copia de rezervă se asigură că "
-"calea configurată este un punct de montare. În cazul în care nu există un "
-"punct de montare activ pe cale, copia de rezervă eșuează cu un mesaj de "
-"eroare."
 
 #, python-format
 msgid ""
@@ -99424,6 +99448,9 @@ msgstr ""
 msgid "Enter URL to embed"
 msgstr ""
 
+msgid "Include dashboard filters as query parameters"
+msgstr ""
+
 #, fuzzy
 msgid "Loading sidebar elements..."
 msgstr "Adăugați elementul sidebar"
@@ -103103,6 +103130,20 @@ msgstr ""
 #, fuzzy
 msgid "To explore"
 msgstr "Procesul a expirat"
+
+#~ msgid "Is mount point"
+#~ msgstr "Este punctul de montare"
+
+#, fuzzy
+#~ msgid ""
+#~ "When this is checked, the backup ensures that the configured path is a "
+#~ "mount point. If there is no active mount on the path, the backup fails "
+#~ "with an error message."
+#~ msgstr ""
+#~ "Atunci când această opțiune este bifată, copia de rezervă se asigură că "
+#~ "calea configurată este un punct de montare. În cazul în care nu există un "
+#~ "punct de montare activ pe cale, copia de rezervă eșuează cu un mesaj de "
+#~ "eroare."
 
 #~ msgid ""
 #~ "Choose time levels (in seconds) for which a unit is allowed to be in a "

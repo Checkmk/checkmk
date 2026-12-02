@@ -38462,9 +38462,6 @@ msgstr "Is standaard"
 msgid "Is disabled"
 msgstr "Is uitgeschakeld"
 
-msgid "Is mount point"
-msgstr "Is mountpoint"
-
 #, python-format
 msgid "Is needed for seeing %s that are provided via extension packages."
 msgstr ""
@@ -56871,6 +56868,10 @@ msgstr ""
 msgid "Read"
 msgstr "Lees"
 
+#, python-format
+msgid "Read %s on how to prepare and how to set up the data again."
+msgstr ""
+
 #, fuzzy
 msgid "Read & write"
 msgstr "Wacht even"
@@ -58834,6 +58835,10 @@ msgid "Require all failing components to be in a maintenance window"
 msgstr ""
 
 #, fuzzy
+msgid "Require target below a mount point"
+msgstr "Gebruik volumenaam als koppelpunt"
+
+#, fuzzy
 msgid "Required"
 msgstr "Vereiste poort"
 
@@ -59051,6 +59056,14 @@ msgstr "Bronnaam"
 
 #, fuzzy
 msgid "Resource attribute for host name lookup"
+msgstr "Nota's van oplossingen voor gevallen van ontvangst"
+
+#, fuzzy
+msgid "Resource attribute for host name lookup (deprecated)"
+msgstr "Nota's van oplossingen voor gevallen van ontvangst"
+
+#, fuzzy
+msgid "Resource attribute for host name lookup will be removed in Checkmk 3.0."
 msgstr "Nota's van oplossingen voor gevallen van ontvangst"
 
 #, fuzzy
@@ -61876,6 +61889,14 @@ msgstr "Selectie van de dienstengroep"
 
 msgid "Selects how parallelizable scripts are executed"
 msgstr "Kiest hoe paralleliseerbare scripts worden uitgevoerd"
+
+#, python-format
+msgid ""
+"Selects the data whose value of this resource attribute equals the host "
+"name. Deprecated: Checkmk 3.0 removes this setting, and the update disables "
+"OpenTelemetry data where it is used. See %s on how to prepare and how to set "
+"up the data again."
+msgstr ""
 
 msgid "Send"
 msgstr "Stuur"
@@ -74802,6 +74823,10 @@ msgstr "Het type van de timestamp moet int of float zijn, maar is %s"
 msgid "The unpacked size of the uploaded ZIP file exceeds the limit: %s > %s"
 msgstr ""
 
+msgid ""
+"The update to 3.0 disables OpenTelemetry data where this setting is used."
+msgstr ""
+
 #, fuzzy
 msgid "The uploaded file is not a valid ZIP file."
 msgstr "Het bestand ziet er niet uit als een geldig sleutelbestand."
@@ -76367,10 +76392,12 @@ msgid ""
 "path is used to specify this directory, for example \"C:\\robot\"."
 msgstr ""
 
+#, fuzzy
 msgid ""
 "This directory will be used for temporarily storing backups before uploading "
-"and after downloading. You can for example use the <tt>/tmp</tt> directory. "
-"Please note that Checkmk will not clean up this directory."
+"and after downloading. If you want to use a directory on the local disk, for "
+"example <tt>/tmp</tt>, disable the mount point option below. Please note "
+"that Checkmk will not clean up this directory."
 msgstr ""
 "Deze directory wordt gebruikt voor het tijdelijk opslaan van back-ups voor "
 "het uploaden en na het downloaden. U kunt bijvoorbeeld de map <tt>/tmp</tt> "
@@ -90508,6 +90535,14 @@ msgstr ""
 "de Setup GUI zullen afnemen."
 
 msgid ""
+"When enabled, the backup checks before each run that the target path is the "
+"mount point, or a directory below one. The root filesystem and the site's "
+"filesystem are not allowed. If the path resolves to one of them, for example "
+"because a network share is not mounted, the backup fails instead of writing "
+"to the local disk."
+msgstr ""
+
+msgid ""
 "When enabled, the headline of each page also displays the date in addition "
 "the time."
 msgstr ""
@@ -90969,15 +91004,6 @@ msgstr ""
 "gemaakt en moet de gebruiker opnieuw inloggen. Standaard gebruikt dit veld "
 "de velden die de tijd van de laatste wachtwoordwijziging van de gebruiker "
 "bevatten."
-
-msgid ""
-"When this is checked, the backup ensures that the configured path is a mount "
-"point. If there is no active mount on the path, the backup fails with an "
-"error message."
-msgstr ""
-"Als dit is aangevinkt, zorgt de back-up ervoor dat het geconfigureerde pad "
-"een koppelpunt is. Als er geen actieve koppeling op het pad is, mislukt de "
-"back-up met een foutmelding."
 
 #, python-format
 msgid ""
@@ -98908,6 +98934,9 @@ msgstr ""
 msgid "Enter URL to embed"
 msgstr ""
 
+msgid "Include dashboard filters as query parameters"
+msgstr ""
+
 #, fuzzy
 msgid "Loading sidebar elements..."
 msgstr "Zijbalk element toevoegen"
@@ -102559,6 +102588,18 @@ msgstr ""
 #, fuzzy
 msgid "To explore"
 msgstr "Proef vervallen"
+
+#~ msgid "Is mount point"
+#~ msgstr "Is mountpoint"
+
+#~ msgid ""
+#~ "When this is checked, the backup ensures that the configured path is a "
+#~ "mount point. If there is no active mount on the path, the backup fails "
+#~ "with an error message."
+#~ msgstr ""
+#~ "Als dit is aangevinkt, zorgt de back-up ervoor dat het geconfigureerde "
+#~ "pad een koppelpunt is. Als er geen actieve koppeling op het pad is, "
+#~ "mislukt de back-up met een foutmelding."
 
 #~ msgid ""
 #~ "Choose time levels (in seconds) for which a unit is allowed to be in a "

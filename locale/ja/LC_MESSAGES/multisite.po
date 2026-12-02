@@ -36366,9 +36366,6 @@ msgstr "デフォルトです"
 msgid "Is disabled"
 msgstr "無効になっています"
 
-msgid "Is mount point"
-msgstr "マウントポイントです"
-
 #, python-format
 msgid "Is needed for seeing %s that are provided via extension packages."
 msgstr "拡張パッケージで提供される%sを見るために必要です。"
@@ -53678,6 +53675,10 @@ msgstr ""
 msgid "Read"
 msgstr "読んだ"
 
+#, python-format
+msgid "Read %s on how to prepare and how to set up the data again."
+msgstr ""
+
 msgid "Read & write"
 msgstr "読み取りと書き込み"
 
@@ -55556,6 +55557,10 @@ msgstr ""
 "障害が発生しているすべてのコンポーネントをメンテナンスウィンドウ内に含めるこ"
 "とを必須とする"
 
+#, fuzzy
+msgid "Require target below a mount point"
+msgstr "ボリューム名をマウントポイントとして使用する"
+
 msgid "Required"
 msgstr "必須"
 
@@ -55760,6 +55765,14 @@ msgstr "リソース名"
 
 #, fuzzy
 msgid "Resource attribute for host name lookup"
+msgstr "ホスト案件の解決メモ"
+
+#, fuzzy
+msgid "Resource attribute for host name lookup (deprecated)"
+msgstr "ホスト案件の解決メモ"
+
+#, fuzzy
+msgid "Resource attribute for host name lookup will be removed in Checkmk 3.0."
 msgstr "ホスト案件の解決メモ"
 
 #, fuzzy
@@ -58486,6 +58499,14 @@ msgstr "サービスグループの選定"
 
 msgid "Selects how parallelizable scripts are executed"
 msgstr "並列化可能なスクリプトの実行方法を選択します"
+
+#, python-format
+msgid ""
+"Selects the data whose value of this resource attribute equals the host "
+"name. Deprecated: Checkmk 3.0 removes this setting, and the update disables "
+"OpenTelemetry data where it is used. See %s on how to prepare and how to set "
+"up the data again."
+msgstr ""
 
 msgid "Send"
 msgstr "送信"
@@ -71050,6 +71071,10 @@ msgid "The unpacked size of the uploaded ZIP file exceeds the limit: %s > %s"
 msgstr ""
 "アップロードされたZIPファイルの展開後のサイズが制限を超えています: %s > %s"
 
+msgid ""
+"The update to 3.0 disables OpenTelemetry data where this setting is used."
+msgstr ""
+
 msgid "The uploaded file is not a valid ZIP file."
 msgstr "アップロードされたファイルは有効なZIPファイルではありません。"
 
@@ -72585,10 +72610,12 @@ msgstr ""
 "す。このディレクトリを指定するには絶対パスを使用します。例えば \"C:\\robot\" "
 "などです。"
 
+#, fuzzy
 msgid ""
 "This directory will be used for temporarily storing backups before uploading "
-"and after downloading. You can for example use the <tt>/tmp</tt> directory. "
-"Please note that Checkmk will not clean up this directory."
+"and after downloading. If you want to use a directory on the local disk, for "
+"example <tt>/tmp</tt>, disable the mount point option below. Please note "
+"that Checkmk will not clean up this directory."
 msgstr ""
 "このディレクトリは、アップロード前とダウンロード後のバックアップを一時的に保"
 "存するために使用されます。例えば、<tt>/tmp</tt>ディレクトリを使用することがで"
@@ -85676,6 +85703,14 @@ msgstr ""
 "ため、セットアップGUI全体のパフォーマンスが低下します。"
 
 msgid ""
+"When enabled, the backup checks before each run that the target path is the "
+"mount point, or a directory below one. The root filesystem and the site's "
+"filesystem are not allowed. If the path resolves to one of them, for example "
+"because a network share is not mounted, the backup fails instead of writing "
+"to the local disk."
+msgstr ""
+
+msgid ""
 "When enabled, the headline of each page also displays the date in addition "
 "the time."
 msgstr "有効にすると、各ページの見出しに時間に加えて日付も表示されます。"
@@ -86111,15 +86146,6 @@ msgstr ""
 "すべてのセッションが無効になり、ユーザーは再度ログインする必要があります。デ"
 "フォルトでは、このフィールドは、ユーザーの最後のパスワード変更の時刻を保持す"
 "るフィールドを使用します。"
-
-msgid ""
-"When this is checked, the backup ensures that the configured path is a mount "
-"point. If there is no active mount on the path, the backup fails with an "
-"error message."
-msgstr ""
-"これがチェックされると、バックアップは設定されたパスがマウントポイントである"
-"ことを確認します。パスにアクティブなマウントがない場合、バックアップはエラー"
-"メッセージで失敗します。"
 
 #, python-format
 msgid ""
@@ -93883,6 +93909,10 @@ msgstr "表示する項目を選択する"
 msgid "Enter URL to embed"
 msgstr "埋め込み用URLを入力"
 
+#, fuzzy
+msgid "Include dashboard filters as query parameters"
+msgstr "ダッシュボードのフィルター内容をダッシュボードタイトルに含める。"
+
 msgid "Loading sidebar elements..."
 msgstr "サイドバー要素を読み込み中..."
 
@@ -97743,6 +97773,18 @@ msgstr ""
 #, fuzzy
 msgid "To explore"
 msgstr "試用期間満了"
+
+#~ msgid "Is mount point"
+#~ msgstr "マウントポイントです"
+
+#~ msgid ""
+#~ "When this is checked, the backup ensures that the configured path is a "
+#~ "mount point. If there is no active mount on the path, the backup fails "
+#~ "with an error message."
+#~ msgstr ""
+#~ "これがチェックされると、バックアップは設定されたパスがマウントポイントであ"
+#~ "ることを確認します。パスにアクティブなマウントがない場合、バックアップはエ"
+#~ "ラーメッセージで失敗します。"
 
 #~ msgid ""
 #~ "Choose time levels (in seconds) for which a unit is allowed to be in a "

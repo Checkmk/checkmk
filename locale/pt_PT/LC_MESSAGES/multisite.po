@@ -4,7 +4,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Checkmk user interface translation 0.1\n"
-"Report-Msgid-Bugs-To: martin.hirschvogel@checkmk.com\n"
+"Report-Msgid-Bugs-To: feedback@checkmk.com\n"
 "POT-Creation-Date: 2011-05-13 09:42+0200\n"
 "PO-Revision-Date: 2026-12-01 16:11+0000\n"
 "Language-Team: Portuguese (Portugal) <https://translate.checkmk.com/projects/"
@@ -38481,9 +38481,6 @@ msgstr "É padrão"
 msgid "Is disabled"
 msgstr "Está incapacitado"
 
-msgid "Is mount point"
-msgstr "É ponto de montagem"
-
 #, python-format
 msgid "Is needed for seeing %s that are provided via extension packages."
 msgstr ""
@@ -56874,6 +56871,10 @@ msgstr ""
 msgid "Read"
 msgstr "Leia"
 
+#, python-format
+msgid "Read %s on how to prepare and how to set up the data again."
+msgstr ""
+
 #, fuzzy
 msgid "Read & write"
 msgstr "Ler espera"
@@ -58860,6 +58861,10 @@ msgid "Require all failing components to be in a maintenance window"
 msgstr ""
 
 #, fuzzy
+msgid "Require target below a mount point"
+msgstr "Use o nome do volume como ponto de montagem"
+
+#, fuzzy
 msgid "Required"
 msgstr "Porto necessário"
 
@@ -59073,6 +59078,14 @@ msgstr "Nome do recurso"
 
 #, fuzzy
 msgid "Resource attribute for host name lookup"
+msgstr "Notas de resolução para casos de acolhimento"
+
+#, fuzzy
+msgid "Resource attribute for host name lookup (deprecated)"
+msgstr "Notas de resolução para casos de acolhimento"
+
+#, fuzzy
+msgid "Resource attribute for host name lookup will be removed in Checkmk 3.0."
 msgstr "Notas de resolução para casos de acolhimento"
 
 #, fuzzy
@@ -61901,6 +61914,14 @@ msgstr "Selecção do grupo de serviços"
 
 msgid "Selects how parallelizable scripts are executed"
 msgstr "Seleciona como os scripts paralelos são executados"
+
+#, python-format
+msgid ""
+"Selects the data whose value of this resource attribute equals the host "
+"name. Deprecated: Checkmk 3.0 removes this setting, and the update disables "
+"OpenTelemetry data where it is used. See %s on how to prepare and how to set "
+"up the data again."
+msgstr ""
 
 msgid "Send"
 msgstr "Enviar"
@@ -74800,6 +74821,10 @@ msgstr "O tipo de carimbo da hora deve ser int ou float, mas é %s"
 msgid "The unpacked size of the uploaded ZIP file exceeds the limit: %s > %s"
 msgstr ""
 
+msgid ""
+"The update to 3.0 disables OpenTelemetry data where this setting is used."
+msgstr ""
+
 #, fuzzy
 msgid "The uploaded file is not a valid ZIP file."
 msgstr "O arquivo não se parece com um arquivo chave válido."
@@ -76354,10 +76379,12 @@ msgid ""
 "path is used to specify this directory, for example \"C:\\robot\"."
 msgstr ""
 
+#, fuzzy
 msgid ""
 "This directory will be used for temporarily storing backups before uploading "
-"and after downloading. You can for example use the <tt>/tmp</tt> directory. "
-"Please note that Checkmk will not clean up this directory."
+"and after downloading. If you want to use a directory on the local disk, for "
+"example <tt>/tmp</tt>, disable the mount point option below. Please note "
+"that Checkmk will not clean up this directory."
 msgstr ""
 "Este directório será utilizado para armazenar temporariamente as cópias de "
 "segurança antes do carregamento e depois do descarregamento. Pode, por "
@@ -90484,6 +90511,14 @@ msgstr ""
 "portanto, o desempenho geral da GUI de configuração diminuirá."
 
 msgid ""
+"When enabled, the backup checks before each run that the target path is the "
+"mount point, or a directory below one. The root filesystem and the site's "
+"filesystem are not allowed. If the path resolves to one of them, for example "
+"because a network share is not mounted, the backup fails instead of writing "
+"to the local disk."
+msgstr ""
+
+msgid ""
 "When enabled, the headline of each page also displays the date in addition "
 "the time."
 msgstr ""
@@ -90934,15 +90969,6 @@ msgstr ""
 "sessões autenticadas atuais do usuário são invalidadas e o usuário deve "
 "fazer o login novamente. Por padrão, este campo utiliza os campos que contêm "
 "a hora da última mudança de senha do usuário."
-
-msgid ""
-"When this is checked, the backup ensures that the configured path is a mount "
-"point. If there is no active mount on the path, the backup fails with an "
-"error message."
-msgstr ""
-"Quando isto é verificado, o backup assegura que o caminho configurado é um "
-"ponto de montagem. Se não houver uma montagem ativa no caminho, o backup "
-"falha com uma mensagem de erro."
 
 #, python-format
 msgid ""
@@ -95001,7 +95027,6 @@ msgstr "contando"
 msgid "cp437"
 msgstr "cp437"
 
-#, fuzzy
 msgid "crash report"
 msgid_plural "crash reports"
 msgstr[0] ""
@@ -95523,7 +95548,6 @@ msgstr "os anfitriões estão de pé e não têm problemas de serviço"
 msgid "hosts in total"
 msgstr "anfitriões no total"
 
-#, fuzzy
 msgid "hour"
 msgid_plural "hours"
 msgstr[0] ""
@@ -98848,6 +98872,9 @@ msgid "Choose what to display"
 msgstr ""
 
 msgid "Enter URL to embed"
+msgstr ""
+
+msgid "Include dashboard filters as query parameters"
 msgstr ""
 
 #, fuzzy
@@ -102503,6 +102530,18 @@ msgstr ""
 #, fuzzy
 msgid "To explore"
 msgstr "O julgamento expirou"
+
+#~ msgid "Is mount point"
+#~ msgstr "É ponto de montagem"
+
+#~ msgid ""
+#~ "When this is checked, the backup ensures that the configured path is a "
+#~ "mount point. If there is no active mount on the path, the backup fails "
+#~ "with an error message."
+#~ msgstr ""
+#~ "Quando isto é verificado, o backup assegura que o caminho configurado é "
+#~ "um ponto de montagem. Se não houver uma montagem ativa no caminho, o "
+#~ "backup falha com uma mensagem de erro."
 
 #~ msgid ""
 #~ "Choose time levels (in seconds) for which a unit is allowed to be in a "

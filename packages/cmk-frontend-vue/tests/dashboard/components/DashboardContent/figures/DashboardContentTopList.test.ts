@@ -41,7 +41,8 @@ function topList(overrides: Partial<ComputedTopList> = {}): ComputedTopList {
           color: '#ff0000'
         },
         host_link_properties: { links: [] },
-        service_link_properties: { links: [] }
+        service_link_properties: { links: [] },
+        stale_age_seconds: null
       },
       {
         site_id: 'heute',
@@ -55,7 +56,8 @@ function topList(overrides: Partial<ComputedTopList> = {}): ComputedTopList {
           color: '#00ff00'
         },
         host_link_properties: { links: [] },
-        service_link_properties: { links: [] }
+        service_link_properties: { links: [] },
+        stale_age_seconds: null
       }
     ],
     errors: [],

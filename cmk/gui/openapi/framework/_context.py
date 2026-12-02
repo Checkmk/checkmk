@@ -92,6 +92,7 @@ class ApiConfig:
     password_policy: PasswordPolicy
     reschedule_timeout: float
     sites: SiteConfigurations
+    staleness_threshold: float
     tags: TagConfig
     ui_theme: str
     wato_enabled: bool
@@ -122,6 +123,7 @@ class ApiConfig:
             password_policy=config.password_policy,
             reschedule_timeout=config.reschedule_timeout,
             sites=config.sites,
+            staleness_threshold=config.staleness_threshold,
             tags=config.tags,
             ui_theme=config.ui_theme,
             wato_enabled=config.wato_enabled,

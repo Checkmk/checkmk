@@ -4,6 +4,7 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <script setup lang="ts">
+import CmkIcon from 'cmk-ui-library/components/CmkIcon'
 import CmkTruncateText from 'cmk-ui-library/components/CmkTruncateText.vue'
 import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
 import { computed, onBeforeUpdate, onUpdated, useTemplateRef } from 'vue'
@@ -29,7 +30,8 @@ const {
   showRank = false,
   rankBy,
   label,
-  rowKey = (_row, index) => String(index)
+  rowKey = (_row, index) => String(index),
+  staleness = () => null
 } = defineProps<CmkRankedTableProps>()
 
 const { _t } = usei18n()
@@ -141,6 +143,18 @@ function cellClasses(column: RankedTableColumn): Record<string, boolean> {
     'db-cmk-ranked-table__cell--right': isNumeric(column) || column.bar,
     'db-cmk-ranked-table__cell--secondary': column.tone === 'secondary'
   }
+}
+
+// The stale mark goes before the row's leading text, usually the host name.
+const leadColumnKey = computed(() => columns.find(truncates)?.key)
+
+function isStaleLead(column: RankedTableColumn, row: RankedTableRow, index: number): boolean {
+  return column.key === leadColumnKey.value && staleness(row, index) !== null
+}
+
+function staleText(row: RankedTableRow, index: number): string | undefined {
+  const stale = staleness(row, index)
+  return stale === null ? undefined : _t('Stale, last updated %{age} ago.', { age: stale.age })
 }
 
 const isBusy = computed(() => busy || placeholder?.kind === 'loading')
@@ -383,7 +397,10 @@ const layoutColumns = computed<Record<string, string>>(() =>
           v-for="(row, index) in rows"
           :key="rowKey(row, index)"
           class="db-cmk-ranked-table__row db-cmk-ranked-table__row--body"
-          :class="{ 'db-cmk-ranked-table__row--tied': showRank && tiedWithPrevious(index) }"
+          :class="{
+            'db-cmk-ranked-table__row--tied': showRank && tiedWithPrevious(index),
+            'db-cmk-ranked-table__row--stale': staleness(row, index) !== null
+          }"
           role="row"
           :aria-label="showRank ? _t('Rank %{rank}', { rank: `${ranks[index]}` }) : undefined"
           :data-row-key="rowKey(row, index)"
@@ -402,18 +419,33 @@ const layoutColumns = computed<Record<string, string>>(() =>
                   class="db-cmk-ranked-table__bar-fill"
                   :style="{
                     width: `${shownBarPercent(column, row, index)}%`,
-                    backgroundColor: cell(column, row).color
+                    backgroundColor:
+                      staleness(row, index) === null ? cell(column, row).color : undefined
                   }"
                 />
               </span>
             </td>
             <td
               class="db-cmk-ranked-table__td"
-              :class="cellClasses(column)"
+              :class="{
+                ...cellClasses(column),
+                'db-cmk-ranked-table__td--stale-lead': isStaleLead(column, row, index)
+              }"
               :title="plainTextTooltip(column, row)"
               :data-column-key="column.key"
               role="cell"
             >
+              <template v-if="isStaleLead(column, row, index)">
+                <CmkIcon
+                  name="stale"
+                  size="small"
+                  :title="staleText(row, index)"
+                  aria-hidden="true"
+                />
+                <span class="db-cmk-ranked-table__visually-hidden">{{
+                  staleText(row, index)
+                }}</span>
+              </template>
               <ContextualLinkAnchor
                 v-if="linkEntries(column, row).length > 0"
                 v-slot="{ several }"
@@ -543,6 +575,28 @@ const layoutColumns = computed<Record<string, string>>(() =>
 
 .db-cmk-ranked-table__row--body:is(:hover, :focus-within) {
   background-color: var(--background-row-hover);
+}
+
+/* A stale row's value is the last one known. */
+.db-cmk-ranked-table__row--stale {
+  --db-cmk-ranked-table-bar-color: var(--font-color-muted);
+
+  opacity: 0.6;
+}
+
+.db-cmk-ranked-table__td--stale-lead {
+  display: flex;
+  align-items: center;
+  gap: var(--dimension-2);
+
+  > * {
+    flex-shrink: 0;
+  }
+
+  > :last-child {
+    flex-shrink: 1;
+    min-width: 0;
+  }
 }
 
 .db-cmk-ranked-table__th {

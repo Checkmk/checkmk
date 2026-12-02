@@ -12,5 +12,7 @@ export type {
   RankedTableCellRender,
   RankedTableColumn,
   RankedTablePlaceholder,
-  RankedTableRow
+  RankedTableRow,
+  RankedTableStaleness,
+  RankedTableStaleRow
 } from './types'

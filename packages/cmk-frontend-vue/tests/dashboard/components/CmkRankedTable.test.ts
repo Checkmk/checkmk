@@ -4,6 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { render, within } from '@testing-library/vue'
+import { untranslated } from 'cmk-ui-library/lib/i18n'
 import { nextTick } from 'vue'
 
 import CmkRankedTable from '@/dashboard/components/CmkRankedTable/CmkRankedTable.vue'
@@ -361,6 +362,50 @@ test('leaves the rows of an unranked table to be named by their cells', () => {
   const { getAllByRole } = renderTable()
 
   expect(getAllByRole('row').every((row) => !row.hasAttribute('aria-label'))).toBe(true)
+})
+
+const STALE = { age: untranslated('12 minutes') }
+
+describe('with a stale row', () => {
+  function renderStale(showRank: boolean) {
+    return render(CmkRankedTable, {
+      props: {
+        columns: COLUMNS,
+        rows: ROWS,
+        showRank,
+        staleness: (row: RankedTableRow) => (row.host === 'A' ? STALE : null)
+      }
+    })
+  }
+
+  function bodyRows(showRank: boolean) {
+    return renderStale(showRank).getAllByRole('row').slice(1)
+  }
+
+  test('tells assistive tech a stale row is stale, and since when, before its host', () => {
+    const [current, stale] = bodyRows(false)
+
+    expect(within(stale!).getAllByRole('cell')[0]).toHaveTextContent(
+      /^Stale, last updated 12 minutes ago\.A$/
+    )
+    expect(within(current!).getAllByRole('cell')[0]).toHaveTextContent(/^B$/)
+  })
+
+  test('shows sighted users how old a stale row is', () => {
+    expect(renderStale(false).getAllByTitle('Stale, last updated 12 minutes ago.')).toHaveLength(1)
+  })
+
+  test('keeps naming rows by their rank only', () => {
+    expect(bodyRows(true).map((row) => row.getAttribute('aria-label'))).toEqual([
+      'Rank 1',
+      'Rank 2',
+      'Rank 3'
+    ])
+  })
+
+  test('leaves a stale row of an unranked table to be named by its cells', () => {
+    expect(bodyRows(false).every((row) => !row.hasAttribute('aria-label'))).toBe(true)
+  })
 })
 
 describe('on a refresh', () => {

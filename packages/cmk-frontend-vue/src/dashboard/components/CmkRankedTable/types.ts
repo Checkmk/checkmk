@@ -4,6 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import type { TruncateTextSegment } from 'cmk-ui-library/components/CmkTruncateText.vue'
+import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 
 import type { ContextualLinkEntry } from '@/dashboard/lib/contextualLinkUrl'
 
@@ -68,6 +69,18 @@ export interface RankedTablePlaceholder {
   rows: number
 }
 
+/** A row whose value is the last one known. */
+export interface RankedTableStaleRow {
+  /** How long ago the value was last updated, in words, e.g. "12 minutes". */
+  age: TranslatedString
+}
+
+/** Tells whether a row is stale, and how old it is; `null` for a current row. */
+export type RankedTableStaleness = (
+  row: RankedTableRow,
+  index: number
+) => RankedTableStaleRow | null
+
 export interface CmkRankedTableProps {
   columns: RankedTableColumn[]
   /** Rows in display order (the caller provides them pre-ranked). */
@@ -87,4 +100,6 @@ export interface CmkRankedTableProps {
    * value and keyboard focus follows it when it moves. Defaults to the row's position.
    */
   rowKey?: (row: RankedTableRow, index: number) => string
+  /** Marks rows as stale: faded, with a muted bar and a stale icon, their age read out. */
+  staleness?: RankedTableStaleness | undefined
 }

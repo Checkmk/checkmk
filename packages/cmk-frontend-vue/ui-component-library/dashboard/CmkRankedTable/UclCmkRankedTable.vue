@@ -12,6 +12,7 @@ import { type RankedTableCellRender } from '@/dashboard/components/CmkRankedTabl
 import codeExample from './UclCmkRankedTableCodeExample.vue?raw'
 
 type TableState = 'data' | 'refreshing' | 'loading' | 'empty' | 'error'
+type StaleRows = 'none' | 'some' | 'all'
 
 export const panelConfig = {
   tableState: {
@@ -137,10 +138,21 @@ export const panelConfig = {
     title: 'Linked host cells',
     help: 'Cells with an `href` render as links.',
     initialState: false
+  },
+  staleRows: {
+    type: 'list' as const,
+    title: 'Stale rows',
+    help: '`staleness` marks a row whose value is the last one known: faded, with a muted bar and a stale icon before the host. Its age shows as the icon\'s tooltip and is read out before the host. "All" shows every row stale.',
+    options: listOptions<StaleRows>({
+      none: 'None',
+      some: 'Second and fifth row',
+      all: 'All'
+    }),
+    initialState: 'none' as const
   }
 } satisfies PanelConfigFor<
   typeof CmkRankedTable,
-  'rows' | 'columns' | 'placeholder' | 'busy' | 'rowKey' | 'rankBy'
+  'rows' | 'columns' | 'placeholder' | 'busy' | 'rowKey' | 'rankBy' | 'staleness'
 > & {
   units: BoolPropDef
   tiedValues: BoolPropDef
@@ -159,6 +171,7 @@ export const panelConfig = {
   preFormatted: BoolPropDef
   perRowColor: BoolPropDef
   linkedHosts: BoolPropDef
+  staleRows: ListPropDef<StaleRows>
 }
 </script>
 
@@ -176,12 +189,14 @@ import {
 import CmkButton from 'cmk-ui-library/components/CmkButton'
 import CmkHeading from 'cmk-ui-library/components/typography/CmkHeading.vue'
 import CmkParagraph from 'cmk-ui-library/components/typography/CmkParagraph.vue'
+import { untranslated } from 'cmk-ui-library/lib/i18n'
 import { computed, ref } from 'vue'
 
 import CmkRankedTable, {
   type RankedTableColumn,
   type RankedTablePlaceholder,
-  type RankedTableRow
+  type RankedTableRow,
+  type RankedTableStaleRow
 } from '@/dashboard/components/CmkRankedTable'
 import WidgetDataErrorAlert from '@/dashboard/components/DashboardContent/figures/WidgetDataErrorAlert.vue'
 
@@ -189,7 +204,7 @@ defineProps<{ screenshotMode: boolean }>()
 
 const propState = new PanelStateCreator<
   typeof CmkRankedTable,
-  'rows' | 'columns' | 'placeholder' | 'busy' | 'rowKey' | 'rankBy'
+  'rows' | 'columns' | 'placeholder' | 'busy' | 'rowKey' | 'rankBy' | 'staleness'
 >().createRef(panelConfig)
 
 // Pre-ranked sample data; the panel decides how many of these rows are shown.
@@ -297,6 +312,17 @@ function hostOf(row: RankedTableRow): string {
   return String(typeof host === 'object' ? host.value : host)
 }
 
+function staleness(_row: RankedTableRow, index: number): RankedTableStaleRow | null {
+  switch (propState.value.staleRows) {
+    case 'all':
+      return { age: untranslated('7 minutes') }
+    case 'some':
+      return index === 1 || index === 4 ? { age: untranslated('14 minutes') } : null
+    default:
+      return null
+  }
+}
+
 const rows = computed<RankedTableRow[]>(() => {
   const ranked = HOSTS.slice(0, Math.max(0, propState.value.rowCount)).map((entry, index) =>
     propState.value.tiedValues && index >= 2 && index <= 3
@@ -348,6 +374,7 @@ const rows = computed<RankedTableRow[]>(() => {
           rank-by="flows"
           :label="propState.label"
           :row-key="hostOf"
+          :staleness="staleness"
         >
           <template #empty>
             <CmkHeading type="h4">No data</CmkHeading>

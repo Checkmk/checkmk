@@ -35,9 +35,14 @@ def test_init_scripts(site: Site) -> None:
             "dcd",
             "liveproxyd",
             "mcp-server",
-            "data-backend",
             "mknotifyd",
         }
+    if (
+        site.edition.is_cloud_edition()
+        or site.edition.is_ultimate_edition()
+        or site.edition.is_ultimatemt_edition()
+    ):
+        scripts |= {"data-backend"}
     if site.edition.is_ultimate_edition() or site.edition.is_ultimatemt_edition():
         scripts |= {"otel-collector"}
     if not site.edition.is_cloud_edition():

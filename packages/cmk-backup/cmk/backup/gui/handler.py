@@ -755,6 +755,11 @@ class ModeBackup(WatoMode[object]):
                         )
 
 
+def _ships_data_backend(edition: Edition) -> bool:
+    # Pro ships no data backend in 3.0 (CMK-43271).
+    return edition not in (Edition.COMMUNITY, Edition.PRO)
+
+
 class ModeEditBackupJob(WatoMode[object]):
     def __init__(
         self, edition: Edition, ctx: PageContext, key_store: keypair_store.KeypairStore
@@ -867,7 +872,7 @@ class ModeEditBackupJob(WatoMode[object]):
         no_history_label = Label(
             "Do not backup metric data (RRD files), the monitoring history and log files."
         )
-        if self._edition is not Edition.COMMUNITY:
+        if _ships_data_backend(self._edition):
             no_history_label += Label(
                 " Data stored in the data backend are never included in the backup and must be "
                 "backed up separately."
@@ -2530,7 +2535,7 @@ class ModeBackupRestore(WatoMode[object]):
             self._show_restore_progress(config)
             return
 
-        if self._edition is not Edition.COMMUNITY:
+        if _ships_data_backend(self._edition):
             html.show_info(
                 _(
                     "A restore keeps the current data stored in the data backend, as backups "

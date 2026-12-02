@@ -1309,7 +1309,6 @@ allows = [
   "cmk.ai_control_plane.shared_typing",
   "cmk.backup",
   "cmk.bakery.shared",
-  "cmk.data_backend.gui",
   "cmk.dcd.gui",
   "cmk.discover_plugins",
   "cmk.fields",

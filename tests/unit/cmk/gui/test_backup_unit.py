@@ -170,9 +170,14 @@ def test_local_target_without_search_permission_reports_write_error(tmp_path: Pa
 
 @pytest.mark.usefixtures("request_context")
 @pytest.mark.parametrize(
-    "edition, mentions_data_backend", [(Edition.PRO, True), (Edition.COMMUNITY, False)]
+    "edition, mentions_data_backend",
+    [
+        pytest.param(Edition.ULTIMATE, True, id="ultimate"),
+        pytest.param(Edition.PRO, False, id="pro"),
+        pytest.param(Edition.COMMUNITY, False, id="community"),
+    ],
 )
-def test_site_restore_page_mentions_data_backend_outside_community(
+def test_site_restore_page_mentions_data_backend_where_shipped(
     edition: Edition, mentions_data_backend: bool
 ) -> None:
     config = GUIConfig()

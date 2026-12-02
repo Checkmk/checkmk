@@ -307,7 +307,11 @@ def _get_needed_plugins(
                 enforced_services_table,
                 filter_mode=FilterMode.INCLUDE_CLUSTERED,
             ).needed_check_names()
-            if (plugin := agent_based_plugins.check_plugins.get(name))
+            if (
+                plugin := agent_based_register.get_check_plugin(
+                    name, agent_based_plugins.check_plugins
+                )
+            )
         ),
         *(
             agent_based_plugins.inventory_plugins.values()

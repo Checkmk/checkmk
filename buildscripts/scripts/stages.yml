@@ -108,7 +108,7 @@ VARIABLES:
       REPLACE_NEWLINES: true
 
     - NAME: CHANGED_WERK_CODE_FILES
-      SH: "echo '${CHANGED_FILES_REL}' | grep '^packages/cmk-werks\\|^cmk/utils/werks' || true"
+      SH: "echo '${CHANGED_FILES_REL}' | grep '^packages/cmk-werks\\|^cmk/utils/werks\\|^tests/code_quality/test_werks' || true"
       REPLACE_NEWLINES: true
 
     - NAME: CHANGED_CHECKMAN_FILES
@@ -320,7 +320,7 @@ STAGES:
       JENKINS_TEST_RESULT_PATH: "testReport/pytest.tests.code_quality.file_content/"
 
     - NAME: "Python Werks Test"
-      ONLY_WHEN_NOT_EMPTY: CHANGED_REFERENCE_IMAGE,CHANGED_WERK_FILES
+      ONLY_WHEN_NOT_EMPTY: CHANGED_REFERENCE_IMAGE,CHANGED_WERK_FILES,CHANGED_WERK_CODE_FILES
       DIR: "tests"
       GIT_FETCH_TAGS: true
       ENV_VARS:

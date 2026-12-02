@@ -43,7 +43,17 @@ class ClusterIPExposure:
     tls_secret_name: str = ""
 
 
-type PullExposure = NodePortExposure | LoadBalancerExposure | ClusterIPExposure
+@dataclass(frozen=True, kw_only=True)
+class IngressExposure:
+    """TLS terminates at the Ingress controller, so the Secret is used there, not in the pod."""
+
+    host: str
+    class_name: str = ""
+    tls_secret_name: str = ""
+
+
+type PullExposure = NodePortExposure | LoadBalancerExposure | ClusterIPExposure | IngressExposure
+
 
 # The chart's default port of the pull Service, which a LoadBalancer exposes as is.
 _PULL_SERVICE_PORT = 10050
@@ -55,6 +65,8 @@ def pull_base_url(exposure: PullExposure) -> str | None:
         case LoadBalancerExposure(tls_secret_name=tls_secret_name):
             scheme = "https" if tls_secret_name else "http"
             return f"{scheme}://<load balancer address>:{_PULL_SERVICE_PORT}"
+        case IngressExposure(host=host, tls_secret_name=tls_secret_name):
+            return f"{'https' if tls_secret_name else 'http'}://{host}"
         case _:
             return None
 
@@ -151,7 +163,7 @@ def _deployment_bundle(
 def _pull_values(
     monitoring: MonitoringSettings, secret_name: str, exposure: PullExposure
 ) -> dict[str, object]:
-    tls_secret_name = exposure.tls_secret_name
+    tls_secret_name = "" if isinstance(exposure, IngressExposure) else exposure.tls_secret_name
     return {
         **monitoring_values(monitoring),
         "push": {"enabled": False},
@@ -163,18 +175,34 @@ def _pull_values(
             },
             "encryption": {"enabled": bool(tls_secret_name), "existingSecret": tls_secret_name},
         },
-        "clusterAggregator": {"service": _service_values(exposure)},
+        "clusterAggregator": _cluster_aggregator_values(exposure),
     }
 
 
-def _service_values(exposure: PullExposure) -> dict[str, object]:
+def _cluster_aggregator_values(exposure: PullExposure) -> dict[str, object]:
     match exposure:
         case NodePortExposure(port=port):
-            return {"type": "NodePort", "nodePort": port}
+            return {"service": {"type": "NodePort", "nodePort": port}}
         case LoadBalancerExposure(source_ranges=source_ranges):
-            return {"type": "LoadBalancer", "loadBalancerSourceRanges": list(source_ranges)}
+            return {
+                "service": {"type": "LoadBalancer", "loadBalancerSourceRanges": list(source_ranges)}
+            }
         case ClusterIPExposure():
-            return {"type": "ClusterIP"}
+            return {"service": {"type": "ClusterIP"}}
+        case IngressExposure(host=host, class_name=class_name, tls_secret_name=tls_secret_name):
+            return {
+                "service": {"type": "ClusterIP"},
+                "ingress": {
+                    "enabled": True,
+                    "className": class_name,
+                    "hosts": [{"host": host, "paths": [{"path": "/", "pathType": "Prefix"}]}],
+                    "tls": (
+                        [{"hosts": [host], "secretName": tls_secret_name}]
+                        if tls_secret_name
+                        else []
+                    ),
+                },
+            }
 
 
 def _secret_manifest(

@@ -13,7 +13,13 @@ from cmk.gui.quick_setup.v0_unstable.type_defs import ParsedFormData
 from cmk.gui.quick_setup.v0_unstable.widgets import FormSpecId
 from cmk.gui.watolib.configuration_bundle_store import BundleId
 
-from .deployment import ClusterIPExposure, LoadBalancerExposure, NodePortExposure, PullExposure
+from .deployment import (
+    ClusterIPExposure,
+    IngressExposure,
+    LoadBalancerExposure,
+    NodePortExposure,
+    PullExposure,
+)
 from .helm import MonitoringSettings
 
 CLUSTER = FormSpecId("cluster_configuration")
@@ -141,5 +147,11 @@ def _read_exposure(value: object) -> PullExposure:
             )
         case ("cluster_ip", dict() as options):
             return ClusterIPExposure(tls_secret_name=options.get("tls_secret_name", ""))
+        case ("ingress", dict() as options):
+            return IngressExposure(
+                host=options["host"],
+                class_name=options.get("class_name", ""),
+                tls_secret_name=options.get("tls_secret_name", ""),
+            )
         case _:
             raise ValueError("Invalid pull service exposure")

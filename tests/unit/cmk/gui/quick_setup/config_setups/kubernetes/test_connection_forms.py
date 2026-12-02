@@ -132,6 +132,30 @@ def test_unusable_load_balancer_source_ranges_are_rejected(source_ranges: list[s
 
 
 @pytest.mark.parametrize(
+    "host",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("192.0.2.10", id="ip-address"),
+        pytest.param("Agent.example.com", id="upper-case"),
+        pytest.param("agent.example.com.", id="trailing-dot"),
+        pytest.param("*.example.com", id="wildcard"),
+        pytest.param("a" * 64 + ".example.com", id="label-too-long"),
+        pytest.param("a." * 126 + "aa", id="too-long"),
+    ],
+)
+def test_unusable_ingress_hosts_are_rejected(host: str) -> None:
+    visitor = get_visitor(
+        connection_configuration(receiver_host="monitor", shared_secret="secret"), OPTIONS
+    )
+
+    assert visitor.validate(
+        RawDiskData(
+            ("pull", {"shared_secret": "secret", "service_exposure": ("ingress", {"host": host})})
+        )
+    )
+
+
+@pytest.mark.parametrize(
     "service_exposure",
     [
         pytest.param(
@@ -139,6 +163,13 @@ def test_unusable_load_balancer_source_ranges_are_rejected(source_ranges: list[s
             id="load-balancer",
         ),
         pytest.param(("cluster_ip", {"tls_secret_name": "tls"}), id="cluster-ip"),
+        pytest.param(
+            (
+                "ingress",
+                {"host": "agent.example.com", "class_name": "nginx", "tls_secret_name": "tls"},
+            ),
+            id="ingress",
+        ),
     ],
 )
 def test_additional_service_exposures_are_preserved(service_exposure: object) -> None:

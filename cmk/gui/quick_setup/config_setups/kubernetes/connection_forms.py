@@ -3,6 +3,8 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import ipaddress
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from urllib.parse import urlsplit
@@ -198,8 +200,67 @@ def _service_exposure() -> CascadingSingleChoice:
                     elements={"tls_secret_name": _pod_tls_secret()},
                 ),
             ),
+            CascadingSingleChoiceElement(
+                name="ingress",
+                title=Title("Ingress"),
+                parameter_form=Dictionary(
+                    help_text=Help(
+                        "Requires an installed Ingress controller. Add controller-specific "
+                        "annotations to values.yaml if needed."
+                    ),
+                    elements={
+                        "host": DictElement(
+                            required=True,
+                            parameter_form=String(
+                                title=Title("Host name"),
+                                custom_validate=(_validate_ingress_host,),
+                            ),
+                        ),
+                        "class_name": DictElement(
+                            parameter_form=String(
+                                title=Title("Ingress class"),
+                                custom_validate=(validators.LengthInRange(min_value=1),),
+                                help_text=Help(
+                                    "Without this, the cluster's default IngressClass is used."
+                                ),
+                            ),
+                        ),
+                        "tls_secret_name": DictElement(
+                            parameter_form=String(
+                                title=Title("Existing TLS Secret"),
+                                custom_validate=(validators.LengthInRange(min_value=1),),
+                                help_text=Help(
+                                    "A Secret in the deployment namespace containing tls.crt and "
+                                    "tls.key for the host name. TLS terminates at the Ingress "
+                                    "controller. Without this, the Ingress serves HTTP."
+                                ),
+                            ),
+                        ),
+                    },
+                ),
+            ),
         ],
     )
+
+
+def _validate_ingress_host(value: str) -> None:
+    # Kubernetes rejects IP addresses, upper case letters and trailing dots in Ingress hosts.
+    try:
+        ipaddress.ip_address(value)
+        is_ip_address = True
+    except ValueError:
+        is_ip_address = False
+    if (
+        is_ip_address
+        or len(value) > 253
+        or any(len(label) > 63 for label in value.split("."))
+        or not re.fullmatch(
+            r"[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*", value
+        )
+    ):
+        raise validators.ValidationError(
+            Message("Enter a lowercase DNS name, for example checkmk-agent.example.com.")
+        )
 
 
 def _pod_tls_secret() -> DictElement[str]:

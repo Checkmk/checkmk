@@ -13,7 +13,10 @@ import pytest
 import yaml
 
 from cmk.ccc.site import SiteId
-from cmk.gui.quick_setup.config_setups.kubernetes.deployment import LoadBalancerExposure
+from cmk.gui.quick_setup.config_setups.kubernetes.deployment import (
+    IngressExposure,
+    LoadBalancerExposure,
+)
 from cmk.gui.quick_setup.config_setups.kubernetes.helm import MonitoringSettings
 from cmk.gui.quick_setup.config_setups.kubernetes.recap import deployment_widgets, PushCredentials
 from cmk.gui.quick_setup.config_setups.kubernetes.settings import (
@@ -90,6 +93,20 @@ def test_push_downloads_prepare_credentials_once(settings: PullSettings) -> None
     )
     assert files["values.yaml"]["push"]["url"] == "https://receiver:8000/site"
     assert all("0:token-id" not in widget.text for widget in widgets if isinstance(widget, Text))
+
+
+def test_ingress_deployment_names_the_pull_base_url(settings: PullSettings) -> None:
+    widgets = deployment_widgets(
+        replace(settings, exposure=IngressExposure(host="agent.example.com", tls_secret_name="t")),
+        prepare_push=lambda _settings: pytest.fail("Pull mode must not prepare push"),
+    )
+
+    instructions = widgets[1]
+    assert isinstance(instructions, ListOfWidgets)
+    assert any(
+        isinstance(item, Text) and "<tt>https://agent.example.com</tt>" in item.text
+        for item in instructions.items
+    )
 
 
 @pytest.mark.parametrize("mode", ["push", "pull"])

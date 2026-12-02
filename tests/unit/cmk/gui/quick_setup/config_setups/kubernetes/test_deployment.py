@@ -12,6 +12,7 @@ import yaml
 from cmk.gui.quick_setup.config_setups.kubernetes.deployment import (
     ClusterIPExposure,
     DeploymentBundle,
+    IngressExposure,
     LoadBalancerExposure,
     NodePortExposure,
     pull_base_url,
@@ -137,6 +138,47 @@ def test_pull_service_matches_requested_exposure(
     assert values["clusterAggregator"] == {"service": service}
 
 
+def test_ingress_routes_host_to_cluster_ip_service(monitoring: MonitoringSettings) -> None:
+    bundle = pull_deployment(
+        monitoring,
+        release_name="monitoring",
+        namespace="checkmk-monitoring",
+        shared_secret="supplied-secret",
+        exposure=IngressExposure(host="agent.example.com", class_name="nginx"),
+    )
+
+    values = yaml.safe_load(bundle.files["values.yaml"])
+
+    assert values["clusterAggregator"] == {
+        "service": {"type": "ClusterIP"},
+        "ingress": {
+            "enabled": True,
+            "className": "nginx",
+            "hosts": [
+                {"host": "agent.example.com", "paths": [{"path": "/", "pathType": "Prefix"}]}
+            ],
+            "tls": [],
+        },
+    }
+
+
+def test_ingress_tls_terminates_at_the_controller(monitoring: MonitoringSettings) -> None:
+    bundle = pull_deployment(
+        monitoring,
+        release_name="monitoring",
+        namespace="checkmk-monitoring",
+        shared_secret="supplied-secret",
+        exposure=IngressExposure(host="agent.example.com", tls_secret_name="ingress-cert"),
+    )
+
+    values = yaml.safe_load(bundle.files["values.yaml"])
+
+    assert values["clusterAggregator"]["ingress"]["tls"] == [
+        {"hosts": ["agent.example.com"], "secretName": "ingress-cert"}
+    ]
+    assert values["pull"]["encryption"] == {"enabled": False, "existingSecret": ""}
+
+
 @pytest.mark.parametrize(
     "exposure",
     [
@@ -179,6 +221,14 @@ def test_service_tls_uses_existing_certificate(
             id="load-balancer-tls",
         ),
         pytest.param(ClusterIPExposure(), None, id="cluster-ip-address-unknown"),
+        pytest.param(
+            IngressExposure(host="agent.example.com"), "http://agent.example.com", id="ingress"
+        ),
+        pytest.param(
+            IngressExposure(host="agent.example.com", tls_secret_name="cert"),
+            "https://agent.example.com",
+            id="ingress-tls",
+        ),
     ],
 )
 def test_pull_base_url_hint_matches_exposure(exposure: PullExposure, base_url: str | None) -> None:

@@ -186,7 +186,7 @@ FACTORY_DEFAULTS_NORMALIZED_BY_LOAD: Mapping[str, object] = {
         community={},
         pro={"logging": _DATA_BACKEND_LOGGING},
         ultimate={
-            "features": {"telemetry": "disabled", "synthetic_monitoring": "disabled"},
+            "features": {"telemetry": "disabled", "synthetic_monitoring_dashboard": "disabled"},
             "logging": _DATA_BACKEND_LOGGING,
         },
     ),
@@ -1344,7 +1344,7 @@ DEFAULT_DISK_VALUES: Mapping[str, object] = {
         community={},
         pro={"logging": _DATA_BACKEND_LOGGING},
         ultimate={
-            "features": {"telemetry": "disabled", "synthetic_monitoring": "disabled"},
+            "features": {"telemetry": "disabled", "synthetic_monitoring_dashboard": "disabled"},
             "logging": _DATA_BACKEND_LOGGING,
         },
     ),
@@ -2319,7 +2319,10 @@ CASES: Mapping[str, list[Case] | EditionDependentDefault] = {
                 "legacy-disabled",
                 ("disabled", None),
                 {
-                    "features": {"telemetry": "disabled", "synthetic_monitoring": "disabled"},
+                    "features": {
+                        "telemetry": "disabled",
+                        "synthetic_monitoring_dashboard": "disabled",
+                    },
                     "logging": _DATA_BACKEND_LOGGING,
                 },
             ),
@@ -2334,7 +2337,10 @@ CASES: Mapping[str, list[Case] | EditionDependentDefault] = {
                     },
                 ),
                 {
-                    "features": {"telemetry": "local", "synthetic_monitoring": "disabled"},
+                    "features": {
+                        "telemetry": "local",
+                        "synthetic_monitoring_dashboard": "disabled",
+                    },
                     "local_instance": {
                         "tls_port": 9000,
                         "https_port": 8443,
@@ -2345,12 +2351,20 @@ CASES: Mapping[str, list[Case] | EditionDependentDefault] = {
             ),
             CaseFail(
                 "central-feature-without-address",
-                {"features": {"telemetry": "central", "synthetic_monitoring": "disabled"}},
+                {
+                    "features": {
+                        "telemetry": "central",
+                        "synthetic_monitoring_dashboard": "disabled",
+                    }
+                },
             ),
             CasePass(
                 "address-kept-without-central-feature",
                 {
-                    "features": {"telemetry": "disabled", "synthetic_monitoring": "disabled"},
+                    "features": {
+                        "telemetry": "disabled",
+                        "synthetic_monitoring_dashboard": "disabled",
+                    },
                     "address_seen_by_central": "10.0.0.2",
                     "logging": _DATA_BACKEND_LOGGING,
                 },
@@ -2358,7 +2372,10 @@ CASES: Mapping[str, list[Case] | EditionDependentDefault] = {
             CasePass(
                 "local-instance",
                 {
-                    "features": {"telemetry": "local", "synthetic_monitoring": "disabled"},
+                    "features": {
+                        "telemetry": "local",
+                        "synthetic_monitoring_dashboard": "disabled",
+                    },
                     "local_instance": {
                         "tls_port": 9000,
                         "https_port": 8443,
@@ -2369,12 +2386,15 @@ CASES: Mapping[str, list[Case] | EditionDependentDefault] = {
             ),
             CaseFail(
                 "local-feature-without-local-instance",
-                {"features": {"telemetry": "local", "synthetic_monitoring": "disabled"}},
+                {"features": {"telemetry": "local", "synthetic_monitoring_dashboard": "disabled"}},
             ),
             CaseFail(
                 "duplicate-ports",
                 {
-                    "features": {"telemetry": "local", "synthetic_monitoring": "disabled"},
+                    "features": {
+                        "telemetry": "local",
+                        "synthetic_monitoring_dashboard": "disabled",
+                    },
                     "local_instance": {
                         "tls_port": 9000,
                         "https_port": 9000,

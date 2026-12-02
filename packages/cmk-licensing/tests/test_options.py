@@ -21,7 +21,7 @@ def test_community() -> None:
         gcp_extended=LicenseFlag(enabled=False),
         azure_extended=LicenseFlag(enabled=False),
         agent_registration=LicenseFlag(enabled=False),
-        synthetic_monitoring=LicenseFlag(enabled=False),
+        synthetic_monitoring_dashboard=LicenseFlag(enabled=False),
         real_time_checks=LicenseFlag(enabled=False),
     )
 
@@ -36,7 +36,7 @@ def test_pro() -> None:
         gcp_extended=LicenseFlag(enabled=False),
         azure_extended=LicenseFlag(enabled=False),
         agent_registration=LicenseFlag(enabled=False),
-        synthetic_monitoring=LicenseFlag(enabled=False),
+        synthetic_monitoring_dashboard=LicenseFlag(enabled=False),
         real_time_checks=LicenseFlag(enabled=True),
     )
 
@@ -55,7 +55,7 @@ def test_commercial(edition: Edition) -> None:
         gcp_extended=LicenseFlag(enabled=True),
         azure_extended=LicenseFlag(enabled=True),
         agent_registration=LicenseFlag(enabled=True),
-        synthetic_monitoring=LicenseFlag(enabled=True),
+        synthetic_monitoring_dashboard=LicenseFlag(enabled=True),
         real_time_checks=LicenseFlag(enabled=True),
     )
 
@@ -70,7 +70,7 @@ def test_cloud() -> None:
         gcp_extended=LicenseFlag(enabled=True),
         azure_extended=LicenseFlag(enabled=True),
         agent_registration=LicenseFlag(enabled=True),
-        synthetic_monitoring=LicenseFlag(enabled=False),
+        synthetic_monitoring_dashboard=LicenseFlag(enabled=False),
         real_time_checks=LicenseFlag(enabled=False),
     )
 
@@ -83,6 +83,6 @@ def test_disabled_names_all_but_the_enabled_options() -> None:
         "gcp_extended",
         "otel_collector",
         "relay",
-        "synthetic_monitoring",
+        "synthetic_monitoring_dashboard",
         "telemetry",
     }

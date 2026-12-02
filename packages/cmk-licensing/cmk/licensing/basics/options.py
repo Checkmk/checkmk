@@ -27,7 +27,7 @@ class OptionName(StrEnum):
     GCP_EXTENDED = auto()
     AZURE_EXTENDED = auto()
     AGENT_REGISTRATION = auto()
-    SYNTHETIC_MONITORING = auto()
+    SYNTHETIC_MONITORING_DASHBOARD = auto()
     REAL_TIME_CHECKS = auto()
 
 
@@ -41,7 +41,7 @@ class LicenseOptions:
     gcp_extended: LicenseFlag
     azure_extended: LicenseFlag
     agent_registration: LicenseFlag
-    synthetic_monitoring: LicenseFlag
+    synthetic_monitoring_dashboard: LicenseFlag
     real_time_checks: LicenseFlag
 
     def get_flag(self, name: OptionName) -> LicenseFlag:
@@ -62,8 +62,8 @@ class LicenseOptions:
                 return self.azure_extended
             case OptionName.AGENT_REGISTRATION:
                 return self.agent_registration
-            case OptionName.SYNTHETIC_MONITORING:
-                return self.synthetic_monitoring
+            case OptionName.SYNTHETIC_MONITORING_DASHBOARD:
+                return self.synthetic_monitoring_dashboard
             case OptionName.REAL_TIME_CHECKS:
                 return self.real_time_checks
 
@@ -90,7 +90,7 @@ def get_license_options(omd_root: Path, edition: Edition) -> LicenseOptions:
                 gcp_extended=LicenseFlag(enabled=False),
                 azure_extended=LicenseFlag(enabled=False),
                 agent_registration=LicenseFlag(enabled=False),
-                synthetic_monitoring=LicenseFlag(enabled=False),
+                synthetic_monitoring_dashboard=LicenseFlag(enabled=False),
                 real_time_checks=LicenseFlag(enabled=False),
             )
 
@@ -111,7 +111,7 @@ def get_license_options(omd_root: Path, edition: Edition) -> LicenseOptions:
                 gcp_extended=LicenseFlag(enabled=True),
                 azure_extended=LicenseFlag(enabled=True),
                 agent_registration=LicenseFlag(enabled=True),
-                synthetic_monitoring=LicenseFlag(enabled=True),
+                synthetic_monitoring_dashboard=LicenseFlag(enabled=True),
                 real_time_checks=LicenseFlag(enabled=True),
             )
 
@@ -125,7 +125,7 @@ def get_license_options(omd_root: Path, edition: Edition) -> LicenseOptions:
                 gcp_extended=LicenseFlag(enabled=True),
                 azure_extended=LicenseFlag(enabled=True),
                 agent_registration=LicenseFlag(enabled=True),
-                synthetic_monitoring=LicenseFlag(enabled=True),
+                synthetic_monitoring_dashboard=LicenseFlag(enabled=True),
                 real_time_checks=LicenseFlag(enabled=True),
             )
 
@@ -141,7 +141,7 @@ def get_license_options(omd_root: Path, edition: Edition) -> LicenseOptions:
                 gcp_extended=LicenseFlag(enabled=True),
                 azure_extended=LicenseFlag(enabled=True),
                 agent_registration=LicenseFlag(enabled=True),
-                synthetic_monitoring=LicenseFlag(enabled=False),
+                synthetic_monitoring_dashboard=LicenseFlag(enabled=False),
                 real_time_checks=LicenseFlag(enabled=False),
             )
 
@@ -156,6 +156,6 @@ def _make_pro_options() -> LicenseOptions:
         gcp_extended=LicenseFlag(enabled=False),
         azure_extended=LicenseFlag(enabled=False),
         agent_registration=LicenseFlag(enabled=False),
-        synthetic_monitoring=LicenseFlag(enabled=False),
+        synthetic_monitoring_dashboard=LicenseFlag(enabled=False),
         real_time_checks=LicenseFlag(enabled=True),
     )

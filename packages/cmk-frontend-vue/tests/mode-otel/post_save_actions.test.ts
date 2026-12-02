@@ -10,12 +10,18 @@ import { configEntityAPI } from '@/form'
 
 import type { PasswordConfig } from '@/mode-otel/otel-configuration-steps/password_store_password.types.ts'
 import {
+  type CreatedRule,
   POST_SAVE_ACTIONS,
   buildPrometheusFinalizeActions,
   createOTelBundleAction,
   createOTelReceiverConfigAction,
-  createPrometheusScrapeConfigAction
+  createPrometheusScrapeConfigAction,
+  createTelemetryServicesRuleAction
 } from '@/mode-otel/otel-configuration-steps/post_save_actions.ts'
+
+// The names the rule set stores, as the server passes them to the Quick Setup.
+const RULESET = 'telemetry_disabled_sections'
+const NAMES = { generic: 'generic', red: 'red', azure: 'azure' }
 
 function makePasswordConfig(id: string, title = id): PasswordConfig {
   return {
@@ -865,6 +871,62 @@ describe('createOTelBundleAction', () => {
     }
   })
 
+  test('locks the rule created before it to the bundle', async () => {
+    const postSpy = spyOnClient('POST')
+      .mockResolvedValueOnce(makeOk({ id: 'rule-1' }))
+      .mockResolvedValueOnce(makeOk({ extensions: { bundle_id: 'bnd-42' } }))
+    const createdRule: CreatedRule = { id: null }
+    const ctx = { siteId: 'prod', configName: 'my-cfg' }
+
+    await createTelemetryServicesRuleAction(
+      { generic: true, red: true },
+      RULESET,
+      NAMES,
+      createdRule
+    ).execute(ctx)
+    await createOTelBundleAction({
+      configName: 'my-cfg',
+      siteId: 'prod',
+      passwordIds: [],
+      createdRule
+    }).execute(ctx)
+
+    expect(postSpy.mock.calls[1][1].body.rule_ids).toEqual(['rule-1'])
+  })
+
+  test('the Prometheus Quick Setup creates no telemetry services rule', () => {
+    const actions = buildPrometheusFinalizeActions({
+      id: 'cfg',
+      siteId: 'mysite',
+      jobName: 'my_job',
+      metricsPath: '/metrics',
+      address: '10.0.0.1',
+      port: 9090,
+      encryption: false
+    })
+
+    expect(actions.map((a) => a.key)).not.toContain('createTelemetryServicesRule')
+  })
+
+  test('locks no rule for the Prometheus Quick Setup', async () => {
+    const postSpy = spyOnClient('POST').mockResolvedValueOnce(
+      makeOk({ extensions: { bundle_id: 'bnd-42' } })
+    )
+    const bundleAction = buildPrometheusFinalizeActions({
+      id: 'cfg',
+      siteId: 'mysite',
+      jobName: 'my_job',
+      metricsPath: '/metrics',
+      address: '10.0.0.1',
+      port: 9090,
+      encryption: false
+    }).find((a) => a.key === 'createOTelBundle')!
+
+    await bundleAction.execute({ siteId: 'mysite', configName: 'cfg' })
+
+    expect(postSpy.mock.calls[0][1].body.rule_ids).toEqual([])
+  })
+
   test('returns no rollback when the response carries an empty bundle_id', async () => {
     // bundle_id is non-optional in the spec, so the "missing" case is an empty
     // string rather than an absent key.
@@ -877,6 +939,68 @@ describe('createOTelBundleAction', () => {
     if (result.ok) {
       expect(result.rollback).toBeUndefined()
     }
+  })
+})
+
+describe('createTelemetryServicesRuleAction', () => {
+  test.each([
+    { generic: true, red: true, disabled: ['az'] },
+    { generic: false, red: true, disabled: ['az', 'gen'] },
+    { generic: true, red: false, disabled: ['az', 'r'] }
+  ])(
+    'creates the rule in the Telemetry folder switching off $disabled for generic=$generic, red=$red',
+    async ({ generic, red, disabled }) => {
+      const postSpy = spyOnClient('POST').mockResolvedValueOnce(makeOk({ id: 'rule-1' }))
+
+      await createTelemetryServicesRuleAction(
+        { generic, red },
+        'the_ruleset',
+        { generic: 'gen', red: 'r', azure: 'az' },
+        { id: null }
+      ).execute({ siteId: 'prod', configName: 'my-cfg' })
+
+      const body = postSpy.mock.calls[0][1].body
+      expect([body.ruleset, body.folder, JSON.parse(body.value_raw)]).toEqual([
+        'the_ruleset',
+        '~telemetry',
+        { sections_disabled: disabled, sections_enabled: [] }
+      ])
+    }
+  )
+
+  test('names the Quick Setup configuration in the rule description', async () => {
+    const postSpy = spyOnClient('POST').mockResolvedValueOnce(makeOk({ id: 'rule-1' }))
+
+    await createTelemetryServicesRuleAction({ generic: true, red: true }, RULESET, NAMES, {
+      id: null
+    }).execute({
+      siteId: 'prod',
+      configName: 'my-cfg'
+    })
+
+    expect(postSpy.mock.calls[0][1].body.properties.description).toContain('"my-cfg"')
+  })
+
+  test('rolls back by deleting the rule', async () => {
+    spyOnClient('POST').mockResolvedValueOnce(makeOk({ id: 'rule-1' }))
+    const deleteSpy = spyOnClient('DELETE').mockResolvedValueOnce(makeNoContent())
+
+    const result = await createTelemetryServicesRuleAction(
+      { generic: true, red: true },
+      RULESET,
+      NAMES,
+      {
+        id: null
+      }
+    ).execute({ siteId: 'prod', configName: 'my-cfg' })
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      await result.rollback!()
+    }
+
+    expect(deleteSpy).toHaveBeenLastCalledWith('/objects/rule/{rule_id}', {
+      params: { path: { rule_id: 'rule-1' } }
+    })
   })
 })
 

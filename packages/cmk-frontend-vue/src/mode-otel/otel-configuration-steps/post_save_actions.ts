@@ -3,6 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import type { ModeCreateOtelConf } from 'cmk-shared-typing/typescript/mode_create_otel_conf'
 import type { components } from 'cmk-shared-typing/typescript/openapi_internal'
 import { CmkApiError } from 'cmk-ui-library/lib/error'
 import usei18n from 'cmk-ui-library/lib/i18n'
@@ -630,10 +631,80 @@ export function createPrometheusScrapeConfigAction(
   }
 }
 
+/**
+ * The rule `createTelemetryServicesRuleAction` created, for `createOTelBundleAction` to lock to
+ * the bundle. The rule's ID is only known once the rule exists.
+ */
+export interface CreatedRule {
+  id: string | null
+}
+
 export interface OTelBundleInput {
   configName: string
   siteId: string
   passwordIds: string[]
+  /** Left out by the Prometheus Quick Setup, which offers no choice of telemetry services. */
+  createdRule?: CreatedRule
+}
+
+/**
+ * Factory: builds the action that creates the rule of the rule set "Enable/disable sections
+ * (Telemetry)" for the hosts in the Telemetry folder. It switches off the services the user
+ * unchecked, and the Azure services, which are not offered. It switches nothing on, so rules that
+ * switch services off elsewhere stay in effect. Must run after the folder is created; the bundle
+ * action locks the rule to the configuration.
+ */
+export function createTelemetryServicesRuleAction(
+  services: { generic: boolean; red: boolean },
+  ruleset: string,
+  names: ModeCreateOtelConf['telemetry_service_names'],
+  created: CreatedRule
+): PostSaveAction {
+  return {
+    key: 'createTelemetryServicesRule',
+    label: () => _t('Telemetry services rule'),
+    execute: async (ctx) => {
+      const value = {
+        sections_disabled: [
+          ...(services.generic ? [] : [names.generic]),
+          ...(services.red ? [] : [names.red]),
+          names.azure
+        ].sort(),
+        sections_enabled: []
+      }
+      try {
+        const body = unwrap(
+          await client.POST('/domain-types/rule/collections/all', {
+            params: { header: CONTENT_TYPE_JSON },
+            body: {
+              ruleset,
+              folder: '~telemetry',
+              // A JSON object of strings and lists is also the Python literal the API expects.
+              value_raw: JSON.stringify(value),
+              properties: {
+                description: `Telemetry services chosen in the OpenTelemetry Quick Setup configuration "${ctx.configName}"`
+              }
+            }
+          })
+        )
+        const ruleId = body.id
+        if (!ruleId) {
+          return { ok: true }
+        }
+        created.id = ruleId
+        return {
+          ok: true,
+          rollback: async () => {
+            await client.DELETE('/objects/rule/{rule_id}', {
+              params: { path: { rule_id: ruleId } }
+            })
+          }
+        }
+      } catch (err) {
+        return errorFromUnknown(err, _t('Could not create the telemetry services rule'))
+      }
+    }
+  }
 }
 
 /**
@@ -657,7 +728,8 @@ export function createOTelBundleAction(input: OTelBundleInput): PostSaveAction {
               site: input.siteId,
               otel_config_id: input.configName,
               dcd_connection_id: `quick_setup_${input.configName}`,
-              password_ids: input.passwordIds
+              password_ids: input.passwordIds,
+              rule_ids: input.createdRule?.id ? [input.createdRule.id] : []
             }
           })
         )

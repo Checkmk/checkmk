@@ -271,7 +271,17 @@ class AddOTelConfiguration(CmkPage):
         self.event_console_checkbox.check()
         self.resource_attribute_textfield.fill(resource_attribute)
 
-    # --- Step 3: instrumentation snippets ---
+    # --- Step 3: telemetry services ---
+
+    @property
+    def generic_services_checkbox(self) -> Locator:
+        return self.active_step.get_by_role("checkbox", name="Generic services", exact=True)
+
+    @property
+    def red_services_checkbox(self) -> Locator:
+        return self.active_step.get_by_role("checkbox", name="RED services", exact=True)
+
+    # --- Step 4: instrumentation snippets ---
 
     @property
     def instrumentation_sdk_tab(self) -> Locator:

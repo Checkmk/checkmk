@@ -20,7 +20,22 @@
       "type": "integer"
     },
     "grpc_receiver_endpoint_override": { "type": ["string", "null"] },
-    "http_receiver_endpoint_override": { "type": ["string", "null"] }
+    "http_receiver_endpoint_override": { "type": ["string", "null"] },
+    "telemetry_services_ruleset": {
+      "description": "The name of the rule set 'Enable/disable sections (Telemetry)'.",
+      "type": "string"
+    },
+    "telemetry_service_names": {
+      "description": "The names the rule set 'Enable/disable sections (Telemetry)' stores for each kind of telemetry service.",
+      "type": "object",
+      "properties": {
+        "generic": { "type": "string" },
+        "red": { "type": "string" },
+        "azure": { "type": "string" }
+      },
+      "required": ["generic", "red", "azure"],
+      "additionalProperties": false
+    }
   },
   "required": [
     "no_auth_allowed",
@@ -32,6 +47,8 @@
     "may_create_password",
     "activate_changes_url",
     "grpc_default_port",
-    "http_default_port"
+    "http_default_port",
+    "telemetry_services_ruleset",
+    "telemetry_service_names"
   ]
 }

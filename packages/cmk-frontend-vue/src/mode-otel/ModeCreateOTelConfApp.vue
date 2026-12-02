@@ -18,6 +18,7 @@ import CmkParagraph from 'cmk-ui-library/components/typography/CmkParagraph.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 
+import ChooseTelemetryServices from './otel-configuration-steps/ChooseTelemetryServices.vue'
 import ConfigureCollector from './otel-configuration-steps/ConfigureCollector.vue'
 import ConfigureGeneralProperties from './otel-configuration-steps/ConfigureGeneralProperties.vue'
 import ConfigureInstrumentation from './otel-configuration-steps/ConfigureInstrumentation.vue'
@@ -32,6 +33,7 @@ import {
 } from './otel-configuration-steps/otelTypes'
 import type { PasswordConfig } from './otel-configuration-steps/password_store_password.types.ts'
 import {
+  type CreatedRule,
   type OTelAuthInput,
   type OTelBundleInput,
   type OTelReceiverProtocolInput,
@@ -39,7 +41,8 @@ import {
   POST_SAVE_ACTIONS,
   type PostSaveAction,
   createOTelBundleAction,
-  createOTelReceiverConfigAction
+  createOTelReceiverConfigAction,
+  createTelemetryServicesRuleAction
 } from './otel-configuration-steps/post_save_actions.ts'
 
 const props = defineProps<ModeCreateOtelConf>()
@@ -89,6 +92,9 @@ const httpEncryption = ref<boolean>(false)
 const grpcEventConsole = ref<EventConsoleConfig | null>(null)
 const httpEventConsole = ref<EventConsoleConfig | null>(null)
 const pendingPasswords = ref<Map<string, PasswordConfig>>(new Map())
+// Both on by default: the rule then only switches off the Azure services, which are not offered.
+const genericServices = ref<boolean>(true)
+const redServices = ref<boolean>(true)
 const availablePasswords = ref<Suggestion[]>([])
 
 // Pending passwords actually referenced by the configured auth methods. The
@@ -211,10 +217,12 @@ const finalizeActions = computed<readonly PostSaveAction[]>(() => {
   // The per-protocol enable checkboxes (`grpcEnabled` / `httpEnabled`) gate the
   // save payload here so the disabled tab's form state never reaches the
   // server, matching what the wizard shows the user.
+  const createdRule: CreatedRule = { id: null }
   const bundleInput: OTelBundleInput = {
     configName: configName.value,
     siteId: siteId.value,
-    passwordIds: passwordsToSave.value.map((p) => p.general_props.id)
+    passwordIds: passwordsToSave.value.map((p) => p.general_props.id),
+    createdRule
   }
   return [
     ...sharedActions.slice(0, -1),
@@ -240,12 +248,18 @@ const finalizeActions = computed<readonly PostSaveAction[]>(() => {
       passwords: passwordsToSave.value
     }),
     ...sharedActions.slice(-1),
+    createTelemetryServicesRuleAction(
+      { generic: genericServices.value, red: redServices.value },
+      props.telemetry_services_ruleset,
+      props.telemetry_service_names,
+      createdRule
+    ),
     createOTelBundleAction(bundleInput)
   ]
 })
 
 /**
- * State machine driving the Step 4 save button. Updated by
+ * State machine driving the save button of the finalize step. Updated by
  * `FinalizeConfiguration`'s `update:state` emit:
  *   - 'idle'    : initial — label "Save OpenTelemetry configuration"
  *   - 'running' : running post-save actions — button disabled
@@ -258,7 +272,7 @@ const saveState = ref<FinalizeState>('idle')
 // Single source of truth for the finalize-step index — also bound to the
 // matching <CmkWizardStep :index="STEP_FINALIZE"> in the template, so adding
 // or reordering steps cannot silently desynchronise the watch below.
-const STEP_FINALIZE = 4
+const STEP_FINALIZE = 5
 
 // Once the post-save actions succeed, the configs already exist on the
 // backend. Force the user back to the finalize step in guided mode so they
@@ -389,6 +403,25 @@ async function onSaveClick(): Promise<void> {
       </template>
     </CmkWizardStep>
     <CmkWizardStep :index="3" :is-completed="() => currentStep > 3">
+      <template #header>
+        <CmkHeading>
+          {{ _t('Choose telemetry services') }}
+        </CmkHeading>
+        <CmkParagraph>{{
+          _t(
+            'Choose the services Checkmk creates from the telemetry data of the hosts. The choice applies to all hosts in the Telemetry folder. You can change this later in the rule set "Enable/disable sections (Telemetry)". Custom services are not affected.'
+          )
+        }}</CmkParagraph>
+      </template>
+      <template #content>
+        <ChooseTelemetryServices v-model:generic="genericServices" v-model:red="redServices" />
+      </template>
+      <template #actions>
+        <CmkWizardButton type="next" />
+        <CmkWizardButton v-if="showBackControls" type="previous" />
+      </template>
+    </CmkWizardStep>
+    <CmkWizardStep :index="4" :is-completed="() => currentStep > 4">
       <template #header>
         <CmkHeading>
           {{ _t('Adjust your OpenTelemetry instrumentation') }}

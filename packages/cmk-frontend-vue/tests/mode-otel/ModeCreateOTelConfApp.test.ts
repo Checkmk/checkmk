@@ -50,7 +50,9 @@ const PROPS = {
   may_create_password: true,
   activate_changes_url: 'wato.py?mode=changelog',
   grpc_default_port: 4317,
-  http_default_port: 4318
+  http_default_port: 4318,
+  telemetry_services_ruleset: 'telemetry_disabled_sections',
+  telemetry_service_names: { generic: 'generic', red: 'red', azure: 'azure' }
 }
 
 function clickModeToggle(mode: 'Guided' | 'Overview') {

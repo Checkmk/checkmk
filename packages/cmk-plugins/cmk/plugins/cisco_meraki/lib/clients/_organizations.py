@@ -47,12 +47,13 @@ class OrganizationsClient:
             return []
 
     def get_api_response_codes(self, id: str, /) -> Sequence[schema.RawApiResponseCodes]:  # noqa: A002
+        now = time.time()
         try:
             return self._sdk.getOrganizationApiRequestsOverviewResponseCodesByInterval(
                 id,
                 total_pages="all",
-                t0=time.strftime("%Y-%m-%dT%H:%M:%MZ", time.gmtime(time.time() - 120)),
-                t1=time.strftime("%Y-%m-%dT%H:%M:%MZ", time.gmtime()),
+                t0=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 120)),
+                t1=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
             )
         except APIError as e:
             log.LOGGER.debug(f"Get API response codes {id}: {e}")

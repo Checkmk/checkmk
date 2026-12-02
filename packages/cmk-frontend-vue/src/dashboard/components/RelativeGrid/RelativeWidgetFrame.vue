@@ -8,7 +8,7 @@ import CmkButton from 'cmk-ui-library/components/CmkButton'
 import CmkIconButton from 'cmk-ui-library/components/CmkIconButton.vue'
 import type { DateTimeRange } from 'cmk-ui-library/components/date-time'
 import usei18n from 'cmk-ui-library/lib/i18n'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import DashboardContent from '@/dashboard/components/DashboardContent/DashboardContent.vue'
 import type { ContentProps } from '@/dashboard/components/DashboardContent/types'
@@ -41,6 +41,8 @@ const emit = defineEmits<{
   (e: 'update:anchorPosition', position: ANCHOR_POSITION): void
   (e: 'updateTimeRange', range: DateTimeRange): void
 }>()
+
+const dataTitle = ref<string>()
 
 const containerStyle = computed(() => ({
   top: `${props.position?.top || 0}px`,
@@ -88,13 +90,14 @@ function onAnchorSelect(pos: ANCHOR_POSITION) {
     :style="{ ...containerStyle }"
     role="group"
     :aria-roledescription="_t('Widget')"
-    :aria-label="contentProps.effectiveTitle"
+    :aria-label="dataTitle ?? contentProps.effectiveTitle"
   >
     <div :style="{ position: 'relative', height: '100%', width: '100%' }">
       <MissingFiltersMsg :effective-filter-context="contentProps.effective_filter_context">
         <DashboardContent
           v-bind="contentProps"
           @update-time-range="emit('updateTimeRange', $event)"
+          @update-title="dataTitle = $event"
         />
       </MissingFiltersMsg>
 

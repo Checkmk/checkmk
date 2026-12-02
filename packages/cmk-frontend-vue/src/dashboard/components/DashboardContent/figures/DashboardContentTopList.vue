@@ -8,7 +8,7 @@ import CmkAlertBoxDeprecated from 'cmk-ui-library/components/CmkAlertBoxDeprecat
 import CmkHeading from 'cmk-ui-library/components/typography/CmkHeading.vue'
 import CmkParagraph from 'cmk-ui-library/components/typography/CmkParagraph.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 
 import CmkRankedTable from '@/dashboard/components/CmkRankedTable'
 import type { RankedTableColumn, RankedTableRow } from '@/dashboard/components/CmkRankedTable'
@@ -21,7 +21,8 @@ import type {
   LinkProperties,
   TopListContent,
   TopListEntry,
-  TopListError
+  TopListError,
+  WidgetEmitTitle
 } from '@/dashboard/types/widget.ts'
 import { dashboardAPI } from '@/dashboard/utils.ts'
 import { useTimeRangeVariables } from '@/graphing/GlobalTimePicker/timeRangeUrl'
@@ -34,6 +35,7 @@ import WidgetFigureFrame from './WidgetFigureFrame.vue'
 
 const { _t } = usei18n()
 const props = defineProps<ContentProps<TopListContent>>()
+const emit = defineEmits<WidgetEmitTitle>()
 const isPublicDashboard = useInjectIsPublicDashboard()
 const drillDownSource = useInjectDrillDownSource()
 const timeRange = useTimeRangeVariables()
@@ -70,6 +72,9 @@ const title = computed(() => {
   const { configured_default_title: configured, default_title: counted } = state.value.value
   return titled.replace(configured, counted)
 })
+// The widget frame is named after the counted title too.
+watch(title, (counted) => emit('updateTitle', counted), { immediate: true })
+onBeforeUnmount(() => emit('updateTitle', undefined))
 
 function contentOf(topList: ComputedTopList): TopListContent {
   return fetchedFor.get(topList)?.content ?? props.content

@@ -109,10 +109,11 @@ async function renderWidget(
     filters = {} as VisualContext,
     drillDownSource = null as string | null,
     title = 'Top list',
-    effectiveTitle = 'Top 10: CPU load'
+    effectiveTitle = 'Top 10: CPU load',
+    onUpdateTitle = (_title: string | undefined) => {}
   } = {}
 ) {
-  const componentProps = { ...props(content, filters, title), effectiveTitle }
+  const componentProps = { ...props(content, filters, title), effectiveTitle, onUpdateTitle }
   const wrapper = defineComponent({
     setup() {
       if (isPublicDashboard) {
@@ -200,6 +201,15 @@ describe('DashboardContentTopList', () => {
     await renderWidget({}, { title: '$DEFAULT_TITLE$', effectiveTitle: 'CPU load: Top 10' })
     expect(screen.getByRole('table', { name: 'CPU load: Top 2' })).toBeInTheDocument()
     expect(screen.getByText('CPU load: Top 2')).toBeInTheDocument()
+  })
+
+  it('names its widget after the counted title', async () => {
+    const onUpdateTitle = vi.fn()
+    await renderWidget(
+      {},
+      { title: '$DEFAULT_TITLE$', effectiveTitle: 'CPU load: Top 10', onUpdateTitle }
+    )
+    expect(onUpdateTitle).toHaveBeenLastCalledWith('CPU load: Top 2')
   })
 
   it('names the actual number of entries in a title that embeds the default title', async () => {

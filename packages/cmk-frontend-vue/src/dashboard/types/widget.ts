@@ -139,3 +139,8 @@ export interface WidgetInteractionState {
 export interface WidgetEmitTimeRange {
   updateTimeRange: [range: DateTimeRange]
 }
+
+/** A widget whose title depends on its data names it; undefined falls back to the effective title. */
+export interface WidgetEmitTitle {
+  updateTitle: [title: string | undefined]
+}

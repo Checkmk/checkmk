@@ -162,18 +162,18 @@ class BaseDashboard(CmkPage):
         """Locator property for every widget on the dashboard."""
         return self.main_area.locator().locator('[aria-roledescription="Widget"]')
 
-    def get_widget(self, widget_title: str) -> Locator:
+    def get_widget(self, widget_title: str | Pattern[str]) -> Locator:
         """Get the Locator of the widget with the given title.
 
         Args:
-            widget_title: the title of the widget.
+            widget_title: the title of the widget, or a pattern for a title that names data.
 
         Returns:
             The locator of the widget with the given title.
         """
         return self.main_area.locator().get_by_role("group", name=widget_title, exact=True)
 
-    def get_widget_table(self, widget_title: str, iframed: bool = False) -> Locator:
+    def get_widget_table(self, widget_title: str | Pattern[str], iframed: bool = False) -> Locator:
         """Get the table inside a widget.
 
         Args:
@@ -187,7 +187,9 @@ class BaseDashboard(CmkPage):
         base_locator = widget.frame_locator("iframe") if iframed else widget
         return base_locator.locator("table")
 
-    def get_widget_table_rows(self, widget_title: str, iframed: bool = False) -> Locator:
+    def get_widget_table_rows(
+        self, widget_title: str | Pattern[str], iframed: bool = False
+    ) -> Locator:
         """Get the rows of the table inside a widget excluding the table heading.
 
         Args:
@@ -202,7 +204,7 @@ class BaseDashboard(CmkPage):
         )
 
     def get_widget_table_column_cells(
-        self, widget_title: str, *, column_index: int, iframed: bool = False
+        self, widget_title: str | Pattern[str], *, column_index: int, iframed: bool = False
     ) -> Locator:
         """Get the cells that belong to one specific column of the table inside a widget.
 
@@ -234,7 +236,7 @@ class BaseDashboard(CmkPage):
         base_locator = widget.frame_locator("iframe") if iframed else widget
         return base_locator.get_by_role("link", name=name, exact=True)
 
-    def check_widget_is_present(self, widget_title: str) -> None:
+    def check_widget_is_present(self, widget_title: str | Pattern[str]) -> None:
         """Check that a specific widget is present on the page.
 
         Args:
@@ -255,10 +257,10 @@ class BaseDashboard(CmkPage):
             message=f"Icon is not present in widget '{widget_title}'",
         ).to_be_visible()
 
-    def edit_widget_properties_button(self, widget_title: str) -> Locator:
+    def edit_widget_properties_button(self, widget_title: str | Pattern[str]) -> Locator:
         return self.get_widget(widget_title).get_by_role("button", name="Edit widget")
 
-    def delete_widget_button(self, widget_title: str) -> Locator:
+    def delete_widget_button(self, widget_title: str | Pattern[str]) -> Locator:
         return self.get_widget(widget_title).get_by_role("button", name="Delete widget")
 
     def get_chart_widget_hexagon(self, widget_title: str) -> Locator:

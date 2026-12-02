@@ -5,6 +5,7 @@ conditions defined in the file COPYING, which is part of this source code packag
 -->
 <script setup lang="ts">
 import usei18n from 'cmk-ui-library/lib/i18n'
+import { ref } from 'vue'
 
 import DashboardContent from '@/dashboard/components/DashboardContent/DashboardContent.vue'
 import type { ContentProps } from '@/dashboard/components/DashboardContent/types'
@@ -21,6 +22,7 @@ interface Props {
   rows: number
 }
 const { spec, isEditing, rows } = defineProps<Props>()
+const dataTitle = ref<string>()
 
 defineEmits<
   {
@@ -38,7 +40,7 @@ defineEmits<
     :class="{ 'db-responsive-grid-widget__frame--edit': isEditing }"
     role="group"
     :aria-roledescription="_t('Widget')"
-    :aria-label="spec.effectiveTitle"
+    :aria-label="dataTitle ?? spec.effectiveTitle"
   >
     <div v-if="isEditing" class="db-responsive-grid-widget__edit-controls">
       <div
@@ -67,6 +69,7 @@ defineEmits<
         v-bind="spec"
         class="db-responsive-grid-widget__content"
         @update-time-range="$emit('updateTimeRange', $event)"
+        @update-title="dataTitle = $event"
       />
     </MissingFiltersMsg>
   </div>

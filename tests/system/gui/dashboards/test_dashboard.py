@@ -219,7 +219,8 @@ def test_create_new_dashboard(dashboard_page: MainDashboard, linux_hosts: list[s
     )
 
     widget_metric = "CPU utilization"
-    widget_title = f"{widget_metric}: Top 10"
+    # A default title names the number of entries actually ranked.
+    widget_title = re.compile(rf"^{re.escape(widget_metric)}: Top \d+$")
 
     try:
         widget_wizard = custom_dashboard.open_add_widget_sidebar(MetricsAndGraphsWidgetWizard)
@@ -500,7 +501,7 @@ def test_add_top_list_widget(
     """
     hosts_count = len(linux_hosts)
     metric = ServiceMetricDropdownOptions.TOTAL_EXECUTION_TIME
-    widget_title = f"Top 10: {metric}"
+    widget_title = re.compile(rf"^{re.escape(metric)}: Top \d+$")
 
     cloned_linux_hosts_dashboard.enter_edit_widgets_mode()
     widget_wizard = cloned_linux_hosts_dashboard.open_add_widget_sidebar(

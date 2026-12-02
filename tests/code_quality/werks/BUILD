@@ -22,6 +22,7 @@ py_cmk_test(
     name = "werks",
     srcs = [
         "test_werks.py",
+        "test_werks_added_since_last_release.py",
         "test_werks_commands.py",
     ],
     data = [

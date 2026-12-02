@@ -76,7 +76,7 @@ VARIABLES:
       REPLACE_NEWLINES: true
 
     - NAME: CHANGED_WERK_CODE_FILES
-      SH: "echo '${CHANGED_FILES_REL}' | grep '^packages/cmk-werks\\|^cmk/utils/werks' || true"
+      SH: "echo '${CHANGED_FILES_REL}' | grep '^packages/cmk-werks\\|^cmk/utils/werks\\|^tests/code_quality/werks/' || true"
       REPLACE_NEWLINES: true
 
     ########## packages ########################################################

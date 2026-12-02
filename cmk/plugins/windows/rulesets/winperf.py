@@ -54,11 +54,10 @@ def _counter_form() -> Dictionary:
                                 # The literal <<< >>> is section-header syntax, not markup.
                                 # Written as entities it reaches the browser as entities, since
                                 # escape_text escapes the ampersand.
-                                # astrein: disable=localization
                                 help_text=Help(
                                     "Specify the section name under which this counter object is "
                                     "reported. For example, <tt>foo</tt> produces the section "
-                                    "header <tt><<<winperf_foo>>></tt>. The corresponding check "
+                                    "header <tt>&lt;&lt;&lt;winperf_foo&gt;&gt;&gt;</tt>. The corresponding check "
                                     "plug-in <tt>winperf_foo</tt> must be available on the "
                                     "Checkmk server."
                                 ),

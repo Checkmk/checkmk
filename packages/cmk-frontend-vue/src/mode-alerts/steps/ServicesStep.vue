@@ -6,12 +6,10 @@ conditions defined in the file COPYING, which is part of this source code packag
 <script setup lang="ts">
 import type { FormSpec } from 'cmk-shared-typing/typescript/vue_formspec_components'
 import CmkAlert from 'cmk-ui-library/components/CmkAlert.vue'
-import CmkButton from 'cmk-ui-library/components/CmkButton'
 import CmkDropdown from 'cmk-ui-library/components/CmkDropdown'
 import CmkMultitoneIcon from 'cmk-ui-library/components/CmkIcon/CmkMultitoneIcon.vue'
 import CmkLabel from 'cmk-ui-library/components/CmkLabel.vue'
 import CmkLoading from 'cmk-ui-library/components/CmkLoading.vue'
-import CmkScrollContainer from 'cmk-ui-library/components/CmkScrollContainer.vue'
 import CmkVisuallyHidden from 'cmk-ui-library/components/CmkVisuallyHidden.vue'
 import type { CmkWizardStepProps } from 'cmk-ui-library/components/CmkWizard'
 import { CmkWizardButton, CmkWizardStep } from 'cmk-ui-library/components/CmkWizard'
@@ -40,9 +38,9 @@ import {
   alertConditions,
   servicePattern
 } from '@/mode-alerts/types'
+import ServiceDetailsTable from '@/mode-custom-services/ServiceDetailsTable.vue'
 
 const SEARCH_DEBOUNCE_MS = 200
-const PREVIEW_LIMIT = 5
 
 const { _t, _tn } = usei18n()
 
@@ -118,12 +116,6 @@ const patternErrors = computed(() =>
 )
 
 const noMatches = computed(() => matches.value !== null && matches.value.total === 0)
-
-const visibleMatches = computed(() =>
-  showAllMatches.value
-    ? (matches.value?.services ?? [])
-    : (matches.value?.services ?? []).slice(0, PREVIEW_LIMIT)
-)
 
 // The services found but not listed, beyond those on hosts the user may not see.
 const unlisted = computed(() =>
@@ -346,60 +338,39 @@ const unitsError = computed(() => {
         />
 
         <div v-else-if="matches" class="mode-alerts-services-step__results">
-          <div class="mode-alerts-services-step__results-header">
-            <CmkHeading type="h4"> {{ _t('Matching services') }} ({{ matches.total }}) </CmkHeading>
-            <CmkButton
-              v-if="matches.services.length > PREVIEW_LIMIT"
-              variant="text"
-              size="small"
-              @click="showAllMatches = !showAllMatches"
-            >
-              {{ showAllMatches ? _t('show preview') : _t('show all') }}
-            </CmkButton>
-          </div>
-          <CmkScrollContainer max-height="240px">
-            <table class="mode-alerts-services-step__table">
-              <colgroup>
-                <col class="mode-alerts-services-step__col--number" />
-                <col />
-                <col class="mode-alerts-services-step__col--unit" />
-                <col class="mode-alerts-services-step__col--host" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>{{ _t('Service name') }}</th>
-                  <th>{{ _t('Unit') }}</th>
-                  <th>{{ _t('Host') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(service, position) in visibleMatches"
-                  :key="`${service.host_name}:${service.service_name}`"
+          <ServiceDetailsTable
+            v-model:show-all="showAllMatches"
+            :title="
+              _tn('%{n} matching service', '%{n} matching services', matches.total, {
+                n: matches.total
+              })
+            "
+            :rows="matches.services"
+            :row-key="(service) => `${service.host_name}:${service.service_name}`"
+          >
+            <template #details="{ row: service }">
+              <dt>{{ _t('Service:') }}</dt>
+              <dd class="mode-alerts-services-step__name">
+                {{ service.service_name }}
+                <span
+                  v-if="!service.discovered"
+                  class="mode-alerts-services-step__status"
+                  :title="_t('not yet discovered')"
                 >
-                  <td class="mode-alerts-services-step__dimmed">{{ position + 1 }}</td>
-                  <td class="mode-alerts-services-step__name">
-                    {{ service.service_name }}
-                    <span
-                      v-if="!service.discovered"
-                      class="mode-alerts-services-step__status"
-                      :title="_t('not yet discovered')"
-                    >
-                      <CmkMultitoneIcon
-                        name="warning"
-                        :primary-color="{ custom: 'var(--status-icon-color-warning)' }"
-                        size="small"
-                      />
-                      <CmkVisuallyHidden :text="_t('not yet discovered')" />
-                    </span>
-                  </td>
-                  <td class="mode-alerts-services-step__dimmed">{{ rowUnit(service) }}</td>
-                  <td class="mode-alerts-services-step__name">{{ service.host_name }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </CmkScrollContainer>
+                  <CmkMultitoneIcon
+                    name="warning"
+                    :primary-color="{ custom: 'var(--status-icon-color-warning)' }"
+                    size="small"
+                  />
+                  <CmkVisuallyHidden :text="_t('not yet discovered')" />
+                </span>
+              </dd>
+              <dt>{{ _t('Host:') }}</dt>
+              <dd>{{ service.host_name }}</dd>
+              <dt>{{ _t('Unit:') }}</dt>
+              <dd>{{ rowUnit(service) }}</dd>
+            </template>
+          </ServiceDetailsTable>
           <CmkParagraph v-if="unlisted > 0">
             {{
               _tn(
@@ -506,72 +477,11 @@ const unitsError = computed(() => {
   border-top: 1px solid var(--ux-theme-6);
 }
 
-.mode-alerts-services-step__results-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--dimension-4);
-}
-
-.mode-alerts-services-step__table {
-  border-collapse: separate;
-  border-spacing: 0 var(--dimension-3);
-  table-layout: fixed;
-  width: 100%;
-  text-align: left;
-
-  th,
-  td {
-    padding: var(--dimension-3) var(--dimension-4);
-    vertical-align: middle;
-  }
-
-  th {
-    padding-block: 0;
-    font-weight: var(--font-weight-bold);
-  }
-
-  td {
-    background: var(--ux-theme-3);
-  }
-
-  td:first-child {
-    border-radius: var(--border-radius) 0 0 var(--border-radius);
-  }
-
-  td:last-child {
-    border-radius: 0 var(--border-radius) var(--border-radius) 0;
-  }
-
-  tbody tr:hover td {
-    background: var(--background-row-hover-strong);
-  }
-}
-
-.mode-alerts-services-step__col--number {
-  width: 40px;
-}
-
-.mode-alerts-services-step__col--unit {
-  width: 20%;
-}
-
-.mode-alerts-services-step__col--host {
-  width: 25%;
-}
-
 .mode-alerts-services-step__status {
   display: inline-flex;
-  margin-left: var(--dimension-3);
-  vertical-align: middle;
 }
 
 .mode-alerts-services-step__name {
-  overflow-wrap: anywhere;
-}
-
-.mode-alerts-services-step__dimmed {
-  color: var(--font-color-dimmed);
-  overflow-wrap: anywhere;
+  font-family: monospace;
 }
 </style>

@@ -4,7 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { userEvent } from '@testing-library/user-event'
-import { cleanup, render, screen, waitFor } from '@testing-library/vue'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/vue'
 import {
   type WizardContext,
   wizardContextProvider
@@ -224,15 +224,29 @@ test('the number of all matching services is reported', async () => {
 
   await pickServiceName('HTTP request duration')
 
-  await waitFor(() => {
-    expect(screen.getByText(/Matching services/)).toHaveTextContent('(3)')
-  })
+  expect(await screen.findByRole('heading', { name: '3 matching services' })).toBeInTheDocument()
+})
+
+test('a new search starts with the preview of its services again', async () => {
+  answer = searchResult(
+    ['HTTP request duration', 'Query duration'].flatMap((name) =>
+      ['web01', 'web02', 'web03'].map((host) => service(host, name))
+    )
+  )
+  renderStep()
+  await pickServiceName('HTTP request duration')
+  await userEvent.click(await screen.findByRole('button', { name: 'show all' }))
+
+  await pickServiceName('Query duration')
+
+  expect(await screen.findByRole('button', { name: 'show all' })).toBeInTheDocument()
+  expect(within(screen.getByRole('table')).getAllByRole('row').slice(1)).toHaveLength(5)
 })
 
 test('no results are shown before a search has run', () => {
   renderStep({ servicePattern: 'HTTP request duration' })
 
-  expect(screen.queryByText(/Matching services/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
 })
 
 test('a service name matching nothing says so without waiting for the next step', async () => {
@@ -243,7 +257,7 @@ test('a service name matching nothing says so without waiting for the next step'
   await waitFor(() => {
     expect(screen.getByText(/No matching services/)).toBeInTheDocument()
   })
-  expect(screen.queryByText(/Matching services/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
 })
 
 test('a missing service name blocks navigation with a required error', async () => {
@@ -669,7 +683,7 @@ test('a search still in flight is discarded once the service name is cleared', a
   await settle()
 
   expect(screen.queryByText('stale-host')).not.toBeInTheDocument()
-  expect(screen.queryByText(/Matching services/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
 })
 
 test('the conditions start at the Main folder, which applies to all hosts', async () => {

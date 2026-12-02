@@ -309,7 +309,7 @@ test('editing an alert lists the services it matches without changing anything',
 
   await waitForServicesStep()
 
-  expect(await screen.findByText(/Matching services/)).toHaveTextContent('(1)')
+  expect(await screen.findByText('1 matching service')).toBeInTheDocument()
   expect(screen.getByText('web01')).toBeInTheDocument()
 })
 
@@ -445,7 +445,7 @@ test('an alert for a custom service lists the services it matches right away', a
 
   await nameAlertForCustomService()
 
-  expect(await screen.findByText(/Matching services/)).toHaveTextContent('(1)')
+  expect(await screen.findByText('1 matching service')).toBeInTheDocument()
 })
 
 test('a service name that may match other custom services warns', async () => {

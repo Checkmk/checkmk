@@ -171,17 +171,19 @@ class AlertWizard(CmkPage):
 
     @property
     def matching_services_heading(self) -> Locator:
-        """The heading of the matching services, with their count: "Matching services (2)".
+        """The heading of the matching services, with their count: "2 matching services".
 
         Shown only once a search found services; it re-evaluates whenever the service name or
         the conditions change.
         """
-        return self.active_step.get_by_text(re.compile(r"^Matching services \("))
+        return self.active_step.get_by_role("heading", name=re.compile(r"^\d+ matching services?$"))
 
     @property
     def matching_services(self) -> Locator:
         """One table row per matching service, holding its service and host name."""
-        return self.active_step.locator(".mode-alerts-services-step__table > tbody > tr")
+        return self.active_step.locator(
+            ".mode-custom-services-service-details-table__table > tbody > tr"
+        )
 
     def matching_service(self, service_name: str, host_name: str) -> Locator:
         return self.matching_services.filter(

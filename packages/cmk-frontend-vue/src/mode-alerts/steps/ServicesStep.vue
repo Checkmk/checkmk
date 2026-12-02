@@ -25,6 +25,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { FormEdit, type ValidationMessages } from '@/form'
 
 import CustomServiceSelect from '@/mode-alerts/CustomServiceSelect.vue'
+import { conditionsSummary } from '@/mode-alerts/conditions-summary'
 import { formSpecErrors } from '@/mode-alerts/conditions-validation'
 import {
   type FoundService,
@@ -39,6 +40,8 @@ import {
   servicePattern
 } from '@/mode-alerts/types'
 import ServiceDetailsTable from '@/mode-custom-services/ServiceDetailsTable.vue'
+import StepRecap from '@/mode-custom-services/StepRecap.vue'
+import type { SummaryLine } from '@/mode-custom-services/querySummary'
 
 const SEARCH_DEBOUNCE_MS = 200
 
@@ -241,6 +244,17 @@ const unitsError = computed(() => {
     { units: units.map((entry) => unitLabel(entry.unit)).join(', ') }
   )
 })
+
+const recap = computed<SummaryLine[]>(() => [
+  {
+    label: _t('Service name'),
+    value: `${model.value.matchType === 'regex' ? _t('Regular expression') : _t('Exact match')}: ${servicePattern(model.value)}`
+  },
+  ...conditionsSummary(model.value.conditions, conditionsSpec, folderPaths),
+  ...(matches.value === null
+    ? []
+    : [{ label: _t('Matching services'), value: String(matches.value.total) }])
+])
 </script>
 
 <template>
@@ -436,6 +450,10 @@ const unitsError = computed(() => {
     <template #actions>
       <CmkWizardButton type="next" :validation-cb="validate" />
       <CmkWizardButton v-if="!isFirst" type="previous" />
+    </template>
+
+    <template #recap>
+      <StepRecap :lines="recap" />
     </template>
   </CmkWizardStep>
 </template>

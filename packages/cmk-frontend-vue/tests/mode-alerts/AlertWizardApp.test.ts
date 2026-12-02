@@ -4,7 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { userEvent } from '@testing-library/user-event'
-import { cleanup, render, screen, waitFor } from '@testing-library/vue'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/vue'
 import { untypedHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
 // eslint-disable-next-line no-restricted-imports -- pre-existing violation: type these handlers, never copy this line
 import { HttpResponse, http } from 'msw'
@@ -126,6 +126,21 @@ test('completing the name and service steps advances to the threshold step', asy
   await waitFor(() => {
     expect(screen.getByRole('checkbox', { name: 'Upper levels' })).toBeVisible()
   })
+})
+
+test('a completed service step sums up the services selected', async () => {
+  renderApp()
+
+  await completeNameAndServiceSteps()
+
+  const servicesStep = screen.getByRole('heading', { name: 'Select services' }).closest('li')!
+  await waitFor(() =>
+    expect(
+      within(servicesStep)
+        .getAllByRole('definition')
+        .map((value) => value.textContent)
+    ).toEqual(['Exact match: HTTP request duration', 'Main', '1'])
+  )
 })
 
 async function defineUpperLevels(warn: string, crit: string) {

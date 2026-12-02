@@ -8,7 +8,7 @@ from logging import Logger
 from typing import override
 
 import cmk.utils.paths
-from cmk.ccc.site import omd_site
+from cmk.ccc.site import omd_site, SiteId
 from cmk.ccc.version import edition
 from cmk.gui.config import active_config, Config
 from cmk.gui.form_specs._utils import migrate_form_spec_disk_value
@@ -71,6 +71,7 @@ def _update_installation_wide_global_settings(
             load_configuration_settings(full_config=True),
             ui_config,
             acting_user,
+            target_site_id=omd_site(),
         ),
     )
 
@@ -91,6 +92,7 @@ def _update_site_specific_global_settings(
             load_site_global_settings(),
             ui_config,
             acting_user,
+            target_site_id=omd_site(),
         )
     )
 
@@ -103,7 +105,7 @@ def _update_remote_site_specific_global_settings(
     """Update the site specific global settings in the central site configuration"""
     site_mgmt = site_management_registry["site_management"]
     configured_sites = site_mgmt.load_sites()
-    for site_spec in configured_sites.values():
+    for site_id, site_spec in configured_sites.items():
         if site_globals_editable(configured_sites, site_spec):
             site_spec["globals"] = dict(
                 update_global_config(
@@ -111,6 +113,7 @@ def _update_remote_site_specific_global_settings(
                     site_spec.setdefault("globals", {}),
                     ui_config,
                     acting_user,
+                    target_site_id=site_id,
                 )
             )
     site_mgmt.save_sites(
@@ -129,13 +132,22 @@ def update_global_config(
     global_settings: GlobalSettings,
     ui_config: Config,
     acting_user: LoggedInUser,
+    *,
+    target_site_id: SiteId,
 ) -> GlobalSettings:
+    """Update the settings of the site target_site_id
+
+    The site matters: the form of a setting may offer different values for a remote than
+    for the central site, so a remote's value must not be checked against the central's form.
+    """
     new_settings = _remove_options(logger, global_settings, _REMOVED_OPTIONS)
     new_settings = _update_renamed_global_config_vars(
         logger,
         new_settings,
     )
-    new_settings = _transform_global_config_values(new_settings, ui_config, acting_user)
+    new_settings = _transform_global_config_values(
+        new_settings, ui_config, acting_user, target_site_id
+    )
     return _normalize_user_icons_and_actions(logger, new_settings)
 
 
@@ -220,6 +232,7 @@ def _transform_global_config_value(
     global_settings_val: object,
     ui_config: Config,
     acting_user: LoggedInUser,
+    target_site_id: SiteId,
 ) -> object:
     try:
         config_variable = config_variable_registry[global_settings_var]
@@ -227,7 +240,7 @@ def _transform_global_config_value(
         return global_settings_val
     context = make_global_settings_context(
         edition(cmk.utils.paths.omd_root),
-        omd_site(),
+        target_site_id,
         sites=ui_config.sites,
         graph_timeranges=ui_config.graph_timeranges,
         folder_choices=lambda: make_folder_tree(ui_config).folder_choices_fulltitle(acting_user),
@@ -239,12 +252,13 @@ def _transform_global_config_values(
     global_settings: GlobalSettings,
     ui_config: Config,
     acting_user: LoggedInUser,
+    target_site_id: SiteId,
 ) -> GlobalSettings:
     return {
         **global_settings,
         **{
             config_var: _transform_global_config_value(
-                config_var, config_val, ui_config, acting_user
+                config_var, config_val, ui_config, acting_user, target_site_id
             )
             for config_var, config_val in global_settings.items()
             if config_var not in UNREGISTERED_SETTINGS

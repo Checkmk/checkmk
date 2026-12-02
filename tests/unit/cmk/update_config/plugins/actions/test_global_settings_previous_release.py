@@ -9,6 +9,7 @@ import logging
 
 import pytest
 
+from cmk.ccc.site import omd_site
 from cmk.gui.config import active_config
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.logged_in import LoggedInSuperUser
@@ -38,10 +39,15 @@ def test_updating_the_updated_configuration_again_changes_nothing() -> None:
         previous_release_settings(),
         active_config,
         LoggedInSuperUser(),
+        target_site_id=omd_site(),
     )
 
     twice = global_settings.update_global_config(
-        logging.getLogger(), dict(once), active_config, LoggedInSuperUser()
+        logging.getLogger(),
+        dict(once),
+        active_config,
+        LoggedInSuperUser(),
+        target_site_id=omd_site(),
     )
 
     assert twice == once
@@ -54,6 +60,7 @@ def test_the_current_form_refuses_only_the_recorded_previous_release_values() ->
         previous_release_settings(),
         active_config,
         LoggedInSuperUser(),
+        target_site_id=omd_site(),
     )
     context = make_global_settings_context(edition_from_env())
 
@@ -81,6 +88,7 @@ def test_a_setting_withdrawn_since_the_previous_release_is_dropped(ident: str) -
         },
         active_config,
         LoggedInSuperUser(),
+        target_site_id=omd_site(),
     )
 
     assert updated == {still_offered: PREVIOUS_RELEASE_SETTINGS[still_offered]}

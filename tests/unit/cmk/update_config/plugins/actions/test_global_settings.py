@@ -8,7 +8,7 @@ import logging
 import pytest
 from pytest_mock import MockerFixture
 
-from cmk.ccc.site import SiteId
+from cmk.ccc.site import omd_site, SiteId
 from cmk.ccc.version import Edition
 from cmk.gui.config import active_config
 from cmk.gui.logged_in import LoggedInSuperUser
@@ -55,7 +55,49 @@ def test_update_global_config_migrates_form_spec_values(
         {"key": "old"},
         active_config,
         LoggedInSuperUser(),
+        target_site_id=omd_site(),
     ) == {"key": "new"}
+
+
+@pytest.mark.usefixtures("request_context")
+def test_each_site_in_the_central_config_is_migrated_with_its_own_form(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The form of a setting may differ per site, e.g. only a remote may store data
+    backend features on the central, so the central's form rejects a remote's value."""
+    monkeypatch.setattr(global_settings, "filter_unknown_settings", lambda settings: settings)
+    registry = ConfigVariableRegistry()
+    registry.register(
+        ConfigVariable(
+            group=ConfigVariableGroupUserInterface,
+            primary_domain=ConfigDomainGUI,
+            ident="key",
+            form_spec=lambda context: String(migrate=lambda _value: context.target_site_id),
+        )
+    )
+    monkeypatch.setattr(global_settings, "config_variable_registry", registry)
+    fake = FakeSiteMgmt(
+        {
+            SiteId("central"): {"globals": {"key": "old"}, "socket": ("local", None)},
+            SiteId("remote"): {
+                "globals": {"key": "old"},
+                "socket": ("tcp", {"address": ("remote", 6557)}),
+                "replication": "slave",
+            },
+        }
+    )
+    monkeypatch.setattr(global_settings, "site_management_registry", {"site_management": fake})
+    monkeypatch.setattr(global_settings, "make_folder_tree", lambda _config: None)
+
+    global_settings._update_remote_site_specific_global_settings(  # noqa: SLF001
+        logging.getLogger(), active_config, LoggedInSuperUser()
+    )
+
+    assert fake.saved is not None
+    assert {site_id: site["globals"] for site_id, site in fake.saved.items()} == {
+        SiteId("central"): {"key": "central"},
+        SiteId("remote"): {"key": "remote"},
+    }
 
 
 @pytest.mark.usefixtures("request_context")
@@ -81,6 +123,7 @@ def test_update_global_config_migrates_renamed_log_level(
         {"log_levels": {"cmk.web": 30, "cmk.web.automations": 10}},
         active_config,
         LoggedInSuperUser(),
+        target_site_id=omd_site(),
     ) == {
         "log_levels": {
             "cmk.web": 30,
@@ -123,6 +166,7 @@ def test_update_global_config(
         },
         active_config,
         LoggedInSuperUser(),
+        target_site_id=omd_site(),
     ) == {
         "keep": "do not remove me",
         "unknown": "How did this get here?",
@@ -157,7 +201,7 @@ def test_update_global_config_normalizes_only_non_string_user_icons(
     mocker.patch.object(
         global_settings,
         "_transform_global_config_values",
-        lambda settings, _config, _user: settings,
+        lambda settings, _config, _user, _site_id: settings,
     )
 
     assert global_settings.update_global_config(
@@ -177,6 +221,7 @@ def test_update_global_config_normalizes_only_non_string_user_icons(
         },
         active_config,
         LoggedInSuperUser(),
+        target_site_id=omd_site(),
     ) == {
         "user_icons_and_actions": {
             "valid": {"icon": "status", "title": "Valid"},
@@ -220,9 +265,14 @@ def test_update_global_config_is_idempotent(monkeypatch: pytest.MonkeyPatch) -> 
         {"key": "old", "old_name": 14, "withdrawn": "drop me"},
         active_config,
         LoggedInSuperUser(),
+        target_site_id=omd_site(),
     )
     twice = global_settings.update_global_config(
-        logging.getLogger(), dict(once), active_config, LoggedInSuperUser()
+        logging.getLogger(),
+        dict(once),
+        active_config,
+        LoggedInSuperUser(),
+        target_site_id=omd_site(),
     )
 
     assert once == {"key": "new", "new_name": 14}

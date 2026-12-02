@@ -79,7 +79,7 @@ describe('createCustomService', () => {
       configuration: {
         metric_name: 'otel.http.duration',
         service_name_template: 'HTTP duration $SERIES_ATTRIBUTES$',
-        consolidation: { type: 'gauge', function: 'gauge_last', lookback_seconds: 120 }
+        consolidation: { type: 'gauge', function: 'gauge_last', lookback_seconds: 300 }
       }
     })
   })
@@ -259,7 +259,7 @@ describe('updateCustomService', () => {
       configuration: {
         metric_name: 'otel.http.duration',
         service_name_template: 'HTTP duration $SERIES_ATTRIBUTES$',
-        consolidation: { type: 'gauge', function: 'gauge_last', lookback_seconds: 120 }
+        consolidation: { type: 'gauge', function: 'gauge_last', lookback_seconds: 300 }
       }
     })
   })

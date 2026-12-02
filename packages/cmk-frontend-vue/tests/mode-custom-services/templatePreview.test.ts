@@ -83,7 +83,7 @@ test('resolves the template of the metric', async () => {
     {
       metric_name: 'k8s.pod.cpu.usage',
       host_name_template: 'pod-$RESOURCE_ATTR.k8s.pod.name$',
-      consolidation: { type: 'gauge', function: 'gauge_last', lookback_seconds: 120 }
+      consolidation: { type: 'gauge', function: 'gauge_last', lookback_seconds: 300 }
     }
   ])
 })

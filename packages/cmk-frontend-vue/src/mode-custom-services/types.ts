@@ -29,7 +29,7 @@ export function emptyService(): ServiceModel {
     metricName: null,
     metricTypes: [],
     attributeFilter: undefined,
-    consolidation: { type: 'gauge', function: 'gauge_last', lookback_seconds: 120 },
+    consolidation: { type: 'gauge', function: 'gauge_last', lookback_seconds: 300 },
     aggregator: undefined,
     serviceName: '',
     appendSeriesAttributes: true,

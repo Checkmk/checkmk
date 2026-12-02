@@ -106,7 +106,7 @@ test('resolves the services of the host as saving would create them', async () =
       configuration: {
         metric_name: 'http.server.duration',
         service_name_template: 'Latency $SERIES_ATTRIBUTES$',
-        consolidation: { type: 'gauge', function: 'gauge_last', lookback_seconds: 120 }
+        consolidation: { type: 'gauge', function: 'gauge_last', lookback_seconds: 300 }
       }
     }
   ])

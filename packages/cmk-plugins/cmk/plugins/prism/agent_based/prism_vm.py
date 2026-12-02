@@ -28,7 +28,7 @@ _LEGACY_STATS = {
     "controller_avg_write_io_size_kbytes": "controller_avg_write_io_size_kb",
     "hypervisor_cpu_usage_ppm": "hypervisor_cpu_usage_ppm",
     "hypervisor.cpu_ready_time_ppm": "hypervisor_cpu_ready_time_ppm",
-    "guest.memory_usage_ppm": "guest_memory_usage_ppm",
+    "guest.memory_usage_ppm": "memory_usage_ppm",
 }
 
 
@@ -50,7 +50,7 @@ def _legacy_stats(vm: VmDetails, samples: Sequence[VmStatsSample]) -> dict[str, 
         for legacy, field in _LEGACY_STATS.items()
     }
     if vm.hypervisor == "ESXI":
-        # ESXi VMs have no guest memory usage: no memory service
+        # The agent fetches no memory usage of ESXi VMs: no memory service
         del stats["guest.memory_usage_ppm"]
     # "-1" makes the memory check compute the usage from memoryCapacityInBytes
     stats["guest.memory_usage_bytes"] = "-1"

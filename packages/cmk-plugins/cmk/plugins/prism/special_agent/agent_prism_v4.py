@@ -483,8 +483,9 @@ _VM_STATS_SELECT = (
     "stats/hypervisorCpuUsagePpm",
     "stats/hypervisorCpuReadyTimePpm",
 )
-# ESXi VMs have no guest memory usage
-AHV_VM_STATS_SELECT = (*_VM_STATS_SELECT, "stats/guestMemoryUsagePpm")
+# Only AHV VMs get a memory service. memoryUsagePpm leaves out the guest's page cache, as
+# Prism does; guestMemoryUsagePpm counts it as used.
+AHV_VM_STATS_SELECT = (*_VM_STATS_SELECT, "stats/memoryUsagePpm")
 ESXI_VM_STATS_SELECT = _VM_STATS_SELECT
 # One bucket over the whole window: LAST gives the newest value of each VM, as the legacy API
 # does. Prism Central records VM stats every 5 minutes, the window leaves room for a late one.

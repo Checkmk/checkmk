@@ -148,9 +148,10 @@ def _serve_recorded_vms(
     api: responses.RequestsMock,
     esxi_vms: Sequence[object] | None = None,
     esxi_vm_stats: Sequence[object] = (),
+    ahv_vm_stats: Sequence[object] | None = None,
 ) -> None:
     """The 161 AHV VMs of the lab (anonymised) on two pages. The lab has no ESXi VMs unless
-    given."""
+    given, the recorded AHV VM stats are served unless others are given."""
     for page_number in (0, 1):
         api.get(
             v4_url(AHV_VMS_PATH),
@@ -164,13 +165,17 @@ def _serve_recorded_vms(
         else page(esxi_vms, has_next=False),
         match=[page_matcher(0)],
     )
-    _serve_recorded_vm_stats(api)
+    if ahv_vm_stats is None:
+        _serve_recorded_vm_stats(api)
+    else:
+        api.get(v4_url(AHV_VM_STATS_PATH), json=page(ahv_vm_stats, has_next=False))
     if esxi_vms is not None:
         api.get(v4_url(ESXI_VM_STATS_PATH), json=page(esxi_vm_stats, has_next=False))
 
 
 def _serve_recorded_vm_stats(api: responses.RequestsMock) -> None:
     """The stats of the AHV VMs and of the 3 CVMs of the lab, one sample each"""
+    # Recorded before the agent selected memoryUsagePpm: these VMs have no memory value
     for page_number in (0, 1):
         api.get(
             v4_url(AHV_VM_STATS_PATH),
@@ -969,10 +974,55 @@ def test_vm_section_holds_the_config_and_the_stats_of_the_vm(
                 "controllerAvgWriteIoSizeKb": 12,
                 "hypervisorCpuUsagePpm": 1254,
                 "hypervisorCpuReadyTimePpm": 3,
-                "guestMemoryUsagePpm": 879062,
             }
         ],
     }
+
+
+def test_ahv_vm_stats_request_the_memory_usage_without_the_guest_cache(
+    api: responses.RequestsMock,
+) -> None:
+    _serve_recorded_vms(api)
+
+    fetch_vms(_context(hosts=_recorded_host_list()))
+
+    selects = [
+        dict(parse_qsl(url.query))["$select"].split(",")
+        for call in api.calls
+        if (url := urlsplit(call.request.url or "")).path.endswith(AHV_VM_STATS_PATH)
+    ]
+    # One request per page
+    assert [
+        ("stats/memoryUsagePpm" in select, "stats/guestMemoryUsagePpm" in select)
+        for select in selects
+    ] == [(True, False), (True, False)]
+
+
+def test_vm_section_holds_the_memory_usage_without_the_guest_cache(
+    api: responses.RequestsMock,
+) -> None:
+    # The values of a running Linux VM of a Prism Central 7.5 lab: 57 % in use, 84 % with the
+    # guest's page cache
+    _serve_recorded_vms(
+        api,
+        ahv_vm_stats=[
+            {
+                "extId": "a725d6c8-92eb-4cb3-4ffe-02cba4f8848a",
+                "stats": [
+                    {
+                        "timestamp": "2026-11-27T07:00:00Z",
+                        "memoryUsagePpm": 569463,
+                        "guestMemoryUsagePpm": 837863,
+                    }
+                ],
+            }
+        ],
+    )
+
+    vms = _vm_sections(fetch_vms(_context(hosts=_recorded_host_list())))
+
+    assert isinstance(vm := vms["vm-006_a725d6c8"], dict)
+    assert vm["stats"] == [{"timestamp": "2026-11-27T07:00:00Z", "memoryUsagePpm": 569463}]
 
 
 @pytest.mark.parametrize(

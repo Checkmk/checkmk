@@ -7,6 +7,10 @@ description:
  This check shows the actual memory usage for the Nutanix VM.
  The levels can be configured thrue the coresponding rule.
 
+ With the v4 API, the usage is the one Prism shows, without the guest's
+ page cache. The legacy API reports the guest's own usage, which counts
+ the page cache as used.
+
  This check requires the special agent configurable through "Nutanix Prism".
 
 discovery:

@@ -424,7 +424,7 @@ class VmStatsSample(V4Model):
     )
     hypervisor_cpu_usage_ppm: StrictInt | None = Field(None, alias="hypervisorCpuUsagePpm")
     hypervisor_cpu_ready_time_ppm: StrictInt | None = Field(None, alias="hypervisorCpuReadyTimePpm")
-    guest_memory_usage_ppm: StrictInt | None = Field(None, alias="guestMemoryUsagePpm")
+    memory_usage_ppm: StrictInt | None = Field(None, alias="memoryUsagePpm")
 
 
 def _valid_vm_samples(series: object) -> list[VmStatsSample]:

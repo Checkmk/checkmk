@@ -19,6 +19,12 @@ from .pending_changes import Change, ChangeScope, PendingChanges
 
 
 class PasswordChangeEffectRegistry:
+    """The config domains to activate when a password is added, edited or deleted.
+
+    Every registration adds its domains to the ones registered before, so that each
+    feature can register the domains it owns.
+    """
+
     def __init__(self) -> None:
         self.affected_domains_add: Sequence[ConfigDomainName] = []
         self.affected_domains_edit: Sequence[ConfigDomainName] = []
@@ -30,9 +36,17 @@ class PasswordChangeEffectRegistry:
         affected_domains_edit: Sequence[ConfigDomainName],
         affected_domains_delete: Sequence[ConfigDomainName],
     ) -> None:
-        self.affected_domains_add = affected_domains_add
-        self.affected_domains_edit = affected_domains_edit
-        self.affected_domains_delete = affected_domains_delete
+        self.affected_domains_add = _merged(self.affected_domains_add, affected_domains_add)
+        self.affected_domains_edit = _merged(self.affected_domains_edit, affected_domains_edit)
+        self.affected_domains_delete = _merged(
+            self.affected_domains_delete, affected_domains_delete
+        )
+
+
+def _merged(
+    registered: Sequence[ConfigDomainName], new: Sequence[ConfigDomainName]
+) -> list[ConfigDomainName]:
+    return list(dict.fromkeys([*registered, *new]))
 
 
 password_change_effect_registry = PasswordChangeEffectRegistry()

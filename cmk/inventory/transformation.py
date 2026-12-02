@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import os
+import subprocess
 import sys
 from collections.abc import Callable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
@@ -30,6 +31,17 @@ class _HostTreePath:
 _HIDDEN_FILE_PREFIX = "."
 _JSON_SUFFIXES = (".json", ".json.gz")
 _NUMBER_OF_BUNDLES = 50
+
+
+def collect_host_names() -> Sequence[str]:
+    return list(
+        set(
+            subprocess.check_output(
+                ["check_mk", "--list-hosts", "--all-sites", "--include-offline"],
+                encoding="utf-8",
+            ).splitlines()
+        )
+    )
 
 
 def _collect_file_paths(directory: Path) -> Set[Path]:

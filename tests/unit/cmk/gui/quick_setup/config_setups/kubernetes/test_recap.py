@@ -5,6 +5,7 @@
 
 import base64
 import shlex
+from dataclasses import replace
 from html import escape
 from typing import Literal
 
@@ -12,6 +13,7 @@ import pytest
 import yaml
 
 from cmk.ccc.site import SiteId
+from cmk.gui.quick_setup.config_setups.kubernetes.deployment import LoadBalancerExposure
 from cmk.gui.quick_setup.config_setups.kubernetes.helm import MonitoringSettings
 from cmk.gui.quick_setup.config_setups.kubernetes.recap import deployment_widgets, PushCredentials
 from cmk.gui.quick_setup.config_setups.kubernetes.settings import (
@@ -159,3 +161,20 @@ def test_download_instructions_name_the_offered_files(
     ]
     assert len(offered) == 2
     assert all(f"<tt>{filename}</tt>" in instructions.text for filename in offered)
+
+
+def test_load_balancer_deployment_shows_escaped_base_url_placeholder(
+    settings: PullSettings,
+) -> None:
+    widgets = deployment_widgets(
+        replace(settings, exposure=LoadBalancerExposure()),
+        prepare_push=lambda _settings: pytest.fail("Pull mode must not prepare push"),
+    )
+
+    instructions = widgets[1]
+    assert isinstance(instructions, ListOfWidgets)
+    assert any(
+        isinstance(item, Text)
+        and "<tt>http://&lt;load balancer address&gt;:10050</tt>" in item.text
+        for item in instructions.items
+    )

@@ -7,6 +7,7 @@ import pytest
 
 from cmk.ccc.site import SiteId
 from cmk.gui.quick_setup.config_setups.kubernetes.deployment import (
+    LoadBalancerExposure,
     NodePortExposure,
     PullExposure,
 )
@@ -106,6 +107,14 @@ def test_pull_keeps_deployment_secret_and_final_url(data: ParsedFormData) -> Non
             ("node_port", {"port": 31050, "tls_secret_name": "tls"}),
             NodePortExposure(port=31050, tls_secret_name="tls"),
             id="node-port",
+        ),
+        pytest.param(
+            ("load_balancer", {"source_ranges": ["192.0.2.10/32"], "tls_secret_name": "tls"}),
+            LoadBalancerExposure(source_ranges=("192.0.2.10/32",), tls_secret_name="tls"),
+            id="load-balancer",
+        ),
+        pytest.param(
+            ("load_balancer", {}), LoadBalancerExposure(), id="load-balancer-unrestricted"
         ),
     ],
 )

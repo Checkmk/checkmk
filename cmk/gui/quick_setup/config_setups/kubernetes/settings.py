@@ -13,7 +13,7 @@ from cmk.gui.quick_setup.v0_unstable.type_defs import ParsedFormData
 from cmk.gui.quick_setup.v0_unstable.widgets import FormSpecId
 from cmk.gui.watolib.configuration_bundle_store import BundleId
 
-from .deployment import NodePortExposure, PullExposure
+from .deployment import LoadBalancerExposure, NodePortExposure, PullExposure
 from .helm import MonitoringSettings
 
 CLUSTER = FormSpecId("cluster_configuration")
@@ -132,6 +132,11 @@ def _read_exposure(value: object) -> PullExposure:
         case ("node_port", dict() as options):
             return NodePortExposure(
                 port=options.get("port", 30050),
+                tls_secret_name=options.get("tls_secret_name", ""),
+            )
+        case ("load_balancer", dict() as options):
+            return LoadBalancerExposure(
+                source_ranges=tuple(options.get("source_ranges", ())),
                 tls_secret_name=options.get("tls_secret_name", ""),
             )
         case _:

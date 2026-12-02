@@ -11,7 +11,9 @@ import yaml
 
 from cmk.gui.quick_setup.config_setups.kubernetes.deployment import (
     DeploymentBundle,
+    LoadBalancerExposure,
     NodePortExposure,
+    pull_base_url,
     pull_deployment,
     PullExposure,
     push_deployment,
@@ -110,6 +112,11 @@ def test_helm_command_uses_compatible_chart_range_and_generated_files(
             {"type": "NodePort", "nodePort": 31050},
             id="node-port",
         ),
+        pytest.param(
+            LoadBalancerExposure(source_ranges=("192.0.2.10/32",)),
+            {"type": "LoadBalancer", "loadBalancerSourceRanges": ["192.0.2.10/32"]},
+            id="load-balancer",
+        ),
     ],
 )
 def test_pull_service_matches_requested_exposure(
@@ -132,6 +139,9 @@ def test_pull_service_matches_requested_exposure(
     "exposure",
     [
         pytest.param(NodePortExposure(tls_secret_name="external-certificate"), id="node-port"),
+        pytest.param(
+            LoadBalancerExposure(tls_secret_name="external-certificate"), id="load-balancer"
+        ),
     ],
 )
 def test_service_tls_uses_existing_certificate(
@@ -151,6 +161,24 @@ def test_service_tls_uses_existing_certificate(
         "enabled": True,
         "existingSecret": "external-certificate",
     }
+
+
+@pytest.mark.parametrize(
+    "exposure, base_url",
+    [
+        pytest.param(NodePortExposure(), None, id="node-port-address-unknown"),
+        pytest.param(
+            LoadBalancerExposure(), "http://<load balancer address>:10050", id="load-balancer"
+        ),
+        pytest.param(
+            LoadBalancerExposure(tls_secret_name="cert"),
+            "https://<load balancer address>:10050",
+            id="load-balancer-tls",
+        ),
+    ],
+)
+def test_pull_base_url_hint_matches_exposure(exposure: PullExposure, base_url: str | None) -> None:
+    assert pull_base_url(exposure) == base_url
 
 
 def test_long_release_names_keep_secret_names_distinct(

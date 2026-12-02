@@ -30,7 +30,26 @@ class NodePortExposure:
     tls_secret_name: str = ""
 
 
-type PullExposure = NodePortExposure
+@dataclass(frozen=True, kw_only=True)
+class LoadBalancerExposure:
+    source_ranges: tuple[str, ...] = ()
+    tls_secret_name: str = ""
+
+
+type PullExposure = NodePortExposure | LoadBalancerExposure
+
+# The chart's default port of the pull Service, which a LoadBalancer exposes as is.
+_PULL_SERVICE_PORT = 10050
+
+
+def pull_base_url(exposure: PullExposure) -> str | None:
+    """Return the base URL, with a placeholder if the address is only assigned on deployment."""
+    match exposure:
+        case LoadBalancerExposure(tls_secret_name=tls_secret_name):
+            scheme = "https" if tls_secret_name else "http"
+            return f"{scheme}://<load balancer address>:{_PULL_SERVICE_PORT}"
+        case _:
+            return None
 
 
 def pull_deployment(
@@ -145,6 +164,8 @@ def _service_values(exposure: PullExposure) -> dict[str, object]:
     match exposure:
         case NodePortExposure(port=port):
             return {"type": "NodePort", "nodePort": port}
+        case LoadBalancerExposure(source_ranges=source_ranges):
+            return {"type": "LoadBalancer", "loadBalancerSourceRanges": list(source_ranges)}
 
 
 def _secret_manifest(

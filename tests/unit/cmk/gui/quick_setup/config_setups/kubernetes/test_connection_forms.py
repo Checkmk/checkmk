@@ -105,6 +105,52 @@ def test_nodeport_outside_default_kubernetes_range_is_rejected(port: int) -> Non
 
 
 @pytest.mark.parametrize(
+    "source_ranges",
+    [
+        pytest.param([], id="empty"),
+        pytest.param(["192.0.2.10"], id="bare-address"),
+        pytest.param(["192.0.2.10/24"], id="host-bits-set"),
+        pytest.param(["not-a-network/32"], id="garbage"),
+    ],
+)
+def test_unusable_load_balancer_source_ranges_are_rejected(source_ranges: list[str]) -> None:
+    visitor = get_visitor(
+        connection_configuration(receiver_host="monitor", shared_secret="secret"), OPTIONS
+    )
+
+    assert visitor.validate(
+        RawDiskData(
+            (
+                "pull",
+                {
+                    "shared_secret": "secret",
+                    "service_exposure": ("load_balancer", {"source_ranges": source_ranges}),
+                },
+            )
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "service_exposure",
+    [
+        pytest.param(
+            ("load_balancer", {"source_ranges": ["192.0.2.10/32", "2001:db8::/32"]}),
+            id="load-balancer",
+        ),
+    ],
+)
+def test_additional_service_exposures_are_preserved(service_exposure: object) -> None:
+    visitor = get_visitor(
+        connection_configuration(receiver_host="monitor", shared_secret="secret"), OPTIONS
+    )
+    data = RawDiskData(("pull", {"shared_secret": "secret", "service_exposure": service_exposure}))
+
+    assert not visitor.validate(data)
+    assert visitor.to_disk(data) == data.value
+
+
+@pytest.mark.parametrize(
     "url",
     [
         pytest.param("", id="missing"),

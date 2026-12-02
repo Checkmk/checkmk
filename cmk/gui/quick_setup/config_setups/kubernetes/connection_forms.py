@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from cmk.ccc.hostaddress import HostName
 from cmk.gui.form_specs.unstable import TwoColumnDictionary
-from cmk.gui.form_specs.unstable.validators import HostAddress
+from cmk.gui.form_specs.unstable.validators import HostAddress, validate_ip_network
 from cmk.gui.watolib.form_spec_generators import create_full_path_folder_choice
 from cmk.rulesets.v1 import Help, Message, Title
 from cmk.rulesets.v1.form_specs import (
@@ -20,6 +20,7 @@ from cmk.rulesets.v1.form_specs import (
     Dictionary,
     FixedValue,
     Integer,
+    List,
     String,
     validators,
 )
@@ -164,6 +165,28 @@ def _service_exposure() -> CascadingSingleChoice:
                     }
                 ),
             ),
+            CascadingSingleChoiceElement(
+                name="load_balancer",
+                title=Title("LoadBalancer"),
+                parameter_form=Dictionary(
+                    elements={
+                        "source_ranges": DictElement(
+                            parameter_form=List(
+                                title=Title("Allowed source ranges"),
+                                help_text=Help(
+                                    "Restrict access to the load balancer to these networks, "
+                                    "for example the address of the Checkmk site as 192.0.2.10/32. "
+                                    "Without this, every client that can reach the load balancer can "
+                                    "reach the pull endpoint."
+                                ),
+                                element_template=String(custom_validate=(_validate_cidr,)),
+                                custom_validate=(validators.LengthInRange(min_value=1),),
+                            ),
+                        ),
+                        "tls_secret_name": _pod_tls_secret(),
+                    }
+                ),
+            ),
         ],
     )
 
@@ -180,6 +203,15 @@ def _pod_tls_secret() -> DictElement[str]:
             ),
         )
     )
+
+
+def _validate_cidr(value: str) -> None:
+    # Kubernetes rejects bare addresses in loadBalancerSourceRanges.
+    if "/" not in value:
+        raise validators.ValidationError(
+            Message("Enter a network in CIDR notation, for example 192.0.2.10/32.")
+        )
+    validate_ip_network(value)
 
 
 def _validate_pull_base_url(value: str) -> None:

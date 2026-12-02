@@ -10,7 +10,7 @@ from html import escape
 from cmk.gui.i18n import _
 from cmk.gui.quick_setup.v0_unstable.widgets import Code, ListOfWidgets, Text, Widget
 
-from .deployment import pull_deployment, push_deployment
+from .deployment import pull_base_url, pull_deployment, push_deployment
 from .settings import PullSettings, PushSettings, Settings
 
 
@@ -38,6 +38,13 @@ def deployment_widgets(
             Text(text=_("After deploying the agent, continue to enter the pull mode base URL.")),
             Text(text=_("The same shared secret will be saved in the Checkmk password store.")),
         ]
+        if base_url := pull_base_url(settings.exposure):
+            instructions.append(
+                Text(
+                    text=_("Use <tt>%(url)s</tt> as the pull mode base URL.")
+                    % {"url": escape(base_url)}
+                )
+            )
     else:
         credentials = prepare_push(settings)
         bundle = push_deployment(

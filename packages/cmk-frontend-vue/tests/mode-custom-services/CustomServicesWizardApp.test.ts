@@ -7,7 +7,7 @@
 // the update endpoint. In create mode, it can go on to add an alert once the service is created.
 // The endpoints are stubbed at the network boundary (MSW).
 import { userEvent } from '@testing-library/user-event'
-import { cleanup, render, screen, waitFor } from '@testing-library/vue'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/vue'
 import { useMswServer } from 'cmk-ui-library/vitest.msw'
 // eslint-disable-next-line no-restricted-imports -- pre-existing violation: type these handlers, never copy this line
 import { HttpResponse, http } from 'msw'
@@ -212,6 +212,21 @@ async function goToHostStepOfNewService(): Promise<void> {
   void userEvent.click(hostSelect)
   await userEvent.click(await screen.findByRole('option', { name: 'web01' }))
 }
+
+test('a completed metric step sums up the query', async () => {
+  renderNewServiceWizard()
+  await goToHostStepOfNewService()
+
+  const metricStep = screen.getByText('Define metric').closest('li')!
+  await waitFor(() =>
+    expect(
+      within(metricStep)
+        .getAllByRole('term')
+        .map((term) => term.textContent)
+    ).toEqual(['Metric', 'Consolidation'])
+  )
+  expect(within(metricStep).getAllByRole('definition')[0]).toHaveTextContent('otel.http.duration')
+})
 
 test('starts at the metric step without the configuration name step', async () => {
   renderWizard()

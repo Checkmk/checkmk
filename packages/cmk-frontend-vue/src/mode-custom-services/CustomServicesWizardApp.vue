@@ -13,9 +13,11 @@ import { untranslated } from 'cmk-ui-library/lib/i18n'
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import NewHostCreationStatus from './NewHostCreationStatus.vue'
+import StepRecap from './StepRecap.vue'
 import { loadCustomServiceDefinition } from './api'
 import { serviceModelFrom } from './definition'
 import { useNewHostFolders } from './newHostFolders'
+import { querySummary } from './querySummary'
 import {
   type HostCreationStatus,
   type SaveResult,
@@ -220,6 +222,9 @@ async function saveService(target: string): Promise<void> {
             :disabled="!metricStepValid"
           />
           <CmkWizardButton v-if="!editing" type="previous" />
+        </template>
+        <template #recap>
+          <StepRecap v-if="isMetricSelected(model)" :lines="querySummary(model)" />
         </template>
       </CmkWizardStep>
 

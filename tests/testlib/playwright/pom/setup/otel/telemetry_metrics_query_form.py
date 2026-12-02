@@ -109,4 +109,4 @@ class TelemetryMetricsQueryForm:
 
         The caption above the consolidation is plain text, so the click lands on no control.
         """
-        self.root.get_by_text("Consolidation", exact=True).click()
+        self.root.get_by_text("Consolidation", exact=True).filter(visible=True).click()

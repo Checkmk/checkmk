@@ -46,6 +46,23 @@ TEST_SETS: dict[str, APIBakeletTestSet] = {
             ),
         ],
     ),
+    "fractional_persist_period": APIBakeletTestSet(
+        conf={"deployment": ("sync", None), "persist_period_node_disk_usage": 90.5},
+        files=[
+            Plugin(base_os=OS.LINUX, source=Path("mk_docker.py"), interval=None),
+            PluginConfig(
+                base_os=OS.LINUX,
+                lines=[
+                    "[DOCKER]",
+                    "# skip_sections: no sections skipped",
+                    "container_id: short",
+                    "persist_period_node_disk_usage: 90",
+                ],
+                target=Path("docker.cfg"),
+                include_header=True,
+            ),
+        ],
+    ),
     "do_not_deploy": APIBakeletTestSet(
         conf={"deployment": ("do_not_deploy", None)},
         files=[],

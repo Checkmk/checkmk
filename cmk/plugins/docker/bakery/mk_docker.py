@@ -17,7 +17,7 @@ class _Config(BaseModel):
     containers: Sequence[str] = []
     container_id: str = "short"
     base_url: str | None = None
-    persist_period_node_disk_usage: int | None = None
+    persist_period_node_disk_usage: float | None = None
 
 
 def get_mk_docker_files(config: _Config) -> FileGenerator:
@@ -52,7 +52,8 @@ def _get_mk_docker_config(config: _Config) -> Iterable[str]:
         yield "base_url: %s" % config.base_url
 
     if config.persist_period_node_disk_usage is not None:
-        yield f"persist_period_node_disk_usage: {config.persist_period_node_disk_usage}"
+        # the agent plug-in reads whole seconds
+        yield f"persist_period_node_disk_usage: {int(config.persist_period_node_disk_usage)}"
 
 
 bakery_plugin_mk_docker = BakeryPlugin(

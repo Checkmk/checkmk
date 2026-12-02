@@ -34,9 +34,11 @@ __all__ = [
     "ConfigurableFlags",
     "FlagConfig",
     "STAGED_CONFIG_FILENAME",
+    "dumps",
     "flag_names",
     "read",
     "site_config_file",
+    "site_staged_config_file",
     "stored_flag_names",
     "write",
 ]
@@ -108,6 +110,11 @@ def site_config_file(omd_root: Path) -> Path:
     return omd_root / "etc/check_mk" / CONFIG_FILENAME
 
 
+def site_staged_config_file(omd_root: Path) -> Path:
+    """The file that holds the flags changed in the GUI but not activated yet."""
+    return omd_root / "etc/check_mk" / STAGED_CONFIG_FILENAME
+
+
 def read(path: Path) -> FlagConfig:
     """The flags stored in ``path``.
 
@@ -132,11 +139,19 @@ def stored_flag_names(path: Path) -> frozenset[str]:
     return frozenset(raw) if isinstance(raw, dict) else frozenset()
 
 
+def dumps(config: FlagConfig) -> str:
+    """The content of a config file that holds all declared flags of ``config``.
+
+    For writers that cannot use :func:`write`, e.g. the system tests, which write
+    the file of a site as its user. Keeps the file format in one place.
+    """
+    return (
+        json.dumps({name: getattr(config, name) for name in sorted(flag_names())}, indent=2) + "\n"
+    )
+
+
 def write(config: FlagConfig, path: Path) -> None:
     """Store the flags in ``path``."""
     store = ObjectStore(path, serializer=TextSerializer())
     with store.locked():
-        store.write_obj(
-            json.dumps({name: getattr(config, name) for name in sorted(flag_names())}, indent=2)
-            + "\n"
-        )
+        store.write_obj(dumps(config))

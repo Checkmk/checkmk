@@ -8,6 +8,7 @@ py_cmk_test(
     use_project_pytest_config = True,
     visibility = ["//visibility:private"],
     deps = [
+        "//packages/cmk-flags",
         "//tests/testlib/pytest_helpers",
         "//tests/testlib/system",
         "//tests/testlib/system:shard_planning",

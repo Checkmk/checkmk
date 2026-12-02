@@ -132,7 +132,7 @@ Declaring a flag
 
 Name the flag ``exp_<feature>``.
 A fallback flag is named ``<flag>_fallback``, and the flag of a deprecated feature ``deprecated_<feature>`` (see `Moving a feature on`_).
-A flag is declared in three places, and type checking reports any of them you miss.
+A flag is declared in four places, and type checking reports any of them you miss.
 
 In ``packages/cmk-flags/cmk/flags/config.py``::
 
@@ -155,6 +155,14 @@ In ``packages/cmk-flags/cmk/flags/descriptions.py``::
 
 The description makes the flag appear in the "Feature switches" group of Global Settings on development sites.
 To let users try the feature, describe it as an ``ExperimentalFeature`` instead (see `Lifecycle stages`_).
+
+In ``tests/testlib/system/feature_flags.py``, so that system tests can switch it (see `Testing a gated feature`_)::
+
+    class _FlagNames(ConfigurableFlags[FlagName]):
+        @property
+        @override
+        def exp_new_monitoring_views(self) -> FlagName:
+            return FlagName("exp_new_monitoring_views")
 
 Reading a flag
 --------------
@@ -269,9 +277,30 @@ Moving a feature on
   "Not used" includes pending changes: an admin who switches the flag on to configure the feature may not have activated that configuration yet.
   The action is removed together with the flag.
 
+Testing a gated feature
+-----------------------
+
+System tests switch a flag with ``feature_flag`` from ``tests/testlib/system/feature_flags.py``::
+
+    from tests.testlib.system.feature_flags import feature_flag, FLAGS
+
+    @pytest.fixture(name="new_views_site", scope="module")
+    def _new_views_site(site: Site) -> Iterator[Site]:
+        with feature_flag(site, FLAGS.exp_new_monitoring_views, enabled=True):
+            yield site
+
+It writes the flag file and restarts the site, as activating the change does, and restores both on exit.
+It does not go through the REST API, which refuses to change a flag whose toggle is hidden.
+Every test that does not switch a flag runs on a site with all flags at their defaults.
+
+Test both states of the flag explicitly, the feature while it is on and its absence while it is off.
+Do not rely on the default: it changes over the lifecycle of the feature, e.g. when a safety net is switched on by default.
+A changed flag restarts the site, so prefer module-scoped fixtures.
+
 Removing a flag
 ---------------
 
-When the feature is finished (or dropped), remove the flag from ``ConfigurableFlags``, ``FlagConfig`` and ``FlagDescriptions``, together with the code paths that check it and any ``cmk.flags.<flag>`` tag of a wheel.
+When the feature is finished (or dropped), remove the flag from ``ConfigurableFlags``, ``FlagConfig``, ``FlagDescriptions`` and the ``_FlagNames`` of the system tests, together with the code paths that check it and any ``cmk.flags.<flag>`` tag of a wheel.
+Type checking then reports every test that still switches the flag: drop the switch from the tests of the feature while it is on, and delete the tests of its absence.
 Close the ticket of the flag.
 On update, the ``feature_flags`` update action drops the key from the flag files of existing sites.

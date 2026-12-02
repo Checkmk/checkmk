@@ -27,6 +27,7 @@ py_library(
         "//cmk/utils",
         "//packages/cmk-ccc:version",
         "//packages/cmk-ec",
+        "//packages/cmk-flags",
         "//packages/cmk-relay-protocols",
         "//tests/testlib/common",
         "//tests/testlib/pytest_helpers",

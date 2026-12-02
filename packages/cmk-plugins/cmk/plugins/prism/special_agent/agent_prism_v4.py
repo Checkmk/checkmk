@@ -386,6 +386,9 @@ def fetch_containers(context: FetchContext) -> Sequence[Section]:
             StorageContainerWithStats(
                 name=container.name,
                 cacheDeduplication=container.cache_deduplication,
+                onDiskDedup=container.on_disk_dedup,
+                isCompressionEnabled=container.is_compression_enabled,
+                erasureCode=container.erasure_code,
                 stats=stats,
             ).to_section()
         )

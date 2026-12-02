@@ -29,6 +29,7 @@ from cmk.plugins.prism.v4_models import (
     newest,
     StorageContainerStats,
     StorageContainersWithStats,
+    StorageContainerWithStats,
 )
 
 Section = Mapping[str, Mapping[str, Any]]
@@ -63,15 +64,27 @@ def _usage_stats_v4(stats: StorageContainerStats) -> dict[str, str]:
     return usage_stats
 
 
+def _container_v4(container: StorageContainerWithStats) -> dict[str, object]:
+    # The check shows the dedup ratio if fingerPrintOnWrite is on. In the legacy API that is
+    # cache deduplication only; with v4, on-disk deduplication counts too, as in Prism.
+    dedup = container.cache_deduplication == "ON" or container.on_disk_dedup == "POST_PROCESS"
+    parsed: dict[str, object] = {
+        "usageStats": _usage_stats_v4(container.stats),
+        "fingerPrintOnWrite": "on" if dedup else "off",
+    }
+    # Only v4 sets this key, so the legacy services keep their ratios
+    reduction = dedup or container.is_compression_enabled or container.erasure_code == "ON"
+    if reduction and (ratio := newest(container.stats.data_reduction_saving_ratio_ppm)) is not None:
+        parsed["dataReductionRatioPpm"] = ratio
+    return parsed
+
+
 def parse_prism_containers_v4(string_table: StringTable) -> Section:
     if not string_table:
         return {}
     # Nutanix keeps container names unique within a cluster, and each cluster has its own host
     return {
-        container.name: {
-            "usageStats": _usage_stats_v4(container.stats),
-            "fingerPrintOnWrite": "on" if container.cache_deduplication == "ON" else "off",
-        }
+        container.name: _container_v4(container)
         for container in StorageContainersWithStats.model_validate_json(string_table[0][0]).root
     }
 
@@ -120,6 +133,12 @@ def check_prism_container(item: str, params: Mapping[str, Any], section: Section
         summary = f"Dedup Ratio: {dedup_rate:.2f}"
         yield Metric("dedup_ratio", dedup_rate)
         yield Result(state=State.OK, summary=summary)
+
+    if (reduction_ppm := data.get("dataReductionRatioPpm")) is not None:
+        reduction_rate = reduction_ppm / 1000000.0
+        # Defined by the Pure Storage plug-ins, which report the same ratio
+        yield Metric("data_reduction", reduction_rate)
+        yield Result(state=State.OK, summary=f"Data Reduction Ratio: {reduction_rate:.2f}")
 
 
 check_plugin_prism_containers = CheckPlugin(

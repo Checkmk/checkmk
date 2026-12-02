@@ -162,6 +162,16 @@
           "value": 1000000,
           "timestamp": "2026-10-28T06:00:00Z"
         }
+      ],
+      "dataReductionSavingRatioPpm": [
+        {
+          "value": 1559680,
+          "timestamp": "2026-10-28T12:00:00Z"
+        },
+        {
+          "value": 1559462,
+          "timestamp": "2026-10-28T06:00:00Z"
+        }
       ]
     }
   },
@@ -328,6 +338,16 @@
           "value": 1000000,
           "timestamp": "2026-10-28T06:00:00Z"
         }
+      ],
+      "dataReductionSavingRatioPpm": [
+        {
+          "value": 1003455,
+          "timestamp": "2026-10-28T12:00:00Z"
+        },
+        {
+          "value": 1003468,
+          "timestamp": "2026-10-28T06:00:00Z"
+        }
       ]
     }
   },
@@ -492,6 +512,16 @@
         },
         {
           "value": 1211740,
+          "timestamp": "2026-10-28T06:00:00Z"
+        }
+      ],
+      "dataReductionSavingRatioPpm": [
+        {
+          "value": 1765423,
+          "timestamp": "2026-10-28T12:00:00Z"
+        },
+        {
+          "value": 1765179,
           "timestamp": "2026-10-28T06:00:00Z"
         }
       ]

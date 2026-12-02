@@ -7,6 +7,10 @@ description:
  This check monitors the remaining space on containers in a nutanix cluster.
  Limits can be configured through wato.
 
+ If deduplication is on, the check shows the dedup ratio. With the v4 API,
+ this includes on-disk deduplication, and if deduplication, compression or
+ erasure coding is on, the check also shows the Data Reduction Ratio of Prism.
+
  This check requires the special agent configurable through "Nutanix Prism".
 
 item:

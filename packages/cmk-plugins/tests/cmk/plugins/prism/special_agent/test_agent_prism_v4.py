@@ -115,15 +115,26 @@ def _serve_recorded_containers(
     api: responses.RequestsMock,
     statuses: Mapping[str, HTTPStatus] = MappingProxyType({}),
     edit_dedup_stats: Callable[[Stats], None] = _keep,
+    dedup_config: Mapping[str, object] = MappingProxyType({}),
 ) -> None:
-    """The stats of a container can be answered with an error, those of container-dedup edited"""
+    """The stats of a container can be answered with an error, those of container-dedup edited.
+    dedup_config adds fields to the config of container-dedup."""
+    # Recorded before the agent selected onDiskDedup, isCompressionEnabled and erasureCode:
+    # these containers have none of them
+    containers = json.loads((FIXTURES / "clustermgmt_config_storage_containers.json").read_text())
+    for container in containers["data"]:
+        if container["name"] == "container-dedup":
+            container.update(dedup_config)
     api.get(
         v4_url(CONTAINERS_PATH),
-        json=json.loads((FIXTURES / "clustermgmt_config_storage_containers.json").read_text()),
+        json=containers,
         match=[
             page_matcher(0),
             matchers.query_param_matcher(
-                {"$select": "containerExtId,name,clusterExtId,cacheDeduplication"},
+                {
+                    "$select": "containerExtId,name,clusterExtId,cacheDeduplication,"
+                    "onDiskDedup,isCompressionEnabled,erasureCode"
+                },
                 strict_match=False,
             ),
         ],
@@ -777,6 +788,31 @@ def test_containers_section_holds_the_monitored_series_per_cluster(
             json.loads((FIXTURES / "section_prism_containers_v4.json").read_text()),
             CLUSTER_HOST,
         )
+    ]
+
+
+def test_containers_section_holds_the_data_reduction_settings(
+    api: responses.RequestsMock,
+) -> None:
+    _serve_recorded_containers(
+        api,
+        dedup_config={
+            "onDiskDedup": "POST_PROCESS",
+            "isCompressionEnabled": True,
+            "erasureCode": "ON",
+        },
+    )
+
+    sections = fetch_containers(_context())
+
+    assert isinstance(containers := sections[0].payload, list)
+    assert [
+        (c["name"], c.get("onDiskDedup"), c.get("isCompressionEnabled"), c.get("erasureCode"))
+        for c in containers
+    ] == [
+        ("NutanixManagementShare", None, None, None),
+        ("default", None, None, None),
+        ("container-dedup", "POST_PROCESS", True, "ON"),
     ]
 
 

@@ -586,10 +586,25 @@ RECORDED_V4_SECTION = [
 ]
 
 
-def _v4_container(cache_deduplication: str, dedup_samples: Sequence[int]) -> StringTable:
+def _v4_container(
+    cache_deduplication: str,
+    dedup_samples: Sequence[int],
+    on_disk_dedup: str | None = None,
+    compression: bool | None = None,
+    erasure_code: str | None = None,
+    data_reduction_samples: Sequence[int] = (),
+) -> StringTable:
     def series(value: int) -> list[dict[str, object]]:
         return [{"value": value, "timestamp": "2026-10-28T15:00:00Z"}]
 
+    def ratio_series(samples: Sequence[int]) -> list[dict[str, object]]:
+        return [{"value": ppm, "timestamp": "2026-10-28T12:00:00Z"} for ppm in samples]
+
+    config = {
+        "onDiskDedup": on_disk_dedup,
+        "isCompressionEnabled": compression,
+        "erasureCode": erasure_code,
+    }
     return [
         [
             json.dumps(
@@ -597,14 +612,13 @@ def _v4_container(cache_deduplication: str, dedup_samples: Sequence[int]) -> Str
                     {
                         "name": "ctr",
                         "cacheDeduplication": cache_deduplication,
+                        **{key: value for key, value in config.items() if value is not None},
                         "stats": {
                             "storageCapacityBytes": series(2 * 1024**4),
                             "storageFreeBytes": series(1024**4),
                             "storageReplicationFactor": series(2),
-                            "dataReductionDedupSavingRatioPpm": [
-                                {"value": ppm, "timestamp": "2026-10-28T12:00:00Z"}
-                                for ppm in dedup_samples
-                            ],
+                            "dataReductionDedupSavingRatioPpm": ratio_series(dedup_samples),
+                            "dataReductionSavingRatioPpm": ratio_series(data_reduction_samples),
                         },
                     }
                 ]
@@ -665,6 +679,138 @@ def test_v4_container_with_dedup_on_and_no_dedup_sample_shows_no_dedup_ratio() -
 @pytest.mark.usefixtures("empty_value_store")
 def test_v4_container_with_dedup_off_shows_no_dedup_ratio() -> None:
     section = parse_prism_containers_v4(_v4_container("OFF", [1211709]))
+
+    results = _results(section, "ctr")
+
+    assert results == [Result(state=State.OK, summary="Used: 50.00% - 512 GiB of 1.00 TiB")]
+
+
+# The ratios of a container of a Prism Central 7.5 lab: on-disk dedup, compression on
+CP_STORAGE_DEDUP_PPM = 1510432
+CP_STORAGE_DATA_REDUCTION_PPM = 2675725
+
+
+@pytest.mark.usefixtures("empty_value_store")
+def test_v4_container_with_on_disk_dedup_shows_the_dedup_ratio() -> None:
+    section = parse_prism_containers_v4(
+        _v4_container("OFF", [CP_STORAGE_DEDUP_PPM], on_disk_dedup="POST_PROCESS")
+    )
+
+    results = _results(section, "ctr")
+
+    assert Result(state=State.OK, summary="Dedup Ratio: 1.51") in results
+
+
+@pytest.mark.usefixtures("empty_value_store")
+def test_v4_container_with_dedup_and_compression_shows_both_ratios() -> None:
+    section = parse_prism_containers_v4(
+        _v4_container(
+            "OFF",
+            [CP_STORAGE_DEDUP_PPM],
+            on_disk_dedup="POST_PROCESS",
+            compression=True,
+            data_reduction_samples=[CP_STORAGE_DATA_REDUCTION_PPM],
+        )
+    )
+
+    results = _results(section, "ctr")
+
+    assert results[-2:] == [
+        Result(state=State.OK, summary="Dedup Ratio: 1.51"),
+        Result(state=State.OK, summary="Data Reduction Ratio: 2.68"),
+    ]
+
+
+@pytest.mark.usefixtures("empty_value_store")
+def test_v4_container_with_compression_only_shows_the_data_reduction_ratio() -> None:
+    section = parse_prism_containers_v4(
+        _v4_container(
+            "OFF",
+            [1000000],
+            on_disk_dedup="OFF",
+            compression=True,
+            data_reduction_samples=[1801047],
+        )
+    )
+
+    results = _results(section, "ctr")
+
+    assert results[1:] == [Result(state=State.OK, summary="Data Reduction Ratio: 1.80")]
+
+
+@pytest.mark.usefixtures("empty_value_store")
+def test_v4_container_with_erasure_coding_only_shows_the_data_reduction_ratio() -> None:
+    section = parse_prism_containers_v4(
+        _v4_container(
+            "OFF",
+            [1000000],
+            on_disk_dedup="OFF",
+            compression=False,
+            erasure_code="ON",
+            data_reduction_samples=[1250000],
+        )
+    )
+
+    results = _results(section, "ctr")
+
+    assert results[1:] == [Result(state=State.OK, summary="Data Reduction Ratio: 1.25")]
+
+
+@pytest.mark.usefixtures("empty_value_store")
+def test_v4_container_without_dedup_compression_and_erasure_coding_shows_no_ratio() -> None:
+    section = parse_prism_containers_v4(
+        _v4_container(
+            "OFF",
+            [1000000],
+            on_disk_dedup="OFF",
+            compression=False,
+            erasure_code="OFF",
+            data_reduction_samples=[999999],
+        )
+    )
+
+    results = _results(section, "ctr")
+
+    assert results == [Result(state=State.OK, summary="Used: 50.00% - 512 GiB of 1.00 TiB")]
+
+
+@pytest.mark.usefixtures("empty_value_store")
+def test_v4_container_graphs_the_data_reduction_ratio() -> None:
+    section = parse_prism_containers_v4(
+        _v4_container(
+            "OFF",
+            [],
+            compression=True,
+            data_reduction_samples=[CP_STORAGE_DATA_REDUCTION_PPM],
+        )
+    )
+
+    metrics = [
+        result
+        for result in check_prism_container(
+            item="ctr", params=FILESYSTEM_DEFAULT_PARAMS, section=section
+        )
+        if isinstance(result, Metric)
+    ]
+
+    assert Metric("data_reduction", 2.675725) in metrics
+
+
+@pytest.mark.usefixtures("empty_value_store")
+def test_legacy_container_with_on_disk_dedup_still_shows_no_ratio() -> None:
+    section = {
+        "ctr": {
+            "fingerPrintOnWrite": "off",
+            "onDiskDedup": "POST_PROCESS",
+            "compressionEnabled": True,
+            "usageStats": {
+                "storage.user_capacity_bytes": str(1024**4),
+                "storage.user_free_bytes": str(512 * 1024**3),
+                "data_reduction.dedup.saving_ratio_ppm": str(CP_STORAGE_DEDUP_PPM),
+                "data_reduction.saving_ratio_ppm": str(CP_STORAGE_DATA_REDUCTION_PPM),
+            },
+        }
+    }
 
     results = _results(section, "ctr")
 

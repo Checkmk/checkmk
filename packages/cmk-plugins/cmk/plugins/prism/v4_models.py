@@ -101,6 +101,9 @@ class StorageContainer(V4Model):
     name: str
     cluster_ext_id: str = Field(alias="clusterExtId")
     cache_deduplication: str | None = Field(None, alias="cacheDeduplication")
+    on_disk_dedup: str | None = Field(None, alias="onDiskDedup")
+    is_compression_enabled: bool | None = Field(None, alias="isCompressionEnabled")
+    erasure_code: str | None = Field(None, alias="erasureCode")
 
 
 class Sample(V4Model):
@@ -146,6 +149,11 @@ class StorageContainerStats(V4Model):
         default_factory=list,
         alias="dataReductionDedupSavingRatioPpm",
     )
+    # The "Data Reduction Ratio" of Prism: deduplication, compression and erasure coding
+    data_reduction_saving_ratio_ppm: Samples = Field(
+        default_factory=list,
+        alias="dataReductionSavingRatioPpm",
+    )
 
     @property
     def has_usage(self) -> bool:
@@ -165,6 +173,9 @@ class StorageContainerStats(V4Model):
 class StorageContainerWithStats(V4Model):
     name: str
     cache_deduplication: str | None = Field(None, alias="cacheDeduplication")
+    on_disk_dedup: str | None = Field(None, alias="onDiskDedup")
+    is_compression_enabled: bool | None = Field(None, alias="isCompressionEnabled")
+    erasure_code: str | None = Field(None, alias="erasureCode")
     stats: StorageContainerStats
 
 

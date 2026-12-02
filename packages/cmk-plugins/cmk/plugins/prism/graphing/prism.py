@@ -60,3 +60,9 @@ metric_prism_protection_policy_vms = metrics.Metric(
     unit=UNIT_COUNT,
     color=metrics.Color.BLUE,
 )
+metric_dedup_ratio = metrics.Metric(
+    name="dedup_ratio",
+    title=Title("Deduplication ratio"),
+    unit=UNIT_COUNTER,
+    color=metrics.Color.BLUE,
+)

@@ -135,6 +135,39 @@ def test_list_all_services_names_a_remote_site_that_does_not_answer(
 
 
 @pytest.mark.usefixtures("with_admin_login")
+def test_list_all_services_leaves_out_a_remote_site_older_than_the_central_site_and_names_it(
+    aut_user_auth_wsgi_app: WebTestAppForCMK,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    mock_livestatus.add_table("services", [])
+    mock_livestatus.add_table(
+        "status",
+        [
+            {
+                **mock_livestatus.tables["status"]["NO_SITE"][0],
+                # Older than the version of this checkout, which the central site runs.
+                "livestatus_version": "2.5.0p20",
+                "edition": "community",
+            }
+        ],
+        site="remote",
+    )
+    mock_livestatus.expect_query(["GET services", "Stats: state >= 0"], match_type="loose")
+    for query in (["GET services"], ["GET services", "Stats: state >= 0"]):
+        mock_livestatus.expect_query(query, match_type="loose", sites=["NO_SITE", "local"])
+
+    with mock_livestatus:
+        resp = aut_user_auth_wsgi_app.post(
+            _URL, params=json.dumps({}), headers=_HEADERS, status=HTTPStatus.OK
+        )
+
+    assert (resp.json["meta"]["unsupported_sites"], resp.json["meta"]["unreachable_sites"]) == (
+        ["remote"],
+        [],
+    )
+
+
+@pytest.mark.usefixtures("with_admin_login")
 def test_list_all_services_returns_nothing_when_the_filter_excludes_every_site(
     aut_user_auth_wsgi_app: WebTestAppForCMK,
     mock_livestatus: MockLiveStatusConnection,

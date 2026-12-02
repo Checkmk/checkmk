@@ -11,6 +11,7 @@ import pytest
 import time_machine
 
 from cmk.ccc.user import UserId
+from cmk.ccc.version import __version__
 from cmk.gui.config import Config
 from cmk.gui.monitor.hosts._api._list_hosts import _MAX_NUMBER_OF_HOSTS
 from cmk.livestatus_client.testing import MockLiveStatusConnection
@@ -1840,8 +1841,9 @@ def _host_columns(*fields: str) -> str:
 
 _HOST_TABLE_COLUMNS = _host_columns()
 _STATUS_ROW = {
-    "livestatus_version": "1.0.0",
-    "program_version": "Check_MK 1.0.0",
+    # The central site's own version: an older one is not supported by the monitor pages.
+    "livestatus_version": __version__,
+    "program_version": f"Check_MK {__version__}",
     "program_start": 0,
     "num_hosts": 1,
     "num_services": 1,

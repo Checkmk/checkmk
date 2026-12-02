@@ -32,7 +32,8 @@ function makeServicesResponse(
       limit: DEFAULT_BATCH_SIZE,
       matched,
       total,
-      unreachable_sites: []
+      unreachable_sites: [],
+      unsupported_sites: []
     }
   }
 }

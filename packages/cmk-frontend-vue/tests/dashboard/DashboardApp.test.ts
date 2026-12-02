@@ -283,6 +283,7 @@ const hostsTable: ComputedMonitoringTable = {
   total: 1,
   unapplied_filters: [],
   unreachable_sites: [],
+  unsupported_sites: [],
   actions: [{ ident: 'reschedule', title: 'Reschedule', icon: 'reload' }],
   links: [],
   host_actions: [],

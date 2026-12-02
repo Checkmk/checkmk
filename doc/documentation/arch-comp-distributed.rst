@@ -160,6 +160,24 @@ the commercial editions.
 
 TODO: Document how to debug these
 
+Remote sites on older versions
+``````````````````````````````
+
+Remote sites are updated before the central site, so a remote site on an older
+version than the central site is not supported. Remote automation calls already
+refuse such a site (`cmk.ccc.version.versions_compatible()`, called from
+`cmk.gui.watolib.automations`). The monitor pages (`cmk.gui.monitor`) and the
+monitoring tables of dashboards apply the same rule to Livestatus, by product
+decision: rather than showing such a site's data in a degraded form, for example
+sorted in the GUI, their host and service listings leave out every online remote
+site whose version base, as Livestatus reports it, is older than the central
+site's, and name these
+sites in the `unsupported_sites` of their response, so the UI can warn about
+them. Patch releases of the same version count as supported, and so does a site
+whose version is missing or cannot be read. The rule is
+`cmk.gui.monitor.site_scope.unsupported_sites()`. The classic views do not apply
+it.
+
 HTTP API of Setup (Remote automation calls)
 -------------------------------------------
 

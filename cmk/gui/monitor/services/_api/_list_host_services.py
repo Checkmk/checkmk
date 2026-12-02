@@ -13,6 +13,7 @@ from cmk.ccc.site import SiteId
 from cmk.gui import sites
 from cmk.gui.graphing import registered_perfometers
 from cmk.gui.monitor.shared import custom_icons, CustomIcon
+from cmk.gui.monitor.site_scope import unsupported_sites
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -244,6 +245,13 @@ class HostServicesPageMeta:
         ),
         example=[],
     )
+    unsupported_sites: list[str] = api_field(
+        description=(
+            "Holds the host's site when it runs an older version than the central site. It is "
+            "not queried, so the services and counts are empty then."
+        ),
+        example=[],
+    )
 
 
 @api_model
@@ -365,6 +373,19 @@ class HostServicesTable:
             raise HostNotFoundError(
                 f"The host {hostname!r} was not found: the site {site_id!r} does not exist"
             )
+        if site_id in unsupported_sites(sites.states()):
+            return HostServicesResponse(
+                services=[],
+                meta=HostServicesPageMeta(
+                    hostname=hostname,
+                    site_id=site_id,
+                    limit=limit,
+                    matched=0,
+                    total=0,
+                    unreachable_sites=[],
+                    unsupported_sites=[site_id],
+                ),
+            )
         with sites.only_sites(site_id):
             return _handle_list_services(
                 LiveStatusHostServicesRepository(connection=sites.live()),
@@ -440,6 +461,7 @@ def _handle_list_services(
             matched=matched_service_count,
             total=total_service_count,
             unreachable_sites=[site_id] if site_unreachable else [],
+            unsupported_sites=[],
         ),
     )
 

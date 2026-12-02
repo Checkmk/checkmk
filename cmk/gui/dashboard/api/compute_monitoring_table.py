@@ -111,6 +111,14 @@ class MonitoringTable:
         ),
         example=["remote_1"],
     )
+    unsupported_sites: list[str] = api_field(
+        description=(
+            "IDs of the sites that run an older version than the central site. They are not "
+            "queried, so their rows are missing from the rows and 'matched', but still "
+            "count in 'total'."
+        ),
+        example=["remote_1"],
+    )
     actions: list[MonitoringTableAction] = api_field(
         description="The commands the user may run on a row of the table."
     )
@@ -171,6 +179,7 @@ class _MonitoringTableComputation:
                 for name in computed.unapplied_filters
             ],
             unreachable_sites=list(computed.unreachable_sites),
+            unsupported_sites=list(computed.unsupported_sites),
             actions=self._actions(spec.row_offer),
             links=self._links(spec.row_offer),
             host_actions=self._actions(spec.host_offer),

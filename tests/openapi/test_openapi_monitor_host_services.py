@@ -504,6 +504,7 @@ class TestMonitorHostServices:
                 "matched": 1,
                 "total": 1,
                 "unreachable_sites": [],
+                "unsupported_sites": [],
             },
         }
 

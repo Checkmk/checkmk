@@ -59,6 +59,7 @@ const VALUE: ComputedMonitoringTable = {
   total: 1,
   unapplied_filters: [],
   unreachable_sites: [],
+  unsupported_sites: [],
   actions: [{ ident: 'reschedule', title: 'Reschedule', icon: 'reload' }],
   links: [
     { ident: 'edit', title: 'Edit host', icon: 'edit', url: 'wato.py?mode=edit_host&host={host}' }

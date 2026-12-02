@@ -19,7 +19,7 @@ from cmk.gui.monitor.shared import (
     FilterNode,
     HostStateLabel,
 )
-from cmk.gui.monitor.site_scope import MonitorSite, MonitorSites
+from cmk.gui.monitor.site_scope import MonitorSite, MonitorSites, supported_scope
 from cmk.gui.monitor.table_widget import TableRows
 from cmk.gui.openapi.framework import (
     ApiContext,
@@ -332,6 +332,14 @@ class HostsPageMeta:
         ),
         example=["remote_1"],
     )
+    unsupported_sites: list[str] = api_field(
+        description=(
+            "IDs of the sites that run an older version than the central site. They are not "
+            "queried, so their hosts are missing from the hosts and 'matched', but still "
+            "count in 'total'."
+        ),
+        example=["remote_1"],
+    )
 
 
 @api_model
@@ -494,6 +502,9 @@ class HostTable:
         # within a request context as `sites` triggers that side-effect.
         total_host_count = host_repo.count_total()
 
+        scope = supported_scope(site_ids, site_states=sites.states())
+        site_ids = scope.site_ids
+
         # `sites.only_sites([])` can't express "query zero sites"; an empty list is falsy to it and
         # gets treated as "no restriction" instead, i.e. every site. This happens when the filter
         # negates every currently configured site, so it's handled here before ever calling into
@@ -507,6 +518,7 @@ class HostTable:
                     total=total_host_count,
                     fields=fields,
                     unreachable_sites=host_repo.unreachable_sites(),
+                    unsupported_sites=list(scope.unsupported),
                 ),
             )
 
@@ -524,6 +536,7 @@ class HostTable:
                 filters=self._livestatus_filter(scoped_filter),
                 fields=fields,
                 site_ids=site_ids,
+                unsupported_sites=scope.unsupported,
                 customer_of=self._customer_of,
                 visible_relations=visible_relations,
             )
@@ -532,9 +545,14 @@ class HostTable:
         """Up to two of the hosts All hosts lists for the filter, enough to tell none, one and
         several apart."""
         scoped_filter = scope_filter_to_sites(filter_node, self._site_ids)
-        if (site_ids := scoped_filter.site_scope(self._site_ids)) == []:
-            return []
         host_repo = self._repository()
+        scope = supported_scope(
+            scoped_filter.site_scope(self._site_ids),
+            site_states=sites.states(),
+        )
+        if (site_ids := scope.site_ids) == []:
+            return []
+
         with sites.only_sites(site_ids):
             hosts = host_repo.fetch(
                 limit=2,
@@ -577,6 +595,7 @@ class HostTable:
             total=response.meta.total,
             unapplied_filters=translation.unapplied,
             unreachable_sites=response.meta.unreachable_sites,
+            unsupported_sites=response.meta.unsupported_sites,
         )
 
 
@@ -590,6 +609,7 @@ def _handle_list_hosts(
     filters: HostFilter = HostFilter(""),
     fields: Set[HostOptionalField] = _DEFAULT_FIELDS,
     site_ids: Sequence[SiteId] | None = None,
+    unsupported_sites: Sequence[SiteId] = (),
     customer_of: Callable[[str], str | None] = lambda _site_id: None,
     visible_relations: frozenset[tuple[str, str]] | None = None,
 ) -> HostsResponse:
@@ -626,6 +646,7 @@ def _handle_list_hosts(
             total=total_host_count,
             fields=fields,
             unreachable_sites=host_repo.unreachable_sites(),
+            unsupported_sites=list(unsupported_sites),
         ),
     )
 

@@ -107,3 +107,4 @@ class TableRows[R]:
     total: int
     unapplied_filters: Sequence[FilterName]
     unreachable_sites: Sequence[str]
+    unsupported_sites: Sequence[str]

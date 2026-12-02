@@ -51,6 +51,7 @@ function makeHostsResponse(hosts: HostEntry[], meta: Partial<HostsPageMeta> = {}
       total: hosts.length,
       fields: [],
       unreachable_sites: [],
+      unsupported_sites: [],
       ...meta
     }
   }

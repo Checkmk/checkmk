@@ -11,7 +11,12 @@ from pydantic import PlainValidator
 from cmk.ccc.site import SiteId
 from cmk.gui import sites
 from cmk.gui.monitor.hosts import customer_resolver
-from cmk.gui.monitor.site_scope import MonitorSite, MonitorSites, SiteScopedFilter
+from cmk.gui.monitor.site_scope import (
+    MonitorSite,
+    MonitorSites,
+    SiteScopedFilter,
+    supported_scope,
+)
 from cmk.gui.monitor.table_widget import TableRows
 from cmk.gui.openapi.framework import (
     ApiContext,
@@ -83,6 +88,14 @@ class ServicesPageMeta:
         description=(
             "IDs of the sites that could not be reached. Their services are missing from the "
             "services, 'matched' and 'total'."
+        ),
+        example=["remote_1"],
+    )
+    unsupported_sites: list[str] = api_field(
+        description=(
+            "IDs of the sites that run an older version than the central site. They are not "
+            "queried, so their services are missing from the services and 'matched', but still "
+            "count in 'total'."
         ),
         example=["remote_1"],
     )
@@ -184,6 +197,9 @@ class ServiceTable:
         services_repo = LiveStatusServicesRepository(connection=sites.live(), sites=self._sites)
         total_service_count = services_repo.count_total()
 
+        scope = supported_scope(site_ids, site_states=sites.states())
+        site_ids = scope.site_ids
+
         # `sites.only_sites([])` can't express "query zero sites"; an empty list is falsy to it and
         # gets treated as "no restriction" instead, i.e. every site. This happens when the filter
         # negates every currently configured site, so it's handled here before ever calling into
@@ -196,6 +212,7 @@ class ServiceTable:
                     matched=0,
                     total=total_service_count,
                     unreachable_sites=services_repo.unreachable_sites(),
+                    unsupported_sites=list(scope.unsupported),
                 ),
             )
 
@@ -213,6 +230,7 @@ class ServiceTable:
                 ),
                 fields=fields,
                 site_ids=site_ids,
+                unsupported_sites=scope.unsupported,
             )
 
     def rows(
@@ -232,6 +250,7 @@ class ServiceTable:
             total=response.meta.total,
             unapplied_filters=translation.unapplied,
             unreachable_sites=response.meta.unreachable_sites,
+            unsupported_sites=response.meta.unsupported_sites,
         )
 
 
@@ -264,6 +283,7 @@ def _handle_list_all_services(
     filters: ServiceFilter = ServiceFilter(""),
     fields: Set[ServiceOptionalField] = _DEFAULT_FIELDS,
     site_ids: Sequence[SiteId] | None = None,
+    unsupported_sites: Sequence[SiteId] = (),
 ) -> ServicesResponse:
     services = services_repo.fetch(
         limit=limit, query=query, sorters=sorters, filters=filters, fields=fields
@@ -287,6 +307,7 @@ def _handle_list_all_services(
             matched=matched_service_count,
             total=total_service_count,
             unreachable_sites=services_repo.unreachable_sites(),
+            unsupported_sites=list(unsupported_sites),
         ),
     )
 

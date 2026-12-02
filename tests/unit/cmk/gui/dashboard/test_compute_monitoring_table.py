@@ -151,6 +151,33 @@ def test_a_site_that_does_not_answer_is_reported(
     assert response.json["value"]["unreachable_sites"] == ["remote"]
 
 
+def test_a_site_older_than_the_central_site_is_reported_as_unsupported(
+    clients: ClientRegistry, mock_livestatus: MockLiveStatusConnection
+) -> None:
+    mock_livestatus.set_sites(["NO_SITE", "remote"])
+    mock_livestatus.add_table("hosts", [])
+    mock_livestatus.add_table(
+        "status",
+        [
+            {
+                **mock_livestatus.tables["status"]["NO_SITE"][0],
+                # Older than the version of this checkout, which the central site runs.
+                "livestatus_version": "2.5.0p20",
+                "edition": "community",
+            }
+        ],
+        site="remote",
+    )
+    mock_livestatus.expect_query(["GET hosts", "Stats: state >= 0"], match_type="loose")
+    for query in (["GET hosts"], ["GET hosts", "Stats: state >= 0"]):
+        mock_livestatus.expect_query(query, match_type="loose", sites=["NO_SITE"])
+
+    with mock_livestatus:
+        response = clients.DashboardClient.compute_widget("compute-monitoring-table", _body({}))
+
+    assert response.json["value"]["unsupported_sites"] == ["remote"]
+
+
 _HOST_ROW: dict[str, object] = {
     "name": "heute",
     "state": 0,

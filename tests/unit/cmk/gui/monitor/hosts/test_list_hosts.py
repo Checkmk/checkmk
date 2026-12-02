@@ -198,6 +198,42 @@ def test_list_hosts_names_a_remote_site_that_does_not_answer(
 
 
 @pytest.mark.usefixtures("with_admin_login")
+def test_list_hosts_leaves_out_a_remote_site_older_than_the_central_site_and_names_it(
+    aut_user_auth_wsgi_app: WebTestAppForCMK,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    mock_livestatus.add_table("hosts", [])
+    mock_livestatus.add_table(
+        "status",
+        [
+            {
+                **mock_livestatus.tables["status"]["NO_SITE"][0],
+                # Older than the version of this checkout, which the central site runs.
+                "livestatus_version": "2.5.0p20",
+                "edition": "community",
+            }
+        ],
+        site="remote",
+    )
+    mock_livestatus.expect_query(["GET hosts", "Stats: state >= 0"], match_type="loose")
+    for query in (["GET hosts"], ["GET hosts", "Stats: state >= 0"]):
+        mock_livestatus.expect_query(query, match_type="loose", sites=["NO_SITE", "local"])
+
+    with mock_livestatus:
+        resp = aut_user_auth_wsgi_app.post(
+            "/NO_SITE/check_mk/api/internal/monitor/hosts",
+            params=json.dumps({}),
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            status=HTTPStatus.OK,
+        )
+
+    assert (resp.json["meta"]["unsupported_sites"], resp.json["meta"]["unreachable_sites"]) == (
+        ["remote"],
+        [],
+    )
+
+
+@pytest.mark.usefixtures("with_admin_login")
 def test_list_hosts_returns_no_hosts_when_the_filter_excludes_every_site(
     aut_user_auth_wsgi_app: WebTestAppForCMK,
     mock_livestatus: MockLiveStatusConnection,
@@ -433,6 +469,32 @@ def test_first_hosts_are_at_most_two(mock_livestatus: MockLiveStatusConnection) 
         [_listed_host("web01"), _listed_host("web02"), _listed_host("web03")],
         StringCondition(type="condition", field="name", op="contains", value="web"),
     ) == ["web01", "web02"]
+
+
+def test_first_hosts_leave_out_a_remote_site_older_than_the_central_site(
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    mock_livestatus.add_table("hosts", [_listed_host("web01")], site="remote")
+    mock_livestatus.add_table(
+        "status",
+        [
+            {
+                **mock_livestatus.tables["status"]["NO_SITE"][0],
+                # Older than the version of this checkout, which the central site runs.
+                "livestatus_version": "2.5.0p20",
+                "edition": "community",
+            }
+        ],
+        site="remote",
+    )
+    mock_livestatus.expect_query(["GET hosts"], match_type="loose", sites=["NO_SITE", "local"])
+
+    with mock_livestatus:
+        first = _host_table().first_hosts(
+            StringCondition(type="condition", field="name", op="contains", value="web")
+        )
+
+    assert first == []
 
 
 def test_first_hosts_are_the_first_hosts_all_hosts_lists_for_the_filter(

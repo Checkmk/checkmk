@@ -96,7 +96,10 @@ js_library(
 js_library(
     name = "vitest_msw",
     srcs = ["vitest.msw.ts"],
-    visibility = ["//packages:__subpackages__"],
+    visibility = [
+        "//non-free/packages/cmk-support-service-webapp:__pkg__",
+        "//packages:__subpackages__",
+    ],
     deps = [
         ":node_modules/cmk-shared-typing-bzl",
         ":node_modules/msw",

@@ -392,7 +392,7 @@ test-format:
 	bazel run //:format.check
 
 test-werks:
-	$(PYTEST) --log-cli-level=INFO $(realpath code_quality)/test_werks.py;
+	$(PYTEST) --log-cli-level=INFO $(realpath code_quality)/test_werks.py $(realpath code_quality)/test_werks_added_since_last_release.py;
 
 test-code-quality: test-license-headers test-requirements test-file-content test-werks
 

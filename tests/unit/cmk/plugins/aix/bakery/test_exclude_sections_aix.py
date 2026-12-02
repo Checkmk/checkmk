@@ -5,53 +5,27 @@
 
 from pathlib import Path
 
-import pytest
-from pytest_mock import MockerFixture
-
 from cmk.bakery.v2 import OS, PluginConfig
 from cmk.plugins.aix.bakery.exclude_sections_aix import bakery_plugin_exclude_sections_aix
-from tests.testlib.unit.bakelet_testing import APIBakeletTestSet, run_v2_bakelet_test
-
-PLUGIN_NAME = "exclude_sections_aix"
-
-config_lines = [
-    "MK_SKIP_CHECKMK_AGENT_PLUGINS=yes",
-    "MK_SKIP_AIX_LPARSTAT=yes",
-    "MK_SKIP_AIX_PAGING=yes",
-    "MK_SKIP_MULTIPATHING=yes",
-]
-
-TEST_SETS: dict[str, APIBakeletTestSet] = {
-    "default": APIBakeletTestSet(
-        conf={
-            "sections_aix": [
-                "checkmk_agent_plugins",
-                "aix_lparstat",
-                "aix_paging",
-                "multipathing",
-            ]
-        },
-        files=[
-            PluginConfig(
-                base_os=OS.AIX,
-                lines=config_lines,
-                target=Path("exclude_sections_aix.cfg"),
-                include_header=True,
-            ),
-        ],
-    ),
-}
 
 
-@pytest.mark.parametrize("test_name", TEST_SETS)
-def test_exclude_sections_aix(
-    test_name: str,
-    mocker: MockerFixture,
-    tmp_path: Path,
-) -> None:
-    run_v2_bakelet_test(
-        bakery_plugin_exclude_sections_aix,
-        TEST_SETS[test_name],
-        mocker,
-        tmp_path,
-    )
+def test_disabled_sections_are_skipped_by_the_agent() -> None:
+    conf = {"sections_aix": ["checkmk_agent_plugins", "aix_lparstat", "aix_paging", "multipathing"]}
+
+    assert list(
+        bakery_plugin_exclude_sections_aix.files_function(
+            bakery_plugin_exclude_sections_aix.parameter_parser(conf)
+        )
+    ) == [
+        PluginConfig(
+            base_os=OS.AIX,
+            lines=[
+                "MK_SKIP_CHECKMK_AGENT_PLUGINS=yes",
+                "MK_SKIP_AIX_LPARSTAT=yes",
+                "MK_SKIP_AIX_PAGING=yes",
+                "MK_SKIP_MULTIPATHING=yes",
+            ],
+            target=Path("exclude_sections_aix.cfg"),
+            include_header=True,
+        ),
+    ]

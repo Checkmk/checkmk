@@ -361,7 +361,7 @@ def _save_if_changed(
         tree_store.save_inventory_tree(
             host_name=HostName("host"), tree=previous_tree, meta=make_meta(do_archive=False)
         )
-        tree_store.inv_paths.inventory_marker_file.unlink()
+        InventoryPaths(tmp_path).inventory_marker_file.unlink()
     return tree_store.save_if_changed(
         host_name=HostName("host"), previous_tree=previous_tree, tree=tree
     )

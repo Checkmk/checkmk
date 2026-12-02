@@ -69,66 +69,66 @@ def _get_save_tree_actions(
 
 class TreeStore:
     def __init__(self, omd_root: Path) -> None:
-        self.inv_paths = InventoryPaths(omd_root)
+        self._inv_paths = InventoryPaths(omd_root)
         self._archive_store = ArchiveStore(omd_root)
 
     def load_inventory_tree(self, *, host_name: HostName) -> ImmutableTree:
-        return load_tree_from_tree_path(self.inv_paths.inventory_tree(host_name))
+        return load_tree_from_tree_path(self._inv_paths.inventory_tree(host_name))
 
     def inventory_tree_mtime(self, *, host_name: HostName) -> int | None:
-        return tree_mtime(self.inv_paths.inventory_tree(host_name))
+        return tree_mtime(self._inv_paths.inventory_tree(host_name))
 
     def save_inventory_tree(
         self, *, host_name: HostName, tree: MutableTree | ImmutableTree, meta: SDMeta
     ) -> None:
         raw_tree = serialize_tree(tree)
 
-        tree_path_gz = self.inv_paths.inventory_tree_gz(host_name)
+        tree_path_gz = self._inv_paths.inventory_tree_gz(host_name)
         save_raw_tree_gz(tree_path_gz, SDMetaAndRawTree(meta=meta, raw_tree=raw_tree))
         tree_path_gz.legacy.unlink(missing_ok=True)
 
-        tree_path = self.inv_paths.inventory_tree(host_name)
+        tree_path = self._inv_paths.inventory_tree(host_name)
         save_raw_tree(tree_path, raw_tree)
         tree_path.legacy.unlink(missing_ok=True)
 
-        self.inv_paths.inventory_marker_file.touch()
+        self._inv_paths.inventory_marker_file.touch()
 
     def save_synced_inventory_tree(
         self, *, host_name: HostName, meta_and_raw_tree: SDMetaAndRawTree, timestamp: int
     ) -> None:
-        tree_path_gz = self.inv_paths.inventory_tree_gz(host_name)
+        tree_path_gz = self._inv_paths.inventory_tree_gz(host_name)
         save_raw_tree_gz(tree_path_gz, meta_and_raw_tree)
         tree_path_gz.legacy.unlink(missing_ok=True)
         os.utime(tree_path_gz.path, (timestamp, timestamp))
 
-        tree_path = self.inv_paths.inventory_tree(host_name)
+        tree_path = self._inv_paths.inventory_tree(host_name)
         save_raw_tree(tree_path, meta_and_raw_tree["raw_tree"])
         tree_path.legacy.unlink(missing_ok=True)
         os.utime(tree_path.path, (timestamp, timestamp))
 
     def remove_inventory_tree(self, *, host_name: HostName) -> None:
-        tree_path = self.inv_paths.inventory_tree(host_name)
+        tree_path = self._inv_paths.inventory_tree(host_name)
         tree_path.path.unlink(missing_ok=True)
         tree_path.legacy.unlink(missing_ok=True)
 
-        tree_path_gz = self.inv_paths.inventory_tree_gz(host_name)
+        tree_path_gz = self._inv_paths.inventory_tree_gz(host_name)
         tree_path_gz.path.unlink(missing_ok=True)
         tree_path_gz.legacy.unlink(missing_ok=True)
 
     def load_status_data_tree(self, *, host_name: HostName) -> ImmutableTree:
-        return load_tree_from_tree_path(self.inv_paths.status_data_tree(host_name))
+        return load_tree_from_tree_path(self._inv_paths.status_data_tree(host_name))
 
     def save_status_data_tree(
         self, *, host_name: HostName, tree: MutableTree | ImmutableTree
     ) -> None:
-        tree_path = self.inv_paths.status_data_tree(host_name)
+        tree_path = self._inv_paths.status_data_tree(host_name)
         save_raw_tree(tree_path, serialize_tree(tree))
         tree_path.legacy.unlink(missing_ok=True)
 
-        self.inv_paths.status_data_marker_file.touch()
+        self._inv_paths.status_data_marker_file.touch()
 
     def remove_status_data_tree(self, *, host_name: HostName) -> None:
-        tree_path = self.inv_paths.status_data_tree(host_name)
+        tree_path = self._inv_paths.status_data_tree(host_name)
         tree_path.path.unlink(missing_ok=True)
         tree_path.legacy.unlink(missing_ok=True)
 
@@ -150,7 +150,7 @@ class TreeStore:
         return merged_tree if tree_filters is None else filter_tree(merged_tree, tree_filters)
 
     def load_previous_inventory_tree(self, *, host_name: HostName) -> ImmutableTree:
-        if tree := load_tree_from_tree_path(self.inv_paths.inventory_tree(host_name)):
+        if tree := load_tree_from_tree_path(self._inv_paths.inventory_tree(host_name)):
             return tree
 
         latest_archived_tree = max(

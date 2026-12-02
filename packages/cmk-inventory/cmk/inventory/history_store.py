@@ -164,7 +164,7 @@ class HistoryStore:
         delta_cache_store: _DeltaCacheStoreProtocol,
         tree_store: _TreeStoreProtocol,
     ) -> None:
-        self.inv_paths = InventoryPaths(omd_root)
+        self._inv_paths = InventoryPaths(omd_root)
         self._archive_store = archive_store
         self._delta_cache_store = delta_cache_store
         self._tree_store = tree_store
@@ -181,7 +181,7 @@ class HistoryStore:
         if (timestamp := self._tree_store.inventory_tree_mtime(host_name=host_name)) is not None:
             yield OK(
                 _InventoryTree(
-                    tree_path=self.inv_paths.inventory_tree(host_name), timestamp=timestamp
+                    tree_path=self._inv_paths.inventory_tree(host_name), timestamp=timestamp
                 )
             )
 
@@ -279,7 +279,7 @@ class HistoryStore:
                 corrupted.update(entry_result.error)
 
         sorted_corrupted = sorted(
-            str(fp.relative_to(self.inv_paths.archive_dir.parent)) for fp in corrupted
+            str(fp.relative_to(self._inv_paths.archive_dir.parent)) for fp in corrupted
         )
         if delta_tree_filters is None:
             return History(entries=entries, corrupted=sorted_corrupted)

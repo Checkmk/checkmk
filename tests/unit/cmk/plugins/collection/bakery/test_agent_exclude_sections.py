@@ -3,61 +3,38 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+from collections.abc import Mapping
 from pathlib import Path
-
-import pytest
-from pytest_mock import MockerFixture
 
 from cmk.bakery.v2 import OS, PluginConfig
 from cmk.plugins.collection.bakery.agent_exclude_sections import (
     bakery_plugin_agent_exclude_sections,
 )
-from tests.testlib.unit.bakelet_testing import APIBakeletTestSet, run_v2_bakelet_test
-
-PLUGIN_NAME = "agent_exclude_sections"
-
-config_lines = [
-    "MK_SKIP_DF=yes",
-    "MK_SKIP_SYSTEMD=yes",
-    "MK_SKIP_ZFS=yes",
-    "MK_SKIP_NFS_MOUNTS=yes",
-]
-
-TEST_SETS: dict[str, APIBakeletTestSet] = {
-    "default": APIBakeletTestSet(
-        conf={
-            "sections": [
-                "df",
-                "systemd",
-                "zfs",
-                "nfs_mounts",
-            ],
-        },
-        files=[
-            PluginConfig(
-                base_os=OS.LINUX,
-                lines=config_lines,
-                target=Path("exclude_sections.cfg"),
-                include_header=True,
-            ),
-        ],
-    ),
-    "no_sections": APIBakeletTestSet(
-        conf={},
-        files=[],
-    ),
-}
 
 
-@pytest.mark.parametrize("test_name", TEST_SETS)
-def test_agent_exclude_sections(
-    test_name: str,
-    mocker: MockerFixture,
-    tmp_path: Path,
-) -> None:
-    run_v2_bakelet_test(
-        bakery_plugin_agent_exclude_sections,
-        TEST_SETS[test_name],
-        mocker,
-        tmp_path,
+def _files(conf: Mapping[str, object]) -> list[object]:
+    return list(
+        bakery_plugin_agent_exclude_sections.files_function(
+            bakery_plugin_agent_exclude_sections.parameter_parser(conf)
+        )
     )
+
+
+def test_disabled_sections_are_skipped_by_the_agent() -> None:
+    assert _files({"sections": ["df", "systemd", "zfs", "nfs_mounts"]}) == [
+        PluginConfig(
+            base_os=OS.LINUX,
+            lines=[
+                "MK_SKIP_DF=yes",
+                "MK_SKIP_SYSTEMD=yes",
+                "MK_SKIP_ZFS=yes",
+                "MK_SKIP_NFS_MOUNTS=yes",
+            ],
+            target=Path("exclude_sections.cfg"),
+            include_header=True,
+        ),
+    ]
+
+
+def test_no_selection_deploys_no_config() -> None:
+    assert not _files({})

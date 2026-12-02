@@ -8,6 +8,7 @@
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime, UTC
+from email.utils import parsedate_to_datetime
 from enum import StrEnum
 from typing import NamedTuple
 
@@ -69,11 +70,8 @@ class CertInfoController(BaseModel):
     @field_validator("to", mode="before")
     @classmethod
     def _parse_cert_validity(cls, value: str | datetime) -> datetime:
-        return (
-            value
-            if isinstance(value, datetime)
-            else datetime.strptime(value, "%a, %d %b %Y %H:%M:%S %z")
-        )
+        # The controller writes RFC 2822 dates, which are English in any locale.
+        return value if isinstance(value, datetime) else parsedate_to_datetime(value)
 
 
 class TrustedCa(BaseModel):

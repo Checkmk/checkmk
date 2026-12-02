@@ -4,6 +4,8 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import datetime
+import locale
+from collections.abc import Iterator
 
 import pytest
 from pydantic import ValidationError
@@ -172,6 +174,40 @@ def test_parse_cmk_agent_ctl_status_unparsable_trusted_ca() -> None:
                 ]
             ]
         )
+
+
+@pytest.fixture
+def non_english_lc_time() -> Iterator[None]:
+    previous = locale.setlocale(locale.LC_TIME)
+    for candidate in ("de_DE.UTF-8", "fr_FR.UTF-8", "es_ES.UTF-8"):
+        try:
+            locale.setlocale(locale.LC_TIME, candidate)
+        except locale.Error:
+            continue
+        break
+    else:
+        pytest.skip("needs an installed non-English locale")
+    try:
+        yield
+    finally:
+        locale.setlocale(locale.LC_TIME, previous)
+
+
+@pytest.mark.usefixtures("non_english_lc_time")
+def test_cert_validity_is_parsed_under_a_non_english_locale() -> None:
+    """SUP-30933: the controller writes English dates in any locale"""
+    section = parse_cmk_agent_ctl_status(
+        [
+            [
+                """{"version":"2.4.0p37","agent_socket_operational":true,"ip_allowlist":[],"allow_legacy_pull":false,"connections":[{"site_id":"localhost/heute","receiver_port":8000,"uuid":"44d137be-179c-4879-9fd1-1dbb295db0e2","local":{"connection_mode":"pull-agent","cert_info":{"issuer":"Site 'heute' agent signing CA","from":"Mon, 03 Aug 2026 08:52:14 +0000","to":"Sun, 03 Aug 2031 08:52:14 +0000"}},"remote":"remote_query_disabled"}]}"""
+            ]
+        ]
+    )
+
+    assert section is not None
+    assert section.connections[0].local.cert_info.to == datetime.datetime(
+        2031, 8, 3, 8, 52, 14, tzinfo=datetime.UTC
+    )
 
 
 def test_parse_the_agent_updates_of_the_integrated_updater() -> None:

@@ -408,6 +408,8 @@ allows = [
   "cmk.gui.form_specs.unstable",
   "cmk.otel_collector",
   "cmk.shared_typing.vue_formspec_components",
+  # the names the telemetry sections rule set offers, shared with the fetcher
+  "cmk.telemetry.disabled_sections_rule_value",
   "cmk.utils.paths",
 ]
 
@@ -1149,6 +1151,7 @@ allows = [
   "cmk.checkengine.fetcher_abc",
   "cmk.checkengine.helper_interface",
   "cmk.telemetry.custom_query_rule_value",
+  "cmk.telemetry.disabled_sections_rule_value",
   # imported lazily in _fetch_from_io, so that discovering the fetcher does not
   # pull in the Clickhouse-heavy section rendering
   "cmk.telemetry.fetcher.telemetry_metrics_sections",
@@ -2364,6 +2367,7 @@ allows = [
   "cmk.telemetry.custom_query_conversion",
   "cmk.telemetry.custom_query_rule_value",
   "cmk.telemetry.custom_query_section",
+  "cmk.telemetry.disabled_sections_rule_value",
   "cmk.telemetry.host_name_template",
   "cmk.telemetry.host_name_template_resolution",
   "cmk.telemetry.host_name_template_validation",

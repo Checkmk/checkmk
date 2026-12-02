@@ -20,13 +20,17 @@ pub fn migrate_registered_connections(path: impl AsRef<Path>) -> AnyhowResult<()
         return Ok(());
     }
 
+    let mut migrated_registry = config::Registry::writable_empty(path.as_ref())?;
+    // Another process may have migrated it while this one waited for the lock.
+    if config::Registry::from_file(path.as_ref()).is_ok() {
+        return Ok(());
+    }
+
     let registered_connections_legacy = RegisteredConnections::load_missing_safe(path.as_ref())
         .context(format!(
         "Failed to load registered connections from {:?}, both with current and with legacy format",
         path.as_ref()
     ))?;
-
-    let mut migrated_registry = config::Registry::new(path.as_ref())?;
 
     for (connection_mode, legacy_connections) in [
         (
@@ -231,7 +235,10 @@ mod test {
     #[test]
     fn test_up_to_date_registry_untouched() {
         let tmp_path = NamedTempPath::new();
-        config::Registry::new(&tmp_path).unwrap().save().unwrap();
+        config::Registry::writable(&tmp_path)
+            .unwrap()
+            .save()
+            .unwrap();
         let mtime_before_migration = std::fs::metadata(&tmp_path).unwrap().modified().unwrap();
         assert!(migrate_registered_connections(&tmp_path).is_ok());
         let mtime_after_migration = std::fs::metadata(&tmp_path).unwrap().modified().unwrap();

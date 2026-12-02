@@ -52,7 +52,7 @@ impl ImportDataProvider for ImportDataFromStdin {
 }
 
 fn _import(
-    registry: &mut config::Registry,
+    registry: &mut config::WritableRegistry,
     import_data_provider: &impl ImportDataProvider,
 ) -> AnyhowResult<()> {
     registry.register_imported_connection(import_data_provider.provide()?.connection);
@@ -60,7 +60,10 @@ fn _import(
     Ok(())
 }
 
-pub fn import(registry: &mut config::Registry, import_opts: &cli::ImportOpts) -> AnyhowResult<()> {
+pub fn import(
+    registry: &mut config::WritableRegistry,
+    import_opts: &cli::ImportOpts,
+) -> AnyhowResult<()> {
     match &import_opts.conn_file {
         Some(path) => _import(
             registry,
@@ -95,8 +98,8 @@ mod tests {
 
     #[test]
     fn test_import() {
-        let mut r = config::test_helpers::TestRegistry::new();
-        let reg = &mut r.registry;
+        let r = config::test_helpers::TestRegistry::new();
+        let reg = &mut r.writable();
         assert!(reg.is_empty());
         assert!(!reg.path().exists());
         assert!(_import(reg, &MockImportDataProvider {}).is_ok());

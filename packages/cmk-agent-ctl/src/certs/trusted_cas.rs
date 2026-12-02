@@ -36,7 +36,7 @@ pub fn load_baked_cas(path: &Path) -> BakedCAs {
 ///
 /// CAs are only ever added: a CA that vanished from the file stays trusted, because the CA
 /// obtained during registration is not part of the file and must not be dropped.
-pub fn trust_baked_cas(baked_cas: &BakedCAs, registry: &mut config::Registry) {
+pub fn trust_baked_cas(baked_cas: &BakedCAs, registry: &mut config::WritableRegistry) {
     if baked_cas.is_empty() {
         return;
     }
@@ -86,9 +86,9 @@ mod tests {
         BakedCAs::from([(String::from("site"), vec![String::from("upcoming_site_ca")])])
     }
 
-    fn root_certs_of(registry: &mut config::Registry, site_id: &str) -> Vec<String> {
+    fn root_certs_of(registry: &config::Registry, site_id: &str) -> Vec<String> {
         registry
-            .get_connection_as_mut(&SiteID::from_str(site_id).unwrap())
+            .get_connection(&SiteID::from_str(site_id).unwrap())
             .unwrap()
             .trust
             .root_certs
@@ -97,25 +97,24 @@ mod tests {
 
     #[test]
     fn test_trust_baked_cas_only_for_their_site() {
-        let mut test_registry = test_registry();
-        trust_baked_cas(&baked_cas(), &mut test_registry.registry);
+        let test_registry = test_registry();
+        let registry = &mut test_registry.writable();
+        trust_baked_cas(&baked_cas(), registry);
         assert_eq!(
-            root_certs_of(&mut test_registry.registry, SITE_ID),
+            root_certs_of(registry, SITE_ID),
             ["root_cert", "upcoming_site_ca"]
         );
-        assert_eq!(
-            root_certs_of(&mut test_registry.registry, OTHER_SITE_ID),
-            ["root_cert"]
-        );
+        assert_eq!(root_certs_of(registry, OTHER_SITE_ID), ["root_cert"]);
     }
 
     #[test]
     fn test_trust_baked_cas_is_idempotent() {
-        let mut test_registry = test_registry();
-        trust_baked_cas(&baked_cas(), &mut test_registry.registry);
-        trust_baked_cas(&baked_cas(), &mut test_registry.registry);
+        let test_registry = test_registry();
+        let registry = &mut test_registry.writable();
+        trust_baked_cas(&baked_cas(), registry);
+        trust_baked_cas(&baked_cas(), registry);
         assert_eq!(
-            root_certs_of(&mut test_registry.registry, SITE_ID),
+            root_certs_of(registry, SITE_ID),
             ["root_cert", "upcoming_site_ca"]
         );
     }

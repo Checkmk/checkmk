@@ -614,7 +614,10 @@ mod tests {
             ConnectionMode::Inactive
         ));
 
-        test_registry.registry.activate_legacy_pull().unwrap();
+        config::Registry::writable(test_registry.registry.path())
+            .unwrap()
+            .activate_legacy_pull()
+            .unwrap();
         pull_state.refresh().unwrap();
 
         assert!(matches!(

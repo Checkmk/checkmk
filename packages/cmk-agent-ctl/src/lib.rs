@@ -56,7 +56,7 @@ pub fn run_requested_mode(cli: cli::Cli, paths: environment::PathResolver) -> An
     agent_socket_operational(&cli.mode)?;
 
     let runtime_config = config::RuntimeConfig::load_missing_safe(&paths.config_path)?;
-    let mut registry = config::Registry::from_file(&paths.registry_path).with_context(|| {
+    let registry = config::Registry::from_file(&paths.registry_path).with_context(|| {
         format!(
             "Error while loading registered connections from {:?}.",
             paths.registry_path
@@ -79,14 +79,14 @@ pub fn run_requested_mode(cli: cli::Cli, paths: environment::PathResolver) -> An
             let updater_registration =
                 runtime_config.updater_registration(reg_opts.automatic_updates);
             let config = config::RegisterExistingConfig::new(runtime_config, reg_opts)?;
-            let connection = registration::register_existing(&config, &mut registry)?;
+            let connection = registration::register_existing(&config, &paths.registry_path)?;
             updater::after_connection_changes(
                 &paths,
                 &[connection],
                 &updater_registration,
                 updater::PythonUpdater::find(&paths, &config.connection_config.client_config)
                     .as_ref(),
-                &registry,
+                &config::Registry::from_file(&paths.registry_path)?,
             )
         }
         cli::Mode::RegisterNew(reg_new_opts) => {
@@ -99,20 +99,23 @@ pub fn run_requested_mode(cli: cli::Cli, paths: environment::PathResolver) -> An
                 )?,
                 reg_new_opts.agent_labels_raw.into_iter().collect(),
             )?;
-            let connection = registration::register_new(&config, &mut registry)?;
+            let connection = registration::register_new(&config, &paths.registry_path)?;
             updater::after_connection_changes(
                 &paths,
                 &[connection],
                 &updater_registration,
                 updater::PythonUpdater::find(&paths, &config.connection_config.client_config)
                     .as_ref(),
-                &registry,
+                &config::Registry::from_file(&paths.registry_path)?,
             )
         }
         cli::Mode::ProxyRegister(reg_opts) => registration::proxy_register(
             &config::RegisterExistingConfig::new(runtime_config, reg_opts)?,
         ),
-        cli::Mode::Import(import_opts) => import(&mut registry, &import_opts),
+        cli::Mode::Import(import_opts) => import(
+            &mut config::Registry::writable(&paths.registry_path)?,
+            &import_opts,
+        ),
         cli::Mode::Push(client_opts) => push(
             &registry,
             &config::ClientConfig::new(runtime_config, client_opts, None),
@@ -133,7 +136,6 @@ pub fn run_requested_mode(cli: cli::Cli, paths: environment::PathResolver) -> An
             let python_updater = updater::PythonUpdater::find(&paths, &client_config);
             daemon(
                 paths,
-                registry.clone(),
                 config::PullConfig::new(runtime_config, daemon_opts.pull_opts, registry)?,
                 client_config,
                 updater_registration,
@@ -159,23 +161,29 @@ pub fn run_requested_mode(cli: cli::Cli, paths: environment::PathResolver) -> An
             !status_opts.no_query_remote,
         ),
         cli::Mode::Delete(delete_opts) => {
-            delete(&mut registry, &delete_opts.connection)?;
+            delete(
+                &mut config::Registry::writable(&paths.registry_path)?,
+                &delete_opts.connection,
+            )?;
             updater::after_connection_changes(
                 &paths,
                 &[],
                 &runtime_config.configured_updater_registration(),
                 None,
-                &registry,
+                &config::Registry::from_file(&paths.registry_path)?,
             )
         }
         cli::Mode::DeleteAll(delete_all_opts) => {
-            delete_all(&mut registry, delete_all_opts.enable_insecure_connections)?;
+            delete_all(
+                &mut config::Registry::writable(&paths.registry_path)?,
+                delete_all_opts.enable_insecure_connections,
+            )?;
             updater::after_connection_changes(
                 &paths,
                 &[],
                 &runtime_config.configured_updater_registration(),
                 None,
-                &registry,
+                &config::Registry::from_file(&paths.registry_path)?,
             )
         }
         cli::Mode::Update(update_opts) => {
@@ -210,7 +218,7 @@ pub fn run_requested_mode(cli: cli::Cli, paths: environment::PathResolver) -> An
             unreachable!("install-agent returns before the controller's files are loaded")
         }
         cli::Mode::RenewCertificate(renew_certificate_opts) => renew_certificate(
-            registry,
+            &paths.registry_path,
             &renew_certificate_opts.connection_opts.connection,
             config::ClientConfig::new(runtime_config, renew_certificate_opts.client_opts, None),
         ),

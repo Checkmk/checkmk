@@ -5,24 +5,29 @@
 use crate::{agent_receiver_api, certs, config, constants, misc, site_spec};
 use anyhow::{anyhow, bail, Result as AnyhowResult};
 use log::{debug, info, warn};
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::thread;
 use std::time::{Duration, Instant};
 use x509_parser;
 
 pub fn renew_certificate(
-    mut registry: config::Registry,
+    registry_path: &Path,
     ident: &str,
     client_config: config::ClientConfig,
 ) -> AnyhowResult<()> {
     let renew_certificate_api = agent_receiver_api::Api {
         use_proxy: client_config.use_proxy,
     };
-    _renew_certificate(&mut registry, ident, &renew_certificate_api)
+    _renew_certificate(
+        &mut config::Registry::writable(registry_path)?,
+        ident,
+        &renew_certificate_api,
+    )
 }
 
 fn _renew_certificate(
-    registry: &mut config::Registry,
+    registry: &mut config::WritableRegistry,
     ident: &str,
     renew_certificate_api: &impl agent_receiver_api::RenewCertificate,
 ) -> AnyhowResult<()> {
@@ -35,7 +40,7 @@ fn _renew_certificate(
 }
 
 fn find_site_for_ident<'reg>(
-    registry: &'reg mut config::Registry,
+    registry: &'reg mut config::WritableRegistry,
     ident: &str,
 ) -> AnyhowResult<(
     &'reg mut config::TrustedConnectionWithRemote,
@@ -80,19 +85,17 @@ fn renew_connection_cert(
     Ok(())
 }
 
-pub fn fn_thread(
-    mut registry: config::Registry,
-    client_config: config::ClientConfig,
-) -> AnyhowResult<()> {
+pub fn fn_thread(registry_path: PathBuf, client_config: config::ClientConfig) -> AnyhowResult<()> {
     misc::sleep_randomly();
     let renew_certificate_api = agent_receiver_api::Api {
         use_proxy: client_config.use_proxy,
     };
     loop {
         debug!("Checking registered connections for certificate expiry.");
-        registry.refresh()?;
         let begin = Instant::now();
-        if let Err(error) = renew_all_certificates(&mut registry, &renew_certificate_api) {
+        if let Err(error) = config::Registry::writable(&registry_path)
+            .and_then(|mut registry| renew_all_certificates(&mut registry, &renew_certificate_api))
+        {
             warn!("Error running renew-certificate cycle. ({})", error);
         };
         thread::sleep(Duration::from_secs(60 * 60 * 24).saturating_sub(begin.elapsed()));
@@ -100,7 +103,7 @@ pub fn fn_thread(
 }
 
 fn renew_all_certificates(
-    registry: &mut config::Registry,
+    registry: &mut config::WritableRegistry,
     renew_certificate_api: &impl agent_receiver_api::RenewCertificate,
 ) -> AnyhowResult<()> {
     if registry.is_empty() {
@@ -156,6 +159,7 @@ mod test_renew_certificate {
 
     use crate::config::Registry;
     use crate::configuration::config::test_helpers::TestRegistry;
+    use crate::configuration::write_lock::WriteLock;
     use crate::modes::renew_certificate::*;
     use std::convert::From;
 
@@ -227,29 +231,29 @@ mod test_renew_certificate {
         }
     }
 
-    /// While the site answers, another process changes the registry on disk.
-    struct ApiWhileAnotherProcessSaves {
-        registry_path: std::path::PathBuf,
-        change: fn(&mut Registry),
+    /// While the site answers, another writer tries to take the registry lock.
+    struct ApiWhileAnotherWriterLocks {
+        lock_path: std::path::PathBuf,
     }
 
-    impl agent_receiver_api::RenewCertificate for ApiWhileAnotherProcessSaves {
+    impl agent_receiver_api::RenewCertificate for ApiWhileAnotherWriterLocks {
         fn renew_certificate(
             &self,
             _base_url: &reqwest::Url,
             connection: &config::TrustedConnection,
             _csr: String,
         ) -> AnyhowResult<agent_receiver_api::RenewCertificateResponse> {
-            let mut registry = Registry::from_file(&self.registry_path)?;
-            (self.change)(&mut registry);
-            registry.save()?;
+            assert!(
+                WriteLock::acquire(&self.lock_path, std::num::NonZeroU32::MIN, Duration::ZERO)
+                    .is_err()
+            );
             Ok(agent_receiver_api::RenewCertificateResponse {
                 agent_cert: format!("new_cert_for_{}", connection.uuid),
             })
         }
     }
 
-    fn register_meanwhile(registry: &mut Registry) {
+    fn register_meanwhile(registry: &mut config::WritableRegistry) {
         registry.register_connection(
             &config::ConnectionMode::Pull,
             &site_spec::SiteID::from_str("server/registered-meanwhile").unwrap(),
@@ -288,8 +292,8 @@ mod test_renew_certificate {
 
     #[test]
     fn test_renew_certificate_push() {
-        let mut r = RegistryFixture::new();
-        let registry = &mut r.test_registry.registry;
+        let r = RegistryFixture::new();
+        let registry = &mut r.test_registry.writable();
         _renew_certificate(registry, &r.push_uuid.to_string(), &TestApi {}).unwrap();
         assert!(
             registry
@@ -305,8 +309,8 @@ mod test_renew_certificate {
 
     #[test]
     fn test_renew_certificate_pull() {
-        let mut r = RegistryFixture::new();
-        let registry = &mut r.test_registry.registry;
+        let r = RegistryFixture::new();
+        let registry = &mut r.test_registry.writable();
         _renew_certificate(registry, "server/pull-site", &TestApi {}).unwrap();
         assert!(
             registry
@@ -322,8 +326,8 @@ mod test_renew_certificate {
 
     #[test]
     fn test_renew_certificate_errors() {
-        let mut r = RegistryFixture::new();
-        let registry = &mut r.test_registry.registry;
+        let r = RegistryFixture::new();
+        let registry = &mut r.test_registry.writable();
         let test_api = TestApi {};
         assert!(_renew_certificate(registry, &r.imported_uuid.to_string(), &test_api).is_err());
         assert!(_renew_certificate(registry, "not_a_uuid", &test_api).is_err());
@@ -406,8 +410,8 @@ mod test_renew_certificate {
 
     #[test]
     fn test_renew_all_certificates() -> AnyhowResult<()> {
-        let mut a = AllFixture::new();
-        let registry = &mut a.test_registry.registry;
+        let a = AllFixture::new();
+        let registry = &mut a.test_registry.writable();
         renew_all_certificates(registry, &TestApi {})?;
 
         let conn = get_connection(registry, "server/push-site_1");
@@ -434,7 +438,7 @@ mod test_renew_certificate {
     fn test_renew_all_certificates_persists_renewals_despite_unreachable_site() -> AnyhowResult<()>
     {
         let cert = mk_ca_cert(10)?;
-        let mut fixture = TestRegistry::new()
+        let fixture = TestRegistry::new()
             .add_connection(
                 &config::ConnectionMode::Pull,
                 "unreachable-server/site",
@@ -445,7 +449,7 @@ mod test_renew_certificate {
                 "server/site",
                 new_trusted_connection_with_remote(cert),
             );
-        let registry = &mut fixture.registry;
+        let registry = &mut fixture.writable();
 
         renew_all_certificates(registry, &ApiFailingForOneSite {})?;
 
@@ -456,83 +460,68 @@ mod test_renew_certificate {
     }
 
     #[test]
-    #[ignore = "CMK-42587: the renewal overwrites concurrent changes of the registry"]
-    fn test_renew_all_certificates_keeps_a_connection_registered_meanwhile() -> AnyhowResult<()> {
-        let mut fixture = TestRegistry::new().add_connection(
+    fn test_renew_all_certificates_holds_the_registry_lock_while_the_site_answers(
+    ) -> AnyhowResult<()> {
+        let fixture = TestRegistry::new().add_connection(
             &config::ConnectionMode::Pull,
             "server/site",
             new_trusted_connection_with_remote(mk_ca_cert(10)?),
         );
-        let registry = &mut fixture.registry;
-        registry.save()?;
-        let api = ApiWhileAnotherProcessSaves {
-            registry_path: registry.path().to_owned(),
-            change: register_meanwhile,
+        let registry = &mut fixture.writable();
+        let api = ApiWhileAnotherWriterLocks {
+            lock_path: registry
+                .path()
+                .with_file_name("registered_connections.lock"),
         };
 
         renew_all_certificates(registry, &api)?;
 
-        let saved_registry = Registry::from_file(registry.path())?;
-        assert!(saved_registry
-            .get_connection(&site_spec::SiteID::from_str("server/registered-meanwhile")?)
-            .is_some());
+        let connection = get_connection(registry, "server/site");
+        assert!(connection.certificate == format!("new_cert_for_{}", connection.uuid));
         Ok(())
     }
 
     #[test]
-    #[ignore = "CMK-42587: the renewal overwrites concurrent changes of the registry"]
-    fn test_renew_all_certificates_keeps_a_connection_deleted_meanwhile() -> AnyhowResult<()> {
-        let mut fixture = TestRegistry::new()
-            .add_connection(
-                &config::ConnectionMode::Pull,
-                "server/site",
-                new_trusted_connection_with_remote(mk_ca_cert(10)?),
-            )
-            .add_connection(
-                &config::ConnectionMode::Pull,
-                "server/deleted-meanwhile",
-                new_trusted_connection_with_remote(mk_ca_cert(100)?),
-            );
-        let registry = &mut fixture.registry;
-        registry.save()?;
-        let api = ApiWhileAnotherProcessSaves {
-            registry_path: registry.path().to_owned(),
-            change: |registry| {
-                registry
-                    .delete_standard_connection(
-                        &site_spec::SiteID::from_str("server/deleted-meanwhile").unwrap(),
-                    )
-                    .unwrap()
-            },
-        };
-
-        renew_all_certificates(registry, &api)?;
-
-        let saved_registry = Registry::from_file(registry.path())?;
-        assert!(saved_registry
-            .get_connection(&site_spec::SiteID::from_str("server/deleted-meanwhile")?)
-            .is_none());
-        Ok(())
-    }
-
-    #[test]
-    #[ignore = "CMK-42587: the renewal overwrites concurrent changes of the registry"]
-    fn test_renew_all_certificates_without_renewal_keeps_a_connection_registered_meanwhile(
-    ) -> AnyhowResult<()> {
-        let mut fixture = TestRegistry::new().add_connection(
+    fn test_renew_certificate_holds_the_registry_lock_while_the_site_answers() -> AnyhowResult<()> {
+        let fixture = TestRegistry::new().add_connection(
             &config::ConnectionMode::Pull,
             "server/site",
             new_trusted_connection_with_remote(mk_ca_cert(100)?),
         );
-        let registry = &mut fixture.registry;
-        registry.save()?;
-        let mut registered_meanwhile = Registry::from_file(registry.path())?;
+        let registry = &mut fixture.writable();
+        let api = ApiWhileAnotherWriterLocks {
+            lock_path: registry
+                .path()
+                .with_file_name("registered_connections.lock"),
+        };
+
+        _renew_certificate(registry, "server/site", &api)?;
+
+        let connection = get_connection(registry, "server/site");
+        assert!(connection.certificate == format!("new_cert_for_{}", connection.uuid));
+        Ok(())
+    }
+
+    #[test]
+    fn test_renew_all_certificates_without_renewal_keeps_a_connection_registered_meanwhile(
+    ) -> AnyhowResult<()> {
+        let fixture = TestRegistry::new().add_connection(
+            &config::ConnectionMode::Pull,
+            "server/site",
+            new_trusted_connection_with_remote(mk_ca_cert(100)?),
+        );
+        fixture.save();
+        let mut registered_meanwhile = Registry::writable(fixture.registry.path())?;
         register_meanwhile(&mut registered_meanwhile);
         registered_meanwhile.save()?;
+        drop(registered_meanwhile);
 
-        renew_all_certificates(registry, &TestApi {})?;
+        renew_all_certificates(
+            &mut Registry::writable(fixture.registry.path())?,
+            &TestApi {},
+        )?;
 
-        let saved_registry = Registry::from_file(registry.path())?;
+        let saved_registry = Registry::from_file(fixture.registry.path())?;
         assert!(saved_registry
             .get_connection(&site_spec::SiteID::from_str("server/registered-meanwhile")?)
             .is_some());
@@ -541,11 +530,10 @@ mod test_renew_certificate {
 
     #[test]
     fn test_renew_all_certificates_legacy_pull_mode() -> AnyhowResult<()> {
-        let mut r = TestRegistry::new();
-        let reg = &mut r.registry;
-        reg.activate_legacy_pull()?;
-        renew_all_certificates(reg, &TestApi {})?;
-        assert!(reg.is_legacy_pull_active());
+        let r = TestRegistry::new();
+        Registry::writable(r.registry.path())?.activate_legacy_pull()?;
+        renew_all_certificates(&mut Registry::writable(r.registry.path())?, &TestApi {})?;
+        assert!(r.registry.is_legacy_pull_active());
         Ok(())
     }
 }

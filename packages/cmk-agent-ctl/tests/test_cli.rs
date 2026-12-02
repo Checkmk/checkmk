@@ -19,6 +19,7 @@ use common::agent;
 
 use assert_cmd::prelude::OutputAssertExt;
 use cmk_agent_ctl::configuration::config;
+use cmk_agent_ctl::configuration::write_lock::WriteLock;
 #[cfg(unix)]
 use predicates::prelude::predicate;
 use std::fs;
@@ -297,6 +298,47 @@ fn test_migration_is_always_triggered() {
             .assert();
         assert!(config::Registry::from_file(&path_registry).is_ok())
     }
+}
+
+/// CMK-42587 AC2
+#[test]
+fn test_a_registry_saved_while_waiting_skips_the_legacy_format_migration() {
+    let test_dir = common::setup_test_dir("cmk-agent-ctl_test_skips_the_legacy_format_migration");
+    let path_registry = test_dir.path().join("registered_connections.json");
+    write_legacy_registry(&path_registry);
+    let other_writer = WriteLock::acquire(
+        &test_dir.path().join("registered_connections.lock"),
+        std::num::NonZeroU32::MIN,
+        std::time::Duration::ZERO,
+    )
+    .unwrap();
+
+    let mut waiting = std::process::Command::new(common::controller_command_path())
+        .env("DEBUG_HOME_DIR", test_dir.path())
+        .arg("status")
+        .arg("--no-query-remote")
+        .spawn()
+        .unwrap();
+    // Lets the controller find the legacy format and reach the lock.
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    fs::write(
+        &path_registry,
+        r#"{"push": {}, "pull_imported": [], "pull": {"server/site": {
+            "uuid": "8f0e3a1c-5b2d-4e6f-9a7b-0c1d2e3f4a5b", "private_key": "key",
+            "certificate": "cert", "root_certs": ["root"], "receiver_port": 8000,
+            "agent_update_authorization": "community_edition"}}}"#,
+    )
+    .unwrap();
+    drop(other_writer);
+
+    assert!(waiting.wait().unwrap().success());
+    assert_eq!(
+        config::Registry::from_file(&path_registry)
+            .unwrap()
+            .get_standard_pull_connections()
+            .count(),
+        1
+    );
 }
 
 /// CMK-39588 AC7. proxy-register needs no test: it writes no connection that

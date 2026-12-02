@@ -7,7 +7,7 @@ use std::str::FromStr;
 use crate::{config, site_spec};
 use anyhow::{Context, Result as AnyhowResult};
 
-fn delete_by_uuid(uuid: &uuid::Uuid, registry: &mut config::Registry) -> AnyhowResult<()> {
+fn delete_by_uuid(uuid: &uuid::Uuid, registry: &mut config::WritableRegistry) -> AnyhowResult<()> {
     match registry.retrieve_standard_connection_by_uuid(uuid) {
         Some(site_id) => registry.delete_standard_connection(&site_id),
         None => registry
@@ -16,7 +16,7 @@ fn delete_by_uuid(uuid: &uuid::Uuid, registry: &mut config::Registry) -> AnyhowR
     }
 }
 
-pub fn delete(registry: &mut config::Registry, connection_id: &str) -> AnyhowResult<()> {
+pub fn delete(registry: &mut config::WritableRegistry, connection_id: &str) -> AnyhowResult<()> {
     match site_spec::SiteID::from_str(connection_id) {
         Ok(site_id) => registry.delete_standard_connection(&site_id),
         Err(_) => delete_by_uuid(
@@ -31,7 +31,10 @@ pub fn delete(registry: &mut config::Registry, connection_id: &str) -> AnyhowRes
     Ok(())
 }
 
-pub fn delete_all(registry: &mut config::Registry, enable_legacy_mode: bool) -> AnyhowResult<()> {
+pub fn delete_all(
+    registry: &mut config::WritableRegistry,
+    enable_legacy_mode: bool,
+) -> AnyhowResult<()> {
     registry.clear();
     registry.save()?;
     if enable_legacy_mode {
@@ -66,80 +69,78 @@ mod tests {
             .add_imported_connection(config::TrustedConnection::from(UUID_PULL_IMP2))
     }
 
+    fn saved(registry: &config::Registry) -> config::Registry {
+        config::Registry::from_file(registry.path()).unwrap()
+    }
+
     #[test]
     fn test_delete_by_site_id_ok() {
-        let mut r = registry();
-        assert!(!r.registry.path().exists());
-        assert!(delete(&mut r.registry, "server/push-site").is_ok());
-        assert!(r.registry.path().exists());
+        let r = registry();
+        let mut registry = r.writable();
+        assert!(delete(&mut registry, "server/push-site").is_ok());
+        assert!(saved(&registry).is_push_empty());
     }
 
     #[test]
     fn test_delete_by_site_id_missing() {
-        let mut r = registry();
+        let r = registry();
+        let mut registry = r.writable();
         assert_eq!(
-            format!(
-                "{}",
-                delete(&mut r.registry, "someserver/site").unwrap_err()
-            ),
+            format!("{}", delete(&mut registry, "someserver/site").unwrap_err()),
             "Connection 'someserver/site' not found"
         );
     }
 
     #[test]
     fn test_delete_pull_by_uuid_ok() {
-        let mut r = registry();
-        assert!(!r.registry.path().exists());
-        assert!(delete(&mut r.registry, UUID_PULL).is_ok());
-        assert!(r.registry.is_standard_pull_empty());
-        assert!(r.registry.path().exists());
+        let r = registry();
+        let mut registry = r.writable();
+        assert!(delete(&mut registry, UUID_PULL).is_ok());
+        assert!(saved(&registry).is_standard_pull_empty());
     }
 
     #[test]
     fn test_delete_push_by_uuid_ok() {
-        let mut r = registry();
-        assert!(!r.registry.path().exists());
-        assert!(delete(&mut r.registry, UUID_PUSH).is_ok());
-        assert!(r.registry.is_push_empty());
-        assert!(r.registry.path().exists());
+        let r = registry();
+        let mut registry = r.writable();
+        assert!(delete(&mut registry, UUID_PUSH).is_ok());
+        assert!(saved(&registry).is_push_empty());
     }
 
     #[test]
     fn test_delete_pull_imported_ok() {
-        let mut r = registry();
-        assert!(!r.registry.path().exists());
-        assert!(delete(&mut r.registry, UUID_PULL_IMP1).is_ok());
-        assert!(r.registry.path().exists());
+        let r = registry();
+        let mut registry = r.writable();
+        assert!(delete(&mut registry, UUID_PULL_IMP1).is_ok());
+        assert_eq!(saved(&registry).get_imported_pull_connections().count(), 1);
     }
 
     #[test]
     fn test_delete_by_uuid_missing() {
         let uuid = uuid::Uuid::new_v4();
-        let mut r = registry();
+        let r = registry();
+        let mut registry = r.writable();
         assert_eq!(
-            format!(
-                "{}",
-                delete(&mut r.registry, &uuid.to_string()).unwrap_err()
-            ),
+            format!("{}", delete(&mut registry, &uuid.to_string()).unwrap_err()),
             format!("No connection with UUID '{}'", &uuid),
         );
     }
 
     #[test]
     fn test_delete_all_no_legacy_pull() {
-        let mut r = registry();
-        assert!(!r.registry.path().exists());
-        assert!(delete_all(&mut r.registry, false).is_ok());
-        assert!(r.registry.path().exists());
-        assert!(!r.registry.is_legacy_pull_active());
+        let r = registry();
+        let mut registry = r.writable();
+        assert!(delete_all(&mut registry, false).is_ok());
+        assert!(saved(&registry).is_empty());
+        assert!(!registry.is_legacy_pull_active());
     }
 
     #[test]
     fn test_delete_all_with_legacy_pull() {
-        let mut r = registry();
-        assert!(!r.registry.path().exists());
-        assert!(delete_all(&mut r.registry, true).is_ok());
-        assert!(r.registry.path().exists());
-        assert!(r.registry.is_legacy_pull_active());
+        let r = registry();
+        let mut registry = r.writable();
+        assert!(delete_all(&mut registry, true).is_ok());
+        assert!(saved(&registry).is_empty());
+        assert!(registry.is_legacy_pull_active());
     }
 }

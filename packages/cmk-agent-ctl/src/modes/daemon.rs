@@ -28,7 +28,6 @@ fn register_panic_handler() {
 
 pub fn daemon(
     paths: PathResolver,
-    mut registry: config::Registry,
     pull_config: config::PullConfig,
     client_config: config::ClientConfig,
     updater_registration: config::UpdaterRegistration,
@@ -36,17 +35,20 @@ pub fn daemon(
 ) -> AnyhowResult<()> {
     register_panic_handler();
     let baked_cas = trusted_cas::load_baked_cas(&paths.trusted_cas_path);
+    let mut writable = config::Registry::writable(&paths.registry_path)?;
     // Connections that are already registered are covered here, connections created below get the
     // baked CAs handed to the registration.
-    trusted_cas::trust_baked_cas(&baked_cas, &mut registry);
+    trusted_cas::trust_baked_cas(&baked_cas, &mut writable);
     process_pre_configured_connections(
         &paths,
-        &mut registry,
+        &mut writable,
         &client_config,
         updater_registration,
         python_updater.as_ref(),
         &baked_cas,
     );
+    let registry = config::Registry::clone(&writable);
+    drop(writable);
 
     // create channels, 4x TX + 1x RX to "synchronize" thread stops on failure
     let (tx_push, rx) = mpsc::channel();
@@ -71,11 +73,11 @@ pub fn daemon(
         tx_pull.send(pull::fn_thread(pull_config)).unwrap();
     });
 
-    let reg_clone = registry.clone();
+    let registry_path = registry.path().to_owned();
     let config_clone = client_config.clone();
     thread::spawn(move || {
         tx_renew_certificate
-            .send(renew_certificate::fn_thread(reg_clone, config_clone))
+            .send(renew_certificate::fn_thread(registry_path, config_clone))
             .unwrap();
     });
 
@@ -92,7 +94,7 @@ pub fn daemon(
 
 fn process_pre_configured_connections(
     paths: &PathResolver,
-    registry: &mut config::Registry,
+    registry: &mut config::WritableRegistry,
     client_config: &config::ClientConfig,
     updater_registration: config::UpdaterRegistration,
     python_updater: Option<&PythonUpdater>,

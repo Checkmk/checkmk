@@ -815,18 +815,18 @@ mod tests {
     /// A registry with a connection to each site, whose registration got the
     /// given answer about agent updates.
     fn registry_with(answers: &[(&str, AgentUpdateAuthorization)]) -> TestRegistry {
-        let mut registry = TestRegistry::new();
-        for (site, answer) in answers {
-            registry.registry.register_connection(
-                &ConnectionMode::Pull,
-                &site.parse().unwrap(),
-                TrustedConnectionWithRemote {
-                    agent_update_authorization: *answer,
-                    ..TrustedConnectionWithRemote::from(uuid::Uuid::new_v4())
-                },
-            );
-        }
-        registry
+        answers
+            .iter()
+            .fold(TestRegistry::new(), |registry, (site, answer)| {
+                registry.add_connection(
+                    &ConnectionMode::Pull,
+                    site,
+                    TrustedConnectionWithRemote {
+                        agent_update_authorization: *answer,
+                        ..TrustedConnectionWithRemote::from(uuid::Uuid::new_v4())
+                    },
+                )
+            })
     }
 
     fn community_line(site: &str) -> String {
@@ -1243,15 +1243,17 @@ mod tests {
 
             /// The two steps of the `delete` mode, for the connection of the update source.
             fn delete_the_source_connection(&mut self) {
-                delete_connection::delete(&mut self.registry.registry, SOURCE_UUID).unwrap();
+                let mut registry = self.registry.writable();
+                delete_connection::delete(&mut registry, SOURCE_UUID).unwrap();
                 after_connection_changes(
                     &self.paths,
                     &[],
                     &UpdaterRegistration::default(),
                     None,
-                    &self.registry.registry,
+                    &registry,
                 )
                 .unwrap();
+                self.registry.registry = (*registry).clone();
             }
 
             fn state(&self) -> UpdateState {

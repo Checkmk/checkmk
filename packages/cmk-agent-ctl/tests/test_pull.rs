@@ -38,8 +38,8 @@ fn registry(
     path: &Path,
     certs: &certs::X509Certs,
     controller_uuid: uuid::Uuid,
-) -> config::Registry {
-    let mut registry = config::Registry::from_file(path).unwrap();
+) -> config::WritableRegistry {
+    let mut registry = config::Registry::writable(path).unwrap();
     registry.register_connection(
         &config::ConnectionMode::Pull,
         &site_spec::SiteID::from_str("some_server/some_site").unwrap(),
@@ -69,12 +69,12 @@ fn test_pull_inconsistent_cert() -> AnyhowResult<()> {
 
     let controller_uuid = uuid::Uuid::new_v4();
     let x509_certs = X509Certs::new("Test CA", "Test receiver", "some certainly wrong uuid");
-    let registry = registry(
+    registry(
         &test_path.join("registered_connections.json"),
         &x509_certs,
         controller_uuid,
-    );
-    registry.save()?;
+    )
+    .save()?;
 
     let output_err = assert_cmd::Command::new(common::controller_command_path())
         .env("DEBUG_HOME_DIR", test_path)

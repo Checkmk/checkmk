@@ -2,6 +2,7 @@
 # Copyright (C) 2019 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+import configparser
 from pathlib import Path
 
 import pytest
@@ -183,6 +184,31 @@ mk_mongodb_lines_uploaded_cert_file = [
 )
 def test_make_config_parser(auth: _AuthConfig | None, expected_result: list[str]) -> None:
     assert make_config_parser(auth).get_lines() == expected_result
+
+
+def test_make_config_parser_values_read_back_verbatim() -> None:
+    auth = _AuthConfig(
+        auth_mechanism="DEFAULT",
+        auth_source="ad%min",
+        username="us%(er)s",
+        password=Secret("p%w%%d", "explicit_password", "uuid-1"),
+        host="local%host",
+        tls=_TlsConfig(insecure=False, ca_file="/ca%.pem"),
+    )
+    # The agent plug-in reads the file with an interpolating ConfigParser
+    agent_parser = configparser.ConfigParser()
+    agent_parser.read_string("\n".join(make_config_parser(auth).get_lines()))
+
+    assert dict(agent_parser["MONGODB"]) == {
+        "username": "us%(er)s",
+        "password": "p%w%%d",
+        "auth_source": "ad%min",
+        "auth_mechanism": "DEFAULT",
+        "host": "local%host",
+        "tls_enable": "true",
+        "tls_verify": "true",
+        "tls_ca_file": "/ca%.pem",
+    }
 
 
 @pytest.mark.parametrize(

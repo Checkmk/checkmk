@@ -65,12 +65,17 @@ class MongoDBConfigParser(configparser.ConfigParser):
         return buffer.getvalue().rstrip().split("\n")
 
 
+def _verbatim(value: str) -> str:
+    """The value escaped, as the agent plug-in reads mk_mongodb.cfg with interpolation"""
+    return value.replace("%", "%%")
+
+
 def _update_parser_with_cert(
     parser: MongoDBConfigParser, opt_name: _CertKeyChoices, value: str
 ) -> Iterable[PluginConfig]:
     match opt_name:
         case "cert_filepath":
-            parser["MONGODB"]["tls_cert_key_file"] = value
+            parser["MONGODB"]["tls_cert_key_file"] = _verbatim(value)
         case "uploaded_cert_file":
             parser["MONGODB"]["tls_cert_key_file"] = "/etc/check_mk/mk_mongodb.pem"
             yield PluginConfig(
@@ -109,13 +114,13 @@ def make_config_parser(auth: _AuthConfig | None) -> MongoDBConfigParser:
         return parser
 
     parser["MONGODB"] = {
-        "username": auth.username,
-        "password": auth.password.revealed,
-        "auth_source": auth.auth_source,
+        "username": _verbatim(auth.username),
+        "password": _verbatim(auth.password.revealed),
+        "auth_source": _verbatim(auth.auth_source),
         "auth_mechanism": _PYMONGO_MECHANISM[auth.auth_mechanism],
     }
     if auth.host is not None:
-        parser["MONGODB"]["host"] = auth.host
+        parser["MONGODB"]["host"] = _verbatim(auth.host)
     if auth.port is not None:
         parser["MONGODB"]["port"] = str(auth.port)
 
@@ -127,7 +132,7 @@ def make_config_parser(auth: _AuthConfig | None) -> MongoDBConfigParser:
             }
         )
         if auth.tls.ca_file:
-            parser["MONGODB"]["tls_ca_file"] = auth.tls.ca_file
+            parser["MONGODB"]["tls_ca_file"] = _verbatim(auth.tls.ca_file)
 
     return parser
 

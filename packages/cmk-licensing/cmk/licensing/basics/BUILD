@@ -11,6 +11,7 @@ py_library(
         "//cmk/plugins/checkmk/cli:__subpackages__",
         "//non-free/packages/cmk-ai-control-plane:__pkg__",
         "//non-free/packages/cmk-data-backend:__pkg__",
+        "//non-free/packages/cmk-robotmk:__pkg__",
         "//non-free/tests/testlib/common/licensing:__pkg__",
         "//non-free/tests/testlib/system:__pkg__",
         "//non-free/tests/testlib/system/licensing:__pkg__",

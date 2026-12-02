@@ -22,6 +22,7 @@ OS_PACKAGES    += php8-fastcgi
 OS_PACKAGES    += php8-gd
 OS_PACKAGES    += php8-iconv
 OS_PACKAGES    += php8-mbstring
+OS_PACKAGES    += php8-pear # not supported by its vendor
 OS_PACKAGES    += php8-sockets
 OS_PACKAGES    += php8-sqlite
 OS_PACKAGES    += php8-openssl

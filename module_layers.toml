@@ -1209,7 +1209,7 @@ allows = [
   "cmk.maps.gui",
   "cmk.maps.rest_api",
   "cmk.otel_collector",
-  "cmk.robotmk.gui.openapi",
+  "cmk.robotmk.gui.explorer.openapi",
   "cmk.telemetry.gui",
 ]
 
@@ -1987,7 +1987,7 @@ allows = [
 [components."cmk.robotmk.telemetry"]
 allows = ["cmk.data_backend"]
 
-[components."cmk.robotmk.gui.openapi"]
+[components."cmk.robotmk.gui.explorer.openapi"]
 allows = [
   "@ccc",
   "@livestatus_client",

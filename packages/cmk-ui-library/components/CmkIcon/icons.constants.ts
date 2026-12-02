@@ -407,6 +407,7 @@ import lightIconQaSvg from 'cmk-ui-library/themes/facelift/images/icon_qa.svg?ur
 import lightIconQsAwsSvg from 'cmk-ui-library/themes/facelift/images/icon_qs_aws.svg?url&no-inline'
 import lightIconQsAzureSvg from 'cmk-ui-library/themes/facelift/images/icon_qs_azure.svg?url&no-inline'
 import lightIconQsGcpSvg from 'cmk-ui-library/themes/facelift/images/icon_qs_gcp.svg?url&no-inline'
+import lightIconQsKubeSvg from 'cmk-ui-library/themes/facelift/images/icon_qs_kube.svg?url&no-inline'
 import lightIconQsOtelSvg from 'cmk-ui-library/themes/facelift/images/icon_qs_otel.svg?url&no-inline'
 import lightIconQsPrometheusSvg from 'cmk-ui-library/themes/facelift/images/icon_qs_prometheus.svg?url&no-inline'
 import lightIconQsProxmoxVeSvg from 'cmk-ui-library/themes/facelift/images/icon_qs_proxmox_ve.svg?url&no-inline'
@@ -1230,6 +1231,7 @@ export const unthemedIcons: Partial<Record<IconNames | '2fa' | '2fa-backup-codes
   'qs-aws': lightIconQsAwsSvg,
   'qs-azure': lightIconQsAzureSvg,
   'qs-gcp': lightIconQsGcpSvg,
+  'qs-kube': lightIconQsKubeSvg,
   'qs-otel': lightIconQsOtelSvg,
   'qs-prometheus': lightIconQsPrometheusSvg,
   'qs-relay': lightIconQsRelaySvg,

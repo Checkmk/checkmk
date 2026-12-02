@@ -511,6 +511,7 @@
         "qs-aws",
         "qs-azure",
         "qs-gcp",
+        "qs-kube",
         "qs-otel",
         "qs-prometheus",
         "qs-proxmox-ve",

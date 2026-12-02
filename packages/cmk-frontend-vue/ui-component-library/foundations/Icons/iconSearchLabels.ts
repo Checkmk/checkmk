@@ -455,6 +455,7 @@ export const iconSearchLabels: Record<string, string[]> = {
   'qs-aws': ['quick setup amazon', 'cloud wizard'],
   'qs-azure': ['quick setup microsoft', 'cloud wizard'],
   'qs-gcp': ['quick setup google', 'cloud wizard'],
+  'qs-kube': ['quick setup kubernetes', 'k8s', 'container wizard'],
   'qs-otel': ['quick setup opentelemetry', 'observability wizard'],
   'qs-prometheus': ['quick setup metrics', 'wizard'],
   'qs-proxmox-ve': ['quick setup proxmox', 'virtualization wizard'],

@@ -22,6 +22,7 @@ def fixture_werks_page(dashboard_page: MainDashboard) -> Iterator[Werks]:
     yield Werks(dashboard_page.page)
 
 
+@pytest.mark.skip_if_edition("cloud")
 def test_werks_available(werks_page: Werks) -> None:
     displayed_werks = werks_page.get_recent_werks(count=5)
     displayed_werk_ids = list(displayed_werks.keys())
@@ -34,6 +35,7 @@ def test_werks_available(werks_page: Werks) -> None:
         werks_page.page.go_back(wait_until="load")
 
 
+@pytest.mark.skip_if_edition("cloud")
 def test_navigate_to_werks(werks_page: Werks) -> None:
     logger.info("Validate presence of dropdown buttons")
     for button_name in werks_page.dropdown_buttons:

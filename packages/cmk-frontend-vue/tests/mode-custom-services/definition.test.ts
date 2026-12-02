@@ -9,10 +9,12 @@ import { describe, expect, test } from 'vitest'
 
 import {
   type CompleteModel,
+  type TemplateAttribute,
   aggregationProblem,
   appendedAttributesOfGrouping,
   buildCustomServiceDefinition,
   buildCustomServiceUpdate,
+  groupTemplateAttributes,
   serviceModelFrom
 } from '@/mode-custom-services/definition'
 import { type ServiceModel, emptyService } from '@/mode-custom-services/types'
@@ -482,5 +484,28 @@ describe('aggregationProblem', () => {
     expect(
       aggregationProblem({ type: 'gauge', function: 'gauge_last', lookback_seconds: 120 })
     ).toBeUndefined()
+  })
+})
+
+describe('groupTemplateAttributes', () => {
+  const attributes: TemplateAttribute[] = [
+    { kind: 'data_point', key: 'http.route' },
+    { kind: 'scope', key: 'otel.library.name' },
+    { kind: 'resource', key: 'service.name' }
+  ]
+
+  test('orders the kinds as resource, scope, data point', () => {
+    expect(groupTemplateAttributes(attributes, '').map((group) => group.kind)).toEqual([
+      'resource',
+      'scope',
+      'data_point'
+    ])
+  })
+
+  test('keeps only the keys containing the query, ignoring case and dropping empty kinds', () => {
+    expect(groupTemplateAttributes(attributes, ' NAME ')).toEqual([
+      { kind: 'resource', attributes: [{ kind: 'resource', key: 'service.name' }] },
+      { kind: 'scope', attributes: [{ kind: 'scope', key: 'otel.library.name' }] }
+    ])
   })
 })

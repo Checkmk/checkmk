@@ -7,6 +7,8 @@ import type { Aggregator } from 'cmk-shared-typing/typescript/aggregation'
 import type { ConsolidationFunction as WireConsolidationFunction } from 'cmk-shared-typing/typescript/consolidation'
 import type { paths } from 'cmk-shared-typing/typescript/openapi_internal'
 
+import { ATTRIBUTE_KIND_ORDER as KIND_DISPLAY_ORDER } from '@/telemetry-metrics/attribute-kind'
+
 import type { ServiceModel } from './types'
 
 type CreateCustomServicePath = '/domain-types/custom_service/collections/all'
@@ -62,6 +64,27 @@ const MACRO_PREFIXES = {
 
 export function templateMacro({ kind, key }: TemplateAttributes['attributes'][number]): string {
   return `$${MACRO_PREFIXES[kind]}.${key}$`
+}
+
+export type TemplateAttribute = TemplateAttributes['attributes'][number]
+
+export interface TemplateAttributeGroup {
+  kind: TemplateAttribute['kind']
+  attributes: TemplateAttribute[]
+}
+
+/** The attributes whose key contains the query, by kind, leaving out kinds without any */
+export function groupTemplateAttributes(
+  attributes: TemplateAttribute[],
+  query: string
+): TemplateAttributeGroup[] {
+  const needle = query.trim().toLowerCase()
+  return KIND_DISPLAY_ORDER.map((kind) => ({
+    kind,
+    attributes: attributes.filter(
+      (attribute) => attribute.kind === kind && attribute.key.toLowerCase().includes(needle)
+    )
+  })).filter((group) => group.attributes.length > 0)
 }
 
 export type CustomServiceExtensions =

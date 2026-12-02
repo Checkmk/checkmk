@@ -8,7 +8,6 @@ import type { Aggregator } from 'cmk-shared-typing/typescript/aggregation'
 import type { AttributeFilter } from 'cmk-shared-typing/typescript/attribute_filter'
 import type { ConsolidationFunction } from 'cmk-shared-typing/typescript/consolidation'
 import type { Autocompleter } from 'cmk-shared-typing/typescript/vue_formspec_components'
-import CmkButton from 'cmk-ui-library/components/CmkButton'
 import CmkHelpText from 'cmk-ui-library/components/CmkHelpText.vue'
 import CmkLabel from 'cmk-ui-library/components/CmkLabel.vue'
 import CmkTabs, { CmkTab, CmkTabContent } from 'cmk-ui-library/components/CmkTabs'
@@ -34,6 +33,7 @@ import type { ServicesPreview } from '../servicesPreview'
 import type { TemplatePreview } from '../templatePreview'
 import OpenTelemetryDataNotice from './OpenTelemetryDataNotice.vue'
 import ServicesToBeCreated from './ServicesToBeCreated.vue'
+import TemplateAttributePicker from './TemplateAttributePicker.vue'
 import TemplateHostMatches from './TemplateHostMatches.vue'
 
 const { _t } = usei18n()
@@ -337,23 +337,12 @@ const templateFieldId = useId()
                 <CmkParagraph v-else-if="templateAttributes?.availability === 'no_series'">{{
                   _t('No series of this metric reported any attributes within the last hour.')
                 }}</CmkParagraph>
-                <div
+                <TemplateAttributePicker
                   v-else-if="templateAttributes"
-                  class="mode-custom-services-assign-host-step__attributes"
-                >
-                  <CmkButton
-                    v-for="attribute in templateAttributes.attributes"
-                    :key="`${attribute.kind}:${attribute.key}`"
-                    variant="optional"
-                    size="small"
-                    :title="templateMacro(attribute)"
-                    @click="insertMacro(templateMacro(attribute))"
-                    >+ {{ attribute.key }}</CmkButton
-                  >
-                  <CmkParagraph v-if="templateAttributes.truncated">{{
-                    _t('Only the first attributes of each kind are listed.')
-                  }}</CmkParagraph>
-                </div>
+                  :attributes="templateAttributes.attributes"
+                  :truncated="templateAttributes.truncated"
+                  @insert="insertMacro"
+                />
               </div>
             </div>
           </CmkTabContent>
@@ -414,12 +403,6 @@ const templateFieldId = useId()
 .mode-custom-services-assign-host-step__service-name {
   display: flex;
   align-items: center;
-  gap: var(--dimension-3);
-}
-
-.mode-custom-services-assign-host-step__attributes {
-  display: flex;
-  flex-wrap: wrap;
   gap: var(--dimension-3);
 }
 

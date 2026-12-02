@@ -518,6 +518,11 @@ def _opt_int(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def sort_order_of(spec: Mapping[str, object]) -> int:
+    """The position of the map ``spec`` among the maps of its owner."""
+    return _int(spec.get("sort_order"), 0)
+
+
 def _int(value: object, default: int) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else default
 
@@ -709,7 +714,7 @@ def serialize_map_list_entry(page: MapPage, *, can_edit: bool, can_delete: bool)
         icon_size=_opt_int(payload.get("icon_size")),
         rotation_interval=_int(payload.get("rotation_interval"), 0),
         rotation_pools=rotation_pools_of(payload.get("rotation_pools")),
-        sort_order=_int(payload.get("sort_order"), 0),
+        sort_order=sort_order_of(payload),
         version=_int(payload.get("version"), 0),
         render_mode=_render_mode(payload.get("render_mode")),
         hover_template=_opt_str(payload.get("hover_template")),

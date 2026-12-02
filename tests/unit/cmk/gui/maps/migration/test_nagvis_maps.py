@@ -802,6 +802,173 @@ def test_differing_pool_intervals_take_the_shortest_and_are_named(
     assert any("10, 30 seconds" in warning for warning in _warnings(caplog))
 
 
+def _sort_orders(admin: UserId, *names: str) -> dict[str, int]:
+    # From the file: the request's maps stay as first read, and a run writes the file.
+    own = store.load_object_from_file(user_maps_path(admin), default={}, debug=True)
+    orders = {}
+    for name in names:
+        order = own[name]["map_spec"]["sort_order"]
+        assert isinstance(order, int)
+        orders[name] = order
+    return orders
+
+
+def test_the_maps_of_a_pool_are_ordered_as_nagvis_rotates_them(admin: UserId) -> None:
+    _write_nagvis_file("nagvis.ini.php", '[rotation_wall]\nmaps="c,Alpha:a,b"\n')
+    for name in ("a", "b", "c"):
+        _write_map(name, _HOST)
+
+    _migrate()
+
+    orders = _sort_orders(admin, "a", "b", "c")
+    assert sorted(orders, key=orders.__getitem__) == ["c", "a", "b"]
+
+
+def test_a_map_in_two_pools_keeps_the_order_of_both(admin: UserId) -> None:
+    _write_nagvis_file(
+        "nagvis.ini.php", '[rotation_noc]\nmaps="c,b,a"\n[rotation_ops]\nmaps="d,a"\n'
+    )
+    for name in ("a", "b", "c", "d"):
+        _write_map(name, _HOST)
+
+    _migrate()
+
+    orders = _sort_orders(admin, "a", "b", "c", "d")
+    assert orders["c"] < orders["b"] < orders["a"]
+    assert orders["d"] < orders["a"]
+
+
+@pytest.mark.usefixtures("with_admin")
+def test_a_pool_in_an_order_opposing_another_is_named(caplog: pytest.LogCaptureFixture) -> None:
+    _write_nagvis_file("nagvis.ini.php", '[rotation_noc]\nmaps="a,b"\n[rotation_ops]\nmaps="b,a"\n')
+    for name in ("a", "b"):
+        _write_map(name, _HOST)
+
+    _migrate()
+
+    assert [warning for warning in _warnings(caplog) if "differs from" in warning] == [
+        (
+            "Maps rotates the NagVis rotation pool 'ops' in the order of the map list, "
+            "which differs from its order in NagVis: a, b."
+        )
+    ]
+
+
+@pytest.mark.usefixtures("with_admin")
+def test_a_pool_spread_over_two_runs_is_named_with_the_order_maps_rotates_it_in(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _write_nagvis_file("nagvis.ini.php", '[rotation_wall]\nmaps="a,b"\n')
+    for name in ("a", "b"):
+        _write_map(name, _HOST)
+    _migrate()
+    caplog.clear()
+    _write_nagvis_file("nagvis.ini.php", '[rotation_wall]\nmaps="c,a,b"\n')
+    _write_map("c", _HOST)
+
+    _migrate()
+
+    assert [warning for warning in _warnings(caplog) if "differs from" in warning] == [
+        (
+            "Maps rotates the NagVis rotation pool 'wall' in the order of the map list, "
+            "which differs from its order in NagVis: a, b, c."
+        )
+    ]
+
+
+@pytest.mark.usefixtures("with_admin")
+def test_a_pool_maps_does_not_take_is_not_named_for_its_order(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _write_nagvis_file(
+        "nagvis.ini.php", '[rotation_noc]\nmaps="a,b"\n[rotation_bad.name]\nmaps="b,a"\n'
+    )
+    for name in ("a", "b"):
+        _write_map(name, _HOST)
+
+    _migrate()
+
+    assert not [warning for warning in _warnings(caplog) if "differs from" in warning]
+
+
+@pytest.mark.usefixtures("with_admin")
+def test_a_pool_in_its_nagvis_order_is_not_named(caplog: pytest.LogCaptureFixture) -> None:
+    _write_nagvis_file("nagvis.ini.php", '[rotation_wall]\nmaps="c,a,b"\n')
+    for name in ("a", "b", "c"):
+        _write_map(name, _HOST)
+
+    _migrate()
+
+    assert not [warning for warning in _warnings(caplog) if "differs from" in warning]
+
+
+def test_pools_in_opposing_orders_leave_the_order_of_the_others(admin: UserId) -> None:
+    _write_nagvis_file(
+        "nagvis.ini.php",
+        '[rotation_p1]\nmaps="a,b"\n[rotation_p2]\nmaps="b,a"\n[rotation_p3]\nmaps="c,a"\n',
+    )
+    for name in ("a", "b", "c"):
+        _write_map(name, _HOST)
+
+    _migrate()
+
+    orders = _sort_orders(admin, "a", "b", "c")
+    assert orders["a"] < orders["b"]
+    assert orders["c"] < orders["a"]
+
+
+def test_a_pool_whose_name_maps_does_not_take_orders_nothing(admin: UserId) -> None:
+    _write_nagvis_file(
+        "nagvis.ini.php", '[rotation_noc]\nmaps="a,b"\n[rotation_bad.name]\nmaps="b,a"\n'
+    )
+    for name in ("a", "b"):
+        _write_map(name, _HOST)
+
+    _migrate()
+
+    orders = _sort_orders(admin, "a", "b")
+    assert orders["a"] < orders["b"]
+
+
+def test_migrated_maps_follow_the_maps_of_the_admin_pools_first(admin: UserId) -> None:
+    save_user_file("user_maps", {"mine": {"title": "Own", "map_spec": {"sort_order": 4}}}, admin)
+    _write_nagvis_file("nagvis.ini.php", '[rotation_wall]\nmaps="b,a"\n')
+    for name in ("a", "b", "c"):
+        _write_map(name, _HOST)
+
+    _migrate()
+
+    orders = _sort_orders(admin, "a", "b", "c")
+    assert 4 < orders["b"] < orders["a"] < orders["c"]
+
+
+def test_a_forced_run_keeps_the_place_of_a_map_in_the_list(admin: UserId) -> None:
+    _migrated(admin, "office", _HOST)
+    own = store.load_object_from_file(user_maps_path(admin), default={}, debug=True)
+    own["office"]["map_spec"]["sort_order"] = 7
+    save_user_file("user_maps", own, admin)
+
+    migrate_nagvis_maps(_LOGGER, force=True)
+
+    assert _sort_orders(admin, "office") == {"office": 7}
+
+
+def test_a_forced_run_puts_a_new_map_behind_the_maps_it_replaces(admin: UserId) -> None:
+    _write_nagvis_file("nagvis.ini.php", '[rotation_wall]\nmaps="a,b"\n')
+    for name in ("a", "b"):
+        _write_map(name, _HOST)
+    _migrate()
+    before = _sort_orders(admin, "a", "b")
+    _write_nagvis_file("nagvis.ini.php", '[rotation_wall]\nmaps="a,c,b"\n')
+    _write_map("c", _HOST)
+
+    migrate_nagvis_maps(_LOGGER, force=True)
+
+    orders = _sort_orders(admin, "a", "b", "c")
+    assert {name: orders[name] for name in before} == before
+    assert orders["c"] > max(before.values())
+
+
 def test_a_url_in_a_pool_is_named(admin: UserId, caplog: pytest.LogCaptureFixture) -> None:
     _write_nagvis_file(
         "nagvis.ini.php", '[rotation_wall]\nmaps="office,Status:[https://status.example]"\n'

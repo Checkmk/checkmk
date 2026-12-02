@@ -33,6 +33,7 @@ from cmk.maps.gui.nagvis_maps import (
     read_nagvis_config,
     read_nagvis_geo_files,
     read_nagvis_map,
+    RotationPool,
     ShapeCopies,
 )
 from cmk.maps.gui.pagetype import MapPage
@@ -43,10 +44,13 @@ from cmk.maps.migration._admin_maps import (
     base_role,
     follow_renames,
     migration_owner,
+    next_sort_order,
     set_map_permission,
     SITE_ADMIN,
+    stored_sort_order,
 )
 from cmk.maps.rest_api.utils import map_from_spec, spec_from_map
+from cmk.maps.shared.validators import is_valid_map_name
 from cmk.utils import paths
 from cmk.utils.log import VERBOSE
 
@@ -166,6 +170,29 @@ class _Migrated:
     shapes: ShapeCopies = field(default_factory=ShapeCopies)
 
 
+def _pools_out_of_order(
+    pools: Mapping[str, RotationPool], sort_orders: Mapping[str, int]
+) -> dict[str, list[str]]:
+    """The pools Maps rotates in another order than NagVis, each with the NagVis names
+    of its maps in the order Maps rotates them in, by the stored sort order of each
+    migrated map, by NagVis name."""
+    out_of_order = {}
+    for pool, spec in sorted(pools.items()):
+        if not is_valid_map_name(pool):
+            continue
+        listed = [name for name in spec.maps if name in sort_orders]
+        rotating = sorted(listed, key=sort_orders.__getitem__)
+        if rotating != listed:
+            out_of_order[pool] = rotating
+    return out_of_order
+
+
+def _sort_order(nagvis_name: str, rotation_order: Mapping[str, int], start: int) -> int:
+    """Where a newly migrated map goes in the admin's map list: from ``start`` on, the
+    maps of the rotation pools first, in the order they rotate in, then the others."""
+    return start + rotation_order.get(nagvis_name, len(rotation_order))
+
+
 def _prepare_maps(
     files: Sequence[Path],
     maps: AdminMaps,
@@ -180,12 +207,13 @@ def _prepare_maps(
 
     ``earlier`` holds the name each map of an earlier run still has, by NagVis name;
     links follow those names too. A map in ``replace`` takes the place of the
-    admin's map of the name given there.
+    admin's map of the name given there, its position in the map list included.
     A map that failed is left for the next run. Without ``access`` the maps stay
     private to the admin.
     """
     migrated = _Migrated()
     pages: dict[str, MapConfig] = {}
+    start = next_sort_order(maps.own.values())
     for path in files:
         nagvis_name = path.stem
         # NagVis allows more characters in a map name, a dot for one.
@@ -194,6 +222,11 @@ def _prepare_maps(
         name = replacing or maps.taken.target(valid_name)
         try:
             map_cfg, warnings = read_nagvis_map(path, name, config, geo_files)
+            map_cfg["sort_order"] = (
+                stored_sort_order(maps.own[replacing])
+                if replacing
+                else _sort_order(nagvis_name, config.rotation_order, start)
+            )
             # Checked first, so a map that fails copies no background on every update.
             map_from_spec(dict(map_cfg))
             shape_names, shape_warnings = migrated.shapes.plan(map_cfg)
@@ -319,6 +352,13 @@ def migrate_nagvis_maps(
             access,
             logger,
         )
+        out_of_order = _pools_out_of_order(
+            config.pools,
+            {
+                nagvis_name: stored_sort_order(maps.own[name])
+                for nagvis_name, name in {**earlier, **migrated.names}.items()
+            },
+        )
         shape_warnings = maps.store(
             migrated.names,
             lambda roles: _grant_map_visibility(roles, migrated.seeing),
@@ -375,10 +415,18 @@ def migrate_nagvis_maps(
             {"roles": ", ".join(changing), "admin": admin},
         )
     for pool, spec in sorted(config.pools.items()):
-        if spec.urls and spec.maps & migrated.names.keys():
+        if migrated.names.keys().isdisjoint(spec.maps):
+            continue
+        if spec.urls:
             logger.warning(
                 "The NagVis rotation pool %(pool)r also shows %(urls)s. Maps rotates "
                 "only through maps and leaves these out.",
                 {"pool": pool, "urls": ", ".join(spec.urls)},
+            )
+        if pool in out_of_order:
+            logger.warning(
+                "Maps rotates the NagVis rotation pool %(pool)r in the order of the map "
+                "list, which differs from its order in NagVis: %(maps)s.",
+                {"pool": pool, "maps": ", ".join(out_of_order[pool])},
             )
     return result

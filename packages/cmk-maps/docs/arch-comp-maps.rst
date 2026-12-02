@@ -1408,6 +1408,8 @@ record); reading and translating the OrbVis files is
   at its coordinates join it.
 * OrbVis's demo boards are not migrated. They are the only read-only boards:
   OrbVis seeded them itself and refused edits to them.
+* A run lists its boards behind the owner's maps, in the order the boards had
+  among themselves.
 * The OrbVis files are left alone. The outcome per board and per icon is
   recorded in ``var/maps/legacy_maps_migration.mk``, so a re-run only looks at
   new boards and icons. A board that could not be migrated is not recorded:
@@ -1470,6 +1472,12 @@ import of the editor:
 * A map takes part in each pool that lists it. A pool interval other than
   Maps' 60 seconds becomes the map's ``rotation_interval``, the shortest one
   where its pools differ. URL entries of a pool are left out and named.
+* A run lists its maps behind the owner's maps: the maps of the pools first,
+  in their NagVis order, as a pool rotates in the order of the map list, then
+  the others. A pool whose order conflicts with a pool before it by name keeps
+  no order of its own. A map that replaces an earlier result keeps its place in
+  the list; a map a later run adds goes behind, within its pool too. A run
+  names each pool it touches that does not rotate in its NagVis order.
 * NagVis keeps the objects of a geographic map outside the ``.cfg``: those of
   worldmaps in a table they all share, the hosts of a geomap in a location
   file. The update reads these files once and migrates the objects at their

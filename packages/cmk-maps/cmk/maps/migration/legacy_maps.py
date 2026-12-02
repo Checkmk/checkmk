@@ -22,6 +22,7 @@ copy left out.
 """
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from logging import Logger
 from pathlib import Path
 
@@ -51,6 +52,7 @@ from cmk.maps.migration._admin_maps import (
     base_role,
     follow_renames,
     migration_owner,
+    next_sort_order,
     set_map_permission,
     SITE_ADMIN,
 )
@@ -108,6 +110,8 @@ def _prepare_maps(
     foreign = foreign_connections()
     migrated: dict[str, str] = {}
     pages: dict[str, MapConfig] = {}
+    # Behind the admin's maps, each board keeping its place among the boards.
+    start = next_sort_order(maps.own.values())
     for path in boards:
         board = path.stem
         if not is_valid_map_name(board):
@@ -136,7 +140,8 @@ def _prepare_maps(
                 icons_copied = True
             # Validated through the REST model, so a migrated map can never crash the
             # REST show/list serialisation.
-            spec = spec_from_map(map_from_spec(legacy_map_to_spec(data, name, icon_names, foreign)))
+            validated = map_from_spec(legacy_map_to_spec(data, name, icon_names, foreign))
+            spec = spec_from_map(replace(validated, sort_order=start + validated.sort_order))
             copy_legacy_background(spec, maps.admin, name, logger)
             cfg = map_config_from_spec(
                 maps.admin, name, spec, public=True, hidden=is_hidden_map(data)

@@ -5,7 +5,7 @@
 
 """What the migrations of OrbVis boards and NagVis maps into Checkmk Maps share."""
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from typing import Protocol, Self
@@ -21,7 +21,7 @@ from cmk.maps.gui._images import delete_background_files
 from cmk.maps.gui.pagetype import MapPage
 from cmk.maps.gui.store import user_maps_path
 from cmk.maps.gui.type_defs import MapConfig
-from cmk.maps.rest_api.utils import map_link_objects
+from cmk.maps.rest_api.utils import map_link_objects, sort_order_of
 from cmk.maps.shared.map_name import MAP_NAME_MAX_LENGTH
 
 _ADMIN_ROLE = "admin"
@@ -189,6 +189,18 @@ def follow_renames(
                 changed = True
         if changed:
             maps.own[name] = MapPage(page).serialize()
+
+
+def stored_sort_order(page: Mapping[str, object]) -> int:
+    """The position of a stored map among the maps of its owner."""
+    spec = page.get("map_spec")
+    return sort_order_of(spec) if isinstance(spec, dict) else 0
+
+
+def next_sort_order(pages: Iterable[Mapping[str, object]]) -> int:
+    """The sort order that lists a migrated map behind the stored maps ``pages``, so
+    a run leaves the order the admin gave their maps as it is."""
+    return max((stored_sort_order(page) for page in pages), default=-1) + 1
 
 
 def _background(page: Mapping[str, object] | None) -> str | None:

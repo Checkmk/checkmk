@@ -13,6 +13,8 @@ import re
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
+from graphlib import CycleError, TopologicalSorter
+from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 
@@ -64,13 +66,16 @@ def nagvis_maps_dir() -> Path:
 @dataclass(frozen=True)
 class RotationPool:
     interval: int
-    maps: frozenset[str]
+    # In the order NagVis shows them.
+    maps: tuple[str, ...]
     urls: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class NagVisConfig:
     pools: dict[str, RotationPool]
+    # A sort order for each map of a pool, by NagVis name.
+    rotation_order: dict[str, int]
     # Whether NagVis grants access by the Checkmk roles and contact groups, as on
     # every site unless its authorisation module was changed.
     checkmk_permissions: bool
@@ -90,8 +95,11 @@ def read_nagvis_config(sites: SiteConfigurations) -> NagVisConfig:
         with suppress(OSError):
             _read_ini(decode_cfg(path.read_bytes()), sections)
     general = sections.get("global", {})
+    pools = _rotation_pools(sections, _seconds(general.get("refreshtime")) or POOL_INTERVAL)
+    rotation_order = _rotation_order(pools)
     return NagVisConfig(
-        pools=_rotation_pools(sections, _seconds(general.get("refreshtime")) or POOL_INTERVAL),
+        pools=pools,
+        rotation_order=rotation_order,
         checkmk_permissions=general.get("authorisationmodule") == "CoreAuthorisationModMultisite",
         default_backend=sections.get("defaults", {}).get("backend") or NAGVIS_DEFAULT_BACKEND,
         site=import_site(sites),
@@ -105,7 +113,7 @@ def _rotation_pools(
     for section, options in sections.items():
         if not section.startswith("rotation_"):
             continue
-        maps: set[str] = set()
+        maps: list[str] = []
         urls: list[str] = []
         for entry in options.get("maps", "").split(","):
             if not (match := _POOL_ENTRY_RE.match(entry.strip())):
@@ -113,14 +121,39 @@ def _rotation_pools(
             if match[1]:
                 urls.append(match[1])
             else:
-                maps.add(match[2].strip())
+                maps.append(match[2].strip())
         pools[section.removeprefix("rotation_")] = RotationPool(
             # NagVis rotates a pool without an interval at its refresh time.
             interval=_seconds(options.get("interval")) or refresh_time,
-            maps=frozenset(maps),
+            maps=tuple(dict.fromkeys(maps)),
             urls=tuple(urls),
         )
     return pools
+
+
+def _rotation_order(pools: Mapping[str, RotationPool]) -> dict[str, int]:
+    """A sort order that lets each pool rotate in its NagVis order.
+
+    Maps rotates a pool in the sort order of its maps. Where a pool lists maps in
+    an order opposing that of the pools before it, taken by name, its own order is
+    left out: it then rotates in another. Pools whose names Maps does not take are
+    left out entirely.
+    """
+    graph: dict[str, set[str]] = {}
+    for name, pool in sorted(pools.items()):
+        if not is_valid_map_name(name):
+            continue
+        for map_name in pool.maps:
+            graph.setdefault(map_name, set())
+        extended = {node: set(before) for node, before in graph.items()}
+        for before, after in pairwise(pool.maps):
+            extended[after].add(before)
+        try:
+            TopologicalSorter(extended).prepare()
+        except CycleError:
+            continue
+        graph = extended
+    return {name: position for position, name in enumerate(TopologicalSorter(graph).static_order())}
 
 
 def _seconds(value: str | None) -> int | None:

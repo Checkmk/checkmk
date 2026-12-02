@@ -1265,6 +1265,21 @@ def test_a_board_named_like_one_of_the_admin_gets_the_fallback_name(admin: UserI
     assert _outcomes()["dup"] == "migrated"
 
 
+def test_boards_follow_the_maps_of_the_admin_in_their_order(admin: UserId) -> None:
+    save_user_file("user_maps", {"mine": {"title": "Own", "map_spec": {"sort_order": 4}}}, admin)
+    _write_board("first", _complete_map(sort_order=0))
+    _write_board("second", _complete_map(sort_order=1))
+
+    migrate_legacy_maps(_LOGGER)
+
+    orders: dict[str, object] = {}
+    for name in ("first", "second"):
+        page = get_own_map(admin, name)
+        assert page is not None
+        orders[name] = page.config.map_spec["sort_order"]
+    assert orders == {"first": 5, "second": 6}
+
+
 def test_a_link_follows_its_board_to_the_fallback_name(admin: UserId) -> None:
     save_user_file("user_maps", {"dc1": {"title": "Own"}}, admin)
     _write_board("dc1", _complete_map())

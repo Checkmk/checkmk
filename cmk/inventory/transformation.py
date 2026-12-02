@@ -253,14 +253,15 @@ def _show_summary(
     sys.stdout.write(f"Total #legacy files of removed hosts: {len(unknown_file_paths)}\n")
     sys.stdout.write(f"Total #transformed files: {len(transformation_results)}\n")
 
-    overall_duration = sum(r["duration"] for r in transformation_results)
-    sys.stdout.write(f"Total duration: {_render_duration(overall_duration)}\n")
-
     if transformation_results:
+        overall_duration = sum(r["duration"] for r in transformation_results)
+        sys.stdout.write(f"Total duration: {_render_duration(overall_duration)}\n")
         overall_size = sum(r["size"] for r in transformation_results)
         sys.stdout.write(
             f"Average size: {_render_size(overall_size / len(transformation_results))}\n"
         )
+    else:
+        sys.stdout.write("Total duration: -\n")
 
 
 def _show_results(
@@ -325,6 +326,13 @@ def _collect_selected_host_tree_paths_or_unknown_file_paths(
     if filter_host_names:
         host_tree_paths = [htp for htp in host_tree_paths if htp.host_name in filter_host_names]
     return host_tree_paths, unknown_file_paths
+
+
+def count_legacy_trees(*, omd_root: Path, all_host_names: Sequence[str]) -> int:
+    host_tree_paths, _unknown_file_paths = _collect_host_tree_paths_or_unknown_file_paths(
+        omd_root, all_host_names
+    )
+    return len(host_tree_paths)
 
 
 def show_transformation_results(

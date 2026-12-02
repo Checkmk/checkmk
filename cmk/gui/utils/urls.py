@@ -538,6 +538,8 @@ def youtube_reference_url(youtube_ref: YouTubeReference | None = None) -> str:
 class WerkReference(Enum):
     DECOMMISSION_V1_API = 17201
     OTEL_HOST_NAME_LOOKUP_REMOVAL = 18766
+    INVENTORY_TREE_TRANSFORMATION = 18033
+    INVENTORY_TREE_TRANSFORMATION_COMMAND = 19981
 
     def ref(self) -> str:
         return f"Werk #{self.value}"

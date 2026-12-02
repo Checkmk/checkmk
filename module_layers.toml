@@ -761,7 +761,7 @@ allows = [
 allows = ["@trace"]
 
 [components."cmk.config"]
-allows = ["cmk.ccc.hostaddress", "cmk.ccc.store"]
+allows = ["cmk.ccc.fileio", "cmk.ccc.hostaddress", "cmk.ccc.store"]
 
 [components."cmk.config_anonymizer"]
 allows = [
@@ -882,6 +882,7 @@ allows = ["@ccc"]
 
 [components."cmk.crash_reporting"]
 allows = [
+  "cmk.ccc.fileio",
   "cmk.ccc.log",
   "cmk.ccc.site",
   "cmk.ccc.store",
@@ -2170,21 +2171,22 @@ allows = ["cmk.utils.password_store"]
 [components."cmk.utils.ip_lookup"]
 allows = [
   "cmk.ccc.exceptions",
+  "cmk.ccc.fileio",
   "cmk.ccc.hostaddress",
-  "cmk.ccc.store",
   "cmk.utils.caching",
   "cmk.utils.log",
   "cmk.utils.paths",
 ]
 
 [components."cmk.utils.keypair_store"]
-allows = ["@crypto", "cmk.ccc.store", "cmk.ccc.user"]
+allows = ["@crypto", "cmk.ccc.fileio", "cmk.ccc.store", "cmk.ccc.user"]
 
 [components."cmk.licensing.nonfree"]
 allows = [
   "@crypto",
   "@livestatus_client",
   "cmk.ccc.exceptions",
+  "cmk.ccc.fileio",
   "cmk.ccc.i18n",
   "cmk.ccc.site",
   "cmk.ccc.store",

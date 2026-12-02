@@ -23,6 +23,7 @@ py_library(
     imports = ["."],
     visibility = ["//visibility:public"],
     deps = [
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:store",
         "//packages/cmk-ccc:version-info",
     ],
@@ -42,6 +43,7 @@ py_library(
     visibility = ["//visibility:public"],
     deps = [
         ":crash",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:log",
         "//packages/cmk-ccc:site",
         "//packages/cmk-ccc:store",

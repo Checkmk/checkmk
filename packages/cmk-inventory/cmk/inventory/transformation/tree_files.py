@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypedDict
 
+import cmk.ccc.fileio
 import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.paths import InventoryPaths, TreePath, TreePathGz
@@ -28,7 +29,7 @@ class _DeltaCachePath(TreePath):
 
 
 def _transform_tree_path(tree_path: TreePath, mtime: float) -> None:
-    with cmk.ccc.store.locked(tree_path.path), cmk.ccc.store.locked(tree_path.legacy):
+    with cmk.ccc.fileio.locked(tree_path.path), cmk.ccc.fileio.locked(tree_path.legacy):
         if raw_tree := cmk.ccc.store.load_object_from_file(
             tree_path.legacy, default=None, debug=False
         ):
@@ -39,8 +40,8 @@ def _transform_tree_path(tree_path: TreePath, mtime: float) -> None:
 
 def _transform_delta_cache_path(delta_cache_path: _DeltaCachePath, mtime: float) -> None:
     with (
-        cmk.ccc.store.locked(delta_cache_path.path),
-        cmk.ccc.store.locked(delta_cache_path.legacy),
+        cmk.ccc.fileio.locked(delta_cache_path.path),
+        cmk.ccc.fileio.locked(delta_cache_path.legacy),
     ):
         if raw_delta := cmk.ccc.store.load_object_from_file(
             delta_cache_path.legacy, default=None, debug=False
@@ -51,7 +52,7 @@ def _transform_delta_cache_path(delta_cache_path: _DeltaCachePath, mtime: float)
 
 
 def _transform_tree_path_gz(tree_path_gz: TreePathGz, mtime: float) -> None:
-    with cmk.ccc.store.locked(tree_path_gz.path), cmk.ccc.store.locked(tree_path_gz.legacy):
+    with cmk.ccc.fileio.locked(tree_path_gz.path), cmk.ccc.fileio.locked(tree_path_gz.legacy):
         if gzipped := cmk.ccc.store.load_bytes_from_file(
             tree_path_gz.legacy, default=b"", debug=False
         ):

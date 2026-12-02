@@ -33,9 +33,9 @@ from cmk.automations.backends import AutomationExecutor, HelperExecutor, Subproc
 from cmk.automations.backends.helper import automation_helper_enabled
 from cmk.automations.internal import AutomationID
 from cmk.ccc.exceptions import MKGeneralException
+from cmk.ccc.fileio import RealIo
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.site import SiteId
-from cmk.ccc.store import RealIo
 from cmk.ccc.user import UserId
 from cmk.gui import hooks
 from cmk.gui.background_job.job import (

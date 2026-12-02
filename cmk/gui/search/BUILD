@@ -10,7 +10,7 @@ py_library(
     ],
     deps = [
         "//cmk/utils:paths",
-        "//packages/cmk-ccc:store",
+        "//packages/cmk-ccc:fileio",
     ],
 )
 

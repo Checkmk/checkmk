@@ -12,7 +12,7 @@ from pathlib import Path
 from types import FrameType
 from typing import final
 
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.exceptions import MKGeneralException
 
 
@@ -102,7 +102,7 @@ def closefrom(lowfd: int) -> None:
 @contextmanager
 def pid_file_lock(path: Path) -> Generator[None]:
     """Context manager for PID file based locking"""
-    if not store.try_acquire_lock(path):
+    if not fileio.try_acquire_lock(path):
         raise MKGeneralException(
             "Failed to acquire PID file lock: Another process is already running"
         )
@@ -113,6 +113,6 @@ def pid_file_lock(path: Path) -> Generator[None]:
     try:
         yield
     finally:
-        store.release_lock(path)
+        fileio.release_lock(path)
         with suppress(OSError):
             path.unlink()

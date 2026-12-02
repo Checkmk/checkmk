@@ -7,7 +7,7 @@ import json
 from collections.abc import Mapping
 from pathlib import Path
 
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.hostaddress import HostName
 
 
@@ -22,7 +22,7 @@ class _LabelsSerializer:
 
 class InventorizedHostLabelsStore:
     def __init__(self, host_name: HostName, inventorized_host_labels_dir: Path) -> None:
-        self._store = store.ObjectStore(
+        self._store = fileio.ObjectStore(
             path=inventorized_host_labels_dir / f"{host_name}.json",
             serializer=_LabelsSerializer(),
         )

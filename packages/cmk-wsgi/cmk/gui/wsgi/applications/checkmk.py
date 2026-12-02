@@ -16,7 +16,7 @@ from wsgiref.types import StartResponse, WSGIEnvironment
 import flask
 from werkzeug.exceptions import RequestEntityTooLarge
 
-import cmk.ccc.store
+import cmk.ccc.fileio
 import cmk.livestatus_client as livestatus
 from cmk import trace
 from cmk.ccc.exceptions import MKException, MKGeneralException
@@ -196,7 +196,7 @@ class CheckmkApp(AbstractWSGIApp):
     @override
     def wsgi_app(self, environ: WSGIEnvironment, start_response: StartResponse) -> WSGIResponse:
         """Is called by the WSGI server to serve the current page"""
-        with cmk.ccc.store.cleanup_locks(), sites.cleanup_connections():
+        with cmk.ccc.fileio.cleanup_locks(), sites.cleanup_connections():
             # The configuration is currently loaded in the FileBasedSession.open_session() method,
             # because we need the configuration for the session management. Need to figure out
             # whether we can directly hand it over to get rid of the proxy object.

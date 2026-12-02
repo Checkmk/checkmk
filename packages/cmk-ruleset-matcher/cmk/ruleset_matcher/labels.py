@@ -14,7 +14,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final, Literal, override, Self, TypedDict
 
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.hostaddress import HostName
 
@@ -185,7 +185,7 @@ class DiscoveredHostLabelsStore:
 
     def __init__(self, node_name: HostName, discovered_host_labels_dir: Path) -> None:
         super().__init__()
-        self._store = store.ObjectStore(
+        self._store = fileio.ObjectStore(
             path=discovered_host_labels_dir / f"{node_name}.mk",
             serializer=LabelsSerializer(),
         )
@@ -239,7 +239,7 @@ class BuiltinHostLabelsStore:
 
     def __init__(self, path: Path) -> None:
         super().__init__()
-        self._store = store.ObjectStore(path=path, serializer=_BuiltinLabelsSerializer())
+        self._store = fileio.ObjectStore(path=path, serializer=_BuiltinLabelsSerializer())
         self.file_path: Final = self._store.path
         self.locked: Final = self._store.locked
 

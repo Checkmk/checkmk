@@ -6,7 +6,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager, ExitStack
 
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.gui.exceptions import RequestTimeout
 from cmk.gui.i18n import _
 from cmk.utils.paths import configuration_lockfile
@@ -21,7 +21,7 @@ def lock_checkmk_configuration() -> Iterator[None]:
     """
     with ExitStack() as stack:
         try:
-            stack.enter_context(store.lock_checkmk_configuration(configuration_lockfile))
+            stack.enter_context(fileio.lock_checkmk_configuration(configuration_lockfile))
         except RequestTimeout as e:
             raise RequestTimeout(
                 _(

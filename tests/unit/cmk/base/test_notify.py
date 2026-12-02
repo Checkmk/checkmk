@@ -18,7 +18,7 @@ from pytest import MonkeyPatch
 
 import cmk.utils.paths
 from cmk.base import notify
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.hostaddress import HostAddress
 from cmk.ccc.version import Edition
@@ -2425,7 +2425,7 @@ def _notification_test(
 def fixture_release_locks() -> Iterator[None]:
     yield
     # Storing the backlog keeps it locked, like the long running notification helper does
-    store.release_all_locks()
+    fileio.release_all_locks()
 
 
 @pytest.fixture(name="isolated_logging")

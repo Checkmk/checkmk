@@ -15,7 +15,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import override
 
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.site import omd_site, SiteId
 from cmk.gui.config import Config
 from cmk.gui.cron import CronJob, CronJobRegistry
@@ -151,7 +151,7 @@ class SyncRemoteSitesJob:
     def do_execute(
         self, *, sites: Sequence[tuple[SiteId, RemoteAutomationConfig]], debug: bool
     ) -> None:
-        with store.locked(self._last_audit_log_timestamps_path):
+        with fileio.locked(self._last_audit_log_timestamps_path):
             prev_last_timestamps = self._last_audit_log_timestamps_store.load()
 
         (
@@ -181,7 +181,7 @@ class SyncRemoteSitesJob:
             )
             self._clear_site_changes_from_remote_sites(sites, last_site_changes, debug=debug)
 
-        with store.locked(self._last_audit_log_timestamps_path):
+        with fileio.locked(self._last_audit_log_timestamps_path):
             self._last_audit_log_timestamps_store.write(last_timestamps)
 
         logger.info(

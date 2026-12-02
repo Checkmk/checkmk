@@ -589,7 +589,7 @@ py_library(
         "//cmk/gui/valuespec",
         "//cmk/gui/watolib",
         "//cmk/utils",
-        "//packages/cmk-ccc:store",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:user",
         "//packages/cmk-plugin-apis:rulesets",
         "//packages/cmk-web/cmk/web/utils",

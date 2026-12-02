@@ -18,7 +18,7 @@ import pytest
 from pydantic import PlainSerializer
 from werkzeug.datastructures import ETags, Headers
 
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.gui.config import Config
 from cmk.gui.exceptions import MKAuthException, MKInsufficientScope, MKUnauthenticatedException
 from cmk.gui.logged_in import LoggedInNobody, user
@@ -568,7 +568,7 @@ def test_handle_endpoint_request_holds_config_lock_from_handler_through_commit(
     lock_held: dict[str, bool] = {}
 
     def _probe(stage: str) -> None:
-        lock_held[stage] = store.have_lock(configuration_lockfile)
+        lock_held[stage] = fileio.have_lock(configuration_lockfile)
 
     @dataclass
     class _LockProbe:
@@ -601,7 +601,7 @@ def test_handle_endpoint_request_holds_config_lock_from_handler_through_commit(
     )
 
     assert lock_held == {"handler": True, "serialize_response": True, "commit": True}
-    assert not store.have_lock(configuration_lockfile)
+    assert not fileio.have_lock(configuration_lockfile)
 
 
 def test_handle_endpoint_request_skips_config_hooks_for_read(

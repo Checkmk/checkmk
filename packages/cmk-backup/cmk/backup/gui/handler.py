@@ -49,7 +49,7 @@ from cmk.backup.utils.targets.remote_interface import (
 )
 from cmk.backup.utils.type_defs import SiteBackupInfo
 from cmk.backup.utils.utils import BACKUP_INFO_FILENAME, save_job_state
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.plugin_registry import Registry
 from cmk.ccc.site import omd_site
@@ -417,7 +417,7 @@ class Job(MKBackupJob):
         state_path = self.state_file_path()
         if not state_path.exists():
             return
-        with store.locked(state_path):
+        with fileio.locked(state_path):
             state = JobState.model_validate_json(state_path.read_text())
             next_run = next_schedule(self.schedule(), after=datetime.now())
             save_job_state(state_path, state.model_copy(update={"next_schedule": next_run}))

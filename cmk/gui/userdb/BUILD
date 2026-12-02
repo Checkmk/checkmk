@@ -27,6 +27,7 @@ py_library(
         "//cmk/gui/watolib:groups_io",
         "//cmk/gui/watolib:timeperiods",
         "//cmk/utils",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:plugin-registry",
         "//packages/cmk-ccc:site",
         "//packages/cmk-ccc:store",

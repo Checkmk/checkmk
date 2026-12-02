@@ -15,7 +15,7 @@ from typing import Any, override
 from pydantic import BaseModel
 
 import cmk.utils.paths
-from cmk.ccc import store, version
+from cmk.ccc import fileio, store, version
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.plugin_registry import Registry
 from cmk.ccc.site import omd_site, SiteId
@@ -560,7 +560,7 @@ def _rename_host_in_multisite(oldname: HostName, newname: HostName) -> list[str]
             store.save_object_to_file(favpath, favorites)
             users_changed += 1
             total_changed += num_changed
-        store.release_lock(favpath)
+        fileio.release_lock(favpath)
 
     if users_changed:
         return ["favorites"] * total_changed

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import assert_never, Final, Literal, override, Protocol
 
 import cmk.utils.paths
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.exceptions import MKIPAddressLookupError, MKTerminate, MKTimeout
 from cmk.ccc.hostaddress import HostAddress, HostName
 from cmk.utils.caching import cache_manager
@@ -380,7 +380,7 @@ def _actual_dns_lookup(
 
 class IPLookupCacheSerializer:
     def __init__(self) -> None:
-        self._dim_serializer = store.DimSerializer()
+        self._dim_serializer = fileio.DimSerializer()
 
     def serialize(self, data: Mapping[IPLookupCacheId, HostAddress]) -> bytes:
         return self._dim_serializer.serialize(
@@ -420,7 +420,7 @@ class IPLookupCache:
         self._cache = cache
         self._debug = debug
         self._persist_on_update = True
-        self._store = store.ObjectStore(self.PATH, serializer=IPLookupCacheSerializer())
+        self._store = fileio.ObjectStore(self.PATH, serializer=IPLookupCacheSerializer())
 
     @contextmanager
     def persisting_disabled(self) -> Iterator[None]:

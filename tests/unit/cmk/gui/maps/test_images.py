@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 import cmk.utils.paths
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.user import UserId
 from cmk.gui.exceptions import MKUserError
 from cmk.maps.gui import _images
@@ -104,7 +104,7 @@ def test_a_background_is_stored_only_once_the_owners_maps_are_unlocked() -> None
         )
     )
 
-    with store.locked(user_maps_path(UserId("alice"))):
+    with fileio.locked(user_maps_path(UserId("alice"))):
         storing.start()
         storing.join(timeout=0.2)
         held_up = not stored

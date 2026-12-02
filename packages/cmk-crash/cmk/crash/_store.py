@@ -27,7 +27,7 @@ from itertools import islice
 from pathlib import Path
 from typing import Final
 
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 
 from ._crash import (
     _CrashInfoCommon,
@@ -146,7 +146,7 @@ def cleanup_crash_reports(
     for type_dir in base_path.iterdir():
         if not type_dir.is_dir():
             continue
-        with store.locked(type_dir / ".crash_report_lock"):
+        with fileio.locked(type_dir / ".crash_report_lock"):
             index = _load_fingerprint_index(type_dir)
             crashes = sorted(
                 (
@@ -173,7 +173,7 @@ def cleanup_crash_reports(
     ):  # oldest first
         if total_size <= max_total_size:
             break
-        with store.locked(type_dir / ".crash_report_lock"):
+        with fileio.locked(type_dir / ".crash_report_lock"):
             index = _load_fingerprint_index(type_dir)
             _remove_crash_dir(crash_dir)
             _drop_from_index(index, crash_dir.name)
@@ -191,7 +191,7 @@ class CrashReportStore:
         """Save the crash report instance to it's crash report directory"""
         base_dir = crash.crash_dir().parent
         base_dir.mkdir(parents=True, exist_ok=True)
-        with store.locked(base_dir / ".crash_report_lock"):
+        with fileio.locked(base_dir / ".crash_report_lock"):
             index = _load_fingerprint_index(base_dir)
 
             if existing_path := self._get_existing_crash(crash, base_dir, index):
@@ -417,7 +417,7 @@ class CrashReportStore:
         - Enforces ``keep_num_crashes`` by removing the oldest surplus entries.
         """
         crash_type_dir.mkdir(parents=True, exist_ok=True)
-        with store.locked(crash_type_dir / ".crash_report_lock"):
+        with fileio.locked(crash_type_dir / ".crash_report_lock"):
             groups: dict[CrashFingerprint, list[tuple[Path, StoredCrashInfo, bool]]] = defaultdict(
                 list
             )

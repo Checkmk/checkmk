@@ -57,7 +57,7 @@ from redis.typing import EncodableT, FieldT
 
 import cmk.utils.paths
 from cmk.automations.internal import AutomationResult
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.hostaddress import HostName, HostNameValidationError
 from cmk.ccc.plugin_registry import Registry
@@ -1043,8 +1043,8 @@ class _PickleWATOInfoStorage(ABCWATOInfoStorage):
         pickle_path = self._add_suffix(file_path)
         if not self._file_valid(pickle_path, file_path):
             return None
-        return store.ObjectStore(
-            pickle_path, serializer=store.PickleSerializer[WATOFolderInfo]()
+        return fileio.ObjectStore(
+            pickle_path, serializer=fileio.PickleSerializer[WATOFolderInfo]()
         ).read_obj(default={}, debug=False)
 
     def _file_valid(self, pickle_path: Path, file_path: Path) -> bool:
@@ -1058,9 +1058,9 @@ class _PickleWATOInfoStorage(ABCWATOInfoStorage):
 
     @override
     def write(self, file_path: Path, data: WATOFolderInfo) -> None:
-        pickle_store = store.ObjectStore(
+        pickle_store = fileio.ObjectStore(
             self._add_suffix(file_path),
-            serializer=store.PickleSerializer[WATOFolderInfo](),
+            serializer=fileio.PickleSerializer[WATOFolderInfo](),
         )
         with pickle_store.locked():
             pickle_store.write_obj(data)
@@ -4111,7 +4111,7 @@ class FolderLookupCache:
         self.build()
 
     def build(self) -> None:
-        store.acquire_lock(self._path())
+        fileio.acquire_lock(self._path())
         folder_lookup = {}
         for host_name, host in self._folder_tree.root_folder().all_hosts_recursively().items():
             folder_lookup[host_name] = host.folder().path()

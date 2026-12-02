@@ -16,7 +16,7 @@ from typing import Final
 
 from pydantic import BaseModel, Field
 
-from cmk.ccc.store import RealIo
+from cmk.ccc.fileio import RealIo
 from cmk.ccc.user import UserId
 from cmk.utils import paths
 from cmk.utils.local_secrets import LoginTimeoutSecret

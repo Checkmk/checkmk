@@ -25,9 +25,9 @@ import cmk.gui.visuals
 import cmk.livestatus_client as livestatus
 import cmk.utils.paths
 from cmk.ccc import store
+from cmk.ccc.fileio import locked
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.site import SiteId
-from cmk.ccc.store import locked
 from cmk.ccc.user import UserId
 from cmk.gui import sites, visuals
 from cmk.gui.breadcrumb import make_current_page_breadcrumb_item, make_topic_breadcrumb

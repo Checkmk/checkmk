@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Final, NamedTuple, Protocol
 
 from cmk.ccc.exceptions import MKGeneralException
+from cmk.ccc.fileio import ObjectStore
 from cmk.ccc.hostaddress import HostName
-from cmk.ccc.store import ObjectStore
 from cmk.checkengine.plugins import AutocheckEntry, CheckPluginName, ServiceID
 from cmk.utils.servicename import ServiceName
 

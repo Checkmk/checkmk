@@ -47,9 +47,9 @@ py_library(
     deps = [
         ":model",
         ":package",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:regex",
-        "//packages/cmk-ccc:store",
     ],
 )
 
@@ -113,6 +113,7 @@ py_library(
         ":package",
         ":paths",
         ":store",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:log",
         "//packages/cmk-ccc:store",

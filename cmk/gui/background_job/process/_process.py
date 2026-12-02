@@ -22,7 +22,7 @@ from typing import IO, override
 
 from setproctitle import setthreadtitle
 
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.exceptions import MKTerminate
 from cmk.ccc.log import CMKFormatter
 from cmk.ccc.user import UserId
@@ -169,7 +169,7 @@ def run_process(job_parameters: JobParameters) -> None:
 
         # The UI code does not clean up locks properly in all cases, so we need to do it here
         # in case there were some locks left over
-        store.release_all_locks()
+        fileio.release_all_locks()
 
 
 def gui_job_context_manager(user: str | None) -> Callable[[UserPermissions], ContextManager[None]]:

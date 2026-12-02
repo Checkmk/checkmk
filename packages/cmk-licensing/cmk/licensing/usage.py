@@ -20,7 +20,7 @@ from uuid import UUID
 import cmk.ccc.version as cmk_version
 import cmk.ccc.version_info as cmk_version_info
 import cmk.livestatus_client as livestatus
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.site import omd_site
 from cmk.ccc.version import Edition
 from cmk.licensing.basics.paths import (
@@ -109,7 +109,7 @@ def try_update_license_usage(
     get_licensing_dir(omd_root).mkdir(parents=True, exist_ok=True)
     next_run_file_path = get_next_run_file_path(omd_root)
 
-    with store.locked(next_run_file_path), store.locked(report_file_path):
+    with fileio.locked(next_run_file_path), fileio.locked(report_file_path):
         if now.dt.timestamp() < _get_next_run_ts(next_run_file_path):
             return
 
@@ -410,7 +410,7 @@ def save_extensions(extensions: LicenseUsageExtensions, *, omd_root: Path) -> No
     get_licensing_dir(omd_root).mkdir(parents=True, exist_ok=True)
     extensions_file_path = get_extensions_file_path(omd_root)
 
-    with store.locked(extensions_file_path):
+    with fileio.locked(extensions_file_path):
         store.save_bytes_to_file(
             extensions_file_path,
             _serialize_dump(extensions.for_report()),
@@ -425,7 +425,7 @@ def _parse_extensions(raw: object) -> LicenseUsageExtensions:
 
 def _load_extensions(*, omd_root: Path) -> LicenseUsageExtensions:
     extensions_file_path = get_extensions_file_path(omd_root)
-    with store.locked(extensions_file_path):
+    with fileio.locked(extensions_file_path):
         raw_extensions = deserialize_dump(
             store.load_bytes_from_file(
                 extensions_file_path,
@@ -476,7 +476,7 @@ def get_license_usage_report_validity(
 ) -> LicenseUsageReportValidity:
     report_file_path = get_license_usage_report_file_path(omd_root)
 
-    with store.locked(report_file_path):
+    with fileio.locked(report_file_path):
         # TODO use len(history)
         if report_file_path.stat().st_size == 0:
             try_update_license_usage(

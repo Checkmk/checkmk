@@ -15,7 +15,7 @@ from cmk import trace
 from cmk.automations.engine import AutomationError, Automations, discover_automations
 from cmk.automations.internal import AutomationID, AutomationResult
 from cmk.ccc.exceptions import MKGeneralException, MKTimeout
-from cmk.ccc.store import lock_checkmk_configuration
+from cmk.ccc.fileio import lock_checkmk_configuration
 from cmk.cli.internal import Context as CLIContext
 from cmk.cli.internal import ExitCode as CLIExitCode
 from cmk.cli.internal import Handler as CLIHandler

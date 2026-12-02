@@ -20,6 +20,7 @@ py_library(
         "//cmk/utils:paths",
         "//packages/cmk-ccc:daemon",
         "//packages/cmk-ccc:exceptions",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:log",
         "//packages/cmk-ccc:site",
         "//packages/cmk-ccc:store",

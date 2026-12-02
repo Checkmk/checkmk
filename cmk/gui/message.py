@@ -18,7 +18,7 @@ from typing import Any, Final, Literal, NamedTuple, NotRequired, TypedDict
 from pydantic import TypeAdapter
 
 import cmk.utils.paths
-from cmk.ccc.store import DimSerializer, ObjectStore
+from cmk.ccc.fileio import DimSerializer, ObjectStore
 from cmk.ccc.user import UserId
 from cmk.gui import userdb
 from cmk.gui.breadcrumb import Breadcrumb, make_simple_page_breadcrumb

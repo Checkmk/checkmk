@@ -51,7 +51,7 @@ import cmk.gui.watolib.automations
 import cmk.gui.watolib.sidebar_reload
 import cmk.gui.watolib.utils
 from cmk import mkp_tool, trace
-from cmk.ccc import store, tar_archive, version
+from cmk.ccc import fileio, store, tar_archive, version
 from cmk.ccc.exceptions import MKGeneralException, MKTerminate
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.plugin_registry import Registry
@@ -624,7 +624,7 @@ def _lock_activation(site_activation_state: SiteActivationState) -> bool:
                 },
             )
         else:
-            store.release_lock(_site_replication_status_path(site_activation_state["_site_id"]))
+            fileio.release_lock(_site_replication_status_path(site_activation_state["_site_id"]))
 
 
 def _unlock_activation(

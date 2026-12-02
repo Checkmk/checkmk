@@ -23,9 +23,9 @@ from typing import override
 
 import pytest
 
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.ccc.store import FileIo, ObjectStore, RealIo, TextSerializer
+from cmk.ccc.fileio import FileIo, ObjectStore, RealIo, TextSerializer
 
 
 class FakeIo(FileIo):
@@ -111,7 +111,7 @@ def _in_own_thread[**P](test: Callable[P, None]) -> Callable[P, None]:
                 try:
                     test(*args, **kwargs)
                 finally:
-                    store.release_all_locks()
+                    fileio.release_all_locks()
             except BaseException as e:
                 failures.append(e)
 
@@ -186,14 +186,14 @@ def test_load_data_not_locked(tmp_path: Path) -> None:
     _write_file(locked_file, b"[1, 2]")
 
     store.load_object_from_file(locked_file, default=None, debug=False)
-    assert store.have_lock(locked_file) is False
+    assert fileio.have_lock(locked_file) is False
 
 
 @pytest.fixture(name="release_locks")
 def fixture_release_locks() -> Iterator[None]:
     yield
     # Otherwise the test's thread keeps its locks until a later test releases them.
-    store.release_all_locks()
+    fileio.release_all_locks()
 
 
 @pytest.mark.usefixtures("release_locks")
@@ -203,7 +203,7 @@ def test_load_data_from_file_locking(tmp_path: Path) -> None:
 
     data = store.load_object_from_file(locked_file, default=None, lock=True, debug=False)
     assert data == [1, 2]
-    assert store.have_lock(locked_file) is True
+    assert fileio.have_lock(locked_file) is True
 
 
 def test_load_data_from_file_dict(tmp_path: Path) -> None:
@@ -369,7 +369,7 @@ def test_load_mk_file_with_lock_leaves_the_file_locked(tmp_path: Path) -> None:
 
     store.load_mk_file(path, default={}, lock=True)
 
-    assert store.have_lock(path) is True
+    assert fileio.have_lock(path) is True
 
 
 def test_load_from_mk_file_returns_the_value_of_the_key(tmp_path: Path) -> None:
@@ -452,7 +452,7 @@ def test_bootstrap_statement_keeps_a_predefined_object() -> None:
 
 @pytest.mark.usefixtures("release_locks")
 def test_acquire_lock_not_existing(tmp_path: Path) -> None:
-    assert store.acquire_lock(tmp_path / "asd") is True
+    assert fileio.acquire_lock(tmp_path / "asd") is True
 
 
 # The tests with forked children come before the ones in threads of their own: after a failure,
@@ -491,38 +491,38 @@ def _run_in_child(function: Callable[[], object]) -> None:
 
 
 def test_a_forked_child_releasing_a_lock_leaves_the_lock_of_the_parent(test_file: Path) -> None:
-    store.acquire_lock(test_file)
+    fileio.acquire_lock(test_file)
     try:
-        _run_in_child(store.release_all_locks)
+        _run_in_child(fileio.release_all_locks)
 
         assert _locked_by_anyone(test_file)
     finally:
-        store.release_lock(test_file)
+        fileio.release_lock(test_file)
 
 
 def test_release_lock_already_closed(test_file: Path) -> None:
     """Should not raise exception"""
     # It comes before the tests starting threads: another thread could get the number of the
     # closed fd, and release_lock() would close its file then.
-    store.acquire_lock(test_file)
+    fileio.acquire_lock(test_file)
     os.close(_fd_of(test_file))
 
-    store.release_lock(test_file)
+    fileio.release_lock(test_file)
 
-    assert store.have_lock(test_file) is False
+    assert fileio.have_lock(test_file) is False
 
 
 @_in_own_thread
 def test_locked(test_file: Path) -> None:
-    assert store.have_lock(test_file) is False
+    assert fileio.have_lock(test_file) is False
 
-    with store.locked(test_file):
-        assert store.have_lock(test_file) is True
-        with store.locked(test_file):
-            assert store.have_lock(test_file) is True
-        assert store.have_lock(test_file) is True
+    with fileio.locked(test_file):
+        assert fileio.have_lock(test_file) is True
+        with fileio.locked(test_file):
+            assert fileio.have_lock(test_file) is True
+        assert fileio.have_lock(test_file) is True
 
-    assert store.have_lock(test_file) is False
+    assert fileio.have_lock(test_file) is False
 
 
 @pytest.fixture(name="test_file")
@@ -533,44 +533,44 @@ def fixture_test_file(tmp_path: Path) -> Path:
 
 
 def test_try_locked(test_file: Path) -> None:
-    assert store.have_lock(test_file) is False
+    assert fileio.have_lock(test_file) is False
 
-    with store.try_locked(test_file) as result:
+    with fileio.try_locked(test_file) as result:
         assert result is True
-        assert store.have_lock(test_file) is True
-        with store.try_locked(test_file) as result_1:
+        assert fileio.have_lock(test_file) is True
+        with fileio.try_locked(test_file) as result_1:
             assert result_1 is False
-            assert store.have_lock(test_file) is True
+            assert fileio.have_lock(test_file) is True
 
-    assert store.have_lock(test_file) is False
+    assert fileio.have_lock(test_file) is False
 
 
 @pytest.mark.usefixtures("release_locks")
 def test_acquire_lock(test_file: Path) -> None:
-    assert store.have_lock(test_file) is False
-    assert store.acquire_lock(test_file)
-    assert store.have_lock(test_file) is True
+    assert fileio.have_lock(test_file) is False
+    assert fileio.acquire_lock(test_file)
+    assert fileio.have_lock(test_file) is True
 
 
 @_in_own_thread
 def test_acquire_lock_twice(test_file: Path) -> None:
-    assert store.acquire_lock(test_file) is True
-    assert store.have_lock(test_file) is True
-    assert store.acquire_lock(test_file) is False
-    assert store.have_lock(test_file) is True
+    assert fileio.acquire_lock(test_file) is True
+    assert fileio.have_lock(test_file) is True
+    assert fileio.acquire_lock(test_file) is False
+    assert fileio.have_lock(test_file) is True
 
 
 def test_release_lock_not_locked_no_exception() -> None:
-    store.release_lock(Path("/asdasd/aasdasd"))
+    fileio.release_lock(Path("/asdasd/aasdasd"))
 
 
 def test_release_lock(test_file: Path) -> None:
-    store.acquire_lock(test_file)
-    assert store.have_lock(test_file) is True
+    fileio.acquire_lock(test_file)
+    assert fileio.have_lock(test_file) is True
 
-    store.release_lock(test_file)
+    fileio.release_lock(test_file)
 
-    assert store.have_lock(test_file) is False
+    assert fileio.have_lock(test_file) is False
     assert not _locked_by_anyone(test_file)
 
 
@@ -592,9 +592,9 @@ def test_release_all_locks(tmp_path: Path) -> None:
     for f in files:
         f.write_text("", encoding="utf-8")
 
-    assert all(store.acquire_lock(f) for f in files)
-    store.release_all_locks()
-    assert all(store.have_lock(f) is False for f in files)
+    assert all(fileio.acquire_lock(f) for f in files)
+    fileio.release_all_locks()
+    assert all(fileio.have_lock(f) is False for f in files)
 
 
 class _Interrupt(BaseException):
@@ -610,7 +610,7 @@ def _interrupted(call: Callable[[], object], at_step: int) -> bool:
     """
     # Unlike sys.settrace(), sys.monitoring reports the same steps in each run.
     monitoring, events = sys.monitoring, sys.monitoring.events
-    locks_file = store.acquire_lock.__code__.co_filename
+    locks_file = fileio.acquire_lock.__code__.co_filename
     thread = threading.get_ident()
     steps = 0
 
@@ -669,12 +669,12 @@ def _locked_by_anyone(path: Path) -> bool:
 
 def test_an_interrupted_acquire_lock_leaves_no_lock_behind(test_file: Path) -> None:
     step = 1
-    while _interrupted(lambda: store.acquire_lock(test_file), at_step=step):
-        store.release_all_locks()
+    while _interrupted(lambda: fileio.acquire_lock(test_file), at_step=step):
+        fileio.release_all_locks()
         assert not _locked_by_anyone(test_file), f"Lock left behind when interrupted at {step}"
         step += 1
 
-    store.release_all_locks()
+    fileio.release_all_locks()
     assert not _locked_by_anyone(test_file)
 
 
@@ -682,20 +682,20 @@ def test_an_interrupted_acquire_lock_cleans_up_without_release_all_locks(
     test_file: Path,
 ) -> None:
     step = 1
-    while _interrupted(lambda: store.acquire_lock(test_file), at_step=step):
-        assert not store.have_lock(test_file), f"Lock registered when interrupted at {step}"
+    while _interrupted(lambda: fileio.acquire_lock(test_file), at_step=step):
+        assert not fileio.have_lock(test_file), f"Lock registered when interrupted at {step}"
         assert not _locked_by_anyone(test_file), f"Lock left behind when interrupted at {step}"
         step += 1
 
-    store.release_lock(test_file)
+    fileio.release_lock(test_file)
 
 
 def test_an_interrupted_release_lock_leaves_no_lock_behind(test_file: Path) -> None:
     step = 1
     while True:
-        store.acquire_lock(test_file)
-        interrupted = _interrupted(lambda: store.release_lock(test_file), at_step=step)
-        store.release_all_locks()
+        fileio.acquire_lock(test_file)
+        interrupted = _interrupted(lambda: fileio.release_lock(test_file), at_step=step)
+        fileio.release_all_locks()
         assert not _locked_by_anyone(test_file), f"Lock left behind when interrupted at {step}"
         if not interrupted:
             break
@@ -708,14 +708,14 @@ def test_an_interrupted_release_lock_leaves_a_consistent_lock_without_release_al
 ) -> None:
     step = 1
     while True:
-        store.acquire_lock(test_file)
-        interrupted = _interrupted(lambda: store.release_lock(test_file), at_step=step)
+        fileio.acquire_lock(test_file)
+        interrupted = _interrupted(lambda: fileio.release_lock(test_file), at_step=step)
 
-        store.acquire_lock(test_file)
-        assert store.have_lock(test_file), f"Lock not reported when interrupted at {step}"
+        fileio.acquire_lock(test_file)
+        assert fileio.have_lock(test_file), f"Lock not reported when interrupted at {step}"
         assert _locked_by_anyone(test_file), f"Lock not held when interrupted at {step}"
-        store.release_lock(test_file)
-        assert not store.have_lock(test_file), f"Lock reported when interrupted at {step}"
+        fileio.release_lock(test_file)
+        assert not fileio.have_lock(test_file), f"Lock reported when interrupted at {step}"
         assert not _locked_by_anyone(test_file), f"Lock left behind when interrupted at {step}"
 
         if not interrupted:
@@ -759,27 +759,27 @@ class LockTestThread(threading.Thread):
     def _run(self, job: LockTestJob) -> bool | None:
         match job:
             case LockTestJob.LOCK:
-                assert store.have_lock(self.path) is False
-                store.acquire_lock(self.path)
-                assert store.have_lock(self.path) is True
+                assert fileio.have_lock(self.path) is False
+                fileio.acquire_lock(self.path)
+                assert fileio.have_lock(self.path) is True
                 return None
             case LockTestJob.UNLOCK:
-                assert store.have_lock(self.path) is True
-                store.release_lock(self.path)
-                assert store.have_lock(self.path) is False
+                assert fileio.have_lock(self.path) is True
+                fileio.release_lock(self.path)
+                assert fileio.have_lock(self.path) is False
                 return None
             case LockTestJob.TRY_LOCK:
-                locked = store.try_acquire_lock(self.path)
-                assert store.have_lock(self.path) is locked
+                locked = fileio.try_acquire_lock(self.path)
+                assert fileio.have_lock(self.path) is locked
                 return locked
             case LockTestJob.TRY_LOCKED:
-                with store.try_locked(self.path) as locked:
-                    assert store.have_lock(self.path) is locked
-                assert store.have_lock(self.path) is False
+                with fileio.try_locked(self.path) as locked:
+                    assert fileio.have_lock(self.path) is locked
+                assert fileio.have_lock(self.path) is False
                 return locked
             case LockTestJob.TERMINATE:
                 # Locks belong to the thread which acquired them.
-                store.release_all_locks()
+                fileio.release_all_locks()
                 return None
 
     def _send(self, job: LockTestJob) -> futures.Future[bool | None]:
@@ -930,7 +930,7 @@ def test_blocking_context_manager_from_multiple_threads(test_file: Path) -> None
     looked_for_a_waiter: list[int] = []
 
     def acquire(_n: int) -> None:
-        with store.locked(test_file):
+        with fileio.locked(test_file):
             acquired.append(1)
             # Threads rarely overlap here, so the first one stays until another one waits.
             if not looked_for_a_waiter:
@@ -947,10 +947,10 @@ def test_blocking_lock_from_multiple_threads(test_file: Path) -> None:
     looked_for_a_waiter: list[int] = []
 
     def acquire(_n: int) -> None:
-        assert not store.have_lock(test_file)
-        store.acquire_lock(test_file, blocking=True)
+        assert not fileio.have_lock(test_file)
+        fileio.acquire_lock(test_file, blocking=True)
         try:
-            assert store.have_lock(test_file)
+            assert fileio.have_lock(test_file)
             # The lock guards this part, so it never holds more than one entry.
             acquired.append(1)
 
@@ -965,8 +965,8 @@ def test_blocking_lock_from_multiple_threads(test_file: Path) -> None:
             acquired.pop()
         finally:
             # Other threads would wait for the lock forever, and the test with them.
-            store.release_lock(test_file)
-        assert not store.have_lock(test_file)
+            fileio.release_lock(test_file)
+        assert not fileio.have_lock(test_file)
 
     # We try to append 100 ints to `acquired` in 20 threads simultaneously. As it is guarded by
     # the lock, we only ever can have one entry in the list at the same time.
@@ -990,10 +990,10 @@ def test_blocking_lock_while_other_holds_the_lock(t1: LockTestThread, t2: LockTe
 @pytest.mark.usefixtures("release_locks")
 def test_non_blocking_locking_without_previous_lock(test_file: Path) -> None:
     # Try to lock first
-    assert store.try_acquire_lock(test_file) is True
-    assert store.have_lock(test_file) is True
-    store.release_lock(test_file)
-    assert store.have_lock(test_file) is False
+    assert fileio.try_acquire_lock(test_file) is True
+    assert fileio.have_lock(test_file) is True
+    fileio.release_lock(test_file)
+    assert fileio.have_lock(test_file) is False
 
 
 def test_non_blocking_locking_while_already_locked(t1: LockTestThread, t2: LockTestThread) -> None:
@@ -1003,10 +1003,10 @@ def test_non_blocking_locking_while_already_locked(t1: LockTestThread, t2: LockT
 
 
 def test_non_blocking_decorated_locking_without_previous_lock(test_file: Path) -> None:
-    with store.try_locked(test_file) as result:
+    with fileio.try_locked(test_file) as result:
         assert result is True
-        assert store.have_lock(test_file) is True
-    assert store.have_lock(test_file) is False
+        assert fileio.have_lock(test_file) is True
+    assert fileio.have_lock(test_file) is False
 
 
 def test_non_blocking_decorated_locking_while_already_locked(
@@ -1159,4 +1159,4 @@ def test_pickle_cache_with_lock_leaves_a_cached_file_locked(tmp_path: Path) -> N
 
     _load_through_pickle_cache(path, tmp_path, lock=True)
 
-    assert store.have_lock(path) is True
+    assert fileio.have_lock(path) is True

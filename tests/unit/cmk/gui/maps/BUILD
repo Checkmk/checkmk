@@ -6,6 +6,7 @@ py_cmk_test(
     env = {"EDITION": "community"},
     use_project_pytest_config = True,
     deps = [
+        "//packages/cmk-ccc:fileio",
         "//cmk/gui:config",
         "//cmk/gui:core_toolkit",
         "//cmk/gui/openapi/framework:api_config",

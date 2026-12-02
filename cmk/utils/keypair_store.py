@@ -10,7 +10,7 @@ from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, PlainValidator, WithJsonSchema
 
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.user import UserId
 from cmk.crypto.certificate import Certificate, CertificatePEM, CertificateWithPrivateKey
 from cmk.crypto.hash import HashAlgorithm
@@ -98,7 +98,7 @@ class KeypairStore:
 
     def save(self, keys: KeypairMap) -> None:
         self._path.parent.mkdir(mode=0o770, exist_ok=True, parents=True)
-        with store.locked(self._path):
+        with fileio.locked(self._path):
             store.save_to_mk_file(
                 self._path, key=self._attr, value=self._unparse(keys), pprint_value=True
             )

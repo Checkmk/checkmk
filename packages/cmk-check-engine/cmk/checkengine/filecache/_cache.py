@@ -57,7 +57,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, NamedTuple, NoReturn, override, Self, TypedDict
 
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.checkengine.fetcher_abc import DeserializationContext, FetcherError, Mode
 from cmk.checkengine.helper_interface import JsonSerializable
@@ -270,7 +270,7 @@ class FileCache[TRawData: Sized](
         logger.debug("Write data to cache file %(path)s", {"path": path})
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            store.RealIo(path).write(self._to_cache_file(raw_data))
+            fileio.RealIo(path).write(self._to_cache_file(raw_data))
         except Exception as e:
             raise MKGeneralException(f"Cannot write cache file {path}: {e}")
 

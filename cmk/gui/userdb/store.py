@@ -20,11 +20,10 @@ from pathlib import Path
 from typing import Any, cast, Literal
 
 import cmk.utils.paths
+from cmk.ccc.fileio import acquire_lock, release_lock
 from cmk.ccc.store import (
-    acquire_lock,
     load_from_mk_file,
     load_text_from_file,
-    release_lock,
     save_text_to_file,
     save_to_mk_file,
 )

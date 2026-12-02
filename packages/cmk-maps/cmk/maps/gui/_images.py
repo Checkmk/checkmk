@@ -24,7 +24,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import cmk.utils.paths
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.user import UserId
 from cmk.gui.config import Config
 from cmk.gui.exceptions import MKUserError
@@ -294,7 +294,7 @@ def import_icon(name: str, contents: bytes) -> str:
 def adding_icons() -> Iterator[None]:
     """Held while icons are added, so no two of them get one name."""
     # Outside the served directory.
-    with store.locked(cmk.utils.paths.omd_root / "var/maps/images.lock"):
+    with fileio.locked(cmk.utils.paths.omd_root / "var/maps/images.lock"):
         yield
 
 
@@ -504,7 +504,7 @@ def store_background(
     be a valid map name (see :func:`_bg_stem`). The ``saved`` background stays
     until a save takes over the new one, so the map as saved keeps its file.
     """
-    with store.locked(user_maps_path(UserId(owner))):
+    with fileio.locked(user_maps_path(UserId(owner))):
         stored = _write_background(owner, map_name, suffix, contents)
         prune_backgrounds(owner, map_name, stored, saved)
     return stored
@@ -512,14 +512,14 @@ def store_background(
 
 def _write_background(owner: str, map_name: str, suffix: str, contents: bytes) -> str:
     stored = f"{_bg_stem(owner, map_name)}.{secrets.token_urlsafe(16)}{suffix}"
-    with store.locked(user_maps_path(UserId(owner))):
+    with fileio.locked(user_maps_path(UserId(owner))):
         store.save_bytes_to_file(_backgrounds_dir() / stored, contents)
     return stored
 
 
 def prune_backgrounds(owner: str, map_name: str, *keep: object) -> None:
     """Remove the background files of ``owner``'s map other than ``keep``."""
-    with store.locked(user_maps_path(UserId(owner))):
+    with fileio.locked(user_maps_path(UserId(owner))):
         for f in _backgrounds_dir().glob(f"{_bg_stem(owner, map_name)}.*"):
             if f.name not in keep:
                 f.unlink(missing_ok=True)

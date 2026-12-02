@@ -13,8 +13,8 @@ from typing import Annotated, Final, Literal, NewType
 from dateutil.relativedelta import relativedelta
 from pydantic import BaseModel, Discriminator, Field, PlainValidator, RootModel, WithJsonSchema
 
+from cmk.ccc.fileio import RealIo
 from cmk.ccc.hostaddress import HostName
-from cmk.ccc.store import RealIo
 from cmk.ccc.user import UserId
 from cmk.gui.type_defs import AnnotatedUserId
 from cmk.utils import paths

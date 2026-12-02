@@ -16,7 +16,7 @@ from pydantic import BaseModel
 
 import cmk.ccc.resulttype as result
 from cmk.automations.results import ServiceDiscoveryResult as AutomationDiscoveryResult
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.site import SiteId
 from cmk.ccc.user import UserId
@@ -455,7 +455,7 @@ class BulkDiscoveryBackgroundJob(BackgroundJob):
                     all_permissions(),
                 )
             ),
-            store.locked(self.lock_file),
+            fileio.locked(self.lock_file),
         ):
             job_interface.send_progress_update(_("Acquired lock"))
             self._do_execute(

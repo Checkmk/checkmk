@@ -16,6 +16,7 @@ py_library(
         "//cmk/gui/utils:middle",
         "//cmk/utils",
         "//packages/cmk-ccc:exceptions",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:plugin-registry",
         "//packages/cmk-ccc:regex",
         "//packages/cmk-ccc:resulttype",

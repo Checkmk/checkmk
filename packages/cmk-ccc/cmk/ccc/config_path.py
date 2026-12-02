@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, override
 
-from cmk.ccc.store import DimSerializer, ObjectStore
+from cmk.ccc.fileio import DimSerializer, ObjectStore
 
 __all__ = ["VersionedConfigPath", "ConfigCreationContext"]
 

@@ -23,7 +23,7 @@ from cmk.bi.log import LOGGER
 from cmk.bi.packs import BIAggregationPacks
 from cmk.bi.searcher import BISearcher
 from cmk.bi.trees import BICompiledAggregation
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.i18n import _
 from cmk.livestatus_client import Query, QuerySpecification
@@ -88,7 +88,7 @@ class BICompiler:
             LOGGER.debug("No compilation required.")
             return
 
-        with store.locked(self._fs.cache.compilation_lock):
+        with fileio.locked(self._fs.cache.compilation_lock):
             # Re-check compilation required after lock has been required
             # Another apache might have done the job
             current_configstatus = self.compute_current_configstatus()

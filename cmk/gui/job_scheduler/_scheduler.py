@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from cmk import trace
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.gui.config import active_config, Config
 from cmk.gui.cron import cron_job_registry, CronJob
 from cmk.gui.session_context import SuperUserContext
@@ -65,7 +65,7 @@ def _run_scheduler(
         finally:
             # The UI code does not clean up locks properly in all cases, so we need to do it here
             # in case there were some locks left over
-            store.release_all_locks()
+            fileio.release_all_locks()
 
     logger.info("Waiting for jobs to finish")
     _wait_for_job_threads(state.running_jobs)
@@ -95,7 +95,7 @@ def _save_last_job_runs(runs: Mapping[str, datetime.datetime]) -> None:
 
 
 def reset_scheduling(job_id: str) -> None:
-    with store.locked(_last_job_runs_file_path()):
+    with fileio.locked(_last_job_runs_file_path()):
         _save_last_job_runs(
             {
                 ident: datetime
@@ -179,7 +179,7 @@ def run_scheduled_jobs(
 ) -> None:
     logger.debug("Starting cron jobs")
 
-    with store.locked(_last_job_runs_file_path()):
+    with fileio.locked(_last_job_runs_file_path()):
         last_job_runs = _load_last_job_runs()
         _run_scheduled_jobs(jobs, state, crash_report_callback, last_job_runs)
         _save_last_job_runs(last_job_runs)
@@ -210,7 +210,7 @@ def job_thread_main(
     finally:
         # The UI code does not clean up locks properly in all cases, so we need to do it here
         # in case there were some locks left over
-        store.release_all_locks()
+        fileio.release_all_locks()
 
 
 @tracer.instrument()

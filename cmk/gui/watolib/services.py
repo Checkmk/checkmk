@@ -34,8 +34,8 @@ from cmk.automations.results import (
     SourceResult,
 )
 from cmk.ccc.exceptions import MKGeneralException
+from cmk.ccc.fileio import ObjectStore, TextSerializer
 from cmk.ccc.hostaddress import HostName
-from cmk.ccc.store import ObjectStore, TextSerializer
 from cmk.ccc.version import __version__, Version
 from cmk.checkengine.discovery import CheckPreviewEntry, DiscoverySettings
 from cmk.checkengine.plugins import AutocheckEntry, CheckPluginName

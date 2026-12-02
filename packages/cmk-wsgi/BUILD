@@ -47,6 +47,7 @@ py_library(
         "//cmk/gui/watolib:config_infra",
         "//cmk/utils:paths",
         "//packages/cmk-ccc:exceptions",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:site",
         "//packages/cmk-ccc:store",
         "//packages/cmk-ccc:version",

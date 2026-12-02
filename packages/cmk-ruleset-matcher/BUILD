@@ -31,11 +31,11 @@ py_library(
     visibility = ["//visibility:public"],
     deps = [
         "//packages/cmk-ccc:exceptions",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:i18n",
         "//packages/cmk-ccc:regex",
         "//packages/cmk-ccc:site",
-        "//packages/cmk-ccc:store",
         "//packages/cmk-trace",
     ],
 )

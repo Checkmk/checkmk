@@ -25,7 +25,7 @@ from cmk.base.notify import (
     make_ensure_nagios,
     make_notification_config,
 )
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc import version as cmk_version
 from cmk.ccc.exceptions import MKGeneralException, MKTerminate, raise_mkterminate_on_sigint
 from cmk.ccc.version import Edition
@@ -98,7 +98,7 @@ def _notify(
     keepalive: bool,
     debug: bool,
 ) -> int | None:
-    with store.lock_checkmk_configuration(cmk.utils.paths.configuration_lockfile):
+    with fileio.lock_checkmk_configuration(cmk.utils.paths.configuration_lockfile):
         loading_result = config.load(validate_hosts=False, omd_root=omd_root, debug=debug)
 
     return do_notify(

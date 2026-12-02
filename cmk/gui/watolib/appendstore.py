@@ -10,7 +10,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.i18n import _
@@ -78,13 +78,13 @@ class ABCAppendStore[VT](abc.ABC):
             )
 
     def read(self) -> Sequence[VT]:
-        with store.locked(self._path):
+        with fileio.locked(self._path):
             return self.__read()
 
     def append(self, entry: VT) -> None:
         try:
             with (
-                store.locked(self._path),
+                fileio.locked(self._path),
                 _append_transaction(self._path),
                 self._path.open("ab+") as f,
             ):
@@ -101,7 +101,7 @@ class ABCAppendStore[VT](abc.ABC):
 
     @contextmanager
     def mutable_view(self) -> Iterator[list[VT]]:
-        with store.locked(self._path):
+        with fileio.locked(self._path):
             entries = self.__read()
             try:
                 yield entries

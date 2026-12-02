@@ -48,6 +48,7 @@ py_library(
         "//cmk/gui/visuals",
         "//cmk/utils:paths",
         "//packages/cmk-ccc:exceptions",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:plugin-registry",
         "//packages/cmk-ccc:site",

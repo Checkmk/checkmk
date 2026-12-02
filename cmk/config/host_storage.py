@@ -17,7 +17,7 @@ from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any, Literal, override, TypedDict
 
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.hostaddress import HostName
 
 HostAttributeMapping = tuple[
@@ -291,14 +291,16 @@ class PickleHostsStorage(ABCHostsStorage[HostsData]):
     def _write(
         self, file_path: Path, data: HostsStorageData, value_formatter: Callable[[Any], str]
     ) -> None:
-        pickle_store = store.ObjectStore(file_path, serializer=store.PickleSerializer[HostsData]())
+        pickle_store = fileio.ObjectStore(
+            file_path, serializer=fileio.PickleSerializer[HostsData]()
+        )
         with pickle_store.locked():
             pickle_store.write_obj(asdict(data))
 
     @override
     def _read(self, file_path: Path) -> HostsData:
-        return store.ObjectStore(
-            file_path, serializer=store.PickleSerializer[HostsData]()
+        return fileio.ObjectStore(
+            file_path, serializer=fileio.PickleSerializer[HostsData]()
         ).read_obj(default={}, debug=False)
 
 

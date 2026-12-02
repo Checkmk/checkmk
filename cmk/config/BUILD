@@ -10,6 +10,7 @@ py_library(
         "//tests:__subpackages__",
     ],
     deps = [
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:store",
     ],

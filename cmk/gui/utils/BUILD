@@ -57,6 +57,7 @@ py_library(
         ":base",
         "//cmk/gui:core_toolkit",
         "//cmk/utils:paths",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:store",
         "//packages/cmk-ccc:user",
         "//packages/cmk-ccc:version",

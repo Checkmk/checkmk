@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from typing import assert_never, Literal
 
 import cmk.utils.paths
-from cmk.ccc.store import locked, try_locked
+from cmk.ccc.fileio import locked, try_locked
 from cmk.config.paths import BaseConfigurationMKFiles
 
 # TODO: We really should purge this strange case from being configurable

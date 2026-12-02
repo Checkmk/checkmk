@@ -21,7 +21,7 @@ from typing import assert_never, Final, Literal, override
 
 from pydantic import BaseModel
 
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.resulttype import Result
 from cmk.ccc.site import SiteId
@@ -568,7 +568,7 @@ _RESULT_FILE: Final = "result.json"
 
 class _JsonStore[T: BaseModel]:
     def __init__(self, path: Path, model: type[T]) -> None:
-        self._store = store.ObjectStore(path, serializer=store.TextSerializer())
+        self._store = fileio.ObjectStore(path, serializer=fileio.TextSerializer())
         self._model = model
 
     def write(self, result: T) -> None:

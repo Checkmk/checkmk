@@ -12,7 +12,7 @@ from enum import auto, Enum
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
-from cmk.ccc import store
+from cmk.ccc import fileio
 
 
 class LicenseState(Enum):
@@ -272,7 +272,7 @@ class LicensingHandler(abc.ABC):
 
 def write_licensed_state(file_path: Path, state: LicenseState) -> None:
     state_repr = 1 if state is LicenseState.LICENSED else 0
-    with store.locked(file_path):
+    with fileio.locked(file_path):
         file_path.write_text(str(state_repr))
 
 

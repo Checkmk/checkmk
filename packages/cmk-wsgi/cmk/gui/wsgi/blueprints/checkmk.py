@@ -12,7 +12,7 @@ from flask import Blueprint, current_app, redirect, Response
 from werkzeug.exceptions import BadRequest
 from werkzeug.security import safe_join
 
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.gui import hooks, sites
 from cmk.gui.http import request
 from cmk.gui.request_globals import set_global_vars
@@ -46,7 +46,7 @@ def before_request() -> None:
 
 @checkmk.after_request
 def after_request(response: Response) -> Response:
-    store.release_all_locks()
+    fileio.release_all_locks()
     sites.disconnect()
     hooks.call("request-end")
     if not (current_app.debug or current_app.testing):

@@ -29,7 +29,7 @@ from werkzeug.routing import Map, Rule, Submount
 import cmk.ccc.version as cmk_version
 import cmk.ccc.version_info as cmk_version_info
 from cmk import trace
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.exceptions import MKException, MKGeneralException
 from cmk.ccc.site import omd_site, SiteId
 from cmk.crash import (
@@ -427,7 +427,7 @@ def _serialize_spec_cached(
         pass
 
     serialized = _serialize_spec(target, url, extension, version)
-    store.RealIo(cache_file).write(serialized.encode("utf-8"))
+    fileio.RealIo(cache_file).write(serialized.encode("utf-8"))
     return serialized
 
 

@@ -212,6 +212,7 @@ py_library(
         ":paths",
         "//packages/cmk-ccc:config-path",
         "//packages/cmk-ccc:exceptions",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:i18n",
         "//packages/cmk-ccc:log",

@@ -13,7 +13,7 @@ from uuid import UUID
 from pydantic import ValidationError
 
 import cmk.utils.paths
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.hostaddress import HostName
 from cmk.gui.config import Config
@@ -165,7 +165,7 @@ def uuid_links_locked() -> Iterator[None]:
 
     Code that holds the configuration lock takes this lock inside it. Code that holds this lock
     does not take the configuration lock."""
-    with store.locked(cmk.utils.paths.uuid_links_lockfile):
+    with fileio.locked(cmk.utils.paths.uuid_links_lockfile):
         yield
 
 

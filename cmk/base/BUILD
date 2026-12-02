@@ -159,6 +159,7 @@ py_library(
         "//cmk/base/configlib",
         "//cmk/utils",
         "//packages/cmk-ccc:exceptions",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:regex",
         "//packages/cmk-ccc:store",

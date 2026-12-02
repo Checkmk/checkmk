@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Final, override
 
 import cmk.utils.paths
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.exceptions import MKTerminate, MKTimeout
 from cmk.ccc.hostaddress import HostName
 
@@ -100,7 +100,7 @@ class AllValueStoresStore:
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
-        with store.locked(self.path):
+        with fileio.locked(self.path):
             if (
                 self._last_known_state is not None
                 and self.path.stat().st_mtime == self._last_known_state.timestamp

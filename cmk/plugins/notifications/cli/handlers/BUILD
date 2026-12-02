@@ -15,7 +15,7 @@ py_library(
         "//cmk/plugins/notifications/cli",
         "//cmk/utils",
         "//packages/cmk-ccc:exceptions",
-        "//packages/cmk-ccc:store",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:version",
         "//packages/cmk-livestatus-client",
         "//packages/cmk-plugin-apis:cli",

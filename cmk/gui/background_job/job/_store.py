@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import TypedDict
 
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.gui.i18n import _
 
 from ._defines import BackgroundJobDefines
@@ -78,7 +78,7 @@ class JobStatusStore:
         try:
             data: JobStatusSpec = JobStatusSpec.model_validate(raw_status_spec)
         finally:
-            store.release_lock(self._jobstatus_path)
+            fileio.release_lock(self._jobstatus_path)
 
         def _log_lines(path: Path) -> list[str]:
             try:
@@ -113,4 +113,4 @@ class JobStatusStore:
             try:
                 self.write(JobStatusSpec.model_validate({**self.read_raw(), **params}))
             finally:
-                store.release_lock(self._jobstatus_path)
+                fileio.release_lock(self._jobstatus_path)

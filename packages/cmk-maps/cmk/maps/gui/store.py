@@ -16,7 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import cmk.utils.paths
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.user import UserId
 from cmk.gui import pagetypes
 from cmk.gui.config import active_config
@@ -141,7 +141,7 @@ def create_map(
     ``map_spec`` or raise to refuse the create, so nothing it does is left over
     from a create that did not happen.
     """
-    with store.locked(user_maps_path(owner)):
+    with fileio.locked(user_maps_path(owner)):
         instances = _own_instances(owner)
         if instances.has_instance((owner, name)):
             return False
@@ -179,7 +179,7 @@ def save_map(
     ``saved`` gets the stored map right after the write, still inside the lock.
     A changed visibility is told to the daemon, which ends the map's streams.
     """
-    with store.locked(user_maps_path(owner)):
+    with fileio.locked(user_maps_path(owner)):
         instances = _own_instances(owner)
         stored = (
             instances.instance((owner, name)) if instances.has_instance((owner, name)) else None
@@ -203,7 +203,7 @@ def delete_map(owner: UserId, name: MapName, tell_daemon: TellDaemon = tell_with
     set would resurrect maps deleted, or drop maps saved, since this request
     loaded — and this request's memoized set is kept in sync as well.
     """
-    with store.locked(user_maps_path(owner)):
+    with fileio.locked(user_maps_path(owner)):
         instances = _own_instances(owner)
         if not instances.has_instance((owner, name)):
             return

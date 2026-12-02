@@ -10,7 +10,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from typing import Protocol, Self
 
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.user import UserId
 from cmk.gui.config import active_config, default_authorized_builtin_role_ids
 from cmk.gui.logged_in import save_user_file
@@ -213,7 +213,7 @@ def admin_maps(
     ``save_record(outcomes, pending)`` writes the run's record.
     """
     maps_path = user_maps_path(admin)
-    with store.locked(maps_path):
+    with fileio.locked(maps_path):
         # As they are on disk: ``MapPage.load`` skips one it cannot deserialize, and
         # writing that set back would drop it.
         own: dict[str, dict[str, object]] = store.load_object_from_file(

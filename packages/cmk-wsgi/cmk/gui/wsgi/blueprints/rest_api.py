@@ -9,7 +9,7 @@ from wsgiref.types import WSGIApplication
 
 from flask import Blueprint, current_app, make_response, Response, send_from_directory
 
-from cmk.ccc import store
+from cmk.ccc import fileio
 from cmk.ccc.site import get_omd_config
 from cmk.gui import hooks, sites
 from cmk.gui.openapi.framework.api_config import APIVersion
@@ -41,7 +41,7 @@ def before_request() -> None:
 
 @rest_api.after_request
 def after_request(response: Response) -> Response:
-    store.release_all_locks()
+    fileio.release_all_locks()
     sites.disconnect()
     hooks.call("request-end")
     return response

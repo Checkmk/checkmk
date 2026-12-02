@@ -59,7 +59,7 @@ py_library(
     imports = ["."],
     visibility = ["//visibility:public"],
     deps = [
-        "store",
+        "fileio",
     ],
 )
 
@@ -77,7 +77,7 @@ py_library(
     visibility = ["//visibility:public"],
     deps = [
         "exceptions",
-        "store",
+        "fileio",
     ],
 )
 
@@ -287,6 +287,7 @@ py_cmk_test(
         "cpu-tracking",
         "daemon",
         "exceptions",
+        "fileio",
         "general-version-infos",
         "hostaddress",
         "import-filter",

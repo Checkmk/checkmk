@@ -447,6 +447,7 @@ py_cmk_test(
         "//cmk/gui/userdb",
         "//cmk/gui/utils:middle",
         "//cmk/gui/watolib",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:resulttype",
         "//packages/cmk-ccc:version",
         "//packages/cmk-web/cmk/web/utils",

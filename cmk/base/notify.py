@@ -42,7 +42,7 @@ import cmk.ccc.version as cmk_version
 import cmk.utils.paths
 from cmk.base import events
 from cmk.base.configlib.notify import NotifyConfigFields
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 from cmk.ccc.exceptions import MKGeneralException, MKTimeout
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.regex import regex
@@ -2073,7 +2073,7 @@ def _handle_spoolfile(
             logger.warning("Skipping missing spoolfile %(uuid)s.", {"uuid": notif_uuid[:8]})
             return 2
 
-        with store.locked(spoolfile_path):
+        with fileio.locked(spoolfile_path):
             data = store.load_object_from_file(spoolfile_path, default={}, debug=False)
 
         if not data:

@@ -14,6 +14,7 @@ py_library(
         "//cmk/fields",
         "//cmk/utils",
         "//cmk/utils:redis",
+        "//packages/cmk-ccc:fileio",
         "//packages/cmk-ccc:plugin-registry",
         "//packages/cmk-livestatus-client",
         "//packages/cmk-ruleset-matcher",

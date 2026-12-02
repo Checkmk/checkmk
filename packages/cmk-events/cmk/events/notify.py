@@ -13,9 +13,10 @@ from logging import Logger
 from pathlib import Path
 
 from cmk.ccc.exceptions import MKGeneralException
+from cmk.ccc.fileio import DimSerializer
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.i18n import _
-from cmk.ccc.store import DimSerializer, load_object_from_file
+from cmk.ccc.store import load_object_from_file
 from cmk.events.notification_result import NotificationContext
 from cmk.ruleset_matcher.labels import Labels
 from cmk.ruleset_matcher.tags import TagGroupID, TagID

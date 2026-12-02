@@ -8,7 +8,7 @@ from datetime import timedelta
 from logging import getLogger
 from pathlib import Path
 
-from cmk.ccc import store
+from cmk.ccc import fileio, store
 
 logger = getLogger("cmk.crash_reporting.schedule")
 
@@ -25,7 +25,7 @@ def claim_due_run(omd_root: Path, now: float) -> bool:
     still-running batch sees "not due" and exits.
     """
     state_file = omd_root / "var/check_mk/crash_upload_next_run"
-    with store.locked(state_file):
+    with fileio.locked(state_file):
         try:
             due_at: int | None = int(store.load_text_from_file(state_file, default=""))
         except ValueError:

@@ -71,7 +71,8 @@ _LANGUAGE_PATTERNS = (
 
 # The rule kinds and filegroup tags whose srcs the linters of each language lint,
 # and the tags that skip a target besides no-lint, as bazel/tools/aspects.bzl
-# sets them or rules_lint and bazel/tools/lint_*.bzl default them. If they drift
+# sets them or rules_lint, bazel/tools/lint_*.bzl and
+# packages/cmk-repo-checks/repo_checks.bzl default them. If they drift
 # apart, only the summary's counts are off. FILE_CLASSES in
 # packages/cmk-repo-checks/cmk/repo_checks/bazel_lint_coverage.py mirrors them too.
 _LINTED_RULES = (

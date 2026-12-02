@@ -1,0 +1,90 @@
+load("@aspect_rules_py//py:defs.bzl", "py_library")
+load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
+load(":repo_checks_reports.bzl", "repo_checks_reports")
+
+# Fixtures, only checked by the repo_checks aspect through :reports below
+
+py_library(
+    name = "py_lib",
+    srcs = ["fixture.py"],
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "tagged_filegroup",
+    srcs = [
+        "fixture.py",
+        "fixture.txt",
+    ],
+    tags = [
+        "manual",
+        "python",
+    ],
+)
+
+py_library(
+    name = "no_lint",
+    srcs = ["fixture.py"],
+    tags = [
+        "manual",
+        "no-lint",
+    ],
+)
+
+py_library(
+    name = "no_extension_check",
+    srcs = ["fixture.py"],
+    tags = [
+        "manual",
+        "no-python-extension-checker",
+    ],
+)
+
+genrule(
+    name = "generate",
+    outs = ["generated.py"],
+    cmd = "echo 'ANSWER = 42' >$@",
+    tags = ["manual"],
+)
+
+py_library(
+    name = "generated_srcs",
+    srcs = [":generate"],
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "generated_filegroup",
+    srcs = [":generate"],
+    tags = ["manual"],
+)
+
+# unused_dep.py imports nothing, so the dep is unused.
+py_library(
+    name = "unused_dep",
+    srcs = ["unused_dep.py"],
+    tags = ["manual"],
+    deps = [":py_lib"],
+)
+
+repo_checks_reports(
+    name = "reports",
+    testonly = True,
+    targets = [
+        ":py_lib",
+        ":tagged_filegroup",
+        ":no_lint",
+        ":no_extension_check",
+        ":generated_srcs",
+        ":generated_filegroup",
+        ":unused_dep",
+    ],
+)
+
+py_cmk_test(
+    name = "test",
+    size = "small",
+    srcs = ["test_repo_checks_aspect.py"],
+    data = [":reports"],
+    env = {"REPO_CHECKS_REPORTS": "$(rootpath :reports)"},
+)

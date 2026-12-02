@@ -3,34 +3,40 @@
 First-party checkers that enforce conventions of this repository itself.
 The tools in this package analyze the repo's source and `BUILD` files rather than shipping as part of the product.
 
-New checkers should be added as modules under `cmk/repo_checks/` with their own targets and tests under `tests/`.
+New checks of single targets should be added as modules under `cmk/repo_checks/` that `repo_checks.py` runs, with tests under `tests/`.
+Checks of the whole repository, such as bazel-lint-coverage, get their own targets.
 
-## deballast
+## How the per-target checks run
 
-Reports over-declared Bazel `py_*` `deps` via AST-level src-vs-dep analysis.
-It is implemented as a Bazel aspect (`deballast.bzl`): applied to a `py_library`/`py_binary`/`py_test` target, it runs one checker action per target that parses the target's own `srcs` for imports and flags declared deps whose direct `srcs` provide no imported module.
-Results are cached per target and re-checked incrementally — only targets whose own `srcs` or whose deps' interfaces changed are re-analyzed.
-It only inspects direct `srcs` of deps (not the transitive closure) and does not detect missing deps.
-See the module docstring of `cmk/repo_checks/deballast.py` for the full list of heuristics and implicit-use exemptions.
+deballast, license-header and python-extension share one Bazel aspect, `repo_checks.bzl`.
+It runs `cmk/repo_checks/repo_checks.py` once per target with the checks that apply to it, so the startup of the Python tool, which dominates their run time, is paid once per target instead of once per check.
+Results are cached per target and re-checked incrementally.
+`repo_checks_tests/` runs the aspect on fixture targets and tests which checks each of them gets.
 
-### Usage
-
-deballast is registered as a linter in `.aspect/cli/config.yaml`, so interactive use is plain `bazel lint`, which prints the findings alongside the other linters:
+The aspect is registered as a linter in `.aspect/cli/config.yaml`, so interactive use is plain `bazel lint`, which prints the findings alongside the other linters:
 
 ```console
 bazel lint //cmk/gui/wato:wato
 bazel lint //cmk/gui/...
 ```
 
-For CI and scripted consumption, `--config=deballast` materializes the report files per analyzed target in `bazel-bin`:
+For CI and scripted consumption, `--config=repo-checks` materializes the report files per target in `bazel-bin`:
 
 ```console
-bazel build --config=deballast //cmk/gui/...
+bazel build --config=repo-checks //cmk/gui/...
 # quick check - human reports are empty when clean:
-find bazel-bin -name "*.AspectRulesLintDeballast.out" -size +0c -exec cat {} +
-# SARIF for tooling:
-find bazel-bin -name "*.AspectRulesLintDeballast.report" -size +0c -exec jq -r '.runs[].results[].message.text' {} +
+find bazel-bin -name "*.AspectRulesLintRepoChecks.out" -size +0c -exec cat {} +
+# SARIF for tooling, one run per check:
+find bazel-bin -name "*.AspectRulesLintRepoChecks.report" -size +0c -exec jq -r '.runs[].results[].message.text' {} +
 ```
+
+## deballast
+
+Reports over-declared Bazel `py_*` `deps` via AST-level src-vs-dep analysis.
+Applied to a `py_library`/`py_binary`/`py_test` target, it parses the target's own `srcs` for imports and flags declared deps whose direct `srcs` provide no imported module.
+Only targets whose own `srcs` or whose deps' interfaces changed are re-analyzed.
+It only inspects direct `srcs` of deps (not the transitive closure) and does not detect missing deps.
+See the module docstring of `cmk/repo_checks/deballast.py` for the full list of heuristics and implicit-use exemptions.
 
 Deps confirmed unused should be removed from the corresponding `BUILD` file; verify with `bazel build`, `bazel lint`, and `bazel build --config=mypy`.
 
@@ -48,20 +54,21 @@ A `deballast-keep` tag that names no declared dep is reported as stale, so exemp
 ## license-header
 
 Checks that every `.py` file carries the correct copyright/license header for its location (GPL, Checkmk Enterprise, OMD, and the notification/alert-handler variants).
-It is implemented as a Bazel aspect (`lint_license_header.bzl`) driving the per-target checker `cmk/repo_checks/license_header_checker.py`, which selects the expected header from the file path (enterprise editions, notification dirs, and specific OMD files get their own patterns) and reports mismatches.
-Like the other checkers it surfaces through `bazel lint` and materializes report files under `--config=...`.
+`cmk/repo_checks/license_header_checker.py` selects the expected header from the file path (enterprise editions, notification dirs, and specific OMD files get their own patterns) and reports mismatches.
+It checks the `.py` files of `py_*` targets and of filegroups tagged `python` or `lint-with-license-header`.
 
 ## python-extension
 
 Flags Python source files that lack a `.py` extension, so they get picked up by formatters, linters, and type checking.
-It is implemented as a Bazel aspect (`lint_python_extensions.bzl`) driving `cmk/repo_checks/python_extension_checker.py`, which parses each declared src and reports extension-less files whose content is Python.
-As an aspect it covers the `srcs` of every rule it visits; a target opts out with `tags = ["no-python-extension-checker"]`.
+`cmk/repo_checks/python_extension_checker.py` parses each declared src and reports extension-less files whose content is Python.
+It covers the `srcs` of every rule; a target opts out with `tags = ["no-python-extension-checker"]`.
+Unlike the other two checks, it ignores the generic `no-lint` tag.
 `tests/code_quality/test_python_extensions.py` runs the same check on every tracked file except `KNOWN_VIOLATIONS`, so it also covers files in no Bazel target.
 
 ## bazel-lint-coverage
 
 Checks that every tracked source file is in a Bazel rule that its lint aspect visits.
-The aspects above, and the language linters in `bazel/tools/aspects.bzl`, only see files declared in specific rule kinds.
+The aspect above, and the language linters in `bazel/tools/aspects.bzl`, only see files declared in specific rule kinds.
 A file outside those rules is never linted, and no aspect can report it.
 This checker therefore works from the other side: it compares `git ls-files` with `bazel query`.
 
@@ -112,12 +119,12 @@ To fix a listed offender, do the same and remove its line from the list in the s
 
 ```console
 # Run the tests
-bazel test //packages/cmk-repo-checks:test
+bazel test //packages/cmk-repo-checks/...
 
 # Format, lint, type-check
 bazel run //:format packages/cmk-repo-checks
-bazel lint //packages/cmk-repo-checks:all
-bazel build --config=mypy //packages/cmk-repo-checks:all
+bazel lint //packages/cmk-repo-checks/...
+bazel build --config=mypy //packages/cmk-repo-checks/...
 ```
 
 [BAZEL.md](../../BAZEL.md) describes the general Bazel workflows.

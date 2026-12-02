@@ -76,7 +76,7 @@ SYSTEM TESTS (local / -docker variant available for each)
 
 SITELESS TESTS (local / -docker variant available for each)
   test-format                             Run format checks via bazel
-  test-license-headers                    Run license header checks via bazel
+  test-repo-checks                        Run the repo checks (deps, license headers, .py extensions)
   test-mypy                               Run mypy type checks
   test-plugins-siteless                   Run siteless plugin tests
   test-unit-all                           Run all unit tests including doctests
@@ -108,7 +108,6 @@ OTHER TESTS
   test-unit-shell                         No-op (placeholder)
   test-tidy-core                          (placeholder)
   test-requirements                       Run requirements tests via bazel
-  test-py-extensions                      Run Python extension checker via bazel
   test-find-modified-lock-files           Run find_modified_lock_files script
   test-medium-chain                       Run tests marked for the medium test chain
   test-medium-chain-docker                Run medium test chain in docker
@@ -459,7 +458,7 @@ container-debug-docker() { $UVENV "$SCRIPT_DIR/scripts/run-dockerized.py" debug;
 
 # Siteless test -docker variants
 test-format-docker() { _dockerable-test-docker test-format; }
-test-license-headers-docker() { _dockerable-test-docker test-license-headers; }
+test-repo-checks-docker() { _dockerable-test-docker test-repo-checks; }
 test-mypy-docker() { _dockerable-test-docker test-mypy; }
 test-plugins-siteless-docker() { _dockerable-test-docker test-plugins-siteless; }
 test-unit-all-docker() { _dockerable-test-docker test-unit-all; }
@@ -473,9 +472,9 @@ test-format() {
     bazel run //:format.check
 }
 
-test-license-headers() {
+test-repo-checks() {
     bazel build \
-        --aspects=//bazel/tools:aspects.bzl%license_header_checker \
+        --aspects=//bazel/tools:aspects.bzl%repo_checks \
         //... \
         --@aspect_rules_lint//lint:fail_on_violation=True \
         --//:use_faked_artifacts=True \
@@ -485,14 +484,6 @@ test-license-headers() {
 test-requirements() {
     bazel test --test_tag_filters=requirements //... \
         --//:use_faked_artifacts=true --keep_going --test_output=errors
-}
-
-test-py-extensions() {
-    bazel build \
-        --aspects=//bazel/tools:aspects.bzl%python_extension_checker \
-        //... \
-        --@aspect_rules_lint//lint:fail_on_violation=True \
-        --keep_going
 }
 
 test-packaging() {

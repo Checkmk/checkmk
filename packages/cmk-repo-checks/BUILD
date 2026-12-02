@@ -10,44 +10,21 @@ py_library(
         "cmk/repo_checks/deballast.py",
         "cmk/repo_checks/license_header_checker.py",
         "cmk/repo_checks/python_extension_checker.py",
+        "cmk/repo_checks/repo_checks.py",
     ],
     data = ["cmk/repo_checks/py.typed"],
     imports = ["."],
     visibility = ["//tests:__subpackages__"],
 )
 
-# Per-target checker behind the deballast_aspect in deballast.bzl; not
+# Per-target checker behind the repo_checks aspect in repo_checks.bzl; not
 # meant to be run directly.
 py_binary(
-    name = "deballast_bin",
-    srcs = ["cmk/repo_checks/deballast.py"],
+    name = "repo_checks_bin",
+    srcs = ["cmk/repo_checks/repo_checks.py"],
     data = ["//bazel/tools:python_stdlib_bytecode"],
     imports = ["."],
-    main = "cmk/repo_checks/deballast.py",
-    visibility = ["//visibility:public"],
-    deps = [":library"],
-)
-
-# Per-target checker behind the license_header aspect in lint_license_header.bzl;
-# not meant to be run directly.
-py_binary(
-    name = "license_header_checker_bin",
-    srcs = ["cmk/repo_checks/license_header_checker.py"],
-    data = ["//bazel/tools:python_stdlib_bytecode"],
-    imports = ["."],
-    main = "cmk/repo_checks/license_header_checker.py",
-    visibility = ["//visibility:public"],
-    deps = [":library"],
-)
-
-# Per-target checker behind the python_extension aspect in
-# lint_python_extensions.bzl; not meant to be run directly.
-py_binary(
-    name = "python_extension_checker_bin",
-    srcs = ["cmk/repo_checks/python_extension_checker.py"],
-    data = ["//bazel/tools:python_stdlib_bytecode"],
-    imports = ["."],
-    main = "cmk/repo_checks/python_extension_checker.py",
+    main = "cmk/repo_checks/repo_checks.py",
     visibility = ["//visibility:public"],
     deps = [":library"],
 )

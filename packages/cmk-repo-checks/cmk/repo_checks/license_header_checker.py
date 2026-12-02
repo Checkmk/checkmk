@@ -2,10 +2,9 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
-import json
 import pathlib
 import re
-import sys
+from collections.abc import Sequence
 
 GPL = r"""# Copyright \(C\) \d{4} Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk \(https://checkmk.com\). It is subject to the terms and
@@ -127,72 +126,8 @@ def check_for_license_header_violation(file_path: str) -> str | None:
     return None
 
 
-def write_sarif_output(machine_path: str, violations: list[tuple[str, str]]) -> None:
-    results = [
-        {
-            "ruleId": "license-header",
-            "level": "error",
-            "message": {"text": f"{src_path}: {reason}"},
-            "locations": [
-                {
-                    "physicalLocation": {
-                        "artifactLocation": {
-                            "uri": src_path,
-                        }
-                    }
-                }
-            ],
-        }
-        for src_path, reason in violations
-    ]
-    sarif = {
-        "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
-        "version": "2.1.0",
-        "runs": [
-            {
-                "tool": {
-                    "driver": {
-                        "name": "LicenseHeaderCheck",
-                        "rules": [
-                            {
-                                "id": "license-header",
-                                "shortDescription": {
-                                    "text": "License header must be present and correct"
-                                },
-                            }
-                        ],
-                    }
-                },
-                "results": results,
-            }
-        ],
-    }
-    with open(machine_path, "w") as f:
-        json.dump(sarif, f, indent=2)
-
-
-def write_human_output(human_path: str, violations: list[tuple[str, str]]) -> None:
-    if violations:
-        lines = [f"  {src_path}: {res}" for src_path, res in violations]
-        human_content = "LICENSE HEADER VIOLATIONS:\n" + "\n".join(lines) + "\n"
-    else:
-        human_content = "No license header violations found."
-    with open(human_path, "w") as f:
-        f.write(human_content)
-
-
-def main() -> int:
-    if len(sys.argv) < 6:
-        sys.stderr.write(
-            f"Usage: {sys.argv[0]} <human_out_path> <machine_out_path> <human_exit_code_path> "
-            f"<machine_exit_code_path> <source_file>...\n"
-        )
-        return 2
-
-    human_out_path, machine_out_path, human_exit_code_path, machine_exit_code_path, *src_paths = (
-        sys.argv[1:]
-    )
-
+def find_violations(src_paths: Sequence[str]) -> list[tuple[str, str]]:
+    """The files without the right header, each with its resolved path and the reason."""
     violations = []
     for src_path in src_paths:
         if src_path in ignored_files:
@@ -200,23 +135,37 @@ def main() -> int:
         res = check_for_license_header_violation(src_path)
         if res:
             violations.append((str(pathlib.Path(src_path).resolve()), res))
-
-    write_sarif_output(machine_out_path, violations)
-    write_human_output(human_out_path, violations)
-
-    exit_code = 1 if violations else 0
-
-    if human_exit_code_path:
-        pathlib.Path(human_exit_code_path).write_text(str(exit_code))
-    if machine_exit_code_path:
-        pathlib.Path(machine_exit_code_path).write_text(str(exit_code))
-
-    fail_on_violation = not (human_exit_code_path or machine_exit_code_path)
-    if fail_on_violation and violations:
-        sys.stderr.write(pathlib.Path(human_out_path).read_text() + "\n")
-
-    return 0 if not fail_on_violation else exit_code
+    return violations
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+def sarif_run(violations: Sequence[tuple[str, str]]) -> dict[str, object]:
+    return {
+        "tool": {
+            "driver": {
+                "name": "LicenseHeaderCheck",
+                "rules": [
+                    {
+                        "id": "license-header",
+                        "shortDescription": {"text": "License header must be present and correct"},
+                    }
+                ],
+            }
+        },
+        "results": [
+            {
+                "ruleId": "license-header",
+                "level": "error",
+                "message": {"text": f"{src_path}: {reason}"},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": src_path}}}],
+            }
+            for src_path, reason in violations
+        ],
+    }
+
+
+def human_report(violations: Sequence[tuple[str, str]]) -> str:
+    """Human-readable findings block; empty string without violations."""
+    if not violations:
+        return ""
+    lines = [f"  {src_path}: {res}" for src_path, res in violations]
+    return "LICENSE HEADER VIOLATIONS:\n" + "\n".join(lines) + "\n"

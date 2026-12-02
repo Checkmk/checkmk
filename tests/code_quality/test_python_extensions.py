@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """Filesystem-level check that Python source files carry a .py extension.
 
-Complements the Bazel aspect //bazel/tools:aspects.bzl%python_extension_checker
+Complements the Bazel aspect //bazel/tools:aspects.bzl%repo_checks
 (backed by //packages/cmk-repo-checks), which only sees files declared in a
 Bazel target's srcs. This test closes the gap for Python source files that are
 not (yet) in any Bazel target.

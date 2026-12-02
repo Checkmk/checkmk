@@ -7,12 +7,13 @@
 
 Report Bazel py_library/py_test deps that are not used by the target's own srcs.
 
-This is the per-target checker behind the Bazel aspect in `deballast.bzl`
-(same package). The aspect describes the analyzed target in a JSON spec file
-(own srcs, `imports` attribute, package) and each declared py_* dep in a
-small JSON file (the dep's direct srcs and `imports`). The checker parses the
-target's own srcs with AST, collects every import, and flags deps whose
-provided modules are never referenced - candidates for pruning.
+This check runs in the `repo_checks` Bazel aspect (`repo_checks.bzl`, same
+package), through repo_checks.py. The aspect describes the analyzed target in
+a JSON spec file (own srcs, `imports` attribute, package) and each declared
+py_* dep in a small JSON file (the dep's direct srcs and `imports`). The
+checker parses the target's own srcs with AST, collects every import, and
+flags deps whose provided modules are never referenced - candidates for
+pruning.
 
 This is a src-import-vs-declared-dep check with the following implemented:
 
@@ -71,29 +72,23 @@ Usage (interactive, prints findings to the terminal):
     bazel lint //cmk/gui/wato:wato
     bazel lint //cmk/gui/...
 
-Usage (CI / scripted, materializes the report files):
-    bazel build --config=deballast //cmk/gui/...
+Usage (CI / scripted, materializes the report files of all repo checks):
+    bazel build --config=repo-checks //cmk/gui/...
     # quick check - human reports are empty when nothing is flagged:
-    find bazel-bin -name "*.AspectRulesLintDeballast.out" -size +0c -exec cat {} +
-    # machine reports are SARIF 2.1.0:
-    find bazel-bin -name "*.AspectRulesLintDeballast.report" -size +0c \
-        -exec jq -r '.runs[].results[].message.text' {} +
+    find bazel-bin -name "*.AspectRulesLintRepoChecks.out" -size +0c -exec cat {} +
+    # machine reports are SARIF 2.1.0, one run per check:
+    find bazel-bin -name "*.AspectRulesLintRepoChecks.report" -size +0c -exec jq -r \
+        '.runs[] | select(.tool.driver.name == "deballast") | .results[].message.text' {} +
 
 Output:
-    A human-readable findings block in the file passed via --human (empty
-    when nothing is flagged) and a SARIF 2.1.0 document in the file passed
-    via --machine (empty results list when nothing is flagged), one result
-    per finding (unused dep or stale deballast-keep tag), located at the
-    target's BUILD file. With --human-exit-code/--machine-exit-code (only
-    valid together) the result code (1 for findings, 0 otherwise) goes to
-    those files and the process exits 0; without them the process itself
-    exits 1 on findings (aspect_rules_lint fail-on-violation mode).
+    A human-readable findings block (empty when nothing is flagged) and a
+    SARIF run (empty results list when nothing is flagged), one result per
+    finding (unused dep or stale deballast-keep tag), located at the
+    target's BUILD file. repo_checks.py writes both into the report files.
 """
 
-import argparse
 import ast
 import json
-import sys
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import NamedTuple
@@ -446,14 +441,12 @@ _SARIF_RULES = [
 ]
 
 
-def sarif_report(
+def sarif_run(
     spec: TargetSpec, unused_deps: Sequence[str], stale_keep_tags: Sequence[str]
-) -> str:
-    """Findings as SARIF 2.1.0 JSON, located at the target's BUILD file.
+) -> dict[str, object]:
+    """Findings as a SARIF 2.1.0 run, located at the target's BUILD file.
 
-    Matches the machine-report format of the other in-repo linters (astrein,
-    python_extension_checker). The results list is empty when nothing is
-    flagged.
+    The results list is empty when nothing is flagged.
     """
 
     def result(rule_id: str, message: str) -> dict[str, object]:
@@ -473,70 +466,19 @@ def sarif_report(
             ],
         }
 
-    results = [
-        result("unused-dep", f"{spec.label}: suspected unused dep {dep}") for dep in unused_deps
-    ] + [
-        result("stale-keep", f"{spec.label}: deballast-keep tag {kept} names no declared dep")
-        for kept in stale_keep_tags
-    ]
-    sarif = {
-        "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
-        "version": "2.1.0",
-        "runs": [
-            {
-                "tool": {
-                    "driver": {
-                        "name": "deballast",
-                        "informationUri": "https://checkmk.com",
-                        "rules": _SARIF_RULES,
-                    }
-                },
-                "results": results,
+    return {
+        "tool": {
+            "driver": {
+                "name": "deballast",
+                "informationUri": "https://checkmk.com",
+                "rules": _SARIF_RULES,
             }
+        },
+        "results": [
+            result("unused-dep", f"{spec.label}: suspected unused dep {dep}") for dep in unused_deps
+        ]
+        + [
+            result("stale-keep", f"{spec.label}: deballast-keep tag {kept} names no declared dep")
+            for kept in stale_keep_tags
         ],
     }
-    return json.dumps(sarif, indent=2)
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "")
-    parser.add_argument("--spec", type=Path, required=True, help="Target spec JSON file")
-    parser.add_argument("--human", type=Path, required=True, help="Human-readable report file")
-    parser.add_argument("--machine", type=Path, required=True, help="Machine-readable report file")
-    parser.add_argument(
-        "--human-exit-code",
-        type=Path,
-        default=None,
-        help="File to receive the result code; without it, exit 1 on findings",
-    )
-    parser.add_argument(
-        "--machine-exit-code",
-        type=Path,
-        default=None,
-        help="File to receive the result code; without it, exit 1 on findings",
-    )
-    args = parser.parse_args()
-    if (args.human_exit_code is None) != (args.machine_exit_code is None):
-        parser.error("--human-exit-code and --machine-exit-code must be given together")
-
-    spec = load_target_spec(args.spec)
-    deps = [load_dep_info(Path(p)) for p in spec.dep_json_paths]
-    findings = analyze_spec(spec, deps)
-    stale = stale_keeps(spec)
-
-    args.human.write_text(human_report(spec.label, findings, stale))
-    args.machine.write_text(sarif_report(spec, findings, stale))
-
-    result = 1 if findings or stale else 0
-    if args.human_exit_code is None:
-        # aspect_rules_lint fail-on-violation mode: the action itself fails.
-        if result:
-            sys.stderr.write(human_report(spec.label, findings, stale))
-        sys.exit(result)
-    args.human_exit_code.write_text(f"{result}\n")
-    args.machine_exit_code.write_text(f"{result}\n")
-    sys.exit(0)
-
-
-if __name__ == "__main__":
-    main()

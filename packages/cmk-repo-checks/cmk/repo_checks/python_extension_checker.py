@@ -9,10 +9,9 @@
 # e.g. doc/treasures/.
 import ast
 import codecs
-import json
 import re
-import sys
 import warnings
+from collections.abc import Sequence
 from pathlib import Path
 
 
@@ -183,96 +182,41 @@ def has_python_extension_violation(file_path: Path) -> bool:
     return False
 
 
-def write_sarif_output(machine_path: str, violations: list[str]) -> None:
-    results = [
-        {
-            "ruleId": "python-extension",
-            "level": "error",
-            "message": {"text": "A python source file doesn't have a .py extension"},
-            "locations": [
-                {
-                    "physicalLocation": {
-                        "artifactLocation": {
-                            "uri": src_path,
-                        }
+def find_violations(src_paths: Sequence[str]) -> list[str]:
+    """The files that hold Python code without a Python extension."""
+    return [src_path for src_path in src_paths if has_python_extension_violation(Path(src_path))]
+
+
+def sarif_run(violations: Sequence[str]) -> dict[str, object]:
+    return {
+        "tool": {
+            "driver": {
+                "name": "PythonExtensionCheck",
+                "rules": [
+                    {
+                        "id": "python-extension",
+                        "shortDescription": {
+                            "text": "See https://checkmk-int.atlassian.net/wiki/x/p4hlD"
+                            ' ("Python File Extension Warnings")'
+                        },
                     }
-                }
-            ],
-        }
-        for src_path in violations
-    ]
-    sarif = {
-        "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
-        "version": "2.1.0",
-        "runs": [
-            {
-                "tool": {
-                    "driver": {
-                        "name": "PythonExtensionCheck",
-                        "rules": [
-                            {
-                                "id": "python-extension",
-                                "shortDescription": {
-                                    "text": "See https://checkmk-int.atlassian.net/wiki/x/p4hlD"
-                                    ' ("Python File Extension Warnings")'
-                                },
-                            }
-                        ],
-                    }
-                },
-                "results": results,
+                ],
             }
+        },
+        "results": [
+            {
+                "ruleId": "python-extension",
+                "level": "error",
+                "message": {"text": "A python source file doesn't have a .py extension"},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": src_path}}}],
+            }
+            for src_path in violations
         ],
     }
-    with open(machine_path, "w") as f:
-        json.dump(sarif, f, indent=2)
 
 
-def write_human_output(human_path: str, violations: list[str]) -> None:
-    if violations:
-        human_content = "PYTHON EXTENSION VIOLATIONS:\n" + "\n".join(violations) + "\n"
-    else:
-        human_content = "No python extension violations found."
-    with open(human_path, "w") as f:
-        f.write(human_content)
-
-
-def main() -> int:
-    if len(sys.argv) < 6:
-        sys.stderr.write(
-            f"Usage: {sys.argv[0]} <human_out_path> <machine_out_path> <human_exit_code_path> "
-            f"<machine_exit_code_path> <source_file>...\n"
-        )
-        return 2
-
-    human_out_path, machine_out_path, human_exit_code_path, machine_exit_code_path, *src_paths = (
-        sys.argv[1:]
-    )
-
-    violations = []
-    for src_path in src_paths:
-        if has_python_extension_violation(Path(src_path)):
-            violations.append(src_path)
-
-    write_sarif_output(machine_out_path, violations)
-    write_human_output(human_out_path, violations)
-
-    exit_code = 1 if violations else 0
-
-    if human_exit_code_path:
-        with open(human_exit_code_path, "w") as f:
-            f.write(str(exit_code))
-    if machine_exit_code_path:
-        with open(machine_exit_code_path, "w") as f:
-            f.write(str(exit_code))
-
-    fail_on_violation = not (human_exit_code_path or machine_exit_code_path)
-    if fail_on_violation and violations:
-        with open(human_out_path) as f:
-            sys.stderr.write(f.read() + "\n")
-
-    return 0 if not fail_on_violation else exit_code
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+def human_report(violations: Sequence[str]) -> str:
+    """Human-readable findings block; empty string without violations."""
+    if not violations:
+        return ""
+    return "PYTHON EXTENSION VIOLATIONS:\n" + "\n".join(violations) + "\n"

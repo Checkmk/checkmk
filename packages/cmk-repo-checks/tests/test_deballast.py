@@ -8,8 +8,6 @@ import ast
 import json
 from pathlib import Path
 
-import pytest
-
 from cmk.repo_checks.deballast import (
     analyze_spec,
     candidate_modules_for_path,
@@ -22,11 +20,10 @@ from cmk.repo_checks.deballast import (
     is_pytest_conftest,
     load_dep_info,
     load_target_spec,
-    main,
     module_roots,
     parse_python_source,
     resolve_imports_root,
-    sarif_report,
+    sarif_run,
     shares_srcs_with_target,
     SrcFile,
     stale_keeps,
@@ -556,166 +553,67 @@ def test_stale_keeps_empty_when_keep_matches_a_declared_dep(tmp_path: Path) -> N
     assert stale_keeps(spec) == []
 
 
-def _write_spec_with_unused_dep(tmp_path: Path) -> Path:
-    (tmp_path / "pkg").mkdir()
-    app = tmp_path / "pkg" / "app.py"
-    app.write_text("import os\n")
-    dep_file = tmp_path / "dep.json"
-    dep_file.write_text(
-        json.dumps(
-            {"label": "//dep:lib", "package": "dep", "imports": ["."], "srcs": ["dep/lib.py"]}
-        )
-    )
-    spec_file = tmp_path / "spec.json"
-    spec_file.write_text(
-        json.dumps(
-            {
-                "label": "//pkg:app",
-                "package": "pkg",
-                "imports": ["."],
-                "srcs": [{"short_path": "pkg/app.py", "path": str(app), "is_source": True}],
-                "dep_attr_labels": ["//dep:lib"],
-                "dep_json_paths": [str(dep_file)],
-                "keep_deps": [],
-            }
-        )
-    )
-    return spec_file
-
-
-def test_main_with_exit_code_files_writes_reports_and_exits_zero(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    spec_file = _write_spec_with_unused_dep(tmp_path)
-    human = tmp_path / "human.out"
-    machine = tmp_path / "machine.report"
-    human_ec = tmp_path / "human.exit_code"
-    machine_ec = tmp_path / "machine.exit_code"
-    monkeypatch.setattr(
-        "sys.argv",
-        [
-            "deballast",
-            "--spec",
-            str(spec_file),
-            "--human",
-            str(human),
-            "--machine",
-            str(machine),
-            "--human-exit-code",
-            str(human_ec),
-            "--machine-exit-code",
-            str(machine_ec),
-        ],
-    )
-    with pytest.raises(SystemExit) as excinfo:
-        main()
-    assert excinfo.value.code == 0
-    sarif = json.loads(machine.read_text())
-    assert [r["ruleId"] for r in sarif["runs"][0]["results"]] == ["unused-dep"]
-    assert (
-        sarif["runs"][0]["results"][0]["message"]["text"]
-        == "//pkg:app: suspected unused dep //dep:lib"
-    )
-    assert (
-        sarif["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"][
-            "uri"
-        ]
-        == "pkg/BUILD"
-    )
-    assert "//pkg:app — 1 suspected unused dep(s):" in human.read_text()
-    assert "  - //dep:lib" in human.read_text()
-    assert human_ec.read_text() == "1\n"
-    assert machine_ec.read_text() == "1\n"
-
-
-def test_main_without_exit_code_files_exits_one_on_findings(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # aspect_rules_lint fail-on-violation mode: the process exit code carries
-    # the result, failing the action.
-    spec_file = _write_spec_with_unused_dep(tmp_path)
-    human = tmp_path / "human.out"
-    machine = tmp_path / "machine.report"
-    monkeypatch.setattr(
-        "sys.argv",
-        ["deballast", "--spec", str(spec_file), "--human", str(human), "--machine", str(machine)],
-    )
-    with pytest.raises(SystemExit) as excinfo:
-        main()
-    assert excinfo.value.code == 1
-    sarif = json.loads(machine.read_text())
-    assert [r["ruleId"] for r in sarif["runs"][0]["results"]] == ["unused-dep"]
-
-
-def test_main_rejects_a_single_exit_code_flag(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    spec_file = _write_spec_with_unused_dep(tmp_path)
-    monkeypatch.setattr(
-        "sys.argv",
-        [
-            "deballast",
-            "--spec",
-            str(spec_file),
-            "--human",
-            str(tmp_path / "h"),
-            "--machine",
-            str(tmp_path / "m"),
-            "--human-exit-code",
-            str(tmp_path / "h.ec"),
-        ],
-    )
-    with pytest.raises(SystemExit) as excinfo:
-        main()
-    assert excinfo.value.code == 2
-    assert "must be given together" in capsys.readouterr().err
-
-
-def test_main_reports_stale_keep_tags(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "pkg").mkdir()
-    app = tmp_path / "pkg" / "app.py"
-    app.write_text("import os\n")
-    spec_file = tmp_path / "spec.json"
-    spec_file.write_text(
-        json.dumps(
-            {
-                "label": "//pkg:app",
-                "package": "pkg",
-                "imports": ["."],
-                "srcs": [{"short_path": "pkg/app.py", "path": str(app), "is_source": True}],
-                "dep_attr_labels": [],
-                "dep_json_paths": [],
-                "keep_deps": ["//dep:gone"],
-            }
-        )
-    )
-    human = tmp_path / "human.out"
-    machine = tmp_path / "machine.report"
-    monkeypatch.setattr(
-        "sys.argv",
-        ["deballast", "--spec", str(spec_file), "--human", str(human), "--machine", str(machine)],
-    )
-    with pytest.raises(SystemExit) as excinfo:
-        main()
-    assert excinfo.value.code == 1
-    sarif = json.loads(machine.read_text())
-    assert [r["ruleId"] for r in sarif["runs"][0]["results"]] == ["stale-keep"]
-    assert (
-        sarif["runs"][0]["results"][0]["message"]["text"]
-        == "//pkg:app: deballast-keep tag //dep:gone names no declared dep"
-    )
-    assert "stale deballast-keep tag(s)" in human.read_text()
-
-
 def test_human_report_empty_without_findings() -> None:
     assert human_report("//pkg:app", [], []) == ""
 
 
-def test_sarif_report_empty_results_without_findings(tmp_path: Path) -> None:
+def test_human_report_lists_unused_deps() -> None:
+    report = human_report("//pkg:app", ["//dep:lib"], [])
+
+    assert report.startswith("//pkg:app — 1 suspected unused dep(s):\n  - //dep:lib\n")
+
+
+def test_human_report_lists_stale_keep_tags() -> None:
+    report = human_report("//pkg:app", [], ["//dep:gone"])
+
+    assert report == (
+        "//pkg:app — 1 stale deballast-keep tag(s):\n  - //dep:gone (names no declared dep)\n"
+    )
+
+
+def _sarif_findings(run: dict[str, object]) -> list[tuple[str, str, str]]:
+    results = run["results"]
+    assert isinstance(results, list)
+    return [
+        (
+            r["ruleId"],
+            r["message"]["text"],
+            r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        )
+        for r in results
+    ]
+
+
+def test_sarif_run_reports_an_unused_dep_at_the_build_file(tmp_path: Path) -> None:
     spec = _app_spec(tmp_path, "import os\n")
-    sarif = json.loads(sarif_report(spec, [], []))
-    assert sarif["version"] == "2.1.0"
-    assert sarif["runs"][0]["results"] == []
+
+    run = sarif_run(spec, ["//dep:lib"], [])
+
+    assert _sarif_findings(run) == [
+        ("unused-dep", "//pkg:app: suspected unused dep //dep:lib", "pkg/BUILD")
+    ]
+
+
+def test_sarif_run_reports_a_stale_keep_tag_at_the_build_file(tmp_path: Path) -> None:
+    spec = _app_spec(tmp_path, "import os\n")
+
+    run = sarif_run(spec, [], ["//dep:gone"])
+
+    assert _sarif_findings(run) == [
+        (
+            "stale-keep",
+            "//pkg:app: deballast-keep tag //dep:gone names no declared dep",
+            "pkg/BUILD",
+        )
+    ]
+
+
+def test_sarif_run_has_no_results_without_findings(tmp_path: Path) -> None:
+    spec = _app_spec(tmp_path, "import os\n")
+
+    run = sarif_run(spec, [], [])
+
+    assert run["results"] == []
 
 
 def test_flags_deps_of_a_target_whose_srcs_import_nothing(tmp_path: Path) -> None:

@@ -2798,6 +2798,34 @@ class SiteFactory:
                 logger.info("Removing site '%(site_id)s'...", {"site_id": site_copy.id})
                 site_copy.rm()
 
+    @contextmanager
+    def renamed_site(self, site: Site, new_name: str) -> Iterator[Site]:
+        """Rename the site with `omd mv`, and give it its old name back afterwards.
+
+        With its old name back, the site is stopped and removed like any other.
+        """
+        renamed = self._site_obj(new_name)
+        if renamed.exists():
+            raise RuntimeError(f"Site '{renamed.id}' already exists, cannot rename a site to it.")
+
+        self._rename(site, renamed.id)
+        try:
+            renamed = self.get_existing_site(new_name)
+            yield renamed
+
+        finally:
+            self._rename(renamed, site.id)
+            site.start()
+
+    @staticmethod
+    def _rename(site: Site, new_site_id: str) -> None:
+        site.stop()
+        logger.info(
+            "Renaming site '%(site_id)s' to '%(new_site_id)s'...",
+            {"site_id": site.id, "new_site_id": new_site_id},
+        )
+        run(["omd", "mv", site.id, new_site_id], sudo=True)
+
     def interactive_update(
         self,
         test_site: Site,

@@ -36,7 +36,14 @@ class LoadBalancerExposure:
     tls_secret_name: str = ""
 
 
-type PullExposure = NodePortExposure | LoadBalancerExposure
+@dataclass(frozen=True, kw_only=True)
+class ClusterIPExposure:
+    """The user exposes the ClusterIP Service themselves, e.g. with Gateway API or a Route."""
+
+    tls_secret_name: str = ""
+
+
+type PullExposure = NodePortExposure | LoadBalancerExposure | ClusterIPExposure
 
 # The chart's default port of the pull Service, which a LoadBalancer exposes as is.
 _PULL_SERVICE_PORT = 10050
@@ -166,6 +173,8 @@ def _service_values(exposure: PullExposure) -> dict[str, object]:
             return {"type": "NodePort", "nodePort": port}
         case LoadBalancerExposure(source_ranges=source_ranges):
             return {"type": "LoadBalancer", "loadBalancerSourceRanges": list(source_ranges)}
+        case ClusterIPExposure():
+            return {"type": "ClusterIP"}
 
 
 def _secret_manifest(

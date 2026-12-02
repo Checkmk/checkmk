@@ -138,6 +138,7 @@ def test_unusable_load_balancer_source_ranges_are_rejected(source_ranges: list[s
             ("load_balancer", {"source_ranges": ["192.0.2.10/32", "2001:db8::/32"]}),
             id="load-balancer",
         ),
+        pytest.param(("cluster_ip", {"tls_secret_name": "tls"}), id="cluster-ip"),
     ],
 )
 def test_additional_service_exposures_are_preserved(service_exposure: object) -> None:

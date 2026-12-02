@@ -187,6 +187,17 @@ def _service_exposure() -> CascadingSingleChoice:
                     }
                 ),
             ),
+            CascadingSingleChoiceElement(
+                name="cluster_ip",
+                title=Title("ClusterIP Service only"),
+                parameter_form=Dictionary(
+                    help_text=Help(
+                        "Deploy only a ClusterIP Service and make it reachable from Checkmk yourself, "
+                        "for example with the Gateway API or an OpenShift Route."
+                    ),
+                    elements={"tls_secret_name": _pod_tls_secret()},
+                ),
+            ),
         ],
     )
 

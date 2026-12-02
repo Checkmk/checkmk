@@ -10,6 +10,7 @@ import pytest
 import yaml
 
 from cmk.gui.quick_setup.config_setups.kubernetes.deployment import (
+    ClusterIPExposure,
     DeploymentBundle,
     LoadBalancerExposure,
     NodePortExposure,
@@ -117,6 +118,7 @@ def test_helm_command_uses_compatible_chart_range_and_generated_files(
             {"type": "LoadBalancer", "loadBalancerSourceRanges": ["192.0.2.10/32"]},
             id="load-balancer",
         ),
+        pytest.param(ClusterIPExposure(), {"type": "ClusterIP"}, id="cluster-ip"),
     ],
 )
 def test_pull_service_matches_requested_exposure(
@@ -142,6 +144,7 @@ def test_pull_service_matches_requested_exposure(
         pytest.param(
             LoadBalancerExposure(tls_secret_name="external-certificate"), id="load-balancer"
         ),
+        pytest.param(ClusterIPExposure(tls_secret_name="external-certificate"), id="cluster-ip"),
     ],
 )
 def test_service_tls_uses_existing_certificate(
@@ -175,6 +178,7 @@ def test_service_tls_uses_existing_certificate(
             "https://<load balancer address>:10050",
             id="load-balancer-tls",
         ),
+        pytest.param(ClusterIPExposure(), None, id="cluster-ip-address-unknown"),
     ],
 )
 def test_pull_base_url_hint_matches_exposure(exposure: PullExposure, base_url: str | None) -> None:

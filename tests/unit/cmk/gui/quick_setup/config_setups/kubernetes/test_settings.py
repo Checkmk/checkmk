@@ -7,6 +7,7 @@ import pytest
 
 from cmk.ccc.site import SiteId
 from cmk.gui.quick_setup.config_setups.kubernetes.deployment import (
+    ClusterIPExposure,
     LoadBalancerExposure,
     NodePortExposure,
     PullExposure,
@@ -115,6 +116,11 @@ def test_pull_keeps_deployment_secret_and_final_url(data: ParsedFormData) -> Non
         ),
         pytest.param(
             ("load_balancer", {}), LoadBalancerExposure(), id="load-balancer-unrestricted"
+        ),
+        pytest.param(
+            ("cluster_ip", {"tls_secret_name": "tls"}),
+            ClusterIPExposure(tls_secret_name="tls"),
+            id="cluster-ip",
         ),
     ],
 )

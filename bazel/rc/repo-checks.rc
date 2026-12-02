@@ -4,3 +4,6 @@
 ################################################################################
 common:repo-checks --aspects //bazel/tools:aspects.bzl%repo_checks
 common:repo-checks --output_groups=rules_lint_human,rules_lint_machine
+# Bazel builds validation outputs whatever --output_groups says, e.g. the
+# vue-tsc type checks; only the reports are wanted here.
+common:repo-checks --norun_validations

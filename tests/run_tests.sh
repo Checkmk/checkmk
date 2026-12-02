@@ -473,12 +473,11 @@ test-format() {
 }
 
 test-repo-checks() {
-    bazel build \
-        --aspects=//bazel/tools:aspects.bzl%repo_checks \
-        //... \
+    # --config=repo-checks builds only the reports, not the targets themselves.
+    bazel build --config=repo-checks \
         --@aspect_rules_lint//lint:fail_on_violation=True \
-        --//:use_faked_artifacts=True \
-        --sandbox_debug --keep_going --test_output=errors
+        --keep_going \
+        //...
 }
 
 test-requirements() {

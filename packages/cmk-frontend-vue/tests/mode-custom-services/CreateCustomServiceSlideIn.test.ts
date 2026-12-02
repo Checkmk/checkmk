@@ -61,6 +61,7 @@ const server = useMswServer(
       services: [],
       total: 0,
       clashes: [],
+      sites_without_data: [],
       appended_attributes: { all_attributes: true, attributes: [] },
       complete: true
     })
@@ -284,6 +285,7 @@ test('a new host is looked up and created in the folder chosen for it', async ()
         ],
         total: 1,
         clashes: [],
+        sites_without_data: [],
         complete: true,
         appended_attributes: { all_attributes: false, attributes: [] }
       })
@@ -332,6 +334,7 @@ test('choosing a folder keeps the services and the folder choice shown while loo
         ],
         total: 1,
         clashes: [],
+        sites_without_data: [],
         complete: true,
         appended_attributes: { all_attributes: false, attributes: [] }
       })
@@ -410,6 +413,7 @@ function serveClash(): void {
             message: 'A service named "Latency" already exists on host "pod-cart".'
           }
         ],
+        sites_without_data: [],
         appended_attributes: { all_attributes: false, attributes: [] },
         complete: true
       })

@@ -159,6 +159,7 @@ const WEB01_SERVICE: ServicesPreview = {
     ],
     total: 1,
     clashes: [],
+    sites_without_data: [],
     appended_attributes: { all_attributes: true, attributes: [] },
     complete: true
   }
@@ -182,6 +183,7 @@ function appending(
       services: [],
       total: 0,
       clashes: [],
+      sites_without_data: [],
       appended_attributes: {
         all_attributes: allAttributes,
         attributes: dataPointKeys.map((key) => ({ kind: 'data_point', key }))
@@ -248,6 +250,7 @@ test('tells apart grouped attributes of different kinds sharing a key', async ()
         services: [],
         total: 0,
         clashes: [],
+        sites_without_data: [],
         appended_attributes: {
           all_attributes: false,
           attributes: [

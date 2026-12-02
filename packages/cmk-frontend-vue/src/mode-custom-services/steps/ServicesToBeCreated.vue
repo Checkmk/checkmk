@@ -135,11 +135,24 @@ const otherNewHostsFolder = computed<string | null>(() => {
       :text="untranslated(preview.error)"
     />
     <template v-else-if="services">
-      <span v-if="services.total === 0">{{
-        _t(
-          'The metric currently has no series for these hosts. Services are created as series appear.'
-        )
-      }}</span>
+      <template v-if="services.total === 0">
+        <span>{{
+          _t(
+            'The metric currently has no series for these hosts. Services are created as series appear.'
+          )
+        }}</span>
+        <CmkAlert
+          v-if="services.sites_without_data.length > 0"
+          size="small"
+          variant="info"
+          :text="
+            _t(
+              'No data from these sites: %{sites}. They may hold no matching data or be unreachable.',
+              { sites: services.sites_without_data.join(', ') }
+            )
+          "
+        />
+      </template>
       <ol v-else class="mode-custom-services-services-to-be-created__list">
         <li
           v-for="(service, index) in services.services"

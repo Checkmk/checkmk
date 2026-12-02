@@ -127,6 +127,7 @@ const server = useMswServer(
       services: [],
       total: 0,
       clashes: [],
+      sites_without_data: [],
       appended_attributes: { all_attributes: true, attributes: [] },
       complete: true
     })
@@ -552,6 +553,7 @@ function serveClash(): void {
             message: 'A service named "Latency" already exists on host "pod-cart".'
           }
         ],
+        sites_without_data: [],
         appended_attributes: { all_attributes: false, attributes: [] },
         complete: true
       })

@@ -35,6 +35,7 @@ function resolved(services: Service[], extra: Partial<ServicesToCreate> = {}): S
       services,
       total: services.length,
       clashes: [],
+      sites_without_data: [],
       appended_attributes: { all_attributes: true, attributes: [] },
       complete: true,
       ...extra
@@ -106,6 +107,16 @@ test('tells that a metric without series creates no service yet', () => {
 
   expect(screen.getByText(/currently has no series/)).toBeTruthy()
   expect(screen.queryByRole('list')).toBeNull()
+})
+
+test('names the sites without data', () => {
+  renderList(resolved([], { sites_without_data: ['remote'] }))
+
+  expect(
+    screen.getByText(
+      'No data from these sites: remote. They may hold no matching data or be unreachable.'
+    )
+  ).toBeTruthy()
 })
 
 test('shows a failed lookup with its reason', () => {
@@ -223,6 +234,7 @@ test('services looked up again for other folders stay listed with their folder c
         services,
         total: 1,
         clashes: [],
+        sites_without_data: [],
         appended_attributes: { all_attributes: false, attributes: [] },
         complete: true
       }

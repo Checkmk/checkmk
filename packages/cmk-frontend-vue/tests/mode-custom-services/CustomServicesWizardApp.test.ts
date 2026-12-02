@@ -198,7 +198,7 @@ function renderNewServiceWizard(createAlertUrl: string | null = CREATE_ALERT_URL
 
 // Takes the suggested configuration name, picks the metric and assigns the service to web01.
 async function goToHostStepOfNewService(): Promise<void> {
-  await expectActiveStep('General configuration properties')
+  await expectActiveStep('Set configuration properties')
   const nameInput = await screen.findByRole('textbox', { name: /Configuration name/ })
   await waitFor(() => expect(nameInput).not.toHaveValue(''))
   await userEvent.click(screen.getByRole('button', { name: 'Next step' }))
@@ -217,7 +217,7 @@ test('starts at the metric step without the configuration name step', async () =
   renderWizard()
 
   await expectActiveStep('Define metric')
-  expect(screen.queryByText('General configuration properties')).toBeNull()
+  expect(screen.queryByText('Set configuration properties')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Previous step' })).toBeNull()
 })
 
@@ -288,7 +288,7 @@ test('a service that cannot be loaded shows the reason instead of the wizard', a
 test('without a configuration name the wizard creates instead of saving', async () => {
   renderWizard(null)
 
-  await expectActiveStep('General configuration properties')
+  await expectActiveStep('Set configuration properties')
   expect(screen.queryByRole('button', { name: 'Save & activate changes' })).toBeNull()
 })
 

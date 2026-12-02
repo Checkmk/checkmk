@@ -8,7 +8,6 @@ import type { CustomServicesWizard } from 'cmk-shared-typing/typescript/mode_cus
 import CmkAlert from 'cmk-ui-library/components/CmkAlert.vue'
 import CmkWizard, { CmkWizardButton, CmkWizardStep } from 'cmk-ui-library/components/CmkWizard'
 import CmkHeading from 'cmk-ui-library/components/typography/CmkHeading.vue'
-import CmkParagraph from 'cmk-ui-library/components/typography/CmkParagraph.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { untranslated } from 'cmk-ui-library/lib/i18n'
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
@@ -190,16 +189,10 @@ async function saveService(target: string): Promise<void> {
     <CmkWizard v-else-if="!loading" v-model="currentStep" mode="guided">
       <CmkWizardStep v-if="!editing" :index="1" :is-completed="() => currentStep > 1">
         <template #header>
-          <CmkHeading type="h3">{{ _t('General configuration properties') }}</CmkHeading>
+          <CmkHeading type="h3">{{ _t('Set configuration properties') }}</CmkHeading>
         </template>
         <template #content>
-          <div class="mode-custom-services-custom-services-wizard-app__name-step">
-            <CmkParagraph>{{ _t('Set the custom service configuration name.') }}</CmkParagraph>
-            <ConfigureNameStep
-              ref="nameStep"
-              v-model:configuration-name="model.configurationName"
-            />
-          </div>
+          <ConfigureNameStep ref="nameStep" v-model:configuration-name="model.configurationName" />
         </template>
         <template #actions>
           <CmkWizardButton type="next" :validation-cb="validateNameStep" />
@@ -284,11 +277,5 @@ async function saveService(target: string): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: var(--dimension-3);
-}
-
-.mode-custom-services-custom-services-wizard-app__name-step {
-  display: flex;
-  flex-direction: column;
-  gap: var(--dimension-4);
 }
 </style>

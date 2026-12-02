@@ -428,6 +428,12 @@ test('clicking an attribute inserts its placeholder into the host name template'
   expect(template.value).toBe('pod-$DATA_POINT_ATTR.http.route$')
 })
 
+test('the automatic assignment explains how the template resolves to hosts', () => {
+  renderStep('HTTP duration', null, { hostNameTemplate: '' })
+
+  expect(screen.getByText(/Click an attribute to insert its placeholder\./)).toBeTruthy()
+})
+
 test('explains that merged series offer no attribute', async () => {
   server.use(
     http.post(TEMPLATE_ATTRIBUTES_URL, () =>

@@ -74,7 +74,7 @@ defineExpose({ validate })
   <div
     class="mode-custom-services-configure-name-step"
     role="group"
-    :aria-label="_t('General configuration properties')"
+    :aria-label="_t('Set configuration properties')"
   >
     <CmkLabel :for="configurationNameId"
       ><span class="mode-custom-services-configure-name-step__label">{{

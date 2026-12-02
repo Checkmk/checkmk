@@ -351,14 +351,12 @@ test('a failing search blocks navigation and says so', async () => {
   expect(navigation.next).not.toHaveBeenCalled()
 })
 
-test('the service name help explains both match types', async () => {
+test('the introduction explains both match types', () => {
   renderStep()
 
-  await userEvent.click(screen.getByRole('button', { name: 'How are service names matched?' }))
-
-  const help = await screen.findByRole('tooltip')
-  expect(help).toHaveTextContent(/Exact matching needs the complete service name/)
-  expect(help).toHaveTextContent(/matches from the start of the service name/)
+  const intro = screen.getByText(/Select the custom services the alert applies to\./)
+  expect(intro).toHaveTextContent(/Exact matching needs the complete service name/)
+  expect(intro).toHaveTextContent(/matches from the start of the service name/)
 })
 
 test('at least one matching service continues to the next step', async () => {

@@ -306,17 +306,11 @@ const templateFieldId = useId()
             <div class="mode-custom-services-assign-host-step__tab-form">
               <CmkParagraph>{{
                 _t(
-                  'Derive the host from a host name template, so every matching host gets the service.'
+                  'Click an attribute to insert its placeholder. Every combination of attribute values the template references resolves to one host name. The service is created on the configured hosts the template resolves to when saving.'
                 )
               }}</CmkParagraph>
               <div class="mode-custom-services-assign-host-step__field">
-                <CmkLabel
-                  :for="templateFieldId"
-                  :help="
-                    _t(
-                      'Click an attribute to insert its placeholder. Every combination of attribute values the template references resolves to one host name. The service is created on the configured hosts the template resolves to when saving.'
-                    )
-                  "
+                <CmkLabel :for="templateFieldId"
                   ><span class="mode-custom-services-assign-host-step__label">{{
                     _t('Host name template')
                   }}</span

@@ -8,7 +8,6 @@ import type { FormSpec } from 'cmk-shared-typing/typescript/vue_formspec_compone
 import CmkAlert from 'cmk-ui-library/components/CmkAlert.vue'
 import CmkButton from 'cmk-ui-library/components/CmkButton'
 import CmkDropdown from 'cmk-ui-library/components/CmkDropdown'
-import CmkHelpText from 'cmk-ui-library/components/CmkHelpText.vue'
 import CmkMultitoneIcon from 'cmk-ui-library/components/CmkIcon/CmkMultitoneIcon.vue'
 import CmkLabel from 'cmk-ui-library/components/CmkLabel.vue'
 import CmkLoading from 'cmk-ui-library/components/CmkLoading.vue'
@@ -262,21 +261,18 @@ const unitsError = computed(() => {
       <div class="mode-alerts-services-step">
         <div class="mode-alerts-services-step__form">
           <CmkParagraph>
-            {{ _t('Select the custom services the alert applies to by their service name.') }}
+            {{ _t('Select the custom services the alert applies to.') }}
+            {{
+              _t(
+                'Exact matching needs the complete service name. A regular expression matches from the start of the service name, so begin it with .* to match anywhere in it.'
+              )
+            }}
           </CmkParagraph>
 
           <div class="mode-alerts-services-step__field">
             <CmkLabel :for="patternFieldId">
               {{ _t('Service name') }}
               <CmkLabelRequired />
-              <CmkHelpText
-                :aria-label="_t('How are service names matched?')"
-                :help="
-                  _t(
-                    'Exact matching needs the complete service name. A regular expression matches from the start of the service name, so begin it with .* to match anywhere in it.'
-                  )
-                "
-              />
             </CmkLabel>
             <div class="mode-alerts-services-step__service-row">
               <CmkDropdown

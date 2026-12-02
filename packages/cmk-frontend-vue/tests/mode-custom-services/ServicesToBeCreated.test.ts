@@ -43,17 +43,47 @@ function resolved(services: Service[], extra: Partial<ServicesToCreate> = {}): S
   }
 }
 
+function serviceRows(): HTMLElement[] {
+  return within(screen.getByRole('table')).getAllByRole('row').slice(1)
+}
+
+test('counts the services in front of the heading', () => {
+  renderList(resolved([service('Latency GET'), service('Latency POST', { host_name: 'web02' })]))
+
+  expect(screen.getByRole('heading', { name: '2 services to be created' })).toBeTruthy()
+})
+
 test('numbers every service with its name and target host', () => {
   renderList(resolved([service('Latency GET'), service('Latency POST', { host_name: 'web02' })]))
 
-  expect(screen.getByText(/Services to be created/)).toHaveTextContent('(2)')
-  const [first, second] = screen.getAllByRole('listitem')
-  for (const text of ['1/2', 'Latency GET', 'web01']) {
+  const [first, second] = serviceRows()
+  for (const text of ['1', 'Latency GET', 'web01']) {
     expect(within(first!).getByText(text)).toBeTruthy()
   }
-  for (const text of ['2/2', 'Latency POST', 'web02']) {
+  for (const text of ['2', 'Latency POST', 'web02']) {
     expect(within(second!).getByText(text)).toBeTruthy()
   }
+})
+
+test('shows a preview of the services until all are asked for', async () => {
+  renderList(resolved(['A', 'B', 'C', 'D', 'E', 'F'].map((name) => service(`Latency ${name}`))))
+
+  expect(serviceRows()).toHaveLength(5)
+  await userEvent.click(screen.getByRole('button', { name: 'show all' }))
+  expect(serviceRows()).toHaveLength(6)
+  await userEvent.click(screen.getByRole('button', { name: 'show preview' }))
+  expect(serviceRows()).toHaveLength(5)
+})
+
+test('an expanded list stays expanded when the services are looked up again', async () => {
+  const sixServices = () =>
+    resolved(['A', 'B', 'C', 'D', 'E', 'F'].map((name) => service(`Latency ${name}`)))
+  const { rerender } = renderList(sixServices())
+  await userEvent.click(screen.getByRole('button', { name: 'show all' }))
+
+  await rerender({ preview: sixServices() })
+
+  expect(serviceRows()).toHaveLength(6)
 })
 
 test('marks each target host as to be created or existing', () => {
@@ -64,7 +94,7 @@ test('marks each target host as to be created or existing', () => {
     ])
   )
 
-  const [created, existing] = screen.getAllByRole('listitem')
+  const [created, existing] = serviceRows()
   expect(within(created!).getByText('To be created')).toBeTruthy()
   expect(within(created!).queryByText('Existing')).toBeNull()
   expect(within(existing!).getByText('Existing')).toBeTruthy()
@@ -81,7 +111,7 @@ test('flags a clashing service and explains the clash', () => {
     )
   )
 
-  for (const item of screen.getAllByRole('listitem')) {
+  for (const item of serviceRows()) {
     expect(within(item).getByText('Several series get this name')).toBeTruthy()
   }
   expect(screen.getByText('Group the series.').closest('[role="alert"]')).not.toBeNull()
@@ -90,8 +120,8 @@ test('flags a clashing service and explains the clash', () => {
 test('states how many services are not listed', () => {
   renderList(resolved([service('Latency GET')], { total: 250 }))
 
-  expect(screen.getByText('Showing the first 1 of 250 services.')).toBeTruthy()
-  expect(screen.getByText(/Services to be created/)).toHaveTextContent('(250)')
+  expect(screen.getByText('The first 1 of 250 services were looked up.')).toBeTruthy()
+  expect(screen.getByText('250 services to be created')).toBeTruthy()
 })
 
 test('tells that series appearing later are not shown', () => {
@@ -106,7 +136,7 @@ test('tells that a metric without series creates no service yet', () => {
   renderList(resolved([]))
 
   expect(screen.getByText(/currently has no series/)).toBeTruthy()
-  expect(screen.queryByRole('list')).toBeNull()
+  expect(screen.queryByRole('table')).toBeNull()
 })
 
 test('names the sites without data', () => {
@@ -162,7 +192,7 @@ test('the first service of a new host chooses its folder, the others name it', a
     { 'pod-new': '/k8s/shop' }
   )
 
-  const [first, second, existing] = screen.getAllByRole('listitem')
+  const [first, second, existing] = serviceRows()
   const folder = within(first!).getByRole('combobox', { name: 'Folder of pod-new' })
   await waitFor(() => expect(folder).toHaveTextContent('Main / K8s / Shop'))
   expect(within(second!).queryByRole('combobox')).toBeNull()
@@ -221,8 +251,21 @@ test('the folder of the new hosts can still be chosen while the services cannot 
 test('a host the services list does not show as new chooses its folder below the list', () => {
   renderWithFolders(resolved([service('Latency', { host_name: 'pod-x' })]), { 'pod-x': '/' })
 
-  expect(within(screen.getByRole('listitem')).queryByRole('combobox')).toBeNull()
+  expect(within(serviceRows()[0]!).queryByRole('combobox')).toBeNull()
   expect(screen.getByText('1 new host is created in')).toBeTruthy()
+})
+
+test('a new host first listed beyond the preview chooses its folder below the list', () => {
+  renderWithFolders(
+    resolved([
+      ...['A', 'B', 'C', 'D', 'E'].map((name) => service(`Latency ${name}`)),
+      service('Latency F', { host_name: 'pod-new', new_host: true })
+    ]),
+    { 'pod-new': '/' }
+  )
+
+  expect(screen.getByText('1 new host is created in')).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: 'Folder of the other new hosts' })).toBeTruthy()
 })
 
 test('services looked up again for other folders stay listed with their folder choice', () => {

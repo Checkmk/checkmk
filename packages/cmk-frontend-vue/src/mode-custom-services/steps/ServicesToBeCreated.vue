@@ -9,10 +9,12 @@ import CmkBadge from 'cmk-ui-library/components/CmkBadge.vue'
 import CmkDropdown from 'cmk-ui-library/components/CmkDropdown'
 import type { Suggestions } from 'cmk-ui-library/components/CmkSuggestions'
 import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
+import ServiceDetailsTable from '../ServiceDetailsTable.vue'
 import type { ServicesToCreate } from '../definition'
 import type { CreatableFolder, NewHostFolders } from '../newHostFolders'
+import { previewRows } from '../serviceDetailsPreview'
 import type { ServicesPreview } from '../servicesPreview'
 
 const { _t, _tn } = usei18n()
@@ -55,6 +57,11 @@ const services = computed(() =>
   preview.status === 'resolved' || preview.status === 'refreshing' ? preview.services : null
 )
 
+const countedTitle = computed(() => {
+  const total = services.value?.total ?? 0
+  return _tn('%{n} service to be created', '%{n} services to be created', total, { n: total })
+})
+
 const createdInMainUnasked = computed<boolean>(() => {
   const listed = services.value
   return (
@@ -75,15 +82,21 @@ function folderTitle(path: string): string {
 
 type Service = ServicesToCreate['services'][number]
 
+const showAll = ref(false)
+
+const shownServices = computed<Service[]>(() =>
+  previewRows(services.value?.services ?? [], showAll.value)
+)
+
 function choosesFolder(service: Service): boolean {
   return service.new_host && newHostFolders[service.host_name] !== undefined
 }
 
-/** The rows that choose the folder of their host: the first listed service of each new host. */
+/** The rows that choose the folder of their host: the first shown service of each new host. */
 const choosingRows = computed<Map<number, string>>(() => {
   const rows = new Map<number, string>()
   const seen = new Set<string>()
-  services.value?.services.forEach((service, index) => {
+  shownServices.value.forEach((service, index) => {
     if (choosesFolder(service) && !seen.has(service.host_name)) {
       seen.add(service.host_name)
       rows.set(index, service.host_name)
@@ -106,11 +119,61 @@ const otherNewHostsFolder = computed<string | null>(() => {
 
 <template>
   <div class="mode-custom-services-services-to-be-created" aria-live="polite">
-    <div class="mode-custom-services-services-to-be-created__header">
-      <span class="mode-custom-services-services-to-be-created__label">
-        {{ _t('Services to be created') }}
-        <template v-if="services">({{ services.total }})</template>
-      </span>
+    <ServiceDetailsTable
+      v-if="services && services.total > 0"
+      v-model:show-all="showAll"
+      :title="countedTitle"
+      :rows="services.services"
+      :row-key="(service, index) => `${service.host_name}/${service.service_name}/${index}`"
+      :is-flagged="(service) => clashLabel(service.clash) !== null"
+    >
+      <template #title-suffix>
+        <span
+          v-if="preview.status === 'refreshing'"
+          class="mode-custom-services-services-to-be-created__note"
+          >{{ _t('Updating…') }}</span
+        >
+      </template>
+      <template #details="{ row: service, index }">
+        <dt>{{ _t('Service:') }}</dt>
+        <dd class="mode-custom-services-services-to-be-created__name">
+          {{ service.service_name }}
+        </dd>
+        <dt>{{ _t('Target host:') }}</dt>
+        <dd>
+          {{ service.host_name }}
+          <CmkBadge size="small" :color="service.new_host ? 'success' : 'default'">{{
+            service.new_host ? _t('To be created') : _t('Existing')
+          }}</CmkBadge>
+        </dd>
+        <template v-if="choosesFolder(service)">
+          <dt>{{ _t('Folder:') }}</dt>
+          <dd>
+            <CmkDropdown
+              v-if="choosingRows.has(index)"
+              :model-value="newHostFolders[service.host_name]!"
+              :options="folderOptions"
+              :label="_t('Folder of %{host}', { host: service.host_name })"
+              @update:model-value="
+                (folder: string | null) =>
+                  folder !== null && emit('chooseFolder', [service.host_name], folder)
+              "
+            />
+            <span v-else>{{ folderTitle(newHostFolders[service.host_name]!) }}</span>
+          </dd>
+        </template>
+        <dd
+          v-if="clashLabel(service.clash)"
+          class="mode-custom-services-services-to-be-created__clash"
+        >
+          {{ clashLabel(service.clash) }}
+        </dd>
+      </template>
+    </ServiceDetailsTable>
+    <div v-else class="mode-custom-services-services-to-be-created__header">
+      <span class="mode-custom-services-services-to-be-created__label">{{
+        services ? countedTitle : _t('Services to be created')
+      }}</span>
       <span
         v-if="preview.status === 'refreshing'"
         class="mode-custom-services-services-to-be-created__note"
@@ -153,53 +216,6 @@ const otherNewHostsFolder = computed<string | null>(() => {
           "
         />
       </template>
-      <ol v-else class="mode-custom-services-services-to-be-created__list">
-        <li
-          v-for="(service, index) in services.services"
-          :key="`${service.host_name}/${service.service_name}/${index}`"
-          class="mode-custom-services-services-to-be-created__item"
-          :class="{ 'mode-custom-services-services-to-be-created__item--clash': service.clash }"
-        >
-          <span class="mode-custom-services-services-to-be-created__number"
-            >{{ index + 1 }}/{{ services.total }}</span
-          >
-          <span class="mode-custom-services-services-to-be-created__key">{{ _t('Service:') }}</span>
-          <span class="mode-custom-services-services-to-be-created__name">{{
-            service.service_name
-          }}</span>
-          <span class="mode-custom-services-services-to-be-created__key">{{
-            _t('Target host:')
-          }}</span>
-          <div class="mode-custom-services-services-to-be-created__host">
-            {{ service.host_name }}
-            <CmkBadge size="small" :color="service.new_host ? 'success' : 'default'">{{
-              service.new_host ? _t('To be created') : _t('Existing')
-            }}</CmkBadge>
-          </div>
-          <template v-if="choosesFolder(service)">
-            <span
-              class="mode-custom-services-services-to-be-created__key mode-custom-services-services-to-be-created__key--folder"
-              >{{ _t('Folder:') }}</span
-            >
-            <CmkDropdown
-              v-if="choosingRows.has(index)"
-              :model-value="newHostFolders[service.host_name]!"
-              :options="folderOptions"
-              :label="_t('Folder of %{host}', { host: service.host_name })"
-              @update:model-value="
-                (folder: string | null) =>
-                  folder !== null && emit('chooseFolder', [service.host_name], folder)
-              "
-            />
-            <span v-else>{{ folderTitle(newHostFolders[service.host_name]!) }}</span>
-          </template>
-          <span
-            v-if="clashLabel(service.clash)"
-            class="mode-custom-services-services-to-be-created__clash"
-            >{{ clashLabel(service.clash) }}</span
-          >
-        </li>
-      </ol>
       <CmkAlert
         v-if="createdInMainUnasked"
         size="small"
@@ -211,7 +227,7 @@ const otherNewHostsFolder = computed<string | null>(() => {
         "
       />
       <span v-if="services.total > services.services.length">{{
-        _t('Showing the first %{shown} of %{total} services.', {
+        _t('The first %{shown} of %{total} services were looked up.', {
           shown: services.services.length,
           total: services.total
         })
@@ -292,51 +308,6 @@ const otherNewHostsFolder = computed<string | null>(() => {
   text-transform: uppercase;
 }
 
-.mode-custom-services-services-to-be-created__list {
-  max-height: 320px;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-  border: 1px solid var(--ux-theme-6, rgb(255 255 255 / 10%));
-}
-
-.mode-custom-services-services-to-be-created__item {
-  display: grid;
-  grid-template-columns: max-content max-content 1fr;
-  align-items: center;
-  gap: var(--dimension-2) var(--dimension-4);
-  padding: var(--dimension-4);
-
-  &:not(:last-child) {
-    border-bottom: 1px solid var(--ux-theme-6, rgb(255 255 255 / 10%));
-  }
-}
-
-.mode-custom-services-services-to-be-created__item--clash {
-  border-left: 3px solid var(--color-danger);
-}
-
-.mode-custom-services-services-to-be-created__number {
-  grid-row: span 2;
-  align-self: start;
-  font-family: monospace;
-}
-
-.mode-custom-services-services-to-be-created__key {
-  color: var(--font-color-dimmed);
-}
-
-.mode-custom-services-services-to-be-created__host {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.mode-custom-services-services-to-be-created__key--folder {
-  grid-column: 2;
-}
-
 .mode-custom-services-services-to-be-created__more-hosts {
   display: flex;
   flex-wrap: wrap;
@@ -349,7 +320,7 @@ const otherNewHostsFolder = computed<string | null>(() => {
 }
 
 .mode-custom-services-services-to-be-created__clash {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   color: var(--color-danger);
 }
 

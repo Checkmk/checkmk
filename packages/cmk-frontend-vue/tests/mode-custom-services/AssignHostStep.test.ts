@@ -169,7 +169,7 @@ test('lists the services to be created below the tabs', () => {
   renderStep('HTTP duration', 'web01', { servicesPreview: WEB01_SERVICE })
 
   const service = screen.getByText('HTTP duration GET')
-  expect(screen.getByText(/Services to be created/)).toHaveTextContent('(1)')
+  expect(screen.getByText('1 service to be created')).toBeTruthy()
   expect(screen.getByRole('tabpanel').contains(service)).toBe(false)
 })
 

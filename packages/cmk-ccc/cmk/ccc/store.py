@@ -5,9 +5,10 @@
 
 # mypy: disable-error-code="explicit-any"
 
-"""This module cares about Check_MK's file storage accessing. Most important
-functionality is the locked file opening realized with the File() context
-manager."""
+"""Loading and saving Checkmk's configuration and data files.
+
+The locked, atomic file IO underneath is in :mod:`cmk.ccc.fileio`; import it
+from there."""
 
 import logging
 import pickle
@@ -19,52 +20,14 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, cast, final, Literal, TYPE_CHECKING
 
+from cmk.ccc import fileio
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.ccc.fileio import (
-    acquire_lock,
-    BytesSerializer,
-    cleanup_locks,
-    DimSerializer,
-    FileIo,
-    have_lock,
-    lock_checkmk_configuration,
-    locked,
-    ObjectStore,
-    PickleSerializer,
-    RealIo,
-    release_all_locks,
-    release_lock,
-    Serializer,
-    TextSerializer,
-    try_acquire_lock,
-    try_locked,
-)
-from cmk.ccc.fileio import leave_locked_unless_exception as _leave_locked_unless_exception
 from cmk.ccc.i18n import _
 
 if TYPE_CHECKING:
     from cmk.trace import Tracer
 
-__all__ = [
-    "bootstrap_statement",
-    "BytesSerializer",
-    "DimSerializer",
-    "FileIo",
-    "ObjectStore",
-    "PickleSerializer",
-    "RealIo",
-    "Serializer",
-    "TextSerializer",
-    "acquire_lock",
-    "cleanup_locks",
-    "have_lock",
-    "lock_checkmk_configuration",
-    "locked",
-    "release_all_locks",
-    "release_lock",
-    "try_acquire_lock",
-    "try_locked",
-]
+__all__ = ["bootstrap_statement"]
 
 logger = logging.getLogger("cmk.store")
 
@@ -131,7 +94,7 @@ def load_mk_file(path: Path, *, default: Mapping[str, object], lock: bool) -> Ma
             )
 
         if lock:
-            acquire_lock(path)
+            fileio.acquire_lock(path)
 
         try:
             source = path.read_bytes()
@@ -221,10 +184,10 @@ def bootstrap_statement(varname: str, empty: Literal["{}", "[]"]) -> str:
 def load_object_from_file(path: Path, *, default: Any, debug: bool, lock: bool = False) -> Any:
     with (
         tracer.simple_span("load_object_from_file", path),
-        _leave_locked_unless_exception(path) if lock else nullcontext(),
+        fileio.leave_locked_unless_exception(path) if lock else nullcontext(),
     ):
         try:
-            return ObjectStore(path, serializer=DimSerializer()).read_obj(
+            return fileio.ObjectStore(path, serializer=fileio.DimSerializer()).read_obj(
                 default=default, debug=debug
             )
         except SyntaxError, ValueError:
@@ -235,9 +198,9 @@ def load_object_from_file(path: Path, *, default: Any, debug: bool, lock: bool =
 def load_object_from_pickle_file(path: Path, *, default: Any, lock: bool = False) -> Any:
     with (
         tracer.simple_span("load_object_from_pickle_file", path),
-        _leave_locked_unless_exception(path) if lock else nullcontext(),
+        fileio.leave_locked_unless_exception(path) if lock else nullcontext(),
     ):
-        return ObjectStore(path, serializer=PickleSerializer()).read_obj(
+        return fileio.ObjectStore(path, serializer=fileio.PickleSerializer()).read_obj(
             default=default, debug=False
         )
 
@@ -245,38 +208,40 @@ def load_object_from_pickle_file(path: Path, *, default: Any, lock: bool = False
 def load_text_from_file(path: Path, *, default: str = "", lock: bool = False) -> str:
     with (
         tracer.simple_span("load_text_from_file", path),
-        _leave_locked_unless_exception(path) if lock else nullcontext(),
+        fileio.leave_locked_unless_exception(path) if lock else nullcontext(),
     ):
-        return ObjectStore(path, serializer=TextSerializer()).read_obj(default=default, debug=False)
+        return fileio.ObjectStore(path, serializer=fileio.TextSerializer()).read_obj(
+            default=default, debug=False
+        )
 
 
 def load_bytes_from_file(path: Path, *, default: bytes, debug: bool) -> bytes:
     with tracer.simple_span("load_bytes_from_file", path):
-        return ObjectStore(path, serializer=BytesSerializer()).read_obj(
+        return fileio.ObjectStore(path, serializer=fileio.BytesSerializer()).read_obj(
             default=default, debug=debug
         )
 
 
 def save_object_to_file(path: Path, data: object, *, pprint_value: bool = False) -> None:
-    store = ObjectStore(path, serializer=DimSerializer(pretty=pprint_value))
+    store = fileio.ObjectStore(path, serializer=fileio.DimSerializer(pretty=pprint_value))
     with tracer.simple_span("save_object_to_file", path), store.locked():
         store.write_obj(data)
 
 
 def save_object_to_pickle_file(path: Path, data: object) -> None:
-    store = ObjectStore(path, serializer=PickleSerializer[object]())
+    store = fileio.ObjectStore(path, serializer=fileio.PickleSerializer[object]())
     with tracer.simple_span("save_object_to_pickle_file", path), store.locked():
         store.write_obj(data)
 
 
 def save_text_to_file(path: Path, data: str) -> None:
-    store = ObjectStore(path, serializer=TextSerializer())
+    store = fileio.ObjectStore(path, serializer=fileio.TextSerializer())
     with tracer.simple_span("save_text_to_file", path), store.locked():
         store.write_obj(data)
 
 
 def save_bytes_to_file(path: Path, data: bytes) -> None:
-    store = ObjectStore(path, serializer=BytesSerializer())
+    store = fileio.ObjectStore(path, serializer=fileio.BytesSerializer())
     with tracer.simple_span("save_bytes_to_file", path), store.locked():
         store.write_obj(data)
 
@@ -311,7 +276,7 @@ def try_load_file_from_pickle_cache(
 
     if lock:
         # Lock the original file and try to return the pickled data
-        acquire_lock(path)
+        fileio.acquire_lock(path)
 
     try:
         relative_path = path.relative_to(root_dir)  # usually cmk.utils.paths.omd_root
@@ -341,7 +306,7 @@ def try_load_file_from_pickle_cache(
     if path.exists():
         # Only create the pickled version if an original file actually exists
         pickle_path.parent.mkdir(exist_ok=True, parents=True)
-        ObjectStore(pickle_path, serializer=PickleSerializer[Any]()).write_obj(data)
+        fileio.ObjectStore(pickle_path, serializer=fileio.PickleSerializer[Any]()).write_obj(data)
     return data
 
 

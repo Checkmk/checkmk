@@ -182,7 +182,7 @@ def enforce_retention(
 
     Only the caller's own process should invoke this — the filesystem
     operations are idempotent but not synchronized across concurrent callers.
-    Callers that need coordination should wrap this in ``cmk.ccc.store.locked``
+    Callers that need coordination should wrap this in ``cmk.ccc.fileio.locked``
     on a dedicated lock file.
     """
     if not profiles_dir.is_dir():

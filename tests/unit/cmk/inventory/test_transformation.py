@@ -261,6 +261,27 @@ def test_a_tree_failing_to_transform_fails_the_run(tmp_path: Path) -> None:
     )
 
 
+def test_transformation_results_store_reads_back_what_it_saved(tmp_path: Path) -> None:
+    results = [TransformationResult(host_name="hostname", path="a/path", duration=1.5, size=23)]
+    store = TransformationResultsStore(tmp_path)
+    store.save(results)
+    assert list(store.load()) == results
+
+
+def test_transformation_results_store_reads_the_legacy_file(tmp_path: Path) -> None:
+    results = [TransformationResult(host_name="hostname", path="a/path", duration=1.5, size=23)]
+    store = TransformationResultsStore(tmp_path)
+    cmk.ccc.store.save_object_to_file(store.legacy_file_path, results)
+    assert list(store.load()) == results
+
+
+def test_transformation_results_store_removes_the_legacy_file_on_save(tmp_path: Path) -> None:
+    store = TransformationResultsStore(tmp_path)
+    cmk.ccc.store.save_object_to_file(store.legacy_file_path, [])
+    store.save([])
+    assert not store.legacy_file_path.exists()
+
+
 def test_transform_records_the_precise_duration(tmp_path: Path) -> None:
     cmk.ccc.store.save_object_to_file(tmp_path / "var/check_mk/inventory/hostname", _raw_tree())
 

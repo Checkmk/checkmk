@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import json
 import logging
 import math
 import os
@@ -164,21 +165,32 @@ class TransformationResult(TypedDict):
 
 class TransformationResultsStore:
     def __init__(self, omd_root: Path) -> None:
-        self.file_path = omd_root / "var/check_mk/inventory_transformation_results"
+        self.file_path = omd_root / "var/check_mk/inventory_transformation_results.json"
+        self.legacy_file_path = omd_root / "var/check_mk/inventory_transformation_results"
+
+    def load_raw(self) -> object:
+        if raw := cmk.ccc.store.load_text_from_file(self.file_path):
+            return json.loads(raw)
+        return cmk.ccc.store.load_object_from_file(self.legacy_file_path, default=[])
 
     def load(self) -> Sequence[TransformationResult]:
-        return [
-            TransformationResult(
-                host_name=r["host_name"],
-                path=r["path"],
-                duration=r["duration"],
-                size=r["size"],
-            )
-            for r in cmk.ccc.store.load_object_from_file(self.file_path, default=[])
-        ]
+        match self.load_raw():
+            case list() as raw_results:
+                return [
+                    TransformationResult(
+                        host_name=r["host_name"],
+                        path=r["path"],
+                        duration=r["duration"],
+                        size=r["size"],
+                    )
+                    for r in raw_results
+                ]
+            case _:
+                return []
 
     def save(self, transformation_results: Sequence[TransformationResult]) -> None:
-        cmk.ccc.store.save_object_to_file(self.file_path, transformation_results)
+        cmk.ccc.store.save_text_to_file(self.file_path, json.dumps(transformation_results))
+        self.legacy_file_path.unlink(missing_ok=True)
 
 
 def _render_duration(duration: int | float) -> str:

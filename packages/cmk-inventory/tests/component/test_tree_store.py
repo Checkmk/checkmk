@@ -264,6 +264,18 @@ def test_load_previous_inventory_tree_without_any_tree_is_empty(tmp_path: Path) 
     assert not TreeStore(tmp_path).load_previous_inventory_tree(host_name=HostName("hostname"))
 
 
+def test_load_previous_inventory_tree_skips_archive_files_without_a_timestamp(
+    tmp_path: Path,
+) -> None:
+    archive_dir = tmp_path / "var/check_mk/inventory_archive/hostname"
+    cmk.ccc.store.save_text_to_file(archive_dir / "123.json", json.dumps(raw_tree("archived")))
+    cmk.ccc.store.save_text_to_file(archive_dir / "foo", "")
+
+    tree = TreeStore(tmp_path).load_previous_inventory_tree(host_name=HostName("hostname"))
+
+    assert tree == deserialize_tree(raw_tree("archived"))
+
+
 def _tree_with(key: str, value: str) -> SDRawTree:
     return SDRawTree(Attributes={"Pairs": {SDKey(key): value}}, Table={}, Nodes={})
 

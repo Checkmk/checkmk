@@ -13,7 +13,7 @@ from cmk.ccc.hostaddress import HostName
 from .archive_store import ArchiveStore
 from .filtering import filter_tree, SDFilterChoice
 from .merging import merge_trees
-from .paths import InventoryPaths, parse_archive_timestamp, tree_mtime, TreePath
+from .paths import InventoryPaths, tree_mtime
 from .serialization import (
     make_meta,
     parse_from_raw_status_data_tree,
@@ -153,16 +153,15 @@ class TreeStore:
         if tree := load_tree_from_tree_path(self.inv_paths.inventory_tree(host_name)):
             return tree
 
-        try:
-            latest_archive_file_path = max(
-                self.inv_paths.archive_host(host_name).iterdir(),
-                key=parse_archive_timestamp,
-            )
-        except FileNotFoundError, ValueError:
-            return ImmutableTree()
-
-        return load_tree_from_tree_path(
-            TreePath.from_archive_or_delta_cache_file_path(latest_archive_file_path)
+        latest_archived_tree = max(
+            (r.ok for r in self._archive_store.collect(host_name=host_name) if r.is_ok()),
+            key=lambda t: t.timestamp,
+            default=None,
+        )
+        return (
+            ImmutableTree()
+            if latest_archived_tree is None
+            else load_tree_from_tree_path(latest_archived_tree.tree_path)
         )
 
     def save_if_changed(

@@ -9,7 +9,7 @@ checks that apply to it:
 - license header: the copyright header of the .py files of py_* targets and
   of filegroups tagged "python" or "lint-with-license-header".
 - python extension: Python sources without a .py extension, in the srcs of
-  every rule.
+  every rule but the pytest_paths helpers of py_test.
 
 Most of the time these checks take is the startup of their Python tool, so
 they share one action per target instead of one each. Findings are reported
@@ -133,8 +133,11 @@ def _repo_checks_aspect_impl(target, ctx):
         if f.extension == "py"
     ]
 
+    # rules_py's py_test adds a <test>.pytest_paths helper with the test's own
+    # srcs and tags; checking it would only repeat the check of the test.
     python_extension_visits = (
         hasattr(ctx.rule.attr, "srcs") and
+        ctx.rule.kind != "pytest_paths" and
         "no-python-extension-checker" not in ctx.rule.attr.tags
     )
     python_extension_files = filter_srcs(ctx.rule) if python_extension_visits else []

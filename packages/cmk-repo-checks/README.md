@@ -61,7 +61,7 @@ It checks the `.py` files of `py_*` targets and of filegroups tagged `python` or
 
 Flags Python source files that lack a `.py` extension, so they get picked up by formatters, linters, and type checking.
 `cmk/repo_checks/python_extension_checker.py` parses each declared src and reports extension-less files whose content is Python.
-It covers the `srcs` of every rule; a target opts out with `tags = ["no-python-extension-checker"]`.
+It covers the `srcs` of every rule but the `pytest_paths` helpers of `py_test`, which repeat the test's `srcs`; a target opts out with `tags = ["no-python-extension-checker"]`.
 Unlike the other two checks, it ignores the generic `no-lint` tag.
 `tests/code_quality/test_python_extensions.py` runs the same check on every tracked file except `KNOWN_VIOLATIONS`, so it also covers files in no Bazel target.
 

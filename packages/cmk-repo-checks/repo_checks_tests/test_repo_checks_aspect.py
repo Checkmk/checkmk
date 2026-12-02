@@ -78,3 +78,10 @@ def test_an_unused_dep_is_reported() -> None:
         ("LicenseHeaderCheck", []),
         ("PythonExtensionCheck", []),
     ]
+
+
+def test_a_pytest_paths_helper_gets_no_checks() -> None:
+    # The helper holds its py_test's srcs, which the test's own report covers.
+    runs = _runs("fixture_test.pytest_paths")
+
+    assert runs is None

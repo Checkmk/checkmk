@@ -67,6 +67,14 @@ py_library(
     deps = [":py_lib"],
 )
 
+# Never run; py_test adds the helper fixture_test.pytest_paths with its srcs.
+py_cmk_test(
+    name = "fixture_test",
+    size = "small",
+    srcs = ["fixture.py"],
+    tags = ["manual"],
+)
+
 repo_checks_reports(
     name = "reports",
     testonly = True,
@@ -78,6 +86,7 @@ repo_checks_reports(
         ":generated_srcs",
         ":generated_filegroup",
         ":unused_dep",
+        ":fixture_test.pytest_paths",
     ],
 )
 

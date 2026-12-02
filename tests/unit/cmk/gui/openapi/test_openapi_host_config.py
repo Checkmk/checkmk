@@ -8,6 +8,7 @@
 import contextlib
 import datetime
 from collections.abc import Iterator, Sequence
+from http import HTTPStatus
 from typing import Any, Literal
 from unittest.mock import MagicMock
 
@@ -41,7 +42,11 @@ from cmk.utils import paths
 from cmk.utils.global_ident_type import PROGRAM_ID_QUICK_SETUP
 from cmk.utils.tags import BuiltinTagConfig
 from tests.testlib.common.repo import is_ultimate_repo
-from tests.testlib.unit.rest_api_client import ClientRegistry, RestApiException
+from tests.testlib.unit.rest_api_client import (
+    ClientRegistry,
+    IF_MATCH_HEADER_OPTIONS,
+    RestApiException,
+)
 from tests.unit.cmk.web_test_app import WebTestAppForCMK
 
 EDITIONS_ULTIMATE_PLUS = {
@@ -2329,3 +2334,89 @@ def test_update_host_requires_host_write_permission(
     clients.HostConfig.set_credentials(*with_admin)
     attributes = clients.HostConfig.get("restricted_host").json["extensions"]["attributes"]
     assert attributes["alias"] == "original"
+
+
+@pytest.mark.parametrize(
+    "etag, status",
+    [
+        pytest.param(None, HTTPStatus.PRECONDITION_REQUIRED, id="no If-Match"),
+        pytest.param("invalid_etag", HTTPStatus.PRECONDITION_FAILED, id="wrong If-Match"),
+    ],
+)
+def test_openapi_host_config_snmp_community_not_returned_on_etag_error(
+    clients: ClientRegistry, etag: IF_MATCH_HEADER_OPTIONS, status: HTTPStatus
+) -> None:
+    clients.HostConfig.create(
+        folder="/",
+        host_name="heute",
+        attributes={
+            "snmp_community": {"type": "v1_v2_community", "community": "super-secret"},
+        },
+    ).assert_status_code(HTTPStatus.OK)
+
+    resp = clients.HostConfig.edit(
+        "heute", update_attributes={"alias": "heute"}, etag=etag, expect_ok=False
+    )
+
+    resp.assert_status_code(status)
+    assert b"super-secret" not in (resp.body or b"")
+
+
+def test_update_nodes_checks_host_write_permission_before_etag(clients: ClientRegistry) -> None:
+    clients.ContactGroup.create("folder_cg", alias="folder_cg")
+    clients.ContactGroup.create("host_cg", alias="host_cg")
+    clients.User.create(
+        username="folder_member",
+        fullname="folder_member",
+        customer=None,
+        roles=["user"],
+        contactgroups=["folder_cg"],
+        auth_option={"auth_type": "password", "password": "supersecretish"},
+    )
+    clients.Folder.create(
+        title="restricted_folder",
+        parent="/",
+        folder_name="restricted_folder",
+        attributes={"contactgroups": {"groups": ["folder_cg"], "recurse_perms": False}},
+    )
+    clients.HostConfig.create(host_name="node", folder="/restricted_folder")
+    clients.HostConfig.create_cluster(
+        host_name="restricted_cluster",
+        folder="/restricted_folder",
+        nodes=["node"],
+        attributes={"contactgroups": {"groups": ["host_cg"], "use": True}},
+    )
+    clients.HostConfig.set_credentials("folder_member", "supersecretish")
+
+    resp = clients.HostConfig.edit_property(
+        "restricted_cluster", "nodes", {"nodes": ["node"]}, etag=None, expect_ok=False
+    )
+
+    resp.assert_status_code(HTTPStatus.FORBIDDEN)
+
+
+def test_move_host_checks_folder_permissions_before_etag(clients: ClientRegistry) -> None:
+    clients.ContactGroup.create("target_cg", alias="target_cg")
+    clients.User.create(
+        username="target_member",
+        fullname="target_member",
+        customer=None,
+        roles=["user"],
+        contactgroups=["target_cg"],
+        auth_option={"auth_type": "password", "password": "supersecretish"},
+    )
+    clients.Folder.create(folder_name="source", title="source", parent="/")
+    clients.Folder.create(
+        folder_name="target",
+        title="target",
+        parent="/",
+        attributes={"contactgroups": {"groups": ["target_cg"]}},
+    )
+    clients.HostConfig.create(host_name="moved_host", folder="/source")
+    clients.HostConfig.set_credentials("target_member", "supersecretish")
+
+    resp = clients.HostConfig.move(
+        host_name="moved_host", target_folder="/target", etag=None, expect_ok=False
+    )
+
+    resp.assert_status_code(HTTPStatus.FORBIDDEN)

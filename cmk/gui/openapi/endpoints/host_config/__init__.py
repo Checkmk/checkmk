@@ -525,6 +525,7 @@ def update_nodes(params: Mapping[str, Any]) -> Response:
     body = params["body"]
     nodes = body["nodes"]
     host: Host = Host.load_host(host_name)
+    host.permissions.need_permission("write")
     _require_host_etag(host)
     host.edit(
         host.attributes,
@@ -879,7 +880,6 @@ def move(params: Mapping[str, Any]) -> Response:
     user.need_permission("wato.move_hosts")
     host_name = params["host_name"]
     host: Host = Host.load_host(host_name)
-    _require_host_etag(host)
     current_folder = host.folder()
     target_folder: Folder = params["body"]["target_folder"]
 
@@ -892,6 +892,8 @@ def move(params: Mapping[str, Any]) -> Response:
     try:
         if target_folder.as_choice_for_moving() not in current_folder.choices_for_moving_host():
             raise MKAuthException
+        current_folder.permissions.need_permission("write")
+        _require_host_etag(host)
         current_folder.move_hosts(
             [host_name],
             target_folder,
@@ -1055,11 +1057,7 @@ def serialize_host(
 
 
 def _require_host_etag(host: Host) -> None:
-    etag_values = _host_etag_values(host)
-    constructors.require_etag(
-        constructors.hash_of_dict(etag_values),
-        error_details=EXT(etag_values),
-    )
+    constructors.require_etag(constructors.hash_of_dict(_host_etag_values(host)))
 
 
 def _host_etag_values(host: Host) -> dict[str, Any]:

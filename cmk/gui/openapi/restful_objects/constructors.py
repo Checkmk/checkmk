@@ -32,7 +32,7 @@ from cmk.gui.openapi.restful_objects.type_defs import (
     PropertyFormat,
     ResultType,
 )
-from cmk.gui.openapi.utils import EXT, ProblemException
+from cmk.gui.openapi.utils import ProblemException
 
 ETagHash = NewType("ETagHash", str)
 
@@ -142,19 +142,12 @@ def expand_rel(
     return rel
 
 
-def require_etag(
-    etag: ETagHash,
-    error_details: EXT | None = None,
-) -> None:
+def require_etag(etag: ETagHash) -> None:
     """Ensure current request 'If-Match' header matches the expected ETag or is a *
 
 
     Args:
         etag: An Werkzeug ETag instance to compare the global request instance to.
-
-        error_details:
-            An optional dict, which will be communicated to the client whenever there is an
-            etag mismatch.
 
     Raises:
         ProblemException: When If-Match missing or ETag doesn't match.
@@ -167,7 +160,6 @@ def require_etag(
             HTTPStatus.PRECONDITION_REQUIRED,
             "Precondition required",
             "If-Match header required for this operation. See documentation.",
-            ext=error_details,
         )
 
     if request.if_match.contains(etag):
@@ -177,7 +169,6 @@ def require_etag(
         HTTPStatus.PRECONDITION_FAILED,
         "Precondition failed",
         f"ETag didn't match. Expected {etag}. Probable cause: Object changed by another user.",
-        ext=error_details,
     )
 
 

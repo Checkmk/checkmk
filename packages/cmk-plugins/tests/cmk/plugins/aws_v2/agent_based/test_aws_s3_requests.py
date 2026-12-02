@@ -86,7 +86,7 @@ _FULL_SECTION = {
 def test_parse_takes_the_metrics_of_the_bucket_on_the_bucket_host() -> None:
     assert _section({"AllRequests": 10.0, "4xxErrors": 1.0}) == {
         "AllRequests": 10.0,
-        "4xxErrors": 1.0,
+        "4XXErrors": 1.0,
     }
 
 
@@ -108,6 +108,29 @@ def test_discovery_creates_no_service_without_request_metrics(
 def test_check_goes_stale_without_data(check: Callable[[Section], CheckResult]) -> None:
     with pytest.raises(IgnoreResultsError):
         list(check(_section({})))
+
+
+def test_check_http_errors_reports_the_errors_of_the_agent() -> None:
+    results = list(
+        check_aws_s3_http_errors(
+            {"levels_http_4xx_perc": (10.0, 20.0)},
+            _section({"AllRequests": 10.0, "4xxErrors": 5.0, "5xxErrors": 1.0}),
+        )
+    )
+
+    assert results[2:] == [
+        Result(state=State.OK, summary="4XX-Errors: 5.000/s"),
+        Metric("aws_http_4xx_rate", 5.0),
+        Result(
+            state=State.CRIT,
+            summary="4XX-Errors of total requests: 50.00% (warn/crit at 10.00%/20.00%)",
+        ),
+        Metric("aws_http_4xx_perc", 50.0, levels=(10.0, 20.0)),
+        Result(state=State.OK, summary="5XX-Errors: 1.000/s"),
+        Metric("aws_http_5xx_rate", 1.0),
+        Result(state=State.OK, summary="5XX-Errors of total requests: 10.00%"),
+        Metric("aws_http_5xx_perc", 10.0),
+    ]
 
 
 def test_check_requests_reports_the_request_types() -> None:

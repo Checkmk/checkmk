@@ -46,8 +46,9 @@ def parse_aws_s3_requests(string_table: StringTable) -> Section:
             "PostRequests",
             "SelectRequests",
             "ListRequests",
-            "4xxErrors",
-            "5xxErrors",
+            # check_aws_http_errors looks up the codes in upper case.
+            "4XXErrors",
+            "5XXErrors",
             "FirstByteLatency",
             "TotalRequestLatency",
             "BytesDownloaded",
@@ -128,7 +129,7 @@ check_plugin_aws_v2_s3_requests = CheckPlugin(
 
 
 def discover_aws_s3_requests_http_errors(section: Section) -> DiscoveryResult:
-    yield from discover_aws_generic_single(section, ["AllRequests", "4xxErrors", "5xxErrors"])
+    yield from discover_aws_generic_single(section, ["AllRequests", "4XXErrors", "5XXErrors"])
 
 
 def check_aws_s3_http_errors(params: Mapping[str, Any], section: Section) -> CheckResult:

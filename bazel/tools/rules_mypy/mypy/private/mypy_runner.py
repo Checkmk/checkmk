@@ -21,11 +21,11 @@ def _hardlink_tree(src: str, dst: str) -> None:
     Deliberately use os.scandir for best performance.
     Falls back to shutil.copy if os.link fails (e.g. cross-filesystem).
 
-    Checkmk, unverified: locally this probably always copies. bazel/rc/performance.rc
-    sets --sandbox_base=/dev/shm, so a sandboxed action writes dst on tmpfs, while src
-    resolves to bazel-out on disk, and os.link fails with EXDEV across filesystems. Only
-    CI, which resets --sandbox_base in bazel/rc/ci.rc, would link. Check this before
-    setting cache = True in bazel/tools/aspects.bzl again.
+    Checkmk: locally this always copies. bazel/rc/performance.rc sets
+    --sandbox_base=/dev/shm, so a sandboxed action writes dst on tmpfs, while src
+    resolves to bazel-out on disk, and os.link fails with EXDEV across filesystems.
+    CI resets --sandbox_base in bazel/rc/ci.rc and links. See "Limits of the cache
+    merge" in VENDORED.md.
     """
     stack = [(src, dst)]
     while stack:

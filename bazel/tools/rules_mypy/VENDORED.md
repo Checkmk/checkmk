@@ -58,7 +58,7 @@ In `mypy/private/mypy_runner.py`:
   #137).
 - mypy runs with `--no-sqlite-cache` when it keeps a cache directory (upstream
   PR #145).
-- The docstring of `_hardlink_tree` notes why it probably copies locally.
+- The docstring of `_hardlink_tree` notes why it copies locally.
 
 Both cache fixes only matter with `cache = True`, which
 `bazel/tools/aspects.bzl` currently turns off. So
@@ -67,21 +67,34 @@ runs the aspect's runner on small modules, some with an upstream cache.
 
 ## Limits of the cache merge
 
-Two things probably keep the merge from saving much, so check them before
-turning `cache = True` on again:
+Measured on the closure of `//cmk/base:all` with `cache = True`:
 
 - `bazel/rc/performance.rc` puts the sandboxes on `/dev/shm`, while the
   upstream caches stay in `bazel-out` on disk. `os.link` fails across
-  filesystems, so the runner copies. Only CI resets `--sandbox_base`, in
-  `bazel/rc/ci.rc`.
-- mypy records the path under which it found a module in the module's meta
-  file (`.meta.ff`), and rewrites that file when the path changes. Checked
-  sources get paths like `cmk/foo.py`, imports found via `MYPYPATH`, which
-  starts with `.`, get `./cmk/foo.py`, and typeshed's stubs get absolute paths
-  in the runfiles of `mypy_cli`, which differ per sandbox. So probably every
-  action rewrites the meta files of typeshed's modules and of the modules that
-  an upstream action checked itself. Only the data files (`.data.ff`) would
-  stay shared. mypy's `--bazel` option skips that comparison and may help.
+  filesystems, so locally the runner copies every file. That costs disk space
+  rather than time. Only CI resets `--sandbox_base`, in `bazel/rc/ci.rc`, and
+  links. On tmpfs, mypy also drops the cache entries of namespace packages such
+  as `cmk.ccc`: it records a directory's size, which there depends on the
+  number of entries.
+- mypy records each module's absolute path, sandbox directory included, in the
+  module's meta file (`.meta.ff`), and rewrites that file when the path
+  differs. So every action rewrites the meta files of all modules it loads from
+  the merged caches. That's cheap, but no meta file stays shared.
+- The path is also part of the module's data (`.data.ff`), which mypy's
+  interface hash covers. Copies of one module written by different actions
+  therefore have different hashes, and the merge keeps only the first copy. The
+  modules that came with another copy then depend on a "changed" `builtins` or
+  `typing`, and mypy checks them again: about 4,000 modules in 54 of the 62
+  actions with upstream caches.
+- mypy's `--bazel` option makes the paths relative and skips the comparison.
+  In that mode, though, mypy writes its cache files relative to the working
+  directory, unless `--cache-map` names them for every module.
+
+Even so, the cache halved the mypy action time of that closure with CI's
+sandbox setting. Over the whole repository, though, a full run took 1,826 s
+instead of 1,088 s (8 jobs). The large GUI targets stage and merge the caches of
+their whole closure and take three to six times as long, and the cache makes
+each mypy action wait for those of its dependencies.
 
 ## Bazel versions
 

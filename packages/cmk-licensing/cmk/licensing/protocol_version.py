@@ -16,6 +16,8 @@ AllowedVerificationRequestVersions = Literal[
 ]
 CURRENT_VERIFICATION_REQUEST_VERSION: Final[AllowedVerificationRequestVersions] = "3.2"
 
+# When adding a new protocol version, remember to add it to the API definitions in
+# cmk/gui/nonfree/pro/licensing/_openapi/request_schemas.py
 AllowedVerificationResponseVersions = Literal[
     "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "2.0", "2.1", "3.0", "3.1", "3.2", "5.0"
 ]

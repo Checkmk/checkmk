@@ -11,11 +11,15 @@ import pytest
 from sarif_preparse import load_all, main
 
 
-def _report(results: list[dict[str, object]] | None) -> str:
-    run: dict[str, object] = {"tool": {"driver": {"name": "ruff", "rules": []}}}
+def _run(tool: str, results: list[dict[str, object]] | None) -> dict[str, object]:
+    run: dict[str, object] = {"tool": {"driver": {"name": tool, "rules": []}}}
     if results is not None:
         run["results"] = results
-    return json.dumps({"version": "2.1.0", "runs": [run]})
+    return run
+
+
+def _report(results: list[dict[str, object]] | None) -> str:
+    return json.dumps({"version": "2.1.0", "runs": [_run("ruff", results)]})
 
 
 def _result(rule_id: str, message: str) -> dict[str, object]:
@@ -61,6 +65,39 @@ def test_only_lint_reports_with_results_are_loaded(
     assert "Skipped 1 reports without results" in err
 
 
+def test_a_report_without_runs_contributes_nothing(tmp_path: Path) -> None:
+    (tmp_path / "lib.AspectRulesLintRepoChecks.report").write_text(
+        json.dumps({"version": "2.1.0", "runs": []})
+    )
+    (tmp_path / "foo.AspectRulesLintRuff.report").write_text(_report([_result("E501", "too long")]))
+
+    loaded = load_all(tmp_path)
+
+    assert [result["message"]["text"] for result in loaded.get_results()] == ["too long"]
+
+
+def test_a_report_with_a_run_without_results_is_skipped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "lib.AspectRulesLintRepoChecks.report").write_text(
+        json.dumps(
+            {
+                "version": "2.1.0",
+                "runs": [
+                    _run("deballast", [_result("unused-dep", "unused dep")]),
+                    _run("LicenseHeaderCheck", None),
+                ],
+            }
+        )
+    )
+    (tmp_path / "foo.AspectRulesLintRuff.report").write_text(_report([_result("E501", "too long")]))
+
+    loaded = load_all(tmp_path)
+
+    assert [result["message"]["text"] for result in loaded.get_results()] == ["too long"]
+    assert "Skipped 1 reports without results" in capsys.readouterr().err
+
+
 def test_main_writes_a_combined_sarif_file(
     report_tree: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -75,3 +112,31 @@ def test_main_writes_a_combined_sarif_file(
     assert sorted(
         result["message"]["text"] for run in combined["runs"] for result in run["results"]
     ) == ["too long", "unused"]
+
+
+def test_main_keeps_every_run_of_a_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / "bazel-out"
+    root.mkdir()
+    (root / "lib.AspectRulesLintRepoChecks.report").write_text(
+        json.dumps(
+            {
+                "version": "2.1.0",
+                "runs": [
+                    _run("deballast", [_result("unused-dep", "unused dep")]),
+                    _run("LicenseHeaderCheck", [_result("license-header", "wrong header")]),
+                ],
+            }
+        )
+    )
+    output = tmp_path / "out.sarif"
+    monkeypatch.setattr(
+        sys, "argv", ["sarif_preparse.py", "--root_dir", str(root), "--output", str(output)]
+    )
+
+    main()
+
+    combined = json.loads(output.read_text())
+    assert [run["tool"]["driver"]["name"] for run in combined["runs"]] == [
+        "deballast",
+        "LicenseHeaderCheck",
+    ]

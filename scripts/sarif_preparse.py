@@ -18,7 +18,9 @@ SARIF_MIN_SIZE = 0
 def load_all(root_dir: Path) -> SarifFileSet:
     results = SarifFileSet()  # type: ignore[no-untyped-call]
     # Some buggy linters do not follow the SARIF spec and are missing the
-    # `results` key. Let's just count the occurrences.
+    # `results` key in a run. Let's just count the occurrences. Writing the
+    # combined file needs the results of every run, so such a report is
+    # skipped as a whole.
     skipped_without_results = 0
     for file_path in root_dir.rglob("*AspectRulesLint*.report"):
         try:
@@ -28,7 +30,8 @@ def load_all(root_dir: Path) -> SarifFileSet:
             with file_path.open("rt") as fd:
                 sarif_fd = SarifFile(file_path, json.load(fd))  # type: ignore[no-untyped-call]
                 try:
-                    sarif_fd.runs[0].get_results()
+                    for run in sarif_fd.runs:
+                        run.get_results()
                 except KeyError:
                     skipped_without_results += 1
                     continue

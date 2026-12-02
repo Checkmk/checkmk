@@ -72,7 +72,7 @@ class ApiETagHandler:
         raise ProblemException(
             HTTPStatus.PRECONDITION_FAILED,
             "Precondition failed",
-            f"ETag didn't match. Expected {etag}. Probable cause: Object changed by another user.",
+            "ETag didn't match. Probable cause: Object changed by another user.",
         )
 
 

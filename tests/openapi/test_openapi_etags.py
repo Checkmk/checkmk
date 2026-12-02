@@ -82,6 +82,31 @@ def test_openapi_etag_enabled(aut_user_auth_wsgi_app: WebTestAppForCMK) -> None:
     assert ("ipaddress", "127.0.0.1") in list(resp.json["extensions"]["attributes"].items())
 
 
+@pytest.mark.usefixtures("with_host")
+def test_openapi_etag_mismatch_detail_has_no_object_repr(clients: ClientRegistry) -> None:
+    resp = clients.HostConfig.edit(
+        "example.com",
+        update_attributes={"alias": "example"},
+        etag="invalid_etag",
+        expect_ok=False,
+    )
+
+    resp.assert_status_code(HTTPStatus.PRECONDITION_FAILED)
+    assert "object at 0x" not in resp.json["detail"]
+
+
+def test_openapi_etag_mismatch_detail_does_not_name_the_expected_etag(
+    clients: ClientRegistry,
+) -> None:
+    clients.HostConfig.create(host_name="foobar", folder="/")
+    expected_etag = clients.ActivateChanges.list_pending_changes().headers["ETag"].strip('"')
+
+    resp = clients.ActivateChanges.activate_changes(etag="invalid_etag", expect_ok=False)
+
+    resp.assert_status_code(HTTPStatus.PRECONDITION_FAILED)
+    assert expected_etag not in resp.json["detail"]
+
+
 def test_openapi_etag_root_folder_regression(clients: ClientRegistry) -> None:
     """Werkzeug generates ETags on its own if we don't set them ourselves. Since we can't turn
     that off, this tests that the ETag of the root folder is one we created ourselves."""

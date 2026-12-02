@@ -54,7 +54,11 @@ from cmk.ruleset_matcher.tags import BuiltinTagConfig
 from cmk.utils import paths
 from cmk.utils.global_ident_type import PROGRAM_ID_QUICK_SETUP
 from tests.testlib.unit.gui.common_fixtures import make_default_config
-from tests.testlib.unit.rest_api_client import ClientRegistry, RestApiException
+from tests.testlib.unit.rest_api_client import (
+    ClientRegistry,
+    IF_MATCH_HEADER_OPTIONS,
+    RestApiException,
+)
 
 EDITIONS_ULTIMATE_PLUS = {
     version.Edition.ULTIMATEMT,
@@ -1377,6 +1381,32 @@ def test_openapi_host_config_management_snmp_community_redacted_on_get(
     snmp = resp.json["extensions"]["attributes"]["management_snmp_community"]
     assert snmp == {"type": "v1_v2_community"}
     assert "community" not in snmp
+
+
+@pytest.mark.parametrize(
+    "etag, status",
+    [
+        pytest.param(None, HTTPStatus.PRECONDITION_REQUIRED, id="no If-Match"),
+        pytest.param("invalid_etag", HTTPStatus.PRECONDITION_FAILED, id="wrong If-Match"),
+    ],
+)
+def test_openapi_host_config_snmp_community_not_returned_on_etag_error(
+    clients: ClientRegistry, etag: IF_MATCH_HEADER_OPTIONS, status: HTTPStatus
+) -> None:
+    clients.HostConfig.create(
+        folder="/",
+        host_name="heute",
+        attributes={
+            "snmp_community": {"type": "v1_v2_community", "community": "super-secret"},
+        },
+    ).assert_status_code(HTTPStatus.OK)
+
+    resp = clients.HostConfig.edit(
+        "heute", update_attributes={"alias": "heute"}, etag=etag, expect_ok=False
+    )
+
+    resp.assert_status_code(status)
+    assert b"super-secret" not in (resp.body or b"")
 
 
 def test_openapi_host_config_redacted_snmp_credentials_roundtrip_no_500(

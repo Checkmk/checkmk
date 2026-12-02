@@ -6,11 +6,11 @@
 import contextlib
 import itertools
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Container, Iterable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import override, Protocol
 
 import cmk.utils.password_store
 import cmk.utils.paths
@@ -24,7 +24,6 @@ from cmk.base.checkers import (
     HostLabelPluginMapper,
     SectionPluginMapper,
 )
-from cmk.base.config import ConfigCache
 from cmk.base.configlib.checkengine import DiscoveryConfig
 from cmk.base.configlib.logwatch import set_global_logwatch_config
 from cmk.base.configlib.servicename import make_final_service_name_config
@@ -41,13 +40,22 @@ from cmk.base.errorhandling import (
 from cmk.ccc.config_path import VersionedConfigPath
 from cmk.ccc.cpu_tracking import CPUTracker
 from cmk.ccc.exceptions import MKGeneralException, OnError
-from cmk.ccc.hostaddress import HostAddress, HostName, Hosts, RealHost, resolve_host
+from cmk.ccc.hostaddress import (
+    Cluster,
+    HostAddress,
+    HostName,
+    Hosts,
+    MonitoredHost,
+    RealHost,
+    resolve_host,
+)
 from cmk.checkengine.checking import make_timing_results
 from cmk.checkengine.discovery import (
     AutochecksStore,
     commandline_discovery,
     execute_check_discovery,
 )
+from cmk.checkengine.fetcher_abc import FetcherFunction, FetchResult
 from cmk.checkengine.fetcher_abc import Mode as FetchMode
 from cmk.checkengine.fetcher_utils.secrets import AdHocSecrets, StoredSecrets
 from cmk.checkengine.fetchers.snmp import NoSelectedSNMPSections
@@ -311,28 +319,71 @@ class _CheckDiscoveryCommand:
         return state_exit_code(_write_active_check_result(check_result))
 
 
-def _preprocess_hostnames(
-    arg_host_names: frozenset[HostName],
+def hosts_to_discover(
+    arg_host_names: Collection[HostName],
+    *,
     hosts_config: Hosts,
-    config_cache: ConfigCache,
+    monitored: Container[HostName],
     only_host_labels: bool,
-) -> set[HostName]:
-    """Default to all hosts and expand cluster names to their nodes"""
+) -> Sequence[MonitoredHost]:
+    """The hosts and clusters to discover, in the order of their discovery
+
+    Without host names, these are all monitored hosts and clusters. A named cluster stands for
+    its nodes and for itself. Clusters come after all hosts, so that the discovery of a cluster
+    sees the services that the discoveries of its nodes wrote into their autochecks files. A
+    cluster has no host labels of its own, so with `only_host_labels` only its nodes count.
+    """
     svc = "" if only_host_labels else "services and "
-    if not arg_host_names:
-        console.verbose(f"Discovering {svc}host labels on all hosts")
-        return {
-            hn
-            for hn in hosts_config.hosts
-            if config_cache.is_active(hn) and config_cache.is_online(hn)
+    if arg_host_names:
+        hosts = {
+            node_name
+            for host_name in arg_host_names
+            for node_name in resolve_host(hosts_config.clusters, host_name).data_hosts
         }
-    node_names = {
-        node_name
-        for host_name in arg_host_names
-        for node_name in resolve_host(hosts_config.clusters, host_name).data_hosts
-    }
-    console.verbose(f"Discovering {svc}host labels on: {', '.join(sorted(node_names))}")
-    return node_names
+        clusters = {host_name for host_name in arg_host_names if host_name in hosts_config.clusters}
+        console.verbose(f"Discovering {svc}host labels on: {', '.join(sorted(hosts))}")
+    else:
+        hosts = {hn for hn in hosts_config.hosts if hn in monitored}
+        clusters = {hn for hn in hosts_config.clusters if hn in monitored}
+        console.verbose(f"Discovering {svc}host labels on all hosts")
+
+    if only_host_labels:
+        return [resolve_host(hosts_config.clusters, hn) for hn in sorted(hosts)]
+    if clusters:
+        console.verbose(f"Discovering services on the clusters: {', '.join(sorted(clusters))}")
+    return [resolve_host(hosts_config.clusters, hn) for hn in (*sorted(hosts), *sorted(clusters))]
+
+
+class NodeDataReusingFetcher(FetcherFunction):
+    """Fetch the data of each node of the given clusters only once
+
+    The data of a cluster is the data of its nodes. A node that was fetched before, on its own or
+    for one of its clusters, is not contacted again: its data is reused, and kept as long as the
+    fetcher exists. Other hosts are fetched every time, and their data is not kept.
+    """
+
+    def __init__(self, fetcher: FetcherFunction, clusters: Iterable[Cluster]) -> None:
+        self._fetcher = fetcher
+        self._nodes = frozenset(node for cluster in clusters for node in cluster.nodes)
+        self._fetched: dict[HostName, Sequence[FetchResult]] = {}
+
+    @override
+    def __call__(
+        self, host: MonitoredHost, *, ip_address: HostAddress | None
+    ) -> Sequence[FetchResult]:
+        match host:
+            case RealHost():
+                if host.name not in self._nodes:
+                    return self._fetcher(host, ip_address=ip_address)
+                if host.name not in self._fetched:
+                    self._fetched[host.name] = self._fetcher(host, ip_address=ip_address)
+                return self._fetched[host.name]
+            case Cluster():
+                return [
+                    fetched
+                    for node in host.nodes
+                    for fetched in self(RealHost(node), ip_address=None)
+                ]
 
 
 class _Discover(Protocol):
@@ -383,18 +434,19 @@ def _discover(request: DiscoverRequest, *, omd_root: Path, debug: bool) -> bool:
         error_handler=config.handle_ip_lookup_failure,
     )
 
+    monitored = monitored_hosts(hosts_config, config_cache)
     hostnames: Sequence[HostName]
     if request.hosts:
         hostnames = expand_host_specs(
             request.hosts,
-            choose_from=monitored_hosts(hosts_config, config_cache),
+            choose_from=monitored,
             host_tags=host_tags,
         )
         # In case of discovery with host restriction, do not use the cache
         # file by default as -I and -II are used for debugging.
         file_cache_options = FileCacheOptions(disabled=True, use_outdated=False)
     else:
-        # No hosts specified: _preprocess_hostnames defaults to all hosts.
+        # No hosts specified: hosts_to_discover defaults to all hosts.
         hostnames = ()
         # In case of discovery without host restriction, use the cache file
         # by default. Otherwise Checkmk would have to connect to ALL hosts.
@@ -482,26 +534,32 @@ def _discover(request: DiscoverRequest, *, omd_root: Path, debug: bool) -> bool:
             ),
             debug=debug,
         )
-        recording_fetcher = RecordingFetcher(fetcher)
+        hosts = hosts_to_discover(
+            hostnames,
+            hosts_config=hosts_config,
+            monitored=monitored,
+            only_host_labels=request.only_host_labels,
+        )
+        # A cluster is discovered after its nodes. Without cache files, it works with the data just
+        # fetched for them, so that no node is contacted twice. With cache files, it reads the
+        # files that the discoveries of its nodes used.
+        recording_fetcher = RecordingFetcher(
+            NodeDataReusingFetcher(fetcher, [host for host in hosts if isinstance(host, Cluster)])
+            if file_cache_options.disabled
+            else fetcher
+        )
         any_failed = False
         known_hosts = frozenset(hosts_config.all_configured_hosts)
-        for hostname in sorted(
-            _preprocess_hostnames(
-                frozenset(hostnames),
-                hosts_config=hosts_config,
-                config_cache=config_cache,
-                only_host_labels=request.only_host_labels,
-            )
-        ):
-            if hostname not in known_hosts:
-                sys.stderr.write(f"unknown host: {hostname}\n")
+        for host in hosts:
+            if host.name not in known_hosts:
+                sys.stderr.write(f"unknown host: {host.name}\n")
                 any_failed = True
                 continue
 
             def section_error_handling(
                 section_name: SectionName,
                 raw_data: Sequence[object],
-                host_name: HostName = hostname,
+                host_name: HostName = host.name,
             ) -> str:
                 return create_section_crash_dump(
                     operation="parsing",
@@ -512,7 +570,7 @@ def _discover(request: DiscoverRequest, *, omd_root: Path, debug: bool) -> bool:
                 )
 
             succeeded = commandline_discovery(
-                RealHost(hostname),
+                host,
                 clear_ruleset_matcher_caches=ruleset_matcher.clear_caches,
                 parser=parser,
                 fetcher=recording_fetcher,
@@ -532,7 +590,7 @@ def _discover(request: DiscoverRequest, *, omd_root: Path, debug: bool) -> bool:
                 autochecks_config=config.AutochecksConfigurer(
                     config_cache, plugins.check_plugins, service_name_config
                 ),
-                enforced_services=enforced_services_table(hostname),
+                enforced_services=enforced_services_table(host.name),
                 arg_only_new=request.discover == 1,
                 only_host_labels=request.only_host_labels,
                 on_error=on_error,

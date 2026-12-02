@@ -112,6 +112,13 @@ cli_command_discover = CLICommand(
             "Can also be restricted to only discovering new host labels. "
             "Use: '--only-host-labels' or '-L' "
         ),
+        (
+            "If you name a cluster, its nodes are discovered first, then the services of "
+            "the cluster. Without host names, all hosts are discovered first, then all "
+            "clusters. A cluster has no host labels of its own, so with "
+            "'--only-host-labels' only hosts are discovered, and a named cluster stands "
+            "for its nodes."
+        ),
         "-II does the same as -I but deletes all existing checks of the specified types and hosts.",
         (
             "Exits with 1 if the discovery failed for at least one host, or if one of "

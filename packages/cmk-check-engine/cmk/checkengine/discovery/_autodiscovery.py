@@ -277,22 +277,13 @@ def automation_discovery(
                     host_name, list(final_services.values()), autochecks_dir, debug=debug
                 )
             case Cluster():
-                set_autochecks_of_cluster(
-                    host.nodes,
-                    host_name,
-                    {
-                        node: _node_services_following_cluster(
-                            node,
-                            host_name,
-                            node_services=services_by_host_name[node],
-                            kept_on_cluster=final_services,
-                            effective_host=autochecks_config.effective_host,
-                            settings=settings,
-                        )
-                        for node in host.nodes
-                    },
-                    autochecks_config.effective_host,
-                    autochecks_dir,
+                set_autochecks_following_cluster(
+                    host,
+                    services_by_host_name=services_by_host_name,
+                    kept_on_cluster=final_services,
+                    effective_host=autochecks_config.effective_host,
+                    settings=settings,
+                    autochecks_dir=autochecks_dir,
                     debug=debug,
                 )
 
@@ -334,6 +325,41 @@ def automation_discovery(
         result.error_text = str(e)
 
     return result
+
+
+def set_autochecks_following_cluster(
+    cluster: Cluster,
+    *,
+    services_by_host_name: Mapping[HostName, ServicesByTransition],
+    kept_on_cluster: Container[ServiceID],
+    effective_host: Callable[[HostName, AutocheckEntry], HostName],
+    settings: DiscoverySettings,
+    autochecks_dir: Path,
+    debug: bool,
+) -> None:
+    """Write what the discovery of a cluster decided into the autochecks files of its nodes
+
+    A cluster has no autochecks file of its own. Each node keeps its own entry for every service
+    that the cluster keeps. The services of the nodes themselves stay as they are.
+    """
+    set_autochecks_of_cluster(
+        cluster.nodes,
+        cluster.name,
+        {
+            node: _node_services_following_cluster(
+                node,
+                cluster.name,
+                node_services=services_by_host_name[node],
+                kept_on_cluster=kept_on_cluster,
+                effective_host=effective_host,
+                settings=settings,
+            )
+            for node in cluster.nodes
+        },
+        effective_host,
+        autochecks_dir,
+        debug=debug,
+    )
 
 
 def _node_services_following_cluster(

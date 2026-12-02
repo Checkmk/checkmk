@@ -423,7 +423,11 @@ allows = [
 ]
 
 [plugin_families.violations.robotmk]
-allows = ["cmk.robotmk"]
+allows = [
+  # The scheduler rule validates the CA certificate of the OTLP export.
+  "cmk.crypto",
+  "cmk.robotmk",
+]
 
 [plugin_families.violations.sftp]
 allows = ["cmk.utils.paths"]

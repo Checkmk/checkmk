@@ -75,7 +75,7 @@ def test_run_only_shows_the_results(tmp_path: Path) -> None:
 
 
 def test_run_exits_with_1_when_the_transformation_fails(tmp_path: Path) -> None:
-    (tmp_path / "var/check_mk/inventory_transformation_results").mkdir(parents=True)
+    (tmp_path / "var/check_mk/inventory_transformation_results.json").mkdir(parents=True)
 
     assert (
         run(

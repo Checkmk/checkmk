@@ -4,9 +4,9 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 import configparser
 import io
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import assert_never, Literal
+from typing import assert_never, Final, Literal
 
 from pydantic import BaseModel
 
@@ -21,14 +21,26 @@ class _TlsConfig(BaseModel):
     cert_key_file: tuple[_CertKeyChoices, str] | None = None
 
 
+_AuthMechanism = Literal[
+    "DEFAULT",
+    "MONGODB_CR",
+    "SCRAM_SHA_256",
+    "SCRAM_SHA_1",
+    "MONGODB_X509",
+]
+
+_PYMONGO_MECHANISM: Final[Mapping[_AuthMechanism, str]] = {
+    "DEFAULT": "DEFAULT",
+    "MONGODB_CR": "MONGODB-CR",
+    "SCRAM_SHA_256": "SCRAM-SHA-256",
+    "SCRAM_SHA_1": "SCRAM-SHA-1",
+    "MONGODB_X509": "MONGODB-X509",
+}
+"""The rule set's names, which must be identifiers, to the names pymongo expects"""
+
+
 class _AuthConfig(BaseModel):
-    auth_mechanism: Literal[
-        "DEFAULT",
-        "MONGODB-CR",
-        "SCRAM-SHA-256",
-        "SCRAM-SHA-1",
-        "MONGODB-X509",
-    ]
+    auth_mechanism: _AuthMechanism
     auth_source: str
     username: str
     password: Secret
@@ -100,7 +112,7 @@ def make_config_parser(auth: _AuthConfig | None) -> MongoDBConfigParser:
         "username": auth.username,
         "password": auth.password.revealed,
         "auth_source": auth.auth_source,
-        "auth_mechanism": auth.auth_mechanism,
+        "auth_mechanism": _PYMONGO_MECHANISM[auth.auth_mechanism],
     }
     if auth.host is not None:
         parser["MONGODB"]["host"] = auth.host

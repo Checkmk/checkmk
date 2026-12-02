@@ -22,7 +22,7 @@ mk_mongodb_conf_uploaded_cert_file = {
         "auth",
         {
             "host": "some_host",
-            "auth_mechanism": "MONGODB-X509",
+            "auth_mechanism": "MONGODB_X509",
             "tls": {
                 "insecure": False,
                 "cert_key_file": ("uploaded_cert_file", "some_cert_file_content"),
@@ -75,7 +75,7 @@ mk_mongodb_lines_uploaded_cert_file = [
         (
             _AuthConfig(
                 host="some_host",
-                auth_mechanism="SCRAM-SHA-256",
+                auth_mechanism="SCRAM_SHA_256",
                 tls=_TlsConfig(insecure=False, ca_file="/some/path.pem"),
                 auth_source="admin",
                 username="mongodb_username",
@@ -95,7 +95,7 @@ mk_mongodb_lines_uploaded_cert_file = [
         ),
         (
             _AuthConfig(
-                auth_mechanism="MONGODB-CR",
+                auth_mechanism="MONGODB_CR",
                 auth_source="admin",
                 username="mongodb_username",
                 password=_PASSWORD,
@@ -111,7 +111,7 @@ mk_mongodb_lines_uploaded_cert_file = [
         (
             _AuthConfig(
                 host="some_host",
-                auth_mechanism="SCRAM-SHA-256",
+                auth_mechanism="SCRAM_SHA_256",
                 port=27017,
                 auth_source="admin",
                 username="mongodb_username",
@@ -130,7 +130,7 @@ mk_mongodb_lines_uploaded_cert_file = [
         (
             _AuthConfig(
                 host="some_host",
-                auth_mechanism="MONGODB-X509",
+                auth_mechanism="MONGODB_X509",
                 tls=_TlsConfig(insecure=False, cert_key_file=("cert_filepath", "/some/path.pem")),
                 auth_source="admin",
                 username="mongodb_username",
@@ -150,7 +150,7 @@ mk_mongodb_lines_uploaded_cert_file = [
         (
             _AuthConfig(
                 host="some_host",
-                auth_mechanism="MONGODB-X509",
+                auth_mechanism="MONGODB_X509",
                 tls=_TlsConfig(
                     insecure=False,
                     cert_key_file=("uploaded_cert_file", "some_cert_file_content"),

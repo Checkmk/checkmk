@@ -520,8 +520,7 @@ describe('MapView – following a map object', () => {
     vi.stubGlobal('EventSource', FakeEventSource)
   })
 
-  // A wall display keeps showing maps the way it was set up.
-  it('opens the map in kiosk mode and the rotation pool this one was opened in', async () => {
+  it('opens the map in kiosk mode but out of the rotation pool this one was opened in', async () => {
     openWall('?name=map1&kiosk=true&rotation=noc')
     opensMap(newMapView('radar'))
     const navigate = vi.spyOn(services.nav, 'navigate').mockImplementation(() => {})
@@ -529,12 +528,7 @@ describe('MapView – following a map object', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Click object' }))
 
-    expect(navigate).toHaveBeenCalledWith({
-      view: 'map',
-      name: 'floor-2',
-      kiosk: true,
-      rotation: 'noc'
-    })
+    expect(navigate).toHaveBeenCalledWith({ view: 'map', name: 'floor-2', kiosk: true })
   })
 
   it('shows the rotation of a wall in kiosk mode', async () => {

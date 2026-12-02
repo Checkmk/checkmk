@@ -222,11 +222,11 @@ describe('metadataFormData', () => {
 
   it('reshapes the two fields whose form and wire shapes differ', () => {
     expect(metadataFormData(aMapRead({ rotation_interval: 30 })).rotation_interval).toEqual([
-      'every',
+      'own',
       30
     ])
     expect(metadataFormData(aMapRead({ rotation_interval: 0 })).rotation_interval).toEqual([
-      'off',
+      'default',
       null
     ])
     expect(metadataFormData(aMapRead({ click_action: 'none' })).click_action).toBe(false)

@@ -292,6 +292,10 @@ def is_valid_map_name(name: str) -> bool:
 
 MAX_ROTATION_POOLS: Final = 50
 
+# How long a map of a rotation pool is shown without a time of its own, as NagVis
+# rotates a pool without an interval (``POOL_INTERVAL`` in useMapRotation.ts).
+POOL_INTERVAL: Final = 60
+
 
 def validate_rotation_pool(value: str) -> str:
     if not is_valid_map_name(value):

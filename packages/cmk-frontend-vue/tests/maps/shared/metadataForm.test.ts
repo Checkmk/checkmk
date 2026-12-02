@@ -9,8 +9,8 @@ import { metadataUpdatesFrom } from '@/maps/shared/metadataForm'
 
 describe('metadataUpdatesFrom', () => {
   it('reads the rotation interval out of its cascading choice', () => {
-    expect(metadataUpdatesFrom({ rotation_interval: ['every', 15] }).rotation_interval).toBe(15)
-    expect(metadataUpdatesFrom({ rotation_interval: ['off', null] }).rotation_interval).toBe(0)
+    expect(metadataUpdatesFrom({ rotation_interval: ['own', 15] }).rotation_interval).toBe(15)
+    expect(metadataUpdatesFrom({ rotation_interval: ['default', null] }).rotation_interval).toBe(0)
   })
 
   it('reads the click action back into its wire values', () => {

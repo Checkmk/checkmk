@@ -77,17 +77,16 @@ describe('MapCard', () => {
   })
 
   it('shows an administrator the connection and the management flags', async () => {
-    await renderCard(listed({ hide_in_monitor_menu: true, rotation_interval: 30 }))
+    await renderCard(listed({ hide_in_monitor_menu: true }))
     expect(screen.getByText('live_1')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Map flags' })).toHaveTextContent('Not in menu')
-    expect(screen.getByTitle('Rotates every 30 seconds')).toHaveTextContent('↻ Rotates')
   })
 
-  it('names the rotation pools of a map, its interval only in the tooltip', async () => {
-    await renderCard(listed({ rotation_interval: 30, rotation_pools: ['noc', 'wall'] }))
-    expect(
-      screen.getByTitle('Rotates every 30 seconds, part of the rotation pools noc, wall')
-    ).toHaveTextContent('↻ noc, wall')
+  it('names the rotation pools of a map', async () => {
+    await renderCard(listed({ rotation_pools: ['noc', 'wall'] }))
+    expect(screen.getByTitle('Part of the rotation pools noc, wall')).toHaveTextContent(
+      '↻ noc, wall'
+    )
   })
 
   it('marks an experimental map type', async () => {
@@ -96,7 +95,7 @@ describe('MapCard', () => {
   })
 
   it('leaves the flag row out where a map carries no flag at all', async () => {
-    await renderCard(listed())
+    await renderCard(listed({ rotation_interval: 30 }))
     expect(screen.queryByRole('group', { name: 'Map flags' })).not.toBeInTheDocument()
   })
 

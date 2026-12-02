@@ -9,7 +9,7 @@ import type { LabelVisibility, MapConfig, RenderMode } from '@/maps/types/api'
 function intervalFromChoice(value: unknown): number {
   if (Array.isArray(value) && value.length === 2) {
     const [choice, seconds] = value
-    if (choice === 'every' && typeof seconds === 'number') {
+    if (choice === 'own' && typeof seconds === 'number') {
       return seconds
     }
   }

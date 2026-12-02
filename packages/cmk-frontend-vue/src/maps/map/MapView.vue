@@ -625,12 +625,12 @@ function onObjectClick(obj: MapElement, event?: MouseEvent) {
   }
   const bound = asBoundObject(obj)
   if (bound.type === 'map' && bound.map_name) {
+    // A link leaves the rotation: who follows one wants to stay on its map.
     const target: NavTarget = { view: 'map', name: bound.map_name, kiosk: nav.state.kiosk }
     if (obj.url_target && obj.url_target !== '_self') {
-      // The rotation stays with this tab; a second one would rotate on its own.
       openUrl(nav.href(target), obj.url_target)
     } else {
-      nav.navigate({ ...target, rotation: nav.state.rotation })
+      nav.navigate(target)
     }
     return
   }

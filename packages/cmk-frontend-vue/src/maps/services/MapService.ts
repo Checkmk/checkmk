@@ -168,8 +168,14 @@ export class MapService {
    */
   public async ensureMaps(): Promise<MapRead[]> {
     if (this.maps.value.length === 0) {
-      this.maps.value = await this.api.list()
+      return this.reloadMaps()
     }
+    return this.maps.value
+  }
+
+  /** The map list read anew, as ``ensureMaps`` does, for a view that does not show it. */
+  public async reloadMaps(): Promise<MapRead[]> {
+    this.maps.value = await this.api.list()
     return this.maps.value
   }
 

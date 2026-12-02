@@ -24,7 +24,7 @@ _STORED_METADATA = {
     "connection_id": "live_1",
     "default_z": 1,
     "render_mode": "nagvis_classic",
-    "rotation_interval": ("off", None),
+    "rotation_interval": ("default", None),
     "rotation_pools": [],
     "click_action": True,
 }

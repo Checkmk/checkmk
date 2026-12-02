@@ -17,7 +17,7 @@ from collections.abc import Sequence
 
 from cmk.maps.gui.form_specs import MapsDictGroup
 from cmk.maps.shared.map_name import MAP_NAME_MAX_LENGTH, MAP_NAME_PATTERN
-from cmk.maps.shared.validators import MAX_ROTATION_POOLS
+from cmk.maps.shared.validators import MAX_ROTATION_POOLS, POOL_INTERVAL
 from cmk.rulesets.v1 import Help, Label, Message, Title
 from cmk.rulesets.v1.form_specs import (
     BooleanChoice,
@@ -201,28 +201,28 @@ def map_metadata_spec(
             "rotation_interval": DictElement(
                 required=True,
                 group=_BEHAVIOR,
-                # Modeled as CascadingSingleChoice so "off" is an explicit
-                # branch instead of the magic value 0; the API endpoint
+                # Modeled as CascadingSingleChoice so the default is a branch
+                # instead of the magic value 0; the API endpoint
                 # (and the host modal) flattens it back to the on-wire int.
                 parameter_form=CascadingSingleChoice(
-                    title=Title("Auto-rotate"),
+                    title=Title("Time in rotation pools"),
                     help_text=Help(
-                        "Show the next map in the rotation after the chosen "
-                        "interval. Pick Off to keep this map open until the "
-                        "operator switches manually. Rotation order follows "
-                        "the maps list; outside a rotation pool, only maps "
-                        "with auto-rotate enabled participate."
-                    ),
-                    prefill=DefaultValue("off"),
+                        "How long this map is shown when one of its rotation pools "
+                        "rotates, before the next map of the pool. By default %(seconds)s "
+                        "seconds, as in NagVis. A map rotates only in a rotation pool."
+                    )
+                    % {"seconds": str(POOL_INTERVAL)},
+                    prefill=DefaultValue("default"),
                     elements=[
                         CascadingSingleChoiceElement(
-                            name="off",
-                            title=Title("Off"),
+                            name="default",
+                            title=Title("Default (%(seconds)s seconds)")
+                            % {"seconds": str(POOL_INTERVAL)},
                             parameter_form=FixedValue(value=None),
                         ),
                         CascadingSingleChoiceElement(
-                            name="every",
-                            title=Title("Every N seconds"),
+                            name="own",
+                            title=Title("Own time"),
                             parameter_form=Integer(
                                 title=Title("Interval"),
                                 unit_symbol="s",
@@ -241,8 +241,8 @@ def map_metadata_spec(
                     help_text=Help(
                         "The rotation pools this map takes part in, as in NagVis. "
                         "A map opened with the URL parameter rotation set to a pool name "
-                        "rotates through the maps of that pool only, each shown for its own "
-                        "auto-rotate interval, or 60 seconds without one."
+                        "rotates through the maps of that pool in the order of the maps "
+                        "list, each for its time in rotation pools."
                     ),
                     element_template=String(
                         title=Title("Pool"),

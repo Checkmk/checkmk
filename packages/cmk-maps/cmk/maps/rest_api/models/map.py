@@ -92,6 +92,7 @@ from cmk.maps.shared.validators import (
     ConnectionId,
     FiniteFloat,
     MAX_ROTATION_POOLS,
+    POOL_INTERVAL,
     validate_color,
     validate_font_family,
     validate_graph_url,
@@ -1111,7 +1112,10 @@ class MapConfig:
     icon_size: int | None = api_field(
         description="Default icon size in pixels (null = default).", example=32
     )
-    rotation_interval: int = api_field(description="Auto-rotation interval (s).", example=0)
+    rotation_interval: int = api_field(
+        description=f"Seconds the map is shown in its rotation pools; 0 for {POOL_INTERVAL}.",
+        example=0,
+    )
     rotation_pools: (
         Annotated[list[_RotationPool], Field(max_length=MAX_ROTATION_POOLS)] | ApiOmitted
     ) = api_field(
@@ -1271,7 +1275,9 @@ class MapListEntry:
         description="Default icon size.", example=32, default_factory=ApiOmitted
     )
     rotation_interval: int | ApiOmitted = api_field(
-        description="Auto-rotation interval (s).", example=0, default_factory=ApiOmitted
+        description=f"Seconds the map is shown in its rotation pools; 0 for {POOL_INTERVAL}.",
+        example=0,
+        default_factory=ApiOmitted,
     )
     rotation_pools: list[str] | ApiOmitted = api_field(
         description="Rotation pools the map takes part in.",

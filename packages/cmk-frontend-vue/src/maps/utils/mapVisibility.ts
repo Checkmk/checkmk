@@ -47,8 +47,23 @@ export function byStoredOrder(a: MapRead, b: MapRead): number {
 }
 
 /**
+ * Owner by owner, by user ID, each owner's maps in the order they dragged
+ * them into: a sort order only means something among the maps of one owner,
+ * and a pool rotates as each owner arranged their maps.
+ */
+function byOwnerAndStoredOrder(a: MapRead, b: MapRead): number {
+  const ownerA = a.owner ?? ''
+  const ownerB = b.owner ?? ''
+  if (ownerA !== ownerB) {
+    return ownerA < ownerB ? -1 : 1
+  }
+  return byStoredOrder(a, b)
+}
+
+/**
  * The maps in the order the map list shows them: yours, then others', then the
- * built-in ones, each with its owner kind.
+ * built-in ones, each with its owner kind. A rotation goes in this order too,
+ * so what a wall shows next is what follows in its list.
  */
 export function inListOrder(
   maps: readonly MapRead[],
@@ -61,10 +76,7 @@ export function inListOrder(
     const kind = mapOwnerKind(map, currentUserId)
     buckets.get(kind)?.push({ map, kind })
   }
-  return OWNER_ORDER.flatMap((kind) => {
-    const bucket = buckets.get(kind) ?? []
-    // Others' maps keep the title order the list arrives in: each owner's
-    // sort_order only orders that owner's own maps.
-    return kind === 'other' ? bucket : bucket.sort((a, b) => byStoredOrder(a.map, b.map))
-  })
+  return OWNER_ORDER.flatMap((kind) =>
+    (buckets.get(kind) ?? []).sort((a, b) => byOwnerAndStoredOrder(a.map, b.map))
+  )
 }

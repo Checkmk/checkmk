@@ -105,20 +105,13 @@ describe('useMapListFilter — reordering', () => {
     expect(filter.displayedMaps.value.map((map) => map.name)).toEqual(['b', 'a'])
   })
 
-  // Each owner's order only orders that owner's maps.
-  it("keeps other users' maps in title order, whatever they dragged", async () => {
+  it("lists other users' maps owner by owner, as each dragged them", async () => {
     const filter = await setup([
-      listed('anna-1', { owner: 'anna', sort_order: 0 }),
-      listed('anna-2', { owner: 'anna', sort_order: 1 }),
-      listed('bob-1', { owner: 'bob', sort_order: 0 }),
-      listed('bob-2', { owner: 'bob', sort_order: 1 })
+      listed('a', { owner: 'bob', sort_order: 0 }),
+      listed('b', { owner: 'anna', sort_order: 1 }),
+      listed('c', { owner: 'anna', sort_order: 0 })
     ])
-    expect(filter.displayedMaps.value.map((map) => map.name)).toEqual([
-      'anna-1',
-      'anna-2',
-      'bob-1',
-      'bob-2'
-    ])
+    expect(filter.displayedMaps.value.map((map) => map.name)).toEqual(['c', 'b', 'a'])
   })
 
   it('lists the built-in maps in their shipped order', async () => {

@@ -5,7 +5,7 @@ conditions defined in the file COPYING, which is part of this source code packag
 -->
 <!--
 The map-management flags shown on a listed map: kept out of the Monitor menu,
-and rotation. Shown by both the card grid and the table, so they are described
+and rotation pools. Shown by both the card grid and the table, so they are described
 once.
 
 A card has room for a chip and reads as a tile; a table row does not. Hence the
@@ -41,21 +41,12 @@ const flags = computed<Flag[]>(() => {
       title: _t('Not shown in the Monitor menu')
     })
   }
-  const interval = props.map.rotation_interval
   const pools = props.map.rotation_pools.join(', ')
-  if (interval > 0 || pools) {
+  if (pools) {
     present.push({
       id: 'rotation',
-      label: pools ? untranslated(`↻ ${pools}`) : _t('↻ Rotates'),
-      title:
-        interval > 0 && pools
-          ? _t('Rotates every %{n} seconds, part of the rotation pools %{pools}', {
-              n: interval,
-              pools
-            })
-          : interval > 0
-            ? _t('Rotates every %{n} seconds', { n: interval })
-            : _t('Part of the rotation pools %{pools}', { pools })
+      label: untranslated(`↻ ${pools}`),
+      title: _t('Part of the rotation pools %{pools}', { pools })
     })
   }
   return present

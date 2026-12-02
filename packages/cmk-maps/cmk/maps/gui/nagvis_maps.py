@@ -46,11 +46,7 @@ from cmk.maps.gui._images import (
 )
 from cmk.maps.gui.nagvis_geo import GeoFiles, read_geo_files
 from cmk.maps.shared.map_payload import IMAGE_SIZE_MAX, MapPayload
-from cmk.maps.shared.validators import is_valid_map_name
-
-# How long Maps shows a map of a pool that has no interval of its own
-# (``POOL_INTERVAL`` in useMapRotation.ts).
-POOL_INTERVAL = 60
+from cmk.maps.shared.validators import is_valid_map_name, POOL_INTERVAL
 
 # NagVis' own pattern for a pool entry: an optional ``label:``, then a map name or
 # a ``[URL]``.

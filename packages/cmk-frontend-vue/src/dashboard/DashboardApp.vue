@@ -12,6 +12,7 @@ import {
   type ConfiguredFilters,
   useProvideFilterDefinitions
 } from 'cmk-ui-library/components/filter'
+import usei18n from 'cmk-ui-library/lib/i18n'
 import { kioskMode } from 'cmk-ui-library/lib/kiosk'
 import { randomId } from 'cmk-ui-library/lib/randomId'
 import {
@@ -94,6 +95,7 @@ import DashboardSharingWizard from './components/Wizard/wizards/dashboard-sharin
 
 // eslint-disable-next-line @typescript-eslint/naming-convention
 const { CmkErrorBoundary } = useCmkErrorBoundary()
+const { _t } = usei18n()
 
 const props = defineProps<DashboardPageProperties>()
 
@@ -531,13 +533,8 @@ const cloneDashboard = async (
   }
 
   const sourceContent = dashboardsManager.activeDashboard.value!.model.content
-  let migratedWidgetLayouts: Record<string, ResponsiveGridWidgetLayouts> | null = null
-  if (sourceContent.layout.type === 'relative_grid' && layout === DashboardLayout.RESPONSIVE_GRID) {
-    migratedWidgetLayouts = migrateRelativeGridWidgetLayouts(sourceContent as ContentRelativeGrid)
-    if (migratedWidgetLayouts === null) {
-      return
-    }
-  }
+  const isMigratingToResponsive =
+    sourceContent.layout.type === 'relative_grid' && layout === DashboardLayout.RESPONSIVE_GRID
 
   openDashboardCloneDialog.value = false
   isCloning.value = true
@@ -547,13 +544,13 @@ const cloneDashboard = async (
   let newKey: DashboardKey
   try {
     let newOwner
-    if (migratedWidgetLayouts !== null) {
+    if (isMigratingToResponsive) {
       const response = await dashboardAPI.cloneRelativeAsResponsiveGridDashboard(
         key.name,
         key.owner,
         dashboardId,
         generalSettings,
-        migratedWidgetLayouts
+        migrateRelativeGridWidgetLayouts(sourceContent as ContentRelativeGrid)
       )
       newOwner = response.extensions.owner
     } else if (layout === DashboardLayout.RELATIVE_GRID) {
@@ -584,8 +581,7 @@ const cloneDashboard = async (
     return
   }
 
-  const cloneResult: CloneResult =
-    migratedWidgetLayouts === null ? 'cloned' : 'cloned_as_responsive'
+  const cloneResult: CloneResult = isMigratingToResponsive ? 'cloned_as_responsive' : 'cloned'
   urlHandler.navigateTo(
     urlHandler.withCloneResult(urlHandler.getDashboardUrl(newKey, {}), cloneResult)
   )
@@ -593,13 +589,13 @@ const cloneDashboard = async (
 
 function migrateRelativeGridWidgetLayouts(
   relativeContent: ContentRelativeGrid
-): Record<string, ResponsiveGridWidgetLayouts> | null {
+): Record<string, ResponsiveGridWidgetLayouts> {
   if (isDashboardEmpty.value) {
     return {}
   }
   const measurement = dashboardComponent.value?.getRelativeGridMeasurement() ?? null
   if (measurement === null) {
-    return null
+    throw new Error(_t('The current layout could not be measured. Reload the page and try again.'))
   }
   return buildMigratedWidgetLayouts(
     measurement,

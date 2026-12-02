@@ -584,6 +584,24 @@ describe('DashboardApp', () => {
     expect(screen.getByText(SOURCE_TEXT)).toBeInTheDocument()
   })
 
+  it('tells that the layout of the dashboard could not be measured', async () => {
+    // The anchored grid takes its height from the page, so a page without height leaves it
+    // without any.
+    vi.stubGlobal('innerHeight', 0)
+    const sentBodies = captureMigrationRequests()
+
+    await migrateTheDashboard()
+
+    const failure = await screen.findByRole('alert')
+    expect(within(failure).getByText('Dashboard not cloned')).toBeInTheDocument()
+    expect(
+      within(failure).getByText(
+        'The current layout could not be measured. Reload the page and try again.'
+      )
+    ).toBeInTheDocument()
+    expect(sentBodies).toEqual([])
+  })
+
   it('sends the measured arrangement of the widgets with the migration', async () => {
     const sentBodies = captureMigrationRequests()
 

@@ -14,6 +14,7 @@ import responses
 from pytest_mock import MockerFixture, MockType
 
 from cmk.ccc.site import omd_site
+from cmk.flags import config as flags_config
 from cmk.livestatus_client import MKLivestatusSocketError
 from cmk.product_usage.collection import collect_cloud_trial_data, collect_data
 from cmk.product_usage.collectors.host_services import ServicesPerHostReader
@@ -336,7 +337,7 @@ def test_failed_agents_collection_logs_the_error(
 def test_payload_carries_whether_the_ai_assistant_is_activated(
     tmp_path: Path, local_connection: MockType
 ) -> None:
-    (tmp_path / "release_flag.json").write_text('{"exp_ai_assistant": true}')
+    (tmp_path / flags_config.CONFIG_FILENAME).write_text('{"exp_ai_assistant": true}')
     marker = tmp_path / "etc" / "ai-control-plane" / "enabled"
     marker.parent.mkdir(parents=True)
     marker.touch()

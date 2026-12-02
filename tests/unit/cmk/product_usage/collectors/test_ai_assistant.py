@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import cmk.product_usage.collectors.ai_assistant as ai_assistant_collector
+from cmk.flags import config as flags_config
 from cmk.product_usage.schema import AiAssistantData
 
 
@@ -58,7 +59,7 @@ def test_ai_assistant_is_not_reported_without_a_flag_file(tmp_path: Path) -> Non
 
 
 def test_ai_assistant_is_not_reported_when_the_flag_file_is_broken(tmp_path: Path) -> None:
-    (tmp_path / "release_flag.json").write_text("{")
+    (tmp_path / flags_config.CONFIG_FILENAME).write_text("{")
     _activate_ai_assistant(tmp_path)
 
     data = ai_assistant_collector.collect(tmp_path, tmp_path)
@@ -67,7 +68,7 @@ def test_ai_assistant_is_not_reported_when_the_flag_file_is_broken(tmp_path: Pat
 
 
 def _write_flags(config_dir: Path, flags: dict[str, bool]) -> None:
-    (config_dir / "release_flag.json").write_text(json.dumps(flags))
+    (config_dir / flags_config.CONFIG_FILENAME).write_text(json.dumps(flags))
 
 
 def _activate_ai_assistant(omd_root: Path) -> None:

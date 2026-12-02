@@ -21,7 +21,7 @@ It imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so 
   ``read()`` loads it, ``write()`` stores all declared flags, and ``disabled()`` names the flags that are not on.
   Only a literal ``true`` switches a flag on, and names of flags that are not declared (any more) are dropped.
   As a fallback, a missing key, or a missing or broken file, switches the flags off.
-  ``FlagConfig`` may also hold derived flags, e.g. the negation of another flag, which are computed and never stored.
+  ``FlagConfig`` may also hold the negation of a flag, which is computed and never stored (see `Flags are independent`_).
 * ``FlagDescriptions`` (``packages/cmk-flags/cmk/flags/gui/descriptions.py``) describes each flag for the GUI: what it gates and the ticket tracking its removal.
   Responsibility for the removal follows that ticket (assignee and component).
 
@@ -45,6 +45,20 @@ It registers the config domain, generates one global setting per described flag,
 
 ``ConfigDomainFeatureFlags`` (``packages/cmk-flags/cmk/flags/gui/global_config.py``) is the only writer of both files.
 Every other consumer only reads ``feature_flags.json``, through ``cmk.flags.config.read``.
+
+Flags are independent
+---------------------
+
+Each flag gates one feature and does not depend on any other flag.
+Every combination of flags is valid: code never combines flags (``a and b``), and no flag implies another.
+Combinations are not tested, and a flag must be removable in one commit without touching the other flags.
+
+The only exception is a negation pair for alternative wheels:
+``FlagConfig`` may hold a derived flag that is the negation of exactly one configurable flag.
+It is computed and never stored, and it is neither in ``ConfigurableFlags`` nor in ``FlagDescriptions``, so the GUI shows only the configurable flag.
+For example, the new implementation is a wheel gated by the flag, and the old one a wheel gated by its negation (see `Gate a whole wheel`_), so exactly one of the two wheels is importable.
+There are no other derived flags: no ``and`` or ``or``, and no derived flag built on another derived flag.
+Removing the configurable flag removes its negation in the same commit.
 
 Visibility
 ----------
@@ -192,6 +206,7 @@ The site import filter then makes the whole wheel unimportable while the flag is
 
 Nothing checks the tag: a misspelled flag leaves the wheel importable, so test that the wheel is not importable in a site while the flag is off.
 Code that uses the wheel must cope with its absence.
+To replace an old wheel with a new one, gate the old wheel by the negation of the flag (see `Flags are independent`_).
 See :doc:`arch-import-filter` for the exact semantics.
 
 Removing a flag

@@ -50,7 +50,8 @@ class ConfigurableFlags[T](ABC):
     subclass. ``T`` is what a subclass holds per flag, so type checking also
     catches an implementation of the wrong type. The name is the key in
     ``feature_flags.json``, so renaming a flag drops its state (see
-    ``packages/cmk-flags/docs/arch-comp-feature-flags.rst``).
+    ``packages/cmk-flags/docs/arch-comp-feature-flags.rst``). Flags are
+    independent of each other (see the same document).
     """
 
     @property
@@ -67,8 +68,8 @@ class FlagConfig(ConfigurableFlags[bool]):
     """The state of the flags. Every flag is off by default.
 
     Besides the configurable flags of :class:`ConfigurableFlags`, this class may
-    hold derived flags, e.g. the negation of another flag, so that a wheel can be
-    gated by it. Declare such a flag with ``field(init=False)`` and set it in
+    hold the negation of exactly one configurable flag, so that an alternative
+    wheel can be gated by it; there are no other derived flags. Declare such a flag with ``field(init=False)`` and set it in
     ``__post_init__`` via ``object.__setattr__``. It is never stored, but
     :meth:`disabled` names it.
     """

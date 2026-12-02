@@ -67,6 +67,7 @@ const matchMaySelectOthers = computed(
     model.value.matchType === prefill.match_type &&
     model.value.servicePattern === prefill.service_pattern
 )
+const unit = ref<string | null>(null)
 const saving = ref(false)
 const saveError = ref<string | null>(null)
 const editETag = ref<string | null>(null)
@@ -159,6 +160,7 @@ async function saveAlert(): Promise<void> {
 
       <ServicesStep
         v-model="model"
+        v-model:unit="unit"
         :conditions-spec="conditions_form.spec"
         :folder-paths="folder_paths"
         :index="2"
@@ -176,6 +178,7 @@ async function saveAlert(): Promise<void> {
         :finish-label="finishLabel"
         :saving="saving"
         :save-error="saveError"
+        :unit="unit"
         :index="3"
         :is-completed="() => false"
         @create="saveAlert"

@@ -73,7 +73,11 @@ afterEach(() => {
   requests = []
 })
 
-function renderStep(thresholds: ThresholdsValue = {}, selected: boolean = true) {
+function renderStep(
+  thresholds: ThresholdsValue = {},
+  selected: boolean = true,
+  unit: string | null = null
+) {
   const model = ref<AlertModel>({
     ...emptyAlert({ folder_path: '' }, thresholds),
     name: 'Latency too high',
@@ -91,10 +95,11 @@ function renderStep(thresholds: ThresholdsValue = {}, selected: boolean = true) 
         model,
         spec: THRESHOLDS_SPEC,
         timePicker: TIME_PICKER,
-        levelColors: { warning: '#ffd000', critical: '#ff3232' }
+        levelColors: { warning: '#ffd000', critical: '#ff3232' },
+        unit
       }
     },
-    template: `<ThresholdsStep v-model="model" :thresholds-spec="spec" :time-picker="timePicker" :level-colors="levelColors" finish-label="Create" :saving="false" :save-error="null" :index="3" :is-completed="() => false" />`
+    template: `<ThresholdsStep v-model="model" :thresholds-spec="spec" :time-picker="timePicker" :level-colors="levelColors" finish-label="Create" :saving="false" :save-error="null" :unit="unit" :index="3" :is-completed="() => false" />`
   })
   render(wrapper, {
     global: {
@@ -184,6 +189,12 @@ test.each(['upper_levels', 'lower_levels'] as const)(
     ).toBeVisible()
   }
 )
+
+test('the level fields show the unit of the selected services', async () => {
+  renderStep({ upper_levels: ['fixed', [80, 90]] }, true, 'req/s')
+
+  await waitFor(() => expect(screen.getAllByText('req/s')).toHaveLength(2))
+})
 
 test('fixed levels need no note about the graph', async () => {
   renderStep({ upper_levels: ['fixed', [80, 90]] })

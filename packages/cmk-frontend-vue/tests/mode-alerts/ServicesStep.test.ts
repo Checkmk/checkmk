@@ -104,17 +104,18 @@ function renderStep(alert: Partial<AlertModel> = {}) {
     isSelected: () => true,
     navigation
   }
+  const unit = ref<string | null>(null)
   const wrapper = defineComponent({
     components: { ServicesStep },
     setup() {
-      return { model, spec: CONDITIONS_SPEC, folderPaths: FOLDER_PATHS }
+      return { model, unit, spec: CONDITIONS_SPEC, folderPaths: FOLDER_PATHS }
     },
-    template: `<ServicesStep v-model="model" :conditions-spec="spec" :folder-paths="folderPaths" :index="1" :is-completed="() => false" />`
+    template: `<ServicesStep v-model="model" v-model:unit="unit" :conditions-spec="spec" :folder-paths="folderPaths" :index="1" :is-completed="() => false" />`
   })
   render(wrapper, {
     global: { provide: { [wizardContextProvider as symbol]: context } }
   })
-  return { model, navigation }
+  return { model, unit, navigation }
 }
 
 // Both fields are CmkDropdowns, whose accessible name is their `label`; the popover
@@ -397,6 +398,28 @@ test('services only on hosts the user cannot see still continue to the next step
   await waitFor(() => {
     expect(navigation.next).toHaveBeenCalled()
   })
+})
+
+test('the unit of the services found is handed on', async () => {
+  answer = searchResult([service('web01', 'HTTP request duration', { unit: 'ms' })])
+  const { unit } = renderStep()
+
+  await pickServiceName('HTTP request duration')
+
+  await waitFor(() => expect(unit.value).toBe('ms'))
+})
+
+test('services in different units hand on no unit', async () => {
+  answer = searchResult([
+    service('web01', 'HTTP request duration', { unit: 'ms' }),
+    service('web01', 'HTTP queue length', { unit: 's' })
+  ])
+  const { unit } = renderStep()
+
+  await typeServiceName('HTTP')
+
+  await screen.findByText(/different units/)
+  expect(unit.value).toBeNull()
 })
 
 test('services in different units block navigation and name the units', async () => {

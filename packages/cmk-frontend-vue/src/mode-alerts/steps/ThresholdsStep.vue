@@ -20,6 +20,7 @@ import { FormEdit } from '@/form'
 
 import AlertPreviewGraph from '@/mode-alerts/AlertPreviewGraph.vue'
 import type { LevelColors } from '@/mode-alerts/threshold-lines'
+import { withUnit } from '@/mode-alerts/thresholds-unit'
 import {
   type AlertModel,
   hasCompleteThresholds,
@@ -37,8 +38,12 @@ const props = defineProps<
     finishLabel: TranslatedString
     saving: boolean
     saveError: string | null
+    // Of the selected services, null while unknown
+    unit: string | null
   }
 >()
+
+const levelsSpec = computed(() => withUnit(props.thresholdsSpec, props.unit))
 
 const emit = defineEmits<{ create: [] }>()
 
@@ -77,11 +82,7 @@ const problem = computed<TranslatedString | null>(() => {
           :level-colors="levelColors"
         />
         <div class="mode-alerts-thresholds-step__levels">
-          <FormEdit
-            v-model:data="model.thresholds"
-            :spec="thresholdsSpec"
-            :backend-validation="[]"
-          />
+          <FormEdit v-model:data="model.thresholds" :spec="levelsSpec" :backend-validation="[]" />
           <CmkAlert v-if="problem" variant="info" size="small" :text="problem" />
           <CmkAlert v-if="saveError" variant="error" :text="untranslated(saveError)" />
         </div>

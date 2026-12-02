@@ -65,6 +65,8 @@ const {
 >()
 
 const model = defineModel<AlertModel>({ required: true })
+// The one unit of the services found, null while unknown or ambiguous
+const unit = defineModel<string | null>('unit', { default: null })
 
 const patternFieldId = useId()
 
@@ -244,6 +246,14 @@ const unitsError = computed(() => {
     { units: units.map((entry) => unitLabel(entry.unit)).join(', ') }
   )
 })
+
+watch(
+  () => matches.value?.units,
+  (units) => {
+    unit.value = units?.length === 1 ? (units[0]!.unit ?? null) : null
+  },
+  { immediate: true }
+)
 
 const recap = computed<SummaryLine[]>(() => [
   {

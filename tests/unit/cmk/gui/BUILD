@@ -273,6 +273,7 @@ py_cmk_test(
         "//cmk/gui/monitor/services",
         "//cmk/gui/monitor/setup_folders",
         "//cmk/gui/monitor/shared",
+        "//cmk/gui/monitor/site_scope",
         "//cmk/gui/monitor/table_widget",
         "//cmk/gui/nagvis",
         "//cmk/gui/search:livestatus_links",

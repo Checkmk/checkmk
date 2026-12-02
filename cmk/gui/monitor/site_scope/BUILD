@@ -10,5 +10,6 @@ py_library(
     ],
     deps = [
         "//packages/cmk-ccc:site",
+        "//packages/cmk-ccc:version",
     ],
 )

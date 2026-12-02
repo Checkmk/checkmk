@@ -5,10 +5,14 @@
 
 from ._extractor import SiteScopedFilter, SiteScopeExtractor
 from ._sites import MonitorSite, MonitorSites
+from ._versions import supported_scope, SupportedScope, unsupported_sites
 
 __all__ = [
     "MonitorSite",
     "MonitorSites",
     "SiteScopedFilter",
     "SiteScopeExtractor",
+    "supported_scope",
+    "SupportedScope",
+    "unsupported_sites",
 ]

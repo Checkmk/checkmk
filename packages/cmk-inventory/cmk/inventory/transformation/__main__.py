@@ -5,16 +5,15 @@
 
 import logging
 import os
-import subprocess
 import sys
 import time
 from argparse import ArgumentParser, Namespace
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Protocol
 
 from cmk.ccc.log import CMKFormatter
 
+from .host_names import collect_host_names, HostNamesCollector
 from .tree_files import show_transformation_results, transform_inventory_trees
 
 logger = logging.getLogger(__name__)
@@ -55,28 +54,13 @@ def _parse_arguments(argv: Sequence[str]) -> Namespace:
     return parser.parse_args(args=argv[1:])
 
 
-def _collect_hosts() -> Sequence[str]:
-    return list(
-        set(
-            subprocess.check_output(
-                ["check_mk", "--list-hosts", "--all-sites", "--include-offline"],
-                encoding="utf-8",
-            ).splitlines()
-        )
-    )
-
-
-class HostNamesCollector(Protocol):
-    def __call__(self) -> Sequence[str]: ...
-
-
 def run(
     argv: Sequence[str],
     *,
     omd_root: Path,
     logger: logging.Logger,
     clock: Callable[[], float],
-    collect_host_names: HostNamesCollector = _collect_hosts,
+    collect_host_names: HostNamesCollector = collect_host_names,
 ) -> int:
     args = _parse_arguments(argv)
     if args.show_results:

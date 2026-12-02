@@ -8,12 +8,11 @@ The map-management flags shown on a listed map: kept out of the Monitor menu,
 and rotation. Shown by both the card grid and the table, so they are described
 once.
 
-A card has room for a chip and reads as a tile; a table row does not, and a
-chip there would put colour on a fact that carries no state. Hence the two
-variants over one set of flags.
+A card has room for a chip and reads as a tile; a table row does not. Hence the
+two variants over one set of flags. The chips stay neutral: a flag is a setting,
+not a state.
 -->
 <script setup lang="ts">
-import type { Colors as ChipColor } from 'cmk-ui-library/components/CmkChip.vue'
 import CmkChip from 'cmk-ui-library/components/CmkChip.vue'
 import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
@@ -25,7 +24,6 @@ interface Flag {
   id: 'not-in-menu' | 'rotation'
   label: TranslatedString
   title: string
-  color: ChipColor
 }
 
 const props = withDefaults(defineProps<{ map: MapRead; variant?: 'chip' | 'text' }>(), {
@@ -40,8 +38,7 @@ const flags = computed<Flag[]>(() => {
     present.push({
       id: 'not-in-menu',
       label: _t('Not in menu'),
-      title: _t('Not shown in the Monitor menu'),
-      color: 'others'
+      title: _t('Not shown in the Monitor menu')
     })
   }
   const interval = props.map.rotation_interval
@@ -49,7 +46,7 @@ const flags = computed<Flag[]>(() => {
   if (interval > 0 || pools) {
     present.push({
       id: 'rotation',
-      label: untranslated(interval > 0 ? `↻ ${interval}s` : `↻ ${pools}`),
+      label: pools ? untranslated(`↻ ${pools}`) : _t('↻ Rotates'),
       title:
         interval > 0 && pools
           ? _t('Rotates every %{n} seconds, part of the rotation pools %{pools}', {
@@ -58,8 +55,7 @@ const flags = computed<Flag[]>(() => {
             })
           : interval > 0
             ? _t('Rotates every %{n} seconds', { n: interval })
-            : _t('Part of the rotation pools %{pools}', { pools }),
-      color: 'warning'
+            : _t('Part of the rotation pools %{pools}', { pools })
     })
   }
   return present
@@ -74,7 +70,7 @@ const flags = computed<Flag[]>(() => {
       as-div
       size="small"
       variant="outline"
-      :color="flag.color"
+      color="others"
       :title="flag.title"
     >
       {{ flag.label }}

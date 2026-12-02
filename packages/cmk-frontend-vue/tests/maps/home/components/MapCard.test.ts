@@ -80,14 +80,14 @@ describe('MapCard', () => {
     await renderCard(listed({ hide_in_monitor_menu: true, rotation_interval: 30 }))
     expect(screen.getByText('live_1')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Map flags' })).toHaveTextContent('Not in menu')
-    expect(screen.getByTitle('Rotates every 30 seconds')).toBeInTheDocument()
+    expect(screen.getByTitle('Rotates every 30 seconds')).toHaveTextContent('↻ Rotates')
   })
 
-  it('flags a map that rotates only as part of a pool', async () => {
-    await renderCard(listed({ rotation_interval: 0, rotation_pools: ['noc', 'wall'] }))
-    expect(screen.getByTitle('Part of the rotation pools noc, wall')).toHaveTextContent(
-      '↻ noc, wall'
-    )
+  it('names the rotation pools of a map, its interval only in the tooltip', async () => {
+    await renderCard(listed({ rotation_interval: 30, rotation_pools: ['noc', 'wall'] }))
+    expect(
+      screen.getByTitle('Rotates every 30 seconds, part of the rotation pools noc, wall')
+    ).toHaveTextContent('↻ noc, wall')
   })
 
   it('marks an experimental map type', async () => {

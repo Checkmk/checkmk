@@ -8,10 +8,15 @@ import CmkAlertBoxDeprecated from 'cmk-ui-library/components/CmkAlertBoxDeprecat
 import CmkHeading from 'cmk-ui-library/components/typography/CmkHeading.vue'
 import CmkParagraph from 'cmk-ui-library/components/typography/CmkParagraph.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
+import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 import { computed, onBeforeUnmount, watch } from 'vue'
 
 import CmkRankedTable from '@/dashboard/components/CmkRankedTable'
-import type { RankedTableColumn, RankedTableRow } from '@/dashboard/components/CmkRankedTable'
+import type {
+  RankedTableColumn,
+  RankedTableRow,
+  RankedTableStaleRow
+} from '@/dashboard/components/CmkRankedTable'
 import { useComputedWidget } from '@/dashboard/composables/useComputedWidget'
 import { useInjectDrillDownSource } from '@/dashboard/composables/useDrillDownSource'
 import { useInjectIsPublicDashboard } from '@/dashboard/composables/useIsPublicDashboard'
@@ -33,7 +38,7 @@ import type { ContentProps } from '../types.ts'
 import WidgetDataErrorAlert from './WidgetDataErrorAlert.vue'
 import WidgetFigureFrame from './WidgetFigureFrame.vue'
 
-const { _t } = usei18n()
+const { _t, _tn } = usei18n()
 const props = defineProps<ContentProps<TopListContent>>()
 const emit = defineEmits<WidgetEmitTitle>()
 const isPublicDashboard = useInjectIsPublicDashboard()
@@ -149,6 +154,27 @@ function contextualLink(
   return entries.length === 1 ? { href: entries[0]!.href } : { choices: entries }
 }
 
+// A stale service's value is the last one known; the row tells how old it is.
+function staleness(row: RankedTableRow): RankedTableStaleRow | null {
+  const age = row[STALE_AGE_KEY]
+  return typeof age === 'number' ? { age: spokenAge(age) } : null
+}
+
+function spokenAge(seconds: number): TranslatedString {
+  const minutes = Math.floor(seconds / 60)
+  const hours = Math.floor(minutes / 60)
+  const days = Math.floor(hours / 24)
+  if (days >= 1) {
+    return _tn('%{n} day', '%{n} days', days, { n: days })
+  }
+  if (hours >= 1) {
+    return _tn('%{n} hour', '%{n} hours', hours, { n: hours })
+  }
+  return minutes >= 1
+    ? _tn('%{n} minute', '%{n} minutes', minutes, { n: minutes })
+    : _t('less than a minute')
+}
+
 function showRank(content: TopListContent): boolean {
   return content.columns.show_rank_numbers !== false
 }
@@ -196,6 +222,7 @@ function columns(content: TopListContent, topList?: ComputedTopList): RankedTabl
 function rows(topList: ComputedTopList): RankedTableRow[] {
   return topList.entries.map((entry) => ({
     [ENTRY_KEY]: JSON.stringify([entry.site_id, entry.host_name, entry.service_description]),
+    ...(entry.stale_age_seconds === null ? {} : { [STALE_AGE_KEY]: entry.stale_age_seconds }),
     host: {
       value: entry.host_name,
       ...contextualLink(topList, hostServicesUrl(entry), entry.host_link_properties)
@@ -213,8 +240,9 @@ function rows(topList: ComputedTopList): RankedTableRow[] {
   }))
 }
 
-// Rows carry their entry's identity in a cell no column shows.
+// Rows carry their entry's identity and a stale entry's age in cells no column shows.
 const ENTRY_KEY = 'entry'
+const STALE_AGE_KEY = 'staleAge'
 
 function entryKey(row: RankedTableRow): string {
   return String(row[ENTRY_KEY])
@@ -276,6 +304,7 @@ function errorRows(topList: ComputedTopList): RankedTableRow[] {
             :show-rank="showRank(contentOf(value))"
             rank-by="value"
             :label="title"
+            :staleness="staleness"
           />
           <CmkRankedTable
             v-else

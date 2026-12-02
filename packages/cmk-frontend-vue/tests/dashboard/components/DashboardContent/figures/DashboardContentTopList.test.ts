@@ -499,6 +499,23 @@ describe('DashboardContentTopList', () => {
     )
   })
 
+  it.each([
+    [30, 'less than a minute'],
+    [60, '1 minute'],
+    [900, '15 minutes'],
+    [7200, '2 hours'],
+    [3 * 86400, '3 days']
+  ])('marks an entry stale for %i s and tells its age', async (age, words) => {
+    const base = topList()
+    endpoint.answerInThisTest({
+      ...base,
+      entries: [base.entries[0]!, { ...base.entries[1]!, stale_age_seconds: age }]
+    })
+    await renderWidget()
+
+    expect(screen.getAllByTitle(`Stale, last updated ${words} ago.`)).toHaveLength(1)
+  })
+
   it('renders the conflicting-metrics table when the backend reports errors', async () => {
     endpoint.answerInThisTest(
       topList({

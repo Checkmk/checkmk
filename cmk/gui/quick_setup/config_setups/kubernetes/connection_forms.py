@@ -127,36 +127,7 @@ def connection_configuration(
                         ),
                         "service_exposure": DictElement(
                             required=True,
-                            parameter_form=CascadingSingleChoice(
-                                title=Title("Pull service exposure"),
-                                prefill=DefaultValue("node_port"),
-                                elements=[
-                                    CascadingSingleChoiceElement(
-                                        name="node_port",
-                                        title=Title("NodePort"),
-                                        parameter_form=Integer(
-                                            title=Title("NodePort"),
-                                            prefill=DefaultValue(30050),
-                                            custom_validate=(
-                                                validators.NumberInRange(
-                                                    min_value=30000, max_value=32767
-                                                ),
-                                            ),
-                                        ),
-                                    )
-                                ],
-                            ),
-                        ),
-                        "tls_secret_name": DictElement(
-                            parameter_form=String(
-                                title=Title("Existing TLS Secret"),
-                                custom_validate=(validators.LengthInRange(min_value=1),),
-                                help_text=Help(
-                                    "A Secret in the deployment namespace containing tls.crt and tls.key. "
-                                    "Its certificate must cover the host name used by Checkmk. Without this, "
-                                    "the pull endpoint serves HTTP: use a trusted network or external TLS termination."
-                                ),
-                            )
+                            parameter_form=_service_exposure(),
                         ),
                     }
                 ),
@@ -166,6 +137,48 @@ def connection_configuration(
     return replace(
         spec,
         elements=[element for element in spec.elements if push_supported or element.name == "pull"],
+    )
+
+
+def _service_exposure() -> CascadingSingleChoice:
+    return CascadingSingleChoice(
+        title=Title("Pull service exposure"),
+        prefill=DefaultValue("node_port"),
+        elements=[
+            CascadingSingleChoiceElement(
+                name="node_port",
+                title=Title("NodePort"),
+                parameter_form=Dictionary(
+                    elements={
+                        "port": DictElement(
+                            required=True,
+                            parameter_form=Integer(
+                                title=Title("NodePort"),
+                                prefill=DefaultValue(30050),
+                                custom_validate=(
+                                    validators.NumberInRange(min_value=30000, max_value=32767),
+                                ),
+                            ),
+                        ),
+                        "tls_secret_name": _pod_tls_secret(),
+                    }
+                ),
+            ),
+        ],
+    )
+
+
+def _pod_tls_secret() -> DictElement[str]:
+    return DictElement(
+        parameter_form=String(
+            title=Title("Existing TLS Secret"),
+            custom_validate=(validators.LengthInRange(min_value=1),),
+            help_text=Help(
+                "A Secret in the deployment namespace containing tls.crt and tls.key. "
+                "Its certificate must cover the host name used by Checkmk. Without this, "
+                "the pull endpoint serves HTTP: use a trusted network or external TLS termination."
+            ),
+        )
     )
 
 

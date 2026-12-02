@@ -6,6 +6,10 @@
 import pytest
 
 from cmk.ccc.site import SiteId
+from cmk.gui.quick_setup.config_setups.kubernetes.deployment import (
+    NodePortExposure,
+    PullExposure,
+)
 from cmk.gui.quick_setup.config_setups.kubernetes.settings import (
     ADVANCED,
     CLUSTER,
@@ -82,7 +86,7 @@ def test_pull_keeps_deployment_secret_and_final_url(data: ParsedFormData) -> Non
             **data,
             CONNECTION: (
                 "pull",
-                {"shared_secret": "existing", "service_exposure": ("node_port", 31050)},
+                {"shared_secret": "existing", "service_exposure": ("node_port", {"port": 31050})},
             ),
             PULL_URL: {"base_url": "https://agent"},
         },
@@ -92,8 +96,43 @@ def test_pull_keeps_deployment_secret_and_final_url(data: ParsedFormData) -> Non
     assert isinstance(settings, PullSettings)
     assert settings.shared_secret == "existing"
     assert settings.base_url == "https://agent"
-    assert settings.node_port == 31050
     assert "existing" not in repr(settings)
+
+
+@pytest.mark.parametrize(
+    "service_exposure, exposure",
+    [
+        pytest.param(
+            ("node_port", {"port": 31050, "tls_secret_name": "tls"}),
+            NodePortExposure(port=31050, tls_secret_name="tls"),
+            id="node-port",
+        ),
+    ],
+)
+def test_pull_reads_selected_service_exposure(
+    data: ParsedFormData, service_exposure: object, exposure: PullExposure
+) -> None:
+    settings = read_settings(
+        {
+            **data,
+            CONNECTION: ("pull", {"shared_secret": "s", "service_exposure": service_exposure}),
+        },
+        default_site=SiteId("site"),
+    )
+
+    assert isinstance(settings, PullSettings)
+    assert settings.exposure == exposure
+
+
+def test_unknown_service_exposure_is_rejected(data: ParsedFormData) -> None:
+    with pytest.raises(ValueError, match="Invalid pull service exposure"):
+        read_settings(
+            {
+                **data,
+                CONNECTION: ("pull", {"shared_secret": "s", "service_exposure": ("unknown", {})}),
+            },
+            default_site=SiteId("site"),
+        )
 
 
 def test_pull_deployment_settings_do_not_require_the_final_url(data: ParsedFormData) -> None:

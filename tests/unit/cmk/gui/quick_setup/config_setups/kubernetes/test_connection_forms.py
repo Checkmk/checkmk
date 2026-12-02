@@ -37,7 +37,7 @@ def test_unsupported_push_offers_only_pull() -> None:
     assert [element.name for element in schema.elements] == ["pull"]
     assert visitor.to_disk(DEFAULT_VALUE) == (
         "pull",
-        {"shared_secret": "secret", "service_exposure": ("node_port", 30050)},
+        {"shared_secret": "secret", "service_exposure": ("node_port", {"port": 30050})},
     )
     assert visitor.validate(RawDiskData(("push", {"receiver_host": "monitor"})))
 
@@ -82,7 +82,7 @@ def test_pull_secret_survives_form_reconstruction() -> None:
 
     assert value == (
         "pull",
-        {"shared_secret": "original", "service_exposure": ("node_port", 30050)},
+        {"shared_secret": "original", "service_exposure": ("node_port", {"port": 30050})},
     )
 
 
@@ -95,7 +95,12 @@ def test_nodeport_outside_default_kubernetes_range_is_rejected(port: int) -> Non
     )
 
     assert visitor.validate(
-        RawDiskData(("pull", {"shared_secret": "secret", "service_exposure": ("node_port", port)}))
+        RawDiskData(
+            (
+                "pull",
+                {"shared_secret": "secret", "service_exposure": ("node_port", {"port": port})},
+            )
+        )
     )
 
 

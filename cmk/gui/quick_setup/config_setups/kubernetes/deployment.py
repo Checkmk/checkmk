@@ -24,14 +24,22 @@ class DeploymentBundle:
     chart_version_range: str
 
 
+@dataclass(frozen=True, kw_only=True)
+class NodePortExposure:
+    port: int = 30050
+    tls_secret_name: str = ""
+
+
+type PullExposure = NodePortExposure
+
+
 def pull_deployment(
     monitoring: MonitoringSettings,
     *,
     release_name: str,
     namespace: str,
     shared_secret: str,
-    node_port: int,
-    tls_secret_name: str = "",
+    exposure: PullExposure,
     checkmk_version: str = __version__,
 ) -> DeploymentBundle:
     """Generate an authenticated pull deployment and installation commands.
@@ -42,7 +50,7 @@ def pull_deployment(
         raise ValueError("The pull shared secret must not be empty")
     secret_name = f"{release_name}-pull-secret"
     return _deployment_bundle(
-        values=_pull_values(monitoring, secret_name, node_port, tls_secret_name),
+        values=_pull_values(monitoring, secret_name, exposure),
         secret=_secret_manifest(secret_name, namespace, {"secret": shared_secret}),
         secret_filename="pull-secret.yaml",
         release_name=release_name,
@@ -115,8 +123,9 @@ def _deployment_bundle(
 
 
 def _pull_values(
-    monitoring: MonitoringSettings, secret_name: str, node_port: int, tls_secret_name: str
+    monitoring: MonitoringSettings, secret_name: str, exposure: PullExposure
 ) -> dict[str, object]:
+    tls_secret_name = exposure.tls_secret_name
     return {
         **monitoring_values(monitoring),
         "push": {"enabled": False},
@@ -128,8 +137,14 @@ def _pull_values(
             },
             "encryption": {"enabled": bool(tls_secret_name), "existingSecret": tls_secret_name},
         },
-        "clusterAggregator": {"service": {"type": "NodePort", "nodePort": node_port}},
+        "clusterAggregator": {"service": _service_values(exposure)},
     }
+
+
+def _service_values(exposure: PullExposure) -> dict[str, object]:
+    match exposure:
+        case NodePortExposure(port=port):
+            return {"type": "NodePort", "nodePort": port}
 
 
 def _secret_manifest(

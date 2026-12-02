@@ -13,6 +13,7 @@ from cmk.gui.quick_setup.v0_unstable.type_defs import ParsedFormData
 from cmk.gui.quick_setup.v0_unstable.widgets import FormSpecId
 from cmk.gui.watolib.configuration_bundle_store import BundleId
 
+from .deployment import NodePortExposure, PullExposure
 from .helm import MonitoringSettings
 
 CLUSTER = FormSpecId("cluster_configuration")
@@ -43,8 +44,7 @@ class PushSettings:
 class PullSettings:
     common: CommonSettings
     shared_secret: str = field(repr=False)
-    node_port: int = 30050
-    tls_secret_name: str = ""
+    exposure: PullExposure = NodePortExposure()
     base_url: str = ""
 
 
@@ -120,9 +120,19 @@ def read_settings(data: ParsedFormData, *, default_site: SiteId) -> Settings:
             return PullSettings(
                 common=common,
                 shared_secret=connection.get("shared_secret", ""),
-                node_port=connection.get("service_exposure", ("node_port", 30050))[1],
-                tls_secret_name=connection.get("tls_secret_name", ""),
+                exposure=_read_exposure(connection.get("service_exposure", ("node_port", {}))),
                 base_url=data.get(PULL_URL, {}).get("base_url", ""),
             )
         case _:
             raise ValueError("Invalid connection mode")
+
+
+def _read_exposure(value: object) -> PullExposure:
+    match value:
+        case ("node_port", dict() as options):
+            return NodePortExposure(
+                port=options.get("port", 30050),
+                tls_secret_name=options.get("tls_secret_name", ""),
+            )
+        case _:
+            raise ValueError("Invalid pull service exposure")

@@ -13,7 +13,10 @@ from cmk.gui.quick_setup.config_setups.kubernetes.configuration import (
     pull_configuration,
     with_dcd_host_deletion,
 )
-from cmk.gui.quick_setup.config_setups.kubernetes.deployment import pull_deployment
+from cmk.gui.quick_setup.config_setups.kubernetes.deployment import (
+    NodePortExposure,
+    pull_deployment,
+)
 from cmk.gui.quick_setup.config_setups.kubernetes.helm import MonitoringSettings
 from cmk.gui.watolib.configuration_bundle_store import BundleId
 from cmk.gui.watolib.configuration_bundles import CreateBundleEntities, CreateDCDConnection
@@ -89,7 +92,7 @@ def test_password_entry_matches_deployed_secret(configuration: CreateBundleEntit
         release_name="monitoring",
         namespace="checkmk-monitoring",
         shared_secret="supplied-secret",
-        node_port=30050,
+        exposure=NodePortExposure(),
     )
 
     manifest = yaml.safe_load(deployment.files["pull-secret.yaml"])

@@ -11,7 +11,9 @@ import yaml
 
 from cmk.gui.quick_setup.config_setups.kubernetes.deployment import (
     DeploymentBundle,
+    NodePortExposure,
     pull_deployment,
+    PullExposure,
     push_deployment,
 )
 from cmk.gui.quick_setup.config_setups.kubernetes.helm import MonitoringSettings
@@ -31,7 +33,7 @@ def bundle(monitoring: MonitoringSettings) -> DeploymentBundle:
         release_name="monitoring",
         namespace="checkmk-monitoring",
         shared_secret="supplied-secret",
-        node_port=30050,
+        exposure=NodePortExposure(),
     )
 
 
@@ -49,12 +51,11 @@ def test_pull_values_reference_the_supplied_secret_manifest(bundle: DeploymentBu
     assert "supplied-secret" not in bundle.commands
 
 
-def test_pull_bundle_enables_only_pull_and_exposes_requested_port(bundle: DeploymentBundle) -> None:
+def test_pull_bundle_enables_only_pull_without_tls_by_default(bundle: DeploymentBundle) -> None:
     values = yaml.safe_load(bundle.files["values.yaml"])
 
     assert values["push"] == {"enabled": False}
     assert values["pull"]["enabled"] is True
-    assert values["clusterAggregator"]["service"] == {"type": "NodePort", "nodePort": 30050}
     assert values["pull"]["encryption"] == {"enabled": False, "existingSecret": ""}
 
 
@@ -78,7 +79,7 @@ def test_helm_command_uses_compatible_chart_range_and_generated_files(
         release_name="monitoring",
         namespace="checkmk-monitoring",
         shared_secret="supplied-secret",
-        node_port=30050,
+        exposure=NodePortExposure(),
         checkmk_version=checkmk_version,
     )
 
@@ -101,14 +102,47 @@ def test_helm_command_uses_compatible_chart_range_and_generated_files(
     ]
 
 
-def test_nodeport_tls_uses_existing_certificate(monitoring: MonitoringSettings) -> None:
+@pytest.mark.parametrize(
+    "exposure, service",
+    [
+        pytest.param(
+            NodePortExposure(port=31050),
+            {"type": "NodePort", "nodePort": 31050},
+            id="node-port",
+        ),
+    ],
+)
+def test_pull_service_matches_requested_exposure(
+    monitoring: MonitoringSettings, exposure: PullExposure, service: dict[str, object]
+) -> None:
     bundle = pull_deployment(
         monitoring,
         release_name="monitoring",
         namespace="checkmk-monitoring",
         shared_secret="supplied-secret",
-        node_port=30050,
-        tls_secret_name="external-certificate",
+        exposure=exposure,
+    )
+
+    values = yaml.safe_load(bundle.files["values.yaml"])
+
+    assert values["clusterAggregator"] == {"service": service}
+
+
+@pytest.mark.parametrize(
+    "exposure",
+    [
+        pytest.param(NodePortExposure(tls_secret_name="external-certificate"), id="node-port"),
+    ],
+)
+def test_service_tls_uses_existing_certificate(
+    monitoring: MonitoringSettings, exposure: PullExposure
+) -> None:
+    bundle = pull_deployment(
+        monitoring,
+        release_name="monitoring",
+        namespace="checkmk-monitoring",
+        shared_secret="supplied-secret",
+        exposure=exposure,
     )
 
     values = yaml.safe_load(bundle.files["values.yaml"])
@@ -128,7 +162,7 @@ def test_long_release_names_keep_secret_names_distinct(
             release_name="a" * 52 + suffix,
             namespace="monitoring",
             shared_secret="supplied-secret",
-            node_port=30050,
+            exposure=NodePortExposure(),
         )
         for suffix in ("x", "y")
     ]
@@ -151,7 +185,7 @@ def test_empty_secret_is_rejected(monitoring: MonitoringSettings) -> None:
             release_name="monitoring",
             namespace="monitoring",
             shared_secret="",
-            node_port=30050,
+            exposure=NodePortExposure(),
         )
 
 
@@ -162,7 +196,7 @@ def test_version_without_release_line_is_rejected(monitoring: MonitoringSettings
             release_name="monitoring",
             namespace="monitoring",
             shared_secret="supplied-secret",
-            node_port=30050,
+            exposure=NodePortExposure(),
             checkmk_version="2022.01.01",
         )
 

@@ -32,8 +32,7 @@ def deployment_widgets(
             release_name=common.release_name,
             namespace=common.namespace,
             shared_secret=settings.shared_secret,
-            node_port=settings.node_port,
-            tls_secret_name=settings.tls_secret_name,
+            exposure=settings.exposure,
         )
         instructions = [
             Text(text=_("After deploying the agent, continue to enter the pull mode base URL.")),

@@ -582,7 +582,7 @@ class AutodiscoveryResult:
 
 
 def autodiscovery(
-    host: RealHost,
+    host: MonitoredHost,
     *,
     omd_root: Path,
     active_hosts: Container[HostName],
@@ -682,8 +682,6 @@ def autodiscovery(
             },
         )
 
-        # Note: Even if the actual mark-for-discovery flag may have been created by a cluster host,
-        #       the activation decision is based on the discovery configuration of the node
         activation_required = bool(rediscovery_parameters["activation"])
 
         # Enforce base code creating a new host config object after this change

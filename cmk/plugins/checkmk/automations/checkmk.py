@@ -1191,23 +1191,14 @@ def _execute_autodiscovery(
     on_error = OnError.IGNORE
 
     hosts_config = env.hosts_config
-    all_hosts = frozenset(itertools.chain(hosts_config.hosts, hosts_config.shadow_hosts))
+    all_hosts = frozenset(hosts_config.all_configured_hosts)
     for host_name in autodiscovery_queue:
-        match resolve_host(hosts_config.clusters, host_name):
-            case RealHost():
-                if host_name not in all_hosts:
-                    logger.debug(
-                        "Removing host from autodiscovery queue: '%(host_name)s'"
-                        " (host not configured)",
-                        {"host_name": host_name},
-                    )
-                    autodiscovery_queue.remove(host_name)
-            case Cluster():
-                logger.debug(
-                    "Removing host from autodiscovery queue: '%(host_name)s' (host is a cluster)",
-                    {"host_name": host_name},
-                )
-                autodiscovery_queue.remove(host_name)
+        if host_name not in all_hosts:
+            logger.debug(
+                "Removing host from autodiscovery queue: '%(host_name)s' (host not configured)",
+                {"host_name": host_name},
+            )
+            autodiscovery_queue.remove(host_name)
 
     remove_hosts_never_rediscovered(
         autodiscovery_queue, env.config_cache.discovery_check_parameters
@@ -1262,7 +1253,7 @@ def _execute_autodiscovery(
                 )
                 params = env.config_cache.discovery_check_parameters(host_name)
                 autodiscovery_result = autodiscovery(
-                    RealHost(host_name),
+                    resolve_host(hosts_config.clusters, host_name),
                     omd_root=cmk.utils.paths.omd_root,
                     active_hosts={
                         hn

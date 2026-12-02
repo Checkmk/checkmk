@@ -1194,13 +1194,31 @@ def _discover_node_periodically(
     service_blacklist: Sequence[str] = (),
 ) -> AutodiscoveryResult:
     """Run the periodic service discovery of node1, with activation of changes switched on"""
-    return autodiscovery(
+    return _discover_periodically(
+        tmp_path,
         RealHost(NODE_1),
+        agent_rows={NODE_1: agent_rows},
+        settings=settings,
+        service_blacklist=service_blacklist,
+    )
+
+
+def _discover_periodically(
+    tmp_path: Path,
+    host: MonitoredHost,
+    *,
+    agent_rows: Mapping[HostName, Sequence[Sequence[str]]],
+    settings: DiscoverySettings,
+    service_blacklist: Sequence[str] = (),
+) -> AutodiscoveryResult:
+    """Run the periodic service discovery of a host, with activation of changes switched on"""
+    return autodiscovery(
+        host,
         omd_root=tmp_path,
-        active_hosts={NODE_1},
+        active_hosts={host.name, *host.data_hosts},
         clear_ruleset_matcher_caches=lambda: None,
         fetcher=_NoFetcher(),
-        parser=_agent_output({NODE_1: agent_rows}),
+        parser=_agent_output(agent_rows),
         summarizer=lambda host_sections: (),  # noqa: ARG005
         section_plugins=_SECTION_PLUGINS,
         section_error_handling=lambda section_name, raw_data: "",  # noqa: ARG005
@@ -1283,6 +1301,27 @@ def test_node_discovery_updates_a_changed_clustered_service_only_as_far_as_the_s
     _discover_node(tmp_path, agent_rows=[["cluster/Alpha", "origin:new"]], settings=settings)
 
     assert _read_autochecks(tmp_path, NODE_1) == [expected]
+
+
+def test_periodic_discovery_of_a_cluster_removes_a_vanished_clustered_service_from_the_nodes(
+    tmp_path: Path,
+) -> None:
+    """The option "Vanished clustered services" doesn't protect the services of a cluster from
+    its own discovery"""
+    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Alpha"), _service("cluster/Beta")])
+    _write_autochecks(tmp_path, NODE_2, [_service("cluster/Beta")])
+
+    _discover_periodically(
+        tmp_path,
+        Cluster(CLUSTER, (NODE_1, NODE_2)),
+        agent_rows={NODE_1: [["cluster/Alpha"]], NODE_2: []},
+        settings=_REMOVE_VANISHED,
+    )
+
+    assert (_read_autochecks(tmp_path, NODE_1), _read_autochecks(tmp_path, NODE_2)) == (
+        [_service("cluster/Alpha")],
+        [],
+    )
 
 
 def test_periodic_discovery_of_a_node_adds_no_clustered_service_that_the_service_filters_exclude(

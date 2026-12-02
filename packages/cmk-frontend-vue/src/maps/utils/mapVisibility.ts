@@ -34,3 +34,37 @@ export function mapOwnerKind(
   }
   return 'other'
 }
+
+/** The owner kinds in the order the map list shows them. */
+export const OWNER_ORDER: readonly MapOwnerKind[] = ['you', 'other', 'builtin']
+
+/**
+ * The order a drag stored. The list arrives sorted by title, and the sort is
+ * stable, so maps that were never dragged keep that order.
+ */
+export function byStoredOrder(a: MapRead, b: MapRead): number {
+  return a.sort_order - b.sort_order
+}
+
+/**
+ * The maps in the order the map list shows them: yours, then others', then the
+ * built-in ones, each with its owner kind.
+ */
+export function inListOrder(
+  maps: readonly MapRead[],
+  currentUserId: string | undefined
+): { map: MapRead; kind: MapOwnerKind }[] {
+  const buckets = new Map<MapOwnerKind, { map: MapRead; kind: MapOwnerKind }[]>(
+    OWNER_ORDER.map((kind) => [kind, []])
+  )
+  for (const map of maps) {
+    const kind = mapOwnerKind(map, currentUserId)
+    buckets.get(kind)?.push({ map, kind })
+  }
+  return OWNER_ORDER.flatMap((kind) => {
+    const bucket = buckets.get(kind) ?? []
+    // Others' maps keep the title order the list arrives in: each owner's
+    // sort_order only orders that owner's own maps.
+    return kind === 'other' ? bucket : bucket.sort((a, b) => byStoredOrder(a.map, b.map))
+  })
+}

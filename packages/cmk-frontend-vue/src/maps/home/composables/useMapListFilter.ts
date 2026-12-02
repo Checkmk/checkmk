@@ -11,7 +11,7 @@ import { type ComputedRef, type Ref, computed, ref, watch } from 'vue'
 import { useAuth, useMaps } from '@/maps/services/context'
 import { replaceUrlParam } from '@/maps/shared/pageMenu'
 import type { MapRead } from '@/maps/types/api'
-import { type MapOwnerKind, mapOwnerKind } from '@/maps/utils/mapVisibility'
+import { type MapOwnerKind, OWNER_ORDER, inListOrder } from '@/maps/utils/mapVisibility'
 
 /** "All" plus whichever owner kinds are actually present in the list. */
 export type MapScope = MapOwnerKind | 'all'
@@ -20,14 +20,6 @@ export interface ScopeOption {
   value: MapScope
   label: TranslatedString
 }
-
-/**
- * Provenance is shown per card and per row (owner + visibility), so the list is
- * one flat set ordered yours → others → built-in instead of stacked owner
- * sections. This is the ordering, the search and the scope filter that narrows
- * it.
- */
-const OWNER_ORDER: readonly MapOwnerKind[] = ['you', 'other', 'builtin']
 
 const SCOPE_PARAM = 'scope'
 const SEARCH_PARAM = 'search'
@@ -43,13 +35,9 @@ function initialScope(): MapScope {
 }
 
 /**
- * The order a drag stored. The list arrives sorted by title, and the sort is
- * stable, so maps that were never dragged keep that order.
+ * Provenance is shown per card and per row (owner + visibility), so the list is
+ * one flat set in ``inListOrder``.
  */
-export function byStoredOrder(a: MapRead, b: MapRead): number {
-  return a.sort_order - b.sort_order
-}
-
 export function useMapListFilter(): {
   searchQuery: Ref<string>
   /**
@@ -78,22 +66,7 @@ export function useMapListFilter(): {
    * the ordering both need. Ordering does not depend on the query, so it is
    * done once here instead of on every keystroke.
    */
-  const orderedMaps = computed<{ map: MapRead; kind: MapOwnerKind }[]>(() => {
-    const userId = auth.user.value?.user_id
-    const buckets = new Map<MapOwnerKind, { map: MapRead; kind: MapOwnerKind }[]>(
-      OWNER_ORDER.map((kind) => [kind, []])
-    )
-    for (const map of maps.maps.value) {
-      const kind = mapOwnerKind(map, userId)
-      buckets.get(kind)?.push({ map, kind })
-    }
-    return OWNER_ORDER.flatMap((kind) => {
-      const bucket = buckets.get(kind) ?? []
-      // Others' maps keep the title order the list arrives in: each owner's
-      // sort_order only orders that owner's own maps.
-      return kind === 'other' ? bucket : bucket.sort((a, b) => byStoredOrder(a.map, b.map))
-    })
-  })
+  const orderedMaps = computed(() => inListOrder(maps.maps.value, auth.user.value?.user_id))
 
   const presentKinds = computed<Set<MapOwnerKind>>(
     () => new Set(orderedMaps.value.map((entry) => entry.kind))

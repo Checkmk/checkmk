@@ -5,11 +5,10 @@
  */
 import { type ComputedRef, computed } from 'vue'
 
-import { byStoredOrder } from '@/maps/home/composables/useMapListFilter'
 import { useAuth, useMaps } from '@/maps/services/context'
 import { useDragReorder } from '@/maps/shared/composables/useDragReorder'
 import type { MapRead } from '@/maps/types/api'
-import { mapOwnerKind } from '@/maps/utils/mapVisibility'
+import { byStoredOrder, mapOwnerKind } from '@/maps/utils/mapVisibility'
 
 export interface MapListReorder {
   isDraggable: (map: MapRead) => boolean

@@ -13,6 +13,7 @@ from typing import assert_never, Literal
 
 from cmk.ccc.exceptions import MKGeneralException, MKTimeout, OnError
 from cmk.ccc.hostaddress import Cluster, HostName, MonitoredHost, RealHost
+from cmk.checkengine.auto_queue import AutoQueue
 from cmk.checkengine.fetcher_abc import FetcherFunction
 from cmk.checkengine.helper_interface import HostKey
 from cmk.checkengine.parser import group_by_host, ParserFunction
@@ -46,6 +47,7 @@ from ._autochecks import (
 from ._discover.host_labels import discover_host_labels, HostLabelPlugin
 from ._discover.services import analyse_services, discover_services, find_plugins
 from ._utils.filters import RediscoveryParameters, ServiceFilters
+from ._utils.params import DiscoveryCheckParameters
 from .types import DiscoveredItem, DiscoverySettings, QualifiedDiscovery
 
 __all__ = ["get_host_services_by_host_name", "discovery_by_host"]
@@ -674,18 +676,80 @@ def autodiscovery(
     return AutodiscoveryResult(discovery_result=None, activate=False, skipped=False, error=False)
 
 
+def remove_hosts_never_rediscovered(
+    queue: AutoQueue,
+    discovery_check_parameters: Callable[[HostName], DiscoveryCheckParameters],
+) -> None:
+    """Remove the hosts from the queue that periodic service discovery never discovers
+
+    These are the hosts without a discovery check or without automatic updates of the service
+    configuration. Such a host would otherwise stay in the queue forever.
+    """
+    for host_name in queue:
+        if not _discovers_periodically(discovery_check_parameters(host_name)):
+            logger.debug(
+                "Removing host from autodiscovery queue: '%(host_name)s'"
+                " (never discovered periodically)",
+                {"host_name": host_name},
+            )
+            queue.remove(host_name)
+
+
+def rediscovery_waiting_since(
+    queue: AutoQueue,
+    discovery_check_parameters: Callable[[HostName], DiscoveryCheckParameters],
+    reference_time: float,
+) -> float | None:
+    """When the host that has waited longest for periodic service discovery was queued
+
+    The group time counts from this moment. A host that is never discovered, or that is in one of
+    its excluded time ranges at `reference_time`, doesn't count. None if no queued host counts.
+    """
+    return queue.oldest(
+        among={
+            host_name
+            for host_name in queue
+            if _discovers_periodically(parameters := discovery_check_parameters(host_name))
+            and not _in_excluded_time(parameters.rediscovery, reference_time)
+        }
+    )
+
+
+def _discovers_periodically(parameters: DiscoveryCheckParameters) -> bool:
+    return not parameters.commandline_only and _updates_automatically(parameters.rediscovery)
+
+
+def _updates_automatically(rediscovery_parameters: RediscoveryParameters) -> bool:
+    return set(rediscovery_parameters) >= {"excluded_time", "group_time"}
+
+
 def _may_rediscover(
     host_name: HostName,
     rediscovery_parameters: RediscoveryParameters,
     reference_time: float,
     oldest_queued: float,
 ) -> bool:
-    if not set(rediscovery_parameters) >= {"excluded_time", "group_time"}:
+    if not _updates_automatically(rediscovery_parameters):
         logger.debug(
             "Automatic discovery disabled for host '%(host_name)s'", {"host_name": host_name}
         )
         return False
 
+    if _in_excluded_time(rediscovery_parameters, reference_time):
+        logger.debug(
+            "Automatic discovery disallowed at this time of day for host '%(host_name)s'",
+            {"host_name": host_name},
+        )
+        return False
+
+    if reference_time - oldest_queued < rediscovery_parameters["group_time"]:
+        logger.debug("Automatic discovery disallowed as last activation is too recent")
+        return False
+
+    return True
+
+
+def _in_excluded_time(rediscovery_parameters: RediscoveryParameters, reference_time: float) -> bool:
     now = time.localtime(reference_time)
     for start_hours_mins, end_hours_mins in rediscovery_parameters["excluded_time"]:
         start_time = time.struct_time(
@@ -717,17 +781,9 @@ def _may_rediscover(
         )
 
         if start_time <= now <= end_time:
-            logger.debug(
-                "Automatic discovery disallowed at this time of day for host '%(host_name)s'",
-                {"host_name": host_name},
-            )
-            return False
+            return True
 
-    if reference_time - oldest_queued < rediscovery_parameters["group_time"]:
-        logger.debug("Automatic discovery disallowed as last activation is too recent")
-        return False
-
-    return True
+    return False
 
 
 # Creates a table of all services that a host has or could have according

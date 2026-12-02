@@ -150,6 +150,8 @@ from cmk.checkengine.discovery import (
     DiscoveryReport,
     DiscoverySettings,
     get_check_preview,
+    rediscovery_waiting_since,
+    remove_hosts_never_rediscovered,
     set_autochecks_for_effective_host,
 )
 from cmk.checkengine.discovery import (
@@ -1207,15 +1209,25 @@ def _execute_autodiscovery(
                 )
                 autodiscovery_queue.remove(host_name)
 
-    if (oldest_queued := autodiscovery_queue.oldest()) is None:
-        logger.debug("No hosts marked by discovery check for autodiscovery")
+    remove_hosts_never_rediscovered(
+        autodiscovery_queue, env.config_cache.discovery_check_parameters
+    )
+
+    rediscovery_reference_time = time.time()
+    if (
+        oldest_queued := rediscovery_waiting_since(
+            autodiscovery_queue,
+            env.config_cache.discovery_check_parameters,
+            rediscovery_reference_time,
+        )
+    ) is None:
+        logger.debug("No hosts marked by discovery check may be discovered now")
         return {}, False
 
     queue_size_at_start = len(autodiscovery_queue)
     logger.debug("Autodiscovery: Discovering all hosts marked by discovery check:")
 
     activation_required = False
-    rediscovery_reference_time = time.time()
 
     hosts_processed = set()
     discovery_results: dict[HostName, DiscoveryReport] = {}
@@ -1249,58 +1261,55 @@ def _execute_autodiscovery(
                     "Performing autodiscovery on host: %(host_name)s", {"host_name": host_name}
                 )
                 params = env.config_cache.discovery_check_parameters(host_name)
-                if params.commandline_only:
-                    logger.warning("Autodiscovery failed: discovery check is disabled")
-                else:
-                    autodiscovery_result = autodiscovery(
-                        RealHost(host_name),
-                        omd_root=cmk.utils.paths.omd_root,
-                        active_hosts={
-                            hn
-                            for hn in itertools.chain(hosts_config.hosts, hosts_config.clusters)
-                            if env.config_cache.is_active(hn) and env.config_cache.is_online(hn)
-                        },
-                        clear_ruleset_matcher_caches=env.ruleset_matcher.clear_caches,
-                        parser=parser,
-                        fetcher=recording_fetcher,
-                        summarizer=CMKSummarizer(
-                            host_name,
-                            env.config_cache.summary_config,
-                            override_non_ok_state=None,
-                        ),
-                        section_plugins=section_plugins,
-                        section_error_handling=section_error_handling,
-                        host_label_plugins=host_label_plugins,
-                        plugins=discovery_plugins,
-                        autochecks_config=env.autochecks_config,
-                        schedule_discovery_check=lambda host_name: _schedule_discovery_check(
-                            host_name,
-                            env.loaded_config.monitoring_core,
-                            env.loaded_config.use_new_descriptions_for,
-                            debug=debug,
-                        ),
-                        rediscovery_parameters=params.rediscovery,
-                        invalidate_host_config=env.config_cache.invalidate_host_config,
-                        reference_time=rediscovery_reference_time,
-                        oldest_queued=oldest_queued,
-                        enforced_services=env.enforced_services_table(host_name),
-                        on_error=on_error,
-                        autochecks_dir=autochecks_dir,
-                        discovered_host_labels_dir=base_discovered_host_labels_dir,
-                        inventorized_host_labels_dir=inventorized_host_labels_dir,
+                autodiscovery_result = autodiscovery(
+                    RealHost(host_name),
+                    omd_root=cmk.utils.paths.omd_root,
+                    active_hosts={
+                        hn
+                        for hn in itertools.chain(hosts_config.hosts, hosts_config.clusters)
+                        if env.config_cache.is_active(hn) and env.config_cache.is_online(hn)
+                    },
+                    clear_ruleset_matcher_caches=env.ruleset_matcher.clear_caches,
+                    parser=parser,
+                    fetcher=recording_fetcher,
+                    summarizer=CMKSummarizer(
+                        host_name,
+                        env.config_cache.summary_config,
+                        override_non_ok_state=None,
+                    ),
+                    section_plugins=section_plugins,
+                    section_error_handling=section_error_handling,
+                    host_label_plugins=host_label_plugins,
+                    plugins=discovery_plugins,
+                    autochecks_config=env.autochecks_config,
+                    schedule_discovery_check=lambda host_name: _schedule_discovery_check(
+                        host_name,
+                        env.loaded_config.monitoring_core,
+                        env.loaded_config.use_new_descriptions_for,
                         debug=debug,
+                    ),
+                    rediscovery_parameters=params.rediscovery,
+                    invalidate_host_config=env.config_cache.invalidate_host_config,
+                    reference_time=rediscovery_reference_time,
+                    oldest_queued=oldest_queued,
+                    enforced_services=env.enforced_services_table(host_name),
+                    on_error=on_error,
+                    autochecks_dir=autochecks_dir,
+                    discovered_host_labels_dir=base_discovered_host_labels_dir,
+                    inventorized_host_labels_dir=inventorized_host_labels_dir,
+                    debug=debug,
+                )
+                if not autodiscovery_result.skipped:
+                    autodiscovery_queue.remove(host_name)
+                else:
+                    logger.debug(
+                        "Autodiscovery: host %(host_name)s retained in queue for next run",
+                        {"host_name": host_name},
                     )
-                    if not autodiscovery_result.skipped:
-                        autodiscovery_queue.remove(host_name)
-                    else:
-                        logger.debug(
-                            "Autodiscovery: host %(host_name)s retained in queue for next run",
-                            {"host_name": host_name},
-                        )
 
-                    if autodiscovery_result.discovery_result:
-                        discovery_results[host_name] = autodiscovery_result.discovery_result
-                        activation_required |= autodiscovery_result.activate
+                if autodiscovery_result.discovery_result:
+                    discovery_results[host_name] = autodiscovery_result.discovery_result
+                    activation_required |= autodiscovery_result.activate
 
     except MKTimeout, TimeoutError:
         remaining_hosts = list(autodiscovery_queue)

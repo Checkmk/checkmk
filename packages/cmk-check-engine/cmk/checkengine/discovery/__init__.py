@@ -33,6 +33,8 @@ from ._autodiscovery import (
     automation_discovery,
     DiscoveryReport,
     get_host_services_by_host_name,
+    rediscovery_waiting_since,
+    remove_hosts_never_rediscovered,
     TransitionCounter,
 )
 from ._discover.host_labels import (
@@ -85,7 +87,9 @@ __all__ = [
     "HostLabelPlugin",
     "QualifiedDiscovery",
     "RediscoveryParameters",
+    "rediscovery_waiting_since",
     "remove_autochecks_of_host",
+    "remove_hosts_never_rediscovered",
     "TransitionCounter",
     "set_autochecks_of_cluster",
     "set_autochecks_of_real_hosts",

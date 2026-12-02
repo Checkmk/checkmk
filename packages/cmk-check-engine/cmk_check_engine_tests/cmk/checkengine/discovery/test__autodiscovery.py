@@ -5,6 +5,7 @@
 
 import datetime
 import logging
+import os
 import time
 from collections.abc import Container, Iterable, Mapping, Sequence
 from io import StringIO
@@ -18,19 +19,23 @@ import time_machine
 import cmk.ccc.resulttype as result
 from cmk.ccc.exceptions import OnError
 from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, MonitoredHost, RealHost
+from cmk.checkengine.auto_queue import AutoQueue
 from cmk.checkengine.checkerplugin import AggregatedResult, CheckerPlugin, ConfiguredService
 from cmk.checkengine.discovery import (
     AutocheckServiceWithNodes,
     AutochecksStore,
     autodiscovery,
     automation_discovery,
+    DiscoveryCheckParameters,
     DiscoveryReport,
     DiscoverySettingFlags,
     DiscoverySettings,
     get_check_preview,
     get_host_services_by_host_name,
     HostLabelPlugin,
+    rediscovery_waiting_since,
     RediscoveryParameters,
+    remove_hosts_never_rediscovered,
 )
 from cmk.checkengine.discovery._autodiscovery import (
     _may_rediscover,
@@ -578,6 +583,124 @@ def test_may_rediscover_relies_on_time_zone_when_allowing() -> None:
             is True
         )
     assert buffer.getvalue().strip("\n").split("\n") == [""]
+
+
+_AUTOMATIC_UPDATES = RediscoveryParameters(activation=True, excluded_time=[], group_time=900)
+_NO_AUTOMATIC_UPDATES = RediscoveryParameters()
+_NOON = time.mktime((2026, 1, 6, 12, 0, 0, 0, 0, -1))
+
+
+def _discovery_check_parameters(
+    rediscovery: RediscoveryParameters, *, commandline_only: bool = False
+) -> DiscoveryCheckParameters:
+    return DiscoveryCheckParameters(
+        commandline_only=commandline_only,
+        check_interval=0 if commandline_only else 120,
+        severity_new_services=1,
+        severity_vanished_services=0,
+        severity_changed_service_labels=0,
+        severity_changed_service_params=0,
+        severity_new_host_labels=1,
+        rediscovery=rediscovery,
+    )
+
+
+def _queue(queue_dir: Path, host_name: HostName, queued_at: float) -> None:
+    AutoQueue(queue_dir).add(host_name)
+    os.utime(queue_dir / host_name, (queued_at, queued_at))
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        pytest.param(_discovery_check_parameters(_NO_AUTOMATIC_UPDATES), id="no automatic updates"),
+        pytest.param(
+            _discovery_check_parameters(_AUTOMATIC_UPDATES, commandline_only=True),
+            id="no discovery check",
+        ),
+    ],
+)
+def test_a_host_that_periodic_discovery_never_discovers_leaves_the_queue(
+    tmp_path: Path, parameters: DiscoveryCheckParameters
+) -> None:
+    _queue(tmp_path, NODE_1, _NOON)
+
+    remove_hosts_never_rediscovered(AutoQueue(tmp_path), lambda host_name: parameters)  # noqa: ARG005
+
+    assert list(AutoQueue(tmp_path)) == []
+
+
+def test_a_host_with_automatic_updates_stays_in_the_queue(tmp_path: Path) -> None:
+    _queue(tmp_path, NODE_1, _NOON)
+
+    remove_hosts_never_rediscovered(
+        AutoQueue(tmp_path),
+        lambda host_name: _discovery_check_parameters(_AUTOMATIC_UPDATES),  # noqa: ARG005
+    )
+
+    assert list(AutoQueue(tmp_path)) == [NODE_1]
+
+
+def test_a_host_in_one_of_its_excluded_time_ranges_does_not_count_as_waiting(
+    tmp_path: Path,
+) -> None:
+    _queue(tmp_path, NODE_1, _NOON - 7200)
+    _queue(tmp_path, NODE_2, _NOON - 60)
+    parameters = {
+        NODE_1: _discovery_check_parameters(
+            RediscoveryParameters(
+                activation=True, excluded_time=[((0, 0), (23, 59))], group_time=900
+            )
+        ),
+        NODE_2: _discovery_check_parameters(_AUTOMATIC_UPDATES),
+    }
+
+    waiting_since = rediscovery_waiting_since(AutoQueue(tmp_path), parameters.__getitem__, _NOON)
+
+    assert waiting_since == _NOON - 60
+
+
+def test_waiting_counts_from_the_host_queued_first(tmp_path: Path) -> None:
+    _queue(tmp_path, NODE_1, _NOON - 600)
+    _queue(tmp_path, NODE_2, _NOON - 60)
+
+    waiting_since = rediscovery_waiting_since(
+        AutoQueue(tmp_path),
+        lambda host_name: _discovery_check_parameters(_AUTOMATIC_UPDATES),  # noqa: ARG005
+        _NOON,
+    )
+
+    assert waiting_since == _NOON - 600
+
+
+def test_a_host_without_automatic_updates_does_not_count_as_waiting(tmp_path: Path) -> None:
+    _queue(tmp_path, NODE_1, _NOON - 7200)
+    _queue(tmp_path, NODE_2, _NOON - 60)
+    parameters = {
+        NODE_1: _discovery_check_parameters(_NO_AUTOMATIC_UPDATES),
+        NODE_2: _discovery_check_parameters(_AUTOMATIC_UPDATES),
+    }
+
+    waiting_since = rediscovery_waiting_since(AutoQueue(tmp_path), parameters.__getitem__, _NOON)
+
+    assert waiting_since == _NOON - 60
+
+
+def test_no_host_counts_as_waiting_while_each_queued_host_is_in_an_excluded_time_range(
+    tmp_path: Path,
+) -> None:
+    _queue(tmp_path, NODE_1, _NOON - 7200)
+    parameters = _discovery_check_parameters(
+        RediscoveryParameters(activation=True, excluded_time=[((0, 0), (23, 59))], group_time=900)
+    )
+
+    waiting_since = rediscovery_waiting_since(
+        AutoQueue(tmp_path),
+        lambda host_name: parameters,  # noqa: ARG005
+        _NOON,
+    )
+
+    assert waiting_since is None
 
 
 _BASIC_TRANSITIONS: tuple[BasicTransition, ...] = ("new", "unchanged", "changed", "vanished")

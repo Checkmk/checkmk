@@ -89,7 +89,7 @@ def _get_affected_entities(bundle_group: str | None) -> set[Entity]:
     else:
         group_prefix = bundle_group.split(":", maxsplit=1)[0]
         if group_prefix == "otel_collector":
-            entities: set[Entity] = {"otel_collector", "password"}
+            entities: set[Entity] = {"otel_collector", "password", "rule"}
             if DCDConnectionHook.domain_definition is not None:
                 entities.add("dcd")
             return entities
@@ -294,12 +294,18 @@ def identify_single_bundle_references(
     *,
     acting_user: LoggedInUser,
     program_id: str,
+    rulespecs_hint: set[str] | None = None,
 ) -> BundleReferences:
     """Get references for a single bundle.
     If the bundle group is unknown, the bundle will be loaded first."""
     group = bundle_group or read_config_bundle(bundle_id)["group"]
     references = identify_bundle_references(
-        tree, group, {bundle_id}, acting_user=acting_user, program_id=program_id
+        tree,
+        group,
+        {bundle_id},
+        acting_user=acting_user,
+        program_id=program_id,
+        rulespecs_hint=rulespecs_hint,
     )
     return references[bundle_id]
 
@@ -517,6 +523,7 @@ def delete_config_bundle(
     pprint_value: bool,
     debug: bool,
     pending_changes: PendingChanges,
+    rulespecs_hint: set[str] | None = None,
 ) -> None:
     store = ConfigBundleStore()
     all_bundles = store.load_for_modification()
@@ -529,6 +536,7 @@ def delete_config_bundle(
         {bundle_id},
         acting_user=acting_user,
         program_id=bundle["program_id"],
+        rulespecs_hint=rulespecs_hint,
     )[bundle_id]
     # First check permissions for all the needed deletions
     _user_may_delete_config_bundle_objects(

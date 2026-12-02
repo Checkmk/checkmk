@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 from collections.abc import Mapping
-from typing import NewType, NotRequired, TypedDict, TypeGuard
+from typing import NewType, NotRequired, override, TypedDict, TypeGuard
 
 from cmk.gui.hooks import request_memoize
 from cmk.gui.watolib.simple_config_file import ConfigFileRegistry, WatoSingleConfigFile
@@ -64,6 +64,16 @@ class ConfigBundleStore(WatoSingleConfigFile[dict[BundleId, ConfigBundle]]):
             config_variable="configuration_bundles",
             spec_class=dict[BundleId, ConfigBundle],
         )
+
+    @override
+    def save(self, cfg: dict[BundleId, ConfigBundle], pprint_value: bool) -> None:
+        super().save(cfg, pprint_value)
+        # is_locked_by_config_bundle looks the bundles up via load_configuration_bundles, which
+        # caches them for the rest of the request. Without clearing that cache, an object locked by
+        # a bundle created after the cache was filled would not count as locked, e.g.
+        # Ruleset.append_rule would not put its rule among the locked rules at the top of the
+        # folder.
+        load_configuration_bundles.cache_clear()  # type: ignore[attr-defined]
 
 
 def load_group_bundles(bundle_group: str) -> Mapping[BundleId, ConfigBundle]:

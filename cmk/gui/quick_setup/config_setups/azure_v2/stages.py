@@ -46,8 +46,9 @@ from cmk.gui.quick_setup.v0_unstable.widgets import (
     Widget,
 )
 from cmk.gui.watolib.configuration_bundle_store import BundleId
-from cmk.gui.watolib.configuration_bundles import CreateRule
-from cmk.gui.watolib.hosts_and_folders import Folder
+from cmk.gui.watolib.configuration_bundles import CreateRule, SyncBundle
+from cmk.gui.watolib.hosts_and_folders import Folder, FolderTree
+from cmk.gui.watolib.rulesets import Rule
 from cmk.plugins.azure_v2.rulesets import (  # astrein: disable=module-layers  # TODO: acceptable?
     azure,
 )
@@ -339,6 +340,19 @@ def action(
             raise ValueError("Edit mode not supported")
         case _:
             raise ValueError(f"Unknown mode {mode}")
+
+
+def prepare_bundle_sync(rule: Rule, *, tree: FolderTree) -> SyncBundle:
+    """Enabling or disabling the OpenTelemetry resource types in the rule creates or deletes the
+    routing rule and sets or removes "OpenTelemetry data" on the DCD hosts, as the save does."""
+    return complete.prepare_special_agent_bundle_sync(
+        rule,
+        additional_rules=_otel_routing_rules,
+        owned_rulesets={_METRICS_IDENTITY_ROUTING_RULESET},
+        additional_dcd_host_attributes=_otel_dcd_host_attributes,
+        owned_dcd_host_attributes={"metrics_association"},
+        tree=tree,
+    )
 
 
 def _otel_routing_rules(

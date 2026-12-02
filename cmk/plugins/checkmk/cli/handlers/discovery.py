@@ -179,7 +179,12 @@ def _check_discovery(
             plugins=plugins,
             default_address_family=ip_lookup_config.default_address_family,
             file_cache_options=file_cache_options,
-            force_snmp_cache_refresh=False,
+            # Query SNMP devices live, as the discovery check of the Checkmk Micro Core does.
+            # Otherwise "--cache" would let an existing SNMP cache file be used at any age, and
+            # new SNMP services would never show up. Only "--no-tcp" forbids the query.
+            # For a cluster, CMKFetcher ignores this and reads the SNMP caches that the nodes'
+            # own discovery checks keep fresh.
+            force_snmp_cache_refresh=not file_cache_options.use_only_cache,
             get_ip_stack_config=ip_lookup_config.ip_stack_config,
             ip_address_of=ip_address_of,
             ip_address_of_mgmt=ip_lookup.make_lookup_mgmt_board_ip_address(ip_lookup_config),

@@ -125,12 +125,6 @@ class History:
     corrupted: Sequence[str]
 
 
-def _sort_corrupted_history_files(
-    archive_dir: Path, corrupted_history_files: set[Path]
-) -> Sequence[str]:
-    return sorted(str(fp.relative_to(archive_dir.parent)) for fp in corrupted_history_files)
-
-
 def _pair_history_paths(
     delta_paths: Sequence[HistoryDeltaPath], trees: Sequence[ArchivedTree | _InventoryTree]
 ) -> Sequence[HistoryDeltaPath | HistoryArchivePath]:
@@ -284,7 +278,9 @@ class HistoryStore:
             else:
                 corrupted.update(entry_result.error)
 
-        sorted_corrupted = _sort_corrupted_history_files(self.inv_paths.archive_dir, corrupted)
+        sorted_corrupted = sorted(
+            str(fp.relative_to(self.inv_paths.archive_dir.parent)) for fp in corrupted
+        )
         if delta_tree_filters is None:
             return History(entries=entries, corrupted=sorted_corrupted)
 

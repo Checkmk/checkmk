@@ -60,7 +60,7 @@ class SiteStatus(SidebarSnapin):
 
         sites.update_site_states_from_dead_sites()
 
-        for sitename, _sitealias in user_sites.sorted_sites(config.sites):
+        for sitename, _sitealias in user_sites.sorted_sites(config.sites, user):
             site = config.sites[sitename]
 
             state = sites.states().get(sitename, sites.SiteStatus({})).get("state")
@@ -166,7 +166,7 @@ class SiteStatus(SidebarSnapin):
         sites.update_site_states_from_dead_sites()
         new_state = request.var("_new_state")
 
-        for sitename, _sitealias in user_sites.sorted_sites(ctx.config.sites):
+        for sitename, _sitealias in user_sites.sorted_sites(ctx.config.sites, user):
             current_state = sites.states().get(sitename, sites.SiteStatus({})).get("state")
 
             # Enable all disabled sites

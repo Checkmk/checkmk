@@ -8,6 +8,7 @@ import pytest
 
 from cmk.ccc.site import SiteId
 from cmk.gui import sites, user_sites
+from cmk.gui.logged_in import LoggedInNobody
 from cmk.livestatus_client import (
     SiteConfiguration,
     SiteConfigurations,
@@ -15,7 +16,6 @@ from cmk.livestatus_client import (
 from cmk.livestatus_client.testing import MockLiveStatusConnection
 
 
-@pytest.mark.usefixtures("request_context")
 def test_sorted_sites() -> None:
     expected = [
         ("site1", "Site 1"),
@@ -36,7 +36,8 @@ def test_sorted_sites() -> None:
                     SiteId("site12"): _site_config(SiteId("site12"), "Site 12"),
                     SiteId("site23"): _site_config(SiteId("site23"), "Site 23"),
                 }
-            )
+            ),
+            LoggedInNobody(),
         )
         == expected
     )

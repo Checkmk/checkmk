@@ -85,7 +85,7 @@ def _show(
         m.setattr(
             user_sites,
             "sorted_sites",
-            lambda site_configs: [(SiteId(s), a) for s, a in aliases.items()],  # noqa: ARG005
+            lambda site_configs, user: [(SiteId(s), a) for s, a in aliases.items()],  # noqa: ARG005
         )
         with output_funnel.plugged():
             SiteStatusSnapin().show(_config_with_sites(config, aliases))
@@ -306,7 +306,7 @@ def test_set_all_sites_skips_sites_already_in_the_target_state(
         m.setattr(
             user_sites,
             "sorted_sites",
-            lambda site_configs: [(SiteId(s), a) for s, a in aliases.items()],  # noqa: ARG005
+            lambda site_configs, user: [(SiteId(s), a) for s, a in aliases.items()],  # noqa: ARG005
         )
         request.set_var("_new_state", new_state)
 
@@ -330,7 +330,7 @@ def test_set_all_sites_ignores_sites_without_a_state(
         m.setattr(
             user_sites,
             "sorted_sites",
-            lambda site_configs: [(SiteId(s), a) for s, a in aliases.items()],  # noqa: ARG005
+            lambda site_configs, user: [(SiteId(s), a) for s, a in aliases.items()],  # noqa: ARG005
         )
         request.set_var("_new_state", "online")
 
@@ -377,7 +377,7 @@ def test_set_all_sites_drops_the_cached_snapin_content(
     with monkeypatch.context() as m:
         RecordingSiteConfig().install(m)
         m.setattr(sites, "states", dict)
-        m.setattr(user_sites, "sorted_sites", lambda site_configs: [])  # noqa: ARG005
+        m.setattr(user_sites, "sorted_sites", lambda site_configs, user: [])  # noqa: ARG005
         request.set_var("_new_state", "online")
 
         SiteStatusSnapin()._ajax_set_all_sites(_page_context(load_config))  # noqa: SLF001

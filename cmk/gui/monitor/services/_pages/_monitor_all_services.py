@@ -133,7 +133,7 @@ class MonitorAllServicesPage(Page):
                     site=str(omd_site()),
                     sites=[
                         Site(id=str(site_id), alias=alias)
-                        for site_id, alias in sorted_sites(ctx.config.sites)
+                        for site_id, alias in sorted_sites(ctx.config.sites, user)
                     ],
                     edition=Edition(edition(paths.omd_root).short),
                     header_teleport_target=self._teleport_target,

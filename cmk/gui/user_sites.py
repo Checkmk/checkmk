@@ -6,16 +6,17 @@
 
 from cmk.ccc.site import omd_site, SiteId
 from cmk.gui.config import active_config
+from cmk.gui.logged_in import LoggedInUser
 from cmk.gui.logged_in import user as global_user
 from cmk.gui.site_config import all_activation_sites, enabled_sites, site_is_local
 from cmk.livestatus_client import SiteConfigurations
 
 
-def sorted_sites(site_configs: SiteConfigurations) -> list[tuple[SiteId, str]]:
+def sorted_sites(site_configs: SiteConfigurations, user: LoggedInUser) -> list[tuple[SiteId, str]]:
     return sorted(
         [
             (site_id, s["alias"])
-            for site_id, s in global_user.authorized_sites(
+            for site_id, s in user.authorized_sites(
                 unfiltered_sites=enabled_sites(site_configs)
             ).items()
         ],

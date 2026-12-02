@@ -46,18 +46,27 @@ class OrganizationsClient:
             log.LOGGER.debug("Get organisations: %(error)r", {"error": e})
             return []
 
-    def get_api_response_codes(self, id: str, /) -> Sequence[schema.RawApiResponseCodes]:  # noqa: A002
+    def get_api_response_codes(
+        self,
+        id: str,  # noqa: A002
+        /,
+    ) -> Sequence[schema.RawApiResponseCodes] | None:
+        """Return the response code counts per interval, or None if the request failed.
+
+        Without any requests in the window the API returns no intervals. That is reported
+        as one interval without counts, so that the organisation is still reported.
+        """
         now = time.time()
+        t0 = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 120))
+        t1 = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
         try:
-            return self._sdk.getOrganizationApiRequestsOverviewResponseCodesByInterval(
-                id,
-                total_pages="all",
-                t0=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 120)),
-                t1=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
+            intervals = self._sdk.getOrganizationApiRequestsOverviewResponseCodesByInterval(
+                id, total_pages="all", t0=t0, t1=t1
             )
         except APIError as e:
             log.LOGGER.debug(f"Get API response codes {id}: {e}")
-            return []
+            return None
+        return intervals or [schema.RawApiResponseCodes(startTs=t0, endTs=t1, counts=[])]
 
     def get_devices(self, id: str, /) -> Sequence[schema.RawDevice]:  # noqa: A002
         try:

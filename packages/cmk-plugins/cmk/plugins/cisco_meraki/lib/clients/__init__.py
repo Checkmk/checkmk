@@ -50,7 +50,10 @@ class MerakiClient:
         self._switch_client = SwitchClient(sdk.switch)
         self._wireless_client = WirelessClient(sdk.wireless)
 
-    def get_api_response_codes(self, id: str) -> Sequence[schema.RawApiResponseCodes]:  # noqa: A002
+    def get_api_response_codes(
+        self,
+        id: str,  # noqa: A002
+    ) -> Sequence[schema.RawApiResponseCodes] | None:
         return self._org_client.get_api_response_codes(id)
 
     def get_appliance_performance(self, serial: str) -> schema.RawAppliancePerformance | None:

@@ -301,6 +301,26 @@ class TestMerakiOrganizationApplianceUplinks:
         assert [(s.piggyback, s.data["networkName"]) for s in uplinks] == [("dev1", "")]
 
 
+def test_organisation_without_api_requests_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Without any requests in the window the API returns no intervals.
+    sdk = FakeMerakiSDK()
+    monkeypatch.setattr(
+        sdk.organizations,
+        "getOrganizationApiRequestsOverviewResponseCodesByInterval",
+        lambda *_args, **_kwargs: [],
+    )
+    config = MerakiConfig.build(agent.parse_arguments([*_DEFAULT_ARGS, "--no-cache"]))
+    org = MerakiOrganisation(
+        config=config,
+        client=MerakiClient(sdk, config),
+        organisation=RawOrganizationFactory.build(id="123", name="Org-123", api={"enabled": True}),
+    )
+
+    response_codes = [s for s in org.query() if s.name == "cisco_meraki_org_api_response_codes"]
+
+    assert [(s.data["organization_id"], s.data["counts"]) for s in response_codes] == [("123", [])]
+
+
 def test_forbidden_organisation_requests_do_not_abort_the_agent(
     capsys: CaptureFixture[str],
 ) -> None:

@@ -5,6 +5,7 @@
 RELAY_SUPPORTED_PLUGIN_FAMILIES = [
     "aws_status",
     "aws_v2",
+    "azure_v2",
     "bazel",
     "cisco_meraki",
     "cisco_prime",

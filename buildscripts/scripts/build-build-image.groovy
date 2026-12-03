@@ -63,7 +63,7 @@ void main() {
         // branch-suffixed): Bazel pins this image by digest at one name
         // (see oci.MODULE.bazel).
         "cmk-update-agent": [
-            "tag_name": "cmk-update-agent-toolchain",
+            "tag_name": "cmk-update-agent-toolchain-${safe_branch_name}",
             "base_image": "${env.CONTAINER_REGISTRY}/ci-build-images/centos:6",
             "docker_file_path": "non-free/packages/cmk-update-agent/Dockerfile",
         ],
@@ -263,6 +263,9 @@ void main() {
                     + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${image_name}"
                     + " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${details.tag_name}:latest${tag_suffix}"
                 );
+                if (distro == "cmk-update-agent") {
+                    docker_build_args += " --destination ${env.CONTAINER_REGISTRY}/ci-build-images/${details.tag_name}:${build_date}";
+                }
             } else if (distro == system_test_env_image) {
                 // per run, no "latest" and no suffix: the tag is unique already.
                 // In the repository of system_test_image, see above.

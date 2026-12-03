@@ -37,16 +37,16 @@ jobs:
         #  more infos see: https://brandur.org/fragments/github-actions-env-vars-in-env-vars
         echo "UV_CACHE_DIR=$HOME/.cache/uv" >> $GITHUB_ENV
     - name: Checkout Repository
-      uses: actions/checkout@v3
+      uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3.7.0
     - name: Parse Python version from defines.make
       run: |
         echo "PYTHON_VERSION=$(make --no-print-directory --file=defines.make print-PYTHON_VERSION)" >> $GITHUB_ENV
     - name: Setup Python
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.9.1
       with:
         python-version: ${{ env.PYTHON_VERSION }}
     - name: Cache uv
-      uses: actions/cache@v3
+      uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
       with:
         key: uv-${{ matrix.os }}-${{ hashFiles('requirements_all_lock.txt') }}
         path: ${{ env.UV_CACHE_DIR  }}

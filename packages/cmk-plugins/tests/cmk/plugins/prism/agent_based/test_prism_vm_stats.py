@@ -169,6 +169,31 @@ def test_check_prism_vm_stats_cpu(  # type: ignore[misc]
             ],
             id="mem_usage_bytes=minus_one",
         ),
+        pytest.param(
+            {"levels_upper": (80.0, 90.0)},
+            {
+                "memoryCapacityInBytes": 68719476736,
+                "powerState": "on",
+                "stats": {
+                    "guest.memory_usage_bytes": "-1",
+                    "guest.memory_usage_ppm": "-1",
+                },
+            },
+            [Result(state=State.OK, summary="No memory usage data available")],
+            id="mem_usage_ppm=minus_one",
+        ),
+        pytest.param(
+            {"levels_upper": (80.0, 90.0)},
+            {
+                "powerState": "on",
+                "stats": {
+                    "guest.memory_usage_bytes": "13128548352",
+                    "guest.memory_usage_ppm": "0",
+                },
+            },
+            [Result(state=State.OK, summary="No memory usage data available")],
+            id="mem_usage_ppm=zero",
+        ),
     ],
 )
 def test_check_prism_vm_stats_mem(  # type: ignore[misc]

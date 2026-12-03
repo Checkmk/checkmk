@@ -127,7 +127,8 @@ def check_prism_vm_stats_mem(params: Mapping[str, Any], section: Section) -> Che
         return
 
     mem_usage_bytes = int(data.get("guest.memory_usage_bytes", 0))
-    if mem_usage_bytes == 0:
+    # Prism reports a memory usage of -1 for VMs without guest memory data
+    if mem_usage_bytes == 0 or int(data.get("guest.memory_usage_ppm", 0)) <= 0:
         yield Result(state=State.OK, summary="No memory usage data available")
         return
 

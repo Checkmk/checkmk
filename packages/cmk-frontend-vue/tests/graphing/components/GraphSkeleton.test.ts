@@ -34,6 +34,12 @@ test("falls back to GraphPanel's own default figure size of 800x300", () => {
   expect(area('plot')!.style.height).toBe('300px')
 })
 
+test('fills the height of its container when asked to', () => {
+  render(GraphSkeleton, { props: { height: 'fill' } })
+
+  expect(document.querySelector<HTMLElement>('.graphing-graph-skeleton')!.style.height).toBe('100%')
+})
+
 test('reserves no legend space for a panel that shows none', () => {
   render(GraphSkeleton, { props: { showLegend: false } })
 

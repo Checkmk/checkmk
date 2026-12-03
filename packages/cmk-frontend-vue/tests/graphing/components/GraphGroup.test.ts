@@ -44,27 +44,32 @@ const { RANGE_START, RANGE_END, PAN_TARGET, ZOOM_TARGET } = vi.hoisted(() => {
 
 // Stub keeps the test independent of the panel's rendering; the buttons simulate local
 // time range interactions reported back to the group: "pan" keeps the span,
-// "zoom" changes it.
-vi.mock('@/graphing/components/GraphPanel.vue', () => ({
-  default: {
-    props: [
-      'metrics',
-      'dataTimeRange',
-      'requestedTimeRange',
-      'title',
-      'figureWidth',
-      'consolidationFn',
-      'brushSnapshot',
-      'yAxis',
-      'showTitle',
-      'showTimestamp',
-      'showValueAxis',
-      'showTimeAxis',
-      'minValueAxisWidth',
-      'shadedRegions'
-    ],
-    emits: ['update:requestedTimeRange', 'update:consolidationFn', 'inspect'],
-    template: `<div
+// "zoom" changes it. "mark" stands in for the state a panel holds itself, e.g. its zoom session.
+vi.mock('@/graphing/components/GraphPanel.vue', async () => {
+  const { ref } = await import('vue')
+  return {
+    default: {
+      setup() {
+        return { marked: ref(false) }
+      },
+      props: [
+        'metrics',
+        'dataTimeRange',
+        'requestedTimeRange',
+        'title',
+        'figureWidth',
+        'consolidationFn',
+        'brushSnapshot',
+        'yAxis',
+        'showTitle',
+        'showTimestamp',
+        'showValueAxis',
+        'showTimeAxis',
+        'minValueAxisWidth',
+        'shadedRegions'
+      ],
+      emits: ['update:requestedTimeRange', 'update:consolidationFn', 'inspect'],
+      template: `<div
       data-testid="graph-panel"
       :data-figure-width="figureWidth"
       :data-show-title="showTitle"
@@ -92,9 +97,12 @@ vi.mock('@/graphing/components/GraphPanel.vue', () => ({
         zoom
       </button>
       <button @click="$emit('inspect')">inspect</button>
+      <button @click="marked = true">mark</button>
+      <span data-testid="panel-marked">{{ marked }}</span>
     </div>`
+    }
   }
-}))
+})
 
 const TZ = 'Europe/Berlin'
 const zoned = (day: number): ZonedDateTime =>
@@ -301,7 +309,7 @@ test('shows one skeleton per graph definition from the first moment', async () =
   expect(screen.getByRole('status')).toBeInTheDocument()
 })
 
-test('swaps the panels for skeletons once a refetch outlasts the delay', async () => {
+test('covers the panels with skeletons once a refetch outlasts the delay', async () => {
   vi.useFakeTimers()
   renderGroup()
   await vi.advanceTimersByTimeAsync(0)
@@ -311,8 +319,32 @@ test('swaps the panels for skeletons once a refetch outlasts the delay', async (
   await fireEvent.click(screen.getByText('pan'))
   await vi.advanceTimersByTimeAsync(1_000)
 
-  expect(panels()).toHaveLength(0)
+  expect(panels()).toHaveLength(1)
+  expect(panels()[0]).not.toBeVisible()
   expect(skeletons()).toHaveLength(1)
+})
+
+test('a panel keeps what it holds through a refetch that outlasts the delay', async () => {
+  vi.useFakeTimers()
+  renderGroup()
+  await vi.advanceTimersByTimeAsync(0)
+  await fireEvent.click(screen.getByText('mark'))
+
+  let land!: (response: unknown) => void
+  postSpy.mockReturnValue(
+    new Promise((resolve) => {
+      land = resolve
+    })
+  )
+  await fireEvent.click(screen.getByText('pan'))
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(skeletons()).toHaveLength(1)
+
+  land({ data: FETCHED, error: undefined, response: new Response('{}', { status: 200 }) })
+  await vi.advanceTimersByTimeAsync(0)
+
+  expect(skeletons()).toHaveLength(0)
+  expect(screen.getByTestId('panel-marked')).toHaveTextContent('true')
 })
 
 test('reports the busy state from the first moment of a refetch too', async () => {
@@ -872,17 +904,15 @@ describe('GraphGroup - the height a skeleton holds', () => {
     vi.useFakeTimers()
   })
 
-  test("a refetch's skeletons hold the height of the panels they replace", async () => {
-    renderGroup([makeGraphDefinition('Disk throughput'), makeGraphDefinition('Network traffic')])
+  test("a refetch's skeleton takes the box of the panel it covers", async () => {
+    renderGroup([makeGraphDefinition('Disk throughput')])
     await vi.advanceTimersByTimeAsync(0)
-    expect(panels()).toHaveLength(2)
-    reportPanelHeights({ 'Disk throughput': 583, 'Network traffic': 421 })
 
     postSpy.mockReturnValue(new Promise(() => {}))
-    await fireEvent.click(screen.getAllByText('pan')[0]!)
+    await fireEvent.click(screen.getByText('pan'))
     await vi.advanceTimersByTimeAsync(1_000)
 
-    expect(skeletonHeights()).toEqual(['583px', '421px'])
+    expect(skeletonHeights()).toEqual(['100%'])
   })
 
   test('a group that mounts again holds the height of the panels it had', async () => {
@@ -900,15 +930,16 @@ describe('GraphGroup - the height a skeleton holds', () => {
   })
 
   test('a panel that is not rendered keeps the height it had', async () => {
-    renderGroup([makeGraphDefinition('Swap usage')])
+    const { unmount } = renderGroup([makeGraphDefinition('Swap usage')])
     await vi.advanceTimersByTimeAsync(0)
     expect(panels()).toHaveLength(1)
     reportPanelHeights({ 'Swap usage': 377 })
     deliverSize(700, 0)
+    unmount()
 
     postSpy.mockReturnValue(new Promise(() => {}))
-    await fireEvent.click(screen.getByText('pan'))
-    await vi.advanceTimersByTimeAsync(1_000)
+    renderGroup([makeGraphDefinition('Swap usage')])
+    await nextTick()
 
     expect(skeletonHeights()).toEqual(['377px'])
   })

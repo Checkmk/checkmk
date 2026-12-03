@@ -55,11 +55,9 @@ const isSkeleton = computed(
     (props.load.graph === null || (props.load.isLoading && delayHasElapsed.value))
 )
 
-const showsPanel = computed(() => !isSkeleton.value && props.load.graph !== null)
-
 // Only a panel is remembered: a skeleton or a notice in its place has a height of its own.
 useSharedResizeObserver(root, (entry) => {
-  if (showsPanel.value) {
+  if (props.load.graph !== null) {
     rememberPanelHeight(props.heightKey, entry.contentBoxSize[0]?.blockSize ?? 0)
   }
 })
@@ -74,17 +72,26 @@ useSharedResizeObserver(root, (entry) => {
         : 'graphing-graph-group__notice--standalone'
     "
   >
-    <GraphSkeleton
-      v-if="isSkeleton"
-      :figure-width="figureWidth"
-      :figure-height="figureHeight"
-      :show-legend="showLegend"
-      :show-brush="showBrush"
-      :height="rememberedPanelHeight(heightKey)"
-    />
-    <slot v-else-if="load.graph" name="panel" :graph="load.graph" />
+    <!-- Hidden, not unmounted: the panel holds what the user did to it, e.g. a zoom to reset. -->
+    <div v-if="load.graph" :style="isSkeleton ? { visibility: 'hidden' } : undefined">
+      <slot name="panel" :graph="load.graph" />
+    </div>
     <!-- A first load that failed has no panel to sit over, so its notice stands on its own. -->
-    <CmkSurfaceNotice v-else-if="notice" v-bind="notice" silent @retry="emit('retry')" />
+    <CmkSurfaceNotice
+      v-else-if="notice && !isSkeleton"
+      v-bind="notice"
+      silent
+      @retry="emit('retry')"
+    />
+    <div v-if="isSkeleton" :class="{ 'graphing-graph-group__skeleton-overlay': load.graph }">
+      <GraphSkeleton
+        :figure-width="figureWidth"
+        :figure-height="figureHeight"
+        :show-legend="showLegend"
+        :show-brush="showBrush"
+        :height="load.graph ? 'fill' : rememberedPanelHeight(heightKey)"
+      />
+    </div>
   </div>
 </template>
 
@@ -95,6 +102,11 @@ useSharedResizeObserver(root, (entry) => {
   padding: var(--graphing-graph-group-panel-padding, 0);
   background-color: var(--graphing-graph-group-panel-background, transparent);
   border-radius: var(--graphing-graph-group-panel-border-radius, 0);
+}
+
+.graphing-graph-group__skeleton-overlay {
+  position: absolute;
+  inset: var(--graphing-graph-group-panel-padding, 0);
 }
 
 .graphing-graph-group__notice--standalone {

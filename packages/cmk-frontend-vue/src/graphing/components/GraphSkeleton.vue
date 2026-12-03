@@ -34,14 +34,18 @@ const props = withDefaults(
     figureHeight?: number
     showLegend?: boolean
     showBrush?: boolean
-    height?: number | undefined
+    height?: number | 'fill' | undefined
   }>(),
   { figureWidth: 800, figureHeight: 300, showLegend: true, showBrush: true }
 )
 
+function cssHeight(height: number | 'fill'): string {
+  return height === 'fill' ? '100%' : `${height}px`
+}
+
 const rootStyle = computed(() => ({
   width: `${props.figureWidth}px`,
-  ...(props.height === undefined ? {} : { height: `${props.height}px` })
+  ...(props.height === undefined ? {} : { height: cssHeight(props.height) })
 }))
 </script>
 

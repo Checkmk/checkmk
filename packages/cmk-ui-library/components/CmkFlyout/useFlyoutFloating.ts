@@ -6,6 +6,8 @@
 import { useResizeObserver } from 'cmk-ui-library/lib/useResizeObserver'
 import { type Ref, computed, onScopeDispose, watch } from 'vue'
 
+import type { FlyoutAlign } from './types'
+
 // Room kept from the edge of the area the popup is confined to.
 const PADDING_PX = 8
 
@@ -38,6 +40,7 @@ export function useFlyoutFloating(options: {
   popup: Readonly<Ref<HTMLElement | null>>
   /** Area the popup has to stay within, besides the viewport. */
   boundary: () => Element | undefined
+  align: () => FlyoutAlign
 }): void {
   function isActive(): boolean {
     return options.enabled() && options.open()
@@ -61,7 +64,8 @@ export function useFlyoutFloating(options: {
     const spot = pickSpot(
       reference.getBoundingClientRect(),
       { width: popup.offsetWidth, height: popup.offsetHeight },
-      confinedArea(options.boundary())
+      confinedArea(options.boundary()),
+      options.align()
     )
     style.top = `${spot.top - origin.top}px`
     style.left = `${spot.left - origin.left}px`
@@ -151,7 +155,12 @@ function confinedArea(boundary: Element | undefined): Area {
   }
 }
 
-function pickSpot(trigger: DOMRect, size: { width: number; height: number }, area: Area): Spot {
+function pickSpot(
+  trigger: DOMRect,
+  size: { width: number; height: number },
+  area: Area,
+  align: FlyoutAlign
+): Spot {
   const below = trigger.bottom + GAP_PX
   const above = trigger.top - GAP_PX - size.height
   const fits = (top: number): boolean => top >= area.top && top + size.height <= area.bottom
@@ -163,7 +172,8 @@ function pickSpot(trigger: DOMRect, size: { width: number; height: number }, are
   } else {
     top = Math.max(area.top, Math.min(below, area.bottom - size.height))
   }
-  const left = Math.max(area.left, Math.min(trigger.left, area.right - size.width))
+  const alignedLeft = align === 'end' ? trigger.right - size.width : trigger.left
+  const left = Math.max(area.left, Math.min(alignedLeft, area.right - size.width))
   const room = area.bottom - top
   return { top, left, maxHeight: size.height > room ? Math.max(room, 0) : null }
 }

@@ -57,7 +57,8 @@ useFlyoutFloating({
   open: isOpen,
   reference: rootRef,
   popup: popupRef,
-  boundary: () => floatingBoundary.value
+  boundary: () => floatingBoundary.value,
+  align: () => props.align ?? 'start'
 })
 
 function onKeydown(event: KeyboardEvent): void {
@@ -72,7 +73,11 @@ function onKeydown(event: KeyboardEvent): void {
   <div
     ref="rootRef"
     class="cmk-flyout"
-    :class="{ 'cmk-flyout--open': open, 'cmk-flyout--floating': floating }"
+    :class="{
+      'cmk-flyout--open': open,
+      'cmk-flyout--floating': floating,
+      'cmk-flyout--align-end': align === 'end'
+    }"
     @keydown="onKeydown"
     @focusout="onFocusOut"
   >
@@ -120,9 +125,19 @@ function onKeydown(event: KeyboardEvent): void {
   box-sizing: border-box;
 }
 
+.cmk-flyout--align-end:not(.cmk-flyout--floating) > .cmk-flyout__popup {
+  right: 0;
+  left: auto;
+}
+
 /* Square the popup's top-left corner where the trigger meets it. A floating popup stands apart. */
 .cmk-flyout--open:not(.cmk-flyout--floating) > .cmk-flyout__popup {
   border-top-left-radius: 0;
+}
+
+.cmk-flyout--open.cmk-flyout--align-end:not(.cmk-flyout--floating) > .cmk-flyout__popup {
+  border-top-left-radius: var(--border-radius);
+  border-top-right-radius: 0;
 }
 
 .cmk-flyout--open:not(.cmk-flyout--floating) > .cmk-flyout__trigger {

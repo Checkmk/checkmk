@@ -4,7 +4,9 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <script lang="ts">
+import { listOptions } from '@ucl/_ucl/components/detail-page'
 import type { PanelConfig } from '@ucl/_ucl/types/prop-def'
+import type { FlyoutAlign } from 'cmk-ui-library/components/CmkFlyout'
 
 import codeExample from './UclCmkFlyoutCodeExample.vue?raw'
 
@@ -33,6 +35,13 @@ export const panelConfig = {
     title: 'Floating',
     initialState: false,
     help: 'Position the popup relative to the window, so a scrolling container cannot cut it off. It opens below the trigger, or above it when only that side has room. Use it for flyouts inside scrolling areas such as tables.'
+  },
+  align: {
+    type: 'list',
+    title: 'Align',
+    options: listOptions<FlyoutAlign>({ start: 'Start', end: 'End' }),
+    initialState: 'start' as FlyoutAlign,
+    help: 'The trigger edge the popup lines up with. Use end for a trigger at the end of a row, such as the right end of a header.'
   }
 } satisfies PanelConfig
 </script>
@@ -77,6 +86,7 @@ const triggerRef = useTemplateRef<InstanceType<typeof CmkButton>>('triggerRef')
         :label="untranslated('Toggle flyout')"
         :restore-focus="() => triggerRef?.focus()"
         :floating="propState.floating"
+        :align="propState.align"
         @cancel="open = false"
       >
         <template #trigger="{ aria }">

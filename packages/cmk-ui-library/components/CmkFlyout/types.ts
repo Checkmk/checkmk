@@ -5,6 +5,8 @@
  */
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 
+export type FlyoutAlign = 'start' | 'end'
+
 /** Props for `CmkFlyout`. */
 export interface FlyoutProps {
   /**
@@ -28,6 +30,11 @@ export interface FlyoutProps {
    * the flyout cannot clip it.
    */
   floating?: boolean | undefined
+  /**
+   * The trigger edge the popup lines up with. `end` suits a trigger at the end of a row, where a
+   * popup starting at the trigger would run past the row.
+   */
+  align?: FlyoutAlign | undefined
 }
 
 /**

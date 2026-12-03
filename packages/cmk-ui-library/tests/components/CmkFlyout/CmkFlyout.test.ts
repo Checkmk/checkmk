@@ -5,7 +5,7 @@
  */
 import userEvent from '@testing-library/user-event'
 import { fireEvent, render, screen } from '@testing-library/vue'
-import CmkFlyout from 'cmk-ui-library/components/CmkFlyout'
+import CmkFlyout, { type FlyoutAlign } from 'cmk-ui-library/components/CmkFlyout'
 import { provideFloatingBoundary } from 'cmk-ui-library/lib/useFloatingTarget'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
@@ -389,15 +389,16 @@ describe('CmkFlyout floating placement', () => {
     triggerTop: number,
     boundary: DOMRect | null = null,
     triggerLeft = 100,
-    origin = { top: 0, left: 0 }
+    origin = { top: 0, left: 0 },
+    align: FlyoutAlign = 'start'
   ): Promise<HTMLElement> {
     render(
       defineComponent({
         components: { CmkFlyout, BoundaryHost: boundaryHost },
-        data: () => ({ open: false, floating: true, boundary }),
+        data: () => ({ open: false, floating: true, boundary, align }),
         template: `
           <BoundaryHost :boundary="boundary">
-            <CmkFlyout :open="open" :restore-focus="() => {}" :floating="floating" @cancel="open = false">
+            <CmkFlyout :open="open" :restore-focus="() => {}" :floating="floating" :align="align" @cancel="open = false">
               <template #trigger="{ aria }">
                 <button type="button" v-bind="aria" @click="open = !open">Toggle</button>
               </template>
@@ -474,6 +475,13 @@ describe('CmkFlyout floating placement', () => {
 
     // As far right as the window leaves room for: 1000 - 8 - 300.
     expect(popup.style.left).toBe('692px')
+  })
+
+  test('lines up its end with the end of the trigger when aligned to the end', async () => {
+    const popup = await openPlaced(100, null, 500, { top: 0, left: 0 }, 'end')
+
+    // The trigger's end at 700 less the popup's 300.
+    expect(popup.style.left).toBe('400px')
   })
 
   test('offsets its position by a shifted containing block', async () => {

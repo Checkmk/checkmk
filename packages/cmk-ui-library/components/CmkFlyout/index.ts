@@ -4,4 +4,10 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 export { default } from './CmkFlyout.vue'
-export type { FlyoutProps, FlyoutSlots, FlyoutTriggerSlotProps, TriggerAria } from './types'
+export type {
+  FlyoutAlign,
+  FlyoutProps,
+  FlyoutSlots,
+  FlyoutTriggerSlotProps,
+  TriggerAria
+} from './types'

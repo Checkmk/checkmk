@@ -1,0 +1,54 @@
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+# This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+# conditions defined in the file COPYING, which is part of this source code package.
+
+image:
+  repository: checkmk/check-mk-raw
+  tag: 2.4.0p42
+  digest: ""
+  pullPolicy: IfNotPresent
+site: cmk
+core:
+  maxConcurrentChecks: 2
+admin:
+  existingSecret: ""
+  secretKey: password
+persistence:
+  size: 10Gi
+  storageClass: null
+  existingClaim: ""
+service:
+  type: ClusterIP
+  nodePort: null
+resources:
+  requests:
+    cpu: 250m
+    memory: 1Gi
+  limits:
+    memory: 3Gi
+monitoring:
+  enabled: true
+  clusterName: local
+  inventory:
+    enabled: false
+    intervalMinutes: 5
+    pruneAfterHours: 0
+    includeTerminalPods: false
+
+deploymentMode: development
+imagePullSecrets: []
+nodeSelector: {}
+tolerations: []
+affinity: {}
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+  tlsSecret: ""
+networkPolicy:
+  enabled: false
+  ingressNamespaceSelector:
+    kubernetes.io/metadata.name: ingress-nginx
+disruptionBudget:
+  enabled: false

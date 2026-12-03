@@ -1,0 +1,19 @@
+{{/*
+Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+conditions defined in the file COPYING, which is part of this source code package.
+*/}}
+{{- if eq .Values.deploymentMode "production" }}
+{{- if not (and .Values.ingress.enabled .Values.ingress.host .Values.ingress.className .Values.ingress.tlsSecret) }}
+{{- fail "production requires ingress.enabled, ingress.host, ingress.className and ingress.tlsSecret" }}
+{{- end }}
+{{- if ne .Values.service.type "ClusterIP" }}
+{{- fail "production requires service.type=ClusterIP; expose the site through TLS Ingress" }}
+{{- end }}
+{{- if not .Values.networkPolicy.enabled }}
+{{- fail "production requires networkPolicy.enabled" }}
+{{- end }}
+{{- if and (not .Values.image.digest) (not (regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+p[0-9]+$" .Values.image.tag)) }}
+{{- fail "production requires a release image tag or sha256 digest, not a daily/latest tag" }}
+{{- end }}
+{{- end }}

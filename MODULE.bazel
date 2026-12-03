@@ -875,3 +875,12 @@ include("//bazel/module:qemu.MODULE.bazel")
 include("//bazel/module:python_cab.MODULE.bazel")
 
 include("//bazel/module:relay_vm_tests.MODULE.bazel")
+
+# Helm renders the experimental Kubernetes server chart in component tests.
+http_archive(
+    name = "helm_linux_amd64",
+    build_file_content = 'exports_files(["helm"])',
+    sha256 = "ee88b3c851ae6466a3de507f7be73fe94d54cbf2987cbaa3d1a3832ea331f2cd",
+    strip_prefix = "linux-amd64",
+    urls = ["https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz"],
+)

@@ -88,6 +88,26 @@ describe('useMapLifecycle', () => {
     expect(services.states.connectToMap).toHaveBeenCalledWith('dc1', SIGNED)
   })
 
+  // Opening a map reads and resets state on the way; a change to that state is
+  // no reason to load the map again.
+  it('loads a map once, whatever else opening it reads', async () => {
+    const shown = ref(0)
+    mountWithServices(services, () =>
+      useMapLifecycle({
+        mapName: () => 'dc1',
+        onMapChanged: () => void shown.value,
+        rotation: { stop: () => {}, schedule: () => {} },
+        editing: () => false
+      })
+    )
+    await settle()
+
+    shown.value += 1
+    await settle()
+
+    expect(services.maps.fetchMap).toHaveBeenCalledOnce()
+  })
+
   it('lets go of the map it leaves before the next one loads', async () => {
     deferredFetches()
     const mapName = ref('left')

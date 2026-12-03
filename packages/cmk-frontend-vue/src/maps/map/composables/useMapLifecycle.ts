@@ -14,7 +14,7 @@
  * rotation, and reset whatever the previous map left behind.
  */
 import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
-import { onUnmounted, toRaw, watch, watchEffect } from 'vue'
+import { onUnmounted, toRaw, watch } from 'vue'
 
 import { isAutoObjectId, isAutoSourceHostId } from '@/maps/api/wire'
 import { useMaps, useStates, useToast } from '@/maps/services/context'
@@ -81,78 +81,81 @@ export function useMapLifecycle(source: {
   // Hosts a load was already asked for: one the load does not return, or a
   // load that failed, is not asked for again on every change.
   let askedFor = new Set<string>()
-  watchEffect((onCleanup) => {
-    const name = source.mapName()
-    source.rotation.stop()
-    source.onMapChanged()
-    // The leaving map's states are not this one's, also while it loads or if it
-    // cannot be loaded.
-    if (name !== openedMap) {
-      states.disconnect()
-      openedMap = name
-      askedFor = new Set()
-    }
+  // Only the name: what loading reads and writes on the way must not load again.
+  watch(
+    source.mapName,
+    (name, _previous, onCleanup) => {
+      source.rotation.stop()
+      source.onMapChanged()
+      // The leaving map's states are not this one's, also while it loads or if it
+      // cannot be loaded.
+      if (name !== openedMap) {
+        states.disconnect()
+        openedMap = name
+        askedFor = new Set()
+      }
 
-    // A slow fetch followed by a fast one would otherwise resume last and open
-    // the stream for the map that is no longer on screen: everything read after
-    // the await belongs to whichever map the store holds *now*.
-    let superseded = false
+      // A slow fetch followed by a fast one would otherwise resume last and open
+      // the stream for the map that is no longer on screen: everything read after
+      // the await belongs to whichever map the store holds *now*.
+      let superseded = false
 
-    // Flush the leaving map's pending debounced save before the next map
-    // replaces it. The save persists the map captured when it was scheduled,
-    // so this can never write or drop the wrong one.
-    onCleanup(() => {
-      superseded = true
-      maps.cancelShowSaved()
-      void maps.flushSave()
-    })
-
-    // Connecting has to wait for the map's signature, so the async chain runs
-    // in a voided call — the name above is still read synchronously, which is
-    // what keeps this effect's dependencies intact. It starts as soon as the
-    // signature is there, before the map is rendered.
-    void (async () => {
-      // A holder: TypeScript would not see a plain variable set in the callback.
-      const run: { connecting?: Promise<void> } = {}
-      await maps.fetchMap(name, (signed) => {
-        if (!superseded) {
-          run.connecting = states.connectToMap(name, signed)
-          // Awaited below; until then a failure must not count as unhandled.
-          run.connecting.catch(() => undefined)
-        }
+      // Flush the leaving map's pending debounced save before the next map
+      // replaces it. The save persists the map captured when it was scheduled,
+      // so this can never write or drop the wrong one.
+      onCleanup(() => {
+        superseded = true
+        maps.cancelShowSaved()
+        void maps.flushSave()
       })
-      if (superseded) {
-        return
-      }
-      source.rotation.schedule(maps.currentMap.value)
-      // A map that could not be loaded shows why, not a live connection.
-      if (!run.connecting) {
-        return
-      }
-      let registered = true
-      try {
-        await run.connecting
-      } catch (error: unknown) {
-        // A run another one took over from shares its connect, and so its
-        // failure: only the current run tells.
+
+      // Connecting has to wait for the map's signature, so the async chain runs
+      // in a voided call. It starts as soon as the signature is there, before
+      // the map is rendered.
+      void (async () => {
+        // A holder: TypeScript would not see a plain variable set in the callback.
+        const run: { connecting?: Promise<void> } = {}
+        await maps.fetchMap(name, (signed) => {
+          if (!superseded) {
+            run.connecting = states.connectToMap(name, signed)
+            // Awaited below; until then a failure must not count as unhandled.
+            run.connecting.catch(() => undefined)
+          }
+        })
         if (superseded) {
           return
         }
-        // A failed connect — the daemon rejecting a stored configuration, a
-        // transient outage — leaves the map reading "Offline".
-        report(error, 'Live connection failed')
-        registered = false
-      }
-      if (superseded) {
-        return
-      }
-      // The daemon inflates the auto-source hosts from the config it was just
-      // handed, so they can only be asked for after the connect registered it.
-      maps.loadAutoObjects(name, registered).catch((error: unknown) => {
-        report(error, 'Failed to load the automatically placed hosts')
-      })
-    })()
-  })
+        source.rotation.schedule(maps.currentMap.value)
+        // A map that could not be loaded shows why, not a live connection.
+        if (!run.connecting) {
+          return
+        }
+        let registered = true
+        try {
+          await run.connecting
+        } catch (error: unknown) {
+          // A run another one took over from shares its connect, and so its
+          // failure: only the current run tells.
+          if (superseded) {
+            return
+          }
+          // A failed connect — the daemon rejecting a stored configuration, a
+          // transient outage — leaves the map reading "Offline".
+          report(error, 'Live connection failed')
+          registered = false
+        }
+        if (superseded) {
+          return
+        }
+        // The daemon inflates the auto-source hosts from the config it was just
+        // handed, so they can only be asked for after the connect registered it.
+        maps.loadAutoObjects(name, registered).catch((error: unknown) => {
+          report(error, 'Failed to load the automatically placed hosts')
+        })
+      })()
+    },
+    { immediate: true }
+  )
 
   /**
    * The daemon resolves state for the object set it was handed when the stream

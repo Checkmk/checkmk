@@ -102,7 +102,7 @@ _EXTENDED_GLOBAL_SERVICE_NAMES: Final = ("route53", "cloudfront")
 _EXTENDED_REGIONAL_SERVICE_NAMES: Final = ("aws_lambda", "sns", "ecs", "elasticache")
 
 try:
-    from cmk.plugins.aws_v2_extended.rulesets.aws_services import (  # type: ignore[import-not-found]
+    from cmk.plugins.aws_v2_extended.rulesets.aws_services import (  # type: ignore[import-not-found, unused-ignore]
         EXTENDED_GLOBAL_SERVICES,
         EXTENDED_REGIONAL_SERVICES,
     )

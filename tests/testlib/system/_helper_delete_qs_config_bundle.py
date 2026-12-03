@@ -50,7 +50,7 @@ if __name__ == "__main__":
 
     from cmk.ccc.site import omd_site
     from cmk.ccc.version import edition
-    from cmk.gui import main_modules  # type: ignore[attr-defined]
+    from cmk.gui import main_modules  # type: ignore[attr-defined, unused-ignore]
     from cmk.gui.config import active_config
     from cmk.gui.logged_in import user
     from cmk.gui.permissions import all_permissions
@@ -61,7 +61,7 @@ if __name__ == "__main__":
     from cmk.gui.watolib.configuration_bundles import delete_config_bundle
     from cmk.gui.watolib.hosts_and_folders import make_folder_tree
     from cmk.gui.watolib.pending_changes import PendingChanges, PendingChangesStore
-    from cmk.gui.wsgi.app import gui_context  # type: ignore[import-not-found]
+    from cmk.gui.wsgi.app import gui_context  # type: ignore[import-not-found, unused-ignore]
     from cmk.utils import paths
 
     bundle_id = sys.argv[1]

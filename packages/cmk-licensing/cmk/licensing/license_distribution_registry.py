@@ -9,7 +9,7 @@ from logging import Logger
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from cmk.utils.automation_config import RemoteAutomationConfig  # type: ignore[import-not-found]
+    from cmk.utils.automation_config import RemoteAutomationConfig  # type: ignore[import-not-found, unused-ignore]
 
 
 class LicenseDistributionRegistry:

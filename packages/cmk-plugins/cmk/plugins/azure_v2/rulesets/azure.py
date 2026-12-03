@@ -63,7 +63,7 @@ _AZURE_SERVICES: Final = [
 ]
 
 try:
-    from cmk.plugins.azure_v2_extended.rulesets.azure_services import (  # type: ignore[import-not-found]
+    from cmk.plugins.azure_v2_extended.rulesets.azure_services import (  # type: ignore[import-not-found, unused-ignore]
         NONFREEED_AZURE_SERVICES,
     )
 
@@ -72,7 +72,7 @@ except ImportError:
     pass
 
 try:
-    from cmk.plugins.azure_v2_extended.rulesets.azure_otel_resource_types import (  # type: ignore[import-not-found]
+    from cmk.plugins.azure_v2_extended.rulesets.azure_otel_resource_types import (  # type: ignore[import-not-found, unused-ignore]
         OTEL_RESOURCE_TYPES,
     )
 

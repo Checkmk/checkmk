@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from threading import Lock
-from typing import Any, final, Literal, TYPE_CHECKING
+from typing import Any, cast, final, Literal, TYPE_CHECKING
 
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.i18n import _
@@ -87,7 +87,10 @@ class LazyTracer:
                 from cmk.trace import get_tracer  # ruff: ignore[import-outside-top-level]
 
                 self._tracer = get_tracer()
-        return self._tracer.span(name, attributes=attributes)  # type: ignore[no-any-return]
+        return cast(
+            AbstractContextManager[object, bool | None],
+            self._tracer.span(name, attributes=attributes),
+        )
 
     def simple_span(self, name: str, path: Path) -> AbstractContextManager[object, bool | None]:
         return self.span(f"{name}[{path}]", attributes={"cmk.file.path": str(path)})

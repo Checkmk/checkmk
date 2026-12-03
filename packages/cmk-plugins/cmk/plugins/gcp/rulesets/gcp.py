@@ -25,7 +25,7 @@ from cmk.rulesets.v1.form_specs.validators import LengthInRange
 from cmk.rulesets.v1.rule_specs import SpecialAgent, Topic
 
 with contextlib.suppress(ImportError):
-    from cmk.plugins.gcp_extended.rulesets.gcp_services_constant import (  # type: ignore[import-not-found, no-redef]
+    from cmk.plugins.gcp_extended.rulesets.gcp_services_constant import (  # type: ignore[import-not-found, no-redef, unused-ignore]
         GCP_SERVICES,
     )
 

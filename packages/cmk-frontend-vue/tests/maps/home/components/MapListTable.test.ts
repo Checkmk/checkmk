@@ -5,10 +5,11 @@
  */
 // @vitest-environment jsdom
 import userEvent from '@testing-library/user-event'
-import { render, screen } from '@testing-library/vue'
+import { render, screen, within } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
 
 import MapListTable from '@/maps/home/components/MapListTable.vue'
+import { NavigationService } from '@/maps/services/NavigationService'
 import type { MapRead } from '@/maps/types/api'
 
 import { aConnection, aListedMap, newMapView } from '../../support/fixtures'
@@ -28,13 +29,19 @@ async function renderTable(
   capabilities = fullCapabilities(),
   connectionIds = ['live_1', 'live_2']
 ) {
-  const services = fakeMapsServices({}, aSession({ user_id: 'me', capabilities }))
+  const loaded: string[] = []
+  const nav = new NavigationService((url) => loaded.push(url))
+  const services = fakeMapsServices({ nav }, aSession({ user_id: 'me', capabilities }))
   await services.auth.init()
   services.connections.connections.value = connectionIds.map((id) => aConnection(id))
-  return render(MapListTable, {
-    ...provideServices(services),
-    props: { maps, selectedMaps: new Set<string>() }
-  })
+  services.maps.maps.value = maps
+  return {
+    loaded,
+    ...render(MapListTable, {
+      ...provideServices(services),
+      props: { maps, selectedMaps: new Set<string>() }
+    })
+  }
 }
 
 const READER = fullCapabilities({ configure: false, may_edit: false })
@@ -86,6 +93,22 @@ describe('MapListTable — columns', () => {
       READER
     )
     expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument()
+  })
+
+  it("lets a reader start a pool from its row, at the pool's first map", async () => {
+    const { loaded } = await renderTable(
+      [
+        listed('first', { can_edit: false, rotation_pools: ['noc'], sort_order: 0 }),
+        listed('prod', { can_edit: false, rotation_pools: ['wall', 'noc'], sort_order: 1 })
+      ],
+      READER
+    )
+
+    const prod = screen.getByRole('row', { name: /prod/ })
+    await userEvent.click(within(prod).getByRole('button', { name: /^\+1/ }))
+    await userEvent.click(within(prod).getByRole('button', { name: 'noc' }))
+
+    expect(loaded).toEqual([expect.stringMatching(/\?name=first&rotation=noc$/)])
   })
 })
 

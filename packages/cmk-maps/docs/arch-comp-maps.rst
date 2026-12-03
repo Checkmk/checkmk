@@ -254,8 +254,10 @@ GUI pages
        breadcrumb; no map data. Checkmk's kiosk mode (``?kiosk=true``) shows a
        map alone, as on a wall, and ``?preview=1`` does for the live preview in
        the settings dialog; both still require login. In kiosk mode a map of the
-       NagVis-compatible renderer is scaled to fill the screen. Each load seeds
-       the built-in icons into ``var/maps/images``.
+       NagVis-compatible renderer is scaled to fill the screen.
+       ``?rotation=<pool>`` opens the first map of the rotation pool the user
+       sees, in the order of the map list, or the map list without one. Each
+       load seeds the built-in icons into ``var/maps/images``.
    * - ``maps_settings.py``
      - Setup enabled, provider site, ``wato.use`` and ``maps.configure`` to
        view; ``wato.edit`` in addition to save. The connections are shown only

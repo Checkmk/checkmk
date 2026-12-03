@@ -80,15 +80,6 @@ export function mapOwnerLabel(
 }
 
 /**
- * Whether the map carries one of the management flags ``MapFlags`` shows.
- * The card leaves the whole chip row out where it does not: a chip that every
- * card carries tells them apart by nothing.
- */
-export function hasManagementFlags(map: MapRead): boolean {
-  return Boolean(map.hide_in_monitor_menu) || map.rotation_pools.length > 0
-}
-
-/**
  * Whether the map's content is computed rather than placed: its object count is
  * whatever the live query returns, so the list shows "dynamic" instead of a
  * number that would be wrong the moment it is rendered.

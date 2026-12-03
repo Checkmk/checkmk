@@ -4,72 +4,40 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <!--
-The map-management flags shown on a listed map: kept out of the Monitor menu,
-and rotation pools. Shown by both the card grid and the table, so they are described
-once.
+The map-management flags shown on a listed map to an administrator: kept out of
+the Monitor menu. Shown by both the card grid and the table, so they are
+described once.
 
 A card has room for a chip and reads as a tile; a table row does not. Hence the
-two variants over one set of flags. The chips stay neutral: a flag is a setting,
-not a state.
+two variants. The chips stay neutral: a flag is a setting, not a state.
 -->
 <script setup lang="ts">
 import CmkChip from 'cmk-ui-library/components/CmkChip.vue'
-import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
-import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
-import { computed } from 'vue'
+import usei18n from 'cmk-ui-library/lib/i18n'
 
 import type { MapRead } from '@/maps/types/api'
 
-interface Flag {
-  id: 'not-in-menu' | 'rotation'
-  label: TranslatedString
-  title: string
-}
-
-const props = withDefaults(defineProps<{ map: MapRead; variant?: 'chip' | 'text' }>(), {
+withDefaults(defineProps<{ map: MapRead; variant?: 'chip' | 'text' }>(), {
   variant: 'chip'
 })
 
 const { _t } = usei18n()
-
-const flags = computed<Flag[]>(() => {
-  const present: Flag[] = []
-  if (props.map.hide_in_monitor_menu) {
-    present.push({
-      id: 'not-in-menu',
-      label: _t('Not in menu'),
-      title: _t('Not shown in the Monitor menu')
-    })
-  }
-  const pools = props.map.rotation_pools.join(', ')
-  if (pools) {
-    present.push({
-      id: 'rotation',
-      label: untranslated(`↻ ${pools}`),
-      title: _t('Part of the rotation pools %{pools}', { pools })
-    })
-  }
-  return present
-})
 </script>
 
 <template>
-  <template v-if="variant === 'chip'">
+  <template v-if="map.hide_in_monitor_menu">
     <CmkChip
-      v-for="flag in flags"
-      :key="flag.id"
+      v-if="variant === 'chip'"
       as-div
       size="small"
       variant="outline"
       color="others"
-      :title="flag.title"
+      :title="_t('Not shown in the Monitor menu')"
     >
-      {{ flag.label }}
+      {{ _t('Not in menu') }}
     </CmkChip>
-  </template>
-  <template v-else>
-    <span v-for="flag in flags" :key="flag.id" class="maps-map-flags__flag" :title="flag.title">
-      {{ flag.label }}
+    <span v-else class="maps-map-flags__flag" :title="_t('Not shown in the Monitor menu')">
+      {{ _t('Not in menu') }}
     </span>
   </template>
 </template>

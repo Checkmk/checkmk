@@ -54,6 +54,22 @@ describe('NavigationService — reading the page URL', () => {
     expect(open('?name=prod').state).toMatchObject({ rotation: null })
   })
 
+  it('reads the address of a rotation pool, kiosk mode included', () => {
+    expect(open('?rotation=noc&kiosk=1').state).toMatchObject({
+      view: 'home',
+      rotation: 'noc',
+      kiosk: true
+    })
+  })
+
+  it('reads an empty rotation pool as none', () => {
+    expect(open('?rotation=&kiosk=1').state).toMatchObject({ view: 'home', rotation: null })
+  })
+
+  it('shows the list framed in kiosk mode, which only leaves out the Checkmk navigation', () => {
+    expect(open('?kiosk=1').state).toMatchObject({ view: 'home', kiosk: false })
+  })
+
   it('opens the image library for a known admin tab', () => {
     expect(open('?mode=icons').state).toMatchObject({ view: 'admin', tab: 'icons' })
   })
@@ -132,6 +148,13 @@ describe('NavigationService — moving around', () => {
     const service = open('')
     expect(service.href({ view: 'map', name: 'prod', rotation: 'noc' })).toBe(
       '/site/check_mk/maps.py?name=prod&rotation=noc'
+    )
+  })
+
+  it('builds the address of a rotation pool', () => {
+    const service = open('')
+    expect(service.href({ view: 'home', rotation: 'noc' })).toBe(
+      '/site/check_mk/maps.py?rotation=noc'
     )
   })
 

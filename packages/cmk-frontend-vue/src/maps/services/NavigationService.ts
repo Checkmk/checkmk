@@ -17,7 +17,7 @@ export type AdminTab = 'icons'
 export type MapOpening = 'settings' | 'editor'
 
 export type NavTarget =
-  | { view: 'home' }
+  | { view: 'home'; rotation?: string }
   | {
       view: 'map'
       name: string
@@ -33,7 +33,7 @@ export interface NavState {
   name: string | null
   tab: AdminTab | null
   kiosk: boolean
-  /** The rotation pool a map was opened in, which it rotates on within. */
+  /** The rotation pool a map was opened in, or that the pool's address starts. */
   rotation: string | null
   preview: boolean
   open: MapOpening | null
@@ -70,6 +70,7 @@ function parse(): NavState {
   const kiosk = kioskMode.isActive()
   const preview = params.get('preview') === '1'
   const open = params.get('open')
+  const rotation = params.get('rotation') || null
   if (isAdminTab(mode)) {
     return {
       view: 'admin',
@@ -88,7 +89,7 @@ function parse(): NavState {
       tab: null,
       kiosk,
       preview,
-      rotation: params.get('rotation'),
+      rotation,
       open: isMapOpening(open) ? open : null
     }
   }
@@ -96,9 +97,9 @@ function parse(): NavState {
     view: 'home',
     name: null,
     tab: null,
-    kiosk: false,
+    kiosk: rotation !== null && kiosk,
     preview: false,
-    rotation: null,
+    rotation,
     open: null
   }
 }
@@ -119,6 +120,8 @@ function buildUrl(target: NavTarget): string {
     }
   } else if (target.view === 'admin') {
     params.set('mode', target.tab)
+  } else if (target.rotation) {
+    params.set('rotation', target.rotation)
   }
   const built = kioskMode.withKiosk(url, target.view === 'map' && target.kiosk === true)
   return `${built.pathname}${built.search}`

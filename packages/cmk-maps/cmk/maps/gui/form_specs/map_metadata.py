@@ -240,8 +240,8 @@ def map_metadata_spec(
                     title=Title("Rotation pools"),
                     help_text=Help(
                         "The rotation pools this map takes part in, as in NagVis. "
-                        "A map opened with the URL parameter rotation set to a pool name "
-                        "rotates through the maps of that pool in the order of the maps "
+                        "To start a pool, use the actions of one of its maps in the "
+                        "maps list. A pool shows its maps in the order of the maps "
                         "list, each for its time in rotation pools."
                     ),
                     element_template=String(

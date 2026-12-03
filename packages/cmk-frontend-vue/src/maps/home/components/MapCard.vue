@@ -12,12 +12,12 @@ import { computed } from 'vue'
 
 import MapConnectionLabel from '@/maps/home/components/MapConnectionLabel.vue'
 import MapFlags from '@/maps/home/components/MapFlags.vue'
+import MapPools from '@/maps/home/components/MapPools.vue'
 import MapRowActions from '@/maps/home/components/MapRowActions.vue'
 import MapThumbnail from '@/maps/home/components/MapThumbnail.vue'
 import { useShowConnection } from '@/maps/home/composables/useShowConnection'
 import {
   hasDynamicContent,
-  hasManagementFlags,
   listedMapTypeLabel,
   mapContentsLabel,
   mapVisibilityLabel
@@ -47,6 +47,7 @@ const auth = useAuth()
 const showConnection = useShowConnection()
 
 const title = computed(() => props.map.alias || props.map.name)
+const showFlags = computed(() => auth.isAdmin.value && Boolean(props.map.hide_in_monitor_menu))
 </script>
 
 <template>
@@ -102,17 +103,18 @@ const title = computed(() => props.map.alias || props.map.name)
         <span class="maps-map-card__fact">{{ mapVisibilityLabel(map, _t) }}</span>
       </div>
 
-      <!-- A chip is for the exceptions an administrator has to see, and all of
-           it sits here in one group, so the flags of the cards in a grid can be
-           read down one column. Most maps carry none, and then neither the row
-           nor the space above it is there. -->
+      <!-- What sets a map apart, the flags an administrator has to see and the
+           pools it is in, sits here in one group, so the chips of the cards in a
+           grid can be read down one column. Most maps carry none, and then
+           neither the row nor the space above it is there. -->
       <div
-        v-if="auth.isAdmin.value && hasManagementFlags(map)"
+        v-if="showFlags || map.rotation_pools.length > 0"
         class="maps-map-card__states"
         role="group"
-        :aria-label="_t('Map flags')"
+        :aria-label="_t('Map flags and rotation pools')"
       >
-        <MapFlags :map="map" />
+        <MapFlags v-if="showFlags" :map="map" />
+        <MapPools :map="map" />
       </div>
     </div>
   </div>
@@ -191,13 +193,19 @@ const title = computed(() => props.map.alias || props.map.name)
   content: '';
 }
 
+/* Whatever else on the card can be clicked sits above the title's overlay;
+   the rest of the card, chips included, opens the map. */
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown */
+.maps-map-card__body :deep(:is(button, a:not(.maps-map-card__title))) {
+  position: relative;
+  z-index: 1;
+}
+
 /* Optically, not geometrically, on the body's right margin: the glyph is three
    dots in the middle of a wider button, so the button's own edge on the body
    padding would set the dots twice as far from the edge as the title is from
-   the other one. Above the link's overlay, or the dropdown cannot be opened. */
+   the other one. */
 .maps-map-card__actions {
-  position: relative;
-  z-index: 1;
   flex: 0 0 auto;
   margin-right: calc(-1 * var(--dimension-4));
 }

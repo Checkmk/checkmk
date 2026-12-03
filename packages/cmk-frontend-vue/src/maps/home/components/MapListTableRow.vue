@@ -17,6 +17,7 @@ import { computed } from 'vue'
 
 import MapConnectionLabel from '@/maps/home/components/MapConnectionLabel.vue'
 import MapFlags from '@/maps/home/components/MapFlags.vue'
+import MapPools from '@/maps/home/components/MapPools.vue'
 import MapRowActions from '@/maps/home/components/MapRowActions.vue'
 import { useShowConnection } from '@/maps/home/composables/useShowConnection'
 import {
@@ -82,9 +83,10 @@ const showConnection = useShowConnection()
         >
           {{ title }}
         </MapsLink>
-        <!-- The management flags sit with the name; a column of their own would
-             be empty for nearly every map. -->
+        <!-- The management flags and the pools sit with the name; a column of
+             their own would be empty for nearly every map. -->
         <MapFlags v-if="auth.isAdmin.value" :map="map" variant="text" />
+        <MapPools :map="map" :shown="1" />
       </div>
     </td>
     <td class="maps-map-list-table-row__cell">

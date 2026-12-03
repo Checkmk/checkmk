@@ -16,6 +16,7 @@ data-assembly path instead of a server-rendered second one.
 import type { MapsApp } from 'cmk-shared-typing/typescript/maps'
 import { useCmkErrorBoundary } from 'cmk-ui-library/components/CmkErrorBoundary'
 import CmkLoading from 'cmk-ui-library/components/CmkLoading.vue'
+import { CmkApiError } from 'cmk-ui-library/lib/error'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { type Component, computed, defineAsyncComponent, onUnmounted, watch } from 'vue'
 
@@ -29,6 +30,8 @@ import {
 } from '@/maps/services/context'
 import MapsToastContainer from '@/maps/shared/components/MapsToastContainer.vue'
 import { provideMapsPageMenuEvent } from '@/maps/shared/pageMenu'
+import type { MapRead } from '@/maps/types/api'
+import { rotationTurns } from '@/maps/utils/mapRotation'
 
 // Lazy, so the heavy views (leaflet, d3) stay in their own chunks and load only
 // when one is actually opened.
@@ -51,7 +54,9 @@ provideMapsServices(services)
 provideMapsCommandSettings(props.commands)
 provideMapsPageMenuEvent(props.page_menu_event)
 provideMapListLayout(props.list_layout)
+let unmounted = false
 onUnmounted(() => {
+  unmounted = true
   disposeMapsServices(services)
 })
 
@@ -59,8 +64,12 @@ const { auth, settings, nav, maps } = services
 
 const openedMap = nav.state.view === 'map' ? nav.state.name : null
 // A lost session bounces to the Checkmk login from inside the service.
-void auth.init()
-void settings.load()
+const session = auth.init()
+const startedPool = nav.state.view === 'home' ? nav.state.rotation : null
+// The pool's address shows nothing that needs them.
+if (startedPool === null) {
+  void settings.load()
+}
 // The view waits for the session, but neither its code nor the map does.
 if (openedMap !== null) {
   void loadMapView()
@@ -75,8 +84,56 @@ const VIEWS: Record<NavState['view'], Component> = {
 
 const currentView = computed(() => VIEWS[nav.state.view])
 
-/** Nothing can be shown before the session is there. */
-const ready = computed(() => auth.user.value !== null)
+/**
+ * Nothing can be shown before the session is there, nor on a pool's address,
+ * which loads the pool's first map as a page of its own: until that is there,
+ * the map list would show.
+ */
+const ready = computed(() => auth.user.value !== null && startedPool === null)
+
+/**
+ * Opens the first map of the pool this user sees, or the list without one.
+ * Decided here rather than redirected by the server, so the order of the map
+ * list has one implementation.
+ */
+async function startRotation(rotation: string, kiosk: boolean): Promise<void> {
+  await session
+  // A session that did not come up is shown by the boot error.
+  if (auth.user.value === null) {
+    return
+  }
+  const listed = await poolMaps()
+  if (listed === null) {
+    return
+  }
+  const [first] = rotationTurns(listed, auth.user.value.user_id, rotation)
+  nav.replace(first ? { view: 'map', name: first.name, kiosk, rotation } : { view: 'home' })
+}
+
+const LIST_RETRY_MS = 10_000
+
+/**
+ * The map list, asked for again until it comes: a wall's pool must not stop.
+ * ``null`` once the app is gone.
+ */
+async function poolMaps(): Promise<MapRead[] | null> {
+  while (!unmounted) {
+    try {
+      return await maps.ensureMaps()
+    } catch (e: unknown) {
+      if (e instanceof CmkApiError && e.statusCode === 401) {
+        // The session ended elsewhere: the auth service sends the SPA to the login.
+        await auth.refresh()
+      }
+      await new Promise((resolve) => setTimeout(resolve, LIST_RETRY_MS))
+    }
+  }
+  return null
+}
+
+if (startedPool !== null) {
+  void startRotation(startedPool, nav.state.kiosk)
+}
 
 // A boot that will not complete is not a loading state: once the session has
 // stayed out, the reason goes through the root error boundary, which is the only

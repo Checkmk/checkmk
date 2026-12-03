@@ -540,8 +540,6 @@ allows = [
   "cmk.bakery.shared",
   "cmk.base.api.bakery",
   "cmk.config",
-  "cmk.base.nonfree.plugins.bakery.bakery_api",
-  "cmk.base.plugins.bakery.bakery_api",
   "cmk.crypto.certificate",
   "cmk.discover_plugins",
   "cmk.robotmk.bakery",
@@ -821,7 +819,6 @@ allows = [
   "cmk.inventory",
   "cmk.piggyback.backend",
   "cmk.checkengine.snmplib",
-  "cmk.utils.auto_queue",
   "cmk.utils.check_utils",
   "cmk.utils.encoding",
   "cmk.utils.everythingtype",
@@ -1295,7 +1292,6 @@ allows = [
   "cmk.dcd.gui",
   "cmk.gui",
   "cmk.utils.mrpe_config",
-  "cmk.utils.nonfree.pro",
   "cmk.utils.paths",
   "cmk.utils.render",
   "cmk.ruleset_matcher",
@@ -1342,7 +1338,6 @@ allows = [
   "cmk.utils.macros",
   "cmk.utils.mail",
   "cmk.utils.misc",
-  "cmk.utils.nonfree.pro",
   "cmk.utils.password_store",
   "cmk.utils.paths",
   "cmk.utils.redis",
@@ -1391,7 +1386,6 @@ allows = [
   "cmk.utils.global_ident_type",
   "cmk.ruleset_matcher",
   "cmk.utils.macros",
-  "cmk.utils.nonfree.pro",
   "cmk.utils.password_store",
   "cmk.utils.paths",
   "cmk.utils.render",
@@ -1428,7 +1422,6 @@ allows = [
   "cmk.ruleset_matcher",
   "cmk.utils.automation_config",
   "cmk.utils.certs",
-  "cmk.utils.nonfree.pro",
   "cmk.utils.password_store",
   "cmk.utils.paths",
   "cmk.utils.redis",
@@ -1458,7 +1451,6 @@ allows = [
   "cmk.utils.global_ident_type",
   "cmk.utils.local_secrets",
   "cmk.utils.log",
-  "cmk.utils.nonfree.pro",
   "cmk.utils.paths",
   "cmk.utils.redis",
   "cmk.utils.security_event",
@@ -1506,7 +1498,6 @@ allows = [
   "cmk.shared_typing",
   "cmk.backup",
   "cmk.utils.agent_registration",
-  "cmk.utils.auto_queue",
   "cmk.utils.automation_config",
   "cmk.utils.certs",
   "cmk.utils.check_utils",
@@ -1542,7 +1533,6 @@ allows = [
   "cmk.utils.servicename",
   "cmk.utils.statename",
   "cmk.utils.timeperiod",
-  "cmk.utils.translations",
   "cmk.utils.unixsocket_http",
   "cmk.web.htmllib",
   "cmk.web.context",
@@ -2114,9 +2104,6 @@ allows = []
 allows = []
 
 [components."cmk.utils.agent_registration"]
-allows = ["cmk.ccc.hostaddress"]
-
-[components."cmk.utils.auto_queue"]
 allows = ["cmk.ccc.hostaddress"]
 
 [components."cmk.utils.automation_config"]

@@ -240,15 +240,24 @@ Function should_exclude($exclude, $section) {
     .SYNOPSIS
         Checks that some sid is allowed
     .DESCRIPTION
-        As for now allowed are 'Domain Admins' = 'S-1-5-32-512' and 'Enterprise Admins' 'S-1-5-32-519'.
+        As for now allowed are 'Domain Admins' = 'S-1-5-21-<a>-<b>-<c>-512' and
+        'Enterprise Admins' = 'S-1-5-21-<a>-<b>-<c>-519'.
         The reason: those groups must not be included in Administrators group but certainly are safe.
+
+        The RID has to match exactly. An unanchored pattern also accepts RIDs
+        such as 5120 or 51234, which belong to ordinary domain users.
+
+        A domain SID carries exactly three subauthorities before the RID, and
+        this check requires all three. The Rust counterpart, is_domain_sid in
+        packages/mk-oracle/src/permissions_windows.rs, takes whatever precedes
+        the last '-', so it also accepts other shapes. This check is the
+        stricter of the two on purpose.
 #>
 function Test-DomainSid([string]$sid) {
-     $domain_sid_pattern = "S-1-5-(.*)-51[2,9]"
-     ($sid -match $domain_sid_pattern)[0]
-     # TODO(sk): check whether domain is valid, matches[1] contains domain id
+     # TODO(sk): check whether domain is valid, the first group contains domain id
      # it is highly unlikely that domain id will mismatch
      # still we may check it, but in the future
+     return ($sid -match '^S-1-5-21-\d+-\d+-\d+-(512|519)$')
 }
 
 <#
@@ -272,23 +281,66 @@ function Test-SafeEntry([string]$entry) {
      return $False
 }
 
+# Principals that may own or write to an Oracle binary. Not a setting: the
+# Security team confirmed this list, and widening it disables the check for
+# every file and every access control entry.
+#
+# NT SERVICE\TrustedInstaller owns the C:\Windows subtree and no standard user
+# can run as it, so it is as privileged as SYSTEM. Oracle paths are never owned
+# by it. It is listed here so that the owner check and the ACE walk reach the
+# same verdict for every principal.
+$ADMIN_SIDS = @(
+     "S-1-5-18", # SYSTEM
+     "S-1-5-32-544", # Administrators
+     "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464" # TrustedInstaller
+)
+
+<#
+    .SYNOPSIS
+        Checks that a principal is allowed to write to a checked file.
+    .DESCRIPTION
+        Trusted are the well known admin SIDs in $ADMIN_SIDS, domain and
+        enterprise admins, the safe entries of Test-SafeEntry and the direct
+        members of the local Administrators group.
+
+        This is the single trust decision shared by the owner check and the
+        ACE loop of Invoke-SafetyCheck, so the two cannot drift apart.
+
+        $name may be empty when the SID does not resolve to an account. The
+        SID based checks still apply in that case.
+#>
+function Test-TrustedPrincipal([string]$sid, [string]$name, $admins) {
+     if ( $ADMIN_SIDS -contains $sid ) {
+          # predefined admin groups are safe
+          return $True
+     }
+     if (Test-DomainSid $sid) {
+          # 'Domain Admins' and 'Enterprise Admins' are safe too
+          return $True
+     }
+     if ( $name -and (Test-SafeEntry $name) ) {
+          # Some entries may be assumed safe, see $CURRENT_SAFE_ENTRIES
+          return $True
+     }
+     if ( $name -and ($admins.Name -contains "$name") ) {
+          # members of local admin groups are safe
+          return $True
+     }
+     return $False
+}
+
 <#
     .SYNOPSIS
         Checks that file is safe to run by administrator.
     .DESCRIPTION
-        If non-admin users have Write, Modify or Full Control to the file
-        then returns error with detailed description.
+        If a non-admin user owns the file or has Write, Modify or Full Control
+        to it, then returns error with detailed description.
 #>
 function Invoke-SafetyCheck( [String]$file ) {
      if (-not (Test-Path -path $file)) {
           return
      }
 
-     # the groups are confirmed by Security team too
-     $admin_sids = @(
-          "S-1-5-18", # SYSTEM
-          "S-1-5-32-544" # Administrators
-     )
      $forbidden_rights = @("Modify", "FullControl", "Write")
      class Actor {
           [string]$name
@@ -299,6 +351,28 @@ function Invoke-SafetyCheck( [String]$file ) {
           $acl = Get-Acl $file -ErrorAction Stop
           $access = $acl.Access
           $admins = Get-LocalGroupMember -SID "S-1-5-32-544"
+
+          # The owner implicitly holds WRITE_DAC and may rewrite the DACL at any
+          # time, so a clean DACL says nothing while the owner is not trusted.
+          $owner_sid = $acl.GetOwner([System.Security.Principal.SecurityIdentifier])
+          if ($Null -eq $owner_sid) {
+               return "Owner of '$file' is missing or invalid"
+          }
+          $owner_name = ""
+          try {
+               # Test-SafeEntry and $admins.Name compare by name, so the owner SID
+               # has to be translated for parity with the ACE path.
+               $owner_name = $owner_sid.Translate([System.Security.Principal.NTAccount]).Value
+          }
+          catch {
+               # An owner that does not resolve stays untrusted unless its SID is
+               # one of the well known ones.
+          }
+          if (-not (Test-TrustedPrincipal $owner_sid.Value $owner_name $admins)) {
+               $owner = if ($owner_name) { $owner_name } else { $owner_sid.Value }
+               return "$owner owns '$file' and therefore implicitly holds WRITE_DAC"
+          }
+
           $actors = $access | ForEach-Object {
                $a = [Actor]::new()
                $object = New-Object System.Security.Principal.NTAccount -ArgumentList $_.IdentityReference
@@ -318,30 +392,15 @@ function Invoke-SafetyCheck( [String]$file ) {
 
           foreach ($entry in $actors ) {
                $name = $entry.name
-               $sid = $entry.sid
-               if ( $admin_sids -contains $sid ) {
-                    # predefined admin groups are safe
-                    continue
-               }
-               if (Test-DomainSid $sid) {
-                    # 'Domain Admins' and 'Enterprise Admins' are safe too
-                    continue
-               }
-               if ( Test-SafeEntry $name ) {
-                    # Some entries may be assumed safe, see $CURRENT_SAFE_ENTRIES
-                    continue
-               }
-               if ( $admins.Name -contains "$name" ) {
-                    # members of local admin groups are safe
+               if (Test-TrustedPrincipal $entry.sid $name $admins) {
                     continue
                }
 
                # check for forbidden rights
                $rights = $entry.rights
-               $forbidden_rights |
-               Foreach-Object {
-                    if ($rights -match $_) {
-                         return "$name has '$_' access permissions '$file'"
+               foreach ($right in $forbidden_rights) {
+                    if ($rights -match $right) {
+                         return "$name has '$right' access permissions '$file'"
                     }
                }
           }
@@ -2480,7 +2539,7 @@ if ($the_count -gt 0) {
                }
                if ($Null -ne $result) {
                     Write-Output "<<<oracle_instance:sep(124)>>>"
-                    Write-Output "$ORACLE_SID|FAILURE|$result - Execution is blocked because you try to run unsafe binary as an administrator. Please, disable 'Write', 'Modify' and 'Full control' access to the the file by non-admin users. Alternatively, you can try to adjust the settings in 'ORACLE databases (Linux, Solaris, AIX, Windows)'."
+                    Write-Output "$ORACLE_SID|FAILURE|$result - Execution is blocked because you try to run unsafe binary as an administrator. Please, make sure the file is owned by an administrator, by SYSTEM or by TrustedInstaller, and disable 'Write', 'Modify' and 'Full control' access to the file by non-admin users. The owner may rewrite the permissions at any time, so changing the permissions alone is not enough. Alternatively, you can try to adjust the settings in 'ORACLE databases (Linux, Solaris, AIX, Windows)'."
                     continue
                }
           }

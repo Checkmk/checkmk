@@ -268,10 +268,10 @@ pkg_tar(
 # Runs the Windows lib and integration tests inside the real-Windows QEMU
 # VM against the image's SQL Server instances, with the registry fixtures
 # imported. The remote tests use the guest's own SQL Server too (see
-# rust_test_qemu.py).
+# mk_sql_tests_qemu.py).
 qemu_test(
     name = "mk-sql-tests-qemu",
-    src = "rust_test_qemu.py",
+    src = "mk_sql_tests_qemu.py",
     args = ["$(rootpath qemu-skipped-tests.txt)"],
     data = ["qemu-skipped-tests.txt"],
     stage = ":qemu_tests_stage",

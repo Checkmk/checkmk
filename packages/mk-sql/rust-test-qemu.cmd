@@ -1,5 +1,5 @@
 @echo off
-rem Guest-side, for mk-sql-tests-qemu (rust_test_qemu.py): checks that the
+rem Guest-side, for mk-sql-tests-qemu (mk_sql_tests_qemu.py): checks that the
 rem image has the SQL Server instances the tests expect, loads the registry
 rem test sets as the legacy nodes do (manage-test-registry-set.ps1), then
 rem runs the test binaries with the arguments in %* (run-rust-tests.cmd).

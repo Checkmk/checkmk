@@ -20,7 +20,7 @@ credentials.
 The guest gets qemu_tests_stage (BUILD) and runs rust-test-qemu.cmd; see
 qemu_windows/tier.py for how.
 
-Usage: rust_test_qemu.py <skip-file>
+Usage: mk_sql_tests_qemu.py <skip-file>
 """
 
 import sys

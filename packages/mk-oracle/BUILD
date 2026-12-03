@@ -413,11 +413,11 @@ pkg_tar(
 # against the database in the file CI_ORA2_DB_TEST_FILE names, else the
 # local Docker database (and optionally CI_ORA1_DB_TEST_FILE). Only the
 # paths are inherited, never the endpoints: their passwords would go into
-# the action and the caches (rust_test_qemu.py). Never cached: neither the
+# the action and the caches (mk_oracle_tests_qemu.py). Never cached: neither the
 # database nor those files are inputs.
 qemu_test(
     name = "mk-oracle-tests-qemu",
-    src = "rust_test_qemu.py",
+    src = "mk_oracle_tests_qemu.py",
     args = [
         "$(rootpath qemu-skipped-tests.txt)",
         "$(rootpath tests/files/docker/endpoint)",

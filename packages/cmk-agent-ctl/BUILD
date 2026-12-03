@@ -204,7 +204,7 @@ pkg_tar(
 # here, with a real elevated token.
 qemu_test(
     name = "cmk-agent-ctl-tests-qemu",
-    src = "rust_test_qemu.py",
+    src = "cmk_agent_ctl_tests_qemu.py",
     stage = ":qemu_tests_stage",
 )
 

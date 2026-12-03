@@ -24,7 +24,7 @@ without CI_ORA1_DB_TEST.
 The guest gets qemu_tests_stage (BUILD) and runs rust-test-qemu.cmd; see
 qemu_windows/tier.py for how.
 
-Usage: rust_test_qemu.py <skip-file> <default-endpoint-file>
+Usage: mk_oracle_tests_qemu.py <skip-file> <default-endpoint-file>
 """
 
 import os

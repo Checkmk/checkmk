@@ -90,7 +90,7 @@ void with_azure_signing_flag(String branch_name, String credentials_file, Closur
 }
 
 void build(Map args) {
-    def jenkins_base_folder = new File(currentBuild.fullProjectName).parent;    // groovylint-disable JavaIoPackageAccess
+    def jenkins_base_folder = currentBuild.fullProjectName.substring(0, currentBuild.fullProjectName.lastIndexOf("/"));
     def artifacts_dir = 'artefacts';
 
     dir(artifacts_dir) {

@@ -33,7 +33,8 @@ String build_cmd_options_from_params(send_werk_mails, add_werk_git_notes, assume
 }
 
 Boolean was_timer_triggered() {
-    return currentBuild.rawBuild.getCauses()[0].toString().contains('TimerTriggerCause');
+    def causes = currentBuild.getBuildCauses();
+    return causes && causes[0]._class.contains('TimerTriggerCause');
 }
 
 void main() {

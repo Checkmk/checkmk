@@ -409,6 +409,7 @@ def test_registered_configvar_groups() -> None:
             "ntopng (chargeable add-on)",
             "Telemetry",
             "AI features",
+            "AI features: Testing and debugging",
         ]
 
     registered = sorted(config_variable_group_registry.keys())

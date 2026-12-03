@@ -44,7 +44,6 @@ py_library(
         "//cmk/gui/plugins/wato",
         "//cmk/gui/sidebar",
         "//cmk/post_rename_site",
-        "//cmk/utils:msi_patch",
         "//cmk/utils:redis",
         "//tests/testlib/common",
         "//tests/testlib/pytest_helpers",
@@ -52,6 +51,7 @@ py_library(
     ] + select({
         "//:gpl+nonfree_repo": [
             "//cmk/gui/nonfree/pro",
+            "//non-free/packages/cmk-bakery",
             "//non-free/packages/cmk-core-helpers:inline-snmp",
             "//non-free/packages/cmk-liveproxyd",
             "//non-free/packages/cmk-otel-collector:testlib",

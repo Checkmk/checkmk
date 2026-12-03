@@ -2238,9 +2238,6 @@ allows = []
 [components."cmk.utils.mrpe_config"]
 allows = []
 
-[components."cmk.utils.msi_engine"]
-allows = ["cmk.ccc.version", "cmk.utils.msi_patch"]
-
 [components."cmk.utils.msi_patch"]
 allows = []
 

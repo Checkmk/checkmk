@@ -83,10 +83,7 @@ py_library(
 
 py_library(
     name = "msi_patch",
-    srcs = [
-        "msi_engine.py",
-        "msi_patch.py",
-    ],
+    srcs = ["msi_patch.py"],
     visibility = [
         "//cmk:__subpackages__",
         "//non-free/packages:__subpackages__",
@@ -95,10 +92,7 @@ py_library(
         "//packages:__subpackages__",
         "//tests:__subpackages__",
     ],
-    deps = [
-        "//packages/cmk-ccc:version",
-        requirement("pyyaml"),
-    ],
+    deps = [requirement("pyyaml")],
 )
 
 py_library(
@@ -174,7 +168,6 @@ py_library(
             "caching_redis.py",
             "encryption.py",
             "man_pages.py",
-            "msi_engine.py",
             "msi_patch.py",
             "paths.py",
             "redis.py",

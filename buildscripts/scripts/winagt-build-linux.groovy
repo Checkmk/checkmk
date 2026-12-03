@@ -202,7 +202,7 @@ void sign_windows_binaries(
     def windows = load("${checkout_dir}/buildscripts/scripts/utils/windows.groovy");
 
     // The package build and the bakery also need each MSI unsigned
-    // (check_mk_agent_unsigned.msi, see cmk/utils/msi_engine.py), so
+    // (check_mk_agent_unsigned.msi, see non-free/packages/cmk-bakery/cmk/bakery/base/msi_engine.py), so
     // keep a copy and sign everything else not signed in the build.
     def files = sh(
         script: """

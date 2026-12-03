@@ -391,11 +391,7 @@ def _otel_dcd_host_attributes(params: Mapping[str, object]) -> Sequence[tuple[st
                 "enabled",
                 {
                     "host_name_lookup_rules": [
-                        {
-                            "resource_attributes": [],
-                            "scope_attributes": [],
-                            "data_point_attributes": [],
-                        }
+                        {"attribute_filter": {"type": "and", "conjuncts": []}}
                     ]
                 },
             ),

@@ -7,13 +7,14 @@ conditions defined in the file COPYING, which is part of this source code packag
 <script setup lang="ts">
 import type { DcdTelemetryMetricsFilter } from 'cmk-shared-typing/typescript/vue_formspec_components'
 import usei18n from 'cmk-ui-library/lib/i18n'
+import { immediateWatch } from 'cmk-ui-library/lib/watch'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { type ValidationMessages } from '@/form'
 
 import FormTelemetryMetricsAttributes from './FormTelemetryMetricsAttributes.vue'
 
-defineProps<{
+const props = defineProps<{
   spec: DcdTelemetryMetricsFilter
   backendValidation: ValidationMessages
 }>()
@@ -24,6 +25,12 @@ const data = defineModel<DcdTelemetryMetricsFilter>('data', { required: true })
 
 const attributesComponent = ref<InstanceType<typeof FormTelemetryMetricsAttributes> | null>(null)
 const validation = ref<ValidationMessages>([])
+immediateWatch(
+  () => props.backendValidation,
+  (messages) => {
+    validation.value = messages
+  }
+)
 
 function handleSubmit(event: SubmitEvent) {
   if (attributesComponent.value?.hasInvalidAttributes()) {
@@ -49,15 +56,12 @@ onBeforeUnmount(() => {
       <tr>
         <td>{{ _t('Attributes') }}</td>
         <td>
-          <!-- AND-only until DCD's REST models support disjunction (CMK-37370). -->
           <FormTelemetryMetricsAttributes
             ref="attributesComponent"
             v-model:attribute-filter="data.attribute_filter"
             v-model:backend-validation="validation"
             :label="_t('Attributes')"
             :static-resource-attribute-keys="['service.name']"
-            :operators="['equals']"
-            :allow-or="false"
             :indent="true"
           />
         </td>

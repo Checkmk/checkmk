@@ -2,6 +2,8 @@
 # Copyright (C) 2025 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+from dataclasses import asdict
+
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
@@ -54,6 +56,15 @@ def test_bake_agent_package_rejected_when_bakery_feature_disabled(
         ).validate_python({"bake_agent_package": True})
 
 
+def _pod_filter(pod: str) -> dict[str, object]:
+    return {
+        "type": "and",
+        "conjuncts": [
+            {"type": "equals", "key": {"kind": "resource", "name": "k8s.pod.name"}, "value": pod}
+        ],
+    }
+
+
 def test_metrics_association_enabled_multi_rule_validates_and_exposes_rules(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -66,16 +77,8 @@ def test_metrics_association_enabled_multi_rule_validates_and_exposes_rules(
             "enabled",
             {
                 "host_name_lookup_rules": [
-                    {
-                        "resource_attributes": [{"key": "k8s.pod.name", "value": "pod-a"}],
-                        "scope_attributes": [],
-                        "data_point_attributes": [],
-                    },
-                    {
-                        "resource_attributes": [{"key": "k8s.pod.name", "value": "pod-b"}],
-                        "scope_attributes": [],
-                        "data_point_attributes": [],
-                    },
+                    {"attribute_filter": _pod_filter("pod-a")},
+                    {"attribute_filter": _pod_filter("pod-b")},
                 ],
             },
         ]
@@ -89,9 +92,9 @@ def test_metrics_association_enabled_multi_rule_validates_and_exposes_rules(
     status, config = model.metrics_association
     assert status == "enabled"
     assert config is not None
-    rules = config.host_name_lookup_rules
-    assert [(f.key, f.value) for f in rules[0].resource_attributes] == [("k8s.pod.name", "pod-a")]
-    assert [(f.key, f.value) for f in rules[1].resource_attributes] == [("k8s.pod.name", "pod-b")]
+    assert [
+        asdict(rule.attribute_filter.to_internal()) for rule in config.host_name_lookup_rules
+    ] == [_pod_filter("pod-a"), _pod_filter("pod-b")]
 
 
 def test_metrics_association_disabled_validates(monkeypatch: pytest.MonkeyPatch) -> None:

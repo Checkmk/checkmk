@@ -413,25 +413,11 @@ def _anonymize_metrics_association_lookup_rule(
     anon_interface: AnonInterface,
     rule: dict[str, Any],
 ) -> object:
-    anonymized: dict[str, Any] = {
-        "resource_attributes": [
-            _anonymize_metrics_association_attribute_filter(anon_interface, attribute_filter)
-            for attribute_filter in rule["resource_attributes"]
-        ],
-        "scope_attributes": [
-            _anonymize_metrics_association_attribute_filter(anon_interface, attribute_filter)
-            for attribute_filter in rule["scope_attributes"]
-        ],
-        "data_point_attributes": [
-            _anonymize_metrics_association_attribute_filter(anon_interface, attribute_filter)
-            for attribute_filter in rule["data_point_attributes"]
-        ],
-    }
-    if "attribute_filter" in rule:
-        anonymized["attribute_filter"] = _anonymize_metrics_association_wire_filter(
+    return {
+        "attribute_filter": _anonymize_metrics_association_wire_filter(
             anon_interface, rule["attribute_filter"]
         )
-    return anonymized
+    }
 
 
 def _anonymize_metrics_association_wire_filter(
@@ -480,22 +466,6 @@ def _anonymize_metrics_association_wire_filter(
                     "metric_association_attr_value",
                 )
             return anonymized
-
-
-def _anonymize_metrics_association_attribute_filter(
-    anon_interface: AnonInterface,
-    value: dict[str, Any],
-) -> object:
-    return {
-        "key": anon_interface.get_generic_mapping(
-            value["key"],
-            "metric_association_attr_key",
-        ),
-        "value": anon_interface.get_generic_mapping(
-            value["value"],
-            "metric_association_attr_value",
-        ),
-    }
 
 
 def _anonymize_explicit_host_conf(

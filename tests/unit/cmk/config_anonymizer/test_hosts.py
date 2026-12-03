@@ -72,16 +72,7 @@ def test_a_metrics_association_attribute_filter_hides_its_attributes() -> None:
         {
             "metrics_association": (
                 "enabled",
-                {
-                    "host_name_lookup_rules": [
-                        {
-                            "resource_attributes": [],
-                            "scope_attributes": [],
-                            "data_point_attributes": [],
-                            "attribute_filter": attribute_filter,
-                        }
-                    ]
-                },
+                {"host_name_lookup_rules": [{"attribute_filter": attribute_filter}]},
             )
         },
     )
@@ -90,9 +81,6 @@ def test_a_metrics_association_attribute_filter_hides_its_attributes() -> None:
     assert anonymized["metrics_association"] == {
         "host_name_lookup_rules": [
             {
-                "resource_attributes": [],
-                "scope_attributes": [],
-                "data_point_attributes": [],
                 "attribute_filter": {
                     "type": "and",
                     "conjuncts": [

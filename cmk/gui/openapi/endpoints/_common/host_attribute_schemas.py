@@ -5,10 +5,14 @@
 
 # mypy: disable-error-code="explicit-any"
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import asdict
 from typing import Any, override
 
+from marshmallow import post_load, ValidationError
 from marshmallow.fields import Tuple as TupleField
+from pydantic import TypeAdapter
+from pydantic import ValidationError as PydanticValidationError
 
 from cmk import fields
 from cmk.ccc import version
@@ -18,6 +22,7 @@ from cmk.gui.fields.attributes import HostContactGroup
 from cmk.gui.fields.base import BaseSchema
 from cmk.gui.fields.definitions import CustomHostAttributesAndTagGroups
 from cmk.gui.fields.utils import edition_field_description
+from cmk.gui.openapi.api_endpoints.models.attribute_filter import EditorAttributeFilter
 from cmk.gui.watolib.builtin_attributes import (
     HostAttributeAdditionalIPv4Addresses,
     HostAttributeAdditionalIPv6Addresses,
@@ -115,40 +120,51 @@ class BaseHostTagGroup(BaseSchema):
     )
 
 
-class AttributeFilterSchema(BaseSchema):
-    key = fields.String(
-        required=True,
-        description="The key of the attribute",
-        example="os.type",
-    )
-    value = fields.String(
-        required=True,
-        description="The value to match",
-        example="linux",
-    )
+_ATTRIBUTE_FILTER_ADAPTER: TypeAdapter[EditorAttributeFilter] = TypeAdapter(EditorAttributeFilter)
 
 
-class AttributeFiltersSchema(BaseSchema):
-    resource_attributes = fields.List(
-        fields.Nested(AttributeFilterSchema),
+def _validate_attribute_filter(value: object) -> None:
+    try:
+        _ATTRIBUTE_FILTER_ADAPTER.validate_python(value)
+    except PydanticValidationError as exc:
+        raise ValidationError(
+            [
+                (
+                    f"{'.'.join(map(str, error['loc']))}: {error['msg']}"
+                    if error["loc"]
+                    else error["msg"]
+                )
+                for error in exc.errors()
+            ]
+        ) from exc
+
+
+class HostNameLookupRuleSchema(BaseSchema):
+    attribute_filter = fields.Dict(
         required=True,
-        description="List of resource attribute filters",
+        validate=_validate_attribute_filter,
+        description="Selects the OpenTelemetry data of this rule: an OR of ANDs of optionally "
+        "negated conditions, in the format of the attribute filter of the host_config endpoints. "
+        "An empty AND selects no data.",
+        example={
+            "type": "equals",
+            "key": {"kind": "resource", "name": "service.name"},
+            "value": "frontend",
+        },
     )
-    scope_attributes = fields.List(
-        fields.Nested(AttributeFilterSchema),
-        required=True,
-        description="List of scope attribute filters",
-    )
-    data_point_attributes = fields.List(
-        fields.Nested(AttributeFilterSchema),
-        required=True,
-        description="List of data point attribute filters",
-    )
+
+    @post_load
+    def _store_canonical_filter(  # type: ignore[misc]
+        self, data: Mapping[str, object], **_kwargs: object
+    ) -> dict[str, object]:
+        """Store the filter as the host_config endpoints do, without keys the filter ignores."""
+        validated = _ATTRIBUTE_FILTER_ADAPTER.validate_python(data["attribute_filter"])
+        return {**data, "attribute_filter": asdict(validated.to_internal())}
 
 
 class MetricsAssociationConfig(BaseSchema):
     host_name_lookup_rules = fields.List(
-        fields.Nested(AttributeFiltersSchema),
+        fields.Nested(HostNameLookupRuleSchema),
         required=True,
         description="One entry per host name lookup rule that produced this host. The host's "
         "series are the union of all rules. A host always has at least one rule.",

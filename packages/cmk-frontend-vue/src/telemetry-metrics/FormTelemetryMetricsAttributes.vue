@@ -25,7 +25,7 @@ import { ref, watch } from 'vue'
 import type { ValidationMessages } from '@/form'
 
 import FormAttributeFilter from './attribute-filter/FormAttributeFilter.vue'
-import { SUPPORTED_OPERATORS } from './attribute-filter/types'
+import { SUPPORTED_OPERATORS, operatorTakesValue } from './attribute-filter/types'
 import type { AttributeFilterModel, Condition, Operator } from './attribute-filter/types'
 import {
   VALUE_IDENTS,
@@ -151,7 +151,7 @@ function hasInvalidAttributes(): boolean {
     .flatMap((group) => group.conditions)
     .some(
       (condition) =>
-        condition.key && condition.operator === 'equals' && condition.value.trim() === ''
+        condition.key && operatorTakesValue(condition.operator) && condition.value.trim() === ''
     )
 }
 

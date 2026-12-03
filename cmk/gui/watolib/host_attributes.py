@@ -128,18 +128,9 @@ class MetaData(TypedDict):
     updated_at: NotRequired[float]
 
 
-class MetricsAssociationAttributeFilter(TypedDict):
-    key: str
-    value: str
-
-
 class MetricsAssociationHostNameLookupRule(TypedDict):
-    resource_attributes: Sequence[MetricsAssociationAttributeFilter]
-    scope_attributes: Sequence[MetricsAssociationAttributeFilter]
-    data_point_attributes: Sequence[MetricsAssociationAttributeFilter]
-    # Optional: the recursive wire attribute filter a dynamic host management connection sends.
-    # Takes precedence over the three lists above.
-    attribute_filter: NotRequired[Mapping[str, object]]
+    # The wire format of cmk.shared_typing.attribute_filter
+    attribute_filter: Mapping[str, object]
 
 
 class MetricsAssociationEnabled(TypedDict):

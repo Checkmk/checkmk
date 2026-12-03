@@ -11,14 +11,13 @@ from typing import Any
 
 import pytest
 
+_VALID_ATTRIBUTE_FILTER: dict[str, Any] = {
+    "type": "and",
+    "conjuncts": [{"type": "equals", "key": {"kind": "resource", "name": "k"}, "value": "v"}],
+}
+
 VALID_METRICS_ASSOCIATION_CONFIG: dict[str, Any] = {
-    "host_name_lookup_rules": [
-        {
-            "resource_attributes": [{"key": "k", "value": "v"}],
-            "scope_attributes": [],
-            "data_point_attributes": [],
-        },
-    ],
+    "host_name_lookup_rules": [{"attribute_filter": _VALID_ATTRIBUTE_FILTER}],
 }
 
 INVALID_METRICS_ASSOCIATION_PARAMS = [
@@ -74,18 +73,7 @@ INVALID_METRICS_ASSOCIATION_PARAMS = [
         id="lookup_rules_empty",
     ),
     pytest.param(
-        [
-            "enabled",
-            {
-                "host_name_lookup_rules": [
-                    {
-                        # Missing 'data_point_attributes'
-                        "resource_attributes": [{"key": "k", "value": "v"}],
-                        "scope_attributes": [],
-                    },
-                ],
-            },
-        ],
+        ["enabled", {"host_name_lookup_rules": [{}]}],
         "Field required",
         id="rule_missing_key",
     ),
@@ -95,14 +83,11 @@ INVALID_METRICS_ASSOCIATION_PARAMS = [
             {
                 "host_name_lookup_rules": [
                     {
-                        "resource_attributes": [{"key": "k", "value": "v"}],
-                        "scope_attributes": [
-                            {
-                                "key": "k",
-                                # Missing 'value' key
-                            }
-                        ],
-                        "data_point_attributes": [],
+                        "attribute_filter": {
+                            "type": "equals",
+                            "key": {"kind": "resource", "name": "k"},
+                            # Missing 'value' key
+                        }
                     },
                 ],
             },
@@ -116,9 +101,7 @@ INVALID_METRICS_ASSOCIATION_PARAMS = [
             {
                 "host_name_lookup_rules": [
                     {
-                        "resource_attributes": [{"key": "k", "value": "v"}],
-                        "scope_attributes": [],
-                        "data_point_attributes": [],
+                        "attribute_filter": _VALID_ATTRIBUTE_FILTER,
                         "host_name_template": "$RESOURCE_ATTR.service.name$",
                     },
                 ],

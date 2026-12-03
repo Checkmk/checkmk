@@ -8,6 +8,7 @@
 import datetime as dt
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict
 from http import HTTPStatus
 from ipaddress import IPv4Network
 from typing import Annotated, Literal, override, Self
@@ -34,6 +35,10 @@ from cmk.gui.fields.attributes import (
     PrivacyProtocolType,
 )
 from cmk.gui.logged_in import user
+from cmk.gui.openapi.api_endpoints.models.attribute_filter import (
+    attribute_filter_from_internal,
+    EditorAttributeFilter,
+)
 from cmk.gui.openapi.framework.model import api_field, api_model, ApiOmitted
 from cmk.gui.openapi.framework.model.common_fields import IPv4String, RegexString
 from cmk.gui.openapi.framework.model.converter import (
@@ -52,7 +57,6 @@ from cmk.gui.watolib.host_attributes import (
     IPMICredentials,
     IPRange,
     MetaData,
-    MetricsAssociationAttributeFilter,
     MetricsAssociationEnabled,
     MetricsAssociationHostNameLookupRule,
     NetworkScanResult,
@@ -60,11 +64,7 @@ from cmk.gui.watolib.host_attributes import (
 )
 from cmk.gui.watolib.tags import load_tag_config_read_only
 from cmk.ruleset_matcher.tags import TagGroupID
-from cmk.shared_typing.attribute_filter import (
-    AttributeFilter,
-    AttributeFilterAnd,
-    AttributeFilterEquals,
-)
+from cmk.shared_typing.attribute_filter import AttributeFilter as WireAttributeFilter
 
 # Shared between the lenient input model (flags optional) and the read-only view model
 # (flags always rendered), so extracted to module level to avoid duplication.
@@ -897,27 +897,20 @@ HostLabels = dict[
 
 
 @api_model
-class MetricsAssociationAttributeFilterModel:
-    key: str = api_field(description="Target attribute key to filter on.")
-    value: str = api_field(description="Target attribute value to match.")
-
-
-@api_model
 class MetricsAssociationFilterGroupModel:
-    resource_attributes: Sequence[MetricsAssociationAttributeFilterModel] = api_field(
-        description="A list of resource attribute filters."
-    )
-    scope_attributes: Sequence[MetricsAssociationAttributeFilterModel] = api_field(
-        description="A list of scope attribute filters."
-    )
-    data_point_attributes: Sequence[MetricsAssociationAttributeFilterModel] = api_field(
-        description="A list of data point attribute filters."
-    )
-    attribute_filter: Mapping[str, object] | ApiOmitted = api_field(
-        description="Optional. The recursive attribute filter the Setup GUI persists for a rule. "
-        "When present it takes precedence over the three attribute lists. Only an AND of 'equals' "
-        "conditions is supported.",
-        default_factory=ApiOmitted,
+    attribute_filter: EditorAttributeFilter = api_field(
+        description="Selects the OpenTelemetry data of this rule: an OR of ANDs of optionally "
+        "negated conditions. An empty AND selects no data.",
+        example={
+            "type": "and",
+            "conjuncts": [
+                {
+                    "type": "equals",
+                    "key": {"kind": "resource", "name": "service.name"},
+                    "value": "frontend",
+                }
+            ],
+        },
     )
 
 
@@ -965,46 +958,17 @@ def ipmi_credentials_or_none(value: IPMICredentials | None) -> IPMIParametersMod
     return IPMIParametersModel.from_internal(value)
 
 
-_WIRE_FILTER_ADAPTER: TypeAdapter[AttributeFilter] = TypeAdapter(
-    Annotated[AttributeFilter, Discriminator("type")]
+_WIRE_FILTER_ADAPTER: TypeAdapter[WireAttributeFilter] = TypeAdapter(
+    Annotated[WireAttributeFilter, Discriminator("type")]
 )
-
-
-def _validate_wire_filter(attribute_filter: Mapping[str, object]) -> None:
-    """Reject anything richer than an AND of ``equals`` conditions (see CMK-37370)."""
-    root = _WIRE_FILTER_ADAPTER.validate_python(attribute_filter)
-    if not isinstance(root, AttributeFilterAnd):
-        raise ValueError(f"Expected a top-level 'and' attribute filter, got {root!r}")
-    for conjunct in root.conjuncts:
-        if not isinstance(conjunct, AttributeFilterEquals):
-            raise ValueError(f"Expected an 'equals' attribute filter condition, got {conjunct!r}")
 
 
 def _lookup_rule_to_internal(
     rule: MetricsAssociationFilterGroupModel,
 ) -> MetricsAssociationHostNameLookupRule:
-    """Build one internal host name lookup rule from an API rule.
-
-    The wire ``attribute_filter`` is stored as received: a writer that diffs what it sent against
-    what it reads back (DCD) must not see a difference for an unchanged rule."""
-    internal = MetricsAssociationHostNameLookupRule(
-        resource_attributes=[
-            MetricsAssociationAttributeFilter(key=f.key, value=f.value)
-            for f in rule.resource_attributes
-        ],
-        scope_attributes=[
-            MetricsAssociationAttributeFilter(key=f.key, value=f.value)
-            for f in rule.scope_attributes
-        ],
-        data_point_attributes=[
-            MetricsAssociationAttributeFilter(key=f.key, value=f.value)
-            for f in rule.data_point_attributes
-        ],
+    return MetricsAssociationHostNameLookupRule(
+        attribute_filter=asdict(rule.attribute_filter.to_internal())
     )
-    if not isinstance(rule.attribute_filter, ApiOmitted):
-        _validate_wire_filter(rule.attribute_filter)
-        internal["attribute_filter"] = rule.attribute_filter
-    return internal
 
 
 def metrics_association_to_internal(
@@ -1027,19 +991,9 @@ def _lookup_rule_from_internal(
     rule: MetricsAssociationHostNameLookupRule,
 ) -> MetricsAssociationFilterGroupModel:
     return MetricsAssociationFilterGroupModel(
-        resource_attributes=[
-            MetricsAssociationAttributeFilterModel(key=f["key"], value=f["value"])
-            for f in rule["resource_attributes"]
-        ],
-        scope_attributes=[
-            MetricsAssociationAttributeFilterModel(key=f["key"], value=f["value"])
-            for f in rule["scope_attributes"]
-        ],
-        data_point_attributes=[
-            MetricsAssociationAttributeFilterModel(key=f["key"], value=f["value"])
-            for f in rule["data_point_attributes"]
-        ],
-        attribute_filter=rule.get("attribute_filter", ApiOmitted()),
+        attribute_filter=attribute_filter_from_internal(
+            _WIRE_FILTER_ADAPTER.validate_python(rule["attribute_filter"])
+        )
     )
 
 

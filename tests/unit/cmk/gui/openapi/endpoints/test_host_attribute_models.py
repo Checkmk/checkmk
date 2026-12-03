@@ -17,7 +17,7 @@ from cmk.gui.openapi.api_endpoints.models.host_attribute_models import (
     HostAttributeResponseModel,
     HostConfigAttributeRequestModel,
 )
-from cmk.gui.openapi.framework.model import ApiOmitted, json_dump_without_omitted
+from cmk.gui.openapi.framework.model import json_dump_without_omitted
 from cmk.licensing.basics.options import OptionName
 from tests.testlib.unit.gui.validation_context import make_validation_context
 
@@ -83,30 +83,32 @@ def test_bake_agent_package_rejected_when_bakery_feature_disabled(
         ).validate_python({"bake_agent_package": True})
 
 
-def test_metrics_association_multi_rule_request_maps_to_lookup_rules(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A request carrying several host name lookup rules validates and maps to the internal
-    ``host_name_lookup_rules`` list."""
+_POD_A_FILTER = {
+    "type": "and",
+    "conjuncts": [
+        {"type": "equals", "key": {"kind": "resource", "name": "k8s.pod.name"}, "value": "pod-a"}
+    ],
+}
+
+
+def _enable_ultimate(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "cmk.gui.openapi.framework.model.restrict_editions.edition",
         lambda _omd_root: Edition.ULTIMATE,
     )
+
+
+def test_metrics_association_request_is_stored_as_one_attribute_filter_per_rule(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_ultimate(monkeypatch)
     payload = {
         "metrics_association": [
             "enabled",
             {
                 "host_name_lookup_rules": [
-                    {
-                        "resource_attributes": [{"key": "k8s.pod.name", "value": "pod-a"}],
-                        "scope_attributes": [],
-                        "data_point_attributes": [],
-                    },
-                    {
-                        "resource_attributes": [{"key": "k8s.pod.name", "value": "pod-b"}],
-                        "scope_attributes": [],
-                        "data_point_attributes": [],
-                    },
+                    {"attribute_filter": _POD_A_FILTER},
+                    {"attribute_filter": {"type": "and", "conjuncts": []}},
                 ],
             },
         ]
@@ -120,50 +122,47 @@ def test_metrics_association_multi_rule_request_maps_to_lookup_rules(
         "enabled",
         {
             "host_name_lookup_rules": [
-                {
-                    "resource_attributes": [{"key": "k8s.pod.name", "value": "pod-a"}],
-                    "scope_attributes": [],
-                    "data_point_attributes": [],
-                },
-                {
-                    "resource_attributes": [{"key": "k8s.pod.name", "value": "pod-b"}],
-                    "scope_attributes": [],
-                    "data_point_attributes": [],
-                },
+                {"attribute_filter": _POD_A_FILTER},
+                {"attribute_filter": {"type": "and", "conjuncts": []}},
             ],
         },
     )
 
 
-def test_metrics_association_wire_attribute_filter_reads_back_as_written(
+def test_metrics_association_attribute_filter_reads_back_as_written(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A rule's wire ``attribute_filter`` is stored as sent and read back unchanged, so a writer
-    that diffs what it sent against what it reads back (DCD) sees no change. Regression test for
-    CMK-38656 (every DCD cycle reported every host as modified)."""
-    monkeypatch.setattr(
-        "cmk.gui.openapi.framework.model.restrict_editions.edition",
-        lambda _omd_root: Edition.ULTIMATE,
-    )
+    """A writer that diffs what it sent against what it reads back (DCD) sees no change.
+    Regression test for CMK-38656 (every DCD cycle reported every host as modified)."""
+    _enable_ultimate(monkeypatch)
     sent_rule = {
-        "resource_attributes": [],
-        "scope_attributes": [],
-        "data_point_attributes": [],
         "attribute_filter": {
-            "type": "and",
-            "conjuncts": [
+            "type": "or",
+            "disjuncts": [
                 {
-                    "type": "equals",
-                    "key": {"kind": "resource", "name": "k8s.pod.name"},
-                    "value": "pod-a",
+                    "type": "and",
+                    "conjuncts": [
+                        {
+                            "type": "contains",
+                            "key": {"kind": "resource", "name": "service.name"},
+                            "value": "shop",
+                        },
+                        {
+                            "type": "not",
+                            "condition": {
+                                "type": "exists",
+                                "key": {"kind": "scope", "name": "otel.scope.name"},
+                            },
+                        },
+                    ],
                 },
                 {
-                    "type": "equals",
+                    "type": "regex",
                     "key": {"kind": "data_point", "name": "unit"},
-                    "value": "bytes",
+                    "value": "^by.*s$",
                 },
             ],
-        },
+        }
     }
     request = TypeAdapter(  # astrein: disable=pydantic-type-adapter
         HostAttributeRequestModel
@@ -178,45 +177,32 @@ def test_metrics_association_wire_attribute_filter_reads_back_as_written(
     ]
 
 
-def test_metrics_association_non_equals_wire_attribute_filter_request_is_rejected(
+def test_metrics_association_attribute_filter_the_editor_cannot_show_is_rejected(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A wire ``attribute_filter`` richer than an AND of ``equals`` is rejected."""
-    monkeypatch.setattr(
-        "cmk.gui.openapi.framework.model.restrict_editions.edition",
-        lambda _omd_root: Edition.ULTIMATE,
-    )
+    _enable_ultimate(monkeypatch)
     payload = {
         "metrics_association": [
             "enabled",
             {
                 "host_name_lookup_rules": [
                     {
-                        "resource_attributes": [],
-                        "scope_attributes": [],
-                        "data_point_attributes": [],
                         "attribute_filter": {
                             "type": "and",
                             "conjuncts": [
-                                {
-                                    "type": "regex",
-                                    "key": {"kind": "resource", "name": "k8s.pod.name"},
-                                    "value": "pod-.*",
-                                },
+                                {"type": "or", "disjuncts": [_POD_A_FILTER["conjuncts"][0]]},
                             ],
-                        },
+                        }
                     },
                 ],
             },
         ]
     }
 
-    model = TypeAdapter(  # astrein: disable=pydantic-type-adapter
-        HostAttributeRequestModel
-    ).validate_python(payload)
-
-    with pytest.raises(ValueError, match="Expected an 'equals' attribute filter condition"):
-        model.to_internal()
+    with pytest.raises(ValidationError, match="OR of ANDs"):
+        TypeAdapter(  # astrein: disable=pydantic-type-adapter
+            HostAttributeRequestModel
+        ).validate_python(payload)
 
 
 def test_metrics_association_empty_lookup_rules_request_is_rejected(
@@ -224,10 +210,7 @@ def test_metrics_association_empty_lookup_rules_request_is_rejected(
 ) -> None:
     """An enabled association always names at least one host name lookup rule, so an empty list
     is rejected."""
-    monkeypatch.setattr(
-        "cmk.gui.openapi.framework.model.restrict_editions.edition",
-        lambda _omd_root: Edition.ULTIMATE,
-    )
+    _enable_ultimate(monkeypatch)
     payload = {
         "metrics_association": [
             "enabled",
@@ -241,37 +224,3 @@ def test_metrics_association_empty_lookup_rules_request_is_rejected(
         TypeAdapter(  # astrein: disable=pydantic-type-adapter
             HostAttributeRequestModel
         ).validate_python(payload)
-
-
-def test_metrics_association_view_multi_rule_exposes_all_rules() -> None:
-    """A host stored with several lookup rules is exposed as one ``host_name_lookup_rules`` entry
-    per rule."""
-    internal_value = {
-        "metrics_association": (
-            "enabled",
-            {
-                "host_name_lookup_rules": [
-                    {
-                        "resource_attributes": [{"key": "k8s.pod.name", "value": "pod-a"}],
-                        "scope_attributes": [],
-                        "data_point_attributes": [],
-                    },
-                    {
-                        "resource_attributes": [{"key": "k8s.pod.name", "value": "pod-b"}],
-                        "scope_attributes": [],
-                        "data_point_attributes": [],
-                    },
-                ],
-            },
-        )
-    }
-
-    model = HostAttributeResponseModel.from_internal(internal_value, set())  # type: ignore[arg-type]
-
-    assert not isinstance(model.metrics_association, ApiOmitted)
-    status, config = model.metrics_association
-    assert status == "enabled"
-    assert config is not None
-    rules = config.host_name_lookup_rules
-    assert [(f.key, f.value) for f in rules[0].resource_attributes] == [("k8s.pod.name", "pod-a")]
-    assert [(f.key, f.value) for f in rules[1].resource_attributes] == [("k8s.pod.name", "pod-b")]

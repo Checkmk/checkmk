@@ -38,7 +38,7 @@ import time
 import urllib.parse
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, UTC
 from enum import StrEnum
 from http import HTTPStatus
@@ -1608,27 +1608,30 @@ class BIAggregationAPI(BaseAPI):
             raise UnexpectedResponse.from_response(response)
 
 
-@dataclass(frozen=True, kw_only=True)
-class TelemetryMetricsDCDConnectionAttributeFilter:
-    key: str
-    value: str
+type AttributeKind = Literal["resource", "scope", "data_point"]
+
+
+def attribute_filter_all_equal(
+    conditions: Sequence[tuple[AttributeKind, str, str]],
+) -> dict[str, object]:
+    """The REST API attribute filter matching data whose attributes have all the given values.
+    Without conditions it matches all data."""
+    return {
+        "type": "and",
+        "conjuncts": [
+            {"type": "equals", "key": {"kind": kind, "name": name}, "value": value}
+            for kind, name, value in conditions
+        ],
+    }
 
 
 @dataclass(frozen=True, kw_only=True)
 class TelemetryMetricsDCDHostNameLookupRule:
     host_name_template: str
-    resource_attribute_filters: Sequence[TelemetryMetricsDCDConnectionAttributeFilter] = ()
-    scope_attribute_filters: Sequence[TelemetryMetricsDCDConnectionAttributeFilter] = ()
-    data_point_attribute_filters: Sequence[TelemetryMetricsDCDConnectionAttributeFilter] = ()
-
-
-def _attribute_filters_to_json(
-    attribute_filters: Sequence[TelemetryMetricsDCDConnectionAttributeFilter],
-) -> list[dict[str, str]]:
-    return [
-        {"key": attribute_filter.key, "value": attribute_filter.value}
-        for attribute_filter in attribute_filters
-    ]
+    # The REST API attribute filter: an OR of ANDs of optionally negated conditions.
+    attribute_filter: Mapping[str, object] = field(
+        default_factory=lambda: attribute_filter_all_equal(())
+    )
 
 
 class DcdAPI(BaseAPI):
@@ -1704,15 +1707,7 @@ class DcdAPI(BaseAPI):
                     "host_name_lookup_rules": [
                         {
                             "host_name_template": rule.host_name_template,
-                            "resource_attribute_filters": _attribute_filters_to_json(
-                                rule.resource_attribute_filters
-                            ),
-                            "scope_attribute_filters": _attribute_filters_to_json(
-                                rule.scope_attribute_filters
-                            ),
-                            "data_point_attribute_filters": _attribute_filters_to_json(
-                                rule.data_point_attribute_filters
-                            ),
+                            "attribute_filter": rule.attribute_filter,
                         }
                         for rule in host_name_lookup_rules
                     ],

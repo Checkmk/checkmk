@@ -1603,3 +1603,54 @@ describe('GlobalSettingsApp search', () => {
     expect(screen.queryByText(label('User management'))).not.toBeInTheDocument()
   })
 })
+
+describe('GlobalSettingsApp AI features', () => {
+  const MCP_SERVER_URL = `${location.protocol}//${location.host}/api/internal/objects/global_setting/site_mcp_server`
+  const MCP_MESSAGE =
+    'Enable the MCP server to use the AI assistant. The assistant reads site data through the MCP server.'
+
+  const setting = (name: string, title: string) => ({
+    ...booleanTopic.variables[0]!,
+    name,
+    spec: { ...booleanSpec, title }
+  })
+  const aiFeaturesTopic = (
+    ...variables: GlobalSettingsTopic['variables']
+  ): GlobalSettingsTopic => ({
+    icon: 'sparkle',
+    headline: 'AI features',
+    subline: 'Configures the AI assistant and MCP server integration',
+    warning: null,
+    variables
+  })
+  const assistant = setting('site_ai_control_plane', 'Enable the AI assistant')
+  const mcpServer = setting('site_mcp_server', 'Enable MCP server')
+
+  async function renderTopic(topicData: GlobalSettingsTopic) {
+    render(GlobalSettingsApp, { props: { ...data, topics: [topicData] } })
+    await userEvent.click(screen.getByRole('button', { name: 'Expand all' }))
+  }
+
+  test('turning on the MCP server removes the request to enable it', async () => {
+    server.use(
+      http.put(MCP_SERVER_URL, () =>
+        HttpResponse.json(
+          { varname: 'site_mcp_server', spec: booleanSpec, value: true, origin: 'global' },
+          { headers: { ETag: '"m2"' } }
+        )
+      )
+    )
+    await renderTopic(aiFeaturesTopic(mcpServer, assistant))
+    expect(within(topic('AI features')).getByText(MCP_MESSAGE)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('switch', { name: 'Toggle Enable MCP server' }))
+
+    await waitFor(() => expect(screen.queryByText(MCP_MESSAGE)).not.toBeInTheDocument())
+  })
+
+  test('without the AI assistant the MCP server is not requested', async () => {
+    await renderTopic(aiFeaturesTopic(mcpServer))
+
+    expect(screen.queryByText(MCP_MESSAGE)).not.toBeInTheDocument()
+  })
+})

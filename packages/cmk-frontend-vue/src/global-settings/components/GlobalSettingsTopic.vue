@@ -43,6 +43,16 @@ const shownVariables = computed(() => {
     : props.topic.variables.filter((variable) => match.has(variable.name))
 })
 
+const assistantNeedsMcpServer = computed(() => {
+  const variables = props.topic.variables
+  const mcpServer = variables.find((variable) => variable.name === 'site_mcp_server')
+  return (
+    mcpServer !== undefined &&
+    mcpServer.current.value !== true &&
+    variables.some((variable) => variable.name === 'site_ai_control_plane')
+  )
+})
+
 const modifiedCount = computed(() => props.topic.variables.filter(isModified).length)
 const siteOverrideCount = computed(() => props.topic.variables.filter(isSiteOverride).length)
 const modifiedCountLabel = computed(() =>
@@ -100,6 +110,15 @@ const siteOverrideFilterLabel = computed(() =>
         v-if="topic.warning !== null"
         variant="warning"
         :text="untranslated(topic.warning)"
+      />
+      <CmkAlert
+        v-if="assistantNeedsMcpServer"
+        variant="info"
+        :text="
+          _t(
+            'Enable the MCP server to use the AI assistant. The assistant reads site data through the MCP server.'
+          )
+        "
       />
       <div class="global-settings-topic__rows">
         <GlobalSettingsVariableRow

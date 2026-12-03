@@ -4,6 +4,7 @@
 # to update the Python dependencies of the relay
 RELAY_SUPPORTED_PLUGIN_FAMILIES = [
     "aws_status",
+    "bazel",
     "cisco_prime",
     "ipmi",
     "kube",

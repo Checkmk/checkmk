@@ -36,6 +36,7 @@ import MapGridPill from '@/maps/map/components/MapGridPill.vue'
 import MapKioskExit from '@/maps/map/components/MapKioskExit.vue'
 import MapPlaceholder from '@/maps/map/components/MapPlaceholder.vue'
 import MapProblemsPill, { type ProblemCounts } from '@/maps/map/components/MapProblemsPill.vue'
+import MapRotationPill from '@/maps/map/components/MapRotationPill.vue'
 import MapSitesPill from '@/maps/map/components/MapSitesPill.vue'
 import MapStateAlert from '@/maps/map/components/MapStateAlert.vue'
 import MapViewTopbar from '@/maps/map/components/MapViewTopbar.vue'
@@ -873,7 +874,18 @@ function closeBulkAckModal(sent: boolean): void {
       </template>
     </MapViewTopbar>
 
-    <MapKioskExit v-if="isKiosk" @exit="exitFullscreen" />
+    <div v-if="isKiosk" class="maps-map-view__kiosk-corner">
+      <MapKioskExit @exit="exitFullscreen" />
+      <!-- Kiosk mode has no topbar, and a wall should not change maps unannounced.
+           It sits under the exit: the other corners hold the maps' own controls. -->
+      <MapRotationPill
+        v-if="rotationCountdown > 0"
+        :seconds="rotationCountdown"
+        :paused="rotationPaused"
+        kiosk
+        @toggle="toggleRotationPause"
+      />
+    </div>
 
     <!-- Map area + optional edit panel. The detail drawer opens over it, so it
          stays under the topbar. -->
@@ -1183,6 +1195,24 @@ function closeBulkAckModal(sent: boolean): void {
   display: flex;
   flex: 1 1 0%;
   overflow: hidden;
+}
+
+.maps-map-view__kiosk-corner {
+  position: fixed;
+  top: var(--dimension-5);
+  right: var(--dimension-5);
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--dimension-4);
+
+  /* As wide as the pill, it would take the clicks meant for the map's toolbar. */
+  pointer-events: none;
+}
+
+.maps-map-view__kiosk-corner > * {
+  pointer-events: auto;
 }
 
 .maps-map-view__state-alert {

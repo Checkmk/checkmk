@@ -537,6 +537,15 @@ describe('MapView – following a map object', () => {
     })
   })
 
+  it('shows the rotation of a wall in kiosk mode', async () => {
+    openWall('?name=map1&kiosk=true&rotation=noc')
+    opensMap(newMapView('static'), { rotation_pools: ['noc'] })
+    renderMap()
+
+    await userEvent.click(await screen.findByRole('button', { name: '60s, pause rotation' }))
+    expect(screen.getByRole('button', { name: 'Paused, resume rotation' })).toBeInTheDocument()
+  })
+
   it('opens the map in a new tab when the object says so', async () => {
     opensMap(newMapView('radar'))
     const navigate = vi.spyOn(services.nav, 'navigate').mockImplementation(() => {})

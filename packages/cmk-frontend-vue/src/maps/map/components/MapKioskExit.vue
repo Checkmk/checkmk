@@ -32,10 +32,6 @@ defineEmits<{ exit: [] }>()
 
 <style scoped>
 .maps-map-kiosk-exit {
-  position: fixed;
-  top: var(--dimension-5);
-  right: var(--dimension-5);
-  z-index: 7;
   display: flex;
   align-items: center;
   justify-content: center;

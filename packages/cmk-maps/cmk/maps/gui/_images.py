@@ -29,6 +29,7 @@ from cmk.ccc.user import UserId
 from cmk.gui.config import Config
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.i18n import _
+from cmk.gui.utils.roles import UserPermissions
 from cmk.maps.gui._image_security import (
     BACKGROUND_MIME_TYPES,
     BACKGROUND_SUFFIXES,
@@ -186,9 +187,9 @@ def _image_refs(payload: Mapping[str, object], name: str) -> tuple[list[str], bo
     return object_ids, is_background
 
 
-def find_image_usage(name: str) -> ImageUsage:
+def find_image_usage(name: str, user_permissions: UserPermissions) -> ImageUsage:
     """Every map that shows *name*: those the caller sees, and how many others."""
-    visible = {(page.owner(), page.name()) for page in get_permitted_maps()}
+    visible = {(page.owner(), page.name()) for page in get_permitted_maps(user_permissions)}
     usage: list[ImageUsageEntry] = []
     hidden_maps = 0
     for page in all_maps():
@@ -341,13 +342,26 @@ def store_icon(name: str, contents: bytes) -> bool:
     return False
 
 
-def delete_image(name: str, force: bool) -> ImageUsage | None:
+def delete_image(name: str, force: bool, user_permissions: UserPermissions) -> ImageUsage | None:
     """Delete a user-uploaded image, unless it is still in use.
 
     Returns the blocking usage when the image is referenced and ``force`` was not
     set (None means the file is gone) — the SPA shows the in-use warning and asks
     again with ``force``.
     """
+    path = _uploaded_image(name)
+    if not force and (usage := find_image_usage(name, user_permissions)).in_use:
+        return usage
+    path.unlink()
+    return None
+
+
+def remove_image(name: str) -> None:
+    """Delete a user-uploaded image whether or not a map shows it."""
+    _uploaded_image(name).unlink()
+
+
+def _uploaded_image(name: str) -> Path:
     require_valid_image_name(name)
     d = _images_dir().resolve()
     # Resolve strictly + compare via is_relative_to so a symlink pointing
@@ -360,10 +374,7 @@ def delete_image(name: str, force: bool) -> ImageUsage | None:
         raise MKUserError("name", _("Invalid filename."))
     if _holds_builtin(path):
         raise MKUserError("name", _("Built-in images cannot be deleted."))
-    if not force and (usage := find_image_usage(name)).in_use:
-        return usage
-    path.unlink()
-    return None
+    return path
 
 
 # ---------------------------------------------------------------------------
@@ -433,7 +444,7 @@ def execute_background_cleanup_job(config: Config) -> None:  # noqa: ARG001
     remove_backgrounds_of_removed_users(cmk.utils.paths.profile_dir, _backgrounds_dir())
 
 
-def _editable_map(name: str) -> MapPage:
+def _editable_map(name: str, user_permissions: UserPermissions) -> MapPage:
     """Resolve the map the caller may edit, with its real owner, or raise.
 
     Mirrors the pagetype permission model: the map's true owner (never a client
@@ -448,7 +459,7 @@ def _editable_map(name: str) -> MapPage:
     the resolve every background path goes through."""
     if not is_valid_map_name(name):
         raise MKUserError("name", _("Invalid map name: %(name)s") % {"name": name})
-    page = get_permitted_map(name)
+    page = get_permitted_map(name, user_permissions)
     if page is None:
         raise MKUserError("name", _("Unknown map: %(name)s") % {"name": name})
     if not page.may_edit():
@@ -456,7 +467,13 @@ def _editable_map(name: str) -> MapPage:
     return page
 
 
-def upload_background(map_name: str, filename: str, content_type: str, contents: bytes) -> str:
+def upload_background(
+    map_name: str,
+    filename: str,
+    content_type: str,
+    contents: bytes,
+    user_permissions: UserPermissions,
+) -> str:
     """Store a map's background image; returns the stored filename to adopt.
 
     Only the image file is stored here — the map's ``background_image`` field is
@@ -476,7 +493,7 @@ def upload_background(map_name: str, filename: str, content_type: str, contents:
     usage is bounded by how many maps the user may create — the same bound the
     pagetype store itself has.
     """
-    page = _editable_map(map_name)
+    page = _editable_map(map_name, user_permissions)
     suffix = _accepted_suffix(
         filename,
         content_type,
@@ -529,7 +546,9 @@ class ForeignBackground(Exception):
     """The background is neither of the map nor of a map the user sees."""
 
 
-def adopt_background(owner: str, map_name: str, ref: str, previous: object) -> str | None:
+def adopt_background(
+    owner: str, map_name: str, ref: str, previous: object, user_permissions: UserPermissions
+) -> str | None:
     """The background ``ref`` as one of the files of ``owner``'s map.
 
     The stored background and the map's own files stay as they are. The background
@@ -549,7 +568,7 @@ def adopt_background(owner: str, map_name: str, ref: str, previous: object) -> s
         if isinstance(previous, str) and previous.startswith(own):
             return previous
         raise ForeignBackground
-    for page in get_permitted_maps():
+    for page in get_permitted_maps(user_permissions):
         if ref.startswith(_bg_stem(str(page.config.owner), page.config.name) + "."):
             try:
                 contents = source.read_bytes()
@@ -589,9 +608,9 @@ def import_background(owner: str, map_name: str, ref: str, contents: bytes) -> s
     return _write_background(owner, map_name, suffix, contents)
 
 
-def delete_background(map_name: str) -> None:
+def delete_background(map_name: str, user_permissions: UserPermissions) -> None:
     """Remove a map's background image files (the GUI clears the field on save)."""
-    delete_background_files(str(_editable_map(map_name).config.owner), map_name)
+    delete_background_files(str(_editable_map(map_name, user_permissions).config.owner), map_name)
 
 
 def delete_background_files(owner: str, map_name: str, *, keep: str | None = None) -> None:

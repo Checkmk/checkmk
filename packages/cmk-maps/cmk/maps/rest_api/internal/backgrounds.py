@@ -15,6 +15,7 @@ from typing import Annotated
 
 from cmk.gui.logged_in import user
 from cmk.gui.openapi.framework import (
+    ApiContext,
     APIVersion,
     EndpointDoc,
     EndpointHandler,
@@ -42,19 +43,25 @@ _MapName = Annotated[
 
 
 def upload_background_v1(
-    name: _MapName, body: MapsBackgroundUploadRequest
+    api_context: ApiContext, name: _MapName, body: MapsBackgroundUploadRequest
 ) -> MapsBackgroundResponse:
     """Store a map's background image"""
     user.need_permission("maps.use")
     return MapsBackgroundResponse(
-        filename=upload_background(name, body.filename, body.content_type, body.content)
+        filename=upload_background(
+            name,
+            body.filename,
+            body.content_type,
+            body.content,
+            api_context.config.user_permissions(),
+        )
     )
 
 
-def delete_background_v1(name: _MapName) -> None:
+def delete_background_v1(api_context: ApiContext, name: _MapName) -> None:
     """Remove a map's background image"""
     user.need_permission("maps.use")
-    delete_background(name)
+    delete_background(name, api_context.config.user_permissions())
 
 
 # Sub-resources of a map rather than their own domain type: a background exists

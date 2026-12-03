@@ -14,6 +14,7 @@ import cmk.utils.paths
 from cmk.ccc import fileio
 from cmk.ccc.user import UserId
 from cmk.gui.exceptions import MKUserError
+from cmk.gui.utils.roles import UserPermissions
 from cmk.maps.gui import _images
 from cmk.maps.gui.store import save_map, user_maps_path
 
@@ -87,7 +88,7 @@ def test_background_paths_refuse_a_map_name_the_stem_cannot_carry(
     )
 
     with pytest.raises(MKUserError, match="Invalid map name"):
-        _images._editable_map("net*")  # noqa: SLF001
+        _images._editable_map("net*", UserPermissions({}, {}, {}, []))  # noqa: SLF001
 
 
 def test_a_background_that_lost_its_file_keeps_its_name() -> None:

@@ -44,7 +44,7 @@ from cmk.maps.rest_api.utils import (
 from cmk.maps.shared.validators import is_valid_map_name
 
 
-def create_map_v1(api_context: ApiContext, body: MapRequest) -> ApiResponse[MapObject]:  # noqa: ARG001
+def create_map_v1(api_context: ApiContext, body: MapRequest) -> ApiResponse[MapObject]:
     """Create a map"""
     user.need_permission("maps.use")
     # ``maps.use`` only grants viewing; creating a map is the pagetype create
@@ -85,6 +85,7 @@ def create_map_v1(api_context: ApiContext, body: MapRequest) -> ApiResponse[MapO
     else:
         requested = False
         hidden = False
+    user_permissions = api_context.config.user_permissions()
     try:
         # Atomic create: the store serializes the existence check and the write under
         # a file lock, so two concurrent POSTs of the same name can't both pass and
@@ -93,9 +94,9 @@ def create_map_v1(api_context: ApiContext, body: MapRequest) -> ApiResponse[MapO
             user_id,
             name,
             spec,
-            _authorized_public(requested),
+            _authorized_public(requested, user_permissions),
             hidden,
-            prepare=lambda: adopt_map_background(spec, user_id, name, {}),
+            prepare=lambda: adopt_map_background(spec, user_id, name, {}, user_permissions),
         )
     except MKGeneralException as exc:
         # A failed store write (disk full, unwritable profile) would otherwise
@@ -111,7 +112,9 @@ def create_map_v1(api_context: ApiContext, body: MapRequest) -> ApiResponse[MapO
     assert page is not None
     return ApiResponse(
         status_code=HTTPStatus.OK,
-        body=serialize_map(page, can_edit=page.may_edit(), can_delete=page.may_delete()),
+        body=serialize_map(
+            page, user_permissions, can_edit=page.may_edit(), can_delete=page.may_delete()
+        ),
         etag=map_etag(page),
     )
 

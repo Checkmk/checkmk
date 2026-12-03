@@ -7,6 +7,7 @@ from typing import Annotated
 
 from cmk.gui.logged_in import user
 from cmk.gui.openapi.framework import (
+    ApiContext,
     APIVersion,
     EndpointBehavior,
     EndpointDoc,
@@ -30,6 +31,7 @@ from cmk.maps.rest_api.utils import (
 
 
 def show_map_v1(
+    api_context: ApiContext,
     name: Annotated[
         str,
         PathParam(description="The unique name of the map.", example="datacenter-muc"),
@@ -37,9 +39,12 @@ def show_map_v1(
 ) -> ApiResponse[MapObject]:
     """Show a map"""
     user.need_permission("maps.use")
-    page = permitted_map_or_404(name)
+    user_permissions = api_context.config.user_permissions()
+    page = permitted_map_or_404(name, user_permissions)
     with representable_map(name):
-        body = serialize_map(page, can_edit=page.may_edit(), can_delete=page.may_delete())
+        body = serialize_map(
+            page, user_permissions, can_edit=page.may_edit(), can_delete=page.may_delete()
+        )
     return ApiResponse(
         status_code=HTTPStatus.OK,
         body=body,

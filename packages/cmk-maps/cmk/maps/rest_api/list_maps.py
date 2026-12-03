@@ -5,6 +5,7 @@
 
 from cmk.gui.logged_in import user
 from cmk.gui.openapi.framework import (
+    ApiContext,
     APIVersion,
     EndpointDoc,
     EndpointHandler,
@@ -20,7 +21,7 @@ from cmk.maps.rest_api.models.response_models import MapCollection
 from cmk.maps.rest_api.utils import PERMISSIONS, serialize_map_list_entry
 
 
-def list_maps_v1() -> MapCollection:
+def list_maps_v1(api_context: ApiContext) -> MapCollection:
     """Show all maps"""
     user.need_permission("maps.use")
     return MapCollection(
@@ -28,7 +29,7 @@ def list_maps_v1() -> MapCollection:
         domainType="map",
         value=[
             serialize_map_list_entry(page, can_edit=page.may_edit(), can_delete=page.may_delete())
-            for page in get_permitted_maps()
+            for page in get_permitted_maps(api_context.config.user_permissions())
         ],
         links=[LinkModel.create("self", collection_href("map"))],
     )

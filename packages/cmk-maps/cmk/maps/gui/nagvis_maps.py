@@ -38,10 +38,10 @@ from cmk.maps.gui._image_security import (
 )
 from cmk.maps.gui._images import (
     adding_icons,
-    delete_image,
     icon_name_for,
     IconNameTakenError,
     import_background,
+    remove_image,
     store_icon,
 )
 from cmk.maps.gui.nagvis_geo import GeoFiles, read_geo_files
@@ -323,4 +323,4 @@ class ShapeCopies:
     def remove_added(self) -> None:
         for name in self.added:
             with suppress(OSError, MKUserError):
-                delete_image(name, force=True)
+                remove_image(name)

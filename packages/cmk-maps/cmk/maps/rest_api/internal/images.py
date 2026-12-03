@@ -17,6 +17,7 @@ from pydantic import TypeAdapter
 
 from cmk.gui.logged_in import user
 from cmk.gui.openapi.framework import (
+    ApiContext,
     APIVersion,
     EndpointDoc,
     EndpointHandler,
@@ -104,6 +105,7 @@ def _usage_response(usage: ImageUsage) -> MapsImageUsageResponse:
 
 
 def show_image_usage_v1(
+    api_context: ApiContext,
     name: Annotated[
         str,
         PathParam(description="The image's file name.", example="server.svg"),
@@ -114,7 +116,7 @@ def show_image_usage_v1(
     user.need_permission("maps.configure")
     user.need_permission("general.edit_map")
     require_valid_image_name(name)
-    return _usage_response(find_image_usage(name))
+    return _usage_response(find_image_usage(name, api_context.config.user_permissions()))
 
 
 def upload_image_v1(body: MapsImageUploadRequest) -> MapsImage:
@@ -127,6 +129,7 @@ def upload_image_v1(body: MapsImageUploadRequest) -> MapsImage:
 
 
 def delete_image_v1(
+    api_context: ApiContext,
     name: Annotated[
         str,
         PathParam(description="The image's file name.", example="server.svg"),
@@ -147,7 +150,7 @@ def delete_image_v1(
     user.need_permission("maps.use")
     user.need_permission("maps.configure")
     user.need_permission("general.edit_map")
-    if (blocking := delete_image(name, force)) is not None:
+    if (blocking := delete_image(name, force, api_context.config.user_permissions())) is not None:
         response = _usage_response(blocking)
         raise ProblemException(
             status=HTTPStatus.CONFLICT,

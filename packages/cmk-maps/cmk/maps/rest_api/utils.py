@@ -27,6 +27,7 @@ from cmk.gui.openapi.restful_objects.constructors import object_href
 from cmk.gui.openapi.restful_objects.validators import RequestDataValidator
 from cmk.gui.openapi.utils import EXT, RestAPIRequestGeneralException
 from cmk.gui.type_defs import VisualPublic
+from cmk.gui.utils.roles import UserPermissions
 from cmk.maps.gui._capabilities import sign_map_config
 from cmk.maps.gui._filter_check import check_object_filter
 from cmk.maps.gui._images import adopt_background, ForeignBackground
@@ -405,14 +406,18 @@ def validate_map_size(spec: Mapping[str, object]) -> None:
 
 
 def adopt_map_background(
-    spec: dict[str, object], owner: str, name: str, stored: Mapping[str, object]
+    spec: dict[str, object],
+    owner: str,
+    name: str,
+    stored: Mapping[str, object],
+    user_permissions: UserPermissions,
 ) -> None:
     """Point the map at a background file of its own (see :func:`adopt_background`)."""
     if not isinstance(ref := spec.get("background_image"), str) or not ref:
         return
     try:
         spec["background_image"] = adopt_background(
-            owner, name, ref, stored.get("background_image")
+            owner, name, ref, stored.get("background_image"), user_permissions
         )
     except ForeignBackground:
         raise RestAPIRequestGeneralException(
@@ -601,8 +606,8 @@ def resolve_map_link_titles(
     return titles
 
 
-def permitted_map_or_404(name: str) -> MapPage:
-    if (page := get_permitted_map(name)) is None:
+def permitted_map_or_404(name: str, user_permissions: UserPermissions) -> MapPage:
+    if (page := get_permitted_map(name, user_permissions)) is None:
         raise RestAPIRequestGeneralException(
             status=HTTPStatus.NOT_FOUND,
             title=f"The map {name!r} does not exist",
@@ -649,7 +654,9 @@ def _state_host_service_counting(obj: object) -> object:
     return obj
 
 
-def serialize_map(page: MapPage, *, can_edit: bool, can_delete: bool) -> MapObject:
+def serialize_map(
+    page: MapPage, user_permissions: UserPermissions, *, can_edit: bool, can_delete: bool
+) -> MapObject:
     cfg = page.config
     spec = resolved_spec(page)
     signed = sign_map_config(spec, owner=str(cfg.owner))
@@ -668,7 +675,9 @@ def serialize_map(page: MapPage, *, can_edit: bool, can_delete: bool) -> MapObje
             sig=signed["sig"],
             # Beside the signed bytes, not inside them: the titles are resolved
             # per requesting user, the signature covers the stored config.
-            map_link_titles=resolve_map_link_titles(spec, get_permitted_map),
+            map_link_titles=resolve_map_link_titles(
+                spec, lambda name: get_permitted_map(name, user_permissions)
+            ),
         ),
         links=[LinkModel.create("self", object_href("map", cfg.name))],
     )

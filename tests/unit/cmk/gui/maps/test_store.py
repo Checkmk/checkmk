@@ -67,7 +67,7 @@ def test_write_does_not_drop_a_map_stored_after_the_memoized_load(
     owner = with_admin_login
     store.save_map(owner, "first", _map("first"), public=False)
     # Memoize this request's instance set (it now contains "first" only)...
-    store.get_permitted_maps()
+    store.get_permitted_maps(_user_permissions())
     # ...then let a concurrent request store another map straight to disk.
     concurrent = MapPage.load()
     concurrent.add_instance(
@@ -154,7 +154,7 @@ def test_empty_store_has_builtin_maps(
 ) -> None:
     # The user has saved no maps; only the shipped built-in example maps
     # (owner = builtin) remain in the permitted set.
-    permitted = store.get_permitted_maps()
+    permitted = store.get_permitted_maps(_user_permissions())
     assert permitted, "built-in example maps should always be present"
     assert all(page.is_builtin() for page in permitted)
 
@@ -215,11 +215,11 @@ def test_map_hidden_from_the_menu_stays_permitted(
     store.save_map(owner, "shown", _map("shown"), public=False)
     store.save_map(owner, "hidden", _map("hidden"), public=False, hidden=True)
 
-    assert "hidden" not in {page.name() for page in store.get_menu_maps()}
-    assert "shown" in {page.name() for page in store.get_menu_maps()}
-    assert "hidden" in {page.name() for page in store.get_permitted_maps()}
+    assert "hidden" not in {page.name() for page in store.get_menu_maps(_user_permissions())}
+    assert "shown" in {page.name() for page in store.get_menu_maps(_user_permissions())}
+    assert "hidden" in {page.name() for page in store.get_permitted_maps(_user_permissions())}
     # Still reachable by direct link.
-    assert store.get_permitted_map("hidden") is not None
+    assert store.get_permitted_map("hidden", _user_permissions()) is not None
 
 
 def test_created_map_is_readable_through_the_memoized_instances(
@@ -233,7 +233,7 @@ def test_created_map_is_readable_through_the_memoized_instances(
     served by a fresh load from disk.
     """
     owner = with_admin_login
-    store.get_permitted_maps()
+    store.get_permitted_maps(_user_permissions())
 
     assert store.create_map(owner, "map1", _map("map1"), public=False)
 
@@ -276,7 +276,7 @@ def test_a_builtin_map_the_user_may_not_see_is_not_found_by_name(
         set_config(roles=roles),
         UserContext(with_user[0], UserPermissions.from_config(active_config, all_permissions())),
     ):
-        assert store.get_permitted_map("all_hosts") is None
+        assert store.get_permitted_map("all_hosts", _user_permissions()) is None
 
 
 def test_a_map_published_under_the_name_of_a_hidden_builtin_is_hidden_too(
@@ -298,8 +298,12 @@ def test_a_map_published_under_the_name_of_a_hidden_builtin_is_hidden_too(
         set_config(roles=roles),
         UserContext(with_user[0], UserPermissions.from_config(active_config, all_permissions())),
     ):
-        found = store.get_permitted_map("all_hosts")
-        listed = [page for page in store.get_permitted_maps() if page.name() == "all_hosts"]
+        found = store.get_permitted_map("all_hosts", _user_permissions())
+        listed = [
+            page
+            for page in store.get_permitted_maps(_user_permissions())
+            if page.name() == "all_hosts"
+        ]
 
     assert (found, listed) == (None, [])
 
@@ -314,6 +318,10 @@ def test_a_map_shared_to_sites_reaches_the_users_of_those_sites(
     store.save_map(with_admin_login, "remote", _map("remote"), public=("sites", ["remote"]))
 
     with UserContext(with_user[0], _user_permissions()):
-        shared = {page.name() for page in store.get_permitted_maps() if not page.is_builtin()}
+        shared = {
+            page.name()
+            for page in store.get_permitted_maps(_user_permissions())
+            if not page.is_builtin()
+        }
 
     assert shared == {"local"}

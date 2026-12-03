@@ -15,6 +15,7 @@ from typing import Annotated
 
 from cmk.gui.logged_in import user
 from cmk.gui.openapi.framework import (
+    ApiContext,
     APIVersion,
     EndpointDoc,
     EndpointHandler,
@@ -25,6 +26,7 @@ from cmk.gui.openapi.framework import (
 )
 from cmk.gui.openapi.framework.model.response import ApiResponse
 from cmk.gui.openapi.restful_objects.constructors import object_href
+from cmk.gui.utils.roles import UserPermissions
 from cmk.maps.gui._capabilities import sign_map_config
 from cmk.maps.gui.pagetype import MapPage
 from cmk.maps.gui.store import get_permitted_map
@@ -44,7 +46,7 @@ from cmk.maps.rest_api.utils import (
 
 
 def _serialize_signed_map(
-    page: MapPage, *, can_edit: bool, can_delete: bool
+    page: MapPage, user_permissions: UserPermissions, *, can_edit: bool, can_delete: bool
 ) -> MapsSignedMapResponse:
     """The map as the SPA opens it: the signed bytes it renders from and relays to
     the daemon, without the parsed copy ``serialize_map`` adds for API users.
@@ -65,11 +67,14 @@ def _serialize_signed_map(
         can_delete=can_delete,
         config_b64=signed["config_b64"],
         sig=signed["sig"],
-        map_link_titles=resolve_map_link_titles(spec, get_permitted_map),
+        map_link_titles=resolve_map_link_titles(
+            spec, lambda name: get_permitted_map(name, user_permissions)
+        ),
     )
 
 
 def show_signed_map_v1(
+    api_context: ApiContext,
     name: Annotated[
         str,
         PathParam(description="The unique name of the map.", example="datacenter-muc"),
@@ -77,9 +82,12 @@ def show_signed_map_v1(
 ) -> ApiResponse[MapsSignedMapResponse]:
     """Show a map's signed config"""
     user.need_permission("maps.use")
-    page = permitted_map_or_404(name)
+    user_permissions = api_context.config.user_permissions()
+    page = permitted_map_or_404(name, user_permissions)
     with representable_map(name):
-        body = _serialize_signed_map(page, can_edit=page.may_edit(), can_delete=page.may_delete())
+        body = _serialize_signed_map(
+            page, user_permissions, can_edit=page.may_edit(), can_delete=page.may_delete()
+        )
     # What a save of the map opened sends back, so it is refused if another came first.
     return ApiResponse(status_code=HTTPStatus.OK, body=body, etag=map_etag(page))
 

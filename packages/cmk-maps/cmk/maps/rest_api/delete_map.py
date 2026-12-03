@@ -39,7 +39,7 @@ def delete_map_v1(
     # need the edit permission, foreign maps need "delete foreign maps". The map
     # is removed from its actual owner's store, so an admin can delete a foreign
     # map without forking it first.
-    page = permitted_map_or_404(name)
+    page = permitted_map_or_404(name, api_context.config.user_permissions())
     if not page.may_delete():
         raise RestAPIRequestGeneralException(
             status=HTTPStatus.FORBIDDEN,

@@ -48,8 +48,9 @@ def resolve_access_v1(api_context: ApiContext, body: MapsAccessRequest) -> MapsA
     for a user it identified from their GUI session.
     """
     require_site_internal_caller(api_context)
-    with UserContext(UserId(body.user_id), api_context.config.user_permissions()):
-        page = get_permitted_map(body.name)
+    user_permissions = api_context.config.user_permissions()
+    with UserContext(UserId(body.user_id), user_permissions):
+        page = get_permitted_map(body.name, user_permissions)
     if page is None:
         return MapsAccessResponse()
     return MapsAccessResponse(owner=str(page.config.owner))
@@ -83,8 +84,9 @@ def resolve_link_targets_v1(
         # The owner of a linking map may be gone, which takes their view along.
         return MapsLinkTargetsResponse(targets=[])
     else:
-        with UserContext(UserId(body.user_id), api_context.config.user_permissions()):
-            pages = {name: get_permitted_map(name) for name in body.names}
+        user_permissions = api_context.config.user_permissions()
+        with UserContext(UserId(body.user_id), user_permissions):
+            pages = {name: get_permitted_map(name, user_permissions) for name in body.names}
     cached = {(ref.owner, ref.name) for ref in body.cached}
     return MapsLinkTargetsResponse(
         targets=[

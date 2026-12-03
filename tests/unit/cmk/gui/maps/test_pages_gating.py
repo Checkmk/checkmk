@@ -20,8 +20,10 @@ shows what they permit.
 import pytest
 
 from cmk.ccc.user import UserId
+from cmk.gui.config import active_config
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.logged_in import user as global_user
+from cmk.gui.permissions import all_permissions
 from cmk.gui.session_context import UserContext
 from cmk.gui.utils.roles import UserPermissions
 from cmk.maps.gui import store
@@ -29,6 +31,10 @@ from cmk.maps.gui._capabilities import gather_capabilities
 from cmk.maps.gui._pages import _authorized_public, _require_visible_map
 from cmk.maps.gui.pagetype import MapPage
 from cmk.maps.gui.type_defs import map_config_from_spec
+
+
+def _user_permissions() -> UserPermissions:
+    return UserPermissions.from_config(active_config, all_permissions())
 
 
 def _map(owner: str) -> MapPage:
@@ -71,7 +77,7 @@ def test_without_edit_permission_own_map_is_read_only(
 def test_authorized_public_admin_may_publish_all(
     request_context: None, with_admin_login: UserId
 ) -> None:
-    assert _authorized_public(True) is True
+    assert _authorized_public(True, _user_permissions()) is True
 
 
 def test_authorized_public_clamps_group_user_cannot_publish_to(
@@ -79,13 +85,15 @@ def test_authorized_public_clamps_group_user_cannot_publish_to(
 ) -> None:
     # A contact group the user isn't authorized for is dropped; with nothing
     # left, the map stays private rather than leaking to that group.
-    assert _authorized_public(("contact_groups", ["nonexistent-group"])) is False
+    assert (
+        _authorized_public(("contact_groups", ["nonexistent-group"]), _user_permissions()) is False
+    )
 
 
 def test_authorized_public_rejects_malformed_request(
     request_context: None, with_admin_login: UserId
 ) -> None:
-    assert _authorized_public(42) is False
+    assert _authorized_public(42, _user_permissions()) is False
 
 
 def test_authorized_public_empty_scope_list_is_private(
@@ -93,8 +101,8 @@ def test_authorized_public_empty_scope_list_is_private(
 ) -> None:
     # A scope tuple with no names leaves nothing to publish to -> private, never
     # a (scope, []) that the daemon/UI might misread as "shared".
-    assert _authorized_public(("contact_groups", [])) is False
-    assert _authorized_public(("sites", [])) is False
+    assert _authorized_public(("contact_groups", []), _user_permissions()) is False
+    assert _authorized_public(("sites", []), _user_permissions()) is False
 
 
 def test_authorized_public_rejects_unknown_scope(
@@ -102,7 +110,7 @@ def test_authorized_public_rejects_unknown_scope(
 ) -> None:
     # Only contact_groups / sites are valid publish scopes; anything else (e.g. a
     # crafted "roles" scope) must clamp to private rather than be honoured.
-    assert _authorized_public(("roles", ["admin"])) is False
+    assert _authorized_public(("roles", ["admin"]), _user_permissions()) is False
 
 
 def test_authorized_public_is_private_without_publish_permission(
@@ -111,11 +119,10 @@ def test_authorized_public_is_private_without_publish_permission(
     # A user who may edit but not publish cannot make a map public by crafting the
     # request: the publish gate clamps even an explicit ``True`` to private.
     uid = with_user[0]
-    with UserContext(
-        uid, UserPermissions({}, {}, {}, []), explicit_permissions={"general.edit_map"}
-    ):
-        assert _authorized_public(True) is False
-        assert _authorized_public(("contact_groups", ["all"])) is False
+    no_publishing = UserPermissions({}, {}, {}, [])
+    with UserContext(uid, no_publishing, explicit_permissions={"general.edit_map"}):
+        assert _authorized_public(True, no_publishing) is False
+        assert _authorized_public(("contact_groups", ["all"]), no_publishing) is False
 
 
 def test_gather_capabilities_reflects_only_granted_permissions(
@@ -135,14 +142,14 @@ def test_unknown_map_is_refused_like_an_unknown_view(
     request_context: None, with_admin_login: UserId
 ) -> None:
     with pytest.raises(MKUserError, match="The requested map nope does not exist"):
-        _require_visible_map("nope")
+        _require_visible_map("nope", _user_permissions())
 
 
 def test_unknown_map_name_is_not_rendered_as_markup(
     request_context: None, with_admin_login: UserId
 ) -> None:
     with pytest.raises(MKUserError, match="&lt;a href=x&gt;"):
-        _require_visible_map("<a href=x>")
+        _require_visible_map("<a href=x>", _user_permissions())
 
 
 def test_map_the_user_may_not_see_is_refused_like_an_unknown_one(
@@ -151,15 +158,16 @@ def test_map_the_user_may_not_see_is_refused_like_an_unknown_one(
     store.save_map(
         with_admin_login, "private", {"name": "private", "view": {"type": "static"}}, public=False
     )
+    no_permissions = UserPermissions({}, {}, {}, [])
     with (
-        UserContext(with_user[0], UserPermissions({}, {}, {}, [])),
+        UserContext(with_user[0], no_permissions),
         pytest.raises(MKUserError, match="The requested map private does not exist"),
     ):
-        _require_visible_map("private")
+        _require_visible_map("private", no_permissions)
 
 
 def test_visible_map_passes(request_context: None, with_admin_login: UserId) -> None:
     store.save_map(
         with_admin_login, "mine", {"name": "mine", "view": {"type": "static"}}, public=False
     )
-    assert _require_visible_map("mine").name() == "mine"
+    assert _require_visible_map("mine", _user_permissions()).name() == "mine"

@@ -19,7 +19,6 @@ import cmk.utils.paths
 from cmk.ccc import store
 from cmk.ccc.user import UserId
 from cmk.gui.breadcrumb import Breadcrumb
-from cmk.gui.config import active_config
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.header import make_header
 from cmk.gui.htmllib.html import html
@@ -36,7 +35,6 @@ from cmk.gui.monitor.command import (
 )
 from cmk.gui.page_menu import PageMenu
 from cmk.gui.pages import Page, PageContext, PageResult
-from cmk.gui.permissions import all_permissions
 from cmk.gui.type_defs import VisualPublic
 from cmk.gui.utils.roles import is_user_with_publish_permissions, UserPermissions
 from cmk.maps.gui._capabilities import publishable_contact_groups, publishable_sites
@@ -186,13 +184,13 @@ def _command_settings(ctx: PageContext) -> MapsCommandSettings:
     )
 
 
-def _require_visible_map(name: str) -> MapPage:
+def _require_visible_map(name: str, user_permissions: UserPermissions) -> MapPage:
     """Answer an unknown map like an unknown view or dashboard.
 
     A map the user may not see reads the same as one that does not exist, so
     the page does not tell which names are taken.
     """
-    if (page := get_permitted_map(name)) is None:
+    if (page := get_permitted_map(name, user_permissions)) is None:
         raise MKUserError(
             "name",
             _("The requested map %(name)s does not exist") % {"name": escape(name)},
@@ -259,8 +257,8 @@ def _shown_map(ctx: PageContext) -> MapPage | None:
     # A rotation, such as a wall's, moves on past a map it cannot show, so it
     # starts on one too and says so there.
     if _rotates(ctx):
-        return get_permitted_map(name)
-    return _require_visible_map(name)
+        return get_permitted_map(name, ctx.user_permissions)
+    return _require_visible_map(name, ctx.user_permissions)
 
 
 def _rotates(ctx: PageContext) -> bool:
@@ -271,7 +269,7 @@ def _shows_images(ctx: PageContext) -> bool:
     return ctx.request.get_ascii_input("mode") == "icons"
 
 
-def _authorized_public(requested: object) -> VisualPublic:
+def _authorized_public(requested: object, user_permissions: UserPermissions) -> VisualPublic:
     """Clamp a requested map visibility to what the user may publish.
 
     Same overall gate the pagetype edit page uses: no publish permission →
@@ -281,7 +279,6 @@ def _authorized_public(requested: object) -> VisualPublic:
     restriction), so a client cannot publish to a contact group it isn't in or to
     sites it isn't authorized for by crafting the request.
     """
-    user_permissions = UserPermissions.from_config(active_config, all_permissions())
     if not is_user_with_publish_permissions("pagetype", user.ident, "map", user_permissions):
         return False
     if requested is True:

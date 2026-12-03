@@ -19,19 +19,16 @@ import cmk.utils.paths
 from cmk.ccc import fileio
 from cmk.ccc.user import UserId
 from cmk.gui import pagetypes
-from cmk.gui.config import active_config
 from cmk.gui.hooks import request_memoize
-from cmk.gui.permissions import all_permissions
 from cmk.gui.type_defs import VisualPublic
 from cmk.gui.utils.roles import UserPermissions
 from cmk.maps.gui._daemon_notice import tell_withdrawn, TellDaemon
 from cmk.maps.gui.pagetype import MapPage
 from cmk.maps.gui.type_defs import map_config_from_spec, MapName, MapSpec
 
-
-@request_memoize()
-def _user_permissions() -> UserPermissions:
-    return UserPermissions.from_config(active_config, all_permissions())
+# ``save_user_instances`` asks them only for another owner's map, which the set
+# :func:`_own_instances` hands it never holds.
+_OWNER_ONLY = UserPermissions({}, {}, {}, [])
 
 
 @request_memoize()
@@ -45,17 +42,12 @@ def all_maps() -> list[MapPage]:
     return _instances().instances()
 
 
-def get_permitted_maps(user_permissions: UserPermissions | None = None) -> list[MapPage]:
-    """The maps the user may see, with built-in/foreign shadowing.
-
-    ``user_permissions`` defaults to the logged-in user's; callers that already
-    resolved a permission set (e.g. the main-menu builder) pass it through so
-    map visibility is computed against the same set as the rest of the menu.
-    """
-    return _instances().pages(user_permissions or _user_permissions())
+def get_permitted_maps(user_permissions: UserPermissions) -> list[MapPage]:
+    """The maps the user may see, with built-in/foreign shadowing."""
+    return _instances().pages(user_permissions)
 
 
-def get_menu_maps(user_permissions: UserPermissions | None = None) -> list[MapPage]:
+def get_menu_maps(user_permissions: UserPermissions) -> list[MapPage]:
     """The maps to offer in the Monitor menu: permitted and not hidden from it.
 
     A map hidden from the menu stays in the maps overview and usable by direct
@@ -64,9 +56,9 @@ def get_menu_maps(user_permissions: UserPermissions | None = None) -> list[MapPa
     return [page for page in get_permitted_maps(user_permissions) if not page.is_hidden()]
 
 
-def get_permitted_map(name: MapName) -> MapPage | None:
+def get_permitted_map(name: MapName, user_permissions: UserPermissions) -> MapPage | None:
     """The single map ``name`` resolves to for the logged-in user (or ``None``)."""
-    page = _instances().find_page(name, _user_permissions())
+    page = _instances().find_page(name, user_permissions)
     # The core's lookup by name returns a built-in without its own permission,
     # which the list of the maps applies.
     if page is not None and page.is_builtin() and not page.may_see():
@@ -148,7 +140,7 @@ def create_map(
         prepare()
         page = MapPage(map_config_from_spec(owner, name, _stamped(map_spec, None), public, hidden))
         instances.add_instance((owner, name), page)
-        MapPage.save_user_instances(instances, _user_permissions(), owner)
+        MapPage.save_user_instances(instances, _OWNER_ONLY, owner)
     _instances().add_instance((owner, name), page)
     return True
 
@@ -189,7 +181,7 @@ def save_map(
             map_config_from_spec(owner, name, _stamped(map_spec, stored), public, hidden)
         )
         instances.add_instance((owner, name), page)
-        MapPage.save_user_instances(instances, _user_permissions(), owner)
+        MapPage.save_user_instances(instances, _OWNER_ONLY, owner)
         saved(page)
     _instances().add_instance((owner, name), page)
     if stored is not None and stored.config.public != page.config.public:
@@ -208,7 +200,7 @@ def delete_map(owner: UserId, name: MapName, tell_daemon: TellDaemon = tell_with
         if not instances.has_instance((owner, name)):
             return
         instances.remove_instance((owner, name))
-        MapPage.save_user_instances(instances, _user_permissions(), owner)
+        MapPage.save_user_instances(instances, _OWNER_ONLY, owner)
     memoized = _instances()
     if memoized.has_instance((owner, name)):
         memoized.remove_instance((owner, name))

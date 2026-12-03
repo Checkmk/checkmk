@@ -71,12 +71,13 @@ def update_map_v1(
     # ``user.ident`` narrows to a guaranteed UserId and raises (not stripped
     # under ``python -O``) if the request is somehow unauthenticated.
     user_id = user.ident
+    user_permissions = api_context.config.user_permissions()
     # Resolve the instance the user sees (an own map shadows a built-in / foreign
     # one of the same name), then apply the pagetype permission model: a foreign
     # map is edited in place (needs "edit foreign maps"); an own map or a built-in
     # is written under the session user, so customizing a built-in transparently
     # creates an own override.
-    page = permitted_map_or_404(name)
+    page = permitted_map_or_404(name, user_permissions)
     owner = page.config.owner
     if owner and str(owner) != str(user_id):
         if not page.may_edit():
@@ -105,7 +106,9 @@ def update_map_v1(
     existing_own = get_own_map(target_owner, name)
     if not isinstance(body.visibility, ApiOmitted):
         validate_visibility(body.visibility)
-        public = _authorized_public(public_request_from_visibility(body.visibility))
+        public = _authorized_public(
+            public_request_from_visibility(body.visibility), user_permissions
+        )
     elif existing_own is not None and existing_own.config.public is not None:
         public = existing_own.config.public
     else:
@@ -127,7 +130,9 @@ def update_map_v1(
         if api_context.etag.enabled:
             api_context.etag.verify(map_etag(current))
         previous_background = current.config.map_spec.get("background_image")
-        adopt_map_background(spec, str(target_owner), name, current.config.map_spec)
+        adopt_map_background(
+            spec, str(target_owner), name, current.config.map_spec, user_permissions
+        )
         # Whoever no longer sees the map loses its background URL along with it.
         if (
             stored is not None
@@ -156,7 +161,12 @@ def update_map_v1(
     assert updated is not None
     return ApiResponse(
         status_code=HTTPStatus.OK,
-        body=serialize_map(updated, can_edit=updated.may_edit(), can_delete=updated.may_delete()),
+        body=serialize_map(
+            updated,
+            user_permissions,
+            can_edit=updated.may_edit(),
+            can_delete=updated.may_delete(),
+        ),
         etag=map_etag(updated),
     )
 

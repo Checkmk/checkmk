@@ -8,13 +8,15 @@ from collections.abc import Sequence
 from typing import Protocol
 
 
+def _parse_host_names(output: str) -> Sequence[str]:
+    return list({line for line in output.splitlines() if line})
+
+
 def collect_host_names() -> Sequence[str]:
-    return list(
-        set(
-            subprocess.check_output(
-                ["check_mk", "--list-hosts", "--all-sites", "--include-offline"],
-                encoding="utf-8",
-            ).splitlines()
+    return _parse_host_names(
+        subprocess.check_output(
+            ["check_mk", "--list-hosts", "--all-sites", "--include-offline"],
+            encoding="utf-8",
         )
     )
 

@@ -653,6 +653,41 @@ test.each([
   screen.getByText(sentence)
 })
 
+const dcdTelemetryMetricsFilterSpec: FormSpec.DcdTelemetryMetricsFilter = {
+  type: 'dcd_telemetry_metrics_filter',
+  title: 'Select telemetry data for host creation',
+  help: '',
+  validators: []
+}
+
+test('FormReadonly renders the DCD attribute filter as a sentence', () => {
+  render(FormReadonly, {
+    props: {
+      spec: dcdTelemetryMetricsFilterSpec,
+      backendValidation: [],
+      data: {
+        attribute_filter: {
+          type: 'or',
+          disjuncts: [
+            {
+              type: 'and',
+              conjuncts: [
+                { type: 'contains', key: { kind: 'resource', name: 'foo' }, value: 'bar' },
+                { type: 'not', condition: { type: 'exists', key: { kind: 'scope', name: 'baz' } } }
+              ]
+            },
+            { type: 'equals', key: { kind: 'data_point', name: 'tar' }, value: 'qux' }
+          ]
+        }
+      }
+    }
+  })
+
+  screen.getByText(
+    '[Resource] foo contains bar AND [Scope] baz does not exist OR [Data point] tar is qux'
+  )
+})
+
 test('FormReadonly omits the attribute row and renders a compact lookback without a filter', () => {
   renderTelemetryMetricsCustomQuery(undefined)
   expect(screen.queryByText('Attributes:')).toBeNull()

@@ -4,6 +4,7 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <script lang="ts">
+import type { AttributeFilter } from 'cmk-shared-typing/typescript/attribute_filter'
 import type {
   BinaryConditionChoices,
   BinaryConditionChoicesItem,
@@ -18,6 +19,7 @@ import type {
   ConditionChoicesValue,
   ConditionGroup,
   DataBackendSettings,
+  DcdTelemetryMetricsFilter,
   Dictionary,
   DictionaryElement,
   DictionaryGroup,
@@ -196,7 +198,7 @@ function _renderForm(
     case 'telemetry_metrics_custom_query':
       return renderTelemetryMetricsCustomQuery(value as TelemetryMetricsCustomQuery)
     case 'dcd_telemetry_metrics_filter':
-      return h('div', 'DCD Telemetry metrics Filter does not support readonly')
+      return renderDcdTelemetryMetricsFilter(value as DcdTelemetryMetricsFilter)
     case 'oauth2_connection_setup':
       return renderOAuth2ConnectionSetup(formSpec as Oauth2ConnectionSetup, value)
     case 'data_backend_settings':
@@ -296,6 +298,20 @@ function preserveGroupByModel(value: TelemetryMetricsCustomQuery): GroupByModel 
   }
 }
 
+// OR-of-AND sentence like the editable pills
+function attributeFilterSentence(attributeFilter: AttributeFilter | null | undefined): string {
+  const attributeGroups = attributeFilter ? fromAttributeFilter(attributeFilter, randomId) : []
+  return attributeGroups
+    .map((group) =>
+      group.conditions.map((condition) => pillLabel(condition)).join(` ${untranslated('AND')} `)
+    )
+    .join(` ${untranslated('OR')} `)
+}
+
+function renderDcdTelemetryMetricsFilter(value: DcdTelemetryMetricsFilter): VNode {
+  return h('div', attributeFilterSentence(value.attribute_filter) || _t('All data'))
+}
+
 function renderTelemetryMetricsCustomQuery(value: TelemetryMetricsCustomQuery): VNode {
   const rows: VNode[] = []
   const row = (label: string, text: string): VNode =>
@@ -305,15 +321,7 @@ function renderTelemetryMetricsCustomQuery(value: TelemetryMetricsCustomQuery): 
     rows.push(row('Metric:', value.metric_name))
   }
 
-  // OR-of-AND sentence like the editable pills; the custom-query editor only builds one AND group.
-  const attributeGroups = value.attribute_filter
-    ? fromAttributeFilter(value.attribute_filter, randomId)
-    : []
-  const attributeSentence = attributeGroups
-    .map((group) =>
-      group.conditions.map((condition) => pillLabel(condition)).join(` ${untranslated('AND')} `)
-    )
-    .join(` ${untranslated('OR')} `)
+  const attributeSentence = attributeFilterSentence(value.attribute_filter)
   if (attributeSentence) {
     rows.push(row('Attributes:', attributeSentence))
   }

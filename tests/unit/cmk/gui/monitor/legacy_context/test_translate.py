@@ -62,6 +62,7 @@ _FIELDS: _Fields = {
     },
     "host_acknowledged": "acknowledged",
     "host_num_services": "num_services",
+    "in_downtime": {"service": "in_downtime", "host": "host_in_downtime"},
 }
 
 
@@ -539,6 +540,30 @@ def _translate(context: VisualContext) -> ContextFilterTranslation[_JSON]:
             id="one service problem to count",
         ),
         pytest.param(
+            "in_downtime",
+            {"is_in_downtime": "1"},
+            {
+                "type": "or",
+                "children": [
+                    _condition("in_downtime", "eq", True),
+                    _condition("host_in_downtime", "eq", True),
+                ],
+            },
+            id="flag on for any of its fields",
+        ),
+        pytest.param(
+            "in_downtime",
+            {"is_in_downtime": "0"},
+            {
+                "type": "and",
+                "children": [
+                    _condition("in_downtime", "eq", False),
+                    _condition("host_in_downtime", "eq", False),
+                ],
+            },
+            id="flag off for all of its fields",
+        ),
+        pytest.param(
             "host_num_services",
             {"host_num_services_from": "1", "host_num_services_until": "9"},
             {
@@ -649,6 +674,9 @@ def test_nested_field_wraps_the_condition_in_its_node() -> None:
         pytest.param(
             {"hosts_having_service_problems": {"hosts_having_services_warn": ""}},
             id="no service problem to count",
+        ),
+        pytest.param(
+            {"in_downtime": {"is_in_downtime": "-1"}}, id="flag of several fields ignored"
         ),
         pytest.param(
             {
@@ -1192,6 +1220,31 @@ def test_the_conditions_of_all_filters_are_joined_in_one_and() -> None:
                 _condition("name", "contains", "web"),
                 _condition("num_services", "gte", 1),
                 _condition("num_services", "lte", 9),
+            ],
+        },
+        unapplied=[],
+    )
+
+
+def test_a_condition_two_filters_translate_to_is_joined_only_once() -> None:
+    translation = translate_context(
+        {
+            "service_scheduled_downtime_depth": {"is_service_scheduled_downtime_depth": "0"},
+            "in_downtime": {"is_in_downtime": "0"},
+        },
+        {
+            "service_scheduled_downtime_depth": "in_downtime",
+            "in_downtime": {"service": "in_downtime", "host": "host_in_downtime"},
+        },
+        ANY_PAGE,
+    )
+
+    assert translation == ContextFilterTranslation(
+        filter={
+            "type": "and",
+            "children": [
+                _condition("in_downtime", "eq", False),
+                _condition("host_in_downtime", "eq", False),
             ],
         },
         unapplied=[],

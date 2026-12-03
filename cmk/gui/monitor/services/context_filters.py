@@ -10,6 +10,7 @@ from cmk.gui.monitor.legacy_context import (
     build_column_filter_check,
     check_and_keep_tree,
     ContextFilterTranslation,
+    FieldsByRole,
     NestedField,
     PageFilterModel,
     translate_context,
@@ -46,6 +47,7 @@ type _ServiceField = (
         "stale",
         "acknowledged",
         "in_downtime",
+        "host_in_downtime",
         "is_flapping",
         "notifications_enabled",
         "in_notification_period",
@@ -75,7 +77,7 @@ _PAGE_FOR_HOST_SERVICES_LINKS = PageFilterModel(
     accepts_shape=build_column_filter_check(frozenset(HostServicesFilterCondition)),
 )
 
-_FIELDS: Mapping[FilterName, _ServiceField | _HostNestedField] = {
+_FIELDS: Mapping[FilterName, _ServiceField | FieldsByRole[_ServiceField] | _HostNestedField] = {
     "sites": "site_id",
     "site": "site_id",
     "siteopt": "site_id",
@@ -86,6 +88,7 @@ _FIELDS: Mapping[FilterName, _ServiceField | _HostNestedField] = {
     "service_staleness": "stale",
     "service_acknowledged": "acknowledged",
     "service_scheduled_downtime_depth": "in_downtime",
+    "in_downtime": {"service": "in_downtime", "host": "host_in_downtime"},
     "service_is_flapping": "is_flapping",
     "service_notifications_enabled": "notifications_enabled",
     "service_in_notification_period": "in_notification_period",
@@ -121,11 +124,12 @@ def translate_filters(
 
 # The columns of the pages filter on the host of a service by fields of the service, not in nested
 # host nodes. Which of the fields a page's columns filter on is up to its PageFilterModel.
-_FIELDS_FOR_LINKS: Mapping[FilterName, _ServiceField] = {
+_FIELDS_FOR_LINKS: Mapping[FilterName, _ServiceField | FieldsByRole[_ServiceField]] = {
     **{name: field for name, field in _FIELDS.items() if not isinstance(field, NestedField)},
     "host": "host_name",
     "hostregex": "host_name",
     "hoststate": "host_state",
+    "host_scheduled_downtime_depth": "host_in_downtime",
 }
 
 # Which host Services of host shows, and from which site, is in the page's own URL variables.

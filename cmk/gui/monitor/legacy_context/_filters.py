@@ -42,7 +42,7 @@ class UntranslatableFilterError(Exception):
 
 # The part a page field plays in a legacy filter that spans several fields, e.g. the name and the
 # alias of a host.
-type FieldRole = Literal["name", "alias", "warn", "crit", "pending", "unknown"]
+type FieldRole = Literal["name", "alias", "warn", "crit", "pending", "unknown", "service", "host"]
 
 # The page field for each role of a legacy filter that spans several fields.
 type FieldsByRole[F: str] = Mapping[FieldRole, F]
@@ -374,6 +374,25 @@ def any_text(var: str, *, roles: Sequence[FieldRole]) -> MultiFieldFilter:
     return MultiFieldFilter(frozenset(roles), translate_any_text)
 
 
+def flag_on_any(var: str, *, roles: Sequence[FieldRole]) -> MultiFieldFilter:
+    """A legacy tri-state filter that is on if the flag of any of the ``roles`` is, e.g. a
+    service or its host being in downtime: "1" for any of them on, "0" for all of them off,
+    anything else for either."""
+
+    def translate_flag_on_any(
+        value: FilterHTTPVariables, fields: FieldsByRole[str]
+    ) -> FilterJSON | None:
+        match value.get(var, IGNORED_TRISTATE):
+            case "1":
+                return any_of([_condition(fields[role], "eq", True) for role in roles])
+            case "0":
+                return all_of([_condition(fields[role], "eq", False) for role in roles])
+            case _:
+                return None
+
+    return MultiFieldFilter(frozenset(roles), translate_flag_on_any)
+
+
 def any_count_above_zero(counts: Mapping[str, FieldRole]) -> MultiFieldFilter:
     """Legacy checkboxes for kinds of objects to count, one variable per kind, of which at least
     one has to be there. None or all of them checked means no filter. ``counts`` maps each variable
@@ -392,8 +411,13 @@ def any_count_above_zero(counts: Mapping[str, FieldRole]) -> MultiFieldFilter:
 
 def all_of(nodes: Sequence[FilterJSON]) -> FilterJSON | None:
     """Join ``nodes`` in one "and". The children of a node that is an "and" itself are joined
-    instead of it, so the tree stays flat."""
-    children = [child for node in nodes for child in get_top_level_nodes(node)]
+    instead of it, so the tree stays flat. A child that is already there is not joined again: two
+    legacy filters can mean the same condition, e.g. a service not in downtime, and a page can
+    show it only once."""
+    children: list[FilterJSON] = []
+    for child in (child for node in nodes for child in get_top_level_nodes(node)):
+        if child not in children:
+            children.append(child)
     if len(children) < 2:
         return children[0] if children else None
     return {"type": "and", "children": children}

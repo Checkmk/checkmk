@@ -19,6 +19,7 @@ from ._filters import (
     aux_tags,
     exact_text,
     flag,
+    flag_on_any,
     label_groups,
     label_value,
     LegacyFilter,
@@ -101,6 +102,7 @@ _STATIC_FILTERS: Mapping[FilterName, LegacyFilter | MultiFieldFilter] = {
     "service_notifications_enabled": flag("is_service_notifications_enabled"),
     "service_in_notification_period": flag("is_service_in_notification_period"),
     "service_in_service_period": flag("is_service_in_service_period"),
+    "in_downtime": flag_on_any("is_in_downtime", roles=("service", "host")),
 }
 
 

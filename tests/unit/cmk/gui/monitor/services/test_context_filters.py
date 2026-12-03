@@ -14,6 +14,7 @@ from cmk.gui.monitor.services._api._filters import (
     ServiceHostStateChoiceCondition,
     ServiceNameChoiceCondition,
     ServiceNotNode,
+    ServiceOrNode,
     ServiceStateChoiceCondition,
     ServiceStringCondition,
 )
@@ -87,6 +88,22 @@ def _on_all_sites(node: ServiceFilterNode) -> SiteScopedFilter[ServiceFilterNode
             {"service_scheduled_downtime_depth": {"is_service_scheduled_downtime_depth": "1"}},
             ServiceBooleanCondition(type="condition", field="in_downtime", op="eq", value=True),
             id="in downtime",
+        ),
+        pytest.param(
+            {"in_downtime": {"is_in_downtime": "0"}},
+            ServiceAndNode(type="and", children=[
+                ServiceBooleanCondition(type="condition", field="in_downtime", op="eq", value=False),
+                ServiceBooleanCondition(type="condition", field="host_in_downtime", op="eq", value=False),
+            ]),
+            id="neither service nor host in downtime",
+        ),
+        pytest.param(
+            {"in_downtime": {"is_in_downtime": "1"}},
+            ServiceOrNode(type="or", children=[
+                ServiceBooleanCondition(type="condition", field="in_downtime", op="eq", value=True),
+                ServiceBooleanCondition(type="condition", field="host_in_downtime", op="eq", value=True),
+            ]),
+            id="service or host in downtime",
         ),
         pytest.param(
             {"service_is_flapping": {"is_service_is_flapping": "1"}},
@@ -390,6 +407,73 @@ def test_a_link_to_all_services_filters_on_the_state_of_the_host_of_the_service(
     )
 
 
+def test_a_link_to_all_services_filters_on_the_downtime_of_the_host_of_the_service() -> None:
+    context: VisualContext = {
+        "host_scheduled_downtime_depth": {"is_host_scheduled_downtime_depth": "0"}
+    }
+
+    translation = translate_filters_for_all_services_link(context)
+
+    assert (translation.filter, translation.unapplied) == (
+        ServiceBooleanCondition(type="condition", field="host_in_downtime", op="eq", value=False),
+        [],
+    )
+
+
+def test_a_link_to_all_services_takes_over_neither_service_nor_host_in_downtime() -> None:
+    context: VisualContext = {"in_downtime": {"is_in_downtime": "0"}}
+
+    translation = translate_filters_for_all_services_link(context)
+
+    assert (translation.filter, translation.unapplied) == (
+        ServiceAndNode(
+            type="and",
+            children=[
+                ServiceBooleanCondition(
+                    type="condition", field="in_downtime", op="eq", value=False
+                ),
+                ServiceBooleanCondition(
+                    type="condition", field="host_in_downtime", op="eq", value=False
+                ),
+            ],
+        ),
+        [],
+    )
+
+
+def test_a_link_to_all_services_takes_over_two_filters_meaning_the_same_downtime() -> None:
+    context: VisualContext = {
+        "service_scheduled_downtime_depth": {"is_service_scheduled_downtime_depth": "0"},
+        "in_downtime": {"is_in_downtime": "0"},
+    }
+
+    translation = translate_filters_for_all_services_link(context)
+
+    assert (translation.filter, translation.unapplied) == (
+        ServiceAndNode(
+            type="and",
+            children=[
+                ServiceBooleanCondition(
+                    type="condition", field="in_downtime", op="eq", value=False
+                ),
+                ServiceBooleanCondition(
+                    type="condition", field="host_in_downtime", op="eq", value=False
+                ),
+            ],
+        ),
+        [],
+    )
+
+
+def test_a_link_to_all_services_reports_service_or_host_in_downtime() -> None:
+    # Its column filters combine the two flags with AND alone, so they cannot show the "or".
+    context: VisualContext = {"in_downtime": {"is_in_downtime": "1"}}
+
+    translation = translate_filters_for_all_services_link(context)
+
+    assert (translation.filter, translation.unapplied) == (None, ["in_downtime"])
+
+
 def test_a_link_to_all_services_reports_a_filter_on_the_host_its_columns_lack() -> None:
     context: VisualContext = {"hostalias": {"hostalias": "web"}}
 
@@ -404,6 +488,26 @@ def test_a_link_to_services_of_host_reports_a_filter_on_the_state_of_the_host() 
     translation = translate_filters_for_host_services_link(context)
 
     assert (translation.filter, translation.unapplied) == (None, ["hoststate"])
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        pytest.param(
+            {"host_scheduled_downtime_depth": {"is_host_scheduled_downtime_depth": "0"}},
+            id="host not in downtime",
+        ),
+        pytest.param(
+            {"in_downtime": {"is_in_downtime": "0"}}, id="neither service nor host in downtime"
+        ),
+    ],
+)
+def test_a_link_to_services_of_host_reports_a_filter_on_the_downtime_of_the_host(
+    context: VisualContext,
+) -> None:
+    translation = translate_filters_for_host_services_link(context)
+
+    assert (translation.filter, translation.unapplied) == (None, list(context))
 
 
 def test_a_link_to_services_of_host_leaves_the_host_it_shows_to_the_page() -> None:

@@ -9,7 +9,7 @@ A conftest picks the plugins its suite needs by registering them in its
 parsed:
 
     def pytest_addoption(parser: pytest.Parser, pluginmanager: pytest.PytestPluginManager) -> None:
-        register(pluginmanager, timeouts, faked_artifacts)
+        register_pytest_plugins(pluginmanager, timeouts, faked_artifacts)
 
 """
 

@@ -8,7 +8,8 @@ Set `_PYTEST_RAISE` to anything but "0" in the IDE's run configuration and the
 exception of a failing test (or a pytest internal error) is re-raised instead
 of being turned into a report.
 
-Register from a conftest's `pytest_addoption` via `tests.testlib.pytest_helpers.register`.
+Register from a conftest's `pytest_addoption` via
+`tests.testlib.pytest_helpers.registration.register_pytest_plugins`.
 """
 
 import os

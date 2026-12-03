@@ -46,7 +46,8 @@ session timeout, sharding, CI selection and failure diagnostics. Each of those i
 a plugin module in `tests/testlib/system/pytest_helpers/` (or in
 `tests/testlib/pytest_helpers/` when it does not need a site), so a suite outside
 `tests/system/` (packaging, performance, ...) can register the subset it needs
-from its own conftest via `tests.testlib.pytest_helpers.register`.
+from its own conftest via
+`tests.testlib.pytest_helpers.registration.register_pytest_plugins`.
 
 Setup for one feature lives in that feature's conftest. When moving a test out
 of a transitional bucket, move the fixtures it needs along with it, or into a

@@ -4,7 +4,8 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """Enrich test failures with diagnostics gathered from the test host.
 
-As a pytest plugin (see `tests.testlib.pytest_helpers.register`) this adds the
+As a pytest plugin (see
+`tests.testlib.pytest_helpers.registration.register_pytest_plugins`) this adds the
 output of failed subprocesses to the report and offers `--fail-on-log-exception`.
 `add_process_snapshot` is for suite conftests to attach further context in their
 own `pytest_exception_interact`; the site-level dumps live in

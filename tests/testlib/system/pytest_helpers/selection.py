@@ -4,7 +4,8 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """Options and markers that narrow down which tests of a suite run, and how.
 
-Register from a conftest's `pytest_addoption` via `tests.testlib.pytest_helpers.register`.
+Register from a conftest's `pytest_addoption` via
+`tests.testlib.pytest_helpers.registration.register_pytest_plugins`.
 """
 
 from collections.abc import Collection

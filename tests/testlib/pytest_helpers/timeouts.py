@@ -8,8 +8,9 @@ This module provides a context manager to monitor the duration of code execution
 and handle correct termination of all processes if a specified timeout is exceeded.
 
 It is also a pytest plugin: registered from a conftest's `pytest_addoption` (see
-`tests.testlib.pytest_helpers.register`), it adds `--session-timeout`, wraps the
-session in the monitor and stops the run cleanly when the timeout hits.
+`tests.testlib.pytest_helpers.registration.register_pytest_plugins`), it adds
+`--session-timeout`, wraps the session in the monitor and stops the run cleanly
+when the timeout hits.
 """
 
 import faulthandler

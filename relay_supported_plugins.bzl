@@ -7,6 +7,7 @@ RELAY_SUPPORTED_PLUGIN_FAMILIES = [
     "bazel",
     "cisco_meraki",
     "cisco_prime",
+    "gcp",
     "ipmi",
     "kube",
     "lib",

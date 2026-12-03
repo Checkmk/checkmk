@@ -61,17 +61,24 @@ function submit_with_ie(url, post_data) {
 function handle_report_response(_handler_data: { base_url: string }, response_body: string) {
   hide_report_processing_msg()
 
+  // The crash report server answers "OK <crash ID>" on success, anything else is an error text
   if (response_body.substr(0, 2) == 'OK') {
-    const id = response_body.split(' ')[1]
+    const id = response_body.trim().split(' ')[1] ?? ''
     const success_container = document.getElementById('success_msg')!
     success_container.style.display = 'block'
-    /* eslint-disable-next-line no-unsanitized/property -- Highlight existing violations CMK-17846 */
-    success_container.innerHTML = success_container.innerHTML.replace(/###ID###/, id)
+    replace_in_text_nodes(success_container, '###ID###', id)
   } else {
     const fail_container = document.getElementById('fail_msg')!
     fail_container.style.display = 'block'
-    /* eslint-disable-next-line no-unsanitized/property -- Highlight existing violations CMK-17846 */
-    fail_container.children[0].innerHTML += ' (' + response_body + ').'
+    fail_container.children[0].append(` (${response_body}).`)
+  }
+}
+
+function replace_in_text_nodes(container: HTMLElement, placeholder: string, text: string) {
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text
+    node.data = node.data.replace(placeholder, () => text)
   }
 }
 

@@ -205,12 +205,22 @@ describe('useMapRotation — pause and edit mode', () => {
 
     editMode.value = true
     await vi.advanceTimersByTimeAsync(5000)
-    expect(api.rotationCountdown.value).toBe(2)
     expect(moveOn).not.toHaveBeenCalled()
 
     editMode.value = false
+    expect(api.rotationCountdown.value).toBe(2)
     await vi.advanceTimersByTimeAsync(2000)
     expect(moveOn).toHaveBeenCalled()
+  })
+
+  it('shows no countdown while the map is edited', () => {
+    listMaps([map('a', 2), map('b', 2)])
+    const editMode = ref(false)
+    const { api } = mountRotation(ref('a'), editMode)
+    api.scheduleRotation(map('a', 2))
+
+    editMode.value = true
+    expect(api.rotationCountdown.value).toBe(0)
   })
 })
 

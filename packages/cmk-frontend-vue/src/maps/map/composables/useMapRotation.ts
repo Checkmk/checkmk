@@ -3,7 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import { type Ref, onUnmounted, ref } from 'vue'
+import { type Ref, computed, onUnmounted, ref } from 'vue'
 
 import { useAuth, useMaps, useNavigation } from '@/maps/services/context'
 import type { MapRead } from '@/maps/types/api'
@@ -157,5 +157,14 @@ export function useMapRotation(mapName: Ref<string>, editMode: Ref<boolean>) {
 
   onUnmounted(stopRotation)
 
-  return { rotationCountdown, rotationPaused, stopRotation, scheduleRotation, toggleRotationPause }
+  // The rotation stands while the map is edited, so it shows no countdown.
+  const shownCountdown = computed(() => (editMode.value ? 0 : rotationCountdown.value))
+
+  return {
+    rotationCountdown: shownCountdown,
+    rotationPaused,
+    stopRotation,
+    scheduleRotation,
+    toggleRotationPause
+  }
 }

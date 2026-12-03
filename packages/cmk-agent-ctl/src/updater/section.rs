@@ -111,7 +111,8 @@ impl AgentUpdates {
     /// * `signature_keys` - the trust anchors of the updater configuration,
     ///   empty when no configuration could be read
     /// * `update_url` - the receiver URL of the recorded update source
-    /// * `config_error` - why the updater configuration could not be read
+    /// * `config_error` - why the updater configuration is unusable: it could
+    ///   not be read, or it carries no signature key
     ///
     /// # Returns
     ///

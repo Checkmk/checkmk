@@ -140,7 +140,7 @@ fn run_cycle(
         );
     }
 
-    let answer = updater.ask_update_source(registry, api)?;
+    let answer = updater.ask_update_source(registry, api, signature)?;
     updater.record_answer(&answer)?;
     #[cfg(unix)]
     let fetched = updater.fetch_and_install(answer, api, signature)?;
@@ -1149,6 +1149,11 @@ mod tests {
             Ok(UpdateStatusResponse { target_agent: None })
         }
 
+        /// The signature key line of a baked configuration. Without it the
+        /// host verifies no package and is not operational (CMK-43247).
+        const SIGNATURE_KEYS: &str =
+            "signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE-----\\n\"]\n";
+
         /// A host in a single-directory deployment, whose update source is the
         /// one connection of its registry.
         struct Host {
@@ -1159,7 +1164,9 @@ mod tests {
 
         impl Host {
             fn new() -> Self {
-                Self::with_config("activated = true\ninterval = 60\n")
+                Self::with_config(&format!(
+                    "activated = true\ninterval = 60\n{SIGNATURE_KEYS}"
+                ))
             }
 
             fn with_config(updater_config: &str) -> Self {
@@ -1255,7 +1262,9 @@ mod tests {
         /// `activated` gates the daemon only: `update` runs its cycle regardless.
         #[test]
         fn test_update_runs_while_updates_are_deactivated() {
-            let host = Host::with_config("activated = false\ninterval = 60\n");
+            let host = Host::with_config(&format!(
+                "activated = false\ninterval = 60\n{SIGNATURE_KEYS}"
+            ));
             let site = ScriptedApi::new(vec![no_package()]);
 
             let cycle = host.cycle(&site);

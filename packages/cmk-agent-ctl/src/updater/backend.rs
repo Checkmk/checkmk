@@ -477,13 +477,21 @@ fn package_extension(platform: &str) -> AnyhowResult<&'static str> {
 /// A pre-check, never an acceptance: [`UpdatePackage::verify`] stays the only
 /// thing that passes a package.
 ///
+/// # Arguments
+///
+/// * `offered` - the agent package the site has for this host
+/// * `local_certificates` - the trust anchors this host could read
+/// * `config_path` - the updater configuration the trust anchors come from,
+///   named in the error so that an admin knows which file to look at
+///
 /// # Errors
 ///
-/// If the site signed the package with nothing, if this host has no usable
-/// signature key, or if the site signed with no certificate among those keys.
+/// If the site signed the package with nothing, if no configured signature key
+/// is a certificate, or if the site signed with no certificate among those keys.
 fn ensure_verifiable(
     offered: &agent_receiver_api::TargetAgent,
     local_certificates: &[X509Certificate],
+    config_path: &Path,
 ) -> AnyhowResult<()> {
     if offered.signatures.is_empty() {
         bail!(
@@ -492,7 +500,10 @@ fn ensure_verifiable(
         );
     }
     if local_certificates.is_empty() {
-        bail!("No usable signature key is configured for this host");
+        bail!(
+            "No signature_keys entry of {config_path:?} is a certificate, so this host \
+             cannot verify an agent package. Re-install the baked agent package."
+        );
     }
     if !verification::any_certificate_is_trusted(&offered.signatures, local_certificates) {
         bail!(
@@ -950,7 +961,7 @@ impl WritableUpdater {
         registry: &Registry,
         api: &(impl agent_receiver_api::AgentUpdate + agent_receiver_api::RegistrationStatusV2),
     ) -> AnyhowResult<Option<UpdateSource>> {
-        if !self.is_operational() || self.has_source(registry) {
+        if !self.artifacts_loaded() || self.has_source(registry) {
             return Ok(None);
         }
         let Some(registration) = LegacyRegistration::load(&self.python_updater_state_path)? else {
@@ -1002,6 +1013,10 @@ pub struct Updater {
     state: UpdateState,
     agent_info: Option<AgentInfo>,
     load_error: Option<Error>,
+
+    /// Where the configuration was read from. Kept for the messages that send
+    /// an admin to the file, rather than to the agent updater rule of the site.
+    config_path: PathBuf,
 
     /// Where the state was read from, and where it is written back.
     state_path: PathBuf,
@@ -1059,6 +1074,7 @@ impl Updater {
             state,
             agent_info,
             load_error,
+            config_path: paths.updater_config_path.clone(),
             state_path: paths.updater_state_path.clone(),
             package_dir: paths.updater_package_dir.clone(),
             #[cfg(unix)]
@@ -1190,8 +1206,10 @@ impl Updater {
                 ConfigLoadOutcome::Absent => String::from("not configured"),
                 ConfigLoadOutcome::Broken(error) => format!("broken: {error:#}"),
                 ConfigLoadOutcome::Loaded(config) => format!(
-                    "activated: {}, interval {}",
-                    config.activated, config.interval
+                    "activated: {}, interval {}, signature keys: {}",
+                    config.activated,
+                    config.interval,
+                    config.signature_keys.len()
                 ),
             },
             self.state,
@@ -1201,12 +1219,27 @@ impl Updater {
         )
     }
 
+    /// Whether the three artifacts of this host loaded.
+    ///
+    /// What the updater needs before it does anything at all. It says nothing
+    /// about the content of the configuration, so a run that verifies no
+    /// signature - and the migration of the Python registration, which
+    /// installs nothing - needs no more than this.
+    fn artifacts_loaded(&self) -> bool {
+        self.load_error.is_none() && self.loaded_config().is_some() && self.agent_info.is_some()
+    }
+
     /// In some cases Updater can't work, for example, when agent hash is unknown
     /// or config file is absent/broken
     ///
     /// True even when the config has `activated = false`: by design.
+    ///
+    /// False without a signature key: such a configuration accepts no agent
+    /// package, so the host installs nothing a site offers. Only
+    /// `--skip-signatures` gets past it, because it asks for a package nobody
+    /// has to vouch for.
     pub fn is_operational(&self) -> bool {
-        self.load_error.is_none() && self.loaded_config().is_some() && self.agent_info.is_some()
+        self.artifacts_loaded() && !self.signature_keys().is_empty()
     }
 
     /// Whether agent updates are configured for this host.
@@ -1267,7 +1300,7 @@ impl Updater {
             log::info!("Skipping the agent update: automatic agent updates are deactivated");
             return false;
         }
-        let selected = match self.find_update_connection(registry) {
+        let selected = match self.find_update_connection(registry, SignatureCheck::Required) {
             Ok(selected) => selected,
             Err(obstacle) => {
                 log::info!("No agent update is possible: {obstacle}");
@@ -1289,7 +1322,7 @@ impl Updater {
     /// A state file that fails to load counts as well, so that the cycle
     /// records why.
     fn awaits_migration(&self, registry: &Registry) -> bool {
-        self.is_operational()
+        self.artifacts_loaded()
             && !self.has_source(registry)
             && !matches!(
                 LegacyRegistration::load(&self.python_updater_state_path),
@@ -1322,7 +1355,7 @@ impl Updater {
         registry: &Registry,
         api: &impl agent_receiver_api::AgentUpdate,
     ) -> AnyhowResult<CheckOutcome> {
-        let status = match self.ask_update_source(registry, api)? {
+        let status = match self.ask_update_source(registry, api, SignatureCheck::Required)? {
             SourceAnswer::NotPossible(obstacle) => return Ok(CheckOutcome::NotPossible(obstacle)),
             SourceAnswer::Unavailable { site_id, reason } => {
                 return Ok(CheckOutcome::SourceUnavailable { site_id, reason })
@@ -1351,6 +1384,13 @@ impl Updater {
     /// Writes nothing: the update cycle records the answer with
     /// [`WritableUpdater::record_answer`].
     ///
+    /// # Arguments
+    ///
+    /// * `registry` - the registered connections of this host
+    /// * `api` - the receiver API to ask through
+    /// * `signature` - what this run asks of the package's signature, which
+    ///   [`Updater::find_update_connection`] decides the obstacles by
+    ///
     /// # Errors
     ///
     /// If the site cannot be reached or does not answer with a status this
@@ -1359,8 +1399,9 @@ impl Updater {
         &self,
         registry: &'r Registry,
         api: &impl agent_receiver_api::AgentUpdate,
+        signature: SignatureCheck,
     ) -> AnyhowResult<SourceAnswer<'r>> {
-        let connection = match self.find_update_connection(registry) {
+        let connection = match self.find_update_connection(registry, signature) {
             Ok(connection) => connection,
             Err(obstacle) => return Ok(SourceAnswer::NotPossible(obstacle)),
         };
@@ -1423,6 +1464,7 @@ impl Updater {
             ensure_verifiable(
                 offered,
                 &verification::certificates(&self.signature_key_blocks()),
+                &self.config_path,
             )?;
         }
         Ok(ControlFlow::Continue((connection, offered)))
@@ -1525,6 +1567,13 @@ impl Updater {
     /// the receiver authenticates the host by the client certificate and
     /// resolves its UUID to a host name.
     ///
+    /// # Arguments
+    ///
+    /// * `registry` - the registered connections of this host
+    /// * `signature` - what this run asks of the package's signature. A run
+    ///   that insists on one needs a signature key to check it against;
+    ///   `--skip-signatures` asks for no check, so the key may be missing.
+    ///
     /// # Errors
     ///
     /// The [`Obstacle`] that keeps the updater from asking a site. Whether
@@ -1533,8 +1582,13 @@ impl Updater {
     fn find_update_connection<'a>(
         &self,
         registry: &'a Registry,
+        signature: SignatureCheck,
     ) -> Result<connection::UpdateConnection<'a>, Obstacle> {
-        if !self.is_operational() {
+        let usable = match signature {
+            SignatureCheck::Required => self.is_operational(),
+            SignatureCheck::Skip => self.artifacts_loaded(),
+        };
+        if !usable {
             return Err(Obstacle::NotOperational(self.not_operational_reason()));
         }
         let Some(source) = &self.state.source else {
@@ -1559,10 +1613,19 @@ impl Updater {
         match &self.config {
             ConfigLoadOutcome::Broken(error) => format!("{error:#}"),
             ConfigLoadOutcome::Absent => String::from("agent updates are not configured"),
-            ConfigLoadOutcome::Loaded(_) => {
+            ConfigLoadOutcome::Loaded(_) if self.agent_info.is_none() => {
                 String::from("the info of the installed agent is missing")
             }
+            ConfigLoadOutcome::Loaded(_) => self.no_signature_keys_error(),
         }
+    }
+
+    fn no_signature_keys_error(&self) -> String {
+        format!(
+            "no signature_keys in {:?}, so no agent package can be verified. \
+             Re-install the baked agent package.",
+            self.config_path
+        )
     }
 
     /// Ask the site behind `selected` which agent package it has for this host.
@@ -1808,6 +1871,12 @@ impl Updater {
     /// stay visible. Omitting the entry would let the check report the Python
     /// updater as healthy while the integrated one is broken.
     ///
+    /// A configuration that loaded without a signature key carries that as its
+    /// error, for the same reason. `_check_cmk_agent_update_certificates` in
+    /// `cmk/plugins/checkmk/agent_based/checkmk_agent.py` reports an empty key
+    /// list as a notice and leaves the service OK, so without the error a host
+    /// that can never update would look healthy on the site.
+    ///
     /// The entry reports the failure, it does not raise it. `status` marks
     /// every problem it finds and exits 0, failing only when the report
     /// itself cannot be built; `update` is what exits 1 on a broken config.
@@ -1815,6 +1884,9 @@ impl Updater {
         let config_error = match &self.config {
             ConfigLoadOutcome::Absent => return None,
             ConfigLoadOutcome::Broken(error) => Some(format!("{error:#}")),
+            ConfigLoadOutcome::Loaded(_) if self.signature_keys().is_empty() => {
+                Some(self.no_signature_keys_error())
+            }
             ConfigLoadOutcome::Loaded(_) => None,
         };
         Some(section::AgentUpdates::new(
@@ -1862,6 +1934,7 @@ mod tests {
     const CONNECTION_UUID: &str = "2da62f8f-9e4a-4b1b-8b3a-1c1a0b0f1a01";
     const SOURCE_SITE: &str = "server/site";
     const OTHER_SITE: &str = "other-server/site";
+    const CONFIG_FILE: &str = "cmk-agent-ctl-update.toml";
     const STATE_FILE: &str = "state.json";
     const PYTHON_UPDATER_STATE_FILE: &str = "cmk-update-agent.state";
     const PACKAGE_DIR: &str = "update";
@@ -2336,7 +2409,11 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
             .as_secs();
 
         let answer = updater
-            .ask_update_source(&registry.registry, &TestApi::new(Some(TARGET_HASH)))
+            .ask_update_source(
+                &registry.registry,
+                &TestApi::new(Some(TARGET_HASH)),
+                SignatureCheck::Required,
+            )
             .unwrap();
         updater.record_answer(&answer).unwrap();
 
@@ -2361,6 +2438,7 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
             .ask_update_source(
                 &registry.registry,
                 &RefusingApi::status_without_agent_updates(),
+                SignatureCheck::Required,
             )
             .unwrap();
         updater.record_answer(&answer).unwrap();
@@ -2856,6 +2934,56 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
         assert!(!summary.contains("BEGIN CERTIFICATE"));
     }
 
+    /// CMK-43247: the -v line says how many trust anchors the configuration
+    /// carries, so a configuration that verifies nothing shows in the log.
+    #[test]
+    fn test_summary_reports_the_number_of_signature_keys() {
+        assert!(updater(some_config(), some_agent_info())
+            .summary()
+            .contains("signature keys: 1"));
+    }
+
+    #[test]
+    fn test_summary_reports_a_configuration_without_signature_keys() {
+        assert!(updater(config_without_signature_keys(), some_agent_info())
+            .summary()
+            .contains("signature keys: 0"));
+    }
+
+    /// CMK-43247: the reason names the file and the setting, so that nobody
+    /// looks for the cause in the agent updater rule of the site.
+    #[test]
+    fn test_the_reason_without_signature_keys_names_file_and_setting() {
+        let updater = Updater {
+            config_path: PathBuf::from(
+                "/opt/checkmk/agent/default/package/config/cmk-agent-ctl-update.toml",
+            ),
+            ..updater(config_without_signature_keys(), some_agent_info())
+        };
+
+        assert_eq!(
+            updater.not_operational_reason(),
+            "no signature_keys in \"/opt/checkmk/agent/default/package/config/\
+             cmk-agent-ctl-update.toml\", so no agent package can be verified. \
+             Re-install the baked agent package."
+        );
+    }
+
+    #[test]
+    fn test_the_reason_names_the_missing_agent_info_before_the_missing_key() {
+        let updater = updater(config_without_signature_keys(), None);
+
+        assert_eq!(
+            updater.not_operational_reason(),
+            "the info of the installed agent is missing"
+        );
+    }
+
+    #[test]
+    fn test_is_not_operational_without_a_signature_key() {
+        assert!(!updater(config_without_signature_keys(), some_agent_info()).is_operational());
+    }
+
     #[test]
     fn test_signature_keys_without_a_config() {
         assert!(updater(None, some_agent_info()).signature_keys().is_empty());
@@ -2949,6 +3077,31 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
         );
     }
 
+    /// CMK-43247: the site's check leaves a service OK when the key list is
+    /// merely empty, so the entry has to carry the defect as an error.
+    #[test]
+    fn test_agent_updates_reports_a_configuration_without_signature_keys() {
+        let registry = registry_with_one_connection();
+        let updater = updater(config_without_signature_keys(), some_agent_info());
+
+        assert_eq!(
+            entry_of(updater, &registry)["error"],
+            "no signature_keys in \"cmk-agent-ctl-update.toml\", so no agent package \
+             can be verified. Re-install the baked agent package."
+        );
+    }
+
+    #[test]
+    fn test_agent_updates_of_a_healthy_configuration_reports_no_error() {
+        let registry = registry_with_one_connection();
+        let updater = updater(some_config(), some_agent_info());
+
+        assert_eq!(
+            entry_of(updater, &registry)["error"],
+            serde_json::Value::Null
+        );
+    }
+
     /// The source is resolved through the registry on every call, so a
     /// connection that was deleted leaves no URL behind.
     #[test]
@@ -2971,8 +3124,17 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
         Some(UpdaterConfig {
             activated: true,
             interval: 60,
-            signature_keys: vec![],
+            signature_keys: vec![String::from(SIGNATURE_KEY)],
             installer_socket: None,
+        })
+    }
+
+    /// A configuration the bakery would not write: no signature key, so the
+    /// host can verify no agent package (CMK-43247).
+    fn config_without_signature_keys() -> Option<UpdaterConfig> {
+        Some(UpdaterConfig {
+            signature_keys: vec![],
+            ..some_config().unwrap()
         })
     }
 
@@ -3018,6 +3180,7 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
             state: UpdateState::default(),
             agent_info,
             load_error: None,
+            config_path: PathBuf::from(CONFIG_FILE),
             state_path: PathBuf::from(STATE_FILE),
             package_dir: PathBuf::from(PACKAGE_DIR),
             #[cfg(unix)]
@@ -3510,7 +3673,11 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
             api: &impl agent_receiver_api::AgentUpdate,
             signature: SignatureCheck,
         ) -> AnyhowResult<FetchOutcome<Spooled>> {
-            self.fetch_update(self.ask_update_source(registry, api)?, api, signature)
+            self.fetch_update(
+                self.ask_update_source(registry, api, signature)?,
+                api,
+                signature,
+            )
         }
     }
 
@@ -3950,9 +4117,12 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
             updater(config_trusting_the_signer(), some_agent_info()).signature_key_blocks();
         let status = offered(Some(TARGET_HASH));
 
-        assert!(
-            ensure_verifiable(target_agent(&status), &verification::certificates(&blocks)).is_ok()
-        );
+        assert!(ensure_verifiable(
+            target_agent(&status),
+            &verification::certificates(&blocks),
+            Path::new(CONFIG_FILE),
+        )
+        .is_ok());
     }
 
     #[test]
@@ -3961,8 +4131,12 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
             updater(config_trusting_the_signer(), some_agent_info()).signature_key_blocks();
         let status = unsigned(TARGET_HASH);
 
-        let error = ensure_verifiable(target_agent(&status), &verification::certificates(&blocks))
-            .unwrap_err();
+        let error = ensure_verifiable(
+            target_agent(&status),
+            &verification::certificates(&blocks),
+            Path::new(CONFIG_FILE),
+        )
+        .unwrap_err();
 
         assert_eq!(
             error.to_string(),
@@ -3970,15 +4144,19 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
         );
     }
 
+    /// CMK-43247: the message names the file and the setting, so that nobody
+    /// looks for the cause in the agent updater rule of the site.
     #[test]
-    fn test_a_package_is_not_verifiable_without_a_signature_key() {
+    fn test_a_package_is_not_verifiable_without_a_readable_signature_key() {
         let status = offered(Some(TARGET_HASH));
 
-        let error = ensure_verifiable(target_agent(&status), &[]).unwrap_err();
+        let error =
+            ensure_verifiable(target_agent(&status), &[], Path::new(CONFIG_FILE)).unwrap_err();
 
         assert_eq!(
             error.to_string(),
-            "No usable signature key is configured for this host"
+            "No signature_keys entry of \"cmk-agent-ctl-update.toml\" is a certificate, \
+             so this host cannot verify an agent package. Re-install the baked agent package."
         );
     }
 
@@ -3990,8 +4168,12 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
             updater(config_trusting_a_stranger(), some_agent_info()).signature_key_blocks();
         let status = offered(Some(TARGET_HASH));
 
-        let error = ensure_verifiable(target_agent(&status), &verification::certificates(&blocks))
-            .unwrap_err();
+        let error = ensure_verifiable(
+            target_agent(&status),
+            &verification::certificates(&blocks),
+            Path::new(CONFIG_FILE),
+        )
+        .unwrap_err();
 
         assert_eq!(
             error.to_string(),
@@ -4057,7 +4239,7 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
             registry: &Registry,
             api: &impl agent_receiver_api::AgentUpdate,
         ) -> AnyhowResult<FetchOutcome<Installation>> {
-            let answer = self.ask_update_source(registry, api)?;
+            let answer = self.ask_update_source(registry, api, SignatureCheck::Required)?;
             self.fetch_and_install(answer, api, SignatureCheck::Required)
         }
     }
@@ -4272,7 +4454,7 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
         let api = TestApi::new(Some(TARGET_HASH));
 
         let answer = updater_with_source(None, some_agent_info())
-            .ask_update_source(&registry.registry, &api)
+            .ask_update_source(&registry.registry, &api, SignatureCheck::Required)
             .unwrap();
 
         assert!(matches!(
@@ -4280,6 +4462,40 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
             SourceAnswer::NotPossible(Obstacle::NotOperational(_))
         ));
         assert!(api.request.borrow().is_none());
+    }
+
+    /// CMK-43247: a configuration that can verify nothing stops the run
+    /// before the site is asked, so the admin reads the reason instead of an
+    /// update that silently stays behind.
+    #[test]
+    fn test_no_request_is_sent_without_a_signature_key() {
+        let registry = registry_with_one_connection();
+        let api = TestApi::new(Some(TARGET_HASH));
+
+        let answer = updater_with_source(config_without_signature_keys(), some_agent_info())
+            .ask_update_source(&registry.registry, &api, SignatureCheck::Required)
+            .unwrap();
+
+        assert!(matches!(
+            answer,
+            SourceAnswer::NotPossible(Obstacle::NotOperational(_))
+        ));
+        assert!(api.request.borrow().is_none());
+    }
+
+    /// `--skip-signatures` asks for a package nobody has to vouch for, so the
+    /// host that has no signature key at all is exactly the one it serves.
+    #[test]
+    fn test_a_run_that_skips_signatures_asks_without_a_signature_key() {
+        let registry = registry_with_one_connection();
+        let api = TestApi::new(Some(TARGET_HASH));
+
+        let answer = updater_with_source(config_without_signature_keys(), some_agent_info())
+            .ask_update_source(&registry.registry, &api, SignatureCheck::Skip)
+            .unwrap();
+
+        assert!(matches!(answer, SourceAnswer::Answered { .. }));
+        assert!(api.request.borrow().is_some());
     }
 
     /// The pre-check refuses before the transfer, so the site is never asked
@@ -4324,8 +4540,10 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
         assert!(!dir.path().join(PACKAGE_DIR).exists());
     }
 
-    /// What `--skip-signatures` is for: the host has no signature key yet, and
-    /// the package is spooled anyway.
+    /// What `--skip-signatures` is for: the site offers a package nobody
+    /// signed, and it is spooled anyway. A host that carries no signature key
+    /// at all gets this far too, see
+    /// [`test_a_run_that_skips_signatures_asks_without_a_signature_key`].
     #[test]
     fn test_fetch_update_spools_an_unsigned_package_when_asked_to_skip() {
         let dir = tempfile::TempDir::new().unwrap();

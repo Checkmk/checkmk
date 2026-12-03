@@ -96,10 +96,10 @@ describe('mapElementCaption', () => {
     expect(mapElementCaption(newMapElement({ id: 'obj-7', type: 'dyngroup' }), null)).toBeNull()
   })
 
-  it("falls back to a map link's id where the target is gone or not visible", () => {
-    expect(mapElementCaption(newMapElement({ id: '1', type: 'map', map_name: 'dc-2' }), null)).toBe(
-      'dc-2'
-    )
+  it('leaves a map link without a title unnamed, as where it was loaded decided', () => {
+    expect(
+      mapElementCaption(newMapElement({ id: '1', type: 'map', map_name: 'dc-2' }), null)
+    ).toBeNull()
   })
 
   it('truncates to the configured length, as NagVis does', () => {

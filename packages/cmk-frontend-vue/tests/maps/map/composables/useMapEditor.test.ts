@@ -342,12 +342,12 @@ describe('useMapEditor map links — the caption follows the target', () => {
     expect(link.map_title).toBe('Datacenter 2')
   })
 
-  it('drops the title where the new target is none the operator can see', () => {
+  it('names the link by its id where the new target is none the operator can see', () => {
     const { link, editor } = editorWithLink()
 
     editor.updateObjectProperties('link1', { map_name: 'private_map' })
 
-    expect(link.map_title).toBeNull()
+    expect(link.map_title).toBe('private_map')
   })
 
   it('keeps the title of the map it still links to while the list is not loaded', () => {

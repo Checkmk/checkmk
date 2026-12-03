@@ -45,12 +45,20 @@ function withoutAutoSourceHosts(objects: MapConfig['objects']): MapConfig['objec
  * The map to render, its links captioned with the titles the GUI resolved.
  * Stamped here rather than where a link is rendered, so the first paint and
  * every place a link shows (caption, hover, context menu, aria label) agree.
+ *
+ * A link whose target is gone or not visible has no title. Who may edit the
+ * map reads it by the id it stores, to mend it; to anyone else it stays
+ * unnamed, as an object they may not see the state of does.
  */
 function captioned(signed: SignedMap): MapConfig {
   const cfg = signed.config
+  const fallback = (name: string) => (signed.access.can_edit ? name : null)
   cfg.objects = cfg.objects.map((object) =>
     getEffectiveObjectType(object) === 'map' && object.map_name
-      ? { ...object, map_title: signed.map_link_titles[object.map_name] ?? null }
+      ? {
+          ...object,
+          map_title: signed.map_link_titles[object.map_name] ?? fallback(object.map_name)
+        }
       : object
   )
   return cfg

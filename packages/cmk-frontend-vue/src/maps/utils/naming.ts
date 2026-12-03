@@ -75,7 +75,6 @@ export function getMapElementIdentifier(object: MapElement): string | null {
     object.host_name ??
     object.group_name ??
     object.map_title ??
-    object.map_name ??
     object.aggregation_id ??
     (object.label?.text && !PLACEHOLDER.test(object.label.text) ? object.label.text : null)
   )
@@ -109,9 +108,8 @@ function captionFor(object: MapElement): string | null {
     case 'service':
       return object.service_description ?? null
     case 'map':
-      // The title the link was picked by, falling back to the stored id where
-      // the target is gone or the operator may not see it.
-      return object.map_title ?? object.map_name ?? null
+      // What the link reads as, stamped where the map is loaded or edited.
+      return object.map_title ?? null
     case 'aggregation':
       return object.aggregation_id ?? null
     case 'dyngroup':

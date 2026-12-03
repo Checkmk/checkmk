@@ -489,7 +489,9 @@ describe('MapService', () => {
     expect(store.loading.value).toBe(false)
   })
 
-  it('fetchMap() stamps the resolved titles onto the map links', async () => {
+  // ``private-map`` is one the requesting user may not see, so the server left
+  // its title out.
+  async function linksAs(canEdit: boolean): Promise<MapConfig['objects']> {
     const store = newService()
     const cfg: MapConfig = aMap({
       ...sampleConfig,
@@ -504,25 +506,31 @@ describe('MapService', () => {
         HttpResponse.json(
           {
             ...signedMapResponse,
+            can_edit: canEdit,
             config_b64: btoa(JSON.stringify(cfg))
               .replace(/\+/g, '-')
               .replace(/\//g, '_')
               .replace(/=+$/, ''),
-            // ``private-map`` is one the requesting user may not see, so the
-            // server left it out.
             map_link_titles: { 'dc-2': 'Datacenter 2' }
           },
           shown
         )
       )
     )
-
     await store.fetchMap('map1')
+    return store.currentMap.value!.objects
+  }
 
-    const objects = store.currentMap.value!.objects
+  it('fetchMap() stamps the resolved titles onto the map links', async () => {
+    const objects = await linksAs(false)
     expect(objects[0]!.map_title).toBe('Datacenter 2')
     expect(objects[1]!.map_title).toBeNull()
     expect(objects[2]).not.toHaveProperty('map_title')
+  })
+
+  it('fetchMap() names an untitled link by its id for who may edit the map', async () => {
+    const objects = await linksAs(true)
+    expect(objects[1]!.map_title).toBe('private-map')
   })
 
   it('fetchMap() takes over a prefetched map instead of loading it again', async () => {

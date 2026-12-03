@@ -141,7 +141,8 @@ export type MonitoringState = HostState | ServiceState | 'NO_PERMISSION' | 'NOT_
 // is a whitelist): ``site_id``, the host's monitoring site, so commands route
 // correctly on topology-driven maps whose objects are not in the state map, and
 // ``map_title``, so a link reads as the map it points at rather than as the id
-// it stores. A link whose target is gone or invisible carries no title.
+// it stores. A link whose target is gone or invisible reads as that id to who
+// may edit the map, and carries no title for anyone else.
 export type MapElement = Omit<Daemon['MapElement'], 'type'> & {
   type: ObjectType
   site_id?: string | null

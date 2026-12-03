@@ -665,7 +665,7 @@ export function useMapEditor() {
       if (getEffectiveObjectType(obj) === 'map') {
         // A map opened by its link has not loaded the list.
         const kept = obj.map_name === linkedBefore ? (obj.map_title ?? null) : null
-        obj.map_title = linkedMapTitle(obj.map_name) ?? kept
+        obj.map_title = linkedMapTitle(obj.map_name) ?? kept ?? obj.map_name ?? null
       }
     }
     mapsStore.scheduleSave()
@@ -782,7 +782,7 @@ export function useMapEditor() {
       service_description: draft.service_description || null,
       group_name: draft.group_name || null,
       map_name: draft.map_name || null,
-      map_title: linkedMapTitle(draft.map_name),
+      map_title: linkedMapTitle(draft.map_name) ?? (draft.map_name || null),
       aggregation_id: draft.aggregation_id || null,
       object_types: draft.type === 'dyngroup' || draft.type === 'grid' ? draft.object_types : null,
       object_filter:

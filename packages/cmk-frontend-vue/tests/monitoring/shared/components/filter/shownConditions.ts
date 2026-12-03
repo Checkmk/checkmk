@@ -45,7 +45,11 @@ const SHOWN_OPS: {
   ],
   'string-input-with-checkbox-list': (filter) => [
     [filter.field, STRING_INPUT_OPS],
-    [filter.checkboxField, ['one_of']]
+    [filter.checkboxField, ['one_of']],
+    ...(filter.flags ?? []).map((flag): [FilterField, readonly ConditionOp[]] => [
+      flag.field,
+      ['eq']
+    ])
   ],
   'autocomplete-choice': (filter) => [[filter.field, ['all_of', 'one_of']]],
   'visual-filter': () => []

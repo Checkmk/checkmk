@@ -107,6 +107,7 @@
         "groups:all_of",
         "groups:one_of",
         "has_comments:eq",
+        "host_in_downtime:eq",
         "host_name:contains",
         "host_name:matches",
         "host_name:one_of",

@@ -109,6 +109,20 @@ def test_query_builder_downtime_condition(value: bool, expected: str) -> None:
 @pytest.mark.parametrize(
     "value, expected",
     [
+        (True, "Filter: host_scheduled_downtime_depth > 0"),
+        (False, "Filter: host_scheduled_downtime_depth = 0"),
+    ],
+)
+def test_query_builder_host_downtime_condition(value: bool, expected: str) -> None:
+    condition = ServiceBooleanCondition(
+        type="condition", field="host_in_downtime", op="eq", value=value
+    )
+    assert parse_as_livestatus_filter(condition) == expected
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
         pytest.param(
             True,
             "Filter: modified_attributes_list >= active_checks_enabled\n"

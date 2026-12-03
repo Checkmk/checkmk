@@ -125,6 +125,7 @@ class ServiceBooleanCondition:
     field: Literal[
         "acknowledged",
         "in_downtime",
+        "host_in_downtime",
         "notifications_enabled",
         "has_comments",
         "active_checks_disabled",
@@ -135,7 +136,9 @@ class ServiceBooleanCondition:
         "check_crashed",
         "is_flapping",
         "stale",
-    ] = api_field(description="Boolean service field to filter on", example="acknowledged")
+    ] = api_field(
+        description="Boolean field of the service or its host to filter on", example="acknowledged"
+    )
     op: Literal["eq"] = api_field(description="Equality operation", example="eq")
     value: bool = api_field(description="Boolean value to compare against", example=False)
 
@@ -389,6 +392,9 @@ def _accumulate_filters(node: ServiceFilterNode, filters: list[str]) -> None:
                     # downtime when scheduled_downtime_depth is greater than zero.
                     op = ">" if node.value else "="
                     filters.append(f"Filter: scheduled_downtime_depth {op} 0")
+                case "host_in_downtime":
+                    op = ">" if node.value else "="
+                    filters.append(f"Filter: host_scheduled_downtime_depth {op} 0")
                 case "has_comments":
                     # Livestatus has no comment count; the comment id list is filterable for
                     # emptiness alone, which is exactly the question the icon answers.

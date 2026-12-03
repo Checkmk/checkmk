@@ -50,7 +50,11 @@ export function useAllServicesColumns({
 }: AllServicesColumnOptions): ColumnDef<ServiceEntry>[] {
   const { _t } = usei18n()
 
-  const hostFilter: StringInputWithCheckboxListFilter<'host_name', 'host_state'> = {
+  const hostFilter: StringInputWithCheckboxListFilter<
+    'host_name',
+    'host_state',
+    'host_in_downtime'
+  > = {
     type: 'string-input-with-checkbox-list',
     field: 'host_name',
     checkboxField: 'host_state',
@@ -59,7 +63,8 @@ export function useAllServicesColumns({
       { value: 'DOWN', title: _t('DOWN') },
       { value: 'UNREACHABLE', title: _t('UNREACH') },
       { value: 'PENDING', title: _t('PENDING') }
-    ] satisfies { value: HostState; title: string }[]
+    ] satisfies { value: HostState; title: string }[],
+    flags: [{ field: 'host_in_downtime', title: _t('Host in downtime') }]
   }
 
   const siteFilter: CheckboxListFilter<'site_id'> = {

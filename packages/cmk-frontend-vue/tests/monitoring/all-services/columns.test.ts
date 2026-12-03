@@ -30,6 +30,7 @@ const ALL_SERVICES_FILTER_CONDITIONS = {
   'groups:all_of': true,
   'groups:one_of': true,
   'has_comments:eq': true,
+  'host_in_downtime:eq': true,
   'host_name:contains': true,
   'host_name:matches': true,
   'host_name:one_of': true,
@@ -93,7 +94,7 @@ describe('useAllServicesColumns', () => {
     })
   })
 
-  test('filters the host by name and by host state in one funnel', () => {
+  test('filters the host by name, host state and host downtime in one funnel', () => {
     const host = useAllServicesColumns({ includeSelect: false, sites: SITES }).find(
       (column) => columnId(column) === 'host_name'
     )
@@ -102,7 +103,8 @@ describe('useAllServicesColumns', () => {
       type: 'string-input-with-checkbox-list',
       field: 'host_name',
       checkboxField: 'host_state',
-      options: [{ value: 'UP' }, { value: 'DOWN' }, { value: 'UNREACHABLE' }, { value: 'PENDING' }]
+      options: [{ value: 'UP' }, { value: 'DOWN' }, { value: 'UNREACHABLE' }, { value: 'PENDING' }],
+      flags: [{ field: 'host_in_downtime' }]
     })
   })
 

@@ -166,13 +166,16 @@ export interface CheckboxListWithFlagsFilter<
 
 export interface StringInputWithCheckboxListFilter<
   F extends FilterField = FilterField,
-  CF extends FilterField = FilterField
+  CF extends FilterField = FilterField,
+  BF extends FilterField = FilterField
 > {
   type: 'string-input-with-checkbox-list'
   field: F
   checkboxField: CF
   options: FilterCheckboxOption[]
   searchThreshold?: number
+  /** Boolean flags shown below the checkbox list, each as a tri-state toggle button group. */
+  flags?: BooleanFilterGroup<BF>[]
 }
 
 /**
@@ -256,7 +259,7 @@ export function filterFields(filter: ColumnFilterDefinition): FilterField[] {
     fields.push(...filter.groups.map((group) => group.field))
   }
   if ('flags' in filter) {
-    fields.push(...filter.flags.map((flag) => flag.field))
+    fields.push(...(filter.flags ?? []).map((flag) => flag.field))
   }
   if ('checkboxField' in filter) {
     fields.push(filter.checkboxField)

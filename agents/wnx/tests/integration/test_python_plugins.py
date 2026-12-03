@@ -27,6 +27,32 @@ def test_cab_python_is_the_pinned_version(
     assert result.stdout.strip() == pinned
 
 
+def test_cab_python_openssl_is_at_least_3_5_10(cab_python: Path, tmp_path: Path) -> None:
+    result = run_python(
+        cab_python, ["-c", "import ssl; print(ssl.OPENSSL_VERSION.split()[1])"], conf_dir=tmp_path
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert tuple(int(part) for part in result.stdout.strip().split(".")) >= (3, 5, 10)
+
+
+def test_cab_cryptography_openssl_is_at_least_4_1_1(cab_python: Path, tmp_path: Path) -> None:
+    result = run_python(
+        cab_python,
+        [
+            "-c",
+            (
+                "from cryptography.hazmat.backends.openssl import backend;"
+                " print(backend.openssl_version_text().split()[1])"
+            ),
+        ],
+        conf_dir=tmp_path,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert tuple(int(part) for part in result.stdout.strip().split(".")) >= (4, 1, 1)
+
+
 def test_logwatch_reports_a_matching_line(
     cab_python: Path, repo_root: Path, tmp_path: Path
 ) -> None:

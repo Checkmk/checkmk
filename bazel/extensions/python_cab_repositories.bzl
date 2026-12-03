@@ -8,8 +8,8 @@ load("//:package_versions.bzl", "PYTHON_VERSION_WINDOWS")
 # archive of PYTHON_VERSION_WINDOWS the cabs are built from, and that archive's
 # sha256 (in the release's SHA256SUMS).  The URLs derive from both below, so a
 # version bump touches these two lines and PYTHON_VERSION_WINDOWS.
-_PBS_RELEASE = "20261110"
-_PBS_SHA256 = "a0e4e14d152efbd2a66e4873efe0b4ab42e1ee759441dbc23af034236d7a09cd"
+_PBS_RELEASE = "20261201"
+_PBS_SHA256 = "15514be1c882f7a00956f34343ff18a5ba02410fb3c610deff24a504fbe94be6"
 
 def _repos_impl(_mctx):
     http_archive(

@@ -2611,6 +2611,7 @@
   "pkg:pypi/cryptography@50.0.0": "Apache-2.0 OR BSD-3-Clause",
   "pkg:pypi/cryptography@50.0.1": "Apache-2.0 OR BSD-3-Clause",
   "pkg:pypi/cryptography@50.0.2": "Apache-2.0 OR BSD-3-Clause",
+  "pkg:pypi/cryptography@51.0.1": "Apache-2.0 OR BSD-3-Clause",
   "pkg:pypi/datamodel-code-generator@0.42.0": "MIT",
   "pkg:pypi/datamodel-code-generator@0.46.0": "MIT",
   "pkg:pypi/datamodel-code-generator@0.83.0": "MIT",

@@ -12,6 +12,7 @@ import os
 import pprint
 import queue
 import shutil
+import stat
 import tempfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -209,6 +210,41 @@ def no_site_configuration() -> livestatus.SiteConfiguration:
     )
 
 
+@dataclass(frozen=True)
+class _DatabaseFile:
+    content: bytes
+    mode: int
+
+
+class _CreatedDatabases:
+    def __init__(self) -> None:
+        self._files: dict[str, _DatabaseFile] = {}
+
+    def restore(self) -> None:
+        for database in discover_db_migrations(backend_type=Sqlite, event="create").values():
+            path = database.backend.path(database.name)
+            self._remove(path)
+            if (file := self._files.get(database.name)) is None:
+                ensure_schema(database, logger)
+                self._files[database.name] = _DatabaseFile(
+                    content=path.read_bytes(), mode=stat.S_IMODE(path.stat().st_mode)
+                )
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(file.content)
+            path.chmod(file.mode)
+            with database.connect():
+                pass
+
+    @staticmethod
+    def _remove(path: Path) -> None:
+        for suffix in ("", "-wal", "-shm"):
+            path.with_name(path.name + suffix).unlink(missing_ok=True)
+
+
+_created_databases = _CreatedDatabases()
+
+
 def setup_fake_omd_site(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("OMD_ROOT", str(cmk.utils.paths.omd_root))
     omd_site.cache_clear()
@@ -299,8 +335,7 @@ sites.update(%r)
     )
 
     # Mirror what the post-create hook does on a real site.
-    for database in discover_db_migrations(backend_type=Sqlite, event="create").values():
-        ensure_schema(database, logger)
+    _created_databases.restore()
 
     yield
     omd_site.cache_clear()

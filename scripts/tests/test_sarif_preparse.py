@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from sarif_preparse import load_all, main
+
+from scripts.sarif_preparse import load_all, main
 
 
 def _run(tool: str, results: list[dict[str, object]] | None) -> dict[str, object]:

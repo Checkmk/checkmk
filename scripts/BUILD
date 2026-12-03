@@ -87,6 +87,5 @@ py_cmk_test(
     name = "unit",
     size = "small",
     srcs = glob(["tests/*.py"]),
-    imports = ["."],
     deps = [":sarif_preparse"],
 )

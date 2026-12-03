@@ -5,6 +5,7 @@ py_library(
     name = "wnx-agent-ap-python-tests",
     testonly = True,
     srcs = [
+        "__init__.py",
         "conftest.py",
         "test_mk_logwatch_win.py",
     ],

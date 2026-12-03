@@ -283,11 +283,12 @@ host monitors the service**: the `AutocheckEntry` always lives in the _node's_ a
 is about monitoring, axis 4 is about _whose_ monitoring.
 
 The sharpest way to see why it must be its own axis rather than part of the state name: axes 3 and 4 are
-both booleans derived from rulesets, but **discovery writes axis 3 and only reads axis 4**.
-`add_disabled_rule`/`remove_disabled_rule` change `disabled_by_rule`; _no_ discovery action can change
-`effective_host_is_self` — only editing the clustered-services ruleset can. The four `clustered_*` values
-are therefore read-only qualifiers wearing the costume of states, which is why they are simultaneously
-accepted as `table_target`s (§4) and meaningless as such.
+both booleans derived from rulesets, but **discovery writes axis 3 and never sets axis 4**.
+`add_disabled_rule`/`remove_disabled_rule` change `disabled_by_rule`; _no_ discovery action sets
+`effective_host_is_self`. It changes when the clustering configuration is edited, or as a side effect
+when a discovery adopts service labels that a clustering rule matches on (domain model §6.5). The four
+`clustered_*` values are therefore read-only qualifiers wearing the costume of states, which is why they
+are simultaneously accepted as `table_target`s (§4) and meaningless as such.
 
 Three consequences that are invisible until the axis is named:
 
@@ -728,8 +729,9 @@ responsibility for discovering it. `_case_clustered`'s own comment states the ru
 
 **No transition is needed on the node, because the node has nothing to decide.** If the clustering rule
 is later removed, `_node_service_source`'s `host_name == cluster_name` branch returns the plain basic
-transition, so the service simply reappears as `unchanged` on the node — the entry was never removed
-from the node's autochecks, so nothing has to be migrated. The `clustered_*` display states are
+transition, so the service reappears on the node as it is stored — `unchanged` or `changed` if the
+node reports it, `vanished` if only another node does (domain model §6.5). The entry was never
+removed from the node's autochecks, so nothing has to be migrated. The `clustered_*` display states are
 informational, and the correct response to any operation on them is a rejection pointing at the cluster.
 
 **The GUI already implements this; the backend does not.**
@@ -3267,7 +3269,7 @@ is consulted:
 | condition                     | response                                          | why                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `origin ≠ discovered`         | **reject**                                        | the service is defined by the _Enforced services_, _Active checks_ or _Custom checks_ ruleset; there is no autochecks entry to write. The one exception worth stating explicitly: `disable` on such a row _would_ be consequential, because `ignored_services` really does suppress active and custom checks (which is why `ignored_active` / `ignored_custom` exist as states) — but it is a ruleset edit on a non-discovery-managed service, so it belongs in the ruleset editor, and on Nagios cores it silently does not work anyway (N-F1). Prohibited, not impossible. |
-| `effective_host_is_self = no` | **reject, with a redirect** to the effective host | the cluster owns the service and the responsibility for discovering it. Nothing needs migrating if the clustering rule is withdrawn — the entry never left the node's autochecks, so the service simply reappears as `unchanged` (A2-F7)                                                                                                                                                                                                                                                                                                                                     |
+| `effective_host_is_self = no` | **reject, with a redirect** to the effective host | the cluster owns the service and the responsibility for discovering it. Nothing needs migrating if the clustering rule is withdrawn — the entry never left the node's autochecks, so the service reappears there as it is stored: `unchanged`, `changed` or `vanished` (A2-F7, domain model §6.5)                                                                                                                                                                                                                                                                            |
 
 Together with the table, that is the **complete** validation rule set — four rules, no per-cell list:
 
@@ -3317,8 +3319,8 @@ because the node has nothing to decide: the service is owned by the cluster, and
 responsibility for discovering it. `_case_clustered`'s own comment states exactly this: _"there are
 already operations for adding, removing, etc. of this service on the cluster. Therefore we do not allow
 any operation for this clustered service on the related node."_ Nothing has to be migrated when the
-clustering rule is withdrawn, either — the entry never left the node's autochecks, so the service simply
-reappears as `unchanged`. The GUI honours this (no bulk actions, no row buttons, collapsed by default);
+clustering rule is withdrawn, either — the entry never left the node's autochecks, so the service
+reappears as it is stored: `unchanged`, `changed` or `vanished` (domain model §6.5). The GUI honours this (no bulk actions, no row buttons, collapsed by default);
 the backend does not — it accepts every operation and then carries none of them out, the
 `_case_clustered` `ignored` branch included. That is A2-F7 / §10.17; the misclassification that
 routes disabled clustered services into `_case_ignored` instead is the separate `clustered_ignored`

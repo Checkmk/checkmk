@@ -128,6 +128,10 @@ and why `UPDATE_SERVICE_LABELS` and `UPDATE_DISCOVERY_PARAMETERS` exist in the
 interactive one. Property adoption is a first-class part of intent (§3.5), not an
 action variant.
 
+Until they are adopted, observed properties are a **proposal**. What is derived from a
+stored service does not follow them, in particular not its host (§3.4). `excluded` still
+does (§12.9).
+
 ### 3.3 Context B — configuration
 
 ```
@@ -163,6 +167,7 @@ ServiceTableRow = {
     properties_match: bool,               # A vs B, per facet
     excluded:       bool,                 # from B (exclusion rules)
     observed_properties, stored_properties,
+    effective_host_if_adopted,            # derived, see below
 }
 ```
 
@@ -176,6 +181,14 @@ MonitoringState  = Monitored | Disabled | Unmonitored                  # B alone
 `effective_host` replaces the four `clustered_*` names: a row whose effective host
 is not the host being viewed is _someone else's_ row (§6.1). `origin` replaces
 `manual` / `active` / `custom` / `ignored_active` / `ignored_custom`.
+
+`effective_host` is derived from the clustering configuration, the node, and the
+service's description and labels. For a stored service these are the **stored** labels —
+the ones the monitoring configuration and the write layer (§9.1) use, so the table, the
+core and the writes agree on whose service it is. A service that is not stored has only
+observed labels and is placed by them. `effective_host_if_adopted` is where a `Changed`
+row goes once its labels are adopted. It is one host per row, also for a cluster's row
+(§6.5).
 
 The enumeration of valid fact combinations is short:
 
@@ -318,10 +331,10 @@ clustered service from an undrifted one and must act on both.
 
 Two rejections that need no per-state reasoning:
 
-| condition               | response                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `origin ≠ Discovered`   | **reject** — not discovery-managed. Enforced/active/custom services are changed by editing their definition.                                                                                                                                                                                                                                                                         |
-| `effective_host ≠ host` | **reject, with a redirect** to the effective host. Not because the operation is dangerous, but because the node has nothing to decide: the cluster owns the service and the responsibility for discovering it. Nothing needs migrating if the clustering rule is later withdrawn — the entry never left the node's autochecks, so the service simply reappears as `Unchanged` there. |
+| condition               | response                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `origin ≠ Discovered`   | **reject** — not discovery-managed. Enforced/active/custom services are changed by editing their definition.                                                                                                                                                                                                                                                                 |
+| `effective_host ≠ host` | **reject, with a redirect** to the effective host. Not because the operation is dangerous, but because the node has nothing to decide: the cluster owns the service and the responsibility for discovering it. Nothing needs migrating if the clustering rule is later withdrawn — the entry never left the node's autochecks, so the service simply reappears there (§6.5). |
 
 Gate 0 is about the **row**, not the target: it retires 8 of the 13 reachable
 source states (5 non-discovered origins + 3 reachable `clustered_*`), which is 8
@@ -359,6 +372,9 @@ matrix (§9.1, A3-F1): moving a service into or within a monitored state is
 independent of updating its stored properties, and the two narrow actions
 (`UPDATE_SERVICE_LABELS`, `UPDATE_DISCOVERY_PARAMETERS`) exist to do the second
 without the first.
+
+`Changed → Monitor` with `labels ∈ adopt` is also the only cell that moves a service to
+another host while it stays monitored (§6.5).
 
 The actions that adopt **both** facets are `FIX_ALL`,
 `SINGLE_UPDATE_SERVICE_PROPERTIES` and `TABULA_RASA`; the ones that adopt neither —
@@ -447,6 +463,67 @@ today's behaviour — see the behaviour matrix's Tier 1a (conformance) and Tier 
 (quarantine) split — but the _post-refactoring_ suite is 15 cells and 5 negative
 tests instead of a 15 × 15 table half of whose entries are unreachable or dead
 expected-data.
+
+### 6.5 Changes of the effective host
+
+`effective_host` is derived (§3.4), so it has no transition of its own. It changes only
+when one of its two inputs does:
+
+- **The configuration changes**: a "Clustered services" rule, the nodes of a cluster, the
+  service description, a "Service labels" rule or the node's host labels. The service
+  changes its host when the configuration is activated. No discovery is involved and no
+  entry is touched.
+- **The stored labels change**: the holder — the host that `effective_host` names —
+  adopts changed labels (`Changed → Monitor` with `labels ∈ adopt`, §6.2). The entry is
+  rewritten in place, and the service changes its host with that write. The core follows
+  at the next activation.
+
+The first case sets the standard for the second. Clustering a host hands its stored
+services to the cluster without a discovery and without an interval in which nobody
+monitors them. A label change must not need more. Hence:
+
+- **The holder decides.** Its row is `Changed`, and `effective_host_if_adopted` names the
+  destination. The gaining host has no row it could act on. After the move the service is
+  `Unchanged` there.
+- **A move is an adoption, not a removal plus an addition.** The service is never
+  `Vanished` on the host that loses it and never `New` on the host that gains it, so
+  `remove_vanished_services` and `add_new_services` (§8.1) take no part. As long as the
+  holder keeps the entry without adopting its labels, the service stays where it is, and
+  the holder keeps listing it as `Changed`.
+- **No new state, intent or permission.** The §6.2 table keeps its 15 cells, and the move
+  needs what `Monitor` needs on the holder (§10).
+- **Ownership is per stored entry.** A cluster's service is the set of its nodes' entries
+  whose `effective_host` is the cluster. The same `ServiceKey` can therefore be the
+  cluster's through one node and another node's own service at the same time. A "Service
+  labels" rule for a single node is enough to produce that.
+
+Two cases follow from §3.4 rather than from a rule of their own:
+
+- `Unmonitor` on a `Changed` row is a removal, not a move. The service is no longer
+  stored and nobody monitors it. A discovery of the host that
+  `effective_host_if_adopted` named then lists it as `New`.
+- When a clustering is withdrawn, every entry in a node's file is the node's own again,
+  as it is stored: `Unchanged` or `Changed` if the node reports the service, and
+  `Vanished` if only another node does.
+
+**Accepted gaps** (CMK-43078):
+
+- **A cluster's row can hide a label change.** The row is computed from the merged
+  entries of the nodes, and for each label key the first node that carries it wins. If
+  only a later node changes or drops a label whose key an earlier node also carries, the
+  row stays `Unchanged`, yet a plan that adopts labels rewrites that node's entry and
+  reports no change.
+- **A cluster's row has one `effective_host_if_adopted`.** Ownership is per stored
+  entry, so adopting the labels of a cluster's row can move one node's entry to that
+  node and leave another node's entry on the cluster. The field does not show that.
+- **`Disable` on a `Changed` row can let the service reappear elsewhere.** `Disable`
+  drops the stored entry, like `Unmonitor`, so the observed labels place the service.
+  The "Disabled services" rule is written for the host addressed, the holder. If
+  `effective_host_if_adopted` names another host, the rule does not match there, and the
+  service is `New` on that host.
+- **The report does not name the move.** The holder's report counts the service as
+  changed. It does not say that the service changed its host.
+- **`excluded` follows the observed labels**, unlike `effective_host` (§12.9).
 
 ---
 
@@ -841,3 +918,10 @@ behaviour was chosen. `manual` having no `_apply_state_change` case is indisting
 from an omission, and the deletion it causes is indistinguishable from an intended
 cleanup. Recording the answer here is what makes the next reader able to tell the
 difference — which is the same reason §11 exists.
+
+**12.9 `excluded` and observed labels.** A "Disabled services" rule can match on service
+labels, and for a stored service the match uses the **observed** labels. A monitored
+service that newly reports a matching label is therefore `Disabled` at once, and a
+discovery of its host drops the entry even with no option selected. If `excluded`
+followed §3.2 as `effective_host` does, the row would be `Changed`, and adopting its
+labels would disable the service. CMK-43078 left this as it is.

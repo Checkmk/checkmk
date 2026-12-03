@@ -34,6 +34,8 @@ py_library(
         "//packages/cmk-ccc:site",
         "//packages/cmk-livestatus-client",
         "//packages/cmk-web/cmk/web/utils",
+        # The types of the schemas' fields, which the per-target type check needs.
+        requirement("marshmallow"),
         requirement("marshmallow-oneofschema"),
         requirement("pydantic"),
     ],

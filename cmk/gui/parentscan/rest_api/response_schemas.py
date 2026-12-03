@@ -4,14 +4,15 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from cmk import fields
+from cmk.gui import fields as gui_fields
 from cmk.gui.openapi.restful_objects.response_schemas import BackgroundJobStatus, DomainObject
 
 
 class BackgroundJobStatusObject(DomainObject):
-    domainType = fields.Constant(
+    domainType: gui_fields.Field = fields.Constant(
         "parent_scan",
         description="The domain type of the object",
     )
-    extensions = fields.Nested(
+    extensions: gui_fields.Field = fields.Nested(
         BackgroundJobStatus, description="The attributes of the background job"
     )

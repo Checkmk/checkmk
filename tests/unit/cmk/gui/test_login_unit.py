@@ -10,7 +10,6 @@
 
 import time
 from ast import literal_eval
-from base64 import b64encode
 from collections.abc import Callable, Generator, Iterator
 from datetime import datetime, timedelta, UTC
 from http import HTTPStatus
@@ -39,6 +38,7 @@ from cmk.gui.type_defs import (
     WebAuthnCredential,
 )
 from cmk.gui.userdb import is_two_factor_login_enabled
+from cmk.gui.userdb._login_timeout import USER_ATTEMPT_LIMIT
 from cmk.gui.userdb.session import (
     auth_cookie_name,
     auth_cookie_value,
@@ -49,6 +49,7 @@ from cmk.gui.userdb.store import load_custom_attr, save_custom_attr, save_two_fa
 from cmk.gui.utils.misc import saveint
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.wsgi.app import application_and_request_context
+from tests.testlib.unit.fake_site import LoggedSecurityEvent
 from tests.testlib.unit.gui.users import create_and_destroy_user
 from tests.testlib.unit.gui.web_test_app import WebTestAppForCMK
 
@@ -179,15 +180,6 @@ def test_login_with_cookies(wsgi_app: WebTestAppForCMK, with_user: tuple[UserId,
         assert session.user.id != with_user[0]
 
 
-# TODO: to be moved out of REST API blueprint to global in a later commit.
-def test_login_with_bearer_token(with_user: tuple[UserId, str], flask_app: flask.Flask) -> None:
-    with flask_app.test_request_context(
-        "/", method="GET", headers={"Authorization": f"Bearer {with_user[0]} {with_user[1]}"}
-    ):
-        assert type(session.user) is LoggedInUser
-        assert session.user.id == with_user[0]
-
-
 def _oauth_access_token(username: UserId, *, scope: frozenset[ScopeId] = DEFAULT_SCOPE) -> str:
     with get_client_store() as clients:
         registration = clients.register(["https://client.example/callback"], None)
@@ -314,25 +306,6 @@ def test_login_with_expired_oauth_bearer_token(
         ),
     ):
         assert isinstance(session.user, LoggedInNobody)
-
-
-def test_login_with_basic_auth(with_user: tuple[UserId, str], flask_app: flask.Flask) -> None:
-    token = b64encode(f"{with_user[0]}:{with_user[1]}".encode()).decode()
-    with flask_app.test_request_context(
-        "/", method="GET", headers={"Authorization": f"Basic {token}"}
-    ):
-        assert type(session.user) is LoggedInUser
-        assert session.user.id == with_user[0]
-
-
-def test_login_with_webserver(with_user: tuple[UserId, str], flask_app: flask.Flask) -> None:
-    with flask_app.test_request_context(
-        "/",
-        method="GET",
-        environ_overrides={"REMOTE_USER": with_user[0]},
-    ):
-        assert type(session.user) is LoggedInUser
-        assert session.user.id == with_user[0]
 
 
 def test_authenticate_success(flask_app: flask.Flask, user_id: UserId) -> None:
@@ -851,3 +824,66 @@ def test_state_transition_invalid_state() -> None:
             )
     finally:
         session.logout()
+
+
+def _submit_login_form(wsgi_app: WebTestAppForCMK, username: UserId, password: str) -> str:
+    return wsgi_app.post(
+        "/NO_SITE/check_mk/login.py",
+        params={"_login": 1, "_username": username, "_password": password},
+        status=HTTPStatus.OK,
+    ).text
+
+
+@pytest.mark.parametrize(
+    "entered_password",
+    [
+        pytest.param(lambda password: password, id="correct password"),
+        pytest.param(lambda _password: "wrong-password", id="wrong password"),
+    ],
+)
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_login_does_not_reveal_that_an_account_is_locked(
+    wsgi_app: WebTestAppForCMK, entered_password: Callable[[str], str]
+) -> None:
+    with create_and_destroy_user(custom_attrs={"locked": True}, config=active_config) as (
+        user_id,
+        password,
+    ):
+        page = _submit_login_form(wsgi_app, user_id, entered_password(password))
+
+    assert "Incorrect username or password" in page
+    assert "User is locked" not in page
+
+
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_failed_logins_of_locked_accounts_count_towards_the_login_timeout(
+    wsgi_app: WebTestAppForCMK,
+) -> None:
+    with create_and_destroy_user(custom_attrs={"locked": True}, config=active_config) as (
+        user_id,
+        password,
+    ):
+        for _ in range(USER_ATTEMPT_LIMIT - 1):
+            _submit_login_form(wsgi_app, user_id, password)
+
+        page = _submit_login_form(wsgi_app, user_id, password)
+
+    assert "User is timed out" in page
+
+
+@pytest.mark.usefixtures("request_context", "patch_theme")
+def test_refused_login_records_the_reason_in_the_security_log(
+    wsgi_app: WebTestAppForCMK, security_events: list[LoggedSecurityEvent]
+) -> None:
+    with create_and_destroy_user(custom_attrs={"locked": True}, config=active_config) as (
+        user_id,
+        password,
+    ):
+        _submit_login_form(wsgi_app, user_id, password)
+
+    assert any(
+        event.summary == "authentication failed"
+        and event.details["user"] == user_id
+        and event.details.get("reason") == "user_locked"
+        for event in security_events
+    )

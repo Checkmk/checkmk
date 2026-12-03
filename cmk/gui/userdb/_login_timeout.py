@@ -163,18 +163,26 @@ class LoginTimeoutStore:
             yield data
             self._write(data)
 
+    @staticmethod
+    def _status_of(
+        data: TimeoutData, user_id: UserId, remote_ip: str | None, now: datetime
+    ) -> TimeoutStatus:
+        ip_entry = data.ips.get(_hash_ip(remote_ip)) if remote_ip else None
+        user_entry = data.users.get(user_id)
+        return TimeoutStatus(
+            user_timed_out=user_entry is not None and user_entry.is_locked(now),
+            ip_timed_out=ip_entry is not None and ip_entry.is_locked(now),
+        )
+
     def timeout_status(
         self, user_id: UserId, remote_ip: str | None, now: datetime, cleanup: bool = True
     ) -> TimeoutStatus:
         with self.read_write_locked(now) if cleanup else nullcontext(self._read()) as data:
-            ip_entry = data.ips.get(_hash_ip(remote_ip)) if remote_ip else None
-            user_entry = data.users.get(user_id)
-            return TimeoutStatus(
-                user_timed_out=user_entry is not None and user_entry.is_locked(now),
-                ip_timed_out=ip_entry is not None and ip_entry.is_locked(now),
-            )
+            return self._status_of(data, user_id, remote_ip, now)
 
-    def record_failed_login(self, user_id: UserId, remote_ip: str | None, now: datetime) -> None:
+    def record_and_get_failed_login_status(
+        self, user_id: UserId, remote_ip: str | None, now: datetime
+    ) -> TimeoutStatus:
         with self.read_write_locked(now) as data:
             user_entry = data.users.setdefault(user_id, UserEntry(attempts=0, last_attempt=now))
             user_currently_locked = user_entry.is_locked(now)
@@ -186,6 +194,8 @@ class LoginTimeoutStore:
                 ip_hash = _hash_ip(remote_ip)
                 ip_entry = data.ips.setdefault(ip_hash, IPEntry(attempts=[], last_attempt=now))
                 ip_entry.add_attempt(user_id, now)
+
+            return self._status_of(data, user_id, remote_ip, now)
 
     def clear_on_success(self, user_id: UserId, now: datetime) -> None:
         with self.read_write_locked(now) as data:

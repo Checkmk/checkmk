@@ -17,6 +17,7 @@ from cmk.gui.user_connection_config_types import HtpasswdUserConnectionConfig, U
 from cmk.gui.userdb import (
     CheckCredentialsResult,
     ConnectorType,
+    CredentialFailure,
     UserAttribute,
     UserConnector,
 )
@@ -56,7 +57,7 @@ def hash_password(password: Password) -> password_hashing.PasswordHash:
 class HtpasswdUserConnector(UserConnector[HtpasswdUserConnectionConfig]):
     @classmethod
     @override
-    def type(cls) -> str:
+    def type(cls) -> ConnectorType:
         return ConnectorType.HTPASSWD
 
     @property
@@ -99,12 +100,12 @@ class HtpasswdUserConnector(UserConnector[HtpasswdUserConnectionConfig]):
             return None  # not user in htpasswd, skip so other connectors can try
 
         if pw_hash.startswith("!"):
-            raise MKUserError(None, _("User is locked"))
+            return CredentialFailure.USER_LOCKED
 
         try:
             password_hashing.verify(password, pw_hash)
         except password_hashing.PasswordInvalidError, ValueError:
-            return False
+            return CredentialFailure.INVALID_CREDENTIALS
         return user_id
 
     @override

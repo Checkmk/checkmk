@@ -798,7 +798,7 @@ def test_check_credentials_local_user_disallow_locked(with_user: tuple[UserId, s
         changed_users=[user_id],
     )
 
-    with pytest.raises(MKUserError, match="User is locked"):
+    assert (
         userdb.check_credentials(
             user_id,
             Password(password),
@@ -814,6 +814,8 @@ def test_check_credentials_local_user_disallow_locked(with_user: tuple[UserId, s
             pprint_value=False,
             debug=False,
         )
+        == userdb.CredentialFailure.USER_LOCKED
+    )
 
 
 def test_load_custom_attr_not_existing(user_id: UserId) -> None:

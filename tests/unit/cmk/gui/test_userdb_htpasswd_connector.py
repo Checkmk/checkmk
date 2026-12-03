@@ -13,7 +13,11 @@ from cmk.crypto import password_hashing
 from cmk.crypto.password import Password
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.user_connection_config_types import HtpasswdUserConnectionConfig
-from cmk.gui.userdb import CheckCredentialsResult, htpasswd
+from cmk.gui.userdb import (
+    CheckCredentialsResult,
+    CredentialFailure,
+    htpasswd,
+)
 
 
 @pytest.fixture(name="htpasswd_file")
@@ -61,13 +65,25 @@ def test_truncation_error() -> None:
         (UserId("$cmk@dmin$"), Password("cmk"), UserId("$cmk@dmin$")),
         (UserId("bärnd"), Password("cmk"), UserId("bärnd")),
         # wrong password
-        (UserId("bärnd"), Password("foo"), False),
+        (
+            UserId("bärnd"),
+            Password("foo"),
+            CredentialFailure.INVALID_CREDENTIALS,
+        ),
         # unsupported hash
-        (UserId("legacy_hash"), Password("cmk"), False),
+        (
+            UserId("legacy_hash"),
+            Password("cmk"),
+            CredentialFailure.INVALID_CREDENTIALS,
+        ),
         # user not in htpasswd (potentially other connector)
         (UserId("unknown"), Password("cmk"), None),
         # check that PWs too long for bcrypt are handled gracefully and don't raise
-        (UserId("bärnd"), Password("A" * 100), False),
+        (
+            UserId("bärnd"),
+            Password("A" * 100),
+            CredentialFailure.INVALID_CREDENTIALS,
+        ),
     ],
 )
 @pytest.mark.usefixtures("htpasswd_file")
@@ -106,7 +122,7 @@ def test_user_connector_verify_password_locked_users(
     uid: UserId,
     password: Password,
 ) -> None:
-    with pytest.raises(MKUserError, match="User is locked"):
+    assert (
         htpasswd.HtpasswdUserConnector(
             cfg := HtpasswdUserConnectionConfig(
                 {
@@ -122,6 +138,8 @@ def test_user_connector_verify_password_locked_users(
             [cfg],
             default_user_profile={},
         )
+        == CredentialFailure.USER_LOCKED
+    )
 
 
 def test_save_users_drops_hash_of_user_owned_by_another_connector(

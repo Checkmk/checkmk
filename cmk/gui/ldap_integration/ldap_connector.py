@@ -108,6 +108,7 @@ from cmk.gui.userdb import (
 from cmk.gui.userdb._connector import (
     CheckCredentialsResult,
     ConnectorType,
+    CredentialFailure,
     LoadUsersFunction,
     SaveUsersFunction,
     UserConnector,
@@ -765,7 +766,7 @@ class LDAPUserConnector(UserConnector[LDAPUserConnectionConfig]):
 
     @classmethod
     @override
-    def type(cls) -> str:
+    def type(cls) -> ConnectorType:
         return ConnectorType.LDAP
 
     @classmethod
@@ -1790,24 +1791,24 @@ class LDAPUserConnector(UserConnector[LDAPUserConnectionConfig]):
             )
         ) is None:  # The user does not exist on the LDAP server
             if enforce_this_connection:
-                return False  # Refuse login
+                return CredentialFailure.UNKNOWN_USER  # Refuse login
             return None  # Try next connection (if available)
 
-        return (
-            False
-            if self._bind_single_ldap_user(
-                dn=fetched_ldap_user.dn,
-                password=password,
-                user_id=user_id,
-            )
-            is False
-            else self._sync_and_save_single_ldap_user(
+        if not self._bind_single_ldap_user(
+            dn=fetched_ldap_user.dn, password=password, user_id=user_id
+        ):
+            return CredentialFailure.INVALID_CREDENTIALS
+
+        if (
+            synced_user_id := self._sync_and_save_single_ldap_user(
                 fetched_ldap_user=fetched_ldap_user,
                 user_connections=user_connections,
                 user_attributes=user_attributes,
                 default_user_profile=default_user_profile,
             )
-        )
+        ) is None:
+            return CredentialFailure.USER_ID_CONFLICT
+        return synced_user_id
 
     def _bind_single_ldap_user(self, dn: str, password: Password, user_id: UserId) -> bool:
         """Try to bind with the user provided credentials. Binds the default
@@ -1837,10 +1838,10 @@ class LDAPUserConnector(UserConnector[LDAPUserConnectionConfig]):
         user_connections: Sequence[UserConnectionConfig],
         user_attributes: Sequence[tuple[str, UserAttribute]],
         default_user_profile: UserSpec,
-    ) -> CheckCredentialsResult | None:
+    ) -> UserId | None:
         """Sync the LDAP user with the Checkmk user. Will attempt to create
         the Checkmk user if it does not exist. Saves any changes when done.
-        Returns the userid of the sync'd user, or False when sync fails.
+        Returns the userid of the sync'd user, or None when sync fails.
         """
 
         sync_user_result = SyncUsersResult(
@@ -1868,7 +1869,7 @@ class LDAPUserConnector(UserConnector[LDAPUserConnectionConfig]):
             save_users_func=save_users,
             user_attributes=user_attributes,
         )
-        return False if userid is None else userid
+        return userid
 
     def _connection_id_of_user(self, user_id: UserId) -> str | None:
         if not Path.exists(cmk.utils.paths.profile_dir / user_id):

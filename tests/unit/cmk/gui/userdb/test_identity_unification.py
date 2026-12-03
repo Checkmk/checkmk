@@ -23,7 +23,11 @@ import pytest
 from cmk.ccc.user import UserId
 from cmk.crypto.password import Password
 from cmk.gui.type_defs import UserSpec
-from cmk.gui.userdb import _check_credentials, new_user_template
+from cmk.gui.userdb import (
+    _check_credentials,
+    CredentialFailure,
+    new_user_template,
+)
 
 _NOW = datetime(2026, 6, 8, 12, 0, 0)
 
@@ -346,7 +350,7 @@ def test_orphaned_owning_connector_denies_login_without_creating_a_record(
         debug=False,
     )
 
-    assert result is False, (
+    assert result is CredentialFailure.UNKNOWN_USER, (
         "a user whose owning connection was deleted must not be authenticated by another connector"
     )
     assert htpasswd_connector.consulted is True, (
@@ -364,3 +368,29 @@ def test_new_user_template_stamps_single_owning_connector() -> None:
     assert template["connector"] == "ldap_corp"
     # default profile is merged in without clobbering the connector
     assert template["roles"] == ["user"]
+
+
+def test_connector_returning_false_is_treated_as_invalid_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure connector that may return False are handled gracefully."""
+    _patch_resolution(
+        monkeypatch,
+        connectors=[("legacy", _FakeConnector("legacy", result=False))],
+        existing=True,
+    )
+
+    result = _check_credentials.check_credentials(
+        UserId("alice"),
+        Password("password"),
+        [],
+        [],
+        _NOW,
+        _default_profile(),
+        time_based_lock_out_enabled=False,
+        pprint_value=False,
+        debug=False,
+    )
+
+    assert isinstance(result, CredentialFailure)
+    assert result is CredentialFailure.INVALID_CREDENTIALS

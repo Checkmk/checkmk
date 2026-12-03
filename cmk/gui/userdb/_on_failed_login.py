@@ -14,7 +14,7 @@ from cmk.gui.user_connection_config_types import UserConnectionConfig
 from cmk.gui.utils import roles
 
 from ._check_credentials import user_exists
-from ._login_timeout import LoginTimeoutStore
+from ._login_timeout import LoginTimeoutStore, TimeoutStatus
 from ._user_attribute import UserAttribute
 from .store import load_users, save_users
 
@@ -31,19 +31,20 @@ def on_failed_login(
     time_based_lock_out_enabled: bool,
     log_logon_failures: bool,
     pprint_value: bool,
-) -> None:
+) -> TimeoutStatus:
+    """Record a failed login and return the timeout status including this attempt"""
     existing: bool | None = None
+    status = TimeoutStatus()
 
     if time_based_lock_out_enabled:
-        is_automation_user = roles.is_automation_user(username)
         store = LoginTimeoutStore()
-        if not is_automation_user:
-            store.record_failed_login(username, request.remote_ip, now)
+        status = (
+            store.timeout_status(username, request.remote_ip, now, cleanup=True)
+            if roles.is_automation_user(username)
+            else store.record_and_get_failed_login_status(username, request.remote_ip, now)
+        )
 
         if log_logon_failures:
-            status = store.timeout_status(
-                username, request.remote_ip, now, cleanup=is_automation_user
-            )
             existing = user_exists(username)
             if status.ip_timed_out or (existing and status.user_timed_out):
                 _log_failed_login(
@@ -62,7 +63,7 @@ def on_failed_login(
                 existing if existing is not None else user_exists(username),
                 {"locked": "N/A", "failed logins until locked": "N/A"},
             )
-        return
+        return status
 
     all_users = load_users(lock=True)
 
@@ -96,6 +97,7 @@ def on_failed_login(
             _log_failed_login(
                 username, False, {"locked": "N/A", "failed logins until locked": "N/A"}
             )
+    return status
 
 
 def _log_failed_login(username: UserId, existing: bool, details: dict[str, str]) -> None:

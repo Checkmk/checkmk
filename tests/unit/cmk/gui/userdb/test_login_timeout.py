@@ -3,12 +3,23 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+# ruff: noqa: ARG001
+
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 
+import flask
 import pytest
 
 from cmk.ccc.user import UserId
-from cmk.gui.userdb import LoginTimeoutStore
+from cmk.crypto.password import Password
+from cmk.gui import userdb
+from cmk.gui.config import Config
+from cmk.gui.userdb import (
+    CredentialFailure,
+    get_user_attributes,
+    LoginTimeoutStore,
+)
 from cmk.gui.userdb._login_timeout import (
     ENTRY_STORAGE_LIFETIME,
     IP_TIMEOUT_DURATION,
@@ -29,7 +40,7 @@ def _read_timeout_data() -> dict[str, dict[str, dict[str, object]]]:
 
 def _time_out_user_from_ip(user_id: UserId, remote_ip: str, now: datetime) -> None:
     for _ in range(USER_ATTEMPT_LIMIT):
-        LoginTimeoutStore().record_failed_login(user_id, remote_ip, now)
+        LoginTimeoutStore().record_and_get_failed_login_status(user_id, remote_ip, now)
 
 
 @pytest.mark.parametrize(
@@ -137,7 +148,7 @@ def test_login_timeout_handles_failed_login(
 ) -> None:
     """Test base outcomes of a failed login"""
     for user_id, remote_ip, now in attempts:
-        LoginTimeoutStore().record_failed_login(user_id, remote_ip, now)
+        LoginTimeoutStore().record_and_get_failed_login_status(user_id, remote_ip, now)
 
     registry = _read_timeout_data()
     assert registry["users"] == expected_users
@@ -154,7 +165,7 @@ def test_login_timeout_handles_failed_login(
 def test_login_timeout_removes_user_entry_on_successful_login(user_id_to_clear: UserId) -> None:
     """Test that only the correct user entry is removed when directly cleared"""
     _time_out_user_from_ip(UserId("alice"), REMOTE_IP, NOW)
-    LoginTimeoutStore().record_failed_login(UserId("admin"), "10.0.0.47", NOW)
+    LoginTimeoutStore().record_and_get_failed_login_status(UserId("admin"), "10.0.0.47", NOW)
 
     LoginTimeoutStore().clear_on_success(user_id_to_clear, NOW)
 
@@ -214,7 +225,7 @@ def test_login_timeout_ip_timeout_works() -> None:
 )
 def test_login_timeout_limits_enforced(attempts_for_alice: int, check_user_id: UserId) -> None:
     for _ in range(attempts_for_alice):
-        LoginTimeoutStore().record_failed_login(UserId("alice"), REMOTE_IP, NOW)
+        LoginTimeoutStore().record_and_get_failed_login_status(UserId("alice"), REMOTE_IP, NOW)
 
     assert not LoginTimeoutStore().timeout_status(check_user_id, REMOTE_IP, NOW)
 
@@ -258,8 +269,8 @@ def test_login_timeout_durations_not_reset_within_existing_timeout(
 
 
 def test_login_timeout_purges_old_data() -> None:
-    LoginTimeoutStore().record_failed_login(UserId("alice"), REMOTE_IP, NOW)
-    LoginTimeoutStore().record_failed_login(UserId("admin"), "10.0.0.47", NOW)
+    LoginTimeoutStore().record_and_get_failed_login_status(UserId("alice"), REMOTE_IP, NOW)
+    LoginTimeoutStore().record_and_get_failed_login_status(UserId("admin"), "10.0.0.47", NOW)
 
     later = NOW + ENTRY_STORAGE_LIFETIME + timedelta(seconds=1)
     assert not LoginTimeoutStore().timeout_status(UserId("alice"), REMOTE_IP, later)
@@ -282,3 +293,85 @@ def test_login_timeout_purges_old_data_unless_linked_to_active_timeout() -> None
     registry = _read_timeout_data()
     assert registry["users"] == {}
     assert registry["ips"] == {}
+
+
+@pytest.fixture(name="request_from_remote_ip")
+def fixture_request_from_remote_ip(flask_app: flask.Flask) -> Iterator[None]:
+    """IP timeouts need a client IP, which a test request does not have by default"""
+    with flask_app.test_request_context(environ_overrides={"REMOTE_ADDR": REMOTE_IP}):
+        yield
+
+
+def _check_credentials(
+    config: Config, user_id: UserId, password: str
+) -> UserId | CredentialFailure:
+    return userdb.check_credentials(
+        user_id,
+        Password(password),
+        get_user_attributes(config.wato_user_attrs),
+        config.user_connections,
+        NOW,
+        config.default_user_profile,
+        time_based_lock_out_enabled=True,
+        pprint_value=False,
+        debug=False,
+    )
+
+
+def test_login_timeout_check_credentials_correct_password_user(
+    load_config: Config, with_user: tuple[UserId, str], request_from_remote_ip: None
+) -> None:
+    user_id, password = with_user
+    _time_out_user_from_ip(user_id, REMOTE_IP, NOW)
+
+    result = _check_credentials(load_config, user_id, password)
+
+    assert result == CredentialFailure.USER_TIMED_OUT
+
+
+def test_login_timeout_check_credentials_correct_password_ip(
+    load_config: Config, with_user: tuple[UserId, str], request_from_remote_ip: None
+) -> None:
+    user_id, password = with_user
+    _time_out_user_from_ip(UserId("alice"), REMOTE_IP, NOW)
+    _time_out_user_from_ip(UserId("bob"), REMOTE_IP, NOW)
+
+    result = _check_credentials(load_config, user_id, password)
+
+    assert result == CredentialFailure.IP_TIMED_OUT
+
+
+def test_login_timeout_check_credentials_automation_user_not_denied(
+    load_config: Config,
+    with_automation_user: tuple[UserId, str],
+    request_from_remote_ip: None,
+) -> None:
+    user_id, secret = with_automation_user
+    _time_out_user_from_ip(user_id, REMOTE_IP, NOW)
+
+    result = _check_credentials(load_config, user_id, secret)
+
+    assert result == user_id
+
+
+def test_failed_login_of_automation_user_does_not_timeout(
+    load_config: Config,
+    with_automation_user: tuple[UserId, str],
+    request_from_remote_ip: None,
+) -> None:
+    user_id, _secret = with_automation_user
+    _time_out_user_from_ip(UserId("alice"), REMOTE_IP, NOW)
+    _time_out_user_from_ip(UserId("bob"), REMOTE_IP, NOW)
+
+    status = userdb.on_failed_login(
+        user_id,
+        get_user_attributes(load_config.wato_user_attrs),
+        load_config.user_connections,
+        now=NOW,
+        lock_on_logon_failures=None,
+        time_based_lock_out_enabled=True,
+        log_logon_failures=True,
+        pprint_value=False,
+    )
+
+    assert status.ip_timed_out

@@ -30,7 +30,7 @@ from cmk.ccc.site import SiteId
 from cmk.ccc.user import UserId
 from cmk.crypto.password import Password
 from cmk.gui import hooks
-from cmk.gui.config import active_config
+from cmk.gui.config import active_config, Config
 from cmk.gui.ldap_integration.ldap_connector import (
     _sync_ldap_user,
     FetchedLDAPUser,
@@ -56,6 +56,7 @@ from cmk.gui.user_connection_config_types import (
 )
 from cmk.gui.userdb import (
     check_credentials,
+    CredentialFailure,
     get_user_attributes,
     load_users,
     save_users,
@@ -69,6 +70,7 @@ from cmk.gui.userdb.user_attributes import (
 from cmk.gui.utils.security_log_events import UserManagementEvent
 from cmk.livestatus_client import AuthenticationConnectionsValue, SiteConfiguration
 from tests.testlib.unit.fake_site import no_site_configuration
+from tests.testlib.unit.gui.users import create_and_destroy_user
 from tests.testlib.unit.gui.web_test_app import SetConfig, WebTestAppForCMK
 
 
@@ -459,7 +461,7 @@ def test_check_credentials_invalid(mocker: MockerFixture) -> None:
                 [_test_config],
                 default_user_profile={},
             )
-            is False
+            == CredentialFailure.INVALID_CREDENTIALS
         )
 
 
@@ -482,6 +484,26 @@ def test_check_credentials_not_found(mocker: MockerFixture) -> None:
         )
         is None
     )
+
+
+@pytest.mark.usefixtures("mock_ldap", "request_context", "connection_configured")
+def test_suffix_enforced_connection_refuses_a_user_missing_from_ldap(
+    mocker: MockerFixture,
+) -> None:
+    connector = LDAPUserConnector(_test_config)
+    with mock.patch("cmk.utils.password_store.extract", return_value="hunter2"):
+        connector.connect()
+    _mock_result3(mocker, connector, [])
+
+    result = connector.check_credentials(
+        UserId("alice@LDAP_SUFFIX"),
+        Password("hunter2"),
+        get_user_attributes([]),
+        [_test_config],
+        default_user_profile={},
+    )
+
+    assert result == CredentialFailure.UNKNOWN_USER
 
 
 def _local_site(**overrides: object) -> dict[SiteId, SiteConfiguration]:
@@ -747,7 +769,7 @@ def test_locked_ldap_user_cannot_log_in_with_valid_directory_credentials(
             debug=False,
         )
 
-    assert result is False
+    assert result == CredentialFailure.USER_LOCKED
 
 
 _AD_ACCOUNT_ENABLED = ["512"]  # NORMAL_ACCOUNT
@@ -1498,6 +1520,34 @@ def test_takeover_emits_security_event_and_change(mocker: MockerFixture) -> None
             connection_id=_test_config["id"],
         )
     ]
+
+
+@pytest.mark.usefixtures("request_context", "connection_configured")
+def test_authenticated_ldap_user_is_refused_when_their_id_belongs_to_another_connector(
+    mock_ldap: MagicMock, load_config: Config
+) -> None:
+    """Login counterpart of test_sync_does_not_take_over_htpasswd_user: without a suffix, the
+    connection cannot fall back to "<user>@<suffix>", so the login is refused."""
+    mock_ldap.return_value.result3.return_value = (
+        0,
+        [("carol", {"uid": [b"carol"]})],
+        0,
+        [ldap.controls.SimplePagedResultsControl()],  # type: ignore[no-untyped-call,unused-ignore]
+    )
+
+    with (
+        mock.patch("cmk.utils.password_store.extract", return_value="hunter2"),
+        create_and_destroy_user(username="carol", config=load_config),
+    ):
+        result = LDAPUserConnector(_test_config_no_suffix).check_credentials(
+            UserId("carol"),
+            Password("hunter2"),
+            get_user_attributes([]),
+            [_test_config_no_suffix],
+            default_user_profile={},
+        )
+
+    assert result == CredentialFailure.USER_ID_CONFLICT
 
 
 @pytest.mark.usefixtures("request_context")

@@ -36,7 +36,12 @@ from cmk.gui.pseudo_users import PseudoUserId, RemoteSitePseudoUser, SiteInterna
 from cmk.gui.site_config import enabled_sites
 from cmk.gui.type_defs import AuthType, CustomUserAttrSpec, UserSpec
 from cmk.gui.user_connection_config_types import UserConnectionConfig
-from cmk.gui.userdb import get_user_attributes, load_user, UserAttribute
+from cmk.gui.userdb import (
+    CredentialFailure,
+    get_user_attributes,
+    load_user,
+    UserAttribute,
+)
 from cmk.gui.userdb.session import generate_auth_hash
 from cmk.gui.utils.htpasswd import Htpasswd
 from cmk.gui.utils.security_log_events import AuthenticationFailureEvent
@@ -60,6 +65,17 @@ class Credential:
 
     identity: UserId | PseudoUserId
     authorization: Authorization
+
+
+class _MKInvalidCredentialError(MKAuthException):
+    """Basic or Bearer credentials were refused.
+    Do not put sensitive information here.
+    """
+
+    def __init__(self, message: str, user_id: UserId, failure: CredentialFailure) -> None:
+        super().__init__(message)
+        self.user_id = user_id
+        self.failure = failure
 
 
 def _unscoped(auth_function: AuthFunction) -> CredentialFunction:
@@ -107,6 +123,17 @@ def check_auth(config: Config) -> tuple[Credential, AuthType]:
             if result := auth_method(config):
                 # The last auth_method is the most specific one, use that.
                 selected = (result, auth_type)
+        except _MKInvalidCredentialError as e:
+            log_security_event(
+                AuthenticationFailureEvent(
+                    user_error=str(e),
+                    auth_method=auth_type,
+                    username=e.user_id,
+                    remote_ip=request.remote_ip,
+                    extra_details={"reason": e.failure.value},
+                )
+            )
+            raise
         except Exception as e:
             log_security_event(
                 AuthenticationFailureEvent(
@@ -261,7 +288,10 @@ def _check_auth_by_header(
     user_attributes = get_user_attributes(custom_user_attributes)
 
     # Could be an automation user or a regular user
-    if _verify_automation_login(user_id, password.raw) or _verify_user_login(
+    if _verify_automation_login(user_id, password.raw):
+        return user_id
+
+    result = _verify_user_login(
         user_id,
         password,
         user_attributes,
@@ -270,8 +300,9 @@ def _check_auth_by_header(
         time_based_lock_out_enabled=time_based_lock_out_enabled,
         pprint_value=pprint_value,
         debug=debug,
-    ):
-        return user_id
+    )
+    if not isinstance(result, CredentialFailure):
+        return result
 
     # At this point: invalid credentials. Could be user, password or both.
     # on_failed_login wants to be informed about non-existing users as well.
@@ -286,7 +317,7 @@ def _check_auth_by_header(
         pprint_value=pprint_value,
     )
 
-    raise MKAuthException(f"Wrong credentials ({token_name} header)")
+    raise _MKInvalidCredentialError(f"Wrong credentials ({token_name} header)", user_id, result)
 
 
 def _check_auth_by_basic_header(config: Config) -> UserId | None:
@@ -560,25 +591,19 @@ def _verify_user_login(
     time_based_lock_out_enabled: bool,
     pprint_value: bool,
     debug: bool,
-) -> bool:
-    """Verify the user's login credentials.
-
-    Returns:
-        True if a userdb connector successfully verifies the user and password.
-    """
+) -> UserId | CredentialFailure:
+    """Verify the user's login credentials."""
     try:
-        return bool(
-            userdb.check_credentials(
-                user_id,
-                password,
-                user_attributes,
-                user_connections,
-                datetime.now(),
-                default_user_profile,
-                time_based_lock_out_enabled=time_based_lock_out_enabled,
-                pprint_value=pprint_value,
-                debug=debug,
-            )
+        return userdb.check_credentials(
+            user_id,
+            password,
+            user_attributes,
+            user_connections,
+            datetime.now(),
+            default_user_profile,
+            time_based_lock_out_enabled=time_based_lock_out_enabled,
+            pprint_value=pprint_value,
+            debug=debug,
         )
     except MKUserError:
-        return False
+        return CredentialFailure.INVALID_CREDENTIALS

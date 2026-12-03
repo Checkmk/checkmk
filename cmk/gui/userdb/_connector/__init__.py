@@ -5,6 +5,7 @@
 
 from ._base import CheckCredentialsResult as CheckCredentialsResult
 from ._base import ConnectorType as ConnectorType
+from ._base import CredentialFailure as CredentialFailure
 from ._base import LoadUsersFunction as LoadUsersFunction
 from ._base import SaveUsersFunction as SaveUsersFunction
 from ._base import UserConnector as UserConnector

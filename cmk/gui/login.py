@@ -38,7 +38,11 @@ from cmk.gui.saml2_login import show_saml2_login
 from cmk.gui.session import session
 from cmk.gui.session_context import UserContext
 from cmk.gui.theme.current_theme import theme
-from cmk.gui.userdb import get_saml_connections_for_current_site, get_user_attributes
+from cmk.gui.userdb import (
+    CredentialFailure,
+    get_saml_connections_for_current_site,
+    get_user_attributes,
+)
 from cmk.gui.userdb.session import auth_cookie_name
 from cmk.gui.utils import roles
 from cmk.gui.utils.mobile import is_mobile
@@ -106,10 +110,8 @@ def del_auth_cookie(request: Request) -> None:
 # ensured that a user exists after letting the user in. This is a problem for the following
 # code! We need to define a point where the following code can rely on an existing user
 # object. userdb.check_credentials() is doing some similar stuff
-# - It also checks the type() of the user_id (Not in the same way :-/)
 # - It also calls userdb.is_customer_user_allowed_to_login()
 # - It calls userdb.create_non_existing_user() but we don't
-# - It calls connection.is_locked() but we don't
 
 LOGIN_BUTTON_ID = "_login"
 
@@ -145,6 +147,7 @@ class LoginPage(Page):
             return
 
         username: UserId | None = None
+        failure: CredentialFailure | None = None
         try:
             if not config.user_login and not is_site_login():
                 raise MKUserError(None, _("Login is not allowed on this site."))
@@ -185,7 +188,7 @@ class LoginPage(Page):
             if "logout.py" in origtarget or "side.py" in origtarget:
                 origtarget = default_origtarget
 
-            if result := userdb.check_credentials(
+            result = userdb.check_credentials(
                 username,
                 password,
                 (user_attributes := get_user_attributes(config.wato_user_attrs)),
@@ -195,79 +198,75 @@ class LoginPage(Page):
                 time_based_lock_out_enabled=config.time_based_lock_out_enabled,
                 pprint_value=config.wato_pprint_config,
                 debug=config.debug,
-            ):
-                # use the username provided by the successful login function, this function
-                # might have transformed the username provided by the user. e.g. switched
-                # from mixed case to lower case.
-                username = result
-
-                if roles.is_automation_user(username):
-                    raise MKUserError(None, _("Automation user rejected"))
-
-                # The login succeeded! Now:
-                # a) Set the auth cookie
-                # b) Unset the login vars in further processing
-                # c) Redirect to really requested page
-                session_state = session.login(
-                    username,
-                    UserPermissions.from_config(config, all_permissions()),
-                    request.is_secure,
-                )
-
-                # This must happen before the enforced password change is
-                # checked in order to have the redirects correct...
-                if session_state == "second_factor_auth_needed":
-                    raise HTTPRedirect(
-                        "user_login_two_factor.py?_origtarget=%s" % urlencode(makeuri(request, []))
-                    )
-
-                # Having this before password updating to prevent redirect access issues
-                if session_state == "second_factor_setup_needed":
-                    session.session_info.two_factor_required = True
-                    raise HTTPRedirect(
-                        "user_two_factor_enforce.py?_origtarget=%s"
-                        % urlencode(makeuri(request, []))
-                    )
-
-                log_security_event(
-                    AuthenticationSuccessEvent(
-                        auth_method="login_form", username=username, remote_ip=request.remote_ip
-                    )
-                )
-
-                # userdb.need_to_change_pw returns either None or the reason description why the
-                # password needs to be changed
-                if session_state == "password_change_needed":
-                    raise HTTPRedirect(f"user_change_pw.py?_origtarget={urlencode(origtarget)}")
-
-                # If user pasted e.g. a view to a link in mobile mode, redirect
-                # to the correct page
-                if is_mobile(request, response) and "start_url" in origtarget:
-                    url = unquote(origtarget.split("start_url=")[1])
-                    if not is_allowed_url(url):
-                        url = default_origtarget
-                    raise HTTPRedirect(url)
-
-                raise HTTPRedirect(origtarget)
-
-            userdb.on_failed_login(
-                username,
-                user_attributes,
-                config.user_connections,
-                now=now,
-                lock_on_logon_failures=config.lock_on_logon_failures,
-                time_based_lock_out_enabled=config.time_based_lock_out_enabled,
-                log_logon_failures=config.log_logon_failures,
-                pprint_value=config.wato_pprint_config,
             )
-            if config.time_based_lock_out_enabled and userdb.LoginTimeoutStore().timeout_status(
-                username, request.remote_ip, now
-            ):
-                raise MKUserError(self._password_varname, _("User is timed out"))
-            user_spec = userdb.load_user(username)
-            if user_spec and userdb.user_locked(username, user_spec):
-                raise MKUserError(self._password_varname, _("User is locked"))
-            raise MKUserError(self._password_varname, self._default_login_error_msg)
+
+            if isinstance(result, CredentialFailure):
+                failure = result
+                if userdb.on_failed_login(
+                    username,
+                    user_attributes,
+                    config.user_connections,
+                    now=now,
+                    lock_on_logon_failures=config.lock_on_logon_failures,
+                    time_based_lock_out_enabled=config.time_based_lock_out_enabled,
+                    log_logon_failures=config.log_logon_failures,
+                    pprint_value=config.wato_pprint_config,
+                ):
+                    raise MKUserError(self._password_varname, _("User is timed out"))
+                raise MKUserError(self._password_varname, self._default_login_error_msg)
+
+            # use the username provided by the successful login function, this function
+            # might have transformed the username provided by the user. e.g. switched
+            # from mixed case to lower case.
+            username = result
+
+            if roles.is_automation_user(username):
+                raise MKUserError(None, _("Automation user rejected"))
+
+            # The login succeeded! Now:
+            # a) Set the auth cookie
+            # b) Unset the login vars in further processing
+            # c) Redirect to really requested page
+            session_state = session.login(
+                username,
+                UserPermissions.from_config(config, all_permissions()),
+                request.is_secure,
+            )
+
+            # This must happen before the enforced password change is
+            # checked in order to have the redirects correct...
+            if session_state == "second_factor_auth_needed":
+                raise HTTPRedirect(
+                    "user_login_two_factor.py?_origtarget=%s" % urlencode(makeuri(request, []))
+                )
+
+            # Having this before password updating to prevent redirect access issues
+            if session_state == "second_factor_setup_needed":
+                session.session_info.two_factor_required = True
+                raise HTTPRedirect(
+                    "user_two_factor_enforce.py?_origtarget=%s" % urlencode(makeuri(request, []))
+                )
+
+            log_security_event(
+                AuthenticationSuccessEvent(
+                    auth_method="login_form", username=username, remote_ip=request.remote_ip
+                )
+            )
+
+            # userdb.need_to_change_pw returns either None or the reason description why the
+            # password needs to be changed
+            if session_state == "password_change_needed":
+                raise HTTPRedirect(f"user_change_pw.py?_origtarget={urlencode(origtarget)}")
+
+            # If user pasted e.g. a view to a link in mobile mode, redirect
+            # to the correct page
+            if is_mobile(request, response) and "start_url" in origtarget:
+                url = unquote(origtarget.split("start_url=")[1])
+                if not is_allowed_url(url):
+                    url = default_origtarget
+                raise HTTPRedirect(url)
+
+            raise HTTPRedirect(origtarget)
 
         except MKUserError as e:
             log_security_event(
@@ -276,6 +275,7 @@ class LoginPage(Page):
                     auth_method="login_form",
                     username=username,
                     remote_ip=request.remote_ip,
+                    extra_details={"reason": failure.value} if failure else None,
                 )
             )
             user_errors.add(e)

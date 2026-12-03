@@ -7,14 +7,13 @@ import traceback
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
 
 import cmk.ccc.version as cmk_version
 import cmk.utils.paths
 from cmk.ccc.user import UserId
 from cmk.crypto.password import Password
 from cmk.gui.customer import customer_api
-from cmk.gui.exceptions import MKInternalError, MKUserError
+from cmk.gui.exceptions import MKUserError
 from cmk.gui.htmllib.html import html
 from cmk.gui.http import request
 from cmk.gui.i18n import _
@@ -27,6 +26,7 @@ from cmk.gui.utils.security_log_events import UserManagementEvent
 from cmk.utils.security_event import log_security_event
 
 from ._connections import active_connections, get_connection
+from ._connector import CredentialFailure
 from ._login_timeout import LoginTimeoutStore
 from ._user_attribute import UserAttribute
 from ._user_spec import new_user_template
@@ -56,19 +56,24 @@ def check_credentials(
     time_based_lock_out_enabled: bool,
     pprint_value: bool,
     debug: bool,
-) -> UserId | Literal[False]:
+) -> UserId | CredentialFailure:
     """Verify the credentials given by a user using all auth connections"""
     if (
         # Timeout is checked before lockout to prevent username enum as we timeout both real and fake users.
         time_based_lock_out_enabled
         and not roles.is_automation_user(username)
-        and LoginTimeoutStore().timeout_status(username, request.remote_ip, now)
+        and (timeout := LoginTimeoutStore().timeout_status(username, request.remote_ip, now))
     ):
-        auth_logger.debug(
-            "User '%(user_id)s' is not allowed to login: User or IP is timed out",
-            {"user_id": username},
+        timeout_triggered = (
+            CredentialFailure.USER_TIMED_OUT
+            if timeout.user_timed_out
+            else CredentialFailure.IP_TIMED_OUT
         )
-        return False
+        auth_logger.debug(
+            "User '%(user_id)s' is not allowed to login: %(reason)s",
+            {"user_id": username, "reason": timeout_triggered.value},
+        )
+        return timeout_triggered
 
     user_attribute_connector = _connection_id_of_user(username)
 
@@ -77,10 +82,10 @@ def check_credentials(
         key=lambda x: x[0] != user_attribute_connector,
     )
     for connection_id, connection in connections:
-        # None        -> User unknown, means continue with other connectors
-        # '<user_id>' -> success
-        # False       -> failed
-        result = connection.check_credentials(
+        #     UserId                -> Login succeeded
+        #     CredentialFailure     -> Reason for login failure.
+        #     None                  -> Move onto next connector
+        result: object = connection.check_credentials(
             username,
             password,
             user_attributes,
@@ -88,20 +93,23 @@ def check_credentials(
             default_user_profile,
         )
 
-        if result is False:
-            return False
-
         if result is None:
             continue
 
-        user_id: UserId = result
-        if not isinstance(user_id, str):
-            raise MKInternalError(
-                _(
-                    "The username returned by the %(connection_id)s connector is not of type string (%(user_id)r)."
-                )
-                % {"connection_id": connection_id, "user_id": user_id}
+        if isinstance(result, CredentialFailure):
+            return result
+
+        if result is False:
+            return CredentialFailure.INVALID_CREDENTIALS
+
+        try:
+            user_id = UserId.parse(result)
+        except ValueError:
+            auth_logger.warning(
+                "The %(connection_id)s connector returned %(result)r instead of a user ID",
+                {"connection_id": connection_id, "result": result},
             )
+            return CredentialFailure.INVALID_CREDENTIALS
 
         # Check whether or not the user exists (and maybe create it)
         #
@@ -128,20 +136,20 @@ def check_credentials(
                 "User '%(user_id)s' is not allowed to login: Invalid customer",
                 {"user_id": user_id},
             )
-            return False
+            return CredentialFailure.INVALID_CUSTOMER
 
-        # Now, after successfull login (and optional user account creation), check whether or
+        # Now, after successful login (and optional user account creation), check whether or
         # not the user is locked.
         if user_locked(user_id, user_spec):
             auth_logger.debug(
                 "User '%(user_id)s' is not allowed to login: Account locked",
                 {"user_id": user_id},
             )
-            return False  # The account is locked
+            return CredentialFailure.USER_LOCKED
 
         return user_id
 
-    return False
+    return CredentialFailure.UNKNOWN_USER
 
 
 def _create_non_existing_user(

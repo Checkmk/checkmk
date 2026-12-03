@@ -6,6 +6,7 @@
 import abc
 from collections.abc import Sequence
 from datetime import datetime
+from enum import Enum, StrEnum
 from typing import Literal, Protocol
 
 from cmk.ccc.user import UserId
@@ -15,7 +16,32 @@ from cmk.gui.user_connection_config_types import UserConnectionConfig
 
 from .._user_attribute import UserAttribute
 
-CheckCredentialsResult = UserId | None | Literal[False]
+
+class CredentialFailure(Enum):
+    """A plain Enum is on purpose because UserId is a str so a StrEnum could be mistaken for a
+    successful login.
+    """
+
+    INVALID_CREDENTIALS = "invalid_credentials"
+    UNKNOWN_USER = "unknown_user"
+    # User auths to a connector but their ID already is used by another.
+    USER_ID_CONFLICT = "user_id_conflict"
+    USER_LOCKED = "user_locked"
+    USER_TIMED_OUT = "user_timed_out"
+    IP_TIMED_OUT = "ip_timed_out"
+    INVALID_CUSTOMER = "invalid_customer"
+
+
+class ConnectorType(StrEnum):
+    """.mk files are written with repr, so use .value in those cases"""
+
+    SAML2 = "saml2"
+    LDAP = "ldap"
+    HTPASSWD = "htpasswd"
+    OAUTH2 = "oauth2"
+
+
+CheckCredentialsResult = UserId | CredentialFailure | None
 
 
 class LoadUsersFunction(Protocol):
@@ -42,7 +68,7 @@ class UserConnector[T_Config: UserConnectionConfig](abc.ABC):
 
     @classmethod
     @abc.abstractmethod
-    def type(cls) -> str:
+    def type(cls) -> ConnectorType:
         raise NotImplementedError
 
     @classmethod
@@ -78,9 +104,9 @@ class UserConnector[T_Config: UserConnectionConfig](abc.ABC):
     # to validate a login issued by a user.
     # Gets parameters: username, password
     # Has to return either:
-    #     '<user_id>' -> Login succeeded
-    #     False       -> Login failed
-    #     None        -> Unknown user
+    #     '<user_id>'           -> Login succeeded
+    #     CredentialFailure     -> Reason for login failure.
+    #     None                  -> Move onto next connector
     def check_credentials(
         self,
         user_id: UserId,  # noqa: ARG002
@@ -134,11 +160,3 @@ class UserConnector[T_Config: UserConnectionConfig](abc.ABC):
         user_attributes: Sequence[tuple[str, UserAttribute]],  # noqa: ARG002
     ) -> Sequence[str]:
         return []
-
-
-class ConnectorType:
-    # TODO: should be improved to be an enum
-    SAML2 = "saml2"
-    LDAP = "ldap"
-    HTPASSWD = "htpasswd"
-    OAUTH2 = "oauth2"

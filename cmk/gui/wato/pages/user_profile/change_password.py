@@ -24,7 +24,7 @@ from cmk.gui.main_menu import main_menu_registry
 from cmk.gui.pages import Page, PageContext, PageEndpoint, PageRegistry
 from cmk.gui.session import session
 from cmk.gui.site_config import is_distributed_setup_remote_site
-from cmk.gui.userdb import get_connection, get_user_attributes, UserAttribute
+from cmk.gui.userdb import CredentialFailure, get_connection, get_user_attributes, UserAttribute
 from cmk.gui.userdb.htpasswd import hash_password
 from cmk.gui.utils.security_log_events import UserManagementEvent
 from cmk.gui.utils.transaction_manager import transactions
@@ -104,20 +104,18 @@ class UserChangePasswordPage(Page):
             )
 
         now = datetime.now()
-        if (
-            userdb.check_credentials(
-                user.id,
-                cur_password,
-                (user_attributes := get_user_attributes(config.wato_user_attrs)),
-                config.user_connections,
-                now,
-                config.default_user_profile,
-                time_based_lock_out_enabled=False,
-                pprint_value=config.wato_pprint_config,
-                debug=config.debug,
-            )
-            is False
-        ):
+        result = userdb.check_credentials(
+            user.id,
+            cur_password,
+            (user_attributes := get_user_attributes(config.wato_user_attrs)),
+            config.user_connections,
+            now,
+            config.default_user_profile,
+            time_based_lock_out_enabled=False,
+            pprint_value=config.wato_pprint_config,
+            debug=config.debug,
+        )
+        if isinstance(result, CredentialFailure):
             raise MKUserError(self._current_pw_field(), _("Your old password is wrong."))
 
         if password2 and password != password2:

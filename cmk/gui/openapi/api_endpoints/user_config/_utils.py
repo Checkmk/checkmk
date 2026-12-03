@@ -306,7 +306,7 @@ def _update_auth_options(
     """
     if not auth_options:
         if new_user:
-            internal_attrs["connector"] = ConnectorType.HTPASSWD
+            internal_attrs["connector"] = ConnectorType.HTPASSWD.value
         return internal_attrs
 
     if auth_options.get("auth_type") == "remove":
@@ -336,7 +336,7 @@ def _update_auth_options(
             ):
                 internal_attrs["serial"] = internal_attrs.get("serial", 0) + 1
 
-        internal_attrs["connector"] = ConnectorType.HTPASSWD
+        internal_attrs["connector"] = ConnectorType.HTPASSWD.value
     return internal_attrs
 
 

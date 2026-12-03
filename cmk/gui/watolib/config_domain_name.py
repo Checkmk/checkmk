@@ -378,7 +378,10 @@ class ConfigVariableGroup:
 
     def config_variables(self) -> list[ConfigVariable]:
         """Returns a list of configuration variable classes that belong to this group"""
-        return [v for v in config_variable_registry.values() if v.group() == self]
+        return sorted(
+            (v for v in config_variable_registry.values() if v.group() == self),
+            key=lambda v: v.sort_index(),
+        )
 
 
 class ConfigVariableGroupRegistry(cmk.ccc.plugin_registry.Registry[ConfigVariableGroup]):
@@ -430,6 +433,7 @@ class ConfigVariable:
         domain_settings_of_change: Callable[
             [object, object], DomainSettings
         ] = lambda _old_value, _new_value: {},
+        sort_index: int = 0,
     ) -> None:
         self._group = group
         self._primary_domain_ident = primary_domain.ident()
@@ -443,10 +447,15 @@ class ConfigVariable:
         self._always_affects_local_site = always_affects_local_site
         self._domain_settings_of_change = domain_settings_of_change
         self._idents_of_affected_domains = [self._primary_domain_ident]
+        self._sort_index = sort_index
 
     def group(self) -> ConfigVariableGroup:
         """Returns the the configuration variable group this configuration variable belongs to"""
         return self._group
+
+    def sort_index(self) -> int:
+        """Variables of a group are sorted by this index, ties keep the registration order"""
+        return self._sort_index
 
     def ident(self) -> str:
         """Returns the internal identifier of this configuration variable"""

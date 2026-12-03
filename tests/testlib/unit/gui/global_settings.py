@@ -50,6 +50,7 @@ def registered[ModelT](
     primary_domain: type[ABCConfigDomain] = ConfigDomainGUI,
     form_spec: Callable[[GlobalSettingsContext], FormSpec[ModelT]] | None = None,
     hints: Callable[[GlobalSettingsContext], Sequence[ConfigVariableHint]] = lambda _context: (),
+    sort_indexes: Mapping[str, int] | None = None,
 ) -> Iterator[None]:
     config_variable_group_registry.register(group)
     variables = [
@@ -59,6 +60,7 @@ def registered[ModelT](
             ident=varname,
             form_spec=_an_integer if form_spec is None else form_spec,
             hints=hints,
+            sort_index=(sort_indexes or {}).get(varname, 0),
         )
         for varname in varnames
     ]

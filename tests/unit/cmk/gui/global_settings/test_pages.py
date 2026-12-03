@@ -166,6 +166,18 @@ def test_topics_follow_the_group_sort_index(load_config: Config) -> None:
     assert [topic.headline for topic in topics] == ["Earlier", "Later"]
 
 
+@pytest.mark.usefixtures("factory_defaults", "with_admin_login")
+def test_variables_follow_their_sort_index_within_a_topic(load_config: Config) -> None:
+    with registered(
+        ConfigVariableGroup(title=_l("Test group"), sort_index=1),
+        "test_var_a",
+        "test_var_b",
+        sort_indexes={"test_var_a": 1},
+    ):
+        topics = global_settings(load_config, acting_user=LoggedInSuperUser()).topics
+    assert [variable.name for variable in topics[0].variables] == ["test_var_b", "test_var_a"]
+
+
 @pytest.mark.usefixtures("executables_variable", "with_admin_login")
 def test_an_administrator_sees_a_variable_that_adds_executables(load_config: Config) -> None:
     topics = global_settings(load_config, acting_user=LoggedInSuperUser()).topics

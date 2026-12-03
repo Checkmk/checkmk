@@ -111,7 +111,7 @@ void download_python_cab(String cab_job) {
 }
 
 void build(Map args) {
-    def jenkins_base_folder = new File(currentBuild.fullProjectName).parent;    // groovylint-disable JavaIoPackageAccess
+    def jenkins_base_folder = currentBuild.fullProjectName.substring(0, currentBuild.fullProjectName.lastIndexOf("/"));
     def artifacts_dir = 'artefacts';
 
     stage("Download artifacts") {

@@ -36,7 +36,7 @@ check_environment_variables = { param_list ->
     println("""
         ||== USED ENVIRONMENT VARIABLES ============================================================
         ${ param_list.collect({ param ->
-            "||  ${param.padRight(45)} = |${env[param]}|"
+            "||  ${param.padRight(45)} = |${env.getProperty(param)}|"
         }).join("\n")}
         ||==========================================================================================
         """.stripMargin());
@@ -55,7 +55,7 @@ provide_clone = { repo_name, credentials_id ->
                 credentialsId: credentials_id,
                 url: "ssh://jenkins@review.lan.tribe29.com:29418/${repo_name}",
             ]],
-            branches: [new hudson.plugins.git.BranchSpec("FETCH_HEAD")],
+            branches: [[name: "FETCH_HEAD"]],
             extensions: [
                 [$class: 'CloneOption',
                  timeout: 20,
@@ -163,14 +163,26 @@ withGerritSshKey = { Closure body ->
     }
 }
 
-withGerritHttpCredentials = { Closure body ->
-    withCredentials([usernamePassword(
-        credentialsId: "sheriff_http_credentials_for_gerrit",
-        usernameVariable: "GERRIT_USER",
-        passwordVariable: "GERRIT_PASSWORD",
-    )]) {
-        body();
-    }
+/// Calls the Gerrit REST API with the HTTP credentials of the sheriff user. Uses the httpRequest step,
+/// since opening connections from pipeline code is not allowed in the Groovy sandbox.
+/// @path: path below GERRIT_URL, e.g. "/a/changes/123/hashtags"
+/// @payload: optional Map, sent as JSON with POST (GET otherwise)
+/// @timeout: optional connection and socket timeout in seconds (default 60)
+/// Returns [status: int, body: String]. The body still has Gerrit's XSS protection prefix.
+/// Raises only if no response was received, not on HTTP errors.
+gerrit_rest_request = { Map args ->
+    def response = httpRequest(
+        url: "${env.GERRIT_URL}${args.path}",
+        httpMode: args.payload == null ? "GET" : "POST",
+        contentType: args.payload == null ? "NOT_SET" : "APPLICATION_JSON_UTF8",
+        requestBody: args.payload == null ? "" : groovy.json.JsonOutput.toJson(args.payload),
+        authentication: "sheriff_http_credentials_for_gerrit",
+        validResponseCodes: "100:599",
+        consoleLogResponseBody: false,
+        quiet: true,
+        timeout: args.timeout ?: 60,
+    );
+    return [status: response.status, body: response.content];
 }
 
 withNexusCredentials = { Closure body ->

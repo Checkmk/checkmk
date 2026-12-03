@@ -2,22 +2,14 @@
 
 /// file: trigger-pre-submit-test-cascade-medium.groovy
 
-// @NonCPS: runs outside Jenkins CPS so HttpURLConnection (non-Serializable) is safe to hold.
 // Uses POST /a/changes/{id}/rebase:chain which rebases the full ancestor chain in one call
 // (Gerrit 3.9+). Returns [status: int, body: String].
 // on_behalf_of_uploader keeps the original patch owner as uploader/committer
-@NonCPS
-Map gerritRebaseChain(String patchset_revision, String auth_header) {
-    def conn = new URL("https://review.lan.tribe29.com/a/changes/${patchset_revision}/rebase:chain?o=CURRENT_REVISION").openConnection();
-    conn.setRequestMethod("POST");
-    conn.setRequestProperty("Authorization", auth_header);
-    conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-    conn.setDoOutput(true);
-    conn.outputStream.write('{"on_behalf_of_uploader": true}'.getBytes("UTF-8"));
-    conn.outputStream.close();
-    def http_status = conn.responseCode;
-    def body = (http_status >= 200 && http_status < 300) ? conn.inputStream.text : (conn.errorStream?.text ?: "");
-    return [status: http_status, body: body];
+Map gerritRebaseChain(String patchset_revision) {
+    return gerrit_rest_request(
+        path: "/a/changes/${patchset_revision}/rebase:chain?o=CURRENT_REVISION",
+        payload: [on_behalf_of_uploader: true],
+    );
 }
 
 List getRelatedChanges(Map args) {
@@ -30,59 +22,31 @@ List getRelatedChanges(Map args) {
     return allChanges;
 }
 
-// @NonCPS: runs outside Jenkins CPS so HttpURLConnection (non-Serializable) is safe to hold.
 // Hashtags have no SSH command, only POST /a/changes/{id}/hashtags. Returns [status: int, body: String].
-@NonCPS
 Map gerritSetHashtags(Map args) {
-    def conn = new URL("https://review.lan.tribe29.com/a/changes/${args.patchset_revision}/hashtags").openConnection();
-    conn.setRequestMethod("POST");
-    conn.setRequestProperty("Authorization", args.auth_header);
-    conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-    conn.setDoOutput(true);
-    def add_tags_json = args.add_tags.collect { "\"${it}\"" }.join(",");
-    def remove_tags_json = args.remove_tags.collect { "\"${it}\"" }.join(",");
-    conn.outputStream.write("""{"add": [${add_tags_json}], "remove": [${remove_tags_json}]}""".getBytes("UTF-8"));
-    conn.outputStream.close();
-    def http_status = conn.responseCode;
-    def body = (http_status >= 200 && http_status < 300) ? conn.inputStream.text : (conn.errorStream?.text ?: "");
-    return [status: http_status, body: body];
+    return gerrit_rest_request(
+        path: "/a/changes/${args.patchset_revision}/hashtags",
+        payload: [add: args.add_tags, remove: args.remove_tags],
+    );
 }
 
 void setGerritHashtags(Map args) {
-    withGerritHttpCredentials {
-        def auth_header = "Basic " + "${GERRIT_USER}:${GERRIT_PASSWORD}".bytes.encodeBase64().toString();
-        def result = gerritSetHashtags(
-            patchset_revision: args.identifier,
-            add_tags: args.add_tags,
-            remove_tags: args.remove_tags,
-            auth_header: auth_header,
-        );
-        if (result.status < 200 || result.status >= 300) {
-            error("Gerrit set-hashtags failed (HTTP ${result.status}): ${result.body}");
-        }
+    def result = gerritSetHashtags(
+        patchset_revision: args.identifier,
+        add_tags: args.add_tags,
+        remove_tags: args.remove_tags,
+    );
+    if (result.status < 200 || result.status >= 300) {
+        error("Gerrit set-hashtags failed (HTTP ${result.status}): ${result.body}");
     }
 }
 
-// @NonCPS: runs outside Jenkins CPS so HttpURLConnection (non-Serializable) is safe to hold.
-@NonCPS
-Map gerritGetAccess(String project, String auth_header) {
-    def conn = new URL("https://review.lan.tribe29.com/a/access/?project=${project}").openConnection();
-    conn.setRequestMethod("GET");
-    conn.setRequestProperty("Authorization", auth_header);
-    def http_status = conn.responseCode;
-    def body = (http_status >= 200 && http_status < 300) ? conn.inputStream.text : (conn.errorStream?.text ?: "");
-    return [status: http_status, body: body];
+Map gerritGetAccess(String project) {
+    return gerrit_rest_request(path: "/a/access/?project=${project}");
 }
 
-// @NonCPS: runs outside Jenkins CPS so HttpURLConnection (non-Serializable) is safe to hold.
-@NonCPS
 Map gerritGetChange(Map args) {
-    def conn = new URL("https://review.lan.tribe29.com/a/changes/${args.change_id}?o=LABELS").openConnection();
-    conn.setRequestMethod("GET");
-    conn.setRequestProperty("Authorization", args.auth_header);
-    def http_status = conn.responseCode;
-    def body = (http_status >= 200 && http_status < 300) ? conn.inputStream.text : (conn.errorStream?.text ?: "");
-    return [status: http_status, body: body];
+    return gerrit_rest_request(path: "/a/changes/${args.change_id}?o=LABELS");
 }
 
 // Matches Gerrit's three ref pattern styles: exact, wildcard (refs/heads/*), and regex (^refs/heads/.*).
@@ -109,26 +73,23 @@ Boolean refPatternMatches(String pattern, String target_ref) {
 // rule on the "submit" permission for refs/heads/{branch}. This function detects that state.
 Boolean isBranchSubmitBlocked(String project, String branch) {
     def is_blocked = false;
-    withGerritHttpCredentials {
-        def auth_header = "Basic " + "${GERRIT_USER}:${GERRIT_PASSWORD}".bytes.encodeBase64().toString();
-        def result = gerritGetAccess(project, auth_header);
-        if (result.status < 200 || result.status >= 300) {
-            error("Gerrit get-access failed (HTTP ${result.status}): ${result.body}");
+    def result = gerritGetAccess(project);
+    if (result.status < 200 || result.status >= 300) {
+        error("Gerrit get-access failed (HTTP ${result.status}): ${result.body}");
+    }
+    // Strip Gitiles XSS protection prefix (5 bytes) before parsing.
+    def access_info = new groovy.json.JsonSlurper().parseText(result.body.drop(5));
+    def target_ref = "refs/heads/${branch}";
+    def local = access_info[project]?.local ?: [:];
+    for (entry in local) {
+        if (!refPatternMatches(entry.key, target_ref)) {
+            continue;
         }
-        // Strip Gitiles XSS protection prefix (5 bytes) before parsing.
-        def access_info = new groovy.json.JsonSlurper().parseText(result.body.drop(5));
-        def target_ref = "refs/heads/${branch}";
-        def local = access_info[project]?.local ?: [:];
-        for (entry in local) {
-            if (!refPatternMatches(entry.key, target_ref)) {
-                continue;
-            }
-            def submit_rules = entry.value.permissions?.submit?.rules ?: [:];
-            def blocked_submit_rule_result = submit_rules.values().any { it.action == "BLOCK" };
-            if (blocked_submit_rule_result) {
-                is_blocked = true;
-                break;
-            }
+        def submit_rules = entry.value.permissions?.submit?.rules ?: [:];
+        def blocked_submit_rule_result = submit_rules.values().any { it.action == "BLOCK" };
+        if (blocked_submit_rule_result) {
+            is_blocked = true;
+            break;
         }
     }
     return is_blocked;
@@ -141,7 +102,7 @@ Boolean isBranchSubmitBlocked(String project, String branch) {
 // 0 (No score) -> CV not done, wait
 // +1 (Verified) -> CV passed, merge when all have +1
 String gerritVerifiedState(Map args) {
-    def result = gerritGetChange(change_id: args.change_id, auth_header: args.auth_header);
+    def result = gerritGetChange(change_id: args.change_id);
     if (result.status < 200 || result.status >= 300) {
         error("Gerrit get-change failed (HTTP ${result.status}): ${result.body}");
     }
@@ -160,24 +121,27 @@ String gerritVerifiedState(Map args) {
 void waitForChainVerified(Map args) {
     def pending = args.all_commits_in_chain.findAll { commit -> "${args.all_change_info.get(commit).status}" == "NEW" };
     def deadline = System.currentTimeMillis() + args.timeout_minutes * 60 * 1000;
-    withGerritHttpCredentials {
-        def auth_header = "Basic " + "${GERRIT_USER}:${GERRIT_PASSWORD}".bytes.encodeBase64().toString();
-        while (true) {
-            pending = pending.findAll { commit ->
-                // .id is only unique per branch; .number is unique across all of Gerrit.
-                gerritVerifiedState(change_id: "${args.all_change_info.get(commit).number}", auth_header: auth_header) == "PENDING"
-            };
-            if (!pending) {
-                break;
+    while (true) {
+        // A plain loop, as gerritVerifiedState() runs a step (httpRequest), which is not reliably
+        // supported in closures passed to Groovy collection methods like findAll().
+        def still_pending = [];
+        for (commit in pending) {
+            // .id is only unique per branch; .number is unique across all of Gerrit.
+            if (gerritVerifiedState(change_id: "${args.all_change_info.get(commit).number}") == "PENDING") {
+                still_pending.add(commit);
             }
-
-            if (System.currentTimeMillis() >= deadline) {
-                def pending_numbers = pending.collect { commit -> args.all_change_info.get(commit).number };
-                error("Timed out after ${args.timeout_minutes}min waiting for Gerrit CV on change(s) ${pending_numbers}.");
-            }
-
-            sleep(args.poll_interval_seconds);
         }
+        pending = still_pending;
+        if (!pending) {
+            break;
+        }
+
+        if (System.currentTimeMillis() >= deadline) {
+            def pending_numbers = pending.collect { commit -> args.all_change_info.get(commit).number };
+            error("Timed out after ${args.timeout_minutes}min waiting for Gerrit CV on change(s) ${pending_numbers}.");
+        }
+
+        sleep(args.poll_interval_seconds);
     }
 }
 
@@ -539,26 +503,23 @@ void main() {
                 condition: do_rebase,
                 raiseOnError: true,
             ) {
-                withGerritHttpCredentials {
-                    // POST /a/changes/{id}/rebase:chain rebases the full ancestor chain in one
-                    // server-side call. Response is a list of ChangeInfo (oldest→newest); the
-                    // last entry is the tip change with its new current_revision.
-                    def auth_header = "Basic " + "${GERRIT_USER}:${GERRIT_PASSWORD}".bytes.encodeBase64().toString();
-                    def result = gerritRebaseChain(new_patchset_revision, auth_header);
-                    if (result.status >= 200 && result.status < 300) {
-                        // Strip Gitiles XSS protection prefix (5 bytes) before parsing.
-                        // rebase:chain returns RebaseChainInfo {rebased_changes: [ChangeInfo...]}.
-                        def rebase_info = new groovy.json.JsonSlurper().parseText(result.body.drop(5));
-                        def rebased_revision = rebase_info.rebased_changes?.last()?.current_revision;
-                        if (!rebased_revision) {
-                            error("rebase:chain response missing rebased_changes or current_revision: ${result.body}");
-                        }
-                        new_patchset_revision = rebased_revision;
-                    } else if (result.status == 409 && result.body.contains("already up to date")) {
-                        println("Chain is already up to date, continuing with ${new_patchset_revision}");
-                    } else {
-                        error("Gerrit rebase failed (HTTP ${result.status}): ${result.body}");
+                // POST /a/changes/{id}/rebase:chain rebases the full ancestor chain in one
+                // server-side call. Response is a list of ChangeInfo (oldest→newest); the
+                // last entry is the tip change with its new current_revision.
+                def result = gerritRebaseChain(new_patchset_revision);
+                if (result.status >= 200 && result.status < 300) {
+                    // Strip Gitiles XSS protection prefix (5 bytes) before parsing.
+                    // rebase:chain returns RebaseChainInfo {rebased_changes: [ChangeInfo...]}.
+                    def rebase_info = new groovy.json.JsonSlurper().parseText(result.body.drop(5));
+                    def rebased_revision = rebase_info.rebased_changes?.last()?.current_revision;
+                    if (!rebased_revision) {
+                        error("rebase:chain response missing rebased_changes or current_revision: ${result.body}");
                     }
+                    new_patchset_revision = rebased_revision;
+                } else if (result.status == 409 && result.body.contains("already up to date")) {
+                    println("Chain is already up to date, continuing with ${new_patchset_revision}");
+                } else {
+                    error("Gerrit rebase failed (HTTP ${result.status}): ${result.body}");
                 }
                 println("New Patchset revision after Gerrit rebase: ${new_patchset_revision}");
             }

@@ -63,10 +63,14 @@ void main() {
         trigger_fips_chain = true;
 
         try {
-            def job = Jenkins.instance.getItemByFullName(fips_job_name);
-            def build = job.getLastBuild();
-
-            def buildStartTime = build.getStartTimeInMillis();
+            // via the REST API, Jenkins internals are not accessible from the Groovy sandbox
+            def response = httpRequest(
+                url: "${env.JENKINS_URL}job/${fips_job_name.tokenize('/').join('/job/')}/lastBuild/api/json?tree=timestamp",
+                authentication: "jenkins-api-token",
+                consoleLogResponseBody: false,
+                quiet: true,
+            );
+            def buildStartTime = new groovy.json.JsonSlurperClassic().parseText(response.content).timestamp;
             def now = System.currentTimeMillis();
 
             if ((now - buildStartTime) <= 60 * 60 * 1000) {
@@ -75,7 +79,7 @@ void main() {
             }
         }
         catch (Exception e) {
-            println("Error: Failed to check if the ${fips_job_name} ran within the last 60min, better build it twice than never");
+            println("Error: Failed to check if the ${fips_job_name} ran within the last 60min, better build it twice than never: ${e}");
         }
     }
 

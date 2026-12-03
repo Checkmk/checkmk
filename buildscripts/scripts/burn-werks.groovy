@@ -126,18 +126,13 @@ void main() {
                             returnStdout: true,
                         ).trim();
                         for (int i = 1; i < target_branches.size(); i++) {
-                            withGerritHttpCredentials {
-                                def auth_header = "Basic " + "${GERRIT_USER}:${GERRIT_PASSWORD}".bytes.encodeBase64().toString();
-                                def change_number = gerrit_cherry_pick(
-                                    env.GERRIT_URL,
-                                    auth_header,
-                                    "check_mk~${target_branches[0]}~${change_id}",
-                                    picked_commits[0],
-                                    target_branches[i],
-                                    "burn-werks",
-                                );
-                                print("Cherry-picked onto ${target_branches[i]}: ${env.GERRIT_URL}/c/check_mk/+/${change_number}");
-                            }
+                            def change_number = gerrit_cherry_pick(
+                                "check_mk~${target_branches[0]}~${change_id}",
+                                picked_commits[0],
+                                target_branches[i],
+                                "burn-werks",
+                            );
+                            print("Cherry-picked onto ${target_branches[i]}: ${env.GERRIT_URL}/c/check_mk/+/${change_number}");
                         }
                     }
                 }
@@ -153,12 +148,9 @@ void main() {
 /// versions, as sec-release and hotfix branches of the next version are created from it (CMK-41312).
 List<String> burn_target_branches(String branch_version, String version_without_meta_data) {
     def release_tags = [];
-    withGerritHttpCredentials {
-        def auth_header = "Basic " + "${GERRIT_USER}:${GERRIT_PASSWORD}".bytes.encodeBase64().toString();
-        // Gitiles occasionally answers 502 behind the reverse proxy
-        retry(3) {
-            release_tags = gitiles_release_tags(env.GERRIT_URL, branch_version, auth_header);
-        }
+    // Gitiles occasionally answers 502 behind the reverse proxy
+    retry(3) {
+        release_tags = gitiles_release_tags(branch_version);
     }
     def first_release_of_branch = (release_tags == ["v${version_without_meta_data}".toString()]);
     def target_branches = (
@@ -170,17 +162,19 @@ List<String> burn_target_branches(String branch_version, String version_without_
     return target_branches;
 }
 
-// @NonCPS: runs outside Jenkins CPS so HttpURLConnection (non-Serializable) is safe to hold.
-@NonCPS
-List<String> gitiles_release_tags(String gerrit_url, String branch_version, String auth_header) {
+List<String> gitiles_release_tags(String branch_version) {
     // Gitiles can't filter tags by a prefix, so all of them are fetched (~1000)
-    def connection = new URL("${gerrit_url}/a/plugins/gitiles/check_mk/+refs/tags/?format=JSON").openConnection();
-    connection.setRequestProperty("Authorization", auth_header);
-    // a hanging request would block the CPS thread, which `retry` and `timeout` can't interrupt reliably
-    connection.setConnectTimeout(10000);
-    connection.setReadTimeout(30000);
+    def response = gerrit_rest_request(path: "/a/plugins/gitiles/check_mk/+refs/tags/?format=JSON", timeout: 30);
+    if (response.status != 200) {
+        error("Gitiles tag query failed (HTTP ${response.status})");
+    }
+    return release_tags_from_gitiles(response.body, branch_version);
+}
+
+@NonCPS
+List<String> release_tags_from_gitiles(String gitiles_response, String branch_version) {
     // Strip Gitiles XSS protection prefix (5 bytes) before parsing
-    def refs = new groovy.json.JsonSlurper().parseText(connection.inputStream.text.drop(5)).keySet();
+    def refs = new groovy.json.JsonSlurper().parseText(gitiles_response.drop(5)).keySet();
     return refs.collect { it.replaceFirst("refs/tags/", "").replaceFirst(/\+security$/, "") }
         // no release candidates: v2.5.0p3-rc1, v3.0.1-rc.2, v3.0.0-beta.1.rc.2
         .findAll { it.startsWith("v${branch_version}") && !(it ==~ /.*(-rc|\.rc\.).*/) }
@@ -188,28 +182,16 @@ List<String> gitiles_release_tags(String gerrit_url, String branch_version, Stri
         .sort();
 }
 
-// @NonCPS: runs outside Jenkins CPS so HttpURLConnection (non-Serializable) is safe to hold.
 // Cherry-picks a revision onto another branch via Gerrit REST API, keeping the reviewers, and adds a hashtag.
 // Returns the number of the new change.
-@NonCPS
-int gerrit_cherry_pick(
-    String gerrit_url, String auth_header, String change, String revision, String destination, String hashtag
-) {
+int gerrit_cherry_pick(String change, String revision, String destination, String hashtag) {
     def post = { String path, Map payload ->
-        def connection = new URL("${gerrit_url}/a/changes/${path}").openConnection();
-        connection.setRequestMethod("POST");
-        connection.setRequestProperty("Authorization", auth_header);
-        connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-        connection.setConnectTimeout(10000);
-        connection.setReadTimeout(60000);
-        connection.setDoOutput(true);
-        connection.outputStream.withWriter("UTF-8") { it << groovy.json.JsonOutput.toJson(payload) };
-        def status = connection.responseCode;
-        if (status < 200 || status >= 300) {
-            throw new IOException("Gerrit ${path} failed (HTTP ${status}): ${connection.errorStream?.text}");
+        def response = gerrit_rest_request(path: "/a/changes/${path}", payload: payload);
+        if (response.status < 200 || response.status >= 300) {
+            error("Gerrit ${path} failed (HTTP ${response.status}): ${response.body}");
         }
         // Strip Gerrit XSS protection prefix (5 bytes) before parsing
-        return new groovy.json.JsonSlurperClassic().parseText(connection.inputStream.text.drop(5));
+        return new groovy.json.JsonSlurperClassic().parseText(response.body.drop(5));
     };
     // encode the parts of the "project~branch~Change-Id" triplet only, an encoded "~" is not found
     def change_path = change.split("~").collect { URLEncoder.encode(it, "UTF-8") }.join("~");

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-import agents.plugins.mk_logwatch as lw  # type: ignore[import-not-found]
+import agents.plugins.mk_logwatch as lw
 
 with contextlib.suppress(ImportError):  # only needed for type comments
     from collections.abc import Sequence

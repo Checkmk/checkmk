@@ -25,6 +25,7 @@ py_binary(
     name = "assert_build_artifacts",
     srcs = ["assert_build_artifacts.py"],
     deps = [
+        ":lib",
         "//packages/cmk-ccc:version",
         requirement("requests"),
     ],

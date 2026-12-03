@@ -27,7 +27,10 @@ py_library(
         "mk_tinkerforge.py",
     ],
     imports = ["."],
-    visibility = ["//tests:__subpackages__"],
+    visibility = [
+        "//agents/wnx/tests/ap:__pkg__",
+        "//tests:__subpackages__",
+    ],
 )
 
 sh_library(

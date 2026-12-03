@@ -12,6 +12,7 @@ py_library(
     visibility = ["//visibility:public"],
     deps = [
         requirement("pytest"),
+        "//agents/plugins:agent-plugins-python",
         "//agents/wnx/tests/testlib:wnx-agent-python-testlib",
     ],
 )

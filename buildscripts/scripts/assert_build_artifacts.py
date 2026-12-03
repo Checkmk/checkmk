@@ -24,7 +24,7 @@ from typing import get_args, Literal, NamedTuple, Protocol, Self
 import requests
 
 sys.path.insert(0, Path(__file__).parent.parent.parent.as_posix())
-from buildscripts.scripts.lib.common import (  # type: ignore[import-not-found]
+from buildscripts.scripts.lib.common import (
     flatten,
     load_editions_file,
 )

@@ -45,7 +45,7 @@ ignore_disabled_jobs = DropdownChoice(
     help=_(
         "It is possible that a job is disabled and broken. This means "
         "that the job will be crit by default. "
-        "This set the service to ok for all job status if the job is disabled."
+        "This parameter sets the service to ok for all job status if the job is disabled."
     ),
 )
 

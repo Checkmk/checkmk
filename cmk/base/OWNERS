@@ -1,5 +1,11 @@
 
 
+per-file check_cmk_inv.py=file:/component_owners/hw_sw_inventory/OWNERS_DEFINITION
+per-file check_cmk_inv.py=set noparent
+per-file configlib/inventory.py=file:/component_owners/hw_sw_inventory/OWNERS_DEFINITION
+per-file configlib/inventory.py=set noparent
+per-file inventory.py=file:/component_owners/hw_sw_inventory/OWNERS_DEFINITION
+per-file inventory.py=set noparent
 per-file notify.py=file:/component_owners/notifications/OWNERS_DEFINITION
 per-file notify.py=set noparent
 

@@ -84,12 +84,18 @@ const VIEWS: Record<NavState['view'], Component> = {
 
 const currentView = computed(() => VIEWS[nav.state.view])
 
+/** The image library is for map editors who may configure Maps. */
+const mayOpenView = computed(
+  () => nav.state.view !== 'admin' || (auth.canConfigure.value && auth.canCreateMaps.value)
+)
+
 /**
  * Nothing can be shown before the session is there, nor on a pool's address,
  * which loads the pool's first map as a page of its own: until that is there,
- * the map list would show.
+ * the map list would show. A view the user may not open is bounced from
+ * instead of being shown first.
  */
-const ready = computed(() => auth.user.value !== null && startedPool === null)
+const ready = computed(() => auth.user.value !== null && startedPool === null && mayOpenView.value)
 
 /**
  * Opens the first map of the pool this user sees, or the list without one.
@@ -147,17 +153,11 @@ watch(
   }
 )
 
-// The image library is for map editors who may configure Maps; bounce home once
-// the session says this user is not one.
+// Bounce home once the session says this user may not open the view.
 watch(
-  () =>
-    [nav.state.view, auth.canConfigure.value, auth.canCreateMaps.value, auth.user.value] as const,
-  () => {
-    if (
-      nav.state.view === 'admin' &&
-      auth.user.value !== null &&
-      !(auth.canConfigure.value && auth.canCreateMaps.value)
-    ) {
+  () => [auth.user.value, mayOpenView.value] as const,
+  ([user, mayOpen]) => {
+    if (user !== null && !mayOpen) {
       nav.replace({ view: 'home' })
     }
   },

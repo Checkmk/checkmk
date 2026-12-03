@@ -11,8 +11,9 @@ import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import MapsApp from '@/maps/MapsApp.vue'
+import { SETTINGS_DEFAULTS } from '@/maps/services/AuthoringSettingsService'
 
-import { aCommandSettings, aSession } from './support/services'
+import { aCommandSettings, aSession, fullCapabilities } from './support/services'
 
 // The app builds its own services, so the session and the map list are answered
 // at the network boundary, and the page load it hands over to is caught on
@@ -163,5 +164,35 @@ describe('MapsApp — the address of a rotation pool', () => {
     unmount()
     await vi.advanceTimersByTimeAsync(30_000)
     expect(listCalls).toBe(1)
+  })
+})
+
+describe('MapsApp — a view the user may not open', () => {
+  it('sends a user who may configure Maps but not edit maps from the image library to the list, asking nothing of it', async () => {
+    let imageCalls = 0
+    server.use(
+      restApiHttp.get('/domain-types/maps_session/collections/all', ({ response }) =>
+        response(200).json(
+          aSession({ user_id: 'me', capabilities: fullCapabilities({ may_edit: false }) })
+        )
+      ),
+      restApiHttp.get('/domain-types/maps_settings/collections/all', ({ response }) =>
+        response(200).json({
+          settings: SETTINGS_DEFAULTS,
+          tiles: { default_url: '', allowed_sources: [] },
+          map_name: { max_length: 100 }
+        })
+      ),
+      restApiHttp.get('/domain-types/maps_image/collections/all', ({ response }) => {
+        imageCalls += 1
+        return response(200).json({ images: [] })
+      })
+    )
+    openPage('?mode=icons')
+    await vi.waitFor(() => expect(pageLoads).toHaveBeenCalledWith('/heute/check_mk/maps.py'))
+    // The page load is caught, so the app stays: long enough for the library to ask.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(imageCalls).toBe(0)
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
   })
 })

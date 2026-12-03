@@ -26,7 +26,6 @@ py_library(
         "mk_logwatch.py",
         "mk_tinkerforge.py",
     ],
-    imports = ["."],
     visibility = [
         "//agents/wnx/tests/ap:__pkg__",
         "//tests:__subpackages__",

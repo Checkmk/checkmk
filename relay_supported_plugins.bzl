@@ -9,6 +9,7 @@ RELAY_SUPPORTED_PLUGIN_FAMILIES = [
     "cisco_prime",
     "gcp",
     "gerrit",
+    "graylog",
     "ipmi",
     "kube",
     "lib",

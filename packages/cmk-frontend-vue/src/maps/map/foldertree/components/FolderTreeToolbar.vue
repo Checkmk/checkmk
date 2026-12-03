@@ -97,7 +97,7 @@ function selectMode(value: string): void {
 </script>
 
 <template>
-  <div class="maps-folder-tree-toolbar">
+  <div class="maps-folder-tree-toolbar" :class="{ 'maps-folder-tree-toolbar--kiosk': kiosk }">
     <span class="maps-folder-tree-toolbar__summary">
       <span>
         {{
@@ -198,6 +198,11 @@ function selectMode(value: string): void {
   padding: var(--dimension-4) var(--dimension-5);
   background: var(--ux-theme-3);
   border-bottom: 1px solid var(--default-border-color);
+}
+
+/* The exit holds the top right corner of a kiosk screen, as for the map search. */
+.maps-folder-tree-toolbar--kiosk {
+  padding-right: calc(var(--dimension-5) + var(--dimension-9) + var(--dimension-4));
 }
 
 .maps-folder-tree-toolbar__spacer {

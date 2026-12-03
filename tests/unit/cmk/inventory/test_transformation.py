@@ -26,6 +26,7 @@ from cmk.inventory.structured_data import (
 )
 from cmk.inventory.transformation import (
     _compute_bundle_size,
+    _parse_host_names,
     count_legacy_trees,
     show_transformation_results,
     transform_inventory_trees,
@@ -484,3 +485,7 @@ def test_count_legacy_trees_skips_the_trees_of_removed_hosts(tmp_path: Path) -> 
     )
 
     assert count_legacy_trees(omd_root=tmp_path, all_host_names=["hostname"]) == 1
+
+
+def test_a_site_without_hosts_has_no_host_names() -> None:
+    assert not _parse_host_names("\n")

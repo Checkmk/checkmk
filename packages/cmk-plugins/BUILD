@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_python//python:packaging.bzl", "py_wheel")
 load("@rules_shell//shell:sh_library.bzl", "sh_library")
-load("//:relay_supported_plugins.bzl", "RELAY_SUPPORTED_PLUGIN_FAMILIES")
+load("//:relay_supported_plugins.bzl", "relay_plugin_families")
 load("//bazel/rules:concat_files.bzl", "concat_files")
 load("//bazel/rules:doctest.bzl", "py_doc_test")
 load("//bazel/rules:package_wheel.bzl", "package_wheel")
@@ -27,6 +27,8 @@ FAMILIES = [
     pkg.removeprefix("cmk/plugins/")
     for pkg in subpackages(include = ["cmk/plugins/*"])
 ]
+
+RELAY_FAMILIES = relay_plugin_families(FAMILIES)
 
 exports_files([
     "dev-requirements.in",
@@ -86,7 +88,7 @@ filegroup(
     entry_points = {
         "cmk.special_agent_supported_on_relay": [
             "%s = %s" % (family, family),
-        ] if family in RELAY_SUPPORTED_PLUGIN_FAMILIES else [],
+        ] if family in RELAY_FAMILIES else [],
     },
     strip_path_prefixes = ["packages/cmk-plugins"],
     tags = ["manual"],
@@ -124,6 +126,19 @@ pkg_tar(
     stamp = 1,
     visibility = ["//visibility:public"],
     deps = [":pkg_tar-%s" % family for family in FAMILIES],
+)
+
+filegroup(
+    name = "relay_requirements.in",
+    srcs = [":requirements.in-%s" % family for family in RELAY_FAMILIES],
+    visibility = ["//omd/non-free/relay:__pkg__"],
+)
+
+pkg_tar(
+    name = "relay_pkg_tar",
+    stamp = 1,
+    visibility = ["//omd/non-free/relay:__pkg__"],
+    deps = [":pkg_tar-%s" % family for family in RELAY_FAMILIES],
 )
 
 [alias(

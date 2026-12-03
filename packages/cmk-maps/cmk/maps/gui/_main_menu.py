@@ -13,7 +13,6 @@ maps). Maps has no *Setup* tile; the image library and any other authoring
 surfaces live inside the SPA.
 """
 
-from cmk.gui.http import request
 from cmk.gui.i18n import _
 from cmk.gui.logged_in import user
 from cmk.gui.sidebar import monitor_menu_topic_registry, MonitorMenuTopicContributor
@@ -21,7 +20,7 @@ from cmk.gui.utils.roles import UserPermissions
 from cmk.maps.gui.store import get_menu_maps
 from cmk.shared_typing.main_menu import DefaultIcon, NavItemTopic, NavItemTopicEntry
 from cmk.web.utils.icons import IconNames
-from cmk.web.utils.urls import makeuri_contextless
+from cmk.web.utils.urls import make_contextless_url
 
 # Menu entries point at the Checkmk page that mounts the SPA inline (keeps the
 # main navigation); the route travels in query params (``?name=``/``?mode=``),
@@ -56,7 +55,7 @@ def monitor_menu_topics(user_permissions: UserPermissions) -> list[NavItemTopic]
         NavItemTopicEntry(
             id=f"maps_map_{name}",
             title=alias,
-            url=makeuri_contextless(request, [("name", name)], filename=_MAPS_PAGE),
+            url=make_contextless_url(_MAPS_PAGE, [("name", name)]),
             sort_index=(index + 1) * 10,
             is_show_more=False,
             icon=DefaultIcon(id=IconNames.graph),

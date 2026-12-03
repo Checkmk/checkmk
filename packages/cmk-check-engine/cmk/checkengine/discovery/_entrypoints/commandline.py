@@ -253,7 +253,6 @@ def _commandline_discovery_on_host(
         discovery_report,
         autochecks_config.service_description,
         _discovery_settings(only_new),
-        keep_clustered_vanished_services=True,
     )
     autocheck_store.write([s.service.newer for s in post_discovery_services.values()])
 

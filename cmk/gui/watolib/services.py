@@ -111,6 +111,16 @@ class DiscoveryState:
     CUSTOM_IGNORED = "ignored_custom"
 
     @classmethod
+    def is_clustered(cls, table_source: str) -> bool:
+        """Whether the row is a service of a cluster, shown on one of its nodes"""
+        return table_source in (
+            cls.CLUSTERED_OLD,
+            cls.CLUSTERED_NEW,
+            cls.CLUSTERED_VANISHED,
+            cls.CLUSTERED_IGNORED,
+        )
+
+    @classmethod
     def is_discovered(cls, table_source: str) -> bool:
         return table_source in [
             cls.UNDECIDED,
@@ -371,6 +381,13 @@ class Discovery:
                 self._get_selected_descriptions(discovery_result, autochecks_host_name)
             )
             for entry in check_table:
+                if autochecks_host_name == target_host_name and DiscoveryState.is_clustered(
+                    entry.check_source
+                ):
+                    # A node leaves the services of its cluster alone: only the discovery of the
+                    # cluster decides about them, and writing the node's services keeps their
+                    # entries as they are.
+                    continue
                 key = ServiceName(entry.description)
                 service_id = (entry.check_plugin_name, entry.item)
                 # Two plug-ins may render one description (werk 6708).  The rule names
@@ -1133,14 +1150,10 @@ def _case_clustered(
     autochecks_to_save: MutableMapping[ServiceName, AutocheckEntry],
     saved_services: set[str],
 ) -> None:
-    # We keep VANISHED clustered services on the node with the following reason:
-    # If a service is mapped to a cluster then there are already operations
-    # for adding, removing, etc. of this service on the cluster. Therefore we
-    # do not allow any operation for this clustered service on the related node.
-    # We just display the clustered service state (OLD, NEW, VANISHED).
-    # But if the user wants to disable the service on the host, this is what we do.
-    # Ideally, there would be no service discovery on the cluster hosts at all.
-    # Disabled clustered services are not written either, like disabled services (CMK-33299).
+    # Only the rows of the nodes' tables on the page of a cluster get here: the page of a node
+    # skips the services of its clusters. Such a row holds a node's entry for a service of the
+    # cluster. The entry is written unless the service is disabled. Then the page of the cluster
+    # drops it from the node, as any page drops a disabled service (CMK-33299).
     if table_target not in (DiscoveryState.IGNORED, DiscoveryState.CLUSTERED_IGNORED):
         autochecks_to_save[key] = value
         saved_services.add(descr)

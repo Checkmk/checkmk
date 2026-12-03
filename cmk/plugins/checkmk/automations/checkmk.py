@@ -488,7 +488,6 @@ def _automation_service_discovery(
             ),
             autochecks_config=env.autochecks_config,
             settings=settings,
-            keep_clustered_vanished_services=True,
             service_filters=None,
             enforced_services=env.enforced_services_table(hostname),
             on_error=on_error,

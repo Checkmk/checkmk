@@ -834,7 +834,6 @@ def test__get_post_discovery_services(
             result,
             get_service_description=lambda hn, entry: f"Test Description {entry.item}",  # noqa: ARG005
             settings=DiscoverySettings.from_vs(mode),
-            keep_clustered_vanished_services=True,
         ).values()
     ]
 
@@ -887,7 +886,6 @@ def test__get_post_discovery_services_drops_ignored_from_autochecks() -> None:
             update_changed_service_labels=True,
             update_changed_service_parameters=True,
         ),
-        keep_clustered_vanished_services=True,
     )
 
     assert post_discovery == {}
@@ -895,9 +893,14 @@ def test__get_post_discovery_services_drops_ignored_from_autochecks() -> None:
     assert result.services.removed == 0
 
 
-def test__get_post_discovery_services_drops_clustered_ignored_from_autochecks() -> None:
-    """Disabled clustered services are not persisted either, like disabled services."""
-    entry = AutocheckEntry(CheckPluginName("check_plugin_name"), "Ignored Item", {}, {})
+def test__get_post_discovery_services_keeps_a_stored_disabled_clustered_service() -> None:
+    """A node leaves a disabled service of its cluster alone: the cluster's discovery removes it."""
+    stored = AutocheckEntry(
+        CheckPluginName("check_plugin_name"), "Ignored Item", {"level": "stored"}, {}
+    )
+    discovered = AutocheckEntry(
+        CheckPluginName("check_plugin_name"), "Ignored Item", {"level": "discovered"}, {}
+    )
     result = DiscoveryReport()
 
     post_discovery = get_post_discovery_autocheck_services(
@@ -905,7 +908,7 @@ def test__get_post_discovery_services_drops_clustered_ignored_from_autochecks() 
         {
             "clustered_ignored": [
                 AutocheckServiceWithNodes(
-                    DiscoveredItem[AutocheckEntry](new=entry, previous=entry), []
+                    DiscoveredItem[AutocheckEntry](new=discovered, previous=stored), []
                 ),
             ],
         },
@@ -919,11 +922,9 @@ def test__get_post_discovery_services_drops_clustered_ignored_from_autochecks() 
             update_changed_service_labels=True,
             update_changed_service_parameters=True,
         ),
-        keep_clustered_vanished_services=True,
     )
 
-    assert post_discovery == {}
-    assert result.clustered_ignored == 1
+    assert [s.service.newer for s in post_discovery.values()] == [stored]
 
 
 def _get_params(rediscovery: RediscoveryParameters) -> DiscoveryCheckParameters:

@@ -71,6 +71,9 @@ class HandlerSpec:
     adds_rule: frozenset[str] = frozenset()
     removes_rule: frozenset[str] = frozenset()
 
+    computes: bool = True
+    """False if the page skips the row, so that no command on it computes a transition."""
+
 
 #: The command targets only: every `HandlerSpec` set below is a subset of these, because a
 #: non-command target never reaches a handler at all.
@@ -108,10 +111,10 @@ _SPECS: dict[str, HandlerSpec] = {
             {DiscoveryState.MONITORED, DiscoveryState.UNDECIDED, DiscoveryState.VANISHED}
         ),
     ),
-    # `_case_clustered`: preserve-by-rewrite for every command but `ignored`, which drops the
-    # node's entry and adds no rule -- un-monitoring the service on the cluster (§10.17).
+    # The page of a node skips the rows of its cluster's services: only the cluster's discovery
+    # decides about them, and writing the node's services keeps their entries (§10.17, SUP-30866).
     **{
-        clustered: HandlerSpec(writes=_EVERY_TARGET - {DiscoveryState.IGNORED})
+        clustered: HandlerSpec(writes=frozenset(), computes=False)
         for clustered in (
             DiscoveryState.CLUSTERED_NEW,
             DiscoveryState.CLUSTERED_OLD,
@@ -138,11 +141,12 @@ _SPECS: dict[str, HandlerSpec] = {
 
 def _expected(source: str, target: str) -> Outcome:
     """The outcome the specs above predict for one cell whose target is a command."""
-    if source == target:
-        # Nothing differs, so `apply_changes` is never set and no transition is computed at all.
+    spec = _SPECS[source]
+    if source == target or not spec.computes:
+        # Nothing differs, or the row is skipped, so `apply_changes` is never set and no transition
+        # is computed at all.
         return NO_TRANSITION
 
-    spec = _SPECS[source]
     writes = target in spec.writes
     adds = frozenset({DESCRIPTION}) if target in spec.adds_rule else frozenset()
     removes = frozenset({DESCRIPTION}) if target in spec.removes_rule else frozenset()

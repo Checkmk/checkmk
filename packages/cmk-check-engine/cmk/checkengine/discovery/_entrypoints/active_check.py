@@ -221,7 +221,12 @@ def execute_check_discovery(
                     host,
                     autodiscovery_dir=autodiscovery_dir,
                     sources_failed=bool(failed_sources),
-                    need_rediscovery=(services_need_rediscovery or host_labels_need_rediscovery)
+                    # The discovery of a cluster doesn't discover host labels: they belong to the
+                    # nodes, and their own discovery checks queue them.
+                    need_rediscovery=(
+                        services_need_rediscovery
+                        or (host_labels_need_rediscovery and isinstance(host, RealHost))
+                    )
                     and all(r.state == 0 for r in parsing_errors_results),
                 )
             ],
@@ -420,8 +425,5 @@ def _schedule_rediscovery(
         )
         return ActiveCheckResult(state=1, summary=error_message)
 
-    autodiscovery_queue = AutoQueue(autodiscovery_dir)
-    for data_host in host.data_hosts:
-        autodiscovery_queue.add(data_host)
-
+    AutoQueue(autodiscovery_dir).add(host.name)
     return ActiveCheckResult(state=0, summary="Rediscovery scheduled")

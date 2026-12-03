@@ -821,20 +821,26 @@ def test_clustered_services_on_a_remote_cluster(site: Site, remote_site_1: Site)
     The last block is a **characterization of a known defect** and is expected to change:
 
     * §10.17 -- targeting `ignored` on a `clustered_*` row **from the node** is accepted where the
-      GUI documents it as impossible, and then does nothing: `_case_clustered` omits the entry from
-      the autochecks it computes, but the write path puts it back, so the only lasting effects are
-      a pending change and a core reload for a host where nothing changed. Expected behaviour is a
-      rejection.
+      GUI documents it as impossible, and then does nothing: the page of a node leaves the services
+      of its cluster alone, so no transition is computed and nothing is written or filed. Expected
+      behaviour is a rejection.
 
     One test rather than three because the fixture is the expensive part -- a cluster, a node, two
     scans and an activation -- and all three blocks read the same table. They stay ordered because
-    the §10.17 block activates and reloads the remote core.
+    the first block activates and reloads the remote core.
     """
     with _remote_cluster(site, remote_site_1) as (node, cluster):
-        # `fix_all` on the node: `clustered_new` is retargeted to `unchanged` (A1-F1 -- `FIX_ALL`
-        # peels off only `vanished` and `ignored`), which writes the clustered entry into the
-        # node's autochecks, while the disabled row is left where it is.
+        # Intended behaviour: `fix_all` on the node writes the node's own services only. The page of
+        # a node leaves the services of its cluster alone, so the new clustered service is not
+        # written, and neither is the disabled one.
         _run_mode(site, node.name, "fix_all")
+        assert _autocheck_items(node) == {_NODE_ONLY}, (
+            "the node's page wrote a service of its cluster into the node's autochecks"
+        )
+
+        # Only the discovery of the cluster decides about its services: `fix_all` on the cluster
+        # writes the clustered service into the node's autochecks.
+        _run_mode(site, cluster.name, "fix_all")
         node_phases = _discovered_services(site, node.name)
         cluster_phases = _discovered_services(site, cluster.name)
 
@@ -869,31 +875,19 @@ def test_clustered_services_on_a_remote_cluster(site: Site, remote_site_1: Site)
         site.openapi.changes.activate_and_wait_for_completion()
         _wait_for_monitoring(remote_site_1, cluster.name, _CLUSTERED, present=True)
 
-        # §10.17, characterization. Expected: a rejection. Actual: `204`, and then nothing --
-        # `_case_clustered` leaves the entry out of the autochecks it computes, but
-        # `set_autochecks_for_effective_host` carries over every existing entry whose effective
-        # host differs from the one being written (`autochecks_owner=node`,
-        # `effective_host=node`), and a clustered service's effective host is the *cluster*. So the
-        # omission never reaches the file. What does survive is the noise: `apply_changes` fires on
-        # the source/target mismatch, so `_save_services` files a `set-autochecks` change and calls
-        # the automation for a host whose autochecks come out unchanged.
+        # §10.17, characterization. Expected: a rejection. Actual: `204` -- `update_service_phase`
+        # raises on any other status, so the request was accepted -- and then nothing: the page of
+        # the node skips the row of its cluster, so no transition is computed, no autochecks are
+        # written, and no change is filed.
         rules_before = set(site.openapi.rules.get_all_names("ignored_services"))
         _update_phase(site, node.name, _CLUSTERED, "ignored")
         assert _autocheck_items(node) == {_CLUSTERED, _NODE_ONLY}, (
-            "the clustered entry no longer survives the write -- §10.17 has changed severity, and "
-            "the disable now takes effect on the cluster instead of being a silent no-op"
+            "the clustered entry no longer survives -- §10.17 has changed severity, and the "
+            "disable now takes effect on the cluster instead of being a silent no-op"
         )
         assert set(site.openapi.rules.get_all_names("ignored_services")) == rules_before, (
-            "a disabled-services rule was written -- `_case_clustered` has no `add_disabled_rule` "
-            "parameter, so §10.17 has changed"
+            "a disabled-services rule was written from the node's page, so §10.17 has changed"
         )
-        # The one lasting effect, and the evidence that the request was accepted rather than
-        # rejected: without this the two assertions above would also hold for a `400`.
-        assert _has_pending_change(site, "set-autochecks", node.name), (
-            "no `set-autochecks` change was filed, so the write path did not run at all"
+        assert not _has_pending_change(site, "set-autochecks", node.name), (
+            "a `set-autochecks` change was filed, so the node's page wrote a service of its cluster"
         )
-
-        site.openapi.changes.activate_and_wait_for_completion()
-        # Deliberately the same expectation as before the update: activating the change the
-        # no-op filed must not take the service off the cluster either.
-        _wait_for_monitoring(remote_site_1, cluster.name, _CLUSTERED, present=True)

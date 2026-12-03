@@ -7,7 +7,7 @@
 import dataclasses
 import logging
 import time
-from collections.abc import Callable, Container, Iterable, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import assert_never, Literal
 
@@ -89,11 +89,12 @@ class TransitionCounter:
 class DiscoveryReport:
     services: TransitionCounter = dataclasses.field(default_factory=TransitionCounter)
     host_labels: TransitionCounter = dataclasses.field(default_factory=TransitionCounter)
-    # The services of a cluster, as found in the discovery of one of its nodes
-    clustered_new: int = 0  # added
-    clustered_old: int = 0  # found and kept
-    clustered_vanished: int = 0  # vanished, whether kept or removed
-    clustered_ignored: int = 0  # disabled, so not kept
+    # The services of a node's clusters, as the discovery of the node lists them: found, stored or
+    # both. The node leaves them to the discovery of its clusters.
+    clustered_new: int = 0
+    clustered_old: int = 0
+    clustered_vanished: int = 0
+    clustered_ignored: int = 0
 
     # None  -> No error occurred
     # ""    -> Not monitored (disabled host)
@@ -166,7 +167,6 @@ def automation_discovery(
     plugins: Mapping[CheckPluginName, DiscoveryPlugin],
     autochecks_config: AutochecksConfig,
     settings: DiscoverySettings,
-    keep_clustered_vanished_services: bool,
     service_filters: ServiceFilters | None,
     enforced_services: Container[ServiceID],
     on_error: OnError,
@@ -269,7 +269,6 @@ def automation_discovery(
                     result,
                     autochecks_config.service_description,
                     settings,
-                    keep_clustered_vanished_services,
                 )
                 set_autochecks_of_real_hosts(
                     host_name, list(final_services.values()), autochecks_dir, debug=debug
@@ -301,19 +300,10 @@ def automation_discovery(
             host_labels.new,
             (
                 s.service
-                for s in (
-                    *it
-                    for it in (services.get("vanished", ()), services.get("clustered_vanished", ()))
-                )
+                for s in services.get("vanished", ())
                 if s.service.newer.id() not in final_services
             ),
-            (
-                s.service
-                for s in (
-                    *it for it in (services.get("new", ()), services.get("clustered_new", ()))
-                )
-                if s.service.newer.id() in final_services
-            ),
+            (s.service for s in services.get("new", ()) if s.service.newer.id() in final_services),
         )
 
     except MKTimeout:
@@ -371,8 +361,6 @@ def apply_cluster_discovery(
         report,
         autochecks_config.service_description,
         settings,
-        # The cluster's own table has no clustered services, so this has no effect.
-        keep_clustered_vanished_services=True,
     )
     _set_autochecks_following_cluster(
         cluster,
@@ -435,24 +423,18 @@ def _node_services_following_cluster(
     The decision about a clustered service is made on the cluster's table. The node's table only
     supplies the node's own entry for it, so that each node keeps its own parameters and labels.
     A node that newly reports a service the cluster keeps gets its own entry for it, regardless of
-    the settings. The node's own discovery adds this entry only as the settings ask for new
-    services, so the two differ until a node no longer decides about the services of its cluster.
+    the settings. The node's own discovery leaves the services of its cluster alone, so only the
+    discovery of the cluster adds this entry.
+
+    A stored entry belongs to the cluster by its stored labels, an entry that isn't stored yet by
+    its found labels (CMK-43078). So taking over new labels can move a service to the node.
     """
-
-    def belongs_to_cluster(entry: AutocheckServiceWithNodes) -> bool:
-        # The old entry counts too: newly discovered labels may assign a clustered service to the
-        # node, while the cluster's table still lists it as vanished. Without this, a service that
-        # the cluster keeps would disappear from the node.
-        return cluster in (
-            effective_host(node, entry.service.older),
-            effective_host(node, entry.service.newer),
-        )
-
     return [
         _adopt_changes(entry, settings)
         for entries in node_services.values()
         for entry in entries
-        if entry.service.newer.id() in kept_on_cluster and belongs_to_cluster(entry)
+        if entry.service.newer.id() in kept_on_cluster
+        and effective_host(node, entry.service.older) == cluster
     ]
 
 
@@ -495,11 +477,11 @@ def get_post_discovery_autocheck_services(
     result: DiscoveryReport,
     get_service_description: Callable[[HostName, AutocheckEntry], ServiceName],
     settings: DiscoverySettings,
-    keep_clustered_vanished_services: bool,
 ) -> Mapping[ServiceID, AutocheckServiceWithNodes]:
     """
     The output contains a selection of services in the states "new", "unchanged", "changed",
-     "ignored", "vanished" and "clustered_*", depending on the settings.
+     "ignored" and "vanished", depending on the settings. The services of the host's clusters
+     ("clustered_*") are contained as they are stored, whatever the settings.
 
     Service in with the state "custom", "active" and "manual" are currently not checked.
 
@@ -558,40 +540,41 @@ def get_post_discovery_autocheck_services(
 
                         result.services.kept += 1
 
-            case "clustered_ignored":
-                # Like "ignored": disabled services are not persisted (see werk 19806).
-                result.clustered_ignored += len(discovered_services_with_nodes)
-
-            # The node writes the services of its cluster like its own: the settings decide
-            # whether a new one is added and which changes are taken over.
+            # A node leaves the services of its cluster as they are stored, disabled ones
+            # included: only the cluster's discovery decides about them.
             case "clustered_new":
-                if settings.add_new_services:
-                    clustered_new = {
-                        s.service.newer.id(): s
-                        for s in discovered_services_with_nodes
-                        if service_filters.new(get_service_description(host_name, s.service.newer))
-                    }
-                    result.clustered_new += len(clustered_new)
-                    post_discovery_services.update(clustered_new)
+                result.clustered_new += len(discovered_services_with_nodes)
 
             case "clustered_old":
-                post_discovery_services.update(
-                    (s.service.newer.id(), _adopt_changes(s, settings))
-                    for s in discovered_services_with_nodes
-                )
+                post_discovery_services.update(_as_stored(discovered_services_with_nodes))
                 result.clustered_old += len(discovered_services_with_nodes)
 
             case "clustered_vanished":
-                if keep_clustered_vanished_services:
-                    post_discovery_services.update(
-                        (s.service.newer.id(), s) for s in discovered_services_with_nodes
-                    )
+                post_discovery_services.update(_as_stored(discovered_services_with_nodes))
                 result.clustered_vanished += len(discovered_services_with_nodes)
+
+            case "clustered_ignored":
+                post_discovery_services.update(_as_stored(discovered_services_with_nodes))
+                result.clustered_ignored += len(discovered_services_with_nodes)
 
             case _:
                 assert_never(check_transition)
 
     return post_discovery_services
+
+
+def _as_stored(
+    entries: Iterable[AutocheckServiceWithNodes],
+) -> Iterator[tuple[ServiceID, AutocheckServiceWithNodes]]:
+    """The entries that are stored, each as it is stored"""
+    for entry in entries:
+        if (previous := entry.service.previous) is not None:
+            yield (
+                previous.id(),
+                AutocheckServiceWithNodes(
+                    service=DiscoveredItem(previous=previous, new=None), nodes=entry.nodes
+                ),
+            )
 
 
 def _make_diff(
@@ -688,9 +671,6 @@ def autodiscovery(
         plugins=plugins,
         autochecks_config=autochecks_config,
         settings=DiscoverySettings.from_vs(rediscovery_parameters.get("mode")),
-        keep_clustered_vanished_services=rediscovery_parameters.get(
-            "keep_clustered_vanished_services", True
-        ),
         service_filters=ServiceFilters.from_settings(rediscovery_parameters),
         enforced_services=enforced_services,
         on_error=on_error,
@@ -708,12 +688,7 @@ def autodiscovery(
         )
         return AutodiscoveryResult(discovery_result=None, activate=False, skipped=False, error=True)
 
-    something_changed = (
-        result.services.has_changes
-        or result.host_labels.has_changes
-        or result.clustered_new != 0
-        or result.clustered_vanished != 0
-    )
+    something_changed = result.services.has_changes or result.host_labels.has_changes
 
     if not something_changed:
         logger.debug("Nothing changed for host %(host_name)s", {"host_name": host.name})
@@ -721,8 +696,8 @@ def autodiscovery(
     else:
         logger.info(
             "%(services_total)s services (%(services_added)s added, %(services_changed)s changed, "
-            "%(services_removed)s removed, %(services_kept)s kept, %(services_clustered_new)s clustered new, "
-            "%(services_clustered_vanished)s  clustered vanished) "
+            "%(services_removed)s removed, %(services_kept)s kept; %(services_clustered_new)s new and "
+            "%(services_clustered_vanished)s vanished left to the cluster) "
             "and %(host_labels_total)s host labels (%(host_labels_added)s added, %(host_labels_changed)s changed, "
             "%(host_labels_removed)s removed, %(host_labels_kept)s kept). ",
             {
@@ -976,7 +951,8 @@ def make_table(
                 ignore_service=autochecks_config.ignore_service,
                 ignore_plugin=autochecks_config.ignore_plugin,
                 check_source=service_transition,
-                cluster_name=autochecks_config.effective_host(host_name, entry.newer),
+                # The stored entry decides the host of a service, if there is one (CMK-43078).
+                cluster_name=autochecks_config.effective_host(host_name, entry.older),
             ),
             autocheck=entry,
             hosts=[host_name],
@@ -1080,6 +1056,15 @@ def _get_cluster_services(
         hn: make_table(hn, entries, autochecks_config)
         for hn, entries in nodes_discovery_results.items()
     }
+    stored_entries = {
+        hn: {entry.id(): entry for entry in q.preexisting}
+        for hn, q in nodes_discovery_results.items()
+    }
+
+    def found_on_cluster(node_name: HostName, entry: AutocheckEntry) -> bool:
+        # The stored entry decides the host of a service, if there is one (CMK-43078).
+        return appears_on_cluster(node_name, stored_entries[node_name].get(entry.id(), entry))
+
     clusters_discovery_result = QualifiedDiscovery(
         preexisting=merge_cluster_autochecks(
             {hn: q.preexisting for hn, q in nodes_discovery_results.items()},
@@ -1087,7 +1072,7 @@ def _get_cluster_services(
         ),
         current=merge_cluster_autochecks(
             {hn: q.current for hn, q in nodes_discovery_results.items()},
-            appears_on_cluster,
+            found_on_cluster,
         ),
     )
 

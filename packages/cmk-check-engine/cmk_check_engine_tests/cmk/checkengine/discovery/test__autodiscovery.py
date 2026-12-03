@@ -834,6 +834,13 @@ _UPDATE_PARAMETERS_ONLY = DiscoverySettings(
     update_changed_service_labels=False,
     update_changed_service_parameters=True,
 )
+_EVERY_SERVICE_UPDATE = DiscoverySettings(
+    update_host_labels=False,
+    add_new_services=True,
+    remove_vanished_services=True,
+    update_changed_service_labels=True,
+    update_changed_service_parameters=True,
+)
 _TABULA_RASA = DiscoverySettings(
     update_host_labels=True,
     add_new_services=True,
@@ -971,7 +978,6 @@ def _discover_cluster(
         plugins=_DISCOVERY_PLUGINS,
         autochecks_config=autochecks_config or _AutochecksConfigByItemPrefix(),
         settings=settings,
-        keep_clustered_vanished_services=True,
         service_filters=None,
         enforced_services=(),
         on_error=OnError.RAISE,
@@ -1153,12 +1159,28 @@ def test_cluster_discovery_keeps_a_clustered_service_whose_new_labels_assign_it_
     assert _read_autochecks(tmp_path, NODE_1) == [_service("Data", labels={"role": "shared"})]
 
 
+def test_cluster_discovery_removes_a_disabled_clustered_service_from_the_nodes(
+    tmp_path: Path,
+) -> None:
+    """The nodes keep a disabled service of their cluster: only the cluster removes it"""
+    _write_autochecks(tmp_path, NODE_1, [_service("Alpha")])
+
+    _discover_cluster(
+        tmp_path,
+        agent_rows={NODE_1: [["Alpha"]], NODE_2: []},
+        settings=_ADD_NEW,
+        autochecks_config=_AutochecksConfigIgnoreOn(effective_host=CLUSTER, ignored_on=(CLUSTER,)),
+    )
+
+    assert _read_autochecks(tmp_path, NODE_1) == []
+
+
 def _discover_node(
     tmp_path: Path,
     *,
     agent_rows: Sequence[Sequence[str]],
     settings: DiscoverySettings,
-    keep_clustered_vanished_services: bool = True,
+    autochecks_config: _AutochecksConfigDummy | None = None,
 ) -> DiscoveryReport:
     """Discover node1 on its own, as a bulk or periodic service discovery does"""
     return automation_discovery(
@@ -1172,9 +1194,8 @@ def _discover_node(
         section_plugins=_SECTION_PLUGINS,
         host_label_plugins={},
         plugins=_DISCOVERY_PLUGINS,
-        autochecks_config=_AutochecksConfigByItemPrefix(),
+        autochecks_config=autochecks_config or _AutochecksConfigByItemPrefix(),
         settings=settings,
-        keep_clustered_vanished_services=keep_clustered_vanished_services,
         service_filters=None,
         enforced_services=(),
         on_error=OnError.RAISE,
@@ -1191,7 +1212,6 @@ def _discover_node_periodically(
     *,
     agent_rows: Sequence[Sequence[str]],
     settings: DiscoverySettings,
-    service_blacklist: Sequence[str] = (),
 ) -> AutodiscoveryResult:
     """Run the periodic service discovery of node1, with activation of changes switched on"""
     return _discover_periodically(
@@ -1199,7 +1219,6 @@ def _discover_node_periodically(
         RealHost(NODE_1),
         agent_rows={NODE_1: agent_rows},
         settings=settings,
-        service_blacklist=service_blacklist,
     )
 
 
@@ -1209,7 +1228,6 @@ def _discover_periodically(
     *,
     agent_rows: Mapping[HostName, Sequence[Sequence[str]]],
     settings: DiscoverySettings,
-    service_blacklist: Sequence[str] = (),
 ) -> AutodiscoveryResult:
     """Run the periodic service discovery of a host, with activation of changes switched on"""
     return autodiscovery(
@@ -1240,7 +1258,6 @@ def _discover_periodically(
                     update_changed_service_parameters=settings.update_changed_service_parameters,
                 ),
             ),
-            service_filters=("combined", {"service_blacklist": list(service_blacklist)}),
         ),
         invalidate_host_config=lambda: None,
         reference_time=0.0,
@@ -1255,52 +1272,115 @@ def _discover_periodically(
 
 
 @pytest.mark.parametrize(
-    "settings, expected",
+    "stored, agent_rows",
     [
-        pytest.param(_REMOVE_VANISHED, [_service("cluster/Alpha")], id="not adding"),
-        pytest.param(_ADD_NEW, [_service("cluster/Alpha"), _service("cluster/Gamma")], id="adding"),
+        pytest.param([_service("cluster/Alpha")], [["cluster/Alpha"], ["cluster/Gamma"]], id="new"),
+        pytest.param(
+            [_service("cluster/Alpha", labels={"origin": "old"}, level="old")],
+            [["cluster/Alpha", "origin:new"]],
+            id="changed",
+        ),
+        pytest.param([_service("cluster/Beta")], [], id="vanished"),
     ],
 )
-def test_node_discovery_adds_a_new_clustered_service_only_when_adding(
-    tmp_path: Path, settings: DiscoverySettings, expected: Sequence[AutocheckEntry]
+def test_node_discovery_leaves_the_services_of_its_cluster_as_they_are_stored(
+    tmp_path: Path, stored: Sequence[AutocheckEntry], agent_rows: Sequence[Sequence[str]]
 ) -> None:
-    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Alpha")])
+    _write_autochecks(tmp_path, NODE_1, stored)
 
-    _discover_node(tmp_path, agent_rows=[["cluster/Alpha"], ["cluster/Gamma"]], settings=settings)
+    _discover_node(tmp_path, agent_rows=agent_rows, settings=_EVERY_SERVICE_UPDATE)
 
-    assert _read_autochecks(tmp_path, NODE_1) == expected
+    assert _read_autochecks(tmp_path, NODE_1) == list(stored)
 
 
-@pytest.mark.parametrize(
-    "settings, expected",
-    [
-        pytest.param(
-            _ADD_NEW,
-            _service("cluster/Alpha", labels={"origin": "old"}, level="old"),
-            id="neither labels nor parameters",
-        ),
-        pytest.param(
-            _UPDATE_LABELS_ONLY,
-            _service("cluster/Alpha", labels={"origin": "new"}, level="old"),
-            id="labels only",
-        ),
-        pytest.param(
-            _UPDATE_PARAMETERS_ONLY,
-            _service("cluster/Alpha", labels={"origin": "old"}),
-            id="parameters only",
-        ),
-    ],
-)
-def test_node_discovery_updates_a_changed_clustered_service_only_as_far_as_the_settings_ask(
-    tmp_path: Path, settings: DiscoverySettings, expected: AutocheckEntry
+def test_node_discovery_does_not_write_a_disabled_service_of_its_cluster_that_is_not_stored(
+    tmp_path: Path,
 ) -> None:
-    _write_autochecks(
-        tmp_path, NODE_1, [_service("cluster/Alpha", labels={"origin": "old"}, level="old")]
+    _discover_node(
+        tmp_path,
+        agent_rows=[["Alpha"]],
+        settings=_EVERY_SERVICE_UPDATE,
+        autochecks_config=_AutochecksConfigIgnoreOn(effective_host=CLUSTER, ignored_on=(CLUSTER,)),
     )
 
-    _discover_node(tmp_path, agent_rows=[["cluster/Alpha", "origin:new"]], settings=settings)
+    assert _read_autochecks(tmp_path, NODE_1) == []
 
-    assert _read_autochecks(tmp_path, NODE_1) == [expected]
+
+def test_node_discovery_moves_its_service_to_the_cluster_when_taking_over_the_new_labels(
+    tmp_path: Path,
+) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("Data", labels={"role": "local"})])
+
+    _discover_node(
+        tmp_path,
+        agent_rows=[["Data", "role:shared"]],
+        settings=_EVERY_SERVICE_UPDATE,
+        autochecks_config=_AutochecksConfigClusteringSharedRole(effective_host=CLUSTER),
+    )
+
+    assert _read_autochecks(tmp_path, NODE_1) == [_service("Data", labels={"role": "shared"})]
+
+
+def test_node_discovery_counts_a_move_to_the_cluster_as_a_changed_service(
+    tmp_path: Path,
+) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("Data", labels={"role": "local"})])
+
+    report = _discover_node(
+        tmp_path,
+        agent_rows=[["Data", "role:shared"]],
+        settings=_EVERY_SERVICE_UPDATE,
+        autochecks_config=_AutochecksConfigClusteringSharedRole(effective_host=CLUSTER),
+    )
+
+    assert report.services.changed == 1
+
+
+def test_node_discovery_leaves_a_service_of_its_cluster_alone_whose_new_labels_assign_it_to_the_node(
+    tmp_path: Path,
+) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("Data", labels={"role": "shared"})])
+
+    _discover_node(
+        tmp_path,
+        agent_rows=[["Data", "role:local"]],
+        settings=_EVERY_SERVICE_UPDATE,
+        autochecks_config=_AutochecksConfigClusteringSharedRole(effective_host=CLUSTER),
+    )
+
+    assert _read_autochecks(tmp_path, NODE_1) == [_service("Data", labels={"role": "shared"})]
+
+
+def test_cluster_discovery_moves_its_service_to_the_node_when_taking_over_the_new_labels(
+    tmp_path: Path,
+) -> None:
+    """The cluster doesn't remove the service as vanished"""
+    _write_autochecks(tmp_path, NODE_1, [_service("Data", labels={"role": "shared"})])
+
+    _discover_cluster(
+        tmp_path,
+        agent_rows={NODE_1: [["Data", "role:local"]], NODE_2: []},
+        settings=_EVERY_SERVICE_UPDATE,
+        autochecks_config=_AutochecksConfigClusteringSharedRole(effective_host=CLUSTER),
+    )
+
+    assert _read_autochecks(tmp_path, NODE_1) == [_service("Data", labels={"role": "local"})]
+
+
+def test_cluster_discovery_does_not_list_a_service_of_a_node_whose_new_labels_assign_it_to_the_cluster(
+    tmp_path: Path,
+) -> None:
+    """Only the node can move the service to the cluster, by taking over the new labels"""
+    _write_autochecks(tmp_path, NODE_1, [_service("Data", labels={"role": "local"})])
+
+    report = _discover_cluster(
+        tmp_path,
+        agent_rows={NODE_1: [["Data", "role:shared"]], NODE_2: []},
+        settings=_EVERY_SERVICE_UPDATE,
+        autochecks_config=_AutochecksConfigClusteringSharedRole(effective_host=CLUSTER),
+    )
+
+    assert report.services.total == 0
 
 
 def test_periodic_discovery_of_a_cluster_removes_a_vanished_clustered_service_from_the_nodes(
@@ -1324,26 +1404,13 @@ def test_periodic_discovery_of_a_cluster_removes_a_vanished_clustered_service_fr
     )
 
 
-def test_periodic_discovery_of_a_node_adds_no_clustered_service_that_the_service_filters_exclude(
+def test_periodic_discovery_of_a_node_activates_nothing_for_the_services_of_its_cluster(
     tmp_path: Path,
 ) -> None:
-    _discover_node_periodically(
-        tmp_path,
-        agent_rows=[["cluster/Alpha"], ["cluster/Gamma"]],
-        settings=_ADD_NEW,
-        service_blacklist=["items / cluster/Gamma"],
-    )
-
-    assert _read_autochecks(tmp_path, NODE_1) == [_service("cluster/Alpha")]
-
-
-def test_periodic_discovery_of_a_node_activates_nothing_for_a_clustered_service_it_does_not_add(
-    tmp_path: Path,
-) -> None:
-    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Alpha")])
+    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Alpha"), _service("cluster/Beta")])
 
     discovery = _discover_node_periodically(
-        tmp_path, agent_rows=[["cluster/Alpha"], ["cluster/Gamma"]], settings=_REMOVE_VANISHED
+        tmp_path, agent_rows=[["cluster/Alpha"], ["cluster/Gamma"]], settings=_EVERY_SERVICE_UPDATE
     )
 
     assert (discovery.skipped, discovery.activate) == (False, False)
@@ -1387,53 +1454,14 @@ def test_discovery_diff_lists_a_new_service_only_when_it_is_added(
     assert report.diff_text == expected
 
 
-def test_node_discovery_diff_does_not_list_a_kept_clustered_service(tmp_path: Path) -> None:
-    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Alpha")])
-
-    report = _discover_node(tmp_path, agent_rows=[["cluster/Alpha"]], settings=_ADD_NEW)
-
-    assert report.diff_text == "Nothing was changed."
-
-
-@pytest.mark.parametrize(
-    "settings, expected",
-    [
-        pytest.param(
-            _ADD_NEW, "Added service: Check plug-in 'items' / item 'cluster/Gamma'.", id="adding"
-        ),
-        pytest.param(_REMOVE_VANISHED, "Nothing was changed.", id="not adding"),
-    ],
-)
-def test_node_discovery_diff_lists_a_new_clustered_service_only_when_it_is_added(
-    tmp_path: Path, settings: DiscoverySettings, expected: str
-) -> None:
-    report = _discover_node(tmp_path, agent_rows=[["cluster/Gamma"]], settings=settings)
-
-    assert report.diff_text == expected
-
-
-@pytest.mark.parametrize(
-    "keep_clustered_vanished_services, expected",
-    [
-        pytest.param(
-            False, "Removed service: Check plug-in 'items' / item 'cluster/Beta'.", id="removing"
-        ),
-        pytest.param(True, "Nothing was changed.", id="keeping"),
-    ],
-)
-def test_node_discovery_diff_lists_a_vanished_clustered_service_only_when_it_is_removed(
-    tmp_path: Path, keep_clustered_vanished_services: bool, expected: str
-) -> None:
-    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Beta")])
+def test_node_discovery_diff_lists_no_service_of_its_cluster(tmp_path: Path) -> None:
+    _write_autochecks(tmp_path, NODE_1, [_service("cluster/Alpha"), _service("cluster/Beta")])
 
     report = _discover_node(
-        tmp_path,
-        agent_rows=[],
-        settings=_REMOVE_VANISHED,
-        keep_clustered_vanished_services=keep_clustered_vanished_services,
+        tmp_path, agent_rows=[["cluster/Alpha"], ["cluster/Gamma"]], settings=_EVERY_SERVICE_UPDATE
     )
 
-    assert report.diff_text == expected
+    assert report.diff_text == "Nothing was changed."
 
 
 @pytest.mark.parametrize(

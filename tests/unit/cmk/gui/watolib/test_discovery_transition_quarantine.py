@@ -294,12 +294,15 @@ def test_removed_on_an_undecided_service_is_a_permission_demanding_no_op() -> No
 # T1b.9 / T1b.10 -- rows that admit no operation at all (§11.2a rules 2 and 3)
 # --------------------------------------------------------------------------------------------
 
-_NOT_ELIGIBLE_SOURCES = (
+_NOT_DISCOVERED_SOURCES = (
     DiscoveryState.MANUAL,
     DiscoveryState.ACTIVE,
     DiscoveryState.CUSTOM,
     DiscoveryState.ACTIVE_IGNORED,
     DiscoveryState.CUSTOM_IGNORED,
+)
+_NOT_ELIGIBLE_SOURCES = (
+    *_NOT_DISCOVERED_SOURCES,
     DiscoveryState.CLUSTERED_NEW,
     DiscoveryState.CLUSTERED_OLD,
     DiscoveryState.CLUSTERED_VANISHED,
@@ -320,36 +323,20 @@ def test_ineligible_row_rejects_every_command(source: str) -> None:
             run_cell(source, target)
 
 
-def test_clustered_row_disabled_from_the_node_drops_the_entry_without_a_rule() -> None:
-    """§10.17: the one clustered cell whose transition differs from the rest.
-
-    Every other target writes the entry back; this one omits it and adds no rule. The difference
-    stops at this layer: `set_autochecks_for_effective_host` keeps every existing entry whose
-    effective host is not the one being written, and a clustered service's effective host is the
-    cluster, so the file is unchanged and the disable has no effect at all. Asserted here at the
-    transition level, where the drop is real; the file-level outcome is
-    `test_clustered_services_on_a_remote_cluster` in the multisite suite.
-    """
-    assert run_cell(DiscoveryState.CLUSTERED_OLD, DiscoveryState.IGNORED) == Outcome(
-        computed=True,
-        in_autochecks=False,
-        permissions=("wato.service_discovery_to_ignored",),
-    )
-
-
-@pytest.mark.parametrize("source", _NOT_ELIGIBLE_SOURCES)
+@pytest.mark.parametrize("source", _NOT_DISCOVERED_SOURCES)
 def test_ineligible_row_is_rewritten_instead_of_rejected(source: str) -> None:
-    """Today: an ineligible row is handled rather than refused, and forces a host-wide rewrite.
+    """Today: a row whose origin is not `discovered` is handled rather than refused, and forces a
+    host-wide rewrite.
 
-    A `clustered_*` row is written back unchanged; a row whose origin is not `discovered` reaches
-    no handler at all, so nothing is written -- harmless only because such a service has no
-    autochecks entry to lose. Either way `apply_changes` is set, which produces a `set-autochecks`
+    It reaches no handler at all, so nothing is written -- harmless only because such a service has
+    no autochecks entry to lose. But `apply_changes` is set, which produces a `set-autochecks`
     pending change and an automation round trip for a host where nothing changed (§10.8, the
-    `FIX_ALL` noise pattern).
+    `FIX_ALL` noise pattern). The rows of a cluster's services on a node's page are skipped
+    instead, without a transition; the sweep pins that.
     """
     outcome = run_cell(source, DiscoveryState.MONITORED)
     assert outcome.computed is True
-    assert outcome.in_autochecks is source.startswith("clustered_")
+    assert outcome.in_autochecks is False
     assert outcome.add_disabled == frozenset()
     assert outcome.remove_disabled == frozenset()
 

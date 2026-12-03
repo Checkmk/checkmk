@@ -521,9 +521,11 @@ def test_node_entry_unknown_on_the_cluster_is_dropped() -> None:
 
 
 def test_accept_all_on_the_node_does_not_write_a_disabled_clustered_service() -> None:
-    """Disabled services are not written to autochecks (CMK-33299), clustered or not (CMK-38591).
+    """The page of a node leaves the services of its cluster to the cluster, disabled ones too.
 
-    The other row only makes the transition non-empty.
+    Writing the node's services keeps a stored entry of such a service as it is. Only the
+    discovery of the cluster removes it, as it removes any disabled service (CMK-33299). The other
+    row only makes the transition non-empty.
     """
     transition, _permissions = compute(
         action=DiscoveryAction.FIX_ALL,
@@ -539,7 +541,7 @@ def test_accept_all_on_the_node_does_not_write_a_disabled_clustered_service() ->
 
 
 def test_changing_another_service_does_not_write_a_disabled_clustered_service() -> None:
-    """An untouched disabled clustered row is not written back with the rest of the host."""
+    """An untouched disabled service of the cluster is not written with the node's services."""
     transition, _permissions = compute(
         action=DiscoveryAction.SINGLE_UPDATE,
         update_target=DiscoveryState.MONITORED,

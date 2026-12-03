@@ -4,9 +4,9 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """Apply a shard plan to a pytest session.
 
-Registered by tests/system/conftest.py: adds the `--shard-*` options and
-deselects everything outside this shard. The planning itself, which the CI stage
-also runs without pytest, lives in tests.testlib.system.shard_planning.
+Registered by tests.testlib.system.pytest_helpers.suite: adds the `--shard-*`
+options and deselects everything outside this shard. The planning itself, which
+the CI stage also runs without pytest, lives in tests.testlib.system.shard_planning.
 """
 
 import logging

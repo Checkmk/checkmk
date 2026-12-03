@@ -2,10 +2,11 @@
 # Copyright (C) 2019 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
-"""Pytest setup of the artifact tests.
+"""Pytest setup of the artifact tests: the plugins of
+tests.testlib.pytest_helpers.artifact_suite, and the packages to test.
 
 non-free/tests/packaging/conftest.py registers the same plugins for the non-free
-suites. Keep both in sync.
+suites.
 """
 
 import os
@@ -13,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.testlib.pytest_helpers import diagnostics, faked_artifacts, registration, timeouts
+from tests.testlib.pytest_helpers import artifact_suite, registration
 
 
 def _resolve_packages(config: pytest.Config) -> list[Path]:
@@ -34,7 +35,7 @@ def _resolve_packages(config: pytest.Config) -> list[Path]:
 
 
 def pytest_addoption(parser: pytest.Parser, pluginmanager: pytest.PytestPluginManager) -> None:
-    registration.register_pytest_plugins(pluginmanager, diagnostics, faked_artifacts, timeouts)
+    registration.register_pytest_plugins(pluginmanager, artifact_suite)
     group = parser.getgroup("package-sanity", "Package sanity test options")
     group.addoption(
         "--packages",

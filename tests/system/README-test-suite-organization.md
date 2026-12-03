@@ -39,11 +39,11 @@ folder, with an `OWNERS` file naming the component.
 # Pytest setup
 
 `tests/system/conftest.py` (and its copy `non-free/tests/system/conftest.py` for
-the suites below `non-free/tests/system/`) registers the setup every system
-suite needs: the
-package under test (`--cmk-edition`, edition skips, crash reports), the session
-timeout, sharding, CI selection and failure diagnostics. Each of those is a
-plugin module in `tests/testlib/system/pytest_helpers/` (or in
+the suites below `non-free/tests/system/`) registers
+`tests.testlib.system.pytest_helpers.suite`, the setup every system suite needs:
+the package under test (`--cmk-edition`, edition skips, crash reports), the
+session timeout, sharding, CI selection and failure diagnostics. Each of those is
+a plugin module in `tests/testlib/system/pytest_helpers/` (or in
 `tests/testlib/pytest_helpers/` when it does not need a site), so a suite outside
 `tests/system/` (packaging, performance, ...) can register the subset it needs
 from its own conftest via `tests.testlib.pytest_helpers.register`.

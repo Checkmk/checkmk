@@ -8,7 +8,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from get_distros import main
+
+from buildscripts.scripts.get_distros import main
 
 EDITIONS_YAML = """
 common: &common

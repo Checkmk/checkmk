@@ -8,7 +8,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
-from bep_to_junit.__main__ import main
+
+from buildscripts.scripts.bep_to_junit.__main__ import main
 
 
 def _action_id(label: str, output: str) -> dict[str, object]:

@@ -5,7 +5,7 @@
 
 from pathlib import Path
 
-from check_no_privileged_containers import find_problems, HELPER
+from buildscripts.scripts.check_no_privileged_containers import find_problems, HELPER
 
 
 def _write(root: Path, path: str, content: str) -> None:

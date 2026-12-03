@@ -5,7 +5,7 @@
 
 import json
 
-from check_no_remote_cache_tags import find_problems, parse_rules, Rule
+from buildscripts.scripts.check_no_remote_cache_tags import find_problems, parse_rules, Rule
 
 TAGGED = frozenset({"no-remote-cache"})
 

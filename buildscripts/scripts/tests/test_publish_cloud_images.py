@@ -11,14 +11,14 @@ from types import SimpleNamespace
 
 import pytest
 from azure.mgmt.compute.models import GalleryImageVersion
-from publish_cloud_images import (
+
+from buildscripts.scripts.publish_cloud_images import (
     AWSPublisher,
     AzurePublisher,
     CloudPublisher,
     ensure_using_official_release,
     parse_arguments,
 )
-
 from cmk.ccc.version import Version
 
 VERSION = Version.from_str("2.4.0p5")

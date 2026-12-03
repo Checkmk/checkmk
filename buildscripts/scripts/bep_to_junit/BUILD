@@ -11,7 +11,6 @@ py_binary(
         "_parser.py",
         "_xml_builders.py",
     ],
-    imports = [".."],
     main = "__main__.py",
 )
 
@@ -19,6 +18,5 @@ py_cmk_test(
     name = "unit",
     size = "small",
     srcs = glob(["tests/*.py"]),
-    imports = [".."],
     deps = [":bep_to_junit"],
 )

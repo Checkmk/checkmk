@@ -15,7 +15,8 @@ from typing import Self
 
 import pytest
 import requests
-from assert_build_artifacts import (
+
+from buildscripts.scripts.assert_build_artifacts import (
     cmk_package_filename,
     Credentials,
     distro_code,
@@ -27,7 +28,6 @@ from assert_build_artifacts import (
     main,
     Registry,
 )
-
 from cmk.ccc.version import Edition, Version
 
 EDITIONS_YAML = """

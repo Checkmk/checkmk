@@ -10,7 +10,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from validate_changes import main
+
+from buildscripts.scripts.validate_changes import main
 
 STAGES_YAML = """
 VARIABLES:

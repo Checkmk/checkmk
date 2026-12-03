@@ -9,7 +9,8 @@ import json
 from pathlib import Path
 
 import pytest
-from check_thirdparty_modules import main
+
+from buildscripts.scripts.check_thirdparty_modules import main
 
 
 def _sri(content: bytes) -> str:

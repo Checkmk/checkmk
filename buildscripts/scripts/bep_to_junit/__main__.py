@@ -18,7 +18,7 @@ alongside bazel-testlogs/*/test.xml.
 Usage:
     bazel test //... --config=ci --build_event_json_file=bep.json
     RC=$?
-    python3 -m bep_to_junit bep.json output_dir/
+    python3 -m buildscripts.scripts.bep_to_junit bep.json output_dir/
     exit $RC
 """
 
@@ -27,9 +27,13 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from bep_to_junit._helpers import label_to_dirname, read_uri, write_xml
-from bep_to_junit._parser import parse_bep
-from bep_to_junit._xml_builders import build_failure_xml, test_failure_xml, test_log_uri
+from buildscripts.scripts.bep_to_junit._helpers import label_to_dirname, read_uri, write_xml
+from buildscripts.scripts.bep_to_junit._parser import parse_bep
+from buildscripts.scripts.bep_to_junit._xml_builders import (
+    build_failure_xml,
+    test_failure_xml,
+    test_log_uri,
+)
 
 
 def main(argv: Sequence[str]) -> int:

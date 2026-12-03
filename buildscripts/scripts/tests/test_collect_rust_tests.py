@@ -9,7 +9,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from collect_rust_tests import main
+
+from buildscripts.scripts.collect_rust_tests import main
 
 LIBTEST_OUTPUT = """
 running 3 tests

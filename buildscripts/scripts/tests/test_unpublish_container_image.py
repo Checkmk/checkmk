@@ -8,8 +8,8 @@ from types import ModuleType
 from typing import override
 
 import pytest
-import unpublish_container_image
 
+from buildscripts.scripts import unpublish_container_image
 from buildscripts.scripts.lib.registry import Credentials, DockerImage, Registry
 
 

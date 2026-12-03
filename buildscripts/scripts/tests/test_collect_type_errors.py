@@ -9,7 +9,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from collect_type_errors import main
+
+from buildscripts.scripts.collect_type_errors import main
 
 MYPY_OUTPUT = """\
 cmk/foo.py:12:5: error: Incompatible return value type  [return-value]

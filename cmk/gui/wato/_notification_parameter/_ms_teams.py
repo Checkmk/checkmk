@@ -5,6 +5,14 @@
 
 
 from cmk.gui.watolib.password_store import passwordstore_choices_without_user
+from cmk.notification_plugins.ms_teams_constants import (
+    ms_teams_tmpl_host_details,
+    ms_teams_tmpl_host_summary,
+    ms_teams_tmpl_host_title,
+    ms_teams_tmpl_svc_details,
+    ms_teams_tmpl_svc_summary,
+    ms_teams_tmpl_svc_title,
+)
 from cmk.rulesets.internal.form_specs import (
     InternalProxy,
     migrate_to_internal_proxy,
@@ -24,14 +32,6 @@ from cmk.rulesets.v1.form_specs import (
     String,
 )
 from cmk.rulesets.v1.form_specs.validators import LengthInRange
-from cmk.utils.ms_teams_constants import (
-    ms_teams_tmpl_host_details,
-    ms_teams_tmpl_host_summary,
-    ms_teams_tmpl_host_title,
-    ms_teams_tmpl_svc_details,
-    ms_teams_tmpl_svc_summary,
-    ms_teams_tmpl_svc_title,
-)
 
 from ._helpers import (
     _get_url_prefix_setting,

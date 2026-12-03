@@ -1526,7 +1526,7 @@ allows = [
   "cmk.utils.mail",
   "cmk.utils.man_pages",
   "cmk.utils.misc",
-  "cmk.utils.ms_teams_constants",
+  "cmk.notification_plugins.ms_teams_constants",
   "cmk.events",
   "cmk.utils.oauth2_connection",
   "cmk.utils.object_diff",
@@ -2233,9 +2233,6 @@ allows = ["cmk.ccc.exceptions", "cmk.ccc.i18n", "cmk.ccc.tty"]
 allows = []
 
 [components."cmk.utils.mrpe_config"]
-allows = []
-
-[components."cmk.utils.ms_teams_constants"]
 allows = []
 
 [components."cmk.utils.msi_engine"]

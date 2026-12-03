@@ -14,14 +14,26 @@ exports_files([
 ])
 
 py_library(
+    name = "ms_teams_constants",
+    srcs = ["cmk/notification_plugins/ms_teams_constants.py"],
+    data = ["cmk/notification_plugins/py.typed"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+py_library(
     name = "cmk-notification-plugins",
-    srcs = glob(["cmk/notification_plugins/**/*.py"]),
+    srcs = glob(
+        ["cmk/notification_plugins/**/*.py"],
+        exclude = ["cmk/notification_plugins/ms_teams_constants.py"],
+    ),
     data = ["cmk/notification_plugins/py.typed"],
     imports = ["."],
     visibility = [
         "//visibility:public",
     ],
     deps = [
+        ":ms_teams_constants",
         "//cmk/utils",
         "//packages/cmk-ccc:jsontype",
         "//packages/cmk-events",
@@ -72,6 +84,7 @@ py_wheel(
     visibility = ["//visibility:public"],
     deps = [
         ":cmk-notification-plugins",
+        ":ms_teams_constants",
     ],
 )
 

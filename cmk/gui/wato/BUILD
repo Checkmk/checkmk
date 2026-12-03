@@ -149,6 +149,7 @@ py_library(
         "//packages/cmk-events",
         "//packages/cmk-livestatus-client",
         "//packages/cmk-messaging",
+        "//packages/cmk-notification-plugins:ms_teams_constants",
         "//packages/cmk-plugin-apis:diagnostics",
         "//packages/cmk-plugin-apis:discover_plugins",
         "//packages/cmk-plugin-apis:rulesets",

@@ -7,20 +7,20 @@ from http import HTTPStatus
 
 from cmk.ccc.jsontype import JsonPayload
 from cmk.events.notify_types import PluginNotificationContext
-from cmk.notification_plugins.utils import (
-    host_url_from_context,
-    post_request,
-    process_by_status_code,
-    service_url_from_context,
-    substitute_context,
-)
-from cmk.utils.ms_teams_constants import (
+from cmk.notification_plugins.ms_teams_constants import (
     ms_teams_tmpl_host_details,
     ms_teams_tmpl_host_summary,
     ms_teams_tmpl_host_title,
     ms_teams_tmpl_svc_details,
     ms_teams_tmpl_svc_summary,
     ms_teams_tmpl_svc_title,
+)
+from cmk.notification_plugins.utils import (
+    host_url_from_context,
+    post_request,
+    process_by_status_code,
+    service_url_from_context,
+    substitute_context,
 )
 
 MAP_TYPES: dict[str, str] = {

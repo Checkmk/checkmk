@@ -31,11 +31,39 @@ py_library(
     ],
 )
 
+_ATTRIBUTE_FILTER_SRCS = [
+    "models/__init__.py",
+    "models/attribute_filter.py",
+]
+
+# Narrow target with the attribute filter API models, shared by the host attribute, DCD,
+# graph and custom service APIs.
+py_library(
+    name = "attribute_filter",
+    srcs = _ATTRIBUTE_FILTER_SRCS,
+    imports = ["../../../.."],
+    # rule_conditions holds the package's __init__.py
+    tags = ["deballast-keep=//cmk/gui/openapi/api_endpoints:rule_conditions"],
+    visibility = [
+        "//cmk:__subpackages__",
+        "//non-free/packages:__subpackages__",
+        "//tests:__subpackages__",
+    ],
+    deps = [
+        ":rule_conditions",
+        "//cmk/gui/openapi/framework",
+        "//cmk/gui/openapi/framework:types",
+        "//packages/cmk-shared-typing:cmk_shared_typing_py",
+        requirement("annotated-types"),
+        requirement("pydantic"),
+    ],
+)
+
 py_library(
     name = "api_endpoints",
     srcs = glob(
         include = ["**/*.py"],
-        exclude = _RULE_CONDITIONS_SRCS,
+        exclude = _RULE_CONDITIONS_SRCS + _ATTRIBUTE_FILTER_SRCS,
     ),
     imports = ["../../../.."],
     visibility = [
@@ -43,6 +71,7 @@ py_library(
         "//tests:__subpackages__",
     ],
     deps = [
+        ":attribute_filter",
         ":rule_conditions",
         "//cmk/gui:auth_core",
         "//cmk/gui:config",
@@ -88,6 +117,7 @@ py_doc_test(
     size = "small",
     srcs = [
         ":api_endpoints",
+        ":attribute_filter",
         ":rule_conditions",
     ],
 )

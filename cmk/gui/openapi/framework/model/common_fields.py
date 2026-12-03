@@ -48,6 +48,15 @@ type AnnotatedHostName = Annotated[
     PlainSerializer(str, return_type=str),
 ]
 
+
+def reject_blank[StrT: str](value: StrT) -> StrT:
+    if not value.strip():
+        raise ValueError("must not be blank")
+    return value
+
+
+type NonBlankStr = Annotated[str, AfterValidator(reject_blank)]
+
 # without alpha channel, either 3 or 6 hex digits
 type ColorHex = Annotated[str, Field(pattern=r"^#(?:[0-9A-Fa-f]{3}){1,2}$")]
 

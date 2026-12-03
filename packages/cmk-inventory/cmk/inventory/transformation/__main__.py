@@ -12,8 +12,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from cmk.ccc.log import CMKFormatter
+from cmk.inventory.host_names import collect_host_names, HostNamesCollector
 
-from .host_names import collect_host_names, HostNamesCollector
 from .tree_files import show_transformation_results, transform_inventory_trees
 
 logger = logging.getLogger(__name__)

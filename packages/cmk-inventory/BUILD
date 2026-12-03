@@ -100,16 +100,24 @@ py_library(
 )
 
 py_library(
+    name = "host_names",
+    srcs = ["cmk/inventory/host_names.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [":package"],
+)
+
+py_library(
     name = "transformation",
     srcs = [
         "cmk/inventory/transformation/__init__.py",
         "cmk/inventory/transformation/__main__.py",
-        "cmk/inventory/transformation/host_names.py",
         "cmk/inventory/transformation/tree_files.py",
     ],
     imports = ["."],
     visibility = ["//visibility:public"],
     deps = [
+        ":host_names",
         ":package",
         ":paths",
         ":store",
@@ -126,6 +134,7 @@ py_library(
     visibility = ["//visibility:public"],
     deps = [
         ":cleanup",
+        ":host_names",
         ":label_picker",
         ":model",
         ":package",
@@ -140,6 +149,7 @@ py_doc_test(
     size = "small",
     srcs = [
         ":cleanup",
+        ":host_names",
         ":label_picker",
         ":model",
         ":paths",
@@ -181,6 +191,7 @@ py_wheel(
     visibility = ["//visibility:public"],
     deps = [
         ":cleanup",
+        ":host_names",
         ":inventory_py_typed",
         ":label_picker",
         ":model",
@@ -209,6 +220,7 @@ py_requirements_test(
     name = "requirements-test",
     libs = [
         ":cleanup",
+        ":host_names",
         ":label_picker",
         ":model",
         ":paths",

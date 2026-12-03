@@ -83,6 +83,7 @@ py_library(
         "//packages/cmk-check-engine/cmk/checkengine/plugins",
         "//packages/cmk-ec",
         "//packages/cmk-flags:gui",
+        "//packages/cmk-inventory:host_names",
         "//packages/cmk-inventory:transformation",
         "//packages/cmk-maps:migration",
         "//packages/cmk-mkp-tool",

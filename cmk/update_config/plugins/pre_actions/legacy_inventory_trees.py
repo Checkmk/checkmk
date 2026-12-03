@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from logging import Logger
 from typing import override, Protocol
 
-from cmk.inventory.transformation.host_names import collect_host_names
+from cmk.inventory.host_names import collect_host_names
 from cmk.inventory.transformation.tree_files import count_legacy_trees, TransformationResultsStore
 from cmk.update_config.internal import ConflictMode, ExpiryVersion, PreUpdateAction
 from cmk.update_config.lib import format_warning

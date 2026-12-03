@@ -7,6 +7,7 @@
 from cmk.gui.i18n import _
 from cmk.gui.plugins.wato.check_parameters.db_jobs import (
     get_consider_job_status_valuespec,
+    ignore_disabled_jobs,
     missinglog,
     run_duration,
     status_disabled_jobs,
@@ -44,6 +45,7 @@ def _parameter_valuespec_oracle_jobs() -> Dictionary:
             ("status_disabled_jobs", status_disabled_jobs),
             ("status_missing_jobs", status_missing_jobs),
             ("missinglog", missinglog),
+            ("ignore_disabled_jobs", ignore_disabled_jobs),
         ],
     )
 

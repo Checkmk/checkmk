@@ -19,6 +19,7 @@ Python 3.13, provided as source tarball by standard Checkmk development process
 - Python 3.7 or newer on the path
 - Normal make
 - 7zip
+- rustup, to build cryptography against the OpenSSL of our CPython
 
 ### IMPORTANT
 

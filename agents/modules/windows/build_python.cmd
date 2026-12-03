@@ -19,6 +19,7 @@ set
 
 :: we do not need doc anyway, build of the doc may lead to error
 copy /Y %cur_dir%\patches\doc.wxs doc\doc.wxs
+powershell -NoProfile -ExecutionPolicy Bypass -File %cur_dir%\patch_cpython_openssl.ps1 -PCbuild ..\..\PCbuild || exit /b 5
 # del /Q bundle\packagegroups\doc.wxs
 if "%PY_VER%" == "3.6" (
   :: 3.6 cant build doc

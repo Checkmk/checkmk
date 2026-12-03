@@ -2838,6 +2838,7 @@ def test_invalid_replication_states_warn_and_keep_the_policies(
 def _serve_policy_with_two_clusters_of_one_prism_central(
     api: responses.RequestsMock,
     target: dict[str, str],
+    more_locations: Sequence[Mapping[str, object]] = (),
 ) -> None:
     """The VM runs at pc-a-1 (cluster-1) and replicates to pc-a-2 (cluster-2), both locations
     belong to this Prism Central"""
@@ -2852,7 +2853,8 @@ def _serve_policy_with_two_clusters_of_one_prism_central(
                 "replicationSubLocation": {"clusterExtIds": list(clusters)},
             }
             for label, clusters in (("pc-a-1", ("cluster-1",)), ("pc-a-2", ("cluster-2",)))
-        ],
+        ]
+        + list(more_locations),
         "replicationConfigurations": [
             {
                 "sourceLocationLabel": "pc-a-1",
@@ -2908,6 +2910,27 @@ def test_replication_target_named_by_domain_manager_is_found(
 ) -> None:
     _serve_policy_with_two_clusters_of_one_prism_central(
         api, {"domainManagerExtId": PRISM_CENTRAL_ID, "clusterExtId": "cluster-2"}
+    )
+
+    (section,) = fetch_protection_policies(_context())
+
+    assert isinstance(section.payload, list)
+    assert section.payload[0]["vms"][0]["replications"] == [
+        {"target": "pc-a-2", "status": "IN_SYNC"}
+    ]
+
+
+def test_recovery_point_repository_of_the_same_prism_central_is_no_replication_target(
+    api: responses.RequestsMock,
+) -> None:
+    # datapolicies v4.1 and newer: a location can be a recovery point repository (MST)
+    repository = {
+        "label": "repository",
+        "domainManagerExtId": PRISM_CENTRAL_ID,
+        "replicationSubLocation": {"recoveryPointRepositoryExtId": "repository-1"},
+    }
+    _serve_policy_with_two_clusters_of_one_prism_central(
+        api, {"mgmtClusterExtId": PRISM_CENTRAL_ID, "clusterExtId": "cluster-2"}, [repository]
     )
 
     (section,) = fetch_protection_policies(_context())

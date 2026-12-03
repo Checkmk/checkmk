@@ -28,11 +28,11 @@ class ApiNamespace(StrEnum):
 # Newest first. Add a version only after checking its spec against the fields the agent reads:
 # a newer version can rename or remove them.
 API_VERSIONS: Mapping[ApiNamespace, Sequence[str]] = {
-    ApiNamespace.CLUSTERMGMT: ("v4.0",),
-    ApiNamespace.DATAPOLICIES: ("v4.0",),
-    ApiNamespace.DATAPROTECTION: ("v4.0",),
-    ApiNamespace.MONITORING: ("v4.0",),
-    ApiNamespace.VMM: ("v4.0",),
+    ApiNamespace.CLUSTERMGMT: ("v4.4", "v4.3", "v4.2", "v4.1", "v4.0"),
+    ApiNamespace.DATAPOLICIES: ("v4.3", "v4.2", "v4.1", "v4.0"),
+    ApiNamespace.DATAPROTECTION: ("v4.4", "v4.3", "v4.2", "v4.1", "v4.0"),
+    ApiNamespace.MONITORING: ("v4.3", "v4.2", "v4.1", "v4.0"),
+    ApiNamespace.VMM: ("v4.3", "v4.2", "v4.1", "v4.0"),
 }
 
 NEWEST_VERSIONS: Mapping[ApiNamespace, str] = {

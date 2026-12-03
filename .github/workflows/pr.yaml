@@ -54,20 +54,20 @@ jobs:
                   #  more infos see: https://brandur.org/fragments/github-actions-env-vars-in-env-vars
                   echo "UV_CACHE_DIR=$HOME/.cache/uv" >> $GITHUB_ENV
             - name: Checkout Repository
-              uses: actions/checkout@v3
+              uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3.7.0
             - name: Cache uv
-              uses: actions/cache@v3
+              uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
               with:
                   key: uv-${{ matrix.os }}-${{ hashFiles('community-requirements.txt') }}
                   path: ${{ env.UV_CACHE_DIR  }}
             - name: Cache bazelisk
-              uses: actions/cache@v3
+              uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
               with:
                   key: ${{ hashFiles('.bazelversion', '.bazeliskrc') }}
                   path: |
                       ~/.cache/bazelisk
             - name: Cache bazel
-              uses: actions/cache@v3
+              uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
               with:
                   key: ${{ matrix.os }}-bazel-${{ hashFiles('.bazelversion', '.bazelrc', 'WORKSPACE', 'MODULE.bazel') }}
                   path: |

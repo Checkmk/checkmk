@@ -519,6 +519,8 @@ test-github-actions() {
     EDITION=community bazel run //:format.check
     EDITION=community bazel lint --fixes=false ...
     EDITION=community "$0" test-unit
+    bazel test //deploy/helm:unit --test_output=errors
+    bazel build //deploy/helm:package
     bazel build --config=mypy ...
 }
 

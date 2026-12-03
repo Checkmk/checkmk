@@ -1,0 +1,141 @@
+{{/*
+Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+conditions defined in the file COPYING, which is part of this source code package.
+*/}}
+{{- if not (regexMatch "^[a-zA-Z][a-zA-Z0-9_]{0,15}$" .Values.site) }}
+{{- fail "site must start with a letter and contain at most 16 letters, digits or underscores" }}
+{{- end }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "checkmk.name" . }}
+  labels:
+    {{- include "checkmk.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "checkmk.name" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: checkmk
+  template:
+    metadata:
+      annotations:
+        checksum/bootstrap: {{ (.Files.Get "files/bootstrap.py" | sha256sum) | quote }}
+        checksum/tuning: {{ (.Files.Get "files/tuning.sh" | sha256sum) | quote }}
+        checksum/agent: {{ (.Files.Get "files/agent.sh" | sha256sum) | quote }}
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/name: checkmk
+    spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "checkmk.name" . }}
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: checkmk
+          image: {{ include "checkmk.image" . | quote }}
+          securityContext:
+            privileged: false
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 5000
+          env:
+            - name: CMK_DEPLOYMENT_MODE
+              value: {{ .Values.deploymentMode | quote }}
+            - name: CMK_SITE_ID
+              value: {{ .Values.site | quote }}
+            - name: CMK_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "admin.existingSecret is required" .Values.admin.existingSecret }}
+                  key: {{ .Values.admin.secretKey }}
+            - name: CMK_MAX_CONCURRENT_CHECKS
+              value: {{ .Values.core.maxConcurrentChecks | quote }}
+            - name: CMK_MONITORING_ENABLED
+              value: {{ .Values.monitoring.enabled | quote }}
+            - name: CMK_INVENTORY_ENABLED
+              value: {{ and .Values.monitoring.enabled .Values.monitoring.inventory.enabled | quote }}
+            - name: CMK_INVENTORY_INTERVAL
+              value: {{ .Values.monitoring.inventory.intervalMinutes | quote }}
+            - name: CMK_PRUNE_AFTER_HOURS
+              value: {{ .Values.monitoring.inventory.pruneAfterHours | quote }}
+            - name: CMK_INCLUDE_TERMINAL_PODS
+              value: {{ .Values.monitoring.inventory.includeTerminalPods | quote }}
+            - name: CMK_API_PASSWORD_FILE
+              value: /var/run/checkmk-admin/password
+            - name: CMK_CLUSTER_NAME
+              value: {{ .Values.monitoring.clusterName | quote }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /{{ .Values.site }}/check_mk/login.py
+              port: http
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            exec:
+              command: [bash, /opt/checkmk-kubernetes/health.sh, ready]
+            timeoutSeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: [bash, /opt/checkmk-kubernetes/health.sh, live]
+            timeoutSeconds: 5
+            periodSeconds: 30
+            failureThreshold: 5
+          volumeMounts:
+            - name: admin
+              mountPath: /var/run/checkmk-admin
+              readOnly: true
+            - name: sites
+              mountPath: /omd/sites
+            - name: site-tmp
+              mountPath: /omd/sites/{{ .Values.site }}/tmp
+            - name: bootstrap
+              mountPath: /docker-entrypoint.d/pre-start/10-kubernetes-tuning
+              subPath: tuning.sh
+              readOnly: true
+            - name: bootstrap
+              mountPath: /opt/checkmk-kubernetes
+              readOnly: true
+      volumes:
+        - name: admin
+          secret:
+            secretName: {{ .Values.admin.existingSecret }}
+            defaultMode: 0400
+            items:
+              - key: {{ .Values.admin.secretKey }}
+                path: password
+        - name: sites
+          persistentVolumeClaim:
+            claimName: {{ default (include "checkmk.name" .) .Values.persistence.existingClaim }}
+        - name: site-tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
+        - name: bootstrap
+          configMap:
+            name: {{ include "checkmk.name" . }}
+            defaultMode: 0555

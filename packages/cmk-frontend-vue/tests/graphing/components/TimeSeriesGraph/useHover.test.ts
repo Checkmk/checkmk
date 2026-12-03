@@ -31,7 +31,7 @@ const PLOT_HEIGHT = 100
 function makeLineMetric(name: string, dataPoints: (number | null)[]): Metric {
   return {
     metadata: { name, title: name, unit: UNIT, color: '#ff0000', attributes: [] },
-    render: { shape: 'line', inverse: false, hidden: false },
+    render: { shape: 'line', inverse: false },
     data_points: dataPoints
   }
 }
@@ -41,14 +41,9 @@ function makeInverseLineMetric(name: string, dataPoints: (number | null)[]): Met
   return { ...metric, render: { ...metric.render, inverse: true } }
 }
 
-function makeStackedMetric(
-  name: string,
-  dataPoints: (number | null)[],
-  stack: string,
-  hidden = false
-): Metric {
+function makeStackedMetric(name: string, dataPoints: (number | null)[], stack: string): Metric {
   const metric = makeLineMetric(name, dataPoints)
-  return { ...metric, render: { shape: 'area', stack, inverse: false, hidden } }
+  return { ...metric, render: { shape: 'area', stack, inverse: false } }
 }
 
 function constantPoints(value: number | null): (number | null)[] {
@@ -633,11 +628,10 @@ describe('useHover — sample order', () => {
     expect(listedPixelYs).toEqual([...listedPixelYs].sort((first, second) => first - second))
   })
 
-  test('lists lines above the areas they overlay, then the mirrored half, minus the baseline', () => {
+  test('lists lines above the areas they overlay, then the mirrored half', () => {
     const drawOrder = [
       makeStackedMetric('user', constantPoints(10), 's1'),
       makeStackedMetric('system', constantPoints(10), 's1'),
-      makeStackedMetric('baseline', constantPoints(5), 's1', true),
       makeInverseLineMetric('outbound', constantPoints(20)),
       makeLineMetric('util', constantPoints(60))
     ]
@@ -705,7 +699,7 @@ describe('useHover — bars', () => {
   function makeBarMetric(name: string, dataPoints: (number | null)[]): Metric {
     return {
       metadata: { name, title: name, unit: UNIT, color: '#ff0000', attributes: [] },
-      render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false, hidden: false },
+      render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false },
       data_points: dataPoints
     }
   }

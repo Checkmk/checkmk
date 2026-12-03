@@ -72,13 +72,10 @@ export function useGraphNotice(source: {
  * Whether any metric holds a point to draw.
  *
  * A metric whose RRD holds no series is still returned, with every point null, so an empty
- * `metrics` list is not the only shape that means nothing to draw. Backend-hidden metrics are
- * skipped: they shape the stacking sums but the renderer never paints them.
+ * `metrics` list is not the only shape that means nothing to draw.
  */
 export function hasPlottableData(metrics: readonly Metric[]): boolean {
-  return metrics.some(
-    (metric) => !metric.render.hidden && metric.data_points.some((point) => point !== null)
-  )
+  return metrics.some((metric) => metric.data_points.some((point) => point !== null))
 }
 
 /**

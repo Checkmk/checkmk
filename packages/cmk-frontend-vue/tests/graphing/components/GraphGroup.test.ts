@@ -138,7 +138,7 @@ const FETCHED = {
   metrics: [
     {
       metadata: { name: 'cpu', title: 'CPU', unit: UNIT, color: '#ff0000' },
-      render: { shape: 'area', stack: 'area', inverse: false, hidden: false },
+      render: { shape: 'area', stack: 'area', inverse: false },
       data_points: [1, 2, 3]
     }
   ],
@@ -392,28 +392,6 @@ test('a panel whose points are all null states that there is no data', async () 
   await vi.advanceTimersByTimeAsync(0)
 
   expect(panels()).toHaveLength(1)
-  expect(within(notice()!).getByText('No data available')).toBeInTheDocument()
-})
-
-test('a populated stack reference does not make an otherwise empty panel drawable', async () => {
-  vi.useFakeTimers()
-  resolvesWith({
-    ...FETCHED_WITHOUT_DATA,
-    metrics: [
-      // Structural: it shapes the stacking sums, but the renderer never paints it.
-      {
-        ...FETCHED.metrics[0],
-        metadata: { ...FETCHED.metrics[0]!.metadata, name: 'base' },
-        render: { shape: 'area', stack: 'area', inverse: false, hidden: true },
-        data_points: [1, 2, 3]
-      },
-      { ...FETCHED.metrics[0], data_points: [null, null, null] }
-    ]
-  })
-
-  renderGroup()
-  await vi.advanceTimersByTimeAsync(0)
-
   expect(within(notice()!).getByText('No data available')).toBeInTheDocument()
 })
 

@@ -162,12 +162,7 @@ export function composedValueDomain(
   lines: HorizontalLine[] = [],
   minimalRange?: MinimalRange
 ): [number, number] {
-  const domainBuckets = metrics.flatMap((metric, i) => {
-    if (metric.render.hidden) {
-      return []
-    }
-    return [composed.valuesDrawnOnPlot[i]!.map(asDomainBucket)]
-  })
+  const domainBuckets = composed.valuesDrawnOnPlot.map((values) => values.map(asDomainBucket))
   const lineBuckets = lines.map((line) => asDomainBucket(line.value))
   return computeYDomain(
     [...domainBuckets, ...regionBoundBuckets(regions), lineBuckets],

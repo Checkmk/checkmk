@@ -105,7 +105,7 @@ function fetchDataResponse(
         },
         color: '#28a2f3'
       },
-      render: { shape: 'line', inverse: false, hidden: false },
+      render: { shape: 'line', inverse: false },
       data_points: points
     })),
     group_titles: [],

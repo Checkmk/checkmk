@@ -25,8 +25,8 @@ function metric(name: string, render: MetricRender): Metric {
   }
 }
 
-const FLAGS = { inverse: false, hidden: false }
-const MIRRORED = { inverse: true, hidden: false }
+const FLAGS = { inverse: false }
+const MIRRORED = { inverse: true }
 
 function names(metrics: Metric[]): string[] {
   return metrics.map((entry) => entry.metadata.name)

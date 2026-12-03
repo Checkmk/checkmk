@@ -122,13 +122,13 @@ const UNIT: components['schemas']['ApiUnitFormat'] = {
 
 const LINE_METRIC: Metric = {
   metadata: { name: 'cpu', title: 'CPU utilization', unit: UNIT, color: '#ff0000', attributes: [] },
-  render: { shape: 'line', inverse: false, hidden: false },
+  render: { shape: 'line', inverse: false },
   data_points: [1, 2, 3, 4, 5]
 }
 
 const STACKED_METRIC: Metric = {
   metadata: { name: 'user', title: 'User', unit: UNIT, color: '#00ff00', attributes: [] },
-  render: { shape: 'area', stack: 'area', inverse: false, hidden: false },
+  render: { shape: 'area', stack: 'area', inverse: false },
   data_points: [1, 2, 3, 4, 5]
 }
 
@@ -141,7 +141,7 @@ const INVERSE_METRIC: Metric = {
     color: '#0000ff',
     attributes: []
   },
-  render: { shape: 'line', inverse: true, hidden: false },
+  render: { shape: 'line', inverse: true },
   data_points: [1, 2, 3, 4, 5]
 }
 
@@ -187,7 +187,7 @@ const MEMORY_METRIC: Metric = {
     color: '#ff0000',
     attributes: []
   },
-  render: { shape: 'line', inverse: false, hidden: false },
+  render: { shape: 'line', inverse: false },
   data_points: [1.2e9, 1.4e9, 1.6e9, 1.8e9, 2.0e9]
 }
 const MEMORY_PROPS: Partial<TimeSeriesGraphProps> = {
@@ -388,9 +388,7 @@ describe('TimeSeriesGraph', () => {
       {
         ...LINE_METRIC,
         render:
-          stack === null
-            ? LINE_METRIC.render
-            : { shape: 'area' as const, stack, inverse: false, hidden: false },
+          stack === null ? LINE_METRIC.render : { shape: 'area' as const, stack, inverse: false },
         data_points: SAMPLES_REACHING_PAST_THE_VIEW
       }
     ]
@@ -1008,7 +1006,7 @@ describe('TimeSeriesGraph — bars', () => {
   const TWO_HOURS = { start: 400_000 * HOUR, end: 400_002 * HOUR, step: 60 }
   const COUNTS: Metric = {
     ...LINE_METRIC,
-    render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false, hidden: false }
+    render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false }
   }
 
   test('draws one filled bar per local hour of the bar metric', () => {

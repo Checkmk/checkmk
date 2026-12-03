@@ -35,7 +35,7 @@ const FETCHED = {
   metrics: [
     {
       metadata: { name: 'cpu', title: 'CPU', unit: UNIT, color: '#ff0000' },
-      render: { shape: 'area', stack: 'area', inverse: false, hidden: false },
+      render: { shape: 'area', stack: 'area', inverse: false },
       data_points: [1, 2, 3]
     }
   ],

@@ -38,7 +38,6 @@ function barMetric(
       stack: null,
       aggregation: 'sum',
       inverse: false,
-      hidden: false,
       ...render
     },
     data_points: dataPoints
@@ -88,7 +87,7 @@ describe('composeBars', () => {
   it('composes nothing for a metric of another shape', () => {
     const line: Metric = {
       ...barMetric('a', [1]),
-      render: { shape: 'line', inverse: false, hidden: false }
+      render: { shape: 'line', inverse: false }
     }
 
     expect(composeBars([line], DATA_RANGE, null)).toEqual([null])

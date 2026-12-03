@@ -11,17 +11,15 @@ import type { Metric } from './TimeSeriesGraph'
  * this order. The input is the draw order, which stacks bottom-up.
  */
 export function orderMetricsTopToBottom(metrics: Metric[]): Metric[] {
-  const drawn = metrics.filter((metric) => !isStackReference(metric))
-  const upwardDrawnBottomUp = drawn.filter((metric) => !metric.render.inverse)
-  const mirroredDrawnTopDown = drawn.filter((metric) => metric.render.inverse)
+  const upwardDrawnBottomUp = metrics.filter((metric) => !metric.render.inverse)
+  const mirroredDrawnTopDown = metrics.filter((metric) => metric.render.inverse)
   return [
     ...topmostFirst(upwardDrawnBottomUp.filter(isLine)),
     ...topmostFirst(upwardDrawnBottomUp.filter(isArea)),
     ...topmostFirst(upwardDrawnBottomUp.filter(isBar)),
     ...mirroredDrawnTopDown.filter(isBar),
     ...mirroredDrawnTopDown.filter(isArea),
-    ...mirroredDrawnTopDown.filter(isLine),
-    ...metrics.filter(isStackReference)
+    ...mirroredDrawnTopDown.filter(isLine)
   ]
 }
 
@@ -35,11 +33,6 @@ function isArea(metric: Metric): boolean {
 
 function isBar(metric: Metric): boolean {
   return metric.render.shape === 'bar'
-}
-
-/** Hidden members carry the baseline a stack is drawn from, not a series of their own. */
-function isStackReference(metric: Metric): boolean {
-  return metric.render.hidden
 }
 
 function topmostFirst(seriesInDrawOrder: Metric[]): Metric[] {

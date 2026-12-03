@@ -37,7 +37,7 @@ const DURATION: Metric = {
     },
     attributes: []
   },
-  render: { shape: 'line', inverse: false, hidden: false },
+  render: { shape: 'line', inverse: false },
   data_points: [40, 60, 75]
 }
 

@@ -36,7 +36,7 @@ export function drawData(
 
   for (let i = 0; i < metrics.length; i++) {
     const series = stacks[i]!
-    if (metrics[i]!.render.hidden || series.kind !== 'bars') {
+    if (series.kind !== 'bars') {
       continue
     }
     ctx.globalAlpha = alphaFor(metrics[i]!)
@@ -44,8 +44,7 @@ export function drawData(
   }
   for (let i = 0; i < metrics.length; i++) {
     const series = stacks[i]!
-    // Hidden metrics (stack references) shape the stacking sums but are never painted.
-    if (metrics[i]!.render.hidden || series.kind !== 'area-stacked') {
+    if (series.kind !== 'area-stacked') {
       continue
     }
     ctx.globalAlpha = alphaFor(metrics[i]!)
@@ -59,7 +58,7 @@ export function drawData(
     )
   }
   for (let i = 0; i < metrics.length; i++) {
-    if (metrics[i]!.render.hidden || stacks[i]!.kind !== 'line') {
+    if (stacks[i]!.kind !== 'line') {
       continue
     }
     ctx.globalAlpha = alphaFor(metrics[i]!)

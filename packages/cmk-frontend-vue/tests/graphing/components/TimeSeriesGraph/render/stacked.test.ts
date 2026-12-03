@@ -34,9 +34,7 @@ function decimatedIntoOneBucket(...values: (number | null)[]): M4Bucket {
 function makeMetric(stack: string | null): Metric {
   return {
     render:
-      stack === null
-        ? { shape: 'line', inverse: false, hidden: false }
-        : { shape: 'area', stack, inverse: false, hidden: false }
+      stack === null ? { shape: 'line', inverse: false } : { shape: 'area', stack, inverse: false }
   } as unknown as Metric
 }
 

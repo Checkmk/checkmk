@@ -123,9 +123,6 @@ class ApiMetricMetadata:
 class ApiLineRender:
     shape: Literal["line"] = api_field(description="Draws the metric as a line.")
     inverse: bool = api_field(description="Whether the metric is mirrored.", example=False)
-    hidden: bool = api_field(
-        description="Whether the metric is drawn (used for stack baselines).", example=False
-    )
 
 
 @api_model
@@ -136,9 +133,6 @@ class ApiAreaRender:
         example="stack-0",
     )
     inverse: bool = api_field(description="Whether the metric is mirrored.", example=False)
-    hidden: bool = api_field(
-        description="Whether the metric is drawn (used for stack baselines).", example=False
-    )
 
 
 @api_model
@@ -152,9 +146,6 @@ class ApiBarRender:
         description="How the data points inside one bin combine into its bar.", example="sum"
     )
     inverse: bool = api_field(description="Whether the metric is mirrored.", example=False)
-    hidden: bool = api_field(
-        description="Whether the metric is drawn (used for stack baselines).", example=False
-    )
 
 
 type ApiMetricRender = Annotated[

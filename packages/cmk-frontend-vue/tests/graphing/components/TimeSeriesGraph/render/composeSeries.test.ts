@@ -29,18 +29,11 @@ const M4_BUCKETS = 4000
 
 function makeMetric(
   dataPoints: (number | null)[],
-  {
-    stack = null,
-    inverse = false,
-    hidden = false
-  }: { stack?: string | null; inverse?: boolean; hidden?: boolean } = {}
+  { stack = null, inverse = false }: { stack?: string | null; inverse?: boolean } = {}
 ): Metric {
   return {
     data_points: dataPoints,
-    render:
-      stack === null
-        ? { shape: 'line', inverse, hidden }
-        : { shape: 'area', stack, inverse, hidden },
+    render: stack === null ? { shape: 'line', inverse } : { shape: 'area', stack, inverse },
     metadata: { name: 'm', color: '#3366cc' }
   } as unknown as Metric
 }
@@ -100,22 +93,6 @@ describe('composeSeries', () => {
 
     expect(troughOf(mirrored)).toBe(-peakOf(upright))
   })
-
-  test('keeps hidden stack references in the composition so they still raise the stack base', () => {
-    const baseline = 10
-    const member = 4
-    const composed = compose([
-      makeMetric([baseline], { stack: 'g1', hidden: true }),
-      makeMetric([member], { stack: 'g1' })
-    ])
-
-    const memberVertices = columnsOf(composed.stacksOnPlot[1]!).flatMap((column) => column.vertices)
-    expect(memberVertices.length).toBeGreaterThan(0)
-    for (const vertex of memberVertices) {
-      expect(vertex.lower).toBe(baseline)
-      expect(vertex.upper).toBe(baseline + member)
-    }
-  })
 })
 
 describe('composedValueDomain', () => {
@@ -143,7 +120,7 @@ describe('composedValueDomain', () => {
   test('a bar series reaches down to zero', () => {
     const bars: Metric = {
       ...makeMetric([40, 40, 60, 60]),
-      render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false, hidden: false }
+      render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false }
     }
     const fourSteps = { start: 0, end: 4 * STEP, step: STEP }
     const cache = createM4CacheStore(M4_BUCKETS).ensure([bars], fourSteps)
@@ -158,20 +135,6 @@ describe('composedValueDomain', () => {
     })
 
     expect(composedValueDomain([bars], composed)).toEqual([0, 120])
-  })
-
-  test('a hidden stack reference does not drag the domain down to zero', () => {
-    const baseline = 10
-    const member = 4
-    const metrics = [
-      makeMetric([baseline], { stack: 'g1', hidden: true }),
-      makeMetric([member], { stack: 'g1' })
-    ]
-
-    const [yMin, yMax] = composedValueDomain(metrics, compose(metrics))
-
-    expect(yMin).toBe(baseline)
-    expect(yMax).toBe(baseline + member)
   })
 
   test('a region bound beyond every metric still fits inside the domain', () => {

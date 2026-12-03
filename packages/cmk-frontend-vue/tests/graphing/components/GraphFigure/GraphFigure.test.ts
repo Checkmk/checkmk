@@ -113,7 +113,7 @@ const FETCHED = {
   metrics: [
     {
       metadata: { name: 'cpu', title: 'CPU utilization', unit: UNIT, color: '#ff0000' },
-      render: { shape: 'area', stack: 'area', inverse: false, hidden: false },
+      render: { shape: 'area', stack: 'area', inverse: false },
       data_points: [1, 2, 3]
     }
   ],
@@ -785,7 +785,7 @@ describe('a figure of bar metrics', () => {
       metrics: [
         {
           ...FETCHED.metrics[0],
-          render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false, hidden: false },
+          render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false },
           data_points: [1, 2, 3, 4, 5]
         }
       ],

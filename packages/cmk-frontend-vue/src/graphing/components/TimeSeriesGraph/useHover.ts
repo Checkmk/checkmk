@@ -104,10 +104,7 @@ interface Reading {
   interval: TimeInterval | null
 }
 
-function barReadingAt(metric: Metric, series: BarSeries, time: number): Reading | null {
-  if (metric.render.hidden) {
-    return null
-  }
+function barReadingAt(series: BarSeries, time: number): Reading | null {
   const bar = series.bars.find((candidate) => candidate.start <= time && time < candidate.end)
   if (bar === undefined || bar.value === null) {
     return null
@@ -196,11 +193,10 @@ export function useHover(options: HoverOptions) {
   ): Reading | null {
     const series = drawnStacks[metricIndex]
     if (series?.kind === 'bars') {
-      return barReadingAt(metric, series, cursorTime)
+      return barReadingAt(series, cursorTime)
     }
     const buckets = drawnBuckets[metricIndex] ?? []
-    const isStackReference = metric.render.hidden
-    if (isStackReference || !coversTime(buckets, cursorTime)) {
+    if (!coversTime(buckets, cursorTime)) {
       return null
     }
     const consolidation = asDrawn(options.consolidation(), metric.render.inverse)
@@ -228,7 +224,7 @@ export function useHover(options: HoverOptions) {
   function drawnReadingAtTime(metric: Metric, metricIndex: number, time: number): Reading | null {
     const series = drawnStacks[metricIndex]
     if (series?.kind === 'bars') {
-      return barReadingAt(metric, series, time)
+      return barReadingAt(series, time)
     }
     const buckets = drawnBuckets[metricIndex] ?? []
     const columnOfTime = bisectColumnStart.right(buckets, time) - 1
@@ -314,9 +310,9 @@ export function useHover(options: HoverOptions) {
     )
 
     const indexOfMetric = new Map(metricsList.map((metric, i) => [metric, i]))
-    const indicesInLegendOrder = orderMetricsTopToBottom(metricsList)
-      .filter((metric) => !metric.render.hidden)
-      .map((metric) => indexOfMetric.get(metric)!)
+    const indicesInLegendOrder = orderMetricsTopToBottom(metricsList).map(
+      (metric) => indexOfMetric.get(metric)!
+    )
 
     const hoverTime =
       readingsAtCursor[closestIdx]?.time ??

@@ -50,7 +50,7 @@ const UNIT: Metric['metadata']['unit'] = {
 function makeMetric(name: string, title: string, dataPoints: (number | null)[]): Metric {
   return {
     metadata: { name, title, unit: UNIT, color: '#ff0000', attributes: [] },
-    render: { shape: 'area', stack: 'area', inverse: false, hidden: false },
+    render: { shape: 'area', stack: 'area', inverse: false },
     data_points: dataPoints
   }
 }
@@ -59,9 +59,7 @@ function makeMetricWithStack(name: string, title: string, stack: string | null):
   return {
     metadata: { name, title, unit: UNIT, color: '#ff0000', attributes: [] },
     render:
-      stack === null
-        ? { shape: 'line', inverse: false, hidden: false }
-        : { shape: 'area', stack, inverse: false, hidden: false },
+      stack === null ? { shape: 'line', inverse: false } : { shape: 'area', stack, inverse: false },
     data_points: [1]
   }
 }
@@ -70,9 +68,7 @@ function makeMirroredMetric(name: string, title: string, stack: string | null): 
   return {
     metadata: { name, title, unit: UNIT, color: '#ff0000', attributes: [] },
     render:
-      stack === null
-        ? { shape: 'line', inverse: true, hidden: false }
-        : { shape: 'area', stack, inverse: true, hidden: false },
+      stack === null ? { shape: 'line', inverse: true } : { shape: 'area', stack, inverse: true },
     data_points: [1]
   }
 }
@@ -95,7 +91,7 @@ const REQUESTS: Metric = {
       { kind: 'data_point', name: 'status', value: '304' }
     ]
   },
-  render: { shape: 'line', inverse: false, hidden: false },
+  render: { shape: 'line', inverse: false },
   data_points: [1, 2]
 }
 

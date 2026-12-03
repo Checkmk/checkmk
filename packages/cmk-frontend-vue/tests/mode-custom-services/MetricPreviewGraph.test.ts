@@ -69,7 +69,7 @@ function series(title: string): unknown {
       color: '#28a2f3',
       attributes: []
     },
-    render: { shape: 'line', inverse: false, hidden: false },
+    render: { shape: 'line', inverse: false },
     data_points: [1, 2]
   }
 }

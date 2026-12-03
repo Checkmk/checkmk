@@ -149,10 +149,7 @@ function updateTimeRange(val: RequestedTimeRange, kind: TimeRangeCommitKind) {
   emit('update:requestedTimeRange', committedTimeRange(props.requestedTimeRange, val, kind), kind)
 }
 
-// Backend-hidden metrics (stack references, render.hidden) are structural: they feed the
-// stacking baseline in the renderer but are never listed, counted, or toggled by the user.
-const legendMetrics = computed(() => props.metrics.filter((metric) => !metric.render.hidden))
-const anyMetricShown = computed(() => visibleMetrics.value.some((metric) => !metric.render.hidden))
+const anyMetricShown = computed(() => visibleMetrics.value.length > 0)
 
 const requestedSpan = computed(() => props.requestedTimeRange.end - props.requestedTimeRange.start)
 
@@ -334,7 +331,7 @@ const legendAlignedWithPlot = computed(() =>
         class="graphing-graph-panel__legend"
         :class="{ 'graphing-graph-panel__legend--below-brush': interaction.brush === 'enabled' }"
         :style="legendAlignedWithPlot"
-        :metrics="legendMetrics"
+        :metrics="metrics"
         :horizontal-lines="horizontalLines ?? []"
         :shaded-regions="shadedRegions ?? []"
         :consolidation-fn="consolidationFn"

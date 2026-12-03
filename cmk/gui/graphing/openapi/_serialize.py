@@ -129,8 +129,8 @@ def _origin_to_api(origin: Service | None) -> ApiCurveOrigin | ApiOmitted:
 
 def _render_to_api(drawn: DrawnCurve[EvaluatedCurve]) -> ApiMetricRender:
     if drawn.stack is None:
-        return ApiLineRender(shape="line", inverse=drawn.inverse, hidden=False)
-    return ApiAreaRender(shape="area", stack=drawn.stack, inverse=drawn.inverse, hidden=False)
+        return ApiLineRender(shape="line", inverse=drawn.inverse)
+    return ApiAreaRender(shape="area", stack=drawn.stack, inverse=drawn.inverse)
 
 
 def curve_to_api_metric(

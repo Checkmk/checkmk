@@ -293,7 +293,7 @@ const {
   () => graph.value?.horizontalLines ?? []
 )
 
-const legendMetrics = computed(() => (graph.value?.metrics ?? []).filter((m) => !m.render.hidden))
+const metrics = computed(() => graph.value?.metrics ?? [])
 const valueResolution = ref<number | null>(null)
 
 const onResetIntent = () => {
@@ -370,7 +370,7 @@ onBeforeUnmount(() => {
       <div class="graphing-graph-figure__header-end">
         <slot
           name="header-actions"
-          :metrics="legendMetrics"
+          :metrics="metrics"
           :time-range="requestedTimeRange"
           :set-shown="setActionsShown"
         />
@@ -439,7 +439,7 @@ onBeforeUnmount(() => {
     <template v-if="graph">
       <GraphLegendCompact
         v-if="legend === 'compact'"
-        :metrics="legendMetrics"
+        :metrics="metrics"
         :horizontal-lines="graph.horizontalLines"
         :shaded-regions="graph.shadedRegions"
         :hidden-metric-names="hiddenMetricNames"
@@ -450,7 +450,7 @@ onBeforeUnmount(() => {
       />
       <GraphLegend
         v-else-if="legend === 'extended'"
-        :metrics="legendMetrics"
+        :metrics="metrics"
         :horizontal-lines="graph.horizontalLines"
         :shaded-regions="graph.shadedRegions"
         :hidden-metric-names="hiddenMetricNames"

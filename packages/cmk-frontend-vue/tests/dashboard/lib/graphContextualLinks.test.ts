@@ -27,7 +27,7 @@ function metric(name: string, origin: GraphService | null, color = '#ff0000'): M
       attributes: [],
       ...(origin === null ? {} : { origin })
     },
-    render: { shape: 'line', inverse: false, hidden: false },
+    render: { shape: 'line', inverse: false },
     data_points: []
   }
 }

@@ -16,18 +16,11 @@ const PLOT_WIDTH = 200
 
 function makeMetric(
   dataPoints: (number | null)[],
-  {
-    stack = null,
-    inverse = false,
-    hidden = false
-  }: { stack?: string | null; inverse?: boolean; hidden?: boolean } = {}
+  { stack = null, inverse = false }: { stack?: string | null; inverse?: boolean } = {}
 ): Metric {
   return {
     data_points: dataPoints,
-    render:
-      stack === null
-        ? { shape: 'line', inverse, hidden }
-        : { shape: 'area', stack, inverse, hidden },
+    render: stack === null ? { shape: 'line', inverse } : { shape: 'area', stack, inverse },
     metadata: { name: 'm', color: '#3366cc' }
   } as unknown as Metric
 }
@@ -175,7 +168,7 @@ test('draws a grouped metric as a filled area, the way the plot does', () => {
 test('draws a bar metric as bars in the bins of its unit', () => {
   const bars: Metric = {
     ...makeMetric(samplesFilling(DOMAIN)),
-    render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false, hidden: false }
+    render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false }
   }
 
   renderBrush({ metrics: [bars], binUnit: 'hour' })

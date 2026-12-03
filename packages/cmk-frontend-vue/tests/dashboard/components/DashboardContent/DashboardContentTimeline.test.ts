@@ -72,7 +72,7 @@ function countsOnGrid(request: TimelineRequest, step: number): TimelineResponse 
             color: '#00b9ff',
             attributes: []
           },
-          render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false, hidden: false },
+          render: { shape: 'bar', stack: null, aggregation: 'sum', inverse: false },
           data_points: Array.from({ length: (end - start) / step }, (_, index) => index)
         }
       ],

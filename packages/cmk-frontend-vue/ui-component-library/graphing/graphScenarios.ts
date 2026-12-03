@@ -56,14 +56,14 @@ const THROUGHPUT: Unit = {
   convertible: false
 }
 
-const LINE: MetricRender = { shape: 'line', inverse: false, hidden: false }
+const LINE: MetricRender = { shape: 'line', inverse: false }
 
 function area(stack: string, inverse = false): MetricRender {
-  return { shape: 'area', stack, inverse, hidden: false }
+  return { shape: 'area', stack, inverse }
 }
 
 function bar(stack: string | null): MetricRender {
-  return { shape: 'bar', stack, aggregation: 'sum', inverse: false, hidden: false }
+  return { shape: 'bar', stack, aggregation: 'sum', inverse: false }
 }
 
 function wave(time: number, period: number, phase = 0): number {

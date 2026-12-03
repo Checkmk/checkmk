@@ -192,7 +192,7 @@ const INTERACTION_NONE: GraphPanelProps['interaction'] = {
 function makeMetric(name: string, title: string): Metric {
   return {
     metadata: { name, title, unit: UNIT, color: '#ff0000', attributes: [] },
-    render: { shape: 'area', stack: 'area', inverse: false, hidden: false },
+    render: { shape: 'area', stack: 'area', inverse: false },
     data_points: [1, 2, 3]
   }
 }

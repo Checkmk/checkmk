@@ -416,6 +416,17 @@ def test_registered_configvar_groups() -> None:
     assert registered == sorted(expected_groups)
 
 
+@pytest.mark.skipif(
+    cmk_version.edition(paths.omd_root) is cmk_version.Edition.COMMUNITY,
+    reason="AI features are not part of the community edition",
+)
+def test_mcp_settings_come_first_in_ai_features() -> None:
+    idents = [v.ident() for v in config_variable_group_registry["AI features"].config_variables()]
+    assert max(idents.index("site_mcp_server"), idents.index("site_mcp_trace_forward")) < min(
+        idents.index("site_ai_control_plane"), idents.index("ai_control_plane_send_usage_data")
+    )
+
+
 def test_legacy_configvar_order_access() -> None:
     with pytest.raises(NotImplementedError) as e:
         configvar_order()["x"] = 10

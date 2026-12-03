@@ -378,7 +378,7 @@
     },
     "//bazel/extensions:python_cab_repositories.bzl%repos": {
       "general": {
-        "bzlTransitiveDigest": "kVdxe3r/oVUaZB0q18xUGDKCeFb5krHmphKUCPQMH54=",
+        "bzlTransitiveDigest": "mNLhtkwR+U9U0ymuIAhNRsxFLYuY4ggHoJ18Ts+JRjQ=",
         "usagesDigest": "fEM6cB4g0MZpAh1UyMDhjyj4X6uEQ1d76ZFjA/osKq4=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},
@@ -400,11 +400,11 @@
             "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
             "attributes": {
               "build_file": "@@//agents/modules/windows:python_windows_standalone.BUILD.bazel",
-              "sha256": "ebe90cc1dce2dd2d7afa1f0aa9b6c269c7c0174aeabdc6a801381602b7283424",
+              "sha256": "f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10",
               "strip_prefix": "python",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.13.18+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
-                "https://artifacts.lan.tribe29.com/repository/upstream-archives/cpython-3.13.18+20261026-x86_64-pc-windows-msvc-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18+20261201-x86_64-pc-windows-msvc-install_only.tar.gz",
+                "https://artifacts.lan.tribe29.com/repository/upstream-archives/cpython-3.13.18+20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
               ]
             }
           }

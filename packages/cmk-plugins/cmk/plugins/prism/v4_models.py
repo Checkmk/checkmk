@@ -598,9 +598,15 @@ class RecoveryPoint(V4Model):
 
 
 class DataProtectionSiteReference(V4Model):
-    # The Prism Central of the site
+    # The Prism Central of the site: dataprotection v4.0 calls it mgmtClusterExtId, v4.1 and
+    # newer domainManagerExtId
     mgmt_cluster_ext_id: str | None = Field(None, alias="mgmtClusterExtId")
+    domain_manager_ext_id: str | None = Field(None, alias="domainManagerExtId")
     cluster_ext_id: str | None = Field(None, alias="clusterExtId")
+
+    @property
+    def prism_central_ext_id(self) -> str | None:
+        return self.domain_manager_ext_id or self.mgmt_cluster_ext_id
 
 
 class ReplicationState(V4Model):

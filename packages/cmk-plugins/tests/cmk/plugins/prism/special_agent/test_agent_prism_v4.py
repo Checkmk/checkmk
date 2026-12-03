@@ -2903,6 +2903,21 @@ def test_replication_target_is_found_by_prism_central_and_cluster(
     ]
 
 
+def test_replication_target_named_by_domain_manager_is_found(
+    api: responses.RequestsMock,
+) -> None:
+    _serve_policy_with_two_clusters_of_one_prism_central(
+        api, {"domainManagerExtId": PRISM_CENTRAL_ID, "clusterExtId": "cluster-2"}
+    )
+
+    (section,) = fetch_protection_policies(_context())
+
+    assert isinstance(section.payload, list)
+    assert section.payload[0]["vms"][0]["replications"] == [
+        {"target": "pc-a-2", "status": "IN_SYNC"}
+    ]
+
+
 def test_replication_target_without_cluster_is_named_after_its_prism_central(
     api: responses.RequestsMock,
 ) -> None:

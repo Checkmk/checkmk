@@ -914,7 +914,7 @@ def _replications(policy: ProtectionPolicy, resource: ProtectedResource | None) 
         for state in of_policy
         if state.replication_status is not None
         and state.target_site_reference is not None
-        and (prism_central := state.target_site_reference.mgmt_cluster_ext_id) is not None
+        and (prism_central := state.target_site_reference.prism_central_ext_id) is not None
     ]
     return _VmReplications(states, None if states else "incomplete")
 

@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+# This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+# conditions defined in the file COPYING, which is part of this source code package.
+
+"""The versions of the Nutanix v4 API the agent can read
+
+Nutanix versions each namespace of the API (clustermgmt, vmm, ...) on its own, and the version
+is part of the path: clustermgmt/v4.0/config/clusters. The agent names its endpoints without
+the version (clustermgmt/config/clusters), and the client inserts the version of the namespace.
+"""
+
+from collections.abc import Mapping, Sequence
+from enum import StrEnum
+
+
+class ApiNamespace(StrEnum):
+    """The namespaces of the API the agent reads"""
+
+    CLUSTERMGMT = "clustermgmt"
+    DATAPOLICIES = "datapolicies"
+    DATAPROTECTION = "dataprotection"
+    MONITORING = "monitoring"
+    VMM = "vmm"
+
+
+# Newest first. Add a version only after checking its spec against the fields the agent reads:
+# a newer version can rename or remove them.
+API_VERSIONS: Mapping[ApiNamespace, Sequence[str]] = {
+    ApiNamespace.CLUSTERMGMT: ("v4.0",),
+    ApiNamespace.DATAPOLICIES: ("v4.0",),
+    ApiNamespace.DATAPROTECTION: ("v4.0",),
+    ApiNamespace.MONITORING: ("v4.0",),
+    ApiNamespace.VMM: ("v4.0",),
+}
+
+NEWEST_VERSIONS: Mapping[ApiNamespace, str] = {
+    namespace: versions[0] for namespace, versions in API_VERSIONS.items()
+}
+
+
+def versioned_path(path: str, versions: Mapping[ApiNamespace, str]) -> str:
+    """clustermgmt/config/clusters -> clustermgmt/v4.0/config/clusters"""
+    namespace, endpoint = path.split("/", 1)
+    return f"{namespace}/{versions[ApiNamespace(namespace)]}/{endpoint}"

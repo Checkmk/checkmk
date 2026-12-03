@@ -14,9 +14,11 @@ from urllib3.exceptions import ReadTimeoutError
 
 from cmk.plugins.prism.special_agent.v4_client import PrismV4Client, PrismV4Error
 from cmk.plugins.prism.special_agent.v4_rate_limits import endpoint_of, RateLimits
+from cmk.plugins.prism.special_agent.v4_versions import ApiNamespace
 
 from .v4_testing import (
     BASE_URL,
+    called,
     FakeClock,
     LIMIT_TOO_LARGE,
     LOGIN_REJECTED,
@@ -31,9 +33,9 @@ from .v4_testing import (
     without_basic_auth,
 )
 
-VMS_PATH = "vmm/v4.0/ahv/config/vms"
-CLUSTER_STATS_PATH = "clustermgmt/v4.0/stats/clusters/c1"
-VM_STATS_PATH = "vmm/v4.0/ahv/stats/vms"
+VMS_PATH = "vmm/ahv/config/vms"
+CLUSTER_STATS_PATH = "clustermgmt/stats/clusters/c1"
+VM_STATS_PATH = "vmm/ahv/stats/vms"
 NOW = datetime(2026, 10, 21, 5, 32, tzinfo=UTC)
 # Any cookie name works, the client sends back whatever Prism Central sets
 SESSION_COOKIE = {"Set-Cookie": "SOME_SESSION=token; Path=/; Secure; HttpOnly"}
@@ -183,14 +185,14 @@ def test_read_timeout_while_reading_the_body_is_reported_as_timeout(
         ),
     )
 
-    with pytest.raises(PrismV4Error, match=f"^{VMS_PATH}: timed out$"):
+    with pytest.raises(PrismV4Error, match=f"^{called(VMS_PATH)}: timed out$"):
         _client().get(VMS_PATH)
 
 
 def test_connection_failure_is_reported_briefly(api: responses.RequestsMock) -> None:
     api.get(v4_url(VMS_PATH), body=requests.exceptions.ConnectionError("Max retries exceeded"))
 
-    with pytest.raises(PrismV4Error, match=f"^{VMS_PATH}: connection failed$"):
+    with pytest.raises(PrismV4Error, match=f"^{called(VMS_PATH)}: connection failed$"):
         _client().get(VMS_PATH)
 
 
@@ -214,7 +216,7 @@ def test_rate_limited_call_waits_for_retry_after(api: responses.RequestsMock) ->
 def test_persistent_rate_limit_raises(api: responses.RequestsMock) -> None:
     api.get(v4_url(VMS_PATH), status=HTTPStatus.TOO_MANY_REQUESTS)
 
-    with pytest.raises(PrismV4Error, match=f"^{VMS_PATH}: HTTP 429 ") as error:
+    with pytest.raises(PrismV4Error, match=f"^{called(VMS_PATH)}: HTTP 429 ") as error:
         _client().get(VMS_PATH)
 
     assert (error.value.status, len(api.calls)) == (HTTPStatus.TOO_MANY_REQUESTS, 4)
@@ -226,7 +228,7 @@ def test_rate_limited_call_without_time_to_retry_reports_the_refusal(
     api.get(v4_url(VMS_PATH), status=HTTPStatus.TOO_MANY_REQUESTS, headers={"Retry-After": "5"})
     clock = FakeClock()
 
-    with pytest.raises(PrismV4Error, match=f"^{VMS_PATH}: HTTP 429 ") as error:
+    with pytest.raises(PrismV4Error, match=f"^{called(VMS_PATH)}: HTTP 429 ") as error:
         _client(timeout=3, clock=clock).get(VMS_PATH)
 
     assert (error.value.status, len(api.calls), clock.now) == (
@@ -413,3 +415,22 @@ def test_call_that_fails_unexpectedly_does_not_hold_up_the_next(
         client.get(VMS_PATH)
 
     assert limits.reserve(endpoint_of(v4_url(VMS_PATH))) == 0.0
+
+
+def test_client_calls_the_version_of_the_namespace(api: responses.RequestsMock) -> None:
+    api.get(f"{BASE_URL}/api/vmm/v4.1/ahv/config/vms", json={"version": "v4.1"})
+    client = PrismV4Client(
+        BASE_URL, USERNAME, PASSWORD, True, timeout=10, api_versions={ApiNamespace.VMM: "v4.1"}
+    )
+
+    assert client.get(VMS_PATH) == {"version": "v4.1"}
+
+
+def test_error_names_the_called_version(api: responses.RequestsMock) -> None:
+    api.get(f"{BASE_URL}/api/vmm/v4.1/ahv/config/vms", status=HTTPStatus.NOT_FOUND, json={})
+    client = PrismV4Client(
+        BASE_URL, USERNAME, PASSWORD, True, timeout=10, api_versions={ApiNamespace.VMM: "v4.1"}
+    )
+
+    with pytest.raises(PrismV4Error, match="^vmm/v4.1/ahv/config/vms: HTTP 404"):
+        client.get(VMS_PATH)

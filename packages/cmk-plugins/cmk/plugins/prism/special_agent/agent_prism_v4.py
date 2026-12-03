@@ -77,9 +77,9 @@ __version__ = "3.0.0b1"
 
 LOGGER = logging.getLogger(__name__)
 
-CLUSTERS_PATH = "clustermgmt/v4.0/config/clusters"
-HOSTS_PATH = "clustermgmt/v4.0/config/hosts"
-ALERTS_PATH = "monitoring/v4.0/serviceability/alerts"
+CLUSTERS_PATH = "clustermgmt/config/clusters"
+HOSTS_PATH = "clustermgmt/config/hosts"
+ALERTS_PATH = "monitoring/serviceability/alerts"
 ALERTS_QUERY = {
     "$filter": "isResolved eq false and isAcknowledged eq false",
     "$select": "severity,message,creationTime,parameters,clusterUUID,sourceEntity",
@@ -249,8 +249,8 @@ def _fields(model: type[BaseModel]) -> list[str]:
     return [f.alias or name for name, f in model.model_fields.items()]
 
 
-CONTAINERS_PATH = "clustermgmt/v4.0/config/storage-containers"
-CONTAINER_STATS_PATH = "clustermgmt/v4.0/stats/storage-containers"
+CONTAINERS_PATH = "clustermgmt/config/storage-containers"
+CONTAINER_STATS_PATH = "clustermgmt/stats/storage-containers"
 # Prism Central computes the dedup ratio every 6 hours
 CONTAINER_STATS_WINDOW = timedelta(hours=12)
 CONTAINER_STATS_SAMPLING = timedelta(hours=1)
@@ -414,7 +414,7 @@ def fetch_remote_support(context: FetchContext) -> Sequence[Section]:
     ]
 
 
-CLUSTER_STATS_PATH = "clustermgmt/v4.0/stats/clusters"
+CLUSTER_STATS_PATH = "clustermgmt/stats/clusters"
 # Prism Central samples the cluster stats every 30 s, the newest sample is the current value
 CLUSTER_STATS_WINDOW = timedelta(minutes=5)
 CLUSTER_STATS_SAMPLING = timedelta(seconds=30)
@@ -462,8 +462,8 @@ def fetch_clusters(context: FetchContext) -> Sequence[Section]:
     ]
 
 
-AHV_VMS_PATH = "vmm/v4.0/ahv/config/vms"
-ESXI_VMS_PATH = "vmm/v4.0/esxi/config/vms"
+AHV_VMS_PATH = "vmm/ahv/config/vms"
+ESXI_VMS_PATH = "vmm/esxi/config/vms"
 _VM_SELECT = "extId,name,powerState,description,memorySizeBytes,host/extId,cluster/extId"
 # Prism Central rejects a $select with a field the model doesn't have
 AHV_VM_SELECT = (
@@ -475,8 +475,8 @@ ESXI_VM_SELECT = (
     "nutanixGuestTools/version,nutanixGuestTools/isInstalled,nutanixGuestTools/isEnabled"
 )
 
-AHV_VM_STATS_PATH = "vmm/v4.0/ahv/stats/vms"
-ESXI_VM_STATS_PATH = "vmm/v4.0/esxi/stats/vms"
+AHV_VM_STATS_PATH = "vmm/ahv/stats/vms"
+ESXI_VM_STATS_PATH = "vmm/esxi/stats/vms"
 _VM_STATS_SELECT = (
     "extId",
     "stats/controllerAvgIoLatencyMicros",
@@ -624,8 +624,8 @@ def fetch_vms(context: FetchContext) -> Sequence[Section]:
     return sections
 
 
-DISKS_PATH = "clustermgmt/v4.0/config/disks"
-DISK_STATS_PATH = "clustermgmt/v4.0/stats/disks"
+DISKS_PATH = "clustermgmt/config/disks"
+DISK_STATS_PATH = "clustermgmt/stats/disks"
 # Prism Central samples the host and disk stats every 30 s and publishes them about 90 s late
 NODE_STATS_WINDOW = timedelta(minutes=5)
 NODE_STATS_SAMPLING = timedelta(seconds=30)
@@ -638,7 +638,7 @@ def _host_stats(context: FetchContext, host: ListedHost) -> HostStats | None:
     try:
         return HostStats.model_validate(
             context.client.entity_stats(
-                f"clustermgmt/v4.0/stats/clusters/{host.cluster.uuid}/hosts/{host.ext_id}",
+                f"clustermgmt/stats/clusters/{host.cluster.uuid}/hosts/{host.ext_id}",
                 window=NODE_STATS_WINDOW,
                 sampling_interval=NODE_STATS_SAMPLING,
                 select=_fields(HostStats),
@@ -725,7 +725,7 @@ def fetch_nodes(context: FetchContext) -> Sequence[Section]:
     ]
 
 
-HOST_NICS_PATH = "clustermgmt/v4.0/config/host-nics"
+HOST_NICS_PATH = "clustermgmt/config/host-nics"
 
 
 def fetch_host_nics(context: FetchContext) -> Sequence[Section]:
@@ -793,9 +793,9 @@ def fetch_storage_pools(context: FetchContext) -> Sequence[Section]:
     ]
 
 
-PROTECTION_POLICIES_PATH = "datapolicies/v4.0/config/protection-policies"
-RECOVERY_POINTS_PATH = "dataprotection/v4.0/config/recovery-points"
-PROTECTED_RESOURCES_PATH = "dataprotection/v4.0/config/protected-resources"
+PROTECTION_POLICIES_PATH = "datapolicies/config/protection-policies"
+RECOVERY_POINTS_PATH = "dataprotection/config/recovery-points"
+PROTECTED_RESOURCES_PATH = "dataprotection/config/protected-resources"
 
 
 def _recovery_points_filter(vm_id: str) -> str:
@@ -814,7 +814,8 @@ def _newest_recovery_point(context: FetchContext, vm_id: str) -> datetime | None
                 return RecoveryPoint.model_validate(newest).creation_time
             except ValidationError as e:
                 raise PrismV4Error(
-                    f"{RECOVERY_POINTS_PATH}: invalid recovery point of VM {vm_id}: {e}"
+                    f"{context.client.called_path(RECOVERY_POINTS_PATH)}: "
+                    f"invalid recovery point of VM {vm_id}: {e}"
                 ) from e
         case _:
             return None
@@ -850,7 +851,8 @@ def _protected_resource(context: FetchContext, vm_id: str) -> ProtectedResource 
         return ProtectedResource.model_validate(body.get("data", {}))
     except ValidationError as e:
         raise PrismV4Error(
-            f"{PROTECTED_RESOURCES_PATH}/{vm_id}: invalid replication states: {e}"
+            f"{context.client.called_path(PROTECTED_RESOURCES_PATH)}/{vm_id}: "
+            f"invalid replication states: {e}"
         ) from e
 
 

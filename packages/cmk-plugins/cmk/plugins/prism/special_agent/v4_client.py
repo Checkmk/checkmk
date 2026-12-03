@@ -20,6 +20,11 @@ from urllib3.util.retry import Retry
 
 from cmk.plugins.prism.special_agent.session import new_session
 from cmk.plugins.prism.special_agent.v4_rate_limits import endpoint_of, RateLimits
+from cmk.plugins.prism.special_agent.v4_versions import (
+    ApiNamespace,
+    NEWEST_VERSIONS,
+    versioned_path,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -176,7 +181,10 @@ def _with_stats_timestamp(select: Sequence[str]) -> Sequence[str]:
 
 class PrismV4Client:
     """Owns everything about talking to the API: session, retries, rate limits and paging.
-    All failures are raised as PrismV4Error."""
+    All failures are raised as PrismV4Error.
+
+    Paths name the namespace but not the version (clustermgmt/config/clusters), the client
+    calls the namespace's version of api_versions."""
 
     def __init__(
         self,
@@ -189,6 +197,7 @@ class PrismV4Client:
         rate_limits: RateLimits | None = None,
         # The clock of the rate limits
         clock: Callable[[], float] = time.monotonic,
+        api_versions: Mapping[ApiNamespace, str] = NEWEST_VERSIONS,
     ) -> None:
         self._session = new_session(base_url, cert_check, RETRY)
         # HostnameValidationAdapter overrides the Host header, so the session's cookie jar
@@ -204,20 +213,26 @@ class PrismV4Client:
         self._now = now
         self._clock = clock
         self._rate_limits = RateLimits(clock=clock) if rate_limits is None else rate_limits
+        self._api_versions = api_versions
+
+    def called_path(self, path: str) -> str:
+        """The path with the version the client calls, as messages name it"""
+        return versioned_path(path, self._api_versions)
 
     def get(self, path: str, params: QueryParams | None = None) -> JsonObject:
+        called = self.called_path(path)
         try:
-            response = self._authenticated_get(f"{self._base_url}/api/{path}", params)
+            response = self._authenticated_get(f"{self._base_url}/api/{called}", params)
         except requests.exceptions.RequestException as e:
-            LOGGER.debug("%(path)s failed", {"path": path}, exc_info=True)
-            raise PrismV4Error(f"{path}: {_describe(e)}") from e
+            LOGGER.debug("%(path)s failed", {"path": called}, exc_info=True)
+            raise PrismV4Error(f"{called}: {_describe(e)}") from e
         if not response.ok:
-            raise PrismV4Error(f"{path}: {_http_error(response)}", response.status_code)
+            raise PrismV4Error(f"{called}: {_http_error(response)}", response.status_code)
         if (remaining := response.headers.get("x-ratelimit-remaining")) is not None:
             LOGGER.debug("rate limit remaining: %(remaining)s", {"remaining": remaining})
-        body = _as_object(_json(response), path)
+        body = _as_object(_json(response), called)
         if (error := _error_response(body)) is not None or _has_error_flag(body):
-            raise PrismV4Error(f"{path}: Prism Central reports an error: {error or 'no details'}")
+            raise PrismV4Error(f"{called}: Prism Central reports an error: {error or 'no details'}")
         return body
 
     def _authenticated_get(self, url: str, params: QueryParams | None) -> requests.Response:
@@ -287,7 +302,7 @@ class PrismV4Client:
         page = 0
         while True:
             body = self.get(path, {**(params or {}), "$page": page, "$limit": PAGE_LIMIT})
-            page_entities = _entities(body, path)
+            page_entities = _entities(body, self.called_path(path))
             entities.extend(page_entities)
             # The vmm stats lists link pages of 50 whatever $limit asks for, so their next
             # links go on past the last entity
@@ -334,7 +349,7 @@ class PrismV4Client:
         remembering the last run.
         """
         body = self.get(path, self._stats_params(window, sampling_interval, stat_type, select))
-        return _as_object(body.get("data", {}), path)
+        return _as_object(body.get("data", {}), self.called_path(path))
 
     def list_stats(
         self,
@@ -345,5 +360,5 @@ class PrismV4Client:
         stat_type: str = "LAST",
         select: Sequence[str] = (),
     ) -> list[JsonObject]:
-        """The raw stats of all entities of a list call, e.g. vmm/v4.0/ahv/stats/vms"""
+        """The raw stats of all entities of a list call, e.g. vmm/ahv/stats/vms"""
         return self.list_all(path, self._stats_params(window, sampling_interval, stat_type, select))

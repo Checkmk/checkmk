@@ -10,6 +10,8 @@ from collections.abc import Callable, Sequence
 from requests import PreparedRequest
 from responses import matchers
 
+from cmk.plugins.prism.special_agent.v4_versions import NEWEST_VERSIONS, versioned_path
+
 SERVER = "prism.example.com"
 BASE_URL = f"https://{SERVER}:9440"
 USERNAME = "monitoring"
@@ -32,8 +34,13 @@ class FakeClock:
         self.now += seconds
 
 
+def called(path: str) -> str:
+    """The path the client calls for an agent path, as error messages name it"""
+    return versioned_path(path, NEWEST_VERSIONS)
+
+
 def v4_url(path: str) -> str:
-    return f"{BASE_URL}/api/{path}"
+    return f"{BASE_URL}/api/{called(path)}"
 
 
 def page(

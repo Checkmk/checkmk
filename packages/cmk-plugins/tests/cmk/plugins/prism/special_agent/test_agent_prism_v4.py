@@ -63,6 +63,7 @@ from cmk.server_side_programs.v1 import AgentMessages
 
 from .v4_testing import (
     BASE_URL,
+    called,
     FakeStorage,
     LOGIN_REJECTED,
     page,
@@ -225,7 +226,7 @@ HOST_STATS_FIELDS = (
 
 
 def _host_stats_path(host_id: str) -> str:
-    return f"clustermgmt/v4.0/stats/clusters/{CLUSTER_ID}/hosts/{host_id}"
+    return f"clustermgmt/stats/clusters/{CLUSTER_ID}/hosts/{host_id}"
 
 
 def _serve_recorded_nodes(
@@ -747,7 +748,7 @@ def test_v4_agent_queries_only_the_v4_api(api: responses.RequestsMock) -> None:
     agent_prism_v4_main(parse_arguments(_v4_args()))
 
     assert sorted(call.request.path_url.split("?")[0] for call in api.calls) == sorted(
-        f"/api/{path}"
+        f"/api/{called(path)}"
         for path in (
             CLUSTERS_PATH,
             HOSTS_PATH,
@@ -854,7 +855,7 @@ def test_failing_first_container_stats_call_stops_the_fetcher_before_the_others(
     assert [
         (call.request.url or "").split("?")[0]
         for call in api.calls
-        if CONTAINER_STATS_PATH in (call.request.url or "")
+        if called(CONTAINER_STATS_PATH) in (call.request.url or "")
     ] == [v4_url(f"{CONTAINER_STATS_PATH}/17aa3706-6394-405c-ae6a-964d9cb64aa2")]
 
 
@@ -1027,7 +1028,7 @@ def test_ahv_vm_stats_request_the_memory_usage_without_the_guest_cache(
     selects = [
         dict(parse_qsl(url.query))["$select"].split(",")
         for call in api.calls
-        if (url := urlsplit(call.request.url or "")).path.endswith(AHV_VM_STATS_PATH)
+        if (url := urlsplit(call.request.url or "")).path.endswith(called(AHV_VM_STATS_PATH))
     ]
     # One request per page
     assert [
@@ -1068,14 +1069,17 @@ def test_vm_section_holds_the_memory_usage_without_the_guest_cache(
     [
         pytest.param(
             HTTPStatus.NOT_FOUND,
-            ("info", f"Could not fetch the AHV VM stats: {AHV_VM_STATS_PATH}: HTTP 404 Not Found"),
+            (
+                "info",
+                f"Could not fetch the AHV VM stats: {called(AHV_VM_STATS_PATH)}: HTTP 404 Not Found",
+            ),
             id="no stats API",
         ),
         pytest.param(
             HTTPStatus.FORBIDDEN,
             (
                 "warning",
-                f"Could not fetch the AHV VM stats: {AHV_VM_STATS_PATH}: HTTP 403 Forbidden",
+                f"Could not fetch the AHV VM stats: {called(AHV_VM_STATS_PATH)}: HTTP 403 Forbidden",
             ),
             id="any other error",
         ),
@@ -1187,12 +1191,15 @@ def test_esxi_vms_are_reported_with_the_ahv_vms(api: responses.RequestsMock) -> 
     [
         pytest.param(
             HTTPStatus.NOT_FOUND,
-            ("info", f"Could not fetch the ESXi VMs: {ESXI_VMS_PATH}: HTTP 404 Not Found"),
+            ("info", f"Could not fetch the ESXi VMs: {called(ESXI_VMS_PATH)}: HTTP 404 Not Found"),
             id="no ESXi API",
         ),
         pytest.param(
             HTTPStatus.FORBIDDEN,
-            ("warning", f"Could not fetch the ESXi VMs: {ESXI_VMS_PATH}: HTTP 403 Forbidden"),
+            (
+                "warning",
+                f"Could not fetch the ESXi VMs: {called(ESXI_VMS_PATH)}: HTTP 403 Forbidden",
+            ),
             id="any other error",
         ),
     ],
@@ -1257,7 +1264,7 @@ def test_v4_agent_fetches_only_the_given_sections(api: responses.RequestsMock) -
     agent_prism_v4_main(parse_arguments([*_v4_args(), "--sections", "alerts"]))
 
     assert sorted(call.request.path_url.split("?")[0] for call in api.calls) == sorted(
-        f"/api/{path}" for path in (CLUSTERS_PATH, HOSTS_PATH, ALERTS_PATH)
+        f"/api/{called(path)}" for path in (CLUSTERS_PATH, HOSTS_PATH, ALERTS_PATH)
     )
 
 
@@ -1276,7 +1283,7 @@ def test_v4_agent_reports_unreachable_cluster_list_in_one_line(
         1,
         (
             "Could not fetch the clusters from Prism Central: "
-            f"{CLUSTERS_PATH}: HTTP 401 invalid credentials\n"
+            f"{called(CLUSTERS_PATH)}: HTTP 401 invalid credentials\n"
         ),
     )
 
@@ -1407,8 +1414,8 @@ def test_nodes_fail_if_the_host_list_failed() -> None:
 
 def _disk_calls(api: responses.RequestsMock) -> int:
     return sum(
-        f"/api/{DISKS_PATH}" in (call.request.url or "")
-        or f"/api/{DISK_STATS_PATH}/" in (call.request.url or "")
+        f"/api/{called(DISKS_PATH)}" in (call.request.url or "")
+        or f"/api/{called(DISK_STATS_PATH)}/" in (call.request.url or "")
         for call in api.calls
     )
 
@@ -1723,7 +1730,7 @@ def test_prism_central_stats_are_not_requested(
     fetch_clusters(_cluster_context())
 
     assert [call.request.path_url.split("?")[0] for call in api.calls] == [
-        f"/api/{CLUSTER_STATS_PATH}/{CLUSTER_ID}"
+        f"/api/{called(CLUSTER_STATS_PATH)}/{CLUSTER_ID}"
     ]
 
 
@@ -1742,7 +1749,7 @@ def test_cluster_without_stats_is_reported_without_them_with_an_info(
                 "info",
                 (
                     "Could not fetch the stats of 1 of 1 clusters: "
-                    f"{CLUSTER_STATS_PATH}/{CLUSTER_ID}: HTTP 404 Not Found"
+                    f"{called(CLUSTER_STATS_PATH)}/{CLUSTER_ID}: HTTP 404 Not Found"
                 ),
             )
         ],
@@ -1767,7 +1774,7 @@ def test_failing_cluster_stats_cost_only_that_cluster_its_stats_with_a_warning(
                 "warning",
                 (
                     "Could not fetch the stats of 1 of 1 clusters: "
-                    f"{CLUSTER_STATS_PATH}/{CLUSTER_ID}: HTTP 500 Internal Server Error"
+                    f"{called(CLUSTER_STATS_PATH)}/{CLUSTER_ID}: HTTP 500 Internal Server Error"
                 ),
             )
         ],
@@ -1806,7 +1813,7 @@ def test_failing_stats_of_several_clusters_are_reported_once(
             "warning",
             (
                 "Could not fetch the stats of 2 of 3 clusters: "
-                f"{CLUSTER_STATS_PATH}/000645cc-2b3a-3b1c-06a8-7cc255ec36bb: "
+                f"{called(CLUSTER_STATS_PATH)}/000645cc-2b3a-3b1c-06a8-7cc255ec36bb: "
                 "HTTP 500 Internal Server Error"
             ),
         )
@@ -1917,9 +1924,9 @@ def test_lab_policies_protect_no_vms_so_no_recovery_points_are_fetched(
         None,
         [[], []],
         [
-            f"/api/{PROTECTION_POLICIES_PATH}",
-            f"/api/{AHV_VMS_PATH}",
-            f"/api/{AHV_VMS_PATH}",
+            f"/api/{called(PROTECTION_POLICIES_PATH)}",
+            f"/api/{called(AHV_VMS_PATH)}",
+            f"/api/{called(AHV_VMS_PATH)}",
         ],
     )
 
@@ -2120,7 +2127,7 @@ def test_vms_and_policies_share_one_vm_list(api: responses.RequestsMock) -> None
     fetch_protection_policies(context)
 
     assert [call.request.path_url.split("?")[0] for call in api.calls].count(
-        f"/api/{AHV_VMS_PATH}"
+        f"/api/{called(AHV_VMS_PATH)}"
     ) == 2  # Two pages
 
 
@@ -2152,7 +2159,7 @@ RECOVERY_POINTS_FAILURE = "Could not fetch the recovery points of 1 of 1 protect
             HTTPStatus.NOT_FOUND,
             (
                 "info",
-                f"{RECOVERY_POINTS_FAILURE}: {RECOVERY_POINTS_PATH}: HTTP 404 Not Found",
+                f"{RECOVERY_POINTS_FAILURE}: {called(RECOVERY_POINTS_PATH)}: HTTP 404 Not Found",
             ),
             id="no recovery point API",
         ),
@@ -2160,7 +2167,7 @@ RECOVERY_POINTS_FAILURE = "Could not fetch the recovery points of 1 of 1 protect
             HTTPStatus.INTERNAL_SERVER_ERROR,
             (
                 "warning",
-                f"{RECOVERY_POINTS_FAILURE}: {RECOVERY_POINTS_PATH}: HTTP 500 Internal Server Error",
+                f"{RECOVERY_POINTS_FAILURE}: {called(RECOVERY_POINTS_PATH)}: HTTP 500 Internal Server Error",
             ),
             id="any other error",
         ),
@@ -2209,6 +2216,26 @@ def test_policies_are_reported_if_a_recovery_point_is_invalid(
     assert (section.payload[-1]["vms"], [level for level, _text in messages]) == (
         [{"extId": "vm-1", "name": "vm-vm-1", "recoveryPointUnknown": True}],
         ["warning"],
+    )
+
+
+def test_invalid_recovery_point_names_the_called_version(api: responses.RequestsMock) -> None:
+    _serve_recorded_protection_policies(api)
+    api.get(
+        v4_url(AHV_VMS_PATH),
+        json=page([_protection_vm("vm-1", CROSS_CLUSTER_POLICY)], has_next=False),
+        match=[page_matcher(0)],
+    )
+    api.get(
+        v4_url(RECOVERY_POINTS_PATH),
+        json=page([{"creationTime": "2026-11-11T15:00:00"}], has_next=False),
+    )
+    messages = AgentMessages()
+
+    fetch_protection_policies(_context(messages))
+
+    assert [text for _level, text in messages][0].startswith(
+        f"{RECOVERY_POINTS_FAILURE}: {called(RECOVERY_POINTS_PATH)}: invalid recovery point of VM vm-1:"
     )
 
 
@@ -2421,9 +2448,9 @@ def test_vm_of_an_hourly_or_longer_replication_has_no_replication_call(
     assert (vms, [call.request.path_url.split("?")[0] for call in api.calls]) == (
         [{"extId": "vm-1", "name": "vm-vm-1"}],
         [
-            f"/api/{PROTECTION_POLICIES_PATH}",
-            f"/api/{AHV_VMS_PATH}",
-            f"/api/{RECOVERY_POINTS_PATH}",
+            f"/api/{called(PROTECTION_POLICIES_PATH)}",
+            f"/api/{called(AHV_VMS_PATH)}",
+            f"/api/{called(RECOVERY_POINTS_PATH)}",
         ],
     )
 

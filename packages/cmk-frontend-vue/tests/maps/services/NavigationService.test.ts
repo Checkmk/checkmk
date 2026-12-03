@@ -43,6 +43,12 @@ describe('NavigationService — reading the page URL', () => {
     expect(open('?name=prod&preview=1').state).toMatchObject({ kiosk: false, preview: true })
   })
 
+  it('reads kiosk mode as Checkmk does, so its own switch makes a map a wall', () => {
+    expect(open('?name=prod&kiosk=true').state).toMatchObject({ kiosk: true })
+    expect(open('?name=prod&kiosk=yes').state).toMatchObject({ kiosk: true })
+    expect(open('?name=prod&kiosk=0').state).toMatchObject({ kiosk: false })
+  })
+
   it('reads the rotation pool a map was opened in', () => {
     expect(open('?name=prod&rotation=noc').state).toMatchObject({ rotation: 'noc' })
     expect(open('?name=prod').state).toMatchObject({ rotation: null })
@@ -82,6 +88,21 @@ describe('NavigationService — moving around', () => {
     expect(service.state.view).toBe('home')
   })
 
+  it('loads a map leaving kiosk mode as a page, so the Checkmk navigation comes back', () => {
+    const service = open('?name=prod&kiosk=true')
+    service.navigate({ view: 'map', name: 'prod', rotation: 'noc' })
+    expect(loads).toEqual([
+      { url: '/site/check_mk/maps.py?name=prod&rotation=noc', replace: false }
+    ])
+  })
+
+  it('moves a wall on to the next map without a load', () => {
+    const service = open('?name=prod&kiosk=true&rotation=noc')
+    service.navigate({ view: 'map', name: 'staging', kiosk: true, rotation: 'noc' })
+    expect(loads).toEqual([])
+    expect(service.state).toMatchObject({ name: 'staging', kiosk: true })
+  })
+
   it('loads the list as a page, so it gets its heading and page menu', () => {
     const service = open('?name=prod')
     service.navigate({ view: 'home' })
@@ -117,7 +138,7 @@ describe('NavigationService — moving around', () => {
   it('builds the link a map card points at', () => {
     const service = open('')
     expect(service.href({ view: 'map', name: 'prod', kiosk: true })).toBe(
-      '/site/check_mk/maps.py?name=prod&kiosk=1'
+      '/site/check_mk/maps.py?name=prod&kiosk=true'
     )
   })
 })

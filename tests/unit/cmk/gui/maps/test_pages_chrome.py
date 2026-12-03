@@ -5,16 +5,19 @@
 
 # ruff: noqa: ARG001  # Unused fixtures are needed for setup side effects
 
+import pytest
+from werkzeug.test import create_environ
+
 from cmk.ccc.user import UserId
 from cmk.gui.config import Config
-from cmk.gui.http import request
+from cmk.gui.http import Request, request
 from cmk.gui.pages import PageContext
 from cmk.gui.permissions import all_permissions
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.utils.session import session
 from cmk.gui.utils.transaction_manager import transactions
 from cmk.maps.gui import store
-from cmk.maps.gui._pages import _list_layout, _shown_map
+from cmk.maps.gui._pages import _list_layout, _shown_map, _shows_preview
 from cmk.maps.gui._settings import map_object_defaults
 
 
@@ -84,3 +87,18 @@ def test_list_layout_chosen_once_is_kept_on_the_way_back(
 def test_unknown_list_layout_is_ignored(request_context: None, with_admin_login: UserId) -> None:
     request.set_var("layout", "<script>")
     assert _list_layout(_ctx()) == map_object_defaults()["map_list_view"]
+
+
+@pytest.mark.parametrize(
+    "query, preview",
+    [
+        ("name=wall&preview=1", True),
+        ("name=wall", False),
+        ("name=wall&kiosk=1", False),
+        ("name=wall&preview=%C3%A4", False),
+        ("preview=1", False),
+        ("mode=icons&name=wall&preview=1", False),
+    ],
+)
+def test_the_navigation_is_left_out_for_a_map_shown_as_preview(query: str, preview: bool) -> None:
+    assert _shows_preview(Request(create_environ(query_string=query))) is preview

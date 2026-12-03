@@ -94,6 +94,13 @@ function openMapPage(): void {
   window.history.replaceState({}, '', '/site/check_mk/maps.py?name=map1')
 }
 
+// Kiosk mode comes with a page load; the services, already built, read the
+// address again as they do on a history step.
+function openWall(search: string): void {
+  window.history.replaceState({}, '', `/site/check_mk/maps.py${search}`)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+}
+
 function opensMap(
   view: MapView,
   extra: Partial<MapConfig> = {},
@@ -385,8 +392,8 @@ describe('MapView – breadcrumb', () => {
 describe('MapView – opened from the map list', () => {
   const settingsProbe = { template: '<div data-testid="settings-open" />' }
 
-  function openMapPageWith(open: string): void {
-    window.history.replaceState({}, '', `/site/check_mk/maps.py?name=map1&open=${open}`)
+  function openMapPageWith(open: string, more = ''): void {
+    window.history.replaceState({}, '', `/site/check_mk/maps.py?name=map1&open=${open}${more}`)
     services = fakeMapsServices()
     vi.stubGlobal('EventSource', FakeEventSource)
   }
@@ -415,6 +422,12 @@ describe('MapView – opened from the map list', () => {
     renderOpened(newMapView('static'), true)
     await waitFor(() => expect(screen.getByText('Editing')).toBeInTheDocument())
     await expectOpenDropped()
+  })
+
+  it('keeps a wall a wall when it drops the request', async () => {
+    openMapPageWith('settings', '&kiosk=true&rotation=noc')
+    renderOpened(newMapView('static'), true)
+    await waitFor(() => expect(window.location.search).toBe('?name=map1&rotation=noc&kiosk=true'))
   })
 
   it('opens no editor on a map whose content comes from a live query', async () => {
@@ -509,7 +522,7 @@ describe('MapView – following a map object', () => {
 
   // A wall display keeps showing maps the way it was set up.
   it('opens the map in kiosk mode and the rotation pool this one was opened in', async () => {
-    services.nav.replace({ view: 'map', name: 'map1', kiosk: true, rotation: 'noc' })
+    openWall('?name=map1&kiosk=true&rotation=noc')
     opensMap(newMapView('radar'))
     const navigate = vi.spyOn(services.nav, 'navigate').mockImplementation(() => {})
     renderMap({ 'radar-map-view': clicking(floor('_self')) })
@@ -638,7 +651,7 @@ describe('MapView – unreachable sites', () => {
 
   // A wall display has no topbar, and nobody clicks on it.
   it('says it over the map in kiosk mode', async () => {
-    services.nav.replace({ view: 'map', name: 'map1', kiosk: true })
+    openWall('?name=map1&kiosk=true')
     opensMap(newMapView('static'))
     renderMap()
 
@@ -647,7 +660,7 @@ describe('MapView – unreachable sites', () => {
     ).toBeInTheDocument()
   })
   it('tells a wall whose daemon never answered that no state is known', async () => {
-    services.nav.replace({ view: 'map', name: 'map1', kiosk: true })
+    openWall('?name=map1&kiosk=true')
     vi.mocked(services.apis.mapStates.register).mockRejectedValue(new Error('Daemon unreachable'))
     vi.mocked(services.apis.mapStates.fetchStates).mockRejectedValue(
       new Error('Daemon unreachable')

@@ -1,3 +1,4 @@
+load("@cmk_requirements//:requirements.bzl", "requirement")
 load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 
 py_cmk_test(
@@ -24,5 +25,6 @@ py_cmk_test(
         "//packages/cmk-shared-typing:cmk_shared_typing_py",
         "//tests/unit:conftest",
         "//tests/unit/cmk/gui:conftest",
+        requirement("werkzeug"),
     ],
 )

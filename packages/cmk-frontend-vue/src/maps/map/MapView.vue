@@ -763,7 +763,13 @@ watch(
     } else if (showsEditTools.value && !editor.editMode.value) {
       editor.toggleEditMode()
     }
-    nav.replace({ view: 'map', name: map.name })
+    nav.replace({
+      view: 'map',
+      name: map.name,
+      kiosk: nav.state.kiosk,
+      preview: nav.state.preview,
+      rotation: nav.state.rotation
+    })
   },
   // After the render: the geo map's settings take its size from the mounted view.
   { immediate: true, flush: 'post' }

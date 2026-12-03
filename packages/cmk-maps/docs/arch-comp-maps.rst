@@ -251,11 +251,11 @@ GUI pages
    * - ``maps.py``
      - ``maps.use``
      - Mounts the SPA. Hands it only the settings page URL and the
-       breadcrumb; no map data. ``?kiosk`` and ``?preview`` hide the navigation (the
-       latter is used by the live preview in the settings dialog); both still
-       require login. In ``?kiosk`` a map of the NagVis-compatible renderer is
-       scaled to fill the screen. Each load seeds the built-in icons into
-       ``var/maps/images``.
+       breadcrumb; no map data. Checkmk's kiosk mode (``?kiosk=true``) shows a
+       map alone, as on a wall, and ``?preview=1`` does for the live preview in
+       the settings dialog; both still require login. In kiosk mode a map of the
+       NagVis-compatible renderer is scaled to fill the screen. Each load seeds
+       the built-in icons into ``var/maps/images``.
    * - ``maps_settings.py``
      - Setup enabled, provider site, ``wato.use`` and ``maps.configure`` to
        view; ``wato.edit`` in addition to save. The connections are shown only

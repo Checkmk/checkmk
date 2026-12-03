@@ -22,7 +22,7 @@ from cmk.gui.breadcrumb import Breadcrumb
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.header import make_header
 from cmk.gui.htmllib.html import html
-from cmk.gui.http import response
+from cmk.gui.http import Request, response
 from cmk.gui.i18n import _
 from cmk.gui.logged_in import user
 from cmk.gui.monitor.command import (
@@ -86,9 +86,6 @@ class ShowMapsPage(Page):
         # Ensure the built-in icons are present in the Apache-served images dir
         # before the SPA renders any map (non-destructive; cheap after first run).
         seed_builtin_images()
-        # Preview (settings live-preview iframe) and kiosk (NOC wall) render the
-        # map chromeless: no Checkmk main navigation, just the SPA.
-        chromeless = ctx.request.has_var("preview") or ctx.request.has_var("kiosk")
         # The map list and the image library are Checkmk pages with their
         # heading and page menu. A map renders its own title bar over the
         # canvas, so it gets neither. The SPA loads the other page when it
@@ -102,7 +99,7 @@ class ShowMapsPage(Page):
             breadcrumb=breadcrumb,
             page_menu=page_menu,
             show_top_heading=page_menu is not None,
-            show_main_navigation=not chromeless,
+            show_main_navigation=not _shows_preview(ctx.request),
             enable_main_page_scrollbar=False,
             debug=ctx.config.debug,
             lang=user.language,
@@ -235,9 +232,9 @@ def _chrome(
     # The map's own title, so a tab or a history entry says which map it is.
     if shown is not None:
         return shown.title() or shown.name(), Breadcrumb(), None
-    if _rotates(ctx):
+    if _rotates(ctx.request):
         return _("Maps"), Breadcrumb(), None
-    if _shows_images(ctx) and may_manage_images(user):
+    if _shows_images(ctx.request) and may_manage_images(user):
         breadcrumb = images_breadcrumb()
         return _("Images"), breadcrumb, images_page_menu(breadcrumb)
     breadcrumb = maps_breadcrumb()
@@ -252,21 +249,30 @@ def _shown_map(ctx: PageContext) -> MapPage | None:
     # The image library goes before a map name, and an empty name is the list,
     # as the SPA's router has it, so the chrome rendered here belongs to the
     # view the SPA shows.
-    if _shows_images(ctx) or not (name := ctx.request.get_str_input("name")):
+    if _shows_images(ctx.request) or not (name := ctx.request.get_str_input("name")):
         return None
     # A rotation, such as a wall's, moves on past a map it cannot show, so it
     # starts on one too and says so there.
-    if _rotates(ctx):
+    if _rotates(ctx.request):
         return get_permitted_map(name, ctx.user_permissions)
     return _require_visible_map(name, ctx.user_permissions)
 
 
-def _rotates(ctx: PageContext) -> bool:
-    return bool(ctx.request.get_str_input("rotation"))
+def _shows_preview(request: Request) -> bool:
+    """Whether the page shows a map as the settings' live preview, which leaves out the
+    Checkmk navigation, as the SPA's ``NavigationService`` reads the URL. Kiosk mode
+    leaves it out on every page (``is_kiosk_request``)."""
+    if _shows_images(request) or not request.get_str_input("name"):
+        return False
+    return request.var("preview") == "1"
 
 
-def _shows_images(ctx: PageContext) -> bool:
-    return ctx.request.get_ascii_input("mode") == "icons"
+def _rotates(request: Request) -> bool:
+    return bool(request.get_str_input("rotation"))
+
+
+def _shows_images(request: Request) -> bool:
+    return request.get_ascii_input("mode") == "icons"
 
 
 def _authorized_public(requested: object, user_permissions: UserPermissions) -> VisualPublic:

@@ -3,6 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import { kioskMode } from 'cmk-ui-library/lib/kiosk'
 import { reactive } from 'vue'
 
 /**
@@ -59,11 +60,14 @@ function isMapOpening(value: string | null): value is MapOpening {
   return value === 'settings' || value === 'editor'
 }
 
-function parse(search: string): NavState {
-  const params = new URLSearchParams(search)
+// Kiosk mode is Checkmk's, read as the server reads it; the page leaves out the
+// navigation for a preview by the same reading (``_shows_preview`` in
+// ``cmk.maps.gui._pages``).
+function parse(): NavState {
+  const params = new URLSearchParams(window.location.search)
   const mode = params.get('mode')
   const name = params.get('name')
-  const kiosk = params.get('kiosk') === '1'
+  const kiosk = kioskMode.isActive()
   const preview = params.get('preview') === '1'
   const open = params.get('open')
   if (isAdminTab(mode)) {
@@ -100,13 +104,10 @@ function parse(search: string): NavState {
 }
 
 function buildUrl(target: NavTarget): string {
-  const path = window.location.pathname
-  const params = new URLSearchParams()
+  const url = new URL(window.location.pathname, window.location.origin)
+  const params = url.searchParams
   if (target.view === 'map') {
     params.set('name', target.name)
-    if (target.kiosk) {
-      params.set('kiosk', '1')
-    }
     if (target.preview) {
       params.set('preview', '1')
     }
@@ -119,8 +120,8 @@ function buildUrl(target: NavTarget): string {
   } else if (target.view === 'admin') {
     params.set('mode', target.tab)
   }
-  const query = params.toString()
-  return query ? `${path}?${query}` : path
+  const built = kioskMode.withKiosk(url, target.view === 'map' && target.kiosk === true)
+  return `${built.pathname}${built.search}`
 }
 
 /**
@@ -131,13 +132,14 @@ function buildUrl(target: NavTarget): string {
  * `maps.py?mode=<admin-tab>`). Moving from one map to another uses the History
  * API, mirroring the Dashboard app (`dashboard/utils.ts` urlHandler). Every
  * other move loads the page: the map list carries the server's heading and page
- * menu and a map does not, so only a load keeps that chrome in step.
+ * menu and a map does not, and kiosk mode leaves out Checkmk's navigation, so
+ * only a load keeps that chrome in step.
  */
 export class NavigationService {
-  public readonly state: NavState = reactive(parse(window.location.search))
+  public readonly state: NavState = reactive(parse())
 
   private readonly onPopState = (): void => {
-    Object.assign(this.state, parse(window.location.search))
+    Object.assign(this.state, parse())
   }
 
   public constructor(private readonly load: PageLoader = loadPage) {
@@ -171,8 +173,14 @@ export class NavigationService {
     this.onPopState()
   }
 
+  // The server leaves Checkmk's navigation out in kiosk mode, so only a load
+  // brings it back or takes it away.
   private needsLoad(target: NavTarget): boolean {
-    return target.view !== 'map' || this.state.view !== 'map'
+    return (
+      target.view !== 'map' ||
+      this.state.view !== 'map' ||
+      (target.kiosk === true) !== this.state.kiosk
+    )
   }
 
   public href(target: NavTarget): string {

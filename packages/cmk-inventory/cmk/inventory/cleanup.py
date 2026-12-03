@@ -5,6 +5,7 @@
 
 import logging
 import re
+import subprocess
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,7 @@ from .config import (
     InvCleanupParamsDefaultCombined,
     InvCleanupParamsOfHosts,
 )
+from .host_names import HostNamesCollector
 from .paths import parse_archive_timestamp, parse_delta_cache_timestamps
 
 
@@ -488,10 +490,16 @@ class InventoryCleanup:
         self,
         cleanup_parameters: InvCleanupParams,
         *,
-        host_names: Sequence[HostName],
+        collect_host_names: HostNamesCollector,
         now: int,
         logger: logging.Logger,
     ) -> None:
+        try:
+            host_names = [HostName(h) for h in collect_host_names()]
+        except subprocess.CalledProcessError as e:
+            logger.warning("Skip the cleanup, the host names are unknown: %(error)s", {"error": e})
+            return
+
         hosts_params = cleanup_parameters["for_hosts"]
         default_params = cleanup_parameters["default"]
         abandoned_params = _ParamsFileAge(cleanup_parameters["abandoned_file_age"])

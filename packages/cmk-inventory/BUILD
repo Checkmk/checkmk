@@ -92,6 +92,7 @@ py_library(
     imports = ["."],
     visibility = ["//visibility:public"],
     deps = [
+        ":host_names",
         ":model",
         ":package",
         ":paths",

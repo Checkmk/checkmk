@@ -12,13 +12,16 @@ def _parse_host_names(output: str) -> Sequence[str]:
     return list({line for line in output.splitlines() if line})
 
 
-def collect_host_names() -> Sequence[str]:
-    return _parse_host_names(
-        subprocess.check_output(
-            ["check_mk", "--list-hosts", "--all-sites", "--include-offline"],
-            encoding="utf-8",
-        )
-    )
+def _collect_host_names(command: Sequence[str]) -> Sequence[str]:
+    return _parse_host_names(subprocess.check_output(command, encoding="utf-8"))
+
+
+def collect_all_host_names() -> Sequence[str]:
+    return _collect_host_names(["check_mk", "--list-hosts", "--all-sites", "--include-offline"])
+
+
+def collect_local_host_names() -> Sequence[str]:
+    return _collect_host_names(["check_mk", "--list-hosts", "--include-offline"])
 
 
 class HostNamesCollector(Protocol):

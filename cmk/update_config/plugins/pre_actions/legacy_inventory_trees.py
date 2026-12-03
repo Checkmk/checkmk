@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from logging import Logger
 from typing import override, Protocol
 
-from cmk.inventory.host_names import collect_host_names
+from cmk.inventory.host_names import collect_all_host_names
 from cmk.inventory.transformation.tree_files import count_legacy_trees, TransformationResultsStore
 from cmk.update_config.internal import ConflictMode, ExpiryVersion, PreUpdateAction
 from cmk.update_config.lib import format_warning
@@ -112,7 +112,7 @@ pre_update_action_registry.register(
         sort_index=100,
         expiry_version=ExpiryVersion.CMK_310,
         count_legacy_trees=lambda: count_legacy_trees(
-            omd_root=omd_root, all_host_names=collect_host_names()
+            omd_root=omd_root, all_host_names=collect_all_host_names()
         ),
         load_transformation_results=TransformationResultsStore(omd_root).load_raw,
     )

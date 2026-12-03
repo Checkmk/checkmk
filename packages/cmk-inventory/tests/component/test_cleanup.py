@@ -72,7 +72,7 @@ def _run(omd_root: Path, params: InvCleanupParams, *, host_names: Sequence[HostN
         tree_store=TreeStore(omd_root),
         archive_store=ArchiveStore(omd_root),
         delta_cache_store=DeltaCacheStore(omd_root),
-    ).run(params, host_names=host_names, now=_NOW, logger=null_logger())
+    ).run(params, collect_host_names=lambda: host_names, now=_NOW, logger=null_logger())
 
 
 def _create(file_path: Path) -> Path:

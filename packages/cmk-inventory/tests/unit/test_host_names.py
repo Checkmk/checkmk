@@ -8,3 +8,7 @@ from cmk.inventory.host_names import _parse_host_names
 
 def test_a_site_without_hosts_has_no_host_names() -> None:
     assert not _parse_host_names("\n")
+
+
+def test_each_host_name_is_collected_once() -> None:
+    assert sorted(_parse_host_names("host1\nhost2\nhost1\n")) == ["host1", "host2"]

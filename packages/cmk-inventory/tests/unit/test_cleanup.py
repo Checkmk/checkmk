@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from cmk.inventory.config import (
     InvCleanupParamsDefaultCombined,
     InvCleanupParamsOfHosts,
 )
+from cmk.inventory.host_names import HostNamesCollector
 
 from ._logger import null_logger
 
@@ -180,8 +182,18 @@ class FakeDeltaCacheStore:
         raise AssertionError(directory)
 
 
+def _collect_the_host() -> Sequence[str]:
+    return ["host"]
+
+
+def _fail_to_collect_host_names() -> Sequence[str]:
+    raise subprocess.CalledProcessError(1, "check_mk")
+
+
 def _run_cleanup(
-    archive_store: FakeArchiveStore, parameters: InvCleanupParamsChoice
+    archive_store: FakeArchiveStore,
+    parameters: InvCleanupParamsChoice,
+    collect_host_names: HostNamesCollector = _collect_the_host,
 ) -> Sequence[Path]:
     InventoryCleanup(
         tree_store=FakeTreeStore(),
@@ -193,7 +205,7 @@ def _run_cleanup(
             default=None,
             abandoned_file_age=1,
         ),
-        host_names=[HostName("host")],
+        collect_host_names=collect_host_names,
         now=101,
         logger=null_logger(),
     )
@@ -214,3 +226,12 @@ def test_run_removes_the_archive_of_an_abandoned_host(tmp_path: Path) -> None:
         archive_dir / "5.json",
         archive_dir,
     ]
+
+
+def test_run_removes_nothing_if_the_host_names_cannot_be_collected(tmp_path: Path) -> None:
+    archive_dir = tmp_path / "inventory_archive/gone"
+    assert not _run_cleanup(
+        FakeArchiveStore({"gone": [archive_dir / "5.json"]}),
+        ("file_age", 10),
+        _fail_to_collect_host_names,
+    )

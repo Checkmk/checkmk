@@ -5,6 +5,7 @@
 
 import logging
 import os
+import subprocess
 import sys
 import time
 from argparse import ArgumentParser, Namespace
@@ -12,7 +13,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from cmk.ccc.log import CMKFormatter
-from cmk.inventory.host_names import collect_host_names, HostNamesCollector
+from cmk.inventory.host_names import collect_all_host_names, HostNamesCollector
 
 from .tree_files import show_transformation_results, transform_inventory_trees
 
@@ -67,21 +68,25 @@ def run(
     omd_root: Path,
     logger: logging.Logger,
     clock: Callable[[], float],
-    collect_host_names: HostNamesCollector = collect_host_names,
+    collect_host_names: HostNamesCollector,
 ) -> int:
     args = _parse_arguments(argv)
+    try:
+        all_host_names = collect_host_names()
+    except subprocess.CalledProcessError as e:
+        logger.error("Failed to collect the host names: %(error)s", {"error": e})  # noqa: TRY400
+        return 1
     if args.show_results:
         try:
             return show_transformation_results(
                 omd_root=omd_root,
-                all_host_names=collect_host_names(),
+                all_host_names=all_host_names,
                 show_details=args.details,
             )
         except Exception:
             logger.exception("Failed to show the inventory tree transformation results")
             return 1
     try:
-        all_host_names = collect_host_names()
         return transform_inventory_trees(
             logger=logger,
             omd_root=omd_root,
@@ -105,6 +110,7 @@ def main() -> int:
         omd_root=Path(os.environ.get("OMD_ROOT", "")),
         logger=logger,
         clock=time.perf_counter,
+        collect_host_names=collect_all_host_names,
     )
 
 

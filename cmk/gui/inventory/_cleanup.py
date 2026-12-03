@@ -4,12 +4,9 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-import subprocess
 import time
-from collections.abc import Sequence
 from pathlib import Path
 
-from cmk.ccc.hostaddress import HostName
 from cmk.gui.config import Config
 from cmk.gui.form_specs.generators.age import Age as FSAge
 from cmk.gui.form_specs.generators.alternative_utils import enable_deprecated_alternative
@@ -27,6 +24,7 @@ from cmk.gui.watolib.config_variable_groups import ConfigVariableGroupSiteManage
 from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.cleanup import InventoryCleanup
 from cmk.inventory.delta_cache_store import DeltaCacheStore
+from cmk.inventory.host_names import collect_all_host_names, collect_local_host_names
 from cmk.inventory.tree_store import TreeStore
 from cmk.rulesets.internal.form_specs import (
     ListExtended,
@@ -238,18 +236,6 @@ ConfigVariableInventoryCleanup = ConfigVariable(
 )
 
 
-def _collect_all_raw_host_names(*, is_distributed_setup_remote_site: bool) -> Sequence[str]:
-    command = (
-        ["check_mk", "--list-hosts", "--include-offline"]
-        if is_distributed_setup_remote_site
-        else ["check_mk", "--list-hosts", "--all-sites", "--include-offline"]
-    )
-    try:
-        return list(set(subprocess.check_output(command, encoding="utf-8").splitlines()))
-    except subprocess.CalledProcessError:
-        return []
-
-
 class InventoryCleanupJob:
     def __init__(self, omd_root: Path) -> None:
         self._cleanup = InventoryCleanup(
@@ -259,15 +245,14 @@ class InventoryCleanupJob:
         )
 
     def __call__(self, config: Config) -> None:
+        collect_host_names = (
+            collect_local_host_names
+            if is_distributed_setup_remote_site(config.sites)
+            else collect_all_host_names
+        )
         self._cleanup.run(
             config.inventory_cleanup,
-            host_names=[
-                HostName(h)
-                for h in _collect_all_raw_host_names(
-                    is_distributed_setup_remote_site=is_distributed_setup_remote_site(config.sites)
-                )
-                if h
-            ],
+            collect_host_names=collect_host_names,
             now=int(time.time()),
             logger=logger,
         )

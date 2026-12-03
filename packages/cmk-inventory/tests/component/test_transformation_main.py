@@ -4,6 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import logging
+import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -104,17 +105,21 @@ def test_run_exits_with_1_when_the_transformation_fails(tmp_path: Path) -> None:
 
 
 def _fail_to_collect_hosts() -> Sequence[str]:
-    raise RuntimeError("no hosts")
+    raise subprocess.CalledProcessError(1, "check_mk")
 
 
-def test_run_reports_a_failure_to_show_the_results(caplog: pytest.LogCaptureFixture) -> None:
+def test_run_reports_a_failure_to_collect_the_host_names(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     with caplog.at_level(logging.ERROR):
         run(
-            ["cmk-transform-inventory-trees", "--show-results"],
-            omd_root=Path("/site"),
+            ["cmk-transform-inventory-trees", "--all"],
+            omd_root=tmp_path,
             logger=logging.getLogger("test"),
             clock=lambda: 0.0,
             collect_host_names=_fail_to_collect_hosts,
         )
 
-    assert "Failed to show the inventory tree transformation results" in caplog.text
+    assert caplog.messages == [
+        "Failed to collect the host names: Command 'check_mk' returned non-zero exit status 1."
+    ]

@@ -14,6 +14,7 @@ from ._link import (
 from ._translate import (
     check_and_keep_tree,
     ContextFilterTranslation,
+    merge_contexts,
     NestedField,
     PageFilterModel,
     translate_context,
@@ -27,6 +28,7 @@ __all__ = [
     "encode_unapplied_filters",
     "FieldsByRole",
     "FilterTitleLookup",
+    "merge_contexts",
     "NestedField",
     "PageFilterModel",
     "read_unapplied_filter_titles",

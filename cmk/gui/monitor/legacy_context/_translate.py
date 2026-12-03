@@ -30,6 +30,7 @@ from ._filters import (
     LegacyFilter,
     MultiFieldFilter,
     PageField,
+    StateChoice,
     UntranslatableFilterError,
 )
 
@@ -207,20 +208,81 @@ def _translate_filter(
     return legacy_filter(value, field)
 
 
+def merge_contexts(
+    context: VisualContext, conditions: VisualContext, *, tag_groups: Set[str]
+) -> tuple[VisualContext, list[FilterName]]:
+    """Add the filters of ``conditions`` to ``context``, e.g. the conditions a count is made of to
+    the filters of the table row it is counted in. Return the merged context, and the filters of
+    ``context`` it does not apply.
+
+    A page shows one condition per field, so where both set the same filter, the merged one
+    selects what both select: the same value, or the states both check. Where they cannot be
+    combined, e.g. a flag set to the other value, the filter of ``conditions`` is applied and the
+    one of ``context`` is returned. ``tag_groups`` are the IDs of the configured tag groups."""
+    catalog = legacy_filters(tag_groups=tag_groups)
+    merged = dict(context)
+    not_applied: list[FilterName] = []
+    for name, value in conditions.items():
+        both = _select_both(catalog, name, context.get(name, {}), value)
+        merged[name] = value if both is None else both
+        if both is None:
+            not_applied.append(name)
+    return merged, not_applied
+
+
+def _select_both(
+    catalog: Mapping[FilterName, LegacyFilter | MultiFieldFilter],
+    name: FilterName,
+    value: FilterHTTPVariables,
+    other: FilterHTTPVariables,
+) -> FilterHTTPVariables | None:
+    """The variables of the legacy filter ``name`` that select what both ``value`` and ``other``
+    select, None if they cannot be expressed by one value of the filter."""
+    if not _restricts(catalog, name, value):
+        return other
+    if not _restricts(catalog, name, other):
+        return value
+    legacy_filter = catalog.get(name)
+    if isinstance(legacy_filter, StateChoice):
+        return legacy_filter.intersect(value, other)
+    if value == other:
+        return other
+    if legacy_filter is None:
+        return None
+    try:
+        return (
+            other
+            if _field_independent_condition(legacy_filter, value)
+            == _field_independent_condition(legacy_filter, other)
+            else None
+        )
+    except UntranslatableFilterError:
+        return None
+
+
 def _restricts(
     catalog: Mapping[FilterName, LegacyFilter | MultiFieldFilter],
     name: FilterName,
     value: FilterHTTPVariables,
 ) -> bool:
-    """Whether a filter the page does not map restricts anything, i.e. has to be reported."""
+    """Whether the variables of the legacy filter ``name`` restrict anything. A filter missing
+    from the catalog restricts if it has any value."""
     if (legacy_filter := catalog.get(name)) is None:
         # Its kind is unknown, so "-1" is taken for an ignored tri-state flag.
         return has_any_value(value)
     try:
-        # Whether it restricts anything does not depend on the fields it would be mapped to.
-        if isinstance(legacy_filter, MultiFieldFilter):
-            no_fields = dict.fromkeys(legacy_filter.roles, "")
-            return legacy_filter.translate(value, no_fields) is not None
-        return legacy_filter(value, "") is not None
+        return _field_independent_condition(legacy_filter, value) is not None
     except UntranslatableFilterError:
         return True
+
+
+def _field_independent_condition(
+    legacy_filter: LegacyFilter | MultiFieldFilter, value: FilterHTTPVariables
+) -> FilterJSON | None:
+    """The condition the variables of a legacy filter mean, on placeholder fields: what they
+    select does not depend on the fields they would be mapped to. The field of each role of a
+    filter that spans several fields is named after the role, so that conditions on different roles
+    differ. Raises UntranslatableFilterError like the filter."""
+    if isinstance(legacy_filter, MultiFieldFilter):
+        return legacy_filter.translate(value, {role: role for role in legacy_filter.roles})
+    return legacy_filter(value, "")

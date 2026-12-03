@@ -244,7 +244,10 @@ Risks and technical debts
   one condition or a range per field (``build_column_filter_check``),
   and ``one_of`` with a single value only in a free-text filter, which
   the links rely on for contacts. A new kind of column filter has to
-  touch them, too.
+  touch them, too. The counts of the Tactical overview link through it as
+  well: ``merge_contexts`` adds the conditions of a count to the filters
+  of its row, and a count whose condition the row contradicts, or the
+  page cannot apply, keeps linking to its classic view.
 * The services filter tree embeds the hosts filter tree, which lives in
   ``cmk.gui.monitor.shared``, to filter services by their host, so a change to
   the host filters also reaches the services listing. A new host condition is

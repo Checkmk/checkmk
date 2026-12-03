@@ -6,7 +6,8 @@
 # mypy: disable-error-code="comparison-overlap"
 # mypy: disable-error-code="type-arg"
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence, Set
+from functools import partial
 from typing import Literal, NamedTuple, override
 
 import cmk.livestatus_client as livestatus
@@ -19,7 +20,12 @@ from cmk.gui.htmllib.html import html
 from cmk.gui.http import request
 from cmk.gui.i18n import _, ungettext
 from cmk.gui.logged_in import user
-from cmk.gui.type_defs import VisualContext
+from cmk.gui.monitor.hosts.context_filters import translate_filters_for_link
+from cmk.gui.monitor.hosts.page_url import all_hosts_url
+from cmk.gui.monitor.legacy_context import ContextFilterTranslation, merge_contexts
+from cmk.gui.monitor.services.context_filters import translate_filters_for_all_services_link
+from cmk.gui.monitor.services.page_url import all_services_url
+from cmk.gui.type_defs import FilterName, VisualContext
 from cmk.gui.valuespec import CascadingDropdown, Checkbox, Dictionary, ListOf, TextInput, ValueSpec
 from cmk.web.utils.icons import IconNames, StaticIcon
 from cmk.web.utils.request_cache import RequestCache
@@ -57,33 +63,127 @@ def get_context_url_variables(context: VisualContext) -> list[tuple[str, str]]:
     return list(add_vars.items())
 
 
-_UNFILTERED_TOTAL_PAGES: Mapping[str, str] = {
-    "hosts": "monitor_all_hosts.py",
-    "services": "monitor_all_services.py",
+type Cell = Literal["total", "problems", "unhandled", "stale"]
+
+_HOST_PROBLEMS: VisualContext = {
+    "hoststate": {"hst0": "", "hst1": "on", "hst2": "on", "hstp": ""},
+    "host_scheduled_downtime_depth": {"is_host_scheduled_downtime_depth": "0"},
+}
+
+# Neither the service nor its host in downtime. Written as each filter a row can set on it, so that
+# a row's filter on it is merged by its name. They translate to the same conditions, which a link
+# carries once.
+_SERVICE_NOT_IN_DOWNTIME: VisualContext = {
+    "service_scheduled_downtime_depth": {"is_service_scheduled_downtime_depth": "0"},
+    "host_scheduled_downtime_depth": {"is_host_scheduled_downtime_depth": "0"},
+    "in_downtime": {"is_in_downtime": "0"},
+}
+
+_SERVICE_PROBLEMS: VisualContext = {
+    "svcstate": {"st0": "", "st1": "on", "st2": "on", "st3": "on", "stp": ""},
+    **_SERVICE_NOT_IN_DOWNTIME,
+    "hoststate": {"hst0": "on", "hst1": "", "hst2": "", "hstp": "on"},
+}
+
+# The filters of the objects each count stands for, as the stats queries count them. A link to a
+# new monitoring page carries them, together with the filters of the row.
+_CELL_CONTEXTS: Mapping[Literal["hosts", "services"], Mapping[Cell, VisualContext]] = {
+    "hosts": {
+        "total": {},
+        "problems": _HOST_PROBLEMS,
+        "unhandled": {**_HOST_PROBLEMS, "host_acknowledged": {"is_host_acknowledged": "0"}},
+        "stale": {
+            "host_staleness": {"is_host_staleness": "1"},
+            "host_scheduled_downtime_depth": {"is_host_scheduled_downtime_depth": "0"},
+        },
+    },
+    "services": {
+        "total": {},
+        "problems": _SERVICE_PROBLEMS,
+        "unhandled": {
+            **_SERVICE_PROBLEMS,
+            "service_acknowledged": {"is_service_acknowledged": "0"},
+        },
+        "stale": {
+            "service_staleness": {"is_service_staleness": "1"},
+            **_SERVICE_NOT_IN_DOWNTIME,
+            "hoststate": {"hst0": "on", "hst1": "", "hst2": "", "hstp": "on"},
+        },
+    },
 }
 
 
-def total_url(
+def cell_url(
     what: str,
+    cell: Cell,
     context: VisualContext,
-    context_vars: Sequence[tuple[str, str]],
-    total_view_vars: Sequence[tuple[str, str]],
+    classic_view_vars: Sequence[tuple[str, str | int]],
     *,
     default_views: MonitoringViews,
+    tag_groups: Set[str],
 ) -> str:
-    """The URL behind a row's "total" count.
+    """The URL behind a count of a row, filtered by the row's ``context``.
 
-    With the new views as default, a "hosts" or "services" row without an active filter links to
-    the new Vue "All hosts" or "All services" page. Every other row - a filtered one included,
-    since those pages do not understand the legacy filter context - keeps linking to the classic
-    view.
+    With the new views as default, the counts of a "hosts" or "services" row link to the new
+    "All hosts" or "All services" page, filtered to the objects they count. A filter of the row
+    the page cannot apply is named on the page instead of being dropped. Every other count links
+    to the classic view of ``classic_view_vars``, and so does a count whose own condition a filter
+    of the row contradicts, or the page cannot apply: the new page would show more objects than
+    the count, for a reason its banner does not give.
     """
-    page = _UNFILTERED_TOTAL_PAGES.get(what) if default_views == "new" else None
-    if page is not None and not any(
-        value for filter_vars in context.values() for value in filter_vars.values()
-    ):
-        return makeuri_contextless(request, [], filename=page)
-    return makeuri_contextless(request, [*total_view_vars, *context_vars], filename="view.py")
+    url: str | None = None
+    if default_views == "new":
+        match what:
+            case "hosts":
+                url = _new_page_url(
+                    context,
+                    _CELL_CONTEXTS["hosts"][cell],
+                    lambda merged: translate_filters_for_link(merged, tag_groups=tag_groups),
+                    lambda node, unapplied: all_hosts_url(
+                        request, filter_node=node, unapplied=unapplied
+                    ),
+                    tag_groups=tag_groups,
+                )
+            case "services":
+                url = _new_page_url(
+                    context,
+                    _CELL_CONTEXTS["services"][cell],
+                    translate_filters_for_all_services_link,
+                    lambda node, unapplied: all_services_url(
+                        request, filter_node=node, unapplied=unapplied
+                    ),
+                    tag_groups=tag_groups,
+                )
+            case _:
+                # No new page shows the objects of other rows, e.g. events.
+                pass
+    if url is not None:
+        return url
+    return makeuri_contextless(
+        request,
+        [*classic_view_vars, *get_context_url_variables(context)],
+        filename="view.py",
+    )
+
+
+def _new_page_url[N](
+    context: VisualContext,
+    cell_context: VisualContext,
+    translate: Callable[[VisualContext], ContextFilterTranslation[N]],
+    page_url: Callable[[N | None, Sequence[FilterName]], str],
+    *,
+    tag_groups: Set[str],
+) -> str | None:
+    """The URL of a new page with the row's filters merged with the count's own, None if a filter
+    of the row contradicts the count's own condition, or the page cannot apply it."""
+    merged, not_applied = merge_contexts(context, cell_context, tag_groups=tag_groups)
+    if not_applied:
+        return None
+    translation = translate(merged)
+    if not cell_context.keys().isdisjoint(translation.unapplied):
+        # The page would name the count's own condition instead of applying it.
+        return None
+    return page_url(translation.filter, translation.unapplied)
 
 
 def group_by_state(
@@ -226,7 +326,10 @@ class TacticalOverviewSnapin(CustomizableSidebarSnapin):
     @override
     def show(self, config: Config) -> None:
         self._show_rows(
-            config.staleness_threshold, config.mkeventd_enabled, config.default_monitoring_views
+            config.staleness_threshold,
+            config.mkeventd_enabled,
+            config.default_monitoring_views,
+            tag_groups=frozenset(group.id for group in config.tags.tag_groups),
         )
         self._show_failed_notifications()
         self._show_site_status()
@@ -236,6 +339,8 @@ class TacticalOverviewSnapin(CustomizableSidebarSnapin):
         staleness_threshold: float,
         mkeventd_enabled: bool,
         default_views: MonitoringViews,
+        *,
+        tag_groups: Set[str],
     ) -> None:
         rows = self._get_rows(staleness_threshold)
 
@@ -266,7 +371,13 @@ class TacticalOverviewSnapin(CustomizableSidebarSnapin):
             else:
                 amount, problems, unhandled_problems, stales = row.stats
 
-            context_vars = get_context_url_variables(row.context)
+            url_of = partial(
+                cell_url,
+                row.what,
+                context=row.context,
+                default_views=default_views,
+                tag_groups=tag_groups,
+            )
 
             html.open_tr()
             html.th(row.title)
@@ -282,34 +393,28 @@ class TacticalOverviewSnapin(CustomizableSidebarSnapin):
             td_class = "col4" if has_stale_objects else "col3"
 
             html.open_tr()
-            url = total_url(
-                row.what, row.context, context_vars, row.views.total, default_views=default_views
-            )
+            url = url_of("total", classic_view_vars=row.views.total)
             html.open_td(class_=["total", td_class])
             html.a("%s" % amount, href=url, title=f"{amount:,}")
             html.close_td()
 
-            for value, ty in [(problems, "handled"), (unhandled_problems, "unhandled")]:
-                url = makeuri_contextless(
-                    request,
-                    getattr(row.views, ty) + context_vars,
-                    filename="view.py",
-                )
+            cells: list[tuple[int, Cell, Sequence[tuple[str, str | int]]]] = [
+                (problems, "problems", row.views.handled),
+                (unhandled_problems, "unhandled", row.views.unhandled),
+            ]
+            for value, ty, classic_view_vars in cells:
+                url = url_of(ty, classic_view_vars=classic_view_vars)
                 html.open_td(
                     class_=[td_class]
                     + ([] if value == 0 else ["states prob"])
-                    + ["show_more_mode" if ty == "handled" else "basic"]
+                    + ["show_more_mode" if ty == "problems" else "basic"]
                 )
                 link(str(value), url, title=f"{value:,}")
                 html.close_td()
 
             if show_stales and has_stale_objects:
                 if row.views.stale:
-                    url = makeuri_contextless(
-                        request,
-                        [*row.views.stale, *context_vars],
-                        filename="view.py",
-                    )
+                    url = url_of("stale", classic_view_vars=row.views.stale)
                     html.open_td(class_=[td_class] + ([] if stales == 0 else ["states prob"]))
                     link(str(stales), url, title=f"{stales:,}")
                     html.close_td()

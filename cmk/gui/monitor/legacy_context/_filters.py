@@ -191,17 +191,28 @@ def flag(var: str) -> LegacyFilter:
     return translate_flag
 
 
-def state_choice(states: Mapping[str, str]) -> LegacyFilter:
-    """Legacy state checkboxes, one variable per state. None or all of them checked means no
-    filter."""
+# Compared and hashed by identity: ``states`` is a mapping, which cannot be hashed.
+@dataclass(frozen=True, eq=False)
+class StateChoice:
+    """Legacy state checkboxes, one variable per state, mapped to the state it checks. None or
+    all of them checked means no filter."""
 
-    def translate_state_choice(value: FilterHTTPVariables, field: str) -> FilterJSON | None:
-        picked = [state for var, state in states.items() if value.get(var)]
-        if not picked or len(picked) == len(states):
+    states: Mapping[str, str]
+
+    def __call__(self, value: FilterHTTPVariables, field: str) -> FilterJSON | None:
+        picked = [state for var, state in self.states.items() if value.get(var)]
+        if not picked or len(picked) == len(self.states):
             return None
         return _condition(field, "one_of", picked)
 
-    return translate_state_choice
+    def intersect(
+        self, value: FilterHTTPVariables, other: FilterHTTPVariables
+    ) -> FilterHTTPVariables | None:
+        """The variables that check the states both ``value`` and ``other`` check, None if they
+        check none in common. Both have to restrict the states: unchecking every box would mean
+        no filter."""
+        both = {var: "on" if value.get(var) and other.get(var) else "" for var in self.states}
+        return both if any(both.values()) else None
 
 
 def number_range(ident: str) -> LegacyFilter:

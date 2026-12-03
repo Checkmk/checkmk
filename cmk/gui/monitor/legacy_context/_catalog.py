@@ -30,7 +30,7 @@ from ._filters import (
     site,
     site_ids,
     SiteIds,
-    state_choice,
+    StateChoice,
     tags,
     text,
     time_range,
@@ -57,7 +57,7 @@ _STATIC_FILTERS: Mapping[FilterName, LegacyFilter | MultiFieldFilter] = {
     "host_ctc": name_list("host_ctc", separator=None),
     "host_ctc_regex": text("host_ctc_regex", negatable=False),
     "opthost_contactgroup": name_list("opthost_contact_group"),
-    "hoststate": state_choice(
+    "hoststate": StateChoice(
         {"hst0": "UP", "hst1": "DOWN", "hst2": "UNREACHABLE", "hstp": "PENDING"}
     ),
     "hosts_having_service_problems": any_count_above_zero(
@@ -92,7 +92,7 @@ _STATIC_FILTERS: Mapping[FilterName, LegacyFilter | MultiFieldFilter] = {
     "service_ctc_regex": text("service_ctc_regex", negatable=False),
     "optservice_contactgroup": name_list("optservice_contact_group"),
     "servicegroups": name_list("servicegroups"),
-    "svcstate": state_choice(
+    "svcstate": StateChoice(
         {"st0": "OK", "st1": "WARN", "st2": "CRIT", "st3": "UNKNOWN", "stp": "PENDING"}
     ),
     "service_staleness": flag("is_service_staleness"),

@@ -4,22 +4,29 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
+import html
+import json
+import re
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Literal
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
 import cmk.livestatus_client as livestatus
 from cmk.ccc.site import SiteId
 from cmk.gui import notifications, sites
+from cmk.gui.general_config import MonitoringViews
 from cmk.gui.logged_in import user
 from cmk.gui.sidebar._snapin._tactical_overview import (
+    Cell,
+    cell_url,
     get_context_url_variables,
     group_by_state,
     TacticalOverviewSnapin,
-    total_url,
 )
+from cmk.gui.type_defs import VisualContext
 from cmk.gui.utils.output_funnel import output_funnel
 
 
@@ -235,6 +242,7 @@ def _show_rows(
     stats: dict[str, Sequence[int] | None],
     *,
     mkeventd_enabled: bool = True,
+    default_views: MonitoringViews = "new",
 ) -> str:
     with monkeypatch.context() as m:
         m.setattr(
@@ -243,7 +251,9 @@ def _show_rows(
             lambda self, what, context, threshold: stats[what],  # noqa: ARG005
         )
         with output_funnel.plugged():
-            TacticalOverviewSnapin()._show_rows(1.5, mkeventd_enabled, "new")  # noqa: SLF001
+            TacticalOverviewSnapin()._show_rows(  # noqa: SLF001
+                1.5, mkeventd_enabled, default_views, tag_groups=frozenset()
+            )
             return output_funnel.drain()
 
 
@@ -274,79 +284,365 @@ def test_show_rows_renders_a_column_per_table(monkeypatch: pytest.MonkeyPatch) -
     assert "view.py?view_name=allservices" not in rendered
 
 
-def test_total_url_links_an_unfiltered_hosts_row_to_the_new_all_hosts_page() -> None:
-    url = total_url("hosts", {}, [], [("view_name", "allhosts")], default_views="new")
-
-    assert url == "monitor_all_hosts.py"
-
-
-def test_total_url_keeps_the_classic_view_for_a_filtered_hosts_row() -> None:
-    """A filtered "hosts" row (e.g. a custom sidebar element) must keep linking to the
-    classic view, because the new All hosts page does not understand the filter context."""
-    context = {"host": {"host": "heute"}}
-    url = total_url(
-        "hosts",
-        context,
-        get_context_url_variables(context),
-        [("view_name", "allhosts")],
-        default_views="new",
+@pytest.mark.parametrize(
+    ("what", "page"),
+    [
+        pytest.param("hosts", "monitor_all_hosts.py", id="hosts"),
+        pytest.param("services", "monitor_all_services.py", id="services"),
+    ],
+)
+def test_show_rows_hands_each_count_its_own_cell(
+    monkeypatch: pytest.MonkeyPatch, what: str, page: str
+) -> None:
+    """Checks the wiring of the cells only: which link each count gets is up to ``cell_url``."""
+    rendered = _show_rows(
+        monkeypatch,
+        {"hosts": [10, 3, 2, 1], "services": [100, 5, 4, 1], "events": [0, 0, 0]},
     )
 
-    assert url == "view.py?host=heute&view_name=allhosts"
+    # The sidebar prefixes most links with the URL of the site.
+    links = re.findall(rf'href="(?:[^"]*/)?({re.escape(page)}[^"]*)"', rendered)
+
+    assert [html.unescape(href) for href in links] == [
+        _new_cell_url(what, cell) for cell in ("total", "problems", "unhandled", "stale")
+    ]
 
 
-def test_total_url_treats_an_empty_filter_value_as_unfiltered() -> None:
-    """A context that carries a filter variable with an empty value (e.g. a filter form
-    left blank) does not actually restrict anything - it must be treated the same as no
-    filter at all."""
-    context = {"host": {"host": ""}}
-    url = total_url(
-        "hosts",
-        context,
-        get_context_url_variables(context),
-        [("view_name", "allhosts")],
+type _JSON = dict[str, object]
+
+
+def _new_cell_url(what: str, cell: Cell, context: VisualContext | None = None) -> str:
+    return cell_url(
+        what,
+        cell,
+        context or {},
+        [("view_name", "classic")],
         default_views="new",
+        tag_groups=frozenset(),
     )
 
-    assert url == "monitor_all_hosts.py"
+
+def _page(url: str) -> str:
+    return urlparse(url).path
 
 
-def test_total_url_links_an_unfiltered_services_row_to_the_new_all_services_page() -> None:
-    url = total_url("services", {}, [], [("view_name", "allservices")], default_views="new")
+def _conditions(url: str) -> list[_JSON]:
+    """The conditions of the filter of a link to a new monitoring page, in a fixed order."""
+    filter_vars = parse_qs(urlparse(url).query).get("filter")
+    if not filter_vars:
+        return []
+    node = json.loads(filter_vars[0])
+    children = node["children"] if node["type"] == "and" else [node]
+    return sorted(children, key=lambda child: json.dumps(child, sort_keys=True))
 
-    assert url == "monitor_all_services.py"
+
+def _unapplied(url: str) -> list[str]:
+    return [
+        name
+        for value in parse_qs(urlparse(url).query).get("unapplied", [])
+        for name in value.split(",")
+    ]
 
 
-def test_total_url_keeps_the_classic_view_for_a_filtered_services_row() -> None:
-    context = {"host": {"host": "heute"}}
-    url = total_url(
-        "services",
-        context,
-        get_context_url_variables(context),
-        [("view_name", "allservices")],
-        default_views="new",
-    )
+def _condition(field: str, op: str, value: object) -> _JSON:
+    return {"type": "condition", "field": field, "op": op, "value": value}
 
-    assert url == "view.py?host=heute&view_name=allservices"
+
+def _sorted(*conditions: _JSON) -> list[_JSON]:
+    return sorted(conditions, key=lambda child: json.dumps(child, sort_keys=True))
 
 
 @pytest.mark.parametrize(
-    ("what", "view_name"),
+    ("what", "page"),
     [
-        pytest.param("hosts", "allhosts", id="hosts"),
-        pytest.param("services", "allservices", id="services"),
+        pytest.param("hosts", "monitor_all_hosts.py", id="hosts"),
+        pytest.param("services", "monitor_all_services.py", id="services"),
     ],
 )
-def test_total_url_with_classic_views_links_an_unfiltered_row_to_the_classic_view(
-    what: str, view_name: str
+def test_the_total_of_an_unfiltered_row_links_to_the_new_page_without_a_filter(
+    what: str, page: str
 ) -> None:
-    url = total_url(what, {}, [], [("view_name", view_name)], default_views="classic")
-
-    assert url == f"view.py?view_name={view_name}"
+    assert _new_cell_url(what, "total") == page
 
 
-def test_total_url_keeps_the_classic_view_for_event_rows() -> None:
-    url = total_url("events", {}, [], [("view_name", "ec_events")], default_views="new")
+def test_a_filter_left_blank_does_not_filter_the_new_page() -> None:
+    assert _new_cell_url("hosts", "total", {"host": {"host": ""}}) == "monitor_all_hosts.py"
+
+
+def test_the_total_of_a_filtered_hosts_row_links_to_all_hosts_with_the_filter() -> None:
+    context = {"host_notifications_enabled": {"is_host_notifications_enabled": "1"}}
+
+    url = _new_cell_url("hosts", "total", context)
+
+    assert (_page(url), _conditions(url), _unapplied(url)) == (
+        "monitor_all_hosts.py",
+        [_condition("notifications_enabled", "eq", True)],
+        [],
+    )
+
+
+def test_the_host_problems_link_to_all_hosts_down_or_unreachable_outside_downtime() -> None:
+    url = _new_cell_url("hosts", "problems")
+
+    assert (_page(url), _conditions(url), _unapplied(url)) == (
+        "monitor_all_hosts.py",
+        _sorted(
+            _condition("state", "one_of", ["DOWN", "UNREACHABLE"]),
+            _condition("in_downtime", "eq", False),
+        ),
+        [],
+    )
+
+
+def test_the_unhandled_host_problems_of_a_filtered_row_keep_the_row_filter() -> None:
+    context = {"host_notifications_enabled": {"is_host_notifications_enabled": "1"}}
+
+    url = _new_cell_url("hosts", "unhandled", context)
+
+    assert (_page(url), _conditions(url), _unapplied(url)) == (
+        "monitor_all_hosts.py",
+        _sorted(
+            _condition("state", "one_of", ["DOWN", "UNREACHABLE"]),
+            _condition("in_downtime", "eq", False),
+            _condition("acknowledged", "eq", False),
+            _condition("notifications_enabled", "eq", True),
+        ),
+        [],
+    )
+
+
+def test_the_stale_hosts_link_to_all_hosts_stale_outside_downtime() -> None:
+    url = _new_cell_url("hosts", "stale")
+
+    assert (_page(url), _conditions(url), _unapplied(url)) == (
+        "monitor_all_hosts.py",
+        _sorted(_condition("stale", "eq", True), _condition("in_downtime", "eq", False)),
+        [],
+    )
+
+
+def test_the_service_problems_link_to_all_services_outside_any_downtime() -> None:
+    url = _new_cell_url("services", "problems")
+
+    assert (_page(url), _conditions(url), _unapplied(url)) == (
+        "monitor_all_services.py",
+        _sorted(
+            _condition("state", "one_of", ["WARN", "CRIT", "UNKNOWN"]),
+            _condition("host_state", "one_of", ["UP", "PENDING"]),
+            _condition("in_downtime", "eq", False),
+            _condition("host_in_downtime", "eq", False),
+        ),
+        [],
+    )
+
+
+def test_the_unhandled_service_problems_of_a_filtered_row_keep_the_row_filter() -> None:
+    context = {"service_notifications_enabled": {"is_service_notifications_enabled": "1"}}
+
+    url = _new_cell_url("services", "unhandled", context)
+
+    assert (_page(url), _conditions(url), _unapplied(url)) == (
+        "monitor_all_services.py",
+        _sorted(
+            _condition("state", "one_of", ["WARN", "CRIT", "UNKNOWN"]),
+            _condition("host_state", "one_of", ["UP", "PENDING"]),
+            _condition("in_downtime", "eq", False),
+            _condition("host_in_downtime", "eq", False),
+            _condition("acknowledged", "eq", False),
+            _condition("notifications_enabled", "eq", True),
+        ),
+        [],
+    )
+
+
+def test_the_stale_services_link_to_all_services_stale_outside_any_downtime() -> None:
+    url = _new_cell_url("services", "stale")
+
+    assert (_page(url), _conditions(url), _unapplied(url)) == (
+        "monitor_all_services.py",
+        _sorted(
+            _condition("stale", "eq", True),
+            _condition("host_state", "one_of", ["UP", "PENDING"]),
+            _condition("in_downtime", "eq", False),
+            _condition("host_in_downtime", "eq", False),
+        ),
+        [],
+    )
+
+
+@pytest.mark.parametrize("cell", ["total", "problems"])
+def test_a_row_filter_the_new_page_cannot_apply_is_named_on_it(cell: Cell) -> None:
+    url = _new_cell_url("services", cell, {"hostalias": {"hostalias": "web"}})
+
+    assert (_page(url), _unapplied(url)) == ("monitor_all_services.py", ["hostalias"])
+
+
+def test_a_tag_filter_of_a_hosts_row_is_applied_with_the_configured_tag_groups() -> None:
+    context = {
+        "host_tags": {
+            "host_tag_0_grp": "criticality",
+            "host_tag_0_op": "is",
+            "host_tag_0_val": "prod",
+        }
+    }
+
+    url = cell_url(
+        "hosts",
+        "total",
+        context,
+        [("view_name", "classic")],
+        default_views="new",
+        tag_groups=frozenset({"criticality"}),
+    )
+
+    assert (_conditions(url), _unapplied(url)) == (
+        [_condition("tags", "all_of", ["criticality:prod"])],
+        [],
+    )
+
+
+def test_the_states_a_row_and_its_count_both_pick_are_applied() -> None:
+    context = {"hoststate": {"hst0": "on", "hst1": "on", "hst2": "", "hstp": ""}}
+
+    url = _new_cell_url("hosts", "problems", context)
+
+    assert (_conditions(url), _unapplied(url)) == (
+        _sorted(
+            _condition("state", "one_of", ["DOWN"]),
+            _condition("in_downtime", "eq", False),
+        ),
+        [],
+    )
+
+
+@pytest.mark.parametrize(
+    ("what", "context"),
+    [
+        pytest.param(
+            "hosts",
+            {"hoststate": {"hst0": "on", "hst1": "", "hst2": "", "hstp": ""}},
+            id="hosts-up",
+        ),
+        pytest.param(
+            "services",
+            {"hoststate": {"hst0": "", "hst1": "on", "hst2": "", "hstp": ""}},
+            id="services-of-hosts-down",
+        ),
+        pytest.param(
+            "services",
+            {"service_scheduled_downtime_depth": {"is_service_scheduled_downtime_depth": "1"}},
+            id="services-in-downtime",
+        ),
+        pytest.param(
+            "services",
+            {"in_downtime": {"is_in_downtime": "1"}},
+            id="services-or-their-hosts-in-downtime",
+        ),
+    ],
+)
+def test_a_count_a_row_filter_contradicts_links_to_its_classic_view(
+    what: str, context: VisualContext
+) -> None:
+    """The count is 0. The new page could show either the row's filter or the count's own
+    condition on the field, so it would show objects the count does not count."""
+    url = _new_cell_url(what, "problems", context)
+
+    assert (_page(url), parse_qs(urlparse(url).query)["view_name"]) == ("view.py", ["classic"])
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        pytest.param(
+            {"hoststate": {"hst0": "on", "hst1": "on", "hst2": "on", "hstp": "on"}},
+            id="every-state",
+        ),
+        pytest.param(
+            {"host_scheduled_downtime_depth": {"is_host_scheduled_downtime_depth": "0"}},
+            id="same-as-the-count",
+        ),
+    ],
+)
+def test_a_row_filter_the_count_already_covers_is_not_named(context: VisualContext) -> None:
+    url = _new_cell_url("hosts", "problems", context)
+
+    assert (_conditions(url), _unapplied(url)) == (
+        _sorted(
+            _condition("state", "one_of", ["DOWN", "UNREACHABLE"]),
+            _condition("in_downtime", "eq", False),
+        ),
+        [],
+    )
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        pytest.param(
+            {"service_scheduled_downtime_depth": {"is_service_scheduled_downtime_depth": "0"}},
+            id="service-not-in-downtime",
+        ),
+        pytest.param(
+            {"host_scheduled_downtime_depth": {"is_host_scheduled_downtime_depth": "0"}},
+            id="host-not-in-downtime",
+        ),
+        pytest.param({"in_downtime": {"is_in_downtime": "0"}}, id="neither-in-downtime"),
+    ],
+)
+def test_a_services_row_outside_downtime_keeps_the_problems_outside_any_downtime(
+    context: VisualContext,
+) -> None:
+    url = _new_cell_url("services", "problems", context)
+
+    assert (_conditions(url), _unapplied(url)) == (
+        _sorted(
+            _condition("state", "one_of", ["WARN", "CRIT", "UNKNOWN"]),
+            _condition("host_state", "one_of", ["UP", "PENDING"]),
+            _condition("in_downtime", "eq", False),
+            _condition("host_in_downtime", "eq", False),
+        ),
+        [],
+    )
+
+
+def test_the_host_states_of_a_services_row_and_its_count_both_pick_are_applied() -> None:
+    context = {"hoststate": {"hst0": "on", "hst1": "on", "hst2": "", "hstp": ""}}
+
+    url = _new_cell_url("services", "stale", context)
+
+    assert (_conditions(url), _unapplied(url)) == (
+        _sorted(
+            _condition("stale", "eq", True),
+            _condition("host_state", "one_of", ["UP"]),
+            _condition("in_downtime", "eq", False),
+            _condition("host_in_downtime", "eq", False),
+        ),
+        [],
+    )
+
+
+def test_with_classic_views_a_count_links_to_its_classic_view_with_the_row_filter() -> None:
+    url = cell_url(
+        "hosts",
+        "unhandled",
+        {"host": {"host": "heute"}},
+        [("view_name", "hostproblems"), ("is_host_acknowledged", 0)],
+        default_views="classic",
+        tag_groups=frozenset(),
+    )
+
+    assert url == "view.py?host=heute&is_host_acknowledged=0&view_name=hostproblems"
+
+
+def test_the_counts_of_events_keep_linking_to_the_classic_view() -> None:
+    url = cell_url(
+        "events",
+        "problems",
+        {},
+        [("view_name", "ec_events")],
+        default_views="new",
+        tag_groups=frozenset(),
+    )
 
     assert url == "view.py?view_name=ec_events"
 
@@ -389,7 +685,18 @@ def test_show_rows_shows_the_stale_column_only_when_something_is_stale(
 
     assert "Stale" not in without_stale
     assert "Stale" in with_stale
-    assert "view.py?view_name=stale_hosts" in with_stale
+
+
+def test_show_rows_with_classic_views_links_the_stale_hosts_to_their_view(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rendered = _show_rows(
+        monkeypatch,
+        {"hosts": [10, 0, 0, 4], "services": [100, 0, 0, 0], "events": [0, 0, 0]},
+        default_views="classic",
+    )
+
+    assert "view.py?view_name=stale_hosts" in rendered
 
 
 def test_show_rows_marks_non_zero_problem_cells(monkeypatch: pytest.MonkeyPatch) -> None:

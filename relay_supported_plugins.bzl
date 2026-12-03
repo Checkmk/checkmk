@@ -11,6 +11,7 @@ RELAY_SUPPORTED_PLUGIN_FAMILIES = [
     "gerrit",
     "graylog",
     "ipmi",
+    "jenkins",
     "kube",
     "lib",
     "netapp",

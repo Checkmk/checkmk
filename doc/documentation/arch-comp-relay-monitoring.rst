@@ -16,7 +16,8 @@ The site never connects to a relay: the relay polls the site for its configurati
    :width: 100%
 
 Three flows connect the two sides: configuration (1) and ad-hoc tasks (3) travel as tasks the relay polls for, scheduled results (2) as pushes into the CMC.
-The relay only fetches and runs checks; the site's checker helpers compute every service state.
+The relay only fetches data and runs active checks.
+The site's checker helpers compute the states of the services from the fetched data, and the CMC takes the results of the active checks as they are.
 
 
 Site and relay map
@@ -111,7 +112,10 @@ HW/SW Inventory (``cmk_inv``) is not among them: it takes the path of `Scheduled
 
 #. The CMC's scheduler hands the job to a checkhelper, which forks the active check plugin against the host and returns its result.
 
-**Relay-monitored host** (needs ``exp_relay_active_checks``)
+**Relay-monitored host**
+
+Relays run only ``cert``, ``httpv2`` and ``icmp``.
+For any other active check, activating changes warns and creates no service.
 
 #. The relay's service scheduler queues the check; the main loop hands it to a ``checkhelper``, which forks the plugin (``cert``, ``httpv2`` or ``icmp``).
 #. The site loop pushes the result to ``/monitoring``, and the agent receiver writes it to the raw-data socket.
@@ -203,13 +207,13 @@ Service discovery ad-hoc active checks
 ``cmk_inv``, **any host:** it stays on the site even for a relay host.
 The automation runs ``check_cmk_inv`` locally, which fetches the data itself or, for a relay host, through a ``FetchAdHocTask``.
 
-**Relay-monitored host** (needs ``exp_relay_active_checks``)
+**Relay-monitored host**
 
 #. The automation sends an ``AdHocActiveCheckTask`` carrying the command line, the pending passwords and the pending CA bundle, and waits up to the check's timeout plus 10 s.
 #. The relay writes the passwords as a temporary password store, encrypted with its active store key, and the CA bundle as a temporary file that ``SSL_CERT_FILE`` points to for this command only.
 #. Its ``checkhelper`` forks the plugin; the relay removes both files, and the site loop answers the task.
 
-Without the flag, the page shows UNKNOWN: "Active check … is not supported on relays".
+For an active check that relays don't run, the page shows UNKNOWN: "Active check … is not supported on relays".
 
 
 Configuration
@@ -252,7 +256,7 @@ Scheduled path
    :align: center
    :width: 100%
 
-The relay schedules, fetches and pushes; the site evaluates.
+The relay schedules, fetches or checks, and pushes; the site evaluates the fetched data.
 Nothing goes back to the relay, so a lost push only shows as a stale service.
 
 

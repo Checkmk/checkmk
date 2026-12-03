@@ -405,7 +405,7 @@ def job_result_row(Map args) {
     }
 
     def totalSeconds = args.duration.days * 86400 + args.duration.hours * 3600 + args.duration.minutes * 60 + args.duration.seconds;
-    def logSec = ((totalSeconds > 0) ? Math.log(totalSeconds) : 0 / Math.log(3)).toInteger();
+    def logSec = ((totalSeconds > 0) ? Math.log(totalSeconds.doubleValue()) : 0 / Math.log(3d)).toInteger();
     def dur_str = "${totalSeconds.intdiv(60)}m:${totalSeconds % 60}s ${"•" * Math.min(10, logSec)}${" " * (10 - Math.min(10, logSec))}";
     return """<tr>
     <td>${triggered_build}</td>

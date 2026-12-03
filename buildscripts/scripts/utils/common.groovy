@@ -36,7 +36,7 @@ check_environment_variables = { param_list ->
     println("""
         ||== USED ENVIRONMENT VARIABLES ============================================================
         ${param_list.collect({param ->
-            "||  ${param.padRight(45)} = |${env[param]}|"
+            "||  ${param.padRight(45)} = |${env.getProperty(param)}|"
         }).join("\n")}
         ||==========================================================================================
         """.stripMargin());
@@ -55,7 +55,7 @@ provide_clone = { repo_name, credentials_id ->
                 credentialsId: credentials_id,
                 url: "ssh://jenkins@review.lan.tribe29.com:29418/${repo_name}",
             ]],
-            branches: [new hudson.plugins.git.BranchSpec("FETCH_HEAD")],
+            branches: [[name: "FETCH_HEAD"]],
             extensions: [
                 [$class: 'CloneOption',
                  // reference: "${reference_clone}",

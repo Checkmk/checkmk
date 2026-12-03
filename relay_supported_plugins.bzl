@@ -22,6 +22,7 @@ RELAY_SUPPORTED_PLUGIN_FAMILIES = [
     "randomds",
     "redfish",
     "splunk",
+    "ucs_bladecenter",
     "veeam",
     "vsphere",
 ]

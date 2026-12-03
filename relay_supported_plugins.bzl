@@ -8,6 +8,7 @@ RELAY_SUPPORTED_PLUGIN_FAMILIES = [
     "cisco_meraki",
     "cisco_prime",
     "gcp",
+    "gerrit",
     "ipmi",
     "kube",
     "lib",

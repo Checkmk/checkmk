@@ -39,9 +39,9 @@ from tests.testlib.unit.gui.common_fixtures import (
     make_default_config,
     patch_theme_context,
     perform_gui_cleanup_after_test,
-    perform_load_config,
     perform_load_plugins,
     RemoteAutomation,
+    reuse_request_config,
     run_background_jobs_in_threads,
     set_config_context,
     suppress_remote_automation_calls_patches,
@@ -138,7 +138,8 @@ def fixture_mock_livestatus() -> Iterator[MockLiveStatusConnection]:
 
 @pytest.fixture()
 def load_config(request_context: None) -> Iterator[Config]:
-    yield from perform_load_config()
+    """The request's config, as loaded when `request_context` was pushed."""
+    yield from reuse_request_config()
 
 
 @pytest.fixture(name="set_config")

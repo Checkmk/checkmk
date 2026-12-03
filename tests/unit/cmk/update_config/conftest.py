@@ -26,8 +26,8 @@ from tests.testlib.unit.gui.common_fixtures import (
     create_flask_app,
     create_wsgi_app,
     perform_gui_cleanup_after_test,
-    perform_load_config,
     perform_load_plugins,
+    reuse_request_config,
 )
 from tests.testlib.unit.gui.users import create_and_destroy_user
 from tests.testlib.unit.gui.web_test_app import (
@@ -57,7 +57,8 @@ def gui_cleanup_after_test(
 
 @pytest.fixture()
 def load_config(request_context: None) -> Iterator[Config]:
-    yield from perform_load_config()
+    """The request's config, as loaded when `request_context` was pushed."""
+    yield from reuse_request_config()
 
 
 @pytest.fixture(scope="session", autouse=True)  # ruff: ignore[pytest-fixture-autouse]

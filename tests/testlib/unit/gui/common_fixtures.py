@@ -29,6 +29,7 @@ from cmk.gui import hooks, http, main_modules
 from cmk.gui.background_job.job import override_default_executor
 from cmk.gui.background_job.process import ThreadedJobExecutor
 from cmk.gui.config import active_config, Config, get_default_config, make_config_object
+from cmk.gui.ctx_stack import global_var
 from cmk.gui.logged_in import user
 from cmk.gui.watolib.hosts_and_folders import make_folder_tree
 from cmk.gui.watolib.pending_changes import NoopPendingChangesStore, PendingChanges
@@ -145,6 +146,19 @@ def perform_load_config() -> Iterator[config_module.Config]:
     old_root_log_level = cmk.utils.log.logger.getEffectiveLevel()
     yield config_module.initialize()
     cmk.utils.log.logger.setLevel(old_root_log_level)
+
+
+def reuse_request_config() -> Iterator[config_module.Config]:
+    """Yield the config the request context loaded when it was pushed.
+
+    Opening the session puts the config into the request, so changes written to
+    multisite.d/ after the push are not part of it. A request context pushed
+    without a session has no config yet; then it is loaded here.
+    """
+    if (request_config := global_var("config", None)) is None:
+        yield from perform_load_config()
+        return
+    yield request_config
 
 
 def perform_load_plugins(edition: Edition) -> None:

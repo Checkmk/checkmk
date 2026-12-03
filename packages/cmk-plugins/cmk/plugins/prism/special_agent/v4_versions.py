@@ -12,6 +12,7 @@ the version (clustermgmt/config/clusters), and the client inserts the version of
 
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
+from typing import Protocol
 
 
 class ApiNamespace(StrEnum):
@@ -43,3 +44,16 @@ def versioned_path(path: str, versions: Mapping[ApiNamespace, str]) -> str:
     """clustermgmt/config/clusters -> clustermgmt/v4.0/config/clusters"""
     namespace, endpoint = path.split("/", 1)
     return f"{namespace}/{versions[ApiNamespace(namespace)]}/{endpoint}"
+
+
+class VersionProbe(Protocol):
+    def has_version(self, path: str, version: str) -> bool: ...
+
+
+def newest_version(probe: VersionProbe, path: str, versions: Sequence[str]) -> str:
+    """The newest of the versions (newest first) that Prism Central offers for the namespace of
+    the path. Nutanix has no call that lists the versions, so each one is asked for, except the
+    oldest: it is used if Prism Central offers none of the others."""
+    return next(
+        (version for version in versions[:-1] if probe.has_version(path, version)), versions[-1]
+    )

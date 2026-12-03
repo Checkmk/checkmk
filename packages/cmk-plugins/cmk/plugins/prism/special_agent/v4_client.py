@@ -213,11 +213,34 @@ class PrismV4Client:
         self._now = now
         self._clock = clock
         self._rate_limits = RateLimits(clock=clock) if rate_limits is None else rate_limits
-        self._api_versions = api_versions
+        self._api_versions = dict(api_versions)
+
+    def use_versions(self, api_versions: Mapping[ApiNamespace, str]) -> None:
+        """Call before the fetchers run, the client doesn't guard the versions against them"""
+        self._api_versions = dict(api_versions)
 
     def called_path(self, path: str) -> str:
         """The path with the version the client calls, as messages name it"""
         return versioned_path(path, self._api_versions)
+
+    def has_version(self, path: str, version: str) -> bool:
+        """Whether Prism Central offers this version of the path's namespace, asked for one
+        entity of the path. Forbidden counts as offered: the account may not read it in any
+        version. A rejected login raises, any other client error counts as not offered. An
+        outage (a server error or a lasting rate limit) raises, so that it isn't taken for a
+        version Prism Central lacks."""
+        called = versioned_path(path, {ApiNamespace(path.split("/", 1)[0]): version})
+        try:
+            response = self._authenticated_get(f"{self._base_url}/api/{called}", {"$limit": 1})
+        except requests.exceptions.RequestException as e:
+            raise PrismV4Error(f"{called}: {_describe(e)}") from e
+        if response.ok or response.status_code == HTTPStatus.FORBIDDEN:
+            return True
+        if response.status_code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.TOO_MANY_REQUESTS) or (
+            response.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR
+        ):
+            raise PrismV4Error(f"{called}: {_http_error(response)}", response.status_code)
+        return False
 
     def get(self, path: str, params: QueryParams | None = None) -> JsonObject:
         called = self.called_path(path)

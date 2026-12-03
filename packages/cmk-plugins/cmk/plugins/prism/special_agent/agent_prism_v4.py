@@ -31,6 +31,7 @@ from cmk.plugins.prism.special_agent.v4_client import (
     PrismV4Client,
     PrismV4Error,
 )
+from cmk.plugins.prism.special_agent.v4_versions import API_VERSIONS, ApiNamespace, newest_version
 from cmk.plugins.prism.v4_models import (
     Alert,
     Cluster,
@@ -1071,6 +1072,125 @@ class FetchSchedule:
                 self._store.write(self._key(fetcher), now)
 
 
+class ProbedVersions(BaseModel, frozen=True):
+    # The build of Prism Central: Nutanix ships new API versions only with an update of it
+    prism_central: str | None
+    versions: dict[ApiNamespace, str]
+
+
+class _StoredVersions(BaseModel, frozen=True):
+    # The versions the agent asked for: an agent that can read other versions asks again
+    candidates: dict[ApiNamespace, list[str]]
+    probed: ProbedVersions
+
+
+class ApiVersionStore:
+    """Remembers the API versions Prism Central offers, so that a run asks for them only when
+    Prism Central or the versions the agent can read changed"""
+
+    def __init__(
+        self,
+        store: TextStore,
+        key_prefix: str,
+        api_versions: Mapping[ApiNamespace, Sequence[str]] = API_VERSIONS,
+    ) -> None:
+        self._store = store
+        self._key = f"{key_prefix}-api-versions"
+        self._candidates = {name: list(versions) for name, versions in api_versions.items()}
+
+    def read(self) -> ProbedVersions | None:
+        """None if nothing usable is stored: also if the versions were asked for by an agent
+        that could read other versions, or hold a version it can't read. A namespace Prism
+        Central didn't answer for is missing."""
+        try:
+            stored = _StoredVersions.model_validate_json(self._store.read(self._key, ""))
+        except ValidationError:
+            return None
+        if stored.candidates == self._candidates and all(
+            version in self._candidates.get(name, ())
+            for name, version in stored.probed.versions.items()
+        ):
+            return stored.probed
+        return None
+
+    def write(self, probed: ProbedVersions) -> None:
+        self._store.write(
+            self._key,
+            _StoredVersions(candidates=self._candidates, probed=probed).model_dump_json(),
+        )
+
+
+def prism_central_version(clusters: Iterable[JsonObject]) -> str | None:
+    """The build of Prism Central, from its own entry of the cluster list"""
+    for raw in clusters:
+        try:
+            cluster = Cluster.model_validate(raw)
+        except ValidationError:
+            continue
+        if cluster.config.is_prism_central:
+            return cluster.config.build_info.full_version or cluster.config.build_info.version
+    return None
+
+
+# A list of each namespace that the agent reads anyway, to ask Prism Central for its versions
+PROBE_PATHS: Mapping[ApiNamespace, str] = {
+    ApiNamespace.CLUSTERMGMT: CLUSTERS_PATH,
+    ApiNamespace.DATAPOLICIES: PROTECTION_POLICIES_PATH,
+    ApiNamespace.DATAPROTECTION: RECOVERY_POINTS_PATH,
+    ApiNamespace.MONITORING: ALERTS_PATH,
+    ApiNamespace.VMM: AHV_VMS_PATH,
+}
+
+
+def _probed_versions(
+    client: PrismV4Client,
+    namespaces: Iterable[ApiNamespace],
+    api_versions: Mapping[ApiNamespace, Sequence[str]],
+) -> dict[ApiNamespace, str]:
+    """The newest versions Prism Central offers. A namespace it didn't answer for is left out,
+    so that it is asked for again on the next run."""
+    probed: dict[ApiNamespace, str] = {}
+    for namespace in namespaces:
+        try:
+            probed[namespace] = newest_version(
+                client, PROBE_PATHS[namespace], api_versions[namespace]
+            )
+        except PrismV4Error as e:
+            LOGGER.warning(
+                "could not ask for the API versions of %(namespace)s: %(error)s",
+                {"namespace": namespace, "error": e},
+            )
+    return probed
+
+
+def _versions_in_use(
+    known: Mapping[ApiNamespace, str],
+    api_versions: Mapping[ApiNamespace, Sequence[str]],
+) -> dict[ApiNamespace, str]:
+    """The known versions, and the oldest one of a namespace whose version isn't known"""
+    return {
+        namespace: known.get(namespace, versions[-1])
+        for namespace, versions in api_versions.items()
+    }
+
+
+def _clusters_and_probed_versions(
+    client: PrismV4Client,
+    stored: ProbedVersions | None,
+    api_versions: Mapping[ApiNamespace, Sequence[str]],
+) -> tuple[list[JsonObject], dict[ApiNamespace, str] | None]:
+    """A stored version that Prism Central no longer offers answers 404: the versions are
+    then asked for again"""
+    try:
+        return client.list_all(CLUSTERS_PATH), None
+    except PrismV4Error as e:
+        if stored is None or e.status != HTTPStatus.NOT_FOUND:
+            raise
+    probed = _probed_versions(client, api_versions, api_versions)
+    client.use_versions(_versions_in_use(probed, api_versions))
+    return client.list_all(CLUSTERS_PATH), probed
+
+
 class FetchResult(NamedTuple):
     sections: Sequence[Section]
     succeeded: Sequence[Fetcher]
@@ -1162,7 +1282,11 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def agent_prism_v4_main(args: argparse.Namespace) -> int:
+def agent_prism_v4_main(
+    args: argparse.Namespace,
+    storage: TextStore,
+    api_versions: Mapping[ApiNamespace, Sequence[str]] = API_VERSIONS,
+) -> int:
     client = PrismV4Client(
         base_url(args.server, args.port),
         args.username,
@@ -1170,14 +1294,39 @@ def agent_prism_v4_main(args: argparse.Namespace) -> int:
         arguments.cert_check(args),
         timeout=args.timeout,
     )
+    key_prefix = f"{args.port}-{args.username}"
+    version_store = ApiVersionStore(storage, key_prefix, api_versions)
+    stored = version_store.read()
+    known = {} if stored is None else stored.versions
+    probed = _probed_versions(
+        client, [namespace for namespace in api_versions if namespace not in known], api_versions
+    )
+    client.use_versions(_versions_in_use({**known, **probed}, api_versions))
     try:
-        clusters = client.list_all(CLUSTERS_PATH)
+        clusters, reprobed = _clusters_and_probed_versions(client, stored, api_versions)
     except PrismV4Error as e:
         if args.debug:
             raise
         sys.stderr.write(f"Could not fetch the clusters from Prism Central: {e}\n")
         return 1
     LOGGER.info("got %(count)d clusters", {"count": len(clusters)})
+    prism_central = prism_central_version(clusters)
+    if reprobed is None and stored is not None and stored.prism_central != prism_central:
+        reprobed = {
+            **probed,
+            **_probed_versions(
+                client,
+                [namespace for namespace in api_versions if namespace not in probed],
+                api_versions,
+            ),
+        }
+        client.use_versions(_versions_in_use({**known, **reprobed}, api_versions))
+    if reprobed is not None:
+        version_store.write(ProbedVersions(prism_central=prism_central, versions=reprobed))
+    elif probed:
+        version_store.write(
+            ProbedVersions(prism_central=prism_central, versions={**known, **probed})
+        )
     hosts: Sequence[JsonObject] | PrismV4Error
     try:
         # No $select: it drops hypervisor/acropolisConnectionState (Prism Central 7.5)
@@ -1188,11 +1337,7 @@ def agent_prism_v4_main(args: argparse.Namespace) -> int:
         hosts = e
 
     messages = AgentMessages()
-    schedule = FetchSchedule(
-        Storage(program_ident="agent_prism", host=args.hostname or args.server),
-        key_prefix=f"{args.port}-{args.username}",
-        clock=time.time,
-    )
+    schedule = FetchSchedule(storage, key_prefix=key_prefix, clock=time.time)
     result = run_fetchers(
         FetchContext(client, clusters, ClusterRouting.from_clusters(clusters), messages, hosts),
         [fetcher for fetcher in SECTION_FETCHERS if fetcher.name in args.sections],
@@ -1211,7 +1356,9 @@ def agent_prism_v4_main(args: argparse.Namespace) -> int:
 def main() -> int:
     args = parse_arguments(sys.argv[1:])
     configure_logging({0: logging.WARNING, 1: logging.INFO}.get(args.verbose, logging.DEBUG))
-    return agent_prism_v4_main(args)
+    return agent_prism_v4_main(
+        args, Storage(program_ident="agent_prism", host=args.hostname or args.server)
+    )
 
 
 if __name__ == "__main__":

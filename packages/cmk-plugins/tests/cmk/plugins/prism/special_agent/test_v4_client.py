@@ -434,3 +434,43 @@ def test_error_names_the_called_version(api: responses.RequestsMock) -> None:
 
     with pytest.raises(PrismV4Error, match="^vmm/v4.1/ahv/config/vms: HTTP 404"):
         client.get(VMS_PATH)
+
+
+@pytest.mark.parametrize(
+    ["status", "offered"],
+    [
+        pytest.param(HTTPStatus.OK, True, id="answered"),
+        pytest.param(HTTPStatus.FORBIDDEN, True, id="forbidden to the account"),
+        pytest.param(HTTPStatus.NOT_FOUND, False, id="not found"),
+        pytest.param(HTTPStatus.BAD_REQUEST, False, id="any other client error"),
+    ],
+)
+def test_version_is_offered_unless_prism_central_rejects_the_call(
+    api: responses.RequestsMock, status: HTTPStatus, offered: bool
+) -> None:
+    api.get(
+        f"{BASE_URL}/api/vmm/v4.1/ahv/config/vms",
+        status=status,
+        json={},
+        match=[matchers.query_param_matcher({"$limit": "1"})],
+    )
+
+    assert _client().has_version(VMS_PATH, "v4.1") is offered
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        pytest.param(HTTPStatus.UNAUTHORIZED, id="rejected login"),
+        pytest.param(HTTPStatus.TOO_MANY_REQUESTS, id="lasting rate limit"),
+        pytest.param(HTTPStatus.INTERNAL_SERVER_ERROR, id="server error"),
+        pytest.param(HTTPStatus.SERVICE_UNAVAILABLE, id="unavailable"),
+    ],
+)
+def test_failure_while_asking_for_a_version_raises(
+    api: responses.RequestsMock, status: HTTPStatus
+) -> None:
+    api.get(f"{BASE_URL}/api/vmm/v4.1/ahv/config/vms", status=status, json={})
+
+    with pytest.raises(PrismV4Error, match="^vmm/v4.1/ahv/config/vms: "):
+        _client().has_version(VMS_PATH, "v4.1")

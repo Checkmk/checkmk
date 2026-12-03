@@ -22,6 +22,7 @@ from cmk.plugins.prism.special_agent.agent_prism_v4 import (
     AHV_VM_STATS_PATH,
     AHV_VMS_PATH,
     ALERTS_PATH,
+    ApiVersionStore,
     CLUSTER_STATS_PATH,
     ClusterRouting,
     CLUSTERS_PATH,
@@ -48,6 +49,9 @@ from cmk.plugins.prism.special_agent.agent_prism_v4 import (
     HOST_NICS_PATH,
     HOSTS_PATH,
     parse_arguments,
+    prism_central_version,
+    PROBE_PATHS,
+    ProbedVersions,
     PROTECTED_RESOURCES_PATH,
     PROTECTION_POLICIES_PATH,
     RECOVERY_POINTS_PATH,
@@ -58,6 +62,12 @@ from cmk.plugins.prism.special_agent.agent_prism_v4 import (
     write_sections,
 )
 from cmk.plugins.prism.special_agent.v4_client import JsonObject, PrismV4Client, PrismV4Error
+from cmk.plugins.prism.special_agent.v4_versions import (
+    API_VERSIONS,
+    ApiNamespace,
+    NEWEST_VERSIONS,
+    versioned_path,
+)
 from cmk.plugins.prism.v4_sections import V4_SECTIONS
 from cmk.server_side_programs.v1 import AgentMessages
 
@@ -734,6 +744,246 @@ def test_alerts_without_a_cluster_are_not_routed(api: responses.RequestsMock) ->
     ]
 
 
+KEY_PREFIX = "9440-monitoring"
+
+# The versions the probing tests can read: one to ask for, and the oldest, which isn't asked for
+CANDIDATES = dict.fromkeys(ApiNamespace, ("v4.1", "v4.0"))
+
+
+def _recorded_prism_central() -> str | None:
+    clusters = recorded_clusters()["data"]
+    assert isinstance(clusters, list)
+    return prism_central_version(clusters)
+
+
+RECORDED_PRISM_CENTRAL = _recorded_prism_central()
+
+
+def _storage_with(
+    prism_central: str | None,
+    versions: Mapping[ApiNamespace, str],
+    api_versions: Mapping[ApiNamespace, Sequence[str]] = API_VERSIONS,
+) -> FakeStorage:
+    storage = FakeStorage()
+    ApiVersionStore(storage, KEY_PREFIX, api_versions).write(
+        ProbedVersions(prism_central=prism_central, versions=dict(versions))
+    )
+    return storage
+
+
+def _storage_of_recorded_lab() -> FakeStorage:
+    """The versions of the recorded lab, stored by an earlier run"""
+    return _storage_with(RECORDED_PRISM_CENTRAL, NEWEST_VERSIONS)
+
+
+def _stored(storage: FakeStorage) -> ProbedVersions | None:
+    return ApiVersionStore(storage, KEY_PREFIX, CANDIDATES).read()
+
+
+def _url(path: str, version: str) -> str:
+    return f"{BASE_URL}/api/{versioned_path(path, dict.fromkeys(ApiNamespace, version))}"
+
+
+def _serve_probes(
+    api: responses.RequestsMock,
+    statuses: Mapping[ApiNamespace, HTTPStatus] = MappingProxyType({}),
+    namespaces: Sequence[ApiNamespace] = tuple(ApiNamespace),
+) -> None:
+    """Prism Central offers v4.1 of the namespaces, unless statuses says otherwise"""
+    for namespace in namespaces:
+        api.get(
+            _url(PROBE_PATHS[namespace], "v4.1"),
+            status=statuses.get(namespace, HTTPStatus.OK),
+            json=page([], has_next=False),
+            match=[matchers.query_param_matcher({"$limit": "1"})],
+        )
+
+
+def _probe_calls(api: responses.RequestsMock) -> list[str]:
+    return [
+        (call.request.path_url or "")
+        for call in api.calls
+        if dict(parse_qsl(urlsplit(call.request.url or "").query)) == {"$limit": "1"}
+    ]
+
+
+def _probed_paths(namespaces: Sequence[ApiNamespace] = tuple(ApiNamespace)) -> list[str]:
+    return [
+        urlsplit(_url(PROBE_PATHS[namespace], "v4.1")).path + "?%24limit=1"
+        for namespace in namespaces
+    ]
+
+
+def _run(api: responses.RequestsMock, storage: FakeStorage, clustermgmt: str = "v4.1") -> int:
+    """A run that can read CANDIDATES, against the recorded cluster list at the clustermgmt
+    version. The other calls fail."""
+    api.get(_url(CLUSTERS_PATH, clustermgmt), json=recorded_clusters(), match=[page_matcher(0)])
+    return agent_prism_v4_main(parse_arguments(_v4_args()), storage, CANDIDATES)
+
+
+def test_first_run_asks_each_namespace_for_all_but_its_oldest_version(
+    api: responses.RequestsMock,
+) -> None:
+    _serve_probes(api)
+
+    _run(api, FakeStorage())
+
+    assert _probe_calls(api) == _probed_paths()
+
+
+def test_probed_versions_are_stored_with_the_prism_central_build(
+    api: responses.RequestsMock,
+) -> None:
+    _serve_probes(api)
+    storage = FakeStorage()
+
+    _run(api, storage)
+
+    assert _stored(storage) == ProbedVersions(
+        prism_central=RECORDED_PRISM_CENTRAL, versions=dict.fromkeys(ApiNamespace, "v4.1")
+    )
+
+
+def test_namespace_with_a_single_version_is_not_asked_for(api: responses.RequestsMock) -> None:
+    api.get(_url(CLUSTERS_PATH, "v4.0"), json=recorded_clusters(), match=[page_matcher(0)])
+
+    agent_prism_v4_main(
+        parse_arguments(_v4_args()), FakeStorage(), dict.fromkeys(ApiNamespace, ("v4.0",))
+    )
+
+    assert _probe_calls(api) == []
+
+
+def test_run_with_versions_stored_for_this_build_asks_for_none(
+    api: responses.RequestsMock,
+) -> None:
+    storage = _storage_with(RECORDED_PRISM_CENTRAL, dict.fromkeys(ApiNamespace, "v4.1"), CANDIDATES)
+
+    _run(api, storage)
+
+    assert _probe_calls(api) == []
+
+
+def test_updated_prism_central_is_asked_for_its_versions_again(
+    api: responses.RequestsMock,
+) -> None:
+    _serve_probes(api)
+    storage = _storage_with(
+        "el8.5-release-ganges-7.3", dict.fromkeys(ApiNamespace, "v4.0"), CANDIDATES
+    )
+
+    _run(api, storage, clustermgmt="v4.0")
+
+    assert (_probe_calls(api), _stored(storage)) == (
+        _probed_paths(),
+        ProbedVersions(
+            prism_central=RECORDED_PRISM_CENTRAL, versions=dict.fromkeys(ApiNamespace, "v4.1")
+        ),
+    )
+
+
+def test_stored_version_prism_central_no_longer_offers_is_asked_for_again(
+    api: responses.RequestsMock,
+) -> None:
+    # Registered first, so answered first
+    api.get(
+        _url(CLUSTERS_PATH, "v4.1"),
+        status=HTTPStatus.NOT_FOUND,
+        json={},
+        match=[page_matcher(0)],
+    )
+    _serve_probes(api, {ApiNamespace.CLUSTERMGMT: HTTPStatus.NOT_FOUND})
+    storage = _storage_with(RECORDED_PRISM_CENTRAL, dict.fromkeys(ApiNamespace, "v4.1"), CANDIDATES)
+
+    exit_code = _run(api, storage, clustermgmt="v4.0")
+
+    assert (exit_code, _stored(storage)) == (
+        0,
+        ProbedVersions(
+            prism_central=RECORDED_PRISM_CENTRAL,
+            versions={**dict.fromkeys(ApiNamespace, "v4.1"), ApiNamespace.CLUSTERMGMT: "v4.0"},
+        ),
+    )
+
+
+def test_unanswered_question_for_the_versions_uses_the_oldest_and_stores_nothing(
+    api: responses.RequestsMock,
+) -> None:
+    storage = FakeStorage()
+
+    exit_code = _run(api, storage, clustermgmt="v4.0")
+
+    assert (exit_code, _stored(storage)) == (0, None)
+
+
+def test_namespace_without_an_answer_is_left_out_of_the_stored_versions(
+    api: responses.RequestsMock,
+) -> None:
+    _serve_probes(api, {ApiNamespace.DATAPROTECTION: HTTPStatus.SERVICE_UNAVAILABLE})
+    storage = FakeStorage()
+
+    _run(api, storage)
+
+    assert _stored(storage) == ProbedVersions(
+        prism_central=RECORDED_PRISM_CENTRAL,
+        versions={
+            namespace: "v4.1"
+            for namespace in ApiNamespace
+            if namespace != ApiNamespace.DATAPROTECTION
+        },
+    )
+
+
+def test_run_asks_only_for_the_namespaces_missing_from_the_stored_versions(
+    api: responses.RequestsMock,
+) -> None:
+    _serve_probes(api, namespaces=[ApiNamespace.VMM])
+    storage = _storage_with(
+        RECORDED_PRISM_CENTRAL,
+        {namespace: "v4.1" for namespace in ApiNamespace if namespace != ApiNamespace.VMM},
+        CANDIDATES,
+    )
+
+    _run(api, storage)
+
+    assert (_probe_calls(api), _stored(storage)) == (
+        _probed_paths([ApiNamespace.VMM]),
+        ProbedVersions(
+            prism_central=RECORDED_PRISM_CENTRAL, versions=dict.fromkeys(ApiNamespace, "v4.1")
+        ),
+    )
+
+
+def test_stored_version_the_agent_cannot_read_is_ignored() -> None:
+    storage = _storage_with(
+        RECORDED_PRISM_CENTRAL,
+        {**dict.fromkeys(ApiNamespace, "v4.1"), ApiNamespace.VMM: "v3.9"},
+        CANDIDATES,
+    )
+
+    assert _stored(storage) is None
+
+
+def test_versions_asked_for_by_an_agent_that_read_other_versions_are_asked_for_again(
+    api: responses.RequestsMock,
+) -> None:
+    _serve_probes(api)
+    storage = _storage_with(
+        RECORDED_PRISM_CENTRAL,
+        dict.fromkeys(ApiNamespace, "v4.0"),
+        dict.fromkeys(ApiNamespace, ("v4.0",)),
+    )
+
+    _run(api, storage)
+
+    assert (_probe_calls(api), _stored(storage)) == (
+        _probed_paths(),
+        ProbedVersions(
+            prism_central=RECORDED_PRISM_CENTRAL, versions=dict.fromkeys(ApiNamespace, "v4.1")
+        ),
+    )
+
+
 def test_v4_agent_queries_only_the_v4_api(api: responses.RequestsMock) -> None:
     api.get(v4_url(CLUSTERS_PATH), json=recorded_clusters(), match=[page_matcher(0)])
     api.get(v4_url(HOSTS_PATH), json=recorded_hosts(), match=[page_matcher(0)])
@@ -745,7 +995,7 @@ def test_v4_agent_queries_only_the_v4_api(api: responses.RequestsMock) -> None:
     _serve_cluster_stats(api)
     _serve_recorded_protection_policies(api)
 
-    agent_prism_v4_main(parse_arguments(_v4_args()))
+    agent_prism_v4_main(parse_arguments(_v4_args()), _storage_of_recorded_lab())
 
     assert sorted(call.request.path_url.split("?")[0] for call in api.calls) == sorted(
         f"/api/{called(path)}"
@@ -1261,7 +1511,9 @@ def test_v4_agent_fetches_only_the_given_sections(api: responses.RequestsMock) -
     api.get(v4_url(HOSTS_PATH), json=recorded_hosts(), match=[page_matcher(0)])
     api.get(v4_url(ALERTS_PATH), json=recorded_alerts(), match=[page_matcher(0)])
 
-    agent_prism_v4_main(parse_arguments([*_v4_args(), "--sections", "alerts"]))
+    agent_prism_v4_main(
+        parse_arguments([*_v4_args(), "--sections", "alerts"]), _storage_of_recorded_lab()
+    )
 
     assert sorted(call.request.path_url.split("?")[0] for call in api.calls) == sorted(
         f"/api/{called(path)}" for path in (CLUSTERS_PATH, HOSTS_PATH, ALERTS_PATH)
@@ -1277,7 +1529,7 @@ def test_v4_agent_reports_unreachable_cluster_list_in_one_line(
         json=LOGIN_REJECTED,
     )
 
-    exit_code = agent_prism_v4_main(parse_arguments(_v4_args()))
+    exit_code = agent_prism_v4_main(parse_arguments(_v4_args()), _storage_of_recorded_lab())
 
     assert (exit_code, capsys.readouterr().err) == (
         1,

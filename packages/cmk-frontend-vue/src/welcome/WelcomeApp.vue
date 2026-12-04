@@ -101,31 +101,39 @@ async function stepCompleted(stepId: StepId): Promise<void> {
   </CmkScrollContainer>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+@use 'cmk-ui-library/styles/breakpoints' as bp;
+
 .welcome-app {
   display: flex;
   flex-direction: column;
   min-height: calc(100vh - 20px);
   padding-right: 10px;
   padding-bottom: 10px;
+  container-type: inline-size;
 }
 
 .welcome-app__panels {
   display: flex;
+  gap: var(--spacing);
   margin-top: var(--spacing);
 }
 
 .welcome-app__panel-left {
-  margin-right: var(--spacing);
   flex: 2;
 }
 
 .welcome-app__panel-right {
-  margin-left: auto;
   flex: 1;
 }
 
 .welcome-app__footer {
   margin-top: auto;
+}
+
+@include bp.container-below(l) {
+  .welcome-app__panels {
+    flex-direction: column;
+  }
 }
 </style>

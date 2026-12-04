@@ -15,7 +15,10 @@ conditions defined in the file COPYING, which is part of this source code packag
 <style scoped>
 .welcome-step-cards-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(200px, calc((100% - 2 * var(--spacing)) / 3)), 1fr)
+  );
   gap: var(--spacing);
   margin-bottom: var(--dimension-4);
 }

@@ -11,6 +11,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from cmk.maps.backend.connections.base import topology_problem_rank
+from cmk.maps.backend.connections.livestatus import LivestatusConnection
 from cmk.maps.backend.core.config import settings
 from cmk.maps.backend.integrations import checkmk_globals
 from cmk.maps.backend.schemas.connection import ConnectionConfig
@@ -47,8 +48,6 @@ def load_all() -> list[ConnectionConfig]:
 
 def build_instance(cfg: ConnectionConfig) -> ConnectionBase:
     """Build a connection instance without registering it (e.g. for connection tests)."""
-    from cmk.maps.backend.connections.livestatus import LivestatusConnection  # ruff: ignore[import-outside-top-level]
-
     return LivestatusConnection(
         socket_path=cfg.socket_path or "/var/run/nagios/rw/live",
         host=cfg.host,

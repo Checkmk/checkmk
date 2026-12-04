@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from typing import Literal
 
 import cmk.utils.paths
+from cmk.checkengine.helper_interface import HelperMode
 from cmk.gui.http import request
 from cmk.gui.i18n import _, _l
 from cmk.gui.logged_in import user
@@ -22,7 +23,7 @@ from cmk.web.utils.icons import DynamicIcon, IconNames, StaticIcon
 def _is_inventory_row_of_a_host(what: Literal["host", "service"], row: Row) -> bool:
     return bool(row["host_name"]) and (
         what == "host"
-        or row.get("service_check_command", "").startswith("check_mk_active-cmk_inv!")
+        or row.get("service_check_command", "").startswith(f"{HelperMode.INVENTORY.check_command}!")
     )
 
 

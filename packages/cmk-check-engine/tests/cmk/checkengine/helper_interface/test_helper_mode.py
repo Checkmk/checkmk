@@ -23,6 +23,7 @@ def test_helper_mode_refuses_an_unknown_mode() -> None:
     [
         pytest.param(HelperMode.CHECKING, None, id="checking"),
         pytest.param(HelperMode.DISCOVERY, "--check-discovery", id="discovery"),
+        pytest.param(HelperMode.INVENTORY, "--check-inventory", id="inventory"),
     ],
 )
 def test_helper_mode_checker_option(helper_mode: HelperMode, option: str | None) -> None:

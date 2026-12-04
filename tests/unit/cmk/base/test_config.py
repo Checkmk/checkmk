@@ -3529,7 +3529,7 @@ def test_get_active_service_data_not_supported_on_relay(
 def test_cmk_inv_keeps_the_site_executable_on_a_relay_host(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The HW/SW Inventory check runs on the site even for a relay-monitored host.
+    """An ad-hoc HW/SW Inventory runs on the site even for a relay-monitored host.
 
     Building the host's active checks for the relay must leave it usable there: its
     executable resolves through the plugin family's libexec directory, which the relay

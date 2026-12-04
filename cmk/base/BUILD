@@ -314,6 +314,7 @@ py_library(
         "//packages/cmk-ccc:exceptions",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-check-engine:fetchers",
+        "//packages/cmk-check-engine:helper-interface",
         "//packages/cmk-check-engine:inventory",
         "//packages/cmk-check-engine:specs",
         "//packages/cmk-check-engine/cmk/checkengine/checking",

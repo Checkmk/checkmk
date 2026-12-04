@@ -35,8 +35,8 @@ The seven versions after this map draw one use case each and gray out what it do
   See :doc:`arch-comp-automation-helper`.
 - **Site disk:** ``var/check_mk/core/``.
   ``config.pb`` is the CMC's config; ``helper_config/<serial>/`` holds the fetcher configs, secrets and CA bundle, and ``relays/<relay id>/`` inside it is one relay's share.
-- **CMC helper pools:** fetcher helpers run ``@cmk`` jobs, checkhelpers run active checks, and checker helpers turn fetched data into service states.
-- **Forked:** programs that a helper or an automation starts for one check: special agents, active check plugins, ``check_cmk_inv`` and ``check_on_relay``.
+- **CMC helper pools:** fetcher helpers fetch for the services with a helper mode (``checking`` for Check_MK, ``discovery`` for Check_MK Discovery, ``inventory`` for HW/SW Inventory), checkhelpers run active checks, and checker helpers turn fetched data into service states in the same mode.
+- **Forked:** programs that a helper or an automation starts for one check: special agents, active check plugins, ``check_on_relay``, and ``check_cmk_inv`` for the discovery page's active-check automation.
 
 
 Use cases on the map
@@ -61,7 +61,7 @@ Config generation
 #. Config generation posts to the agent receiver's ``activate-config`` endpoint.
 #. The agent receiver tars each relay's directory into a ``RelayConfigTask`` in its task store.
 
-In ``config.pb``, a relay host's active checks other than ``cmk_inv`` carry a ``check_on_relay`` command line, which the CMC runs only when someone forces the check.
+In ``config.pb``, Check_MK, Check_MK Discovery and HW/SW Inventory carry their helper mode, and a relay host's active checks carry a ``check_on_relay`` command line, which the CMC runs only when someone forces the check.
 
 **On the relay**
 
@@ -78,39 +78,38 @@ Scheduled passive checks
    :align: center
    :width: 100%
 
+Check_MK, Check_MK Discovery and HW/SW Inventory take this path, each in its helper mode.
+HW/SW Inventory is configured as an active check (``cmk_inv``), but the CMC runs it in its helpers, not as a ``check_cmk_inv`` process.
+
 **Site-monitored host**
 
-#. The CMC's scheduler hands the ``@cmk`` job to a fetcher helper, which reads the host's fetcher config from ``helper_config/<serial>/``.
+#. The CMC's scheduler hands the service to a fetcher helper, which fetches in the service's helper mode and reads the host's fetcher config from ``helper_config/<serial>/``.
 #. The fetcher talks to the host directly (agent, SNMP) or forks a special agent.
-#. The raw data goes back to the CMC, which hands it to a checker helper; the checker helper returns the service states.
+#. The raw data goes back to the CMC, which hands it to a checker helper in the same mode; the checker helper returns the service states.
+   In inventory mode it also computes and stores the inventory tree.
 
 **Relay-monitored host**
 
-#. The relay's service scheduler queues a fetch task; the main loop hands it to a ``fetcher``, which reads the relay's copy of the config.
+#. The relay's service scheduler queues a fetch task in the service's helper mode; the main loop hands it to a ``fetcher``, which reads the relay's copy of the config.
 #. The fetcher talks to the host or forks a special agent from a relay-compatible plugin family.
 #. The site loop pushes the raw data to ``/monitoring``, and the agent receiver writes it to the CMC's raw-data socket.
 #. The CMC hands it to a checker helper, exactly as for a site host.
+
+A relay from before the inventory helper mode drops HW/SW Inventory (see `Special cases`_).
 
 Scheduled active checks
 -----------------------
 
 .. image:: arch-comp-relay-monitoring-scheduled-active.svg
-   :alt: Scheduled active checks: site and relay hosts, cmk_inv
+   :alt: Scheduled active checks: site and relay hosts
    :align: center
    :width: 100%
+
+HW/SW Inventory (``cmk_inv``) is not among them: it takes the path of `Scheduled passive checks`_.
 
 **Site-monitored host**
 
 #. The CMC's scheduler hands the job to a checkhelper, which forks the active check plugin against the host and returns its result.
-
-**HW/SW Inventory, any host** (``cmk_inv``)
-
-#. ``cmk_inv`` is the one active check that always runs on the site: the CMC schedules it even for relay hosts, and a checkhelper forks ``check_cmk_inv``.
-#. For a site host, ``check_cmk_inv`` fetches the data itself.
-   For a relay host it sends a ``FetchAdHocTask`` and polls for the answer.
-#. The relay runs that task in ``fetch-ad-hoc``.
-   No secrets travel in the task, so the relay uses its own activated ones.
-#. ``check_cmk_inv`` computes the inventory on the site and returns its result through the checkhelper.
 
 **Relay-monitored host** (needs ``exp_relay_active_checks``)
 
@@ -128,9 +127,9 @@ Rescheduled ad-hoc passive checks
 
 **Any host**
 
-#. "Reschedule check" sends a forced-check command through Livestatus, and the CMC runs the job at once, outside its schedule.
+#. "Reschedule check" on Check_MK, Check_MK Discovery or HW/SW Inventory sends a forced-check command through Livestatus, and the CMC runs the job at once, outside its schedule.
    Rescheduling Check_MK Discovery forces Check_MK too.
-#. A fetcher helper takes the ``@cmk`` job; its raw data goes to a checker helper as for a scheduled check.
+#. A fetcher helper takes the job in the service's helper mode; its raw data goes to a checker helper as for a scheduled check.
 
 **Site-monitored host:** the fetcher helper talks to the host or forks the special agent itself.
 
@@ -147,9 +146,11 @@ Rescheduled ad-hoc active checks
 --------------------------------
 
 .. image:: arch-comp-relay-monitoring-rescheduled-active.svg
-   :alt: Rescheduled ad-hoc active checks: site and relay hosts, cmk_inv
+   :alt: Rescheduled ad-hoc active checks: site and relay hosts
    :align: center
    :width: 100%
+
+HW/SW Inventory (``cmk_inv``) is not among them: it takes the path of `Rescheduled ad-hoc passive checks`_.
 
 **Any host:** "Reschedule check" forces the job through Livestatus, and the CMC hands it to a checkhelper.
 
@@ -163,8 +164,6 @@ Rescheduled ad-hoc active checks
 #. ``check_on_relay`` turns the answer into the service's state and output.
 
 The task carries no passwords or CAs: the relay runs the command against its applied configuration, as a scheduled run does.
-
-``cmk_inv``: a reschedule only runs it now, the same way as on its schedule (see `Scheduled active checks`_).
 
 Service discovery ad-hoc passive checks
 ---------------------------------------
@@ -220,11 +219,12 @@ A relay gets its configuration as a task it polls for, never as a push: activati
 
 #. **Activate changes.**
    Core config generation writes the CMC config for every host, relay hosts included.
-   For each service it also records whether the service runs on the site; for relay hosts only ``cmk_inv`` does.
-   A relay host's other active checks get ``check_on_relay`` as their command line, which the CMC uses only when the check is forced.
+   For each service it also records its helper mode, if it has one, and whether the service runs on the site; no service of a relay host does, so the CMC schedules none of them and runs one only when someone forces it.
+   A relay host's active checks get ``check_on_relay`` as their command line, which the CMC uses only when the check is forced.
 #. **Write one directory per relay** under ``var/check_mk/core/helper_config/<serial>/relays/<relay id>/``, with only that relay's hosts:
 
-   - ``engine/config.json``: pool sizes, log level, and each host's services with command, kind (``FETCHER`` for ``@cmk`` services, ``ACTIVE_CHECK`` otherwise), check periods, intervals, attempts and timeout.
+   - ``engine/config.json``: pool sizes, log level, and each host's services with command, kind (``FETCHER`` for the services with a helper mode, ``ACTIVE_CHECK`` for active checks), helper mode, check periods, intervals, attempts and timeout.
+     The relay fetches a ``FETCHER`` service in its helper mode; only for a config from before the helper modes, it reads the mode from the ``@cmk`` command.
    - ``fetchers/global_config.json`` and ``fetchers/hosts/<host>.json``: the fetcher configuration, special agent command lines included.
    - ``secrets/key`` and ``secrets/active_secrets``: only the passwords this relay's hosts reference.
    - ``ssl/ca-certificates.crt``: the trusted CAs.
@@ -280,6 +280,10 @@ The main picture hides limits and failure modes that explain most surprises.
 - **Only relay-compatible special agents.**
   Agents from other plugin families are refused for relay hosts.
 - **Custom checks are not supported** and stay pending.
+- **Relays from before the inventory helper mode drop HW/SW Inventory.**
+  The oldest ones read the mode from an ``@cmk`` command and would fetch the inventory in checking mode, so the site writes its command without that prefix, and they drop it.
+  Newer ones do not know the inventory mode and drop it as well.
+  Their hosts' inventory pauses until the relay is updated to the site's version.
 
 **Ad-hoc tasks**
 

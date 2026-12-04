@@ -1465,14 +1465,14 @@ def _render_check_manpage(
 ) -> CellSpec:
     command = row["service_check_command"]
 
-    if not command.startswith(("check_mk-", "check-mk", "check_mk_active-cmk_inv")):
+    if not command.startswith(("check_mk-", "check-mk", HelperMode.INVENTORY.check_command)):
         return "", ""
 
     if command == HelperMode.CHECKING.check_command:
         checktype = "check-mk"
     elif command == HelperMode.DISCOVERY.check_command:
         checktype = "check-mk-inventory"
-    elif "check_mk_active-cmk_inv" in command:
+    elif HelperMode.INVENTORY.check_command in command:
         checktype = "check_cmk_inv"
     elif command.startswith("check_mk-mgmt_"):
         checktype = command[14:]

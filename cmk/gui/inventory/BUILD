@@ -32,6 +32,7 @@ py_library(
         "//packages/cmk-ccc:exceptions",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:site",
+        "//packages/cmk-check-engine:helper-interface",
         "//packages/cmk-inventory:inventory",
         "//packages/cmk-plugin-apis:inventory_ui",
         "//packages/cmk-ruleset-matcher",

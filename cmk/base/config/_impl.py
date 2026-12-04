@@ -1107,8 +1107,7 @@ class ConfigCache:
 
         `relay_supported_active_checks` holds the plug-in names (the entry-point
         names) of the active checks that may be routed to a relay; everything else
-        is rejected for relay-monitored hosts (except the site-side-only checks,
-        which stay on the site).
+        is rejected for relay-monitored hosts (except the site-side-only checks).
         """
         super().__init__()
         self._loaded_config: Final = loaded_config
@@ -1978,9 +1977,10 @@ class ConfigCache:
             },
             lambda x: final_service_name_config(host_name, x, self.label_manager.labels_of_host),
             secrets_config,
-            # Built for the relay. cmk_inv (HW/SW Inventory) is the site-side exception:
-            # the relay config writer drops it, so it never runs on the relay. The prefix
-            # map does not touch its libexec path either, so its site command stays valid.
+            # For a relay host, the prefix map moves the checks to the relay's paths. The
+            # site still runs cmk_inv (HW/SW Inventory) of such a host itself when it
+            # executes an active check on demand: the prefix map does not touch its libexec
+            # path, so its command stays valid on the site.
             ExecutableFinder(
                 cmk.utils.paths.local_nagios_plugins_dir,
                 cmk.utils.paths.nagios_plugins_dir,

@@ -53,8 +53,9 @@ class Service(BaseModel):
         str,
         Field(
             description=(
-                "command line of an active check; for a fetcher service, the @cmk command line"
-                " of the CMC, from which relays and configs from before helper_mode take the mode"
+                "command line of an active check; for a fetcher service, the CMC's command"
+                " line, from which relays and configs from before helper_mode take the mode. An"
+                " inventory's lacks the CMC's @cmk prefix, so that these relays drop it"
             )
         ),
     ]

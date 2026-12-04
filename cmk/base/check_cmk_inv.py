@@ -39,6 +39,7 @@ from cmk.checkengine.fetcher_abc import Mode as FetchMode
 from cmk.checkengine.fetcher_utils.secrets import StoredSecrets
 from cmk.checkengine.fetchers.snmp import NoSelectedSNMPSections, SNMPFetcherConfig
 from cmk.checkengine.filecache import FileCacheOptions
+from cmk.checkengine.helper_interface import HelperMode
 from cmk.checkengine.inventory import HWSWInventoryParameters
 from cmk.checkengine.parser import NO_SELECTION
 from cmk.checkengine.plugin_backend import (
@@ -289,7 +290,7 @@ def _inventory_as_check(
             exit_spec=config_cache.exit_code_spec(hostname),
             host_name=hostname,
             service_name="Check_MK HW/SW Inventory",
-            plugin_name="check_mk_active-cmk_inv",
+            plugin_name=HelperMode.INVENTORY.crash_plugin_name,
             is_cluster=is_cluster,
             snmp_backend=config_cache.get_snmp_backend(hostname),
             keepalive=False,

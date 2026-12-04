@@ -10,10 +10,12 @@ from typing import Self
 class HelperMode(enum.Enum):
     _value_: str
     check_command: str
+    """The check command of its services, for INVENTORY only its part before the arguments"""
     crash_plugin_name: str
 
     CHECKING = ("checking", "check-mk", "mk")
     DISCOVERY = ("discovery", "check-mk-inventory", "discover")
+    INVENTORY = ("inventory", "check_mk_active-cmk_inv", "check_mk_active-cmk_inv")
 
     def __new__(cls, mode: str, check_command: str, crash_plugin_name: str) -> Self:
         member = object.__new__(cls)

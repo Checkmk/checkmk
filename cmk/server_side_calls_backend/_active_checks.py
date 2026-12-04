@@ -23,9 +23,10 @@ from .config_processing import (
     process_configuration_to_parameters,
 )
 
-# Active checks the site keeps running for relay-monitored hosts. cmk_inv (HW/SW
-# Inventory) uses the relay only as a fetcher; the relay config writer skips its
-# service by the same name. Kept as a hardcoded exception (design decision).
+# Active checks of relay hosts that the site runs when asked to run them at once.
+# cmk_inv (HW/SW Inventory) fetches through the relay; scheduled, the Checkmk
+# helpers run it. The CMC config makes only cmk_inv a helper service (see
+# cmk/base/nonfree/cmc/_services.py): scheduled, any other entry would run on the relay.
 SITE_SIDE_ONLY_ACTIVE_CHECKS: Final = frozenset({"cmk_inv"})
 
 
@@ -82,11 +83,11 @@ class ActiveCheck:
         return active_services_data
 
     def _guard_relay_support(self, plugin_name: str) -> None:
-        """Three states: route to the relay, keep on the site, or reject."""
+        """Three states: the relay runs it, the site runs it on the relay's data, or reject."""
         if plugin_name in self._relay_supported_active_checks:
             return  # the relay runs it
         if plugin_name in self._site_side_only_active_checks:
-            return  # the site runs it; the relay config writer drops the service
+            return  # the site runs it, the relay fetches its data
         raise NotSupportedError("This active check is not supported on relays.")
 
     def _make_services(

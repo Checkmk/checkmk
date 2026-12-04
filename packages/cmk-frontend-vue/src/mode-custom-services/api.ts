@@ -6,6 +6,8 @@
 import { CmkApiError, CmkSimpleError } from 'cmk-ui-library/lib/error'
 import client, { unwrap } from 'cmk-ui-library/lib/rest-api-client/client'
 
+import { hostNameTemplateErrorOf } from '@/lib/host-name-template-error'
+
 import type {
   CustomServiceDefinition,
   CustomServiceExtensions,
@@ -42,22 +44,6 @@ function isClientError(error: unknown): error is CmkApiError {
   return error instanceof CmkApiError && error.statusCode < 500
 }
 
-// Only a template that is the sole problem is shown at its field, so no other problem goes unseen
-function templateErrorOf(body: unknown): string | undefined {
-  const fields = (body as { fields?: unknown } | null | undefined)?.fields
-  if (typeof fields !== 'object' || fields === null) {
-    return undefined
-  }
-  const [field, ...others] = Object.values(fields)
-  if (field === undefined || others.length > 0) {
-    return undefined
-  }
-  const { loc, msg } = field as { loc?: unknown; msg?: unknown }
-  return Array.isArray(loc) && loc.at(-1) === 'host_name_template' && typeof msg === 'string'
-    ? msg.replace(/^Value error,\s*/, '')
-    : undefined
-}
-
 function refusesNewHosts(body: unknown): boolean {
   const ext = (body as { ext?: unknown } | null | undefined)?.ext
   return typeof ext === 'object' && ext !== null && 'new_host_names' in ext
@@ -72,7 +58,7 @@ function refusal(error: CmkApiError): SaveResult {
   if (refusesNewHosts(error.body)) {
     return { ok: false, error: detailOf(error.body) ?? error.message }
   }
-  const templateError = templateErrorOf(error.body)
+  const templateError = hostNameTemplateErrorOf(error.body)
   return templateError === undefined
     ? { ok: false, error: error.message }
     : { ok: false, error: error.message, templateError }
@@ -176,7 +162,7 @@ export async function resolveHostNameTemplate(
     return { ok: true, resolution }
   } catch (error) {
     if (error instanceof CmkApiError && error.statusCode === 400) {
-      return { ok: false, refusal: templateErrorOf(error.body) ?? error.message }
+      return { ok: false, refusal: hostNameTemplateErrorOf(error.body) ?? error.message }
     }
     throw error
   }

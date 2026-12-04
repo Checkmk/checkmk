@@ -29,7 +29,6 @@ py_cmk_test(
         "//packages/cmk-ccc:exceptions",
         "//packages/cmk-ccc:jsontype",
         "//packages/cmk-crypto",
-        "//packages/cmk-plugin-apis:discover_plugins",
         "//packages/cmk-relay-protocols",
         "//packages/cmk-ruleset-matcher",
         "//packages/cmk-wsgi",

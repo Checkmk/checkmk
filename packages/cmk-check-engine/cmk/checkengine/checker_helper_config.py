@@ -8,7 +8,7 @@
 
 import itertools
 import pickle
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast, Final
 
@@ -35,6 +35,30 @@ def load_packed_config(config_path: Path) -> Mapping[str, object]:
         # it). This can go once we can serialize a dedicated datastructure.
         **PackedConfigGenerator.SKIPPED_CONFIG_VARIABLE_NAMES,
         **PackedConfigStore.from_serial(config_path).read(),
+    }
+
+
+_CONFIGURED_CLUSTER_NODES: Final = "configured_cluster_nodes"
+
+
+def configured_cluster_nodes(
+    packed_config: Mapping[str, object],
+) -> Mapping[HostName, Sequence[HostName]]:
+    """All nodes of each cluster
+
+    The "clusters" of a packed config leave out the nodes that are offline or
+    monitored by another site.
+
+    Raises:
+        KeyError: The packed config does not list the nodes of the clusters.
+        ValueError: The packed config does not map the clusters to their nodes.
+    """
+    raw = packed_config[_CONFIGURED_CLUSTER_NODES]
+    if not isinstance(raw, Mapping) or not all(isinstance(nodes, tuple) for nodes in raw.values()):
+        raise ValueError(f"{_CONFIGURED_CLUSTER_NODES} does not map the clusters to their nodes")
+    return {
+        HostName.parse(cluster): tuple(HostName.parse(node) for node in nodes)
+        for cluster, nodes in raw.items()
     }
 
 
@@ -164,9 +188,14 @@ class PackedConfigGenerator:
         # Add modified Checkmk base settings
         #
         return {
-            k: filter_var_functions.get(k, lambda x: x)(v)
-            for k, v in self._loaded_config.items()
-            if k not in self.SKIPPED_CONFIG_VARIABLE_NAMES
+            **{
+                k: filter_var_functions.get(k, lambda x: x)(v)
+                for k, v in self._loaded_config.items()
+                if k not in self.SKIPPED_CONFIG_VARIABLE_NAMES
+            },
+            _CONFIGURED_CLUSTER_NODES: {
+                cluster: tuple(nodes) for cluster, nodes in self._hosts_config.clusters.items()
+            },
         }
 
 

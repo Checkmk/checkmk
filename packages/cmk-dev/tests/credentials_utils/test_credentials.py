@@ -13,9 +13,8 @@ from types import TracebackType
 
 import pytest
 import secretstorage
-from secretstorage.exceptions import SecretServiceNotAvailableException
-
 from credentials_utils import credentials
+from secretstorage.exceptions import SecretServiceNotAvailableException
 
 
 class FakeItem:
@@ -58,7 +57,7 @@ class FakeCollection:
 class FakeBus:
     """The D-Bus connection `dbus_init` returns, a context manager doing nothing."""
 
-    def __enter__(self) -> "FakeBus":
+    def __enter__(self) -> FakeBus:
         """Opens nothing."""
         return self
 
@@ -151,7 +150,7 @@ def test_an_error_inside_the_keyring_block_reaches_the_caller() -> None:
     a second yield (contextlib's "generator didn't stop after throw()")."""
 
     def read_a_locked_item() -> None:
-        with credentials._keyring() as collection:  # noqa: SLF001
+        with credentials._keyring() as collection:
             assert collection is not None
             raise SecretServiceNotAvailableException("locked item")
 

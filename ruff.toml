@@ -184,6 +184,55 @@ banned-module-level-imports = [
 "**/tests/**" = ["S"]
 "bazel/rules/*_tests/**" = ["S"]
 "agents/windows/unit_tests_ps1/**" = ["S"]
+# The command line tools of cmk-dev print.
+"packages/cmk-dev/{cmk_components,cmk_up,credentials_utils,gerrit_utils,gmine,incubator,jenkins_utils,jira_utils}/**" = [
+  "T201",
+]
+# TODO: lint debt imported with cmk-werk-zeug, burn it down, module by module
+"packages/cmk-dev/{cmk_components,tests/cmk_components}/**" = [
+  "ARG001",
+  "SLF001",
+]
+"packages/cmk-dev/{cmk_up,tests/cmk_up}/**" = [
+  "ARG002",
+  "G004",
+  "PLC0415",
+  "SIM115",
+  "SLF001",
+  "TRY400",
+  "pytest-fixture-autouse",
+]
+"packages/cmk-dev/{credentials_utils,tests/credentials_utils}/**" = [
+  "SLF001",
+  "pytest-fixture-autouse",
+]
+"packages/cmk-dev/{gmine,tests/gmine}/**" = [
+  "A002",
+  "ARG001",
+  "ARG002",
+  "ARG005",
+  "B017",
+  "B023",
+  "PLC0415",
+  "PLW0108",
+  "SIM105",
+  "SIM115",
+  "SIM117",
+  "SLF001",
+  "pytest-fixture-autouse",
+]
+"packages/cmk-dev/{incubator,tests/incubator}/**" = [
+  "ARG001",
+  "ARG002",
+  "C401",
+  "C405",
+  "F841",
+  "PLC0415",
+  "SIM102",
+  "SIM118",
+  "SLF001",
+]
+"packages/cmk-dev/{jenkins_utils,tests/jenkins_utils}/**" = ["C417", "SLF001"]
 
 [lint.isort]
 # Same-package detection looks for __init__.py files next to the linted file.

@@ -26,7 +26,6 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-
 from cmk_up import cli as cmk_up
 
 CMK_DEV = Path(__file__).resolve().parents[3]
@@ -64,7 +63,7 @@ def times() -> Iterator[dict[str, dict[str, object]]]:
 
 def _run(argv: list[str]) -> int | None:
     """The exit code, or None after a timeout - interrupted like Ctrl-C, so cmk-up reverts."""
-    with subprocess.Popen(argv, stdin=subprocess.DEVNULL) as proc:  # noqa: S603 - fixed argv
+    with subprocess.Popen(argv, stdin=subprocess.DEVNULL) as proc:
         try:
             return proc.wait(timeout=TIMEOUT)
         except subprocess.TimeoutExpired:

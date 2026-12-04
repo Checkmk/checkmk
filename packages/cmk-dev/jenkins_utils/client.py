@@ -2,6 +2,8 @@
 # Copyright (C) 2024 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any, explicit-override, mutable-override, possibly-undefined"
 
 """Provide information about CI artifacts and make them available locally"""
 
@@ -20,13 +22,12 @@ from collections.abc import (
 )
 from contextlib import suppress
 from datetime import datetime
-from typing import Any, ClassVar, Literal, Union, cast
+from typing import Any, cast, ClassVar, Literal, Union
 
+from credentials_utils.credentials import resolve_credentials
 from jenkins import Jenkins, JenkinsException
 from pydantic import BaseModel, ConfigDict, Json, model_validator
 from trickkiste.misc import async_retry, asyncify, compact_dict, date_str, dur_str, split_params
-
-from credentials_utils.credentials import resolve_credentials
 
 DEFAULT_JENKINS_URL = "https://ci.lan.tribe29.com"
 
@@ -187,6 +188,7 @@ class Build(SimpleBuild):
             "RUNNING",
             "PROGRESS",
         }:
+            # astrein: disable=logging-named-placeholder
             log().error("Build result has unexpected value %s", obj.get("result"))
 
         # since some Build attributes get extracted from the 'actions' attribute
@@ -254,9 +256,7 @@ class Build(SimpleBuild):
         return {
             **obj,
             "timestamp": (
-                obj["timestamp"] // 1000
-                if obj["timestamp"] > 9_999_999_999  # noqa: PLR2004  - this constant is self explanatory
-                else obj["timestamp"]
+                obj["timestamp"] // 1000 if obj["timestamp"] > 9_999_999_999 else obj["timestamp"]
             ),
             "duration_total_sec": duration_total_sec,
             "duration_queue_sec": duration_queue_sec,
@@ -350,6 +350,7 @@ class Job(SimpleJob):
     def correct_job(cls, obj: Json[dict[str, Any]]) -> Json[dict[str, Any]]:
         """Refactor init to match our expectations"""
         if bool(obj.get("queueItem")) != obj.get("inQueue"):
+            # astrein: disable=logging-named-placeholder
             log().error(
                 "Inconsistent values for job_info.get('queueItem')=%s and"
                 " job_info.get('inQueue')=%s",
@@ -363,9 +364,9 @@ class Job(SimpleJob):
 
     async def expand(
         self,
-        jenkins_client: "AugmentedJenkinsClient",
+        jenkins_client: AugmentedJenkinsClient,
         max_build_infos: int | None = None,
-    ) -> "Job":
+    ) -> Job:
         """Fetches elements which are not part of the simple job instance"""
 
         async def resilient_build_info(path: str, number: int) -> Build | None:
@@ -685,7 +686,7 @@ class AugmentedJenkinsClient:
         )
         self._api_call_count = 0
 
-    def __enter__(self) -> "AugmentedJenkinsClient":
+    def __enter__(self) -> AugmentedJenkinsClient:
         """Checks connection by validating sync_whoami()"""
         return self
 
@@ -693,7 +694,7 @@ class AugmentedJenkinsClient:
         """Nothing important happens here"""
         log().debug(f"number of API calls done: {self._api_call_count}")
 
-    async def __aenter__(self) -> "AugmentedJenkinsClient":
+    async def __aenter__(self) -> AugmentedJenkinsClient:
         """Checks connection by validating sync_whoami()"""
         return self
 
@@ -747,6 +748,7 @@ class AugmentedJenkinsClient:
                 elif jtype in {"WorkflowJob", "FreeStyleProject", "MatrixProject"}:
                     yield node_path, SimpleJob.model_validate(raw_job)
                 else:
+                    # astrein: disable=logging-named-placeholder
                     log().error("unknown job type %r", jtype)
 
         log().info("fetch existing jobs..")
@@ -788,6 +790,7 @@ class AugmentedJenkinsClient:
         try:
             all_change_sets = (await self.raw_build_info(job, build_nr))["changeSets"]
         except JenkinsException as exc:
+            # astrein: disable=logging-named-placeholder
             log().error("Could not fetch change sets: %s", exc)
             return []
 
@@ -833,6 +836,7 @@ class AugmentedJenkinsClient:
     async def raw_job_info(self, job: JobSpecifier) -> GenMap:
         """Fetches Jenkins job info for @job"""
         job_path = self.job_path_from(job)
+        # astrein: disable=logging-named-placeholder
         log().debug("fetch job info for %s", job_path)
         self._api_call_count += 1
         return self.client.get_job_info(job_path)
@@ -845,14 +849,16 @@ class AugmentedJenkinsClient:
     async def raw_run_info(self, job: JobSpecifier) -> GenMap:
         job_path = self.job_path_from(job)
         url = f"{'/job/'.join((self.client.server, *(job_path.split('/'))))}/wfapi/runs"
+        # astrein: disable=logging-named-placeholder
         log().debug("fetch run information for %s", job_path)
         self._api_call_count += 1
-        return cast(GenMap, self.client._session.get(url).json())  # noqa: SLF001
+        return cast(GenMap, self.client._session.get(url).json())
 
     @async_retry(tries=MAX_ATTEMPTS, delay=1, logger=log())
     async def raw_build_info(self, job: JobSpecifier, build_number: int) -> GenMap:
         """Returns raw Jenkins job info for @job"""
         job_path = self.job_path_from(job)
+        # astrein: disable=logging-named-placeholder
         log().debug("fetch build info for %s:%d", job_path, build_number)
         self._api_call_count += 1
         return self.client.get_build_info(job_path, build_number)
@@ -877,6 +883,7 @@ class AugmentedJenkinsClient:
     async def raw_build_stages(self, job: JobSpecifier, build_number: int) -> Sequence[GenMap]:
         """Returns raw build stages for given build"""
         job_path = self.job_path_from(job)
+        # astrein: disable=logging-named-placeholder
         log().debug("fetch build stages for %s:%d", job_path, build_number)
         self._api_call_count += 1
         return self.client.get_build_stages(job_path, build_number)

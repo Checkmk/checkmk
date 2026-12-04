@@ -2,6 +2,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any, unused-awaitable"
 
 """Tests for cmk_up.cli."""
 
@@ -20,10 +22,12 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, NoReturn, cast
+from typing import Any, cast, NoReturn
 
 import pytest
 import requests
+from cmk_up import cli as cmk_up
+from cmk_up import frame
 from rich.style import Style
 from textual import events
 from textual.app import App
@@ -43,9 +47,6 @@ from textual.widgets import (
 from trickkiste import tui_widgets as trickkiste_widgets
 from trickkiste.base_tui_app import LockingRichLog
 
-from cmk_up import cli as cmk_up
-from cmk_up import frame
-
 CMK_DEV = Path(__file__).resolve().parents[2]
 EXAMPLES = CMK_DEV / "cmk_up" / "example-playbooks"
 
@@ -54,13 +55,13 @@ def test_nightly_master_without_checkout_is_an_error(monkeypatch: pytest.MonkeyP
     """No spec and no defines.make: say so instead of matching no version at all."""
     monkeypatch.setattr(cmk_up, "_branch_version", lambda: None)
     with pytest.raises(cmk_up.PlaybookError, match=r"nightly-master.*spec: \"3\.0\""):
-        cmk_up._load_versions({"nightly-master": {"alias": "master"}})  # noqa: SLF001
+        cmk_up._load_versions({"nightly-master": {"alias": "master"}})
 
 
 def test_nightly_master_takes_the_checkout_or_the_spec(monkeypatch: pytest.MonkeyPatch) -> None:
     """The checkout's BRANCH_VERSION without a spec; an explicit spec always wins."""
     monkeypatch.setattr(cmk_up, "_branch_version", lambda: "3.1")
-    load = cmk_up._load_versions  # noqa: SLF001
+    load = cmk_up._load_versions
     assert load({"nightly-master": {}})["nightly-master"].spec == "3.1"
     pinned = load({"nightly-master": {"spec": "3.0"}})
     assert pinned["nightly-master"].spec == "3.0"
@@ -171,17 +172,17 @@ def test_the_deploy_row_and_the_activity_say_when_it_deploys(
         seen = []
         async with app.run_test(size=(180, 50)) as pilot:
             await pilot.pause()
-            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])
             await pilot.pause()
             label = app.query_one("#deploy-state-v300", Label)
             for line in lines:
-                app._cu_tail_line("v300", "deploy", line)  # noqa: SLF001
-                app._cu_refresh_activity()  # noqa: SLF001
+                app._cu_tail_line("v300", "deploy", line)
+                app._cu_refresh_activity()
                 seen.append(
                     (
                         str(label.render()),
-                        app._cu_sites["v300"].deploy_state,  # noqa: SLF001
-                        "v300: deploying" in app._cu_activity,  # noqa: SLF001
+                        app._cu_sites["v300"].deploy_state,
+                        "v300: deploying" in app._cu_activity,
                     )
                 )
         return seen
@@ -231,7 +232,7 @@ def test_a_finished_deploy_flashes_and_rings(monkeypatch: pytest.MonkeyPatch) ->
         seen = []
         async with app.run_test(size=(180, 50)) as pilot:
             await pilot.pause()
-            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])
             await pilot.pause()
             row = app.query_one("#deploy-state-v300", Label)
             bells.clear()  # whatever rang before the deploy
@@ -239,7 +240,7 @@ def test_a_finished_deploy_flashes_and_rings(monkeypatch: pytest.MonkeyPatch) ->
                 "[10:12:03] Deploy cycle #2",
                 "Watching for changes... (Ctrl-C to stop)",
             ):
-                app._cu_tail_line("v300", "deploy", line)  # noqa: SLF001
+                app._cu_tail_line("v300", "deploy", line)
                 seen.append((row.has_class("-flash"), len(bells)))
             await pilot.pause(cmk_up.DEPLOY_FLASH + 0.3)
             seen.append((row.has_class("-flash"), len(bells)))
@@ -260,7 +261,7 @@ def test_a_finished_deploy_flashes_and_rings(monkeypatch: pytest.MonkeyPatch) ->
 def test_only_a_deploy_that_went_through_flashes_at_its_end(
     monkeypatch: pytest.MonkeyPatch,
     watcher: dict[str, bool] | None,
-    flashes: bool,  # noqa: FBT001 - pytest passes parameters positionally
+    flashes: bool,
 ) -> None:
     """The end of cmk-dev-deploy flashes only when it ended on its own and with 0."""
 
@@ -284,16 +285,16 @@ def test_only_a_deploy_that_went_through_flashes_at_its_end(
         app = cmk_up.CmkUpApp(opts)
         async with app.run_test(size=(180, 50)) as pilot:
             await pilot.pause()
-            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])
             await pilot.pause()
-            window = app._cu_sites["v300"]  # noqa: SLF001
-            app._cu_tail_line("v300", "deploy", "$ ~/co/.venv/bin/python3 x.py --site v300 -v")  # noqa: SLF001
+            window = app._cu_sites["v300"]
+            app._cu_tail_line("v300", "deploy", "$ ~/co/.venv/bin/python3 x.py --site v300 -v")
             window.watcher = (
                 None
                 if watcher is None
                 else cast("cmk_up.Watcher", SimpleNamespace(ended=True, **watcher))
             )
-            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=0)")  # noqa: SLF001
+            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=0)")
             return app.query_one("#deploy-state-v300", Label).has_class("-flash")
 
     assert asyncio.run(scenario()) is flashes
@@ -323,8 +324,8 @@ def test_tabs_count_findings_and_site_log_problems(monkeypatch: pytest.MonkeyPat
         async with app.run_test(size=(180, 50)) as pilot:
             await pilot.pause()
             tabs = app.query_one("#tabs", TabbedContent)
-            app._cu_complaint("one", next(iter(cmk_up.COMPLAINT_KINDS)))  # noqa: SLF001
-            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            app._cu_complaint("one", next(iter(cmk_up.COMPLAINT_KINDS)))
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])
             await pilot.pause()
             seen: list[object] = [
                 str(tabs.get_tab("complaints").label),
@@ -335,10 +336,10 @@ def test_tabs_count_findings_and_site_log_problems(monkeypatch: pytest.MonkeyPat
                 ("cmc", "2026-11-03 14:00:00 [4] [core 1] slow"),
                 ("deploy", "error: not counted"),
             ):
-                app._cu_tail_line("v300", source, line)  # noqa: SLF001
+                app._cu_tail_line("v300", source, line)
             label = tabs.get_tab("site-v300").label
             seen += [str(label), "bold" in repr(label.spans)]
-            app._cu_site_action("v300", "clear_log")  # noqa: SLF001
+            app._cu_site_action("v300", "clear_log")
             seen.append(str(tabs.get_tab("site-v300").label))
             colour = {"bright_blue": "blue", "#f5f5dc": "beige", "red": "red"}
             for action, ok in (
@@ -349,7 +350,7 @@ def test_tabs_count_findings_and_site_log_problems(monkeypatch: pytest.MonkeyPat
                 ("restart", False),
                 ("stop", True),
             ):
-                app._cu_site_done("v300", action, ok=ok)  # noqa: SLF001
+                app._cu_site_done("v300", action, ok=ok)
                 label = tabs.get_tab("site-v300").label
                 seen.append(
                     (str(label), next(n for c, n in colour.items() if c in repr(label.spans)))
@@ -394,13 +395,13 @@ def test_site_window_tooltips_and_palette(monkeypatch: pytest.MonkeyPatch) -> No
         app = cmk_up.CmkUpApp(opts)
         async with app.run_test(size=(180, 50)) as pilot:
             await pilot.pause()
-            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])
             await pilot.pause()
             await pilot.pause()
             bare = [
                 f"{type(widget).__name__}#{widget.id}"
                 for widget in app.query("Button, Checkbox, Input, .site-log, .site-link")
-                if not widget.tooltip and widget not in app._cu_title_tips  # noqa: SLF001
+                if not widget.tooltip and widget not in app._cu_title_tips
             ]
             hits = [
                 str(hit.text) async for hit in cmk_up.CmkUpCommands(app.screen).search("cmk -R")
@@ -457,7 +458,7 @@ def test_feedback_button_top_right_opens_the_ways_to_reach_us(
 
     y, right, shown, opened, closed, clock_left_of_button = asyncio.run(scenario())
     assert y == 0
-    assert 88 <= right <= 90  # noqa: PLR2004
+    assert 88 <= right <= 90
     assert closed
     assert clock_left_of_button
     assert shown == ["#cmk-up", frame.FEEDBACK_GERRIT, "@Frans"]
@@ -519,7 +520,7 @@ def test_stale_rules_tell_a_correct_rule_from_a_moved_or_changed_one() -> None:
     """Folder spelling and dict key order do not count; another folder or value does."""
     runner = object.__new__(cmk_up.SiteRunner)
     entries: list[dict[str, object]] = []
-    setattr(runner, "rule_entries", lambda _ruleset: entries)  # noqa: B010 - a fake
+    setattr(runner, "rule_entries", lambda _ruleset: entries)
 
     def rule(folder: str, value_raw: str) -> dict[str, object]:
         return {
@@ -549,6 +550,7 @@ def test_verify_hosts_takes_a_default_tag_as_set() -> None:
     def entry(effective: dict[str, str]) -> SimpleNamespace:
         host = {"folder": "/cmk-up", "attributes": {"ipaddress": "127.0.0.1"}}
         value = [{"id": "v300", "extensions": {**host, "effective_attributes": effective}}]
+        # astrein: disable=http-status-literal
         return SimpleNamespace(status_code=200, json=lambda: {"value": value})
 
     def verify(effective: dict[str, str]) -> list[str]:
@@ -559,7 +561,7 @@ def test_verify_hosts_takes_a_default_tag_as_set() -> None:
         runner = object.__new__(cmk_up.SiteRunner)
         runner.spec = spec
         runner.api = SimpleNamespace(request=request, expect=lambda resp, *_a: resp)  # type: ignore[assignment]
-        setattr(runner, "record", lambda *_a, **_k: None)  # noqa: B010 - a fake
+        setattr(runner, "record", lambda *_a, **_k: None)
         return runner.verify_hosts()
 
     assert verify({"ipaddress": "127.0.0.1", "tag_agent": "cmk-agent"}) == []
@@ -598,7 +600,7 @@ def test_frame_tooltip_only_on_its_title_row(monkeypatch: pytest.MonkeyPatch) ->
     async def scenario() -> tuple[bool, bool]:
         async with app.run_test(size=(180, 50), tooltips=True) as pilot:
             await pilot.pause()
-            frame = app._cu_status_box  # noqa: SLF001
+            frame = app._cu_status_box
             region = frame.region
             await pilot.hover(offset=(region.x + 3, region.y))
             on_title = frame.tooltip is not None
@@ -614,7 +616,7 @@ def test_resolve_takes_a_name_a_path_or_the_content(
     """A dump or walk is looked up, read from a path, or written out in the playbook."""
     monkeypatch.setattr(cmk_up, "zeug_root", lambda _base: None)
     (tmp_path / "linux-ps").write_text("<<<ps>>>\n")
-    resolve = cmk_up._resolve  # noqa: SLF001
+    resolve = cmk_up._resolve
     assert resolve("linux-ps", tmp_path, "agent_dump") == tmp_path / "linux-ps"
     assert resolve("./linux-ps", tmp_path, "agent_dump") == tmp_path / "linux-ps"
     assert resolve("<<<uptime>>>\n42 7\n", tmp_path, "agent_dump") == b"<<<uptime>>>\n42 7\n"
@@ -629,7 +631,7 @@ def _hosts(**relations: list[dict[str, str]]) -> list[cmk_up.Host]:
             name=name,
             folder="/",
             transport="inline",
-            relations=cmk_up._parse_relations(name, rels),  # noqa: SLF001
+            relations=cmk_up._parse_relations(name, rels),
         )
         for name, rels in relations.items()
     ]
@@ -653,7 +655,7 @@ def _hosts(**relations: list[dict[str, str]]) -> list[cmk_up.Host]:
 def test_relations_the_discovery_cannot_store_are_refused_at_load(raw: object, error: str) -> None:
     """What no scan can propose is a playbook error, not a surprise after the run."""
     with pytest.raises(cmk_up.PlaybookError, match=error):
-        cmk_up._parse_relations("a", raw)  # noqa: SLF001
+        cmk_up._parse_relations("a", raw)
 
 
 def test_relation_claims_fold_both_ends_and_keep_opposite_claims() -> None:
@@ -728,7 +730,7 @@ def test_relation_labels_mark_the_board_and_pair_the_group() -> None:
 def test_relation_outcome(
     expect: str,
     row: dict[str, str] | None,
-    in_conflict: bool,  # noqa: FBT001 - pytest passes parameters positionally
+    in_conflict: bool,
     failed: set[str],
     action: str,
 ) -> None:
@@ -750,7 +752,7 @@ def test_relations_example_labels_its_hosts() -> None:
     declared = 11  # srv-03 is declared on both ends and counts once
     assert len(cmk_up.relation_claims(list(hosts.values()))) == declared
     with pytest.raises(cmk_up.PlaybookError, match="no plain hosts of this site"):
-        cmk_up._link_relations("s", _hosts(a=[{"host": "gone", "direction": "parent"}]))  # noqa: SLF001
+        cmk_up._link_relations("s", _hosts(a=[{"host": "gone", "direction": "parent"}]))
 
 
 def test_partner_day_example_groups_board_b_with_its_nodes_and_leaves_relations_out() -> None:
@@ -923,7 +925,7 @@ def test_includes_nest_relative_to_their_file_and_are_read_once(tmp_path: Path) 
         tmp_path / "top.yaml",
         "include: [lib/hosts.yaml, lib/base.yaml]\nsites: {v300: {hosts: {b: {}}}}\n",
     )
-    files = cmk_up._with_includes([top], (), set())  # noqa: SLF001
+    files = cmk_up._with_includes([top], (), set())
     assert [p.name for p, _ in files] == ["base.yaml", "hosts.yaml", "top.yaml"]
     merged = cmk_up.merged_playbooks([top])
     assert "include" not in merged
@@ -967,7 +969,7 @@ def test_bad_includes_are_playbook_errors(
 def test_a_date_bound_matches_daily_builds_from_that_date(
     spec: str,
     version_dir: str,
-    matches: bool,  # noqa: FBT001 - pytest passes parameters positionally
+    matches: bool,
 ) -> None:
     """`3.0>=DATE` takes an installed daily of the branch only if it is new enough."""
     assert cmk_up.VersionSpec("v", spec).matches(version_dir) is matches
@@ -988,16 +990,16 @@ def test_only_a_date_bound_checks_what_was_installed() -> None:
 def test_a_date_bound_installs_the_branch_newest_daily() -> None:
     """cmk-dev-install gets the branch (its newest daily), never the bound itself."""
     version = cmk_up.VersionSpec("v", "3.0>=2026.09.29")
-    assert cmk_up.Setup._install_argv(version) == ["3.0", "--edition", "pro"]  # noqa: SLF001
-    assert cmk_up._load_versions({"v": {"spec": "2.4>2026.01.01"}})["v"].bound == (  # noqa: SLF001
+    assert cmk_up.Setup._install_argv(version) == ["3.0", "--edition", "pro"]
+    assert cmk_up._load_versions({"v": {"spec": "2.4>2026.01.01"}})["v"].bound == (
         "2.4",
         ">",
         "2026.01.01",
     )
     with pytest.raises(cmk_up.PlaybookError, match="a date bound reads"):
-        cmk_up._load_versions({"v": {"spec": "3.0=>2026.09.29"}})  # noqa: SLF001
+        cmk_up._load_versions({"v": {"spec": "3.0=>2026.09.29"}})
     with pytest.raises(cmk_up.PlaybookError, match="exclude each other"):
-        cmk_up._load_versions({"v": {"spec": "3.0>=2026.09.29", "local_path": "x.deb"}})  # noqa: SLF001
+        cmk_up._load_versions({"v": {"spec": "3.0>=2026.09.29", "local_path": "x.deb"}})
 
 
 def test_host_groups_load_in_both_forms_and_are_reverted(tmp_path: Path) -> None:
@@ -1009,14 +1011,14 @@ def test_host_groups_load_in_both_forms_and_are_reverted(tmp_path: Path) -> None
         "  v301: {version: '3.0', host_groups: [{name: db, alias: Databases}]}\n",
     )
     specs = cmk_up.load_playbook(path, {}).phases[0].specs
-    alias = cmk_up._group_alias  # noqa: SLF001
+    alias = cmk_up._group_alias
     assert {
         spec.name: {name: alias(name, raw, name) for name, raw in spec.host_groups.items()}
         for spec in specs
     } == {"v300": {"web": "Web servers"}, "v301": {"db": "Databases"}}
     kind = cmk_up.HOST_GROUP.kind
-    assert kind in cmk_up.Setup._UNDO_ORDER  # noqa: SLF001
-    undo_path = cmk_up.Setup._UNDO_PATHS[kind]  # noqa: SLF001
+    assert kind in cmk_up.Setup._UNDO_ORDER
+    undo_path = cmk_up.Setup._UNDO_PATHS[kind]
     assert undo_path.format("web") == cmk_up.HOST_GROUP.path("web")
 
 
@@ -1040,10 +1042,10 @@ def test_relation_jobs_fall_back_to_the_name_before_the_rename() -> None:
         spec=SimpleNamespace(verify_timeout=5),
     )
     as_runner = cast("cmk_up.SiteRunner", runner)
-    runner._relation_action = lambda action, payload: cmk_up.SiteRunner._relation_action(  # noqa: SLF001
+    runner._relation_action = lambda action, payload: cmk_up.SiteRunner._relation_action(
         as_runner, action, payload
     )
-    assert cmk_up.SiteRunner._relation_job_start(as_runner, "scan", {}, "scan") == "j1"  # noqa: SLF001
+    assert cmk_up.SiteRunner._relation_job_start(as_runner, "scan", {}, "scan") == "j1"
     assert calls == [
         "/domain-types/host_relation_detection/actions/scan/invoke",
         "/domain-types/host_relation_discovery/actions/scan/invoke",
@@ -1128,9 +1130,9 @@ def test_enrolled_profile_keeps_what_differs_from_a_fresh_site() -> None:
         "language": "de",
         "start_url": "welcome_page",
     }
-    profile = cmk_up._enrolled_profile(ext)  # noqa: SLF001
+    profile = cmk_up._enrolled_profile(ext)
     assert profile == {"interface_options": {"interface_theme": "dark"}, "language": "de"}
-    assert cmk_up._profile(profile, "user") == profile  # noqa: SLF001
+    assert cmk_up._profile(profile, "user") == profile
 
 
 def test_user_profile_settings_are_checked_and_sent(tmp_path: Path) -> None:
@@ -1141,7 +1143,7 @@ def test_user_profile_settings_are_checked_and_sent(tmp_path: Path) -> None:
         " temperature_unit: celsius}}}}\n",
     )
     (spec,) = cmk_up.load_playbook(path, {}).phases[0].specs
-    assert cmk_up._profile(spec.users["red"], "red") == {  # noqa: SLF001
+    assert cmk_up._profile(spec.users["red"], "red") == {
         "interface_options": {"mega_menu_icons": "entry"},
         "temperature_unit": "celsius",
     }
@@ -1197,6 +1199,7 @@ def test_user_profiles_reach_every_human_user_once() -> None:
         value = [{"id": name, "extensions": ext} for name, ext in users.items()]
         if method == "PUT":
             sent.append((path, options.get("payload")))
+        # astrein: disable=http-status-literal
         return SimpleNamespace(status_code=200, json=lambda: {"value": value})
 
     runner = object.__new__(cmk_up.SiteRunner)
@@ -1213,7 +1216,7 @@ def test_user_profiles_reach_every_human_user_once() -> None:
         user_profile={"interface_options": {"mega_menu_icons": "entry"}},
     )
     runner.api = SimpleNamespace(request=request, expect=lambda r, *_a: r, dry_run=False)  # type: ignore[assignment]
-    setattr(runner, "record", lambda _kind, name, action, *_a: rows.append((name, action)))  # noqa: B010
+    setattr(runner, "record", lambda _kind, name, action, *_a: rows.append((name, action)))
     runner.apply_user_profiles()
     assert rows == [("cmkadmin", "kept"), ("red", "updated")]
     rows.clear()  # the fake site still answers the old profiles: red's is off
@@ -1306,7 +1309,7 @@ def test_keep_updated_moves_an_existing_site_to_the_newest_build(
     plan.resolved["nightly"] = "3.0.0-2026.10.22.pro"
     setup.update_sites()
     assert rows == [("v300", "updated"), ("v300", "kept"), ("v300", "skipped")]
-    assert len(calls) == 3  # noqa: PLR2004
+    assert len(calls) == 3
 
 
 def test_an_unreachable_download_server_offers_the_installed_build(
@@ -1339,7 +1342,7 @@ def test_an_unreachable_download_server_offers_the_installed_build(
     assert setup._offline_fallback(version) is None
     monkeypatch.setattr(cmk_up, "reachable", lambda _host: True)
     assert setup._offline_fallback(version) is None
-    assert len(asked) == 2  # a reachable server: nothing to ask  # noqa: PLR2004
+    assert len(asked) == 2  # a reachable server: nothing to ask
 
 
 def test_the_ask_dialog_answers_the_worker(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1356,7 +1359,7 @@ def test_the_ask_dialog_answers_the_worker(monkeypatch: pytest.MonkeyPatch) -> N
                 assert isinstance(app.screen, cmk_up.AskScreen)
                 await pilot.press(key)
                 await pilot.pause()
-                answers.append(app.ui._answer.get_nowait())  # noqa: SLF001
+                answers.append(app.ui._answer.get_nowait())
         return answers
 
     assert asyncio.run(scenario()) == [True, False, False, True]
@@ -1375,7 +1378,7 @@ def test_redeploy_forgets_the_deploy_state_through_the_tool(tmp_path: Path) -> N
     )
     (tmp_path / ".venv/bin").mkdir(parents=True)
     (tmp_path / ".venv/bin/python3").symlink_to(sys.executable)
-    out = subprocess.run(  # noqa: S603 - our own argv builder
+    out = subprocess.run(
         cmk_up.forget_argv(tmp_path, "v300"),
         cwd=tmp_path,
         capture_output=True,
@@ -1405,7 +1408,7 @@ def _watch(tmp_path: Path, steps: list[list[str]], *, stop_after: float = 0) -> 
     if stop_after:
         time.sleep(stop_after)
         watcher.stop()
-    watcher._thread.join(timeout=20)  # noqa: SLF001
+    watcher._thread.join(timeout=20)
     return [line for line in lines if not line.startswith("$ ")]
 
 
@@ -1428,12 +1431,12 @@ def test_a_stale_end_line_leaves_the_next_watcher_alone(monkeypatch: pytest.Monk
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause()
             successor = SimpleNamespace(ended=False, failed=False, stopped=False)
-            window = cmk_up._SiteWindow("v300", "3.0.0p1.pro", [], None, watcher=successor)  # type: ignore[arg-type]  # noqa: SLF001
-            app._cu_sites["v300"] = window  # noqa: SLF001
-            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=0)")  # noqa: SLF001
+            window = cmk_up._SiteWindow("v300", "3.0.0p1.pro", [], None, watcher=successor)  # type: ignore[arg-type]
+            app._cu_sites["v300"] = window
+            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=0)")
             kept = window.watcher
             successor.ended = True
-            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=0)")  # noqa: SLF001
+            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=0)")
             return kept, window.watcher
 
     kept, after = asyncio.run(scenario())
@@ -1644,7 +1647,7 @@ def test_demo_without_playwright_says_how_to_get_it(
 ) -> None:
     """Before any screen comes up, with the install hint - a playbook's `demo:` too."""
     monkeypatch.setattr(importlib.util, "find_spec", lambda _name: None)
-    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())  # noqa: SLF001
+    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())
     path = _playbook(tmp_path / "a.yaml", "demo: showcase\nsites: {v300: {}}\n")
     with pytest.raises(cmk_up.PlaybookError, match="checkout has it in its `.venv`"):
         cmk_up.prepare(_opts(path), cmk_up.Log(verbose=False))
@@ -1667,7 +1670,7 @@ def test_demo_comes_from_the_playbook_unless_the_command_line_says(
     expected: str | None,
 ) -> None:
     """`demo:` in the playbook, --demo above it, 'off' on either side switches it off."""
-    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())  # noqa: SLF001
+    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())
     monkeypatch.setattr(cmk_up, "_plan", lambda *_a: None)
     path = _playbook(tmp_path / "a.yaml", playbook + "sites: {v300: {}}\n")
     cmk_up.prepare(_opts(path, "--dry-run", *cli), cmk_up.Log(verbose=False))
@@ -1692,7 +1695,7 @@ def test_complain_is_on_unless_the_playbook_or_command_line_says(
     expected: bool,
 ) -> None:
     """On by default; `complain:` in the playbook, the command line above it."""
-    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())  # noqa: SLF001
+    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())
     monkeypatch.setattr(cmk_up, "_plan", lambda *_a: None)
     path = _playbook(tmp_path / "a.yaml", playbook + "sites: {v300: {}}\n")
     cmk_up.prepare(_opts(path, "--dry-run", *cli), cmk_up.Log(verbose=False))
@@ -1862,9 +1865,9 @@ def test_demo_keeps_a_tab_per_site(monkeypatch: pytest.MonkeyPatch) -> None:
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause()
             for site in ("v300", "v240"):
-                app._cu_site_up(site, "3.0.0p1.pro", f"http://localhost/{site}/", None, [])  # noqa: SLF001
+                app._cu_site_up(site, "3.0.0p1.pro", f"http://localhost/{site}/", None, [])
             await pilot.pause()
-            app._cu_site_ready("v240")  # noqa: SLF001
+            app._cu_site_ready("v240")
             await pilot.pause()
             tabs = app.query_one("#tabs", TabbedContent)
             return [pane.id for pane in tabs.query(TabPane)], tabs.active
@@ -1889,6 +1892,7 @@ def test_a_discovery_the_gui_started_is_waited_for_demo_wait_only(
     runner.demo = cast(
         "cmk_up.Demo", SimpleNamespace(gui=lambda *_a: cmk_up.GUI_DONE, show=lambda *_a: None)
     )
+    # astrein: disable=http-status-literal
     running = SimpleNamespace(status_code=200, json=lambda: {"extensions": {"state": "running"}})
     runner.api = cast(
         "cmk_up.Api",
@@ -1897,7 +1901,7 @@ def test_a_discovery_the_gui_started_is_waited_for_demo_wait_only(
     host = cast("cmk_up.Host", SimpleNamespace(name="h1", folder="/"))
     started = time.monotonic()
     runner.discover(host, timeout=60)
-    assert time.monotonic() - started < 5  # noqa: PLR2004
+    assert time.monotonic() - started < 5
     assert runner.rows[-1].note == cmk_up.GUI_DONE
 
 
@@ -1938,7 +1942,7 @@ def test_rest_activates_only_after_the_guis_activation_is_through(
     monkeypatch.setattr(runner, "_pending", lambda: True)
     assert runner.activate(timeout=60)
     assert calls[-1] == "POST"
-    assert calls.count("GET") == 3  # noqa: PLR2004
+    assert calls.count("GET") == 3
 
 
 def test_services_the_gui_left_undecided_are_discovered_via_rest(
@@ -1953,6 +1957,7 @@ def test_services_the_gui_left_undecided_are_discovered_via_rest(
         calls.append((method, path))
         table = {"local-x": {"value": "undecided"}}
         answer = {"extensions": {"state": "finished", "check_table": table}}
+        # astrein: disable=http-status-literal
         return SimpleNamespace(status_code=200, json=lambda: answer)
 
     runner = _gui_runner(request)
@@ -1969,7 +1974,7 @@ def test_services_the_gui_left_undecided_are_discovered_via_rest(
     ],
 )
 def test_a_bi_object_the_gui_starts_rest_completes(
-    gui_made_it: bool,  # noqa: FBT001
+    gui_made_it: bool,
     calls: list[str],
     note: str,
 ) -> None:
@@ -2099,7 +2104,7 @@ def _verifier(spec: cmk_up.SiteSpec, answers: list[Core]) -> cmk_up.SiteRunner:
     runner.setup, runner.edition = None, "pro"
     runner.demo = cast("cmk_up.Demo", SimpleNamespace(show=lambda *_a, **_k: None))
     polls = iter(answers)
-    setattr(runner, "services_of", lambda _names: next(polls, answers[-1]))  # noqa: B010
+    setattr(runner, "services_of", lambda _names: next(polls, answers[-1]))
     return runner
 
 
@@ -2125,7 +2130,7 @@ def test_verify_does_not_wait_out_the_timeout_for_a_missing_service(
     spec = _spec(tmp_path, "sites: {v300: {hosts: {h1: {services: [{name: A, state: OK}]}}}}")
     started = time.monotonic()
     assert _verifier(spec, [{}]).verify_services(3600) == ["service h1/A: not discovered"]
-    assert time.monotonic() - started < 5  # noqa: PLR2004
+    assert time.monotonic() - started < 5
 
 
 def test_a_result_from_before_the_activation_does_not_count(
@@ -2184,7 +2189,7 @@ def test_relations_are_read_again_until_the_core_has_them(
     }
     answers = iter([{}, stored])
     runner = _verifier(spec, [{}])
-    setattr(runner, "_relations_held", lambda _hosts: next(answers))  # noqa: B010
+    setattr(runner, "_relations_held", lambda _hosts: next(answers))
     assert runner.verify_relations() == []
 
 
@@ -2282,7 +2287,7 @@ def test_host_tag_groups_are_created_and_reverted_after_the_hosts(tmp_path: Path
             "tags": [{"id": "prod", "title": "Prod"}],
         },
     )
-    order = cmk_up.Setup._UNDO_ORDER  # noqa: SLF001
+    order = cmk_up.Setup._UNDO_ORDER
     assert order.index("host tag group") > order.index("host")
     with pytest.raises(cmk_up.PlaybookError, match="needs tags"):
         _spec(tmp_path, "sites: {v300: {host_tag_groups: {env: {title: E}}}}")
@@ -2296,7 +2301,7 @@ def test_a_rest_error_names_the_field_first() -> None:
         "fields": {"tag_environment": ["unknown tag group"]},
     }
     resp = SimpleNamespace(json=lambda: body)
-    assert "unknown tag group" in cmk_up._body(cast("requests.Response", resp))  # noqa: SLF001
+    assert "unknown tag group" in cmk_up._body(cast("requests.Response", resp))
 
 
 def test_slow_steps_are_named_only_in_a_slow_site_setup(
@@ -2343,6 +2348,7 @@ def test_an_existing_bi_pack_is_put_back_without_its_id() -> None:
 
     def request(method: str, _path: str, **kw: object) -> object:
         sent.append((method, kw.get("payload")))
+        # astrein: disable=http-status-literal
         return SimpleNamespace(status_code=200, json=lambda: pack)
 
     runner = _gui_runner(request)
@@ -2401,7 +2407,7 @@ def test_a_site_tab_shows_the_outcomes_line(monkeypatch: pytest.MonkeyPatch) -> 
         app = _app(monkeypatch)
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause()
-            app._cu_site_up(  # noqa: SLF001
+            app._cu_site_up(
                 "v300", "3.0.0p1.pro", "http://localhost/v300/", None, [], (("cmkadmin", "cmk"),)
             )
             await pilot.pause()
@@ -2427,9 +2433,9 @@ def test_the_deploy_log_keeps_its_height_and_the_site_log_takes_the_rest(
         app = _app(monkeypatch)
         async with app.run_test(size=(120, tall)) as pilot:
             monkeypatch.setattr(cmk_up, "deploy_checkout", lambda *_a: (tmp_path, ""))
-            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, [])  # noqa: SLF001
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, [])
             await pilot.pause()
-            app._cu_uncover_deploy("v300")  # noqa: SLF001
+            app._cu_uncover_deploy("v300")
             app.query_one("#tabs", TabbedContent).active = "site-v300"
             await pilot.pause()
             box = app.query_one("#deploy-box-v300", Collapsible)
@@ -2488,7 +2494,7 @@ def test_a_right_click_on_a_link_copies_it(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(trickkiste_widgets, "desktop_clipboard", desktop)
     link = "http://localhost/v300/check_mk/login.py?_username=cmkadmin&_password=cmk"
     for button, style in ((3, Style(link=link)), (1, Style(link=link)), (3, Style(bold=True))):
-        app._frame_mouse_down(  # noqa: SLF001
+        app._frame_mouse_down(
             events.MouseDown(
                 None, 0, 0, 0, 0, button, shift=False, meta=False, ctrl=False, style=style
             )
@@ -2536,7 +2542,7 @@ def test_the_desktop_clipboard_tool_fits_the_display(
 def test_a_stopped_run_asks_before_it_reverts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    keep: bool,  # noqa: FBT001
+    keep: bool,
 ) -> None:
     """keep broken state: no revert, the screen stays; revert and quit: no pause after it."""
     path = _playbook(tmp_path / "a.yaml", "sites: {v300: {}}\n")
@@ -2556,7 +2562,7 @@ def test_a_stopped_run_asks_before_it_reverts(
         def __init__(self, *_args: object) -> None:
             self.opts, self.log = opts, log
 
-        def __enter__(self) -> "FakeSetup":
+        def __enter__(self) -> FakeSetup:
             return self
 
         def __exit__(self, *_exc: object) -> None:
@@ -2574,7 +2580,7 @@ def test_a_stopped_run_asks_before_it_reverts(
     inventory = cmk_up.Inventory(versions=[], sites={})
     prepared = cmk_up.Prepared(cmk_up.load_playbook(path, {}), [], {}, inventory, plan)
     monkeypatch.setattr(cmk_up, "planned_items", lambda *_a: [])
-    code, _rows = cmk_up._run(opts, log, prepared, [], report=False)  # noqa: SLF001
+    code, _rows = cmk_up._run(opts, log, prepared, [], report=False)
     assert code == cmk_up.EXIT_SITE
     assert asked == [("keep broken state", "revert and quit")]
     assert reverted == [not keep]
@@ -2585,8 +2591,8 @@ def test_a_stopped_run_asks_before_it_reverts(
 def test_a_stopped_run_asks_nobody_in_a_dry_run_or_without_a_terminal(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    dry_run: bool,  # noqa: FBT001
-    tty: bool,  # noqa: FBT001
+    dry_run: bool,
+    tty: bool,
 ) -> None:
     """Nothing stands after a dry run, nobody answers without a terminal: warn_stopped says it."""
     opts = _opts(_playbook(tmp_path / "a.yaml", "sites: {v300: {}}\n"), *["--dry-run"][:dry_run])
@@ -2604,13 +2610,13 @@ def test_a_failed_deploy_turns_the_button_red_until_the_next_press(
     """Non-zero on its own is a failure, a stop() is not; the end line passes it on."""
     sink: list[str] = []
     failing = cmk_up.Watcher(tmp_path, "v300", lambda _s, line: sink.append(line), [["false"]])
-    failing._thread.join(timeout=20)  # noqa: SLF001
+    failing._thread.join(timeout=20)
     stopped = cmk_up.Watcher(
         tmp_path, "v300", lambda _s, line: sink.append(line), [["sleep", "30"]]
     )
     time.sleep(0.5)
     stopped.stop()
-    stopped._thread.join(timeout=20)  # noqa: SLF001
+    stopped._thread.join(timeout=20)
     assert (failing.failed, stopped.failed) == (True, False)
 
     async def scenario() -> list[tuple[bool, bool]]:
@@ -2623,13 +2629,13 @@ def test_a_failed_deploy_turns_the_button_red_until_the_next_press(
         )
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause()
-            window = cmk_up._SiteWindow("v300", "3.0.0p1.pro", [], None, watcher=failing)  # noqa: SLF001
-            app._cu_sites["v300"] = window  # noqa: SLF001
-            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=1)")  # noqa: SLF001
+            window = cmk_up._SiteWindow("v300", "3.0.0p1.pro", [], None, watcher=failing)
+            app._cu_sites["v300"] = window
+            app._cu_tail_line("v300", "deploy", f"{cmk_up.WATCHER_ENDED} (rc=1)")
             window.checkout = tmp_path
             window.tail = cast("cmk_up.Tail", SimpleNamespace(stop=lambda: None))  # the site is up
             monkeypatch.setattr(app, "run_worker", lambda *_a, **_k: None)
-            app._cu_toggle_deploy(window)  # noqa: SLF001
+            app._cu_toggle_deploy(window)
         return labels
 
     assert asyncio.run(scenario()) == [(False, True), (False, False)]
@@ -2680,7 +2686,7 @@ def test_a_preset_decides_the_setup_steps_of_a_created_site(
         setattr(setup, name, getattr(cmk_up.Setup, name).__get__(setup))
     cmk_up.Setup.create_sites(cast("cmk_up.Setup", setup))
     configured = [c for c in calls if "config" in c or "language" in c or "configure" in c]
-    boxes = cmk_up._Forecast(verify=False)  # noqa: SLF001
+    boxes = cmk_up._Forecast(verify=False)
     boxes.created(cast("cmk_up.SetupPlan", setup.plan))
     languages = [key for key, _ in boxes.items if key[-1].endswith("language")]
     if preset == "development":
@@ -2724,7 +2730,7 @@ def test_a_failing_vanilla_omd_config_is_a_warning() -> None:
 )
 def test_deploy_option(monkeypatch: pytest.MonkeyPatch, given: list[str], taken: str) -> None:
     """A bare --deploy deploys once, 'no' is 'off'."""
-    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())  # noqa: SLF001
+    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())
     cmk_up.apply_config(cmk_up.parse_args(["x.yaml", *given]), {})
     assert cmk_up.SETTINGS.deploy == taken
 
@@ -2740,7 +2746,7 @@ def test_deploy_option(monkeypatch: pytest.MonkeyPatch, given: list[str], taken:
         ("yes", False, False, 0, [("failed", "cmk-dev-deploy is not set up - see above")]),
     ],
 )
-def test_deploy_once(  # noqa: PLR0913
+def test_deploy_once(
     *,
     monkeypatch: pytest.MonkeyPatch,
     mode: str,
@@ -2776,7 +2782,7 @@ def test_deploy_once(  # noqa: PLR0913
         record=lambda _kind, _site, action, note: recorded.append((action, note)),
     )
     for _ in range(2):  # a second phase deploys nothing
-        cmk_up._deploy_once(cast("cmk_up.SiteRunner", runner), cast("cmk_up.Setup", setup))  # noqa: SLF001
+        cmk_up._deploy_once(cast("cmk_up.SiteRunner", runner), cast("cmk_up.Setup", setup))
     assert recorded == rows
     assert ran == (
         [
@@ -2805,7 +2811,7 @@ def test_deploy_once(  # noqa: PLR0913
         (["--verify-only", "--deploy=watch"], "", {}, "off"),
     ],
 )
-def test_deploy_layers(  # noqa: PLR0913
+def test_deploy_layers(
     *,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -2815,7 +2821,7 @@ def test_deploy_layers(  # noqa: PLR0913
     taken: str,
 ) -> None:
     """Command line > playbook > config file > off."""
-    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())  # noqa: SLF001
+    monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())
     path = _playbook(tmp_path / "a.yaml", yaml + "sites: {v300: {}}\n")
     opts = cmk_up.parse_args([str(path), "--no-alert", "--dry-run", *cli])
     opts.playbook = path
@@ -3014,7 +3020,7 @@ def test_add_opens_its_dialog_only_while_paused(
             await pilot.press("a")
             await pilot.pause()
             unpaused = isinstance(app.screen, cmk_up.AddScreen)
-            app._cu_paused, app._cu_finished = True, False  # noqa: SLF001
+            app._cu_paused, app._cu_finished = True, False
             await pilot.press("a")
             await pilot.pause()
             paused = isinstance(app.screen, cmk_up.AddScreen)
@@ -3097,9 +3103,9 @@ def test_a_changed_playbook_is_shown_at_a_pause_and_applied(
         async with app.run_test(size=(160, 50)) as pilot:
             await pilot.pause()
             monkeypatch.setattr(app.ui, "request", sent.append)
-            app._cu_paused, app._cu_finished = False, False  # noqa: SLF001
+            app._cu_paused, app._cu_finished = False, False
             path.write_text("sites: {v300: {hosts: {h1: {}}}}\n")
-            app._cu_watch_playbook()  # noqa: SLF001
+            app._cu_watch_playbook()
             await pilot.pause()
             early = isinstance(app.screen, cmk_up.ChangesScreen)
             app.begin_pause("everything is up", final=True)
@@ -3109,7 +3115,7 @@ def test_a_changed_playbook_is_shown_at_a_pause_and_applied(
             )
             await pilot.click("#changes-apply")
             await pilot.pause()
-            return early, shown, sent, app._cu_watched  # noqa: SLF001
+            return early, shown, sent, app._cu_watched
 
     early, shown, sent, watched = asyncio.run(scenario())
     assert (early, shown) == (False, True)
@@ -3133,18 +3139,18 @@ def test_a_change_waits_for_the_final_pause_and_goes_when_undone(
         async with app.run_test(size=(160, 50)) as pilot:
             await pilot.pause()
             monkeypatch.setattr(app.ui, "request", lambda _r: None)
-            app._cu_finished = False  # noqa: SLF001
+            app._cu_finished = False
             path.write_text("sites: {v301: {}}\n")
-            app._cu_watch_playbook()  # noqa: SLF001
+            app._cu_watch_playbook()
             app.begin_pause("phase 'a' done", final=False)
             await pilot.pause()
             between = isinstance(app.screen, cmk_up.ChangesScreen)
             path.write_text("sites: {v300: {}}\n")
-            app._cu_watch_playbook()  # noqa: SLF001
-            undone = dict(app._cu_changed)  # noqa: SLF001
+            app._cu_watch_playbook()
+            undone = dict(app._cu_changed)
             app.end_pause()
             path.write_text("include: [b.yaml]\nsites: {v300: {}}\n")
-            app._cu_watch_playbook()  # noqa: SLF001
+            app._cu_watch_playbook()
             app.begin_pause("everything is up", final=True)
             await pilot.pause()
             final = isinstance(app.screen, cmk_up.ChangesScreen)
@@ -3154,7 +3160,7 @@ def test_a_change_waits_for_the_final_pause_and_goes_when_undone(
             cmk_up.PLAYBOOK_FILES.add(included)  # what the apply's load read
             app.begin_pause("everything is up", final=True)
             await pilot.pause()
-            return between, undone, final, set(app._cu_watched)  # noqa: SLF001
+            return between, undone, final, set(app._cu_watched)
 
     between, undone, final, watched = asyncio.run(scenario())
     assert (between, undone, final) == (False, {}, True)
@@ -3179,10 +3185,10 @@ def test_the_add_dialog_browses_from_the_working_directory_and_up(
         app = cmk_up.CmkUpApp(opts)
         async with app.run_test(size=(160, 50)) as pilot:
             await pilot.pause()
-            app._cu_paused, app._cu_finished = True, False  # noqa: SLF001
+            app._cu_paused, app._cu_finished = True, False
             await pilot.press("a")
             await pilot.pause()
-            tree = app.screen.query_one("#add-tree", cmk_up._YamlTree)  # noqa: SLF001
+            tree = app.screen.query_one("#add-tree", cmk_up._YamlTree)
             start = Path(tree.path)
             shown = sorted(p.name for p in tree.filter_paths(here.iterdir()))
             await pilot.click("#add-up")
@@ -3232,19 +3238,19 @@ def test_applying_a_change_holds_a_running_deploy_and_resumes_it(
         resumed: list[tuple[str, bool, bool]] = []
         async with app.run_test(size=(160, 50)) as pilot:
             await pilot.pause()
-            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])
             await pilot.pause()
             watcher = FakeWatcher()
-            app._cu_sites["v300"].watcher = cast("cmk_up.Watcher", watcher)  # noqa: SLF001
+            app._cu_sites["v300"].watcher = cast("cmk_up.Watcher", watcher)
             monkeypatch.setattr(app.ui, "request", sent.append)
             monkeypatch.setattr(
                 app,
                 "_cu_deploy_go",
                 lambda site, *, full, watch, **_kw: resumed.append((site, full, watch)),
             )
-            app._cu_paused, app._cu_final_pause, app._cu_finished = True, True, False  # noqa: SLF001
+            app._cu_paused, app._cu_final_pause, app._cu_finished = True, True, False
             path.write_text("sites: {v300: {hosts: {h1: {}}}}\n")
-            app._cu_watch_playbook()  # noqa: SLF001
+            app._cu_watch_playbook()
             await pilot.pause()
             warned = bool(app.screen.query("#changes-deploying"))
             await pilot.click("#changes-apply")
@@ -3273,9 +3279,9 @@ def test_a_held_deploy_goes_on_as_it_was(monkeypatch: pytest.MonkeyPatch) -> Non
             monkeypatch.setattr(
                 app, "_cu_deploy_go", lambda site, *, watch, **_kw: started.append((site, watch))
             )
-            app._cu_sites = {  # noqa: SLF001
+            app._cu_sites = {
                 name: cast(
-                    "cmk_up._SiteWindow",  # noqa: SLF001
+                    "cmk_up._SiteWindow",
                     SimpleNamespace(tail=tail, watcher=watcher, deploy_state=""),
                 )
                 for name, tail, watcher in (
@@ -3285,8 +3291,8 @@ def test_a_held_deploy_goes_on_as_it_was(monkeypatch: pytest.MonkeyPatch) -> Non
                     ("down", None, None),
                 )
             }
-            app._cu_held = {"watching": True, "once": False, "by_hand": True, "down": True}  # noqa: SLF001
-            app._cu_resume_held()  # noqa: SLF001
+            app._cu_held = {"watching": True, "once": False, "by_hand": True, "down": True}
+            app._cu_resume_held()
         return started
 
     assert asyncio.run(scenario()) == [("once", False), ("watching", True)]
@@ -3361,9 +3367,9 @@ def test_the_changes_dialog_names_the_file_a_change_is_in(
         app = cmk_up.CmkUpApp(opts)
         async with app.run_test(size=(160, 50)) as pilot:
             await pilot.pause()
-            app._cu_finished = False  # noqa: SLF001
+            app._cu_finished = False
             included.write_text("defaults: {seed: 1}\ndemo: full\n")
-            app._cu_watch_playbook()  # noqa: SLF001
+            app._cu_watch_playbook()
             app.begin_pause("everything is up", final=True)
             await pilot.pause()
             return str(app.screen.query_one("#changes-summary", Static).content)
@@ -3444,19 +3450,19 @@ def test_a_stopped_site_offers_omd_start_and_refuses_deploy(
         monkeypatch.setattr(app, "notify", lambda text, **_kw: notes.append(text))
         async with app.run_test(size=(180, 50)) as pilot:
             await pilot.pause()
-            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])  # noqa: SLF001
+            app._cu_site_up("v300", "3.0.0p1.pro", "http://localhost/v300/", None, ["sudo", "-n"])
             await pilot.pause()
             button = app.query_one("#btn-v300-stop", Button)
             seen: list[object] = [str(button.label)]
-            app._cu_site_down("v300")  # noqa: SLF001
+            app._cu_site_down("v300")
             seen += [str(button.label), "omd start v300" in str(button.tooltip)]
-            app._cu_site_action("v300", "deploy")  # noqa: SLF001
+            app._cu_site_action("v300", "deploy")
             seen.append(notes[-1])
-            app._cu_site_action("v300", "stop")  # noqa: SLF001
+            app._cu_site_action("v300", "stop")
             seen.append(ran[-1])
-            app._cu_site_done("v300", "start", ok=False)  # noqa: SLF001
-            seen += [str(button.label), app._cu_sites["v300"].tail is None]  # noqa: SLF001
-            app._cu_site_done("v300", "start")  # noqa: SLF001
+            app._cu_site_done("v300", "start", ok=False)
+            seen += [str(button.label), app._cu_sites["v300"].tail is None]
+            app._cu_site_done("v300", "start")
             seen.append(str(button.label))
         return seen
 
@@ -3524,7 +3530,9 @@ def _settings_runner(
         "cmk_up.Api",
         SimpleNamespace(
             request_url=lambda *_a: SimpleNamespace(
-                status_code=200, json=lambda: {"origin": "global"}
+                # astrein: disable=http-status-literal
+                status_code=200,
+                json=lambda: {"origin": "global"},
             )
         ),
     )
@@ -3623,6 +3631,7 @@ def test_verify_only_asks_for_the_domains_and_checks_core_settings(
 
     def get(_method: str, url: str, _what: str) -> SimpleNamespace:
         asked.append(url.rsplit("/", 1)[-1])
+        # astrein: disable=http-status-literal
         return SimpleNamespace(status_code=200, json=lambda: {"value": False})
 
     runner.api = cast("cmk_up.Api", SimpleNamespace(request_url=get))
@@ -3674,7 +3683,7 @@ def test_a_playbook_from_a_url_brings_its_relative_files(
         [f"{base}/main.yaml", "https://srv/common/defaults.yaml", f"{base}/h.py"]
     )
     assert not cmk_up.PLAYBOOK_FILES
-    assert cmk_up._playbook_label(path) == f"{base}/main.yaml"  # noqa: SLF001
+    assert cmk_up._playbook_label(path) == f"{base}/main.yaml"
 
     local = _playbook(tmp_path / "local.yaml", f"include: [{base}/../common/defaults.yaml]\n")
     cmk_up.merged_playbooks([local])  # an include given as a URL
@@ -3766,8 +3775,8 @@ def test_a_held_dpkg_lock_is_waited_for_and_retried(monkeypatch: pytest.MonkeyPa
 
 
 def _git(where: Path, *args: str) -> str:
-    return subprocess.run(  # noqa: S603
-        ["git", *args],  # noqa: S607
+    return subprocess.run(
+        ["git", *args],
         cwd=where,
         check=True,
         capture_output=True,
@@ -3826,7 +3835,7 @@ def _rebase(
         monkeypatch.setattr(app, "notify", lambda text, **_k: notified.append(text))
         async with app.run_test(size=(140, 40)) as pilot:
             await pilot.pause()
-            app._cu_sites["v300"] = cmk_up._SiteWindow(  # noqa: SLF001
+            app._cu_sites["v300"] = cmk_up._SiteWindow(
                 "v300", "3.0.0p1.pro", [], checkout, watcher=cast("cmk_up.Watcher", watcher)
             )
             app.site_action("v300", "rebase")

@@ -8,7 +8,6 @@
 import asyncio
 
 import pytest
-
 from gmine._memo import TtlMemo
 
 
@@ -30,7 +29,7 @@ def test_concurrent_callers_share_one_load() -> None:
     assert asyncio.run(scenario()) == [1, 1, 1]
     assert asyncio.run(memo.get()) == 1
     assert hits == ["cached (waited)", "cached (waited)", "cached"]
-    assert asyncio.run(memo.get(force=True)) == 2  # noqa: PLR2004 - the second load
+    assert asyncio.run(memo.get(force=True)) == 2
 
 
 def test_a_failure_is_never_kept() -> None:
@@ -47,9 +46,9 @@ def test_a_failure_is_never_kept() -> None:
     memo = TtlMemo(load, 0)  # never fresh: every get loads
     with pytest.raises(RuntimeError):
         asyncio.run(memo.get())
-    assert asyncio.run(memo.get()) == 7  # noqa: PLR2004
-    assert asyncio.run(memo.get()) == 7  # noqa: PLR2004 - the blip: stale
-    assert asyncio.run(memo.get()) == 8  # noqa: PLR2004
+    assert asyncio.run(memo.get()) == 7
+    assert asyncio.run(memo.get()) == 7
+    assert asyncio.run(memo.get()) == 8
 
 
 def test_a_changed_key_is_a_miss() -> None:

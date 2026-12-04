@@ -2,9 +2,10 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="misc"
 
 """Updates local Gerrit changes"""
-# ruff: noqa: S603 `subprocess` call: check for execution of untrusted input
 
 import asyncio
 import logging
@@ -19,18 +20,17 @@ from contextlib import suppress
 
 import argcomplete
 from aiohttp import ConnectionTimeoutError
+from gerrit_utils.client import (
+    apply_common_gerrit_cli_args,
+    GerritChange,
+    GerritClient,
+    with_gerrit_client,
+)
 from rich import traceback
 from rich.console import Console
 from rich.status import Status
 from rich.table import Table
 from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
-
-from gerrit_utils.client import (
-    GerritChange,
-    GerritClient,
-    apply_common_gerrit_cli_args,
-    with_gerrit_client,
-)
 
 
 def parse_arguments(args: Sequence[str]) -> Args:
@@ -44,7 +44,7 @@ def parse_arguments(args: Sequence[str]) -> Args:
 
 @with_gerrit_client()
 async def update_gerrit_changes(
-    cli_args: Args,  # noqa: ARG001
+    cli_args: Args,
     status: Status,
     gerrit_client: GerritClient,
 ) -> None:
@@ -147,14 +147,14 @@ def gerrit_change_ids(base: str) -> Mapping[str, tuple[str, str | None]]:
 def cmd_run(cmd: str | Sequence[str], *, check: bool = True) -> str:
     """Run a command, return stdout lines, explode when it fails"""
     cmd_list = shlex.split(cmd) if isinstance(cmd, str) else cmd
-    log().debug("run cmd `%s`" % " ".join(cmd_list))  # noqa: UP031
+    log().debug("run cmd `%s`" % " ".join(cmd_list))
     return subprocess.run(cmd_list, capture_output=True, text=True, check=check).stdout
 
 
 def cmd_run_lines(cmd: str | Sequence[str], *, check: bool = True) -> Sequence[str]:
     """Run a command, return stdout lines, explode when it fails"""
     cmd_list = shlex.split(cmd) if isinstance(cmd, str) else cmd
-    log().debug("run cmd `%s`" % " ".join(cmd_list))  # noqa: UP031
+    log().debug("run cmd `%s`" % " ".join(cmd_list))
     stdout = subprocess.run(cmd_list, capture_output=True, text=True, check=check).stdout
     return stdout.splitlines()
 
@@ -168,13 +168,12 @@ def main(args: Sequence[str] | None = None) -> int:
     cli_args = parse_arguments(args or sys.argv[1:])
     setup_logging(log(), level=cli_args.log_level, show_name=20, show_funcname=30)
 
-    with console.status("") as status:
-        with suppress(KeyboardInterrupt):
-            try:
-                asyncio.run(update_gerrit_changes(cli_args, status=status))
-            except ConnectionTimeoutError:
-                Console(stderr=True).print("Got a ConnectionTimeoutError - is VPN set up correctly")
-                return 1
+    with console.status("") as status, suppress(KeyboardInterrupt):
+        try:
+            asyncio.run(update_gerrit_changes(cli_args, status=status))
+        except ConnectionTimeoutError:
+            Console(stderr=True).print("Got a ConnectionTimeoutError - is VPN set up correctly")
+            return 1
 
     return 0
 

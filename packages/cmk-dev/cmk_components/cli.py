@@ -2,6 +2,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any, explicit-override, misc, no-untyped-call"
 
 """Checkmk-code-owners CLI
 * [Brainstorming document](https://docs.google.com/document/d/1Yul9GjAIkJBowWhvIzwRFFtK-GIZfdTKMSllEzF4Juw)
@@ -33,16 +35,25 @@ import time
 from argparse import ArgumentParser
 from argparse import Namespace as Args
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterable, Sequence
-from contextlib import ExitStack, asynccontextmanager, suppress
+from contextlib import asynccontextmanager, ExitStack, suppress
 from functools import wraps
 from itertools import count
 from pathlib import Path, PurePosixPath
 from typing import ClassVar, ParamSpec, TypeVar
 
 import argcomplete
-import vcr  # type: ignore[import-untyped]
+import vcr
 import yaml
 from aiohttp import ClientResponseError
+from cmk_components.code_ownership import CodeOwnership, Component, gerrit_path
+from gerrit_utils.client import (
+    apply_code_owner_cli_args,
+    CodeOwnersClient,
+    connected_gerrit_client,
+    GerritClient,
+    RemoteGerritRepo,
+    repo_from_cli_args,
+)
 from rich import traceback
 from rich.console import Console
 from rich.status import Status
@@ -57,16 +68,6 @@ from trickkiste.logging_helper import apply_common_logging_cli_args, setup_loggi
 from trickkiste.misc import awatch_duration
 from trickkiste.tui_widgets import package_version
 
-from cmk_components.code_ownership import CodeOwnership, Component, gerrit_path
-from gerrit_utils.client import (
-    CodeOwnersClient,
-    GerritClient,
-    RemoteGerritRepo,
-    apply_code_owner_cli_args,
-    connected_gerrit_client,
-    repo_from_cli_args,
-)
-
 __version__ = package_version("cmk-components", __file__)
 
 STYLE_COMPONENT_NAME = "italic spring_green1 bold"
@@ -79,7 +80,7 @@ ArgumentsP = ParamSpec("ArgumentsP")
 ReturnT = TypeVar("ReturnT")
 
 
-def parse_arguments(args: Sequence[str]) -> Args:  # noqa: PLR0915 - too many statements
+def parse_arguments(args: Sequence[str]) -> Args:
     """parse command line arguments and return argument object"""
 
     parser = ArgumentParser(
@@ -279,6 +280,7 @@ def _with_ownership() -> Callable[
                         "repo": repo,
                         "ownership": ownership,
                     }
+                    # astrein: disable=logging-named-placeholder
                     log().debug("call %s", func.__name__)
                     status.stop()
                     return await func(**{k: v for k, v in available.items() if k in func_params})
@@ -313,7 +315,7 @@ def _print_emails(label: str, emails: Iterable[str]) -> None:
 
 
 @_with_ownership()
-async def _fn_info(  # noqa: C901 - too complex
+async def _fn_info(
     cli_args: Args,
     status: Status,
     ownership: CodeOwnership,
@@ -512,7 +514,7 @@ async def _fn_owners_for(
             f" {' '.join(map(gerrit_path, missing_paths))}"
         )
 
-    await ownership._ensure_all_entries_loaded()  # noqa: SLF001
+    await ownership._ensure_all_entries_loaded()
     owners_dict = {
         path: {
             "entry": entry,
@@ -521,7 +523,7 @@ async def _fn_owners_for(
             "owners": owners,
         }
         for path in cli_args.entities
-        for entry, components, owners in (ownership._query(_repo_path(path)),)  # noqa: SLF001
+        for entry, components, owners in (ownership._query(_repo_path(path)),)
     }
     status.stop()
 
@@ -530,7 +532,7 @@ async def _fn_owners_for(
         return
 
     for path in cli_args.entities:
-        _entry, components, owners = ownership._query(_repo_path(path))  # noqa: SLF001
+        _entry, components, owners = ownership._query(_repo_path(path))
         if not (component_id := components[0] if components else None):
             rich_print(f"* [{STYLE_PATH}]{path}[/]: [red]No component found[/]")
             continue
@@ -629,15 +631,16 @@ async def _fn_validate_config(
     try:
         await code_owners_plugin.check_config()
     except ClientResponseError as exc:
-        if not exc.status == 403:  # noqa: PLR2004 (magic value)
+        # astrein: disable=http-status-literal
+        if not exc.status == 403:
             raise
         Console(stderr=True).print("Can't validate config via Gerrit API due to permission issues")
 
     status.update("load ownership and component data..")
-    issues: list[str] = list(await ownership._ensure_all_entries_loaded())  # noqa: SLF001
+    issues: list[str] = list(await ownership._ensure_all_entries_loaded())
 
     status.update("check OWNERS files consistency..")
-    for directory_parts, entries in ownership._entries.items():  # noqa: SLF001
+    for directory_parts, entries in ownership._entries.items():
         for pattern, entry in entries.items():
             if not entry.noparent:
                 issues.append(
@@ -663,15 +666,19 @@ async def _fn_validate_config(
         plugin_response = await code_owners_plugin.owners_for(composite_path or "/")
         plugin_mails = sorted({a.email for a in plugin_response if a.email})
 
-        _entry, components, mails = ownership._query(path)  # noqa: SLF001
+        _entry, components, mails = ownership._query(path)
 
         log().info(f"{composite_path} {components} {len(list(mails))}")
 
         if plugin_mails != sorted(mails):
             log().warning(composite_path)
+            # astrein: disable=logging-named-placeholder
             log().warning("  query:  %s", components)
+            # astrein: disable=logging-named-placeholder
             log().warning("  query:  %s", sorted(mails))
+            # astrein: disable=logging-named-placeholder
             log().warning("  plugin: %s", plugin_mails)
+            # astrein: disable=logging-named-placeholder
             log().warning("  plugin: %s", plugin_response)
             raise SystemExit(1)
 
@@ -692,7 +699,7 @@ async def _fn_check_plausibility(
 
     status.start()
 
-    await ownership._ensure_all_entries_loaded()  # noqa: SLF001
+    await ownership._ensure_all_entries_loaded()
     all_files = set(await repo.list_files())
     sorted_file_strs = sorted(map(gerrit_path, all_files))
     all_paths = set(_all_paths(await repo.list_files()))
@@ -734,7 +741,7 @@ async def _fn_check_plausibility(
         # print({f for f in all_files if f.is_relative_to(dir_path)})
         # assert file_count == (other_len:=len({f for f in all_files if f.is_relative_to(dir_path)})), f"{dir_path_str} {file_count} {other_len}"
 
-        entry, components, raw_owners_mails = ownership._query(dir_path)  # noqa: SLF001
+        entry, components, raw_owners_mails = ownership._query(dir_path)
 
         # double check this: prune if the last entry already covered this one
         if last_dir and dir_path.is_relative_to(last_dir[0]) and entry == last_dir[1]:
@@ -777,7 +784,7 @@ async def _fn_check_plausibility(
 
         path_str = (
             dir_path_str
-            if len(dir_path_str) < 60  # noqa: PLR2004 'magic value'
+            if len(dir_path_str) < 60
             else f"{dir_path_str[: 60 // 2]}..{dir_path_str[-60 // 2 :]}"
         )
 
@@ -785,14 +792,14 @@ async def _fn_check_plausibility(
         matching_owners = owners_mails & committer_emails
         missing_owners = owners_mails - committer_emails
 
-        sev_file_count = 0 if not entry else 1 if file_count < 100 else 2  # noqa: PLR2004
-        sev_affected_files = 0 if not entry else 1 if len(affected_files) < 20 else 2  # noqa: PLR2004
-        sev_commits = 0 if not entry else 1 if len(commits) < 80 else 2  # noqa: PLR2004
+        sev_file_count = 0 if not entry else 1 if file_count < 100 else 2
+        sev_affected_files = 0 if not entry else 1 if len(affected_files) < 20 else 2
+        sev_commits = 0 if not entry else 1 if len(commits) < 80 else 2
         sev_owners_mails = 0 if not entry else 1 if len(owners_mails) > 1 else 3
         sev_matching_owners = 0 if not entry else 3 if not matching_owners else 1
         sev_missing_owners = 0 if not entry else 2 if len(missing_owners) > len(owners_mails) else 1
         sev_wrong_owners = (
-            0 if not entry else 1 if not wrong_owners else 3 if len(wrong_owners) > 3 else 2  # noqa: PLR2004
+            0 if not entry else 1 if not wrong_owners else 3 if len(wrong_owners) > 3 else 2
         )
 
         sev_style = {0: "default", 1: "black on green", 2: "black on yellow", 3: "black on red"}
@@ -831,8 +838,8 @@ async def _fn_check_plausibility(
 
 @_with_ownership()
 async def _fn_check_config(
-    cli_args: Args,  # noqa: ARG001 Unused function argument
-    gerrit_client: GerritClient,  # noqa: ARG001 Unused function argument
+    cli_args: Args,
+    gerrit_client: GerritClient,
     code_owners_plugin: CodeOwnersClient,
 ) -> None:
     await code_owners_plugin.check_config()
@@ -861,7 +868,7 @@ async def _fn_stuff(
     rich_print(f"{await code_owners_plugin.owners_for('mixed_component/core_part')}")
 
 
-async def _fn_tui(cli_args: Args, status: Status) -> None:  # noqa: C901 - too complex
+async def _fn_tui(cli_args: Args, status: Status) -> None:
     class TabCompleteInput(Input):
         """Input widget that accepts suggestions on Tab instead of right arrow."""
 
@@ -959,7 +966,7 @@ async def _fn_tui(cli_args: Args, status: Status) -> None:  # noqa: C901 - too c
                 self.lookup()
                 self.maintain_statusbar()
                 self.action_populate_tree()
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 self.error_label.update(f"[black]Error during initialization: {exc}[/]")
                 self.error_label.display = True
 
@@ -974,7 +981,7 @@ async def _fn_tui(cli_args: Args, status: Status) -> None:  # noqa: C901 - too c
                     ownership = CodeOwnership(repo)
                     # Files read after leaving the repo would not reach the cache file
                     await ownership.all_components_info()
-                    await ownership._ensure_all_entries_loaded()  # noqa: SLF001
+                    await ownership._ensure_all_entries_loaded()
                 self.repo, self.ownership = repo, ownership
                 # A search entered while loading has only shown that data is still loading
                 self.lookup(self.input.value)
@@ -1113,6 +1120,7 @@ def main(args: Sequence[str] | None = None) -> int:
             )
 
         with suppress(KeyboardInterrupt):
+            # astrein: disable=logging-named-placeholder
             log().debug("run %r", cli_args.func.__name__)
             try:
                 asyncio.run(cli_args.func(cli_args, status=status))
@@ -1121,6 +1129,7 @@ def main(args: Sequence[str] | None = None) -> int:
                 return 1
 
     if cli_args.func != _fn_tui:
+        # astrein: disable=logging-named-placeholder
         log().debug("took %.2fms", (time.time() - t1) * 1000)
 
     return 0

@@ -9,7 +9,6 @@ from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 import pytest
-
 from cmk_components.code_ownership import CodeOwnership, LocalRepo
 
 _COMPONENT_INFO = 'type = "Component"\ndescription = "some component"\nmembers_required = false\n'
@@ -29,7 +28,7 @@ def _write_repo(root: Path, files: Mapping[str, str]) -> None:
 
 
 def _git(root: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)  # noqa: S603, S607 - test fixture setup
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
 
 
 @pytest.fixture(name="repo_root")

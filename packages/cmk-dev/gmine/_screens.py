@@ -1,6 +1,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="arg-type, assignment, comparison-overlap, explicit-override, misc, mutable-override, no-any-return, no-untyped-call, redundant-expr, type-arg, unreachable, unused-awaitable, unused-coroutine"
 
 """The modal screens: diff and comments, votes, prompts, pickers, history, help."""
 
@@ -9,8 +11,9 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from typing import TYPE_CHECKING, cast
+from typing import cast, TYPE_CHECKING
 
+from gerrit_utils.client import gerrit_time
 from rich import box
 from rich.console import Group
 from rich.panel import Panel
@@ -36,10 +39,7 @@ from textual.widgets import (
 )
 from trickkiste import tui_widgets as trickkiste_widgets
 
-from gerrit_utils.client import gerrit_time
-
 from ._changes import (
-    PATCHSET_LEVEL,
     build_threads,
     changed_files,
     cur_ps,
@@ -48,6 +48,7 @@ from ._changes import (
     file_label,
     gerrit_query,
     gerrit_url,
+    PATCHSET_LEVEL,
     rest_file_list,
     thread_unresolved,
 )
@@ -66,38 +67,38 @@ from ._config import (
     MCV_LABEL,
     OWNER_COLUMN,
     OWNER_LABEL,
+    remap_keys,
     UI_COMMENTS_W,
     UI_FILES_W,
-    remap_keys,
 )
 from ._desktop import open_url
 from ._diff import (
     ADD_WORD,
-    DEL_WORD,
-    DIFF_GUTTER,
     assemble_diff_line,
     collapse_entries,
+    DEL_WORD,
+    DIFF_GUTTER,
     file_diff,
     highlight_full,
     side_by_side,
     word_ranges,
 )
-from ._net import NET, gerrit
-from ._render import ClickableMarkdown, age_cell, copy_options, linkify_md, mention_md
+from ._net import gerrit, NET
+from ._render import age_cell, ClickableMarkdown, copy_options, linkify_md, mention_md
 from ._sample import FAKE_COMMENTS
 from ._state import (
+    ack_alerts,
     AUTO_PRIMED,
     AUTO_WAITING,
     EVENT_LOG,
-    WATCHES,
-    ack_alerts,
     load_search_history,
     refresh_alerts,
     save_events,
     save_watches,
     watch_label,
+    WATCHES,
 )
-from ._widgets import ChangeTable, DiffView, InGmine, Splitter, screen_safe
+from ._widgets import ChangeTable, DiffView, InGmine, screen_safe, Splitter
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult

@@ -1,6 +1,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any, type-arg"
 
 """`gmine --configure`: the walkthrough that writes the config and stores the tokens."""
 
@@ -11,7 +13,7 @@ import asyncio
 import os
 from typing import TYPE_CHECKING
 
-from credentials_utils.credentials import CredentialsError, alookup_credentials, store_secret
+from credentials_utils.credentials import alookup_credentials, CredentialsError, store_secret
 from gerrit_utils.client import gerrit_env_vars, select_credentials
 from gerrit_utils.remote import ssh_query
 from jira_utils.client import alookup_token, select_token, store_token
@@ -27,7 +29,7 @@ from ._config import (
     KEY_PRESETS,
 )
 from ._desktop import install_desktop, install_url_handler
-from ._net import NET, find_remote, remote
+from ._net import find_remote, NET, remote
 
 if TYPE_CHECKING:
     from collections.abc import Callable

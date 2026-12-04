@@ -2,6 +2,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="arg-type, assignment, comparison-overlap, explicit-any, no-any-return, no-untyped-call, no-untyped-def, possibly-undefined, unreachable"
 
 """ci-build-metrics - Fetch and extract insights from finished CI build info
 and generate queryable details
@@ -29,28 +31,27 @@ from collections.abc import (
 from contextlib import contextmanager, suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, NewType, TextIO, cast
+from typing import Any, cast, NewType, TextIO
 
 import argcomplete
 import yaml
 from jenkins import JenkinsException
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator  # noqa: F401
-from rich import print as rich_print
-from rich import traceback
-from rich.console import Console
-from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
-from trickkiste.misc import date_from, date_str, parse_age  # ,dur_str
-
 from jenkins_utils.client import (
+    apply_common_jenkins_cli_args,
     AugmentedJenkinsClient,
     Build,
     BuildStages,
     Cause,
     JobResult,
-    StageInfo,
-    apply_common_jenkins_cli_args,
     select_credentials,
+    StageInfo,
 )
+from pydantic import BaseModel, ConfigDict, model_validator, ValidationError
+from rich import print as rich_print
+from rich import traceback
+from rich.console import Console
+from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
+from trickkiste.misc import date_from, date_str, parse_age  # ,dur_str
 
 CACHE_PATH = Path("~").expanduser() / ".cache" / "ci_metrics"
 BUILD_LOG_FILENAME = "build_log.txt"
@@ -327,7 +328,7 @@ class FinishedBuildDigest(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def correct_node(cls, obj):  # type: ignore[no-untyped-def]
+    def correct_node(cls, obj):
         """Refactor init to match our expectations"""
         if "time_in_queue_sec" in obj:
             obj["duration_queue_sec"] = obj["time_in_queue_sec"]
@@ -353,6 +354,7 @@ class MatchMaker:
     """Fixme This maps a path and a pattern to a list of lines of matches"""
 
     def __init__(self, known_issues_path: Path) -> None:
+        # astrein: disable=logging-named-placeholder
         log().debug("load known issues table from %s..", known_issues_path)
         self._known_issues = {
             self.str_hash(item.regex): item
@@ -435,6 +437,7 @@ class BuildIndex:
     def __init__(self, base_dir: Path, builds_dir: Path) -> None:
         self._index_file_path = base_dir / INDEX_FILENAME
         self._builds_dir = builds_dir
+        # astrein: disable=logging-named-placeholder
         log().debug("read cached build digests from %s..", self._index_file_path)
         self._index_store = {
             key: BuildIndex.IndexElement(**value)
@@ -463,7 +466,7 @@ class BuildIndex:
         self,
         from_timestamp: None | int = None,
         to_timestamp: None | int = None,
-        job_pattern: None | str = None,  # noqa: ARG002
+        job_pattern: None | str = None,
         match_count: None | str = None,
         sort_by: None | str = None,
         restrict_result: None | str = None,
@@ -471,6 +474,7 @@ class BuildIndex:
         _results = list(filter(bool, map(str.strip, (restrict_result or "").upper().split(","))))
         allow_result = [res.upper() for res in _results if "~" not in res]
         disallow_result = [res.upper().strip("~") for res in _results if "~" in res]
+        # astrein: disable=logging-named-placeholder
         log().debug(
             "query: allow_result=%r, disallow_result=%r"
             ", match_count=%r, from_timestamp=%r, to_timestamp=%r",
@@ -606,28 +610,28 @@ def store_file(path: Path, data: Mapping[str, Any]) -> None:
 
 def load_file[T](path: Path, default: T) -> T:
     """Load a JSON or YAML file and terminate the process on error"""
-    with suppress(FileNotFoundError):
-        with path.open() as open_file:
-            if path.suffix == ".json":
-                try:
-                    result = json.load(open_file)
-                except json.JSONDecodeError as exc:
-                    log().error("Could not read %s: %s", open_file.name, exc)
-                    raise SystemExit(1) from exc
-            elif path.suffix == ".yaml":
-                try:
-                    result = yaml.safe_load(open_file)
-                except Exception as exc:
-                    log().error("Could not read %s: %s", open_file.name, exc)
-                    raise SystemExit(1) from exc
-            return cast(T, result)
+    with suppress(FileNotFoundError), path.open() as open_file:
+        if path.suffix == ".json":
+            try:
+                result = json.load(open_file)
+            except json.JSONDecodeError as exc:
+                # astrein: disable=logging-named-placeholder
+                log().error("Could not read %s: %s", open_file.name, exc)
+                raise SystemExit(1) from exc
+        elif path.suffix == ".yaml":
+            try:
+                result = yaml.safe_load(open_file)
+            except Exception as exc:
+                # astrein: disable=logging-named-placeholder
+                log().error("Could not read %s: %s", open_file.name, exc)
+                raise SystemExit(1) from exc
+        return cast(T, result)
     return default
 
 
 def build_stages_from(path: Path) -> Sequence[StageInfo]:
-    with suppress(FileNotFoundError):
-        with open_compressed(path) as open_file:
-            return BuildStages(**json.load(open_file)).stages
+    with suppress(FileNotFoundError), open_compressed(path) as open_file:
+        return BuildStages(**json.load(open_file)).stages
     return []
 
 
@@ -742,6 +746,7 @@ def open_compressed(path: Path, mode: str = "rt") -> Iterator[TextIO]:
     )
     if "w" in mode:
         with gzip.open(compressed_filepath, mode, encoding="utf-8", compresslevel=1) as open_file:
+            # astrein: disable=logging-named-placeholder
             log().debug(
                 "open compressed %s instead of %s for writing",
                 short_path(compressed_filepath),
@@ -750,6 +755,7 @@ def open_compressed(path: Path, mode: str = "rt") -> Iterator[TextIO]:
             yield cast(TextIO, open_file)
     else:
         with gzip.open(compressed_filepath, mode, encoding="utf-8") as open_file:
+            # astrein: disable=logging-named-placeholder
             log().debug(
                 "open compressed %s instead of %s for reading",
                 short_path(compressed_filepath),
@@ -806,6 +812,7 @@ def digest_from(digest_path: Path) -> FinishedBuildDigest:
     except FileNotFoundError:
         raise
     except Exception as exc:
+        # astrein: disable=logging-named-placeholder
         log().error("Could not read %s: %s", digest_path, exc)
         raise
 
@@ -855,6 +862,7 @@ async def _fn_fetch(cli_args: Args) -> None:
                 build_dir = cli_args.builds_dir / job_full_name / str(build_nr)
 
                 if build_dir.exists():
+                    # astrein: disable=logging-named-placeholder
                     log().debug("skip already available %s:%d", job_full_name, build_nr)
                     continue
                 build_infos_downloaded += 1
@@ -865,6 +873,7 @@ async def _fn_fetch(cli_args: Args) -> None:
                 except JenkinsException as exc:
                     # listed in the job a moment ago, gone now (log rotation deleted it) or
                     # Jenkins answered with an error: nothing stored, so a later run retries
+                    # astrein: disable=logging-named-placeholder
                     log().warning("skip %s:%d: %s", job_full_name, build_nr, exc)
                     continue
                 build_info = Build.model_validate(raw_build_info)
@@ -936,9 +945,11 @@ async def _fn_create_digests(cli_args: Args) -> None:
         queue_single() if (cli_args.builds or cli_args.max_processes < 2) else queue_multiprocess()
     ):
         if new_digest.result is None:
+            # astrein: disable=logging-named-placeholder
             log().warning("result for %s is None", new_digest.build_id)
             continue
         digest_path = cli_args.builds_dir / new_digest.build_id / DIGEST_FILENAME
+        # astrein: disable=logging-named-placeholder
         log().debug("store %s..", short_path(digest_path))
         store_file(digest_path, new_digest.model_dump())
         print_build_info(
@@ -970,6 +981,7 @@ def create_digest(
             log_lines = log_file.readlines()
             without_build_log = False
     except FileNotFoundError:
+        # astrein: disable=logging-named-placeholder
         log().debug("no build log available for %s - only process build info", build_path)
 
     stages = (current and current.stages) or build_stages_from(
@@ -1022,6 +1034,7 @@ def create_digest(
 
     fail_causes = current and current.fail_causes or {}
     if build_info.result != "SUCCESS" and (missing_keys := matchmaker.keys() - fail_causes.keys()):
+        # astrein: disable=logging-named-placeholder
         log().debug(
             "process %d missing regexes in %s lines", len(missing_keys), f"{len(log_lines):_}"
         )
@@ -1091,9 +1104,8 @@ def __fn_create_digests(
     def build_info_path_from(arg: str) -> Path:
         path = Path(arg)
         if path.name.startswith(BUILD_INFO_FILENAME):
-            if path.is_absolute():
-                if path.exists():
-                    return path
+            if path.is_absolute() and path.exists():
+                return path
         elif (cli_args.builds_dir / path / f"{BUILD_INFO_FILENAME}.gz").exists():
             return cli_args.builds_dir / path / f"{BUILD_INFO_FILENAME}.gz"
         raise RuntimeError(f"Provided path {arg} does not exist")
@@ -1110,6 +1122,7 @@ def __fn_create_digests(
         else list(map(build_info_path_from, cli_args.builds))
     )
 
+    # astrein: disable=logging-named-placeholder
     log().info(
         "process %d builds collected via: include=%r, exclude=%r, date-from=%s",
         len(builds_to_process),
@@ -1138,9 +1151,11 @@ def __fn_create_digests(
                         or digest.without_build_log
                         or digest.fail_causes.keys() >= matchmaker.keys()
                     ):
+                        # astrein: disable=logging-named-placeholder
                         log().info("%d (%.2f%%): %s up to date", i, percent_done, build_id)
                         continue
 
+        # astrein: disable=logging-named-placeholder
         log().info(
             "%d (%.2f%%): process %s %s",
             i,
@@ -1208,6 +1223,7 @@ async def _fn_fuse(cli_args: Args) -> None:
     for build_id, digest in all_digest.items():
         for downstream_build_id in digest.downstream_builds:
             if downstream_build_id not in all_digest:
+                # astrein: disable=logging-named-placeholder
                 log().debug("cannot set upstream build for non-existing %s", downstream_build_id)
                 continue
             all_digest[downstream_build_id].upstream_builds_inferred = sorted(
@@ -1227,22 +1243,22 @@ async def _fn_export(cli_args: Args) -> None:
     """Export all FinishedBuild digests to an SQL database"""
     rich_print("[bold blue]Export build info to PostgreSQL database..[/]")
 
-    from sqlalchemy import (  # noqa: PLC0415
+    from sqlalchemy import (
         ARRAY,
         Boolean,
+        create_engine,
         DateTime,
         Integer,
         Interval,
         PrimaryKeyConstraint,
         String,
         Text,
-        create_engine,
     )
-    from sqlalchemy.orm import (  # noqa: PLC0415
+    from sqlalchemy.orm import (
         DeclarativeBase,
         Mapped,
-        Session,
         mapped_column,
+        Session,
     )
 
     class Base(DeclarativeBase): ...
@@ -1266,7 +1282,7 @@ async def _fn_export(cli_args: Args) -> None:
         comment: Mapped[str] = mapped_column(String)
 
         @classmethod
-        def from_pydantic(cls, regex_hash: str, issue: Issue) -> "IssueDBItem":
+        def from_pydantic(cls, regex_hash: str, issue: Issue) -> IssueDBItem:
             """Turns a Issue instance into something more usable for querying"""
             return cls(
                 regex_hash=regex_hash,
@@ -1365,7 +1381,7 @@ async def _fn_export(cli_args: Args) -> None:
             )
 
         @classmethod
-        def from_pydantic(cls, digest: FinishedBuildDigest) -> "FinishedBuildDigestDBItem":
+        def from_pydantic(cls, digest: FinishedBuildDigest) -> FinishedBuildDigestDBItem:
             """Turns a FinishedBuildDigest instance into something more usable for querying"""
             return cls(
                 build_id=digest.build_id,
@@ -1456,6 +1472,7 @@ async def _fn_export(cli_args: Args) -> None:
         digest.console_log_bytes_count = min(digest.console_log_bytes_count, 2_147_483_647)  # yes
         digest.stages = []
 
+    # astrein: disable=logging-named-placeholder
     log().info("export %d build digests to DB..", len(all_digests))
     with Session(engine) as session:
         for regex_hash, issue in all_issues.items():
@@ -1529,6 +1546,7 @@ async def _fn_info(cli_args: Args) -> None:
         .strip(" /")
         for build in cli_args.builds
     ]
+    # astrein: disable=logging-named-placeholder
     log().info("show info for: %s", build_paths)
     matchmaker = MatchMaker(cli_args.known_issues_file)
 
@@ -1593,7 +1611,7 @@ async def _fn_issue_figures(cli_args: Args) -> None:
             # fixme: make optional
             continue
         # fixme: should be optional
-        if count[0] < 10:  # noqa: PLR2004
+        if count[0] < 10:
             # we're only interested in real issues
             continue
 
@@ -1674,6 +1692,7 @@ async def _fn_report(cli_args: Args) -> None:
         sort_by=cli_args.sort_by,
         restrict_result=cli_args.result,
     )
+    # astrein: disable=logging-named-placeholder
     log().info("got %d results", len(matching_digests))
     spreadsheet_info: dict[str, list[tuple[str | None, ...]]] = {}
 
@@ -1705,7 +1724,7 @@ async def _fn_report(cli_args: Args) -> None:
         if digest.is_direct_cv():  # fixme: make configurable
             continue
 
-        if not identified_issues and digest.result != "SUCCESS":  # type: ignore[comparison-overlap]
+        if not identified_issues and digest.result != "SUCCESS":
             no_fail_causes += 1
 
         if not cli_args.print_totals_only:
@@ -1747,6 +1766,7 @@ async def _fn_report(cli_args: Args) -> None:
             )
         )
 
+    # astrein: disable=logging-named-placeholder
     log().info("safe report to %s", cli_args.report_file)
     store_file(cli_args.report_file, spreadsheet_info)
     if not cli_args.print_totals_only:
@@ -1778,23 +1798,24 @@ async def _fn_report(cli_args: Args) -> None:
 async def _fn_spreadsheet(cli_args: Args) -> None:
     rich_print("[bold blue]Create spreadsheet..[/]")
 
-    from odf.opendocument import (  # type: ignore[import-untyped] # noqa: PLC0415
+    from odf.opendocument import (  # type: ignore[import-not-found]
         OpenDocumentSpreadsheet,
     )
-    from odf.style import (  # type: ignore[import-untyped] # noqa: PLC0415
+    from odf.style import (  # type: ignore[import-not-found]
         Style,
         TableColumnProperties,
         TableRowProperties,
         TextProperties,
     )
-    from odf.table import (  # type: ignore[import-untyped] # noqa: PLC0415
+    from odf.table import (  # type: ignore[import-not-found]
         Table,
         TableCell,
         TableColumn,
         TableRow,
     )
-    from odf.text import A, P  # type: ignore[import-untyped] # noqa: PLC0415
+    from odf.text import A, P  # type: ignore[import-not-found]
 
+    # astrein: disable=logging-named-placeholder
     log().info("load report from %s", cli_args.report_file)
     days = load_file(cli_args.report_file, cast(Mapping[str, Sequence[str]], {}))
 
@@ -1872,6 +1893,7 @@ async def _fn_spreadsheet(cli_args: Args) -> None:
                 P(text="".join(c for c in line or "" if c.isprintable()))
             )
 
+    # astrein: disable=logging-named-placeholder
     log().info("save spreadsheet to %s", cli_args.failed_builds_file)
     doc.save(cli_args.failed_builds_file)
 

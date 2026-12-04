@@ -21,12 +21,12 @@ import signal
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable, Iterator
-from contextlib import ExitStack, contextmanager, suppress
+from contextlib import contextmanager, ExitStack, suppress
 from pathlib import Path
 from urllib.parse import urlparse
 
 import secretstorage
-from jeepney.wrappers import DBusErrorResponse  # type: ignore[import-untyped]
+from jeepney.wrappers import DBusErrorResponse
 from secretstorage.collection import Collection
 from secretstorage.exceptions import SecretStorageException
 
@@ -58,6 +58,7 @@ def credentials_from_env(env_vars: tuple[str | None, str] | None) -> Credentials
     try:
         return (os.environ[username_var] if username_var else ""), os.environ[token_var]
     except KeyError as exc:
+        # astrein: disable=logging-named-placeholder
         _log().debug("no credentials from the environment: %s is not set", exc)
         return None
 
@@ -91,6 +92,7 @@ def credentials_from_command(command: str | None) -> str | None:
             check=False,
         ).stdout.strip()
     except (OSError, subprocess.TimeoutExpired) as exc:
+        # astrein: disable=logging-named-placeholder
         _log().warning("token command failed: %s", exc)
         return None
     return token or None
@@ -110,12 +112,14 @@ async def acredentials_from_command(command: str | None) -> str | None:
             start_new_session=True,
         )
     except OSError as exc:
+        # astrein: disable=logging-named-placeholder
         _log().warning("token command failed: %s", exc)
         return None
     try:
         async with asyncio.timeout(_TOKEN_COMMAND_TIMEOUT):
             stdout, _ = await process.communicate()
     except TimeoutError:
+        # astrein: disable=logging-named-placeholder
         _log().warning("token command timed out after %ss", _TOKEN_COMMAND_TIMEOUT)
         return None
     finally:
@@ -139,6 +143,7 @@ def _keyring() -> Iterator[Collection | None]:
                 collection.unlock()
             usable = None if collection.is_locked() else collection
         except (SecretStorageException, DBusErrorResponse) as exc:
+            # astrein: disable=logging-named-placeholder
             _log().debug("no usable keyring: %s", exc)
             usable = None
         yield usable
@@ -148,6 +153,7 @@ def credentials_from_keyring(hostname: str) -> Credentials | None:
     """Returns credentials for @hostname from a running secret service (e.g. GNOME keyring).
     Returns None if the keyring is unavailable or no matching entry exists for the given host.
     """
+    # astrein: disable=logging-named-placeholder
     _log().debug("try to retrieve credentials from keyring for %s", hostname)
     with _keyring() as collection:
         for item in collection.search_items({"server": hostname}) if collection else ():
@@ -174,6 +180,7 @@ def store_secret(name: str, secret: str, *, label: str) -> None:
         collection.create_item(
             label=label, attributes={"cwz-secret": name}, secret=secret.encode(), replace=True
         )
+        # astrein: disable=logging-named-placeholder
         _log().debug("stored secret %s in keyring", name)
 
 
@@ -196,6 +203,7 @@ def store_credentials(service: str, hostname: str, username: str, password: str)
             secret=password.encode(),
             replace=True,
         )
+        # astrein: disable=logging-named-placeholder
         _log().debug("stored credentials for %s in keyring", hostname)
 
 
@@ -210,15 +218,19 @@ def lookup_credentials(
     secret-service keyring. Returns None if none of them yields credentials.
     """
     if (creds := credentials_from_env(env_vars)) is not None:
+        # astrein: disable=logging-named-placeholder
         _log().debug("using credentials from environment for %s", hostname)
         return creds
     if (token := credentials_from_command(token_command)) is not None:
+        # astrein: disable=logging-named-placeholder
         _log().debug("using the token command for %s", hostname)
         return "", token
     if (creds := credentials_from_netrc(hostname)) is not None:
+        # astrein: disable=logging-named-placeholder
         _log().debug("using credentials from .netrc for %s", hostname)
         return creds
     if (creds := credentials_from_keyring(hostname)) is not None:
+        # astrein: disable=logging-named-placeholder
         _log().debug("using credentials from keyring for %s", hostname)
         return creds
     return None
@@ -233,21 +245,25 @@ async def alookup_credentials(
     """`lookup_credentials` for an event loop: the token command runs as a subprocess of
     the loop, the keyring's D-Bus round trip (maybe an unlock prompt) in a thread."""
     if (creds := credentials_from_env(env_vars)) is not None:
+        # astrein: disable=logging-named-placeholder
         _log().debug("using credentials from environment for %s", hostname)
         return creds
     if (token := await acredentials_from_command(token_command)) is not None:
+        # astrein: disable=logging-named-placeholder
         _log().debug("using the token command for %s", hostname)
         return "", token
     if (creds := credentials_from_netrc(hostname)) is not None:
+        # astrein: disable=logging-named-placeholder
         _log().debug("using credentials from .netrc for %s", hostname)
         return creds
     if (creds := await asyncio.to_thread(credentials_from_keyring, hostname)) is not None:
+        # astrein: disable=logging-named-placeholder
         _log().debug("using credentials from keyring for %s", hostname)
         return creds
     return None
 
 
-def resolve_credentials(  # noqa: PLR0913 - keyword-only configuration arguments
+def resolve_credentials(
     *,
     service: str,
     url: str,
@@ -292,7 +308,7 @@ def resolve_credentials(  # noqa: PLR0913 - keyword-only configuration arguments
     return creds
 
 
-async def aresolve_credentials(  # noqa: PLR0913 - keyword-only configuration arguments
+async def aresolve_credentials(
     *,
     service: str,
     url: str,

@@ -1,6 +1,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="arg-type, assignment, comparison-overlap, explicit-any, explicit-override, method-assign, misc, redundant-expr, type-arg, unreachable"
 
 """The change table, the diff view and the other widgets the app is built from."""
 
@@ -9,8 +11,8 @@ from __future__ import annotations
 import functools
 import inspect
 import time
-from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, cast
+from collections.abc import Awaitable, Callable, Iterator
+from typing import cast, Protocol, TYPE_CHECKING
 
 from rich.segment import Segment
 from rich.text import Text
@@ -50,31 +52,31 @@ from ._config import (
     MORE_KEY,
     OWNER_COLUMN,
     PAGE_SIZE,
+    remap_keys,
     RUNNING_MARK,
     TICKET_RE,
     UI_HIDE_COLUMNS,
-    remap_keys,
 )
 from ._render import (
+    age_cell,
     CHIP_GATE,
     CHIP_NEG,
     CHIP_POS,
     CHIP_WIP,
-    CRASH_RE,
-    age_cell,
     ci_chips,
+    CRASH_RE,
     short_topic,
     vote_cell,
 )
 from ._state import (
-    AUTO_PRIMED,
-    LAYOUT,
-    TRIAGE,
     alerts,
     auto_nums,
+    AUTO_PRIMED,
     automation_locks,
     hands_off,
+    LAYOUT,
     save_layout,
+    TRIAGE,
     watched_nums,
 )
 from ._workspaces import NEEDS_YOU, working_on
@@ -83,7 +85,29 @@ if TYPE_CHECKING:
     from textual import events
     from textual.selection import Selection
 
-    from ._app import GmineApp
+
+class GmineAppLike(Protocol):
+    """What widgets and screens use of the GmineApp, without importing it (import cycle)."""
+
+    _locked_branches: set[str]
+    _search_modal: object | None
+    _stale_rows: set[int]
+
+    def _auto_snooze_commented(self, nums: list[int]) -> None: ...
+    def _do_copy(self, value: str) -> None: ...
+    def _each_table(self) -> Iterator[tuple[str, ChangeTable]]: ...
+    def _my_username(self) -> str | None: ...
+    def _reapply_current(self) -> None: ...
+    async def _set_reviewer_attention(self, nums: list[int], user: str, add: bool) -> None: ...
+    def _vid(self) -> str: ...
+    def focus_tabs(self) -> None: ...
+    def notify(self, message: str, *, markup: bool = False, **kwargs: object) -> None: ...
+    def paint_local_votes(self, nums: list, labels: dict) -> None: ...
+    def push_screen(
+        self, screen: object, callback: Callable[..., object] | None = None, /
+    ) -> object: ...
+    def to_clipboard(self, text: str) -> str: ...
+    def trigger_load_more(self, vid: str) -> None: ...
 
 
 class InGmine(MessagePump):
@@ -91,8 +115,8 @@ class InGmine(MessagePump):
     typed as the GmineApp it is."""
 
     @property
-    def gmine(self) -> GmineApp:
-        return cast("GmineApp", self.app)
+    def gmine(self) -> GmineAppLike:
+        return cast(GmineAppLike, self.app)
 
 
 class ChangeTable(InGmine, DataTable):

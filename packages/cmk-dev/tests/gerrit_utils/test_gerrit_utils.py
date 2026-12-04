@@ -2,6 +2,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any"
 
 """Tests for gerrit_utils - a fake ssh and a local HTTP server, no real Gerrit."""
 
@@ -17,13 +19,12 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-
 from gerrit_utils.client import (
     CodeOwner,
     CodeOwnersClient,
+    gerrit_time,
     GerritClient,
     GerritCommitPerson,
-    gerrit_time,
 )
 from gerrit_utils.remote import GerritQueryError, GerritRemote, ssh_query
 
@@ -33,7 +34,7 @@ KILLED_WITHIN_S = 10
 
 
 def _git(*args: str) -> None:
-    subprocess.run(["git", *args], check=True)  # noqa: S603, S607 - test fixture setup
+    subprocess.run(["git", *args], check=True)
 
 
 @pytest.mark.parametrize(
@@ -164,6 +165,7 @@ def test_client_put_delete_and_post_with_a_body() -> None:
         body = await request.json() if request.can_read_body else None
         seen.append((request.method, request.path, body))
         if request.method == "DELETE":
+            # astrein: disable=http-status-literal
             return web.Response(status=204)
         return web.Response(text=")]}'\n" + json.dumps({"ok": request.method}))
 
@@ -297,6 +299,7 @@ def _serve(answer: object, seen: list[tuple[str, str, Any]]) -> web.Application:
         body = await request.json() if request.can_read_body else None
         seen.append((request.method, request.raw_path, body))
         if request.method == "DELETE":
+            # astrein: disable=http-status-literal
             return web.Response(status=204)
         data = answer(request) if callable(answer) else answer
         return web.Response(text=")]}'\n" + json.dumps(data))

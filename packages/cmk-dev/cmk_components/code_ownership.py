@@ -2,6 +2,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any"
 
 """Components and code ownership as declared by a repository's OWNERS files"""
 
@@ -120,7 +122,7 @@ class LocalRepo:
         # Below the toplevel, git lists paths relative to @root while OWNERS files reference paths
         # relative to the toplevel.
         toplevel = subprocess.run(
-            ("git", "rev-parse", "--show-toplevel"),  # noqa: S607 - git from PATH, like below
+            ("git", "rev-parse", "--show-toplevel"),
             cwd=self._root,
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -264,6 +266,7 @@ class CodeOwnership:
                 meta_info = tomllib.loads(await self._repo.file_content(info_file))
             except FileNotFoundError:
                 # a component in the making may lack it - its owners still count
+                # astrein: disable=logging-named-placeholder
                 _log().warning("%s missing, %s gets defaults", info_file, component_id)
                 meta_info = {"type": "Component", "description": "", "members_required": 0}
             self._components[component_id] = Component(

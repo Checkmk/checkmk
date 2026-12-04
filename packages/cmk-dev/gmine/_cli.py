@@ -31,7 +31,7 @@ from ._desktop import (
     list_apps,
     uninstall_url_handler,
 )
-from ._net import NET, find_remote, remote
+from ._net import find_remote, NET, remote
 from ._netlog import net_stats_report
 from ._state import log_exit
 

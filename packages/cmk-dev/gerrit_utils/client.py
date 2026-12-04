@@ -2,10 +2,10 @@
 # Copyright (C) 2025 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any, misc, redundant-expr"
 
 """Provides access to a Gerrit instance with some convenience functionality"""
-
-# ruff: noqa: D417 doc
 
 import asyncio
 import base64
@@ -26,30 +26,29 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import asynccontextmanager, suppress
-from datetime import UTC, date, datetime
+from datetime import date, datetime, UTC
 from functools import wraps
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
-from typing import Any, Literal, Self, TypeVar, cast, get_args  # fixme(frans): remove cast
+from typing import Any, cast, get_args, Literal, Self, TypeVar  # fixme(frans): remove cast
 from urllib.parse import quote, urljoin, urlparse
 
 # from aiohttp.http_exceptions import HttpBadRequest
 import aiohttp
 from aiohttp import ClientResponse
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    Json,
-    ValidationError,
-    field_validator,
-)
-from rich.status import Status
-
 from credentials_utils.credentials import (
     credentials_from_netrc,
     resolve_credentials,
 )
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    Json,
+    ValidationError,
+)
+from rich.status import Status
 
 _ReturnT = TypeVar("_ReturnT")
 # query parameters: pairs repeat a key (q=a&q=b), a Mapping can't; None values are dropped
@@ -215,8 +214,8 @@ def gerrit_time(v: object) -> datetime:
     with suppress(ValueError):
         return datetime.strptime(text[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
     with suppress(ValueError):
-        return datetime.strptime(text.rsplit(" ", 1)[0], "%a %b %d %H:%M:%S %Y")  # noqa: DTZ007
-    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S")  # noqa: DTZ007
+        return datetime.strptime(text.rsplit(" ", 1)[0], "%a %b %d %H:%M:%S %Y")
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S")
 
 
 class GerritCommitPerson(GerritBase):
@@ -281,7 +280,7 @@ class GerritClient:
         self._accounts: MutableMapping[int, GerritAccount] = {}
         self._cached_file_contents: MutableMapping[tuple[str, str, str], str] = {}
 
-    async def __aenter__(self) -> "GerritClient":
+    async def __aenter__(self) -> GerritClient:
         """Creates a Gerrit session context"""
         self._session = aiohttp.ClientSession(auth=self._auth, trace_configs=self._trace_configs)
         return self
@@ -404,7 +403,8 @@ class GerritClient:
                 await self.get(f"{base}/files/{quote(file_path.lstrip('/'), safe='')}/content"),
             )
         except aiohttp.ClientResponseError as exc:
-            if exc.status == 404:  # noqa: PLR2004 (magic value)
+            # astrein: disable=http-status-literal
+            if exc.status == 404:
                 raise FileNotFoundError(f"File not found in {where}: {file_path}") from exc
             raise
         response_bytes = base64.b64decode(raw_response)
@@ -498,6 +498,7 @@ class GerritClient:
         assert self._session
         # fixme(frans): check for Authentication required
         query = self._query_pairs(params)
+        # astrein: disable=logging-named-placeholder
         _log().debug("GET %s %s", request, query)
         async with self._session.get(
             self._url(request), params=query, raise_for_status=True
@@ -513,6 +514,7 @@ class GerritClient:
         assert self._session
         # fixme(frans): check for Authentication required
         query = self._query_pairs(params)
+        # astrein: disable=logging-named-placeholder
         _log().debug("POST %s %s", request, query)
         async with self._session.post(
             self._url(request), params=query, json=body or {}, raise_for_status=True
@@ -522,6 +524,7 @@ class GerritClient:
     async def put[T](self, request: str, body: Mapping[str, Any] | None = None) -> T:
         """PUT @body (JSON) to @request; Gerrit answers some PUTs with an empty body"""
         assert self._session
+        # astrein: disable=logging-named-placeholder
         _log().debug("PUT %s", request)
         async with self._session.put(
             self._url(request), json=body, raise_for_status=True
@@ -531,6 +534,7 @@ class GerritClient:
     async def delete(self, request: str) -> None:
         """DELETE @request"""
         assert self._session
+        # astrein: disable=logging-named-placeholder
         _log().debug("DELETE %s", request)
         async with self._session.delete(self._url(request), raise_for_status=True):
             pass
@@ -566,7 +570,7 @@ class GerritClient:
 
     async def _change_page(
         self, queries: Sequence[str], options: Sequence[str], limit: int | None, *, start: int
-    ) -> Any:  # noqa: ANN401 - one list, or one per query
+    ) -> Any:
         params: list[tuple[str, str | int | None]] = [("q", q) for q in queries]
         params += [("o", o) for o in options] + [("n", limit), ("start", start or None)]
         return await self.get("a/changes/", params)
@@ -712,7 +716,7 @@ class GerritClient:
             body={"reason": reason},
         )
 
-    async def code_owners(  # noqa: PLR0913 - keyword-only scope arguments
+    async def code_owners(
         self,
         path: str,
         *,
@@ -721,7 +725,7 @@ class GerritClient:
         change: int | None = None,
         revision: str = "current",
         limit: int = 10,
-    ) -> Sequence["CodeOwner"]:
+    ) -> Sequence[CodeOwner]:
         """The code owners of @path in @project on @branch, or - with @change - as of that
         change's @revision, so OWNERS edits made in the change count. One request either
         way: o=DETAILS carries the accounts' names and emails inline."""
@@ -813,6 +817,7 @@ class RemoteGerritRepo:
                     f"{len(self._cache.contents)} files loaded from cache file (commit={cached.commit_id[:6]})"
                 )
                 return
+            # astrein: disable=logging-named-placeholder
             _log().info(
                 "commit ID %s from cache does not match current commit id %s => reload",
                 cached.commit_id[:6],
@@ -978,6 +983,7 @@ async def connected_gerrit_client(cli_args: Args, status: Status) -> AsyncIterat
     """A client of the Gerrit instance given by @cli_args, with the credentials it gives"""
     gerrit_url, username, password = select_credentials(cli_args)
 
+    # astrein: disable=logging-named-placeholder
     _log().debug("authenticate on %s using username=%s", gerrit_url, username)
     status.start()
     status.update(f"authenticate at {gerrit_url}..")
@@ -1012,6 +1018,7 @@ def with_gerrit_client() -> Callable[
                     "gerrit_client": gerrit_client,
                     **kwargs,
                 }
+                # astrein: disable=logging-named-placeholder
                 _log().debug("call %s", func.__name__)
                 status.stop()
                 return await func(**{k: v for k, v in available.items() if k in func_params})
@@ -1058,6 +1065,7 @@ async def _demo_fetch_open_reviews() -> None:
             # print(yaml.dump(change))
 
 
+# astrein: disable=unused-private-name
 async def _demo_show_code_owners_info() -> None:
     """Example: use some of the Gerrit API wrappers"""
     if (creds := credentials_from_netrc(urlparse(GERRIT_URL).netloc)) is None:

@@ -2,18 +2,19 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-override, unused-awaitable"
 
 """A Textual dialog asking for a service's credentials - the TUI end of
 `credentials_utils.credentials.CredentialPrompt` (see `aresolve_credentials`).
 """
 
+from credentials_utils.credentials import Credentials
 from textual import on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Label
-
-from credentials_utils.credentials import Credentials
 
 
 class CredentialsDialog(ModalScreen[None | tuple[Credentials, bool]]):
@@ -62,7 +63,7 @@ class CredentialsDialog(ModalScreen[None | tuple[Credentials, bool]]):
         self,
         service: str,
         token_hint: str,
-        store_default: bool = False,  # noqa: FBT001, FBT002 - the CredentialPrompt order
+        store_default: bool = False,
         *,
         token_only: bool = False,
     ) -> None:

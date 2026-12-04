@@ -46,6 +46,6 @@ Install: `uv tool install packages/cmk-dev/gmine` in a Checkmk checkout. gmine
 def main() -> None:
     """gmine's entry point, `_cli.main`. Imported on the call: `_cli` brings the whole app
     (Textual and all), which importing one module - config, sample, ... - mustn't."""
-    from ._cli import main as cli_main  # noqa: PLC0415 - lazy on purpose
+    from ._cli import main as cli_main
 
     cli_main()

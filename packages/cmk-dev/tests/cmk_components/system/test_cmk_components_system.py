@@ -11,7 +11,6 @@ import subprocess
 from collections.abc import Sequence
 
 import pytest
-
 from cmk_components.cli import main
 
 
@@ -101,7 +100,7 @@ def test_no_broken_pipe_when_output_truncated() -> None:
     """Closing the read end of a pipe early must not produce a BrokenPipeError traceback."""
     exe = shutil.which("cmk-components")
     assert exe is not None, "cmk-components not found in PATH"
-    proc = subprocess.Popen(  # noqa: S603
+    proc = subprocess.Popen(
         [exe, "list", "--mode=json"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

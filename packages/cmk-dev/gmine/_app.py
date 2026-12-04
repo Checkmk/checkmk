@@ -1,6 +1,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="arg-type, assignment, call-overload, explicit-override, func-returns-value, misc, no-untyped-call, truthy-bool, type-arg, unreachable, unused-awaitable"
 
 """The Textual app: tabs, reloads, notifications, actions."""
 
@@ -15,6 +17,7 @@ import time
 import traceback
 from typing import TYPE_CHECKING
 
+from credentials_utils.dialog import CredentialsDialog
 from rich.console import Group
 from rich.style import Style
 from rich.text import Text
@@ -27,21 +30,14 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Footer, Header, Input, Static, TabbedContent, TabPane, Tabs
 from trickkiste.tui_widgets import copy_text
 
-from credentials_utils.dialog import CredentialsDialog
-
 from . import _netlog as request_log
 from . import _workspaces as ws
 from ._absences import absence_mark
 from ._changes import (
-    ARCH_WATCH_ASK,
-    GOGOOTTER_ASK,
-    OWNER_PREFETCH_DELAY,
-    PATCHSET_LEVEL,
-    QUIET_PS_KINDS,
-    QueryTimeoutError,
     account_key,
     annotate_open_deps,
     apply_open_deps,
+    ARCH_WATCH_ASK,
     arch_watch_ask,
     arch_watch_ledger,
     backports_in,
@@ -67,6 +63,7 @@ from ._changes import (
     gated_run_state,
     gerrit_query,
     gerrit_url,
+    GOGOOTTER_ASK,
     gogootter_ask,
     latest_ask,
     my_cr_vote,
@@ -75,12 +72,16 @@ from ._changes import (
     offview_parents,
     open_status,
     owner_candidates,
+    OWNER_PREFETCH_DELAY,
+    PATCHSET_LEVEL,
     pending_backport_votes,
     person_keys,
     picks_of,
     probe_conflict,
     probe_reply,
     probe_werk,
+    QueryTimeoutError,
+    QUIET_PS_KINDS,
     rebase_chain_order,
     revisions,
     revotes_due,
@@ -135,6 +136,7 @@ from ._config import (
     OWNER_LABEL,
     PAGE_SIZE,
     PAGED,
+    remap_keys,
     REVEAL_SNOOZED,
     REVOTE_REWORK,
     RUNNING_MARK,
@@ -147,21 +149,20 @@ from ._config import (
     UI_DETAIL_W,
     VIEWS,
     WINDOW_TITLE,
-    remap_keys,
 )
 from ._desktop import (
     BABYSAT,
-    FOCUS_FILE,
-    FONT_SIZE_ENV,
-    ZoomMemo,
     cell_pixels,
     desktop_notify,
+    FOCUS_FILE,
+    FONT_SIZE_ENV,
     gmine_cmd,
     open_url,
     route_open,
     running_runs,
     set_badge,
     stop_run,
+    ZoomMemo,
 )
 from ._jira import (
     jira_comment,
@@ -170,22 +171,21 @@ from ._jira import (
     jira_tickets,
     jira_transition_issue,
 )
-from ._net import NET, ChangeAction, change_action, gather_bounded, gerrit, remote
+from ._net import change_action, ChangeAction, gather_bounded, gerrit, NET, remote
 from ._netlog import net_rates, netlog
 from ._render import (
-    CI_LABEL,
-    CRASH_RE,
-    ClickableMarkdown,
     age_cell,
+    CI_LABEL,
+    ClickableMarkdown,
     commit_md_source,
     copy_options,
+    CRASH_RE,
 )
 from ._screens import (
-    CI_JOBS,
-    SUBMITTED,
-    WS_STATES,
     CheckoutScreen,
     ChoiceScreen,
+    CI_JOBS,
+    ci_trigger_body,
     CISelectScreen,
     CommentScreen,
     ConfirmScreen,
@@ -203,28 +203,24 @@ from ._screens import (
     ReviewerAttentionScreen,
     ReviewerSuggester,
     SearchPromptScreen,
-    VoteScreen,
-    WorkspacesScreen,
-    ci_trigger_body,
+    SUBMITTED,
     vote_desc,
+    VoteScreen,
     with_local_gated_submit,
     with_local_merged,
     with_local_votes,
+    WorkspacesScreen,
+    WS_STATES,
 )
 from ._state import (
-    AUTO_PRIMED,
-    AUTO_WAITING,
-    TRIAGE,
-    WATCH_KINDS,
-    WATCH_LABELS,
-    WATCH_MENU,
-    WATCHES,
     ack_alerts,
     ack_closed,
     alerts,
     arm_watch,
     auto_nums,
+    AUTO_PRIMED,
     auto_snoozed,
+    AUTO_WAITING,
     auto_watches,
     automation_locks,
     disarm_auto,
@@ -247,9 +243,14 @@ from ._state import (
     save_triage,
     save_watches,
     set_dnd,
+    TRIAGE,
     watch_fires,
+    WATCH_KINDS,
     watch_label,
+    WATCH_LABELS,
+    WATCH_MENU,
     watched,
+    WATCHES,
 )
 from ._widgets import ChangeTable, SelectableStatic, Splitter
 
@@ -1131,7 +1132,7 @@ class GmineApp(App):
         # query, so a Gerrit out of reach (no VPN) is told by the ssh queries alone,
         # not after the REST timeout as well.
         # An empty result means the batch failed -> each view falls back on its own.
-        batched = asyncio.create_task(extras_maps([q for _, q in jobs]))  # noqa: RUF006
+        batched = asyncio.create_task(extras_maps([q for _, q in jobs]))
 
         async def fetch(
             vid: str, query: str
@@ -3704,7 +3705,7 @@ class GmineApp(App):
             lambda ok: self._bulk_submit(ready, gated) if ok else None,
         )
 
-    def _submit_one(  # noqa: PLR0917 - the five buckets, filled in place
+    def _submit_one(
         self, by_num: dict, triggered: list, stale: list, gated: list, blocked: list, ready: list
     ) -> None:
         """The single-change [s] flow — one target, so it can say exactly what's wrong."""

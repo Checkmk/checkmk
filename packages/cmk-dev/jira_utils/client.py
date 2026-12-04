@@ -2,21 +2,22 @@
 # Copyright (C) 2024 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any"
 
 """Provides access to a Jira instance with some convenience functionality"""
 
 import asyncio
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any, NamedTuple, cast
+from typing import Any, cast, NamedTuple
 from urllib.parse import quote, urlparse
 
 import aiohttp
-
 from credentials_utils.credentials import (
-    CredentialPrompt,
     alookup_credentials,
     aresolve_credentials,
+    CredentialPrompt,
     resolve_credentials,
     store_credentials,
 )
@@ -104,7 +105,7 @@ class JiraClient:
         self._trace_configs = list(trace_configs or ())
         self._session: aiohttp.ClientSession | None = None
 
-    async def __aenter__(self) -> "JiraClient":
+    async def __aenter__(self) -> JiraClient:
         """Opens the session"""
         self._session = aiohttp.ClientSession(
             headers={"Authorization": f"Bearer {self._token}", "Accept": "application/json"},
@@ -125,7 +126,7 @@ class JiraClient:
         *,
         params: Mapping[str, str | int] | None = None,
         body: Mapping[str, Any] | None = None,
-    ) -> Any:  # noqa: ANN401 - Jira's JSON
+    ) -> Any:
         assert self._session
         async with self._session.request(
             method, f"{self.url}/rest/api/2/{path}", params=params, json=body, raise_for_status=True
@@ -300,6 +301,7 @@ class JiraClient:
         }
 
 
+# astrein: disable=unused-private-name
 async def _demo_list_issues() -> None:
     """Prints my open tickets"""
     url = "https://jira.lan.tribe29.com"

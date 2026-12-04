@@ -2,6 +2,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="attr-defined, exhaustive-match, explicit-any, explicit-override, mutable-override, unreachable, unused-awaitable"
 
 """cmk-up - setup a Checkmk environment from a playbook"""
 
@@ -53,28 +55,29 @@ from http import HTTPStatus
 from pathlib import Path
 from types import ModuleType
 from typing import (
-    IO,
-    TYPE_CHECKING,
     Any,
+    cast,
     ClassVar,
     Final,
+    IO,
     Literal,
     NamedTuple,
     NoReturn,
-    Protocol,
-    TypedDict,
-    Unpack,
-    cast,
     overload,
     override,
+    Protocol,
+    TYPE_CHECKING,
+    TypedDict,
+    Unpack,
 )
 
 # a private API of a tool we do not own, and it ships no type information
-import cmk_dev_site.cmk_dev_install as dev_install  # type: ignore[import-untyped]
+import cmk_dev_site.cmk_dev_install as dev_install
 import requests
 import yaml
-from cmk_dev_site.saas.constants import OIDC_PORT  # type: ignore[import-untyped]
-from cmk_dev_site.utils import is_port_in_use  # type: ignore[import-untyped]
+from cmk_dev_site.saas.constants import OIDC_PORT
+from cmk_dev_site.utils import is_port_in_use
+from cmk_up.frame import feedback_ways, tool_version
 from rich.console import Console, RenderableType
 from rich.markup import escape
 from rich.panel import Panel
@@ -105,25 +108,23 @@ from textual.widgets import (
 )
 from trickkiste.base_tui_app import LockingRichLog
 from trickkiste.tui_widgets import (
-    FEEDBACK_CSS,
-    HEADER_CSS,
-    SPINNER,
-    ConfirmScreen,
-    FeedbackWay,
-    FramedApp,
-    Splitter,
     clean_line,
     collapsible_log,
+    ConfirmScreen,
+    FEEDBACK_CSS,
+    FeedbackWay,
+    FramedApp,
+    HEADER_CSS,
     scanner,
+    SPINNER,
+    Splitter,
     tool_frame,
 )
-
-from cmk_up.frame import feedback_ways, tool_version
 
 if TYPE_CHECKING:
     from types import TracebackType
 
-    from playwright.sync_api import Browser, BrowserContext, Locator, Page, Playwright
+    from playwright.sync_api import Browser, BrowserContext, Locator, Page, Playwright  # type: ignore[import-not-found]
     from textual.widgets.tree import TreeNode
 
 EXIT_OK = 0
@@ -328,7 +329,7 @@ def read_stdin_playbook() -> str:
         tty = os.open("/dev/tty", os.O_RDWR)
         os.dup2(tty, 0)
         os.close(tty)
-        sys.stdin = open(0, encoding="utf-8", closefd=False)  # noqa: SIM115 - it is stdin
+        sys.stdin = open(0, encoding="utf-8", closefd=False)
     return text
 
 
@@ -642,7 +643,7 @@ class UI(Protocol):
     def pause(self, stage: str, then: str, *, final: bool = False, keep: bool = False) -> bool: ...
     def sudo_password(self, attempt: int) -> str | None: ...
     def abort_requested(self) -> bool: ...
-    def site_up(  # noqa: PLR0913, PLR0917 - the pump passes a tuple
+    def site_up(
         self,
         site: str,
         version: str,
@@ -2354,7 +2355,7 @@ class Demo:
         self.log.complain("gui_selectors")
         try:
             GUI_RECIPES[kind](tab, ident, body)
-        except Exception as exc:  # noqa: BLE001 - whatever Playwright raises: REST goes on
+        except Exception as exc:
             self.log.warning(f"--demo: the GUI did not do {kind} '{ident}' ({first_line(exc)})")
             if kind == "discovery":
                 self.log.complain("gui_discovery")
@@ -2406,11 +2407,11 @@ class Demo:
         if spec.name not in self.tabs:
             try:
                 if edition in CLOUD_EDITIONS:
-                    raise DemoError("a cloud site logs in through its OIDC mock")  # noqa: TRY301
+                    raise DemoError("a cloud site logs in through its OIDC mock")
                 tab = DemoTab(self._start().new_page(), site_url(spec) + "check_mk/", self.log)
                 self.tabs[spec.name] = tab  # its pause button works during the login already
                 tab.login(spec.user, spec.secret)
-            except Exception as exc:  # noqa: BLE001 - Playwright's own errors included
+            except Exception as exc:
                 self.tabs.pop(spec.name, None)
                 self.off.add(spec.name)
                 self.log.warning(
@@ -2426,7 +2427,7 @@ class Demo:
         (nothing to download), else Playwright's own Chromium."""
         if self._context is None:
             try:
-                from playwright.sync_api import sync_playwright  # noqa: PLC0415
+                from playwright.sync_api import sync_playwright
             except ImportError as exc:
                 raise DemoError(PLAYWRIGHT_HINT) from exc
             self._playwright = sync_playwright().start()
@@ -2549,11 +2550,11 @@ class Tour:
         tab: DemoTab | None = None
         try:
             if (tab := self.log.browser.tab(self.specs[site], runner.edition)) is None:
-                raise DemoError("no browser for this site")  # noqa: TRY301
+                raise DemoError("no browser for this site")
             note = getattr(self, f"_{step.kind}")(tab, step, self.specs[site])
         except KeyboardInterrupt:
             raise
-        except Exception as exc:  # noqa: BLE001 - Playwright's own errors included: a row
+        except Exception as exc:
             shot = self._failure_shot(tab, idx)
             self.record(site, ident, "failed", first_line(exc) + (f" - see {shot}" * bool(shot)))
             return
@@ -4431,7 +4432,7 @@ def _alias(rng: random.Random) -> str:
 def _ipv4(rng: random.Random) -> str:
     """An IPv4 address biased towards sorting-relevant edge cases."""
     # addresses to sort, not to bind to
-    specials = ("0.0.0.0", "255.255.255.255", "127.0.0.1", "169.254.0.1", "224.0.0.1")  # noqa: S104
+    specials = ("0.0.0.0", "255.255.255.255", "127.0.0.1", "169.254.0.1", "224.0.0.1")
     if _chance(rng, 0.25):
         return rng.choice(specials)
     # octets on the single/double/triple digit boundaries are where lexical and
@@ -4481,7 +4482,7 @@ class EvalContext:
 def _unique_host_names(seed: object, count: int) -> list[str]:
     if count < 0:
         raise ValueError("random_host_names: count must not be negative")
-    names_rng = random.Random(f"{seed}/host_names")  # noqa: S311 - seeded on purpose
+    names_rng = random.Random(f"{seed}/host_names")
     names: list[str] = []
     seen: set[str] = set()
     # capped, or an impossible count would spin for hours instead of
@@ -4526,7 +4527,7 @@ def _namespace(ctx: EvalContext, section: str) -> dict[str, Any]:
     of the seed: the same `hosts:` expression in two phases of one playbook has
     to produce the same hosts.
     """
-    rng = random.Random(f"{ctx.seed}/{ctx.site}/{section}")  # noqa: S311 - seeded on purpose
+    rng = random.Random(f"{ctx.seed}/{ctx.site}/{section}")
 
     def random_host_name() -> str:
         return _host_name(rng)
@@ -4555,7 +4556,7 @@ def _namespace(ctx: EvalContext, section: str) -> dict[str, Any]:
     def random_state(weights: Mapping[str, Any] | None = None) -> str:
         return _random_state(rng, weights)
 
-    def FlappyService(  # noqa: N802, PLR0913, PLR0917 - the playbook's constructor
+    def FlappyService(
         name: str,
         interval: int,
         policy: str = "random",
@@ -7145,6 +7146,7 @@ class Setup:
             resp = api.request(
                 "DELETE", f"/objects/site_connection/{remote}", headers={"If-Match": "*"}
             )
+            # astrein: disable=http-status-literal
             action = "removed" if resp.status_code in (200, 204, 404) else "failed"
             self.record("-", "connection", f"{central.name} -> {remote}", action)
 
@@ -7311,6 +7313,7 @@ class Setup:
             else:
                 path = self._UNDO_PATHS[kind].format(ident)
             resp = runner.api.request("DELETE", path, headers={"If-Match": "*"})
+            # astrein: disable=http-status-literal
             if resp.status_code in (200, 204, 404):
                 self.record(site, kind, ident, "removed")
             else:
@@ -7679,7 +7682,7 @@ def ask_keep(setup: Setup, message: str, exit_code: int) -> bool:
         or opts.keep
         or opts.dry_run
         or not setup.log.ui.can_ask()
-        or not setup._journaled()  # noqa: SLF001
+        or not setup._journaled()
     ):
         return False
     opts.keep = opts.keep or setup.log.ask(  # Ctrl-K in the dialog sets it too
@@ -7850,6 +7853,7 @@ class SiteRunner:
                 f"site '{self.spec.name}': authentication failed for user "
                 f"'{self.spec.user}' - check 'user'/'secret' in the playbook"
             )
+        # astrein: disable=http-status-literal
         if resp.status_code in (404, 503):
             # 503 is Checkmk's own "Site Not Started" page, 404 apache not
             # knowing the site at all - neither is worth quoting
@@ -7888,7 +7892,7 @@ class SiteRunner:
                     return
                 self.log.complain("trial_gate")
                 if not (token := CSRF_TOKEN.search(page.text)):
-                    raise SiteError("no CSRF token on the page")  # noqa: TRY301
+                    raise SiteError("no CSRF token on the page")
                 answer = http.post(
                     f"{base}ajax_save_trial_mode_selection.py",
                     data={
@@ -7899,7 +7903,7 @@ class SiteRunner:
                     timeout=30,
                 )
                 if answer.json().get("result_code") != 0:
-                    raise SiteError(answer.text[:200])  # noqa: TRY301
+                    raise SiteError(answer.text[:200])
                 http.get(f"{base}logout.py", timeout=30)
         except (requests.RequestException, ValueError, SiteError) as exc:
             self.log.warning(f"the trial mode selection stays undecided: {first_line(exc)}")
@@ -8055,6 +8059,7 @@ class SiteRunner:
             resp = self.api.request(
                 "DELETE", f"/objects/folder_config/{api_id}", headers={"If-Match": "*"}
             )
+            # astrein: disable=http-status-literal
             if resp.status_code in (200, 204):
                 self.record("purge", folder, "deleted")
             elif resp.status_code == HTTPStatus.NOT_FOUND:
@@ -8293,7 +8298,7 @@ class SiteRunner:
         self._marker_cache[ruleset] = found
         return found
 
-    def _create_rule(  # noqa: PLR0913
+    def _create_rule(
         self,
         ruleset: str,
         folder: str,
@@ -8784,6 +8789,7 @@ class SiteRunner:
             if (left := deadline - time.time()) < 0:
                 raise CmkUpError(f"{what}: timed out after {timeout}s")
             poll = self.api.request_url("GET", url, what, allow_redirects=False)
+            # astrein: disable=http-status-literal
             if poll.status_code in (200, 204):
                 return
             if (
@@ -8826,11 +8832,13 @@ class SiteRunner:
             if by_hand:
                 self.activated_at = int(time.time())
             return by_hand
+        # astrein: disable=http-status-literal
         if not self.opts.foreign_changes and resp.status_code in (401, 403, 409):
             raise SiteError(
                 f"site '{self.spec.name}': activation refused ({resp.status_code}) - other users "
                 "have pending changes; activate or discard them, or allow --foreign-changes"
             )
+        # astrein: disable=http-status-literal
         if resp.status_code in (302, 303):
             self._follow(resp, "activate changes", timeout)
             self._check_activation(resp.headers.get("Location", ""))
@@ -8902,6 +8910,7 @@ class SiteRunner:
                 payload={"host_name": host.name, "mode": "tabula_rasa"},
                 allow_redirects=False,
             )
+            # astrein: disable=http-status-literal
             if resp.status_code in (302, 303):
                 self._follow(resp, f"discovery of '{host.name}'", timeout)
             else:
@@ -8965,6 +8974,7 @@ class SiteRunner:
             },
             allow_redirects=False,
         )
+        # astrein: disable=http-status-literal
         if resp.status_code not in (200, 302, 303):
             self.api.expect(resp, "bulk discovery", 200, 303)
 
@@ -10107,7 +10117,7 @@ def print_report(rows: list[Row], log: Log) -> None:
 # whatever the schema cannot hold is counted into a warning that also lands
 # in the file's header.
 
-ENROLL_PASSWORD = "cmk-up-enrolled"  # noqa: S105 - deliberately known, written into the header
+ENROLL_PASSWORD = "cmk-up-enrolled"
 # an enrolled playbook is meant to be handed around and run, not explained
 SHEBANG = "#!/usr/bin/env -S uvx cmk-up"
 SHIPPED_RULE_COMMENT = "This rule is shipped with Checkmk."
@@ -10360,7 +10370,7 @@ class Enroller:
             self.log.status(f"enrolling site '{self.site}': {key.replace('_', ' ')}")
             try:
                 value = reader()
-            except Exception as exc:  # noqa: BLE001 - one broken section must not cost the others
+            except Exception as exc:
                 self.warn(f"{key.replace('_', ' ')} not enrolled - {type(exc).__name__}: {exc}")
                 continue
             # hosts always: a site without the key gets the default host on replay
@@ -11308,6 +11318,7 @@ def _extract_crash(source: Path) -> Path:
     target = source.parent / source.name.split(".tar")[0]
     found: list[str] = []
     target.mkdir(parents=True, exist_ok=True)
+    # astrein: disable=tarfile-open-read
     with tarfile.open(source) as tar:
         for member in tar.getmembers():
             if member.isdir():
@@ -11928,7 +11939,7 @@ class StatusTree(Tree[Any]):
     """
 
     def on_resize(self) -> None:
-        self.call_after_refresh(cast("CmkUpApp", self.app)._cu_realign)  # noqa: SLF001
+        self.call_after_refresh(cast("CmkUpApp", self.app)._cu_realign)
 
 
 def _drain[T](queue_: deque[T]) -> Iterator[T]:
@@ -12104,7 +12115,7 @@ class TextualUI(UI):
         self.call(self.app.ask_question, title, question, yes, no)
         return self._answer.get()
 
-    def deliver_answer(self, yes: bool) -> None:  # noqa: FBT001 - the dialog's result
+    def deliver_answer(self, yes: bool) -> None:
         self._answer.put(yes)
 
     @override
@@ -12678,7 +12689,7 @@ class RebaseScreen(ModalScreen[str]):
         raise _RebaseEnd("rebase aborted, the checkout is as it was")
 
 
-class _RebaseEnd(Exception):  # noqa: N818 - an outcome, not an error
+class _RebaseEnd(Exception):
     """Ends `RebaseScreen`'s steps: what to say, and whether that is a success."""
 
     def __init__(self, said: str, *, ok: bool = False) -> None:
@@ -13094,12 +13105,11 @@ class CmkUpApp(FramedApp):
                             )
                 yield Input(placeholder="filter the log (Esc clears)", id="filter")
             yield Splitter(side, vertical=True)
-            with side:
-                with Vertical(id="status-box"):
-                    yield Static("", id="playbook")  # the link to the file, see on_mount
-                    yield Label("", id="activity")
-                    yield StatusTree("run", id="state")
-                    yield Static("", id="details")  # what a clicked item did
+            with side, Vertical(id="status-box"):
+                yield Static("", id="playbook")  # the link to the file, see on_mount
+                yield Label("", id="activity")
+                yield StatusTree("run", id="state")
+                yield Static("", id="details")  # what a clicked item did
 
     def on_mount(self) -> None:
         target = self.opts.enroll or self.opts.playbook
@@ -13201,7 +13211,7 @@ class CmkUpApp(FramedApp):
             code = _execute(self.opts, self.run_log, report=False, prepared=self.prepared)[0]
         except KeyboardInterrupt:
             code = 130
-        except Exception as exc:  # noqa: BLE001 - the worker thread must not die silently
+        except Exception as exc:
             self.run_log.error(f"{type(exc).__name__}: {exc}")
             code = EXIT_APPLY
         self.ui.call(self._cu_finish, code)
@@ -13660,7 +13670,7 @@ class CmkUpApp(FramedApp):
         ):
             self.push_screen(PauseScreen(self._cu_pause_prompt), callback=self._cu_pause_answered)
 
-    def _cu_pause_answered(self, go_on: bool | None) -> None:  # noqa: FBT001 - Textual hands the result positionally
+    def _cu_pause_answered(self, go_on: bool | None) -> None:
         if go_on and self._cu_paused:
             self.ui.resume()
 
@@ -13687,7 +13697,7 @@ class CmkUpApp(FramedApp):
         self._cu_alert(title)
         self.push_screen(AskScreen(title, question, yes, no), callback=self._cu_question_answered)
 
-    def _cu_question_answered(self, yes: bool | None) -> None:  # noqa: FBT001 - the dialog's
+    def _cu_question_answered(self, yes: bool | None) -> None:
         self._cu_wait_ends()
         self.ui.deliver_answer(bool(yes))
 
@@ -13711,7 +13721,7 @@ class CmkUpApp(FramedApp):
         """Where a site's tail and its commands write: the pump, like everything else."""
         return lambda source, line: self.ui.pending.append(("tail", (site, source, line)))
 
-    def _cu_site_up(  # noqa: PLR0913, PLR0917 - the pump passes a tuple
+    def _cu_site_up(
         self,
         site: str,
         version: str,
@@ -15262,7 +15272,7 @@ def _deploy_once(runner: SiteRunner, setup: Setup) -> None:
     try:
         setup.prime_sudo()
         if not (deploy_ready(site) or deploy_setup(setup.log, checkout, site, sink)):
-            raise CmkUpError("cmk-dev-deploy is not set up - see above")  # noqa: TRY301
+            raise CmkUpError("cmk-dev-deploy is not set up - see above")
         # stdin closed (feed), unbuffered, in the checkout: as the Watcher starts it
         cmd = ["env", "-C", str(checkout), "PYTHONUNBUFFERED=1", *argv]
         setup.log.run(cmd, "deploy", f"deploying {site}", feed="")

@@ -8,8 +8,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import PurePosixPath
 
 import pytest
-
-from cmk_components.code_ownership import CodeOwnership, _matches_per_file_pattern
+from cmk_components.code_ownership import _matches_per_file_pattern, CodeOwnership
 
 _COMPONENT_INFO = 'type = "Component"\ndescription = "some component"\nmembers_required = false\n'
 
@@ -60,14 +59,14 @@ def test_owners_lines_are_parsed_or_reported() -> None:
         }
     )
 
-    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))  # noqa: SLF001
+    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))
 
     assert issues == [
         "Invalid line in /OWNERS: 'per-file z.py'",
         "Invalid line in /OWNERS: 'include /some/OWNERS'",
         "Invalid line in /OWNERS: 'someone@example.com'",
     ]
-    entries = ownership._entries[()]  # noqa: SLF001
+    entries = ownership._entries[()]
     assert set(entries) == {"", "x.py"}
     assert entries[""].noparent and entries[""].components == {"root"}
     assert entries["x.py"].noparent and entries["x.py"].components == {"root"}
@@ -130,7 +129,7 @@ def test_per_file_glob_starting_with_slash_is_reported() -> None:
         }
     )
 
-    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))  # noqa: SLF001
+    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))
 
     assert issues == ["/OWNERS: `per-file` glob starting with `/` never matches: /b.py"]
     assert asyncio.run(ownership.components_for_path(PurePosixPath("a.py"))) == ["root"]
@@ -171,7 +170,7 @@ def test_invalid_per_file_glob_is_reported() -> None:
         }
     )
 
-    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))  # noqa: SLF001
+    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))
 
     assert issues == ["/OWNERS: invalid `per-file` glob never matches: [b.py"]
     assert asyncio.run(ownership.components_for_path(PurePosixPath("a.py"))) == ["root"]
@@ -195,7 +194,7 @@ def test_per_file_pattern_with_empty_glob_is_invalid() -> None:
         }
     )
 
-    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))  # noqa: SLF001
+    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))
 
     assert issues == [f"Invalid line in /OWNERS: {line!r}" for line in lines]
     assert asyncio.run(ownership.components_for_path(PurePosixPath("a.py"))) == ["root"]
@@ -218,12 +217,12 @@ def test_owners_lines_allow_whitespace_like_gerrit() -> None:
         }
     )
 
-    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))  # noqa: SLF001
+    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))
 
     assert issues == [
         "Invalid line in /OWNERS: 'per-file e f.py=file:/component_owners/listed/OWNERS_DEFINITION'"
     ]
-    entries = ownership._entries[()]  # noqa: SLF001
+    entries = ownership._entries[()]
     assert set(entries) == {"", "a.py,b.py", "c.py,d.py"}
     assert entries[""].noparent and entries[""].components == {"root"}
     assert entries["c.py,d.py"].noparent
@@ -245,7 +244,7 @@ def test_missing_definition_file_is_reported_and_not_attributed() -> None:
         }
     )
 
-    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))  # noqa: SLF001
+    issues = list(asyncio.run(ownership._ensure_all_entries_loaded()))
 
     assert issues == [
         "/noparent/OWNERS: file not found: file:/component_owners/missing/OWNERS_DEFINITION",
@@ -310,8 +309,8 @@ def test_results_show_paths_absolute() -> None:
         "root": ["", "/*.md"],
         "sub": ["/sub"],
     }
-    assert ownership._query(PurePosixPath("sub/x.py"))[0] == "/sub:"  # noqa: SLF001
-    assert ownership._query(PurePosixPath("x.md"))[0] == ":*.md"  # noqa: SLF001
+    assert ownership._query(PurePosixPath("sub/x.py"))[0] == "/sub:"
+    assert ownership._query(PurePosixPath("x.md"))[0] == ":*.md"
 
 
 def test_component_without_info_file_gets_defaults() -> None:

@@ -1,6 +1,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="arg-type, attr-defined, comparison-overlap, dict-item, explicit-override, func-returns-value, index, misc, no-any-return, no-untyped-call, no-untyped-def, operator, redundant-expr, type-arg, unreachable, unused-awaitable, var-annotated"
 
 """Tests for gmine — run with `bazel test //packages/cmk-dev:gmine_unit`.
 
@@ -10,50 +12,81 @@ Each interaction test owns its own event loop via asyncio.run (no async plugin n
 """
 
 import asyncio
-import copy
-from collections.abc import Iterator
 import base64
-import urllib.parse
+import copy
 import inspect
 import json
 import os
 import re
 import threading
 import time
+import urllib.parse
+from collections.abc import Iterator
 
 os.environ["GMINE_FAKE"] = "1"
 # Never the user's config either: it is read at import (a key_preset would change every
 # binding the tests press), and the icon is written next to it.
-import tempfile  # noqa: E402
+import tempfile
 
 os.environ["GMINE_CONFIG"] = os.path.join(tempfile.mkdtemp(prefix="gmine-test-cfg-"), "gmine.toml")
 
-import pytest  # noqa: E402
-from rich.text import Text  # noqa: E402
-from textual.color import Color  # noqa: E402
-from textual.style import Style as TStyle  # noqa: E402
-
-import gmine  # noqa: E402
-from gerrit_utils.client import CodeOwner, GerritClient  # noqa: E402
-from gmine import (  # noqa: E402
+import gmine
+import pytest
+from gerrit_utils.client import CodeOwner, GerritClient
+from gmine import (
     _absences as absences,
+)
+from gmine import (
     _app as app,
+)
+from gmine import (
     _changes as changes,
+)
+from gmine import (
     _cli as cli,
+)
+from gmine import (
     _config as config,
-    _desktop as desktop,
-    _diff as diff,
-    _jira as jira,
-    _net as net,
-    _netlog as netlog,
-    _render as render,
-    _sample as sample,
-    _screens as screens,
+)
+from gmine import (
     _configure as configure_module,
+)
+from gmine import (
+    _desktop as desktop,
+)
+from gmine import (
+    _diff as diff,
+)
+from gmine import (
+    _jira as jira,
+)
+from gmine import (
+    _net as net,
+)
+from gmine import (
+    _netlog as netlog,
+)
+from gmine import (
+    _render as render,
+)
+from gmine import (
+    _sample as sample,
+)
+from gmine import (
+    _screens as screens,
+)
+from gmine import (
     _state as state,
+)
+from gmine import (
     _widgets as widgets,
+)
+from gmine import (
     _workspaces as workspaces_mod,
 )
+from rich.text import Text
+from textual.color import Color
+from textual.style import Style as TStyle
 
 
 class _Gmine:
@@ -226,7 +259,7 @@ def run(coro_fn):
             finally:
                 try:
                     await app.workers.wait_for_complete()
-                except Exception:  # noqa: BLE001 — never mask the body's own failure
+                except Exception:
                     pass
 
     asyncio.run(main())
@@ -4139,6 +4172,7 @@ def test_search_switches_tab_and_reloads_despite_throttle():
     # a new search must switch to the Search tab and refetch even if the tab was loaded
     # recently (otherwise clicking a link / second search shows stale results)
     import time as _t
+
     from textual.widgets import TabbedContent
 
     async def body(app, pilot):
@@ -4653,6 +4687,7 @@ def test_absence_marks_are_two_cells_wide_so_the_name_starts_clear():
     # painted the emoji across two and the right half landed on the name's first
     # letter. VS16 did not help — the terminal ignores it. Only Wide codepoints do.
     import unicodedata
+
     from rich.cells import cell_len
 
     for mark in (gm.VACATION_MARK, gm.VACATION_HALF_MARK):
@@ -4683,7 +4718,7 @@ def test_absence_unfolds_rfc5545_continuation_lines():
     assert gm.is_absent(keys, "bartholomew.fitzwilliam")
     # the substitute is still not marked, and no truncated name leaked in
     assert not gm.is_absent(keys, "hojjat.afsharan")
-    assert not any("hojja" == k for k in keys)
+    assert not any(k == "hojja" for k in keys)
     # a tab continuation folds the same way
     keys_tab = gm.parse_absences(
         folded.replace("\r\n t Afsharan", "\r\n\tt Afsharan"), _date(2026, 8, 3)
@@ -5546,6 +5581,7 @@ def test_elapsed_timed_snooze_wakes_on_tick(monkeypatch):
     # a timed snooze that has elapsed is woken by the 1s tick (no full reload needed),
     # clearing it from TRIAGE and refreshing the tabs/badge
     import time as _t
+
     from textual.widgets import TabbedContent
 
     async def body(app, pilot):
@@ -6316,7 +6352,7 @@ def test_an_expired_lock_unmarks_the_row_without_a_file_change(tmp_path, monkeyp
         (tmp_path / "gogootter-mine.json").write_text(
             json.dumps({"changes": {str(n): {"expires": time.time() + 2}}})
         )
-        mark = lambda: gm.RUNNING_MARK in t.get_cell(str(n), col(t, "!")).plain  # noqa: E731
+        mark = lambda: gm.RUNNING_MARK in t.get_cell(str(n), col(t, "!")).plain
         assert await wait_until(pilot, mark, tries=500)
         assert await wait_until(pilot, lambda: not mark(), tries=500)
 
@@ -7276,7 +7312,8 @@ def test_submit_refuses_a_chain_with_a_change_on_an_old_parent_patchset(monkeypa
 def test_reload_deferred_while_navigating():
     # a background reload that needs a full rebuild (new entry at top) must NOT
     # rebuild the focused list mid-navigation -> it would eat keypresses/scroll.
-    import copy, time as _t
+    import copy
+    import time as _t
 
     async def body(app, pilot):
         t = app.query_one("#tbl-mine", gm.ChangeTable)
@@ -7793,8 +7830,8 @@ def test_diff_cursor_jumps_to_comment_line():
 def test_copy_marked_text_action():
     # ctrl+shift+c copies the current marked text anywhere; the commit-message preview
     # (a Static rendering a Group) is now extractable via SelectableStatic
-    from textual.selection import Selection
     from textual.geometry import Offset
+    from textual.selection import Selection
 
     async def body(app, pilot):
         copied = []
@@ -7832,8 +7869,8 @@ def test_copy_marked_text_action():
 def test_comment_anchors_to_mouse_selection():
     # commenting on mouse-selected code anchors to the SELECTION, not the keyboard
     # cursor (which sits on the file\'s first line after opening)
-    from textual.selection import Selection
     from textual.geometry import Offset
+    from textual.selection import Selection
 
     async def body(app, pilot):
         app.query_one("#tbl-mine", gm.ChangeTable).focus()
@@ -7976,8 +8013,8 @@ def test_detail_marks_code_owners():
 def test_suggest_fills_clean_code_block():
     # S opens a comment pre-filled with the selected lines as a ```suggestion block,
     # using clean source (no gutters / line numbers / side-by-side duplication)
-    from textual.selection import Selection
     from textual.geometry import Offset
+    from textual.selection import Selection
 
     async def body(app, pilot):
         app.query_one("#tbl-mine", gm.ChangeTable).focus()
@@ -8000,7 +8037,7 @@ def test_suggest_fills_clean_code_block():
         inner = cs.value.split("\n", 1)[1].rsplit("```", 1)[0]
         assert "import os" in inner  # clean code present
         assert "│" not in inner  # no side-by-side separator
-        assert "import os" == inner.splitlines()[0]  # no gutter/line-number prefix
+        assert inner.splitlines()[0] == "import os"  # no gutter/line-number prefix
 
     run(body)
 
@@ -8008,8 +8045,8 @@ def test_suggest_fills_clean_code_block():
 def test_diff_view_mouse_selection():
     # the diff pane is a render_line widget; it must opt into Textual text selection
     # so click-drag can mark/copy source (extract text + paint the selection bg)
-    from textual.selection import Selection
     from textual.geometry import Offset
+    from textual.selection import Selection
 
     async def body(app, pilot):
         app.query_one("#tbl-mine", gm.ChangeTable).focus()
@@ -8106,7 +8143,7 @@ def test_notif_partial_reload_keeps_baseline():
     async def body(app, pilot):
         full = await _baseline(app)
         fired = []
-        gm.desktop_notify  # noqa
+        gm.desktop_notify
         orig = gm.desktop_notify
         try:
             gm.desktop_notify = lambda *a, **k: fired.append(a[0])
@@ -8117,7 +8154,6 @@ def test_notif_partial_reload_keeps_baseline():
             assert fired == []
         finally:
             gm.desktop_notify = orig
-        return None
 
     run(body)
 
@@ -8180,7 +8216,6 @@ def test_notif_skips_my_own_comment(monkeypatch):
             assert any("comment" in f.lower() for f in fired), fired
         finally:
             gm.desktop_notify = orig
-        return None
 
     run(body)
 
@@ -8437,7 +8472,6 @@ def test_notif_ci_silent_on_babysat_branch(monkeypatch):
             assert app._notif_prev["ci"][1] == {"test-system-gui-pro": "fail"}
         finally:
             gm.desktop_notify = orig
-        return None
 
     run(body)
 
@@ -8470,7 +8504,6 @@ def test_notif_comments_still_fire_on_babysat_branch(monkeypatch):
             assert any("comment" in f.lower() for f in fired), fired
         finally:
             gm.desktop_notify = orig
-        return None
 
     run(body)
 
@@ -8500,7 +8533,6 @@ def test_notif_suppresses_patchset_bump():
             assert fired == []
         finally:
             gm.desktop_notify = orig
-        return None
 
     run(body)
 
@@ -8535,6 +8567,7 @@ def test_notify_with_brackets_does_not_crash():
     # embeds the command list with '[' — fed to notify() this used to raise MarkupError
     # inside Toast.render and freeze the UI (e.g. the search spinner never cleared).
     import subprocess
+
     from textual.widgets._toast import Toast
 
     async def body(app, pilot):
@@ -9010,7 +9043,7 @@ def test_diff_find_next_wraps():
     notes = []
 
     async def body(app, pilot):
-        from textual.widgets import ListView, Input
+        from textual.widgets import Input, ListView
 
         gm.file_diff = _as_coro(
             lambda num, ps, path, base=None: (
@@ -9905,7 +9938,6 @@ def test_notif_rolls_three_new_reviews_into_one(monkeypatch):
             assert num == 501, fired
         finally:
             gm.desktop_notify = orig
-        return None
 
     run(body)
 
@@ -9948,7 +9980,6 @@ def test_notif_window_rolls_reviews_up_across_reloads(monkeypatch):
             assert app._notif_buf == []  # nothing left held
         finally:
             gm.desktop_notify = orig
-        return None
 
     run(body)
 
@@ -10455,7 +10486,7 @@ def test_arming_an_event_that_cannot_fire_yet_says_so():
             said = []
             try:
                 app._unres = {"mine": {42: {"state": ""}, 43: {"state": "WIP"}}}
-                monkey = lambda msg, **k: said.append((msg, k.get("severity")))  # noqa: E731
+                monkey = lambda msg, **k: said.append((msg, k.get("severity")))
                 app.notify = monkey
                 app._reapply_current = lambda: None
                 app._clear_sel = lambda: None
@@ -10850,10 +10881,9 @@ def test_ask_presets_fill_the_input_with_up_and_down():
 
     from typing import cast
 
+    from gmine._screens import PresetInputScreen
     from textual.app import App
     from textual.widgets import Input, Static
-
-    from gmine._screens import PresetInputScreen
 
     class _Host(App):
         def on_mount(self) -> None:
@@ -11580,6 +11610,7 @@ def test_probe_werk_reads_the_werk_file_at_the_current_patchset(monkeypatch):
 
 def test_probe_werk_without_werk_file_or_id_says_none(monkeypatch):
     def missing(path):
+        # astrein: disable=http-status-literal
         raise gm.aiohttp.ClientResponseError(None, (), status=404)
 
     _fake_gerrit(monkeypatch, get=_as_coro(missing))

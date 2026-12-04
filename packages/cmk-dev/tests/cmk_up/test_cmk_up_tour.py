@@ -2,10 +2,10 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any"
 
 """cmk-up's `tour:` steps against a fake page, and the runtime state UI tickets need."""
-
-# ruff: noqa: SLF001
 
 import argparse
 from pathlib import Path
@@ -13,19 +13,18 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-
 from cmk_up import cli as cmk_up
 
 
 class FakeLocator:
     """Records what a step does to it; a description in `page.missing` is not on the page."""
 
-    def __init__(self, page: "FakePage", desc: str) -> None:
+    def __init__(self, page: FakePage, desc: str) -> None:
         """`desc` says how it was found."""
         self.page, self.desc = page, desc
 
     @property
-    def first(self) -> "FakeLocator":
+    def first(self) -> FakeLocator:
         return self
 
     def _there(self) -> bool:
@@ -36,10 +35,10 @@ class FakeLocator:
             raise TimeoutError(f"{self.desc} is not there")
         self.page.calls.append(f"{what} {self.desc}")
 
-    def filter(self, has: "FakeLocator | None" = None, **_kwargs: object) -> "FakeLocator":
+    def filter(self, has: FakeLocator | None = None, **_kwargs: object) -> FakeLocator:
         return self if has is None else FakeLocator(self.page, f"{self.desc}:has({has.desc})")
 
-    def locator(self, selector: str) -> "FakeLocator":
+    def locator(self, selector: str) -> FakeLocator:
         return FakeLocator(self.page, f"{self.desc} >> {selector}")
 
     def count(self) -> int:
@@ -62,7 +61,7 @@ class FakeLocator:
     def fill(self, text: str) -> None:
         self._do(f"fill{text!r}")
 
-    def press_sequentially(self, text: str, delay: float) -> None:  # noqa: ARG002
+    def press_sequentially(self, text: str, delay: float) -> None:
         self._do(f"type {text!r} into")
 
     def wait_for(self, state: str, timeout: float) -> None:
@@ -381,8 +380,8 @@ def _runner(tmp_path: Path, answers: dict[str, int]) -> tuple[cmk_up.SiteRunner,
 def test_marks_are_set_through_rest_and_a_refusal_is_a_failed_row(tmp_path: Path) -> None:
     """Checkmk refuses to acknowledge what has no problem: a failed row with its answer."""
     runner, sent = _runner(tmp_path, {"/domain-types/acknowledge/collections/host": 422})
-    setattr(runner, "_wait_for_problems", lambda _marked: None)  # noqa: B010 - a fake
-    setattr(runner, "mark_states", lambda _marked: {})  # noqa: B010 - a fake
+    setattr(runner, "_wait_for_problems", lambda _marked: None)
+    setattr(runner, "mark_states", lambda _marked: {})
     runner.apply_marks(runner.marked())
     assert [(row.kind, row.ident, row.action) for row in runner.rows] == [
         ("acknowledgement", "db-down-1", "failed"),
@@ -402,8 +401,8 @@ def test_a_rerun_on_a_kept_site_sets_nothing_twice(tmp_path: Path) -> None:
         ("db-down-1", ""): {"acknowledged": 1, "comments_with_info": [[7, "cmkadmin", "first"]]},
         ("db-down-1", "Backup"): {"scheduled_downtime_depth": 1},
     }
-    setattr(runner, "_wait_for_problems", lambda _marked: None)  # noqa: B010 - a fake
-    setattr(runner, "mark_states", lambda _marked: states)  # noqa: B010 - a fake
+    setattr(runner, "_wait_for_problems", lambda _marked: None)
+    setattr(runner, "mark_states", lambda _marked: states)
     runner.apply_marks(runner.marked())
     assert [(row.kind, row.action) for row in runner.rows] == [
         ("acknowledgement", "skipped"),
@@ -421,7 +420,7 @@ def test_marks_are_read_back_from_livestatus(tmp_path: Path) -> None:
         ("db-down-1", ""): {"acknowledged": 1, "comments": [1, 2, 3]},
         ("db-down-1", "Backup"): {"scheduled_downtime_depth": 0, "comments": []},
     }
-    setattr(runner, "mark_states", lambda _marked: states)  # noqa: B010 - a fake
+    setattr(runner, "mark_states", lambda _marked: states)
     assert runner.verify_marks() == ["service db-down-1/Backup: not in a downtime"]
 
 
@@ -433,7 +432,7 @@ def test_groups_and_time_periods_are_created_and_reverted(tmp_path: Path) -> Non
         sent.append(f"{otype.domain} {ident} {body}")
         return "created"
 
-    setattr(runner, "ensure", ensure)  # noqa: B010 - a fake
+    setattr(runner, "ensure", ensure)
     runner.apply_service_groups()
     runner.apply_time_periods()
     assert sent == [
@@ -480,7 +479,7 @@ def test_acknowledging_waits_only_briefly_for_what_the_core_lacks(
     runner.spec.verify_timeout = 3600
     monkeypatch.setattr(cmk_up, "VERIFY_MISSING_GRACE", 0)
     monkeypatch.setattr("cmk_up.cli.time.sleep", lambda _s: None)
-    setattr(runner, "force_checks", lambda _services: None)  # noqa: B010 - a fake
+    setattr(runner, "force_checks", lambda _services: None)
     runner.demo = cast("cmk_up.Demo", SimpleNamespace(caption=lambda *_a: None))
     polls: list[int] = []
 
@@ -488,13 +487,13 @@ def test_acknowledging_waits_only_briefly_for_what_the_core_lacks(
         polls.append(1)
         return {("db-down-1", ""): {"has_been_checked": len(polls) > 1}}  # Backup: missing
 
-    setattr(runner, "mark_states", states)  # noqa: B010 - a fake
+    setattr(runner, "mark_states", states)
     warned: list[str] = []
     monkeypatch.setattr(runner.log, "warning", warned.append)
     host = runner.spec.hosts[0]
     acked = cmk_up.Marks(acked="known")
     runner._wait_for_problems([(host, None, host.marks), (host, host.services[0], acked)])
-    assert len(polls) == 2  # noqa: PLR2004 - the host's first poll was pending
+    assert len(polls) == 2
     assert warned == ["not in the core, nothing to acknowledge: db-down-1/Backup"]
 
 
@@ -551,13 +550,13 @@ def test_every_run_decides_a_new_sites_trial_mode_selection(
     posted: list[dict[str, str]] = []
 
     class Session:
-        def __enter__(self) -> "Session":
+        def __enter__(self) -> Session:
             return self
 
         def __exit__(self, *_exc: object) -> None:
             pass
 
-        def post(self, url: str, data: dict[str, str], timeout: int) -> SimpleNamespace:  # noqa: ARG002
+        def post(self, url: str, data: dict[str, str], timeout: int) -> SimpleNamespace:
             posted.append(data)
             return SimpleNamespace(
                 url=f"http://localhost/v300/check_mk/{landing}",

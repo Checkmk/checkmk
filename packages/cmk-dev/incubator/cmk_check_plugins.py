@@ -2,6 +2,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="arg-type, explicit-any, index, no-any-return, operator, var-annotated"
 
 """cmk-check-plugins - runs the agent-based plugins of a Checkmk checkout (2.4.0, 2.5.0,
 master) against stored SNMP walks and agent outputs: parse, discover, check, inventorize.
@@ -20,7 +22,7 @@ from argparse import ArgumentParser
 from argparse import Namespace as Args
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
-from contextlib import AbstractContextManager, ExitStack, contextmanager, suppress
+from contextlib import AbstractContextManager, contextmanager, ExitStack, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -33,38 +35,38 @@ from rich.status import Status
 from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
 
 try:
-    import cmk.utils.paths
-    from cmk.agent_based.v1.value_store import set_value_store_manager
-    from cmk.agent_based.v2 import IgnoreResultsError
-    from cmk.base import config
+    import cmk.utils.paths  # type: ignore[import-not-found]
+    from cmk.agent_based.v1.value_store import set_value_store_manager  # type: ignore[import-not-found]
+    from cmk.agent_based.v2 import IgnoreResultsError  # type: ignore[import-not-found]
+    from cmk.base import config  # type: ignore[import-not-found]
 
     try:  # master
-        from cmk.agent_based.internal import evaluate_snmp_detection
-        from cmk.checkengine.plugin_backend import load_all_plugins
-        from cmk.checkengine.snmp_backends.stored_walk import StoredWalkSNMPBackend
-        from cmk.checkengine.snmplib import (
+        from cmk.agent_based.internal import evaluate_snmp_detection  # type: ignore[import-not-found]
+        from cmk.checkengine.plugin_backend import load_all_plugins  # type: ignore[import-not-found]
+        from cmk.checkengine.snmp_backends.stored_walk import StoredWalkSNMPBackend  # type: ignore[import-not-found]
+        from cmk.checkengine.snmplib import (  # type: ignore[import-not-found]
             BackendSNMPTree,
+            ensure_str,
+            get_snmp_table,
             SNMPBackendEnum,
             SNMPHostConfig,
             SNMPVersion,
-            ensure_str,
-            get_snmp_table,
         )
     except ModuleNotFoundError:  # 2.5.0, 2.4.0
-        from cmk.fetchers._snmpscan import _evaluate_snmp_detection as evaluate_snmp_detection
-        from cmk.fetchers.snmp_backend import StoredWalkSNMPBackend
-        from cmk.snmplib import (
+        from cmk.fetchers._snmpscan import _evaluate_snmp_detection as evaluate_snmp_detection  # type: ignore[import-not-found]
+        from cmk.fetchers.snmp_backend import StoredWalkSNMPBackend  # type: ignore[import-not-found]
+        from cmk.snmplib import (  # type: ignore[import-not-found]
             BackendSNMPTree,
+            ensure_str,
+            get_snmp_table,
             SNMPBackendEnum,
             SNMPHostConfig,
             SNMPVersion,
-            ensure_str,
-            get_snmp_table,
         )
 
         load_all_plugins = None
     try:  # 2.4.0
-        from cmk.base.api.agent_based.register import get_previously_loaded_plugins
+        from cmk.base.api.agent_based.register import get_previously_loaded_plugins  # type: ignore[import-not-found]
     except ModuleNotFoundError:
         get_previously_loaded_plugins = None
 
@@ -450,7 +452,7 @@ class Run:
         def guarded(path: Path) -> object:
             try:
                 return load(path)
-            except Exception as exc:  # noqa: BLE001 reported by the policy
+            except Exception as exc:
                 if line := self.policy.handle(exc, path):
                     console.print(line)
                 return None
@@ -477,7 +479,7 @@ class Run:
                 try:
                     with frozen_time(MOCKED_TIME):
                         result = outcome(plugin, data)
-                except Exception as exc:  # noqa: BLE001 a plugin may raise anything
+                except Exception as exc:
                     if line := self.policy.handle(exc, path):
                         counts["errors"] += 1
                         lines.append(line)

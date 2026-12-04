@@ -10,12 +10,11 @@ from pathlib import Path, PurePosixPath
 from typing import override
 
 import pytest
-
 from gerrit_utils.client import (
+    apply_code_owner_cli_args,
     CacheMode,
     GerritClient,
     RemoteGerritRepo,
-    apply_code_owner_cli_args,
     repo_from_cli_args,
 )
 

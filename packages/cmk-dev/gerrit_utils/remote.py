@@ -18,9 +18,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pydantic import ConfigDict, Field, ValidationError
-
 from gerrit_utils.client import GerritBase
+from pydantic import ConfigDict, Field, ValidationError
 
 # what a query returns per change unless the caller asks for less
 DEFAULT_QUERY_OPTIONS = (
@@ -69,7 +68,7 @@ class GerritRemote:
         )
 
     @classmethod
-    def from_url(cls, url: str, default_user: str = "") -> "GerritRemote | None":
+    def from_url(cls, url: str, default_user: str = "") -> GerritRemote | None:
         """Parses `ssh://[user@]host:port/project[.git]`; None for anything else.
 
         >>> GerritRemote.from_url("ssh://me@review.example.com:29418/check_mk")
@@ -83,7 +82,7 @@ https_url='https://review.example.com')
         return cls(user=m[1] or default_user, host=m[2], port=int(m[3]), project=m[4])
 
     @classmethod
-    async def from_checkout(cls, repo: Path, default_user: str = "") -> "GerritRemote | None":
+    async def from_checkout(cls, repo: Path, default_user: str = "") -> GerritRemote | None:
         """The Gerrit remote `origin` of the git checkout @repo points to, or None."""
         try:
             process = await asyncio.create_subprocess_exec(
@@ -205,6 +204,7 @@ async def ssh_query(
         try:
             obj = json.loads(line)
         except ValueError:
+            # astrein: disable=logging-named-placeholder
             _log().debug("skipping non-JSON line %r", line[:80])
             continue
         if "number" not in obj:  # the stats row

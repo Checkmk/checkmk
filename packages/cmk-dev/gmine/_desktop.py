@@ -1,6 +1,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="no-any-return, type-arg, unreachable"
 
 """The desktop around gmine: icon, windows, link routing (app router extension, Chrome's debugging port), notifications, dock badge, launchers."""
 
@@ -31,7 +33,7 @@ from ._config import (
     TERMINAL_FONT,
     WINDOW_TITLE,
 )
-from ._net import NET, in_background
+from ._net import in_background, NET
 from ._netlog import netlog
 from ._state import LAYOUT, save_layout
 
@@ -259,6 +261,7 @@ async def router_navigate(url: str, scope: str, seconds: float = 2.0) -> bool:
     return ok
 
 
+# astrein: disable=unused-private-name
 def _ws_recv(sock: socket.socket, n: int) -> bytes:
     buf = b""
     while len(buf) < n:
@@ -657,7 +660,7 @@ def install_app_router() -> None:
     with open(host, "w") as f:
         sock = ROUTER_SOCK.replace(os.path.expanduser("~"), "~")
         f.write(resource("router_host.py.in").read_text() % {"sock": sock})
-    os.chmod(host, 0o755)
+    os.chmod(host, 0o755)  # noqa: S103  # an executable
 
     wrote = []
     for base in ("~/.config/google-chrome", "~/.config/chromium", "~/.config/google-chrome-beta"):
@@ -956,7 +959,7 @@ if [ -n "$url" ] && {shlex.join(gmine_cmd(warn=True))} --open "$url" 2>/dev/null
 fi
 browse "$@"
 """)
-    os.chmod(shim, 0o755)
+    os.chmod(shim, 0o755)  # noqa: S103  # an executable
     os.makedirs(os.path.dirname(desk), exist_ok=True)
     with open(desk, "w") as f:
         f.write(f"""[Desktop Entry]
@@ -1063,7 +1066,7 @@ def launch_window(options: Sequence[str] = ()) -> None:
         raise SystemExit("gmine --window needs foot (apt install foot); gmine runs in any terminal")
     argv = window_argv(options)
     os.environ[FONT_SIZE_ENV] = f"{window_size():g}"
-    os.execvp(argv[0], argv)  # noqa: S606 - foot from PATH, fixed argv
+    os.execvp(argv[0], argv)
 
 
 def cell_pixels() -> tuple[float, float] | None:

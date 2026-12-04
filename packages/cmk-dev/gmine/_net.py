@@ -1,6 +1,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any, no-any-return, type-arg"
 
 """gmine's connections: the Gerrit remote, the Net object with its shared clients and the answers kept between reloads, `gerrit query` over ssh."""
 
@@ -17,15 +19,14 @@ import time
 import urllib.parse
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal, TYPE_CHECKING
 
 import aiohttp
-
-from credentials_utils.credentials import CredentialPrompt, alookup_credentials, lookup_secret
+from credentials_utils.credentials import alookup_credentials, CredentialPrompt, lookup_secret
 from gerrit_utils.client import DEFAULT_GERRIT_URL, GerritClient
 from gerrit_utils.remote import GerritRemote
-from jira_utils.client import JiraClient, alookup_token, aselect_token
 from gmine._memo import TtlMemo
+from jira_utils.client import alookup_token, aselect_token, JiraClient
 
 from ._absences import absence_keys, parse_absences
 from ._config import (

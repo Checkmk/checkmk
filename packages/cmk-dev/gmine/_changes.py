@@ -1,6 +1,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="arg-type, assignment, dict-item, misc, no-any-return, operator, type-arg"
 
 """What gmine reads out of Gerrit's change data: votes, CI, gated submits, extras, probes, code owners, chains, backports, comments."""
 
@@ -16,11 +18,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import aiohttp
+from gerrit_utils.remote import ssh_query
 from rich.text import Text
 
-from gerrit_utils.remote import ssh_query
-
-from ._absences import UMLAUT, absence_mark
+from ._absences import absence_mark, UMLAUT
 from ._config import (
     ARCH_WATCH_LEDGER,
     BACKPORT_VOTE_LABELS,
@@ -36,7 +37,7 @@ from ._config import (
     REVIEW_BOTS,
     REVIEWER_ALIASES,
 )
-from ._net import NET, gather_bounded, gerrit, remote
+from ._net import gather_bounded, gerrit, NET, remote
 from ._netlog import netlog
 from ._sample import EXTRAS_FAKE, FAKE_CHANGES, FAKE_COMMENTS
 
@@ -70,7 +71,7 @@ class QueryTimeoutError(RuntimeError):
     """The ssh query took longer than `ssh_timeout`; its process is already killed."""
 
 
-async def gerrit_query(query: str, *, timeout: float | None = None) -> list[dict]:  # noqa: ASYNC109
+async def gerrit_query(query: str, *, timeout: float | None = None) -> list[dict]:
     """`gerrit query` over ssh (gerrit_utils.remote.ssh_query), timed into the request
     log. A failure raises: [] would look like an empty reload and reset the
     notification baselines. Past `timeout` (opt-in, the reload passes `ssh_timeout`) it
@@ -358,7 +359,7 @@ async def account_key(name: str, num: int | None = None) -> str:
     return name
 
 
-async def fetch_detail_owners(num: int, files: list, ps: int | None = None) -> list:  # noqa: ARG001
+async def fetch_detail_owners(num: int, files: list, ps: int | None = None) -> list:
     """Code owners for a change, unioned across its files — from compass, no Gerrit.
 
     Returns [{"name": display, "keys": {…}}] — `keys` is what we intersect against

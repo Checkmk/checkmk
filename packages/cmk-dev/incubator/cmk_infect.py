@@ -14,7 +14,6 @@ sudo setfacl -R -d -m u:${USER}:rwX /omd/sites/v250
 sudo setfacl -R -m u:v250:wrX /omd/sites/v250
 sudo setfacl -R -d -m u:v250:wrX /omd/sites/v250
 """
-# ruff: noqa: S603 `subprocess` call: check for execution of untrusted input
 
 import getpass
 import os
@@ -302,7 +301,7 @@ def infect_path(
         assert target.stat().st_nlink == 1
     else:
         target.hardlink_to(source)
-        assert source.stat().st_nlink >= 2  # noqa: PLR2004 Magic value
+        assert source.stat().st_nlink >= 2
 
 
 def skip_reason(path: Path, supplied_paths: set[Path], excludes: str) -> str:

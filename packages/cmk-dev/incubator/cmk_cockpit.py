@@ -2,6 +2,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any, explicit-override, misc, mutable-override, unused-awaitable"
 
 """Dev dashboard TUI showing open Gerrit reviews and Jira tickets
 
@@ -46,16 +48,29 @@ from collections.abc import (
 )
 from contextlib import suppress
 from copy import deepcopy
-from datetime import UTC, datetime
+from datetime import datetime, UTC
 from math import log2
 from pathlib import Path
 from string import Formatter
-from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, cast
+from typing import Any, cast, ClassVar, NamedTuple, TYPE_CHECKING
 from urllib.parse import quote
 
 import argcomplete
 import yaml
 from aiohttp import ClientError, ClientResponseError
+from cmk_components.code_ownership import CodeOwnership, Component
+from cmk_up.frame import feedback_ways, tool_version
+from credentials_utils.credentials import aresolve_credentials, CredentialPrompt, CredentialsError
+from credentials_utils.dialog import CredentialsDialog
+from gerrit_utils.client import (
+    apply_common_gerrit_cli_args,
+    gerrit_env_vars,
+    GerritChange,
+    GerritClient,
+    RemoteGerritRepo,
+    select_credentials,
+)
+from jira_utils.client import aselect_token, JiraClient, select_token
 from rich.console import Console, RenderableType
 from rich.markup import escape
 from rich.style import Style
@@ -71,32 +86,18 @@ from textual.widgets.tree import TreeNode
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args
 from trickkiste.tui_widgets import (
-    FEEDBACK_CSS,
-    HEADER_CSS,
-    RIGHT_BUTTON,
-    ConfirmScreen,
-    FramedApp,
-    LogAlert,
-    Splitter,
     collapsible_log,
+    ConfirmScreen,
     copy_text,
+    FEEDBACK_CSS,
+    FramedApp,
+    HEADER_CSS,
+    LogAlert,
+    RIGHT_BUTTON,
+    Splitter,
     tool_frame,
     with_alerts,
 )
-
-from cmk_components.code_ownership import CodeOwnership, Component
-from credentials_utils.credentials import CredentialPrompt, CredentialsError, aresolve_credentials
-from credentials_utils.dialog import CredentialsDialog
-from cmk_up.frame import feedback_ways, tool_version
-from gerrit_utils.client import (
-    GerritChange,
-    GerritClient,
-    RemoteGerritRepo,
-    apply_common_gerrit_cli_args,
-    gerrit_env_vars,
-    select_credentials,
-)
-from jira_utils.client import JiraClient, aselect_token, select_token
 
 if TYPE_CHECKING:
     from textual.timer import Timer
@@ -188,8 +189,8 @@ def show_notification(summary: str, message: str, url: str) -> None:
     """A desktop notification (notify-send, if installed) showing @url, a click on it opens
     @url; fire and forget"""
     if shutil.which("notify-send"):
-        subprocess.Popen(  # noqa: S603 - fixed program, our own text
-            [  # noqa: S607
+        subprocess.Popen(
+            [
                 "sh",
                 "-c",
                 # --wait prints the action clicked; GNOME has no hyperlinks in the body
@@ -546,9 +547,9 @@ def age(days: float) -> str:
         f"{days * 24:.0f}h"
         if days < 1
         else f"{days:.0f}d"
-        if days < 14  # noqa: PLR2004
+        if days < 14
         else f"{days / 7:.0f}w"
-        if days < 365  # noqa: PLR2004
+        if days < 365
         else f"{days / 365:.0f}y"
     )
 
@@ -645,7 +646,7 @@ def ticket_label(issue: Mapping[str, object], me: str, now: datetime, reasons: s
     )
     return (
         f"{reason_markup(reasons)}{' ' if reasons else ''}"
-        f"[{'bold red' if index >= 66 else 'yellow' if index >= 33 else 'green'}]{index:2}[/]"  # noqa: PLR2004
+        f"[{'bold red' if index >= 66 else 'yellow' if index >= 33 else 'green'}]{index:2}[/]"
         f" [{PROJECT_STYLE.get(str(issue['key']).split('-')[0], 'bold')}"
         f" link={JIRA_URL}/browse/{issue['key']}]{issue['key']:10}[/]"
         f" [{TYPE_STYLE.get(str(issue['issuetype']), 'white')}]{issue['issuetype']!s:8.8}[/]"
@@ -820,7 +821,7 @@ SortChain = list[tuple[str, bool]]
 Cell = tuple[Any, RenderableType, str | Text]  # (what it sorts by, what it shows, its tooltip)
 
 
-def cell(value: Any, shown: RenderableType, tip: str | Text = "") -> Cell:  # noqa: ANN401 - any value
+def cell(value: Any, shown: RenderableType, tip: str | Text = "") -> Cell:
     """One table cell: sorted by @value, showing @shown, @tip on hover ("": none)"""
     return value, shown, tip
 
@@ -831,7 +832,7 @@ def urgency_cell(score: int, tip: str) -> Cell:
         score,
         Text(
             str(score),
-            style="bold red" if score >= 66 else "yellow" if score >= 33 else "green",  # noqa: PLR2004
+            style="bold red" if score >= 66 else "yellow" if score >= 33 else "green",
         ),
         tip,
     )
@@ -885,7 +886,7 @@ def sorted_keys(rows: Mapping[str, Mapping[str, Cell]], chain: SortChain) -> lis
     return keys
 
 
-def _sortable(value: Any, *, descending: bool) -> tuple[bool, Any]:  # noqa: ANN401 - any cell
+def _sortable(value: Any, *, descending: bool) -> tuple[bool, Any]:
     """A sort key that puts a missing value last in either direction"""
     return ((value is None) != descending, 0 if value is None else value)
 
@@ -957,7 +958,7 @@ class SortableTable(DataTable[RenderableType]):
     class SortChanged(Message):
         """The sort chain of @table changed (to persist it)"""
 
-        def __init__(self, table: "SortableTable") -> None:
+        def __init__(self, table: SortableTable) -> None:
             """@table is the one whose chain changed"""
             super().__init__()
             self.table = table
@@ -966,7 +967,7 @@ class SortableTable(DataTable[RenderableType]):
         """A click on a cell (DataTable itself only reports a click on the cursor's cell)"""
 
         def __init__(
-            self, table: "SortableTable", row: str, column: str, button: int, *, ctrl: bool
+            self, table: SortableTable, row: str, column: str, button: int, *, ctrl: bool
         ) -> None:
             """@row and @column are the clicked cell's keys, @button 1 left, 3 right; @ctrl:
             held, the terminal opens a link under the pointer"""
@@ -975,7 +976,7 @@ class SortableTable(DataTable[RenderableType]):
             self.ctrl = ctrl
 
         @property
-        def control(self) -> "SortableTable":
+        def control(self) -> SortableTable:
             """For @on(..., selector)"""
             return self.table
 
@@ -1468,7 +1469,7 @@ def shortened(text: str, short: str, style: str = "") -> Cell:
     return cell(text, Text(short, style=style), cut_tip(text, short))
 
 
-def change_row(  # noqa: PLR0913 - one row needs them all
+def change_row(
     change: GerritChange,
     state: ChangeState,
     news: Sequence[str],
@@ -2270,7 +2271,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         )
         if ticket := key or cursor:
 
-            def confirmed(ok: bool | None) -> None:  # noqa: FBT001 - push_screen's callback
+            def confirmed(ok: bool | None) -> None:
                 if ok:
                     self.export_ticket(ticket)
 
@@ -2280,14 +2281,18 @@ class Cockpit(FramedApp, TuiBaseApp):
     async def export_ticket(self, key: str) -> None:
         """Worker running `export_ticket` for @key"""
         if not self.jira_session:
+            # astrein: disable=logging-named-placeholder
             log().error("no Jira session yet - can't export %s", key)
             return
+        # astrein: disable=logging-named-placeholder
         log().info("export %s", key)
         try:
+            # astrein: disable=logging-named-placeholder
             log().info(
                 "exported %s to %s", key, await export_ticket(self.jira_session, key, Path())
             )
         except (ClientError, TimeoutError, OSError) as exc:
+            # astrein: disable=logging-named-placeholder
             log().error("export of %s failed: %s", key, exc)
 
     @staticmethod
@@ -2348,6 +2353,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         """@what answered: once nothing is offline, a Log unfolded meanwhile folds again"""
         if what in self.offline:
             self.offline.discard(what)
+            # astrein: disable=logging-named-placeholder
             log().info("%s: reachable again", what)
         if not self.offline and self.log_unfolded_offline:
             self.query_one("#log-box", Collapsible).collapsed = True
@@ -2375,7 +2381,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         self,
         service: str,
         token_hint: str,
-        store_default: bool,  # noqa: FBT001 - positional by `CredentialPrompt`
+        store_default: bool,
     ) -> tuple[tuple[str, str], bool] | None:
         """Credential prompt (a `credentials_utils.credentials.CredentialPrompt`) backed by a Textual modal,
         so we ask for missing credentials inside the TUI instead of on the terminal."""
@@ -2384,6 +2390,7 @@ class Cockpit(FramedApp, TuiBaseApp):
     async def update_ticket_tree(self, jira_session: JiraClient) -> None:
         """One ticket tree update: the tickets matching the enabled filters"""
         jql = node_jql(self.filter_tree, self.component_lists or {})
+        # astrein: disable=logging-named-placeholder
         log().info("ticket query: %s", jql)
         issues = await jira_session.fetch_issues(jql) if jql else []
         self.ticket_count = len(issues) if jql else NO_FILTER
@@ -2418,6 +2425,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         no bug), the startup notification, then a pause before the next try"""
         self.offline.add(what)
         self.network_alerts += 1
+        # astrein: disable=logging-named-placeholder
         log().warning("%s: %s - trying again in %d s", what, trouble(exc), RETRY_SECONDS)
         self.no_data_yet(table, what, trouble(exc), final=False)
         await asyncio.sleep(RETRY_SECONDS)
@@ -2437,8 +2445,10 @@ class Cockpit(FramedApp, TuiBaseApp):
                 gerrit_client, self.cli_args.project_name, self.cli_args.branch
             )
         except ClientError as exc:
+            # astrein: disable=logging-named-placeholder
             log().error("could not fetch code-owners data: %s", exc)
             return
+        # astrein: disable=logging-named-placeholder
         log().info("component placeholders: %s", str(self.component_lists))
         self.force_ticket_update.set()
 
@@ -2451,6 +2461,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         try:
             return not await gerrit_session.mergeable(change.number)
         except ClientResponseError as exc:
+            # astrein: disable=logging-named-placeholder
             log().warning("mergeable %s: %s", change.number, exc)
             return False
 
@@ -2499,6 +2510,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         # change, owner, reviewers, merge conflict
         fetched: list[tuple[GerritChange, str, str, bool]] = []
         async for change in gerrit_session.fetch_changes(REVIEW_QUERY, REVIEW_OPTIONS):
+            # astrein: disable=logging-named-placeholder
             log().debug("%s", change)
             try:
                 # TODO(frans): we might get this
@@ -2515,6 +2527,7 @@ class Cockpit(FramedApp, TuiBaseApp):
                     )
                 )
             except ClientResponseError as exc:
+                # astrein: disable=logging-named-placeholder
                 log().error("%s", exc)
         me = self.gerrit_me
         states = {
@@ -2612,10 +2625,12 @@ class Cockpit(FramedApp, TuiBaseApp):
                 self.cli_args, self.prompt_credentials
             )
         except CredentialsError as exc:
+            # astrein: disable=logging-named-placeholder
             log().error("%s", exc)
             self.no_data_yet(self.changes_table, "Gerrit", exc, final=True)
             return
 
+        # astrein: disable=logging-named-placeholder
         log().info("authenticate on %s using username=%s", gerrit_url, username)
         while True:
             try:
@@ -2659,6 +2674,7 @@ class Cockpit(FramedApp, TuiBaseApp):
 
             except CredentialsError as exc:
                 self.offline.discard("Jira")  # no more tries: not offline, just gone
+                # astrein: disable=logging-named-placeholder
                 log().error("%s", exc)
                 self.no_data_yet(self.tickets_table, "Jira", exc, final=True)
                 return

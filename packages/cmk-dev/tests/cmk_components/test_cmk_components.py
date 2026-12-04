@@ -7,7 +7,6 @@
 from pathlib import Path, PurePosixPath
 
 import pytest
-
 from cmk_components.cli import _all_paths, parse_arguments
 
 

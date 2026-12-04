@@ -2,19 +2,23 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any"
 
 """cmk-cockpit's Gerrit changes view: tags, news and notifications against a fake Gerrit"""
 
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import datetime, UTC
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, cast
+from typing import cast, TYPE_CHECKING
 
 import pytest
 from aiohttp import ClientConnectorError, ServerDisconnectedError
+from cmk_up.frame import FEEDBACK_GERRIT
+from incubator import cmk_cockpit as cockpit
 from rich.color import Color
 from rich.style import Style
 from rich.text import Text
@@ -25,9 +29,6 @@ from textual.widgets import Collapsible, Header, Label, RichLog, Tooltip
 from textual.widgets.data_table import ColumnKey
 from trickkiste import tui_widgets as trickkiste_widgets
 from trickkiste.tui_widgets import FeedbackScreen, Splitter, with_alerts
-
-from incubator import cmk_cockpit as cockpit
-from cmk_up.frame import FEEDBACK_GERRIT
 
 if TYPE_CHECKING:
     from gerrit_utils.client import GerritChange
@@ -124,9 +125,7 @@ async def _settled(pilot: Pilot[None], app: cockpit.Cockpit, *, blinks: bool = T
             not app.tickets_table.row_count
             or app.tickets_table.coordinate_to_cell_key(cursor).row_key.value
             == app.ticket_under_cursor
-        ) and (
-            not blinks or all(not t._flashes and t._scroll_wanted is None for t in tables)  # noqa: SLF001
-        )
+        ) and (not blinks or all(not t._flashes and t._scroll_wanted is None for t in tables))
 
     for _ in range(40):
         await pilot.pause(0.05)
@@ -883,7 +882,7 @@ def test_the_last_comment_takes_what_the_summary_leaves(
     assert summary_wide == len(summary)
     assert comment_wide > summary_wide
     assert cockpit.FLEX_MIN <= narrow[0] < len(summary)
-    assert narrow[1] == 20  # noqa: PLR2004 - its min_width
+    assert narrow[1] == 20
 
 
 def test_marked_rows_blink_then_keep_the_cursors_background(
@@ -949,7 +948,7 @@ def test_a_change_selected_by_hand_ends_the_marks_and_blinks_nothing(
                 if event:
                     app.changes_table.post_message(event)
                 await _settled(pilot, app, blinks=False)
-                blinking = bool(app.changes_table._flashes)  # noqa: SLF001
+                blinking = bool(app.changes_table._flashes)
                 seen.append((blinking, app.changes_table.marked))
 
             table = app.changes_table
@@ -1422,7 +1421,7 @@ class _Session:
     def __init__(self, *_args: object) -> None:
         pass
 
-    async def __aenter__(self) -> "_Session":
+    async def __aenter__(self) -> _Session:
         return self
 
     async def __aexit__(self, *_args: object) -> None:

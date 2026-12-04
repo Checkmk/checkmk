@@ -2,6 +2,8 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+# TODO: typing debt imported with cmk-werk-zeug, burn it down
+# mypy: disable-error-code="explicit-any, explicit-override"
 
 """Tests for jira_utils against a local fake Jira REST API - no real Jira."""
 
@@ -14,12 +16,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, ClassVar
 
 import pytest
-
 from jira_utils import client as jira_client
 from jira_utils.client import (
+    alookup_token,
     IssueStatus,
     JiraClient,
-    alookup_token,
     select_token,
     store_token,
 )
@@ -43,6 +44,7 @@ class FakeJira(BaseHTTPRequestHandler):
 
     calls: ClassVar[list[tuple[str, str, Any]]] = []
 
+    # astrein: disable=http-status-literal
     def _answer(self, body: object, status: int = 200) -> None:
         data = b"" if status == HTTPStatus.NO_CONTENT else json.dumps(body).encode()
         self.send_response(status)

@@ -301,7 +301,10 @@
       "feature_area": "graphing",
       "non_free": true,
       "also_touches": ["telemetry"],
-      "status": "agreed"
+      "status": "split",
+      "split": {
+        "test_telemetry_metrics_source_creates_custom_service": "tests/system/gui/telemetry/nonfree/ultimate/test_data_backend_graph_source.py"
+      }
     },
     {
       "path": "tests/system/gui/graphing/test_graph_canvas_interactions.py",
@@ -453,7 +456,17 @@
       "feature_area": "monitoring_ui",
       "non_free": false,
       "also_touches": ["graphing_and_metrics"],
-      "status": "split"
+      "status": "split",
+      "split": {
+        "test_filtered_services_combined_graphs": "tests/system/gui/graphing/test_services.py",
+        "test_no_errors_on_combined_graphs_page": "tests/system/gui/graphing/test_services.py",
+        "test_service_graphs_render_through_the_engine": "tests/system/gui/graphing/test_services.py",
+        "test_service_graphs_have_titles_and_legend_not_broken": "tests/system/gui/graphing/test_services.py",
+        "test_combined_graphs_render_through_the_engine": "tests/system/gui/graphing/test_services.py",
+        "test_combined_graphs_have_no_broken_graphs": "tests/system/gui/graphing/test_services.py",
+        "test_combined_graphs_over_all_services_have_no_broken_graphs": "tests/system/gui/graphing/test_services.py",
+        "test_graph_hover_preview_renders_its_expected_elements": "tests/system/gui/graphing/test_services.py"
+      }
     },
     {
       "path": "tests/system/gui/monitoring_ui/test_view_switcher.py",
@@ -669,15 +682,19 @@
       "feature_area": "setup_ui",
       "non_free": false,
       "also_touches": ["ui_monitoring"],
-      "status": "split"
+      "status": "split",
+      "split": {
+        "test_reschedule": "tests/system/gui/monitoring_ui/test_hosts.py",
+        "test_filter_hosts_with_host_labels": "tests/system/gui/monitoring_ui/test_hosts.py"
+      }
     },
     {
       "path": "tests/system/gui/setup_ui/test_rules.py",
       "target": "tests/system/gui/setup_ui/test_rules.py",
       "feature_area": "setup_ui",
       "non_free": false,
-      "also_touches": ["graphing_and_metrics"],
-      "status": "split"
+      "also_touches": [],
+      "status": "agreed"
     },
     {
       "path": "tests/system/gui/site_management/test_backup.py",

@@ -60,6 +60,8 @@ completion metrics of all GUI E2E epics can read it:
   `also_touches`, and its `status`. A module is in place when `path` equals
   `target`. A status is `agreed`, or `split` when the module's tests are
   distributed to the feature directories of the components in `also_touches`.
+- `split`: for a split module, each test that leaves it, with the module it
+  moves to. The other tests go to the module's `target`.
 
 | Feature dir               | Component                          | Free modules | Non-free modules | Responsible team |
 | ------------------------- | ---------------------------------- | ------------ | ---------------- | ---------------- |
@@ -109,11 +111,21 @@ the tests that span many components. This mapping serves both tickets:
 - **Existing owners respected.** The `OWNERS` files from 083eee9a9b2 are kept,
   for example `getting_started/` → getting_started and `monitoring_ui/` →
   ui_monitoring.
-- **Tests spanning several components.** The tests of `test_hosts` (setup and
-  monitoring), `test_rules` (setup and graphing) and `test_services`
-  (monitoring and graphing) are distributed to those components.
+- **Tests spanning several components.** Each test goes to the component whose
+  page it drives and checks:
+  - `test_hosts`: the reschedule and host label filter tests check monitoring
+    views and go to `monitoring_ui/`; the other seven stay in `setup_ui/`.
+  - `test_services`: the eight graph tests go to `graphing/`; only the
+    reschedule test stays in `monitoring_ui/`.
+  - `test_data_backend_graph_source`: the graph designer test goes to
+    `graphing/`; the custom service test stays in `telemetry/`.
+  - `test_rules` is not split. Its predictive levels tests fill in the levels
+    form of the rule editor and check the rule table, they show no graph. All
+    of it stays in `setup_ui/`.
+
   `test_activate_changes_slideout` goes to navigation only, as it validates
   the slideout.
+
 - **Plugin quick setups.** The AWS, Azure and GCP quick setup tests belong to
   their plugin components (`plugins_aws/`, `plugins_azure/`, `plugins_gcp/`),
   not to quick_setup. The quick setup tests of other features stay with that
@@ -160,8 +172,11 @@ the tests that span many components. This mapping serves both tickets:
 - `graphing/` is owned by graphing_and_metrics. The first draft of this
   mapping named graph_display.
 - `test_data_backend_graph_source` imports the telemetry helpers
-  (`_custom_services`, `telemetry_metrics_ingestion`). Moving it to
-  `graphing/` means sharing them through `testlib/` first.
+  (`_custom_services`, `telemetry_metrics_ingestion`). Moving its graph
+  designer test to `graphing/` means sharing them through `testlib/` first.
+- Splitting `test_hosts` and `test_services` means moving their shared
+  fixtures (for example `created_host`, `service_graphs`,
+  `combined_graphs_page`) with the tests that use them.
 - `test_piggyback_hub_conf` uses the `backed_up_settings` fixture and the
   `settings_files` helpers of `setup_ui/settings/`. Moving it to `piggyback/`
   means sharing them first.

@@ -1,3 +1,5 @@
 # Tests skipped when the Windows test binary runs under Wine
 # (rust-test-wine.sh passes each line as a libtest --skip substring).
-# Empty for now: everything passes.
+
+# Every mode but help needs elevation, which Wine lacks.
+test_a_registry_saved_while_waiting_skips_the_legacy_format_migration

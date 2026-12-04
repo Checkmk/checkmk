@@ -9,7 +9,7 @@ import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { SessionApi } from '@/maps/api/session'
-import { MapsAuthService } from '@/maps/services/MapsAuthService'
+import { MapsAuthService, recheckSessionAfter } from '@/maps/services/MapsAuthService'
 
 import { aSession, fullCapabilities } from '../support/services'
 
@@ -178,5 +178,20 @@ describe('MapsAuthService', () => {
       )
     )
     await expect(new SessionApi().fetchSession()).rejects.toBeInstanceOf(CmkApiError)
+  })
+})
+
+describe('recheckSessionAfter', () => {
+  it('checks the session again after a request its end turned away', async () => {
+    const refresh = vi.fn().mockResolvedValue(false)
+    await recheckSessionAfter(new CmkApiError('HTTP 401', null, '', 401), { refresh })
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the session alone after any other failure', async () => {
+    const refresh = vi.fn().mockResolvedValue(true)
+    await recheckSessionAfter(new CmkApiError('HTTP 500', null, '', 500), { refresh })
+    await recheckSessionAfter(new TypeError('Failed to fetch'), { refresh })
+    expect(refresh).not.toHaveBeenCalled()
   })
 })

@@ -25,7 +25,7 @@ import type { MapStatesApi, RadarOverride, ViewPreview } from '@/maps/api/mapSta
 import type { MonitoringObjectsApi } from '@/maps/api/monitoringObjects'
 import { isGridMemberId } from '@/maps/api/wire'
 import type { MapService } from '@/maps/services/MapService'
-import type { MapsAuthService } from '@/maps/services/MapsAuthService'
+import { type MapsAuthService, recheckSessionAfter } from '@/maps/services/MapsAuthService'
 import type {
   AggregationNode,
   DaemonRuntime,
@@ -643,11 +643,7 @@ export class MapStatesService {
     try {
       return await fetch()
     } catch (e: unknown) {
-      if (e instanceof CmkApiError && e.statusCode === 401) {
-        // The session ended elsewhere: the auth service sends the SPA to the login.
-        await this.auth.refresh()
-        throw e
-      }
+      await recheckSessionAfter(e, this.auth)
       if (!registration || !(e instanceof CmkApiError && e.statusCode === 404)) {
         throw e
       }

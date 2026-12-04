@@ -31,6 +31,19 @@ const BOOT_ATTEMPTS = 3
 const BOOT_RETRY_MS = 2000
 
 /**
+ * Checks the session again after a request that failed because it ended, so the
+ * SPA goes to the login at once instead of at the next periodic refresh.
+ */
+export async function recheckSessionAfter(
+  error: unknown,
+  auth: Pick<MapsAuthService, 'refresh'>
+): Promise<void> {
+  if (error instanceof CmkApiError && error.statusCode === 401) {
+    await auth.refresh()
+  }
+}
+
+/**
  * The Checkmk session, as far as the SPA needs it.
  *
  * The daemon authenticates the same session from the cookie the browser sends,

@@ -16,12 +16,12 @@ data-assembly path instead of a server-rendered second one.
 import type { MapsApp } from 'cmk-shared-typing/typescript/maps'
 import { useCmkErrorBoundary } from 'cmk-ui-library/components/CmkErrorBoundary'
 import CmkLoading from 'cmk-ui-library/components/CmkLoading.vue'
-import { CmkApiError } from 'cmk-ui-library/lib/error'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { type Component, computed, defineAsyncComponent, onUnmounted, watch } from 'vue'
 
 import { provideMapListLayout } from '@/maps/home/composables/useMapListViewMode'
 import { provideMapsCommandSettings } from '@/maps/map/commands/commandSettings'
+import { recheckSessionAfter } from '@/maps/services/MapsAuthService'
 import type { NavState } from '@/maps/services/NavigationService'
 import {
   createMapsServices,
@@ -127,10 +127,7 @@ async function poolMaps(): Promise<MapRead[] | null> {
     try {
       return await maps.ensureMaps()
     } catch (e: unknown) {
-      if (e instanceof CmkApiError && e.statusCode === 401) {
-        // The session ended elsewhere: the auth service sends the SPA to the login.
-        await auth.refresh()
-      }
+      await recheckSessionAfter(e, auth)
       await new Promise((resolve) => setTimeout(resolve, LIST_RETRY_MS))
     }
   }

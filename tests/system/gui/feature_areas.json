@@ -23,7 +23,7 @@
     },
     "distributed_monitoring": {
       "component": "distributed_monitoring_liveproxyd",
-      "team": null
+      "team": "Nile"
     },
     "getting_started": {
       "component": "getting_started",
@@ -59,11 +59,11 @@
     },
     "otel": {
       "component": "opentelemetry_collector",
-      "team": null
+      "team": "Nile"
     },
     "piggyback": {
       "component": "piggyback",
-      "team": null
+      "team": "Nile"
     },
     "plugins_aws": {
       "component": "plugins_aws",
@@ -103,7 +103,7 @@
     },
     "telemetry": {
       "component": "telemetry",
-      "team": null
+      "team": "Nile"
     },
     "user_management": {
       "component": "user_management_and_authentication",

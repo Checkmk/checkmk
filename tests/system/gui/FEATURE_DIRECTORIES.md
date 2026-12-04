@@ -68,7 +68,7 @@ completion metrics of all GUI E2E epics can read it:
 | `bi/`                     | business_intelligence              | 1            | 0                | -                |
 | `dashboards/`             | dashboards                         | 6            | 3                | -                |
 | `diagnostics/`            | diagnostics                        | 1            | 0                | -                |
-| `distributed_monitoring/` | distributed_monitoring_liveproxyd  | 1            | 1                | -                |
+| `distributed_monitoring/` | distributed_monitoring_liveproxyd  | 1            | 1                | Nile             |
 | `getting_started/`        | getting_started                    | 1            | 0                | -                |
 | `global_search/`          | global_search                      | 1            | 0                | -                |
 | `graphing/`               | graphing_and_metrics               | 7            | 5                | -                |
@@ -77,8 +77,8 @@ completion metrics of all GUI E2E epics can read it:
 | `monitoring_ui/`          | ui_monitoring                      | 8            | 1                | -                |
 | `navigation/`             | navigation_and_sidebar             | 4            | 0                | -                |
 | `notifications/`          | notifications                      | 2            | 1                | -                |
-| `otel/`                   | opentelemetry_collector            | 0            | 3                | -                |
-| `piggyback/`              | piggyback                          | 1            | 0                | -                |
+| `otel/`                   | opentelemetry_collector            | 0            | 3                | Nile             |
+| `piggyback/`              | piggyback                          | 1            | 0                | Nile             |
 | `plugins_aws/`            | plugins_aws                        | 2            | 0                | Ada              |
 | `plugins_azure/`          | plugins_azure                      | 1            | 0                | Ada              |
 | `plugins_gcp/`            | plugins_gcp                        | 1            | 0                | Ada              |
@@ -88,7 +88,7 @@ completion metrics of all GUI E2E epics can read it:
 | `security/`               | security                           | 2            | 0                | -                |
 | `setup_ui/`               | ui_setup                           | 4            | 0                | Bug              |
 | `site_management/`        | site_management_omd                | 1            | 0                | -                |
-| `telemetry/`              | telemetry                          | 0            | 4                | -                |
+| `telemetry/`              | telemetry                          | 0            | 4                | Nile             |
 | `user_management/`        | user_management_and_authentication | 5            | 1                | -                |
 | `werks/`                  | cmk_werks                          | 1            | 0                | Bug              |
 
@@ -130,8 +130,8 @@ the tests that span many components. This mapping serves both tickets:
    framework.
 2. **Uncertain placements.** The placements that were open are agreed as
    proposed: signature keys → agent_bakery, backup → site_management,
-   piggyback hub settings → piggyback (still open, see below), telemetry
-   alerts, custom services and the metrics permission → telemetry,
+   piggyback hub settings → piggyback, telemetry alerts, custom services and
+   the metrics permission → telemetry,
    data-backend graph source → graphing, activate-changes slideout →
    navigation. The user menu stays in navigation, as the menu is part of the
    navigation.
@@ -154,10 +154,9 @@ the tests that span many components. This mapping serves both tickets:
   `cmk/gui/quick_setup/config_setups/`, which quick_setup owns. Moving their
   tests to the plugin components contradicts the code ownership, so the
   plugin teams and quick_setup have to agree first.
-- The piggyback hub setting (`cmk/gui/wato/piggyback_hub.py`) and its
-  validation (`cmk/gui/watolib/piggyback_hub.py`) are owned by ui_setup, not
-  piggyback. Moving `test_piggyback_hub_conf` to `piggyback/` has to be agreed
-  with both components first.
+- Piggyback is settled: `test_piggyback_hub_conf` goes to `piggyback/` and
+  team Nile, although the hub setting (`cmk/gui/wato/piggyback_hub.py`) and its
+  validation (`cmk/gui/watolib/piggyback_hub.py`) are owned by ui_setup.
 - `graphing/` is owned by graphing_and_metrics. The first draft of this
   mapping named graph_display.
 - `test_data_backend_graph_source` imports the telemetry helpers

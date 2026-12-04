@@ -3,6 +3,11 @@ set noparent  # don't inherit owners information from parent folders
 file:/component_owners/developer_testing/OWNERS_DEFINITION
 file:/component_owners/system_testing/OWNERS_DEFINITION
 
+per-file Cargo.lock=file:/component_owners/dependencies_rust/OWNERS_DEFINITION
+per-file Cargo.lock=set noparent
+per-file Cargo.toml=file:/component_owners/dependencies_rust/OWNERS_DEFINITION
+per-file Cargo.toml=set noparent
+
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead
 #  - consider a `per-file <PATH>=set noparent` line for each `per-file` rule

@@ -163,8 +163,6 @@ py_library(
     srcs = glob(
         include = ["**/*.py"],
         exclude = [
-            "**/community/**",
-            "**/nonfree/**",
             "caching_redis.py",
             "encryption.py",
             "man_pages.py",
@@ -221,59 +219,6 @@ py_library(
         requirement("pydantic"),
         requirement("python-dateutil"),
         ":security_event",
-    ],
-)
-
-py_library(
-    name = "community",
-    srcs = glob(
-        include = ["**/community/**/*.py"],
-        allow_empty = True,
-    ),
-    imports = ["../.."],
-)
-
-py_library(
-    name = "pro",
-    srcs = glob(
-        include = ["**/nonfree/**/pro/**/*.py"],
-        allow_empty = True,
-    ),
-    imports = ["../.."],
-    visibility = [
-        "//cmk:__subpackages__",
-        "//non-free/packages/cmk-dcd:__pkg__",
-        "//non-free/packages/cmk-liveproxyd:__pkg__",
-        "//non-free/packages/cmk-robotmk:__pkg__",
-        "//omd:__subpackages__",
-        "//tests:__subpackages__",
-    ],
-    deps = [
-        ":utils",
-        "//packages/cmk-ccc:exceptions",
-        "//packages/cmk-ccc:i18n",
-        "//packages/cmk-ccc:resulttype",
-        "//packages/cmk-ccc:store",
-        "//packages/cmk-ccc:version",
-        "//packages/cmk-crypto",
-        "//packages/cmk-licensing",
-        "//packages/cmk-livestatus-client",
-        requirement("pydantic"),
-        requirement("python-dateutil"),
-    ],
-)
-
-py_library(
-    name = "ultimate",
-    srcs = glob(
-        include = ["**/nonfree/**/ultimate/**/*.py"],
-        allow_empty = True,
-    ),
-    imports = ["../.."],
-    deps = [
-        ":utils",
-        "//packages/cmk-ccc:resulttype",
-        requirement("python-dateutil"),
     ],
 )
 

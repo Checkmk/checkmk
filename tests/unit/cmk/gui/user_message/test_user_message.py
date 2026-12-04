@@ -166,3 +166,28 @@ def test_user_message_action_delete_keeps_a_popup_message_as_hint(
     assert [(msg["id"], msg["methods"]) for msg in message.get_gui_messages()] == [
         (msg_id, ["gui_hint"])
     ]
+
+
+def test_acknowledge_gui_message_acknowledges_only_that_message(
+    with_user_login: UserId,
+) -> None:
+    msg_id = _store_message(with_user_login)
+    other_id = _store_message(with_user_login, security=True)
+
+    message.acknowledge_gui_message(msg_id)
+
+    assert {msg["id"]: msg["acknowledged"] for msg in message.get_gui_messages()} == {
+        msg_id: True,
+        other_id: False,
+    }
+
+
+def test_acknowledge_all_gui_messages_includes_security_messages(
+    with_user_login: UserId,
+) -> None:
+    _store_message(with_user_login)
+    _store_message(with_user_login, security=True)
+
+    message.acknowledge_all_gui_messages()
+
+    assert [msg["acknowledged"] for msg in message.get_gui_messages()] == [True, True]

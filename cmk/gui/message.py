@@ -214,12 +214,18 @@ def delete_gui_message(msg_id: str) -> None:
     )
 
 
-def acknowledge_gui_message(msg_id: str | None) -> None:
+def acknowledge_gui_message(msg_id: str) -> None:
     _modify_gui_messages(
         lambda messages: [
-            ({**message, "acknowledged": True} if msg_id in (message["id"], None) else message)
+            ({**message, "acknowledged": True} if message["id"] == msg_id else message)
             for message in messages
         ]
+    )
+
+
+def acknowledge_all_gui_messages() -> None:
+    _modify_gui_messages(
+        lambda messages: [{**message, "acknowledged": True} for message in messages]
     )
 
 

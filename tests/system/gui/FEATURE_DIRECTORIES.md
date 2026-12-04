@@ -86,11 +86,11 @@ completion metrics of all GUI E2E epics can read it:
 | `quick_setup/`            | quick_setup                        | 0            | 0                | Rubicon          |
 | `relay/`                  | relay                              | 0            | 4                | Donau            |
 | `robotmk/`                | synthetic_monitoring               | 0            | 1                | -                |
-| `security/`               | security                           | 2            | 0                | -                |
+| `security/`               | security                           | 2            | 0                | Security         |
 | `setup_ui/`               | ui_setup                           | 4            | 0                | Bug              |
 | `site_management/`        | site_management_omd                | 1            | 0                | -                |
 | `telemetry/`              | telemetry                          | 0            | 4                | Nile             |
-| `user_management/`        | user_management_and_authentication | 5            | 1                | -                |
+| `user_management/`        | user_management_and_authentication | 5            | 1                | Security         |
 | `werks/`                  | cmk_werks                          | 1            | 0                | Bug              |
 
 `quick_setup/` stays for the tests of the quick setup framework itself; its

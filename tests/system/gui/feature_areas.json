@@ -95,7 +95,7 @@
     },
     "security": {
       "component": "security",
-      "team": null
+      "team": "Security"
     },
     "setup_ui": {
       "component": "ui_setup",
@@ -111,7 +111,7 @@
     },
     "user_management": {
       "component": "user_management_and_authentication",
-      "team": null
+      "team": "Security"
     },
     "werks": {
       "component": "cmk_werks",

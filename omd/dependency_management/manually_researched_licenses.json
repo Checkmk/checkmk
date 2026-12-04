@@ -56,6 +56,7 @@
   "pkg:deb/ubuntu/readline-common@8.2-4build1?arch=all": "GPL-3.0-or-later",
   "pkg:deb/ubuntu/tar@1.35+dfsg-3build1?arch=amd64": "GPL-3.0-or-later",
   "pkg:deb/ubuntu/ubuntu-keyring@2023.11.28.1?arch=all": "GPL-2.0-or-later",
+  "pkg:golang/github.com/pb33f/go-yaml@v0.1.1": "MIT AND Apache-2.0",
   "pkg:pypi/aiosignal@1.4.0": "Apache-2.0",
   "pkg:pypi/aiosqlite@0.22.1": "MIT",
   "pkg:pypi/apipkg@3.0.2": "MIT",

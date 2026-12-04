@@ -12,6 +12,7 @@ from http import HTTPStatus
 import pytest
 
 import cmk.utils.paths
+from cmk.gui.monitor.command import CommandOutcome
 from cmk.gui.monitor.hosts._api._reschedule import _handle_reschedule_checks, RescheduleHostRef
 from cmk.gui.monitor.hosts._impl import LiveStatusHostActions
 from cmk.gui.monitor.hosts._models import HostTarget
@@ -37,11 +38,11 @@ class _FakeHostRescheduler:
 
     def reschedule(
         self, targets: Sequence[HostTarget], *, start: dt.datetime, spread: dt.timedelta
-    ) -> int:
+    ) -> CommandOutcome:
         self.targets = list(targets)
         self.start = start
         self.spread = spread
-        return len(targets)
+        return CommandOutcome(len(targets))
 
 
 def _host(site_id: str, name: str) -> RescheduleHostRef:
@@ -211,4 +212,4 @@ def test_reschedule_spreads_the_checks_over_the_visible_hosts_only(
             spread=dt.timedelta(minutes=10),
         )
 
-    assert rescheduled == 2
+    assert rescheduled == CommandOutcome(2)

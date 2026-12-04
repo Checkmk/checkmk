@@ -9,7 +9,7 @@ from typing import Annotated, Self
 from cmk.ccc.site import SiteId
 from cmk.gui import sites
 from cmk.gui.monitor.setup_folders import SetupFolderSource
-from cmk.gui.monitor.shared import HostStateLabel
+from cmk.gui.monitor.shared import HostStateLabel, sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -259,6 +259,8 @@ class HostOverviewResponse:
         )
 
 
+# A site that does not answer may answer again: a client waiting for a check keeps asking.
+@sites_unreachable_as_bad_gateway()
 def _handle_get_host_overview(
     host_repo: HostRepository,
     *,

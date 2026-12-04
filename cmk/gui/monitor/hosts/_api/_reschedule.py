@@ -10,6 +10,7 @@ from typing import Annotated
 from annotated_types import Ge
 
 from cmk.gui import sites
+from cmk.gui.monitor.shared import sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -71,6 +72,10 @@ class RescheduleResponse:
         ),
         example=10.0,
     )
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 def reschedule_checks(api_context: ApiContext, body: RescheduleRequestBody) -> RescheduleResponse:
@@ -86,6 +91,7 @@ def reschedule_checks(api_context: ApiContext, body: RescheduleRequestBody) -> R
     )
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_reschedule_checks(
     host_actions: HostRescheduler,
     *,
@@ -95,11 +101,16 @@ def _handle_reschedule_checks(
 ) -> RescheduleResponse:
     now = time.time()
     if not hosts:
-        return RescheduleResponse(rescheduled=0, scheduled_at=int(now), wait_timeout=wait_timeout)
+        return RescheduleResponse(
+            rescheduled=0,
+            scheduled_at=int(now),
+            wait_timeout=wait_timeout,
+            unreachable_sites=[],
+        )
 
     targets = [HostTarget(site_id=host.site_id, host_name=host.name) for host in hosts]
     try:
-        rescheduled = host_actions.reschedule(
+        outcome = host_actions.reschedule(
             targets, start=datetime.fromtimestamp(now), spread=timedelta(minutes=spread_minutes)
         )
     except HostNotFoundError:
@@ -110,7 +121,10 @@ def _handle_reschedule_checks(
         ) from None
 
     return RescheduleResponse(
-        rescheduled=rescheduled, scheduled_at=int(now), wait_timeout=wait_timeout
+        rescheduled=outcome.count,
+        scheduled_at=int(now),
+        wait_timeout=wait_timeout,
+        unreachable_sites=list(outcome.unreachable_sites),
     )
 
 

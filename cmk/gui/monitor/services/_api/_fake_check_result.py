@@ -8,7 +8,11 @@ from typing import Literal
 from cmk.ccc.user import UserId
 from cmk.gui import sites
 from cmk.gui.i18n import _
-from cmk.gui.monitor.command import fake_check_output
+from cmk.gui.monitor.command import (
+    CommandOutcome,
+    fake_check_output,
+)
+from cmk.gui.monitor.shared import sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -62,6 +66,10 @@ class FakeCheckResultServicesResponse:
     faked: int = api_field(
         description="Number of services for which a check result was submitted", example=3
     )
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 def fake_check_result(
@@ -76,6 +84,7 @@ def fake_check_result(
     )
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_fake_check_result(
     faker: ServiceCheckResultFaker, body: FakeCheckResultServicesRequestBody, *, author: UserId
 ) -> FakeCheckResultServicesResponse:
@@ -85,10 +94,10 @@ def _handle_fake_check_result(
         )
         for service in body.services
     ]
-    count = 0
+    outcome = CommandOutcome(0)
     if targets:
         try:
-            count = faker.fake_check_result(
+            outcome = faker.fake_check_result(
                 targets,
                 state=body.state,
                 output=fake_check_output(
@@ -104,7 +113,9 @@ def _handle_fake_check_result(
                 title="None of the services was found",
                 detail="None of the services is monitored on the site given for it.",
             ) from None
-    return FakeCheckResultServicesResponse(faked=count)
+    return FakeCheckResultServicesResponse(
+        faked=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 ENDPOINT_FAKE_CHECK_RESULT = VersionedEndpoint(

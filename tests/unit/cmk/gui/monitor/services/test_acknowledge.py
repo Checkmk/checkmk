@@ -50,7 +50,7 @@ def test_acknowledges_the_service_on_its_own_site_only(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"acknowledged": 1}
+    assert resp.json == {"acknowledged": 1, "unreachable_sites": []}
 
 
 @pytest.mark.usefixtures("with_admin_login")
@@ -73,7 +73,7 @@ def test_removes_the_acknowledgement_on_the_services_own_site_only(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"removed": 1}
+    assert resp.json == {"removed": 1, "unreachable_sites": []}
 
 
 @pytest.mark.usefixtures("with_admin_login")
@@ -91,7 +91,7 @@ def test_leaves_a_service_without_a_problem_unacknowledged(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"acknowledged": 0}
+    assert resp.json == {"acknowledged": 0, "unreachable_sites": []}
 
 
 @pytest.mark.usefixtures("with_admin_login")
@@ -145,7 +145,7 @@ def test_leaves_a_service_selected_only_on_another_site_unacknowledged(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"acknowledged": 2}
+    assert resp.json == {"acknowledged": 2, "unreachable_sites": []}
 
 
 @pytest.mark.usefixtures("with_admin_login")

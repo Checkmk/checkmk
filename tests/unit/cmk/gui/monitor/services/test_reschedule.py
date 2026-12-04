@@ -12,6 +12,7 @@ from http import HTTPStatus
 import pytest
 
 import cmk.utils.paths
+from cmk.gui.monitor.command import CommandOutcome
 from cmk.gui.monitor.services._api._reschedule import (
     _handle_reschedule_checks,
     RescheduleServiceRef,
@@ -40,11 +41,11 @@ class _FakeServiceRescheduler:
 
     def reschedule(
         self, targets: Sequence[ServiceTarget], *, start: dt.datetime, spread: dt.timedelta
-    ) -> int:
+    ) -> CommandOutcome:
         self.targets = list(targets)
         self.start = start
         self.spread = spread
-        return len(targets)
+        return CommandOutcome(len(targets))
 
 
 def _service(site_id: str, host_name: str, name: str) -> RescheduleServiceRef:
@@ -249,4 +250,4 @@ def test_reschedule_spreads_the_checks_over_the_visible_services_only(
             spread=dt.timedelta(minutes=10),
         )
 
-    assert rescheduled == 2
+    assert rescheduled == CommandOutcome(2)

@@ -28,12 +28,19 @@ from ._setup_links import (
     service_setup_links,
     SetupLink,
 )
+from ._unreachable_sites import (
+    CommandOutcome,
+    outcome_unless_unreachable,
+    SitesUnreachableError,
+    unreachable_sites,
+)
 from ._urls import acknowledge_presets_url, downtime_presets_url, notification_rules_url
 
 __all__ = [
     "acknowledge_defaults",
     "acknowledge_presets_url",
     "AcknowledgeDefaults",
+    "CommandOutcome",
     "ATTRIBUTE_PERMISSIONS",
     "downtime_presets",
     "downtime_presets_url",
@@ -58,5 +65,8 @@ __all__ = [
     "OfferedCommand",
     "service_parameters_link",
     "service_setup_links",
+    "outcome_unless_unreachable",
+    "SitesUnreachableError",
+    "unreachable_sites",
     "SetupLink",
 ]

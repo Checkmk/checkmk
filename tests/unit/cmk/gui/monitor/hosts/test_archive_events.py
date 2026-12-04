@@ -12,6 +12,7 @@ import pytest
 
 from cmk.ccc.user import UserId
 from cmk.gui.config import Config
+from cmk.gui.monitor.command import CommandOutcome
 from cmk.gui.monitor.hosts._api._archive_events import (
     _handle_archive_events,
     ArchiveEventsHostRef,
@@ -26,9 +27,9 @@ class _FakeHostEventArchiver:
     def __init__(self) -> None:
         self.calls: list[tuple[list[HostTarget], UserId]] = []
 
-    def archive_events(self, targets: Sequence[HostTarget], *, author: UserId) -> int:
+    def archive_events(self, targets: Sequence[HostTarget], *, author: UserId) -> CommandOutcome:
         self.calls.append((list(targets), author))
-        return len(targets)
+        return CommandOutcome(len(targets))
 
 
 def test_archives_the_events_of_each_host_once() -> None:
@@ -79,7 +80,7 @@ def test_sends_the_archiving_to_the_site_of_the_host(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"archived": 1}
+    assert resp.json == {"archived": 1, "unreachable_sites": []}
 
 
 @pytest.mark.usefixtures("with_admin_login")

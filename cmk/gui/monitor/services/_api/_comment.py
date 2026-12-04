@@ -9,6 +9,8 @@ from annotated_types import MinLen
 
 from cmk.ccc.user import UserId
 from cmk.gui import sites
+from cmk.gui.monitor.command import CommandOutcome
+from cmk.gui.monitor.shared import sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -48,6 +50,10 @@ class AddCommentServicesRequestBody:
 @api_model
 class AddCommentServicesResponse:
     commented: int = api_field(description="Number of services the comment was added to", example=3)
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 def add_comment(
@@ -62,6 +68,7 @@ def add_comment(
     )
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_add_comment(
     commenter: ServiceCommenter, body: AddCommentServicesRequestBody, *, author: UserId
 ) -> AddCommentServicesResponse:
@@ -71,17 +78,19 @@ def _handle_add_comment(
         )
         for service in body.services
     ]
-    count = 0
+    outcome = CommandOutcome(0)
     if targets:
         try:
-            count = commenter.add_comment(targets, author=author, comment=body.comment)
+            outcome = commenter.add_comment(targets, author=author, comment=body.comment)
         except ServiceNotFoundError:
             raise ProblemException(
                 status=HTTPStatus.UNPROCESSABLE_ENTITY,
                 title="None of the services was found",
                 detail="None of the services is monitored on the site given for it.",
             ) from None
-    return AddCommentServicesResponse(commented=count)
+    return AddCommentServicesResponse(
+        commented=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 ENDPOINT_ADD_COMMENT = VersionedEndpoint(

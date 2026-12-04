@@ -8,8 +8,13 @@ from typing import Annotated, Self
 
 from cmk.ccc.site import SiteId
 from cmk.gui import sites
-from cmk.gui.monitor.command import may_reach_setup, service_parameters_link, SetupLink
+from cmk.gui.monitor.command import (
+    may_reach_setup,
+    service_parameters_link,
+    SetupLink,
+)
 from cmk.gui.monitor.setup_folders import SetupFolderSource
+from cmk.gui.monitor.shared import sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -233,6 +238,8 @@ class ServiceOverviewResponse:
         )
 
 
+# A site that does not answer may answer again: a client waiting for a check keeps asking.
+@sites_unreachable_as_bad_gateway()
 def _handle_get_service_overview(
     host_services_repo: HostServicesRepository,
     *,

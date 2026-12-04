@@ -57,7 +57,7 @@ def test_schedules_the_downtime_on_the_services_own_site_only(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"scheduled": 1}
+    assert resp.json == {"scheduled": 1, "unreachable_sites": []}
 
 
 @pytest.mark.usefixtures("with_admin_login")
@@ -87,7 +87,7 @@ def test_removes_the_downtimes_on_the_services_own_site_only(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"removed": 1}
+    assert resp.json == {"removed": 1, "unreachable_sites": []}
 
 
 @pytest.mark.usefixtures("with_admin_login")
@@ -136,4 +136,4 @@ def test_removes_no_downtime_of_a_service_selected_only_on_another_site(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"removed": 2}
+    assert resp.json == {"removed": 2, "unreachable_sites": []}

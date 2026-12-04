@@ -24,7 +24,13 @@ from cmk.gui.livestatus_utils.commands.acknowledgments import (
 )
 from cmk.gui.livestatus_utils.commands.comment import add_service_comment
 from cmk.gui.livestatus_utils.commands.downtimes import recur_mode, RecurMode
-from cmk.gui.monitor.command import ModifiableAttribute
+from cmk.gui.monitor.command import (
+    CommandOutcome,
+    ModifiableAttribute,
+    outcome_unless_unreachable,
+    SitesUnreachableError,
+    unreachable_sites,
+)
 from cmk.gui.monitor.hosts import reader_unavailable_sites
 from cmk.gui.monitor.setup_folders import SetupFolders
 from cmk.gui.monitor.shared import contains_wildcard, IconSource, may_open_in_setup
@@ -158,6 +164,8 @@ class LiveStatusHostServicesRepository:
         try:
             row = q.fetchone(self._connection, True, only_site=SiteId(site_id))
         except ValueError:
+            if errors := unreachable_sites(self._connection, [SiteId(site_id)]):
+                raise SitesUnreachableError(errors) from None
             raise ServiceNotFoundError(
                 f"Service {service_name!r} of host {hostname!r} not found on site {site_id!r}"
             ) from None
@@ -487,8 +495,9 @@ class LiveStatusServiceActions:
 
     def reschedule(
         self, targets: Sequence[ServiceTarget], *, start: dt.datetime, spread: dt.timedelta
-    ) -> int:
-        visible = list(self._found(targets))
+    ) -> CommandOutcome:
+        found, unreachable = self._found(targets)
+        visible = list(found)
         client = LivestatusClient(self._connection)
         for index, target in enumerate(visible):
             client.command(
@@ -499,7 +508,7 @@ class LiveStatusServiceActions:
                 ),
                 SiteId(target.site_id),
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
     def send_custom_notification(
         self,
@@ -509,13 +518,13 @@ class LiveStatusServiceActions:
         comment: str,
         forced: bool,
         broadcast: bool,
-    ) -> int:
+    ) -> CommandOutcome:
         client = LivestatusClient(self._connection)
         option = NotificationOption(
             NotificationOption.FORCED.value * forced
             + NotificationOption.BROADCAST.value * broadcast
         )
-        visible = self._found(targets)
+        visible, unreachable = self._found(targets)
         for target in visible:
             client.command(
                 SendCustomServiceNotification(
@@ -523,13 +532,13 @@ class LiveStatusServiceActions:
                 ),
                 SiteId(target.site_id),
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
     def fake_check_result(
         self, targets: Sequence[ServiceTarget], *, state: int, output: str
-    ) -> int:
+    ) -> CommandOutcome:
         client = LivestatusClient(self._connection)
-        visible = self._found(targets)
+        visible, unreachable = self._found(targets)
         for target in visible:
             client.command(
                 ProcessServiceCheckResult(
@@ -537,29 +546,29 @@ class LiveStatusServiceActions:
                 ),
                 SiteId(target.site_id),
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
     def toggle_attribute(
         self, targets: Sequence[ServiceTarget], attribute: ModifiableAttribute, *, enabled: bool
-    ) -> int:
+    ) -> CommandOutcome:
         command = _SERVICE_ATTRIBUTE_COMMANDS[attribute][enabled]
         client = LivestatusClient(self._connection)
-        visible = self._found(targets)
+        visible, unreachable = self._found(targets)
         for target in visible:
             client.command(
                 command(HostName(target.host_name), target.description), SiteId(target.site_id)
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
-    def reset_modified_attributes(self, targets: Sequence[ServiceTarget]) -> int:
+    def reset_modified_attributes(self, targets: Sequence[ServiceTarget]) -> CommandOutcome:
         client = LivestatusClient(self._connection)
-        visible = self._found(targets)
+        visible, unreachable = self._found(targets)
         for target in visible:
             client.command(
                 ChangeServiceModifiedAttributes(HostName(target.host_name), 0, target.description),
                 SiteId(target.site_id),
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
     def acknowledge(
         self,
@@ -571,8 +580,9 @@ class LiveStatusServiceActions:
         persistent: bool,
         notify: bool,
         expire_on: dt.datetime | None,
-    ) -> int:
-        problems = [target for target, state in self._found(targets).items() if state]
+    ) -> CommandOutcome:
+        found, unreachable = self._found(targets)
+        problems = [target for target, state in found.items() if state]
         for target in problems:
             acknowledge_service_problem(
                 self._connection,
@@ -586,10 +596,10 @@ class LiveStatusServiceActions:
                 comment=comment,
                 expire_on=expire_on,
             )
-        return len(problems)
+        return CommandOutcome(len(problems), tuple(unreachable))
 
-    def remove_acknowledgements(self, targets: Sequence[ServiceTarget]) -> int:
-        visible = self._visible(targets)
+    def remove_acknowledgements(self, targets: Sequence[ServiceTarget]) -> CommandOutcome:
+        visible, unreachable = self._visible_and_unreachable(targets)
         for target in visible:
             remove_acknowledgement(
                 self._connection,
@@ -597,7 +607,7 @@ class LiveStatusServiceActions:
                 HostName(target.host_name),
                 target.description,
             )
-        return len(visible)
+        return outcome_unless_unreachable(len(visible), unreachable)
 
     def schedule_downtime(
         self,
@@ -609,8 +619,8 @@ class LiveStatusServiceActions:
         end_time: dt.datetime,
         recur: RecurMode,
         duration_minutes: int,
-    ) -> int:
-        visible = self._found(targets)
+    ) -> CommandOutcome:
+        visible, unreachable = self._found(targets)
         client = LivestatusClient(self._connection)
         mode = recur_mode(recur, duration_minutes)
         for target in visible:
@@ -628,14 +638,15 @@ class LiveStatusServiceActions:
                 ),
                 SiteId(target.site_id),
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
-    def remove_downtimes(self, targets: Sequence[ServiceTarget]) -> int:
+    def remove_downtimes(self, targets: Sequence[ServiceTarget]) -> CommandOutcome:
         wanted = set(targets)
         rows = Query(
             [Downtimes.id, Downtimes.host_name, Downtimes.service_description],
             _match(targets, Downtimes.host_name, Downtimes.service_description),
         ).fetchall(self._connection, include_site_ids=True, only_sites=_sites_of(targets))
+        unreachable = unreachable_sites(self._connection, _sites_of(targets))
         client = LivestatusClient(self._connection)
         removed: set[ServiceTarget] = set()
         for row in rows:
@@ -646,10 +657,12 @@ class LiveStatusServiceActions:
             if target in wanted:
                 client.command(DeleteServiceDowntime(row.id), SiteId(row.site))
                 removed.add(target)
-        return len(removed)
+        return outcome_unless_unreachable(len(removed), unreachable)
 
-    def add_comment(self, targets: Sequence[ServiceTarget], *, author: UserId, comment: str) -> int:
-        visible = self._found(targets)
+    def add_comment(
+        self, targets: Sequence[ServiceTarget], *, author: UserId, comment: str
+    ) -> CommandOutcome:
+        visible, unreachable = self._found(targets)
         for target in visible:
             add_service_comment(
                 self._connection,
@@ -661,23 +674,31 @@ class LiveStatusServiceActions:
                 persistent=True,
                 user=author,
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
-    def _found(self, targets: Sequence[ServiceTarget]) -> dict[ServiceTarget, int]:
-        if not (visible := self._visible(targets)):
+    def _found(
+        self, targets: Sequence[ServiceTarget]
+    ) -> tuple[dict[ServiceTarget, int], Mapping[SiteId, str]]:
+        visible, unreachable = self._visible_and_unreachable(targets)
+        if not visible:
+            if unreachable:
+                raise SitesUnreachableError(unreachable)
             raise ServiceNotFoundError("None of the services was found.")
-        return visible
+        return visible, unreachable
 
-    def _visible(self, targets: Sequence[ServiceTarget]) -> dict[ServiceTarget, int]:
-        """The targets the user may see, the only ones a command may reach, with their states."""
+    def _visible_and_unreachable(
+        self, targets: Sequence[ServiceTarget]
+    ) -> tuple[dict[ServiceTarget, int], Mapping[SiteId, str]]:
+        """The targets the user may see, the only ones a command may reach, with their states,
+        and the sites that could not be asked."""
         if not targets:
-            return {}
+            return {}, {}
         wanted = set(targets)
         rows = Query(
             [Services.host_name, Services.description, Services.state],
             _match(targets, Services.host_name, Services.description),
         ).fetchall(self._connection, include_site_ids=True, only_sites=_sites_of(targets))
-        return {
+        visible = {
             target: row.state
             for row in rows
             if (
@@ -687,6 +708,7 @@ class LiveStatusServiceActions:
             )
             in wanted
         }
+        return visible, unreachable_sites(self._connection, _sites_of(targets))
 
 
 def _match(

@@ -12,6 +12,7 @@ import pytest
 
 from cmk.ccc.user import UserId
 from cmk.gui.config import Config
+from cmk.gui.monitor.command import CommandOutcome
 from cmk.gui.monitor.hosts._api._fake_check_result import (
     _handle_fake_check_result,
     FakeCheckResultHostRef,
@@ -26,9 +27,11 @@ class _FakeHostCheckResultFaker:
     def __init__(self) -> None:
         self.calls: list[tuple[list[HostTarget], int, str]] = []
 
-    def fake_check_result(self, targets: Sequence[HostTarget], *, state: int, output: str) -> int:
+    def fake_check_result(
+        self, targets: Sequence[HostTarget], *, state: int, output: str
+    ) -> CommandOutcome:
         self.calls.append((list(targets), state, output))
-        return len(targets)
+        return CommandOutcome(len(targets))
 
 
 def test_submits_the_state_with_the_default_output_for_all_hosts() -> None:
@@ -91,7 +94,7 @@ def test_sends_the_command_to_the_site_of_the_host(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"faked": 1}
+    assert resp.json == {"faked": 1, "unreachable_sites": []}
 
 
 @pytest.mark.usefixtures("with_admin_login")

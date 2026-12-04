@@ -10,6 +10,8 @@ from pydantic import AwareDatetime
 
 from cmk.ccc.user import UserId
 from cmk.gui import sites
+from cmk.gui.monitor.command import CommandOutcome
+from cmk.gui.monitor.shared import sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -80,11 +82,19 @@ class AcknowledgeServicesResponse:
         description="Number of services the command was sent for, those in state OK left out",
         example=3,
     )
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 @api_model
 class RemoveAcknowledgementsServicesResponse:
     removed: int = api_field(description="Number of services the command was sent for", example=3)
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 def acknowledge(
@@ -99,14 +109,15 @@ def acknowledge(
     )
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_acknowledge(
     acknowledger: ServiceAcknowledger, body: AcknowledgeServicesRequestBody, *, author: UserId
 ) -> AcknowledgeServicesResponse:
     targets = _targets(body.services)
-    count = 0
+    outcome = CommandOutcome(0)
     if targets:
         try:
-            count = acknowledger.acknowledge(
+            outcome = acknowledger.acknowledge(
                 targets,
                 author=author,
                 comment=body.comment,
@@ -121,7 +132,9 @@ def _handle_acknowledge(
                 title="None of the services was found",
                 detail="None of the services is monitored on the site given for it.",
             ) from None
-    return AcknowledgeServicesResponse(acknowledged=count)
+    return AcknowledgeServicesResponse(
+        acknowledged=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 def remove_acknowledgements(
@@ -134,14 +147,15 @@ def remove_acknowledgements(
     return _handle_remove_acknowledgements(LiveStatusServiceActions(connection=sites.live()), body)
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_remove_acknowledgements(
     acknowledger: ServiceAcknowledger, body: RemoveAcknowledgementsServicesRequestBody
 ) -> RemoveAcknowledgementsServicesResponse:
     targets = _targets(body.services)
-    count = 0
-    if targets:
-        count = acknowledger.remove_acknowledgements(targets)
-    return RemoveAcknowledgementsServicesResponse(removed=count)
+    outcome = acknowledger.remove_acknowledgements(targets) if targets else CommandOutcome(0)
+    return RemoveAcknowledgementsServicesResponse(
+        removed=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 def _targets(services: list[AcknowledgeServiceRef]) -> list[ServiceTarget]:

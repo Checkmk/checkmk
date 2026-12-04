@@ -14,6 +14,8 @@ py_library(
         "//cmk/gui:core_toolkit",
         "//cmk/gui:html_toolkit",
         "//cmk/gui:page_toolkit",
+        "//cmk/gui/monitor/command",
+        "//cmk/gui/openapi:utils",
         "//cmk/gui/openapi/framework",
         "//cmk/gui/utils",
         "//cmk/gui/utils:base",

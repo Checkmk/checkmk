@@ -9,6 +9,8 @@ from annotated_types import MinLen
 
 from cmk.ccc.user import UserId
 from cmk.gui import sites
+from cmk.gui.monitor.command import CommandOutcome
+from cmk.gui.monitor.shared import sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -65,6 +67,10 @@ class CustomNotificationResponse:
     notified: int = api_field(
         description="Number of hosts for which a notification was sent", example=3
     )
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 def send_custom_notification(
@@ -81,14 +87,15 @@ def send_custom_notification(
     )
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_custom_notification(
     notifier: HostNotifier, body: CustomNotificationRequestBody, *, author: UserId
 ) -> CustomNotificationResponse:
     targets = [HostTarget(site_id=host.site_id, host_name=host.name) for host in body.hosts]
-    count = 0
+    outcome = CommandOutcome(0)
     if targets:
         try:
-            count = notifier.send_custom_notification(
+            outcome = notifier.send_custom_notification(
                 targets,
                 author=author,
                 comment=body.comment,
@@ -101,7 +108,9 @@ def _handle_custom_notification(
                 title="None of the hosts was found",
                 detail="None of the hosts is monitored on the site given for it.",
             ) from None
-    return CustomNotificationResponse(notified=count)
+    return CustomNotificationResponse(
+        notified=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 ENDPOINT_SEND_CUSTOM_NOTIFICATION = VersionedEndpoint(

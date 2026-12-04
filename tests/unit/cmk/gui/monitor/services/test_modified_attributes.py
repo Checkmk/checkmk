@@ -11,7 +11,7 @@ from http import HTTPStatus
 import pytest
 
 from cmk.gui.config import Config
-from cmk.gui.monitor.command import ModifiableAttribute
+from cmk.gui.monitor.command import CommandOutcome, ModifiableAttribute
 from cmk.gui.monitor.services._api._modified_attributes import (
     _handle_reset_modified_attributes,
     _handle_toggle_attribute,
@@ -55,13 +55,13 @@ class _FakeServiceAttributeModifier:
 
     def toggle_attribute(
         self, targets: Sequence[ServiceTarget], attribute: ModifiableAttribute, *, enabled: bool
-    ) -> int:
+    ) -> CommandOutcome:
         self.calls.append(("toggle", list(targets), attribute, enabled))
-        return len(targets)
+        return CommandOutcome(len(targets))
 
-    def reset_modified_attributes(self, targets: Sequence[ServiceTarget]) -> int:
+    def reset_modified_attributes(self, targets: Sequence[ServiceTarget]) -> CommandOutcome:
         self.calls.append(("reset", list(targets)))
-        return len(targets)
+        return CommandOutcome(len(targets))
 
 
 def test_toggles_the_attribute_of_all_services_at_once() -> None:
@@ -128,7 +128,7 @@ def test_sends_the_toggle_to_the_site_of_the_service(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"modified": 1}
+    assert resp.json == {"modified": 1, "unreachable_sites": []}
 
 
 @pytest.mark.usefixtures("with_admin_login", "granted")
@@ -158,7 +158,7 @@ def test_sends_the_reset_to_the_site_of_the_service(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"modified": 1}
+    assert resp.json == {"modified": 1, "unreachable_sites": []}
 
 
 @pytest.mark.parametrize(

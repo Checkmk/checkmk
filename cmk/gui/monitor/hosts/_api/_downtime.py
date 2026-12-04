@@ -11,6 +11,8 @@ from pydantic import AwareDatetime, model_validator
 from cmk.ccc.user import UserId
 from cmk.gui import sites
 from cmk.gui.livestatus_utils.commands.downtimes import RecurMode
+from cmk.gui.monitor.command import CommandOutcome
+from cmk.gui.monitor.shared import sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -95,11 +97,19 @@ class ScheduleDowntimeResponse:
         description="Number of hosts the downtime was scheduled for, children included",
         example=3,
     )
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 @api_model
 class RemoveDowntimesResponse:
     removed: int = api_field(description="Number of hosts the command was sent for", example=3)
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 def schedule_downtime(
@@ -114,16 +124,17 @@ def schedule_downtime(
     )
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_schedule_downtime(
     scheduler: HostDowntimeScheduler, body: ScheduleDowntimeRequestBody, *, author: UserId
 ) -> ScheduleDowntimeResponse:
     targets = _targets(body.hosts)
     if body.include_child_hosts:
         targets += scheduler.child_hosts(targets)
-    count = 0
+    outcome = CommandOutcome(0)
     if targets:
         try:
-            count = scheduler.schedule_downtime(
+            outcome = scheduler.schedule_downtime(
                 targets,
                 author=author,
                 comment=body.comment,
@@ -138,7 +149,9 @@ def _handle_schedule_downtime(
                 title="None of the hosts was found",
                 detail="None of the hosts is monitored on the site given for it.",
             ) from None
-    return ScheduleDowntimeResponse(scheduled=count)
+    return ScheduleDowntimeResponse(
+        scheduled=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 def remove_downtimes(
@@ -151,14 +164,15 @@ def remove_downtimes(
     return _handle_remove_downtimes(LiveStatusHostActions(connection=sites.live()), body)
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_remove_downtimes(
     scheduler: HostDowntimeScheduler, body: RemoveDowntimesRequestBody
 ) -> RemoveDowntimesResponse:
     targets = _targets(body.hosts)
-    count = 0
-    if targets:
-        count = scheduler.remove_downtimes(targets)
-    return RemoveDowntimesResponse(removed=count)
+    outcome = scheduler.remove_downtimes(targets) if targets else CommandOutcome(0)
+    return RemoveDowntimesResponse(
+        removed=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 def _targets(hosts: list[DowntimeHostRef]) -> list[HostTarget]:

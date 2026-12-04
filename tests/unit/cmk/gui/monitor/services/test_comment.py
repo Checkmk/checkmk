@@ -55,4 +55,4 @@ def test_adds_the_comment_on_the_services_own_site_only(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"commented": 1}
+    assert resp.json == {"commented": 1, "unreachable_sites": []}

@@ -5,7 +5,12 @@
 from http import HTTPStatus
 
 from cmk.gui import sites
-from cmk.gui.monitor.command import ATTRIBUTE_PERMISSIONS, ModifiableAttribute
+from cmk.gui.monitor.command import (
+    ATTRIBUTE_PERMISSIONS,
+    CommandOutcome,
+    ModifiableAttribute,
+)
+from cmk.gui.monitor.shared import sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -54,6 +59,10 @@ class ResetModifiedAttributesRequestBody:
 @api_model
 class ModifiedAttributesResponse:
     modified: int = api_field(description="Number of hosts the command was sent for", example=3)
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 def toggle_attribute(
@@ -66,21 +75,24 @@ def toggle_attribute(
     return _handle_toggle_attribute(LiveStatusHostActions(connection=sites.live()), body)
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_toggle_attribute(
     modifier: HostAttributeModifier, body: ToggleAttributeRequestBody
 ) -> ModifiedAttributesResponse:
     targets = _targets(body.hosts)
-    count = 0
+    outcome = CommandOutcome(0)
     if targets:
         try:
-            count = modifier.toggle_attribute(targets, body.attribute, enabled=body.enabled)
+            outcome = modifier.toggle_attribute(targets, body.attribute, enabled=body.enabled)
         except HostNotFoundError:
             raise ProblemException(
                 status=HTTPStatus.UNPROCESSABLE_ENTITY,
                 title="None of the hosts was found",
                 detail="None of the hosts is monitored on the site given for it.",
             ) from None
-    return ModifiedAttributesResponse(modified=count)
+    return ModifiedAttributesResponse(
+        modified=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 def reset_modified_attributes(
@@ -93,21 +105,24 @@ def reset_modified_attributes(
     return _handle_reset_modified_attributes(LiveStatusHostActions(connection=sites.live()), body)
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_reset_modified_attributes(
     modifier: HostAttributeModifier, body: ResetModifiedAttributesRequestBody
 ) -> ModifiedAttributesResponse:
     targets = _targets(body.hosts)
-    count = 0
+    outcome = CommandOutcome(0)
     if targets:
         try:
-            count = modifier.reset_modified_attributes(targets)
+            outcome = modifier.reset_modified_attributes(targets)
         except HostNotFoundError:
             raise ProblemException(
                 status=HTTPStatus.UNPROCESSABLE_ENTITY,
                 title="None of the hosts was found",
                 detail="None of the hosts is monitored on the site given for it.",
             ) from None
-    return ModifiedAttributesResponse(modified=count)
+    return ModifiedAttributesResponse(
+        modified=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 def _targets(hosts: list[ModifiedAttributeHostRef]) -> list[HostTarget]:

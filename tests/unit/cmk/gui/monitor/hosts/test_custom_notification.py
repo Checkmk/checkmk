@@ -12,6 +12,7 @@ import pytest
 
 from cmk.ccc.user import UserId
 from cmk.gui.config import Config
+from cmk.gui.monitor.command import CommandOutcome
 from cmk.gui.monitor.hosts._api._custom_notification import (
     _handle_custom_notification,
     CustomNotificationHostRef,
@@ -34,14 +35,14 @@ class _FakeHostNotifier:
         comment: str,
         forced: bool,
         broadcast: bool,
-    ) -> int:
+    ) -> CommandOutcome:
         self.calls.append(
             (
                 list(targets),
                 {"author": author, "comment": comment, "forced": forced, "broadcast": broadcast},
             )
         )
-        return len(targets)
+        return CommandOutcome(len(targets))
 
 
 def test_sends_one_notification_with_the_options_for_all_hosts() -> None:
@@ -107,7 +108,7 @@ def test_sends_the_command_to_the_site_of_the_host(
         )
 
     assert resp.status_code == HTTPStatus.OK, resp.text
-    assert resp.json == {"notified": 1}
+    assert resp.json == {"notified": 1, "unreachable_sites": []}
 
 
 @pytest.mark.usefixtures("with_admin_login")

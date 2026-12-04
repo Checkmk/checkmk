@@ -26,7 +26,13 @@ from cmk.gui.livestatus_utils.commands.acknowledgments import (
 from cmk.gui.livestatus_utils.commands.comment import add_host_comment
 from cmk.gui.livestatus_utils.commands.downtimes import child_hosts, recur_mode, RecurMode
 from cmk.gui.logged_in import user
-from cmk.gui.monitor.command import ModifiableAttribute
+from cmk.gui.monitor.command import (
+    CommandOutcome,
+    ModifiableAttribute,
+    outcome_unless_unreachable,
+    SitesUnreachableError,
+    unreachable_sites,
+)
 from cmk.gui.monitor.shared import (
     contains_wildcard,
     folder_files_matching,
@@ -304,6 +310,8 @@ class LiveStatusHostRepository:
         try:
             row = q.fetchone(self._connection, True, only_site=SiteId(site_id))
         except ValueError:
+            if errors := unreachable_sites(self._connection, [SiteId(site_id)]):
+                raise SitesUnreachableError(errors) from None
             raise HostNotFoundError(f"Host {hostname!r} not found on site {site_id!r}") from None
         relations, more_relations = self._fetch_shown_related_hosts(
             _known_relations(row["custom_variables"].get(RELATIONS_CUSTOM_VARIABLE))
@@ -543,8 +551,8 @@ class LiveStatusHostActions:
 
     def reschedule(
         self, targets: Sequence[HostTarget], *, start: dt.datetime, spread: dt.timedelta
-    ) -> int:
-        visible = self._found(targets)
+    ) -> CommandOutcome:
+        visible, unreachable = self._found(targets)
         client = LivestatusClient(self._connection)
         for index, target in enumerate(visible):
             client.command(
@@ -554,7 +562,7 @@ class LiveStatusHostActions:
                 ),
                 SiteId(target.site_id),
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
     def send_custom_notification(
         self,
@@ -564,57 +572,59 @@ class LiveStatusHostActions:
         comment: str,
         forced: bool,
         broadcast: bool,
-    ) -> int:
+    ) -> CommandOutcome:
         client = LivestatusClient(self._connection)
         option = NotificationOption(
             NotificationOption.FORCED.value * forced
             + NotificationOption.BROADCAST.value * broadcast
         )
-        visible = self._found(targets)
+        visible, unreachable = self._found(targets)
         for target in visible:
             client.command(
                 SendCustomHostNotification(HostName(target.host_name), option, author, comment),
                 SiteId(target.site_id),
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
-    def fake_check_result(self, targets: Sequence[HostTarget], *, state: int, output: str) -> int:
+    def fake_check_result(
+        self, targets: Sequence[HostTarget], *, state: int, output: str
+    ) -> CommandOutcome:
         client = LivestatusClient(self._connection)
-        visible = self._found(targets)
+        visible, unreachable = self._found(targets)
         for target in visible:
             client.command(
                 ProcessHostCheckResult(HostName(target.host_name), state, output),
                 SiteId(target.site_id),
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
     def toggle_attribute(
         self, targets: Sequence[HostTarget], attribute: ModifiableAttribute, *, enabled: bool
-    ) -> int:
+    ) -> CommandOutcome:
         command = _HOST_ATTRIBUTE_COMMANDS[attribute][enabled]
         client = LivestatusClient(self._connection)
-        visible = self._found(targets)
+        visible, unreachable = self._found(targets)
         for target in visible:
             client.command(command(HostName(target.host_name)), SiteId(target.site_id))
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
-    def reset_modified_attributes(self, targets: Sequence[HostTarget]) -> int:
+    def reset_modified_attributes(self, targets: Sequence[HostTarget]) -> CommandOutcome:
         client = LivestatusClient(self._connection)
-        visible = self._found(targets)
+        visible, unreachable = self._found(targets)
         for target in visible:
             client.command(
                 ChangeHostModifiedAttributes(HostName(target.host_name), 0), SiteId(target.site_id)
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
-    def archive_events(self, targets: Sequence[HostTarget], *, author: UserId) -> int:
+    def archive_events(self, targets: Sequence[HostTarget], *, author: UserId) -> CommandOutcome:
         client = LivestatusClient(self._connection)
-        visible = self._found(targets)
+        visible, unreachable = self._found(targets)
         for target in visible:
             client.command(
                 ECDeleteEventsOfHost(HostName(target.host_name), author), SiteId(target.site_id)
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
     def acknowledge(
         self,
@@ -626,8 +636,8 @@ class LiveStatusHostActions:
         persistent: bool,
         notify: bool,
         expire_on: dt.datetime | None,
-    ) -> int:
-        visible = self._found(targets)
+    ) -> CommandOutcome:
+        visible, unreachable = self._found(targets)
         for target in visible:
             acknowledge_host_problem(
                 self._connection,
@@ -640,15 +650,15 @@ class LiveStatusHostActions:
                 comment=comment,
                 expire_on=expire_on,
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
-    def remove_acknowledgements(self, targets: Sequence[HostTarget]) -> int:
-        visible = self._visible(targets)
+    def remove_acknowledgements(self, targets: Sequence[HostTarget]) -> CommandOutcome:
+        visible, unreachable = self._visible_and_unreachable(targets)
         for target in visible:
             remove_acknowledgement(
                 self._connection, SiteId(target.site_id), HostName(target.host_name)
             )
-        return len(visible)
+        return outcome_unless_unreachable(len(visible), unreachable)
 
     def child_hosts(self, targets: Sequence[HostTarget]) -> list[HostTarget]:
         return [
@@ -667,8 +677,8 @@ class LiveStatusHostActions:
         end_time: dt.datetime,
         recur: RecurMode,
         duration_minutes: int,
-    ) -> int:
-        visible = self._found(targets)
+    ) -> CommandOutcome:
+        visible, unreachable = self._found(targets)
         client = LivestatusClient(self._connection)
         mode = recur_mode(recur, duration_minutes)
         for target in visible:
@@ -685,15 +695,16 @@ class LiveStatusHostActions:
                 ),
                 SiteId(target.site_id),
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
-    def remove_downtimes(self, targets: Sequence[HostTarget]) -> int:
+    def remove_downtimes(self, targets: Sequence[HostTarget]) -> CommandOutcome:
         wanted = set(targets)
         names = dict.fromkeys(target.host_name for target in targets)
         rows = Query(
             [Downtimes.id, Downtimes.host_name],
             And(Downtimes.is_service == 0, Or(*(Downtimes.host_name == name for name in names))),
         ).fetchall(self._connection, include_site_ids=True, only_sites=_sites_of(targets))
+        unreachable = unreachable_sites(self._connection, _sites_of(targets))
         client = LivestatusClient(self._connection)
         removed: set[HostTarget] = set()
         for row in rows:
@@ -701,10 +712,12 @@ class LiveStatusHostActions:
             if (target := HostTarget(site_id=row.site, host_name=row.host_name)) in wanted:
                 client.command(DeleteHostDowntime(row.id), SiteId(row.site))
                 removed.add(target)
-        return len(removed)
+        return outcome_unless_unreachable(len(removed), unreachable)
 
-    def add_comment(self, targets: Sequence[HostTarget], *, author: UserId, comment: str) -> int:
-        visible = self._found(targets)
+    def add_comment(
+        self, targets: Sequence[HostTarget], *, author: UserId, comment: str
+    ) -> CommandOutcome:
+        visible, unreachable = self._found(targets)
         for target in visible:
             add_host_comment(
                 self._connection,
@@ -715,27 +728,36 @@ class LiveStatusHostActions:
                 persistent=True,
                 user=author,
             )
-        return len(visible)
+        return CommandOutcome(len(visible), tuple(unreachable))
 
-    def _found(self, targets: Sequence[HostTarget]) -> list[HostTarget]:
-        if not (visible := self._visible(targets)):
+    def _found(
+        self, targets: Sequence[HostTarget]
+    ) -> tuple[list[HostTarget], Mapping[SiteId, str]]:
+        visible, unreachable = self._visible_and_unreachable(targets)
+        if not visible:
+            if unreachable:
+                raise SitesUnreachableError(unreachable)
             raise HostNotFoundError("None of the hosts was found.")
-        return visible
+        return visible, unreachable
 
-    def _visible(self, targets: Sequence[HostTarget]) -> list[HostTarget]:
-        """The targets the user may see, the only ones a command may reach."""
+    def _visible_and_unreachable(
+        self, targets: Sequence[HostTarget]
+    ) -> tuple[list[HostTarget], Mapping[SiteId, str]]:
+        """The targets the user may see, the only ones a command may reach, and the sites
+        that could not be asked."""
         if not targets:
-            return []
+            return [], {}
         wanted = set(targets)
         names = dict.fromkeys(target.host_name for target in targets)
         rows = Query([Hosts.name], Or(*(Hosts.name == name for name in names))).fetchall(
             self._connection, include_site_ids=True, only_sites=_sites_of(targets)
         )
-        return [
+        visible = [
             target
             for row in rows
             if (target := HostTarget(site_id=row.site, host_name=row.name)) in wanted
         ]
+        return visible, unreachable_sites(self._connection, _sites_of(targets))
 
 
 def _sites_of(targets: Iterable[HostTarget]) -> list[SiteId]:

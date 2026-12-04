@@ -44,6 +44,7 @@ from ._host_folders import (
 )
 from ._host_state import HostState, HostStateLabel
 from ._page_url import encode_filter_node
+from ._sites_unreachable import sites_unreachable_as_bad_gateway
 from ._text_search import contains_wildcard
 from ._validators import validate_label_pairs, validate_uniqueness, validate_unix_timestamp
 
@@ -58,6 +59,7 @@ __all__ = [
     "CustomIcon",
     "encode_filter_node",
     "resolved_icon",
+    "sites_unreachable_as_bad_gateway",
     "FILTER_NODE",
     "FilterNode",
     "FolderCondition",

@@ -6,6 +6,8 @@ from http import HTTPStatus
 
 from cmk.ccc.user import UserId
 from cmk.gui import sites
+from cmk.gui.monitor.command import CommandOutcome
+from cmk.gui.monitor.shared import sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -43,6 +45,10 @@ class ArchiveEventsRequestBody:
 @api_model
 class ArchiveEventsResponse:
     archived: int = api_field(description="Number of hosts whose events were archived", example=3)
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 def archive_events(
@@ -57,22 +63,25 @@ def archive_events(
     )
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_archive_events(
     archiver: HostEventArchiver, body: ArchiveEventsRequestBody, *, author: UserId
 ) -> ArchiveEventsResponse:
     # The selected services of one host name it once.
     targets = list(dict.fromkeys(HostTarget(host.site_id, host.name) for host in body.hosts))
-    count = 0
+    outcome = CommandOutcome(0)
     if targets:
         try:
-            count = archiver.archive_events(targets, author=author)
+            outcome = archiver.archive_events(targets, author=author)
         except HostNotFoundError:
             raise ProblemException(
                 status=HTTPStatus.UNPROCESSABLE_ENTITY,
                 title="None of the hosts was found",
                 detail="None of the hosts is monitored on the site given for it.",
             ) from None
-    return ArchiveEventsResponse(archived=count)
+    return ArchiveEventsResponse(
+        archived=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 ENDPOINT_ARCHIVE_EVENTS = VersionedEndpoint(

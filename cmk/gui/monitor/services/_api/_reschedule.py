@@ -10,6 +10,7 @@ from typing import Annotated
 from annotated_types import Ge
 
 from cmk.gui import sites
+from cmk.gui.monitor.shared import sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -72,6 +73,10 @@ class RescheduleServicesResponse:
         ),
         example=10.0,
     )
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 def reschedule_checks(
@@ -89,6 +94,7 @@ def reschedule_checks(
     )
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_reschedule_checks(
     service_actions: ServiceRescheduler,
     *,
@@ -99,7 +105,10 @@ def _handle_reschedule_checks(
     now = time.time()
     if not services:
         return RescheduleServicesResponse(
-            rescheduled=0, scheduled_at=int(now), wait_timeout=wait_timeout
+            rescheduled=0,
+            scheduled_at=int(now),
+            wait_timeout=wait_timeout,
+            unreachable_sites=[],
         )
 
     targets = [
@@ -109,7 +118,7 @@ def _handle_reschedule_checks(
         for service in services
     ]
     try:
-        rescheduled = service_actions.reschedule(
+        outcome = service_actions.reschedule(
             targets, start=datetime.fromtimestamp(now), spread=timedelta(minutes=spread_minutes)
         )
     except ServiceNotFoundError:
@@ -120,7 +129,10 @@ def _handle_reschedule_checks(
         ) from None
 
     return RescheduleServicesResponse(
-        rescheduled=rescheduled, scheduled_at=int(now), wait_timeout=wait_timeout
+        rescheduled=outcome.count,
+        scheduled_at=int(now),
+        wait_timeout=wait_timeout,
+        unreachable_sites=list(outcome.unreachable_sites),
     )
 
 

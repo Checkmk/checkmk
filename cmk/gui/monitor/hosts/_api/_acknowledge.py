@@ -10,6 +10,8 @@ from pydantic import AwareDatetime
 
 from cmk.ccc.user import UserId
 from cmk.gui import sites
+from cmk.gui.monitor.command import CommandOutcome
+from cmk.gui.monitor.shared import sites_unreachable_as_bad_gateway
 from cmk.gui.openapi.framework import (
     ApiContext,
     APIVersion,
@@ -76,11 +78,19 @@ class RemoveAcknowledgementsRequestBody:
 @api_model
 class AcknowledgeResponse:
     acknowledged: int = api_field(description="Number of hosts the command was sent for", example=3)
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 @api_model
 class RemoveAcknowledgementsResponse:
     removed: int = api_field(description="Number of hosts the command was sent for", example=3)
+    unreachable_sites: list[str] = api_field(
+        description="The sites that did not answer. The command was not sent for their objects.",
+        example=[],
+    )
 
 
 def acknowledge(api_context: ApiContext, body: AcknowledgeRequestBody) -> AcknowledgeResponse:
@@ -93,14 +103,15 @@ def acknowledge(api_context: ApiContext, body: AcknowledgeRequestBody) -> Acknow
     )
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_acknowledge(
     acknowledger: HostAcknowledger, body: AcknowledgeRequestBody, *, author: UserId
 ) -> AcknowledgeResponse:
     targets = _targets(body.hosts)
-    count = 0
+    outcome = CommandOutcome(0)
     if targets:
         try:
-            count = acknowledger.acknowledge(
+            outcome = acknowledger.acknowledge(
                 targets,
                 author=author,
                 comment=body.comment,
@@ -115,7 +126,9 @@ def _handle_acknowledge(
                 title="None of the hosts was found",
                 detail="None of the hosts is monitored on the site given for it.",
             ) from None
-    return AcknowledgeResponse(acknowledged=count)
+    return AcknowledgeResponse(
+        acknowledged=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 def remove_acknowledgements(
@@ -128,14 +141,15 @@ def remove_acknowledgements(
     return _handle_remove_acknowledgements(LiveStatusHostActions(connection=sites.live()), body)
 
 
+@sites_unreachable_as_bad_gateway()
 def _handle_remove_acknowledgements(
     acknowledger: HostAcknowledger, body: RemoveAcknowledgementsRequestBody
 ) -> RemoveAcknowledgementsResponse:
     targets = _targets(body.hosts)
-    count = 0
-    if targets:
-        count = acknowledger.remove_acknowledgements(targets)
-    return RemoveAcknowledgementsResponse(removed=count)
+    outcome = acknowledger.remove_acknowledgements(targets) if targets else CommandOutcome(0)
+    return RemoveAcknowledgementsResponse(
+        removed=outcome.count, unreachable_sites=list(outcome.unreachable_sites)
+    )
 
 
 def _targets(hosts: list[AcknowledgeHostRef]) -> list[HostTarget]:

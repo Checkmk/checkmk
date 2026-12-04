@@ -16,7 +16,8 @@ useMswServer(
   restApiHttp.post('/monitor/hosts/actions/schedule_downtime', async ({ request, response }) => {
     const body = await request.json()
     return response(200).json({
-      scheduled: body.hosts.length + (body.include_child_hosts ? 1 : 0)
+      scheduled: body.hosts.length + (body.include_child_hosts ? 1 : 0),
+      unreachable_sites: []
     })
   })
 )

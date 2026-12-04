@@ -154,7 +154,12 @@ const server = useMswServer(
   }),
   restApiHttp.post('/monitor/hosts/actions/reschedule', async ({ request, response }) => {
     reschedules.push(await request.json())
-    return response(200).json({ rescheduled: 1, scheduled_at: SCHEDULED_AT, wait_timeout: 10 })
+    return response(200).json({
+      rescheduled: 1,
+      scheduled_at: SCHEDULED_AT,
+      wait_timeout: 10,
+      unreachable_sites: []
+    })
   }),
   restApiHttp.get('/monitor/hosts/{hostname}', ({ response }) =>
     response(200).json({ ...HEUTE_OVERVIEW, last_check: hostLastCheck })
@@ -162,7 +167,12 @@ const server = useMswServer(
   // A timeout of 0 skips waiting for the service's check, which the hosts' tests cover.
   restApiHttp.post('/monitor/services/actions/reschedule', async ({ request, response }) => {
     reschedules.push(await request.json())
-    return response(200).json({ rescheduled: 1, scheduled_at: SCHEDULED_AT, wait_timeout: 0 })
+    return response(200).json({
+      rescheduled: 1,
+      scheduled_at: SCHEDULED_AT,
+      wait_timeout: 0,
+      unreachable_sites: []
+    })
   })
 )
 

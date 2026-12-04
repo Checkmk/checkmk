@@ -100,9 +100,9 @@ onScopeDispose(() => {
   inset: auto;
   margin: 0;
   overflow: visible;
-  padding: var(--dimension-5);
-  background: var(--ux-theme-2);
-  border: 1px solid var(--font-color);
+  padding: var(--dimension-4);
+  background: var(--ux-theme-5);
+  border: 1px solid var(--border-color-subtle);
   border-radius: var(--border-radius);
   font-size: var(--font-size-normal);
   font-weight: var(--font-weight-default);

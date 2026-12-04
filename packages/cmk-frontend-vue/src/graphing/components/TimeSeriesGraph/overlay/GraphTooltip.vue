@@ -138,7 +138,7 @@ const formattedTime = computed(() => {
 
 .graphing-graph-tooltip__separator {
   margin: var(--spacing-half) 8px;
-  border-top: 1px solid var(--ux-theme-6);
+  border-top: 1px solid var(--border-color-muted);
 }
 
 .graphing-graph-tooltip__swatch {
@@ -166,6 +166,6 @@ const formattedTime = computed(() => {
 .graphing-graph-tooltip__attributes {
   margin-top: var(--spacing);
   padding: var(--spacing) 8px 0;
-  border-top: 1px solid var(--ux-theme-6);
+  border-top: 1px solid var(--border-color-muted);
 }
 </style>

@@ -15,7 +15,7 @@
     },
     "dashboards": {
       "component": "dashboards",
-      "team": null
+      "team": "Rubicon"
     },
     "diagnostics": {
       "component": "diagnostics",
@@ -80,6 +80,10 @@
     "product_usage": {
       "component": "product_usage_analytics",
       "team": "Ghost"
+    },
+    "quick_setup": {
+      "component": "quick_setup",
+      "team": "Rubicon"
     },
     "relay": {
       "component": "relay",

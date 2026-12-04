@@ -66,7 +66,7 @@ completion metrics of all GUI E2E epics can read it:
 | `agent_bakery/`           | agent_bakery_updater               | 1            | 1                | Main             |
 | `ai_features/`            | explain_with_ai                    | 0            | 1                | Loire            |
 | `bi/`                     | business_intelligence              | 1            | 0                | Rogue            |
-| `dashboards/`             | dashboards                         | 6            | 3                | -                |
+| `dashboards/`             | dashboards                         | 6            | 3                | Rubicon          |
 | `diagnostics/`            | diagnostics                        | 1            | 0                | -                |
 | `distributed_monitoring/` | distributed_monitoring_liveproxyd  | 1            | 1                | Nile             |
 | `getting_started/`        | getting_started                    | 1            | 0                | Rogue            |
@@ -83,6 +83,7 @@ completion metrics of all GUI E2E epics can read it:
 | `plugins_azure/`          | plugins_azure                      | 1            | 0                | Ada              |
 | `plugins_gcp/`            | plugins_gcp                        | 1            | 0                | Ada              |
 | `product_usage/`          | product_usage_analytics            | 1            | 0                | Ghost            |
+| `quick_setup/`            | quick_setup                        | 0            | 0                | Rubicon          |
 | `relay/`                  | relay                              | 0            | 4                | Donau            |
 | `robotmk/`                | synthetic_monitoring               | 0            | 1                | -                |
 | `security/`               | security                           | 2            | 0                | -                |
@@ -92,10 +93,11 @@ completion metrics of all GUI E2E epics can read it:
 | `user_management/`        | user_management_and_authentication | 5            | 1                | -                |
 | `werks/`                  | cmk_werks                          | 1            | 0                | Bug              |
 
-`quick_setup/` empties once the AWS, Azure and GCP tests have moved to their
-plugin directories. `distributed_monitoring/`, `piggyback/` and the three
-`plugins_*/` directories do not exist yet; each is created with its `OWNERS`
-file when its first module moves in.
+`quick_setup/` stays for the tests of the quick setup framework itself; its
+AWS, Azure and GCP tests move to their plugin directories.
+`distributed_monitoring/`, `piggyback/` and the three `plugins_*/` directories
+do not exist yet; each is created with its `OWNERS` file when its first module
+moves in.
 
 ## Alignment with the QA mapping (CMK-32394)
 
@@ -114,9 +116,8 @@ the tests that span many components. This mapping serves both tickets:
   the slideout.
 - **Plugin quick setups.** The AWS, Azure and GCP quick setup tests belong to
   their plugin components (`plugins_aws/`, `plugins_azure/`, `plugins_gcp/`),
-  not to quick_setup. This is still open, see below. The quick setup tests of
-  other features stay with that feature, for example the OpenTelemetry quick
-  setup in `otel/`.
+  not to quick_setup. The quick setup tests of other features stay with that
+  feature, for example the OpenTelemetry quick setup in `otel/`.
 - **Relay.** The relay host tests validate relay features first, so they
   belong to `relay/`.
 - **Granularity.** QA maps per test function. Modules are broken down along
@@ -150,10 +151,9 @@ the tests that span many components. This mapping serves both tickets:
 - Distributed monitoring is settled: the distributed setup tests drive the
   sites page, and `cmk/gui/wato/pages/sites.py` is owned by
   distributed_monitoring_liveproxyd through a `per-file` rule.
-- The AWS, Azure and GCP quick setups are defined in
-  `cmk/gui/quick_setup/config_setups/`, which quick_setup owns. Moving their
-  tests to the plugin components contradicts the code ownership, so the
-  plugin teams and quick_setup have to agree first.
+- Quick setups are settled: `quick_setup/` belongs to Rubicon, and the AWS,
+  Azure and GCP quick setup tests go to Ada with their plugin directories,
+  although `cmk/gui/quick_setup/config_setups/` is owned by quick_setup.
 - Piggyback is settled: `test_piggyback_hub_conf` goes to `piggyback/` and
   team Nile, although the hub setting (`cmk/gui/wato/piggyback_hub.py`) and its
   validation (`cmk/gui/watolib/piggyback_hub.py`) are owned by ui_setup.
